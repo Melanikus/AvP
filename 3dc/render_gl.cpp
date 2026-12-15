@@ -399,6 +399,15 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 		setCorners = 0;
 	}
 
+	// a list that goes while it is still set as the second or third stream (the normals, the tangents) is taken off, so no draw reads a deleted one
+	for (uint32_t stream = 1; stream <= 2; stream++)
+	{
+		if (setExtraStream[stream] == &vertexBuffer)
+		{
+			setExtraStream[stream] = 0;
+		}
+	}
+
 	RendererThing *const thing = vertexBuffer._vertexBuffer.vertexBuffer;
 
 	if (thing)
@@ -1558,8 +1567,10 @@ namespace
 		gl.ActiveTexture(GL_TEXTURE0);
 	}
 
-	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card.
-	bool PointTheLayout(RendererThing &layout, RendererThing &buffer, uint32_t stride)
+	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card. withExtraStreams: the layout's
+	// elements of the second and third stream read the buffers R_SetVertexStream set (a draw from a list does, and checks them: R_DrawIndexedPrimitive); without it they are left off
+	// (a strip from the game's memory has no such buffers, and sends none).
+	bool PointTheLayout(RendererThing &layout, RendererThing &buffer, uint32_t stride, bool withExtraStreams)
 	{
 		if (!MakeTheCardsCopy(buffer))
 		{
@@ -1585,7 +1596,7 @@ namespace
 
 		for (uint32_t stream = 1; stream <= 2; stream++)
 		{
-			if (setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer)
+			if (withExtraStreams && setExtraStream[stream] && setExtraStream[stream]->_vertexBuffer.vertexBuffer)
 			{
 				extraSerial[stream] = setExtraStream[stream]->_vertexBuffer.vertexBuffer->serial;
 				extraStride[stream] = setExtraStream[stream]->_stride;
@@ -1626,7 +1637,7 @@ namespace
 
 			if (element.stream != 0)
 			{
-				if (!setExtraStream[element.stream] || !setExtraStream[element.stream]->_vertexBuffer.vertexBuffer)
+				if (!withExtraStreams || !setExtraStream[element.stream] || !setExtraStream[element.stream]->_vertexBuffer.vertexBuffer)
 				{
 					continue;
 				}
@@ -1636,6 +1647,9 @@ namespace
 
 				if (!MakeTheCardsCopy(*source))
 				{
+					// not pointed: no record of it below, so the next draw tries again
+					extraSerial[element.stream] = 0;
+					extraStride[element.stream] = 0;
 					continue;
 				}
 			}
@@ -2076,7 +2090,26 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 		return false;
 	}
 
-	if (!PointTheLayout(*setLayout, *corners, stride) || !MakeTheCardsCopy(*order))
+	// The second and third stream, wherever an element of the layout reads one: the buffer holds every corner the draw reads, as the first does (else the card would read past its end)
+	for (size_t i = 0; i < setLayout->layout.size(); i++)
+	{
+		uint32_t const stream = setLayout->layout[i].stream;
+
+		if (stream < 1 || stream > 2 || !setExtraStream[stream] || !setExtraStream[stream]->_vertexBuffer.vertexBuffer)
+		{
+			continue;
+		}
+
+		uint32_t const extraStride = setExtraStream[stream]->_stride;
+
+		if (extraStride == 0 || setExtraStream[stream]->_vertexBuffer.vertexBuffer->bytes.size() / extraStride <= (uint64_t)baseVertexIndex + highest)
+		{
+			refused[kNumberOutside]++;
+			return false;
+		}
+	}
+
+	if (!PointTheLayout(*setLayout, *corners, stride, true) || !MakeTheCardsCopy(*order))
 	{
 		refused[kNotOnTheCard]++;
 		return false;
@@ -2133,7 +2166,7 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 	gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
 	gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)bytes, corners, GL_STREAM_DRAW);
 
-	if (!PointTheLayout(*decl.declaration, stripBuffer, stride))
+	if (!PointTheLayout(*decl.declaration, stripBuffer, stride, false))
 	{
 		refused[kNotOnTheCard]++;
 		return false;
