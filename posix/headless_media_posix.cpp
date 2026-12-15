@@ -103,6 +103,21 @@ void StartMenuBackgroundFmv()
 {
 }
 
+// The menus' background film and music, played each frame and ended: none is playing, so the film shows no frame (0, as the Windows code answers when no film was
+// started) and there is no music to close (added 2026-12-15 for the AvP port)
+int PlayMenuBackgroundFmv()
+{
+	return 0;
+}
+
+void EndMenuBackgroundFmv()
+{
+}
+
+void EndMenuMusic()
+{
+}
+
 void UpdateAllFMVTextures()
 {
 }
