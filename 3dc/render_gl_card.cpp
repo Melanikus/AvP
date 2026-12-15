@@ -10,6 +10,7 @@
 #include "3dc.h"
 #include "logstring.h"
 #include "platform_gl.h"
+#include "render_gl_surface.h"   // RenderGL_VertexHelpers, RenderGL_HalfPixel
 #include "render_gl_textures.h"
 #include "render_gl_card.h"
 
@@ -53,6 +54,7 @@
 	X(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) \
 	X(PFNGLUNIFORM1IPROC, Uniform1i) \
 	X(PFNGLUNIFORM1FPROC, Uniform1f) \
+	X(PFNGLUNIFORM2FVPROC, Uniform2fv) \
 	X(PFNGLUNIFORM1FVPROC, Uniform1fv) \
 	X(PFNGLUNIFORM4FVPROC, Uniform4fv) \
 	X(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv) \
@@ -102,15 +104,8 @@ namespace
 		return all;
 	}
 
-	// The same helpers the game's own GLSL files get (render_gl.cpp), so a file of ours reads the same
-	const char *const kVertexHelpers =
-		"#version 330 core\n"
-		"vec4 FromDirect3D(vec4 place)\n"
-		"{\n"
-		"\treturn vec4(place.x, place.y, 2.0 * place.z - place.w, place.w);\n"
-		"}\n"
-		"#line 1\n";
-
+	// The helpers the game's own GLSL files get (render_gl.cpp), so a file of ours reads the same: the vertex shader's are the loader's own text, taken from it (RenderGL_VertexHelpers:
+	// the version line, HalfPixel and FromDirect3D, which puts a corner half a pixel where Direct3D 9 would), so there is one copy of it
 	const char *const kPixelHelpers =
 		"#version 330 core\n"
 		"vec4 AlphaTested(vec4 colour)\n"
@@ -344,7 +339,7 @@ namespace RenderGLCard
 			return false;
 		}
 
-		GLuint const vertex = Compile(GL_VERTEX_SHADER, kVertexHelpers, vertexText, vertexPath, why);
+		GLuint const vertex = Compile(GL_VERTEX_SHADER, RenderGL_VertexHelpers(), vertexText, vertexPath, why);
 		GLuint const pixel = vertex ? Compile(GL_FRAGMENT_SHADER, kPixelHelpers, pixelText, pixelPath, why) : 0;
 
 		if (!vertex || !pixel)
@@ -422,6 +417,17 @@ namespace RenderGLCard
 		}
 
 		gl.UseProgram(program);
+
+		// the shift the loader keeps for the surface drawn on now, as every program of the loader is given it
+		int const half = Place("HalfPixel");
+
+		if (half >= 0)
+		{
+			float shift[2] = { 0.0f, 0.0f };
+
+			RenderGL_HalfPixel(shift);
+			gl.Uniform2fv(half, 1, shift);
+		}
 
 		int const tex = Place("Tex0");
 

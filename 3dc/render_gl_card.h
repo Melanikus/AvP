@@ -11,7 +11,7 @@
 // THE SHADERS ARE FILES. The vertex shader of a program is shaders/glsl/avpx/<name>.vsh.glsl and the pixel shader shaders/glsl/<name>.psh.glsl (the game's own
 // stock pair is used: pixel.psh), both read through the game's file calls and checked: text, and no bigger than kMostGlslBytes. A vertex file's inputs are named by
 // whoever makes the program (in the order they are given); it hands on vDiffuse, vSpecular and vTexture0, as the game's own shaders do (render_gl.cpp, THE RULES FOR A
-// GLSL FILE), and ends with gl_Position = FromDirect3D(<place>), which this file gives it. A pixel file ends with Color = AlphaTested(<colour>).
+// GLSL FILE), and ends with gl_Position = FromDirect3D(<place>), which the loader gives it (render_gl.cpp: RenderGL_VertexHelpers). A pixel file ends with Color = AlphaTested(<colour>).
 //
 // WHAT COMES IN IS CHECKED (Tao 3). Every size here is held to a bound before a byte is made, and a program that does not compile or link is written to the log with
 // its text and then draws nothing: never a crash.

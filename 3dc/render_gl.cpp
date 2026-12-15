@@ -1625,6 +1625,17 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	}
 }
 
+const char *RenderGL_VertexHelpers()
+{
+	return kVertexHelpers;
+}
+
+void RenderGL_HalfPixel(float *twoNumbers)
+{
+	twoNumbers[0] = halfPixel[0];
+	twoNumbers[1] = halfPixel[1];
+}
+
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
 bool R_BeginScene()
 {
