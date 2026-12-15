@@ -38,6 +38,7 @@
 #include "logstring.h"
 
 #include <string.h>
+#include <string>
 
 extern RenderList *mainList;
 extern float ShadowSurfaceBias;   // d3d_render.cpp, -shadowbiassteps=N: how much nearer the surface pictures draw, in the depth buffer's own numbers
@@ -111,6 +112,12 @@ namespace
 	int targetsHeight = 0;
 	bool picturesFailed = false;
 	const char *shaderUsedLast = "nothing yet";
+
+	// What the run asked of the draw, said once in the log at the end (the way to see whether the pictures were drawn at all, and why not)
+	long drawsAsked = 0;
+	long drawsDone = 0;
+	long drawsWithNoTargets = 0;
+	long drawsWithNoWorldDepth = 0;
 
 	void GiveTheTargetsBack()
 	{
@@ -219,6 +226,7 @@ void GLSurfacePictures_Start(void)
 
 void GLSurfacePictures_End(void)
 {
+	LogString("surface pictures: " + std::to_string(drawsAsked) + " draws asked, " + std::to_string(drawsDone) + " drawn, " + std::to_string(drawsWithNoTargets) + " with no targets, " + std::to_string(drawsWithNoWorldDepth) + " with no world depth to copy");
 	SurfacePictures_Release();   // the two targets
 	SurfaceNormals_Release();
 	GLTarget_ReleaseAll();
@@ -337,8 +345,11 @@ void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9, const float *worldAxe
 
 bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *worldAxes, bool, bool, bool, bool backwards, bool addToWhatIsThere)
 {
+	drawsAsked++;
+
 	if (!GLSurfacePictures_MakeTargets() || worldAxes == NULL)
 	{
+		drawsWithNoTargets++;
 		return false;
 	}
 
@@ -358,6 +369,7 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	{
 		GLTarget_BindScreen();
 		PutBack(saved);
+		drawsWithNoWorldDepth++;
 		return false;
 	}
 
@@ -395,6 +407,7 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	SurfaceNormals_StopUsingList();
 	GLTarget_BindScreen();
 	PutBack(saved);
+	drawsDone++;
 	return true;
 }
 
