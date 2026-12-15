@@ -377,6 +377,7 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
+	posix/headless_film_writer_posix.cpp
 	posix/headless_media_posix.cpp
 	posix/headless_openal_posix.cpp
 	posix/main_posix.cpp

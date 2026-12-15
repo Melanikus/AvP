@@ -317,6 +317,12 @@ extern BOOL GetComputerNameA(LPSTR into, LPDWORD size);
 extern UINT timeBeginPeriod(UINT milliseconds);
 extern UINT timeEndPeriod(UINT milliseconds);
 
+// A file read and sought with 64-bit places: the C library's names for them are Microsoft's, and Linux has the same calls under others
+#ifndef _fseeki64
+#define _fseeki64 fseeko64
+#define _ftelli64 ftello64
+#endif
+
 // The program itself: ending it, and how much memory it holds (hudson.cpp). The memory numbers are read from /proc/self/status.
 extern HANDLE GetCurrentProcess(void);
 extern BOOL TerminateProcess(HANDLE process, UINT code);
