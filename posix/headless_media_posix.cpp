@@ -120,9 +120,7 @@ void RecreateAllFMVTexturesAfterDeviceReset()
 {
 }
 
-void SetupFMVTexture(FMVTEXTURE *)
-{
-}
+// SetupFMVTexture is not here: it is d3d_render.cpp's, which is built on Linux too (Modified 2026-12-15 for the AvP port)
 
 uint32_t NumberOfFMVTextures = 0;
 FMVTEXTURE FMVTexture[MAX_NO_FMVTEXTURES] = {};
