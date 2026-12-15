@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# run-sound-tests.sh <build dir> <game data folder>: does the Linux game's sound come out right? (written 2026-12-15 by Melanikus for the AvP port)
+#
+# THE QUESTION. The Linux game plays through OpenAL Soft (built from the pinned source: cmake/openal_soft.cmake) and ALSA. A machine to test on may have no sound card
+# (WSL, a build server), and nobody hears a test anyway, so the test listens with ALSA's own "file" PCM: ALSA writes what the game plays to a file. This plays films and music
+# through the game's own film players and sound stream (tests/film_decode/film_play_probe.cpp), the sound system started as the game starts it (posix/platform_sound_posix.cpp),
+# and holds what comes out of ALSA to what the film's decoder gives (tests/film_decode/film_decode_probe.cpp) with tests/linux/pcm_compare.cpp: the same length, and the same
+# samples. Then it runs the program the game really is (avp_gl, no run of Hudson's) for a few seconds against the same file PCM, to see that its own start-up sound reaches ALSA.
+#
+# THE FAKE CARD. ALSA's "file" PCM on its "null" PCM takes sound as fast as it is given, and the mixer then makes silence as fast as the disk takes it (6 GB in 40 seconds, 12-15).
+# So the "file" PCM writes into a named pipe, and tests/linux/alsa_file_sink.cpp reads the pipe at the pace of a card and keeps at most <the most bytes> of it. Every run below is
+# also under ulimit -f. Nothing can fill a disk.
+#
+# NEEDS: the build dir of a build of this tree (cmake + ninja: it holds libbinkdec.a, libsmackerdec.a and third_party/ with OpenAL Soft), g++ with 32-bit support, and the game's
+# data (its FMVs folder). Writes only into $AVP_SOUND_TESTS_OUT (default ~/avp-sound-tests). The last line is "all sound tests passed" or says how many failed; the exit code
+# is 0 only for the first.
+#
+#   bash tests/linux/run-sound-tests.sh <build dir> <game data folder>
+
+set -u
+
+if [ $# -lt 2 ] || [ ! -d "$1/third_party/install/lib" ] || [ ! -d "$2/FMVs" ]; then
+	echo "usage: bash tests/linux/run-sound-tests.sh <build dir of this tree> <game data folder, with its FMVs>"
+	exit 2
+fi
+
+tree="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+build="$(cd "$1" && pwd)"
+data="$(cd "$2" && pwd)"
+out="${AVP_SOUND_TESTS_OUT:-$HOME/avp-sound-tests}"
+openal_lib="$build/third_party/install/lib"
+openal_include="$build/third_party/openal-soft-src/include"
+failed=0
+
+rm -rf "$out"
+mkdir -p "$out" || exit 2
+
+# the same settings the game is built with (CMakeLists.txt), for the files of the game that the probes build
+flags="-std=gnu++17 -m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -fno-strict-aliasing -fwrapv -O2 -w -DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64"
+includes="-I$tree/3dc -I$tree/3dc/video -I$tree/3dc/avp -I$tree/3dc/avp/support -I$tree/3dc/avp/win95 -I$tree/3dc/avp/win95/frontend -I$tree/3dc/avp/win95/gadgets -I$tree/3dc/include -I$tree/3dc/win95 -I$tree/win32 -I$tree/dependencies/libbinkdec/include -I$tree/dependencies/libsmackerdec/include -I$tree/posix/include -I$tree/posix -I$openal_include"
+
+say() { echo "$*"; }
+check() { # check <0 for passed> <what>
+	if [ "$1" -eq 0 ]; then say "  ok      $2"; else say "  FAILED  $2"; failed=$((failed + 1)); fi
+}
+
+say "== building the test programs"
+g++ -m32 -O1 -o "$out/alsa_file_sink" "$tree/tests/linux/alsa_file_sink.cpp" || { echo "alsa_file_sink did not build"; exit 2; }
+g++ -m32 -O1 -o "$out/pcm_compare" "$tree/tests/linux/pcm_compare.cpp" || { echo "pcm_compare did not build"; exit 2; }
+# the two decoders in one program, as the game has them: the decode probe is three files because the decoders have headers of the same names
+g++ $flags -I"$tree/tests/film_decode" -I"$tree/dependencies/libbinkdec/include" -c -o "$out/decode_bink.o" "$tree/tests/film_decode/film_decode_bink.cpp" &&
+g++ $flags -I"$tree/tests/film_decode" -I"$tree/dependencies/libsmackerdec/include" -c -o "$out/decode_smacker.o" "$tree/tests/film_decode/film_decode_smacker.cpp" &&
+g++ $flags -I"$tree/tests/film_decode" -c -o "$out/decode_main.o" "$tree/tests/film_decode/film_decode_probe.cpp" &&
+g++ -m32 -o "$out/film_decode_probe" "$out/decode_main.o" "$out/decode_bink.o" "$out/decode_smacker.o" "$build/libbinkdec.a" "$build/libsmackerdec.a" -lpthread || { echo "film_decode_probe did not build"; exit 2; }
+g++ $flags $includes -o "$out/film_play_probe" "$tree/tests/film_decode/film_play_probe.cpp" "$tree/3dc/video/BinkPlayback.cpp" "$tree/3dc/video/SmackerPlayback.cpp" "$tree/3dc/FmvPlayback.cpp" \
+	"$tree/3dc/RingBuffer.cpp" "$tree/3dc/avp/win95/openal_stream.cpp" "$tree/posix/platform_time_posix.cpp" "$tree/posix/platform_sound_posix.cpp" \
+	"$build/libbinkdec.a" "$build/libsmackerdec.a" -L"$openal_lib" -lopenal -Wl,-rpath,"$openal_lib" -lpthread -ldl || { echo "film_play_probe did not build"; exit 2; }
+
+# ---- the fake card ----
+
+pipe="$out/card.pipe"
+card_conf="$out/card.conf"
+mkfifo "$pipe" || exit 2
+cat > "$card_conf" <<CONF
+pcm.!default {
+	type file
+	slave.pcm { type null }
+	file "$pipe"
+	format "raw"
+}
+CONF
+
+# play_and_compare <name> <film path> <gain or "measure"> [milliseconds to stop after] [music]: the film's decoded sound, then the film played through ALSA's file PCM, then the compare.
+# A film stopped part way is compared as far as it was played ("all-played").
+play_and_compare() {
+	local name="$1" film="$2" gain="${3:-1}" stop_after="${4:-}" as_music="${5:-}"
+	local dump="$out/$name.decoded" played="$out/$name.played" log="$out/$name.log"
+
+	say "== $name: $(basename "$film")"
+	rm -f "$played"
+	FILM_DECODE_DUMP_SOUND="$dump" "$out/film_decode_probe" "$film" > "$out/$name.decode.txt" 2> "$out/$name.format.txt"
+	local format channels rate bits
+	format=$(grep "^sound:" "$out/$name.format.txt" | head -n 1)
+	channels=$(echo "$format" | sed -E 's/^sound: ([0-9]+) channels.*/\1/')
+	rate=$(echo "$format" | sed -E 's/^sound: [0-9]+ channels, ([0-9]+) Hz.*/\1/')
+	bits=$(echo "$format" | sed -E 's/^sound: [0-9]+ channels, [0-9]+ Hz, ([0-9]+) bits.*/\1/')
+	if [ -z "$channels" ] || [ -z "$rate" ] || [ -z "$bits" ]; then
+		check 1 "$name: the decoder reports the film's sound (channels, rate, bits)"
+		return
+	fi
+	say "  the film's sound: $channels channels, $rate Hz, $bits bits"
+
+	# a card takes what it is given at the pace it plays: the device is stereo, 32-bit floats, at the film's rate
+	"$out/alsa_file_sink" "$pipe" "$played" $((rate * 8)) 200000000 2> "$out/$name.sink.txt" &
+	local sink=$!
+	sleep 0.3
+	( ulimit -f 400000; ALSA_CONFIG_PATH="$card_conf" "$out/film_play_probe" "$film" $stop_after $as_music > "$log" 2>&1 )
+	local probe_exit=$?
+	sleep 0.3
+	kill "$sink" 2>/dev/null
+	wait "$sink" 2>/dev/null
+	cat "$log" | grep -v "^  (log" | sed 's/^/  /'
+	check "$probe_exit" "$name: the film played to its end through the game's players and stream"
+	grep -q "played through" "$log"; check $? "$name: the sound system was started and the sound went to OpenAL"
+	local given
+	given=$(sed -n 's/.*sound given \([0-9]*\) bytes.*/\1/p' "$log" | head -n 1)
+	[ -n "$stop_after" ] && given="all-played"
+	"$out/pcm_compare" "$played" "$dump" "$channels" "$rate" "$bits" "${given:-0}" "$gain" | sed 's/^/  /'
+	check "${PIPESTATUS[0]}" "$name: what ALSA was given is the film's sound, in length and in every sample"
+}
+
+# a film of two channels (Bink, the music and the logos) and one of one channel (Smacker's messages), each from the data
+bink_stereo="$data/FMVs/logos.bik"
+smacker="$data/FMVs/message121.smk"
+[ -f "$bink_stereo" ] && play_and_compare logos "$bink_stereo" 1
+[ -f "$smacker" ] && play_and_compare message121 "$smacker" measure
+# a level's music, opened as MusicPlayer.cpp opens it (sound only, by its own clock): the first 25 seconds of the Colony's track (the whole track is 3 minutes)
+music_track="$data/FMVs/02 Colony.bik"
+[ -f "$music_track" ] && play_and_compare colony-music "$music_track" 1 25000 music
+
+# ---- which sound system the game picks ----
+
+say "== which sound system the game picks (posix/platform_sound_posix.cpp)"
+g++ $flags $includes -o "$out/sound_driver_probe" "$tree/tests/linux/sound_driver_probe.cpp" "$tree/posix/platform_sound_posix.cpp" -L"$openal_lib" -lopenal -Wl,-rpath,"$openal_lib" -ldl || { echo "sound_driver_probe did not build"; exit 2; }
+# a card that opens and takes what it is given into a plain file (the probe opens a device and closes it, and plays nothing), and a machine with no card at all
+cat > "$out/card-in-a-file.conf" <<CONF
+pcm.!default {
+	type file
+	slave.pcm { type null }
+	file "$out/driver-card.raw"
+	format "raw"
+}
+CONF
+: > "$out/no-card.conf"
+
+# driver_case <name> <expected line start> <expected the device opens: yes|no> <env words...> -- <game words...>: runs the probe and holds its line to what is meant
+driver_case() {
+	local name="$1" expect="$2" opens="$3"
+	shift 3
+	local environment=()
+	while [ "$1" != "--" ]; do environment+=("$1"); shift; done
+	shift
+	local answer line
+	answer=$(env "${environment[@]}" "$out/sound_driver_probe" "$@" 2>"$out/driver.stderr")
+	line=$(echo "$answer" | grep "^chose")
+	echo "$answer" | grep -q "^self-test ok$"; check $? "$name: the probe's self-test of what a Hudson line is"
+	case "$line" in "$expect"*) check 0 "$name: $line" ;; *) check 1 "$name: said \"$line\", meant \"$expect...\"" ;; esac
+	if [ "$opens" = yes ]; then echo "$line" | grep -q "device none"; [ $? -ne 0 ]; check $? "$name: a device opened"; else echo "$line" | grep -q "device none"; check $? "$name: no device (the one asked for is not there)"; fi
+	sed 's/^/    /' "$out/driver.stderr" | grep -v "^    ALSA lib"
+}
+driver_case "a card, a player" "chose alsa;" yes ALSA_CONFIG_PATH="$out/card-in-a-file.conf" --
+driver_case "a card, a Hudson run" "chose null;" yes ALSA_CONFIG_PATH="$out/card-in-a-file.conf" -- -dev -statusoff -hudson level=genshd1
+driver_case "no card, a player" "chose null;" yes ALSA_CONFIG_PATH="$out/no-card.conf" --
+driver_case "the starter chose: null, with a card" "chose null;" yes ALSA_CONFIG_PATH="$out/card-in-a-file.conf" ALSOFT_DRIVERS=null --
+driver_case "the starter chose: alsa, with no card" "chose alsa;" no ALSA_CONFIG_PATH="$out/no-card.conf" ALSOFT_DRIVERS=alsa --
+rm -f "$out/driver-card.raw"
+
+# ---- the game itself ----
+
+# The program the game is (avp_gl), run as a player's game runs (no Hudson), hidden, for 40 seconds against the fake card, its OpenAL device at 44100 Hz (OpenAL Soft's own setting,
+# in a file named by ALSOFT_CONF) so that the films it starts with, which are 44100 Hz, go out unchanged. The game starts with two films, logos.bik (15.7 s) and then IntroSound.smk
+# (95 s, which the 40 seconds cut short). What ALSA was given is held to each film's decoded sound: found in what was played by its first loud sound, since the game plays
+# one film after the other, and sample for sample from there. (Found by the first run of this test, 12-15: the start-up sound is these two films, one after the other.)
+say "== the game itself: its start-up films' sound through ALSA"
+if [ ! -x "$build/avp_gl" ] || [ -z "${DISPLAY:-}" ]; then
+	say "  not run: this needs the built avp_gl and an X server (DISPLAY)"
+else
+	game="$out/game-run"
+	mkdir -p "$game" "$out/xdg" || exit 2
+	# the data as links, except the files the game writes (the game writes into its save folder, which is XDG_DATA_HOME's: made here), and the shaders, from this tree
+	for entry in "$data"/*; do
+		name=$(basename "$entry")
+		case "$name" in avp_log*.txt | AliensVsPredator.cfg | shaders) continue ;; esac
+		ln -s "$entry" "$game/$name"
+	done
+	ln -s "$tree/shaders" "$game/shaders"
+	printf '[general]\nfrequency = 44100\n' > "$out/alsoft.conf"
+	"$out/alsa_file_sink" "$pipe" "$out/game.played" $((44100 * 8)) 200000000 2> "$out/game.sink.txt" &
+	sink=$!
+	sleep 0.3
+	( cd "$game" && ulimit -f 400000 && ALSA_CONFIG_PATH="$card_conf" ALSOFT_CONF="$out/alsoft.conf" XDG_DATA_HOME="$out/xdg" AVPX_WINDOW_HIDDEN=1 timeout 40 "$build/avp_gl" > "$out/game.output.txt" 2>&1 )
+	kill "$sink" 2>/dev/null
+	wait "$sink" 2>/dev/null
+	sed 's/^/  /' "$out/game.output.txt" | grep "^  \[sound\]"
+	log="$out/xdg/My Games/Aliens versus Predator/avp_log.txt"
+	grep -a "Initialised OpenAL successfully" "$log" > /dev/null; check $? "the game started its sound (OpenAL) on its own"
+	grep -a "^film: FMVs/IntroSound.smk starts" "$log" | sed 's/^/  /' | cut -c1-200
+	grep -a -q "^film: FMVs/IntroSound.smk starts" "$log"; check $? "the game started its start-up film, IntroSound.smk"
+	FILM_DECODE_DUMP_SOUND="$out/game.logos.decoded" "$out/film_decode_probe" "$data/FMVs/logos.bik" > /dev/null 2> "$out/game.logos.format.txt"
+	FILM_DECODE_DUMP_SOUND="$out/game.intro.decoded" "$out/film_decode_probe" "$data/FMVs/IntroSound.smk" > /dev/null 2> "$out/game.intro.format.txt"
+	grep -q "^sound: 2 channels, 44100 Hz, 16 bits" "$out/game.logos.format.txt"; check $? "logos.bik's sound is 2 channels, 44100 Hz, 16 bits"
+	grep -q "^sound: 2 channels, 44100 Hz, 16 bits" "$out/game.intro.format.txt"; check $? "IntroSound.smk's sound is 2 channels, 44100 Hz, 16 bits"
+	"$out/pcm_compare" "$out/game.played" "$out/game.logos.decoded" 2 44100 16 matching 1 search | sed 's/^/  /'
+	check "${PIPESTATUS[0]}" "the game's own first film, logos.bik, came out of ALSA as the decoder's sound, every sample, to within 0.3 s of its end"
+	"$out/pcm_compare" "$out/game.played" "$out/game.intro.decoded" 2 44100 16 all-played 1 search | sed 's/^/  /'
+	check "${PIPESTATUS[0]}" "the game's own second film, IntroSound.smk, came out of ALSA as the decoder's sound, every sample, as far as the run went"
+fi
+
+if [ "$failed" -eq 0 ]; then
+	say "all sound tests passed"
+	exit 0
+fi
+say "$failed sound checks FAILED"
+exit 1

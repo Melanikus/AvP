@@ -4,8 +4,9 @@ Written 2026-12-15 for the AvP port (the Linux build's films).
 
 The game's films are Bink (`.bik`: the menu background, the logos, the intros and outros, the level music) and Smacker (`.smk`: the messages). On Linux the game's own film
 code plays them (`3dc/FmvCutscenes.cpp`, `3dc/FmvPlayback.cpp`, `3dc/video/BinkPlayback.cpp`, `3dc/video/SmackerPlayback.cpp`), through the same decoders as on Windows
-(`dependencies/libbinkdec`, `dependencies/libsmackerdec`), with SOUND OFF: the sound goes to a stream that takes it and plays none (`posix/silent_stream_posix.cpp`), and the log says
-so once. The picture is drawn by the OpenGL renderer's film shaders, which are not written yet.
+(`dependencies/libbinkdec`, `dependencies/libsmackerdec`), and their sound goes to the game's own sound stream (`3dc/avp/win95/openal_stream.cpp`) and OpenAL Soft, as on Windows: through ALSA where there is a sound card, and through OpenAL Soft's
+null sound system (silent, at the pace the sound would play) where there is none or in a Hudson run (`posix/platform_sound_posix.cpp`). `tests/linux/run-sound-tests.sh` plays films and
+music through ALSA's own "file" PCM and holds what comes out to the decoder's sound, sample for sample. The picture is drawn by the OpenGL renderer's film shaders.
 
 ## film_decode_probe: the same films, the same pictures
 
@@ -22,13 +23,14 @@ Run on Windows (Microsoft's compiler, the decoders' own Release settings) and on
 * the **Smacker sound**: the same for all 56 films, byte for byte;
 * the **Bink sound**: the same number of bytes for all 79, but the sums differ for the 22 films that have sound. The Bink audio is made with floating point (a transform), which the two
   compilers round differently. For `logos.bik`, sample by sample (`FILM_DECODE_DUMP_SOUND=<file>` writes the sound the decoder gave): 144 of 1,390,080 samples differ, by at most 1
-  of 32,767. Nothing hears that, and the Linux game plays no sound yet.
+  of 32,767. Nothing hears that (and `tests/linux/run-sound-tests.sh` holds what the game plays to what the Linux decoder gives).
 
 ## film_play_probe: the game's own players, played
 
-`film_play_probe <film> [stop after this many milliseconds]` opens a film with `BinkPlayback` or `SmackerPlayback` as the game does, takes each frame the decoding thread has ready the way
+`film_play_probe <film> [stop after this many milliseconds [music]]` opens a film with `BinkPlayback` or `SmackerPlayback` as the game does, takes each frame the decoding thread has ready the way
 the drawing does (`ConvertFrame`, into stand-in textures that are memory only), and says how many frames the file has, how many came, how long it took against how long the film is, and
-how much sound the stream was given and "heard". Linux, 2026-12-15:
+how much sound the stream was given and OpenAL "heard". The film's sound goes through the sound system as the game starts it, with the device at the film's own rate (tests/linux/run-sound-tests.sh
+holds it to the decoder's). With `music` a `.bik` is opened as a level's music is (sound only, by its own clock). Linux, 2026-12-15:
 
 | film | frames | took | the film is |
 | --- | --- | --- | --- |
@@ -42,4 +44,5 @@ A film stopped part way (`02 Colony.bik` at 1.5 s, `message2.smk` at 1.2 s) stop
 
 Linux (the 32-bit libraries, as the game's build has them): build `dependencies/libbinkdec/src/*` and `dependencies/libsmackerdec/src/*` each with its own `-I<lib>/include`, and
 the three probe files, as the comments above say; the play probe also needs `3dc/video/BinkPlayback.cpp`, `SmackerPlayback.cpp`, `3dc/FmvPlayback.cpp`, `3dc/RingBuffer.cpp`,
-`posix/silent_stream_posix.cpp` and `posix/platform_time_posix.cpp`. Windows: the same decoder files and the three probe files with `cl`, as `/O2 /arch:SSE /fp:precise /MD` (no `/J`).
+`3dc/avp/win95/openal_stream.cpp`, `posix/platform_sound_posix.cpp` and `posix/platform_time_posix.cpp`, linked with the build's own OpenAL Soft (`third_party/install/lib/libopenal.so`, made by
+`cmake/openal_soft.cmake`); `tests/linux/run-sound-tests.sh` builds and runs it. Windows: the same decoder files and the three probe files with `cl`, as `/O2 /arch:SSE /fp:precise /MD` (no `/J`).

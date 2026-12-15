@@ -9,7 +9,8 @@
 # HOW TO RUN IT (Ubuntu 24.04, gcc 13 with multilib, cmake, ninja):
 #   cmake -S . -B ~/avp-build -G Ninja
 #   ninja -C ~/avp-build -k 0 2> ~/avp-build/errors.txt     # -k 0: go on after an error, so the whole list of them is there
-# The third-party headers (OpenAL, ENet, fmt ...) are the libraries' own source, built and scanned by us (the project's rule: nothing precompiled);
+# OpenAL Soft (and the fmt it needs) is built here from the same pinned source the Windows build uses: cmake/openal_soft.cmake says where it looks for the archives.
+# The other third-party headers (ENet, fmt ...) are the libraries' own source, built and scanned by us (the project's rule: nothing precompiled);
 # until that build exists here, point at their headers with -DAVP_THIRD_PARTY_INCLUDE=<folder> to see what the compile says.
 
 cmake_minimum_required(VERSION 3.20)
@@ -21,6 +22,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 include(cmake/avp_sources.cmake)
+include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
 
 # ---- The settings. Each one that changes what the code MEANS (not only how fast it runs) says which line of AvP.vcxproj it matches. ----
 
@@ -134,6 +136,9 @@ function(avp_apply_game_settings target)
 		posix/include
 	)
 
+	# OpenAL's own headers, from the unpacked pinned source (cmake/openal_soft.cmake), before any other folder's AL/
+	target_include_directories(${target} PRIVATE "${AVP_OPENAL_INCLUDE}")
+
 	if(AVP_THIRD_PARTY_INCLUDE)
 		target_include_directories(${target} PRIVATE "${AVP_THIRD_PARTY_INCLUDE}")
 	endif()
@@ -159,7 +164,7 @@ target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/i
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec avp_openal pthread dl m)
 
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
@@ -167,13 +172,13 @@ set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
-target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl binkdec smackerdec X11 GL pthread dl m)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl binkdec smackerdec avp_openal X11 GL pthread dl m)
 target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 
 # ---- The two film decoders, built from their own source as static libraries, linked into both programs ----
 # libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp call them, and
-# play the films on Linux too (silent: posix/silent_stream_posix.cpp). The two libraries each have classes of the same names (FileStream, BitReader, HuffmanVLC, LogError),
+# play the films on Linux too (their sound goes to OpenAL, as on Windows). The two libraries each have classes of the same names (FileStream, BitReader, HuffmanVLC, LogError),
 # which a program that links both gets one of: as the Windows game's is. tests/film_decode shows that the pictures and the sound's bytes come out the same either way.
 # Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
 # in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
