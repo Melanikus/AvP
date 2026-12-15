@@ -10498,10 +10498,11 @@ static void DrawUnderwater(bool gunDrawn)
 
 #ifndef USE_D3D9   // every other renderer (added 2026-12-15 for the AvP port)
 // What the light passes of the shadow pass read from here (render_screen_passes.h; render_gl_shadows.cpp's ShadowMarks_* calls draw them).
-// The surface pictures' target (toySurfacePicturesGL above): 0 while none is made, and then the light passes stay off.
+// The surface pictures' target (toySurfacePicturesGL above): 0 while none can be made, and then the light passes stay off. Asking makes the targets when they are not there (the shadow pass
+// alone asks for them before any lamp or sun has: SurfacePicturesMayBeDrawnThisFrame), and that does not ask back.
 int ToyShadows_SurfacePicturesGL()
 {
-	return toySurfacePicturesGL;
+	return ToyMakeTargetsGL() ? toySurfacePicturesGL : 0;
 }
 
 bool ToyShadows_SurfacePicturesAreFromThisFrame()
