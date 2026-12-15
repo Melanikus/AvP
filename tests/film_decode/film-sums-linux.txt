@@ -1,0 +1,79 @@
+01 Marine Music 1.bik  bik  frames 3617  size 4x4  rate 15.000  tracks 1  video 5fec7c5f8f9e6605  sound 42539520 96561077c42a4d1b
+02 Colony.bik  bik  frames 4922  size 4x4  rate 15.000  tracks 1  video 81dfdf5446197de5  sound 57884160 8b7ffe65733dd077
+03 Invasion.bik  bik  frames 3754  size 4x4  rate 15.000  tracks 1  video 313e055bede92fe5  sound 44152320 91d4808160b6eaf3
+04 Orbital.bik  bik  frames 4680  size 4x4  rate 15.000  tracks 1  video fe52cbacd9db8a25  sound 55042560 49e16ce0cb3b4300
+05 Tyrargo.bik  bik  frames 4549  size 4x4  rate 15.000  tracks 1  video c313e5e06778c985  sound 53498880 7fe0eb608ab36fb5
+06 Waterfall.bik  bik  frames 4280  size 4x4  rate 15.000  tracks 1  video b4d28a6c8d835c25  sound 50334720 5e44408c3ccf2e8e
+07 Area 52.bik  bik  frames 4104  size 4x4  rate 15.000  tracks 1  video 31626620e88a5225  sound 48268800 c9733a7217b92b30
+08 Vaults.bik  bik  frames 5139  size 4x4  rate 15.000  tracks 1  video 1bd99618eef9adc5  sound 60441600 85c6b2a539682a8f
+09 Fury 161.bik  bik  frames 3869  size 4x4  rate 15.000  tracks 1  video c8c2cb7c97f98e85  sound 45504000 7f14483556e7819b
+10 Caverns.bik  bik  frames 3541  size 4x4  rate 15.000  tracks 1  video 3125a081f0fee785  sound 41648640 96e66b38a45ffa95
+11 Ferarco.bik  bik  frames 4997  size 4x4  rate 15.000  tracks 1  video fb7e8ae3d53e1185  sound 58767360 2fcf7dca939d299b
+12 Temple.bik  bik  frames 3380  size 4x4  rate 15.000  tracks 1  video 1292c1fe627952a5  sound 39751680 70250804698d04dd
+13 Gateway.bik  bik  frames 5098  size 4x4  rate 15.000  tracks 1  video a226f8ab6e7e07e5  sound 59957760 ea1d129750224df8
+14 Escape.bik  bik  frames 4678  size 4x4  rate 15.000  tracks 1  video bdb3f16ab4daa665  sound 55019520 91c79e2a5433f3e2
+15 Earthbound.bik  bik  frames 4130  size 4x4  rate 15.000  tracks 1  video 9ad9b8cd767c90e5  sound 48576000 0ad54fc96ab8cbba
+AlienIntro.bik  bik  frames 809  size 640x360  rate 30.000  tracks 1  video c4b48383d5879ba3  sound 4761600 3b900f1573fdc6dd
+AlienOutro.bik  bik  frames 1000  size 640x360  rate 30.000  tracks 1  video 7c8b0e95c69bed5d  sound 5882880 a444d6462fdc56a5
+IntroSound.smk  smk  frames 953  size 4x4  rate 10.000  tracks 1  video 9103a064d5c7a665  sound 16810920 8e9c96cc9642ce6e
+MarineIntro.bik  bik  frames 728  size 640x360  rate 30.000  tracks 1  video 69698b5807703641  sound 4285440 1d25d5f0718d3da2
+MarineOutro.bik  bik  frames 451  size 640x360  rate 15.000  tracks 1  video 0c3ec6c1dfcc2af5  sound 5306880 f380a59d545c6b7d
+Menubackground.bik  bik  frames 110  size 640x380  rate 15.000  tracks 0  video 63296d8759c8c9c2  sound 0 cbf29ce484222325
+Message154.smk  smk  frames 409  size 128x96  rate 15.000  tracks 1  video b17b7e963936d4e8  sound 601149 4148e88272d675f9
+Message158.smk  smk  frames 465  size 128x96  rate 15.000  tracks 1  video 934b7fa964680448  sound 683461 26cd6d43903e89fd
+PredatorIntro.bik  bik  frames 440  size 640x360  rate 15.000  tracks 1  video af2fcb760eeaed9d  sound 5176320 1968b28b45ba6473
+PredatorOutro.bik  bik  frames 642  size 640x360  rate 30.000  tracks 1  video b980d480aa0d8aeb  sound 3778560 09995eaf07f3bf49
+logos.bik  bik  frames 236  size 640x360  rate 15.000  tracks 1  video 2a414e1efdb02123  sound 2780160 1112ba58223009a3
+message100.smk  smk  frames 185  size 128x96  rate 15.000  tracks 1  video 6e8cd0c2b78592f6  sound 271920 389ea414eccf7b84
+message101.smk  smk  frames 190  size 128x96  rate 15.000  tracks 1  video f28bc0bd8fffc87f  sound 279263 e5bda8be95f005fa
+message103.smk  smk  frames 249  size 128x96  rate 15.000  tracks 1  video 2ea73c7724638514  sound 365985 0d720771c728edb0
+message106.smk  smk  frames 157  size 128x96  rate 15.000  tracks 1  video 323f187c21d7c263  sound 230753 d03d699dc8ab0b99
+message108.smk  smk  frames 232  size 128x96  rate 15.000  tracks 1  video 0497fde56e5c2dcb  sound 341003 0681cb1306255969
+message114.smk  smk  frames 154  size 128x96  rate 15.000  tracks 1  video 2c8d9e49f182ffd1  sound 226343 86507be05738538c
+message120.smk  smk  frames 289  size 128x96  rate 15.000  tracks 1  video b81a03560b2b2937  sound 424771 5765f4b0282e7d24
+message121.smk  smk  frames 164  size 128x96  rate 15.000  tracks 1  video 97852c9b7357c252  sound 241050 9c7cb2e0d4dc3348
+message140.smk  smk  frames 281  size 128x96  rate 15.000  tracks 1  video 5805f558368e5eaa  sound 413018 87605818de6016a5
+message141.smk  smk  frames 283  size 128x96  rate 15.000  tracks 1  video 8cf6f4df1d337c9a  sound 415951 7785a811173f01d9
+message142.smk  smk  frames 334  size 128x96  rate 15.000  tracks 1  video 17dabadfac71378b  sound 490921 bd4f6c74bd3c1095
+message144.smk  smk  frames 272  size 128x96  rate 15.000  tracks 1  video 978a5cd2b81e4379  sound 399788 c34ca75da6cbbd63
+message145.smk  smk  frames 228  size 128x96  rate 15.000  tracks 1  video d577434d176dd907  sound 335115 3e0372cd869fdf43
+message167.smk  smk  frames 204  size 128x96  rate 15.000  tracks 1  video 5c77b92ed3d84a88  sound 299835 92e03a57a0c4e7ea
+message168.smk  smk  frames 146  size 128x96  rate 15.000  tracks 1  video 7d32f488fb338319  sound 214590 c2ba69f333c3331c
+message170.smk  smk  frames 331  size 128x96  rate 15.000  tracks 1  video 36657ca0660f0891  sound 486511 29ca678d53858132
+message2.smk  smk  frames 3567  size 128x96  rate 15.000  tracks 1  video dfca5335653765c3  sound 5243492 8f48e58d33ce2727
+message201.smk  smk  frames 155  size 128x96  rate 15.000  tracks 1  video bcf78e23acb38096  sound 227820 b5588f3e2f99eef8
+message205.smk  smk  frames 155  size 128x96  rate 15.000  tracks 1  video f0475c338df07004  sound 227820 55544c708456c6ed
+message211.smk  smk  frames 228  size 128x96  rate 15.000  tracks 1  video 1067c78cf1cdf9ed  sound 335115 ad6792242ebb9aa9
+message213.smk  smk  frames 413  size 128x96  rate 15.000  tracks 1  video 521589eb04d4b754  sound 607036 aad8b3b63d4ebcc3
+message214.smk  smk  frames 129  size 128x96  rate 15.000  tracks 1  video d57a68cf28f0ee4e  sound 189607 94250c8e6d447e35
+message237.smk  smk  frames 131  size 128x96  rate 15.000  tracks 1  video dd275b939a761b60  sound 192540 30d16c217ed0df77
+message238.smk  smk  frames 113  size 128x96  rate 15.000  tracks 1  video 0d1eca10f86347e2  sound 166080 b7d301124d3ecef6
+message239.smk  smk  frames 133  size 128x96  rate 15.000  tracks 1  video 99cc4024cd5d1591  sound 195473 5649e6fff80cfdc9
+message25.smk  smk  frames 263  size 128x96  rate 15.000  tracks 1  video c5deadc00aba1ac5  sound 386558 225030f0c34d2868
+message254.smk  smk  frames 157  size 128x96  rate 15.000  tracks 1  video cd366664ab4dcd61  sound 230753 dc3e979bfb9db08e
+message257.smk  smk  frames 142  size 128x96  rate 15.000  tracks 1  video e287bce75a729d99  sound 208703 8aba9d3a308966b0
+message261.smk  smk  frames 207  size 128x96  rate 15.000  tracks 1  video 5b3ac813a3aeb426  sound 304245 381c233a2114e8f6
+message27.smk  smk  frames 258  size 128x96  rate 15.000  tracks 1  video 123f895a6379a3aa  sound 379215 e5aa6ad4f5f90ed5
+message277.smk  smk  frames 3509  size 128x96  rate 15.000  tracks 1  video 5309bef1b3be1311  sound 5158232 ea97a4764872545b
+message28.smk  smk  frames 167  size 128x96  rate 15.000  tracks 1  video e6c408156bfcc9ed  sound 245460 68eba593bc8e6158
+message298.smk  smk  frames 330  size 128x96  rate 15.000  tracks 1  video b3a330a7011729b0  sound 485033 db5b18d9ede8591a
+message299.smk  smk  frames 181  size 128x96  rate 15.000  tracks 1  video fc6144b59817d847  sound 266033 0e0c24a8f3a3667f
+message347.smk  smk  frames 148  size 128x96  rate 15.000  tracks 1  video a4fc27118ca9539a  sound 217523 d1ec16113e1b38bd
+message348.smk  smk  frames 146  size 128x96  rate 15.000  tracks 1  video 16fd58569ae78960  sound 214590 d6b08305b7bc00f5
+message349.smk  smk  frames 156  size 128x96  rate 15.000  tracks 1  video 315a861e72c666c0  sound 229275 c08e1c35e55a1896
+message35.smk  smk  frames 229  size 128x96  rate 15.000  tracks 1  video 44e1b80ed0bee1d3  sound 336593 3772a0ab74aa1edb
+message36.smk  smk  frames 209  size 128x96  rate 15.000  tracks 1  video 35fe52fa281a04d7  sound 307178 9eaa507723b8f5c2
+message37.smk  smk  frames 155  size 128x96  rate 15.000  tracks 1  video 744ec40fba0b68f8  sound 227820 a8b407c027de4e95
+message385.smk  smk  frames 532  size 128x96  rate 15.000  tracks 1  video 4304f6ef07a05a4f  sound 781959 e61e85b3b1d6bbe3
+message386.smk  smk  frames 252  size 128x96  rate 15.000  tracks 1  video 3c70ef2d1e510887  sound 370395 408601ecdd984891
+message387.smk  smk  frames 228  size 128x96  rate 15.000  tracks 1  video d47ebb569df0e79c  sound 335115 f7130a5e6a68e362
+message388.smk  smk  frames 201  size 128x96  rate 15.000  tracks 1  video b93f2e98dd695297  sound 295425 0835d06991634294
+message414.smk  smk  frames 244  size 128x96  rate 15.000  tracks 1  video 03a20d485f94d364  sound 358643 eb6f66f0203efdb1
+message415.smk  smk  frames 185  size 128x96  rate 15.000  tracks 1  video 7f7801daf4f793c5  sound 271920 f67917036cdbc39c
+message416.smk  smk  frames 112  size 128x96  rate 15.000  tracks 1  video e2f238e037199264  sound 164603 db59eb5bdbd0073f
+message47.smk  smk  frames 287  size 128x96  rate 15.000  tracks 1  video daf17863df76e806  sound 421838 ef758554446cb55d
+message50.smk  smk  frames 337  size 128x96  rate 15.000  tracks 1  video c07d231cbb8176fd  sound 495331 9bbfbb8f35d03b83
+message55.smk  smk  frames 229  size 128x96  rate 15.000  tracks 1  video bb305d8ad4ca6067  sound 336593 5a077bc18bf7f7ef
+message64.smk  smk  frames 146  size 128x96  rate 15.000  tracks 1  video c31bbc9a7078361d  sound 214590 66b8cc3e76d05f05
+message67.smk  smk  frames 158  size 128x96  rate 15.000  tracks 1  video e6ec1754ef8399cf  sound 232230 04c342c9a386e836
+message69.smk  smk  frames 288  size 128x96  rate 15.000  tracks 1  video aab7cc4e6bd04cb4  sound 423315 48b21e011dd521da

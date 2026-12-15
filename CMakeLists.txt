@@ -153,7 +153,7 @@ target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/i
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)
-target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null pthread dl m)
+target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec pthread dl m)
 
 target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
@@ -161,13 +161,14 @@ set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
-target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl X11 GL pthread dl m)
+target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl binkdec smackerdec X11 GL pthread dl m)
 target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 
-# ---- The two film decoders, built from their own source as static libraries, linked into nothing yet ----
-# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp, which
-# call them, are not built on Linux yet: a headless run has no film (posix/headless_media_posix.cpp). So these two libraries only show that the decoders build.
+# ---- The two film decoders, built from their own source as static libraries, linked into both programs ----
+# libbinkdec and libsmackerdec are vendored source (Barry's decoders; dependencies/*/COPYING). The game's own BinkPlayback.cpp and SmackerPlayback.cpp call them, and
+# play the films on Linux too (silent: posix/silent_stream_posix.cpp). The two libraries each have classes of the same names (FileStream, BitReader, HuffmanVLC, LogError),
+# which a program that links both gets one of: as the Windows game's is. tests/film_decode shows that the pictures and the sound's bytes come out the same either way.
 # Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
 # in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
 set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2)
