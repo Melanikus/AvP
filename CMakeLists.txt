@@ -140,6 +140,10 @@ foreach(library avp_portable avp_window_headless avp_window_x11 avp_renderer_gl 
 	avp_apply_game_settings(${library})
 endforeach()
 
+# The OpenGL renderer reads OpenGL's names from the Khronos header, GL/glcorearb.h (dependencies/khronos-opengl, the same folder the Windows build uses),
+# and finds each function through the window (PlatformGL_ProcAddress): the system's own GL/gl.h is not read by it
+target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/include)
+
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
 # the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
 add_executable(avp_headless)

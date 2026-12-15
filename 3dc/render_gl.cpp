@@ -1,77 +1,247 @@
-// render_gl.cpp: the renderer that draws with OpenGL, behind the render seam (render_seam.h). Written 2026-12-15 for the AvP port.
+// render_gl.cpp: the renderer that draws with OpenGL 3.3 core, for avp_gl. Written 2026-12-15 for the AvP port.
 //
-// WHAT IT IS. The game fills its render lists, and the seam's walk (RenderList::DrawThroughSeam) asks a renderer for a few plain things, one
-// after another: the list's buffers, the depth's writes, how a polygon mixes with what is there, and triangles. This renderer answers them
-// with OpenGL, into the window platform_gl.h names (X11 and GLX on Linux, WGL on Windows). The same file builds on both.
+// WHAT IT IS. The game draws the same way whatever renderer it has (renderer.h): it fills buffers of corners and of index numbers, says how a
+// corner is laid out (VertexDeclaration), picks a pair of shaders by name (an "effect", ShaderManager.h), sets their numbers (the matrix first), and
+// asks for triangles. win32/d3_func.cpp answers all that with Direct3D 9. This file answers it with OpenGL 3.3 core, into the window platform_gl.h
+// names (X11 and GLX on Linux). There is none of OpenGL's old fixed pipeline here: every corner is in an OpenGL buffer, every layout is a vertex
+// array object, and every triangle goes through a GLSL shader.
 //
-// THIS FIRST STEP: TRIANGLES IN THEIR CORNERS' COLOURS. It draws with OpenGL 1.1's own fixed pipeline: client arrays (the corners are read
-// straight from the game's own bytes), one projection matrix, and the depth test. Everything it calls is in OpenGL 1.1, which every system's
-// OpenGL library exports by name (libGL on Linux, opengl32.dll on Windows), so nothing has to be looked up first. The window's context has to be
-// a "compatibility" one (Mesa's on Linux is), because OpenGL's "core" contexts have dropped the fixed pipeline. No pictures yet: SetPicture,
-// the filtering and the wrapping are taken and not used, and every triangle is its corners' colours, which are the game's own lighting.
+// WHAT IS NOT HERE. The render states (how a polygon mixes with what is there, the depth writes, the filtering's record, the wire frame) are in their
+// own file; the pictures are render_gl_textures.cpp's and gl_picture.cpp's; the screen's size and the video modes are render_gl_screen.cpp's. This file
+// reads the first two: the filtering from CurrentRenderStates and each stage's picture and wrap from render_gl_textures.h, when it draws.
 //
-// WHAT IT KEEPS. A buffer the game fills (VertexBuffer, IndexBuffer) is kept in memory here as plain bytes (RendererThing, below). A buffer's
-// layout (VertexDeclaration) is copied when it is made, because VertexDeclaration::Create forgets its own copy once the renderer says yes.
+// THE SHADERS ARE FILES. The Direct3D 9 renderer compiles shaders/<name> (HLSL). This one compiles shaders/glsl/<name>.glsl: the same file's name
+// with .glsl on the end, so vertex.vsh is shaders/glsl/vertex.vsh.glsl. A shader with no such file is HELD: the renderer says it can't make it,
+// the effect that needs it is kNullEffectID, and the game goes without it, as on a card that refuses one. What a GLSL file must say, so that any of
+// them works with this loader, is under THE RULES FOR A GLSL FILE below. Only the plain shaders of the stock game have files for now (2026-12-15):
+// the shadows, the extra shaders, the planets, the water and the fire effects are held.
 //
-// THE MATRIX. The game works out each corner's place relative to the eye itself, and the card only applies the projection: d3d_render.cpp sets
-// it in the shader's register 0 ("WorldViewProj") before a list is drawn. Here R_SetVertexShaderConstant keeps register 0's matrix, and the
-// next list is drawn with it. Direct3D writes a corner as a row of numbers times the matrix, OpenGL as the matrix times a column, so the same 16
-// numbers in memory mean the same to both (Direct3D keeps a matrix by rows, OpenGL by columns). One thing differs: what can be seen has a depth
-// of 0 to 1 in Direct3D and -1 to 1 in OpenGL, so the depth column is changed to match (the new depth is twice the old, less w).
+// WHAT COMES IN IS CHECKED (Tao 3). The card reads the corners itself, so a draw that names a corner past a buffer's end would be a read past
+// it. Each buffer's bytes are kept here as well as on the card, and every index number of a draw is checked against them before the draw; a
+// draw with one that isn't inside is refused whole, and counted (RenderGL_RefusedDraws). A shader file is read only up to a size, and must be
+// text. A shader that doesn't compile or link is written to the log with its own text, and the draws that need it are refused: never a crash.
 //
-// THE COLOURS. A corner's colour is Direct3D's: four bytes in memory, blue, green, red, alpha. OpenGL 1.1 reads red first, so a list's colours
-// are copied with blue and red swapped, into a list of this renderer's own, when the list starts.
-//
-// WHAT COMES IN IS CHECKED (Tao 3). OpenGL reads the corners straight from memory, so a corner number past the buffer's end would be a read past
-// it. Every number of a draw is checked against its buffer before the draw; a draw with one that isn't is refused whole, and counted.
+// THE GAPS, said here so they aren't forgotten. Stage 1 and above are bound for the shaders that read them (tallText's cloud), but nothing
+// draws into a picture yet (the light passes are held). Direct3D 9 puts a pixel's centre at its corner and OpenGL at its middle, so a picture
+// drawn pixel for pixel (the HUD) may sit half a pixel off; it is to be seen first, then fixed if it shows.
 
-#ifdef _WIN32
-#include <windows.h>   // Windows' own GL/gl.h needs its names (APIENTRY, WINGDIAPI)
-#endif
-#include <GL/gl.h>
+#include <GL/glcorearb.h>   // the Khronos header (dependencies/khronos-opengl): OpenGL's types, its numbers and its functions' types
 
-#include "render_seam.h"
+#include "3dc.h"
+#include "renderer.h"
+#include "render_common.h"      // d3d: the renderer's record (the field of view, the effects)
+#include "render_start.h"       // what every renderer makes at its start
+#include "renderStates.h"       // RENDERSTATES: the record of the card's settings
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
+#include "ShaderManager.h"      // kNullEffectID
+#include "TextureManager.h"
+#include "vdb.h"                // ScreenDescriptorBlock: the screen's size, which the game reads
+#include "ConfigFile.h"
+#include "console.h"
+#include "logstring.h"
+#include "frame_timing.h"
 #include "platform_gl.h"
-#include "render_tripwire.h"   // Headless
+#include "render_gl_textures.h"  // each stage's picture and wrap
+#include "render_tripwire.h"     // Headless
 
 #include <stdint.h>
 #include <string.h>
+#include <algorithm>
+#include <fstream>
 #include <new>
+#include <string>
 #include <vector>
+
+extern RENDERSTATES CurrentRenderStates;   // the record of the card's settings (its own file keeps it)
 
 // THE WINDOW IS SHOWN. The renderer that draws nothing (render_null.cpp, in both Linux programs) sets Headless to true for every run, because
 // it has no screen, and the Linux window (platform_window_x11_game.cpp) keeps itself hidden while Headless is true. A program with this renderer
 // has a screen, so Headless is set back to false here, before the game starts; the word -renderheadless still sets it to true, as on Windows,
 // and then the window stays hidden while it is drawn into. C++ gives every variable that starts as a plain constant (render_null.cpp's
-// "bool Headless = true") its value before it runs any code like this line, so this always comes after it, and before main. On Windows Headless
-// already starts as false (render_tripwire.cpp), and -rendergl sets it to true after this, so this changes nothing there.
+// "bool Headless = true") its value before it runs any code like this line, so this always comes after it, and before main.
 static bool const theWindowIsShown = (Headless = false, true);
 
-// What this renderer makes for the game (render_null_handles.h only declares it): a buffer's bytes, or the layout of a buffer's corners
+// ---- THE OPENGL FUNCTIONS ----
+// Every OpenGL function this file calls is looked up by its name once, when the renderer starts (LoadTheFunctions), through the window's
+// PlatformGL_ProcAddress, and kept here: gl.Clear is glClear. Each line is the function's type in glcorearb.h, then its name less "gl".
+
+#define AVP_GL_FUNCTIONS(X) \
+	X(PFNGLGETSTRINGPROC, GetString) \
+	X(PFNGLGETINTEGERVPROC, GetIntegerv) \
+	X(PFNGLVIEWPORTPROC, Viewport) \
+	X(PFNGLCLEARCOLORPROC, ClearColor) \
+	X(PFNGLCLEARDEPTHPROC, ClearDepth) \
+	X(PFNGLCLEARPROC, Clear) \
+	X(PFNGLENABLEPROC, Enable) \
+	X(PFNGLDISABLEPROC, Disable) \
+	X(PFNGLDEPTHFUNCPROC, DepthFunc) \
+	X(PFNGLDEPTHMASKPROC, DepthMask) \
+	X(PFNGLBLENDFUNCPROC, BlendFunc) \
+	X(PFNGLPOLYGONMODEPROC, PolygonMode) \
+	X(PFNGLBINDTEXTUREPROC, BindTexture) \
+	X(PFNGLACTIVETEXTUREPROC, ActiveTexture) \
+	X(PFNGLDRAWARRAYSPROC, DrawArrays) \
+	X(PFNGLDRAWELEMENTSBASEVERTEXPROC, DrawElementsBaseVertex) \
+	X(PFNGLGENBUFFERSPROC, GenBuffers) \
+	X(PFNGLDELETEBUFFERSPROC, DeleteBuffers) \
+	X(PFNGLBINDBUFFERPROC, BindBuffer) \
+	X(PFNGLBUFFERDATAPROC, BufferData) \
+	X(PFNGLBUFFERSUBDATAPROC, BufferSubData) \
+	X(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays) \
+	X(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays) \
+	X(PFNGLBINDVERTEXARRAYPROC, BindVertexArray) \
+	X(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer) \
+	X(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray) \
+	X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, DisableVertexAttribArray) \
+	X(PFNGLVERTEXATTRIB4FPROC, VertexAttrib4f) \
+	X(PFNGLCREATESHADERPROC, CreateShader) \
+	X(PFNGLSHADERSOURCEPROC, ShaderSource) \
+	X(PFNGLCOMPILESHADERPROC, CompileShader) \
+	X(PFNGLGETSHADERIVPROC, GetShaderiv) \
+	X(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog) \
+	X(PFNGLDELETESHADERPROC, DeleteShader) \
+	X(PFNGLCREATEPROGRAMPROC, CreateProgram) \
+	X(PFNGLATTACHSHADERPROC, AttachShader) \
+	X(PFNGLBINDATTRIBLOCATIONPROC, BindAttribLocation) \
+	X(PFNGLBINDFRAGDATALOCATIONPROC, BindFragDataLocation) \
+	X(PFNGLLINKPROGRAMPROC, LinkProgram) \
+	X(PFNGLGETPROGRAMIVPROC, GetProgramiv) \
+	X(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog) \
+	X(PFNGLDELETEPROGRAMPROC, DeleteProgram) \
+	X(PFNGLUSEPROGRAMPROC, UseProgram) \
+	X(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) \
+	X(PFNGLUNIFORM1IPROC, Uniform1i) \
+	X(PFNGLUNIFORM1FVPROC, Uniform1fv) \
+	X(PFNGLUNIFORM3FVPROC, Uniform3fv) \
+	X(PFNGLUNIFORM4FVPROC, Uniform4fv) \
+	X(PFNGLUNIFORMMATRIX4FVPROC, UniformMatrix4fv) \
+	X(PFNGLGENSAMPLERSPROC, GenSamplers) \
+	X(PFNGLDELETESAMPLERSPROC, DeleteSamplers) \
+	X(PFNGLBINDSAMPLERPROC, BindSampler) \
+	X(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)
+
+namespace
+{
+	struct GLFunctions
+	{
+#define AVP_GL_MEMBER(type, name) type name;
+		AVP_GL_FUNCTIONS(AVP_GL_MEMBER)
+#undef AVP_GL_MEMBER
+	};
+
+	GLFunctions gl;
+	bool functionsFound = false;
+
+	// Finds every function above. False, with the names not found, when one isn't there: the renderer then doesn't start.
+	bool LoadTheFunctions()
+	{
+		std::string missing;
+
+#define AVP_GL_LOAD(type, name) \
+		{ \
+			void *const address = PlatformGL_ProcAddress("gl" #name); \
+			gl.name = reinterpret_cast<type>(address); \
+			if (!address) \
+			{ \
+				missing += " gl" #name; \
+			} \
+		}
+		AVP_GL_FUNCTIONS(AVP_GL_LOAD)
+#undef AVP_GL_LOAD
+
+		if (!missing.empty())
+		{
+			Con_PrintError("This OpenGL doesn't give the renderer these functions, so it can't start:" + missing);
+			return false;
+		}
+
+		functionsFound = true;
+		return true;
+	}
+
+	// The OpenGL calls work: the functions are found and the window's context is there
+	bool CanCallOpenGL()
+	{
+		return functionsFound && PlatformGL_IsReady();
+	}
+}
+
+// ---- WHAT THIS RENDERER MAKES FOR THE GAME ----
+// render_null_handles.h names one kind of thing for all of them (RendererThing): a buffer, a layout, or a shader. Each uses its own part.
+
+namespace
+{
+	// One of a shader's numbers (a uniform), as the game last set it
+	struct Constant
+	{
+		std::string name;
+		enum SHADER_CONSTANT type;
+		float value[16];
+		bool isSet;
+	};
+}
+
 struct RendererThing
 {
+	// A BUFFER (VertexBuffer, IndexBuffer). Its bytes, as the game wrote them: every draw's numbers are checked against these. OpenGL's copy is
+	// made at its first draw (buffer), and the part the game has written since OpenGL last had it is sent at the next draw that reads it
+	// (unsentFrom to unsentTo). serial is never the same for two buffers, so a layout can tell which one it reads from, even after OpenGL reuses a name.
 	std::vector<uint8_t> bytes;
+	GLuint buffer = 0;
+	GLenum use = GL_DYNAMIC_DRAW;
+	size_t lockedFrom = 0;
+	size_t lockedTo = 0;
+	size_t unsentFrom = 0;
+	size_t unsentTo = 0;
+	uint64_t serial = 0;
+
+	// A LAYOUT (VertexDeclaration). Its elements, copied, because VertexDeclaration::Create forgets its own copy once this says yes. Its vertex
+	// array object is made at its first draw (corners), and points at one buffer at one stride (readsSerial, readsStride) until a draw needs another.
 	std::vector<vertexElement> layout;
+	GLuint corners = 0;
+	uint64_t readsSerial = 0;
+	uint32_t readsStride = 0;
+
+	// A SHADER. OpenGL's compiled shader, its file's name, and its numbers in the game's order (THE RULES FOR A GLSL FILE). changes counts every
+	// number set, so a program knows when it has to send them again.
+	GLuint shader = 0;
+	std::string fileName;
+	std::vector<Constant> constants;
+	uint32_t changes = 0;
 };
 
 namespace
 {
-	// Register 0's matrix, as the game last set it (Direct3D's order), and whether it has set one
-	float projection[16];
-	bool haveProjection = false;
+	uint64_t nextSerial = 1;
 
-	// Draws refused because a number in them was outside its buffer
-	unsigned long refusedDraws = 0;
+	// What the game has set to draw with
+	VertexBuffer *setCorners = 0;
+	IndexBuffer *setOrder = 0;
+	RendererThing *setLayout = 0;
+	RendererThing *setVertexShader = 0;
+	RendererThing *setPixelShader = 0;
+
+	// Draws refused, counted by why (RenderGL_RefusedDraws gives the sum; the log's last line from this renderer gives each)
+	enum Refusal
+	{
+		kNoShaderPair,     // no pair of shaders set, or one that doesn't link
+		kNoBuffers,        // no corners, index numbers or layout set
+		kNumberOutside,    // an index number outside its buffer, or a corner outside its own
+		kNotOnTheCard,     // the card couldn't make a buffer or a vertex array
+		kRefusalKinds
+	};
+
+	const char *const kRefusalWords[kRefusalKinds] = { "no shader pair that links", "no buffers set", "a number outside its buffer", "not made on the card" };
+	unsigned long refused[kRefusalKinds] = {};
 
 	RendererThing *MakeThing()
 	{
 		return new (std::nothrow) RendererThing();
 	}
 
-	// A buffer's bytes, made to the size asked for. False when there is no memory for them.
+	// A buffer's bytes, made to the size asked for, all 0. False when there is no memory for them.
 	bool SizeTheBytes(RendererThing &thing, uint32_t size)
 	{
 		try
@@ -85,317 +255,99 @@ namespace
 		}
 	}
 
-	// The element of a layout with this use and number, or 0
-	const vertexElement *FindElement(const std::vector<vertexElement> &layout, VD_USAGE usage, uint8_t usageIndex)
+	// OpenGL's copy of a buffer, made the first time a draw needs it, with all of its bytes still to be sent
+	bool MakeTheCardsCopy(RendererThing &thing)
 	{
-		for (size_t i = 0; i < layout.size(); i++)
+		if (thing.buffer)
 		{
-			if (layout[i].usage == usage && layout[i].usageIndex == usageIndex && layout[i].stream == 0)
-			{
-				return &layout[i];
-			}
+			return true;
 		}
 
-		return 0;
+		gl.GenBuffers(1, &thing.buffer);
+
+		if (!thing.buffer)
+		{
+			return false;
+		}
+
+		// GL_COPY_WRITE_BUFFER is a place to bind a buffer that changes nothing else: an index buffer bound to GL_ELEMENT_ARRAY_BUFFER would
+		// become part of whichever vertex array object is bound now
+		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
+		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.bytes.size(), NULL, thing.use);
+		thing.unsentFrom = 0;
+		thing.unsentTo = thing.bytes.size();
+		return true;
 	}
 
-	// How many bytes an element of this type takes, or 0 for a type this renderer doesn't read
-	uint32_t ElementBytes(VD_TYPE type)
+	// Sends OpenGL what the game has written since it last had it, up to byte upTo: the part a draw is about to read
+	void SendWhatIsNew(RendererThing &thing, size_t upTo)
 	{
-		switch (type)
+		if (thing.unsentFrom >= thing.unsentTo || thing.unsentFrom >= upTo)
 		{
-			case VDTYPE_FLOAT1: return 4;
-			case VDTYPE_FLOAT2: return 8;
-			case VDTYPE_FLOAT3: return 12;
-			case VDTYPE_FLOAT4: return 16;
-			case VDTYPE_COLOR:  return 4;
-			default:            return 0;
+			return;
+		}
+
+		size_t const to = std::min(thing.unsentTo, std::min(upTo, thing.bytes.size()));
+
+		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
+		gl.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)thing.unsentFrom, (GLsizeiptr)(to - thing.unsentFrom), thing.bytes.data() + thing.unsentFrom);
+		thing.unsentFrom = to;
+	}
+
+	// The game has written bytes from to to: they are added to what OpenGL hasn't had yet
+	void NoteWritten(RendererThing &thing, size_t from, size_t to)
+	{
+		if (thing.unsentFrom >= thing.unsentTo)
+		{
+			thing.unsentFrom = from;
+			thing.unsentTo = to;
+		}
+		else
+		{
+			thing.unsentFrom = std::min(thing.unsentFrom, from);
+			thing.unsentTo = std::max(thing.unsentTo, to);
 		}
 	}
 
-	class OpenGLRenderer : public RenderBackend
+	void ForgetTheCardsCopy(RendererThing &thing)
 	{
-	public:
-		void BeginList(VertexDeclaration &layout, VertexBuffer &corners, IndexBuffer &order) override
+		if (thing.buffer && CanCallOpenGL())
 		{
-			drawing = false;
-			cornerBytes = 0;
-			cornerStride = 0;
-			cornersHeld = 0;
-			orderNumbers = 0;
-			indicesHeld = 0;
-			colours.clear();
-
-			RendererThing const *const shape = layout.declaration;
-			RendererThing const *const cornerThing = corners._vertexBuffer.vertexBuffer;
-			RendererThing const *const orderThing = order._indexBuffer.indexBuffer;
-
-			if (!PlatformGL_IsReady() || !shape || !cornerThing || !orderThing || corners._stride == 0)
-			{
-				return;
-			}
-
-			// Where each corner's place and colour are, inside a corner's bytes
-			const vertexElement *const place = FindElement(shape->layout, VDUSAGE_POSITION, 0);
-			const vertexElement *const colour = FindElement(shape->layout, VDUSAGE_COLOR, 0);
-
-			if (!place || (place->type != VDTYPE_FLOAT3 && place->type != VDTYPE_FLOAT4) ||
-				(uint32_t)place->offset + ElementBytes(place->type) > corners._stride ||
-				(colour && (colour->type != VDTYPE_COLOR || (uint32_t)colour->offset + 4 > corners._stride)))
-			{
-				return;
-			}
-
-			// The corners there are: the ones the game says it filled, and never more than the buffer holds
-			cornerStride = corners._stride;
-			cornersHeld = (uint32_t)(cornerThing->bytes.size() / cornerStride);
-			if (corners.GetSize() < cornersHeld)
-			{
-				cornersHeld = corners.GetSize();
-			}
-
-			indicesHeld = (uint32_t)(orderThing->bytes.size() / 2);
-			if (order.GetSize() < indicesHeld)
-			{
-				indicesHeld = order.GetSize();
-			}
-
-			cornerBytes = cornerThing->bytes.data();
-			orderNumbers = reinterpret_cast<const uint16_t *>(orderThing->bytes.data());
-
-			// The colours, red first (or white, for a layout with none)
-			try
-			{
-				colours.resize((size_t)cornersHeld * 4);
-			}
-			catch (const std::bad_alloc &)
-			{
-				return;
-			}
-
-			for (uint32_t i = 0; i < cornersHeld; i++)
-			{
-				uint8_t *const to = &colours[(size_t)i * 4];
-
-				if (colour)
-				{
-					const uint8_t *const from = cornerBytes + (size_t)i * cornerStride + colour->offset;
-					to[0] = from[2];
-					to[1] = from[1];
-					to[2] = from[0];
-					to[3] = from[3];
-				}
-				else
-				{
-					to[0] = to[1] = to[2] = to[3] = 255;
-				}
-			}
-
-			// Everything this list changes is put back at its end (EndList), as the seam asks
-			glPushAttrib(GL_ALL_ATTRIB_BITS);
-			glPushClientAttrib(GL_CLIENT_ALL_ATTRIB_BITS);
-
-			glMatrixMode(GL_PROJECTION);
-			glPushMatrix();
-			LoadTheProjection();
-			glMatrixMode(GL_MODELVIEW);
-			glPushMatrix();
-			glLoadIdentity();
-
-			glDisable(GL_LIGHTING);
-			glDisable(GL_TEXTURE_2D);
-			glDisable(GL_CULL_FACE);       // the game draws with Direct3D's culling off (d3_func.cpp sets D3DCULL_NONE)
-			glDisable(GL_ALPHA_TEST);
-			glEnable(GL_DEPTH_TEST);
-			glDepthFunc(GL_LEQUAL);        // Direct3D's own default, which the game keeps
-			glDepthMask(GL_TRUE);
-			glShadeModel(GL_SMOOTH);
-			glDisable(GL_BLEND);
-
-			glEnableClientState(GL_VERTEX_ARRAY);
-			glVertexPointer(place->type == VDTYPE_FLOAT4 ? 4 : 3, GL_FLOAT, (GLsizei)cornerStride, cornerBytes + place->offset);
-			glEnableClientState(GL_COLOR_ARRAY);
-			glColorPointer(4, GL_UNSIGNED_BYTE, 0, colours.data());
-
-			drawing = true;
+			gl.DeleteBuffers(1, &thing.buffer);
 		}
 
-		void ClearDepth() override
-		{
-			if (!drawing)
-			{
-				return;
-			}
+		thing.buffer = 0;
+	}
 
-			// Direct3D clears the depth whether its writes are on or not; OpenGL only while they are
-			GLboolean writes = GL_TRUE;
-			glGetBooleanv(GL_DEPTH_WRITEMASK, &writes);
-			glDepthMask(GL_TRUE);
-			glClear(GL_DEPTH_BUFFER_BIT);
-			glDepthMask(writes);
+	// As Direct3D's Lock: a size of 0 means from the offset to the end. The bytes locked are noted, to be sent when the buffer is unlocked.
+	bool LockTheBytes(RendererThing *thing, bool &isLocked, uint32_t offsetToLock, uint32_t sizeToLock, uint8_t **data)
+	{
+		if (!data || isLocked || !thing || offsetToLock > thing->bytes.size() || sizeToLock > thing->bytes.size() - offsetToLock)
+		{
+			return false;
 		}
 
-		void SetDepthWrites(bool on) override
+		thing->lockedFrom = offsetToLock;
+		thing->lockedTo = sizeToLock ? (size_t)offsetToLock + sizeToLock : thing->bytes.size();
+		*data = thing->bytes.data() + offsetToLock;
+		isLocked = true;
+		return true;
+	}
+
+	bool UnlockTheBytes(RendererThing *thing, bool &isLocked)
+	{
+		if (!isLocked || !thing)
 		{
-			if (drawing)
-			{
-				glDepthMask(on ? GL_TRUE : GL_FALSE);
-			}
+			return false;
 		}
 
-		void SetPicture(uint32_t, texID_t) override {}
-		void SetFiltering(uint32_t, enum FILTERING_MODE_ID) override {}
-		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override {}
-
-		void SetSeeThrough(enum TRANSLUCENCY_TYPE mode, bool solidsBlend) override
-		{
-			if (!drawing)
-			{
-				return;
-			}
-
-			// The same kinds and factors as the Direct3D 9 renderer (render_seam.cpp), in OpenGL's names
-			GLenum source = GL_ONE;
-			GLenum destination = GL_ZERO;
-			bool on = true;
-
-			switch (mode)
-			{
-				case TRANSLUCENCY_OFF:
-					if (solidsBlend)
-					{
-						source = GL_ONE_MINUS_SRC_ALPHA;
-						destination = GL_SRC_ALPHA;
-					}
-					else
-					{
-						on = false;
-					}
-					break;
-				case TRANSLUCENCY_NORMAL:          source = GL_SRC_ALPHA;           destination = GL_ONE_MINUS_SRC_ALPHA; break;
-				case TRANSLUCENCY_COLOUR:          source = GL_ZERO;                destination = GL_SRC_COLOR;           break;
-				case TRANSLUCENCY_INVCOLOUR:       source = GL_ZERO;                destination = GL_ONE_MINUS_SRC_COLOR; break;
-				case TRANSLUCENCY_GLOWING:         source = GL_SRC_ALPHA;           destination = GL_ONE;                 break;
-				case TRANSLUCENCY_BRIGHTEN:        source = GL_DST_COLOR;           destination = GL_ONE;                 break;
-				case TRANSLUCENCY_DARKENINGCOLOUR: source = GL_ONE_MINUS_DST_COLOR; destination = GL_ZERO;                break;
-				default:
-					// Any other kind changes nothing, as on the old route
-					return;
-			}
-
-			if (on)
-			{
-				glEnable(GL_BLEND);
-				glBlendFunc(source, destination);
-			}
-			else
-			{
-				glDisable(GL_BLEND);
-			}
-		}
-
-		void DrawTriangles(uint32_t cornerCount, uint32_t startIndex, uint32_t triangles) override
-		{
-			if (!drawing || triangles == 0)
-			{
-				return;
-			}
-
-			// Every number this draw reads has to be inside the order's numbers, and name a corner the buffer holds
-			uint64_t const numbers = (uint64_t)triangles * 3;
-			uint32_t const corners = cornerCount < cornersHeld ? cornerCount : cornersHeld;
-
-			if ((uint64_t)startIndex + numbers > indicesHeld)
-			{
-				refusedDraws++;
-				return;
-			}
-
-			for (uint64_t i = 0; i < numbers; i++)
-			{
-				if (orderNumbers[startIndex + i] >= corners)
-				{
-					refusedDraws++;
-					return;
-				}
-			}
-
-			glDrawElements(GL_TRIANGLES, (GLsizei)numbers, GL_UNSIGNED_SHORT, orderNumbers + startIndex);
-		}
-
-		void EndList() override
-		{
-			if (!drawing)
-			{
-				return;
-			}
-
-			glMatrixMode(GL_MODELVIEW);
-			glPopMatrix();
-			glMatrixMode(GL_PROJECTION);
-			glPopMatrix();
-			glPopClientAttrib();
-			glPopAttrib();
-			drawing = false;
-		}
-
-		// The whole-screen passes (the per-pixel lights) come later, with the shaders: for now each is taken and does nothing
-		void ScreenTarget(void *) override {}
-		void ScreenClear() override {}
-		void ScreenShader(effectID_t) override {}
-		void ScreenConstants(uint32_t, const float *, uint32_t) override {}
-		void ScreenPicture(uint32_t, void *) override {}
-		void ScreenStopReading(uint32_t) override {}
-		void ScreenState(bool, bool) override {}
-		void ScreenScissorOn(bool) override {}
-		void ScreenScissorPart(const RECT &) override {}
-		long ScreenRectangle() override { return 0; }
-
-	private:
-		// The game's projection, by OpenGL's rule for depth (see THE MATRIX at the top), or none at all before the game has set one
-		void LoadTheProjection()
-		{
-			if (!haveProjection)
-			{
-				glLoadIdentity();
-				return;
-			}
-
-			float m[16];
-			memcpy(m, projection, sizeof m);
-
-			// The depth column: each row's third number becomes twice itself less its fourth
-			for (int row = 0; row < 4; row++)
-			{
-				m[row * 4 + 2] = 2.0f * m[row * 4 + 2] - m[row * 4 + 3];
-			}
-
-			glLoadMatrixf(m);
-		}
-
-		bool drawing = false;
-		const uint8_t *cornerBytes = 0;
-		uint32_t cornerStride = 0;
-		uint32_t cornersHeld = 0;
-		const uint16_t *orderNumbers = 0;
-		uint32_t indicesHeld = 0;
-		std::vector<uint8_t> colours;
-	};
+		NoteWritten(*thing, thing->lockedFrom, thing->lockedTo);
+		isLocked = false;
+		return true;
+	}
 }
 
-RenderBackend &RenderSeam_OpenGL()
-{
-	static OpenGLRenderer renderer;
-	return renderer;
-}
-
-// How many draws the OpenGL renderer has refused, for a number in them that was outside its buffer
-unsigned long RenderGL_RefusedDraws()
-{
-	return refusedDraws;
-}
-
-// ---- THE BUFFERS (renderer.h): kept in memory, as bytes ----
+// ---- THE BUFFERS (renderer.h) ----
 
 bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 {
@@ -412,6 +364,8 @@ bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 		return false;
 	}
 
+	thing->use = vertexBuffer._usage == USAGE_STATIC ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW;
+	thing->serial = nextSerial++;
 	vertexBuffer._vertexBuffer.vertexBuffer = thing;
 	vertexBuffer._isLocked = false;
 	return true;
@@ -419,42 +373,51 @@ bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 
 bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 {
-	delete vertexBuffer._vertexBuffer.vertexBuffer;
+	if (setCorners == &vertexBuffer)
+	{
+		setCorners = 0;
+	}
+
+	RendererThing *const thing = vertexBuffer._vertexBuffer.vertexBuffer;
+
+	if (thing)
+	{
+		ForgetTheCardsCopy(*thing);
+	}
+
+	delete thing;
 	vertexBuffer._vertexBuffer.vertexBuffer = 0;
 	vertexBuffer._isLocked = false;
 	return true;
 }
 
-// As Direct3D's Lock: an offset and a size of 0 and 0 mean the whole buffer
 bool R_LockVertexBuffer(class VertexBuffer &vertexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, void **data, enum R_USAGE)
 {
-	RendererThing *const thing = vertexBuffer._vertexBuffer.vertexBuffer;
+	uint8_t *bytes = 0;
 
-	if (!data || vertexBuffer._isLocked || !thing || offsetToLock > thing->bytes.size() || sizeToLock > thing->bytes.size() - offsetToLock)
+	if (!data || !LockTheBytes(vertexBuffer._vertexBuffer.vertexBuffer, vertexBuffer._isLocked, offsetToLock, sizeToLock, &bytes))
 	{
 		return false;
 	}
 
-	*data = thing->bytes.data() + offsetToLock;
-	vertexBuffer._isLocked = true;
+	*data = bytes;
 	return true;
 }
 
 bool R_UnlockVertexBuffer(class VertexBuffer &vertexBuffer)
 {
-	if (!vertexBuffer._isLocked)
+	return UnlockTheBytes(vertexBuffer._vertexBuffer.vertexBuffer, vertexBuffer._isLocked);
+}
+
+bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
+{
+	if (!vertexBuffer._vertexBuffer.vertexBuffer)
 	{
 		return false;
 	}
 
-	vertexBuffer._isLocked = false;
+	setCorners = &vertexBuffer;
 	return true;
-}
-
-// The seam's walk hands the buffers to BeginList itself, so there is nothing to set
-bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
-{
-	return vertexBuffer._vertexBuffer.vertexBuffer != 0;
 }
 
 bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
@@ -472,6 +435,8 @@ bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 		return false;
 	}
 
+	thing->use = indexBuffer._usage == USAGE_STATIC ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW;
+	thing->serial = nextSerial++;
 	indexBuffer._indexBuffer.indexBuffer = thing;
 	indexBuffer._isLocked = false;
 	return true;
@@ -479,7 +444,19 @@ bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 
 bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 {
-	delete indexBuffer._indexBuffer.indexBuffer;
+	if (setOrder == &indexBuffer)
+	{
+		setOrder = 0;
+	}
+
+	RendererThing *const thing = indexBuffer._indexBuffer.indexBuffer;
+
+	if (thing)
+	{
+		ForgetTheCardsCopy(*thing);
+	}
+
+	delete thing;
 	indexBuffer._indexBuffer.indexBuffer = 0;
 	indexBuffer._isLocked = false;
 	return true;
@@ -487,36 +464,35 @@ bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE)
 {
-	RendererThing *const thing = indexBuffer._indexBuffer.indexBuffer;
+	uint8_t *bytes = 0;
 
-	if (!data || indexBuffer._isLocked || !thing || offsetToLock > thing->bytes.size() || sizeToLock > thing->bytes.size() - offsetToLock ||
-		(offsetToLock & 1u))
+	// an index number is 2 bytes, so a lock starts on one
+	if (!data || (offsetToLock & 1u) || !LockTheBytes(indexBuffer._indexBuffer.indexBuffer, indexBuffer._isLocked, offsetToLock, sizeToLock, &bytes))
 	{
 		return false;
 	}
 
-	*data = reinterpret_cast<uint16_t *>(thing->bytes.data() + offsetToLock);
-	indexBuffer._isLocked = true;
+	*data = reinterpret_cast<uint16_t *>(bytes);
 	return true;
 }
 
 bool R_UnlockIndexBuffer(class IndexBuffer &indexBuffer)
 {
-	if (!indexBuffer._isLocked)
-	{
-		return false;
-	}
-
-	indexBuffer._isLocked = false;
-	return true;
+	return UnlockTheBytes(indexBuffer._indexBuffer.indexBuffer, indexBuffer._isLocked);
 }
 
 bool R_SetIndexBuffer(class IndexBuffer &indexBuffer)
 {
-	return indexBuffer._indexBuffer.indexBuffer != 0;
+	if (!indexBuffer._indexBuffer.indexBuffer)
+	{
+		return false;
+	}
+
+	setOrder = &indexBuffer;
+	return true;
 }
 
-// ---- THE LAYOUT OF A BUFFER'S CORNERS: copied, because VertexDeclaration::Create forgets its own copy once this says yes ----
+// ---- THE LAYOUT OF A BUFFER'S CORNERS (VertexDeclaration) ----
 
 bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 {
@@ -548,33 +524,1200 @@ bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 
 bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 {
-	return declaration.declaration != 0;
+	if (!declaration.declaration)
+	{
+		return false;
+	}
+
+	setLayout = declaration.declaration;
+	return true;
 }
 
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
-	delete declaration.declaration;
+	RendererThing *const thing = declaration.declaration;
+
+	if (setLayout == thing)
+	{
+		setLayout = 0;
+	}
+
+	if (thing && thing->corners && CanCallOpenGL())
+	{
+		gl.DeleteVertexArrays(1, &thing->corners);
+	}
+
+	delete thing;
 	declaration.declaration = 0;
 	return true;
 }
 
-// ---- THE SHADERS' NUMBERS: only register 0's matrix is kept, the projection the next list is drawn with ----
+// ---- THE RULES FOR A GLSL FILE ----
+// What a file in shaders/glsl/ says, so this loader can use it (written for the team 2026-12-15; the HLSL file of the same name is the one it
+// translates, and says the same maths):
+// - No #version line. The loader puts "#version 330 core" first, then the helpers below, then "#line 1", so an error's line number is the file's.
+// - A vertex shader's inputs, by name: Position (vec4; a corner with three numbers gets w = 1), Diffuse and Specular (vec4, red first, 0 to 1:
+//   Direct3D's colours are read in their own byte order), Texture0, Texture1, Texture2 (vec2), Normal and Tangent (vec4). The loader ties each to
+//   the corner's part with the same use in the game's layout (TheInputs, below).
+// - What a vertex shader hands on: vDiffuse, vSpecular (vec4), vTexture0, vTexture1, vTexture2 (vec2), so any vertex file works with any pixel
+//   file an effect puts it with.
+// - A pixel shader's colour: out vec4 Color.
+// - Pictures: uniform sampler2D Tex0, Tex1 ... (the HLSL names); TexN reads stage N.
+// - The game's numbers: uniforms with the HLSL names. The game numbers a shader's constants in the order D3DX lists them, which is the order of
+//   their names (tallText.vsh's are 0 CloakingPhase, 1 OrthographicProj, 2 pX: not their order in the file), and samplers count among them, so
+//   that is the order here: a file's uniforms sorted by name. A file declares only what it uses, as D3DX lists only those.
+// - A matrix is the game's as it is: HLSL's mul(In.Position, M) is "Position * M" in GLSL.
+// - Every vertex shader ends with gl_Position = FromDirect3D(<the corner's place>): Direct3D's depth goes 0 to w, OpenGL's -w to w.
+// - Every pixel shader ends with Color = AlphaTested(<its colour>): Direct3D's alpha test, which the game turns on at its start
+//   (win32/d3_func.cpp). A pixel with no alpha at all is not drawn. (Our reading of d3_func.cpp: ALPHAREF is given a float's bits, and Direct3D
+//   reads its low 8 bits, which are 0, so the test is "more than 0".)
 
-bool R_SetVertexShaderConstant(r_VertexShader &, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
+namespace
 {
-	if (registerIndex == 0 && type == CONST_MATRIX && constantData)
+	const char *const kShaderFolder = "shaders/glsl/";
+	const char *const kShaderEnding = ".glsl";
+	const size_t kMostShaderFileBytes = 256 * 1024;   // the stock HLSL files are under 4 KB each
+	const size_t kMostLogBytes = 16 * 1024;
+
+	// The vertex shader's inputs, at the place OpenGL is told to put each
+	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
+	const GLuint kInputCount = sizeof kInputNames / sizeof kInputNames[0];
+	const uint32_t kMostStages = 8;
+
+	const char *const kVertexHelpers =
+		"#version 330 core\n"
+		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w\n"
+		"vec4 FromDirect3D(vec4 place)\n"
+		"{\n"
+		"\treturn vec4(place.x, place.y, 2.0 * place.z - place.w, place.w);\n"
+		"}\n"
+		"#line 1\n";
+
+	const char *const kPixelHelpers =
+		"#version 330 core\n"
+		"// Given by the game's loader (render_gl.cpp): Direct3D's alpha test as the game sets it, a pixel with no alpha at all is not drawn\n"
+		"vec4 AlphaTested(vec4 colour)\n"
+		"{\n"
+		"\tif (colour.a <= 0.0)\n"
+		"\t{\n"
+		"\t\tdiscard;\n"
+		"\t}\n"
+		"\treturn colour;\n"
+		"}\n"
+		"#line 1\n";
+
+	R_ShaderTextSource shaderTextSource = 0;
+
+	// The place of a layout's element among the inputs, or -1 for one no shader here reads
+	int InputFor(VD_USAGE usage, uint8_t usageIndex)
 	{
-		memcpy(projection, constantData, sizeof projection);
-		haveProjection = true;
+		switch (usage)
+		{
+			case VDUSAGE_POSITION: return usageIndex == 0 ? 0 : -1;
+			case VDUSAGE_COLOR:    return usageIndex <= 1 ? 1 + usageIndex : -1;
+			case VDUSAGE_TEXCOORD: return usageIndex <= 2 ? 3 + usageIndex : -1;
+			case VDUSAGE_NORMAL:   return usageIndex == 0 ? 6 : -1;
+			case VDUSAGE_TANGENT:  return usageIndex == 0 ? 7 : -1;
+			default:               return -1;
+		}
 	}
 
+	// How OpenGL reads an element of a layout: how many numbers, of what kind, whether 0 to 255 means 0 to 1, and its bytes. False for a kind not read here.
+	bool HowToRead(VD_TYPE type, GLint &count, GLenum &kind, GLboolean &toOne, uint32_t &bytes)
+	{
+		toOne = GL_FALSE;
+
+		switch (type)
+		{
+			case VDTYPE_FLOAT1:    count = 1; kind = GL_FLOAT; bytes = 4; return true;
+			case VDTYPE_FLOAT2:    count = 2; kind = GL_FLOAT; bytes = 8; return true;
+			case VDTYPE_FLOAT3:    count = 3; kind = GL_FLOAT; bytes = 12; return true;
+			case VDTYPE_FLOAT4:    count = 4; kind = GL_FLOAT; bytes = 16; return true;
+			// Direct3D's colour: four bytes in memory, blue, green, red, alpha. GL_BGRA as the count reads them in that order, red first for the shader.
+			case VDTYPE_COLOR:     count = GL_BGRA; kind = GL_UNSIGNED_BYTE; toOne = GL_TRUE; bytes = 4; return true;
+			case VDTYPE_UBYTE4:    count = 4; kind = GL_UNSIGNED_BYTE; bytes = 4; return true;
+			case VDTYPE_UBYTE4N:   count = 4; kind = GL_UNSIGNED_BYTE; toOne = GL_TRUE; bytes = 4; return true;
+			case VDTYPE_SHORT2:    count = 2; kind = GL_SHORT; bytes = 4; return true;
+			case VDTYPE_SHORT4:    count = 4; kind = GL_SHORT; bytes = 8; return true;
+			case VDTYPE_SHORT2N:   count = 2; kind = GL_SHORT; toOne = GL_TRUE; bytes = 4; return true;
+			case VDTYPE_SHORT4N:   count = 4; kind = GL_SHORT; toOne = GL_TRUE; bytes = 8; return true;
+			case VDTYPE_USHORT2N:  count = 2; kind = GL_UNSIGNED_SHORT; toOne = GL_TRUE; bytes = 4; return true;
+			case VDTYPE_USHORT4N:  count = 4; kind = GL_UNSIGNED_SHORT; toOne = GL_TRUE; bytes = 8; return true;
+			case VDTYPE_FLOAT16_2: count = 2; kind = GL_HALF_FLOAT; bytes = 4; return true;
+			case VDTYPE_FLOAT16_4: count = 4; kind = GL_HALF_FLOAT; bytes = 8; return true;
+			default:               return false;
+		}
+	}
+
+	// A shader's file's name is a plain name the game gives (its own words, "vertex.vsh"): letters, digits, '_' and '.', and never "..", so it
+	// can't name a file outside the folder
+	bool IsAPlainName(const std::string &name)
+	{
+		if (name.empty() || name.size() > 64 || name.find("..") != std::string::npos)
+		{
+			return false;
+		}
+
+		for (size_t i = 0; i < name.size(); i++)
+		{
+			char const c = name[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.'))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// A shader's text: from the source the game set (renderer.h), or the file. False, with why, when there is none, or it's too big, or not text.
+	bool ReadTheText(const std::string &glslName, std::string &text, std::string &why)
+	{
+		if (shaderTextSource)
+		{
+			const char *from = 0;
+			size_t length = 0;
+
+			if (!shaderTextSource(glslName.c_str(), &from, &length) || !from || length > kMostShaderFileBytes)
+			{
+				why = "the game's own shader text has none called " + glslName;
+				return false;
+			}
+
+			text.assign(from, length);
+		}
+		else
+		{
+			std::string const path = kShaderFolder + glslName;
+			std::ifstream file(path.c_str(), std::ifstream::in | std::ifstream::binary);
+
+			if (!file.good())
+			{
+				why = "there is no file " + path;
+				return false;
+			}
+
+			std::vector<char> bytes(kMostShaderFileBytes + 1);
+			file.read(bytes.data(), (std::streamsize)bytes.size());
+			size_t const got = (size_t)file.gcount();
+
+			if (got > kMostShaderFileBytes)
+			{
+				why = path + " is bigger than a shader can be (" + std::to_string(kMostShaderFileBytes) + " bytes)";
+				return false;
+			}
+
+			text.assign(bytes.data(), got);
+		}
+
+		if (text.find('\0') != std::string::npos)
+		{
+			why = glslName + " is not text";
+			return false;
+		}
+
+		return true;
+	}
+
+	bool IsWordStart(char c)
+	{
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+	}
+
+	bool IsWordPart(char c)
+	{
+		return IsWordStart(c) || (c >= '0' && c <= '9');
+	}
+
+	// The names of the uniforms a GLSL text declares, sorted by name: the game's numbers for its constants (THE RULES FOR A GLSL FILE). Comments
+	// are skipped; "uniform", any precision word, the type, then the name.
+	std::vector<std::string> UniformNames(const std::string &text)
+	{
+		std::vector<std::string> words;
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			if (text.compare(at, 2, "//") == 0)
+			{
+				size_t const end = text.find('\n', at);
+				at = end == std::string::npos ? text.size() : end;
+			}
+			else if (text.compare(at, 2, "/*") == 0)
+			{
+				size_t const end = text.find("*/", at + 2);
+				at = end == std::string::npos ? text.size() : end + 2;
+			}
+			else if (IsWordStart(text[at]))
+			{
+				size_t const start = at;
+
+				while (at < text.size() && IsWordPart(text[at]))
+				{
+					at++;
+				}
+
+				words.push_back(text.substr(start, at - start));
+			}
+			else
+			{
+				// anything else ends a run of words: a uniform's three words are never split by it
+				if (text[at] != ' ' && text[at] != '\t' && text[at] != '\r' && text[at] != '\n')
+				{
+					words.push_back(std::string(1, text[at]));
+				}
+
+				at++;
+			}
+		}
+
+		std::vector<std::string> names;
+
+		for (size_t i = 0; i < words.size(); i++)
+		{
+			if (words[i] != "uniform")
+			{
+				continue;
+			}
+
+			size_t next = i + 1;
+
+			while (next < words.size() && (words[next] == "lowp" || words[next] == "mediump" || words[next] == "highp"))
+			{
+				next++;
+			}
+
+			// the type, then the name
+			if (next + 1 < words.size() && IsWordStart(words[next][0]) && IsWordStart(words[next + 1][0]) &&
+				std::find(names.begin(), names.end(), words[next + 1]) == names.end())
+			{
+				names.push_back(words[next + 1]);
+			}
+		}
+
+		std::sort(names.begin(), names.end());
+		return names;
+	}
+
+	// The text with its lines numbered, for the log
+	std::string Numbered(const std::string &text)
+	{
+		std::string out;
+		int line = 1;
+		size_t at = 0;
+
+		while (at <= text.size() && out.size() < kMostShaderFileBytes * 2)
+		{
+			size_t end = text.find('\n', at);
+
+			if (end == std::string::npos)
+			{
+				end = text.size();
+			}
+
+			out += std::to_string(line++) + ": " + text.substr(at, end - at) + "\n";
+			at = end + 1;
+		}
+
+		return out;
+	}
+
+	// Makes a shader of one kind (GL_VERTEX_SHADER or GL_FRAGMENT_SHADER) from the game's file name, into thing. False when there is no file for
+	// it (it is held) or it doesn't compile: the log says which, with the file's text for the second.
+	bool CompileTheShader(GLenum kind, const std::string &fileName, RendererThing &thing)
+	{
+		if (!CanCallOpenGL())
+		{
+			return false;
+		}
+
+		if (!IsAPlainName(fileName))
+		{
+			Con_PrintError("A shader's name isn't a plain file name, so it isn't read: " + fileName);
+			return false;
+		}
+
+		std::string const glslName = fileName + kShaderEnding;
+		std::string text;
+		std::string why;
+
+		if (!ReadTheText(glslName, text, why))
+		{
+			LogString("The OpenGL renderer has no " + fileName + " (held: its effect is left out): " + why);
+			return false;
+		}
+
+		std::string const whole = std::string(kind == GL_VERTEX_SHADER ? kVertexHelpers : kPixelHelpers) + text;
+		const GLchar *const parts[1] = { whole.c_str() };
+		GLint const lengths[1] = { (GLint)whole.size() };
+
+		GLuint const shader = gl.CreateShader(kind);
+
+		if (!shader)
+		{
+			Con_PrintError("OpenGL made no shader for " + glslName);
+			return false;
+		}
+
+		gl.ShaderSource(shader, 1, parts, lengths);
+		gl.CompileShader(shader);
+
+		GLint compiled = GL_FALSE;
+		gl.GetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+
+		if (compiled != GL_TRUE)
+		{
+			std::vector<GLchar> message(kMostLogBytes, 0);
+			GLsizei length = 0;
+			gl.GetShaderInfoLog(shader, (GLsizei)message.size() - 1, &length, message.data());
+			gl.DeleteShader(shader);
+
+			Con_PrintError("The shader " + glslName + " didn't compile, so its effect is left out (the log has why)");
+			LogErrorString("The shader " + glslName + " didn't compile. OpenGL says:\n" + std::string(message.data()) + "\nIts text:\n" + Numbered(text));
+			return false;
+		}
+
+		std::vector<std::string> const names = UniformNames(text);
+
+		thing.constants.clear();
+
+		for (size_t i = 0; i < names.size(); i++)
+		{
+			Constant constant;
+			constant.name = names[i];
+			constant.type = CONST_FLOAT;
+			memset(constant.value, 0, sizeof constant.value);
+			constant.isSet = false;
+			thing.constants.push_back(constant);
+		}
+
+		thing.shader = shader;
+		thing.fileName = glslName;
+		return true;
+	}
+
+	// Keeps a number the game sets, to be sent at the next draw. Refused for a number the shader hasn't got (Direct3D's renderer asserts on it).
+	bool KeepTheConstant(RendererThing *thing, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
+	{
+		if (!thing || !constantData || registerIndex >= thing->constants.size())
+		{
+			return false;
+		}
+
+		size_t bytes = 0;
+
+		switch (type)
+		{
+			case CONST_INT:     bytes = 4; break;
+			case CONST_FLOAT:   bytes = 4; break;
+			case CONST_VECTOR3: bytes = 12; break;
+			case CONST_VECTOR4: bytes = 16; break;
+			case CONST_MATRIX:  bytes = 64; break;
+			default:            return false;
+		}
+
+		Constant &constant = thing->constants[registerIndex];
+		memset(constant.value, 0, sizeof constant.value);
+		memcpy(constant.value, constantData, bytes);
+		constant.type = type;
+		constant.isSet = true;
+		thing->changes++;
+		return true;
+	}
+
+	// ---- THE PROGRAMS: a vertex shader and a pixel shader linked, made the first time a draw uses the pair ----
+
+	struct Program
+	{
+		RendererThing *vertex;
+		RendererThing *pixel;
+		GLuint program;
+		bool works;
+		std::vector<GLint> vertexPlaces;   // where each of the vertex shader's numbers is, in the program (-1: not there)
+		std::vector<GLint> pixelPlaces;
+		uint32_t vertexSent;               // the shader's changes count when its numbers were last sent; a count it can't have at first
+		uint32_t pixelSent;
+		uint32_t stages;                   // bit N: the program reads stage N's picture (TexN)
+	};
+
+	std::vector<Program> programs;
+
+	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
+	void ForgetProgramsWith(RendererThing *shader)
+	{
+		for (size_t i = programs.size(); i-- > 0;)
+		{
+			if (programs[i].vertex == shader || programs[i].pixel == shader)
+			{
+				if (programs[i].program && CanCallOpenGL())
+				{
+					gl.DeleteProgram(programs[i].program);
+				}
+
+				programs.erase(programs.begin() + (std::ptrdiff_t)i);
+			}
+		}
+	}
+
+	std::vector<GLint> PlacesOf(GLuint program, const RendererThing &shader)
+	{
+		std::vector<GLint> places;
+
+		for (size_t i = 0; i < shader.constants.size(); i++)
+		{
+			places.push_back(gl.GetUniformLocation(program, shader.constants[i].name.c_str()));
+		}
+
+		return places;
+	}
+
+	// The program for the pair the game has set, made if it's new. 0 when no pair is set, or the pair doesn't link (said once, in the log).
+	Program *TheProgram()
+	{
+		if (!setVertexShader || !setPixelShader || !setVertexShader->shader || !setPixelShader->shader)
+		{
+			return 0;
+		}
+
+		for (size_t i = 0; i < programs.size(); i++)
+		{
+			if (programs[i].vertex == setVertexShader && programs[i].pixel == setPixelShader)
+			{
+				return programs[i].works ? &programs[i] : 0;
+			}
+		}
+
+		Program made;
+		made.vertex = setVertexShader;
+		made.pixel = setPixelShader;
+		made.program = gl.CreateProgram();
+		made.works = false;
+		made.vertexSent = setVertexShader->changes - 1;
+		made.pixelSent = setPixelShader->changes - 1;
+		made.stages = 0;
+
+		if (made.program)
+		{
+			gl.AttachShader(made.program, setVertexShader->shader);
+			gl.AttachShader(made.program, setPixelShader->shader);
+
+			for (GLuint input = 0; input < kInputCount; input++)
+			{
+				gl.BindAttribLocation(made.program, input, kInputNames[input]);
+			}
+
+			gl.BindFragDataLocation(made.program, 0, "Color");
+			gl.LinkProgram(made.program);
+
+			GLint linked = GL_FALSE;
+			gl.GetProgramiv(made.program, GL_LINK_STATUS, &linked);
+
+			if (linked == GL_TRUE)
+			{
+				made.works = true;
+				made.vertexPlaces = PlacesOf(made.program, *setVertexShader);
+				made.pixelPlaces = PlacesOf(made.program, *setPixelShader);
+
+				// each stage's picture: TexN reads stage N
+				gl.UseProgram(made.program);
+
+				for (uint32_t stage = 0; stage < kMostStages; stage++)
+				{
+					std::string const name = "Tex" + std::to_string(stage);
+					GLint const place = gl.GetUniformLocation(made.program, name.c_str());
+
+					if (place >= 0)
+					{
+						gl.Uniform1i(place, (GLint)stage);
+						made.stages |= 1u << stage;
+					}
+				}
+			}
+			else
+			{
+				std::vector<GLchar> message(kMostLogBytes, 0);
+				GLsizei length = 0;
+				gl.GetProgramInfoLog(made.program, (GLsizei)message.size() - 1, &length, message.data());
+
+				Con_PrintError("The shaders " + setVertexShader->fileName + " and " + setPixelShader->fileName + " don't link, so what is drawn with them is left out (the log has why)");
+				LogErrorString("The shaders " + setVertexShader->fileName + " and " + setPixelShader->fileName + " don't link. OpenGL says:\n" + std::string(message.data()));
+
+				gl.DeleteProgram(made.program);
+				made.program = 0;
+			}
+		}
+
+		programs.push_back(made);
+		return programs.back().works ? &programs.back() : 0;
+	}
+
+	void SendTheConstants(const RendererThing &shader, const std::vector<GLint> &places)
+	{
+		for (size_t i = 0; i < shader.constants.size() && i < places.size(); i++)
+		{
+			Constant const &constant = shader.constants[i];
+
+			if (!constant.isSet || places[i] < 0)
+			{
+				continue;
+			}
+
+			switch (constant.type)
+			{
+				case CONST_INT:
+				{
+					int32_t whole = 0;
+					memcpy(&whole, constant.value, 4);
+					gl.Uniform1i(places[i], whole);
+					break;
+				}
+				case CONST_FLOAT:   gl.Uniform1fv(places[i], 1, constant.value); break;
+				case CONST_VECTOR3: gl.Uniform3fv(places[i], 1, constant.value); break;
+				case CONST_VECTOR4: gl.Uniform4fv(places[i], 1, constant.value); break;
+				// The game's matrix is by rows (Direct3D's way); GL_TRUE turns it, so "Position * M" in GLSL is HLSL's mul(Position, M)
+				case CONST_MATRIX:  gl.UniformMatrix4fv(places[i], 1, GL_TRUE, constant.value); break;
+				default:            break;
+			}
+		}
+	}
+
+	// The four ways a picture is read: smooth or not, wrapped or clamped at its edges. Direct3D's renderer never uses the smaller copies (it sets
+	// no MIPFILTER), so neither does this.
+	GLuint samplers[2][2] = { { 0, 0 }, { 0, 0 } };
+
+	void MakeTheSamplers()
+	{
+		for (int smooth = 0; smooth < 2; smooth++)
+		{
+			for (int clamped = 0; clamped < 2; clamped++)
+			{
+				GLuint &sampler = samplers[smooth][clamped];
+				gl.GenSamplers(1, &sampler);
+
+				GLint const filter = smooth ? GL_LINEAR : GL_NEAREST;
+				GLint const edge = clamped ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+
+				gl.SamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, filter);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, filter);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, edge);
+				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, edge);
+			}
+		}
+	}
+
+	// Everything a draw needs from the program: the program itself, the numbers set since it last drew, and each stage's picture, read as the record says
+	void UseTheProgram(Program &program)
+	{
+		gl.UseProgram(program.program);
+
+		if (program.vertexSent != program.vertex->changes)
+		{
+			SendTheConstants(*program.vertex, program.vertexPlaces);
+			program.vertexSent = program.vertex->changes;
+		}
+
+		if (program.pixelSent != program.pixel->changes)
+		{
+			SendTheConstants(*program.pixel, program.pixelPlaces);
+			program.pixelSent = program.pixel->changes;
+		}
+
+		for (uint32_t stage = 0; stage < kMostStages; stage++)
+		{
+			if (!(program.stages & (1u << stage)))
+			{
+				continue;
+			}
+
+			int const smooth = CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON ? 1 : 0;
+			int const clamped = RenderGL_StageIsClamped(stage) ? 1 : 0;
+
+			gl.ActiveTexture(GL_TEXTURE0 + stage);
+			gl.BindTexture(GL_TEXTURE_2D, RenderGL_StagePictureName(stage));
+			gl.BindSampler(stage, samplers[smooth][clamped]);
+		}
+
+		// the pictures' own file binds on the stage that is active, and means stage 0
+		gl.ActiveTexture(GL_TEXTURE0);
+	}
+
+	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card.
+	bool PointTheLayout(RendererThing &layout, RendererThing &buffer, uint32_t stride)
+	{
+		if (!MakeTheCardsCopy(buffer))
+		{
+			return false;
+		}
+
+		if (!layout.corners)
+		{
+			gl.GenVertexArrays(1, &layout.corners);
+
+			if (!layout.corners)
+			{
+				return false;
+			}
+		}
+
+		gl.BindVertexArray(layout.corners);
+
+		if (layout.readsSerial == buffer.serial && layout.readsStride == stride)
+		{
+			return true;
+		}
+
+		gl.BindBuffer(GL_ARRAY_BUFFER, buffer.buffer);
+
+		for (GLuint input = 0; input < kInputCount; input++)
+		{
+			gl.DisableVertexAttribArray(input);
+		}
+
+		// Only the first stream: the stock shaders read no other (the second, the surface's normals, is for the held light passes)
+		for (size_t i = 0; i < layout.layout.size(); i++)
+		{
+			vertexElement const &element = layout.layout[i];
+			int const input = InputFor(element.usage, element.usageIndex);
+			GLint count = 0;
+			GLenum kind = 0;
+			GLboolean toOne = GL_FALSE;
+			uint32_t bytes = 0;
+
+			if (element.stream != 0 || input < 0 || !HowToRead(element.type, count, kind, toOne, bytes) || (uint32_t)element.offset + bytes > stride)
+			{
+				continue;
+			}
+
+			gl.EnableVertexAttribArray((GLuint)input);
+			gl.VertexAttribPointer((GLuint)input, count, kind, toOne, (GLsizei)stride, reinterpret_cast<const void *>((uintptr_t)element.offset));
+		}
+
+		layout.readsSerial = buffer.serial;
+		layout.readsStride = stride;
+		return true;
+	}
+
+	// The buffer a strip from memory is sent in (R_DrawStripFromMemory): a new one each time, as OpenGL likes for bytes used once
+	RendererThing stripBuffer;
+	const uint64_t kMostStripBytes = 1024 * 1024;
+
+	// The two pictures every renderer has (renderer.h), made with the pictures' own calls: "missing", hot pink, for a picture that can't be
+	// loaded, and "white", where nothing is textured. Made in the same order as Direct3D's, so every later picture gets the same id too.
+	texID_t MakeOnePixel(const char *name, uint8_t red, uint8_t green, uint8_t blue)
+	{
+		Texture picture;
+		uint8_t *bytes = 0;
+		uint32_t pitch = 0;
+
+		if (R_CreateTexture(1, 1, 32, TextureUsage_Normal, picture) && R_LockTexture(picture, &bytes, &pitch, TextureLock_Normal))
+		{
+			// Direct3D's byte order: blue, green, red, alpha
+			bytes[0] = blue;
+			bytes[1] = green;
+			bytes[2] = red;
+			bytes[3] = 255;
+			R_UnlockTexture(picture);
+			return Tex_AddTexture(name, picture.texture, 1, 1, 32, TextureUsage_Normal);
+		}
+
+		Con_PrintError(std::string("The OpenGL renderer couldn't make its ") + name + " picture");
+		return Tex_AddTexture(name, NULL, 1, 1, 32, TextureUsage_Normal);
+	}
+
+	void MakeTheTwoPictures()
+	{
+		MISSING_TEXTURE = MakeOnePixel("missing", 255, 0, 255);
+		NO_TEXTURE = MakeOnePixel("white", 255, 255, 255);
+	}
+
+	// The card's settings at the start, and the record of them, as Direct3D's start sets both (win32/d3_func.cpp): nothing mixed, pictures smooth
+	// and clamped, depth written and tested (a polygon at the same depth is drawn), both sides of a polygon drawn, polygons filled
+	void TheStartingSettings()
+	{
+		gl.Disable(GL_BLEND);
+		gl.BlendFunc(GL_ONE, GL_ZERO);
+		gl.Enable(GL_DEPTH_TEST);
+		gl.DepthFunc(GL_LEQUAL);
+		gl.DepthMask(GL_TRUE);
+		gl.Disable(GL_CULL_FACE);
+		gl.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+		CurrentRenderStates.TranslucencyMode = TRANSLUCENCY_OFF;
+
+		for (uint32_t stage = 0; stage < kMostStages; stage++)
+		{
+			CurrentRenderStates.FilteringMode[stage] = FILTERING_BILINEAR_ON;
+			CurrentRenderStates.TextureAddressMode[stage] = TEXTURE_CLAMP;
+		}
+
+		CurrentRenderStates.ZWriteEnable = ZWRITE_ENABLED;
+		CurrentRenderStates.FogIsOn = 0;
+		CurrentRenderStates.WireFrameModeIsOn = 0;
+
+		// What a shader reads from an input the layout hasn't got: a colour of white, no glint, and (OpenGL's own) 0, 0, 0, 1 for the rest
+		gl.VertexAttrib4f(1, 1.0f, 1.0f, 1.0f, 1.0f);
+		gl.VertexAttrib4f(2, 0.0f, 0.0f, 0.0f, 0.0f);
+	}
+
+	// Depth is only cleared where it may be written, in OpenGL; Direct3D clears it either way. So writes go on for the clear, then back as the record says.
+	void ClearWithDepthWritesOn(GLbitfield what)
+	{
+		gl.DepthMask(GL_TRUE);
+		gl.Clear(what);
+		gl.DepthMask(CurrentRenderStates.ZWriteEnable == ZWRITE_ENABLED ? GL_TRUE : GL_FALSE);
+	}
+}
+
+// How many draws the OpenGL renderer has refused, for a number in them that was outside its buffer or something they needed that wasn't there
+unsigned long RenderGL_RefusedDraws()
+{
+	unsigned long sum = 0;
+
+	for (int kind = 0; kind < kRefusalKinds; kind++)
+	{
+		sum += refused[kind];
+	}
+
+	return sum;
+}
+
+// ---- THE SHADERS (renderer.h) ----
+
+void R_SetShaderTextSource(R_ShaderTextSource source)
+{
+	shaderTextSource = source;
+}
+
+bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *)
+{
+	RendererThing *const thing = MakeThing();
+
+	if (!thing)
+	{
+		return false;
+	}
+
+	if (!CompileTheShader(GL_VERTEX_SHADER, fileName, *thing))
+	{
+		delete thing;
+		return false;
+	}
+
+	vertexShader.shader = thing;
 	return true;
+}
+
+bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
+{
+	RendererThing *const thing = MakeThing();
+
+	if (!thing)
+	{
+		return false;
+	}
+
+	if (!CompileTheShader(GL_FRAGMENT_SHADER, fileName, *thing))
+	{
+		delete thing;
+		return false;
+	}
+
+	pixelShader.shader = thing;
+	return true;
+}
+
+bool R_SetVertexShader(r_VertexShader &vertexShader)
+{
+	if (!vertexShader.shader)
+	{
+		return false;
+	}
+
+	setVertexShader = vertexShader.shader;
+	return true;
+}
+
+bool R_SetPixelShader(r_PixelShader &pixelShader)
+{
+	if (!pixelShader.shader)
+	{
+		return false;
+	}
+
+	setPixelShader = pixelShader.shader;
+	return true;
+}
+
+bool R_UnsetVertexShader()
+{
+	setVertexShader = 0;
+	return true;
+}
+
+bool R_UnsetPixelShader()
+{
+	setPixelShader = 0;
+	return true;
+}
+
+void R_ReleaseVertexShader(r_VertexShader &vertexShader)
+{
+	RendererThing *const thing = vertexShader.shader;
+
+	if (!thing)
+	{
+		return;
+	}
+
+	ForgetProgramsWith(thing);
+
+	if (setVertexShader == thing)
+	{
+		setVertexShader = 0;
+	}
+
+	if (thing->shader && CanCallOpenGL())
+	{
+		gl.DeleteShader(thing->shader);
+	}
+
+	delete thing;
+	vertexShader.shader = 0;
+}
+
+void R_ReleasePixelShader(r_PixelShader &pixelShader)
+{
+	RendererThing *const thing = pixelShader.shader;
+
+	if (!thing)
+	{
+		return;
+	}
+
+	ForgetProgramsWith(thing);
+
+	if (setPixelShader == thing)
+	{
+		setPixelShader = 0;
+	}
+
+	if (thing->shader && CanCallOpenGL())
+	{
+		gl.DeleteShader(thing->shader);
+	}
+
+	delete thing;
+	pixelShader.shader = 0;
+}
+
+bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
+{
+	return KeepTheConstant(vertexShader.shader, registerIndex, type, constantData);
+}
+
+bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
+{
+	return KeepTheConstant(pixelShader.shader, registerIndex, type, constantData);
+}
+
+// ---- THE FRAME AND THE DRAWS (renderer.h) ----
+
+// A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
+bool R_BeginScene()
+{
+	if (!CanCallOpenGL())
+	{
+		return false;
+	}
+
+	int width = 0;
+	int height = 0;
+
+	if (PlatformGL_Size(&width, &height) && width > 0 && height > 0)
+	{
+		gl.Viewport(0, 0, width, height);
+	}
+
+	gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	gl.ClearDepth(1.0);
+	ClearWithDepthWritesOn(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	return true;
+}
+
+// OpenGL has no scene to close: the frame is shown by FlipBuffers
+bool R_EndScene()
+{
+	return CanCallOpenGL();
+}
+
+void R_ClearZBuffer()
+{
+	if (CanCallOpenGL())
+	{
+		ClearWithDepthWritesOn(GL_DEPTH_BUFFER_BIT);
+	}
+}
+
+void R_SetFov(uint32_t fov)
+{
+	d3d.fieldOfView = fov;
+}
+
+// The most triangles one draw takes. OpenGL sets no such limit; this is the count the game's other draws fall back on (d3_func.cpp), so the
+// game's lists are drawn in the same parts as on a card of Direct3D 9's own time.
+uint32_t R_MostTrianglesInOneDraw()
+{
+	return 65535;
+}
+
+// Triangles from the buffers set, as Direct3D's DrawIndexedPrimitive: numPrimitives triangles, their index numbers from startIndex on, each number
+// counted from corner baseVertexIndex. minIndex and numVerts are Direct3D's hints of which corners are read; here every number is checked instead.
+bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives)
+{
+	(void)minIndex;
+	(void)numVerts;
+
+	if (numPrimitives == 0)
+	{
+		return false;
+	}
+
+	RendererThing *const corners = setCorners ? setCorners->_vertexBuffer.vertexBuffer : 0;
+	RendererThing *const order = setOrder ? setOrder->_indexBuffer.indexBuffer : 0;
+	uint32_t const stride = setCorners ? setCorners->_stride : 0;
+	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
+
+	if (!corners || !order || !setLayout || stride == 0)
+	{
+		refused[kNoBuffers]++;
+		return false;
+	}
+
+	if (!program)
+	{
+		refused[kNoShaderPair]++;
+		return false;
+	}
+
+	// Every index number the draw reads is inside the index buffer, and names a corner inside the vertex buffer
+	uint64_t const numbers = (uint64_t)numPrimitives * 3;
+	uint64_t const numbersHeld = order->bytes.size() / 2;
+	uint64_t const cornersHeld = corners->bytes.size() / stride;
+
+	if ((uint64_t)startIndex + numbers > numbersHeld)
+	{
+		refused[kNumberOutside]++;
+		return false;
+	}
+
+	const uint16_t *const read = reinterpret_cast<const uint16_t *>(order->bytes.data()) + startIndex;
+	uint32_t highest = 0;
+
+	for (uint64_t i = 0; i < numbers; i++)
+	{
+		if (read[i] > highest)
+		{
+			highest = read[i];
+		}
+	}
+
+	if ((uint64_t)baseVertexIndex + highest >= cornersHeld)
+	{
+		refused[kNumberOutside]++;
+		return false;
+	}
+
+	if (!PointTheLayout(*setLayout, *corners, stride) || !MakeTheCardsCopy(*order))
+	{
+		refused[kNotOnTheCard]++;
+		return false;
+	}
+
+	// the index buffer is part of the vertex array object bound now
+	gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, order->buffer);
+
+	SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride));
+	SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2));
+
+	UseTheProgram(*program);
+
+	gl.DrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)numbers, GL_UNSIGNED_SHORT, reinterpret_cast<const void *>((uintptr_t)startIndex * 2), (GLint)baseVertexIndex);
+	FrameTiming_CountDraw();
+	return true;
+}
+
+// A strip of triangles from the game's own memory, with the layout given: triangles + 2 corners, stride bytes apart (Direct3D's
+// DrawPrimitiveUP with a strip). The tall font's letters and the film's picture are drawn so.
+bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride)
+{
+	uint64_t const bytes = ((uint64_t)triangles + 2) * stride;
+	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
+
+	if (!decl.declaration || !corners || triangles == 0 || stride == 0 || bytes > kMostStripBytes)
+	{
+		refused[kNoBuffers]++;
+		return false;
+	}
+
+	if (!program)
+	{
+		refused[kNoShaderPair]++;
+		return false;
+	}
+
+	if (!stripBuffer.buffer)
+	{
+		gl.GenBuffers(1, &stripBuffer.buffer);
+		stripBuffer.serial = nextSerial++;
+	}
+
+	// The bytes are all sent now; a new store each time, so a draw still reading the last one isn't waited for
+	gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
+	gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)bytes, corners, GL_STREAM_DRAW);
+
+	if (!PointTheLayout(*decl.declaration, stripBuffer, stride))
+	{
+		refused[kNotOnTheCard]++;
+		return false;
+	}
+
+	// not counted as a draw: Direct3D's DrawPrimitiveUP never was (FrameTiming_CountDraw counts the list draws), so the two counts stay the same
+	UseTheProgram(*program);
+	gl.DrawArrays(GL_TRIANGLE_STRIP, 0, (GLsizei)(triangles + 2));
+	return true;
+}
+
+// ---- STARTING, EACH FRAME, STOPPING (renderer.h, platform.h) ----
+
+// The start. The window and its OpenGL 3.3 core context are made already (platform_window_x11_game.cpp): this finds OpenGL's functions, gives the
+// game the screen's size, sets the card as Direct3D's start does, and makes what every renderer makes (render_start.cpp), with its two pictures.
+bool InitialiseDirect3D()
+{
+	Con_PrintMessage("Starting the OpenGL renderer (render_gl.cpp)");
+
+	if (!PlatformGL_MakeContext())
+	{
+		Con_PrintError(std::string("The OpenGL renderer can't start: there is no OpenGL 3.3 core context. ") + PlatformGL_WhyNot());
+		return false;
+	}
+
+	Con_PrintMessage(std::string("\t ") + PlatformGL_Describe());
+
+	if (!LoadTheFunctions())
+	{
+		return false;
+	}
+
+	// The size the window has; failing that, the size the player chose
+	int width = 0;
+	int height = 0;
+
+	if (!PlatformGL_Size(&width, &height) || width <= 0 || height <= 0)
+	{
+		width = Config_GetInt("[VideoMode]", "Width", 800);
+		height = Config_GetInt("[VideoMode]", "Height", 600);
+	}
+
+	ScreenDescriptorBlock.SDB_Width     = width;
+	ScreenDescriptorBlock.SDB_Height    = height;
+	ScreenDescriptorBlock.SDB_Size      = width * height;
+	ScreenDescriptorBlock.SDB_CentreX   = width / 2;
+	ScreenDescriptorBlock.SDB_CentreY   = height / 2;
+
+	ScreenDescriptorBlock.SDB_ProjX     = width / 2;
+	ScreenDescriptorBlock.SDB_ProjY     = height / 2;
+
+	ScreenDescriptorBlock.SDB_ClipLeft  = 0;
+	ScreenDescriptorBlock.SDB_ClipRight = width;
+	ScreenDescriptorBlock.SDB_ClipUp    = 0;
+	ScreenDescriptorBlock.SDB_ClipDown  = height;
+
+	ScreenDescriptorBlock.SDB_SafeZoneWidthOffset  = 0;
+	ScreenDescriptorBlock.SDB_SafeZoneHeightOffset = 0;
+
+	// What Windows' start gives d3d before it makes the matrices (SetTransforms, the first thing the start-up below does): the field of view the
+	// game starts with (75 degrees, as win32/d3_func.cpp's kDefaultFOV) and the screen's shape. This card has shaders.
+	d3d.fieldOfView = 75;
+	d3d.aspectRatio = (float)width / (float)height;
+	d3d.supportsShaders = true;
+	d3d.supportsDynamicTextures = false;
+
+	TheStartingSettings();
+	MakeTheSamplers();
+
+	// What every renderer makes at its start, in the order Windows makes it: the vertex declarations, the two pictures, the effects (a held
+	// shader makes its effect kNullEffectID, and the game goes without it), the lists' buffers and the render lists
+	if (!RenderStart_Make(MakeTheTwoPictures, false))
+	{
+		return false;
+	}
+
+	if (d3d.mainEffect == kNullEffectID)
+	{
+		Con_PrintError("The level's own shaders (shaders/glsl/vertex.vsh.glsl and pixel.psh.glsl) didn't load, so the level isn't drawn: the log says why");
+	}
+
+	// The window no longer shows its own colour each frame: this renderer shows its frames (FlipBuffers)
+	PlatformGL_RendererSwaps(true);
+
+	Con_PrintMessage("\t Resolution set: " + std::to_string(width) + " x " + std::to_string(height));
+	return true;
+}
+
+// A frame is finished: it is shown, and its timing goes on
+void FlipBuffers()
+{
+	PlatformGL_SwapBuffers();
+	FrameTiming_FrameShown();
+}
+
+// The end. The pictures' records go, as on Windows, and what this renderer made on the card.
+void ReleaseDirect3D()
+{
+	// the run's one count of what wasn't drawn, for whoever reads its log: 0 is what a run should say
+	std::string why;
+
+	for (int kind = 0; kind < kRefusalKinds; kind++)
+	{
+		why += std::string(kind ? ", " : "") + std::to_string(refused[kind]) + " " + kRefusalWords[kind];
+	}
+
+	LogString("The OpenGL renderer refused " + std::to_string(RenderGL_RefusedDraws()) + " draws in this run: " + why);
+
+	Tex_DeInit();
+
+	if (CanCallOpenGL())
+	{
+		for (size_t i = 0; i < programs.size(); i++)
+		{
+			if (programs[i].program)
+			{
+				gl.DeleteProgram(programs[i].program);
+			}
+		}
+
+		for (int smooth = 0; smooth < 2; smooth++)
+		{
+			gl.DeleteSamplers(2, samplers[smooth]);
+		}
+
+		if (stripBuffer.buffer)
+		{
+			gl.DeleteBuffers(1, &stripBuffer.buffer);
+		}
+	}
+
+	programs.clear();
+	stripBuffer.buffer = 0;
+	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
 }
 
 // ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----
 // RenderList::DrawOpaqueAgain draws a list a second time with these, for the light passes and the level editor's tint and lines. Neither runs on
-// OpenGL yet, so these set nothing for now; each gets its body when its pass is drawn here and can be seen. What Direct3D 9 sets for each
-// (win32/d3_func.cpp) is said beside it. The picture on a stage (R_StraightSetPicture) is the pictures' own file's, render_gl_textures.cpp.
+// OpenGL yet (the light passes are held), so these set nothing for now; each gets its body when its pass is drawn here and can be seen. What
+// Direct3D 9 sets for each (win32/d3_func.cpp) is said beside it. The picture on a stage (R_StraightSetPicture) is the pictures' own file's,
+// render_gl_textures.cpp.
 
 void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)   // Direct3D: the stage's filter close up and far away, smooth or not
 {

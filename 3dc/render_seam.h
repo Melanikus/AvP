@@ -92,9 +92,6 @@ public:
 RenderBackend &RenderSeam_Direct3D9();
 RenderBackend &RenderSeam_Nothing();
 
-// The OpenGL renderer (render_gl.cpp, added 2026-12-15 for the AvP port): it draws into the window platform_gl.h names, on any system
-RenderBackend &RenderSeam_OpenGL();
-
 // The switches above, read once at the start (winmain.cpp)
 extern bool RenderSeam_New;          // -rendernew
 extern int  RenderSeam_CompareFrame; // -rendercompare=N; 0 when there's no compare
