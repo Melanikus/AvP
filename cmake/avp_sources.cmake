@@ -8,9 +8,9 @@
 # - AVP_SOURCES_PORTABLE: built on Linux. They ask only for what the platform header and the types give. Their compile errors are the work list.
 # - AVP_SOURCES_WINDOWS_ONLY: not built on Linux. Each includes a Windows-only header (windows.h, winsock2.h, <io.h> ...), or is the Windows body of a platform
 #   interface (platform_time_win32.cpp), and waits for its step: files, time, threads, network, start.
-#   The sound files (MusicPlayer.cpp, openal_stream.cpp) are here too: the Linux game has no sound yet, and posix/headless_media_posix.cpp (the music calls),
-#   posix/silent_stream_posix.cpp (a sound stream that takes the sound and plays none) and posix/headless_openal_posix.cpp stand in for them, saying so in every answer.
-#   The FILM files (FmvCutscenes.cpp, FmvPlayback.cpp, video/BinkPlayback.cpp, video/SmackerPlayback.cpp) are in the first list: the films play on Linux, silent.
+#   The SOUND files (MusicPlayer.cpp, openal_stream.cpp) and the FILM files (FmvCutscenes.cpp, FmvPlayback.cpp, video/BinkPlayback.cpp, video/SmackerPlayback.cpp) are in the
+#   first list: the Linux game has its sound, through OpenAL Soft built from the pinned source (cmake/openal_soft.cmake) and ALSA, or through OpenAL Soft's null sound system
+#   (silent, at the pace the sound would play) where there is no sound card or in a Hudson run (posix/platform_sound_posix.cpp).
 # - AVP_SOURCES_RENDERER_D3D: not built on Linux. They include Direct3D or the renderer's own headers, and wait for the renderer behind renderer.h (the null
 #   renderer for the headless game, then OpenGL).
 # - AVP_SOURCES_WINDOW_HEADLESS and AVP_SOURCES_WINDOW_X11: the Linux files of the game's window and input, one set for the program that has no window
@@ -37,6 +37,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/IndexBuffer.cpp
 	3dc/MemoryStream.cpp
 	3dc/MurmurHash3.cpp
+	3dc/MusicPlayer.cpp
 	3dc/OnScreenKeyboard.cpp
 	3dc/RenderList.cpp
 	3dc/RimLoader.cpp
@@ -238,6 +239,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/win95/npcsetup.cpp
 	3dc/avp/win95/object_setup.cpp
 	3dc/avp/win95/openal_audio.cpp
+	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/path_chunk.cpp
 	3dc/avp/win95/platsup.cpp
 	3dc/avp/win95/pldghost.cpp
@@ -350,10 +352,8 @@ set(AVP_SOURCES_PORTABLE
 )
 
 set(AVP_SOURCES_WINDOWS_ONLY
-	3dc/MusicPlayer.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/mousecentreing.cpp
-	3dc/avp/win95/openal_stream.cpp
 	3dc/avp/win95/win_proj.cpp
 	3dc/net_crypto_cng.cpp
 	3dc/net_server_key.cpp
@@ -391,8 +391,6 @@ set(AVP_SOURCES_RENDERER_D3D
 )
 
 set(AVP_SOURCES_POSIX
-	posix/headless_media_posix.cpp
-	posix/headless_openal_posix.cpp
 	posix/hudson_film_raw_posix.cpp
 	posix/main_posix.cpp
 	posix/not_on_this_system_posix.cpp
@@ -401,9 +399,9 @@ set(AVP_SOURCES_POSIX
 	posix/platform_debug_posix.cpp
 	posix/platform_enet_none.cpp
 	posix/platform_relay_none.cpp
+	posix/platform_sound_posix.cpp
 	posix/platform_text_posix.cpp
 	posix/platform_time_posix.cpp
-	posix/silent_stream_posix.cpp
 )
 
 set(AVP_SOURCES_WINDOW_HEADLESS

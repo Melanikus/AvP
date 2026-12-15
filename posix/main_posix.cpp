@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include "game_main.h"
+#include "platform_sound_posix.h"
 
 // The longest command line Windows hands a program, in letters, not counting its end
 static const size_t kLongestCommandLine = 32766;
@@ -67,6 +68,9 @@ int main(int argc, char **argv)
 			(unsigned)kLongestCommandLine);
 		return 2;
 	}
+
+	// What OpenAL Soft plays through is chosen before the game makes its first sound call: it cannot be changed after (platform_sound_posix.h)
+	PlatformSound_ChooseDriver(line);
 
 	// The game is handed a line it may write into, as WinMain's is
 	std::vector<char> writable(line.begin(), line.end());
