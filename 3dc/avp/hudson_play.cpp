@@ -47,6 +47,28 @@
 #include <string>
 #include <vector>
 #include "platform_time.h"
+#include "render_seam.h"   // RenderSeam_FixedTime
+
+extern int GlobalFrameCounter;
+
+// The clock every one of his timers runs on (how long a step has taken, how long he has looked for a way, how long an alien has been after him). It is the wall clock, except
+// under -renderfixedtime, where every frame counts as 16 ms whatever the clock says (render_seam.h): then it is the frames, so a busy or slow machine can not make a timer run
+// out at another frame, and two runs of the same level decide the same things at the same frames. (Only what he decides by is on it: the milliseconds a grid took, said in
+// the log, stay on the wall clock.)
+static DWORD HisClock()
+{
+	if (!RenderSeam_FixedTime)
+	{
+		return Platform_TickCount();
+	}
+
+	// never back, if the frame count were ever set back
+	static DWORD last = 0;
+	DWORD const frames = (DWORD)(GlobalFrameCounter > 0 ? GlobalFrameCounter : 0) * 16;
+
+	last = frames > last ? frames : last;
+	return last;
+}
 
 extern DISPLAYBLOCK *Player;
 extern int NormalFrameTime;
@@ -426,7 +448,7 @@ static void NextStep(bool itWorked)
 
 	stepAt++;
 	phase = stepAt < steps.size() ? kStartingAStep : kFinishedTheList;
-	phaseStartedAt = Platform_TickCount();
+	phaseStartedAt = HisClock();
 }
 
 static int DistanceTo(VECTORCH const &from, VECTORCH const &to)
@@ -1081,7 +1103,7 @@ static void StartFindingTheWay(VECTORCH const &here)
 	{
 		HudsonGridPoint const &landing = lifts[(size_t)rideLift].ends[rideFrom].landing;
 
-		lookedForHimAt = Platform_TickCount();
+		lookedForHimAt = HisClock();
 		HudsonNav_TheGridToSearch().StartSearch(here.vx, here.vy, here.vz, landing.x, landing.y, landing.z);
 		phase = kFindingTheWay;
 		return;
@@ -1091,7 +1113,7 @@ static void StartFindingTheWay(VECTORCH const &here)
 	{
 		VECTORCH const there = TheSpotBehindHim();
 
-		lookedForHimAt = Platform_TickCount();
+		lookedForHimAt = HisClock();
 		HudsonNav_TheGridToSearch().StartSearch(here.vx, here.vy, here.vz, there.vx, there.vy, there.vz);
 		phase = kFindingTheWay;
 		return;
@@ -3623,7 +3645,7 @@ static std::map<STRATEGYBLOCK const *, HudsonChaseSample> chaseSamples;
 // Is this alien chasing him: after him (Approach, Hunt or Attack with him its target), or closing in over the last half second? (the owner 22:36)
 static bool IsChasingHim(STRATEGYBLOCK const *block, int distance)
 {
-	DWORD const now = Platform_TickCount();
+	DWORD const now = HisClock();
 	HudsonChaseSample &sample = chaseSamples[block];
 
 	// new, or not near him for a while (or a dead one's block used again): no reading from before
@@ -4223,7 +4245,7 @@ void const *HudsonPlay_AimedAt(int *distance, bool *seen, char const **hold)
 void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 {
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = Platform_TickCount();
+	DWORD const now = HisClock();
 
 	otherPlayer = (const STRATEGYBLOCK *)theOtherPlayer;
 
@@ -4543,7 +4565,7 @@ int HudsonPlay_EndOfFrame(const char **howItEnded)
 
 void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 {
-	DWORD const now = Platform_TickCount();
+	DWORD const now = HisClock();
 
 	if (!Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
 	{
@@ -4588,7 +4610,7 @@ void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 
 	if (status && status->IsAlive && Player && Player->ObStrategyBlock)
 	{
-		KeepHimAlive(status, Platform_TickCount());
+		KeepHimAlive(status, HisClock());
 	}
 }
 
