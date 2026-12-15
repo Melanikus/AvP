@@ -130,6 +130,9 @@ namespace RenderGLCard
 
 	// A picture of the game's on a unit: smooth or not, repeated or clamped past its edge. The picture's OpenGL texture is render_gl_textures.cpp's. False for no picture.
 	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped);
+
+	// The same for an OpenGL texture by its name (a picture the card was drawn into: render_gl_targets.h GLTarget_Colour). False for 0.
+	bool BindTexture(uint32_t unit, uint32_t texture, bool smooth, bool clamped);
 }
 
 #endif

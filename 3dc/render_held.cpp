@@ -1,14 +1,15 @@
 // render_held.cpp: what AvPx's held features answer, for every renderer but Direct3D 9. Written 2026-12-15 for the AvP port.
 //
-// WHAT IT IS. AvPx's shadows, fixed-buffer walls, surface pictures, per-pixel lights and look under the water are drawn by
+// WHAT IT IS. AvPx's shadows, fixed-buffer walls, surface pictures and per-pixel lights are drawn by
 // files that talk to Direct3D 9: shadow_shoot.cpp, shadow_volumes_card.cpp, shadow_debug.cpp, static_scene.cpp,
-// static_level_card.cpp, surface_static.cpp, surface_pictures.cpp, pixel_lights.cpp and underwater_view.cpp. Those features are held for now: the
+// static_level_card.cpp, surface_static.cpp, surface_pictures.cpp and pixel_lights.cpp. Those features are held for now: the
 // OpenGL renderer draws stock AvP's look first, and they come after. The game's own code still asks them things every frame, so each one's
 // questions are answered here, with the answer its own file gives while it is off: nothing is drawn, nothing is kept, and the game draws what
 // stock AvP draws. None of these answers touches the game's play: they are all about drawing.
 //
-// WHAT IS NOT HERE. The settings a level puts on the water, and reads back, are render_null_sky.cpp's. The sun, its sky and the sky's bodies are
-// sun_light.cpp's own, built with every renderer since 2026-12-15. When one of the held files is built for a renderer, its answers go from this file.
+// WHAT IS NOT HERE. The fixed-buffer walls a level chooses while it loads, and the counts it reads back, are render_null_sky.cpp's. The sun, its
+// sky and the sky's bodies are sun_light.cpp's own, and the look under the water is underwater_view.cpp's own: both are built with every renderer
+// since 2026-12-15. When one of the held files is built for a renderer, its answers go from this file.
 
 #include "3dc.h"
 #include "shadow_shoot.h"
@@ -22,7 +23,6 @@
 #include "module.h"   // MODULE, which kshape.h's own headers name
 #include "kshape.h"   // RENDERVERTEX, which pixel_lights.h names
 #include "pixel_lights.h"
-#include "underwater_view.h"
 
 #include <stddef.h>
 #include <string>
@@ -204,11 +204,5 @@ void PixelLights_NoteLeftOut(LIGHTBLOCK *)
 }
 
 void PixelLights_LightSeeThroughCorner(RENDERVERTEX *, int)
-{
-}
-
-// ---- THE LOOK UNDER THE WATER (underwater_view.h): its settings are render_null_sky.cpp's; nothing is drawn ----
-
-void Underwater_Draw(IDirect3DTexture9 *, bool)
 {
 }

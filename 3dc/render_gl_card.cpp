@@ -141,7 +141,42 @@ namespace
 
 	bool ReadGlslFile(const std::string &path, std::string &text, std::string &why);
 
-	// One line of a GLSL file that says #include "name" is replaced by the text of shaders/glsl/avpx/name, which may not include another (so a file cannot loop). The line
+	// Where an included name lives: a name ending .fxh is one of the loader's shared files (the HLSL's .fxh as the loader has it: shaders/glsl/<name>.glsl, which the light passes
+	// take in too), any other is ours, in shaders/glsl/avpx/
+	std::string IncludePath(const std::string &name)
+	{
+		size_t const n = name.size();
+
+		if (n > 4 && name.compare(n - 4, 4, ".fxh") == 0)
+		{
+			return "shaders/glsl/" + name + ".glsl";
+		}
+
+		return "shaders/glsl/avpx/" + name;
+	}
+
+	// Whether any LINE of the text starts with #include (the word in a comment is not one)
+	bool HasAnIncludeLine(const std::string &text)
+	{
+		size_t at = 0;
+
+		while (at < text.size())
+		{
+			size_t const end = text.find('\n', at) == std::string::npos ? text.size() : text.find('\n', at);
+			size_t const first = text.find_first_not_of(" \t", at);
+
+			if (first != std::string::npos && first < end && text.compare(first, 8, "#include") == 0)
+			{
+				return true;
+			}
+
+			at = end + 1;
+		}
+
+		return false;
+	}
+
+	// One line of a GLSL file that says #include "name" is replaced by the text of its file (IncludePath), which may not include another (so a file cannot loop). The line
 	// numbers of what follows move by what is put in, so an error's line is the included file's own only in a file that has no include.
 	bool WithIncludes(const std::string &path, std::string &text, std::string &why)
 	{
@@ -172,15 +207,15 @@ namespace
 				std::string const name = line.substr(word + 10, nameEnd - word - 10);
 				std::string included;
 
-				if (!IsAPlainName(name.c_str()) || !ReadGlslFile("shaders/glsl/avpx/" + name, included, why))
+				if (!IsAPlainName(name.c_str()) || !ReadGlslFile(IncludePath(name), included, why))
 				{
 					why = why.empty() ? path + " includes a name that is not a plain one: " + name : why;
 					return false;
 				}
 
-				if (included.find("#include") != std::string::npos)
+				if (HasAnIncludeLine(included))
 				{
-					why = "shaders/glsl/avpx/" + name + " has an #include of its own, which is not taken";
+					why = IncludePath(name) + " has an #include of its own, which is not taken";
 					return false;
 				}
 
@@ -429,11 +464,17 @@ namespace RenderGLCard
 			gl.Uniform2fv(half, 1, shift);
 		}
 
-		int const tex = Place("Tex0");
+		// each picture's place: TexN reads unit N (the loader's rule: render_gl.cpp, THE RULES FOR A GLSL FILE). A name the shader does not have is quietly left out
+		static const char *const kTexNames[8] = { "Tex0", "Tex1", "Tex2", "Tex3", "Tex4", "Tex5", "Tex6", "Tex7" };
 
-		if (tex >= 0)
+		for (int unit = 0; unit < 8; unit++)
 		{
-			gl.Uniform1i(tex, 0);
+			int const tex = Place(kTexNames[unit]);
+
+			if (tex >= 0)
+			{
+				gl.Uniform1i(tex, unit);
+			}
 		}
 
 		return true;
@@ -801,24 +842,22 @@ namespace RenderGLCard
 		}
 	}
 
-	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
+	bool BindTexture(uint32_t unit, uint32_t texture, bool smooth, bool clamped)
 	{
-		if (unit > 7 || !Ready() || !MakeTheSamplers())
-		{
-			return false;
-		}
-
-		unsigned int const name = RenderGL_PictureName(picture);
-
-		if (name == 0)
+		if (unit > 7 || texture == 0 || !Ready() || !MakeTheSamplers())
 		{
 			return false;
 		}
 
 		gl.ActiveTexture(GL_TEXTURE0 + unit);
-		gl.BindTexture(GL_TEXTURE_2D, name);
+		gl.BindTexture(GL_TEXTURE_2D, texture);
 		gl.BindSampler(unit, samplers[smooth ? 1 : 0][clamped ? 1 : 0]);
 		gl.ActiveTexture(GL_TEXTURE0);
 		return true;
+	}
+
+	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
+	{
+		return BindTexture(unit, RenderGL_PictureName(picture), smooth, clamped);
 	}
 }

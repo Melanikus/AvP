@@ -114,6 +114,25 @@ float EdgeKeptSlope(float t)
 	return (t < 1.0) ? -e * 6.0 * u * (1.0 - u) : 0.0;
 }
 
+// RingLift's slope: x along x, y along z. Out from the ring's middle, by how fast its lift changes with distance; nothing at its very middle (where no way is out) or past its rim.
+// As much of it as of its lift has come in (RingGrownIn: the radius is the same all over the ring). (waterWaves.fxh RingSlope; for lightWater.vsh.glsl's facing)
+vec2 RingSlope(vec2 here, vec4 ripple)
+{
+	vec2 away = here - ripple.xy;
+	float dist = length(away);
+	float inside = (dist < ripple.z && dist > 0.001) ? 1.0 : 0.0;
+	float radius = max(ripple.z, 0.001);
+	float t = dist / radius;
+	float s = sin(t * 4090.0 * kStep);
+	float c = cos(t * 4090.0 * kStep);
+
+	// across a square its turn moves by the square's share of the radius, of its 4090 steps
+	float across = SineMoveAcross(c, Tile.z / radius * 4090.0);
+	float change = ripple.w * (ShapedSlope(s, across) * c * 4090.0 * kStep * EdgeKept(t) + Shaped(s) * EdgeKeptSlope(t)) / radius;
+
+	return inside * change * RingGrownIn(ripple.z) * away / max(dist, 0.001);
+}
+
 // THE SEA AT A CORNER: its waves (Waves) added up in the list's order, how far they move it sideways (move), and their slope (slope: x along x, y along z)
 float SeaAt(vec2 here, out vec2 move, out vec2 slope)
 {

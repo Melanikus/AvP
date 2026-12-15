@@ -309,6 +309,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/tables.cpp
 	3dc/texture_animation.cpp
 	3dc/texture_relief.cpp
+	3dc/underwater_view.cpp
 	3dc/utilities.cpp
 	3dc/vdb.cpp
 	3dc/version.cpp
@@ -385,7 +386,6 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/static_scene.cpp
 	3dc/surface_pictures.cpp
 	3dc/surface_static.cpp
-	3dc/underwater_view.cpp
 	win32/d3_enumerate.cpp
 	win32/d3_func.cpp
 	win32/shader_built_in.cpp
@@ -430,6 +430,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/platform_gl_readback.cpp
 	3dc/render_gl.cpp
 	3dc/render_gl_card.cpp
+	3dc/render_gl_compare.cpp
 	3dc/render_gl_fall.cpp
 	3dc/render_gl_rain.cpp
 	3dc/render_gl_screen.cpp
@@ -441,6 +442,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl_surface_pictures.cpp
 	3dc/render_gl_targets.cpp
 	3dc/render_gl_textures.cpp
+	3dc/render_gl_underwater.cpp
 	3dc/render_gl_water.cpp
 )
 

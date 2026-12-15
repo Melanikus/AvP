@@ -4606,7 +4606,21 @@ static void AvPxWater_DrawOnOpenGL()
 		return;
 	}
 
-	if (!AvPxWaterGL_Begin())
+	// THE WATER LIT PER PIXEL, as Direct3D 9's draw decides it (AvPxWater_DrawOnCard): while the walls' lights are added per pixel, in normal vision. Gouraud, the vision modes and the level
+	// editor's looks draw the plain water. The sun on the water is not drawn on OpenGL yet
+	static_assert(kWaterMostLights == kAvPxWaterDrawMostLights, "the numbers' room for the lights is the shader's LightPlaces[24]");
+
+	bool const lit = AvPxWaterGL_LitReady() && CurrentVisionMode == VISION_MODE_NORMAL && !editorWaterFlat && editorWaterWire == kEditorWaterWireNone &&
+		LightingReallyDrawn() != kLightingGouraud;
+	AvPxWaterLitFrame litFrame;
+
+	if (lit)
+	{
+		PixelLook_Numbers(litFrame.look);
+		ShoulderLamp_LightNumbers(litFrame.lamp);
+	}
+
+	if (!AvPxWaterGL_Begin(lit ? &litFrame : 0))
 	{
 		return;
 	}
@@ -4617,6 +4631,7 @@ static void AvPxWater_DrawOnOpenGL()
 	WaterFrame_Numbers(&red, &green, &blue, &phase, &poolSize);
 
 	OpenGLWaterAreaSink sink;
+	long long litTiles = 0, litLights = 0;
 	WaterAreaCounts measured;
 	long long tiles = 0;
 
@@ -4660,7 +4675,45 @@ static void AvPxWater_DrawOnOpenGL()
 
 				WaterTile_Make(surface, drawn, where, red, green, blue, &tileNumbers);
 
-				if (!AvPxWaterGL_Tile(WaterStreamGL_Of(s, tx, tz), tileNumbers))
+				// Lit (Direct3D 9's draw has the same lines): every light that reaches the box the tile's corners can move in, the strongest first, and the floor's baked light at the
+				// tile's four corners (its first corner, then along x, then along z, then the far one; 0 at every corner when the surface has none, or a list that doesn't match its tiles)
+				AvPxWaterLitTile litTile;
+
+				if (lit)
+				{
+					long long const top = (long long)surface.y - drawn.reach, bottom = (long long)surface.y + drawn.reach;
+					int const box[6] = { (int)(x0 - drawn.sideways), (int)(top < INT_MIN ? INT_MIN : top), (int)(z0 - drawn.sideways),
+					                     (int)(x0 + reachX + drawn.sideways), (int)(bottom > INT_MAX ? INT_MAX : bottom), (int)(z0 + reachZ + drawn.sideways) };
+					int leftOut = 0;
+
+					litTile.lights = ToyShadows_WaterLights(box, litTile.places, litTile.colours, kWaterMostLights, &leftOut, litTile.aim);
+
+					for (int k = 0; k < 16; k++)
+					{
+						litTile.floorBase[k] = 0.0f;
+					}
+
+					size_t const cornersX = (size_t)surface.tilesX + 1;
+
+					if (surface.floorBase.size() == cornersX * ((size_t)surface.tilesZ + 1) * 3)
+					{
+						size_t const at[4] = { (size_t)tz * cornersX + (size_t)tx, (size_t)tz * cornersX + (size_t)tx + 1,
+						                       ((size_t)tz + 1) * cornersX + (size_t)tx, ((size_t)tz + 1) * cornersX + (size_t)tx + 1 };
+
+						for (int k = 0; k < 4; k++)
+						{
+							for (int c = 0; c < 3; c++)
+							{
+								litTile.floorBase[k * 4 + c] = surface.floorBase[at[k] * 3 + c];
+							}
+						}
+					}
+
+					litTiles++;
+					litLights += litTile.lights;
+				}
+
+				if (!AvPxWaterGL_Tile(WaterStreamGL_Of(s, tx, tz), tileNumbers, lit ? &litTile : 0))
 				{
 					continue;
 				}
@@ -4679,6 +4732,15 @@ static void AvPxWater_DrawOnOpenGL()
 		LogString("AvPx water on OpenGL: the first frame of water: " + std::to_string(tiles) + " tiles, " + std::to_string(measured.areas) + " parts of them, " + std::to_string(measured.ripples)
 		          + " ripples handed over, " + std::to_string(poolSize) + " rings in use");
 		toldFirst = true;
+	}
+
+	static bool toldLit = false;
+
+	if (lit && litTiles && !toldLit)
+	{
+		LogString("AvPx water on OpenGL: the water lit per pixel, from the first frame the lights are added per pixel: " + std::to_string(litTiles) + " tiles, " + std::to_string(litLights)
+		          + " lights between them (lightWater.vsh.glsl and lightWater.psh.glsl; the sun on the water is not drawn on OpenGL yet)");
+		toldLit = true;
 	}
 }
 #endif   // not USE_D3D9

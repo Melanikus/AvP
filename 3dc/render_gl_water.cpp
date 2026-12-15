@@ -2,8 +2,8 @@
 //
 // d3d_render.cpp works out a frame of water (AvPxWater_DrawOnCard: which surfaces and tiles are in view, their waves, ripples, picture and colour) and hands the numbers
 // over (avpx_water_draw.h). This draws them as the Direct3D 9 draw does: one grid of 128 x 128 corners made once, drawn tile after tile with the tile's own stream of
-// per-corner numbers, by shaders/glsl/avpx/water.vsh.glsl and the game's stock pixel shader. The plain water only for now: the water lit per pixel and with the sun waits for
-// the light passes' pictures.
+// per-corner numbers, by shaders/glsl/avpx/water.vsh.glsl and the game's stock pixel shader. When the lights are added per pixel it is drawn lit instead (lightWater.vsh.glsl and
+// lightWater.psh.glsl: the lights that reach each tile, as the walls beside it are lit). The sun on the water waits for the sun's pass.
 
 #include "3dc.h"
 #include "renderer.h"
@@ -23,7 +23,10 @@ namespace
 	// water.vsh.glsl's two inputs: the corner's place in its tile (the grid) and its four numbers from the level (the stream)
 	RenderGLCard::Input const kInputs[2] = { { "Grid", 2, 0 }, { "Edge", 4, 0 } };
 
-	RenderGLCard::Program program;
+	RenderGLCard::Program program;       // the plain water
+	RenderGLCard::Program litProgram;    // the water lit per pixel
+	RenderGLCard::Program *now = &program;   // the one this frame draws with
+	bool litNow = false;
 	RenderGLCard::GridWithStream grid;
 	bool gridTried = false;
 	int waveCount = 2;
@@ -94,9 +97,17 @@ void AvPxWaterGL_ReleaseStream(uint32_t stream)
 	grid.ReleaseStream(stream);
 }
 
-bool AvPxWaterGL_Begin()
+bool AvPxWaterGL_LitReady()
 {
-	if (!grid.IsMade() || !RenderGLCard::Ready() || !program.Make("water", "pixel", kInputs, 2) || !program.Use())
+	return RenderGLCard::Ready() && litProgram.Make("lightWater", "lightWater", kInputs, 2);
+}
+
+bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit)
+{
+	litNow = lit != 0 && AvPxWaterGL_LitReady();
+	now = litNow ? &litProgram : &program;
+
+	if (!grid.IsMade() || !RenderGLCard::Ready() || !now->Make(litNow ? "lightWater" : "water", litNow ? "lightWater" : "pixel", kInputs, 2) || !now->Use())
 	{
 		return false;
 	}
@@ -105,13 +116,23 @@ bool AvPxWaterGL_Begin()
 	R_MATRIX down;
 
 	R_MatrixTranspose(&down, &d3d.matProjection);
-	program.SetFloat4s("WorldToView", ViewMatrix, 3);
-	program.SetFloat4s("ProjectionDown", reinterpret_cast<const float *>(&down), 4);
+	now->SetFloat4s("WorldToView", ViewMatrix, 3);
+	now->SetFloat4s("ProjectionDown", reinterpret_cast<const float *>(&down), 4);
 
-	// the level editor's flat look is never on in the game
-	float const editorLook[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	if (litNow)
+	{
+		// how a light looks and the lamp's cone, the same for every tile; the lamp's aim is a tile's (below)
+		now->SetFloat4s("Look", lit->look, 1);
+		now->SetFloat4s("LampCone", lit->lamp, 1);
+		now->SetFloat4s("LampFall", lit->lamp + 4, 1);
+	}
+	else
+	{
+		// the level editor's flat look is never on in the game
+		float const editorLook[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-	program.SetFloat4s("Editor", editorLook, 1);
+		now->SetFloat4s("Editor", editorLook, 1);
+	}
 
 	// As the Direct3D 9 draw: see-through by its alpha, the picture repeating and read smoothly (below), both sides, and its depth written
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
@@ -128,28 +149,45 @@ bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &surface)
 	}
 
 	waveCount = surface.waveCount > 0 && surface.waveCount <= kAvPxWaterDrawMostWaves ? surface.waveCount : 2;
-	program.SetFloat4s("Height", surface.height, 1);
-	program.SetFloat4s("WaveWays", surface.ways, waveCount);
-	program.SetFloat4s("Wind", surface.wind, 1);
-	program.SetInt("WaveCount", waveCount);
+	now->SetFloat4s("Height", surface.height, 1);
+	now->SetFloat4s("WaveWays", surface.ways, waveCount);
+	now->SetFloat4s("Wind", surface.wind, 1);
+	now->SetInt("WaveCount", waveCount);
 	return true;
 }
 
-bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile)
+bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile, const AvPxWaterLitTile *lit)
 {
-	if (!stream)
+	if (!stream || (litNow && !lit))
 	{
 		return false;
 	}
 
 	streamNow = stream;
-	program.SetFloat4s("Waves", tile.waves, waveCount);
-	program.SetFloat4s("Gusts", tile.gusts, 2);
-	program.SetFloat4s("SeaSides", tile.sides, 1);
-	program.SetFloat4s("Tile", tile.tile, 1);
-	program.SetFloat4s("Reach", tile.reach, 1);
-	program.SetFloat4s("Picture", tile.picture, 1);
-	program.SetFloat4s("Colour", tile.colour, 1);
+	now->SetFloat4s("Waves", tile.waves, waveCount);
+	now->SetFloat4s("Gusts", tile.gusts, 2);
+	now->SetFloat4s("SeaSides", tile.sides, 1);
+	now->SetFloat4s("Tile", tile.tile, 1);
+	now->SetFloat4s("Reach", tile.reach, 1);
+	now->SetFloat4s("Picture", tile.picture, 1);
+	now->SetFloat4s("Colour", tile.colour, 1);
+
+	if (litNow)
+	{
+		// every light that reaches the tile (a count held to the room the shader has), where the lamp aims and the floor's baked light at the tile's corners
+		int const lights = lit->lights < 0 ? 0 : (lit->lights > kAvPxWaterDrawMostLights ? kAvPxWaterDrawMostLights : lit->lights);
+
+		if (lights > 0)
+		{
+			now->SetFloat4s("LightPlaces", lit->places, lights);
+			now->SetFloat4s("LightColours", lit->colours, lights);
+		}
+
+		now->SetInt("LightCount", lights);
+		now->SetFloat4s("LampAim", lit->aim, 1);
+		now->SetFloat4s("FloorBase", lit->floorBase, 4);
+	}
+
 	return true;
 }
 
@@ -162,10 +200,10 @@ bool AvPxWaterGL_Area(const float *ripples, int written, uint32_t firstSquare, u
 
 	if (written)
 	{
-		program.SetFloat4s("Ripples", ripples, written);
+		now->SetFloat4s("Ripples", ripples, written);
 	}
 
-	program.SetInt("RippleCount", written);
+	now->SetInt("RippleCount", written);
 	return grid.DrawIndexed(streamNow, firstSquare * 6, squares * 6);
 }
 
