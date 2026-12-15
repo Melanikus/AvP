@@ -5,6 +5,12 @@
 // MP4 is made exactly as a Windows run's film is:
 //
 //   avpx_raw_to_mp4_test <film.avpxraw> <film.mp4>      makes the MP4; the raw file is left, and can be deleted once the MP4 plays
+//   avpx_raw_to_mp4_test <film.avpxraw> <film.mp4> --follow --delete-parts
+//       for a film made in parts (the Linux game with AVPX_FILM_PARTS: the first file says in its header that the film goes on in <name>-part2.avpxraw, and so on):
+//       the parts are taken in order into the ONE MP4. --follow waits for a file that isn't there yet, and for a part the game is still writing (its header says 0
+//       pictures until the part is closed); it gives up on a part after three minutes with nothing new, or when a part has stopped growing for twenty seconds.
+//       --delete-parts removes each part (only a file named hudson-video-*.avpxraw, by its own path) once all its pictures are with the film writer, so a film
+//       of tens of gigabytes needs only the few parts that are being written and encoded at once.
 //
 // The raw file is from outside, and is checked before any of it is read: its magic, every size, the rate and the flags, and that its length agrees with the
 // number of pictures it says it holds (hudson_film_raw.h). A size the film writer can't take (an odd one, or one past 4096 x 2304) is refused with its own reason.
@@ -43,8 +49,48 @@ static bool FileIsThere(const std::string &path)
 	return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-// Makes the MP4 from the raw film. False, with why saying what was wrong, if it can't; then no MP4 is left that is not a whole one.
-static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Path, std::string *why, uint32_t *picturesGiven)
+// Waits up to this many seconds for a file to be there; false if it never was
+static bool WaitForFile(const std::string &path, int seconds)
+{
+	for (int tenths = 0; tenths < seconds * 10; tenths++)
+	{
+		if (FileIsThere(path))
+		{
+			return true;
+		}
+
+		Sleep(100);
+	}
+
+	return FileIsThere(path);
+}
+
+// The length of a file, or -1
+static long long LengthOfFile(const std::string &path)
+{
+	WIN32_FILE_ATTRIBUTE_DATA about;
+
+	if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &about))
+	{
+		return -1;
+	}
+
+	return ((long long)about.nFileSizeHigh << 32) | about.nFileSizeLow;
+}
+
+// Whether a file is one a film's part may be taken out of the way as: only what the Linux writer names (hudson-video-<when>.avpxraw, or -part<n>.avpxraw), by its own path
+static bool IsAFilmsOwnFile(const std::string &path)
+{
+	size_t const slash = path.find_last_of("/\\");
+	std::string const leaf = slash == std::string::npos ? path : path.substr(slash + 1);
+
+	return leaf.size() > 20 && leaf.compare(0, 13, "hudson-video-") == 0 && leaf.compare(leaf.size() - 8, 8, ".avpxraw") == 0 && leaf.find_first_of("*?") == std::string::npos;
+}
+
+// Makes the MP4 from the raw film, and from the parts it goes on in, in order (a header with kHudsonFilmRawFlagContinues). False, with why saying what was wrong, if it can't;
+// then no MP4 is left that is not a whole one. follow: waits for a part that isn't there yet or that the game is still writing; deleteParts: removes each part once its pictures
+// are all with the film writer.
+static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Path, std::string *why, uint32_t *picturesGiven, bool follow = false, bool deleteParts = false)
 {
 	*picturesGiven = 0;
 
@@ -54,149 +100,260 @@ static bool ConvertRawToMp4(const std::string &rawPath, const std::string &mp4Pa
 		return false;
 	}
 
-	FILE *const in = fopen(rawPath.c_str(), "rb");
-
-	if (!in)
-	{
-		*why = "the raw film can't be opened";
-		return false;
-	}
-
-	struct Closer { FILE *file; ~Closer() { fclose(file); } } closer = { in };
-
-	if (_fseeki64(in, 0, SEEK_END) != 0)
-	{
-		*why = "the raw film's length can't be found";
-		return false;
-	}
-
-	long long const length = _ftelli64(in);
-
-	if (length < 0 || _fseeki64(in, 0, SEEK_SET) != 0)
-	{
-		*why = "the raw film's length can't be found";
-		return false;
-	}
-
-	uint8_t headerBytes[kHudsonFilmRawHeaderBytes];
-
-	if (length < (long long)kHudsonFilmRawHeaderBytes || fread(headerBytes, 1, sizeof(headerBytes), in) != sizeof(headerBytes))
-	{
-		*why = "the file is shorter than a raw film's header";
-		return false;
-	}
-
-	HudsonFilmRawHeader header;
-	char const *const wrongHeader = HudsonFilmRaw_WhyNotHeader(headerBytes, &header);
-
-	if (wrongHeader)
-	{
-		*why = wrongHeader;
-		return false;
-	}
-
-	uint32_t pictures = 0;
-	char const *const wrongLength = HudsonFilmRaw_WhyNotLength(header, (uint64_t)length, &pictures);
-
-	if (wrongLength)
-	{
-		*why = wrongLength;
-		return false;
-	}
-
-	char const *const wrongSize = HudsonVideo_WhyNotThisSize((int)header.width, (int)header.height);
-
-	if (wrongSize)
-	{
-		*why = std::string("the film writer can't take this size: ") + wrongSize;
-		return false;
-	}
-
-	if (pictures == 0)
-	{
-		*why = "the raw film holds no picture";
-		return false;
-	}
-
-	if (!HudsonVideoWriter_Start(mp4Path.c_str(), (int)header.width, (int)header.height, 0, kHudsonVideoMostBytes))
-	{
-		HudsonVideoFacts facts;
-
-		HudsonVideoWriter_GetFacts(&facts);
-		*why = std::string("the film writer didn't start: ") + facts.why;
-		return false;
-	}
-
-	size_t const rgbBytes = (size_t)HudsonFilmRaw_PictureBytes(header.width, header.height);
-	std::vector<uint8_t> rgb(rgbBytes);
-	std::vector<uint8_t> bgra((size_t)header.width * header.height * 4);
-	bool const bottomUp = (header.flags & kHudsonFilmRawFlagBottomUp) != 0;
+	HudsonFilmRawHeader first = {};
+	std::vector<uint8_t> rgb;
+	std::vector<uint8_t> bgra;
 	int lastSlot = -1;
 	uint32_t added = 0;
+	uint64_t pictureNumber = 0;
+	bool writerStarted = false;
 	bool ok = true;
 
-	for (uint32_t picture = 0; picture < pictures && ok; picture++)
+	for (int part = 1; ok; part++)
 	{
-		if (fread(&rgb[0], 1, rgbBytes, in) != rgbBytes)
+		// a film in one file may have any name; the later parts of a film are named from the first's, which then has to end in .avpxraw
+		std::string const partPath = part == 1 ? rawPath : HudsonFilmRaw_PartPath(rawPath, part);
+
+		if (partPath.empty())
 		{
-			*why = "the raw film ended before the pictures it holds";
+			*why = "the film goes on in another file, but the first file's name doesn't end in .avpxraw, so the next one can't be named";
 			ok = false;
 			break;
 		}
 
-		// the film writer's own clock is the 30ths of a second: a picture goes in the 30th its moment is in, and a rate other than 30 is spread over them
-		int const slot = (int)((uint64_t)picture * kHudsonVideoFramesPerSecond / header.perSecond);
-
-		if (slot <= lastSlot)
+		if (follow && !FileIsThere(partPath))
 		{
-			continue;
+			WaitForFile(partPath, 180);
 		}
 
-		lastSlot = slot;
+		FILE *const in = fopen(partPath.c_str(), "rb");
 
-		for (uint32_t y = 0; y < header.height; y++)
+		if (!in)
 		{
-			const uint8_t *from = &rgb[(size_t)(bottomUp ? header.height - 1 - y : y) * header.width * 3];
-			uint8_t *to = &bgra[(size_t)y * header.width * 4];
+			*why = part == 1 ? "the raw film can't be opened" : "the film goes on in a part that is not there: " + partPath;
+			ok = false;
+			break;
+		}
 
-			for (uint32_t x = 0; x < header.width; x++)
+		struct Closer { FILE *file; ~Closer() { if (file) fclose(file); } } closer = { in };
+
+		// a part the game is still writing says 0 pictures in its header until it is closed; with --follow it is waited for, and given up on when it stops growing
+		if (follow)
+		{
+			long long lastLength = -1;
+			int quietTenths = 0;
+
+			for (int tenths = 0; tenths < 18000; tenths++)
 			{
-				to[0] = from[2];
-				to[1] = from[1];
-				to[2] = from[0];
-				to[3] = 255;
-				from += 3;
-				to += 4;
+				uint8_t headerNow[kHudsonFilmRawHeaderBytes];
+				bool closed = false;
+
+				if (_fseeki64(in, 0, SEEK_SET) == 0 && fread(headerNow, 1, sizeof(headerNow), in) == sizeof(headerNow))
+				{
+					closed = HudsonFilmRaw_Get32(headerNow + 20) != 0;
+				}
+
+				if (closed)
+				{
+					break;
+				}
+
+				long long const now = LengthOfFile(partPath);
+
+				quietTenths = (now == lastLength) ? quietTenths + 1 : 0;
+				lastLength = now;
+
+				if (quietTenths >= 200)
+				{
+					break;
+				}
+
+				Sleep(100);
 			}
 		}
 
-		// the writer takes a picture only if there's room in its queue, and the game's way is to drop one that has none; a converter waits for room instead
-		HudsonVideoFacts facts;
-
-		for (int tries = 0; tries < 60000; tries++)
+		if (_fseeki64(in, 0, SEEK_END) != 0)
 		{
-			HudsonVideoWriter_GetFacts(&facts);
+			*why = "the raw film's length can't be found";
+			ok = false;
+			break;
+		}
 
-			if ((long)added - facts.written < kHudsonVideoRingFrames - 1 || !facts.goingOn)
+		long long const length = _ftelli64(in);
+
+		if (length < 0 || _fseeki64(in, 0, SEEK_SET) != 0)
+		{
+			*why = "the raw film's length can't be found";
+			ok = false;
+			break;
+		}
+
+		uint8_t headerBytes[kHudsonFilmRawHeaderBytes];
+
+		if (length < (long long)kHudsonFilmRawHeaderBytes || fread(headerBytes, 1, sizeof(headerBytes), in) != sizeof(headerBytes))
+		{
+			*why = "the file is shorter than a raw film's header";
+			ok = false;
+			break;
+		}
+
+		HudsonFilmRawHeader header;
+		char const *const wrongHeader = HudsonFilmRaw_WhyNotHeader(headerBytes, &header);
+
+		if (wrongHeader)
+		{
+			*why = wrongHeader;
+			ok = false;
+			break;
+		}
+
+		uint32_t pictures = 0;
+		char const *const wrongLength = HudsonFilmRaw_WhyNotLength(header, (uint64_t)length, &pictures);
+
+		if (wrongLength)
+		{
+			*why = wrongLength;
+			ok = false;
+			break;
+		}
+
+		if (part == 1)
+		{
+			first = header;
+
+			char const *const wrongSize = HudsonVideo_WhyNotThisSize((int)header.width, (int)header.height);
+
+			if (wrongSize)
 			{
+				*why = std::string("the film writer can't take this size: ") + wrongSize;
+				ok = false;
 				break;
 			}
 
-			Sleep(1);
+			if (pictures == 0)
+			{
+				*why = "the raw film holds no picture";
+				ok = false;
+				break;
+			}
+
+			if (!HudsonVideoWriter_Start(mp4Path.c_str(), (int)header.width, (int)header.height, 0, kHudsonVideoMostBytes))
+			{
+				HudsonVideoFacts facts;
+
+				HudsonVideoWriter_GetFacts(&facts);
+				*why = std::string("the film writer didn't start: ") + facts.why;
+				ok = false;
+				break;
+			}
+
+			writerStarted = true;
+			rgb.resize((size_t)HudsonFilmRaw_PictureBytes(header.width, header.height));
+			bgra.resize((size_t)header.width * header.height * 4);
 		}
-
-		double const seconds = ((double)slot + 0.5) / kHudsonVideoFramesPerSecond;
-
-		if (!facts.goingOn || !HudsonVideoWriter_WantsPictureFor(seconds))
+		else if (header.width != first.width || header.height != first.height || header.perSecond != first.perSecond)
 		{
-			HudsonVideoWriter_GetFacts(&facts);
-			*why = std::string("the film writer stopped: ") + (facts.why[0] ? facts.why : "it would take no more pictures");
+			*why = "a later part of the film has another size or rate than the first: " + partPath;
 			ok = false;
 			break;
 		}
 
-		HudsonVideoWriter_Add(&bgra[0], (int)header.width * 4, seconds);
-		added++;
+		size_t const rgbBytes = rgb.size();
+		bool const bottomUp = (header.flags & kHudsonFilmRawFlagBottomUp) != 0;
+
+		for (uint32_t picture = 0; picture < pictures && ok; picture++, pictureNumber++)
+		{
+			if (fread(&rgb[0], 1, rgbBytes, in) != rgbBytes)
+			{
+				*why = "the raw film ended before the pictures it holds";
+				ok = false;
+				break;
+			}
+
+			// the film writer's own clock is the 30ths of a second: a picture goes in the 30th its moment is in, and a rate other than 30 is spread over them
+			int const slot = (int)(pictureNumber * kHudsonVideoFramesPerSecond / header.perSecond);
+
+			if (slot <= lastSlot)
+			{
+				continue;
+			}
+
+			lastSlot = slot;
+
+			for (uint32_t y = 0; y < header.height; y++)
+			{
+				const uint8_t *from = &rgb[(size_t)(bottomUp ? header.height - 1 - y : y) * header.width * 3];
+				uint8_t *to = &bgra[(size_t)y * header.width * 4];
+
+				for (uint32_t x = 0; x < header.width; x++)
+				{
+					to[0] = from[2];
+					to[1] = from[1];
+					to[2] = from[0];
+					to[3] = 255;
+					from += 3;
+					to += 4;
+				}
+			}
+
+			// the writer takes a picture only if there's room in its queue, and the game's way is to drop one that has none; a converter waits for room instead
+			HudsonVideoFacts facts;
+
+			for (int tries = 0; tries < 60000; tries++)
+			{
+				HudsonVideoWriter_GetFacts(&facts);
+
+				if ((long)added - facts.written < kHudsonVideoRingFrames - 1 || !facts.goingOn)
+				{
+					break;
+				}
+
+				Sleep(1);
+			}
+
+			double const seconds = ((double)slot + 0.5) / kHudsonVideoFramesPerSecond;
+
+			if (!facts.goingOn || !HudsonVideoWriter_WantsPictureFor(seconds))
+			{
+				HudsonVideoWriter_GetFacts(&facts);
+				*why = std::string("the film writer stopped: ") + (facts.why[0] ? facts.why : "it would take no more pictures");
+				ok = false;
+				break;
+			}
+
+			HudsonVideoWriter_Add(&bgra[0], (int)header.width * 4, seconds);
+			added++;
+		}
+
+		if (!ok)
+		{
+			break;
+		}
+
+		if (part > 1 || (header.flags & kHudsonFilmRawFlagContinues) != 0)
+		{
+			printf("part %d: %u pictures taken (%llu so far)\n", part, pictures, (unsigned long long)pictureNumber);
+			fflush(stdout);
+		}
+
+		// all of this part's pictures are with the film writer (it has copied them): the part can go, by its own path
+		fclose(in);
+		closer.file = 0;
+
+		if (deleteParts && IsAFilmsOwnFile(partPath))
+		{
+			DeleteFileA(partPath.c_str());
+		}
+
+		if ((header.flags & kHudsonFilmRawFlagContinues) == 0)
+		{
+			break;
+		}
+	}
+
+	if (!writerStarted)
+	{
+		return false;
 	}
 
 	HudsonVideoWriter_Finish(120000);
@@ -516,6 +673,61 @@ static void TestAFilm(const char *what, bool bottomUp)
 	DeleteFileA(mp4.c_str());
 }
 
+// A film in three parts (the Linux writer with AVPX_FILM_PARTS): the first two say in their headers that it goes on, and the three are taken in order into one MP4, each removed once taken
+// when it is asked for. The names are the writer's (hudson-video-<when>.avpxraw and -part2, -part3).
+static void TestParts()
+{
+	printf("A film in three parts\n");
+
+	std::string const first = "hudson-video-avpx-parts-test.avpxraw";
+	std::string const second = HudsonFilmRaw_PartPath(first, 2);
+	std::string const third = HudsonFilmRaw_PartPath(first, 3);
+	std::string const mp4 = "avpx_raw_to_mp4_test_parts.mp4";
+	std::string why;
+	uint32_t given = 0;
+
+	for (int round = 0; round < 2; round++)
+	{
+		bool const deleteThem = round == 1;
+
+		DeleteFileA(first.c_str());
+		DeleteFileA(second.c_str());
+		DeleteFileA(third.c_str());
+		DeleteFileA(mp4.c_str());
+
+		std::vector<uint8_t> a = MakeRawFilm(128, 96, 20, false, 20);
+		std::vector<uint8_t> b = MakeRawFilm(128, 96, 25, false, 25);
+		std::vector<uint8_t> c = MakeRawFilm(128, 96, 15, false, 15);
+
+		HudsonFilmRaw_Put32(&a[24], kHudsonFilmRawFlagContinues);
+		HudsonFilmRaw_Put32(&b[24], kHudsonFilmRawFlagContinues);
+
+		Check(WriteFile(first, a) && WriteFile(second, b) && WriteFile(third, c), std::string("three parts of 20, 25 and 15 pictures are made") + (deleteThem ? " (to be removed once taken)" : " (to be left)"));
+		Check(ConvertRawToMp4(first, mp4, &why, &given, false, deleteThem), "they are converted into one MP4" + (why.empty() ? std::string() : ": " + why));
+		Check(given == 60, "all 60 pictures of the three parts went to the film writer: " + std::to_string(given));
+
+		FilmRead const read = ReadTheFilm(mp4);
+
+		Check(read.opened && read.trouble.empty() && read.pictures >= 58 && read.pictures <= 62, "the MP4 plays, with the pictures of the three: " + std::to_string(read.pictures));
+		Check(FileIsThere(first) == !deleteThem && FileIsThere(second) == !deleteThem && FileIsThere(third) == !deleteThem, deleteThem ? "each part was removed once it was taken" : "the parts are left when removing them was not asked for");
+	}
+
+	// a part that the film goes on in but that is not there is refused, with the reason
+	DeleteFileA(first.c_str());
+	DeleteFileA(second.c_str());
+	DeleteFileA(third.c_str());
+	DeleteFileA(mp4.c_str());
+
+	std::vector<uint8_t> lonely = MakeRawFilm(128, 96, 10, false, 10);
+
+	HudsonFilmRaw_Put32(&lonely[24], kHudsonFilmRawFlagContinues);
+	Check(WriteFile(first, lonely), "a film that says it goes on, with no next part, is made");
+	Check(!ConvertRawToMp4(first, mp4, &why, &given) && why.find("not there") != std::string::npos, "it is refused, with the reason: " + why);
+
+	DeleteFileA(first.c_str());
+	DeleteFileA(mp4.c_str());
+}
+
 static void TestRefusals()
 {
 	printf("Raw films that can't be converted\n");
@@ -609,13 +821,31 @@ int main(int argc, char **argv)
 {
 	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 
-	// the converter: the raw film and the MP4 to make
-	if (argc == 3)
+	// the converter: the raw film and the MP4 to make, and the words --follow and --delete-parts for a film made in parts
+	bool follow = false;
+	bool deleteParts = false;
+	int words = 0;
+
+	for (int at = 3; at < argc; at++)
+	{
+		if (strcmp(argv[at], "--follow") == 0)
+		{
+			follow = true;
+			words++;
+		}
+		else if (strcmp(argv[at], "--delete-parts") == 0)
+		{
+			deleteParts = true;
+			words++;
+		}
+	}
+
+	if (argc >= 3 && argc == 3 + words)
 	{
 		std::string why;
 		uint32_t given = 0;
 
-		if (!ConvertRawToMp4(argv[1], argv[2], &why, &given))
+		if (!ConvertRawToMp4(argv[1], argv[2], &why, &given, follow, deleteParts))
 		{
 			printf("FAILED to convert %s: %s\n", argv[1], why.c_str());
 			return 1;
@@ -650,7 +880,7 @@ int main(int argc, char **argv)
 
 	if (argc != 1)
 	{
-		printf("how to use it: avpx_raw_to_mp4_test <film.avpxraw> <film.mp4>, or no words to try it\n");
+		printf("how to use it: avpx_raw_to_mp4_test <film.avpxraw> <film.mp4> [--follow] [--delete-parts], or no words to try it\n");
 		return 2;
 	}
 
@@ -664,6 +894,7 @@ int main(int argc, char **argv)
 
 	TestAFilm("A film with the top row first", false);
 	TestAFilm("A film with the rows from the bottom up", true);
+	TestParts();
 	TestRefusals();
 
 	if (SUCCEEDED(startup))

@@ -10,6 +10,13 @@
 //
 // THE DISK. A raw picture is 3 bytes a pixel. The writer stops, and says so, when the file reaches the most it was given, or when the disk would be left
 // with less than hudson_video.h says to leave, and it never starts on a disk that won't say how much room is left. When it ends it says how big the file is.
+//
+// PARTS (added 2026-12-15 for a film too long for one file: a whole level at 1920 x 1080 is about 50 GB). With AVPX_FILM_PARTS=<n> in the environment (2 to 8) the
+// film does not stop at the most a file may hold: it goes on in a new file, hudson-video-<when>-part2.avpxraw and so on (hudson_film_raw.h, HudsonFilmRaw_PartPath),
+// and the file it leaves says so in its header (the flag kHudsonFilmRawFlagContinues). At most <n> parts are on disk at once: a part is made only when the part
+// <n> before it is gone, which is the converter taking it out of the way once it has encoded it; until then the writer waits, and the pictures the game gives
+// meanwhile are dropped and counted (the film holds the one before them), and after two minutes of waiting the film stops, and says so. Without the word the film is
+// one file and stops at the most a file may hold, as before.
 
 #include "hudson_video_writer.h"
 #include "hudson_video.h"
@@ -17,7 +24,9 @@
 #include "plain_write.h"
 #include "logstring.h"
 
+#include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <stdlib.h>
 
 #include <atomic>
 #include <chrono>
@@ -55,7 +64,11 @@ namespace
 		int lastSlot;                          // only the thread that adds pictures uses this
 		int slotWritten;                       // the writer thread's: the moment of the last picture it wrote, -1 before the first
 		std::vector<uint8_t> lastBlock;        // the last picture written, held for a moment the game drew nothing for
-		uint32_t picturesInFile;               // how many pictures the file holds, the held ones too
+		uint32_t picturesInFile;               // how many pictures the file being written holds, the held ones too
+		int part;                              // the file being written is this part of the film: 1 for the first
+		int partsOnDisk;                       // 0: one file, which stops at the most a file may hold; 2 to 8: parts, with this many on disk at most
+		long long closedBytes;                 // the bytes of the parts already closed
+		long long closedPictures;              // the pictures of the parts already closed
 		char stopped[16];
 		char why[256];
 		bool started;
@@ -67,7 +80,7 @@ namespace
 		std::atomic<long> dropped;
 		std::atomic<long> noPicture;
 
-		Recording() : file(0), lastSlot(-1), slotWritten(-1), picturesInFile(0), started(false), finishedInTime(false), done(false), goingOn(0), finishAsked(0), written(0), dropped(0), noPicture(0)
+		Recording() : file(0), lastSlot(-1), slotWritten(-1), picturesInFile(0), part(1), partsOnDisk(0), closedBytes(0), closedPictures(0), started(false), finishedInTime(false), done(false), goingOn(0), finishAsked(0), written(0), dropped(0), noPicture(0)
 		{
 			queue.first = queue.waiting = 0;
 			width = height = pictureBytes = breakAtPicture = 0;
@@ -124,12 +137,115 @@ namespace
 		return true;
 	}
 
+	// The header of the file being written, with its own count of pictures; continues says the film goes on in the next file
+	bool WriteTheHeader(bool continues)
+	{
+		HudsonFilmRawHeader header;
+		uint8_t bytes[kHudsonFilmRawHeaderBytes];
+
+		header.width = (uint32_t)video.width;
+		header.height = (uint32_t)video.height;
+		header.perSecond = (uint32_t)kHudsonVideoFramesPerSecond;
+		header.pictures = video.picturesInFile;
+		header.flags = continues ? kHudsonFilmRawFlagContinues : 0;
+		HudsonFilmRaw_PutHeader(bytes, header);
+		return fseek(video.file, 0, SEEK_SET) == 0 && fwrite(bytes, 1, sizeof(bytes), video.file) == sizeof(bytes);
+	}
+
+	// Whether part n of the film still has its file (the converter takes a part out of the way once it has encoded it)
+	bool PartIsStillThere(int part)
+	{
+		std::string const name = HudsonFilmRaw_PartPath(video.path, part);
+		struct stat about;
+
+		return !name.empty() && stat(name.c_str(), &about) == 0;
+	}
+
+	// The most the writer waits for a part to be taken, in tenths of a second: two minutes
+	static const int kMostTenthsWaitingForAPart = 1200;
+
+	// The film goes on in a new file: the one being written is finished (its header counts its own pictures and says another follows), and the next part is made, as
+	// a new file only. False, with the film stopped and why said, if that can't be done.
+	bool RollToTheNextPart()
+	{
+		int const next = video.part + 1;
+
+		// at most partsOnDisk parts at once: the one that would be one too many has to be gone
+		for (int waited = 0; video.goingOn && PartIsStillThere(next - video.partsOnDisk) && waited < kMostTenthsWaitingForAPart; waited++)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		}
+
+		if (!video.goingOn)
+		{
+			return false;
+		}
+
+		if (PartIsStillThere(next - video.partsOnDisk))
+		{
+			HudsonVideoWriter_StopBecause("part_not_taken", "the earlier part of the film was not taken away in two minutes, so the film stops here and the run goes on");
+			return false;
+		}
+
+		std::string const name = HudsonFilmRaw_PartPath(video.path, next);
+
+		if (name.empty() || !WriteTheHeader(true))
+		{
+			HudsonVideoWriter_StopBecause("finish", "couldn't finish a part of the film, so the film stops here and the run goes on");
+			return false;
+		}
+
+		fclose(video.file);
+		video.file = 0;
+
+		{
+			std::lock_guard<std::mutex> hold(video.lock);
+			video.closedBytes += video.bytes;
+			video.bytes = 0;
+		}
+
+		video.closedPictures += video.picturesInFile;
+		video.picturesInFile = 0;
+
+		std::string refused;
+
+		video.file = PlainWrite_FOpen(name, "wbx", &refused);
+
+		if (!video.file)
+		{
+			HudsonVideoWriter_StopBecause("part", "couldn't make the next part of the film (it may be there already, or be a link), so the film stops here and the run goes on");
+			return false;
+		}
+
+		video.part = next;
+
+		// the new part's header place, written whole now and again when it is closed
+		if (!WriteTheHeader(false))
+		{
+			HudsonVideoWriter_StopBecause("part", "couldn't write the first bytes of the next part of the film, so the film stops here and the run goes on");
+			return false;
+		}
+
+		{
+			std::lock_guard<std::mutex> hold(video.lock);
+			video.bytes = (long long)kHudsonFilmRawHeaderBytes;
+		}
+
+		return true;
+	}
+
 	// Writes the picture in a place of the queue as red, green, blue, the top row first, after the picture before it again for each moment between that the
 	// game drew nothing for (the film is held, so it plays at real speed). False if it can't be written.
 	bool WriteOnePicture(int place)
 	{
 		static std::vector<uint8_t> block;
 		size_t const bytesInBlock = (size_t)HudsonFilmRaw_PictureBytes((uint32_t)video.width, (uint32_t)video.height);
+
+		// a film made in parts goes on in a new file when this one has reached the most a file may hold (made now, so no part is made that stays empty)
+		if (video.partsOnDisk > 0 && video.bytes >= video.mostBytes && !RollToTheNextPart())
+		{
+			return false;
+		}
 
 		long const number = video.written + 1;
 
@@ -204,7 +320,7 @@ namespace
 			bytesSoFar = video.bytes;
 		}
 
-		switch (HudsonVideo_ShouldStop(bytesSoFar, video.mostBytes, BytesFreeOnTheDisk()))
+		switch (HudsonVideo_ShouldStop(video.partsOnDisk > 0 ? 0 : bytesSoFar, video.mostBytes, BytesFreeOnTheDisk()))
 		{
 			case kHudsonVideoFileIsFull:
 				HudsonVideoWriter_StopBecause("file_full", "the film reached the most a file may hold, so it stops here and the run goes on");
@@ -267,20 +383,11 @@ namespace
 			}
 		}
 
-		// The count of pictures goes into the header, so a file that ended properly says how many it holds; one that didn't says 0, and what is there is the film
+		// The count of pictures goes into the header, so a file that ended properly says how many it holds; one that didn't says 0, and what is there is the film. The last
+		// file of a film made in parts doesn't say another follows.
 		if (video.file)
 		{
-			HudsonFilmRawHeader header;
-			uint8_t bytes[kHudsonFilmRawHeaderBytes];
-
-			header.width = (uint32_t)video.width;
-			header.height = (uint32_t)video.height;
-			header.perSecond = (uint32_t)kHudsonVideoFramesPerSecond;
-			header.pictures = video.picturesInFile;
-			header.flags = 0;
-			HudsonFilmRaw_PutHeader(bytes, header);
-
-			if (fseek(video.file, 0, SEEK_SET) != 0 || fwrite(bytes, 1, sizeof(bytes), video.file) != sizeof(bytes))
+			if (!WriteTheHeader(false))
 			{
 				HudsonVideoWriter_StopBecause("finish", "couldn't finish the film's header, though the pictures written can still be read");
 			}
@@ -320,6 +427,10 @@ bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakA
 	video.lastSlot = -1;
 	video.slotWritten = -1;
 	video.picturesInFile = 0;
+	video.part = 1;
+	video.closedBytes = 0;
+	video.closedPictures = 0;
+	video.partsOnDisk = 0;
 	video.lastBlock.clear();
 	video.started = video.finishedInTime = false;
 	video.goingOn = video.finishAsked = 0;
@@ -328,6 +439,16 @@ bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakA
 	video.height = height;
 	video.breakAtPicture = breakAtPicture;
 	video.mostBytes = mostBytes;
+
+	// parts, when asked for: 2 to 8 on disk at once
+	{
+		char const *const asked = getenv("AVPX_FILM_PARTS");
+
+		if (asked && asked[0] >= '2' && asked[0] <= '8' && asked[1] == 0)
+		{
+			video.partsOnDisk = asked[0] - '0';
+		}
+	}
 
 	const char *const wrongSize = HudsonVideo_WhyNotThisSize(width, height);
 
@@ -552,8 +673,18 @@ void HudsonVideoWriter_Finish(unsigned long mostMilliseconds)
 		// how big it came out, said once
 		char line[200];
 
-		snprintf(line, sizeof(line), "video: the raw film %s holds %u pictures (%ld of them the game's own, the rest held for moments it drew nothing for) and is %lld bytes ; the Windows converter makes the MP4 from it", video.path.c_str(),
-			video.picturesInFile, video.written.load(), video.bytes);
+		if (video.part > 1)
+		{
+			snprintf(line, sizeof(line), "video: the raw film %s and its later parts (%d files, the last one %s) hold %lld pictures (%ld of them the game's own, the rest held for moments it drew nothing for) and are %lld bytes ; the Windows converter makes the MP4 from them in order",
+				video.path.c_str(), video.part, HudsonFilmRaw_PartPath(video.path, video.part).c_str(), video.closedPictures + (long long)video.picturesInFile, video.written.load(), video.closedBytes + video.bytes);
+		}
+		else
+		{
+			snprintf(line, sizeof(line), "video: the raw film %s holds %u pictures (%ld of them the game's own, the rest held for moments it drew nothing for) and is %lld bytes ; the Windows converter makes the MP4 from it", video.path.c_str(),
+				video.picturesInFile, video.written.load(), video.bytes);
+	
+		}
+
 		LogString(line);
 	}
 	else
@@ -568,7 +699,7 @@ void HudsonVideoWriter_GetFacts(HudsonVideoFacts *facts)
 
 	{
 		std::lock_guard<std::mutex> hold(video.lock);
-		facts->bytes = video.bytes;
+		facts->bytes = video.closedBytes + video.bytes;
 		memcpy(facts->stopped, video.stopped, sizeof(facts->stopped));
 		memcpy(facts->why, video.why, sizeof(facts->why));
 	}

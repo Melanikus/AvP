@@ -22,11 +22,15 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <string>
 
 static const uint32_t kHudsonFilmRawHeaderBytes = 32;
 static const uint32_t kHudsonFilmRawMostSide = 16384;
 static const uint32_t kHudsonFilmRawMostPerSecond = 120;
 static const uint32_t kHudsonFilmRawFlagBottomUp = 1;
+// flags bit 1 (added 2026-12-15 for a film too long for one file): the film goes on in the next file, named by HudsonFilmRaw_PartPath. Every file of a film made in parts
+// has it set but the last, and each file's header counts that file's own pictures. The Linux writer makes parts only when it is asked to (AVPX_FILM_PARTS).
+static const uint32_t kHudsonFilmRawFlagContinues = 2;
 
 struct HudsonFilmRawHeader
 {
@@ -66,6 +70,26 @@ inline uint64_t HudsonFilmRaw_PictureBytes(uint32_t width, uint32_t height)
 	return (uint64_t)width * height * 3;
 }
 
+// The name of the n'th file of a film made in parts (n from 1): the first file's name with "-part<n>" before its ".avpxraw"; the first file keeps its own name. An
+// empty answer if the first file's name doesn't end in .avpxraw, or n is under 1.
+inline std::string HudsonFilmRaw_PartPath(const std::string &firstPath, int part)
+{
+	static const char kEnd[] = ".avpxraw";
+	size_t const endLength = sizeof(kEnd) - 1;
+
+	if (part < 1 || firstPath.size() <= endLength || firstPath.compare(firstPath.size() - endLength, endLength, kEnd) != 0)
+	{
+		return std::string();
+	}
+
+	if (part == 1)
+	{
+		return firstPath;
+	}
+
+	return firstPath.substr(0, firstPath.size() - endLength) + "-part" + std::to_string(part) + kEnd;
+}
+
 // Why a header can't be used, or 0 if it can (and it is read into *header). The 32 bytes are all there: the caller read that many.
 inline const char *HudsonFilmRaw_WhyNotHeader(const uint8_t *in, HudsonFilmRawHeader *header)
 {
@@ -99,7 +123,7 @@ inline const char *HudsonFilmRaw_WhyNotHeader(const uint8_t *in, HudsonFilmRawHe
 
 	uint32_t const flags = HudsonFilmRaw_Get32(in + 24);
 
-	if ((flags & ~kHudsonFilmRawFlagBottomUp) != 0)
+	if ((flags & ~(kHudsonFilmRawFlagBottomUp | kHudsonFilmRawFlagContinues)) != 0)
 	{
 		return "the file's flags say something this reader doesn't know";
 	}
