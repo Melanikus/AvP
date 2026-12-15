@@ -12013,7 +12013,7 @@ static void KeepTheWallsOfAnEarlyDrawing()
 			GLSurfacePictures_ClearDistance();
 		}
 
-		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls);
+		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, Lighting_UsesMaps(LightingNow), false, MainDrawUsesHeights(), false, surfacePicturesHoldEarlyWalls);
 	}
 
 	if (kept)
@@ -12043,7 +12043,7 @@ static bool ToyDrawSurfacePicturesGL(const float *worldAxes)
 		GLSurfacePictures_ClearDistance();
 	}
 
-	if (!SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, false, false, false, false, surfacePicturesHoldEarlyWalls))
+	if (!SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, Lighting_UsesMaps(LightingNow), false, MainDrawUsesHeights(), false, surfacePicturesHoldEarlyWalls))
 	{
 		return false;
 	}
