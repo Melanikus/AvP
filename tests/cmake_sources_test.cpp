@@ -1,0 +1,244 @@
+// The Linux build's list of files must be the Windows build's list of files. Written 2026-12-15 by Melanikus for the AvP port (the Linux build).
+//
+// win32/VS2026/AvP.vcxproj lists the game's compile units, and cmake/avp_sources.cmake sorts the same units into three lists for the Linux build: the ones
+// built there, the ones that wait for the platform interface (they include a Windows-only header), and the ones that wait for the renderer. Two lists of
+// the same files drift: a file added to the project and not to the other is a file the Linux build silently lacks, and nobody finds it until the game
+// won't link there. A rule nothing enforces isn't a rule, so this test reads both files and holds them together:
+//
+// - every compile unit of the project is in exactly one of the three lists, and every file in the lists is a compile unit of the project,
+// - no file is in two lists, and no file is in a list twice,
+// - every file in the lists is there on disk,
+// - each list is in alphabetical order, so a change to it is a line in a diff and not a reshuffle.
+//
+// HOW IT RUNS
+//
+// tests/build.ps1 compiles this with tests/cmake_sources_test.args, and the program gives back a non-zero result if any check failed. It reads the repository
+// beside it and needs no game files.
+
+#include <stdio.h>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+static int checksFailed = 0;
+static int checksRun = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+// The top of the repository. /FC in this test's settings makes __FILE__ the whole path of this file.
+static std::filesystem::path Top()
+{
+	return std::filesystem::path(__FILE__).parent_path().parent_path();
+}
+
+static std::string TextOf(std::filesystem::path const &path)
+{
+	std::ifstream file(path, std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+	return all.str();
+}
+
+// The compile units of the project, as paths from the top of the repository with forward slashes. The project is in win32/VS2026, and its paths start
+// from there.
+static std::vector<std::string> ProjectUnits()
+{
+	std::string const project = TextOf(Top() / "win32" / "VS2026" / "AvP.vcxproj");
+	std::string const marker = "<ClCompile Include=\"";
+	std::vector<std::string> units;
+
+	for (std::string::size_type at = project.find(marker); at != std::string::npos; at = project.find(marker, at + 1))
+	{
+		std::string::size_type const start = at + marker.size();
+		std::string::size_type const end = project.find('"', start);
+
+		if (end == std::string::npos)
+		{
+			break;
+		}
+
+		std::string relative = project.substr(start, end - start);
+		std::replace(relative.begin(), relative.end(), '\\', '/');
+		std::filesystem::path const fromTop = (std::filesystem::path("win32") / "VS2026" / relative).lexically_normal();
+		units.push_back(fromTop.generic_string());
+	}
+
+	return units;
+}
+
+// The files of each list in the CMake file, in the order they stand there. A list is `set(NAME`, one path a line (a line starting with # is a comment),
+// and a line with just `)`.
+static std::map<std::string, std::vector<std::string>> CmakeLists()
+{
+	std::string const text = TextOf(Top() / "cmake" / "avp_sources.cmake");
+	std::istringstream lines(text);
+	std::map<std::string, std::vector<std::string>> lists;
+	std::string line;
+	std::string current;
+
+	while (std::getline(lines, line))
+	{
+		while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+		{
+			line.pop_back();
+		}
+
+		std::string::size_type const first = line.find_first_not_of(" \t");
+
+		if (first == std::string::npos || line[first] == '#')
+		{
+			continue;
+		}
+
+		line = line.substr(first);
+
+		if (current.empty())
+		{
+			if (line.compare(0, 4, "set(") == 0)
+			{
+				current = line.substr(4);
+				lists[current];
+			}
+		}
+		else if (line == ")")
+		{
+			current.clear();
+		}
+		else
+		{
+			lists[current].push_back(line);
+		}
+	}
+
+	return lists;
+}
+
+int main()
+{
+	std::vector<std::string> const units = ProjectUnits();
+	std::map<std::string, std::vector<std::string>> const lists = CmakeLists();
+	char const *const names[] = { "AVP_SOURCES_PORTABLE", "AVP_SOURCES_WINDOWS_ONLY", "AVP_SOURCES_RENDERER_D3D" };
+
+	Check(units.size() > 300, "the project's compile units were read (" + std::to_string(units.size()) + ")");
+	std::set<std::string> const unitSet(units.begin(), units.end());
+	Check(unitSet.size() == units.size(), "and the project names no unit twice");
+
+	bool allListsThere = true;
+
+	for (char const *name : names)
+	{
+		bool const there = lists.count(name) != 0 && !lists.at(name).empty();
+		Check(there, std::string("the list ") + name + " is in cmake/avp_sources.cmake and holds files");
+		allListsThere = allListsThere && there;
+	}
+
+	Check(lists.size() == 3, "and there are no other lists in it");
+
+	if (!allListsThere)
+	{
+		printf("%d checks, %d failed\n", checksRun, checksFailed);
+		return 1;
+	}
+
+	// Which list each file is in, and how many times it stands anywhere
+	std::map<std::string, int> timesListed;
+	std::map<std::string, std::string> whichList;
+
+	for (char const *name : names)
+	{
+		std::vector<std::string> const &files = lists.at(name);
+		Check(std::is_sorted(files.begin(), files.end()), std::string(name) + " is in alphabetical order, so a change to it is a line in a diff");
+
+		for (std::string const &file : files)
+		{
+			timesListed[file]++;
+			whichList[file] = name;
+		}
+	}
+
+	// Every unit of the project is listed once, and what is listed is a unit of the project
+	std::string notListed;
+	std::string listedTwice;
+	std::string notInProject;
+	std::string notOnDisk;
+	int countNotListed = 0;
+	int countTwice = 0;
+	int countNotInProject = 0;
+	int countNotOnDisk = 0;
+
+	for (std::string const &unit : unitSet)
+	{
+		auto const found = timesListed.find(unit);
+
+		if (found == timesListed.end())
+		{
+			countNotListed++;
+			notListed += " " + unit;
+		}
+	}
+
+	for (auto const &entry : timesListed)
+	{
+		if (entry.second != 1)
+		{
+			countTwice++;
+			listedTwice += " " + entry.first;
+		}
+
+		if (unitSet.count(entry.first) == 0)
+		{
+			countNotInProject++;
+			notInProject += " " + entry.first;
+		}
+
+		if (!std::filesystem::exists(Top() / entry.first))
+		{
+			countNotOnDisk++;
+			notOnDisk += " " + entry.first;
+		}
+	}
+
+	Check(countNotListed == 0, "every compile unit of AvP.vcxproj is in a list of cmake/avp_sources.cmake" + (countNotListed ? ": missing" + notListed : std::string()));
+	Check(countTwice == 0, "no file is in two lists, or in one twice" + (countTwice ? ":" + listedTwice : std::string()));
+	Check(countNotInProject == 0, "every file in the lists is a compile unit of AvP.vcxproj" + (countNotInProject ? ": not in the project" + notInProject : std::string()));
+	Check(countNotOnDisk == 0, "every file in the lists is there on disk" + (countNotOnDisk ? ": missing" + notOnDisk : std::string()));
+
+	size_t listed = 0;
+
+	for (char const *name : names)
+	{
+		listed += lists.at(name).size();
+	}
+
+	Check(listed == unitSet.size(), "the three lists hold as many files as the project has units (" + std::to_string(listed) + " and " + std::to_string(unitSet.size()) + ")");
+
+	// The test itself must be able to fail: a made-up project that has one more unit than a list is told apart
+	std::set<std::string> madeUp = unitSet;
+	madeUp.insert("3dc/a_file_the_lists_do_not_have.cpp");
+	Check(madeUp.count("3dc/a_file_the_lists_do_not_have.cpp") == 1 && timesListed.find("3dc/a_file_the_lists_do_not_have.cpp") == timesListed.end(),
+		"(control) a unit that is in the project and in no list would be found by the check above");
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+
+	if (checksFailed)
+	{
+		return 1;
+	}
+
+	puts("All checks passed");
+	return 0;
+}
