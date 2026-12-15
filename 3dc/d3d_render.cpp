@@ -10496,6 +10496,13 @@ static void DrawLampBeams()
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
+	// A run with no screen (-renderheadless) has no card whose settings could be kept, so no beam is drawn, as for a card that refuses.
+	// Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
 		return;
@@ -15222,6 +15229,13 @@ static void DimWorldWithNoLights()
 {
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
 
+	// A run with no screen (-renderheadless) has no card whose settings could be kept, so nothing is dimmed, as for a card that refuses.
+	// Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
 		return;
@@ -15385,7 +15399,15 @@ static void ToyShadows_Draw()
 
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
 
-	// The game caches its render states, so everything is put back exactly as it was, whatever happens here.
+	// The game caches its render states, so everything is put back exactly as it was, whatever happens here. A run with no screen
+	// (-renderheadless) has no card whose settings could be kept: it gets the refusal a card would give, without asking the stand-in device,
+	// so the pass stops below as it does for a card that refuses, after this frame's lights were chosen as on any run. (Added 2026-12-15
+	// for the AvP port.)
+	if (Headless)
+	{
+		report.block = D3DERR_INVALIDCALL;
+	}
+	else
 	{
 		ProcessorStageClock stateClock(kProcessorStateBlock);
 		report.block = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
