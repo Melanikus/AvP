@@ -5272,8 +5272,9 @@ static void LookAtThisFrame()
 	LogString(line);
 }
 
-// What a film's file ends in: Windows' writer makes an MP4; the Linux game writes a raw film of its own (hudson_film_raw.h) that a program on Windows makes the MP4 from
-#ifdef USE_D3D9
+// What a film's file ends in: Windows' writer makes an MP4 (also in the Windows program that draws with OpenGL: the picture is read back from the window, and the
+// writer is the same); the Linux game writes a raw film of its own (hudson_film_raw.h) that a program on Windows makes the MP4 from
+#ifdef _WIN32
 #define kFilmFileEnd ".mp4"
 #else
 #define kFilmFileEnd ".avpxraw"
