@@ -1,0 +1,238 @@
+// What the game keeps for its renderer on every system: the shapes of the corners it sends to be drawn, and the renderer's own
+// record (its buffers, shaders, matrices and view). Written 2026-12-15 for the AvP port.
+//
+// These lived in win32/d3_func.h, which is Direct3D 9's own header and so is never built anywhere else. Nothing here needs Direct3D:
+// a buffer, a shader or a declaration is the game's own class (VertexBuffer.h and the rest), a shader is a number, and the matrices
+// are render_math.h's. So the drawing code (d3d_render.cpp, kshape.cpp, RenderList.cpp) can use them on any system.
+//
+// On Windows, d3_func.h's D3DInfo is this record with Direct3D 9's own parts added on (the device, the list of video cards), so every
+// line that says d3d.mainVB or d3d.matProjection reads the same as before. On any other system the record is all there is, and the
+// renderer being built fills it in.
+#ifndef _included_render_common_h_
+#define _included_render_common_h_
+
+#include <stdint.h>
+#include "renderer.h"      // effectID_t
+#include "render_math.h"   // R_MATRIX, R_PLANE
+
+// ---- THE CORNERS: one struct for each kind of corner the game sends to be drawn ----
+// A colour is 4 bytes, 0xAARRGGBB (Direct3D's D3DCOLOR, which is 4 bytes too). Each corner's size is checked below: the size is the
+// distance from one corner to the next in a buffer, and each declaration (VertexDeclaration.h) says where each part sits in it.
+
+// A corner of the world, lit by the game: its place, its colour, its glint (the specular colour) and its place on its picture.
+// (The name is Direct3D 7's lit corner, which this one copies; see https://www.mvps.org/directx/articles/definitions_for_dx7_vertex_types.htm)
+struct D3DLVERTEX
+{
+	float x;
+	float y;
+	float z;
+
+	uint32_t color;
+	uint32_t specular;
+
+	float u;
+	float v;
+};
+
+// A corner of something drawn flat on the screen (the menus, the HUD, the text)
+struct ORTHOVERTEX
+{
+	float x;
+	float y;
+	float z;
+
+	uint32_t colour;
+
+	float u;
+	float v;
+};
+
+// A corner of a particle (a spark, a drop of blood, smoke)
+struct PARTICLEVERTEX
+{
+	float x;
+	float y;
+	float z;
+
+	uint32_t colour;
+
+	float u;
+	float v;
+};
+
+// A corner of a letter of the tall font: two places on two pictures
+struct TALLFONT
+{
+	float x;
+	float y;
+	float z;
+
+	uint32_t colour;
+
+	float u1;
+	float v1;
+
+	float u2;
+	float v2;
+};
+
+// A corner of a film's frame: three places, one on each of the frame's three pictures
+struct FMVVERTEX
+{
+	float x;
+	float y;
+	float z;
+
+	float u1;
+	float v1;        // Texture coordinates 1
+
+	float u2;
+	float v2;        // Texture coordinates 2
+
+	float u3;
+	float v3;        // Texture coordinates 3
+};
+
+// A corner of a decal (a bullet hole, a scorch mark, blood on a wall)
+struct DECAL_VERTEX
+{
+	float x;
+	float y;
+	float z;
+
+	uint32_t colour;
+
+	float u;
+	float v;
+};
+
+// A corner already placed on the screen, in pixels (rhw is 1 over its depth)
+struct RHW_VERTEX
+{
+	float x;
+	float y;
+	float z;
+	float rhw;
+
+	uint32_t color;
+
+	float u;
+	float v;
+};
+
+static_assert(sizeof(D3DLVERTEX) == 28, "a world corner is 28 bytes: place 12, colour 4, glint 4, picture place 8");
+static_assert(sizeof(ORTHOVERTEX) == 24, "a screen corner is 24 bytes: place 12, colour 4, picture place 8");
+static_assert(sizeof(PARTICLEVERTEX) == 24, "a particle's corner is 24 bytes: place 12, colour 4, picture place 8");
+static_assert(sizeof(TALLFONT) == 32, "a tall letter's corner is 32 bytes: place 12, colour 4, two picture places 16");
+static_assert(sizeof(FMVVERTEX) == 36, "a film corner is 36 bytes: place 12, three picture places 24");
+static_assert(sizeof(DECAL_VERTEX) == 24, "a decal's corner is 24 bytes: place 12, colour 4, picture place 8");
+static_assert(sizeof(RHW_VERTEX) == 28, "a placed corner is 28 bytes: place 16, colour 4, picture place 8");
+
+// ---- THE RENDERER'S RECORD ----
+// The buffers, declarations and shaders are made when the renderer starts (d3_func.cpp's CreateVolatileResources on Windows). A shader
+// that couldn't be made is kNullEffectID (ShaderManager.h), and the code that would use it checks for that.
+struct RenderCommon
+{
+	// vertex and index buffers
+	class VertexBuffer		*mainVB;
+	class VertexDeclaration	*surfaceDecl;
+	effectID_t				surfaceEffect;
+	effectID_t				lightOneEchoEffect;     // the echo mode's one-light shader (3dc/echo_sense.h): made only while the echo sense is on, else kNullEffectID
+	effectID_t				lightOneEchoWavesEffect;   // its wave pass, adding the frame's waves up once a pixel: made with it, else kNullEffectID
+	class VertexDeclaration	*surfaceReliefDecl;     // these two stay empty with relief pictures off
+	effectID_t				surfaceReliefEffect;
+	effectID_t				reliefMainEffect;       // the main draw for Relief map. Stays empty if it couldn't be made, and then nothing uses it
+	class VertexDeclaration	*skyShipDecl;           // a ship's corners in the sky: its place, its face's outward way, its place on its picture
+	class VertexDeclaration	*surfaceStaticDecl;     // the level's fixed buffer: see surface_static.cpp
+	effectID_t				surfaceStaticEffect;
+	effectID_t				surfaceStaticReliefEffect;
+	class VertexDeclaration	*surfaceSceneDecl;      // the same buffer with its baked colours: see static_scene.cpp
+	effectID_t				surfaceSceneEffect;
+	class VertexDeclaration	*waterDecl;             // AvPx's water on the card: a corner's place in its tile (AvPxWater_DrawOnCard)
+	class VertexDeclaration	*waterEdgeDecl;         // the same, and the water's per-corner stream as stream 1 (avpx_water_stream.h; water.vsh, lightWater.vsh)
+	effectID_t				waterEffect;            // water.vsh with the main pixel.psh
+	effectID_t				lightWaterEffect;       // the water LIT PER PIXEL: lightWater.vsh with lightWater.psh (added 2026-12-05 for the AvP port; AvPxWater_DrawOnCard)
+	effectID_t				lightGunSunEffect;      // the gun and the hands WITH THE SUN: lightGun.vsh with lightGunSun.psh, on a frame the sun lights them (added 2026-12-06 for the AvP port; d3d_render.cpp THE SUN ON THE GUN)
+	effectID_t				lightWaterSunEffect;    // the same WITH THE SUN: lightWater.vsh with lightWaterSun.psh, on a frame the sun is drawn (added 2026-12-05 for the AvP port)
+	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
+	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
+	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)
+	effectID_t				surfaceSceneCompareEffect;
+	effectID_t				surfaceSceneReplayEffect;
+	class VertexDeclaration	*volumeDecl;      // shadow prisms kept between frames: see shadow_volumes.cpp
+	effectID_t				volumeEffect;
+	class VertexDeclaration	*volumeCutDecl;   // the same, finished each frame from the same cut corners as the walls
+	effectID_t				volumeCutEffect;
+	effectID_t				lightTotalEffect;
+	effectID_t				lightShareEffect;
+	effectID_t				lightOneEffect;
+	effectID_t				lightLampShineEffect;
+	effectID_t				lightSunEffect;      // the sun's light on the screen (3dc/sun_light.h; added 2026-12-05 for the AvP port)
+	effectID_t				lightHoleEffect;     // the same when the star is a black hole: lightHole.psh (3dc/sun_light.h; added 2026-12-06 for the AvP port)
+	effectID_t				skyBodyEffect;       // a star system's other bodies on the sky, a proof: lightSkyBody.psh (3dc/star_system.h; added 2026-12-08 for the AvP port)
+	effectID_t				lensBodyEffect;      // THE PULSAR'S OWN LENS: the pulsar's own picture bent round the hole, lightLensBody.psh (3dc/sun_light.cpp)
+	effectID_t				skyPulsarEffect;     // a star system's pulsar on the sky, in every drawing of it: lightSkyPulsar.psh (3dc/sun_light.cpp)
+	effectID_t				skyHoleBodyEffect;   // a black hole that is not the map's sun, on the sky: lightSkyHoleBody.psh (3dc/pixel_lights.cpp)
+	effectID_t				skyAuroraEffect;     // THE AURORA over a world with a magnetic field, drawn after the star system's bodies: lightSkyAurora.psh (3dc/sun_light.cpp)
+	effectID_t				skyEclipseEffect;    // THE ECLIPSE'S LOOK, drawn after the body covering the sun most and any other on its disc: lightSkyEclipse.psh (3dc/pixel_lights.cpp)
+	effectID_t				skyShipEffect;       // A LEVEL'S SHIPS IN THE SKY, each a model drawn on the sky: lightSkyShip.vsh and .psh (3dc/sun_light.cpp DrawTheShips)
+	effectID_t				sunDepthEffect;      // the sun's shadow picture, drawn from the level's fixed buffer
+	class IndexBuffer		*mainIB;
+
+	class VertexBuffer		*orthoVB;
+	class IndexBuffer		*orthoIB;
+
+	class VertexBuffer		*particleVB;
+	class IndexBuffer		*particleIB;
+
+	class VertexBuffer		*decalVB;
+	class IndexBuffer		*decalIB;
+
+	// effect manager to handle shaders
+	class EffectManager		*effectSystem;
+
+	// shader IDs
+	effectID_t				mainEffect;
+	effectID_t				debugNormalsEffect;   // the normals view (3dc/debug_view.h), kNullEffectID when its shaders aren't there
+	effectID_t				shadowBlurEffect;
+	effectID_t				decalEffect;
+	effectID_t				orthoEffect;
+	effectID_t				shoulderLampEffect;
+	effectID_t				tallTextEffect;
+	effectID_t				fmvEffect;
+	effectID_t				particleEffect;
+	effectID_t				rhwEffect;
+
+	// vertex declarations
+	class VertexDeclaration		*mainDecl;
+	class VertexDeclaration		*orthoDecl;
+	class VertexDeclaration		*decalDecl;
+	class VertexDeclaration		*fmvDecl;
+	class VertexDeclaration		*tallTextDecl;
+	class VertexDeclaration		*particleDecl;
+	class VertexDeclaration		*rhwDecl;
+
+	// matrices
+	R_MATRIX matOrtho;
+	R_MATRIX matProjection;
+	R_MATRIX matAlienWeaponProjection;
+	R_MATRIX matView;
+	R_MATRIX matIdentity;
+	R_MATRIX matViewPort;
+
+	R_PLANE  frustumPlanes[6];
+
+	bool					supportsShaders;
+	bool					supportsDynamicTextures;
+
+	uint32_t				fieldOfView;
+	float					aspectRatio;
+};
+
+// On Windows, d3_func.h names d3d as its D3DInfo, which holds all of the above. Without Direct3D 9 the record above is all there is, and
+// d3d_render.cpp, which draws with it, holds it.
+#ifndef USE_D3D9
+extern RenderCommon d3d;
+#endif
+
+#endif /* ! _included_render_common_h_ */

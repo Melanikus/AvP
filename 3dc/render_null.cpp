@@ -10,8 +10,9 @@
 // lines of the two runs are compared (sim_checksum.h). So where -renderheadless keeps a number, this keeps the same number; where it makes
 // nothing, this makes nothing. Any difference between the two runs is a bug to find by running them, named by where it first shows.
 //
-// WHAT IS NOT HERE YET. The game's own drawing code (d3d_render.cpp, sun_light.cpp and the rest) still talks to Direct3D 9 itself, so it
-// isn't built on Linux. Its names come here one group at a time, each with what it does in a headless run on Windows.
+// WHAT IS NOT HERE YET. d3d_render.cpp, the code that fills the render lists and draws them, is built on Linux too: its parts that talk
+// to Direct3D 9 itself are only built with USE_D3D9. The rest of the drawing code (sun_light.cpp and the others) still talks to Direct3D 9
+// itself, so it isn't built on Linux. Its names come here one group at a time, each with what it does in a headless run on Windows.
 //
 // Built only by the CMake build (cmake/avp_sources.cmake, AVP_SOURCES_POSIX); the Windows game builds its Direct3D 9 renderer instead.
 
@@ -23,7 +24,6 @@
 #include "console.h"
 #include "frame_timing.h"
 #include "render_tripwire.h"   // Headless
-#include "view_switches.h"
 #include "sun_light.h"
 #include "shader_built_in.h"
 
@@ -112,34 +112,6 @@ void FlipBuffers()
 void ReleaseDirect3D()
 {
 	Tex_DeInit();
-}
-
-// ---- THE VIEW'S SWITCHES (view_switches.h) ----
-
-// The game's lighting and shadow switches. The game reads and sets them whatever the renderer is; this renderer draws neither, so they are
-// only kept. Their starting values are d3d_render.cpp's own.
-int LightingNow = kLightingGouraud;   // ViewSettings_Load sets these two from the settings file, before the first frame
-int ShadowVolumesOn = 0;
-
-// What the shadows show (d3d_render.cpp's ToyShadowsView: OFF, then FINAL, the real thing). Only the first two are ever set here.
-enum
-{
-	kNullToyViewOff,
-	kNullToyViewFinal
-};
-
-int ToyShadowsMode = kNullToyViewFinal;
-
-// Whether the lighting and the shadows were both off at the start, as d3d_render.cpp keeps it
-static bool switchesWereAllOff = false;
-
-// d3d_render.cpp's own, line for line
-void ViewSwitches_SetAtStart(int lighting, int volumes)
-{
-	LightingNow = lighting;
-	ShadowVolumesOn = volumes;
-	switchesWereAllOff = lighting == kLightingGouraud && !volumes;
-	ToyShadowsMode = switchesWereAllOff ? kNullToyViewOff : kNullToyViewFinal;
 }
 
 // ---- THE SUN (sun_light.h) ----

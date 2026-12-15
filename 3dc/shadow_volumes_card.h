@@ -1,10 +1,14 @@
 // The graphics card's side of the kept shadow prisms. Written 2026-11-04 by Melanikus for the AvP port.
 // See shadow_volumes_card.cpp. The bookkeeping is in shadow_volumes.cpp.
+// Modified 2026-12-15 for the AvP port: Direct3D 9's header, and the one function that takes its types, only with Direct3D 9 (USE_D3D9), so
+// the drawing code that includes this file builds on any system
 
 #ifndef SHADOW_VOLUMES_CARD_H
 #define SHADOW_VOLUMES_CARD_H
 
+#ifdef USE_D3D9
 #include <d3d9.h>
+#endif
 
 // One corner of a kept prism on the card. x y z is a place in the world. What that place is depends on ShadowVolumesCard_CornersAreCut.
 //
@@ -46,6 +50,8 @@ const char *ShadowVolumesCard_TagWords();
 bool ShadowVolumesCard_Write(int first, const float *corners, const float *ends, int count);
 
 // Draws the store's list of runs, and then any corners that aren't kept, with whatever stencil and depth settings are on.
+#ifdef USE_D3D9
 HRESULT ShadowVolumesCard_Draw(LPDIRECT3DDEVICE9 device, D3DCOLOR colour, const KeptCorner *worldCorners, int numWorldCorners);
+#endif
 
 #endif

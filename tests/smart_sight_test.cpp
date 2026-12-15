@@ -361,7 +361,7 @@ static void TheSource()
 	Check(projectionCompiled, "COMPILED: and the projection's lines are compiled");
 
 	// The zoom: in the projection's field of view, and in no depth, the world's or the triangle's
-	char const *const zoomOfView = "float fovY = D3DXToRadian(d3d.fieldOfView * CameraZoomScale);";
+	char const *const zoomOfView = "float fovY = R_ToRadian(d3d.fieldOfView * CameraZoomScale);";
 	Check(Has(projection, zoomOfView) && IsCompiled(render, projection, zoomOfView),
 		"ZOOM: the zoom narrows the projection's field of view, which the world and the triangle both go through (and that line is compiled)");
 	std::string const setup = SourceSlice(kshape, "extern void TranslationSetup(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
