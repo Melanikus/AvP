@@ -3331,6 +3331,15 @@ static bool Hudson_StandInFrontOfTheFilmScreen(VECTORCH *place)
 		LogString(line);
 	}
 
+	// Where each place that shows the picture is, so that a run can see which one it took and where the others are (the first eight)
+	for (size_t i = 0; i < found.size() && i < 8; i++)
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: place %d of %d showing the film screen's picture: %s polygon %d, %.0f wide and %.0f tall, at %d %d %d%s", (int)i + 1, (int)found.size(), found[i].room >= 0 ? "room" : "object", found[i].polygon,
+			found[i].spot.wide, found[i].spot.tall, found[i].middle[0], found[i].middle[1], found[i].middle[2], i == picked ? " (the one he stands in front of)" : "");
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+	}
+
 	MODULE const *const room = (screen.room >= 0 && scene && scene->sm_marray) ? scene->sm_marray[screen.room] : NULL;
 
 	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the film screen is polygon %d of %s %s, %.0f wide and %.0f tall, at %d %d %d. He stands at %d %d %d, and the way to it is %d %d", screen.polygon,
