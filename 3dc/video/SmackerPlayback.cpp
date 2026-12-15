@@ -40,6 +40,7 @@
 #include "console.h"
 #include "logstring.h"
 #include "plain_file_name.h"
+#include "spelled_path.h"
 #include <assert.h>
 #include <new>
 #include <stdio.h>
@@ -196,7 +197,14 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 	_fileName = "d:/";
 	_fileName += fileName;
 #else
-	_fileName = fileName;
+	// The decoder opens the file itself, with a standard stream, and knows nothing of the game's name finder, so the name is spelled as the disk has it here (spelled_path.h).
+	// A name the disk holds twice in different capitals is refused.
+	if (!SpelledPath(fileName, &_fileName))
+	{
+		_fileName = fileName;
+		Con_PrintError("can't open Smacker file " + PlainFileName_Printable(fileName.c_str()) + ": the name is refused (a folder holds two names that differ only in capitals), or too long");
+		return FMV_INVALID_FILE;
+	}
 #endif
 
 	// the name comes from the level, so the log shows it with no control characters, and not too long (Tao 3)

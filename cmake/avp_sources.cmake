@@ -431,6 +431,7 @@ set(AVP_SOURCES_RENDERER_GL
 	3dc/render_gl.cpp
 	3dc/render_gl_screen.cpp
 	3dc/render_gl_screen_passes.cpp
+	3dc/render_gl_shadows.cpp
 	3dc/render_gl_states.cpp
 	3dc/render_gl_targets.cpp
 	3dc/render_gl_textures.cpp
@@ -439,5 +440,6 @@ set(AVP_SOURCES_RENDERER_GL
 set(AVP_SOURCES_RENDERER_NULL
 	3dc/render_null_headless.cpp
 	3dc/render_null_screen_passes.cpp
+	3dc/render_null_shadows.cpp
 	3dc/render_null_states.cpp
 )
