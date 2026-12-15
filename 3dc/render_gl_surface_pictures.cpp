@@ -38,6 +38,7 @@
 #include "logstring.h"
 
 #include <string.h>
+#include <stdlib.h>
 #include <string>
 
 extern RenderList *mainList;
@@ -55,7 +56,12 @@ extern float ShadowSurfaceBias;   // d3d_render.cpp, -shadowbiassteps=N: how muc
 	X(PFNGLDEPTHMASKPROC, DepthMask) \
 	X(PFNGLCOLORMASKPROC, ColorMask) \
 	X(PFNGLPOLYGONOFFSETPROC, PolygonOffset) \
-	X(PFNGLVIEWPORTPROC, Viewport)
+	X(PFNGLVIEWPORTPROC, Viewport) \
+	X(PFNGLGETERRORPROC, GetError) \
+	X(PFNGLGENQUERIESPROC, GenQueries) \
+	X(PFNGLBEGINQUERYPROC, BeginQuery) \
+	X(PFNGLENDQUERYPROC, EndQuery) \
+	X(PFNGLGETQUERYOBJECTUIVPROC, GetQueryObjectuiv)
 
 namespace
 {
@@ -403,7 +409,30 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *w
 	SurfaceNormals_UseList();
 
 	// 4. the game's list drawn again with the surface layout, and everything given back
+	static const char *const debugWord = getenv("NEWT_SURF_DEBUG");
+	int const debugMode = debugWord ? atoi(debugWord) : 0;
+	GLuint query = 0;
+
+	if (debugMode)
+	{
+		if (debugMode == 1) { gl.DepthFunc(GL_ALWAYS); }
+		if (debugMode == 2) { gl.Disable(GL_DEPTH_TEST); }
+		gl.GenQueries(1, &query);
+		gl.BeginQuery(GL_SAMPLES_PASSED, query);
+	}
+
 	mainList->DrawOpaqueAgain(d3d.surfaceDecl, false, false, backwards);
+
+	if (debugMode)
+	{
+		gl.EndQuery(GL_SAMPLES_PASSED);
+		GLuint passed = 0;
+		gl.GetQueryObjectuiv(query, GL_QUERY_RESULT, &passed);
+		if (drawsAsked < 4 || drawsAsked % 100 == 0)
+		{
+			LogString("surface pictures DEBUG " + std::to_string(debugMode) + ": draw " + std::to_string(drawsAsked) + " samples passed " + std::to_string(passed) + ", GL error " + std::to_string(gl.GetError()) + ", list items " + std::to_string(mainList->GetSize()));
+		}
+	}
 	SurfaceNormals_StopUsingList();
 	GLTarget_BindScreen();
 	PutBack(saved);
