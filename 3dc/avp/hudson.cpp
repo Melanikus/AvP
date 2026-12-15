@@ -119,8 +119,10 @@
 //
 // A PLOT FILM. plotfilm=121 fires the level's plot message 121 as the first hold starts, through the call a mission's message makes (StartTriggerPlotFMV), so that a level's film screen (a picture named triggered_plot, in Area52 and the
 // like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall= can't stand him in front of the
-// screen in Area52: it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there (the screen is an object, or in a room with a behaviour: not looked into), so the
-// film plays where he stands and is in a picture only if he happens to face it. It's a run that looks round and nothing else.
+// screen in Area52 (it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there), so plotfilm= does it itself when there is no wall=: it looks at the
+// polygons of every room and of every object that is awake, stands him in front of the biggest one that shows the screen's picture, and the views are a wall='s. It says what it found, and refuses (the level ends,
+// kHudsonExitNoSuchWall) with no film screen, with none to stand in front of, or with a wall in the way of his view of it; with more than one screen it says so and takes the biggest. With wall= given, wall= puts him where it says.
+// It's a run that looks round and nothing else.
 //
 // SHOWING THE WINDOW. A run's window stays out of the way: it can't be activated and has no taskbar button. show=yes is for someone watching or recording: it opens as a normal game's window does and comes to the front, and Alt+F4 closes it.
 // It writes where the window is to hudson-window.txt as it goes, for someone who can't see it.
@@ -222,6 +224,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "surface_pictures.h"
 #include "shadow_shoot.h"
 #include "TextureManager.h"
+#include "FmvCutscenes.h"   // plotfilm=: the level's film screens (FMVTexture), to stand in front of one
 #include "hudson.h"
 #include "load_shape.h"
 #include "hudson_plan.h"
@@ -3110,6 +3113,246 @@ static bool ChooseTheWall(HudsonWallSpot *chosen)
 	return true;
 }
 
+// WHERE THE LEVEL'S FILM SCREEN IS (plotfilm=). wall= only reads the polygons of rooms with no behaviour of their own, and a film screen is not always one of those (Area52's is not: a run of 2026-12-15 found none
+// there). So this looks at every place a level keeps polygons: all the rooms', and those of every object that is awake. It stands him in front of the biggest polygon that shows the screen's picture, as wall= would
+// stand him, and sets the same numbers, so that the views of the run, and their steps along the "wall", are the ones wall= has. It says aloud what it found, and the level ends (the caller does it) when there is
+// no film screen, or none with a place to stand in front of it.
+static bool filmScreensLookedFor = false;
+static bool filmScreenIsTheWall = false;
+static int filmScreenMiddle[3] = { 0, 0, 0 };
+
+// A Hudson run never looks for the level's film screens when the level loads (winmain.cpp says so in the log), so a run that wants one looks, once.
+static void Hudson_LookForTheFilmScreens()
+{
+	extern void ScanImagesForFMVs();
+
+	if (!filmScreensLookedFor)
+	{
+		filmScreensLookedFor = true;
+		ScanImagesForFMVs();
+	}
+}
+
+struct FilmScreenPlace
+{
+	HudsonWallSpot spot;
+	int middle[3];     // the middle of the polygon, in the world
+	int polygon;       // its number in its shape
+	int room;          // the room it's a polygon of, or -1 for an object's
+};
+
+// The polygons of one shape that show a film screen's picture. Each is a place to stand when it is upright, half a metre each way (HudsonPlan_WallSpot), and has a room to stand in. at and turn put the shape in the
+// world: a room's polygons are placed by the room's place alone (turn is 0), an object's by its place and its turn. Gives back how many polygons showed the picture at all, so a refusal can say that they were there.
+static int Hudson_FilmScreenPolygons(SHAPEHEADER const *shape, texID_t picture, VECTORCH const &at, MATRIXCH *turn, int roomNumber, MODULE const *room, std::vector<FilmScreenPlace> *found)
+{
+	if (!shape || !shape->items || !shape->points || !*shape->points || !shape->sh_normals || !*shape->sh_normals)
+	{
+		return 0;
+	}
+
+	VECTORCH const *const points = (VECTORCH const *)*shape->points;
+	int showing = 0;
+
+	for (int polygonNumber = 0; polygonNumber < shape->numitems; polygonNumber++)
+	{
+		POLYHEADER const *const polygon = (POLYHEADER const *)shape->items[polygonNumber];
+
+		if (!polygon || polygon->PolyItemType == I_ZB_GouraudPolygon || (polygon->PolyFlags & iflag_notvis) || (((uint32_t)polygon->PolyColour & ClrTxDefn) != (uint32_t)picture))
+		{
+			continue;
+		}
+
+		showing++;
+
+		int const place = polygon->PolyNormalIndex;   // counted in single numbers, three for each polygon
+
+		if (place < 0 || place > (shape->numitems - 1) * 3)
+		{
+			continue;
+		}
+
+		int corners[kMostCornersOfAWall][3];
+		int count = 0;
+		int const *const cornerNumbers = &polygon->Poly1stPt;
+		bool cornersAreGood = true;
+		long long sum[3] = { 0, 0, 0 };
+
+		for (; count < kMostCornersOfAWall && cornerNumbers[count] != kEndOfCorners; count++)
+		{
+			if (cornerNumbers[count] < 0 || cornerNumbers[count] >= shape->numpoints)
+			{
+				cornersAreGood = false;
+				break;
+			}
+
+			VECTORCH point = points[cornerNumbers[count]];
+
+			if (turn)
+			{
+				VECTORCH turned;
+
+				RotateAndCopyVector(&point, &turned, turn);
+				point = turned;
+			}
+
+			corners[count][0] = point.vx + at.vx;
+			corners[count][1] = point.vy + at.vy;
+			corners[count][2] = point.vz + at.vz;
+			sum[0] += corners[count][0];
+			sum[1] += corners[count][1];
+			sum[2] += corners[count][2];
+		}
+
+		VECTORCH face = *(VECTORCH const *)(*shape->sh_normals + place);
+
+		if (turn)
+		{
+			VECTORCH turned;
+
+			RotateAndCopyVector(&face, &turned, turn);
+			face = turned;
+		}
+
+		FilmScreenPlace candidate;
+
+		if (!cornersAreGood || count < 3 || !HudsonPlan_WallSpot(corners, count, face.vx, face.vy, face.vz, &candidate.spot))
+		{
+			continue;
+		}
+
+		VECTORCH standHere = { candidate.spot.x, candidate.spot.y, candidate.spot.z };
+		MODULE const *const standsIn = ModuleFromPosition(&standHere, (MODULE *)0);
+
+		// A room's polygon needs room to stand in front of it inside that same room, as a wall= has. An object's only needs to be inside some room of the level.
+		if (!standsIn || (room && standsIn != room))
+		{
+			continue;
+		}
+
+		for (int axis = 0; axis < 3; axis++)
+		{
+			candidate.middle[axis] = (int)(sum[axis] / count);
+		}
+
+		candidate.polygon = polygonNumber;
+		candidate.room = roomNumber;
+		found->push_back(candidate);
+	}
+
+	return showing;
+}
+
+// Puts where to stand in front of the film screen in place, and sets what a wall= sets. False, with the log saying why, when the level has no film screen, or none with a place to stand in front of it.
+static bool Hudson_StandInFrontOfTheFilmScreen(VECTORCH *place)
+{
+	extern DISPLAYBLOCK *ActiveBlockList[];
+	extern int NumActiveBlocks;
+
+	char line[400];
+
+	Hudson_LookForTheFilmScreens();
+
+	SCENEMODULE const *const scene = MainSceneArray[0];   // the game only ever has the one
+	std::vector<FilmScreenPlace> found;
+	int screens = 0, showing = 0;
+
+	for (uint32_t s = 0; s < NumberOfFMVTextures && s < MAX_NO_FMVTEXTURES; s++)
+	{
+		if (!FMVTexture[s].IsTriggeredPlotFMV)
+		{
+			continue;
+		}
+
+		screens++;
+
+		for (int i = 0; scene && scene->sm_marray && i < ModuleArraySize; i++)
+		{
+			MODULE *const room = scene->sm_marray[i];
+
+			if (room && room->m_mapptr)
+			{
+				showing += Hudson_FilmScreenPolygons(GetShapeData(room->m_mapptr->MapShape), FMVTexture[s].textureID, room->m_world, NULL, i, room, &found);
+			}
+		}
+
+		// The objects that are awake. A room's own block has a room of its own (ObMyModule), and its polygons are the ones above.
+		for (int i = 0; i < NumActiveBlocks; i++)
+		{
+			DISPLAYBLOCK *const block = ActiveBlockList[i];
+
+			if (block && block->ObShapeData && !block->ObMyModule)
+			{
+				showing += Hudson_FilmScreenPolygons(block->ObShapeData, FMVTexture[s].textureID, block->ObWorld, &block->ObMat, -1, NULL, &found);
+			}
+		}
+	}
+
+	if (screens == 0)
+	{
+		LogString("hudson: plotfilm=: this level has no film screen (a picture of the FMVs folder with no film of its own), so there is none to stand in front of");
+		return false;
+	}
+
+	if (found.empty())
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the level has %d film screen%s, and its picture is on %d polygon%s of the rooms and of the objects that are awake, but none is upright, half a metre across and tall, with room to stand in front of it", screens, screens == 1 ? "" : "s", showing, showing == 1 ? "" : "s");
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+		return false;
+	}
+
+	// The biggest, and the first one found when two are as big
+	size_t picked = 0;
+
+	for (size_t i = 1; i < found.size(); i++)
+	{
+		if (found[i].spot.size > found[picked].spot.size)
+		{
+			picked = i;
+		}
+	}
+
+	FilmScreenPlace const &screen = found[picked];
+
+	// One screen can be two polygons, side by side or one over the other. Another place counts as another screen only if it is more than three metres from the one picked.
+	int others = 0;
+
+	for (size_t i = 0; i < found.size(); i++)
+	{
+		long long const across = (long long)found[i].middle[0] - screen.middle[0], up = (long long)found[i].middle[1] - screen.middle[1], along = (long long)found[i].middle[2] - screen.middle[2];
+
+		others += (across * across + up * up + along * along > 3000LL * 3000LL) ? 1 : 0;
+	}
+
+	if (others > 0)
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the film screen's picture is on %d places more than three metres from the biggest, so the level has more than one film screen. He stands in front of the biggest, which is size %.0f", others, screen.spot.size);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+	}
+
+	MODULE const *const room = (screen.room >= 0 && scene && scene->sm_marray) ? scene->sm_marray[screen.room] : NULL;
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the film screen is polygon %d of %s %s, %.0f wide and %.0f tall, at %d %d %d. He stands at %d %d %d, and the way to it is %d %d", screen.polygon,
+		screen.room >= 0 ? "room" : "an object that is awake, not a room's", room && room->name ? room->name : (screen.room >= 0 ? "with no name" : ""), screen.spot.wide, screen.spot.tall, screen.middle[0], screen.middle[1], screen.middle[2],
+		screen.spot.x, screen.spot.y, screen.spot.z, screen.spot.towardsX, screen.spot.towardsZ);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	place->vx = screen.spot.x;
+	place->vy = screen.spot.y;
+	place->vz = screen.spot.z;
+	wallTowardsX = screen.spot.towardsX;
+	wallTowardsZ = screen.spot.towardsZ;
+	wallStandX = screen.spot.x;
+	wallStandZ = screen.spot.z;
+	filmScreenMiddle[0] = screen.middle[0];
+	filmScreenMiddle[1] = screen.middle[1];
+	filmScreenMiddle[2] = screen.middle[2];
+	filmScreenIsTheWall = true;
+	return true;
+}
+
 // The same steps the game takes to move a player in a network game.
 static void MoveThePlayerTo(const VECTORCH &place)
 {
@@ -3401,7 +3644,7 @@ static void SayIfTheSquadSuspectsAnything(const STRATEGYBLOCK *marine)
 
 static void StartThisView(STRATEGYBLOCK *marine)
 {
-	if (plan.wall[0])
+	if (plan.wall[0] || filmScreenIsTheWall)
 	{
 		if (!StandForThisView(marine))
 		{
@@ -3479,6 +3722,17 @@ static void MakeTheMarine(LONG frame)
 		wallTowardsZ = spot.towardsZ;
 		wallStandX = spot.x;
 		wallStandZ = spot.z;
+		MoveThePlayerTo(place);
+	}
+	else if (plan.plotFilm)
+	{
+		// plotfilm= with no wall=: in front of the level's film screen
+		if (!Hudson_StandInFrontOfTheFilmScreen(&place))
+		{
+			EndTheLevel("plotfilm= found no film screen to stand in front of: the log says why", kHudsonExitNoSuchWall);
+			return;
+		}
+
 		MoveThePlayerTo(place);
 	}
 	else if (plan.navModules > 0)
@@ -11125,7 +11379,7 @@ static bool Hudson_SiegeMakeNearby(int kind, STRATEGYBLOCK *me)
 
 // Whether no wall or floor of the level is between the camera and this place. Hudson_WayIsClearTo also counts anything else the line hits, and from the camera that is the marine's own body, a few hundred millimetres in
 // front of it (the log of 2026-12-15 showed it: every place was turned down for a thing of the marine's kind, 330 mm along). The camera tests above count only a room's own polygons for the same reason.
-static bool Hudson_NoWallBetweenTheCameraAnd(STRATEGYBLOCK *me, VECTORCH const &place)
+static bool Hudson_NoWallBetweenTheCameraAnd(STRATEGYBLOCK *me, VECTORCH const &place, int slack)
 {
 	VECTORCH eye = Global_VDB_Ptr->VDB_World;
 	VECTORCH there = place;
@@ -11135,7 +11389,8 @@ static bool Hudson_NoWallBetweenTheCameraAnd(STRATEGYBLOCK *me, VECTORCH const &
 	Normalise(&direction);
 	FindPolygonInLineOfSight(&direction, &eye, kLookAtAllThatsActive, me->SBdptr);
 
-	return !(LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule && LOS_Lambda < distance);
+	// slack: how far short of the place a wall may be hit and still not count, for a place that is itself on a wall
+	return !(LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule && LOS_Lambda < distance - slack);
 }
 
 // A cloaked Predator in front of him (cloak=yes). The places are tried nearest the log's 4 m first, then others, each needing what a siege's NPC needs: a floor under it, a module of the level, room round it, and no wall
@@ -11172,7 +11427,7 @@ static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
 		{
 			turnedDown = "walls too close";
 		}
-		else if (!Hudson_NoWallBetweenTheCameraAnd(me, place))
+		else if (!Hudson_NoWallBetweenTheCameraAnd(me, place, 0))
 		{
 			// The call has just left its answer in LOS_*: what was hit, and how far off, against how far the place is.
 			_snprintf(inTheWay, sizeof(inTheWay) - 1, "a wall in the way (it was hit %d mm along, the place is %d mm off; strategy type %d, belongs to a room: %s)", LOS_Lambda, VectorDistance(&Global_VDB_Ptr->VDB_World, &place), (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObStrategyBlock) ? (int)LOS_ObjectHitPtr->ObStrategyBlock->I_SBtype : -1, (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule) ? "yes" : "no");
@@ -11250,7 +11505,6 @@ static void Hudson_StartThePlotFilm()
 {
 	extern void StartTriggerPlotFMV(int number);
 	extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr);
-	extern void ScanImagesForFMVs();
 
 	char line[190];
 
@@ -11258,7 +11512,7 @@ static void Hudson_StartThePlotFilm()
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 
-	ScanImagesForFMVs();
+	Hudson_LookForTheFilmScreens();
 	StartTriggerPlotFMV(plan.plotFilm);
 
 	int message = 0, frame = 0;
@@ -11288,6 +11542,19 @@ static void Hudson_ShowWhatThisRunAsksFor(STRATEGYBLOCK *marine)
 
 	if (plan.plotFilm && plotFilmState == 0)
 	{
+		// He was stood in front of the screen when he was made, and has settled since: is there a clear view of it from his eyes? The screen is on a wall itself, so a hit a hand's breadth short of it still counts as the screen.
+		if (filmScreenIsTheWall)
+		{
+			VECTORCH const middle = { filmScreenMiddle[0], filmScreenMiddle[1], filmScreenMiddle[2] };
+
+			if (!Hudson_NoWallBetweenTheCameraAnd(marine, middle, 200))
+			{
+				LogString("hudson: plotfilm=: no clear view of the film screen from where he stands: a wall of the level is in the way");
+				EndTheLevel("plotfilm= has no clear view of the film screen from where he stands", kHudsonExitNoSuchWall);
+				return;
+			}
+		}
+
 		Hudson_StartThePlotFilm();
 	}
 }
