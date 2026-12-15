@@ -8,7 +8,7 @@
 
 #include <mlkem-native/avpx_mlkem.h>
 
-#include <windows.h>
+#include "os_header.h"
 
 // Our sizes are the library's, for the parameter set it was built with, or this doesn't build. The sizes named MLKEM1024_* wouldn't do
 // for this: the library's header defines them for every set, so they'd match even a library built as ML-KEM-768.
