@@ -45,6 +45,12 @@ set(AVP_FLAGS_CHAR -funsigned-char)
 # this, with no -ffast-math. The checksum compare says whether that is close enough.
 set(AVP_FLAGS_FLOAT -ffp-contract=off)
 
+# AvP.vcxproj:178: the Release game is optimised (Optimization Full), so the game's own objects are optimised here too (added 2026-12-15). Without it
+# gcc builds every object unoptimised, and the game runs several times slower than on Windows: Hudson's walking grid on Colony took 7.6 s to build on
+# Linux against 1.1 s on Windows. -O2 is gcc's plain level of the same kind. It is speed only: the checksum compare against Windows says whether the
+# sums still end in the same bits.
+set(AVP_FLAGS_OPTIMISE -O2)
+
 # NOT -mms-bitfields and NOT -malign-double: on the whole build they change glibc's own structs as our code sees them (struct stat is 104 bytes
 # against the library's 96, with st_size read from the wrong bytes). The Microsoft layout is asked for by name, on the structs the game saves or
 # sends (AVP_MS_LAYOUT, once the platform header has it), and the layout asserts say which ones.
@@ -130,7 +136,7 @@ function(avp_apply_game_settings target)
 	# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
 	target_compile_definitions(${target} PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
-	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT})
+	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT} ${AVP_FLAGS_OPTIMISE})
 
 	# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
 	target_compile_options(${target} PRIVATE -w)
