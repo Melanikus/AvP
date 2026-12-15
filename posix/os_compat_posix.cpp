@@ -9,8 +9,10 @@
 #include "platform_name_finder.h"
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <fnmatch.h>
+#include <pwd.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
@@ -890,10 +892,19 @@ BOOL FindClose(HANDLE search)
 	return CloseHandle(search);
 }
 
-DWORD GetModuleFileNameA(HMODULE, LPSTR into, DWORD room)
+DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room)
 {
 	char path[4096];
-	ssize_t const length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+
+	// a module the loader handed out (GetModuleHandleExA) is named by the loader; none given means the program itself
+	Dl_info about;
+
+	if (module && dladdr(module, &about) && about.dli_fname && strlen(about.dli_fname) < sizeof(path))
+	{
+		strcpy(path, about.dli_fname);
+		length = (ssize_t)strlen(path);
+	}
 
 	if (length <= 0 || room == 0)
 	{
@@ -912,6 +923,137 @@ DWORD GetModuleFileNameA(HMODULE, LPSTR into, DWORD room)
 	memcpy(into, path, (size_t)length);
 	into[length] = 0;
 	return (DWORD)length;
+}
+
+BOOL GetModuleHandleExA(DWORD flags, LPCSTR nameOrAddress, HMODULE *module)
+{
+	Dl_info about;
+
+	if (!module || !(flags & GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS) || !dladdr(nameOrAddress, &about) || !about.dli_fbase)
+	{
+		lastError = ERROR_MOD_NOT_FOUND;
+		return FALSE;
+	}
+
+	*module = about.dli_fbase;
+	return TRUE;
+}
+
+// The setting asked for, or the nearest one this system has: Windows' names for the player's folders and names are what the log's leaving-out asks for
+static const char *SettingOfThisSystem(const char *name, std::string *made)
+{
+	if (strcmp(name, "USERPROFILE") == 0)
+	{
+		return getenv("HOME");
+	}
+
+	if (strcmp(name, "USERNAME") == 0)
+	{
+		const char *user = getenv("USER");
+		return user ? user : getenv("LOGNAME");
+	}
+
+	if (strcmp(name, "COMPUTERNAME") == 0)
+	{
+		char host[256];
+
+		if (gethostname(host, sizeof(host) - 1) != 0)
+		{
+			return NULL;
+		}
+
+		host[sizeof(host) - 1] = 0;
+		*made = host;
+		return made->c_str();
+	}
+
+	if (strcmp(name, "LOCALAPPDATA") == 0)
+	{
+		char folder[4096];
+		*made = Posix_PlayersFolder(folder, sizeof(folder)) ? folder : "";
+		return made->empty() ? NULL : made->c_str();
+	}
+
+	if (strcmp(name, "TEMP") == 0 || strcmp(name, "TMP") == 0)
+	{
+		const char *temp = getenv("TMPDIR");
+		return temp ? temp : "/tmp";
+	}
+
+	return getenv(name);
+}
+
+DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room)
+{
+	std::string made;
+	const char *const value = name ? SettingOfThisSystem(name, &made) : NULL;
+
+	if (!value)
+	{
+		lastError = ERROR_ENVVAR_NOT_FOUND;
+		return 0;
+	}
+
+	size_t const length = strlen(value);
+
+	// Windows' answer: the text's length when it fits, and the room it needs (with the end mark) when it doesn't
+	if (!into || length + 1 > room)
+	{
+		return (DWORD)(length + 1);
+	}
+
+	memcpy(into, value, length + 1);
+	return (DWORD)length;
+}
+
+BOOL GetUserNameA(LPSTR into, LPDWORD size)
+{
+	struct passwd *const user = getpwuid(geteuid());
+	const char *const name = (user && user->pw_name) ? user->pw_name : getenv("USER");
+
+	if (!into || !size || !name)
+	{
+		lastError = ERROR_INVALID_PARAMETER;
+		return FALSE;
+	}
+
+	size_t const length = strlen(name);
+
+	if (length + 1 > *size)
+	{
+		*size = (DWORD)(length + 1);
+		lastError = ERROR_INSUFFICIENT_BUFFER;
+		return FALSE;
+	}
+
+	memcpy(into, name, length + 1);
+	*size = (DWORD)(length + 1);
+	return TRUE;
+}
+
+BOOL GetComputerNameA(LPSTR into, LPDWORD size)
+{
+	char host[256];
+
+	if (!into || !size || gethostname(host, sizeof(host) - 1) != 0)
+	{
+		lastError = ERROR_INVALID_PARAMETER;
+		return FALSE;
+	}
+
+	host[sizeof(host) - 1] = 0;
+	size_t const length = strlen(host);
+
+	if (length + 1 > *size)
+	{
+		*size = (DWORD)(length + 1);
+		lastError = ERROR_BUFFER_OVERFLOW;
+		return FALSE;
+	}
+
+	memcpy(into, host, length + 1);
+	*size = (DWORD)length;
+	return TRUE;
 }
 
 DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room)

@@ -888,7 +888,7 @@ inline void LogFiles_DescribePlace(const void *address, char *words, size_t size
 		}
 	}
 
-	_snprintf(words, size - 1, "%s+%IX", name, (size_t)((char const *)address - (char const *)module));
+	_snprintf(words, size - 1, "%s+%zX", name, (size_t)((char const *)address - (char const *)module));
 	words[size - 1] = '\0';
 }
 

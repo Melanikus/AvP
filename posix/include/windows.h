@@ -236,6 +236,9 @@ typedef enum _GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard, GetFileExMaxInfoLe
 #define ERROR_FILE_EXISTS 80L
 #define ERROR_INVALID_PARAMETER 87L
 #define ERROR_INSUFFICIENT_BUFFER 122L
+#define ERROR_BUFFER_OVERFLOW 111L
+#define ERROR_MOD_NOT_FOUND 126L
+#define ERROR_ENVVAR_NOT_FOUND 203L
 #define ERROR_ALREADY_EXISTS 183L
 #define ERROR_WINHTTP_TIMEOUT 12002L
 #define ERROR_WINHTTP_SECURE_FAILURE 12175L
@@ -299,6 +302,17 @@ extern BOOL FindClose(HANDLE search);
 #define FindNextFile FindNextFileA
 extern DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room);
 extern DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room);
+
+// Who the player is and which machine this is, for what the log leaves out (log_files.h). GetEnvironmentVariableA answers Windows' own setting names
+// (USERPROFILE, USERNAME, COMPUTERNAME, LOCALAPPDATA, TEMP, TMP) with this system's nearest ones, so the same words are left out on Linux too.
+extern DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room);
+extern BOOL GetUserNameA(LPSTR into, LPDWORD size);
+extern BOOL GetComputerNameA(LPSTR into, LPDWORD size);
+
+// Which program or library an address is in (the crash lines of log_files.h). Only the "from an address" kind is answered.
+#define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x00000002
+#define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 0x00000004
+extern BOOL GetModuleHandleExA(DWORD flags, LPCSTR nameOrAddress, HMODULE *module);
 extern DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room);
 extern BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free);
 
