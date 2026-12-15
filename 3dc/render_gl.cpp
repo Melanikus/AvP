@@ -207,6 +207,8 @@ namespace
 		PFNGLQUERYCOUNTERPROC QueryCounter;
 		PFNGLGETQUERYOBJECTIVPROC GetQueryObjectiv;
 		PFNGLGETQUERYOBJECTUI64VPROC GetQueryObjectui64v;
+		PFNGLGETQUERYIVPROC GetQueryiv;   // how many bits the card's time counter has: a driver can name the functions and still have no counter
+		PFNGLGETERRORPROC GetError;
 	};
 
 	ClockFunctions clockGL;
@@ -230,14 +232,38 @@ bool CardClock_Make(int count)
 	clockGL.QueryCounter = reinterpret_cast<PFNGLQUERYCOUNTERPROC>(PlatformGL_ProcAddress("glQueryCounter"));
 	clockGL.GetQueryObjectiv = reinterpret_cast<PFNGLGETQUERYOBJECTIVPROC>(PlatformGL_ProcAddress("glGetQueryObjectiv"));
 	clockGL.GetQueryObjectui64v = reinterpret_cast<PFNGLGETQUERYOBJECTUI64VPROC>(PlatformGL_ProcAddress("glGetQueryObjectui64v"));
+	clockGL.GetQueryiv = reinterpret_cast<PFNGLGETQUERYIVPROC>(PlatformGL_ProcAddress("glGetQueryiv"));
+	clockGL.GetError = reinterpret_cast<PFNGLGETERRORPROC>(PlatformGL_ProcAddress("glGetError"));
 
-	if (!clockGL.GenQueries || !clockGL.DeleteQueries || !clockGL.QueryCounter || !clockGL.GetQueryObjectiv || !clockGL.GetQueryObjectui64v)
+	static bool said = false;
+
+	if (!clockGL.GenQueries || !clockGL.DeleteQueries || !clockGL.QueryCounter || !clockGL.GetQueryObjectiv || !clockGL.GetQueryObjectui64v || !clockGL.GetQueryiv ||
+	    !clockGL.GetError)
 	{
-		static bool said = false;
-
 		if (!said)
 		{
-			LogString("card: this OpenGL gives no time queries, so the card's times are not taken");
+			LogString("card: this OpenGL doesn't give the time queries' functions, so the card's times are not taken");
+			said = true;
+		}
+
+		return false;
+	}
+
+	// Finding the functions by name doesn't prove there is a counter behind them: some libraries give a stand-in for any name asked for. So the
+	// counter's bits are asked too, and 0 means no times. A driver that doesn't know the question leaves an error, which is read off here, so a
+	// later check of OpenGL's errors (gl_picture.cpp's, after a picture is sent) doesn't take it for its own.
+	GLint bits = 0;
+	clockGL.GetQueryiv(GL_TIMESTAMP, GL_QUERY_COUNTER_BITS, &bits);
+
+	for (int i = 0; i < 8 && clockGL.GetError() != GL_NO_ERROR; i++)
+	{
+	}
+
+	if (bits <= 0)
+	{
+		if (!said)
+		{
+			LogString("card: this OpenGL's time counter has no bits, so the card's times are not taken");
 			said = true;
 		}
 

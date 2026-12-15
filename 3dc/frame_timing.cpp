@@ -451,7 +451,28 @@ static void CheckForAnswers()
 	}
 
 	waitingForAnswers = false;
+
+	// A time earlier than the one before it would make its step a huge number (the times are unsigned): each such step counts as 0 instead, and
+	// the log says how many there were. OpenGL's times are meant never to run backwards, so any here is the card's or the driver's own.
+	int stepsBackwards = 0;
+
+	for (int i = 1; i < marksUsed; i++)
+	{
+		if (markTime[i] < markTime[i - 1])
+		{
+			markTime[i] = markTime[i - 1];
+			stepsBackwards++;
+		}
+	}
+
 	ReportCardTimes(1000000000);   // nanoseconds in a second
+
+	if (stepsBackwards > 0)
+	{
+		char line[160];
+		snprintf(line, sizeof(line), "card: %d of that frame's times came back earlier than the time before them, and each of those steps was counted as 0 ms", stepsBackwards);
+		LogString(line);
+	}
 }
 
 void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
