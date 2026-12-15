@@ -3,6 +3,8 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
 // Modified 2026-12-14 for the AvP port:
+//   the page's choice is kept by the map's name, not its number, as the list is made again (CustomMaps_StartFindingKeeping, CustomMaps_RememberChoice,
+//   and the player's move of the slider while the list still fills: CustomMaps_ChoiceIs)
 //   a map the game has no memory to read is left out, with a line in the log, and never ends the game: the maps are read at each main-menu
 //   start now, on a thread of their own, where a failure nothing catches ends the program (CheckTheMap, CustomMapsChecker::Run); and the
 //   file and the unpacked bytes the reader held are let go however it ends, a failure for want of memory included (ReadLevel)
@@ -538,6 +540,66 @@ void CustomMaps_StartFinding(void)
 	}
 
 	std::sort(customMaps.begin(), customMaps.end(), ByName);
+}
+
+// THE PAGE'S CHOICE, by name, kept here apart from every list (CustomMaps_RememberChoice); empty for none. Only the game's thread touches it.
+static std::string chosenMap;
+
+// The number the page was last given, or said it put on its slider itself: -1 for none. A number the slider holds that isn't this is the player's
+// (CustomMaps_ChoiceIs)
+static int placeGiven = -1;
+
+void CustomMaps_RememberChoice(int which)
+{
+	char const *const name = CustomMaps_Name(which);
+
+	if (name && chosenMap != name)
+	{
+		chosenMap = name;
+	}
+}
+
+int CustomMaps_StartFindingKeeping(int chosen)
+{
+	// The chosen map's name: the one the page kept; only for want of one, the name at the number in the list as it stands, which another page may
+	// have made again since the page was left (StartFinding makes it again here)
+	if (chosenMap.empty())
+	{
+		char const *const left = CustomMaps_Name(chosen);
+		chosenMap = left ? left : "";
+	}
+
+	std::string const name = chosenMap;
+
+	CustomMaps_StartFinding();
+
+	int const place = name.empty() ? -1 : CustomMaps_Named(name.c_str(), name.size() + 1);
+
+	// A map not on the list once every map is checked is gone, and is let go; while maps are still being checked it may only be one of them
+	if (place < 0 && !CustomMaps_StillFinding())
+	{
+		chosenMap.clear();
+	}
+
+	placeGiven = place >= 0 ? place : 0;
+
+	return placeGiven;
+}
+
+void CustomMaps_PlaceGiven(int number)
+{
+	placeGiven = number;
+}
+
+void CustomMaps_ChoiceIs(int number)
+{
+	if (number == placeGiven)
+	{
+		return;
+	}
+
+	placeGiven = number;
+	CustomMaps_RememberChoice(number);
 }
 
 bool CustomMaps_KeepFinding(void)

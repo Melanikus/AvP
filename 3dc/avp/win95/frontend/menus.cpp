@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-14 for the AvP port:
+//   the Custom maps page's last choice stays the map it was, by its name, when the list is made again (CustomMaps_StartFindingKeeping), and the
+//   name is kept apart from any list (CustomMaps_RememberChoice), and a choice made while the list still fills is kept too (CustomMaps_ChoiceIs)
 // Modified 2026-12-12 for the AvP port:
 //   the Custom maps page comes up at once and its list fills while it is up (custom_maps.h, THE LIST MADE WHILE THE PAGE IS UP); before,
 //   the page stood still while every map was read, 1.9 s with 207 maps, each time it opened; and the maps are checked from the moment
@@ -2704,7 +2707,8 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 		{
 			// Found afresh each time the page opens, so a map added while the game runs shows up. The page comes up at once: the maps
 			// checked before are listed now, and the rest join the list as they're checked (CustomMapsPage_Frame)
-			CustomMaps_StartFinding();
+			// The last choice stays the map it was, found by its name (a map taken away or added since moves the numbers)
+			CustomMapToPlay = CustomMaps_StartFindingKeeping(CustomMapToPlay);
 			MakeTheCustomMapRow();
 
 			AVPMENU_ELEMENT *const mapRow = &AvPMenus.MenuElements[0];
@@ -3339,6 +3343,10 @@ static void MakeTheCustomMapRow(void)
 // joining the list can move its number.
 static void CustomMapsPage_Frame(void)
 {
+	// What the slider holds is said every frame: a number the page didn't put there itself is the player's, and its map's name is kept at once,
+	// whether the list is whole or still filling, whichever page makes the list again (custom_maps.h, CustomMaps_ChoiceIs)
+	CustomMaps_ChoiceIs(CustomMapToPlay);
+
 	// The usual frame, once every map is checked and the row says so: nothing to do
 	if (!customMapRowWhileLooking && !CustomMaps_StillFinding())
 	{
@@ -3359,6 +3367,7 @@ static void CustomMapsPage_Frame(void)
 	int const place = chosenName.empty() ? -1 : CustomMaps_Named(chosenName.c_str(), chosenName.size() + 1);
 
 	CustomMapToPlay = place >= 0 ? place : 0;
+	CustomMaps_PlaceGiven(CustomMapToPlay);   // put there by the page, by the map's name: not the player's move
 }
 
 // The chosen custom map's own picture, under the title. A map with none shows nothing there. custom_maps.cpp keeps a picture

@@ -35,6 +35,29 @@ void CustomMaps_Find(void);
 // as the C library's listing gives it), and a file with the same name, size and time isn't read again. Nothing is kept between runs of the
 // game, and playing a map still reads and checks it whole.
 void CustomMaps_StartFinding(void);
+
+// The Custom maps page's choice, kept by the map's name (added 2026-12-14 for the AvP port). The page holds the map it chose as a number in the
+// list, and the list is made again each time the page opens: a map taken away, or added, since the last time moves the numbers, and the number
+// then names another map. This finds the chosen map's name in the list as the page left it, makes the list as CustomMaps_StartFinding does, and
+// gives that map's number in the new list. It gives 0 when the map isn't on it: gone, or changed and not checked yet. And 0 when chosen isn't
+// a number of the list as the page left it.
+int CustomMaps_StartFindingKeeping(int chosen);
+
+// The page's choice kept as a name of its own (added 2026-12-14). The list is made again by other pages too (the co-op host page, a saved
+// game's load: CustomMaps_Find), so the list as the page left it may be another list by the time it opens again, and the number it holds
+// then names another map. The name at the number given is kept, here, where no other list can change it (the page says the player's own
+// moves of its slider with CustomMaps_ChoiceIs, below, which calls this). A number that isn't one of the list leaves what was kept as it was. CustomMaps_StartFindingKeeping
+// then looks for the kept name, and only for want of one takes the name at the number it is given. A kept name that the new list doesn't
+// have, once its checking is done, is let go: the map is gone.
+void CustomMaps_RememberChoice(int which);
+
+// The player's own move of the page's slider, kept at once (added 2026-12-14). The page says each frame what number its slider holds
+// (CustomMaps_ChoiceIs). A number other than the one the page was last given (CustomMaps_StartFindingKeeping's answer, or the number it says
+// it put there itself with CustomMaps_PlaceGiven, as the list changes under it) is the player's, and its name is kept, whether the list is
+// whole or still filling: a page left before its list is whole still keeps the choice. The page's own first row, which it takes while the kept
+// map isn't on the list yet, is never taken for a choice.
+void CustomMaps_ChoiceIs(int number);
+void CustomMaps_PlaceGiven(int number);
 bool CustomMaps_KeepFinding(void);
 bool CustomMaps_StillFinding(void);
 void CustomMaps_CheckAhead(void);
