@@ -34,6 +34,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 
 // ---- the game's own functions and data that the window files call, as stand-ins
@@ -175,6 +176,19 @@ static void Frame(void)
 static void Settle(void)
 {
 	Probe_Flush();
+}
+
+// The server tells a window it has been resized a moment AFTER the call that resized it returns (with Xwayland, which is what WSLg runs, it is tens of milliseconds, and
+// each size is told twice), and the window takes the size the last news says. The size the call asked for is the window's at once, and the news of the sizes before it, still
+// on the way, put the older sizes back for a moment until the news of the last one comes. So after a run of resizes the size is only certain once all the news has been taken:
+// there is no word in the news that says it is the last, so this takes it for a third of a second, which is many times what it has ever taken.
+static void LetTheNewsCome()
+{
+	for (int i = 0; i < 30; i++)
+	{
+		CheckForWindowsMessages();
+		usleep(10000);
+	}
 }
 
 static int HeldKeys(void)
@@ -515,14 +529,15 @@ int main()
 		Headless = false;
 		ChangeWindowsSize(640, 480);
 		Headless = true;
-		CheckForWindowsMessages();
+		LetTheNewsCome();
 	}
 
 	// a game with no screen never sizes its window
 	{
 		int w = 0, h = 0;
 		ChangeWindowsSize(1024, 768);   // Headless is true
-		Check("with no screen the window is not sized", PlatformGL_Size(&w, &h) && w == 640 && h == 480, w, h);
+		bool const sizeKnown = PlatformGL_Size(&w, &h);   // (not inside Check's arguments: which of the arguments is worked out first is not said, and w and h would be read before they are written)
+		Check("with no screen the window is not sized", sizeKnown && w == 640 && h == 480, w, h);
 	}
 
 	// ---- a flood of events is spread over frames, is bounded, and a close sent after it still arrives
