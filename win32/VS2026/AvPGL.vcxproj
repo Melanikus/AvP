@@ -516,6 +516,7 @@
     <ClCompile Include="..\..\3dc\relay_list.cpp" />
     <ClCompile Include="..\..\3dc\relay_list_text.cpp" />
     <ClCompile Include="..\..\3dc\relay_auto.cpp" />
+    <ClCompile Include="..\..\3dc\render_effects.cpp" />
     <ClCompile Include="..\..\3dc\render_frustum.cpp" />
     <ClCompile Include="..\..\3dc\render_gl.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_screen.cpp" />

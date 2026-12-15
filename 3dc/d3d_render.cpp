@@ -226,6 +226,7 @@
 #include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
 #include "editor_sky_map.h"   // the level editor's Sky Map as a little model of the star system (EditorSkyMap_Draw)
 #include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
+#include "render_effects.h"    // Hudson's ribbon and the lamp beams with any renderer but Direct3D 9 (added 2026-12-15 for the AvP port)
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -882,7 +883,7 @@ static int toyFrame = 0;            // counts the shadow pass's frames. Both rep
 // this changes on the card is put back afterwards, because it's in the middle of the frame, and it only happens on a run of his.
 static void DrawHudsonPlayRibbon()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawHudsonPlayRibbon (render_effects.cpp), in the #else below
 	static std::vector<HudsonPlayRibbonCorner> corners;
 	static std::vector<D3DLVERTEX> vertices;
 
@@ -955,6 +956,8 @@ static void DrawHudsonPlayRibbon()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else
+	RenderEffects_DrawHudsonPlayRibbon();   // added 2026-12-15 for the AvP port
 #endif   // USE_D3D9
 }
 
@@ -10619,7 +10622,7 @@ static void LampBeams_AddPictureToScreen(LPDIRECT3DDEVICE9 device, int red, int 
 
 static void DrawLampBeams()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawLampBeams (render_effects.cpp), in the #else below
 	if (LampBeams_Count() == 0)
 	{
 		return;
@@ -10736,6 +10739,8 @@ static void DrawLampBeams()
 
 	ToyRelease(screen);
 	savedCardSettings->Apply();
+#else
+	RenderEffects_DrawLampBeams();   // added 2026-12-15 for the AvP port
 #endif   // USE_D3D9
 }
 
