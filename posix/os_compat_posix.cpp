@@ -1006,6 +1006,99 @@ DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room)
 	return (DWORD)length;
 }
 
+UINT timeBeginPeriod(UINT)
+{
+	return TIMERR_NOERROR;
+}
+
+UINT timeEndPeriod(UINT)
+{
+	return TIMERR_NOERROR;
+}
+
+HANDLE GetCurrentProcess(void)
+{
+	return (HANDLE)(intptr_t)-1;   // Windows' own answer: a stand-in handle that always means this process
+}
+
+BOOL TerminateProcess(HANDLE process, UINT code)
+{
+	if (process != GetCurrentProcess())
+	{
+		lastError = ERROR_INVALID_HANDLE;
+		return FALSE;
+	}
+
+	// as Windows ends a process: at once, with nothing else run
+	_exit((int)code);
+}
+
+UINT SetErrorMode(UINT)
+{
+	return 0;   // no box from the system asks anyone anything here
+}
+
+HWND GetForegroundWindow(void)
+{
+	return NULL;
+}
+
+BOOL MoveFileA(LPCSTR from, LPCSTR to)
+{
+	return MoveFileExA(from, to, 0);
+}
+
+BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size)
+{
+	if (process != GetCurrentProcess() || !counters || size < sizeof(PROCESS_MEMORY_COUNTERS))
+	{
+		lastError = ERROR_INVALID_PARAMETER;
+		return FALSE;
+	}
+
+	// /proc/self/status says each in kilobytes: VmRSS is what the program holds in memory, VmHWM the most it has held, VmData what it has asked for
+	// and not given back, and VmPeak the most of that and the program's files and libraries it has had mapped
+	unsigned long long inMemory = 0, mostInMemory = 0, data = 0, mostMapped = 0;
+	FILE *const status = fopen("/proc/self/status", "r");
+
+	if (!status)
+	{
+		lastError = ERROR_ACCESS_DENIED;
+		return FALSE;
+	}
+
+	char line[256];
+
+	while (fgets(line, sizeof(line), status))
+	{
+		sscanf(line, "VmRSS: %llu", &inMemory);
+		sscanf(line, "VmHWM: %llu", &mostInMemory);
+		sscanf(line, "VmData: %llu", &data);
+		sscanf(line, "VmPeak: %llu", &mostMapped);
+	}
+
+	fclose(status);
+	memset(counters, 0, size);
+	counters->cb = size;
+	counters->WorkingSetSize = (SIZE_T)(inMemory * 1024);
+	counters->PeakWorkingSetSize = (SIZE_T)(mostInMemory * 1024);
+	counters->PagefileUsage = (SIZE_T)(data * 1024);
+	counters->PeakPagefileUsage = (SIZE_T)(mostMapped * 1024);
+
+	if (size >= sizeof(PROCESS_MEMORY_COUNTERS_EX))
+	{
+		((PROCESS_MEMORY_COUNTERS_EX *)counters)->PrivateUsage = (SIZE_T)(data * 1024);
+	}
+
+	return TRUE;
+}
+
+BOOL GetCursorPos(LPPOINT)
+{
+	lastError = ERROR_ACCESS_DENIED;
+	return FALSE;
+}
+
 BOOL GetUserNameA(LPSTR into, LPDWORD size)
 {
 	struct passwd *const user = getpwuid(geteuid());

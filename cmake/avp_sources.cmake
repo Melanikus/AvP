@@ -102,9 +102,11 @@ set(AVP_SOURCES_PORTABLE
 	3dc/avp/gamevars.cpp
 	3dc/avp/hmodel.cpp
 	3dc/avp/hud.cpp
+	3dc/avp/hudson.cpp
 	3dc/avp/hudson_grid.cpp
 	3dc/avp/hudson_grid_level.cpp
 	3dc/avp/hudson_lanes.cpp
+	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_nav_feel.cpp
 	3dc/avp/hudson_nav_graph.cpp
 	3dc/avp/hudson_nav_plan.cpp
@@ -235,6 +237,7 @@ set(AVP_SOURCES_PORTABLE
 	3dc/fail.cpp
 	3dc/fast_random.cpp
 	3dc/flicker_meter.cpp
+	3dc/frame_timing.cpp
 	3dc/frustum.cpp
 	3dc/hud_scale.cpp
 	3dc/level_log.cpp
@@ -317,7 +320,6 @@ set(AVP_SOURCES_PORTABLE
 set(AVP_SOURCES_WINDOWS_ONLY
 	3dc/FmvPlayback.cpp
 	3dc/MusicPlayer.cpp
-	3dc/avp/hudson_nav.cpp
 	3dc/avp/hudson_video_writer.cpp
 	3dc/avp/win95/frontend/custom_maps.cpp
 	3dc/avp/win95/mousecentreing.cpp
@@ -343,12 +345,10 @@ set(AVP_SOURCES_RENDERER_D3D
 	3dc/ShaderManager.cpp
 	3dc/VertexBuffer.cpp
 	3dc/VertexDeclaration.cpp
-	3dc/avp/hudson.cpp
 	3dc/avp/mark_key.cpp
 	3dc/avp/win95/frontend/menus.cpp
 	3dc/d3d_render.cpp
 	3dc/editor_sky_map.cpp
-	3dc/frame_timing.cpp
 	3dc/kshape.cpp
 	3dc/one_pixel_picture.cpp
 	3dc/pixel_lights.cpp

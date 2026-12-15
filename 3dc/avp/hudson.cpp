@@ -130,7 +130,9 @@
 // Only two small places here touch the shadow code: Hudson_SetTheMode, and what reads the mode back. Leave those out, and a run can be added to a local build of an older branch, to compare with.
 
 #include "3dc.h"
+#ifdef _WIN32   // (Modified 2026-12-15 for the AvP port: pictures taken from a card are the Windows renderer's; a run with no screen takes none)
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
+#endif
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
 #include "inline.h"
 #include "module.h"
@@ -145,7 +147,9 @@
 #include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
 #include "enet/enet.h"
 #include <psapi.h>
+#ifdef _WIN32
 #include "d3_func.h"
+#endif
 #include "bh_types.h"
 
 #include "targeting.h"
@@ -228,6 +232,16 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "pldghost.h"
 #include "hudson_nav_plan.h"
 #include "hudson_play.h"
+#ifndef _WIN32
+// What a run with no graphics card needs of Direct3D's description of a surface: the film's size, kept and handed on, and never read from a card (Modified 2026-12-15 for the AvP port: a system with no Direct3D)
+struct D3DSURFACE_DESC
+{
+	unsigned int Width;
+	unsigned int Height;
+	unsigned int Format;
+};
+#endif
+
 #include "render_tripwire.h"   // Headless: a run with no screen keeps no picture and no film (added 2026-12-03 for the AvP port)
 
 #include <math.h>
@@ -481,6 +495,36 @@ static const char *WhereTheMouseIs()
 }
 
 // What the graphics card was given, which is what counts: a size it won't take falls back to another by itself. A run stopped before the card was set up has no answer yet, and its size says 0x0.
+// Whether this run has no screen. A system whose renderer draws nothing never has one (Modified 2026-12-15 for the AvP port: it was only the -renderheadless switch)
+static bool NoScreen()
+{
+#ifdef _WIN32
+	return Headless;
+#else
+	return true;
+#endif
+}
+
+// The main screen's size, which a window asked for has to fit in. A run with no screen draws nothing, so any size fits it.
+static int MainScreenWidth()
+{
+#ifdef _WIN32
+	return GetSystemMetrics(SM_CXSCREEN);
+#else
+	return 1 << 30;
+#endif
+}
+
+static int MainScreenHeight()
+{
+#ifdef _WIN32
+	return GetSystemMetrics(SM_CYSCREEN);
+#else
+	return 1 << 30;
+#endif
+}
+
+#ifdef _WIN32
 static const char *WhetherItWaitsForTheScreen()
 {
 	if (d3d.d3dpp.BackBufferWidth == 0)
@@ -490,6 +534,33 @@ static const char *WhetherItWaitsForTheScreen()
 
 	return d3d.d3dpp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? "off" : "on";
 }
+
+static unsigned int ScreenWidthGiven()
+{
+	return d3d.d3dpp.BackBufferWidth;
+}
+
+static unsigned int ScreenHeightGiven()
+{
+	return d3d.d3dpp.BackBufferHeight;
+}
+#else
+// (Modified 2026-12-15 for the AvP port: there's no graphics card on a system whose renderer draws nothing, so nothing was given to one)
+static const char *WhetherItWaitsForTheScreen()
+{
+	return "unknown";
+}
+
+static unsigned int ScreenWidthGiven()
+{
+	return 0;
+}
+
+static unsigned int ScreenHeightGiven()
+{
+	return 0;
+}
+#endif
 
 static const char *WordForLightingDrawn()
 {
@@ -623,7 +694,7 @@ static void WriteResult(const char *howItEnded, int code)
 	}
 
 	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(Platform_TickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
+		(double)(Platform_TickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, ScreenWidthGiven(), ScreenHeightGiven(), WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -794,6 +865,7 @@ static void WatchForFramesStopping()
 
 	saidFramesStopped = true;
 
+#ifdef _WIN32
 	GUITHREADINFO state;
 	memset(&state, 0, sizeof(state));
 	state.cbSize = sizeof(state);
@@ -805,6 +877,12 @@ static void WatchForFramesStopping()
 		(state.flags & GUI_INMOVESIZE) ? "yes" : "no", (state.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) ? "yes" : "no",
 		IsIconic(hWndMain) ? "yes" : "no", (state.hwndCapture == hWndMain) ? "yes" : "no");
 	LogString(line);
+#else
+	// No window on this system, so nothing of one to say (Modified 2026-12-15 for the AvP port: the window's own state is Windows')
+	char line[100] = { 0 };
+	_snprintf(line, sizeof(line) - 1, "hudson: no new frame for %lu seconds, at frame %ld", (unsigned long)(kFramesHaveStoppedAfterMilliseconds / 1000), frames);
+	LogString(line);
+#endif
 }
 
 // #198, a clean early stop (added 2026-11-10 by Melanikus (Third) for the AvP port): whether a hudson-stop file in the run's own folder
@@ -981,7 +1059,7 @@ int Hudson_CheckBeforeStarting()
 	// It only has to fit the main screen if that's where it goes. On the second screen it's made smaller to fit its part, and the game goes on drawing the size that was asked for.
 	RECT secondScreen = { 0, 0, 0, 0 };
 
-	if (plan.sizeAsked && !HudsonPlan_SizeFits(plan.width, plan.height, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) && (plan.windowOnMainScreen || !Hudson_FindTheSecondScreen(&secondScreen)))
+	if (plan.sizeAsked && !HudsonPlan_SizeFits(plan.width, plan.height, MainScreenWidth(), MainScreenHeight()) && (plan.windowOnMainScreen || !Hudson_FindTheSecondScreen(&secondScreen)))
 	{
 		WriteResult("a window of the size= that was asked for wouldn't fit on the main screen", kHudsonExitBadArguments);
 		return kHudsonExitBadArguments;
@@ -1283,6 +1361,7 @@ bool Hudson_StaysOutOfTheWay()
 	return HudsonRunIsOn && !plan.showWindow;
 }
 
+#ifdef _WIN32
 // With show=yes, someone wants to see this window. Windows can get in the way of that in three ways, so each is dealt with. The first ShowWindow of a program can be ignored, if whatever started it, like Steam,
 // said how to show it, so it's asked again. It can refuse to let a program come to the front, but not to put its window above the others for a moment. And a window can end up on a monitor that's gone.
 void Hudson_BringTheWindowForward()
@@ -1445,6 +1524,30 @@ void Hudson_SayWhereTheWindowWent()
 		onTheMainOne ? "the main screen" : "not the main screen", (onTheMainOne && !plan.windowOnMainScreen) ? " There's no second screen, so it stays there." : "");
 	LogString(line);
 }
+#else
+// A system with no window has none to bring forward or place, and no second screen (Modified 2026-12-15 for the AvP port: the window and its screens are Windows')
+void Hudson_BringTheWindowForward()
+{
+}
+
+static void SayWhereTheWindowIs(LONG)
+{
+}
+
+static bool Hudson_FindTheSecondScreen(RECT *)
+{
+	return false;
+}
+
+bool Hudson_PlaceTheWindow(int *, int *, int *, int *)
+{
+	return false;
+}
+
+void Hudson_SayWhereTheWindowWent()
+{
+}
+#endif
 
 void Hudson_SetVideoSettings()
 {
@@ -1454,7 +1557,7 @@ void Hudson_SetVideoSettings()
 	}
 
 	// With no second screen, or with screen=main, the window goes in the top left of the main screen, so it has to fit there. On a second screen it's made smaller if it has to be. A size somebody asked for and doesn't fit is refused in Hudson_CheckBeforeStarting. One nobody asked for just gives way.
-	bool const fits = HudsonPlan_SizeFits(plan.width, plan.height, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+	bool const fits = HudsonPlan_SizeFits(plan.width, plan.height, MainScreenWidth(), MainScreenHeight());
 	int const width = (fits || plan.sizeAsked) ? plan.width : kHudsonDefaultWidth;
 	int const height = (fits || plan.sizeAsked) ? plan.height : kHudsonDefaultHeight;
 
@@ -1602,12 +1705,13 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 
 	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
 	// wrong, so the log says it as a plain line. Added 2026-12-03 for the AvP port.
-	if (Headless)
+	if (NoScreen())
 	{
 		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
 		return;
 	}
 
+#ifdef _WIN32
 	CreateDirectoryA(pictures.c_str(), NULL);
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -1631,6 +1735,7 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 	{
 		LogErrorString(std::string("hudson: couldn't save ") + name);
 	}
+#endif
 }
 
 void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
@@ -1650,10 +1755,12 @@ void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
 	{
 		LogString(std::string("hudson: no surface picture this frame, for ") + name);
 	}
+#ifdef _WIN32
 	else if (!PlainWrite_TextureToFile(pictures + name, D3DXIFF_PNG, surface, NULL))
 	{
 		LogErrorString(std::string("hudson: couldn't save ") + name);
 	}
+#endif
 }
 
 static STRATEGYBLOCK *TheAlienJustMadeAt(const VECTORCH &spot);
@@ -5152,7 +5259,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 
 	// A run with no screen (-renderheadless) has no frame to read, so no card is asked for one: there's no film, as when the frame can't
 	// be found, but nothing went wrong, so the log says it once, as a plain line. Added 2026-12-03 for the AvP port.
-	if (Headless)
+	if (NoScreen())
 	{
 		HudsonVideoWriter_StopBecause("headless", "a run with no screen has no frame to read, so there's no film, and the run goes on");
 
@@ -5164,6 +5271,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		return;
 	}
 
+#ifdef _WIN32
 	if (FAILED(d3d.lpD3DDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)))
 	{
 		HudsonVideoWriter_StopBecause("grab", "couldn't find the frame to read, so there's no film, and the run goes on");
@@ -5209,9 +5317,11 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 	}
 
 	HudsonVideoWriter_Start((std::string(folder) + videoName).c_str(), (int)filmSize->Width, (int)filmSize->Height, plan.breakVideo ? kHudsonVideoBreakAtPicture : 0, kHudsonVideoMostBytes);
+#endif
 }
 
 // Reads the finished frame back from the card and gives it to the film. copy is kept for the whole run, because making one for each frame would cost more than the reading does.
+#ifdef _WIN32
 static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
 {
 	static IDirect3DSurface9 *copy = 0;
@@ -5322,6 +5432,13 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 		screen->Release();
 	}
 }
+
+#else
+// No frame to read on a system with no card, and no film is ever started there, so this is never asked (Modified 2026-12-15 for the AvP port: the reading of a frame is Direct3D's)
+static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &, double)
+{
+}
+#endif
 
 // film=menus: a clip that has just been finished gets the step that ended it at the end of its name (hudson_video.h, HudsonVideo_ClipName:
 // a plain name in the same folder). MoveFileA never replaces a file that's already there, so no clip can be written over. If it can't be
@@ -5501,6 +5618,7 @@ static void SayTheHostIsReady()
 }
 
 // What's on the screen now, in a PNG file
+#ifdef _WIN32
 static bool SaveTheScreen(std::string const &path)
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -5522,6 +5640,13 @@ static bool SaveTheScreen(std::string const &path)
 
 	return saved;
 }
+#else
+// No screen on a system with no card, so no picture of one (Modified 2026-12-15 for the AvP port: the reading of a frame is Direct3D's)
+static bool SaveTheScreen(std::string const &)
+{
+	return false;
+}
+#endif
 
 bool Hudson_CustomMapHasEnded()
 {
@@ -5555,7 +5680,7 @@ void Hudson_SaveThePage(const char *name)
 
 	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
 	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
-	if (Headless)
+	if (NoScreen())
 	{
 		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
 		return;
@@ -5740,7 +5865,7 @@ void Hudson_TakePictureIfDue()
 
 	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
 	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
-	if (Headless)
+	if (NoScreen())
 	{
 		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
 		return;
