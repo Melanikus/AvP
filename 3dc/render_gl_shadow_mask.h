@@ -16,9 +16,10 @@
 
 #include "render_gl_targets.h"
 
-// Makes the mask ready for a frame's shadows: made if it is not there or the screen's size changed, the world's depth and stencil copied into it, every pixel of it cleared to 0 (nothing
-// blocked), and it is the picture drawn into from now on. False when it can't be made (the log says why, once), and then nothing was changed.
-bool GLShadowMask_Begin();
+// Makes the mask ready for a frame's shadows: made if it is not there or the screen's size changed, the world's depth copied into it and its stencil emptied, every pixel of it cleared to 0
+// (nothing blocked), and it is the picture drawn into from now on. The depth is copied from depthFrom, a target of the screen's size that holds the world's depth of this frame already (the
+// surface pictures), or from the screen when it is 0. False when it can't be made (the log says why, once), and then nothing was changed.
+bool GLShadowMask_Begin(GLTargetId depthFrom = 0);
 
 // The picture drawn into from now on: the mask (true), or the screen (false). False for the mask when it is not made.
 bool GLShadowMask_DrawInto(bool mask);

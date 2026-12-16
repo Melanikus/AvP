@@ -51,7 +51,9 @@
 	X(PFNGLDRAWBUFFERSPROC, DrawBuffers) \
 	X(PFNGLREADBUFFERPROC, ReadBuffer) \
 	X(PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer) \
-	X(PFNGLCLEARBUFFERFVPROC, ClearBufferfv)
+	X(PFNGLCLEARBUFFERFVPROC, ClearBufferfv) \
+	X(PFNGLCLEARBUFFERIVPROC, ClearBufferiv) \
+	X(PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate)
 
 namespace
 {
@@ -758,6 +760,44 @@ bool GLTarget_ClearColour(GLTargetId id, int output, float red, float green, flo
 	return true;
 }
 
+// THE DEPTH COPIES (GLTarget_CopyWorldDepth, GLTarget_CopyDepth; changed 2026-12-15 for the AvP port: the depth only, and from a target too). The depth of framebuffer from (0: the window's)
+// into target to's own, the two the same size, and to's stencil emptied to 0. Measured on Mesa's OpenGL over Direct3D 12 (WSL, an RTX card, 1920 x 1080), the card's time of one copy:
+// the window's depth and stencil about 8 ms, the window's depth alone about 4.5 ms, one target's depth into another's 0.08 ms. So the window's depth is read once a frame and handed on
+// (GLTarget_CopyDepth), and its stencil is never copied, because no pass reads it: the surface pictures draw with the stencil test off, and the mask empties the stencil inside
+// each light's reach before it marks it there, and reads it only there (render_gl_shadows.cpp, ShadowMarks_Mark). False when the card refused. The scissor and the bound framebuffers
+// are as they were afterwards.
+static bool CopyDepthInto(GLuint from, Target *to, int width, int height)
+{
+	Saved saved;
+
+	gl.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &saved.drawFramebuffer);
+	gl.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &saved.readFramebuffer);
+	ScissorOffForACopy(&saved);
+	EmptyTheErrors();
+	gl.BindFramebuffer(GL_READ_FRAMEBUFFER, from);
+	gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, to->framebuffer);
+	gl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+
+	// the target's stencil emptied: every bit written, then the stencil writes put back as they were
+	if (to->depthKind == kGLTargetD24S8)
+	{
+		GLint stencilWrites = 0;
+		GLint const empty = 0;
+
+		gl.GetIntegerv(GL_STENCIL_WRITEMASK, &stencilWrites);
+		gl.StencilMaskSeparate(GL_FRONT, 0xFF);
+		gl.ClearBufferiv(GL_STENCIL, 0, &empty);
+		gl.StencilMaskSeparate(GL_FRONT, (GLuint)stencilWrites);
+	}
+
+	bool const wrong = WentWrong();
+
+	gl.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)saved.readFramebuffer);
+	gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)saved.drawFramebuffer);
+	ScissorBackAfterACopy(saved);
+	return !wrong;
+}
+
 bool GLTarget_CopyWorldDepth(GLTargetId id)
 {
 	Target *const target = Get(id);
@@ -782,25 +822,41 @@ bool GLTarget_CopyWorldDepth(GLTargetId id)
 		return false;
 	}
 
-	Saved saved;
-
-	gl.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &saved.drawFramebuffer);
-	gl.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &saved.readFramebuffer);
-	ScissorOffForACopy(&saved);
-	EmptyTheErrors();
-	gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-	gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, target->framebuffer);
-	gl.BlitFramebuffer(0, 0, width, height, 0, 0, width, height, target->depthKind == kGLTargetD24S8 ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT) : GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-
-	bool const wrong = WentWrong();
-
-	gl.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)saved.readFramebuffer);
-	gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)saved.drawFramebuffer);
-	ScissorBackAfterACopy(saved);
-
-	if (wrong)
+	if (!CopyDepthInto(0, target, width, height))
 	{
-		LogString("framebuffers: the card would not copy the world's depth (the window's depth and stencil and the target's own are not the same kind)");
+		LogString("framebuffers: the card would not copy the world's depth (the window's depth and the target's own are not the same kind)");
+		return false;
+	}
+
+	return true;
+}
+
+bool GLTarget_CopyDepth(GLTargetId fromId, GLTargetId toId)
+{
+	Target *const from = Get(fromId);
+	Target *const to = Get(toId);
+
+	if (from == NULL || to == NULL || fromId == toId || !EnsureFunctions())
+	{
+		return false;
+	}
+
+	if (from->depthKind == kGLTargetNoDepth || to->depthKind == kGLTargetNoDepth)
+	{
+		LogString("framebuffers: a depth can't be copied from or into a target that has no depth");
+		return false;
+	}
+
+	if (from->width != to->width || from->height != to->height)
+	{
+		LogString("framebuffers: a depth can't be copied between targets of different sizes (" + std::to_string(from->width) + " x " + std::to_string(from->height) + " into " +
+			std::to_string(to->width) + " x " + std::to_string(to->height) + ")");
+		return false;
+	}
+
+	if (!CopyDepthInto(from->framebuffer, to, to->width, to->height))
+	{
+		LogString("framebuffers: the card would not copy one target's depth into another's");
 		return false;
 	}
 
