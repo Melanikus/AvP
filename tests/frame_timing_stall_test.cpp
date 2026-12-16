@@ -38,6 +38,29 @@ void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 // The headless switch (render_tripwire.h): off, as in a game with a screen
 bool Headless = false;
 
+// The card's clock (frame_timing.h's CardClock_*), which frame_timing.cpp reads when the renderer isn't Direct3D 9's: in the Linux build of this
+// test, where tests/build-linux.sh makes USE_D3D9 the null renderer. This test has no card, so there is no clock, as render_null_headless.cpp
+// says. Added 2026-12-15 for the AvP port: without these the test didn't link on Linux.
+#ifndef USE_D3D9
+bool CardClock_Make(int)
+{
+	return false;
+}
+
+void CardClock_Mark(int)
+{
+}
+
+int CardClock_Read(int, uint64_t *)
+{
+	return -1;
+}
+
+void CardClock_Release()
+{
+}
+#endif
+
 static int checks = 0;
 static int checksFailed = 0;
 
