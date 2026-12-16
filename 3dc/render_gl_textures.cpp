@@ -4,8 +4,8 @@
 // drawing with R_SetTexture. win32/d3_func.cpp answers all that with Direct3D 9; this answers it with gl_picture.h's pictures (the bytes kept, sent to an
 // OpenGL texture when the game unlocks), through the same calls, so the game's own files are built once for both. What a call does, it does as d3_func.cpp's
 // does: the same numbers in Texture, the same refusals, the same messages. Where OpenGL 1.1 can't, the call says so and gives back false, which the game
-// handles as it does a card that can't: a picture drawn into (TextureUsage_RenderTarget), a picture in DXT5 and a picture from an image file are not made
-// yet (the picture is then the missing picture, or none).
+// handles as it does a card that can't: a picture drawn into (TextureUsage_RenderTarget) and a picture from an image file are not made yet (the picture
+// is then the missing picture, or none). A picture in DXT5 (a planet's or a moon's) is made as gl_picture.h's GLPicture_MakeDxt5 says.
 //
 // WHAT COMES IN IS CHECKED (Tao 3). Every size, bit count and number of copies comes from level files and is checked by GLPicture_Make before a byte is
 // made; a font picture's and a game picture's own sizes are checked here against the bytes they come with before one is read.
@@ -91,11 +91,12 @@ namespace
 		return true;
 	}
 
-	// Makes a picture of the kind the game asked for and fills Texture in as d3_func.cpp does. False, with the message, if it can't be made.
-	bool MakeInto(uint32_t width, uint32_t height, uint32_t bitsPerPixel, uint32_t levels, bool exactSize, enum TextureUsage usage, Texture &texture)
+	// Makes a picture of the kind the game asked for and fills Texture in as d3_func.cpp does. False, with the message, if it can't be made. dxt5: a picture in
+	// DXT5 (GLPicture_MakeDxt5), which says 8 bits a pixel as d3_func.cpp's does.
+	bool MakeInto(uint32_t width, uint32_t height, uint32_t bitsPerPixel, uint32_t levels, bool exactSize, enum TextureUsage usage, Texture &texture, bool dxt5 = false)
 	{
 		std::string why;
-		GLPicture *const picture = GLPicture_Make(width, height, bitsPerPixel, levels, exactSize, &why);
+		GLPicture *const picture = dxt5 ? GLPicture_MakeDxt5(width, height, levels, &why) : GLPicture_Make(width, height, bitsPerPixel, levels, exactSize, &why);
 
 		if (!picture)
 		{
@@ -336,12 +337,22 @@ bool R_CreateTextureWithCopies(uint32_t side, uint32_t levels, Texture &texture)
 	return PlatformGL_IsReady() && MakeInto(side, side, 32, levels, true, TextureUsage_Normal, texture);
 }
 
-// DXT5 is a compressed picture, which OpenGL 1.1 doesn't take: a planet's or a moon's picture is then left out
-bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, uint32_t, Texture &texture)
+// A planet's or a moon's picture, in DXT5 with all its smaller copies (planet_picture.cpp). The sizes come from a stranger's file, so GLPicture_MakeDxt5 holds
+// them to its ranges. It says 8 bits a pixel, as d3_func.cpp's does (DXT5 takes a byte a pixel). The card holds the blocks as they are when it takes DXT5,
+// or each copy unpacked to 32 bits a pixel when it doesn't (gl_picture.h); the log says which, once for each picture made.
+bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)
 {
 	texture.texture = 0;
-	LogString("OpenGL: a DXT5 picture is not made (compressed pictures are not in OpenGL 1.1, which this renderer is made on)");
-	return false;
+
+	if (!TheContextIsThere("R_CreateDxt5TextureWithCopies") || !MakeInto(width, height, 8, levels, true, TextureUsage_Normal, texture, true))
+	{
+		return false;
+	}
+
+	LogString("OpenGL: " + texture.name + (GLPicture_KeptAsDxt5(PictureOf(texture))
+		? " is held in DXT5 as it is, as the card takes it (GL_EXT_texture_compression_s3tc)"
+		: " is unpacked from DXT5 to 32 bits a pixel, as this card doesn't take DXT5 (no GL_EXT_texture_compression_s3tc)"));
+	return true;
 }
 
 bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch)

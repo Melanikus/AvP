@@ -357,8 +357,8 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 // picture and numbers (c12 to c15), c16, the copy of the frame and c21, then for each body its shader, its lines (c1 to c7, c17 to c20, c28 to
 // c34) and its two pictures, drawn over the screen IN PLACE of what is there as far as its alpha says (RenderSeam_ScreenHides), and the
 // eclipse's look ADDED after the bodies whose bit is set (RenderSeam_ScreenAddsColourOnly). A planet's picture and its clouds' are the game's
-// own (MISSING_TEXTURE for none): smoothed, repeated across and held at the poles, without the smaller copies Direct3D 9 reads them through
-// (RenderSeam_ScreenGamePicture reads none). The copy of the frame is the one the sun's pass made this frame (frameNowForBodies, at the top),
+// own (MISSING_TEXTURE for none): smoothed, repeated across and held at the poles, and read through their smaller copies, as Direct3D 9 reads
+// them (RenderSeam_ScreenGamePictureWithCopies). The copy of the frame is the one the sun's pass made this frame (frameNowForBodies, at the top),
 // read point by point and held at its edges as Direct3D 9 reads it here; it is let go of at the end, as Direct3D 9's is.
 void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
 	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
@@ -423,8 +423,8 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 		renderer.ScreenConstants(1, lines + body * kSkyBodyNumbers, 7);
 		renderer.ScreenConstants(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
 		renderer.ScreenConstants(28, lines + body * kSkyBodyNumbers + 11 * 4, 7);
-		RenderSeam_ScreenGamePicture(kSamplerBodyWrap, wraps[body], true, true, false);
-		RenderSeam_ScreenGamePicture(kSamplerCloudWrap, clouds[body], true, true, false);
+		RenderSeam_ScreenGamePictureWithCopies(kSamplerBodyWrap, wraps[body]);
+		RenderSeam_ScreenGamePictureWithCopies(kSamplerCloudWrap, clouds[body]);
 		renderer.ScreenRectangle();
 
 		// THE ECLIPSE'S LOOK after this body, if its bit is set: added, then the bodies' own blend back for the next

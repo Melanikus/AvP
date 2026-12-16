@@ -52,8 +52,11 @@ void RenderSeam_ForgetThePassPictures();
 // - RenderSeam_ScreenPictureAs: smooth or point sampled, and repeated or held at its edges across and down (Direct3D's ADDRESSU and ADDRESSV).
 //   Held across and repeated down is not one of the ways, and is read held both ways.
 // - RenderSeam_ScreenGamePicture: the same, for one of the game's own pictures.
+// - RenderSeam_ScreenGamePictureWithCopies: one of the game's own pictures, smooth, repeated across and held at its top and bottom, read through its
+//   smaller copies, blended (Direct3D's MIPFILTER LINEAR): a sky body's picture and its clouds', round its globe, as pixel_lights.cpp reads them.
 void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown);
 void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, bool repeatedAcross, bool repeatedDown);
+void RenderSeam_ScreenGamePictureWithCopies(uint32_t stage, texID_t picture);
 
 // The next rectangle is put IN PLACE of what is drawn there as far as its alpha says: its colour, plus what was there times one less its
 // alpha (Direct3D's SRCBLEND ONE with DESTBLEND INVSRCALPHA), red, green and blue only, the alpha left as it was. A black hole hides the sky
