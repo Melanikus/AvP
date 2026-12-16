@@ -192,7 +192,7 @@ const char *Hudson_JoinOnName();
 void Hudson_PictureThisFrame(const char *name);
 // An access run is over: what happened, in fixed words, and whether it went as asked. A menus=pictures run ends the same way.
 void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked);
-// menus=pictures: the run pictures four of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 by Melanikus for the AvP port.
+// menus=pictures: the run pictures five of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 by Melanikus for the AvP port.
 bool Hudson_MenuPictures();
 
 // Whether the run plays as a Predator: species=predator on a gun= run. A marine otherwise.

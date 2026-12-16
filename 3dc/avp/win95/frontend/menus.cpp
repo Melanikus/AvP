@@ -1185,10 +1185,11 @@ static void IntroFrameForARun(bool copyright, const char *picture)
 	Platform_Sleep(SKIP_TICKS);
 }
 
-// menus=pictures: four of the menus' pages as a player sees them, and the intro's two still pictures, each pictured, so how the menus
+// menus=pictures: five of the menus' pages as a player sees them, and the intro's two still pictures, each pictured, so how the menus
 // are drawn can be seen at any screen size (menu_shape.h). The only row pressed is Multiplayer's Online; the page opening sends nothing,
 // since it asks a line's server only once this run has sent it a request, which a new run never has. Added 2026-11-10 by Melanikus for the
-// AvP port.
+// AvP port. The Load Game page (eight empty save slots, the first lit by the green highlight bar) was added on 2026-12-15 for the AvP port, so that how it is drawn is compared between the renderers
+// as the others are (the lit slot's bar is RenderHighlightRectangle, added with TRANSLUCENCY_GLOWING).
 static void RunTheMenuPicturesForHudson(void)
 {
 	LoadAllAvPMenuGfx();
@@ -1210,11 +1211,15 @@ static void RunTheMenuPicturesForHudson(void)
 	MenuSecondsForARun(1);
 	MenuFrameForARun("menu-options.png");
 
+	SetupNewMenu(AVPMENU_LOADGAME);
+	MenuSecondsForARun(1);
+	MenuFrameForARun("menu-loadgame.png");
+
 	IntroFrameForARun(true, "menu-copyright.png");
 	IntroFrameForARun(false, "menu-logo.png");
 
 	ReleaseAllAvPMenuGfx();
-	Hudson_AccessRunEnds(accessOpened ? "four of the menus' pages and the intro's two still pictures were pictured"
+	Hudson_AccessRunEnds(accessOpened ? "five of the menus' pages and the intro's two still pictures were pictured"
 		: "the Online row couldn't be pressed, so it wasn't pictured", accessOpened);
 }
 
