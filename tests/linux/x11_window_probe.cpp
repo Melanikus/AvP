@@ -138,6 +138,29 @@ void Platform_Sleep(uint32_t)
 	sleeps++;
 }
 
+// The clock, which the window file reads to say its input line every 10 seconds: the test says what time it is (milliseconds, wrapping round at 2^32 as the game's does)
+static uint32_t clockNow = 100000;
+uint32_t Platform_TickCount()
+{
+	return clockNow;
+}
+
+// How many of the log's lines are the window's input line, 'so far' or 'at the end'
+static int InputLines(const char *which)
+{
+	int found = 0;
+
+	for (size_t i = 0; i < loggedLines.size(); i++)
+	{
+		if (loggedLines[i].compare(0, strlen(which), which) == 0)
+		{
+			found++;
+		}
+	}
+
+	return found;
+}
+
 // ---- the game's names the window files define
 extern HWND hWndMain;
 extern bool bActive;
@@ -348,6 +371,52 @@ int main()
 	CheckForWindowsMessages();
 	Check("and not at all once the renderer has", X11Window_Swaps() == swapsBefore + 3, (long long)X11Window_Swaps(), (long long)swapsBefore);
 	PlatformGL_RendererSwaps(false);
+
+	// ---- the input line in the log comes by the clock: every 10 seconds, whatever the number of frames
+	{
+		const char *const soFar = "input (so far)";
+		int const before = InputLines(soFar);
+
+		for (int i = 0; i < 2000; i++)
+		{
+			CheckForWindowsMessages();
+		}
+		Check("2000 passes of the pump in no time at all say no input line (by frames it was every 300)", InputLines(soFar) == before, InputLines(soFar), before);
+
+		// the count starts at the first pass the clock was read; from the last line said (or the start of the count) 9999 ms is not yet 10 s
+		clockNow += 9999;
+		int const atNineSeconds = InputLines(soFar);
+		CheckForWindowsMessages();
+		Check("after 9999 ms: no input line", InputLines(soFar) == atNineSeconds, InputLines(soFar), atNineSeconds);
+		clockNow += 10000;
+		CheckForWindowsMessages();
+		Check("10 s later (19999 ms in all): one input line", InputLines(soFar) == atNineSeconds + 1, InputLines(soFar), atNineSeconds + 1);
+		for (int i = 0; i < 2000; i++)
+		{
+			CheckForWindowsMessages();
+		}
+		Check("and 2000 more passes at the same time say no more", InputLines(soFar) == atNineSeconds + 1, InputLines(soFar), atNineSeconds + 1);
+		clockNow += 9999;
+		CheckForWindowsMessages();
+		Check("9999 ms after that line: none", InputLines(soFar) == atNineSeconds + 1, InputLines(soFar), atNineSeconds + 1);
+		clockNow += 1;
+		CheckForWindowsMessages();
+		Check("and at 10000 ms: the next", InputLines(soFar) == atNineSeconds + 2, InputLines(soFar), atNineSeconds + 2);
+
+		// the clock wraps round at 2^32 (about 49 days): a line is due 10 s after the last, across the wrap (the clock reads 5999 then), and not before
+		clockNow = 0xFFFFFFFFu - 4000;   // 4 s before the clock wraps round
+		CheckForWindowsMessages();   // a jump of weeks: due, and now the last line
+		int const atTheWrap = InputLines(soFar);
+		clockNow += 5000;
+		CheckForWindowsMessages();
+		Check("5 s after that line, the clock having wrapped round: none", InputLines(soFar) == atTheWrap, InputLines(soFar), atTheWrap);
+		clockNow += 4999;
+		CheckForWindowsMessages();
+		Check("9999 ms after it: none", InputLines(soFar) == atTheWrap, InputLines(soFar), atTheWrap);
+		clockNow += 1;
+		CheckForWindowsMessages();
+		Check("10000 ms after it, across the wrap: one line", InputLines(soFar) == atTheWrap + 1, InputLines(soFar), atTheWrap + 1);
+	}
 
 	// ---- the keyboard from outside
 	Check("the sender can connect to the window", Probe_Connect(X11Window_Id()));
@@ -580,7 +649,12 @@ int main()
 
 	// ---- closing frees the window, the context and the connection, twice without harm
 	Probe_Disconnect();
-	Check("ExitWindowsSystem says so", ExitWindowsSystem() == TRUE);
+	{
+		int const atTheEnd = InputLines("input (at the end)");
+
+		Check("ExitWindowsSystem says so", ExitWindowsSystem() == TRUE);
+		Check("and the input line 'at the end' is said once", InputLines("input (at the end)") == atTheEnd + 1, InputLines("input (at the end)"), atTheEnd + 1);
+	}
 	Check("hWndMain is empty again", hWndMain == NULL);
 	Check("the window is closed, and the context is gone", !X11Window_IsOpen() && !PlatformGL_IsReady() && !PlatformGL_MakeContext());
 	Check("the swap says no without a window", !PlatformGL_SwapBuffers());
