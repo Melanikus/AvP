@@ -697,8 +697,7 @@ void ShadowMarks_MaskPaintFlare(bool addToMask, float amount, const LightReachBo
 
 	LimitToReach(reach);
 
-	float const clamped = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);
-	uint32_t const grey = (uint32_t)ceilf(clamped * 255.0f) & 0xFF;
+	uint32_t const grey = GLShadowMask_FlareGrey(amount);
 
 	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	gl.DepthMask(GL_FALSE);

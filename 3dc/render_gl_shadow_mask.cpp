@@ -66,7 +66,10 @@ namespace
 	GLTargetId maskTarget = 0;
 	int maskWidth = 0;
 	int maskHeight = 0;
-	bool maskFailed = false;   // the card wouldn't make it at this size: not tried again until the screen's size changes
+	// The size the card wouldn't make a mask at (0 when it has not refused): not tried again at that size, and tried again at any other, which is what "until the screen's size changes" means. A flag that only
+	// a Release put right left the shadows on the flat route for good after one refusal, whatever the window did next (the hostile-input test of 2026-12-15 found it).
+	int failedWidth = 0;
+	int failedHeight = 0;
 
 	// Says once in the log why the mask is off, so a run with no soft shadows says why
 	void SayOnce(const char *why)
@@ -101,12 +104,11 @@ bool GLShadowMask_Begin()
 	if (maskTarget != 0 && (maskWidth != width || maskHeight != height))
 	{
 		GiveBack();
-		maskFailed = false;
 	}
 
 	if (maskTarget == 0)
 	{
-		if (maskFailed)
+		if (failedWidth == width && failedHeight == height)
 		{
 			return false;
 		}
@@ -115,11 +117,14 @@ bool GLShadowMask_Begin()
 
 		if (maskTarget == 0)
 		{
-			maskFailed = true;
+			failedWidth = width;
+			failedHeight = height;
 			SayOnce("the card wouldn't make the mask, so the shadows take the flat route");
 			return false;
 		}
 
+		failedWidth = 0;
+		failedHeight = 0;
 		maskWidth = width;
 		maskHeight = height;
 	}
@@ -174,5 +179,6 @@ GLTargetId GLShadowMask_Target()
 void GLShadowMask_Release()
 {
 	GiveBack();
-	maskFailed = false;
+	failedWidth = 0;
+	failedHeight = 0;
 }
