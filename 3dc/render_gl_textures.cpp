@@ -30,6 +30,7 @@
 #include "gl_picture.h"
 #include "platform_gl.h"
 #include "render_gl_textures.h"
+#include "render_gl_binds.h"   // RenderGL_ForgetTheBinds: stage 0 is bound here behind the renderer's back
 
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F   // what Windows' OpenGL 1.1 header doesn't name: a core profile context has no GL_CLAMP
@@ -145,6 +146,7 @@ namespace
 		GLuint const name = GLPicture_Name(picture);
 
 		glBindTexture(GL_TEXTURE_2D, name);
+		RenderGL_NoteStageZeroPicture(name);   // stage 0 is bound here, past the renderer: it notes the picture (render_gl_binds.h)
 
 		if (name != 0)
 		{

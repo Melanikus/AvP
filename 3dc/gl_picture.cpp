@@ -6,6 +6,7 @@
 #include <GL/gl.h>
 
 #include "gl_picture.h"
+#include "render_gl_binds.h"   // RenderGL_ForgetTheBinds: a let-go picture may be bound in the renderer's memory
 
 // The names a core profile context uses that Windows' own GL/gl.h (OpenGL 1.1) doesn't have; the same numbers every system's gl.h gives them
 #ifndef GL_R8
@@ -547,6 +548,7 @@ static GLPicture *MakePicture(uint32_t width, uint32_t height, uint32_t bitsPerP
 
 	if (!whole)
 	{
+		RenderGL_ForgetTheBinds();   // the name may be bound, and OpenGL gives it to the next picture
 		glDeleteTextures(1, &picture->name);
 		delete picture;
 		Say(why, "OpenGL refused the picture's size");
@@ -580,6 +582,7 @@ void GLPicture_Free(GLPicture *picture)
 
 	if (picture->name)
 	{
+		RenderGL_ForgetTheBinds();   // the name may be bound, and OpenGL gives it to the next picture
 		glDeleteTextures(1, &picture->name);
 	}
 

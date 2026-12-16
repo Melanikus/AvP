@@ -60,6 +60,7 @@
 #include "render_screen_passes.h" // the light total, given back at the end
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_gl_surface_pictures.h"   // the list of normals the surface pictures read: made at the start, given back at the end
+#include "render_gl_binds.h"     // RenderGL_ForgetTheBinds: what this file remembers it has bound
 #include "render_tripwire.h"     // Headless
 #include "sun_light.h"           // SunLight_Release: the sun's pictures, given back at the end
 
@@ -159,6 +160,143 @@ namespace
 	GLFunctions gl;
 	bool functionsFound = false;
 
+	// GL_SUBPIXEL_BITS of the card, asked for once when a draw first needs it (RenderGL_SetHalfPixelFor), 0 until then. It is a fixed number of the card; it was asked for
+	// at every call, at the start of each frame and at each change of surface (41 times a frame in a lit scene), and a card that makes the game wait for the answer
+	// (NVIDIA's own driver on Linux: 17 microseconds each) cost 0.7 ms a frame. A new context asks again (LoadTheFunctions).
+	GLint cardStepBits = 0;
+
+	// ---- WHAT IS BOUND NOW (added 2026-12-15 for the AvP port) ----
+	// Direct3D 9's runtime ignores a call that sets what is already set (SetTexture with the picture the stage has, SetVertexShader with the shader that is on),
+	// so the game makes those calls at every draw and pays nothing. OpenGL does not ignore them: each glUseProgram, glBindVertexArray, glActiveTexture,
+	// glBindTexture and glBindSampler goes to the driver and costs, and a draw made five of them for each stage it reads. So this keeps what the draws last
+	// bound (the program, the vertex array object, the picture and the sampler of each stage, the stage that is active, the buffer on GL_COPY_WRITE_BUFFER)
+	// and makes a bind only when it would change something.
+	// What it knows is true only while nothing else binds. Every other file that binds (the card layer, the pictures' targets, the pictures themselves) tells
+	// it with ForgetTheBinds (render_gl_binds.h), and so does every place here that lets go of something that may be bound, because OpenGL gives the name of an
+	// object that was let go to the next one it makes. After a forget it knows nothing: the next draw binds all it needs, as every draw did before this was.
+	// bindRound counts the forgets; a vertex array object's index buffer is remembered with the round it was bound in (indicesBound, in RendererThing).
+	const GLuint kNotKnown = 0xFFFFFFFFu;
+	const uint32_t kBindStages = 16;
+
+	struct WhatIsBound
+	{
+		GLuint program;
+		GLuint vertexArray;
+		GLuint copyWriteBuffer;
+		GLuint unit;   // the stage that is active: 0 is GL_TEXTURE0
+		GLuint picture[kBindStages];
+		GLuint sampler[kBindStages];
+
+		void Forget()
+		{
+			program = vertexArray = copyWriteBuffer = unit = kNotKnown;
+
+			for (uint32_t stage = 0; stage < kBindStages; stage++)
+			{
+				picture[stage] = sampler[stage] = kNotKnown;
+			}
+		}
+
+		WhatIsBound()
+		{
+			Forget();
+		}
+	};
+
+	WhatIsBound bound;
+	uint32_t bindRound = 1;
+
+	void ForgetTheBinds()
+	{
+		bound.Forget();
+		bindRound++;
+
+		if (bindRound == 0)
+		{
+			bindRound = 1;
+		}
+	}
+
+	void BindProgramNow(GLuint program)
+	{
+		if (bound.program != program)
+		{
+			gl.UseProgram(program);
+			bound.program = program;
+		}
+	}
+
+	void BindVertexArrayNow(GLuint vertexArray)
+	{
+		if (bound.vertexArray != vertexArray)
+		{
+			gl.BindVertexArray(vertexArray);
+			bound.vertexArray = vertexArray;
+		}
+	}
+
+	void BindCopyWriteNow(GLuint buffer)
+	{
+		if (bound.copyWriteBuffer != buffer)
+		{
+			gl.BindBuffer(GL_COPY_WRITE_BUFFER, buffer);
+			bound.copyWriteBuffer = buffer;
+		}
+	}
+
+	// Makes a stage the active one (0 is GL_TEXTURE0)
+	void ActiveUnitNow(GLuint unit)
+	{
+		if (bound.unit != unit)
+		{
+			gl.ActiveTexture(GL_TEXTURE0 + unit);
+			bound.unit = unit;
+		}
+	}
+
+	// Puts a picture and a sampler on a stage (stage is less than kBindStages: the loop that calls this runs to kMostStages, which is the same). Only what is
+	// different from what is there is bound; the sampler is bound by the stage's number, so it needs no active stage.
+	void BindStageNow(uint32_t stage, GLuint picture, GLuint sampler)
+	{
+		if (bound.picture[stage] != picture)
+		{
+			ActiveUnitNow(stage);
+			gl.BindTexture(GL_TEXTURE_2D, picture);
+			bound.picture[stage] = picture;
+		}
+
+		if (bound.sampler[stage] != sampler)
+		{
+			gl.BindSampler(stage, sampler);
+			bound.sampler[stage] = sampler;
+		}
+	}
+
+	// Letting go of an object forgets first: its name may be bound, and OpenGL gives the name to the next object it makes
+	void DeleteBuffersForgetting(GLsizei count, const GLuint *names)
+	{
+		ForgetTheBinds();
+		gl.DeleteBuffers(count, names);
+	}
+
+	void DeleteVertexArraysForgetting(GLsizei count, const GLuint *names)
+	{
+		ForgetTheBinds();
+		gl.DeleteVertexArrays(count, names);
+	}
+
+	void DeleteProgramForgetting(GLuint program)
+	{
+		ForgetTheBinds();
+		gl.DeleteProgram(program);
+	}
+
+	void DeleteSamplersForgetting(GLsizei count, const GLuint *names)
+	{
+		ForgetTheBinds();
+		gl.DeleteSamplers(count, names);
+	}
+
 	// Finds every function above. False, with the names not found, when one isn't there: the renderer then doesn't start.
 	bool LoadTheFunctions()
 	{
@@ -182,6 +320,9 @@ namespace
 			return false;
 		}
 
+		// a new context (or a first one) has nothing bound that this remembers, and its own subpixel bits
+		ForgetTheBinds();
+		cardStepBits = 0;
 		functionsFound = true;
 		return true;
 	}
@@ -316,6 +457,24 @@ void CardClock_Release()
 	clockPlaces.clear();
 }
 
+// The other files that bind things say so here (render_gl_binds.h): the renderer's memory of what is bound is wiped
+void RenderGL_ForgetTheBinds()
+{
+	ForgetTheBinds();
+}
+
+void RenderGL_NoteStageZeroPicture(unsigned int name)
+{
+	if (bound.unit == 0)
+	{
+		bound.picture[0] = (GLuint)name;
+	}
+	else
+	{
+		ForgetTheBinds();
+	}
+}
+
 // ---- WHAT THIS RENDERER MAKES FOR THE GAME ----
 // render_null_handles.h names one kind of thing for all of them (RendererThing): a buffer, a layout, or a shader. Each uses its own part.
 
@@ -380,6 +539,10 @@ struct RendererThing
 	// and which copy of each it points at (THE COPIES ON THE CARD)
 	uint32_t readsCopy = 0;
 	uint32_t readsExtraCopy[3] = { 0, 0, 0 };
+	// and the index buffer it last had bound (a vertex array object keeps the index buffer bound to it), with the round of forgetting (WHAT IS BOUND NOW) that was
+	// in when it was bound: a different round means the renderer has forgotten what is bound, and the buffer is bound again. Round 0 is never a round.
+	GLuint indicesBound = 0;
+	uint32_t indicesBoundRound = 0;
 
 	// A SHADER. OpenGL's compiled shader, its file's name, and its numbers in the game's order (THE RULES FOR A GLSL FILE). changes counts every
 	// number set, so a program knows when it has to send them again.
@@ -599,7 +762,7 @@ namespace
 		// become part of whichever vertex array object is bound now
 		// the copies' buffer is GL_STREAM_DRAW, as in the measure that chose them: bytes written once and drawn a few times
 		thing.cardBytes = one * thing.copies;
-		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
+		BindCopyWriteNow(thing.buffer);
 		ReadOffTheErrors();   // so the check below is about this BufferData only
 		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)thing.cardBytes, NULL, thing.copies > 1 ? GL_STREAM_DRAW : thing.use);
 
@@ -623,7 +786,7 @@ namespace
 		if (gl.GetError() != GL_NO_ERROR)
 		{
 			ReadOffTheErrors();
-			gl.DeleteBuffers(1, &thing.buffer);
+			DeleteBuffersForgetting(1, &thing.buffer);
 			thing.buffer = 0;
 			thing.copies = 1;
 			thing.cardBytes = 0;
@@ -669,7 +832,7 @@ namespace
 			return false;
 		}
 
-		gl.BindBuffer(GL_COPY_WRITE_BUFFER, thing.buffer);
+		BindCopyWriteNow(thing.buffer);
 
 		bool sent = false;
 
@@ -737,7 +900,7 @@ namespace
 	{
 		if (thing.buffer && CanCallOpenGL())
 		{
-			gl.DeleteBuffers(1, &thing.buffer);
+			DeleteBuffersForgetting(1, &thing.buffer);
 		}
 
 		thing.buffer = 0;
@@ -1021,7 +1184,7 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 
 	if (thing && thing->corners && CanCallOpenGL())
 	{
-		gl.DeleteVertexArrays(1, &thing->corners);
+		DeleteVertexArraysForgetting(1, &thing->corners);
 	}
 
 	delete thing;
@@ -1085,6 +1248,7 @@ namespace
 	// stage 8. (Raised from 8 on 2026-12-15 for the AvP port.)
 	const uint32_t kMostStages = 16;
 	const uint32_t kGameStages = 8;
+	static_assert(kBindStages == kMostStages, "WHAT IS BOUND NOW keeps one picture and one sampler for each of the renderer's stages");
 	const uint32_t kMostVertexRegisters = 256;   // Direct3D 9's vs_3_0
 	const uint32_t kMostPixelRegisters = 224;    // Direct3D 9's ps_3_0
 	const uint32_t kMostIntRegisters = 16;       // Direct3D 9's vs_3_0 and ps_3_0 alike
@@ -1839,7 +2003,7 @@ namespace
 			{
 				if (programs[i].program && CanCallOpenGL())
 				{
-					gl.DeleteProgram(programs[i].program);
+					DeleteProgramForgetting(programs[i].program);
 				}
 
 				programs.erase(programs.begin() + (std::ptrdiff_t)i);
@@ -1915,7 +2079,7 @@ namespace
 				made.halfPixelPlace = gl.GetUniformLocation(made.program, "HalfPixel");
 
 				// each stage's picture: TexN reads stage N
-				gl.UseProgram(made.program);
+				BindProgramNow(made.program);
 
 				for (uint32_t stage = 0; stage < kMostStages; stage++)
 				{
@@ -1938,7 +2102,7 @@ namespace
 				Con_PrintError("The shaders " + setVertexShader->fileName + " and " + setPixelShader->fileName + " don't link, so what is drawn with them is left out (the log has why)");
 				LogErrorString("The shaders " + setVertexShader->fileName + " and " + setPixelShader->fileName + " don't link. OpenGL says:\n" + std::string(message.data()));
 
-				gl.DeleteProgram(made.program);
+				DeleteProgramForgetting(made.program);
 				made.program = 0;
 			}
 		}
@@ -2087,7 +2251,7 @@ namespace
 	// Everything a draw needs from the program: the program itself, the numbers set since it last drew, and each stage's picture, read as the record says
 	void UseTheProgram(Program &program)
 	{
-		gl.UseProgram(program.program);
+		BindProgramNow(program.program);
 
 		if (program.vertexSent != program.vertex->changes)
 		{
@@ -2135,14 +2299,13 @@ namespace
 			int const smooth = (own.on ? own.smooth : stage < kGameStages && CurrentRenderStates.FilteringMode[stage] == FILTERING_BILINEAR_ON) ? 1 : 0;
 			int const clamped = (own.on ? own.clamped : RenderGL_StageIsClamped(stage)) ? 1 : 0;
 
-			gl.ActiveTexture(GL_TEXTURE0 + stage);
-			gl.BindTexture(GL_TEXTURE_2D, own.on ? own.picture : RenderGL_StagePictureName(stage));
-			gl.BindSampler(stage, (own.on && own.heldDown) ? (own.smallerCopies ? heldDownSmallerCopiesSampler : heldDownSamplers[smooth]) :
+			BindStageNow(stage, own.on ? own.picture : RenderGL_StagePictureName(stage),
+				(own.on && own.heldDown) ? (own.smallerCopies ? heldDownSmallerCopiesSampler : heldDownSamplers[smooth]) :
 				(!own.on && stageReadsSmallerCopies[stage]) ? smallerCopiesSamplers[smooth][clamped] : samplers[smooth][clamped]);
 		}
 
 		// the pictures' own file binds on the stage that is active, and means stage 0
-		gl.ActiveTexture(GL_TEXTURE0);
+		ActiveUnitNow(0);
 	}
 
 	// Points a layout's vertex array object at a buffer's corners, a stride apart, and binds it. False when the buffer can't be made on the card. withExtraStreams: the layout's
@@ -2165,7 +2328,7 @@ namespace
 			}
 		}
 
-		gl.BindVertexArray(layout.corners);
+		BindVertexArrayNow(layout.corners);
 
 		// the second and third stream, as set now: which buffer, at what stride
 		uint64_t extraSerial[3] = { 0, 0, 0 };
@@ -2624,17 +2787,15 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	// page, 0.51 of 255 off, 612 pixels lit) and could leave out the one on a top or left edge. A hair less puts an edge that was on the centres just
 	// on the inside of its pixel at the top and left (that row is drawn, as Direct3D 9 draws it) and just on the outside at the bottom and right (that row
 	// is not): Direct3D 9's own rule for a pixel on an edge, by no luck of rounding. It moves a corner by 2 steps of 256 in a pixel, which nothing shows.
-	GLint stepBits = 8;
-
-	if (CanCallOpenGL())
+	if (cardStepBits == 0 && CanCallOpenGL())
 	{
-		gl.GetIntegerv(GL_SUBPIXEL_BITS, &stepBits);
+		GLint asked = 8;
+
+		gl.GetIntegerv(GL_SUBPIXEL_BITS, &asked);
+		cardStepBits = (asked < 4 || asked > 16) ? 8 : asked;
 	}
 
-	if (stepBits < 4 || stepBits > 16)
-	{
-		stepBits = 8;
-	}
+	GLint const stepBits = cardStepBits != 0 ? cardStepBits : 8;
 
 	// EXACTLY HALF ON A SURFACE THAT IS NOT THE SCREEN'S SIZE (added 2026-12-15, found by measuring). The hair above is for what is drawn over the
 	// screen: rectangles whose edges sit exactly on pixel centres, as the press-any-key page's do. A picture of another size, such as the sky picture
@@ -2816,8 +2977,14 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 		return false;
 	}
 
-	// the index buffer is part of the vertex array object bound now
-	gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, order->buffer);
+	// the index buffer is part of the vertex array object bound now, and the object keeps it: it is bound again only when it isn't the one this object last had
+	// (or when the renderer has forgotten what it bound since, WHAT IS BOUND NOW)
+	if (setLayout->indicesBoundRound != bindRound || setLayout->indicesBound != order->buffer)
+	{
+		gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, order->buffer);
+		setLayout->indicesBound = order->buffer;
+		setLayout->indicesBoundRound = bindRound;
+	}
 
 	if (!SendWhatIsNew(*corners, (size_t)(((uint64_t)baseVertexIndex + highest + 1) * stride)) || !SendWhatIsNew(*order, (size_t)(((uint64_t)startIndex + numbers) * 2)))
 	{
@@ -2867,7 +3034,7 @@ static bool WriteIntoStream(StreamFromMemory &s, const void *from, uint64_t byte
 	// the frames that read it.
 	if (s.store.buffer && s.filled && s.places.frame != frameNow && s.partBytes < s.mostPartBytes)
 	{
-		gl.DeleteBuffers(1, &s.store.buffer);
+		DeleteBuffersForgetting(1, &s.store.buffer);
 		s.store.buffer = 0;
 		s.partBytes = std::min(s.partBytes * 2, s.mostPartBytes);
 	}
@@ -2884,13 +3051,13 @@ static bool WriteIntoStream(StreamFromMemory &s, const void *from, uint64_t byte
 		}
 
 		ReadOffTheErrors();   // so the check below is about this glBufferData only
-		gl.BindBuffer(GL_COPY_WRITE_BUFFER, s.store.buffer);
+		BindCopyWriteNow(s.store.buffer);
 		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)(s.partBytes * kCardCopies), NULL, GL_STREAM_DRAW);
 
 		if (gl.GetError() != GL_NO_ERROR)
 		{
 			ReadOffTheErrors();
-			gl.DeleteBuffers(1, &s.store.buffer);
+			DeleteBuffersForgetting(1, &s.store.buffer);
 			s.store.buffer = 0;
 
 			uint64_t const before = s.store.cardBytes / kCardCopies;   // the size of the store before, 0 for none
@@ -2941,7 +3108,7 @@ static bool WriteIntoStream(StreamFromMemory &s, const void *from, uint64_t byte
 		s.filled = true;
 	}
 
-	gl.BindBuffer(GL_COPY_WRITE_BUFFER, s.store.buffer);
+	BindCopyWriteNow(s.store.buffer);
 
 	bool sent = false;
 
@@ -3234,26 +3401,27 @@ void ReleaseDirect3D()
 		{
 			if (programs[i].program)
 			{
-				gl.DeleteProgram(programs[i].program);
+				DeleteProgramForgetting(programs[i].program);
 			}
 		}
 
 		for (int smooth = 0; smooth < 2; smooth++)
 		{
-			gl.DeleteSamplers(2, samplers[smooth]);
+			DeleteSamplersForgetting(2, samplers[smooth]);
 		}
 
-		gl.DeleteSamplers(2, heldDownSamplers);
-		gl.DeleteSamplers(1, &heldDownSmallerCopiesSampler);
+		DeleteSamplersForgetting(2, heldDownSamplers);
+		DeleteSamplersForgetting(1, &heldDownSmallerCopiesSampler);
+		DeleteSamplersForgetting(4, &smallerCopiesSamplers[0][0]);   // the four that read the smaller copies (they were never let go: four more at every start)
 
 		if (strips.store.buffer)
 		{
-			gl.DeleteBuffers(1, &strips.store.buffer);
+			DeleteBuffersForgetting(1, &strips.store.buffer);
 		}
 
 		if (prisms.store.buffer)
 		{
-			gl.DeleteBuffers(1, &prisms.store.buffer);
+			DeleteBuffersForgetting(1, &prisms.store.buffer);
 		}
 
 		for (uint32_t i = 0; i < kCardCopies; i++)
@@ -3284,6 +3452,7 @@ void ReleaseDirect3D()
 	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
 	heldDownSamplers[0] = heldDownSamplers[1] = 0;
 	heldDownSmallerCopiesSampler = 0;
+	smallerCopiesSamplers[0][0] = smallerCopiesSamplers[0][1] = smallerCopiesSamplers[1][0] = smallerCopiesSamplers[1][1] = 0;
 }
 
 // ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----
