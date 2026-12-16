@@ -115,6 +115,7 @@
 #include "hudson_plan.h"
 #include <vector>
 #include "profile_checks.h"
+#include "menu_fit.h"
 #include "address_box.h"
 #include "relay_list.h"
 #include "relay_auto.h"
@@ -442,6 +443,18 @@ AVP_USER_PROFILE *UserProfilePtr;
 SESSION_DESC SessionData[MAX_NO_OF_SESSIONS];
 uint32_t NumberOfSessionsFound;
 extern NETGAME_GAMEDATA netGameData;
+
+// THE PAGE THAT HAS TO FIT (menu_fit.h). The Single Player page is taller than the room it has, so its rows are laid out with a smaller gap above each, from the top they always had; every other page
+// is as it was. kMenuAreaBottom is where the help line's area starts: no row of a fitted page ends below it.
+static int const kMenuAreaBottom = 420;
+static bool pageIsFitted = false;
+static int fittedGap = MENU_ELEMENT_SPACING;
+static int fittedTop = 0;
+
+static int RowGap(void)
+{
+	return pageIsFitted ? fittedGap : MENU_ELEMENT_SPACING;
+}
 
 static int InputIsDebounced = 0;
 static int KeyDepressedCounter = 0;
@@ -2564,6 +2577,7 @@ static void CountTheRowsOnThisPage(void)
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
 	AvPMenus.NumberOfElementsInMenu=0;
 	AvPMenus.MenuHeight=0;
+	pageIsFitted = false;
 	do
 	{
 		elementPtr->Brightness = BRIGHTNESS_OF_DARKENED_ELEMENT;
@@ -2574,6 +2588,25 @@ static void CountTheRowsOnThisPage(void)
 		elementPtr++;
 	}
 	while (elementPtr->ElementID != AVPMENU_ELEMENT_ENDOFMENU);
+
+	// The Single Player page only: if its rows, with the gap every page has, end past the help line's area, they are counted again with the gap that fits them (menu_fit.h)
+	if (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_SINGLEPLAYER)
+	{
+		MenuFit const fit = MenuFit_Rows(AvPMenus.MenuHeight - AvPMenus.NumberOfElementsInMenu * MENU_ELEMENT_SPACING, AvPMenus.NumberOfElementsInMenu, MENU_ELEMENT_SPACING, MENU_CENTREY, kMenuAreaBottom);
+
+		if (fit.gap != MENU_ELEMENT_SPACING)
+		{
+			pageIsFitted = true;
+			fittedGap = fit.gap;
+			fittedTop = fit.top;
+			AvPMenus.MenuHeight = 0;
+
+			for (AVPMENU_ELEMENT *row = AvPMenus.MenuElements; row->ElementID != AVPMENU_ELEMENT_ENDOFMENU; row++)
+			{
+				AvPMenus.MenuHeight += HeightOfMenuElement(row);
+			}
+		}
+	}
 
 	if (AvPMenus.CurrentlySelectedElement >= AvPMenus.NumberOfElementsInMenu)
 	{
@@ -3135,7 +3168,7 @@ static void RenderMenu(void)
 		}
 		else
 		{
-			y = MENU_CENTREY - AvPMenus.MenuHeight / 2;
+			y = pageIsFitted ? fittedTop : MENU_CENTREY - AvPMenus.MenuHeight / 2;
 		}
 	}
 	else // in game menus
@@ -6301,7 +6334,7 @@ static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y)
 
 static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr)
 {
-	int h = MENU_ELEMENT_SPACING;
+	int h = RowGap();
 
 	switch(elementPtr->ElementID)
 	{
