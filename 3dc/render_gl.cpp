@@ -160,6 +160,11 @@ namespace
 	GLFunctions gl;
 	bool functionsFound = false;
 
+	// GL_SUBPIXEL_BITS of the card, asked for once when a draw first needs it (RenderGL_SetHalfPixelFor), 0 until then. It is a fixed number of the card; it was asked for
+	// at every call, at the start of each frame and at each change of surface (41 times a frame in a lit scene), and a card that makes the game wait for the answer
+	// (NVIDIA's own driver on Linux: 17 microseconds each) cost 0.7 ms a frame. A new context asks again (LoadTheFunctions).
+	GLint cardStepBits = 0;
+
 	// ---- WHAT IS BOUND NOW (added 2026-12-15 for the AvP port) ----
 	// Direct3D 9's runtime ignores a call that sets what is already set (SetTexture with the picture the stage has, SetVertexShader with the shader that is on),
 	// so the game makes those calls at every draw and pays nothing. OpenGL does not ignore them: each glUseProgram, glBindVertexArray, glActiveTexture,
@@ -315,8 +320,9 @@ namespace
 			return false;
 		}
 
-		// a new context (or a first one) has nothing bound that this remembers
+		// a new context (or a first one) has nothing bound that this remembers, and its own subpixel bits
 		ForgetTheBinds();
+		cardStepBits = 0;
 		functionsFound = true;
 		return true;
 	}
@@ -2769,17 +2775,15 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	// page, 0.51 of 255 off, 612 pixels lit) and could leave out the one on a top or left edge. A hair less puts an edge that was on the centres just
 	// on the inside of its pixel at the top and left (that row is drawn, as Direct3D 9 draws it) and just on the outside at the bottom and right (that row
 	// is not): Direct3D 9's own rule for a pixel on an edge, by no luck of rounding. It moves a corner by 2 steps of 256 in a pixel, which nothing shows.
-	GLint stepBits = 8;
-
-	if (CanCallOpenGL())
+	if (cardStepBits == 0 && CanCallOpenGL())
 	{
-		gl.GetIntegerv(GL_SUBPIXEL_BITS, &stepBits);
+		GLint asked = 8;
+
+		gl.GetIntegerv(GL_SUBPIXEL_BITS, &asked);
+		cardStepBits = (asked < 4 || asked > 16) ? 8 : asked;
 	}
 
-	if (stepBits < 4 || stepBits > 16)
-	{
-		stepBits = 8;
-	}
+	GLint const stepBits = cardStepBits != 0 ? cardStepBits : 8;
 
 	// EXACTLY HALF ON A SURFACE THAT IS NOT THE SCREEN'S SIZE (added 2026-12-15, found by measuring). The hair above is for what is drawn over the
 	// screen: rectangles whose edges sit exactly on pixel centres, as the press-any-key page's do. A picture of another size, such as the sky picture
