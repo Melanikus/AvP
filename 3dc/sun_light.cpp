@@ -46,7 +46,8 @@
 #include "ShaderManager.h"      // kNullEffectID: an effect that isn't there
 #include "VertexDeclaration.h"
 #include "logstring.h"
-#include "platform_time.h"      // Platform_TickCount64: the machine's clock, for the running day and the sky's drift
+#include "platform_time.h"      // Platform_TickCount64: the machine's clock, which the sky moves by (SkyClockNow)
+#include "render_seam.h"        // RenderSeam_FixedTime: -renderfixedtime, under which the sky counts the game's frames instead (SkyClockNow)
 #include "sun_pictures.h"       // the two pictures, with any renderer but Direct3D 9 (and which is which, with every renderer)
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
@@ -216,7 +217,62 @@ static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand
 // as long; held to a quarter to four times
 static double const kPulsarBeamsCalibrationKm = 56000000.0;
 
-// How far through its turn the pulsar is at this machine's clock (GetTickCount64), 0 to under 1, from when the system's clock started
+// THE SKY'S CLOCK (added 2026-12-15 for the AvP port). Everything in the sky that moves with time reads the time here, and nowhere else: the
+// star system's clock, the running day, the pulsars' turns, the drifts (SkyDriftNow: the clouds, the made banks, a black hole's gas, the
+// aurora's curtains), a glowing air's held flash, and the log's "every five seconds". For a player it is the machine's own clock, as it always
+// was (Platform_TickCount64, milliseconds since the machine started).
+// UNDER -renderfixedtime (render_seam.h) the game counts every frame as 16 milliseconds, so that two runs reach the same frame with the same
+// world, however fast each one draws. The sky did not: it read the machine's clock, so the same program, at the same frame of a level with a
+// running day or a pulsar, drew a different sky when it drew faster (measured 12-15: 18% of the pixels apart at frame 200, capped against
+// uncapped). Now it counts the same way: a fixed start, kSkyClockStart, plus the game's frames (GlobalFrameCounter, win95/io.cpp) times
+// kSkyFrameMilliseconds, the rule Hudson's timed steps keep (avp/hudson_clock.h). The start is any number every program takes the same,
+// but not 0, which the readers below keep for "not started yet". The game starts its frame count again at a level's start or a saved
+// game's; the sky's clock then carries on from where it was, so it never goes back (a reader takes time differences, which must not
+// come out below 0) and never stands still waiting for the count to catch up
+extern int GlobalFrameCounter;
+static ULONGLONG const kSkyClockStart = 3600000;      // one hour of the machine's clock
+static ULONGLONG const kSkyFrameMilliseconds = 16;    // a frame under -renderfixedtime (win95/io.cpp, FrameCounterHandler)
+
+static ULONGLONG SkyClockNow()
+{
+	if (!RenderSeam_FixedTime)
+	{
+		return Platform_TickCount64();
+	}
+
+	// where the clock stood when the game's frame count last started again, and the count the last time it was asked
+	static ULONGLONG carried = kSkyClockStart;
+	static ULONGLONG lastFrames = 0;
+	static bool said = false;
+	ULONGLONG const frames = (GlobalFrameCounter > 0) ? (ULONGLONG)GlobalFrameCounter : 0;
+
+	if (frames < lastFrames)
+	{
+		carried += lastFrames * kSkyFrameMilliseconds;
+
+		char line[200];
+
+		snprintf(line, sizeof(line), "sun: the game's frame count started again (frame %llu after %llu), so the sky's clock carries on from %llu ms",
+			(unsigned long long)frames, (unsigned long long)lastFrames, (unsigned long long)carried);
+		LogString(line);
+	}
+
+	if (!said)
+	{
+		said = true;
+
+		char line[200];
+
+		snprintf(line, sizeof(line), "sun: the sky's clock counts the game's frames, 16 ms each (-renderfixedtime), from %llu ms at frame %llu (said once)",
+			(unsigned long long)carried, (unsigned long long)frames);
+		LogString(line);
+	}
+
+	lastFrames = frames;
+	return carried + frames * kSkyFrameMilliseconds;
+}
+
+// How far through its turn the pulsar is at the sky's clock (SkyClockNow), 0 to under 1, from when the system's clock started
 static float PulsarTurnedAt(ULONGLONG now)
 {
 	double const minutes = (systemStartedAt && now >= systemStartedAt) ? (double)(now - systemStartedAt) / 60000.0 : 0.0;
@@ -269,7 +325,7 @@ static float PulsarSunFlashNow()
 		return 0.0f;
 	}
 
-	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(Platform_TickCount64()));
+	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(SkyClockNow()));
 }
 
 // Its beams' size on the sky against a pulsar sun's, to its distance (above); a distance that is not a number takes the smallest
@@ -307,10 +363,10 @@ static int64_t const kSystemClockMost = (int64_t)1 << 53;   // the clock is kept
 static bool skyDriftHeld = false;
 static ULONGLONG skyDriftHeldAt = 0;
 
-// The machine's clock as the sky's drifts read it: its own, or where a test run holds it
+// The sky's clock as its drifts read it (SkyClockNow), or where a test run holds it
 static ULONGLONG SkyDriftNow()
 {
-	return skyDriftHeld ? skyDriftHeldAt : Platform_TickCount64();
+	return skyDriftHeld ? skyDriftHeldAt : SkyClockNow();
 }
 
 void SunLight_SkyDriftHold(int64_t ms)
@@ -400,7 +456,7 @@ static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
 {
-	ULONGLONG const now = Platform_TickCount64();
+	ULONGLONG const now = SkyClockNow();
 
 	bool const starting = !systemStartedAt;   // the system's first frame: the log says the stars' light at load (below)
 
@@ -685,7 +741,7 @@ static void PlaceTheSunNow()
 	// draws it: a day set going by a launch word must not run on while the level loads. A held day starts afresh every time it is asked.
 	if (!dayStartedAt || dayHeld)
 	{
-		dayStartedAt = Platform_TickCount64();
+		dayStartedAt = SkyClockNow();
 
 		// said once for a day, not each time a look holds the day at its first minute (SunLight_HoldDay)
 		if (!dayStartSaid)
@@ -695,7 +751,7 @@ static void PlaceTheSunNow()
 		}
 	}
 
-	double const secondsGone = (double)(Platform_TickCount64() - dayStartedAt) / 1000.0;
+	double const secondsGone = (double)(SkyClockNow() - dayStartedAt) / 1000.0;
 
 	double const minutesGone = secondsGone * 1440.0 / (double)daySeconds;
 
@@ -938,7 +994,7 @@ static void SkyFillWithShare(int *sky, float share)
 	// two sweeps of the beams; an air with no afterglow just follows the flash, as before
 	static float glowHeld = 1.0f;
 	static ULONGLONG glowAt = 0;
-	ULONGLONG const now = Platform_TickCount64();
+	ULONGLONG const now = SkyClockNow();
 	bool const lonePulsar = systemOn && pulsarIsSun;
 
 	glowHeld = SunSums::GlowHeld(glowHeld, lonePulsar ? AirColourLeft() : SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f,
@@ -1050,7 +1106,7 @@ static float PulsarTurnedNow()
 {
 	ULONGLONG const oneTurn = 60000 / (ULONGLONG)((pulsarTurns > 0) ? pulsarTurns : 1);
 
-	return (float)(Platform_TickCount64() % oneTurn) / (float)oneTurn;
+	return (float)(SkyClockNow() % oneTurn) / (float)oneTurn;
 }
 
 static int jetsLook = 1;
@@ -1106,7 +1162,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	PlaceTheSunNow();
 
-	int64_t const clock = SystemClockAt(Platform_TickCount64());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
+	int64_t const clock = SystemClockAt(SkyClockNow());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
 	StarSystem::PlacesAt(systemNow, clock, places);
@@ -1748,7 +1804,7 @@ const char *SunLight_HomeShipName()
 // Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
 int64_t SunLight_SystemClockNow()
 {
-	return systemOn ? SystemClockAt(Platform_TickCount64()) : 0;
+	return systemOn ? SystemClockAt(SkyClockNow()) : 0;
 }
 
 void SunLight_SystemClockSet(int64_t clock)
@@ -1758,7 +1814,7 @@ void SunLight_SystemClockSet(int64_t clock)
 		return;
 	}
 
-	ULONGLONG const now = Platform_TickCount64();
+	ULONGLONG const now = SkyClockNow();
 
 	// the clock starts now if no frame has started it yet, so what is set here is what the first frame reads
 	if (!systemStartedAt)
@@ -1788,7 +1844,7 @@ void SunLight_SystemClockHold(bool held)
 		return;
 	}
 
-	int64_t const at = SystemClockAt(Platform_TickCount64());
+	int64_t const at = SystemClockAt(SkyClockNow());
 
 	systemClockHeld = held;
 
@@ -1851,7 +1907,7 @@ bool SunLight_PulsarTurnedOf(int body, float *turned)
 
 	if (turned)
 	{
-		*turned = drawn ? PulsarTurnedOf(body, Platform_TickCount64()) : 0.0f;
+		*turned = drawn ? PulsarTurnedOf(body, SkyClockNow()) : 0.0f;
 	}
 
 	return drawn;
@@ -1981,7 +2037,7 @@ char const *SunLight_PulsarsWords()
 
 		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s%s %s, turning %d a minute, turned %.3f, beams %s, lean %.2f, at bearing %.2f height %.2f",
 			words.empty() ? "" : "; ", name.c_str(), body == systemPulsar ? "main" : "other", PulsarTurnsOf(body),
-			(double)PulsarTurnedOf(body, Platform_TickCount64()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
+			(double)PulsarTurnedOf(body, SkyClockNow()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
 		words += line;
 	}
 
@@ -2687,8 +2743,8 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		}
 
 		// the clouds in the lattice: two level ways for the camera, and how far the clouds have drifted each way, kept under one turn
-		// of their picture so the number stays exact however long the game runs. The clock is the machine's own (Platform_TickCount64:
-		// Windows' GetTickCount64, counted from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
+		// of their picture so the number stays exact however long the game runs. The clock is the sky's (SkyClockNow: for a player the
+		// machine's own, Windows' GetTickCount64, counted from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
 		// 7 north (kCloudDriftEast, kCloudDriftNorth), whole turns, so nothing jumps when the clock comes round
 		{
 			float east[3], north[3];
@@ -2804,7 +2860,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	if (SunLight_DayIsRunning())
 	{
 		static ULONGLONG saidAt = 0;
-		ULONGLONG const now = Platform_TickCount64();
+		ULONGLONG const now = SkyClockNow();
 
 		if (now - saidAt >= 5000)
 		{
@@ -3114,7 +3170,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		return false;
 	}
 
-	ULONGLONG const now = Platform_TickCount64();
+	ULONGLONG const now = SkyClockNow();
 	int64_t const clock = SystemClockAt(now);   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
@@ -3286,7 +3342,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const now = Platform_TickCount64();
+	ULONGLONG const now = SkyClockNow();
 	bool const sayNow = part != 1 && part != 3 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
 	std::string shares;
 
@@ -3709,7 +3765,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		float const lean = (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f;
 
 		directness = SunSums::BeamDirectness(lean);
-		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(Platform_TickCount64()));
+		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(SkyClockNow()));
 		turns = systemPulsarTurns;
 	}
 
@@ -4226,7 +4282,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		return;
 	}
 
-	int64_t const clock = SystemClockAt(Platform_TickCount64());
+	int64_t const clock = SystemClockAt(SkyClockNow());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
@@ -4255,7 +4311,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 
 	// every five seconds, the log says where each ship is on the sky, so a run's log can be set beside its stills
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const tick = Platform_TickCount64();
+	ULONGLONG const tick = SkyClockNow();
 
 	if (tick - saidAt >= 5000)
 	{
@@ -4426,7 +4482,7 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 		return false;
 	}
 
-	int64_t const clock = SystemClockAt(Platform_TickCount64());
+	int64_t const clock = SystemClockAt(SkyClockNow());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
