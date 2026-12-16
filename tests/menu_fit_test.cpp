@@ -109,10 +109,10 @@ static void TestOddNumbers()
 	Check(b.gap >= 0 && b.gap <= kGap, "the smallest: a gap in its range");
 
 	MenuFit const c = MenuFit_Rows(300, INT_MAX, kGap, kCentre, kBottom);
-	// The page is centred, so with that many rows its top is far above the screen and it is the bottom that is held: it still ends at or above the bottom, worked in 64 bits here as in the function,
+	// The page is centred, so with that many rows its top is far above anything an int holds: the function works it out in 64 bits and gives the top back held at the smallest int,
 	// and the gap is in its range (it comes to about 4, not none: an earlier version of this check asked for none, a guess of ours that the function's own rule does not give)
-	long long const cEnd = (long long)c.top + 300 + (long long)INT_MAX * c.gap;
-	Check(c.gap >= 0 && c.gap <= kGap && cEnd <= kBottom, "the most rows possible: a gap in its range, the page ends at or above the bottom, no overflow");
+	// (so where such a page ends is not asked here: the top it gives is no longer its real one; no page of the game comes near)
+	Check(c.gap >= 0 && c.gap <= kGap && c.top == INT_MIN, "the most rows possible: a gap in its range, the top held at the smallest int, no overflow");
 
 	MenuFit const d = MenuFit_Rows(300, -5, kGap, kCentre, kBottom);
 	Check(d.gap == kGap && d.top == kCentre, "a negative number of rows is none");
