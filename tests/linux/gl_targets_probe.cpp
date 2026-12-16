@@ -103,6 +103,10 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	hookSizes.push_back(height);
 }
 
+// RenderGL_ForgetTheBinds (render_gl_binds.h) is what the targets file calls after it binds a picture or a buffer behind the renderer's back, so the renderer
+// binds all again; this probe has no renderer to tell, so here it does nothing
+void RenderGL_ForgetTheBinds() {}
+
 // ---- a tiny program that writes three outputs, and a triangle that covers the whole screen (or the left half of it) at a depth
 static GLuint program = 0;
 static GLint colour0 = -1, colour1 = -1, colour2 = -1;
