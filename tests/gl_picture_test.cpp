@@ -49,6 +49,8 @@ static bool TheContextIsCore()
 HWND hWndMain = NULL;
 void LogString(const std::string &) {}
 void LogErrorString(const std::string &) {}
+// The renderer remembers what it has bound (render_gl_binds.h); this test draws nothing, so it has nothing to forget
+void RenderGL_ForgetTheBinds() {}
 
 static int checksRun = 0;
 static int checksFailed = 0;

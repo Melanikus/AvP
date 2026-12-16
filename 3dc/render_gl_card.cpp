@@ -13,6 +13,7 @@
 #include "render_gl_surface.h"   // RenderGL_VertexHelpers, RenderGL_HalfPixel
 #include "render_gl_textures.h"
 #include "render_gl_card.h"
+#include "render_gl_binds_watch.h"   // the renderer remembers what it has bound: a call of this file that binds says so
 
 #include <stdio.h>
 #include <string.h>
@@ -99,6 +100,21 @@ namespace
 		all = all && gl.name != 0;
 		AVP_CARD_FUNCTIONS(AVP_CARD_FIND)
 #undef AVP_CARD_FIND
+
+		if (all)
+		{
+			// every call that binds or lets go of what the renderer may have bound (render_gl_binds.h)
+			RENDERGL_WATCH_BINDS(gl, BindBuffer)
+			RENDERGL_WATCH_BINDS(gl, BindVertexArray)
+			RENDERGL_WATCH_BINDS(gl, UseProgram)
+			RENDERGL_WATCH_BINDS(gl, ActiveTexture)
+			RENDERGL_WATCH_BINDS(gl, BindTexture)
+			RENDERGL_WATCH_BINDS(gl, BindSampler)
+			RENDERGL_WATCH_BINDS(gl, DeleteBuffers)
+			RENDERGL_WATCH_BINDS(gl, DeleteVertexArrays)
+			RENDERGL_WATCH_BINDS(gl, DeleteProgram)
+			RENDERGL_WATCH_BINDS(gl, DeleteTextures)
+		}
 
 		functionsFound = all;
 

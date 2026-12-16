@@ -14,6 +14,7 @@
 
 #include "platform_gl.h"
 #include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor: the size of the surface drawn on
+#include "render_gl_binds_watch.h"   // the renderer remembers what it has bound: a call of this file that binds says so
 #include "logstring.h"
 
 #include <string.h>
@@ -94,6 +95,15 @@ namespace
 		}
 		AVP_TARGET_GL_FUNCTIONS(AVP_TARGET_GL_LOAD)
 #undef AVP_TARGET_GL_LOAD
+
+		if (missing.empty())
+		{
+			// every call that binds or lets go of what the renderer may have bound (render_gl_binds.h)
+			RENDERGL_WATCH_BINDS(gl, ActiveTexture)
+			RENDERGL_WATCH_BINDS(gl, BindTexture)
+			RENDERGL_WATCH_BINDS(gl, BindBuffer)
+			RENDERGL_WATCH_BINDS(gl, DeleteTextures)
+		}
 
 		functionsFound = missing.empty();
 

@@ -69,6 +69,8 @@ void Tex_GetDimensions(texID_t number, uint32_t &width, uint32_t &height) { widt
 void Con_PrintError(const std::string &words) { errorsSaid++; lastError = words; }
 void Con_PrintMessage(const std::string &) {}
 void LogString(const std::string &) {}
+// The renderer remembers what it has bound (render_gl_binds.h); this test draws nothing, so it has nothing to forget
+void RenderGL_ForgetTheBinds() {}
 void LogErrorString(const std::string &) {}
 bool FrameTiming_TextureIsNew(uint32_t) { return false; }
 void FrameTiming_NoteNewTexture(const char *, uint32_t) {}
