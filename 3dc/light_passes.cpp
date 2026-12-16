@@ -40,6 +40,8 @@ namespace
 	const uint32_t kSamplerSunClouds = kNumSamplers;
 	const uint32_t kSamplerFrameNow = kSamplerSunClouds + 1;
 	const uint32_t kSamplerHoleGas = kSamplerFrameNow + 1;
+	// and the second sun's shadow picture, which the sky's bodies read (lightSkyBody.psh, s8), as pixel_lights.cpp puts it there
+	const uint32_t kSamplerSecondSun = 8;
 
 	// THE COPY OF THE FRAME FOR THE SKY'S BODIES (pixel_lights.cpp's frameNow and frameNowForBodies): the copy the sun's pass made for a black
 	// hole, or one it made after it for a body in front of the sun or of another body; 0 for none on this frame. The bodies' pass reads it, and
@@ -348,3 +350,128 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 	}
 #endif
 }
+
+#ifndef USE_D3D9
+// A STAR SYSTEM'S OTHER BODIES ON THE SKY (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_AddSkyBodies asks Direct3D 9
+// for them, which says what each number and picture is: the surface pictures, the sky picture and its numbers (c8 to c11), the second sun's
+// picture and numbers (c12 to c15), c16, the copy of the frame and c21, then for each body its shader, its lines (c1 to c7, c17 to c20, c28 to
+// c34) and its two pictures, drawn over the screen IN PLACE of what is there as far as its alpha says (RenderSeam_ScreenHides), and the
+// eclipse's look ADDED after the bodies whose bit is set (RenderSeam_ScreenAddsColourOnly). A planet's picture and its clouds' are the game's
+// own (MISSING_TEXTURE for none): smoothed, repeated across and held at the poles, without the smaller copies Direct3D 9 reads them through
+// (RenderSeam_ScreenGamePicture reads none). The copy of the frame is the one the sun's pass made this frame (frameNowForBodies, at the top),
+// read point by point and held at its edges as Direct3D 9 reads it here; it is let go of at the end, as Direct3D 9's is.
+void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
+	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
+	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers)
+{
+	// a planet's or a moon's picture and its clouds' on s3 and s5, which this pass reads nothing else from (pixel_lights.cpp)
+	uint32_t const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;
+
+	if (count <= 0 || !lines || !wraps || !clouds || !skyNumbers || !secondSunNumbers || !ownPicture || d3d.skyBodyEffect == kNullEffectID ||
+		pictures.width == 0 || pictures.height == 0)
+	{
+		frameNowForBodies = 0;
+		return;
+	}
+
+	renderer.ScreenShader(d3d.skyBodyEffect);
+	ScreenNumbers(renderer, pictures);
+	renderer.ScreenPicture(kSamplerDepth, pictures.depth);
+	renderer.ScreenPicture(kSamplerNormals, pictures.normals);
+	renderer.ScreenPicture(kSamplerColours, pictures.colours);
+	renderer.ScreenPicture(kSamplerMask, skyPicture);
+	renderer.ScreenConstants(8, skyNumbers, 4);
+	renderer.ScreenPicture(kSamplerSecondSun, secondSunPicture);
+	renderer.ScreenConstants(12, secondSunNumbers, 4);
+	renderer.ScreenConstants(16, ownPicture, 1);
+
+	// the frame as the sun's pass left it, and c21's first number 1 when it was copied this frame
+	float const frameCopy[4] = { frameNowForBodies ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+	if (frameNowForBodies)
+	{
+		RenderSeam_ScreenPictureAs(kSamplerFrameNow, frameNowForBodies, false, false, false);
+	}
+
+	renderer.ScreenConstants(21, frameCopy, 1);
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenState(false, true);
+	RenderSeam_ScreenHides();
+
+	for (int body = 0; body < count; body++)
+	{
+		bool const pulsar = body < 32 && (pulsarsAt & (1u << body)) != 0u;
+
+		if (pulsar && d3d.skyPulsarEffect == kNullEffectID)
+		{
+			static bool pulsarShaderToldNo = false;
+
+			if (!pulsarShaderToldNo)
+			{
+				pulsarShaderToldNo = true;
+				LogString("sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)");
+			}
+
+			continue;
+		}
+
+		// a black hole that is not the map's sun: its own shader, with its numbers on c16; drawn as a body if that shader couldn't be made
+		bool const hole = body < 32 && (holesAt & (1u << body)) != 0u && holeNumbers && d3d.skyHoleBodyEffect != kNullEffectID;
+
+		renderer.ScreenShader(hole ? d3d.skyHoleBodyEffect : pulsar ? d3d.skyPulsarEffect : d3d.skyBodyEffect);
+		renderer.ScreenConstants(16, hole ? holeNumbers : ownPicture, 1);
+		renderer.ScreenConstants(1, lines + body * kSkyBodyNumbers, 7);
+		renderer.ScreenConstants(17, lines + body * kSkyBodyNumbers + 7 * 4, 4);
+		renderer.ScreenConstants(28, lines + body * kSkyBodyNumbers + 11 * 4, 7);
+		RenderSeam_ScreenGamePicture(kSamplerBodyWrap, wraps[body], true, true, false);
+		RenderSeam_ScreenGamePicture(kSamplerCloudWrap, clouds[body], true, true, false);
+		renderer.ScreenRectangle();
+
+		// THE ECLIPSE'S LOOK after this body, if its bit is set: added, then the bodies' own blend back for the next
+		if (body < 32 && (lookAfter & (1u << body)) != 0)
+		{
+			if (d3d.skyEclipseEffect == kNullEffectID)
+			{
+				static bool eclipseShaderToldNo = false;
+
+				if (!eclipseShaderToldNo)
+				{
+					eclipseShaderToldNo = true;
+					LogString("sky bodies: the eclipse's shader (lightSkyEclipse.psh) couldn't be made, so the eclipse's look isn't drawn (said once)");
+				}
+			}
+			else
+			{
+				renderer.ScreenShader(d3d.skyEclipseEffect);
+				RenderSeam_ScreenAddsColourOnly();
+				renderer.ScreenRectangle();
+				RenderSeam_ScreenHides();
+			}
+		}
+	}
+
+	// every stage this pass put a picture on, up to the second sun's
+	renderer.ScreenStopReading(kSamplerSecondSun + 1);
+	frameNowForBodies = 0;
+}
+
+// THE AURORA (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_AddAurora asks Direct3D 9 for it: its shader, the screen's
+// numbers, its eight lines in c1 to c8 and the colours' picture, ADDED onto what is there, red, green and blue only
+void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers)
+{
+	if (!numbers || d3d.skyAuroraEffect == kNullEffectID || pictures.width == 0 || pictures.height == 0)
+	{
+		return;
+	}
+
+	renderer.ScreenShader(d3d.skyAuroraEffect);
+	ScreenNumbers(renderer, pictures);
+	renderer.ScreenConstants(1, numbers, 8);
+	renderer.ScreenPicture(kSamplerColours, pictures.colours);
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenState(false, true);
+	RenderSeam_ScreenAddsColourOnly();
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(kNumSamplers);
+}
+#endif   // USE_D3D9

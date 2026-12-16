@@ -114,9 +114,10 @@ namespace
 		return all;
 	}
 
-	// The two pictures (kSunPictureShadow, kSunPictureSky): each a target of one 32-bit float a texel and a depth of its own, and its side
-	GLTargetId targets[kSunPictures] = { 0, 0 };
-	int sides[kSunPictures] = { 0, 0 };
+	// The pictures (kSunPictureShadow, kSunPictureSky, and the second sun's, kSunPictureSecond, when asked for): each a target of one
+	// 32-bit float a texel and a depth of its own, and its side
+	GLTargetId targets[kSunPictures] = { 0, 0, 0 };
+	int sides[kSunPictures] = { 0, 0, 0 };
 
 	// The casters' corners on the card, the casters' build they were copied from (SunCasters_Box) and how many, and the index numbers 0 to
 	// 65534 every part of a run is drawn with
@@ -318,6 +319,26 @@ namespace
 		gl.Viewport(saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3]);
 	}
 
+	// One picture's target made, of this side, with a depth of its own: 0, and the log says so, when the card won't make it
+	GLTargetId MakeOne(int side)
+	{
+		GLTargetSpec spec;
+
+		spec.width = side;
+		spec.height = side;
+		spec.colour[0] = kGLTargetR32F;
+		spec.depth = kGLTargetD24X8;
+
+		GLTargetId const made = GLTarget_Create(spec);   // the log says why when it can't
+
+		if (made == 0)
+		{
+			LogString("sun pictures: the card wouldn't make a picture of " + std::to_string(side) + " x " + std::to_string(side));
+		}
+
+		return made;
+	}
+
 	// Whether the target this file made for a picture is still that one: there, and of the side it was made at
 	bool PictureIsThere(int which)
 	{
@@ -347,29 +368,40 @@ bool SunPictures_Make(int shadowSide, int skySide)
 		return false;
 	}
 
-	int const wanted[kSunPictures] = { shadowSide, skySide };
+	// the two only: the second sun's is made when asked for (SunPictures_MakeSecond)
+	int const wanted[2] = { shadowSide, skySide };
 
-	for (int which = 0; which < kSunPictures; which++)
+	for (int which = kSunPictureShadow; which <= kSunPictureSky; which++)
 	{
-		GLTargetSpec spec;
-
-		spec.width = wanted[which];
-		spec.height = wanted[which];
-		spec.colour[0] = kGLTargetR32F;
-		spec.depth = kGLTargetD24X8;
-
-		targets[which] = GLTarget_Create(spec);   // the log says why when it can't
+		targets[which] = MakeOne(wanted[which]);
 		sides[which] = wanted[which];
 
 		if (targets[which] == 0)
 		{
-			LogString("sun pictures: the card wouldn't make a picture of " + std::to_string(wanted[which]) + " x " + std::to_string(wanted[which]));
 			GiveBackTheTargets();
 			return false;
 		}
 	}
 
 	return true;
+}
+
+bool SunPictures_MakeSecond()
+{
+	if (!PictureIsThere(kSunPictureShadow))
+	{
+		return false;
+	}
+
+	if (PictureIsThere(kSunPictureSecond) && sides[kSunPictureSecond] == sides[kSunPictureShadow])
+	{
+		return true;
+	}
+
+	GLTarget_Release(targets[kSunPictureSecond]);
+	targets[kSunPictureSecond] = MakeOne(sides[kSunPictureShadow]);
+	sides[kSunPictureSecond] = (targets[kSunPictureSecond] != 0) ? sides[kSunPictureShadow] : 0;
+	return targets[kSunPictureSecond] != 0;
 }
 
 bool SunPictures_Draw(int which, const float *lines, const SunCasterRun *runs, int count)

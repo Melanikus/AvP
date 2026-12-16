@@ -15313,9 +15313,9 @@ static void DrawTheSun()
 		SunLight_Draw(device, toyDepthTexture);
 		savedCardSettings->Apply();
 	}
-#else   // any other renderer (added 2026-12-15 for the AvP port): the sun's light and shadow on the walls through the renderer's whole-screen
-	// passes (light_passes.cpp LightPasses_AddSun), with the card kept and put back around it, as DrawLampGlintThroughTheSeam does. The sun's
-	// disc, the sky round it, the bodies, the ships and the aurora are not drawn yet (SunLight_Draw draws them with Direct3D 9).
+#else   // any other renderer (added 2026-12-15 for the AvP port): the sun's light and shadow on the walls and the sky through the renderer's
+	// whole-screen passes (sun_light.cpp SunLight_DrawThroughTheSeam, in SunLight_Draw's order; light_passes.cpp), with the card kept and put
+	// back around it, as DrawLampGlintThroughTheSeam does. What that doesn't draw yet with this renderer, it says.
 	if (!SunIsDrawnThisFrame() || !surfacePicturesAreFromThisFrame || !RenderSeam_TargetPicture(toySurfacePicturesGL, 1) ||
 		!RenderSeam_TargetPicture(toySurfacePicturesGL, 2))
 	{
@@ -15335,17 +15335,6 @@ static void DrawTheSun()
 		}
 	}
 
-	// the sun's numbers and its two pictures for this frame: making them, when the sun or the level has changed, draws with settings of its
-	// own and puts every one back (render_gl_sun_pictures.cpp)
-	float numbers[kSunNumbers];
-	IDirect3DTexture9 *shadowPicture = 0;
-	IDirect3DTexture9 *skyPicture = 0;
-
-	if (d3d.lightSunEffect == kNullEffectID || !SunLight_ForThisFrame(0, numbers, &shadowPicture, &skyPicture) || !shadowPicture || !skyPicture)
-	{
-		return;
-	}
-
 	// the pictures are the screen's size, as Direct3D's light total is (pixel_lights.cpp)
 	LightPassPictures pictures = {};
 
@@ -15357,16 +15346,16 @@ static void DrawTheSun()
 
 	if (RenderSeam_KeepTheCard())
 	{
-		LightPasses_AddSun(RenderSeam_ScreenPasses(), pictures, SunPictures_ForThePasses(kSunPictureShadow), SunPictures_ForThePasses(kSunPictureSky),
-			numbers, SunLight_SkyLook());
+		SunLight_DrawThroughTheSeam(RenderSeam_ScreenPasses(), pictures);
 		RenderSeam_PutBackTheCard();
 
-		// said once a run, so a log shows the pass ran at all: a log without it, with a sun up and the lighting per pixel, is a pass that never ran
+		// said once a run, so a log shows the pass ran at all: a log without it, with a sun or a star system up and the lighting per pixel, is a
+		// pass that never ran
 		static bool saidDrawn = false;
 
 		if (!saidDrawn)
 		{
-			LogString("sun: the sun's pass is drawn through the renderer's whole-screen passes (said once)");
+			LogString("sun: the sun's pass and the sky are drawn through the renderer's whole-screen passes (said once)");
 			saidDrawn = true;
 		}
 	}

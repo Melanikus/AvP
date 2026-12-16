@@ -9,6 +9,11 @@ bool SunPictures_Make(int, int)
 	return false;
 }
 
+bool SunPictures_MakeSecond()
+{
+	return false;
+}
+
 bool SunPictures_Draw(int, const float *, const SunCasterRun *, int)
 {
 	return false;
