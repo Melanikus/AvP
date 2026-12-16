@@ -984,7 +984,7 @@ static void CheckTheGame()
 
 	// the picture is worn round the body as the editor's Sky Map wears one (skyBodyLook.fxh BodyWears): the record's own picture becomes its wrap
 	// where the editor gives none, and the game has no editor
-	size_t const worn = (draw == std::string::npos) ? draw : sun.find("wrap = (!wrap && pictured) ? Tex_GetTexture(picture) : wrap;", draw);
+	size_t const worn = (draw == std::string::npos) ? draw : sun.find("wrap = (wrap == NoBodyPicture() && pictured) ? BodyPictureOf(picture) : wrap;", draw);
 	size_t const handed = (draw == std::string::npos) ? draw : sun.find("wraps[count] = wrap;", draw);
 	Check(worn != std::string::npos && handed != std::string::npos && asked < worn && worn < handed && handed < drawEnd, "the picture it gets is the body's wrap, handed to the sky's pass");
 

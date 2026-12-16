@@ -11,6 +11,9 @@
 //   LightPasses_AddSun          the sun's light and shadow on each pixel, and on the sky the star itself and all round it (added 2026-12-15:
 //                               pixel_lights.cpp's PixelLights_AddSun; with any renderer but Direct3D 9 its black hole too, with its copy of
 //                               the frame and its pictures of the clouds and the hole's gas, modified 2026-12-15 for the AvP port)
+//   LightPasses_AddSkyBodies    a star system's other bodies on the sky, and the eclipse's look (added 2026-12-15, with any renderer but
+//                               Direct3D 9: pixel_lights.cpp's PixelLights_AddSkyBodies)
+//   LightPasses_AddAurora       the aurora on the sky (added 2026-12-15, with any renderer but Direct3D 9: pixel_lights.cpp's PixelLights_AddAurora)
 // Each asks the renderer given for exactly what pixel_lights.cpp's own passes ask of Direct3D 9, in the same order and with the same numbers.
 //
 // A PICTURE HERE is the renderer's own, as render_seam.h says: a Direct3D 9 texture (and a surface, to draw into) for that renderer, and for the
@@ -92,5 +95,18 @@ void LightPasses_AddLampGlint(RenderBackend &renderer, const LightPassPictures &
 // SunLight_ForThisFrame's kSunNumbers numbers (c1 to c10), skyLook SunLight_SkyLook's (c11 on). Nothing is drawn when the shader isn't there.
 void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictures, void *sunPicture, void *skyPicture,
 	const float *waysColourPictureLines, const float *skyLook);
+
+#ifndef USE_D3D9
+// A STAR SYSTEM'S OTHER BODIES ON THE SKY and THE AURORA, with any renderer but Direct3D 9 (added 2026-12-15 for the AvP port), as
+// pixel_lights.cpp's PixelLights_AddSkyBodies and PixelLights_AddAurora draw them, which say what each number is. sun_light.cpp works the
+// numbers out for every renderer (DrawTheSystemsBodies, DrawTheAurora). Every picture here is the renderer's own as the passes read it, but
+// a planet's picture and its clouds' (wraps and clouds, one for each body), which are the game's own, MISSING_TEXTURE for none.
+// secondSunPicture is 0 while the renderer makes no picture for the second sun. Direct3D 9 draws these with its own passes, so they are not
+// in its program.
+void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
+	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
+	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers);
+void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers);
+#endif
 
 #endif   // LIGHT_PASSES_H
