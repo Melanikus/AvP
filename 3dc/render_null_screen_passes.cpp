@@ -55,6 +55,16 @@ void RenderSeam_ForgetThePassPictures()
 {
 }
 
+bool RenderSeam_BodyPictureBegin(unsigned int, unsigned int)
+{
+	return false;
+}
+
+void *RenderSeam_BodyPictureEnd()
+{
+	return 0;
+}
+
 void RenderSeam_ScreenPictureAs(uint32_t, void *, bool, bool, bool)
 {
 }

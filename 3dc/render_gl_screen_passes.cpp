@@ -661,6 +661,95 @@ void *RenderSeam_HoleGasPicture()
 	return (void *)(uintptr_t)holeGas;
 }
 
+// THE PULSAR'S OWN PICTURE (render_screen_passes.h; added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_BodyPictureBegin and
+// PixelLights_BodyPictureEnd make and draw on it for Direct3D 9: a target the frame's size with one colour picture of the frame's own kind,
+// made the first time it is needed and made again when the frame's size changes. While it is drawn on, the target drawn on before is held,
+// and bound again at the end (binding a target sets the view to its whole size, as Direct3D's view is put back there).
+namespace
+{
+	GLTargetId bodyPicture = 0;
+	int bodyPictureWidth = 0;
+	int bodyPictureHeight = 0;
+	GLTargetId bodyPictureDrawnOnBefore = 0;
+	bool bodyPictureOn = false;
+	bool bodyPictureToldSize = false;
+	bool bodyPictureToldNo = false;
+}
+
+bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height)
+{
+	if (bodyPictureOn || !CanCallOpenGL() || width == 0 || height == 0)
+	{
+		return false;
+	}
+
+	// the frame drawn on now: the screen, or a target the frame is drawn into; the picture must be its size, as for the frame's copy
+	GLTargetId const drawnOn = GLTarget_Bound();
+	int frameWidth = 0;
+	int frameHeight = 0;
+	bool const known = drawnOn == 0 ? PlatformGL_Size(&frameWidth, &frameHeight) : GLTarget_Size(drawnOn, &frameWidth, &frameHeight);
+
+	if (!known || frameWidth != (int)width || frameHeight != (int)height)
+	{
+		SayOnce(bodyPictureToldSize, "sun: the frame isn't the size the lights were made at, so the pulsar isn't bent by its own lens (said once)");
+		return false;
+	}
+
+	if (bodyPicture != 0 && (bodyPictureWidth != frameWidth || bodyPictureHeight != frameHeight))
+	{
+		GLTarget_Release(bodyPicture);
+		bodyPicture = 0;
+	}
+
+	if (bodyPicture == 0)
+	{
+		GLTargetSpec spec;
+
+		spec.width = frameWidth;
+		spec.height = frameHeight;
+		spec.colour[0] = kGLTargetRGBA8;   // the frame's own kind: 8 bits each of red, green, blue and alpha
+		bodyPicture = GLTarget_Create(spec);
+		bodyPictureWidth = frameWidth;
+		bodyPictureHeight = frameHeight;
+	}
+
+	if (bodyPicture == 0 || !GLTarget_Bind(bodyPicture))
+	{
+		SayOnce(bodyPictureToldNo, "sun: the card couldn't make or draw on the pulsar's own picture, so it isn't bent by its own lens (said once)");
+
+		if (drawnOn == 0 || !GLTarget_Bind(drawnOn))
+		{
+			GLTarget_BindScreen();
+		}
+
+		return false;
+	}
+
+	// emptied whole, as Direct3D clears it with the scissor off (RenderSeam_PutBackTheCard puts the scissor back)
+	gl.Disable(GL_SCISSOR_TEST);
+	screenPasses.ScreenClear();
+	bodyPictureDrawnOnBefore = drawnOn;
+	bodyPictureOn = true;
+	return true;
+}
+
+void *RenderSeam_BodyPictureEnd()
+{
+	if (!bodyPictureOn || !CanCallOpenGL())
+	{
+		return 0;
+	}
+
+	bodyPictureOn = false;
+
+	if (bodyPictureDrawnOnBefore == 0 || !GLTarget_Bind(bodyPictureDrawnOnBefore))
+	{
+		GLTarget_BindScreen();
+	}
+
+	return (void *)(uintptr_t)GLTarget_Colour(bodyPicture, 0);
+}
+
 void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown)
 {
 	unsigned int const name = (unsigned int)(uintptr_t)picture;
@@ -723,6 +812,11 @@ void RenderSeam_ForgetThePassPictures()
 		{
 			gl.DeleteTextures(1, &holeGas);
 		}
+
+		if (bodyPicture != 0)
+		{
+			GLTarget_Release(bodyPicture);
+		}
 	}
 
 	frameCopy = 0;
@@ -730,4 +824,9 @@ void RenderSeam_ForgetThePassPictures()
 	frameCopyHeight = 0;
 	holeGas = 0;
 	holeGasTried = false;
+	bodyPicture = 0;
+	bodyPictureWidth = 0;
+	bodyPictureHeight = 0;
+	bodyPictureDrawnOnBefore = 0;
+	bodyPictureOn = false;
 }

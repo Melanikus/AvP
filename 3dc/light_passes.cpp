@@ -474,4 +474,27 @@ void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pic
 	renderer.ScreenRectangle();
 	renderer.ScreenStopReading(kNumSamplers);
 }
+
+// THE PULSAR'S OWN LENS (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_LensBody asks Direct3D 9 for it: its shader, the
+// screen's numbers, c1 to c7, the colours' picture, and the pulsar's own picture on the second sun's stage (free by then: the bodies' pass
+// took its picture off), smoothed and held at its edges, as it is read between its pixels where the bend moves the look; ADDED onto what is
+// there, red, green and blue only
+void LightPasses_LensBody(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers, void *bodyPicture)
+{
+	if (!numbers || !bodyPicture || d3d.lensBodyEffect == kNullEffectID || pictures.width == 0 || pictures.height == 0)
+	{
+		return;
+	}
+
+	renderer.ScreenShader(d3d.lensBodyEffect);
+	ScreenNumbers(renderer, pictures);
+	renderer.ScreenConstants(1, numbers, 7);
+	renderer.ScreenPicture(kSamplerColours, pictures.colours);
+	RenderSeam_ScreenPictureAs(kSamplerSecondSun, bodyPicture, true, false, false);
+	renderer.ScreenScissorOn(false);
+	renderer.ScreenState(false, true);
+	RenderSeam_ScreenAddsColourOnly();
+	renderer.ScreenRectangle();
+	renderer.ScreenStopReading(kSamplerSecondSun + 1);
+}
 #endif   // USE_D3D9

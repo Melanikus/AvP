@@ -14,6 +14,8 @@
 //   LightPasses_AddSkyBodies    a star system's other bodies on the sky, and the eclipse's look (added 2026-12-15, with any renderer but
 //                               Direct3D 9: pixel_lights.cpp's PixelLights_AddSkyBodies)
 //   LightPasses_AddAurora       the aurora on the sky (added 2026-12-15, with any renderer but Direct3D 9: pixel_lights.cpp's PixelLights_AddAurora)
+//   LightPasses_LensBody        the pulsar's own lens: its own picture bent round a black hole, and its jets (added 2026-12-15, with any renderer
+//                               but Direct3D 9: pixel_lights.cpp's PixelLights_LensBody)
 // Each asks the renderer given for exactly what pixel_lights.cpp's own passes ask of Direct3D 9, in the same order and with the same numbers.
 //
 // A PICTURE HERE is the renderer's own, as render_seam.h says: a Direct3D 9 texture (and a surface, to draw into) for that renderer, and for the
@@ -107,6 +109,11 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
 	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers);
 void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers);
+// THE PULSAR'S OWN LENS (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_LensBody draws it, which says what is read:
+// the pulsar's own picture (render_screen_passes.h, RenderSeam_BodyPictureEnd) bent round the black hole, and its jets drawn, ADDED onto what
+// is there, red, green and blue only. numbers is sun_light.cpp's PulsarLensNumbers, lightLensBody.psh's c1 to c7. Nothing is drawn without
+// its shader or the picture.
+void LightPasses_LensBody(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers, void *bodyPicture);
 #endif
 
 #endif   // LIGHT_PASSES_H

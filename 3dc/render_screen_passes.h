@@ -47,6 +47,18 @@ void *RenderSeam_FrameCopy(unsigned int width, unsigned int height);
 void *RenderSeam_HoleGasPicture();
 void RenderSeam_ForgetThePassPictures();
 
+// THE PULSAR'S OWN PICTURE (pixel_lights.cpp's bodyPicture; added 2026-12-15 for the AvP port), for the pulsar's own lens (sun_light.cpp, THE
+// PULSAR'S OWN LENS): a picture the frame's size, which the pulsar's ball is drawn into on its own, and which the lens pass reads
+// (light_passes.cpp, LightPasses_LensBody).
+// - RenderSeam_BodyPictureBegin: from now on the passes draw into that picture, emptied first. It is made the first time it is asked for at
+//   this size, which must be the frame's. False, and the log says why once, when it isn't, or the picture can't be made or drawn into: the
+//   passes then still draw where they did.
+// - RenderSeam_BodyPictureEnd: the passes draw where they did before Begin again. Gives the picture, as the renderer above reads it
+//   (ScreenPicture); 0 when no Begin came before it.
+// RenderSeam_ForgetThePassPictures gives it back with the two above, at the renderer's end.
+bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height);
+void *RenderSeam_BodyPictureEnd();
+
 // A PICTURE READ ANOTHER WAY than ScreenPicture's, which is point sampled and held at its edges, from the next rectangle on, until
 // ScreenStopReading takes the stage off (added 2026-12-15 for the AvP port):
 // - RenderSeam_ScreenPictureAs: smooth or point sampled, and repeated or held at its edges across and down (Direct3D's ADDRESSU and ADDRESSV).

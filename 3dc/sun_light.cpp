@@ -23,7 +23,7 @@
 // (HavePicture, MakePicture), and any other's through sun_pictures.h. The bodies of a star system and the aurora are worked out the same way
 // for every renderer (DrawTheSystemsBodies, DrawTheAurora), and each renderer draws them with its own passes: Direct3D 9's in SunLight_Draw
 // (pixel_lights.cpp), any other's in SunLight_DrawThroughTheSeam (light_passes.cpp; added 2026-12-15). Still drawn with Direct3D 9 only, under
-// USE_D3D9: a second sun's shadows, the pulsar's own lens, the ships and the nebula from a ship. Whether the nebula from a ship is drawn now is
+// USE_D3D9: a second sun's shadows, the ships and the nebula from a ship. Whether the nebula from a ship is drawn now is
 // asked the same way with every renderer (SunLight_NebulaNow), so another renderer can draw it.
 
 #include "sun_light.h"
@@ -53,6 +53,9 @@
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
 #include "light_passes.h"       // the sky's passes with any renderer but Direct3D 9 (SunLight_DrawThroughTheSeam), and where they draw (SkyDrawnOn)
+#ifndef USE_D3D9
+#include "render_screen_passes.h"   // the pulsar's own picture, with any renderer but Direct3D 9 (RenderSeam_BodyPictureBegin)
+#endif
 
 #include <stdio.h>
 #include <algorithm>
@@ -3198,8 +3201,9 @@ static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem
 // The pulsar's light on the map is drawn where it was (parts 1 and 2), its disc and beams left out there (lightSkyPulsar.psh: c5.w 2 more).
 // STATED LIMITS: its ball keeps one distance for all of it (it is small); and the pulsar is added over the frame, so it never hides what lies
 // behind it (the hole's disc when the pulsar is in front of it, or the sky).
-// WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port) the lens is not drawn yet: pulsarLensThisFrame stays false, and the pulsar is drawn
-// among the bodies, as Direct3D 9 draws it on a frame its own picture couldn't be made (SunLight_DrawThroughTheSeam)
+// WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port) it is drawn the same way, through the renderer's whole-screen passes: its own
+// picture by render_screen_passes.h (RenderSeam_BodyPictureBegin and End), its pass by light_passes.cpp (LightPasses_LensBody), in
+// SunLight_Draw's order (SunLight_DrawThroughTheSeam)
 static float const kPulsarLeastPixels = 6.0f;
 // the shaders' own numbers for the hole's shadow, copied here: its disc's radius in degrees as drawn at a width of 1 (sunPass.fxh
 // kDiscInsideDegrees), and the shadow's size against it (lightHole.psh kHoleShadow)
@@ -3207,7 +3211,6 @@ static double const kHoleDiscInsideDegrees = 1.5;
 static double const kHoleShadowOfDisc = 2.20;
 static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
 
-#ifdef USE_D3D9   // the pulsar's own lens: with Direct3D 9 only, for now (above), down to PulsarLensNumbers
 static int const kPulsarLensNumbers = 7 * 4;     // lightLensBody.psh's c1 to c7 (PulsarLensNumbers)
 
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
@@ -3325,7 +3328,6 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	return true;
 }
-#endif   // USE_D3D9
 
 // THE OTHER STARS' SKY PICTURE FOR THIS FRAME (SkyPictureForTheStars): made, its sixteen numbers for this frame's view, and the picture
 struct StarsSky
@@ -4724,8 +4726,20 @@ void SunLight_DrawThroughTheSeam(RenderBackend &passes, const LightPassPictures 
 	}
 
 	// SunLight_Draw's order, a to g:
-	// a. THE PULSAR'S OWN LENS, its own picture: not drawn yet with this renderer, so the pulsar is drawn among the bodies (above)
+	// a. THE PULSAR'S OWN LENS (above): the pulsar first, on its own picture (render_screen_passes.h); then it is left out of the frame's own
+	//    drawing
+	float lens[kPulsarLensNumbers];
+	void *bodyPicture = 0;
+
 	pulsarLensThisFrame = false;
+
+	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && d3d.skyPulsarEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) &&
+		RenderSeam_BodyPictureBegin(pictures.width, pictures.height))
+	{
+		DrawTheSystemsBodies(on, 3, starsSky);
+		bodyPicture = RenderSeam_BodyPictureEnd();
+		pulsarLensThisFrame = bodyPicture != 0;
+	}
 
 	// b. under a black hole, the bodies farther than it
 	if (holeSplit)
@@ -4741,7 +4755,11 @@ void SunLight_DrawThroughTheSeam(RenderBackend &passes, const LightPassPictures 
 		SeenDrawn(systemSun);
 	}
 
-	// d. the lens's own pass: none (a)
+	// d. the lens's own pass: the pulsar's own picture bent round the hole, and its jets, added (light_passes.cpp)
+	if (pulsarLensThisFrame)
+	{
+		LightPasses_LensBody(passes, pictures, lens, bodyPicture);
+	}
 
 	// e. a star system's other bodies, after the sun's pass, and on a night with no sun's light too
 	DrawTheSystemsBodies(on, holeSplit ? 2 : 0, starsSky);
