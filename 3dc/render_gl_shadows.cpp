@@ -43,8 +43,6 @@
 #include "3dc.h"
 #include "renderer.h"
 #include "render_common.h"      // d3d: the effects, their layouts and the projection
-#include "VertexBuffer.h"
-#include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "ShaderManager.h"      // kNullEffectID
 #include "logstring.h"
@@ -58,6 +56,9 @@
 #include "render_gl_targets.h"
 #include "render_gl_shadow_mask.h"   // the mask the lights' shadows are added into
 #include "render_screen_passes.h"  // this renderer's whole-screen passes, the light total, and the surface pictures
+
+// render_gl.cpp: a list of triangles drawn from memory, through THE PRISMS' STREAM (added 2026-12-15 for the AvP port)
+bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
 
 #include <math.h>
 #include <stdint.h>
@@ -103,17 +104,10 @@ namespace
 	// The stencil marks are only right with 8 bits: Direct3D 9's pass asks for the same (a depth of 24 bits with a stencil of 8)
 	const GLint kStencilBitsNeeded = 8;
 
-	// The most corners sent in one draw: a whole number of triangles, under the 65,536 a 16-bit index can name
+	// The most corners sent in one draw: a whole number of triangles (576 KB), so a light's prisms go to the card in pieces each part of the
+	// prisms' stream holds (render_gl.cpp, THE STREAMS FROM MEMORY)
 	const uint32_t kCornersPerDraw = 3 * 16384;
 	const uint32_t kCornerBytes = 3 * sizeof(float);   // x, y and z: d3d.volumeDecl's one part
-
-	// The buffers the prisms go to the card in, made the first time a light is marked and kept for the run. The index buffer only ever holds
-	// 0, 1, 2 and on, so each draw is a plain list of triangles from the corner buffer, as Direct3D's DrawPrimitiveUP with a list. Their bytes are
-	// let go of when the program ends; render_gl.cpp only calls OpenGL for that while the window's context is still there.
-	VertexBuffer prismCorners;
-	IndexBuffer prismOrder;
-	bool prismBuffersMade = false;
-	bool prismBuffersFailed = false;
 
 	// One corner of a flat square over the screen, laid out as d3d.rhwDecl says: a place of four numbers, a colour, a place on a picture
 	struct ScreenCorner
@@ -196,33 +190,6 @@ namespace
 		GLint bits = 0;
 		gl.GetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, framebuffer == 0 ? GL_STENCIL : GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE, &bits);
 		return bits;
-	}
-
-	// Makes the two buffers the prisms are drawn from, the first time. False, once and for the rest of the run, if the game's calls refuse.
-	bool MakeThePrismBuffers()
-	{
-		if (prismBuffersMade || prismBuffersFailed)
-		{
-			return prismBuffersMade;
-		}
-
-		uint16_t *order = 0;
-
-		if (!prismCorners.Create(kCornersPerDraw, kCornerBytes, USAGE_DYNAMIC) || !prismOrder.Create(kCornersPerDraw, USAGE_STATIC) || !prismOrder.Lock(&order))
-		{
-			prismBuffersFailed = true;
-			SayOnce("the buffers for the prisms couldn't be made, so no shadow is marked");
-			return false;
-		}
-
-		for (uint32_t i = 0; i < kCornersPerDraw; i++)
-		{
-			order[i] = (uint16_t)i;
-		}
-
-		prismOrder.Unlock();
-		prismBuffersMade = true;
-		return true;
 	}
 
 	// Lets drawing happen only in the part of the screen a light can reach. The box is in the card's numbers, -1 to 1 across and up; the
@@ -366,7 +333,7 @@ void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reac
 	// whole triangles only
 	uint32_t const total = (corners && count > 0) ? (uint32_t)count - (uint32_t)count % 3 : 0;
 
-	if (total == 0 || !MakeThePrismBuffers())
+	if (total == 0)
 	{
 		return;
 	}
@@ -385,24 +352,17 @@ void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reac
 
 	d3d.effectSystem->SetActive(d3d.volumeEffect);
 	d3d.effectSystem->SetVertexShaderConstant(d3d.volumeEffect, 0, CONST_MATRIX, &d3d.matProjection);   // volume.vsh's WorldToClip
-	d3d.volumeDecl->Set();
 
+	// each piece written into the prisms' stream and drawn from where it lies, as Direct3D's DrawPrimitiveUP with a list (render_gl.cpp)
 	for (uint32_t start = 0; start < total; start += kCornersPerDraw)
 	{
 		uint32_t const these = (total - start < kCornersPerDraw) ? total - start : kCornersPerDraw;
-		void *to = 0;
 
-		if (!R_LockVertexBuffer(prismCorners, 0, these * kCornerBytes, &to, USAGE_DYNAMIC))
+		if (!RenderGL_DrawListFromMemory(*d3d.volumeDecl, corners + (size_t)start * 3, these, kCornerBytes))
 		{
-			SayOnce("the prisms' buffer couldn't be locked, so a light's shadow is missing");
+			SayOnce("the prisms couldn't be sent to the card, so a light's shadow is missing");
 			return;
 		}
-
-		memcpy(to, corners + (size_t)start * 3, (size_t)these * kCornerBytes);
-		prismCorners.Unlock();
-		prismCorners.Set();
-		prismOrder.Set();
-		R_DrawIndexedPrimitive(0, 0, these, 0, these / 3);
 	}
 
 	FrameTiming_Mark(kStagePrismsSent);

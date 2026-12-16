@@ -2261,16 +2261,33 @@ namespace
 	const int kSmallestScreenSide = 320;
 	const int kLargestScreenSide = 16384;
 
-	// THE STRIPS' STREAM (R_DrawStripFromMemory, render_gl_strips.h): one store on the card for every strip drawn from memory, made once, in
-	// kCardCopies parts, one a frame in turn. A strip is written after the frame's last one without a wait (GL_MAP_UNSYNCHRONIZED_BIT, as THE
-	// COPIES ON THE CARD are) and drawn from where it lies. Its part is written so only once the frame that last used it is finished (CopyIsFree,
-	// with stripBuffer.lastFrame); else, and when the part fills or a map fails, the frame's strips are written with glBufferSubData, which waits.
-	// Before 2026-12-15 each strip had a new store made with glBufferData, of the same size, in the same buffer: on Mesa's driver for Direct3D 12
-	// (the RTX) only the first of a string's tall-font letters was drawn.
-	RendererThing stripBuffer;
-	RenderGLStripStream stripStream;
+	// THE STREAMS FROM MEMORY (WriteIntoStream, render_gl_strips.h). What the game draws straight from its own memory (Direct3D's DrawPrimitiveUP)
+	// is written into a store on the card made for it, in kCardCopies parts, one a frame in turn. A draw's corners are written after the frame's
+	// last ones without a wait (GL_MAP_UNSYNCHRONIZED_BIT, as THE COPIES ON THE CARD are) and drawn from where they lie. A part is written so only
+	// once the frame that last used it is finished (CopyIsFree, with the store's lastFrame); else, and when the part fills or a map fails, the rest
+	// of the frame's are written with glBufferSubData, which waits. There are two:
+	// - THE STRIPS' STREAM (R_DrawStripFromMemory): the tall font's letters, the film's picture, the screen passes' and the shadows' squares.
+	//   Before 2026-12-15 each strip had a new store made with glBufferData, of the same size, in the same buffer: on Mesa's driver for Direct3D
+	//   12 (the RTX) only the first of a string's tall-font letters was drawn.
+	// - THE PRISMS' STREAM (RenderGL_DrawListFromMemory): the shadows' prisms (render_gl_shadows.cpp), some MB a frame with a few lights. Before
+	//   2026-12-15 each piece of each light's prisms was locked into one buffer from its start, so from the third piece in a frame every piece
+	//   waited for the card (THE COPIES ON THE CARD keeps 3 copies): a thrown flare, a light with shadows of its own, made the game crawl. A frame
+	//   that fills its part makes the store twice as big for the frames after it, up to its most, so only that frame waits.
+	struct StreamFromMemory
+	{
+		RendererThing store;
+		RenderGLStripStream places;
+		uint64_t partBytes;       // a part's bytes now
+		uint64_t mostPartBytes;   // the most a part grows to (the strips' stream doesn't grow)
+		bool filled;              // a frame filled its part: the store is made again, twice as big, at the next frame's first write
+
+		StreamFromMemory(uint64_t part, uint64_t most) : partBytes(part), mostPartBytes(most), filled(false) {}
+	};
+
 	const uint64_t kMostStripBytes = 1024 * 1024;
-	const uint64_t kStripPartBytes = 2 * kMostStripBytes;   // a frame's strips (a tall-font letter is 4 corners of 32 bytes); the biggest one fits
+	const uint64_t kMostListBytes = 1024 * 1024;
+	StreamFromMemory strips(2 * kMostStripBytes, 2 * kMostStripBytes);   // a frame's strips (a tall-font letter is 4 corners of 32 bytes); the biggest one fits
+	StreamFromMemory prisms(4 * kMostListBytes, 32 * kMostListBytes);    // a frame's prisms: 4 MB a part at first (about 350,000 corners), 32 MB at most
 
 	// The two pictures every renderer has (renderer.h), made with the pictures' own calls: "missing", hot pink, for a picture that can't be
 	// loaded, and "white", where nothing is textured. Made in the same order as Direct3D's, so every later picture gets the same id too.
@@ -2817,9 +2834,124 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 	return true;
 }
 
+// Writes `bytes` bytes of the game's memory into stream s (THE STREAMS FROM MEMORY, above, and render_gl_strips.h), `stride` bytes a corner, and
+// says where they went: place, a whole number of corners from the store's start. False, with the refusal counted, when the store can't be made
+// or the bytes can't be put in it.
+static bool WriteIntoStream(StreamFromMemory &s, const void *from, uint64_t bytes, uint32_t stride, uint64_t &place)
+{
+	// a frame filled its part: from the next frame on the store is twice as big. A new one: OpenGL keeps the old one until the card has finished
+	// the frames that read it.
+	if (s.store.buffer && s.filled && s.places.frame != frameNow && s.partBytes < s.mostPartBytes)
+	{
+		gl.DeleteBuffers(1, &s.store.buffer);
+		s.store.buffer = 0;
+		s.partBytes = std::min(s.partBytes * 2, s.mostPartBytes);
+	}
+
+	// the store, made at the first write and checked to be made. When a bigger one can't be made, the one before's size is the most from then on.
+	while (!s.store.buffer)
+	{
+		gl.GenBuffers(1, &s.store.buffer);
+
+		if (!s.store.buffer)
+		{
+			refused[kNotOnTheCard]++;
+			return false;
+		}
+
+		ReadOffTheErrors();   // so the check below is about this glBufferData only
+		gl.BindBuffer(GL_COPY_WRITE_BUFFER, s.store.buffer);
+		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)(s.partBytes * kCardCopies), NULL, GL_STREAM_DRAW);
+
+		if (gl.GetError() != GL_NO_ERROR)
+		{
+			ReadOffTheErrors();
+			gl.DeleteBuffers(1, &s.store.buffer);
+			s.store.buffer = 0;
+
+			uint64_t const before = s.store.cardBytes / kCardCopies;   // the size of the store before, 0 for none
+
+			if (before == 0 || before >= s.partBytes)
+			{
+				refused[kNotOnTheCard]++;
+				return false;
+			}
+
+			s.partBytes = before;
+			s.mostPartBytes = s.partBytes;
+			continue;
+		}
+
+		s.store.serial = nextSerial++;
+		s.store.cardBytes = s.partBytes * kCardCopies;   // its store on the card, which PlaceOnTheCard checks the layout's place against
+
+		for (uint32_t c = 0; c < kCardCopies; c++)
+		{
+			s.store.lastFrame[c] = 0;
+		}
+
+		s.places = RenderGLStripStream();
+		s.filled = false;
+	}
+
+	// the frame's first write: its part is written without a wait only if the frame that last used it is finished
+	uint32_t const part = RenderGLStrips_Part(frameNow, kCardCopies);
+
+	if (s.places.frame != frameNow)
+	{
+		RenderGLStrips_StartFrame(s.places, frameNow, CopyIsFree(s.store, part));
+	}
+
+	// where it goes: inside this frame's part, a whole number of corners from the store's start (render_gl_strips.h). Back at the part's start,
+	// the part was full.
+	uint64_t const usedBefore = s.places.used;
+
+	if (!RenderGLStrips_Place(s.places, frameNow, kCardCopies, s.partBytes, bytes, stride, place) || place + bytes > s.store.cardBytes)
+	{
+		refused[kOutsideTheCopy]++;
+		return false;
+	}
+
+	if (usedBefore > 0 && place < (uint64_t)part * s.partBytes + usedBefore)
+	{
+		s.filled = true;
+	}
+
+	gl.BindBuffer(GL_COPY_WRITE_BUFFER, s.store.buffer);
+
+	bool sent = false;
+
+	if (!s.places.waits)
+	{
+		void *const into = gl.MapBufferRange(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)bytes, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT);
+
+		if (into)
+		{
+			memcpy(into, from, (size_t)bytes);
+			sent = gl.UnmapBuffer(GL_COPY_WRITE_BUFFER) == GL_TRUE;
+		}
+
+		if (!sent)
+		{
+			// the error the map or the unmap left is read off (ReadOffTheErrors says why), and the rest of the frame's writes wait
+			ReadOffTheErrors();
+			s.places.waits = true;
+		}
+	}
+
+	if (!sent)
+	{
+		gl.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)bytes, from);
+	}
+
+	// the frame this part was last used in, so it is written without a wait again only once the card has finished that frame
+	s.store.lastFrame[part] = frameNow;
+	return true;
+}
+
 // A strip of triangles from the game's own memory, with the layout given: triangles + 2 corners, stride bytes apart (Direct3D's
 // DrawPrimitiveUP with a strip). The tall font's letters, the film's picture and the screen passes' and shadows' squares are drawn so, each
-// written into THE STRIPS' STREAM (above, and render_gl_strips.h).
+// written into THE STRIPS' STREAM (THE STREAMS FROM MEMORY, above).
 bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride)
 {
 	uint64_t const bytes = ((uint64_t)triangles + 2) * stride;
@@ -2837,89 +2969,14 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 		return false;
 	}
 
-	// THE STRIPS' STREAM: its store, made at the first strip and checked to be made
-	if (!stripBuffer.buffer)
-	{
-		gl.GenBuffers(1, &stripBuffer.buffer);
-
-		if (!stripBuffer.buffer)
-		{
-			refused[kNotOnTheCard]++;
-			return false;
-		}
-
-		ReadOffTheErrors();   // so the check below is about this glBufferData only
-		gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
-		gl.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)(kStripPartBytes * kCardCopies), NULL, GL_STREAM_DRAW);
-
-		if (gl.GetError() != GL_NO_ERROR)
-		{
-			ReadOffTheErrors();
-			gl.DeleteBuffers(1, &stripBuffer.buffer);
-			stripBuffer.buffer = 0;
-			refused[kNotOnTheCard]++;
-			return false;
-		}
-
-		stripBuffer.serial = nextSerial++;
-		stripBuffer.cardBytes = kStripPartBytes * kCardCopies;   // its store on the card, which PlaceOnTheCard checks the layout's place against
-
-		for (uint32_t c = 0; c < kCardCopies; c++)
-		{
-			stripBuffer.lastFrame[c] = 0;
-		}
-
-		stripStream = RenderGLStripStream();
-	}
-
-	// the frame's first strip: its part is written without a wait only if the frame that last used it is finished
-	uint32_t const part = RenderGLStrips_Part(frameNow, kCardCopies);
-
-	if (stripStream.frame != frameNow)
-	{
-		RenderGLStrips_StartFrame(stripStream, frameNow, CopyIsFree(stripBuffer, part));
-	}
-
-	// where it goes: inside this frame's part, a whole number of corners from the store's start (render_gl_strips.h)
 	uint64_t place = 0;
 
-	if (!RenderGLStrips_Place(stripStream, frameNow, kCardCopies, kStripPartBytes, bytes, stride, place) || place + bytes > stripBuffer.cardBytes)
+	if (!WriteIntoStream(strips, corners, bytes, stride, place))
 	{
-		refused[kOutsideTheCopy]++;
 		return false;
 	}
 
-	gl.BindBuffer(GL_COPY_WRITE_BUFFER, stripBuffer.buffer);
-
-	bool sent = false;
-
-	if (!stripStream.waits)
-	{
-		void *const into = gl.MapBufferRange(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)bytes, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT);
-
-		if (into)
-		{
-			memcpy(into, corners, (size_t)bytes);
-			sent = gl.UnmapBuffer(GL_COPY_WRITE_BUFFER) == GL_TRUE;
-		}
-
-		if (!sent)
-		{
-			// the error the map or the unmap left is read off (ReadOffTheErrors says why), and the rest of the frame's strips wait
-			ReadOffTheErrors();
-			stripStream.waits = true;
-		}
-	}
-
-	if (!sent)
-	{
-		gl.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)place, (GLsizeiptr)bytes, corners);
-	}
-
-	// the frame this part was last used in, so it is written without a wait again only once the card has finished that frame
-	stripBuffer.lastFrame[part] = frameNow;
-
-	if (!PointTheLayout(*decl.declaration, stripBuffer, stride, false))
+	if (!PointTheLayout(*decl.declaration, strips.store, stride, false))
 	{
 		refused[kNotOnTheCard]++;
 		return false;
@@ -2928,6 +2985,45 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 	// not counted as a draw: Direct3D's DrawPrimitiveUP never was (FrameTiming_CountDraw counts the list draws), so the two counts stay the same
 	UseTheProgram(*program);
 	gl.DrawArrays(GL_TRIANGLE_STRIP, (GLint)(place / stride), (GLsizei)(triangles + 2));
+	return true;
+}
+
+// A list of triangles from the game's own memory, with the layout given: count corners, a whole number of triangles, stride bytes apart
+// (Direct3D's DrawPrimitiveUP with a list). The shadows' prisms are drawn so (render_gl_shadows.cpp), each piece written into THE PRISMS'
+// STREAM (THE STREAMS FROM MEMORY, above). Added 2026-12-15 for the AvP port.
+bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	uint64_t const bytes = (uint64_t)count * stride;
+	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
+
+	if (!decl.declaration || !corners || count == 0 || count % 3 != 0 || stride == 0 || bytes > kMostListBytes)
+	{
+		refused[kNoBuffers]++;
+		return false;
+	}
+
+	if (!program)
+	{
+		refused[kNoShaderPair]++;
+		return false;
+	}
+
+	uint64_t place = 0;
+
+	if (!WriteIntoStream(prisms, corners, bytes, stride, place))
+	{
+		return false;
+	}
+
+	if (!PointTheLayout(*decl.declaration, prisms.store, stride, false))
+	{
+		refused[kNotOnTheCard]++;
+		return false;
+	}
+
+	// not counted as a draw, as the strips aren't: Direct3D draws its prisms with DrawPrimitiveUP (d3d_render.cpp)
+	UseTheProgram(*program);
+	gl.DrawArrays(GL_TRIANGLES, (GLint)(place / stride), (GLsizei)count);
 	return true;
 }
 
@@ -3125,9 +3221,14 @@ void ReleaseDirect3D()
 
 		gl.DeleteSamplers(2, heldDownSamplers);
 
-		if (stripBuffer.buffer)
+		if (strips.store.buffer)
 		{
-			gl.DeleteBuffers(1, &stripBuffer.buffer);
+			gl.DeleteBuffers(1, &strips.store.buffer);
+		}
+
+		if (prisms.store.buffer)
+		{
+			gl.DeleteBuffers(1, &prisms.store.buffer);
 		}
 
 		for (uint32_t i = 0; i < kCardCopies; i++)
@@ -3143,9 +3244,13 @@ void ReleaseDirect3D()
 	}
 
 	programs.clear();
-	stripBuffer.buffer = 0;
-	stripBuffer.cardBytes = 0;
-	stripStream = RenderGLStripStream();
+	for (StreamFromMemory *s : { &strips, &prisms })
+	{
+		s->store.buffer = 0;
+		s->store.cardBytes = 0;
+		s->places = RenderGLStripStream();
+		s->filled = false;
+	}
 
 	for (uint32_t i = 0; i < kCardCopies; i++)
 	{
