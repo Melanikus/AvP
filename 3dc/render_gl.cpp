@@ -3412,6 +3412,7 @@ void ReleaseDirect3D()
 
 		DeleteSamplersForgetting(2, heldDownSamplers);
 		DeleteSamplersForgetting(1, &heldDownSmallerCopiesSampler);
+		DeleteSamplersForgetting(4, &smallerCopiesSamplers[0][0]);   // the four that read the smaller copies (they were never let go: four more at every start)
 
 		if (strips.store.buffer)
 		{
@@ -3451,6 +3452,7 @@ void ReleaseDirect3D()
 	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
 	heldDownSamplers[0] = heldDownSamplers[1] = 0;
 	heldDownSmallerCopiesSampler = 0;
+	smallerCopiesSamplers[0][0] = smallerCopiesSamplers[0][1] = smallerCopiesSamplers[1][0] = smallerCopiesSamplers[1][1] = 0;
 }
 
 // ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----
