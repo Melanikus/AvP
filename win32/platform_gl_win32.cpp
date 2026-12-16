@@ -13,6 +13,7 @@
 #include "platform_gl.h"
 #include "os_header.h"
 #include "logstring.h"
+#include "ConfigFile.h"   // Config_GetBool: the one setting both renderers wait for the screen by ([VideoMode] UseVSync)
 
 #include <GL/glcorearb.h>
 #include <GL/wglext.h>
@@ -183,6 +184,23 @@ bool PlatformGL_MakeContext(void)
 	windowDC = dc;
 	context = core;
 	described = "OpenGL " + DriverWords(GL_VERSION) + " core: " + DriverWords(GL_RENDERER);
+
+	// WHETHER A FRAME WAITS FOR THE SCREEN: by the setting Direct3D 9's present interval reads (d3_func.cpp, [VideoMode] UseVSync: on unless a settings file or Hudson's vsync=off, or a run on no screen,
+	// says off), so one switch decides it for both renderers. Until this the window never said, and the driver's own default held every frame to the screen's 60 or 30 a second, whatever was asked.
+	// A driver with no wglSwapIntervalEXT keeps its default, and the log says so when the wait was to be off.
+	{
+		bool const waits = Config_GetBool("[VideoMode]", "UseVSync", true);
+		PFNWGLSWAPINTERVALEXTPROC const swapInterval = reinterpret_cast<PFNWGLSWAPINTERVALEXTPROC>(wglGetProcAddress("wglSwapIntervalEXT"));
+
+		if (swapInterval != NULL && swapInterval(waits ? 1 : 0))
+		{
+			LogString(waits ? "OpenGL: a frame waits for the screen ([VideoMode] UseVSync is on)" : "OpenGL: a frame does not wait for the screen ([VideoMode] UseVSync is off)");
+		}
+		else if (!waits)
+		{
+			LogString("OpenGL: [VideoMode] UseVSync is off, but this driver has no wglSwapIntervalEXT, so a frame waits for the screen as the driver's own default has it");
+		}
+	}
 
 	// What the window was granted, not what was asked for (the pixel format asks for 24 bits of depth and 8 of stencil): the shadows' stencil needs its 8, and a log that says it
 	// proves it, as the Linux window's line does
