@@ -528,6 +528,7 @@
     <ClCompile Include="..\..\3dc\render_gl_screen_passes.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_shadow_mask.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_shadows.cpp" />
+    <ClCompile Include="..\..\3dc\render_gl_star_globe.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_states.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_sun_pictures.cpp" />
     <ClCompile Include="..\..\3dc\render_gl_surface_pictures.cpp" />
@@ -566,6 +567,7 @@
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
     <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
+    <ClCompile Include="..\..\3dc\star_globe_data.cpp" />
     <ClCompile Include="..\..\3dc\static_level.cpp" />
     <ClCompile Include="..\..\3dc\sun_casters.cpp" />
     <ClCompile Include="..\..\3dc\sun_light.cpp" />
@@ -817,6 +819,7 @@
     <ClInclude Include="..\..\3dc\editor_sky_map.h" />
     <ClInclude Include="..\..\3dc\render_start.h" />
     <ClInclude Include="..\..\3dc\star_globe.h" />
+    <ClInclude Include="..\..\3dc\star_globe_data.h" />
     <ClInclude Include="..\..\3dc\view_ways.h" />
     <ClInclude Include="..\..\3dc\level_switch.h" />
     <ClInclude Include="..\..\3dc\reverb_choice.h" />

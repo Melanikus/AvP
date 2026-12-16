@@ -25,6 +25,7 @@
 #include <string>
 
 #include "renderer.h"   // texID_t
+#include "render_gl_volume.h"   // the bounds of a volume
 
 namespace RenderGLCard
 {
@@ -95,6 +96,41 @@ namespace RenderGLCard
 		uint32_t buffer;
 		uint32_t array;
 		uint32_t cornerCount;
+	};
+
+	// A cube of bytes, one a texel (a volume: a picture with three ways): made once from bytes in memory, read smoothed between its texels and wrapped at its edges on every side. The
+	// star globe's noise is one (Tex1 in its pixel shader is a sampler3D). Tao 3: the size and the byte count are held to VolumeSizeIsRight (render_gl_volume.h) before a byte is made.
+	class Volume
+	{
+	public:
+		Volume();
+		~Volume();
+
+		// False for no bytes, a size or byte count VolumeSizeIsRight refuses, or nothing OpenGL could make
+		bool Make(uint32_t texels, const uint8_t *bytes, size_t size);
+		bool IsMade() const { return texture != 0; }
+		uint32_t Texels() const { return texels; }
+		void Release();
+
+		// On a unit (0 to 7), for the shader's TexN to read. False for nothing made
+		bool Bind(uint32_t unit);
+
+	private:
+		uint32_t texture;
+		uint32_t texels;
+	};
+
+	// The card's colour writes, set for one drawing and put back as they were when this goes out of scope (the star globe writes no alpha: the game's sky passes read an alpha of half or
+	// under as sky). Nothing is set when OpenGL can't be called.
+	class ColourWrites
+	{
+	public:
+		ColourWrites(bool red, bool green, bool blue, bool alpha);
+		~ColourWrites();
+
+	private:
+		bool changed;
+		unsigned char was[4];
 	};
 
 	// A grid of corners with its index numbers (stream 0: two floats a corner), drawn with a second buffer of corners (stream 1: four shorts a corner, read as they are)

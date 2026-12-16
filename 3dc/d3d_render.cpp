@@ -6534,7 +6534,11 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 
 	return drawn;
 #else
-	return false;
+	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home. SunLight_NebulaNow says whether one is, and gives the system's own number.
+	// The level editor's views of a level with no star system (noSystem) are the editor's, and the editor draws with Direct3D 9 only
+	unsigned int globeSeed = 0;
+
+	return !noSystem && SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true);
 #endif   // USE_D3D9
 }
 
