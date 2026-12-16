@@ -8,8 +8,9 @@
 //   LightPasses_AddShareToMask  a light baked into the walls: its share added to the mask, on the pixels the stencil marked as its shadow
 //   LightPasses_AddLight        a light added per pixel: its light on each pixel, as the total and the mask allow
 //   LightPasses_AddLampGlint    the wet glint where the painted shoulder lamp lands
-//   LightPasses_AddSun          the sun's light and shadow on each pixel (added 2026-12-15: pixel_lights.cpp's PixelLights_AddSun, without
-//                               its black hole's own shader, its copy of the frame and its pictures of the clouds and the hole's gas)
+//   LightPasses_AddSun          the sun's light and shadow on each pixel, and on the sky the star itself and all round it (added 2026-12-15:
+//                               pixel_lights.cpp's PixelLights_AddSun; with any renderer but Direct3D 9 its black hole too, with its copy of
+//                               the frame and its pictures of the clouds and the hole's gas, modified 2026-12-15 for the AvP port)
 // Each asks the renderer given for exactly what pixel_lights.cpp's own passes ask of Direct3D 9, in the same order and with the same numbers.
 //
 // A PICTURE HERE is the renderer's own, as render_seam.h says: a Direct3D 9 texture (and a surface, to draw into) for that renderer, and for the

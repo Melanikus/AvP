@@ -39,3 +39,34 @@ int RenderSeam_LightTotal(int, int)
 void RenderSeam_ForgetTheLightTotal()
 {
 }
+
+// nor a frame to copy, a black hole's gas to make, or a picture to read another way (added 2026-12-15 for the AvP port)
+void *RenderSeam_FrameCopy(unsigned int, unsigned int)
+{
+	return 0;
+}
+
+void *RenderSeam_HoleGasPicture()
+{
+	return 0;
+}
+
+void RenderSeam_ForgetThePassPictures()
+{
+}
+
+void RenderSeam_ScreenPictureAs(uint32_t, void *, bool, bool, bool)
+{
+}
+
+void RenderSeam_ScreenGamePicture(uint32_t, texID_t, bool, bool, bool)
+{
+}
+
+void RenderSeam_ScreenHides()
+{
+}
+
+void RenderSeam_ScreenAddsColourOnly()
+{
+}
