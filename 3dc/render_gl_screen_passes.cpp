@@ -678,6 +678,14 @@ void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, 
 	RenderSeam_ScreenPictureAs(stage, (void *)(uintptr_t)RenderGL_PictureName(picture), smooth, repeatedAcross, repeatedDown);
 }
 
+void RenderSeam_ScreenGamePictureWithCopies(uint32_t stage, texID_t picture)
+{
+	if (!RenderGL_SetStagePictureHeldDownWithCopies(stage, RenderGL_PictureName(picture)))
+	{
+		SayOnce(saidPictureAsStage, "a pass put a picture on stage " + std::to_string(stage) + ", which this renderer hasn't got, so it was left out");
+	}
+}
+
 void RenderSeam_ScreenHides()
 {
 	if (!CanCallOpenGL())

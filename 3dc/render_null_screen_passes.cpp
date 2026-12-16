@@ -63,6 +63,10 @@ void RenderSeam_ScreenGamePicture(uint32_t, texID_t, bool, bool, bool)
 {
 }
 
+void RenderSeam_ScreenGamePictureWithCopies(uint32_t, texID_t)
+{
+}
+
 void RenderSeam_ScreenHides()
 {
 }

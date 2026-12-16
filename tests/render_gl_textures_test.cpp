@@ -7,7 +7,7 @@
 // writes is what OpenGL holds (blue, green, red, alpha as red, green, blue, alpha), R_SetTexture really binds the picture (and not twice, and not past the
 // eighth stage), the wrap the game asks for is the wrap the picture has, a picture from the game's own red, green, blue, alpha bytes is the same colours, the
 // menu font's letters are laid where they go with their black see-through, DeRedTexture takes pure red out, a picture with all its smaller copies has each
-// copy, and what OpenGL 1.1 can't make (a picture drawn into, DXT5, a picture from a file, 24 bits, a size outside the range) is refused with a message and
+// copy, a picture in DXT5 is made, and what OpenGL 1.1 can't make (a picture drawn into, a picture from a file, 24 bits, a size outside the range) is refused with a message and
 // leaves no texture. And a picture let go is gone from OpenGL.
 //
 // The texture manager is stood in (the test's own Tex_GetTexture and the rest), so the game's numbers for pictures are the test's.
@@ -251,7 +251,9 @@ int main()
 		Check(!R_CreateTexture(64, 99999, 32, TextureUsage_Normal, texture) && texture.texture == 0, "a height of 99999 is refused");
 		Check(!R_CreateTexture(64, 64, 32, (enum TextureUsage)9, texture) && texture.texture == 0, "an unknown usage is refused");
 		Check(errorsSaid >= errorsBefore + 5, "each with a message on the console");
-		Check(!R_CreateDxt5TextureWithCopies(64, 32, 4, texture) && texture.texture == 0, "a picture in DXT5 is not made");
+		Check(R_CreateDxt5TextureWithCopies(64, 32, 7, texture) && texture.texture != 0 && texture.bitsPerPixel == 8, "a picture in DXT5 is made, at 8 bits a pixel as Direct3D's says");
+		R_ReleaseTexture(texture);
+		Check(!R_CreateDxt5TextureWithCopies(48, 32, 4, texture) && texture.texture == 0, "and one in DXT5 that isn't a power of two is refused");
 		Check(!R_CreateTextureFromFile("graphics/font.tga", texture) && texture.texture == 0, "nor is a picture from an image file");
 		Check(!R_CreateTextureWithCopies(24, 3, texture) && texture.texture == 0, "a picture with copies that isn't a power of two is refused");
 		Check(!R_CreateTextureWithCopies(16, 9, texture) && texture.texture == 0, "and one with more copies than its size has");

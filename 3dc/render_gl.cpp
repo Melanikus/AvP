@@ -2007,6 +2007,7 @@ namespace
 		bool smooth;
 		bool clamped;
 		bool heldDown;   // repeated across and held at its top and bottom (RenderGL_SetStagePictureHeldDown); clamped is then false
+		bool smallerCopies;   // with heldDown: read through its smaller copies, blended (RenderGL_SetStagePictureHeldDownWithCopies)
 	};
 
 	StagePicture stagePictures[kMostStages] = {};
@@ -2023,6 +2024,11 @@ namespace
 	// with ADDRESSV CLAMP: a black hole's gas, round its disc and across it, and the sky's bodies and their clouds round their globes; added
 	// 2026-12-15 for the AvP port)
 	GLuint heldDownSamplers[2] = { 0, 0 };
+
+	// The same held-down way, smooth, read through the picture's smaller copies, blended (Direct3D's MIPFILTER LINEAR): a sky body's picture and its
+	// clouds', as pixel_lights.cpp reads them, so a body far off reads the picture's small copy and not a few of its pixels. A game picture made here has
+	// its last copy set (GL_TEXTURE_MAX_LEVEL, gl_picture.cpp), so it reads whole with any number of copies. (Added 2026-12-15 for the AvP port.)
+	GLuint heldDownSmallerCopiesSampler = 0;
 
 	// The same, smooth, with the smaller copies blended as the picture has them (Direct3D's MIPFILTER_LINEAR). Only for a picture that has them all down
 	// to one texel, as a relief map and the flat picture that stands in for one do: a card reads any other as no picture at all.
@@ -2070,6 +2076,12 @@ namespace
 				gl.SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, edge);
 			}
 		}
+
+		gl.GenSamplers(1, &heldDownSmallerCopiesSampler);
+		gl.SamplerParameteri(heldDownSmallerCopiesSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		gl.SamplerParameteri(heldDownSmallerCopiesSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		gl.SamplerParameteri(heldDownSmallerCopiesSampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
+		gl.SamplerParameteri(heldDownSmallerCopiesSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	}
 
 	// Everything a draw needs from the program: the program itself, the numbers set since it last drew, and each stage's picture, read as the record says
@@ -2125,7 +2137,7 @@ namespace
 
 			gl.ActiveTexture(GL_TEXTURE0 + stage);
 			gl.BindTexture(GL_TEXTURE_2D, own.on ? own.picture : RenderGL_StagePictureName(stage));
-			gl.BindSampler(stage, (own.on && own.heldDown) ? heldDownSamplers[smooth] :
+			gl.BindSampler(stage, (own.on && own.heldDown) ? (own.smallerCopies ? heldDownSmallerCopiesSampler : heldDownSamplers[smooth]) :
 				(!own.on && stageReadsSmallerCopies[stage]) ? smallerCopiesSamplers[smooth][clamped] : samplers[smooth][clamped]);
 		}
 
@@ -2550,6 +2562,7 @@ bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth,
 	stagePictures[stage].smooth = smooth;
 	stagePictures[stage].clamped = clamped;
 	stagePictures[stage].heldDown = false;
+	stagePictures[stage].smallerCopies = false;
 	return true;
 }
 
@@ -2561,6 +2574,17 @@ bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool
 	}
 
 	stagePictures[stage].heldDown = true;
+	return true;
+}
+
+bool RenderGL_SetStagePictureHeldDownWithCopies(uint32_t stage, unsigned int picture)
+{
+	if (!RenderGL_SetStagePictureHeldDown(stage, picture, true))
+	{
+		return false;
+	}
+
+	stagePictures[stage].smallerCopies = true;
 	return true;
 }
 
@@ -3220,6 +3244,7 @@ void ReleaseDirect3D()
 		}
 
 		gl.DeleteSamplers(2, heldDownSamplers);
+		gl.DeleteSamplers(1, &heldDownSmallerCopiesSampler);
 
 		if (strips.store.buffer)
 		{
@@ -3258,6 +3283,7 @@ void ReleaseDirect3D()
 	}
 	samplers[0][0] = samplers[0][1] = samplers[1][0] = samplers[1][1] = 0;
 	heldDownSamplers[0] = heldDownSamplers[1] = 0;
+	heldDownSmallerCopiesSampler = 0;
 }
 
 // ---- STRAIGHT TO THE CARD (renderer.h's R_Straight* and R_SetPlainPicture) ----

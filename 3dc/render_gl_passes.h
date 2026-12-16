@@ -34,6 +34,10 @@ bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth,
 // gas, round its disc and across it; a sky body and its clouds, round its globe). Added 2026-12-15 for the AvP port.
 bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool smooth);
 
+// The same, smooth, read through the picture's smaller copies, blended (Direct3D's MIPFILTER LINEAR): a sky body's picture and its clouds'. Added
+// 2026-12-15 for the AvP port.
+bool RenderGL_SetStagePictureHeldDownWithCopies(uint32_t stage, unsigned int picture);
+
 // The game's own picture on this stage is read through its smaller copies, blended (Direct3D's MIPFILTER_LINEAR), from the next draw on, smooth or point sampled as the stage's filtering says;
 // false puts it back to the biggest copy only, as every stage starts. Only for a picture that has all its copies down to one texel (a relief map).
 void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on);
