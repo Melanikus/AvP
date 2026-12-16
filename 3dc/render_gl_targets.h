@@ -116,9 +116,14 @@ bool GLTarget_Size(GLTargetId id, int *width, int *height);
 // Clears one colour picture to a colour, as Direct3D's Clear does: whatever the colour write mask is, and with the scissor as it is. The mask is put back. The target does not need to be bound.
 bool GLTarget_ClearColour(GLTargetId id, int output, float red, float green, float blue, float alpha);
 
-// The world's depth and stencil, as the scene has them on the screen now, into this target's own depth (or depth and stencil: a D24S8 one gets both, a D24X8 one the depth only). The target
-// has to be the screen's own size and have a depth. False, and the log says why, if it can't. The scissor is as it was afterwards (a copy ignores it).
+// The world's depth, as the scene has it on the screen now, into this target's own depth, and a D24S8 target's stencil emptied to 0 (the window's stencil is not copied: no pass reads it, and
+// copying it was slow on some cards; render_gl_targets.cpp, THE DEPTH COPIES, says how slow). The target has to be the screen's own size and have a depth. False, and the log says why, if it
+// can't. The scissor is as it was afterwards (a copy ignores it). (Changed 2026-12-15 for the AvP port: the stencil was copied too.)
 bool GLTarget_CopyWorldDepth(GLTargetId id);
+
+// The same from one target's depth into another's, the two the same size and both with a depth: the world's depth read once from the window and handed on, as the shadows' mask takes it from
+// the surface pictures' copy (render_gl_shadows.cpp, ShadowMarks_MaskBegin). Added 2026-12-15 for the AvP port. False, and the log says why, if it can't.
+bool GLTarget_CopyDepth(GLTargetId from, GLTargetId to);
 
 // The screen's colours as they are now, into one of this target's colour pictures (Direct3D's StretchRect of the screen: the frame picture the lights and the water read). A size that is not the
 // screen's is stretched (point sampled, or smoothed when smooth is true). The scissor is as it was afterwards.

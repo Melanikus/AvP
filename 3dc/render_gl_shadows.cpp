@@ -604,7 +604,9 @@ bool ShadowMarks_MaskBegin()
 		return maskThisFrame;
 	}
 
-	maskThisFrame = GLShadowMask_Begin();
+	// the world's depth read from the window once a frame (render_gl_targets.cpp, THE DEPTH COPIES): the surface pictures drawn this frame hold it, copied just before, and only
+	// the light total (its own target) is drawn between them, so the mask's is copied from theirs
+	maskThisFrame = GLShadowMask_Begin(ToyShadows_SurfacePicturesAreFromThisFrame() ? ToyShadows_SurfacePicturesGL() : 0);
 	return maskThisFrame;
 }
 

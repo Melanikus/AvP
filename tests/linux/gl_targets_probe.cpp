@@ -381,7 +381,7 @@ static void TestWorldDepthAndStencil()
 	glScissor(0, 0, 2, 2);
 	glEnable(GL_SCISSOR_TEST);
 
-	Check("the world's depth and stencil are copied", GLTarget_CopyWorldDepth(id));
+	Check("the world's depth is copied", GLTarget_CopyWorldDepth(id));
 	Check("the scissor test is on again, as it was", glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE);
 	Check("the window's framebuffer is still the one bound", Binding(GL_DRAW_FRAMEBUFFER_BINDING) == 0);
 	glDisable(GL_SCISSOR_TEST);
@@ -406,17 +406,17 @@ static void TestWorldDepthAndStencil()
 	ReadRGBA8(100, 40, got);
 	Check("where it was not (right), the draw is there", Near(got, 255, 255, 255, 255), got[0], got[3]);
 
-	// the stencil: the same, with the depth test off and the stencil test EQUAL 5: drawn only where the mark is
+	// the stencil is NOT copied but emptied (render_gl_targets.cpp, THE DEPTH COPIES): with the depth test off and the stencil test EQUAL 0, a draw is there on both sides, the world's mark of 5 too
 	GLTarget_ClearColour(id, 2, 0, 0, 0, 0);
 	glEnable(GL_STENCIL_TEST);
-	glStencilFunc(GL_EQUAL, 5, 0xFF);
+	glStencilFunc(GL_EQUAL, 0, 0xFF);
 	glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
 	Draw(true, 0.0f, kNothing, kNothing, mark);
 	glDisable(GL_STENCIL_TEST);
 	ReadRGBA8(20, 40, got);
-	Check("the stencil that was copied has the mark: a draw with the stencil test EQUAL 5 is there on the left", Near(got, 255, 255, 255, 255), got[0], got[3]);
+	Check("the target's stencil is emptied: a draw with the stencil test EQUAL 0 is there on the left, where the world's mark was", Near(got, 255, 255, 255, 255), got[0], got[3]);
 	ReadRGBA8(100, 40, got);
-	Check("and is not there on the right, where the mark was never made", Near(got, 0, 0, 0, 0), got[0], got[3]);
+	Check("and on the right", Near(got, 255, 255, 255, 255), got[0], got[3]);
 	glReadBuffer(GL_COLOR_ATTACHMENT0);
 	glDepthMask(GL_TRUE);
 	GLTarget_BindScreen();

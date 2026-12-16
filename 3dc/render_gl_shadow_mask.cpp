@@ -92,7 +92,7 @@ namespace
 	}
 }
 
-bool GLShadowMask_Begin()
+bool GLShadowMask_Begin(GLTargetId depthFrom)
 {
 	int width = 0, height = 0;
 
@@ -129,8 +129,10 @@ bool GLShadowMask_Begin()
 		maskHeight = height;
 	}
 
-	// the world's depth and stencil in the mask's own, then nothing blocked anywhere
-	if (!GLTarget_CopyWorldDepth(maskTarget))
+	// the world's depth in the mask's own (its stencil emptied), from a target that holds it already when there is one, then nothing blocked anywhere
+	bool const copied = depthFrom != 0 ? GLTarget_CopyDepth(depthFrom, maskTarget) : GLTarget_CopyWorldDepth(maskTarget);
+
+	if (!copied)
 	{
 		SayOnce("the world's depth wouldn't copy into the mask, so the shadows take the flat route");
 		return false;

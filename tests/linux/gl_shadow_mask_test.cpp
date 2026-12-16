@@ -166,6 +166,8 @@ static int releaseCalls = 0;
 static bool depthCopyWorks = true;
 static int copyCalls = 0;
 static int lastCopyTarget = 0;
+static int copyFromCalls = 0;   // GLTarget_CopyDepth: the depth from a target that holds it already
+static int lastCopyFrom = 0;
 static bool bindWorks = true;
 static int bindCalls = 0;
 static int bound = 0;                      // 0 is the screen
@@ -254,6 +256,14 @@ bool GLTarget_CopyWorldDepth(GLTargetId id)
 	copyCalls++;
 	lastCopyTarget = id;
 	return depthCopyWorks && IsMade(id);
+}
+
+bool GLTarget_CopyDepth(GLTargetId from, GLTargetId to)
+{
+	copyFromCalls++;
+	lastCopyFrom = from;
+	lastCopyTarget = to;
+	return depthCopyWorks && IsMade(to);
 }
 
 bool GLTarget_ClearColour(GLTargetId id, int output, float red, float green, float blue, float alpha)
@@ -383,6 +393,11 @@ int main(int argc, char **argv)
 	Check("the second frame: no new picture, the same mask", createCalls == 1 && GLShadowMask_Target() == first, createCalls, GLShadowMask_Target());
 	Check("the second frame: the world's depth is copied in again, and the mask emptied again", copyCalls == 2 && clearCalls == 2, copyCalls, clearCalls);
 	Check("the second frame: the scissor, off, is left off and is never turned on", !scissorOn && enableCalls == enablesBeforeSecond, scissorOn, enableCalls - enablesBeforeSecond);
+
+	// ---- a frame whose surface pictures hold the world's depth already (target 77 here): the mask's is copied from them, not read from the screen again
+	Check("a depth to copy from: the mask is ready", GLShadowMask_Begin(77));
+	Check("a depth to copy from: it was copied from that target into the mask, and the screen's was not read", copyFromCalls == 1 && lastCopyFrom == 77 && lastCopyTarget == first && copyCalls == 2,
+	      copyFromCalls, copyCalls);
 
 	// ---- the window is resized
 	WindowIs(800, 600);
