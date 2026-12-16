@@ -146,7 +146,7 @@ namespace
 		GLuint const name = GLPicture_Name(picture);
 
 		glBindTexture(GL_TEXTURE_2D, name);
-		RenderGL_ForgetTheBinds();   // stage 0 is bound here behind the renderer's back (render_gl_binds.h)
+		RenderGL_NoteStageZeroPicture(name);   // stage 0 is bound here, past the renderer: it notes the picture (render_gl_binds.h)
 
 		if (name != 0)
 		{

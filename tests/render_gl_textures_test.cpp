@@ -71,6 +71,7 @@ void Con_PrintMessage(const std::string &) {}
 void LogString(const std::string &) {}
 // The renderer remembers what it has bound (render_gl_binds.h); this test draws nothing, so it has nothing to forget
 void RenderGL_ForgetTheBinds() {}
+void RenderGL_NoteStageZeroPicture(unsigned int) {}
 void LogErrorString(const std::string &) {}
 bool FrameTiming_TextureIsNew(uint32_t) { return false; }
 void FrameTiming_NoteNewTexture(const char *, uint32_t) {}

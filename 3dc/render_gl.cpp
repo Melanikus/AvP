@@ -463,6 +463,18 @@ void RenderGL_ForgetTheBinds()
 	ForgetTheBinds();
 }
 
+void RenderGL_NoteStageZeroPicture(unsigned int name)
+{
+	if (bound.unit == 0)
+	{
+		bound.picture[0] = (GLuint)name;
+	}
+	else
+	{
+		ForgetTheBinds();
+	}
+}
+
 // ---- WHAT THIS RENDERER MAKES FOR THE GAME ----
 // render_null_handles.h names one kind of thing for all of them (RendererThing): a buffer, a layout, or a shader. Each uses its own part.
 

@@ -51,6 +51,7 @@ void LogString(const std::string &) {}
 void LogErrorString(const std::string &) {}
 // The renderer remembers what it has bound (render_gl_binds.h); this test draws nothing, so it has nothing to forget
 void RenderGL_ForgetTheBinds() {}
+void RenderGL_NoteStageZeroPicture(unsigned int) {}
 
 static int checksRun = 0;
 static int checksFailed = 0;

@@ -10,3 +10,7 @@
 
 // The renderer's memory of what is bound is wiped: the next draw binds everything it needs. Written in render_gl.cpp.
 void RenderGL_ForgetTheBinds();
+
+// The pictures' file has just bound picture name on the stage that is active (render_gl_textures.cpp, at every R_SetTexture of stage 0). When the renderer knows that
+// stage is stage 0, as it is after every draw, it notes the picture there, so the next draw does not bind it again; otherwise it forgets everything, as above.
+void RenderGL_NoteStageZeroPicture(unsigned int name);
