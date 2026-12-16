@@ -451,9 +451,15 @@ static bool pageIsFitted = false;
 static int fittedGap = MENU_ELEMENT_SPACING;
 static int fittedTop = 0;
 
+// Only while the Single Player page itself is the page: a flag left over from it never fits another one
+static bool FittedPageIsShown(void)
+{
+	return pageIsFitted && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_SINGLEPLAYER;
+}
+
 static int RowGap(void)
 {
-	return pageIsFitted ? fittedGap : MENU_ELEMENT_SPACING;
+	return FittedPageIsShown() ? fittedGap : MENU_ELEMENT_SPACING;
 }
 
 static int InputIsDebounced = 0;
@@ -3168,13 +3174,19 @@ static void RenderMenu(void)
 		}
 		else
 		{
-			y = pageIsFitted ? fittedTop : MENU_CENTREY - AvPMenus.MenuHeight / 2;
+			y = MENU_CENTREY - AvPMenus.MenuHeight / 2;
 		}
 	}
 	else // in game menus
 	{
 //		y = (ScreenDescriptorBlock.SDB_Height - AvPMenus.MenuHeight) / 2;
 		y = (480 - AvPMenus.MenuHeight) / 2;
+	}
+
+	// The Single Player page, with its gaps closed to fit (menu_fit.h), starts where it started before they were: the top it was given
+	if (FittedPageIsShown())
+	{
+		y = fittedTop;
 	}
 
 	// The page of games found is drawn by the online-play screens (online_screens_page.h): its column headings, or the tail and the search's
