@@ -3,6 +3,7 @@
 /I3dc /Iwin32 /Idependencies/khronos-opengl/include
 tests/gl_readback_test.cpp
 win32/platform_gl_win32.cpp
+tests/gl_win32_config_stubs/config_stand_in.cpp
 3dc/platform_gl_readback.cpp
 opengl32.lib
 user32.lib
