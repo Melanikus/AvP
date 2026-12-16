@@ -363,6 +363,11 @@ struct RendererThing
 	uint64_t lastFrame[kCardCopies] = {};
 	bool mustWait = false;
 
+	// THE ROUNDS (SendWhatIsNew): a round is the draws between two unlocks. How far this round's draws have read so far, and how far the last
+	// round's read, which is how far a round's first draw sends.
+	size_t readThisRound = 0;
+	size_t readLastRound = 0;
+
 	// A LAYOUT (VertexDeclaration). Its elements, copied, because VertexDeclaration::Create forgets its own copy once this says yes. Its vertex
 	// array object is made at its first draw (corners), and points at one buffer at one stride (readsSerial, readsStride) until a draw needs another.
 	std::vector<vertexElement> layout;
@@ -630,18 +635,28 @@ namespace
 		return true;
 	}
 
-	// Sends OpenGL what the game has written since it last had it, up to byte upTo: the part a draw is about to read. It goes into the copy the
-	// draws read now (THE COPIES ON THE CARD): straight in, with no wait, when the copy is the buffer's own for this frame, else the waited-for
-	// way. False, with nothing sent, when the place isn't inside the card's buffer.
+	// Sends OpenGL what the game has written since it last had it, up to byte upTo at least: the part a draw is about to read. It goes into the
+	// copy the draws read now (THE COPIES ON THE CARD): straight in, with no wait, when the copy is the buffer's own for this frame, else the
+	// waited-for way. False, with nothing sent, when the place isn't inside the card's buffer.
+	//
+	// THE ROUNDS. The game fills a buffer, unlocks it, then draws from it many times, each draw reading a little further (a list's items one after
+	// the other). Sending only what each draw reads made one send a draw: about 2,900 maps a frame in the Colony, most of the time OpenGL's calls
+	// took. So a round's first draw sends as far as the last round's draws read, and the round's later draws find their bytes there. A draw that
+	// reads further sends the rest. The bytes sent past what the game wrote this round are its older bytes, the same ones a later draw would have
+	// sent: the game doesn't write a buffer between its unlock and its next lock, so what a draw finds on the card doesn't change. Added
+	// 2026-12-15 for the AvP port.
 	bool SendWhatIsNew(RendererThing &thing, size_t upTo)
 	{
+		thing.readThisRound = std::max(thing.readThisRound, upTo);
+
 		if (thing.unsentFrom >= thing.unsentTo || thing.unsentFrom >= upTo)
 		{
 			return true;
 		}
 
 		size_t from = thing.unsentFrom;
-		size_t const to = std::min(thing.unsentTo, std::min(upTo, thing.bytes.size()));
+		size_t const ahead = std::max(upTo, thing.readLastRound);
+		size_t const to = std::min(thing.unsentTo, std::min(ahead, thing.bytes.size()));
 		uint64_t place = 0;
 
 		if (to <= from)
@@ -755,6 +770,15 @@ namespace
 		}
 
 		isLocked = false;
+
+		// THE ROUNDS (SendWhatIsNew): a new round starts. How far the round that ends read is kept for the new one's first send; a round no draw
+		// read from keeps the one before's.
+		if (thing->readThisRound > 0)
+		{
+			thing->readLastRound = thing->readThisRound;
+		}
+
+		thing->readThisRound = 0;
 
 		// THE COPIES ON THE CARD: the next copy, when it is free. All of the buffer is then still to be sent to it, because that copy holds what the
 		// game wrote kCardCopies unlocks ago. When it isn't free, the buffer stays where it is and is written the waited-for way until it moves on.
