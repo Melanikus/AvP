@@ -465,13 +465,29 @@ bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakA
 	video.breakAtPicture = breakAtPicture;
 	video.mostBytes = mostBytes;
 
-	// parts, when asked for: 2 to 8 on disk at once
+	// parts, when asked for: 2 to 8 on disk at once. The word comes from outside the game (the environment), so it is never turned into a
+	// number by working one out from its letters: it is compared, as a whole, with each number from 2 to 8 written out, and the number kept is
+	// the one counted here. Any other word is refused, and the log says so; the film is then one file, as when nothing is asked.
+	// (Modified 2026-12-17 for the AvP port: the word is compared whole, and a refused word is said.)
 	{
+		static const int kFewestPartsOnDisk = 2;
+		static const int kMostPartsOnDisk = 8;
 		char const *const asked = getenv("AVPX_FILM_PARTS");
 
-		if (asked && asked[0] >= '2' && asked[0] <= '8' && asked[1] == 0)
+		if (asked && asked[0])
 		{
-			video.partsOnDisk = asked[0] - '0';
+			for (int parts = kFewestPartsOnDisk; parts <= kMostPartsOnDisk; parts++)
+			{
+				if (std::to_string(parts) == asked)
+				{
+					video.partsOnDisk = parts;
+				}
+			}
+
+			if (video.partsOnDisk == 0)
+			{
+				LogString("video: AVPX_FILM_PARTS is not a number from 2 to 8, so it is not used: the film is one file, which stops at the most a file may hold");
+			}
 		}
 	}
 

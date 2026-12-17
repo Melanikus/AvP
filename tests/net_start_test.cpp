@@ -3630,6 +3630,13 @@ static bool LoggedSince(size_t from, const char *words)
 
 // The number a game through a relay writes in the log as it ends, of the packets it dropped as not the game's (Net_Disconnect), looked for
 // from logLines[from] on. 0 when there's no such line, as none is written for 0.
+//
+// The line is read as any text would be (Modified 2026-12-17 for the AvP port): it must start with the words the game writes
+// (networking.cpp), and the number after them is read one digit at a time. Each digit is the one counted here, found by comparing the letter
+// with each of '0' to '9', and the number may have at most 9 digits, which an int always holds. A longer number is refused: the test
+// says so and fails, and -1 is given back, so the number never grows past what an int holds.
+static const int kMostDigitsInADroppedCount = 9;
+
 static int DroppedFromElsewhereLogged(size_t from)
 {
 	std::string const before = "net: while going through a relay, ";
@@ -3638,18 +3645,40 @@ static int DroppedFromElsewhereLogged(size_t from)
 	for (size_t i = from; i < logLines.size(); i++)
 	{
 		std::string const &line = logLines[i];
-		size_t const at = line.find(before);
 
-		if (at == std::string::npos || line.find(after) == std::string::npos)
+		if (line.compare(0, before.size(), before) != 0 || line.find(after) == std::string::npos)
 		{
 			continue;
 		}
 
 		int count = 0;
+		int digits = 0;
 
-		for (size_t c = at + before.size(); c < line.size() && isdigit(static_cast<unsigned char>(line[c])); c++)
+		for (size_t c = before.size(); c < line.size(); c++)
 		{
-			count = count * 10 + (line[c] - '0');
+			int digit = -1;
+
+			for (int each = 0; each <= 9; each++)
+			{
+				if (line[c] == "0123456789"[each])
+				{
+					digit = each;
+				}
+			}
+
+			if (digit < 0)
+			{
+				break;
+			}
+
+			if (digits == kMostDigitsInADroppedCount)
+			{
+				Check(false, "the relay's dropped count in the log has more than 9 digits, more than this test reads");
+				return -1;
+			}
+
+			count = count * 10 + digit;
+			digits++;
 		}
 
 		return count;
