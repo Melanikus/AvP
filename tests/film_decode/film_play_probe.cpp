@@ -3,6 +3,10 @@
 //
 //   film_play_probe <film.bik|film.smk> [stop after this many milliseconds [music]]
 //
+// The film is the plain name of a file in the folder the probe runs in (plain_file_here.h): what is opened is the name the folder itself lists, never a path made of the command line.
+// The sound system is chosen as the game chooses it for a player (a card if ALSA has one, else OpenAL Soft's null system), or as ALSOFT_DRIVERS says; no word of the command line is
+// given to that choice.
+//
 // With the word music after the time, a .bik is opened as the game opens a level's music (MusicPlayer.cpp): its sound only, no picture, its frames by their own clock.
 //
 // WHAT IT TRIES. The players are the game's threads and rings and clocks (a decoding thread that waits for the film's own time, a sound thread, a ring between them, and a sound stream
@@ -25,6 +29,7 @@
 #include "platform_time.h"
 #include "openal_shared.h"
 #include "platform_sound_posix.h"
+#include "plain_file_here.h"
 
 #include <AL/alc.h>
 
@@ -145,17 +150,26 @@ void LogErrorString(const std::string &text)
 	printf("  (log error: %s)\n", text.c_str());
 }
 
-static bool EndsWith(const std::string &text, const char *ending)
+// Whether a film's name ends in this ending: the name is walked from its last letter back, and a name too short for the ending runs out first. No arithmetic is done on the name's length.
+static bool NameEndsInThis(const std::string &name, const char *ending)
 {
-	size_t const length = strlen(ending);
+	std::string::const_reverse_iterator at = name.rbegin();
 
-	return text.size() >= length && text.compare(text.size() - length, length, ending) == 0;
+	for (size_t left = strlen(ending); left > 0; left--, ++at)
+	{
+		if (at == name.rend() || *at != ending[left - 1])
+		{
+			return false;
+		}
+	}
+
+	return true;
 }
 
 // The sound the film's first sound track holds: its rate and its channels. False for a film with no sound.
 static bool SoundOf(const std::string &path, uint32_t *rate, uint32_t *channels)
 {
-	if (EndsWith(path, ".bik"))
+	if (NameEndsInThis(path, ".bik"))
 	{
 		BinkHandle handle = Bink_Open(path.c_str());
 
@@ -222,10 +236,11 @@ static void LetItPlayOut(AudioStream *stream, bool stoppedPartWay)
 static ALCdevice *device = NULL;
 static ALCcontext *context = NULL;
 
-// The sound system, as the game starts it (openal_audio.cpp: PlatStartSoundSys), with the device's rate the film's, so nothing is resampled
-static bool StartSound(uint32_t rate, const std::string &line)
+// The sound system, as the game starts it for a player (openal_audio.cpp: PlatStartSoundSys), with the device's rate the film's, so nothing is resampled. The game gives its choice of
+// driver its command line, to find a Hudson run's word; this probe is no Hudson run and has no game words, so it gives none.
+static bool StartSound(uint32_t rate)
 {
-	PlatformSound_ChooseDriver(line);
+	PlatformSound_ChooseDriver(std::string());
 
 	device = alcOpenDevice(NULL);
 
@@ -286,12 +301,21 @@ int main(int argc, char **argv)
 {
 	if (argc < 2)
 	{
-		printf("usage: film_play_probe <film.bik|film.smk> [stop after this many milliseconds]\n");
+		printf("usage: film_play_probe <film.bik|film.smk> [stop after this many milliseconds [music]]   (the film is the name of a file in this folder)\n");
 		return 2;
 	}
 
-	std::string const path = argv[1];
-	bool const asMusic = argc > 3 && std::string(argv[3]) == "music" && EndsWith(path, ".bik");
+	// the word from the command line only says which file of this folder to take: the name that is opened is the one the folder lists
+	std::string path;
+	std::string notUsable;
+
+	if (!PlainFileHere_Find(argv[1], &path, &notUsable))
+	{
+		printf("the film's name can't be used: %s\n", notUsable.c_str());
+		return 2;
+	}
+
+	bool const asMusic = argc > 3 && std::string(argv[3]) == "music" && NameEndsInThis(path, ".bik");
 
 	// the sound system starts first, as the game's does: the film's sound stream takes its source from it when the film opens
 	uint32_t soundRate = 0;
@@ -300,14 +324,7 @@ int main(int argc, char **argv)
 
 	if (filmHasSound)
 	{
-		std::string line;
-
-		for (int each = 1; each < argc; each++)
-		{
-			line += (each > 1 ? " " : "") + std::string(argv[each]);
-		}
-
-		if (!StartSound(soundRate, line))
+		if (!StartSound(soundRate))
 		{
 			return 1;
 		}
@@ -323,7 +340,7 @@ int main(int argc, char **argv)
 	double rate = 0;
 	std::string line;
 
-	if (EndsWith(path, ".bik"))
+	if (NameEndsInThis(path, ".bik"))
 	{
 		BinkPlayback *film = new BinkPlayback();
 
