@@ -9,11 +9,14 @@
 #include "dynblock.h"
 #include "bh_types.h"
 #include "bh_sounds.h"
+#include "bh_track.h"      // TRACK_OBJECT_BEHAV_BLOCK: whether a track object carries riders (a small track object that rides must not)
 #include "psnd.h"
 #include "pvisible.h"
 #include "logstring.h"
 #include "chunk_object_name.hpp"   // OBJECT_NAME_BYTES: how long a room's name can be (RoomName)
+#include "avpx_data_rules.h"   // AvPxRules::kParentMostDepth: how many links a chain walk may take
 #include "avpx_parent.h"
+#include "avpx_parent_track.h"
 
 #include <string.h>
 
@@ -36,6 +39,15 @@ namespace
 		STRATEGYBLOCK *parent = nullptr;
 		bool turns = false;              // whether the child has a turn of its own (a placed sound has a place only)
 		bool none = false;               // no parent (AvP #430): put once at the level's start, then let be
+
+		// A SMALL TRACK OBJECT that rides (avpx_parent_track.h): its own track writes its place and turn each frame, and the follow pass carries them
+		bool ownMotion = false;
+		VECTORCH carrierStartPlace = { 0, 0, 0 };   // where its parent stood at the level's start
+		MATRIXCH carrierStartTurn = {};
+		VECTORCH ownPlace = { 0, 0, 0 };            // its own place and turn: what its own track wrote this frame
+		MATRIXCH ownTurn = {};
+		VECTORCH putPlace = { 0, 0, 0 };            // where the follow pass put it last (the dynamics and the walls see it there)
+		MATRIXCH putTurn = {};
 	};
 
 	std::vector<Link> links;
@@ -65,8 +77,9 @@ namespace
 	enum class Kind
 	{
 		None,       // a kind that doesn't follow (yet): left out at the level's start
-		Dynamics,   // a video screen or a pick-up: its DynPtr, and its display block when it has one
+		Dynamics,   // a video screen, a pick-up or a prop: its DynPtr, and its display block when it has one
 		Sound,      // a placed sound: SOUND_BEHAV_BLOCK::position, and its playing sound's place
+		TrackOwn,   // a small track object: its DynPtr as its own track writes it, carried by its parent (avpx_parent_track.h)
 	};
 
 	Kind KindOf(STRATEGYBLOCK const *sb)
@@ -81,9 +94,70 @@ namespace
 			case I_BehaviourPlacedSound:
 				return sb->SBdataptr ? Kind::Sound : Kind::None;
 
+			case I_BehaviourTrackObject:
+				// one that carries riders (what stands on it, what it pushes) is moved by the dynamics in small steps, which this follow pass would undo
+				return sb->DynPtr && sb->SBdataptr && !((TRACK_OBJECT_BEHAV_BLOCK const *)sb->SBdataptr)->carriesRiders ? Kind::TrackOwn : Kind::None;
+
 			default:
 				return Kind::None;
 		}
+	}
+
+	// What a child is, for the log, when it is one that never follows (asked for on 2026-12-17: doors, lifts, platform lifts, modules, consoles,
+	// teleports and generators never follow; the port adds, and it was confirmed: fans, hierarchies, enemies and autoguns, trigger volumes,
+	// messages, and the Binary, Linked, Multiple-target and Area switch strategies), or "" for a kind the game has no word for
+	char const *NeverFollows(AVP_BEHAVIOUR_TYPE type)
+	{
+		switch (type)
+		{
+			case I_BehaviourProximityDoor:
+			case I_BehaviourLiftDoor:
+			case I_BehaviourSwitchDoor:
+				return "a door";
+			case I_BehaviourLift:
+				return "a lift";
+			case I_BehaviourPlatform:
+				return "a platform lift";
+			case I_BehaviourDatabase:
+				return "a console";
+			case I_BehaviourGenerator:
+				return "a generator";
+			case I_BehaviourFan:
+				return "a fan";
+			case I_BehaviourPlacedHierarchy:
+				return "a hierarchy";
+			case I_BehaviourAutoGun:
+				return "an autogun";
+			case I_BehaviourDeathVolume:
+				return "a volume";
+			case I_BehaviourMessage:
+				return "a message";
+			case I_BehaviourBinarySwitch:
+			case I_BehaviourLinkSwitch:
+				return "a switch";
+			case I_BehaviourAlien:
+			case I_BehaviourQueenAlien:
+			case I_BehaviourFaceHugger:
+			case I_BehaviourPredator:
+			case I_BehaviourXenoborg:
+			case I_BehaviourMarine:
+			case I_BehaviourSeal:
+			case I_BehaviourPredatorAlien:
+			case I_BehaviourDormantPredator:
+				return "an enemy";
+			default:
+				return "";
+		}
+	}
+
+	// Why a child can't follow, in words, for the log: what it is, if the game has a word for it, and what does follow
+	std::string CantFollowWhy(STRATEGYBLOCK const *sb)
+	{
+		std::string const what = NeverFollows(sb->I_SBtype);
+
+		return (what.empty() ? "the child is of a kind that doesn't follow (behaviour " + std::to_string((int)sb->I_SBtype) + ")"
+		                     : "the child is " + what + ", and " + what + " never follows") +
+		       "; video screens, pick-ups, props, placed lights, placed sounds and small track objects follow";
 	}
 
 	// The display block made from the dynamics block: dynamics.cpp's UpdateDisplayBlockData does this for what the dynamics move, but a static
@@ -121,9 +195,24 @@ namespace
 	{
 		DYNAMICSBLOCK *const parentDyn = one.parent->DynPtr;
 		VECTORCH place = one.offset;
+		MATRIXCH turn = {};
 
-		RotateVector(&place, &parentDyn->OrientMat);
-		AddVector(&parentDyn->Position, &place);
+		if (one.ownMotion)
+		{
+			// a small track object: where its own track puts it, carried as a child standing still there would be (avpx_parent_track.h)
+			AvPxParent_TrackChildInWorld(one.carrierStartPlace, one.carrierStartTurn, parentDyn->Position, parentDyn->OrientMat, one.ownPlace, one.ownTurn,
+			                             &place, &turn);
+		}
+		else
+		{
+			RotateVector(&place, &parentDyn->OrientMat);
+			AddVector(&parentDyn->Position, &place);
+
+			if (one.turns)
+			{
+				MatrixMultiply(&one.turn, &parentDyn->OrientMat, &turn);
+			}
+		}
 
 		// its room: the one its new place is in, looked for from its parent's (the game draws a room's objects when the room is seen, so a child
 		// carried out of its first room is drawn from the next). Outside every room: its parent's, as the particle generator's is
@@ -135,7 +224,7 @@ namespace
 		{
 			DYNAMICSBLOCK *const dyn = one.child->DynPtr;
 
-			MatrixMultiply(&one.turn, &parentDyn->OrientMat, &dyn->OrientMat);
+			dyn->OrientMat = turn;
 			MatrixToEuler(&dyn->OrientMat, &dyn->OrientEuler);
 			dyn->Position = place;
 
@@ -145,6 +234,8 @@ namespace
 			dyn->PrevOrientEuler = dyn->OrientEuler;
 			dyn->LinVelocity.vx = dyn->LinVelocity.vy = dyn->LinVelocity.vz = 0;
 			dyn->LinImpulse.vx = dyn->LinImpulse.vy = dyn->LinImpulse.vz = 0;
+			one.putPlace = dyn->Position;
+			one.putTurn = dyn->OrientMat;
 			ToDisplay(one.child);
 		}
 		else
@@ -263,11 +354,74 @@ bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH cons
 	return true;
 }
 
+namespace
+{
+	// How many links a link's chain has, from it up to the chain's root: 1 for a link whose parent follows nothing. The walk is never longer than
+	// kParentMostDepth + 1 steps whatever the level holds: the loader leaves out a loop and a chain past kParentMostDepth (avpx_data_rules.h
+	// ParentChainsWhy), and this walk doesn't trust that
+	int DepthOfLink(size_t first)
+	{
+		int depth = 1;
+		size_t at = first;
+
+		while (depth <= AvPxRules::kParentMostDepth)
+		{
+			size_t up = links.size();
+
+			for (size_t j = 0; j < links.size(); j++)
+			{
+				if (!links[j].none && j != at && memcmp(links[j].childId, links[at].parentId, SB_NAME_LENGTH) == 0)
+				{
+					up = j;
+					break;
+				}
+			}
+
+			if (up == links.size())
+			{
+				break;
+			}
+
+			depth++;
+			at = up;
+		}
+
+		return depth;
+	}
+
+	// PARENT FIRST: the links put in the order of their depth (the stable sort keeps the level's own order among links of one depth), so a link
+	// whose parent is itself a child comes after the link that carries that parent, at the level's start and in every frame's follow pass
+	void SortLinksParentFirst()
+	{
+		std::vector<int> depths;
+		std::vector<size_t> order;
+
+		for (size_t i = 0; i < links.size(); i++)
+		{
+			depths.push_back(DepthOfLink(i));
+			order.push_back(i);
+		}
+
+		std::stable_sort(order.begin(), order.end(), [&depths](size_t a, size_t b) { return depths[a] < depths[b]; });
+
+		std::vector<Link> sorted;
+
+		for (size_t i : order)
+		{
+			sorted.push_back(links[i]);
+		}
+
+		links.swap(sorted);
+	}
+}
+
 void AvPxParent_BindAtLevelStart()
 {
 	int bound = 0;
 	int noParent = 0;   // links with no parent (AvP #430), and how many of them were put
 	int put = 0;
+
+	SortLinksParentFirst();
 
 	for (Link &one : links)
 	{
@@ -308,8 +462,8 @@ void AvPxParent_BindAtLevelStart()
 		}
 		else if (KindOf(child) == Kind::None)
 		{
-			why = "the child is of a kind that doesn't follow yet (behaviour " + std::to_string((int)child->I_SBtype)
-			      + "; for now video screens, pick-ups, placed lights and placed sounds)";
+			why = child->I_SBtype == I_BehaviourTrackObject ? "the child is a track object that carries riders, and one that carries riders can't be carried"
+			                                                : CantFollowWhy(child);
 		}
 
 		if (!why.empty())
@@ -318,7 +472,20 @@ void AvPxParent_BindAtLevelStart()
 			continue;
 		}
 
-		one.turns = KindOf(child) == Kind::Dynamics;
+		Kind const kind = KindOf(child);
+
+		one.turns = kind != Kind::Sound;
+		one.ownMotion = kind == Kind::TrackOwn;
+
+		// a small track object: where its parent stands now is where its parent stands at the start (the level's first frame, nothing has moved
+		// yet), and its own place and turn are where its own track put it at its start
+		if (one.ownMotion)
+		{
+			one.carrierStartPlace = parent->DynPtr->Position;
+			one.carrierStartTurn = parent->DynPtr->OrientMat;
+			one.ownPlace = child->DynPtr->Position;
+			one.ownTurn = child->DynPtr->OrientMat;
+		}
 
 		// A child that isn't static (a pick-up, a placed light made to move) stays where it is bolted: no gravity (a pick-up's dynamics then leave
 		// it alone, dynamics.cpp ObjectDynamics), and Place holds its velocity at 0 and puts it back after the dynamics every frame
@@ -334,8 +501,9 @@ void AvPxParent_BindAtLevelStart()
 
 		MODULE const *const room = child->containingModule;
 
-		LogString("AvPx data, Set Parent: " + one.named + ": follows it, " + std::to_string(one.offset.vx) + " " + std::to_string(one.offset.vy) + " "
-		          + std::to_string(one.offset.vz) + " from it in its own frame, now in room " + RoomName(room, "(none)"));
+		LogString("AvPx data, Set Parent: " + one.named + ": follows it, " + (one.ownMotion ? std::string("moving along its own track")
+		          : std::to_string(one.offset.vx) + " " + std::to_string(one.offset.vy) + " " + std::to_string(one.offset.vz) + " from it in its own frame")
+		          + ", now in room " + RoomName(room, "(none)"));
 	}
 
 	SortChildren();
@@ -354,6 +522,36 @@ void AvPxParent_Follow()
 		if (one.child)
 		{
 			Place(one);
+		}
+	}
+}
+
+void AvPxParent_BehavioursBegin()
+{
+	for (Link &one : links)
+	{
+		if (one.child && one.ownMotion)
+		{
+			// its own place and turn back, as its own track last wrote them: the track gives the next ones from its own state, and a track that
+			// leaves the turn alone (a track with no rotation) or doesn't move this frame must find what it wrote, not where the carrier put it
+			one.child->DynPtr->Position = one.ownPlace;
+			one.child->DynPtr->OrientMat = one.ownTurn;
+		}
+	}
+}
+
+void AvPxParent_BehavioursEnd()
+{
+	for (Link &one : links)
+	{
+		if (one.child && one.ownMotion)
+		{
+			// what its track wrote this frame is its own place and turn; it goes back to where the follow pass put it, which is where the dynamics and
+			// the walls see it until the follow pass moves it again
+			one.ownPlace = one.child->DynPtr->Position;
+			one.ownTurn = one.child->DynPtr->OrientMat;
+			one.child->DynPtr->Position = one.putPlace;
+			one.child->DynPtr->OrientMat = one.putTurn;
 		}
 	}
 }

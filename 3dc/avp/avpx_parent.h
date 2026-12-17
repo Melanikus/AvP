@@ -48,8 +48,15 @@ bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH cons
 // its kind checked, and the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
 void AvPxParent_BindAtLevelStart();
 
-// Each frame, after ObjectDynamics: every child put at its offset from its parent
+// Each frame, after ObjectDynamics: every child put at its offset from its parent, the links in the order of their chains (a parent's own
+// link before the links of what rides it)
 void AvPxParent_Follow();
+
+// Each frame, round ObjectBehaviours (game.cpp): a small track object that rides (avpx_parent_track.h) is given back its own place and turn, as
+// its own track last wrote them, before the behaviours run, and after them what its track wrote is kept as its own and the child goes back to
+// where the follow pass last put it. Nothing else is moved by them
+void AvPxParent_BehavioursBegin();
+void AvPxParent_BehavioursEnd();
 
 // A strategy block about to be let go of (strategy_def.cpp DestroyActiveStrategyBlock): every link it is in is dropped
 void AvPxParent_Gone(STRATEGYBLOCK const *sb);

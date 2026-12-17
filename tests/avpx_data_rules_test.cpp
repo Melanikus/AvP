@@ -1653,7 +1653,73 @@ int main()
 		ParentWhy(ParentBody(6, "SCREEN", 5, Field("WPDISC1", AvPxRules::kParentNameBytes), place, noTurn), {}, &carried);
 		std::vector<std::string> const chains = AvPxRules::ParentChainsWhy({ first, carried });
 
-		Check(chains.size() == 2 && chains[0].empty() && !chains[1].empty(), "a link on a child with no parent: left out (one level only); the none link kept");
+		Check(chains.size() == 2 && chains[0].empty() && !chains[1].empty(), "a link on a child with no parent: left out (it stands still, nothing rides it); the none link kept");
+	}
+
+	// CHAINS (asked for on 2026-12-17: "Allow chains"): a carried track object may carry its own riders. A loop, and a chain of more than
+	// kParentMostDepth links (ours: a hostile map must not make the game walk without end), are left out, in words, whatever the order of the links
+	{
+		auto link = [](int child, int parent)
+		{
+			AvPxRules::ParentRecord r;
+
+			r.childIndex = child;
+			r.childName = "O" + std::to_string(child);
+			r.parentIndex = parent;
+			r.parentName = "O" + std::to_string(parent);
+			return r;
+		};
+
+		auto kept = [](std::vector<std::string> const &why)
+		{
+			for (std::string const &one : why)
+			{
+				if (!one.empty())
+				{
+					return false;
+				}
+			}
+
+			return true;
+		};
+
+		// a chain of two: a carried track object with a rider of its own
+		Check(kept(AvPxRules::ParentChainsWhy({ link(2, 1), link(3, 2) })), "a chain of two links: both kept");
+		Check(kept(AvPxRules::ParentChainsWhy({ link(3, 2), link(2, 1) })), "the same, the links in the other order: both kept");
+
+		// a loop of two, of three, and a link hanging off a loop
+		std::vector<std::string> const two = AvPxRules::ParentChainsWhy({ link(1, 2), link(2, 1) });
+
+		Check(two.size() == 2 && two[0].find("loop") != std::string::npos && two[1].find("loop") != std::string::npos, "a loop of two links: both left out, in words");
+
+		std::vector<std::string> const three = AvPxRules::ParentChainsWhy({ link(1, 2), link(2, 3), link(3, 1) });
+
+		Check(three.size() == 3 && three[0].find("loop") != std::string::npos && three[1].find("loop") != std::string::npos &&
+		      three[2].find("loop") != std::string::npos, "a loop of three links: all left out, in words");
+
+		std::vector<std::string> const hanging = AvPxRules::ParentChainsWhy({ link(1, 2), link(2, 1), link(3, 1) });
+
+		Check(hanging.size() == 3 && !hanging[0].empty() && !hanging[1].empty() && hanging[2].find("loop") != std::string::npos,
+		      "a link whose parent's chain runs into a loop: left out too, in words");
+
+		// the depth: kParentMostDepth links in a chain are kept, one more is left out (and so is whatever hangs from it)
+		std::vector<AvPxRules::ParentRecord> deep;
+
+		for (int i = 2; i <= AvPxRules::kParentMostDepth + 1; i++)
+		{
+			deep.push_back(link(i, i - 1));
+		}
+
+		Check(deep.size() == (size_t)AvPxRules::kParentMostDepth && kept(AvPxRules::ParentChainsWhy(deep)), "a chain of the most links: all kept");
+
+		deep.push_back(link(AvPxRules::kParentMostDepth + 2, AvPxRules::kParentMostDepth + 1));
+		deep.push_back(link(100, AvPxRules::kParentMostDepth + 2));
+
+		std::vector<std::string> const tooDeep = AvPxRules::ParentChainsWhy(deep);
+
+		Check(tooDeep.size() == deep.size() && tooDeep[tooDeep.size() - 2].find("more than") != std::string::npos &&
+		      !tooDeep[tooDeep.size() - 1].empty() && kept(std::vector<std::string>(tooDeep.begin(), tooDeep.end() - 2)),
+		      "a chain one link past the most: that link and the one hanging from it left out, in words; the rest kept");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

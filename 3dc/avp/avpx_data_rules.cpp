@@ -1258,22 +1258,71 @@ namespace AvPxRules
 
 		for (size_t i = 0; i < links.size(); i++)
 		{
-			// a link with no parent follows nothing (AvP #430): nothing to chain to. A link whose parent is the child of a link with no parent is
-			// still left out below: one level only
+			// a link with no parent follows nothing (AvP #430): nothing to chain to
 			if (links[i].parentIndex == kParentNone)
 			{
 				continue;
 			}
 
-			for (size_t j = 0; j < links.size(); j++)
+			// Walk up from this link: the link whose child is this link's parent, and so on, until a parent that follows nothing (the chain's root).
+			// The walk stops at the first of: a loop (back to this link, or into another loop: a link seen already), more than kParentMostDepth
+			// links, or a parent that is put once with no parent (it stands still, nothing rides it). So it never walks more than
+			// kParentMostDepth steps, however the links are set, and a link and the links that hang from a refused one are all left out
+			std::vector<char> seen(links.size(), 0);
+			size_t at = i;
+			int depth = 1;
+
+			seen[i] = 1;
+
+			for (;;)
 			{
-				if (links[j].childIndex != kParentChildIsASound && links[j].childIndex == links[i].parentIndex)
+				size_t up = links.size();
+
+				for (size_t j = 0; j < links.size(); j++)
+				{
+					if (links[j].childIndex != kParentChildIsASound && links[j].childIndex == links[at].parentIndex)
+					{
+						up = j;
+						break;
+					}
+				}
+
+				if (up == links.size())
+				{
+					break;   // its parent follows nothing: the root
+				}
+
+				if (links[up].parentIndex == kParentNone)
 				{
 					why[i] = "its parent, track object #" + std::to_string(links[i].parentIndex) + " \"" + links[i].parentName
-					         + "\", follows track object #" + std::to_string(links[j].parentIndex) + " \"" + links[j].parentName
-					         + "\" itself: a carried track carries nothing (one level only)";
+					         + "\" (or one above it) is put once with no parent: it stands still, and nothing rides it";
 					break;
 				}
+
+				if (up == i)
+				{
+					why[i] = "it is in a loop: its parent, track object #" + std::to_string(links[i].parentIndex) + " \"" + links[i].parentName
+					         + "\", follows it again through other links, and a loop would never end";
+					break;
+				}
+
+				if (seen[up])
+				{
+					why[i] = "its parent's chain runs into a loop (track objects that follow each other round and round)";
+					break;
+				}
+
+				seen[up] = 1;
+				depth++;
+
+				if (depth > kParentMostDepth)
+				{
+					why[i] = "its chain is more than " + std::to_string(kParentMostDepth) + " links deep (track objects carried by track objects, at most "
+					         + std::to_string(kParentMostDepth) + ")";
+					break;
+				}
+
+				at = up;
 			}
 		}
 
