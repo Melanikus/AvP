@@ -81,6 +81,27 @@ compare_pcm() {
 	( cd "$folder" && "$out/pcm_compare" "$@" )
 }
 
+# film_here <film path>: the folder the film tools run in for this film: a folder of its own with the film linked into it under its own name (the film tools take a film by its plain name in
+# the folder they run in, never by a path: tests/film_decode/plain_file_here.h). Says the folder.
+film_here() {
+	local film="$1"
+	local folder="$out/film-$(basename "$film")"
+	mkdir -p "$folder" || return 2
+	ln -sf "$film" "$folder/$(basename "$film")"
+	echo "$folder"
+}
+
+# decode_here <film path> <where to keep the sound the decoder gave> <where to put its words (stderr)> <where to put its report (stdout)>: film_decode_probe on the film, run in the film's folder.
+# With the dump asked for, the decoder writes the sound it gave to film_decode_sound.raw in that folder, which is moved to <where to keep the sound>.
+decode_here() {
+	local film="$1" keep="$2" format="$3" report="$4"
+	local folder
+	folder=$(film_here "$film") || return 2
+	rm -f "$folder/film_decode_sound.raw"
+	( cd "$folder" && FILM_DECODE_DUMP_SOUND=1 "$out/film_decode_probe" "$(basename "$film")" > "$report" 2> "$format" )
+	mv -f "$folder/film_decode_sound.raw" "$keep" 2>/dev/null
+}
+
 # play_and_compare <name> <film path> <gain or "measure"> [milliseconds to stop after] [music]: the film's decoded sound, then the film played through ALSA's file PCM, then the compare.
 # A film stopped part way is compared as far as it was played ("all-played").
 play_and_compare() {
@@ -89,7 +110,7 @@ play_and_compare() {
 
 	say "== $name: $(basename "$film")"
 	rm -f "$out/played.pcm" "$played"
-	FILM_DECODE_DUMP_SOUND="$dump" "$out/film_decode_probe" "$film" > "$out/$name.decode.txt" 2> "$out/$name.format.txt"
+	decode_here "$film" "$dump" "$out/$name.format.txt" "$out/$name.decode.txt"
 	local format channels rate bits
 	format=$(grep "^sound:" "$out/$name.format.txt" | head -n 1)
 	channels=$(echo "$format" | sed -E 's/^sound: ([0-9]+) channels.*/\1/')
@@ -106,7 +127,7 @@ play_and_compare() {
 	( cd "$out" && exec "$out/alsa_file_sink" $((rate * 8)) 2> "$out/$name.sink.txt" ) &
 	local sink=$!
 	sleep 0.3
-	( ulimit -f 400000; ALSA_CONFIG_PATH="$card_conf" "$out/film_play_probe" "$film" $stop_after $as_music > "$log" 2>&1 )
+	( cd "$(film_here "$film")" && ulimit -f 400000 && ALSA_CONFIG_PATH="$card_conf" "$out/film_play_probe" "$(basename "$film")" $stop_after $as_music > "$log" 2>&1 )
 	local probe_exit=$?
 	sleep 0.3
 	kill "$sink" 2>/dev/null
@@ -200,8 +221,8 @@ else
 	grep -a "Initialised OpenAL successfully" "$log" > /dev/null; check $? "the game started its sound (OpenAL) on its own"
 	grep -a "^film: FMVs/IntroSound.smk starts" "$log" | sed 's/^/  /' | cut -c1-200
 	grep -a -q "^film: FMVs/IntroSound.smk starts" "$log"; check $? "the game started its start-up film, IntroSound.smk"
-	FILM_DECODE_DUMP_SOUND="$out/game.logos.decoded" "$out/film_decode_probe" "$data/FMVs/logos.bik" > /dev/null 2> "$out/game.logos.format.txt"
-	FILM_DECODE_DUMP_SOUND="$out/game.intro.decoded" "$out/film_decode_probe" "$data/FMVs/IntroSound.smk" > /dev/null 2> "$out/game.intro.format.txt"
+	decode_here "$data/FMVs/logos.bik" "$out/game.logos.decoded" "$out/game.logos.format.txt" /dev/null
+	decode_here "$data/FMVs/IntroSound.smk" "$out/game.intro.decoded" "$out/game.intro.format.txt" /dev/null
 	grep -q "^sound: 2 channels, 44100 Hz, 16 bits" "$out/game.logos.format.txt"; check $? "logos.bik's sound is 2 channels, 44100 Hz, 16 bits"
 	grep -q "^sound: 2 channels, 44100 Hz, 16 bits" "$out/game.intro.format.txt"; check $? "IntroSound.smk's sound is 2 channels, 44100 Hz, 16 bits"
 	compare_pcm "$out/game.played" "$out/game.logos.decoded" 2 44100 16 matching 1 search | sed 's/^/  /'
