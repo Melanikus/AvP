@@ -1,4 +1,4 @@
-// A STAR SYSTEM'S PULSAR ON THE SKY (3dc/sun_light.cpp, THE PULSAR'S OWN LENS; 3dc/pulsar_stand_in.h names which star it is). Written
+// A STAR SYSTEM'S PULSAR ON THE SKY (3dc/sun_light.cpp, THE PULSAR'S OWN LENS; 3dc/pulsar_lens.h has its sums). Written
 // 2026-12-08 for the AvP port, from lightSkyBody.psh's drawing of a star as it was before the eclipse's look was added to that shader: the
 // two together were past the card's 512 steps, so the pulsar is drawn by this shader in every drawing of it, and lightSkyBody.psh draws
 // every other body (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies, picks the shader for each body). The star's drawing is

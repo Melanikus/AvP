@@ -2416,10 +2416,6 @@ bool SunLight_NebulaNow(unsigned int *globeSeed);
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
 // launch words, for a test run's controls, say otherwise (winmain.cpp).
 void SunLight_SetOtherStars(bool light, bool shadows, float boost);
-// THE PULSAR'S STAND-IN (pulsar_stand_in.h; added 2026-12-08 for the AvP port): the name of the star system's body that is the pulsar, as
-// the launch words give it (asked false for none), and how many times a minute it turns. Matched against each system as it is put on
-// (SunLight_SetSystem); a turns not 1 to the most is the default
-void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
 // Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
 // last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyFrom's

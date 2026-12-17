@@ -29,7 +29,7 @@
 #include "sun_light.h"
 #include "sun_light_quiet.h"
 #include "sun_casters.h"
-#include "pulsar_stand_in.h"
+#include "pulsar_lens.h"
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
@@ -193,14 +193,11 @@ static bool otherStarsLight = true;
 static bool secondSunShadows = true;
 static float otherStarsBoost = 1.0f;
 
-// THE PULSAR (added 2026-12-08 for the AvP port; pulsar_stand_in.h says why a launch word names it for now): the words as winmain.cpp read
-// them (SunLight_SetPulsarStandIn), the body of the system they name (-1 for none; worked out again each time a system is put on, by
-// SunLight_SetSystem), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S JETS; lightSkyPulsar.psh), turning
-// from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
-static bool pulsarAsked = false;
-static std::string pulsarName;
-static int pulsarStandInTurns = PulsarStandIn::kDefaultTurns;   // the launch words' turns a minute
-static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;    // the pulsar's on the sky now: the record's own, or the launch words'
+// THE PULSAR (added 2026-12-08 for the AvP port): the body of the system that is its main pulsar (-1 for none; worked out again each time a system is put on,
+// by SunLight_SetSystem, from the record's own body of kind kPulsar), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S
+// JETS; lightSkyPulsar.psh), turning from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a
+// pulsar sun does. Until 2026-12-17 two launch words could name a pulsar for a record that had none; they are retired (pulsar_lens.h)
+static int systemPulsarTurns = PulsarLens::kDefaultTurns;    // the pulsar's on the sky now: its record's own
 static int systemPulsar = -1;
 // A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
 // supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
@@ -211,10 +208,10 @@ static int systemPulsar = -1;
 // glow, the lattice's and the air's glow, the beams' glow, the banks, and its own disc and halo round the pulsar), and lights nothing on
 // the map (SunLight_ForThisFrame)
 static bool pulsarIsSun = false;
-// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
-// place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
+// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams; and whether its beams are
+// drawn (false: the pulsar alone, no beams). A record with no pulsar has none
 static bool systemPulsarBeams = true;
-static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand-in's most turns is a pulsar sun's");
+static_assert(PulsarLens::kMostTurns == SunSums::kMostPulsarTurns, "the lens's most turns is a pulsar sun's");
 
 // THE PULSAR'S BEAMS TO ITS DISTANCE (asked for 2026-12-08: "everything could be twice as far"). A pulsar sun's beams are a fixed length on the
 // sky; a system's pulsar's are as long and as thin as they look from the map, against a PICKED CALIBRATION, kPulsarBeamsCalibrationKm: a
@@ -300,10 +297,10 @@ static bool IsSkyPulsar(int body)
 		(body == systemPulsar || systemNow.bodies[body].kind == StarSystem::kPulsar);
 }
 
-// its turns a minute: its record's own for a body of kind kPulsar, else the launch words' (the stand-in)
+// its turns a minute: its record's own for a body of kind kPulsar, else the default
 static int PulsarTurnsOf(int body)
 {
-	return IsSkyPulsar(body) && systemNow.bodies[body].kind == StarSystem::kPulsar ? systemNow.bodies[body].pulseTurns : pulsarStandInTurns;
+	return IsSkyPulsar(body) && systemNow.bodies[body].kind == StarSystem::kPulsar ? systemNow.bodies[body].pulseTurns : PulsarLens::kDefaultTurns;
 }
 
 // whether its beams are drawn: its record's own for a body of kind kPulsar (layout 3, beams 0 or 1), always for the stand-in
@@ -1683,8 +1680,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			strnlen(systemNow.bodies[systemSun].name, sizeof(systemNow.bodies[systemSun].name))) + "\" (its record's own kind)");
 	}
 
-	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1), else the body
-	// the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
+	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1); a record with none has none
 	// THE MAIN PULSAR (THE PULSARS, above): the sun when the sun is a pulsar, else the record's first
 	int recordPulsar = pulsarIsSun ? systemSun : -1;
 
@@ -1694,7 +1690,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	}
 
 	systemPulsarBeams = true;
-	systemPulsarTurns = pulsarStandInTurns;
+	systemPulsarTurns = PulsarLens::kDefaultTurns;
 
 	if (recordPulsar >= 0)
 	{
@@ -1705,17 +1701,6 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		systemPulsarBeams = pulsar.beams != 0;
 		SunLight_SayOfTheSystem("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
 			+ std::to_string(systemPulsarTurns) + " times a minute, its beams " + (systemPulsarBeams ? "on" : "off"));
-	}
-	else if (pulsarAsked)
-	{
-		PulsarStandIn::Words words;
-		std::string why;
-
-		words.asked = true;
-		words.name = pulsarName;
-		systemPulsar = PulsarStandIn::PulsarIn(systemNow, systemSun, words, &why);
-		SunLight_SayOfTheSystem((systemPulsar >= 0) ? "sun: the star system's pulsar is \"" + pulsarName + "\", turning " + std::to_string(systemPulsarTurns) + " times a minute" :
-			"sun: no pulsar in this star system: " + why);
 	}
 
 	// the sun has its star's colour; its strength stays as the level or the launch words put it. A BLACK HOLE keeps the colour the level's
@@ -2053,15 +2038,6 @@ char const *SunLight_PulsarsWords()
 	}
 
 	return words.c_str();
-}
-
-void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
-{
-	pulsarAsked = asked && name != 0;
-	pulsarName = pulsarAsked ? std::string(name) : std::string();
-	// written so turns that are not 1 to the most are the default; used for a system whose record has no pulsar of its own
-	pulsarStandInTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
-	systemPulsarTurns = pulsarStandInTurns;
 }
 
 void SunLight_SetOtherStars(bool light, bool shadows, float boost)
@@ -3184,16 +3160,16 @@ static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem
 // in the frame the hole's pass bends, and its own pass (lightLensBody.psh) bends that picture by the pulsar's OWN ring and adds it to the
 // frame, after the hole's pass and before the bodies nearer than the hole:
 //   - f: how far behind the hole the pulsar is along our line of sight to the hole, over the most it reaches in one turn of the pair along
-//     that same line (pulsar_stand_in.h, MostBehindKm: from the pair's own orbits, worked out again once a second as the line of sight moves
+//     that same line (pulsar_lens.h, MostBehindKm: from the pair's own orbits, worked out again once a second as the line of sight moves
 //     slowly). The pair may be seen at a tilt, so that most can be less than their distance apart; f still reaches 1 at its farthest.
 //   - its ring: the far sky's (lightBend.fxh, 2 shadow radii) times the square root of f: none at the hole's own distance, the far sky's at
 //     its farthest. Real in kind (a lens bends the light of a source by the square root of how far behind it the source is); the scale is
 //     picked, so that at its farthest it is bent exactly as the far sky is.
-//   - how much the hole's shadow and gas hide it: none in front, rising smoothly to all of it over the first PulsarStandIn::kCoverRamp.
+//   - how much the hole's shadow and gas hide it: none in front, rising smoothly to all of it over the first PulsarLens::kCoverRamp.
 // ITS BEAMS AT THEIR OWN DEPTH (asked, of the pulsar coming out from behind the hole: "I want the transtion from behind it to the front"):
 // with one distance for the whole pulsar, a beam was hidden behind the hole in one frame and drawn over it, straight, the next. So the beams
 // are not on its picture: lightLensBody.psh draws them as a line, each point at its own distance behind the hole (the pulsar's, plus as much
-// as the beam points away from us along it; pulsar_stand_in.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
+// as the beam points away from us along it; pulsar_lens.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
 // with a white core and a lavender sheath, wider where nearer, the one coming at us a little brighter (lightLensBody.psh, THE JETS AS CONES).
 // THE PULSAR AS A BALL (asked: "I want to see the pulsar (even if oversized, as no less than a radius of 6 pixel balls)"): on its own picture
 // it is drawn no smaller than kPulsarLeastPixels pixels in radius (lightSkyPulsar.psh, OwnPicture), oversized on purpose: from the map its true
@@ -3243,7 +3219,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	}
 
 	StarSystem::Way const sight = StarSystem::Times(toHole, 1.0 / holeKm);
-	double const behindKm = PulsarStandIn::BehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+	double const behindKm = PulsarLens::BehindKm(systemNow, clock, systemPulsar, systemSun, sight);
 
 	// the most it reaches behind the hole, along this line of sight, over one turn of it (above), worked out again once a second
 	static ULONGLONG mostAt = 0;
@@ -3251,12 +3227,12 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	if (!mostAt || now - mostAt >= 1000)
 	{
-		mostKm = PulsarStandIn::MostBehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+		mostKm = PulsarLens::MostBehindKm(systemNow, clock, systemPulsar, systemSun, sight);
 		mostAt = now;
 	}
 
-	double const f = PulsarStandIn::F(behindKm, mostKm);
-	double const hidden = PulsarStandIn::Hidden(f);
+	double const f = PulsarLens::F(behindKm, mostKm);
+	double const hidden = PulsarLens::Hidden(f);
 	float const *const look = SunLight_SkyLook();
 	double const shadowRadians = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)look[15] * StarSystem::kDegree;
 
@@ -3290,7 +3266,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		double const acrossX = beamCam[0] - wayCam[0] * away, acrossY = beamCam[1] - wayCam[1] * away, acrossZ = beamCam[2] - wayCam[2] * away;
 		double const shows = sqrt(acrossX * acrossX + acrossY * acrossY + acrossZ * acrossZ);
 
-		slope = (float)PulsarStandIn::BeamSlope(away, shows, sky.distanceKm, shadowRadians, mostKm);
+		slope = (float)PulsarLens::BeamSlope(away, shows, sky.distanceKm, shadowRadians, mostKm);
 	}
 
 	StarSystem::Body const &star = systemNow.bodies[systemPulsar];
@@ -3303,7 +3279,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		(float)f, (float)hidden, (float)fmod((double)(now - systemStartedAt) / 1000.0, 1000.0), (HomeShipNow() < 0) ? 1.0f : 0.0f,
 		wayCam[0], wayCam[1], wayCam[2], beamsSize,
 		beamCam[0], beamCam[1], beamCam[2], slope,
-		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarStandIn::FBefore(behindKm, mostKm),
+		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarLens::FBefore(behindKm, mostKm),
 	};
 
 	memcpy(lens, numbers, sizeof(numbers));

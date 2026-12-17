@@ -532,9 +532,8 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (added 2026-12-03 for the AvP port)
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
-# Since 2026-12-08 (modified for the AvP port) one switch takes a name, -rendersystempulsar=NAME (3dc/pulsar_stand_in.h): letters, digits
-# and _ only, 1 to 31 of them, which the game checks again against the star system's own bodies
-if ($RenderSwitches -and $RenderSwitches -notmatch '^(-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?)( (-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?))*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, 3dc/pulsar_lens.h)
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
