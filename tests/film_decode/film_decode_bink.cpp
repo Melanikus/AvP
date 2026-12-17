@@ -11,7 +11,7 @@ void DecodeBink(const std::string &path)
 
 	if (!handle.isValid)
 	{
-		printf("%s  CANNOT BE OPENED\n", NameOf(path).c_str());
+		printf("%s  CANNOT BE OPENED\n", path.c_str());
 		return;
 	}
 
@@ -32,9 +32,10 @@ void DecodeBink(const std::string &path)
 		sound.resize((size_t)info.idealBufferSize * 2 + 4096);
 	}
 
-	// FILM_DECODE_DUMP_SOUND=<file> writes the film's decoded sound, as it came, to that file (to compare two systems' sound sample by sample)
-	const char *dumpName = getenv("FILM_DECODE_DUMP_SOUND");
-	FILE *dump = (dumpName && tracks) ? fopen(dumpName, "wb") : NULL;
+	// FILM_DECODE_DUMP_SOUND set (to anything) writes the film's decoded sound, as it came, to film_decode_sound.raw in the folder the probe runs in (to compare two systems' sound sample
+	// by sample). The name of the file is the one written here: nothing from the environment names a file.
+	bool const wantsTheSound = getenv("FILM_DECODE_DUMP_SOUND") != NULL;
+	FILE *dump = (wantsTheSound && tracks) ? fopen("film_decode_sound.raw", "wb") : NULL;
 
 	if (dump)
 	{
@@ -80,7 +81,7 @@ void DecodeBink(const std::string &path)
 		}
 	}
 
-	printf("%s  bik  frames %u  size %ux%u  rate %.3f  tracks %u  video %016llx  sound %llu %016llx\n", NameOf(path).c_str(), decoded, width, height, rate, tracks, (unsigned long long)video.value,
+	printf("%s  bik  frames %u  size %ux%u  rate %.3f  tracks %u  video %016llx  sound %llu %016llx\n", path.c_str(), decoded, width, height, rate, tracks, (unsigned long long)video.value,
 		(unsigned long long)audioBytes, (unsigned long long)audio.value);
 
 	if (dump)

@@ -10,7 +10,7 @@ music through ALSA's own "file" PCM and holds what comes out to the decoder's so
 
 ## film_decode_probe: the same films, the same pictures
 
-`film_decode_probe <film> ...` decodes every frame of each film the way the game's decoding threads do and prints a line of sums (64-bit FNV-1a, in the order the frames came):
+`film_decode_probe <film> ...` (each the plain name of a file in the folder it runs in: see "What a name on the command line is", below) decodes every frame of each film the way the game's decoding threads do and prints a line of sums (64-bit FNV-1a, in the order the frames came):
 the frames, the size, the rate, the sound tracks, the pictures and the sound. It is three files because the two decoders have classes and headers of the same names, so one file
 cannot include both (`film_decode_bink.cpp`, `film_decode_smacker.cpp`, `film_decode_probe.cpp`; `-DFILM_ONLY_BINK` and `-DFILM_ONLY_SMACKER` build it with one decoder, to show that
 linking both, as the game does, changes nothing).
@@ -22,12 +22,12 @@ Run on Windows (Microsoft's compiler, the decoders' own Release settings) and on
 * the **pictures** (every pixel of every frame, all three planes of a Bink frame, the palette and picture of a Smacker one): the same for all 79 films;
 * the **Smacker sound**: the same for all 56 films, byte for byte;
 * the **Bink sound**: the same number of bytes for all 79, but the sums differ for the 22 films that have sound. The Bink audio is made with floating point (a transform), which the two
-  compilers round differently. For `logos.bik`, sample by sample (`FILM_DECODE_DUMP_SOUND=<file>` writes the sound the decoder gave): 144 of 1,390,080 samples differ, by at most 1
+  compilers round differently. For `logos.bik`, sample by sample (with `FILM_DECODE_DUMP_SOUND` set the decoder writes the sound it gave to `film_decode_sound.raw` in the folder it runs in): 144 of 1,390,080 samples differ, by at most 1
   of 32,767. Nothing hears that (and `tests/linux/run-sound-tests.sh` holds what the game plays to what the Linux decoder gives).
 
 ## film_play_probe: the game's own players, played
 
-`film_play_probe <film> [stop after this many milliseconds [music]]` opens a film with `BinkPlayback` or `SmackerPlayback` as the game does, takes each frame the decoding thread has ready the way
+`film_play_probe <film> [stop after this many milliseconds [music]]` (the film a plain name in the folder it runs in) opens a film with `BinkPlayback` or `SmackerPlayback` as the game does, takes each frame the decoding thread has ready the way
 the drawing does (`ConvertFrame`, into stand-in textures that are memory only), and says how many frames the file has, how many came, how long it took against how long the film is, and
 how much sound the stream was given and OpenAL "heard". The film's sound goes through the sound system as the game starts it, with the device at the film's own rate (tests/linux/run-sound-tests.sh
 holds it to the decoder's). With `music` a `.bik` is opened as a level's music is (sound only, by its own clock). Linux, 2026-12-15:
@@ -39,6 +39,15 @@ holds it to the decoder's). With `music` a `.bik` is opened as a level's music i
 | `logos.bik` | 236 of 236 | 15.62 s | 15.73 s |
 
 A film stopped part way (`02 Colony.bik` at 1.5 s, `message2.smk` at 1.2 s) stops at once, lets go of its textures and threads, and leaves nothing running.
+
+## What a name on the command line is
+
+The three tools (the two probes and the converter, tests/avpx_raw_to_mp4_test.cpp) never make a path of what they are given on their command line, or in the environment: a word is only a name to look for.
+`plain_file_here.h` walks the files of the folder the tool runs in and gives back the name the folder itself lists, which is exactly the word; a word with a slash, a colon or a control character in it,
+`.` or `..`, a name over 255 bytes, or no regular file of that name here, is refused with a reason (the decode probe then gives back 1; the play probe 2). So no word can point at a place outside the
+folder, and nothing written is named by a caller: the decode probe writes its sound dump to `film_decode_sound.raw`, the converter writes `<film>.mp4` (and, with `--peek <n>`, `<film>-film-<number>.png`)
+beside the raw film. To use a film in another folder, run the tool in that folder, or link the film into one: `tests/linux/run-sound-tests.sh` links each film into its own folder and runs the probes there.
+(Why: the Snyk Code gate read every path made from a word on a command line as a Path Traversal, and a name looked for in a folder is how a path stops being one. 2026-12-16.)
 
 ## To run them
 

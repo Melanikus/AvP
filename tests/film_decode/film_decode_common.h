@@ -2,6 +2,7 @@
 //
 // The two decoders have a FileStream.h and a BitReader.h each, with the same names, so a file can include one decoder or the other and never both: the Bink decoding is in
 // film_decode_bink.cpp, the Smacker decoding in film_decode_smacker.cpp, and film_decode_probe.cpp (the main) asks each by these two calls.
+// The film each is asked for is a plain file name in the folder the probe runs in (plain_file_here.h): the probe never makes a path of what it is given on its command line.
 
 #ifndef FILM_DECODE_COMMON_H
 #define FILM_DECODE_COMMON_H
@@ -32,12 +33,5 @@ struct Fnv
 	}
 };
 
-
-inline std::string NameOf(const std::string &path)
-{
-	size_t const at = path.find_last_of("/\\");
-
-	return at == std::string::npos ? path : path.substr(at + 1);
-}
 
 #endif
