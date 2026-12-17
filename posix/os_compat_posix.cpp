@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <pwd.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
@@ -931,13 +932,22 @@ DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room)
 	char path[4096];
 	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
 
+	// readlink puts no 0 after the name it writes: the 0 is put here, so path is a whole text whatever comes below (an empty one when readlink
+	// failed). Modified 2026-12-17 for the AvP port.
+	path[length > 0 ? length : 0] = 0;
+
 	// a module the loader handed out (GetModuleHandleExA) is named by the loader; none given means the program itself
 	Dl_info about;
 
-	if (module && dladdr(module, &about) && about.dli_fname && strlen(about.dli_fname) < sizeof(path))
+	if (module && dladdr(module, &about) && about.dli_fname)
 	{
-		strcpy(path, about.dli_fname);
-		length = (ssize_t)strlen(path);
+		size_t const named = strlen(about.dli_fname);   // measured once, on the loader's own text
+
+		if (named < sizeof(path))
+		{
+			strcpy(path, about.dli_fname);
+			length = (ssize_t)named;
+		}
 	}
 
 	if (length <= 0 || room == 0)
@@ -1789,8 +1799,10 @@ bool Posix_PlayersFolder(char *into, size_t room)
 		return false;
 	}
 
-	memcpy(into, folder.c_str(), folder.size() + 1);
-	return true;
+	// The copy is told the room it has and always ends with a 0; the length was checked above, so the whole folder fits with room to spare.
+	// (Modified 2026-12-17 for the AvP port: the folder comes from the environment, and a copy that knows its room can't write past it.)
+	int const wrote = snprintf(into, room, "%s", folder.c_str());
+	return wrote >= 0 && (size_t)wrote < room;
 }
 
 bool Posix_SpellPath(const char *path, char *spelled, size_t room)

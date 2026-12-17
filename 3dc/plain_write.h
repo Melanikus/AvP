@@ -387,6 +387,27 @@ inline bool PlainWrite_ModeWrites(const char *mode)
 	return mode && (mode[0] == 'w' || mode[0] == 'a' || strchr(mode, '+') != NULL);
 }
 
+// A FILE made on a file descriptor, and a descriptor closed: Windows' C library names these _fdopen and _close, the others fdopen and close.
+// A FILE that is made owns its descriptor, and fclose closes both. (Written 2026-12-17 for the AvP port: one name for each, so the code that
+// uses them says it once.)
+inline FILE *PlainWrite_StreamOn(int descriptor, const char *mode)
+{
+#ifdef _WIN32
+	return _fdopen(descriptor, mode);
+#else
+	return fdopen(descriptor, mode);
+#endif
+}
+
+inline void PlainWrite_CloseDescriptor(int descriptor)
+{
+#ifdef _WIN32
+	_close(descriptor);
+#else
+	close(descriptor);
+#endif
+}
+
 // fopen for a writing mode, through PlainWrite_Open: "w" empties (or makes) the file, "a" adds to its end (or makes it), "r+" opens one
 // that is there; "b" for bytes as they are, else text, as fopen. Others may read and write the file while it's open, as with fopen.
 // NULL, with why set, when it's refused or can't be opened. A mode that only reads is refused: that's fopen's job.
@@ -452,24 +473,16 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 		return NULL;
 	}
 
-#ifdef _WIN32
-	FILE *const stream = _fdopen(descriptor, cMode.c_str());
-#else
-	FILE *const stream = fdopen(descriptor, cMode.c_str());
-#endif
+	FILE *const stream = PlainWrite_StreamOn(descriptor, cMode.c_str());
 
 	if (!stream)
 	{
-#ifdef _WIN32
-		_close(descriptor);
-#else
-		close(descriptor);
-#endif
+		PlainWrite_CloseDescriptor(descriptor);   // no FILE took it, so it is still ours to close
 		whyNot = "the C library can't take the file";
 		return NULL;
 	}
 
-	return stream;
+	return stream;   // the caller's to fclose, which closes the file under it too
 }
 
 

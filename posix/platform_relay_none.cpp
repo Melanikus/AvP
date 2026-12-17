@@ -15,6 +15,7 @@
 
 #include "os_header.h"
 
+#include "net_crypto.h"
 #include "relay_list.h"
 
 #include <string.h>
@@ -168,14 +169,15 @@ int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 
 		region[0] = 0;
 	}
 
+	// written with NetCrypto_Wipe, as anything that holds a key is: the compiler can't leave the 0s out (modified 2026-12-17 for the AvP port)
 	if (p384 != NULL)
 	{
-		memset(p384, 0, kNetCryptoP384PublicBytes);
+		NetCrypto_Wipe(p384, kNetCryptoP384PublicBytes);
 	}
 
 	if (kem != NULL)
 	{
-		memset(kem, 0, kNetPqKemPublicBytes);
+		NetCrypto_Wipe(kem, kNetPqKemPublicBytes);
 	}
 
 	if (asksPassword != NULL)
