@@ -9,7 +9,9 @@
 #include "dynblock.h"
 #include "bh_types.h"
 #include "bh_sounds.h"
-#include "bh_track.h"      // TRACK_OBJECT_BEHAV_BLOCK: whether a track object carries riders (a small track object that rides must not)
+#include "bh_track.h"      // TRACK_OBJECT_BEHAV_BLOCK: a track object that carries riders, and the frame it gives the dynamics (carryToPosition)
+#include "bh_binary_switch.h"   // BINARY_SWITCH_BEHAV_BLOCK: a switch that moves on its own track
+#include "bh_link_switch.h"     // LINK_SWITCH_BEHAV_BLOCK
 #include "psnd.h"
 #include "pvisible.h"
 #include "logstring.h"
@@ -48,6 +50,13 @@ namespace
 		MATRIXCH ownTurn = {};
 		VECTORCH putPlace = { 0, 0, 0 };            // where the follow pass put it last (the dynamics and the walls see it there)
 		MATRIXCH putTurn = {};
+
+		// A track object that carries riders and is itself carried: the behaviours give the dynamics its frame in the WORLD (where its parent takes it and
+		// its own track moves it, in one move), and the dynamics move it in their small steps, carrying what stands on it; the follow pass then only reads
+		// where it got to
+		bool movedByDynamics = false;
+		VECTORCH endPlace = { 0, 0, 0 };            // where it ends this frame, as the behaviours' end made it (its own children are carried from there)
+		MATRIXCH endTurn = {};
 	};
 
 	std::vector<Link> links;
@@ -95,8 +104,18 @@ namespace
 				return sb->SBdataptr ? Kind::Sound : Kind::None;
 
 			case I_BehaviourTrackObject:
-				// one that carries riders (what stands on it, what it pushes) is moved by the dynamics in small steps, which this follow pass would undo
-				return sb->DynPtr && sb->SBdataptr && !((TRACK_OBJECT_BEHAV_BLOCK const *)sb->SBdataptr)->carriesRiders ? Kind::TrackOwn : Kind::None;
+				// one that carries riders follows too: its own frame for the dynamics is worked out in the world (AvPxParent_BehavioursEnd)
+				return sb->DynPtr && sb->SBdataptr ? Kind::TrackOwn : Kind::None;
+
+			// a switch that moves on its own track (its track writes its place and turn, as a track object's does); one with no track, or one set off by a
+			// walk-in box (whose box stays where the level put it), doesn't follow
+			case I_BehaviourBinarySwitch:
+				return sb->DynPtr && sb->SBdataptr && ((BINARY_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->bs_track &&
+				       !(((BINARY_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->switch_flags & SwitchFlag_UseTriggerVolume) ? Kind::TrackOwn : Kind::None;
+
+			case I_BehaviourLinkSwitch:
+				return sb->DynPtr && sb->SBdataptr && ((LINK_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->ls_track &&
+				       !(((LINK_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->switch_flags & SwitchFlag_UseTriggerVolume) ? Kind::TrackOwn : Kind::None;
 
 			default:
 				return Kind::None;
@@ -134,7 +153,7 @@ namespace
 				return "a message";
 			case I_BehaviourBinarySwitch:
 			case I_BehaviourLinkSwitch:
-				return "a switch";
+				return "a switch with no track of its own (or one set off by a walk-in box)";
 			case I_BehaviourAlien:
 			case I_BehaviourQueenAlien:
 			case I_BehaviourFaceHugger:
@@ -157,7 +176,7 @@ namespace
 
 		return (what.empty() ? "the child is of a kind that doesn't follow (behaviour " + std::to_string((int)sb->I_SBtype) + ")"
 		                     : "the child is " + what + ", and " + what + " never follows") +
-		       "; video screens, pick-ups, props, placed lights, placed sounds and small track objects follow";
+		       "; video screens, pick-ups, props, placed lights, placed sounds, track objects and switches that move on their own track follow";
 	}
 
 	// The display block made from the dynamics block: dynamics.cpp's UpdateDisplayBlockData does this for what the dynamics move, but a static
@@ -462,8 +481,7 @@ void AvPxParent_BindAtLevelStart()
 		}
 		else if (KindOf(child) == Kind::None)
 		{
-			why = child->I_SBtype == I_BehaviourTrackObject ? "the child is a track object that carries riders, and one that carries riders can't be carried"
-			                                                : CantFollowWhy(child);
+			why = CantFollowWhy(child);
 		}
 
 		if (!why.empty())
@@ -519,7 +537,18 @@ void AvPxParent_Follow()
 {
 	for (Link &one : links)
 	{
-		if (one.child)
+		if (!one.child)
+		{
+			continue;
+		}
+
+		if (one.movedByDynamics)
+		{
+			// the dynamics moved it (a track object that carries riders): where it got to, crushed or not, is where it stands
+			one.putPlace = one.child->DynPtr->Position;
+			one.putTurn = one.child->DynPtr->OrientMat;
+		}
+		else
 		{
 			Place(one);
 		}
@@ -540,19 +569,75 @@ void AvPxParent_BehavioursBegin()
 	}
 }
 
+namespace
+{
+	// Where a parent ends this frame, as far as the behaviours know it (nothing has been moved by the dynamics yet): a parent that is a child of a link
+	// (the links are in parent-first order, so its link was worked out already) has its end pose; a track object that carries riders and gave the dynamics
+	// its frame ends where it asked to go; any other stands where its behaviour left it
+	void EndPoseOf(STRATEGYBLOCK const *parent, VECTORCH *place, MATRIXCH *turn)
+	{
+		for (Link const &other : links)
+		{
+			if (other.child == parent && other.ownMotion)
+			{
+				*place = other.endPlace;
+				*turn = other.endTurn;
+				return;
+			}
+		}
+
+		TRACK_OBJECT_BEHAV_BLOCK const *const track = (TRACK_OBJECT_BEHAV_BLOCK const *)parent->SBdataptr;
+
+		if (parent->I_SBtype == I_BehaviourTrackObject && track && track->carriesRiders && track->carryReady && parent->SBdptr)
+		{
+			*place = track->carryToPosition;
+			*turn = track->carryToMat;
+			return;
+		}
+
+		*place = parent->DynPtr->Position;
+		*turn = parent->DynPtr->OrientMat;
+	}
+}
+
 void AvPxParent_BehavioursEnd()
 {
 	for (Link &one : links)
 	{
-		if (one.child && one.ownMotion)
+		if (!one.child || !one.ownMotion)
 		{
-			// what its track wrote this frame is its own place and turn; it goes back to where the follow pass put it, which is where the dynamics and
-			// the walls see it until the follow pass moves it again
-			one.ownPlace = one.child->DynPtr->Position;
-			one.ownTurn = one.child->DynPtr->OrientMat;
-			one.child->DynPtr->Position = one.putPlace;
-			one.child->DynPtr->OrientMat = one.putTurn;
+			continue;
 		}
+
+		DYNAMICSBLOCK *const dyn = one.child->DynPtr;
+		TRACK_OBJECT_BEHAV_BLOCK *const track = one.child->I_SBtype == I_BehaviourTrackObject ? (TRACK_OBJECT_BEHAV_BLOCK *)one.child->SBdataptr : nullptr;
+		bool const gaveAFrame = track && track->carriesRiders && track->carryReady && one.child->SBdptr;
+
+		// what its own track wrote this frame is its own place and turn (a track object that carries riders keeps where its track put it in the frame it
+		// gives the dynamics, and leaves its own block where it was)
+		one.ownPlace = gaveAFrame ? track->carryToPosition : dyn->Position;
+		one.ownTurn = gaveAFrame ? track->carryToMat : dyn->OrientMat;
+
+		// where it ends this frame, carried by where its parent ends
+		VECTORCH parentPlace;
+		MATRIXCH parentTurn;
+
+		EndPoseOf(one.parent, &parentPlace, &parentTurn);
+		AvPxParent_TrackChildInWorld(one.carrierStartPlace, one.carrierStartTurn, parentPlace, parentTurn, one.ownPlace, one.ownTurn, &one.endPlace, &one.endTurn);
+
+		// a track object that carries riders is moved by the dynamics, in their small steps, from where it stood to where the frame asks it to go: it
+		// is asked for the end pose in the world
+		one.movedByDynamics = gaveAFrame;
+
+		if (gaveAFrame)
+		{
+			track->carryToPosition = one.endPlace;
+			track->carryToMat = one.endTurn;
+		}
+
+		// it goes back to where the follow pass put it, which is where the dynamics and the walls see it until it is moved again
+		dyn->Position = one.putPlace;
+		dyn->OrientMat = one.putTurn;
 	}
 }
 
