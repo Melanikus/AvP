@@ -2,9 +2,11 @@
 // AvP port. Windows only (D3DX is). Build it with tests/render_math/build-d3dx-tool.sh.
 //
 //   d3dx_golden_tool.exe                       says, for each operation, how far apart D3DX's answers and ours are (in floats between them)
-//   d3dx_golden_tool.exe --write <file> [--note "text"]
-//                                              also writes D3DX's answers to <file>, the golden file that tests/render_math_test.cpp compares ours with
-//                                              on every machine, Linux too. The note goes at the top of the file (what machine and what d3dx9_43.dll)
+//   d3dx_golden_tool.exe --write [--note "text"]
+//                                              also writes D3DX's answers to tests/render_math/golden-d3dx9_43.txt (run it from the top of the
+//                                              repository), the golden file that tests/render_math_test.cpp compares ours with on every machine,
+//                                              Linux too. The note goes at the top of the file (what machine and what d3dx9_43.dll). The file's name
+//                                              is fixed, never taken from the command line (modified 2026-12-17 for the AvP port).
 //
 // Exit code 0 when it ran; it judges nothing: the numbers it prints are the finding, and tests/render_math_test.cpp holds the limits.
 
@@ -32,14 +34,16 @@ static void PrintRow(const char *label, const float *values, int count)
 
 int main(int argc, char **argv)
 {
-	const char *writePath = NULL;
+	// the one golden file there is, where tests/render_math_test.cpp reads it (both run from the top of the repository)
+	static const char kGoldenPath[] = "tests/render_math/golden-d3dx9_43.txt";
+	bool writeGolden = false;
 	const char *note = "";
 
 	for (int i = 1; i < argc; i++)
 	{
-		if (strcmp(argv[i], "--write") == 0 && i + 1 < argc)
+		if (strcmp(argv[i], "--write") == 0)
 		{
-			writePath = argv[++i];
+			writeGolden = true;
 		}
 		else if (strcmp(argv[i], "--note") == 0 && i + 1 < argc)
 		{
@@ -47,20 +51,20 @@ int main(int argc, char **argv)
 		}
 		else
 		{
-			fprintf(stderr, "usage: d3dx_golden_tool [--write <file> [--note \"text\"]]\n");
+			fprintf(stderr, "usage: d3dx_golden_tool [--write [--note \"text\"]]\n");
 			return 2;
 		}
 	}
 
 	FILE *golden = NULL;
 
-	if (writePath != NULL)
+	if (writeGolden)
 	{
-		golden = fopen(writePath, "wb");
+		golden = fopen(kGoldenPath, "wb");
 
 		if (golden == NULL)
 		{
-			fprintf(stderr, "d3dx_golden_tool: can't write %s\n", writePath);
+			fprintf(stderr, "d3dx_golden_tool: can't write %s (run it from the top of the repository)\n", kGoldenPath);
 			return 2;
 		}
 

@@ -15,7 +15,7 @@ compares our answers with D3DX's, bit for bit. This folder holds what that secon
 | `render_math_cases.h` | Makes the inputs: whole-number arithmetic only, so they are the same on every compiler and machine. The file above holds only the answers; the inputs are made again from the case number. Also the "fingerprint" of a CPU's reciprocal estimates, and the count of floats between two numbers. |
 | `render_math_own_ops.h` | Runs one input through OUR functions. |
 | `d3dx_ops.h`, `d3dx_ops.cpp` | Runs one input through D3DX. A file of its own, because D3DX's types and ours cannot be named in one file. Windows only. |
-| `d3dx_golden_tool.cpp` | Runs both sides on Windows and says how far apart they are; with `--write <file> --note "..."` it writes the golden file. |
+| `d3dx_golden_tool.cpp` | Runs both sides on Windows and says how far apart they are; with `--write --note "..."` it writes the golden file (its name is fixed: `tests/render_math/golden-d3dx9_43.txt`, from the top of the repository). |
 | `build-d3dx-tool.sh` | Builds the tool with Visual Studio's compiler, 32-bit, as the game is. `AVP_LIBS` names the folder with D3DX's headers and `d3dx9.lib`. |
 
 ## What was found (2026-12-15)
@@ -43,5 +43,5 @@ adds a float-returning sum in the x87 unit with more precision. The Windows game
 
 ```
 AVP_LIBS=<folder with include/dxsdk-d3dx and lib/d3dx9.lib> bash tests/render_math/build-d3dx-tool.sh precise
-<AVP_RENDER_MATH_OUT>/precise/d3dx_golden_tool.exe --write tests/render_math/golden-d3dx9_43.txt --note "what the file is, which dll, which CPU"
+<AVP_RENDER_MATH_OUT>/precise/d3dx_golden_tool.exe --write --note "what the file is, which dll, which CPU"
 ```
