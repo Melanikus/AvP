@@ -1647,7 +1647,7 @@ int main()
 		Check(ParentWhy(ParentBody(5, "WPDISC1", 2, Field("TROLLEY", AvPxRules::kParentNameBytes), place, noTurn), { first }).find("from an earlier link") !=
 		      std::string::npos, "a child with no parent named again by a later link: the later one refused");
 
-		// ONE LEVEL ONLY: a link whose parent is a child with no parent is left out; the link with no parent itself is kept
+		// A link whose parent is a child with no parent (it stands still, nothing rides it) is left out; the link with no parent itself is kept
 		AvPxRules::ParentRecord carried;
 
 		ParentWhy(ParentBody(6, "SCREEN", 5, Field("WPDISC1", AvPxRules::kParentNameBytes), place, noTurn), {}, &carried);
