@@ -122,6 +122,22 @@ namespace
 		}
 	}
 
+	// The track of a switch that moves on its own track, or none (KindOf has said it follows only when it has one)
+	TRACK_CONTROLLER *SwitchTrackOf(STRATEGYBLOCK const *sb)
+	{
+		if (sb->I_SBtype == I_BehaviourBinarySwitch && sb->SBdataptr)
+		{
+			return ((BINARY_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->bs_track;
+		}
+
+		if (sb->I_SBtype == I_BehaviourLinkSwitch && sb->SBdataptr)
+		{
+			return ((LINK_SWITCH_BEHAV_BLOCK const *)sb->SBdataptr)->ls_track;
+		}
+
+		return nullptr;
+	}
+
 	// What a child is, for the log, when it is one that never follows (asked for on 2026-12-17: doors, lifts, platform lifts, modules, consoles,
 	// teleports and generators never follow; the port adds, and it was confirmed: fans, hierarchies, enemies and autoguns, trigger volumes,
 	// messages, and the Binary, Linked, Multiple-target and Area switch strategies), or "" for a kind the game has no word for
@@ -499,6 +515,15 @@ void AvPxParent_BindAtLevelStart()
 		// yet), and its own place and turn are where its own track put it at its start
 		if (one.ownMotion)
 		{
+			// a switch that moves on its own track stands, until it is pressed, where the level file put it, which a level made for AvPx parks in the
+			// storage cube: its own place is where its track puts it as it rests (as a track object's init does, bh_track.cpp)
+			TRACK_CONTROLLER *const switchTrack = SwitchTrackOf(child);
+
+			if (switchTrack)
+			{
+				Update_Track_Position_Only(switchTrack);
+			}
+
 			one.carrierStartPlace = parent->DynPtr->Position;
 			one.carrierStartTurn = parent->DynPtr->OrientMat;
 			one.ownPlace = child->DynPtr->Position;
