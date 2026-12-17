@@ -11,7 +11,7 @@
 // shader) and "#line 1" in front of each file; this probe puts in front of them the same, written the way the loader's rules say (FromDirect3D takes Direct3D's clip space, depth 0 to w, to OpenGL's, -w to w; AlphaTested drops a pixel of alpha 0), so a
 // difference between the loader's helpers and these is a thing to look at when they are put together. The matrix goes up turned over (row-major to OpenGL's), as the loader does.
 //
-// Needs DISPLAY and OpenGL 3.3 core. Run from the top of the repository, or give it the top as its first word. Prints "N ok, M failed".
+// Needs DISPLAY and OpenGL 3.3 core. Run from the top of the repository (the shaders are read from shaders/glsl/ of the folder it is run in). Prints "N ok, M failed".
 #include "platform_gl.h"
 #include "platform_gl_readback.h"
 #include "platform_x11.h"
@@ -69,9 +69,7 @@ static void Check(const char *name, bool held, long long a = 0, long long b = 0)
 	}
 }
 
-static std::string root = ".";
-
-static std::string ReadFile(const std::string &path)
+static std::string ShaderFileText(const std::string &path)
 {
 	FILE *f = fopen(path.c_str(), "rb");
 	std::string text;
@@ -105,7 +103,7 @@ static const char *kPixelPrefix =
 
 static GLuint Compile(GLenum kind, const std::string &file, std::string *log)
 {
-	std::string const body = ReadFile(root + "/shaders/glsl/" + file);
+	std::string const body = ShaderFileText("shaders/glsl/" + file);
 
 	if (body.empty())
 	{
@@ -486,13 +484,8 @@ static void TestTallText()
 	Check("GL has no error at the end", glGetError() == GL_NO_ERROR);
 }
 
-int main(int argc, char **argv)
+int main()
 {
-	if (argc > 1)
-	{
-		root = argv[1];
-	}
-
 	if (getenv("DISPLAY") == NULL || getenv("DISPLAY")[0] == 0)
 	{
 		printf("gl_hud_shader_probe: no DISPLAY, so there is no X server to try the shaders on: nothing was run\n");

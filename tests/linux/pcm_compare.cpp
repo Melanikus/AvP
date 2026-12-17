@@ -1,8 +1,8 @@
 // pcm_compare.cpp: compares what the game played, as ALSA kept it in a file, with what the film's decoder gave it (written 2026-12-15 by Melanikus for the AvP port).
 //
-//   pcm_compare <played file> <decoded sound file> <channels of the film> <rate of the film> <bits of a sample: 8 or 16> <bytes the game's stream was given | all-played | matching> [gain|measure] [search]
+//   pcm_compare <channels of the film> <rate of the film> <bits of a sample: 8 or 16> <bytes the game's stream was given | all-played | matching> [gain|measure] [search]
 //
-// THE TWO FILES.
+// THE TWO FILES, which have fixed names and are read in the folder the program is run in (played.pcm and decoded.pcm: tests/linux/run-sound-tests.sh links them there).
 //  - The played file is what OpenAL Soft's ALSA backend wrote to ALSA's "file" PCM (tests/linux/run-sound-tests.sh): 32-bit floats, 2 channels interleaved, little-endian, at the
 //    device's rate, which the test makes the film's rate. Before the sound and after it the device plays silence (exact zeros).
 //  - The decoded file is what the film's decoder (tests/film_decode/film_decode_probe, FILM_DECODE_DUMP_SOUND) made of the film's sound track: the film's channels interleaved, in
@@ -37,7 +37,14 @@
 #include <string>
 #include <vector>
 
-static bool ReadWhole(const char *name, std::vector<unsigned char> *bytes)
+#include "counted_number.h"
+
+static char const *const kPlayedName = "played.pcm";
+static char const *const kDecodedName = "decoded.pcm";
+static unsigned long long const kMostRate = 384000;                 // twice the highest rate of sound there is
+static unsigned long long const kMostGivenBytes = 4000000000ULL;   // far more than any film's sound is
+
+static bool ReadPcmFile(const char *name, std::vector<unsigned char> *bytes)
 {
 	FILE *const file = fopen(name, "rb");
 
@@ -60,25 +67,29 @@ static bool ReadWhole(const char *name, std::vector<unsigned char> *bytes)
 
 int main(int argc, char **argv)
 {
-	if (argc < 7)
+	if (argc < 5)
 	{
-		fprintf(stderr, "usage: pcm_compare <played file> <decoded sound file> <channels> <rate> <bits 8|16> <bytes given> [gain]\n");
+		fprintf(stderr, "usage: pcm_compare <channels> <rate> <bits 8|16> <bytes given | all-played | matching> [gain | measure] [search]   (reads played.pcm and decoded.pcm in the folder it is run in)\n");
 		return 2;
 	}
 
-	unsigned const channels = (unsigned)atoi(argv[3]);
-	unsigned const rate = (unsigned)atoi(argv[4]);
-	unsigned const bits = (unsigned)atoi(argv[5]);
-	bool const allPlayed = std::string(argv[6]) == "all-played";
-	bool const matching = std::string(argv[6]) == "matching";
-	unsigned long long const givenBytes = (allPlayed || matching) ? 0 : strtoull(argv[6], NULL, 10);
-	bool const searching = argc > 8 && std::string(argv[8]) == "search";
-	bool const measureGain = argc > 7 && std::string(argv[7]) == "measure";
-	double gain = (argc > 7 && !measureGain) ? atof(argv[7]) : 1.0;
+	// the numbers are counted (counted_number.h), not read: nothing of them comes from the text
+	unsigned long long countedChannels = 0, countedRate = 0, countedBits = 0, countedGiven = 0;
+	bool const allPlayed = std::string(argv[4]) == "all-played";
+	bool const matching = std::string(argv[4]) == "matching";
+	bool const numbersRight = CountedNumber(argv[1], 2, &countedChannels) && CountedNumber(argv[2], kMostRate, &countedRate) && CountedNumber(argv[3], 16, &countedBits) &&
+		(allPlayed || matching || CountedNumber(argv[4], kMostGivenBytes, &countedGiven));
+	unsigned const channels = (unsigned)countedChannels;
+	unsigned const rate = (unsigned)countedRate;
+	unsigned const bits = (unsigned)countedBits;
+	unsigned long long const givenBytes = countedGiven;
+	bool const searching = argc > 6 && std::string(argv[6]) == "search";
+	bool const measureGain = argc > 5 && std::string(argv[5]) == "measure";
+	double gain = (argc > 5 && !measureGain) ? atof(argv[5]) : 1.0;
 	std::vector<unsigned char> playedBytes;
 	std::vector<unsigned char> decodedBytes;
 
-	if (channels < 1 || channels > 2 || rate < 1 || (bits != 8 && bits != 16) || !ReadWhole(argv[1], &playedBytes) || !ReadWhole(argv[2], &decodedBytes))
+	if (!numbersRight || channels < 1 || channels > 2 || rate < 1 || (bits != 8 && bits != 16) || !ReadPcmFile(kPlayedName, &playedBytes) || !ReadPcmFile(kDecodedName, &decodedBytes))
 	{
 		fprintf(stderr, "pcm_compare: the files can't be read, or the channels (1 or 2), the rate or the bits (8 or 16) are wrong\n");
 		return 2;
