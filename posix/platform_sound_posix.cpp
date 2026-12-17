@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sstream>
 
 namespace
 {
@@ -74,20 +75,16 @@ namespace
 
 bool PlatformSound_LineIsAHudsonRun(const std::string &commandLine)
 {
-	// A word of the line, as the game reads its words (3dc/command_line_word.h): split at spaces
-	size_t at = 0;
+	// A word of the line, as the game reads its words (3dc/command_line_word.h): split at spaces. The words are read one after the other, so no place in the line is worked out by hand
+	std::istringstream words(commandLine);
+	std::string word;
 
-	while (at < commandLine.size())
+	while (std::getline(words, word, ' '))
 	{
-		size_t const end = commandLine.find(' ', at);
-		size_t const stop = (end == std::string::npos) ? commandLine.size() : end;
-
-		if (commandLine.compare(at, stop - at, "-hudson") == 0)
+		if (word == "-hudson")
 		{
 			return true;
 		}
-
-		at = stop + 1;
 	}
 
 	return false;

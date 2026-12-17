@@ -6,21 +6,24 @@
 // system's, and when the swap is the first one after the time is up, it reads the back buffer (the picture the game has just drawn, before it is shown) and writes it as a PNG
 // (3dc/png_write.h, the same writer as the game's own screenshot), then lets the swap go on.
 //
-//   LD_PRELOAD=<this library> AVPX_SWAP_PICTURES=<folder>,<seconds between pictures>,<most pictures> <game>
+//   LD_PRELOAD=<this library> AVPX_SWAP_PICTURES=<seconds between pictures>,<most pictures> <game>
 //
-// The pictures are <folder>/swap-<number, 4 digits>.png, the first one on the first swap after the game has swapped for <seconds> seconds, the next <seconds> after, and so on. The folder must
-// exist. With the variable unset, or not understood, the library does nothing at all.
+// EVERY PICTURE GOES TO ONE FIXED FOLDER, swap-pictures, in the folder the game runs in (made when the first picture is written): a folder taken from the environment would be a way to write
+// anywhere the game can. The pictures are swap-pictures/swap-<number, 4 digits>.png, the first one on the first swap after the game has swapped for <seconds> seconds, the next <seconds> after,
+// and so on. With the variable unset, or not understood, the library does nothing at all. Every number in the variables is a whole number of digits only, counted (tests/linux/counted_number.h):
+// the seconds are 1 to 3600 and the most pictures 1 to 100000.
 //
 // THE SAME PLACE ON CHOSEN SWAPS (added 2026-12-15). With
-//   AVPX_SWAP_FRAMES=<folder>,<first swap>,<last swap>,<every this many>
-// the back buffer is written as <folder>/frame-<swap number, 5 digits>.png at each of those swaps, so two runs of a game that keeps a fixed time can be looked at the same frame, whatever time the machine took.
+//   AVPX_SWAP_FRAMES=<first swap>,<last swap>,<every this many>
+// the back buffer is written as swap-pictures/frame-<swap number, 5 digits>.png at each of those swaps, so two runs of a game that keeps a fixed time can be looked at the same frame, whatever time the machine took.
 //
 // THE PICTURES THE GAME DRAWS INTO (added 2026-12-15). The renderer's own pictures (the surface pictures: distance, normals, colour) are textures, never on the screen. With
-//   AVPX_SWAP_TEXTURES=<folder>,<swap number>
-// the library, at that swap of the buffers, asks OpenGL for every texture name from 1 to 4096 that is as big as the window and writes each as <folder>/tex-<swap>-<name>-<format>.png
-// (and <folder>/tex-<swap>-<name>-<format>-alpha.png for a format with an alpha, shown as grey). A picture of one number a pixel (distance) is written as grey (a number above 1 as its share of the largest), with its smallest and
+//   AVPX_SWAP_TEXTURES=<swap number>
+// the library, at that swap of the buffers, asks OpenGL for every texture name from 1 to 4096 that is as big as the window and writes each as swap-pictures/tex-<swap>-<name>-<format>.png
+// (and swap-pictures/tex-<swap>-<name>-<format>-alpha.png for a format with an alpha, shown as grey). A picture of one number a pixel (distance) is written as grey (a number above 1 as its share of the largest), with its smallest and
 // largest numbers said on the error line. The texture bound to the first unit is put back as it was found. Meant for a test run: it looks at what the game keeps, never changes it.
 
+#include "counted_number.h"
 #include "png_write.h"
 
 #include <GL/gl.h>
@@ -30,23 +33,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
+#include <sstream>
 #include <string>
 #include <vector>
 
 namespace
 {
-	std::string frameFolder;   // AVPX_SWAP_FRAMES: where the pictures of chosen swaps go; empty: the time-based ones go to folder
-	int framesFirst = 0, framesLast = 0, framesEvery = 0;
-	std::string textureFolder;
-	int textureSwap = 0;
-	int swaps = 0;
+	char const *const kFolder = "swap-pictures";   // the one folder every picture goes to, in the folder the game runs in
+	bool framesAsked = false;                       // AVPX_SWAP_FRAMES was read (it is read once)
+	unsigned framesFirst = 0, framesLast = 0, framesEvery = 0;   // framesEvery 0: no pictures of chosen swaps
+	unsigned textureSwap = 0;                       // AVPX_SWAP_TEXTURES: the swap the textures are taken at; 0: none
+	unsigned swaps = 0;
 	bool texturesAsked = false;
 	bool texturesDone = false;
-	std::string folder;
 	double secondsBetween = 0;
-	int mostPictures = 0;
+	unsigned mostPictures = 0;
 	int taken = 0;
 	double started = -1;
 	bool understood = false;
@@ -60,6 +64,32 @@ namespace
 		return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 	}
 
+	// The text of a variable read at its commas as exactly `count` whole numbers, each counted up to its own most (tests/linux/counted_number.h). False if there are more or fewer words, or
+	// any is not such a number. The words are read one after the other, so no place in the text is worked out by hand.
+	bool CountedWords(char const *text, size_t count, const unsigned long long *mosts, unsigned long long *numbers)
+	{
+		std::istringstream words(text);
+		std::string word;
+		size_t got = 0;
+
+		while (std::getline(words, word, ','))
+		{
+			if (got >= count || !CountedNumber(word.c_str(), mosts[got], &numbers[got]))
+			{
+				return false;
+			}
+
+			got++;
+		}
+
+		return got == count;
+	}
+
+	void MakeTheFolder()
+	{
+		mkdir(kFolder, 0755);   // it may be there already
+	}
+
 	void ReadTheVariable()
 	{
 		readTheVariable = true;
@@ -71,25 +101,19 @@ namespace
 			return;
 		}
 
-		std::string const all = text;
-		size_t const first = all.find(',');
-		size_t const second = first == std::string::npos ? std::string::npos : all.find(',', first + 1);
+		static const unsigned long long mosts[2] = { 3600, 100000 };
+		unsigned long long numbers[2] = { 0, 0 };
 
-		if (second == std::string::npos)
-		{
-			fprintf(stderr, "[swap pictures] AVPX_SWAP_PICTURES is not <folder>,<seconds>,<most pictures>: no pictures\n");
-			return;
-		}
-
-		folder = all.substr(0, first);
-		secondsBetween = atof(all.substr(first + 1, second - first - 1).c_str());
-		mostPictures = atoi(all.substr(second + 1).c_str());
-		understood = !folder.empty() && secondsBetween > 0 && mostPictures > 0;
+		understood = CountedWords(text, 2, mosts, numbers) && numbers[0] >= 1 && numbers[1] >= 1;
 
 		if (!understood)
 		{
-			fprintf(stderr, "[swap pictures] AVPX_SWAP_PICTURES has a folder, seconds or a count that is not usable: no pictures\n");
+			fprintf(stderr, "[swap pictures] AVPX_SWAP_PICTURES is not <seconds, 1 to 3600>,<most pictures, 1 to 100000>: no pictures\n");
+			return;
 		}
+
+		secondsBetween = (double)numbers[0];
+		mostPictures = (unsigned)numbers[1];
 	}
 
 	void TakeOneNamed(Display *display, GLXDrawable drawable, const char *name);
@@ -98,7 +122,7 @@ namespace
 	{
 		char name[64];
 
-		snprintf(name, sizeof(name), "/swap-%04d.png", taken);
+		snprintf(name, sizeof(name), "/swap-%04d.png", taken);   // the folder is put in front of it where it is written
 		TakeOneNamed(display, drawable, name);
 		taken++;
 	}
@@ -137,7 +161,9 @@ namespace
 			return;
 		}
 
-		FILE *const file = fopen(((frameFolder.empty() ? folder : frameFolder) + name).c_str(), "wb");
+		MakeTheFolder();
+
+		FILE *const file = fopen((std::string(kFolder) + name).c_str(), "wb");
 
 		if (file == NULL)
 		{
@@ -171,7 +197,9 @@ namespace
 			return;
 		}
 
-		FILE *const file = fopen((textureFolder + "/" + name).c_str(), "wb");
+		MakeTheFolder();
+
+		FILE *const file = fopen((std::string(kFolder) + "/" + name).c_str(), "wb");
 
 		if (file == NULL)
 		{
@@ -268,7 +296,7 @@ namespace
 					}
 				}
 
-				snprintf(fileName, sizeof(fileName), "tex-%d-%u-number.png", textureSwap, name);
+				snprintf(fileName, sizeof(fileName), "tex-%u-%u-number.png", textureSwap, name);
 				fprintf(stderr, "[swap pictures] texture %u (format 0x%04X, %d x %d, one number a pixel): smallest %g, largest %g -> %s\n", name, format, width, height, smallest, largest, fileName);
 				WriteGreyAndColour(fileName, width, height, top);
 				continue;
@@ -294,13 +322,13 @@ namespace
 				}
 			}
 
-			snprintf(fileName, sizeof(fileName), "tex-%d-%u-colour.png", textureSwap, name);
+			snprintf(fileName, sizeof(fileName), "tex-%u-%u-colour.png", textureSwap, name);
 			fprintf(stderr, "[swap pictures] texture %u (format 0x%04X, %d x %d, red %d bits, alpha %d bits): mean RGBA %.2f %.2f %.2f %.2f -> %s\n", name, format, width, height, redBits, alphaBits, (double)sums[0] / count, (double)sums[1] / count, (double)sums[2] / count, (double)sums[3] / count, fileName);
 			WriteGreyAndColour(fileName, width, height, top);
 
 			if (alphaBits > 0)
 			{
-				snprintf(fileName, sizeof(fileName), "tex-%d-%u-alpha.png", textureSwap, name);
+				snprintf(fileName, sizeof(fileName), "tex-%u-%u-alpha.png", textureSwap, name);
 				WriteGreyAndColour(fileName, width, height, alphaTop);
 			}
 		}
@@ -325,47 +353,42 @@ extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 		texturesAsked = true;
 
 		char const *const text = getenv("AVPX_SWAP_TEXTURES");
-		std::string const all = text ? text : "";
-		size_t const comma = all.find(',');
+		unsigned long long number = 0;
 
-		if (comma != std::string::npos && comma > 0 && atoi(all.substr(comma + 1).c_str()) > 0)
+		if (text != NULL)
 		{
-			textureFolder = all.substr(0, comma);
-			textureSwap = atoi(all.substr(comma + 1).c_str());
-		}
-		else if (text)
-		{
-			fprintf(stderr, "[swap pictures] AVPX_SWAP_TEXTURES is not <folder>,<swap number>: no textures\n");
+			if (CountedNumber(text, 10000000, &number) && number >= 1)
+			{
+				textureSwap = (unsigned)number;
+			}
+			else
+			{
+				fprintf(stderr, "[swap pictures] AVPX_SWAP_TEXTURES is not <swap number, 1 to 10000000>: no textures\n");
+			}
 		}
 	}
 
-	if (framesEvery == 0 && frameFolder.empty())
+	if (!framesAsked)
 	{
+		framesAsked = true;
+
 		char const *const text = getenv("AVPX_SWAP_FRAMES");
 
-		if (text)
+		if (text != NULL)
 		{
-			std::string const all = text;
-			size_t const a = all.find(','), b = a == std::string::npos ? a : all.find(',', a + 1), c = b == std::string::npos ? b : all.find(',', b + 1);
+			static const unsigned long long mosts[3] = { 10000000, 10000000, 10000000 };
+			unsigned long long numbers[3] = { 0, 0, 0 };
 
-			if (c != std::string::npos)
+			if (CountedWords(text, 3, mosts, numbers) && numbers[0] >= 1 && numbers[1] >= numbers[0] && numbers[2] >= 1)
 			{
-				frameFolder = all.substr(0, a);
-				framesFirst = atoi(all.substr(a + 1, b - a - 1).c_str());
-				framesLast = atoi(all.substr(b + 1, c - b - 1).c_str());
-				framesEvery = atoi(all.substr(c + 1).c_str());
+				framesFirst = (unsigned)numbers[0];
+				framesLast = (unsigned)numbers[1];
+				framesEvery = (unsigned)numbers[2];
 			}
-
-			if (frameFolder.empty() || framesEvery < 1 || framesFirst < 1 || framesLast < framesFirst)
+			else
 			{
-				fprintf(stderr, "[swap pictures] AVPX_SWAP_FRAMES is not <folder>,<first>,<last>,<every>: no pictures of chosen swaps\n");
-				frameFolder.clear();
-				framesEvery = -1;
+				fprintf(stderr, "[swap pictures] AVPX_SWAP_FRAMES is not <first swap>,<last swap>,<every this many>, each 1 to 10000000, the last not before the first: no pictures of chosen swaps\n");
 			}
-		}
-		else
-		{
-			framesEvery = -1;
 		}
 	}
 
@@ -375,7 +398,7 @@ extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 	{
 		char name[64];
 
-		snprintf(name, sizeof(name), "/frame-%05d.png", swaps);
+		snprintf(name, sizeof(name), "/frame-%05u.png", swaps);
 
 		unsigned int w = 0, h = 0;
 
@@ -388,13 +411,13 @@ extern "C" void glXSwapBuffers(Display *display, GLXDrawable drawable)
 		}
 	}
 
-	if (!textureFolder.empty() && !texturesDone && swaps == textureSwap)
+	if (textureSwap > 0 && !texturesDone && swaps == textureSwap)
 	{
 		texturesDone = true;
 		TakeTheTextures(display, drawable);
 	}
 
-	if (understood && taken < mostPictures)
+	if (understood && taken < (int)mostPictures)
 	{
 		double const now = Now();
 

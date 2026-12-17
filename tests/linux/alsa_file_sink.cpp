@@ -1,14 +1,14 @@
 // alsa_file_sink.cpp: a stand-in for a sound card that keeps what is played to it in a file (written 2026-12-15 by Melanikus for the AvP port).
 //
-//   alsa_file_sink <named pipe> <file to keep it in> <bytes a second> <most bytes to keep>
+//   alsa_file_sink <bytes a second>      (run in the folder it works in: the named pipe is card.pipe there, and what it keeps is played.pcm)
 //
 // WHY IT EXISTS. There is no sound card behind ALSA in WSL, in a container or on a build machine, and the test of the Linux game's sound has to hear what
 // the game plays anyway. ALSA can write what is played to it into a file, with its own "file" PCM (built into libasound: no plugin package), and
 // tests/linux/run-sound-tests.sh points the game's "default" device at it. But a file PCM on top of ALSA's "null" PCM, which is what a card-less machine has,
 // takes sound as fast as it is given, and OpenAL Soft's mixer then makes silence as fast as the disk takes it: one run of 40 seconds wrote 6 GB (12-15). A real
 // card takes sound at the pace it plays. So the "file" PCM here writes into a NAMED PIPE, and this program reads the pipe at the pace of a card (the bytes a
-// second the test says: the device's rate times its bytes a sample times its channels) and keeps the first <most bytes to keep> of it in the file. A mixer that
-// writes faster than that waits in its write, as with a card, and the game's films and music are held to the pace they would play at. After <most bytes> the
+// second the test says: the device's rate times its bytes a sample times its channels) and keeps the first 200,000,000 bytes of it in the file. A mixer that
+// writes faster than that waits in its write, as with a card, and the game's films and music are held to the pace they would play at. After those the
 // pipe is still read, and the rest is thrown away, so nothing ever fills the disk, whatever plays.
 //
 // ALSA opens the pipe and closes it again more than once in a start (the game asks whether the device opens before it hands OpenAL Soft the device:
@@ -24,6 +24,15 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "counted_number.h"
+
+// THE NAMES ARE FIXED, not given on the command line: a program that opens what the command line names is a path traversal waiting for a caller who is not the test. It works in the
+// folder it is run in, where tests/linux/run-sound-tests.sh made the pipe.
+static char const *const kPipeName = "card.pipe";
+static char const *const kKeptName = "played.pcm";
+static unsigned long long const kMostBytesToKeep = 200000000ULL;   // what run-sound-tests.sh has always asked, and its ulimit -f is above it
+static unsigned long long const kMostBytesASecond = 100000000ULL;  // far above any sound: 192000 Hz of 8 bytes is 1,536,000
 
 static volatile sig_atomic_t told_to_stop = 0;
 
@@ -42,22 +51,24 @@ static double Now()
 
 int main(int argc, char **argv)
 {
-	if (argc != 5)
+	if (argc != 2)
 	{
-		fprintf(stderr, "usage: alsa_file_sink <named pipe> <file> <bytes a second> <most bytes to keep>\n");
+		fprintf(stderr, "usage: alsa_file_sink <bytes a second>   (in the folder with card.pipe; keeps played.pcm there)\n");
 		return 2;
 	}
 
-	char const *const pipe_name = argv[1];
-	char const *const file_name = argv[2];
-	double const per_second = atof(argv[3]);
-	unsigned long long const most = strtoull(argv[4], NULL, 10);
+	char const *const pipe_name = kPipeName;
+	char const *const file_name = kKeptName;
+	unsigned long long const most = kMostBytesToKeep;
+	unsigned long long counted_per_second = 0;
 
-	if (per_second < 1.0 || most == 0)
+	if (!CountedNumber(argv[1], kMostBytesASecond, &counted_per_second) || counted_per_second < 1)
 	{
-		fprintf(stderr, "alsa_file_sink: the bytes a second and the most bytes to keep must be above 0\n");
+		fprintf(stderr, "alsa_file_sink: the bytes a second must be a whole number from 1 to %llu\n", kMostBytesASecond);
 		return 2;
 	}
+
+	double const per_second = (double)counted_per_second;
 
 	// not through the signal's default, which would end the program before the file is closed
 	struct sigaction action;
