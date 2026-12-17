@@ -581,8 +581,8 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 			R_StraightTintFilled(true);
 		}
 
-		enum TEXTURE_ADDRESS_MODE const addressing = (enum TEXTURE_ADDRESS_MODE)get_texAddressType(it->sortKey);
-		enum FILTERING_MODE_ID const filter = (enum FILTERING_MODE_ID)get_filterType(it->sortKey);
+		const TEXTURE_ADDRESS_MODE addressing = (enum TEXTURE_ADDRESS_MODE)get_texAddressType(it->sortKey);
+		const FILTERING_MODE_ID filter = (enum FILTERING_MODE_ID)get_filterType(it->sortKey);
 
 		R_StraightSetPicture(0, get_texID(it->sortKey), addressing);
 		R_StraightSetFiltering(0, filter);

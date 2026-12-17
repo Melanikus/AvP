@@ -509,7 +509,7 @@ namespace RenderGLCard
 			return -1;
 		}
 
-		std::map<std::string, int>::const_iterator const found = names->where.find(name);
+		std::map<std::string, int>::const_iterator found = names->where.find(name);
 
 		if (found != names->where.end())
 		{
