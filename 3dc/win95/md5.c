@@ -34,22 +34,15 @@
 
 /*
  * Modified 2026-12-15 for the AvP port: memcpy_s is Microsoft's, and gcc's library has none. copyChecked checks the room first and then
- * copies; a copy that does not fit ends the program, as memcpy_s's invalid-parameter handler does. Every call below copies no more than
- * it has room for.
- * Modified 2026-12-17 for the AvP port: the bytes are copied one at a time, as RFC 1321's own MD5 code copies them (its MD5_memcpy), not
- * with memcpy: what is hashed is often a file's bytes, and Snyk Code reads a file's bytes handed to memcpy as a possible overflow.
+ * copies with memcpy; a copy that does not fit ends the program, as memcpy_s's invalid-parameter handler does. Every call below copies
+ * no more than it has room for.
  */
 static void copyChecked(void *to, size_t room, const void *from, size_t count)
 {
-	md5byte *into = (md5byte *)to;
-	md5byte const *bytes = (md5byte const *)from;
-	size_t i;
-
 	if (count > room)
 		abort();
 
-	for (i = 0; i < count; i++)
-		into[i] = bytes[i];
+	memcpy(to, from, count);
 }
 
 #ifdef WORDS_BIGENDIAN
