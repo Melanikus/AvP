@@ -199,7 +199,8 @@ Check ($result.Text.Contains('The game uses all 1 functions')) "the one new func
 
 # --- Files that moved (the folder move of 2026-12): tools/moved-files.tsv says where each moved file was at the fixed commit, so a function that only moved
 # with its file is not a new function. Without the list every function of every moved file is new, and the release's first job refuses the whole game.
-function Make-MovedGame([bool]$withList, [string]$moreInTheMovedFile)
+# The list is read from the commit, so a line that is not what it should be REFUSES the check; no line is skipped.
+function Make-MovedGame([AllowNull()][string]$list, [string]$moreInTheMovedFile)
 {
     Clear-Work
     & git -C $work init -q
@@ -210,18 +211,43 @@ function Make-MovedGame([bool]$withList, [string]$moreInTheMovedFile)
     & git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
     Write-File (Join-Path $work '3dc/moved_old.cpp') ("void Old(int x)`n{`n}`n" + $moreInTheMovedFile)
 
-    if ($withList) { Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n" }
+    if ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
 
     Commit-Work
 }
 
-Make-MovedGame $true ''
+$goodList = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n"
+Make-MovedGame $goodList ''
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a function that only moved with its file, named in tools/moved-files.tsv, is not new. It said: $($result.Text)"
-Make-MovedGame $false ''
+Make-MovedGame "old`tnew`n" ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'a list with a header and no line moves nothing: the functions are new, and refused'
+Make-MovedGame $null ''
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'the same move with no list: its functions are new, and refused'
-Make-MovedGame $true "`nvoid Fresh()`n{`n}`n"
+Make-MovedGame $goodList "`nvoid Fresh()`n{`n}`n"
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Fresh (3dc/moved_old.cpp:5)' 'a function added to a moved file is new, and refused'
+
+$badLists = @(
+    @{ What = 'a line with no tab'; List = "old`tnew`n3dc/old.cpp 3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a line with three columns'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`textra`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a blank line'; List = "old`tnew`n`n3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a new path from the root of the drive'; List = "old`tnew`n3dc/old.cpp`t/3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '/3dc/moved_old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a drive'; List = "old`tnew`nC:/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names 'C:/old.cpp', which isn't a plain path" },
+    @{ What = 'a path that climbs out with ..'; List = "old`tnew`n3dc/../3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/../3dc/old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a backslash'; List = "old`tnew`n3dc\old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc\old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a part that starts with a dot'; List = "old`tnew`n3dc/old.cpp`t3dc/.moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/.moved_old.cpp', which isn't a plain path" },
+    @{ What = 'a file that did not move'; List = "old`tnew`n3dc/moved_old.cpp`t3dc/moved_old.cpp`n"; Reason = "as both the old and the new path: that file didn't move" },
+    @{ What = 'a new path named twice'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/game.cpp`t3dc/moved_old.cpp`n"; Reason = 'a second time: a file moved from one place to one place' },
+    @{ What = 'an old path named twice'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/old.cpp`t3dc/game.cpp`n"; Reason = 'a second time: a file moved from one place to one place' },
+    @{ What = 'an old path the old commit has not got'; List = "old`tnew`n3dc/nothere.cpp`t3dc/moved_old.cpp`n"; Reason = "line 2 names the old path '3dc/nothere.cpp', and the old commit" },
+    @{ What = 'a new path this commit has not got'; List = "old`tnew`n3dc/old.cpp`t3dc/nowhere.cpp`n"; Reason = "line 2 names the new path '3dc/nowhere.cpp', and this commit hasn't got it" }
+)
+
+foreach ($case in $badLists)
+{
+    Make-MovedGame $case.List ''
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/moved-files.tsv is refused, not skipped"
+}
 
 # --- The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"): a function only the editor's own code calls is used, under the same
 # rules as the game's. Each row is the game with Lonely added and nothing in it calling it, beside a made-up editor, a git repository of its own with

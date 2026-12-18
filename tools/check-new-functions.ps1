@@ -283,18 +283,56 @@ if ($LASTEXITCODE -ne 0)
 # commit when it is there. The tree at $Since has each such file under its OLD path, so a function that only moved with its file is not a new function:
 # without this list every function of every moved file would be new, and the release's first job would refuse the whole game.
 $movedFrom = @{}
+$movedAt = @{}
 
 # (ls-tree, not cat-file -e: git's message about a missing file is an error to Windows PowerShell 5.1 under -ErrorAction Stop, and an empty list is an answer)
 if ((Ask-Git @('ls-tree', '--name-only', 'HEAD', '--', 'tools/moved-files.tsv')).Count -gt 0)
 {
+    # The list is read from the commit, so it is INPUT: every line is checked, and a line that is not what it should be REFUSES the check (it is never skipped,
+    # because a skipped line would turn the functions of its file into new ones, or hide them). A path is plain: parts of letters, digits, _ . - between /,
+    # each starting with a letter, a digit or _ (so no drive, no root, no .. and no hidden part), as the 969 files of the move's table are.
+    $plainPart = [regex]'^[A-Za-z0-9_][A-Za-z0-9_.-]*$'
+    $number = 0
+
     foreach ($line in (Ask-Git @('show', 'HEAD:tools/moved-files.tsv')))
     {
-        $columns = $line.TrimEnd("`r") -split "`t"
+        $number++
 
-        if ($columns.Count -ge 2 -and $columns[0] -ne 'old' -and $columns[0] -ne '' -and $columns[1] -ne '')
+        if ($number -eq 1 -and $line -ceq "old`tnew")
         {
-            $movedFrom[$columns[1]] = $columns[0]
+            continue
         }
+
+        $columns = $line -split "`t"
+
+        if ($columns.Count -ne 2)
+        {
+            Stop-Check "tools/moved-files.tsv line $number isn't 'the old path, a tab, the new path': $line"
+        }
+
+        foreach ($name in $columns)
+        {
+            foreach ($part in ($name -split '/'))
+            {
+                if ($part -cnotmatch $plainPart)
+                {
+                    Stop-Check "tools/moved-files.tsv line $number names '$name', which isn't a plain path inside the repository (parts of letters, digits, _ . - between /, none starting with a dot)"
+                }
+            }
+        }
+
+        if ($columns[0] -ceq $columns[1])
+        {
+            Stop-Check "tools/moved-files.tsv line $number names '$($columns[0])' as both the old and the new path: that file didn't move"
+        }
+
+        if ($movedFrom.ContainsKey($columns[1]) -or $movedAt.ContainsKey($columns[0]))
+        {
+            Stop-Check "tools/moved-files.tsv line $number names '$($columns[0])' or '$($columns[1])' a second time: a file moved from one place to one place"
+        }
+
+        $movedFrom[$columns[1]] = $columns[0]
+        $movedAt[$columns[0]] = $number
     }
 }
 
@@ -306,6 +344,32 @@ $wasThere = New-Object 'System.Collections.Generic.HashSet[string]'
 foreach ($path in (Ask-Git (@('ls-tree', '-r', '--name-only', $Since, '--') + $oldFolders)))
 {
     [void]$wasThere.Add($path)
+}
+
+# Every line has to be true of the two commits: the old path was in the old commit, and the new path is in this one
+if ($movedFrom.Count -gt 0)
+{
+    $isThere = New-Object 'System.Collections.Generic.HashSet[string]'
+
+    foreach ($path in (Ask-Git (@('ls-tree', '-r', '--name-only', 'HEAD', '--') + @($movedFrom.Keys | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique))))
+    {
+        [void]$isThere.Add($path)
+    }
+
+    foreach ($new in ($movedFrom.Keys | Sort-Object { $movedAt[$movedFrom[$_]] }))
+    {
+        $old = $movedFrom[$new]
+
+        if (-not $wasThere.Contains($old))
+        {
+            Stop-Check "tools/moved-files.tsv line $($movedAt[$old]) names the old path '$old', and the old commit $Since hasn't got it"
+        }
+
+        if (-not $isThere.Contains($new))
+        {
+            Stop-Check "tools/moved-files.tsv line $($movedAt[$old]) names the new path '$new', and this commit hasn't got it"
+        }
+    }
 }
 
 $changed = (Ask-Git (@('diff', '--name-only', '--no-renames', '--diff-filter=d', $Since, 'HEAD', '--') + $gameFolders)) | Where-Object { $_ -match '\.(c|cc|cpp|h|hpp|inl)$' }
