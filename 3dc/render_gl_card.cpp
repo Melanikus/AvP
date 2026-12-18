@@ -522,16 +522,6 @@ namespace RenderGLCard
 		return at;
 	}
 
-	void Program::SetFloat(const char *name, float value)
-	{
-		int const at = Place(name);
-
-		if (at >= 0)
-		{
-			gl.Uniform1f(at, value);
-		}
-	}
-
 	void Program::SetInt(const char *name, int value)
 	{
 		int const at = Place(name);
@@ -549,26 +539,6 @@ namespace RenderGLCard
 		if (at >= 0 && values && count > 0 && count <= 512)
 		{
 			gl.Uniform4fv(at, count, values);
-		}
-	}
-
-	void Program::SetFloat1s(const char *name, const float *values, int count)
-	{
-		int const at = Place(name);
-
-		if (at >= 0 && values && count > 0 && count <= 2048)
-		{
-			gl.Uniform1fv(at, count, values);
-		}
-	}
-
-	void Program::SetMatrix4(const char *name, const float *sixteen)
-	{
-		int const at = Place(name);
-
-		if (at >= 0 && sixteen)
-		{
-			gl.UniformMatrix4fv(at, 1, GL_FALSE, sixteen);
 		}
 	}
 
