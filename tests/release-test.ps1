@@ -78,8 +78,9 @@ function Write-Bytes([string]$path, [byte[]]$bytes)
 }
 
 # --- tools/game-folders.txt of a made-up repository. The three checks that read the game's code as text (check-hudson-asleep, check-online-play, check-new-functions)
-# take their folders from that file and REFUSE without it, so every made-up repository for them has one. By default it lists the folders of 3dc, win32 and posix that hold a
-# code file here, as the real file lists them today (posix for check-new-functions only: the other two do not read it yet), and a small file in 3dc is added when none does,
+# take their folders from that file and REFUSE without it, so every made-up repository for them has one. By default it lists the folders of 3dc, win32, posix and avpx that hold a
+# code file here (the made-up repositories of the rows written before the folder move name their files under 3dc, and the move rewrote those names to folders under avpx;
+# posix is read by check-new-functions only), and a small file in 3dc is added when none does,
 # so that "none of it is here" is still a repository with a game in it. A row of the folder move gives its own folders with -ForAll (read by all three), and then nothing writes
 # the list again.
 $script:ownGameFolders = $false
@@ -101,7 +102,7 @@ function Write-GameFoldersFile([string[]]$ForAll = @())
     }
     else
     {
-        $there = @('3dc', 'win32', 'posix' | Where-Object { Test-FolderHoldsCode $_ })
+        $there = @('3dc', 'win32', 'posix', 'avpx' | Where-Object { Test-FolderHoldsCode $_ })
 
         if ($there.Count -eq 0)
         {
@@ -211,7 +212,7 @@ Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Lonely (avpx
 
 # A document in the game's folders is no user of a function, however much its line looks like a call: the folders of the move hold a README.md each, and any text file
 # there could be written to look like one. Only code files count, the endings the check judges.
-foreach ($document in @('3dc/README.md', 'win32/notes.txt', 'posix/README.md', '3dc/AvP.rc', '3dc/readme.md'))
+foreach ($document in @('3dc/README.md', '3dc/notes.txt', 'avpx/platform/linux/README.md', '3dc/AvP.rc', '3dc/readme.md'))
 {
     Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; $document = "`tLonely(1);`n" }
     Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:1)' "a line that looks like a call in $document is no use"
@@ -223,7 +224,7 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functi
 
 # The lines of a /* */ comment are not code. Prose such as "A package passes all five (its code is complete" was read as a function named five: found on the real tree, where a line of
 # a markdown file in the game's folders ("four or five polygons meet") had been vouching for it as a user, until only code files could.
-Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n"; '3dc/game.cpp' = (Game-With 'Lonely(1);') }
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n"; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "prose in a block comment is not a function (only Lonely is new, and the game calls it). It said: $($result.Text)"
 Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n" }
@@ -517,6 +518,14 @@ foreach ($case in $listCases)
     Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/game-folders.txt is refused by the new-function check"
 }
 
+# the file may also name a test that reads it itself (input-file-size): the name is known, and none of the three checks reads that line
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'win32/more.cpp' = "void More()`n{`n}`n" }
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc`tinput-file-size new-functions`nwin32`tinput-file-size`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a line that also names input-file-size is read for the checks it names, and a folder only that test reads is left alone. It said: $($result.Text)"
+
 # a list with notes, blank lines and every check's own entries is read, and a SINGLE FILE entry reads that file and not the rest of its folder
 Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'win32/more.cpp' = "void More()`n{`n}`n" }
 $script:ownGameFolders = $true
@@ -567,7 +576,7 @@ foreach ($gate in @(@{ Script = 'check-hudson-asleep.ps1'; Name = 'hudson-asleep
 Clear-Work
 Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
 Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') "bool HudsonRunIsOn = false;`n"
-Write-GameFoldersFile
+Write-GameFoldersFile -ForAll @('3dc')
 Expect-Refused 'check-hudson-asleep.ps1' @('-Repository', $work) 'this check read no file of Hudson''s, but the repository has code with hudson in its path (avpx/testing/hudson/hudson.cpp and 0 more)' 'a list that does not name the folder Hudson is in does not pass by reading none of it'
 Write-File (Join-Path $work 'avpx/testing/hudson/README.md') "Hudson's tests`n"
 Remove-Item -LiteralPath (Join-Path $work 'avpx/testing/hudson/hudson.cpp')
@@ -577,7 +586,7 @@ Check ($result.Code -eq 0 -and $result.Text.Contains("None of Hudson is in this 
 Clear-Work
 Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
 Write-File (Join-Path $work 'avpx/engine/network/networking.cpp') "void Net()`n{`n}`n"
-Write-GameFoldersFile
+Write-GameFoldersFile -ForAll @('3dc')
 Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'this check read no network code, but the repository has avpx/engine/network/networking.cpp' 'a list that does not name the folder the network code is in does not pass by reading none of it'
 
 # Two of the three checks read tools/game-folders.txt from the working tree, and only plain line feeds pass: git has to keep it so on every machine, whatever the machine's own
