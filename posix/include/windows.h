@@ -268,11 +268,11 @@ typedef enum _GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard, GetFileExMaxInfoLe
 extern DWORD GetLastError();
 extern void SetLastError(DWORD error);
 
-extern HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
-extern HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
+extern HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
+extern HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
 #define CreateFile CreateFileA
-extern BOOL ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED overlapped);
-extern BOOL WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED overlapped);
+extern BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED overlapped);
+extern BOOL PosixShim_WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED overlapped);
 extern BOOL CloseHandle(HANDLE handle);
 extern DWORD GetFileSize(HANDLE file, LPDWORD high);
 extern BOOL GetFileSizeEx(HANDLE file, PLARGE_INTEGER size);
@@ -291,10 +291,10 @@ extern BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPV
 #define MOVEFILE_REPLACE_EXISTING 0x00000001
 #define MOVEFILE_COPY_ALLOWED 0x00000002
 #define MOVEFILE_WRITE_THROUGH 0x00000008
-extern BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
-extern BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags);
-extern BOOL DeleteFileA(LPCSTR path);
-extern BOOL DeleteFileW(LPCWSTR path);
+extern BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
+extern BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags);
+extern BOOL PosixShim_DeleteFileA(LPCSTR path);
+extern BOOL PosixShim_DeleteFileW(LPCWSTR path);
 #define DeleteFile DeleteFileA
 extern BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES security);
 extern BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security);
@@ -371,7 +371,21 @@ extern BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *cou
 extern HWND GetForegroundWindow(void);
 
 // A file moved or renamed
-extern BOOL MoveFileA(LPCSTR from, LPCSTR to);
+extern BOOL PosixShim_MoveFileA(LPCSTR from, LPCSTR to);
+
+// WHY THESE FILE CALLS HAVE NAMES OF THEIR OWN (added 2026-12-18 for the AvP port). Snyk Code joins functions by name across the whole repository, so no function of ours may carry the name
+// of a Windows file call: tests.yml's "Refuse a function of ours named like a Windows file call" checks it. The Linux versions of these calls are therefore declared and defined as
+// PosixShim_<name>, and the Windows names are mapped onto them here, one #define each, the way Windows' own headers map CreateFile to CreateFileW: on Linux the game's calls to CreateFileA,
+// ReadFile and the others reach the PosixShim_ functions through the names below.
+#define CreateFileA PosixShim_CreateFileA
+#define CreateFileW PosixShim_CreateFileW
+#define ReadFile PosixShim_ReadFile
+#define WriteFile PosixShim_WriteFile
+#define MoveFileExA PosixShim_MoveFileExA
+#define MoveFileExW PosixShim_MoveFileExW
+#define DeleteFileA PosixShim_DeleteFileA
+#define DeleteFileW PosixShim_DeleteFileW
+#define MoveFileA PosixShim_MoveFileA
 
 // Which program or library an address is in (the crash lines of log_files.h). Only the "from an address" kind is answered.
 #define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x00000002
