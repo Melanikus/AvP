@@ -300,8 +300,8 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "Con_AddCommand(\"disconnect\", Net_Disconnect);",
-					"to": "Con_AddCommand(\"disconnect\", Net_Disconnect); enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);"
+					"from": "net_IsInitialised = true;",
+					"to": "net_IsInitialised = true; enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);"
 				}
 			]
 		},
@@ -1560,8 +1560,8 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "// This also runs from the console's disconnect command, in a game that isn't on any network\n\tif (host)",
-					"to": "// This also runs from the console's disconnect command, in a game that isn't on any network\n\tif (true)"
+					"from": "// This also runs in a game that isn't on any network\n\tif (host)",
+					"to": "// This also runs in a game that isn't on any network\n\tif (true)"
 				}
 			]
 		},

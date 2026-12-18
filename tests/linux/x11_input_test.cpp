@@ -6,7 +6,8 @@
 //   - a key code is a place on the keyboard, and the same place is the same game key whatever the layout; a code no keyboard has, or one outside the table,
 //     is no key, and nothing out of range ever indexes an array (every code from 0 to 300 and the largest numbers are tried);
 //   - a key is held from its press to its release; DirectReadKeyboard makes the frame's keys, the debounced keys (down now and not last frame) and "any key"
-//     the way di_func.cpp does (F8 is not "any key", caps lock is two keys, the wheel is a key for its frame, shift and Esc open the console);
+//     the way di_func.cpp does (F8 is not "any key", caps lock is two keys, the wheel is a key for its frame, Left Shift and Esc together
+//     are Esc);
 //   - the mouse's buttons are the game's mouse keys (the side buttons both the fourth), the wheel's two buttons are not buttons, and a number that is no
 //     button is nothing;
 //   - the mouse's movement is read once and cleared; with none, GotMouse is false and nothing moves.
@@ -31,11 +32,6 @@ int16_t MouseWheelStatus = 0;
 long xPosRelative = 0;
 long yPosRelative = 0;
 bool mouseMoved = false;
-static int consoleToggles = 0;
-void Con_Toggle()
-{
-	consoleToggles++;
-}
 
 int DIV_FIXED(int a, int b)
 {
@@ -216,22 +212,20 @@ int main()
 	Check("Caps down: KEY_CAPS and KEY_CAPITAL", KeyboardInput[KEY_CAPS] && KeyboardInput[KEY_CAPITAL]);
 	IngameKeyboardInput_ClearBuffer();
 
-	// shift and Esc open the console, once, and the key is not left held
-	consoleToggles = 0;
+	// Left Shift and Esc together are Esc, as Esc alone is, and Left Shift stays held (changed 2026-12-18 for the AvP port: they switched on a
+	// console that was never shown, and the menus and the player's controls then took no keys)
 	KeyDown(42);   // Left Shift
 	KeyDown(1);    // Esc
 	DirectReadKeyboard();
-	Check("Shift + Esc: the console toggled once", consoleToggles == 1, consoleToggles);
-	Check("Shift + Esc: Esc not debounced, shift not held", DebouncedKeyboardInput[KEY_ESCAPE] == 0 && KeyboardInput[KEY_LEFTSHIFT] == 0);
+	Check("Shift + Esc: Esc debounced, as from Esc alone, and Left Shift still held", DebouncedKeyboardInput[KEY_ESCAPE] == 1 && KeyboardInput[KEY_ESCAPE] == TRUE && KeyboardInput[KEY_LEFTSHIFT] == TRUE);
 	DirectReadKeyboard();
-	Check("Shift + Esc held: not toggled again the next frame", consoleToggles == 1, consoleToggles);
+	Check("Shift + Esc held: Esc is not debounced again the next frame", DebouncedKeyboardInput[KEY_ESCAPE] == 0 && KeyboardInput[KEY_ESCAPE] == TRUE);
 	IngameKeyboardInput_ClearBuffer();
 
-	// Esc alone is not the console
-	consoleToggles = 0;
+	// Esc alone
 	KeyDown(1);
 	DirectReadKeyboard();
-	Check("Esc alone: debounced, and no console", DebouncedKeyboardInput[KEY_ESCAPE] == 1 && consoleToggles == 0);
+	Check("Esc alone: debounced", DebouncedKeyboardInput[KEY_ESCAPE] == 1);
 	IngameKeyboardInput_ClearBuffer();
 
 	// the console's key (the one under Esc) is KEY_GRAVE

@@ -65,7 +65,7 @@ NetResult Net_Initialise();
 void      Net_Deinitialise();
 void      Net_Disconnect();
 NetID     Net_HostPlayerID();     // who the host is, as far as this machine has been told; 0 before that, and on the host itself
-void      Net_ConnectToAddress();
+
 void      Net_FindAvPSessions();
 int       Net_ConnectingToSession();
 NetID     Net_GetNextPlayerID();

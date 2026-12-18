@@ -28,28 +28,9 @@
 #include <string>
 #include "os_header.h"
 
-// function pointer for commands
-typedef void (*funcPointer) (void);
-
-typedef unsigned char colourIndex_t;
-
-std::string& Con_GetArgument (int argNum);
-size_t Con_GetNumArguments   ();
-void Con_AddCommand          (char *commandName, funcPointer function);
+// The game's log lines (console.cpp). The console they were once for is gone (2026-12-18, for the AvP port); the names stay, so no caller changes.
 void Con_PrintError          (const std::string &errorString);
 void Con_PrintMessage        (const std::string &messageString);
 void Con_PrintDebugMessage   (const std::string &messageString);
-
-void Con_Init();
-void Con_Draw();
-void Con_Toggle();
-void Con_AddTypedChar(char c);
-bool Con_IsActive();
-bool Con_IsOpen();
-void Con_Key_Enter(bool state);
-void Con_Key_Backspace(bool state);
-void Con_RemoveTypedChar();
-void Con_ProcessInput();
-void Con_DrawChar(const char c, colourIndex_t colourIndex);
 
 #endif

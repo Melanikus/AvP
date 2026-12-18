@@ -114,7 +114,6 @@
 #include "savegame.h"
 #include "frame_timing.h"
 #include "FastFile.h"
-#include "console.h"
 #include "new_dynamic_collisions.h"
 #include "platform_gl.h"   // -rendergl: an OpenGL context on the window, PlatformGL_Ask (added 2026-12-15 for the AvP port)
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
@@ -1510,8 +1509,6 @@ int Game_Main(char *lpCmdLine)
 	// load slider graphics
 	AVPMENUGFX_SLIDERBAR       = Tex_CreateFromRIM("graphics/Menus/SliderBar.RIM");
 	AVPMENUGFX_SLIDER          = Tex_CreateFromRIM("graphics/Menus/Slider.RIM");
-
-	Con_Init();
 
 	Net_Initialise();
 

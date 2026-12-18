@@ -36,8 +36,9 @@ while the game runs.
 - **Rules kept apart for tests.** `hud_scale.h`, `hud_rounds_number.h` (how the rounds number climbs after a reload) and
   `coop_in_game.h` (the lines a player is told in a co-op game) hold only rules. Tests such as `tests/hud_scale_test.cpp` and
   `tests/coop_in_game_test.cpp` try them.
-- **`console.cpp` is a second console that is not finished.** It is newer than the 1999 console in the files above. Its
-  start-up function, `Con_Init`, returns before it sets anything up, and its function that adds a line of text does nothing.
+- **`console.cpp` holds only the game's log lines.** `Con_PrintError`, `Con_PrintMessage` and `Con_PrintDebugMessage` write to
+  the game's log. They are what is left of a second console, newer than the 1999 one in the files above, that was never
+  finished and never shown; it was removed on 2026-12-18 (REMOVED-CODE.md).
 - **`command.hpp` is not used.** No file includes it.
 - **Older names in the comments.** The first comment in many files gives an older, shorter name of the file, and the date
   in 1997 or 1998 when it was made.

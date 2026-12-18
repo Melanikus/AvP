@@ -104,13 +104,7 @@ uint32_t NumberOfSessionsFound = 0;
 unsigned char DebouncedKeyboardInput[256];
 
 static int errorLines = 0;
-static std::vector<std::string> commands;
 static int gamesStartedForHost = 0;
-
-void Con_AddCommand(char *commandName, funcPointer)
-{
-	commands.push_back(commandName);
-}
 
 void Con_PrintError(const std::string &)
 {
@@ -2030,18 +2024,9 @@ static void TestDisconnectWithNoGame()
 
 	AvP.Network = I_No_Network;
 	Net_Disconnect();
-	Check(true, "the disconnect command with no game going on is safe");
+	Check(true, "leaving with no game going on is safe");
 	Check(packetsToAPeer == before, "and it sends nothing");
 	Check(errorLines == errorsBefore, "and it isn't an error");
-
-	bool hasTheCommand = false;
-
-	for (std::string const &command : commands)
-	{
-		hasTheCommand = hasTheCommand || command == "disconnect";
-	}
-
-	Check(hasTheCommand, "and it's there as a console command");
 }
 
 static void TestHosting()
