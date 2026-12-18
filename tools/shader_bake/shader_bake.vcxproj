@@ -12,6 +12,11 @@
       <Configuration>Release</Configuration>
       <Platform>Win32</Platform>
     </ProjectConfiguration>
+    <!-- 64-bit Windows (added 2026-12-18 for the AvP port): Release only, with the same settings as Win32 but for the few lines marked for one platform -->
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="shader_bake.cpp" />
@@ -29,7 +34,7 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
     <UseDebugLibraries>false</UseDebugLibraries>
@@ -45,7 +50,8 @@
     <IntDir>$(MSBuildProjectDirectory)\$(Platform)\$(Configuration)\obj\</IntDir>
     <!-- The game's D3DX headers, from vcpkg, as the game finds them (AvP.vcxproj): the types only, as D3DX is loaded while it runs -->
     <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'!=''">$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx</BakeD3dxIncludes>
-    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'==''">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x86-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
+    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'=='' and '$(Platform)'=='Win32'">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x86-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
+    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'=='' and '$(Platform)'=='x64'">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x64-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -64,7 +70,7 @@
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
     </ClCompile>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>

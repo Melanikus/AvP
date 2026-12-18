@@ -8,12 +8,15 @@ WHY: a compiler and a linker put the clock and the folder they ran in into what 
 time; with the switches below, the same files, byte for byte. This check is what keeps a later change from quietly taking a switch out again.
 
 WHAT IT ASKS, of each project the game's solution (win32/VS2026/AvP.sln) builds:
-- the Release|Win32 compile has /Brepro (no clock in the objects), /experimental:deterministic (the compiler refuses or warns about anything that
-  would make its output differ, such as __DATE__) and /pathmap:<folder>=<name> (the build's own folder isn't written in);
-- the Release|Win32 link has /Brepro (the program's time stamp and its .pdb's identity come from its contents, not the clock);
+- the Release compile has /Brepro (no clock in the objects), /experimental:deterministic (the compiler refuses or warns about anything that
+  would make its output differ, such as __DATE__) and /pathmap:<folder>=<name> (the build's own folder isn't written in). The Release settings are
+  one group, Condition="'$(Configuration)'=='Release'", which Win32 and x64 both build with (x64 added 2026-12-18 for the AvP port), so the two can't
+  drift apart;
+- the Release link has /Brepro (the program's time stamp and its .pdb's identity come from its contents, not the clock);
 - any other AdditionalOptions in the project keeps the ones above (it holds %(AdditionalOptions)), so nothing elsewhere replaces them;
-- the solution builds it, when the solution is built as Release|Win32 (build-and-package.ps1 builds it so), and as its own Release|Win32: the
-  solution's ProjectConfigurationPlatforms has <its id>.Release|Win32.ActiveCfg and .Build.0 = Release|Win32, each once. A project the solution
+- the solution builds it, when the solution is built as Release|Win32 or Release|x64 (build-and-package.ps1 builds one of them), and as its own
+  Release of that platform: the solution's ProjectConfigurationPlatforms has <its id>.Release|Win32.ActiveCfg and .Build.0 = Release|Win32, and
+  <its id>.Release|x64.ActiveCfg and .Build.0 = Release|x64, each once. A project the solution
   mapped to Debug|Win32 would build without the switches above (Dietrich's NIT 1, 2026-12-01).
 And of the libraries vcpkg builds for it (x86-windows): vcpkg-configuration.json uses our triplets folder, and our x86-windows triplet links with
 /Brepro (VCPKG_LINKER_FLAGS).
@@ -41,7 +44,8 @@ function Refuse([string]$why)
 
 $root = [System.IO.Path]::GetFullPath($Repository).TrimEnd('\', '/')
 $msbuildSpace = 'http://schemas.microsoft.com/developer/msbuild/2003'
-$releaseCondition = "'`$(Configuration)|`$(Platform)'=='Release|Win32'"
+$releaseCondition = "'`$(Configuration)'=='Release'"
+$platforms = @('Win32', 'x64')
 $debugCondition = "'`$(Configuration)|`$(Platform)'=='Debug|Win32'"
 
 # A path inside the repository, or refused: a solution names its projects, and a name that leads out of the repository is not one of ours
@@ -93,7 +97,7 @@ function Words-Of($element)
     return @(([string]$element.InnerText).Trim() -split '\s+' | Where-Object { $_ -ne '' })
 }
 
-# One project: its Release|Win32 compile and link, and every other AdditionalOptions in it
+# One project: its Release compile and link (Win32 and x64 alike), and every other AdditionalOptions in it
 function Check-Project([string]$path, [string]$name)
 {
     $document = Read-Project $path
@@ -109,7 +113,7 @@ function Check-Project([string]$path, [string]$name)
 
     if ($releases.Count -ne 1)
     {
-        Refuse "${name}: $($releases.Count) Release|Win32 ItemDefinitionGroups, where there must be exactly 1"
+        Refuse "${name}: $($releases.Count) Release ItemDefinitionGroups, where there must be exactly 1"
     }
 
     $release = $releases[0]
@@ -118,12 +122,21 @@ function Check-Project([string]$path, [string]$name)
 
     if ($compile.Count -ne 1)
     {
-        Refuse "${name}: the Release|Win32 compile has $($compile.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro /experimental:deterministic /pathmap:)"
+        Refuse "${name}: the Release compile has $($compile.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro /experimental:deterministic /pathmap:)"
     }
 
     if ($link.Count -ne 1)
     {
-        Refuse "${name}: the Release|Win32 link has $($link.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro)"
+        Refuse "${name}: the Release link has $($link.Count) AdditionalOptions, where there must be exactly 1 (holding /Brepro)"
+    }
+
+    # The switches are for every platform: a condition on them, or on the compile or link that holds them, could leave one platform without them
+    foreach ($element in @($compile[0], $compile[0].ParentNode, $link[0], $link[0].ParentNode))
+    {
+        if ($element.HasAttribute('Condition'))
+        {
+            Refuse "${name}: the Release $($element.LocalName) holding the switches has a condition of its own, so a platform could build without them: $($element.GetAttribute('Condition'))"
+        }
     }
 
     $compileWords = Words-Of $compile[0]
@@ -133,18 +146,18 @@ function Check-Project([string]$path, [string]$name)
     {
         if (-not ($compileWords -ccontains $wanted))
         {
-            Refuse "${name}: the Release|Win32 compile has no $wanted"
+            Refuse "${name}: the Release compile has no $wanted"
         }
     }
 
     if (@($compileWords | Where-Object { $_.StartsWith('/pathmap:', [System.StringComparison]::Ordinal) -and $_.Length -gt '/pathmap:'.Length }).Count -eq 0)
     {
-        Refuse "${name}: the Release|Win32 compile has no /pathmap:<folder>=<name>"
+        Refuse "${name}: the Release compile has no /pathmap:<folder>=<name>"
     }
 
     if (-not ($linkWords -ccontains '/Brepro'))
     {
-        Refuse "${name}: the Release|Win32 link has no /Brepro"
+        Refuse "${name}: the Release link has no /Brepro"
     }
 
     # Every other AdditionalOptions: in the Debug group it can't touch Release; anywhere else it must keep what came before it, or it would replace it
@@ -211,10 +224,10 @@ if ($projects.Count -eq 0)
     Refuse 'the solution names no C++ project'
 }
 
-# ---- What the solution builds each project as, when the solution is built as Release|Win32. The solution maps its own configuration to each project's,
+# ---- What the solution builds each project as, when the solution is built as Release|Win32 or Release|x64. The solution maps its own configuration to each project's,
 # in its ProjectConfigurationPlatforms section: a project mapped to Debug|Win32, which the switches below don't cover, would build without them and
 # still pass the checks below (Dietrich's NIT 1 on f8013cc5, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
-# (.ActiveCfg), each said exactly once, in the solution's one such section.
+# (.ActiveCfg) when the solution is, and as Release|x64 when the solution is, each said exactly once, in the solution's one such section.
 $mapped = @{}
 $sections = 0
 $inSection = $false
@@ -241,18 +254,18 @@ foreach ($line in [System.IO.File]::ReadAllLines($solution))
         continue
     }
 
-    $match = [regex]::Match($said, '^(\{[0-9A-Fa-f-]{36}\})\.Release\|Win32\.(ActiveCfg|Build\.0) = (.*)$')
+    $match = [regex]::Match($said, '^(\{[0-9A-Fa-f-]{36}\})\.Release\|(Win32|x64)\.(ActiveCfg|Build\.0) = (.*)$')
 
     if ($match.Success)
     {
-        $key = $match.Groups[1].Value.ToUpperInvariant() + ' ' + $match.Groups[2].Value
+        $key = $match.Groups[1].Value.ToUpperInvariant() + ' ' + $match.Groups[2].Value + ' ' + $match.Groups[3].Value
 
         if ($mapped.ContainsKey($key))
         {
-            Refuse "the solution says $($match.Groups[1].Value).Release|Win32.$($match.Groups[2].Value) more than once, so which one counts can't be told"
+            Refuse "the solution says $($match.Groups[1].Value).Release|$($match.Groups[2].Value).$($match.Groups[3].Value) more than once, so which one counts can't be told"
         }
 
-        $mapped[$key] = $match.Groups[3].Value
+        $mapped[$key] = $match.Groups[4].Value
     }
 }
 
@@ -263,19 +276,22 @@ if ($sections -ne 1)
 
 foreach ($project in $projects)
 {
-    $as = $mapped[$project.Id + ' ActiveCfg']
-    $built = $mapped[$project.Id + ' Build.0']
-
-    if ($as -cne 'Release|Win32')
+    foreach ($platform in $platforms)
     {
-        if ($as) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $as, where it must be Release|Win32" }
-        Refuse "$($project.Name): the solution's Release|Win32 names no configuration for it"
-    }
+        $as = $mapped[$project.Id + ' ' + $platform + ' ActiveCfg']
+        $built = $mapped[$project.Id + ' ' + $platform + ' Build.0']
 
-    if ($built -cne 'Release|Win32')
-    {
-        if ($built) { Refuse "$($project.Name): the solution's Release|Win32 builds it as $built, where it must be Release|Win32" }
-        Refuse "$($project.Name): the solution's Release|Win32 doesn't build it"
+        if ($as -cne "Release|$platform")
+        {
+            if ($as) { Refuse "$($project.Name): the solution's Release|$platform builds it as $as, where it must be Release|$platform" }
+            Refuse "$($project.Name): the solution's Release|$platform names no configuration for it"
+        }
+
+        if ($built -cne "Release|$platform")
+        {
+            if ($built) { Refuse "$($project.Name): the solution's Release|$platform builds it as $built, where it must be Release|$platform" }
+            Refuse "$($project.Name): the solution's Release|$platform doesn't build it"
+        }
     }
 }
 
