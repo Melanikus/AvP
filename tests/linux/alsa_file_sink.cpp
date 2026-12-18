@@ -129,7 +129,9 @@ int main(int argc, char **argv)
 
 				if (kept_in_all < most)
 				{
-					size_t const keep = (kept_in_all + (unsigned long long)got <= most) ? (size_t)got : (size_t)(most - kept_in_all);
+					// what is still wanted is the room left (most - kept_in_all, more than 0 here), and what was read is kept up to it: no sum of the two is ever made, so nothing can wrap
+					unsigned long long const room = most - kept_in_all;
+					size_t const keep = (unsigned long long)got <= room ? (size_t)got : (size_t)room;
 
 					fwrite(block, 1, keep, kept);
 					kept_in_all += keep;
