@@ -33,12 +33,19 @@
 //   itself, as FileWrite does, never a fast file archive in its place.
 // Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
 //   ReadBytes counts its reads (ReadsMade)
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   WriteBytes says it wrote only when every byte was written, and ReadBytes and WriteBytes refuse more bytes at once than Windows'
+//   ReadFile and WriteFile can be asked for (a DWORD: on the 64-bit build a size_t can be bigger, and it would be cut short without a word)
 
 #include "FileStream.h"
 #include "FastFile.h"
 #include "plain_write.h"
 #include "utilities.h"
 #include <algorithm>
+#include <limits>
+
+// The most bytes one ReadFile or WriteFile can be asked for: its size is a DWORD, 32 bits on every build (the posix stand-ins pin it so too)
+static const size_t kMostBytesAtOnce = (std::numeric_limits<DWORD>::max)();
 
 template <class T>
 T swapBytes(T a) {
@@ -257,11 +264,17 @@ bool FileStream::WriteBytes(const uint8_t *buffer, size_t nBytes)
 {
 	DWORD nBytesWritten = 0;
 
-	if (::WriteFile(fileHandle, static_cast<LPCVOID>(buffer), nBytes, &nBytesWritten, NULL) == 0) {
+	// WriteFile takes a DWORD: a bigger size would be cut short, and only part of it written
+	if (nBytes > kMostBytesAtOnce) {
 		return false;
 	}
 
-	return true;
+	if (::WriteFile(fileHandle, static_cast<LPCVOID>(buffer), static_cast<DWORD>(nBytes), &nBytesWritten, NULL) == 0) {
+		return false;
+	}
+
+	// A write that took fewer bytes than it was given (a full disk) is not a write
+	return nBytesWritten == nBytes;
 }
 
 DWORD FileStream::ReadBytes(uint8_t *buffer, size_t nBytes)
@@ -279,7 +292,13 @@ DWORD FileStream::ReadBytes(uint8_t *buffer, size_t nBytes)
 		nBytes = (std::min)(nBytes, (size_t)memberBytesLeft);
 	}
 
-	if (::ReadFile(fileHandle, static_cast<LPVOID>(buffer), nBytes, &nBytesRead, NULL) == 0) {
+	// ReadFile takes a DWORD: a bigger size would be cut short. It is refused as running out, as a read that came up short is.
+	if (nBytes > kMostBytesAtOnce) {
+		ranOutOfData = true;
+		return 0;
+	}
+
+	if (::ReadFile(fileHandle, static_cast<LPVOID>(buffer), static_cast<DWORD>(nBytes), &nBytesRead, NULL) == 0) {
 		ranOutOfData = true;
 		return 0;
 	}
