@@ -42,7 +42,9 @@
 //
 // PlainRead_Open holds a READ to the same rules, inside one folder: the file read must be a plain file inside that folder, with one name,
 // so that no link, junction or second name inside the folder leads the read to a file somewhere else (added 2026-12-18 for the AvP port,
-// the second review of AvP #477, for the game's shaders folder).
+// the second review of AvP #477, for the game's shaders folder). Both renderers read their shader files through it (d3_func.cpp's
+// ReadShaderBytes, render_gl.cpp's ReadTheText); its Linux body is in avpx/platform/linux/plain_write_posix.h, and refuses every link at
+// the file's name, and a pipe or a device, without waiting in the open.
 //
 // tests/plain_write_test.cpp tries both, and FileStream's write, on plain files, folders and a device, and on GitHub's machines (where
 // making links is allowed: antivirus programs watch for it) on symbolic links, hard links and junctions.
@@ -253,7 +255,8 @@ inline bool PlainWrite_InsideFolder(HANDLE folder, HANDLE file, std::string *why
 //   3. What is open is judged, never the name: a file on a disk, not a folder, with exactly one name (PlainWrite_FileWhy), and its final
 //      path inside the held folder's (PlainWrite_InsideFolder). So a symbolic link inside the folder that leads out of it, a junction in it
 //      to another folder, and a second name (a hard link) of a file elsewhere are each refused, and nothing is read from them.
-// Nothing is read here: the caller reads through the handle given back, and bounds how much (ReadShaderBytes asks its size first).
+// Nothing is read here: the caller reads through the handle given back, and bounds how much (ReadShaderBytes and render_gl.cpp's ReadTheText
+// ask its size first).
 // Gives back the open file, or INVALID_HANDLE_VALUE with why set (words for the log) and Windows' last error set. why is left empty when
 // nothing is at the name, or the folder isn't there (Windows' ERROR_FILE_NOT_FOUND or ERROR_PATH_NOT_FOUND), so that a caller can tell a
 // file that isn't there from one refused. why is never null.

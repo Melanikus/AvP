@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # run-gl-hostile-tests.sh: builds and runs the two hostile-input tests of the OpenGL shadow mask and surface pictures on Linux (Ubuntu, 32-bit gcc), and with "mutations" as the first
-# word, each mutation red: the real source with one line broken, which a test must catch. Written 2026-12-15 for the AvP port.
+# word, each mutation red: the real source with one line broken, which a test must catch. Written 2026-12-15 for the AvP port. Modified 2026-12-18 for the AvP port: a third
+# test, plain_read_test (plain_write.h's PlainRead_Open on Linux, which the OpenGL renderer reads every shader file through), and its mutations of plain_write_posix.h.
 #
 #   bash tests/linux/run-gl-hostile-tests.sh [mutations] [folder of the third-party headers: AL/, enet/, fmt/ ...]
 #
@@ -39,6 +40,9 @@ build_mask() { # <folder holding render_gl_shadow_mask.cpp and .h> <program>
 build_surface() { # <folder holding render_gl_surface_pictures.cpp> <program>
 	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/avpx/renderer/shared/render_math.cpp" -o "$2" 2>"$out/build.txt"
 }
+build_read() { # <folder holding plain_write_posix.h: searched first, so that a mutated copy is the one taken> <program>
+	g++ $flags -I"$1" $inc "$root/tests/linux/plain_read_test.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" -o "$2" 2>"$out/build.txt"
+}
 
 status=0
 
@@ -52,6 +56,11 @@ if [ -z "$mode" ]; then
 	echo "== gl_surface_pictures_test"
 	build_surface "$root/avpx/renderer/opengl" "$out/surface" || { echo "gl_surface_pictures_test did not build"; head -20 "$out/build.txt"; exit 1; }
 	"$out/surface" || status=1
+
+	echo "== plain_read_test"
+	build_read "$root/avpx/platform/linux" "$out/read" || { echo "plain_read_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	# 60 seconds at most: an open that waits on the test's pipe would wait for ever (timeout's own code, 124, is a failure here); run from $out, where it makes its folder
+	(cd "$out" && timeout 60 ./read) || status=1
 
 	rm -rf "$out"
 	exit $status
@@ -149,6 +158,43 @@ mutate "the tilt flip is lost"                               surface $S 's/Relie
 mutate "relief could run with the pictures off"              surface $S 's/return textureRelief.IsOn() && d3d.surfaceReliefEffect/return d3d.surfaceReliefEffect/'
 mutate "the distance is not cleared to far"                  surface $S 's/GLTarget_ClearColour(distanceTarget, 0, 1.0f, 1.0f, 1.0f, 1.0f)/GLTarget_ClearColour(distanceTarget, 0, 0.0f, 0.0f, 0.0f, 0.0f)/'
 mutate "the draws asked are not counted"                     surface $S 's/\tdrawsAsked++;//'
+
+# one <name> <sed expression>, on a copy of avpx/platform/linux/plain_write_posix.h tried by plain_read_test, with a time limit: a mutation can
+# make an open wait for ever on the test's pipe, and the limit (timeout's code, 124) makes that a red
+mutate_read() {
+	local name=$1 expr=$2
+	[ -n "${ONLY:-}" ] && ! echo "$name" | grep -qE "$ONLY" && return
+	rm -rf "$out/mut"; mkdir -p "$out/mut"
+	tr -d '\r' < "$root/avpx/platform/linux/plain_write_posix.h" > "$out/mut/plain_write_posix.h.orig"
+	sed "$expr" "$out/mut/plain_write_posix.h.orig" > "$out/mut/plain_write_posix.h"
+	if cmp -s "$out/mut/plain_write_posix.h" "$out/mut/plain_write_posix.h.orig"; then
+		echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"
+		survivors=$((survivors + 1))
+		return
+	fi
+
+	if ! build_read "$out/mut" "$out/mut/p"; then echo "  RED (does not build)   $name"; reds=$((reds + 1)); return; fi
+	local result code
+	result=$(cd "$out/mut" && timeout 30 ./p 2>&1); code=$?
+	if [ $code -ne 0 ]; then
+		echo "  RED   $name   ($(echo "$result" | grep -c FAILED) checks failed, exit $code)"
+		reds=$((reds + 1))
+	else
+		echo "  SURVIVED   $name"
+		survivors=$((survivors + 1))
+	fi
+}
+
+echo "== mutations of plain_write_posix.h's PlainRead_Open"
+R='/^inline HANDLE PlainRead_Open(/,/^}/'
+mutate_read "a link at the name is followed"                  "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/O_RDONLY | O_NONBLOCK | O_CLOEXEC/"
+mutate_read "the open waits on a pipe"                        "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/O_RDONLY | O_NOFOLLOW | O_CLOEXEC/"
+mutate_read "a second name is let through"                    "$R s/what.st_nlink != 1 ? /false ? /"
+mutate_read "a pipe is let through"                           "$R s/!S_ISREG(what.st_mode) ? /false ? /"
+mutate_read "a folder is let through"                         "$R s/S_ISDIR(what.st_mode) ? \"the name is a folder\"/false ? \"\"/; s/!S_ISREG(what.st_mode) ? /false ? /"
+mutate_read "a name with a / is let through"                  "$R s/ || name.find('\\/') != std::string::npos//"
+mutate_read "a name . or .. is let through"                   "$R s/ || name == \".\" || name == \"..\"//"
+mutate_read "a file that isn't there is said as refused"      "$R s/^\t\tif (error != ENOENT)$/\t\tif (true)/"
 
 echo "$reds red, $survivors survived or were not made"
 rm -rf "$out"
