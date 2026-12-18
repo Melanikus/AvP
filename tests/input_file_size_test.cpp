@@ -30,8 +30,8 @@
 //      plain text (a zero byte, or UTF-16's mark) fails, as its names can't be read. The rows that say a file only writes, or only sees
 //      whether a file is there, have that checked too, in the code's own words.
 //      WHAT IT DOESN'T SEE: a name made while the game runs, or pasted together by the preprocessor (##); a file opened some other way than
-//      by a name on its lists (a handle reopened or handed over, ReadFile or MapViewOfFile on a handle from elsewhere); and the code of
-//      the libraries outside these folders (dependencies/, which input_file_size.h's THE OTHER WAYS IN names with their own bounds).
+//      by a name on its lists (a handle reopened or handed over, ReadFile or MapViewOfFile on a handle from elsewhere); and code outside
+//      the folders tools/game-folders.txt names for it (the game's own, and the libraries' source folders under dependencies/).
 //
 // HOW IT RUNS
 //
@@ -53,6 +53,9 @@
 //
 // Modified 2026-12-18 for the AvP port: part 5 also checks that avp_fopen and avp_open_userfile ask the size of a file they open with "+"
 // (it reads as well as writes); before this change they didn't, and that check fails on utilities.cpp as it was.
+//
+// Modified 2026-12-18 for the AvP port: part 6 reads the libraries' source folders under dependencies/ as well (tools/game-folders.txt
+// names them for it), with their rows: the film decoders, which refuse a file too big themselves.
 
 #include "FileStream.h"
 #include "FastFile.h"
@@ -560,6 +563,10 @@ static const Reader kReaders[] = {
 	{ "avpx/platform/linux/platform_sound_posix.cpp", { 0, 0, 0, 0, 0, 1, 0 }, "dlopen of libasound.so.2, a fixed name: the system's loader reads it, the game reads none of its bytes" },
 	{ "avpx/testing/hudson/hudson_video_writer.cpp", { 0, 0, 0, 0, 0, 2, 0 }, "LoadLibraryExA of mfplat.dll and mfreadwrite.dll, fixed names, from Windows' own folder only: the system's loader reads them, the game reads none of their bytes" },
 	{ "avpx/renderer/direct3d9/render_tripwire.cpp", { 0, 0, 0, 0, 0, 1, 0 }, "LoadLibraryExA of dbghelp.dll, a fixed name, from Windows' own folder only: the system's loader reads it, the game reads none of its bytes" },
+	{ "dependencies/libbinkdec/include/FileStream.h", { 0, 0, 1, 0, 0, 0, 0 }, "libbinkdec's FileStream (a library that knows nothing of the game): Open refuses a file of more than 2147483647 bytes itself (BK-P24, tests/bink_file_size_test.cpp)" },
+	{ "dependencies/libbinkdec/src/FileStream.cpp", { 0, 0, 2, 0, 0, 0, 0 }, "libbinkdec's FileStream (a library that knows nothing of the game): Open refuses a file of more than 2147483647 bytes itself (BK-P24, tests/bink_file_size_test.cpp)" },
+	{ "dependencies/libsmackerdec/include/FileStream.h", { 0, 0, 1, 0, 0, 0, 0 }, "libsmackerdec's FileStream (a library that knows nothing of the game): Open refuses a file of more than 2147483647 bytes itself (SM-P20, tests/smacker_file_size_test.cpp)" },
+	{ "dependencies/libsmackerdec/src/FileStream.cpp", { 0, 0, 2, 0, 0, 0, 0 }, "libsmackerdec's FileStream (a library that knows nothing of the game): Open refuses a file of more than 2147483647 bytes itself (SM-P20, tests/smacker_file_size_test.cpp)" },
 };
 
 static bool IsLetter(unsigned char c)

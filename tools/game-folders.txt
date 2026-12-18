@@ -19,7 +19,10 @@
 # Where a single file is listed for a check, that check read the file before the move and not the rest of its folder.
 # avpx/platform (the Linux game's folder with the Windows layer) is read by new-functions only; hudson-asleep and online-play read its shared and windows folders and the two single files, as before the
 # move: reading the rest of linux is owed to both, and comes with the change that makes them read it.
-# input-file-size reads the five folders under avpx whole: the same code files the test read before the move.
+# input-file-size reads the five folders under avpx whole: the same code files the test read before the move. It reads the source folders
+# of the libraries the game is built with under dependencies too (the two film decoders, and the OpenGL header): only their source
+# folders, as a build writes its own files into dependencies/<library>/win32. Not libsmackerenc: the game doesn't use it, and the
+# package doesn't carry it (tools/package-programs.txt); tests/smacker_encoder_test builds its source.
 avpx/engine	hudson-asleep input-file-size new-functions online-play
 avpx/game	hudson-asleep input-file-size new-functions online-play
 avpx/platform	input-file-size new-functions
@@ -29,3 +32,8 @@ avpx/platform/shared	hudson-asleep online-play
 avpx/platform/windows	hudson-asleep online-play
 avpx/renderer	hudson-asleep input-file-size new-functions online-play
 avpx/testing	hudson-asleep input-file-size new-functions online-play
+dependencies/khronos-opengl/include	input-file-size
+dependencies/libbinkdec/include	input-file-size
+dependencies/libbinkdec/src	input-file-size
+dependencies/libsmackerdec/include	input-file-size
+dependencies/libsmackerdec/src	input-file-size
