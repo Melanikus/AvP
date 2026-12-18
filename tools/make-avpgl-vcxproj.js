@@ -16,7 +16,10 @@
 //   - the files of AVP_SOURCES_RENDERER_D3D are left out, and those of AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL are put in (each in its place in
 //     the alphabet),
 //   - the output goes to Win32\<configuration>GL\ and the program is AvPxGL.exe, so the two programs never write over each other,
-//   - the steps that compile Direct3D's shaders and copy the shader compiler are not in it.
+//   - the steps that compile Direct3D's shaders and copy the shader compiler are not in it,
+//   - every group of settings that is not one of the configurations' own is not in it, with its comment: AvP.vcxproj has one, the group a build made by
+//     hand asks for to play online, which tools/check-online-play.ps1 (rule O) lets only AvP.vcxproj have. So this program is never made to play online.
+//     (Added 2026-12-18 for the AvP port: the group had been copied into this project, and rule O refused it.)
 //
 // WHAT IT READS AND WRITES, and nothing else: AvP.vcxproj and cmake/avp_sources.cmake, from the repository this file is in; it writes only its one project.
 const fs = require('fs');
@@ -186,6 +189,45 @@ for (const listPath of lists.AVP_SOURCES_RENDERER_START.concat(lists.AVP_SOURCES
 		throw new Error('the steps for the shaders were not found');
 	}
 	text = text.slice(0, tailStart) + '  <!-- No steps for Direct3D\'s shaders here: this program has no Direct3D (tools/make-avpgl-vcxproj.js). -->\n' + text.slice(tailEnd);
+}
+
+// ---- only the configurations' own groups of settings: a group with any other condition is left out, with the comment right above it (see the top)
+{
+	const lines = text.split('\n');
+	const configurationGroup = '  <ItemDefinitionGroup Condition="\'$(Configuration)|$(Platform)\'==';
+	let leftOut = 0;
+
+	for (let at = 0; at < lines.length; at++) {
+		if (!lines[at].startsWith('  <ItemDefinitionGroup') || lines[at].startsWith(configurationGroup)) {
+			continue;
+		}
+
+		let end = at;
+		while (end < lines.length && lines[end] !== '  </ItemDefinitionGroup>') {
+			end++;
+		}
+		if (end === lines.length) {
+			throw new Error('a group of settings never closes: ' + lines[at]);
+		}
+
+		// the comment right above it, one line or many, belongs to it
+		let start = at;
+		if (start > 0 && lines[start - 1].trim().endsWith('-->')) {
+			start--;
+			while (start > 0 && !lines[start].trim().startsWith('<!--')) {
+				start--;
+			}
+		}
+
+		lines.splice(start, end - start + 1);
+		at = start - 1;
+		leftOut++;
+	}
+
+	if (leftOut !== 1) {
+		throw new Error('expected one group of settings that is not a configuration\'s own, found ' + leftOut);
+	}
+	text = lines.join('\n');
 }
 
 // ---- a note at the top, so nobody edits the made file by hand

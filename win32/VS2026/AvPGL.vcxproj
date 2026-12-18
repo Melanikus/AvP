@@ -262,15 +262,6 @@
       <OutputFile>.\Release/AvP.bsc</OutputFile>
     </Bscmake>
   </ItemDefinitionGroup>
-  <!-- Online play is a build's choice (added 2026-11-11 by Melanikus for the AvP port; the owner's ruling R-GOAL-9, "Online off in
-       beta.2"): only a build asked for with /p:AvpxOnlinePlay=1 gets AVPX_ONLINE_PLAY, and only such a build reads servers.cfg
-       (3dc/relay_list.cpp, ThisBuildPlaysOnline). Our own builds for online test runs ask for it. No workflow and no packaging script
-       ever does, so no published build plays online; tools/check-online-play.ps1, rule O, holds that. -->
-  <ItemDefinitionGroup Condition="'$(AvpxOnlinePlay)'=='1'">
-    <ClCompile>
-      <PreprocessorDefinitions>AVPX_ONLINE_PLAY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-    </ClCompile>
-  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\3dc\avp\ai_sight.cpp" />
     <ClCompile Include="..\..\3dc\avp\alien_ways_view.cpp" />
@@ -567,8 +558,8 @@
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
     <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
-    <ClCompile Include="..\..\3dc\star_globe_data.cpp" />
     <ClCompile Include="..\..\3dc\static_level.cpp" />
+    <ClCompile Include="..\..\3dc\star_globe_data.cpp" />
     <ClCompile Include="..\..\3dc\sun_casters.cpp" />
     <ClCompile Include="..\..\3dc\sun_light.cpp" />
     <ClCompile Include="..\..\3dc\frame_timing.cpp" />
