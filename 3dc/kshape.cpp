@@ -60,7 +60,7 @@
 #include "3dc.h"
 #include "surface_normals.h"
 #include "static_scene.h"
-#include "logString.h"
+#include "logstring.h"
 #include "texture_animation.h"
 #include <math.h>
 #include <vector>
@@ -85,7 +85,7 @@
 #include "io.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
-#include "logString.h"
+#include "logstring.h"
 #include "equipment.h"
 #include "bh_predator.h"
 #include "bh_marine.h"
@@ -107,7 +107,8 @@
 #include "d3d_hud.h"
 #include "tables.h"
 #include "renderer.h"
-#include "renderlist.h"
+#include "RenderList.h"
+#include "d3_func.h"   // the stars' buffers (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
 #include "d3d_render.h"
 #include "los.h"
 #include "shadow_shoot.h"
@@ -2874,8 +2875,11 @@ void CreateTxAnimUVArray(int *txa_data, int *uv_array, int *shapeitemptr)
 	int o1, o2, od;
 	POLYHEADER *pheader = (POLYHEADER *) shapeitemptr;
 	/* The sequence # will have been copied across by the control block */
-	int sequence = *txa_data++;
-	txah_ptr = (TXANIMHEADER **) txa_data;
+	// The list is a row of pointer-sized places (chunk_load.cpp makes it): the first holds the number of the sequence shown, in its
+	// first 4 bytes, and the sequences start at the second place. One int on is the second place only where a pointer is 4 bytes; on
+	// a 64-bit build it is the middle of the first place. (Changed 2026-12-15 for the AvP port.)
+	int sequence = *txa_data;
+	txah_ptr = (TXANIMHEADER **) txa_data + 1;
 	txah = FindTxAnimSequence(txah_ptr, sequence);
 
 	// A shape from a level file can have a polygon with no sequences at all, or a sequence with no frames, which has no list
@@ -7276,6 +7280,99 @@ bool ToyShadows_LightIsByPixel(const LIGHTBLOCK *light)
 	}
 
 	return false;
+}
+
+// THE LIGHTS LEFT OUT FOR THE PER-PIXEL PASSES, GIVEN BACK TO WHAT CAN BE SEEN THROUGH (pixel_lights.h). LightSourcesInRangeOfObject (view.cpp)
+// leaves a light out of an object's own lighting when the light is added per pixel (ToyShadows_LightIsByPixel, above), and notes it here. A
+// see-through polygon isn't in the surface pictures those passes read, so its corners get the noted lights back here. Moved 2026-12-15 for
+// the AvP port from pixel_lights.cpp, which only the Direct3D 9 build has: every other renderer had empty stand-ins (render_held.cpp), so
+// with the per-pixel lights on, glass and other see-through polygons lost those lights there. Unchanged otherwise.
+
+// The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
+static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
+static int numLightsLeftOut = 0;
+
+void PixelLights_ForgetLeftOut()
+{
+	numLightsLeftOut = 0;
+}
+
+void PixelLights_NoteLeftOut(LIGHTBLOCK *light)
+{
+	if (numLightsLeftOut < kToyMostLights)
+	{
+		lightsLeftOut[numLightsLeftOut++] = light;
+	}
+}
+
+static unsigned char AddUpTo255(unsigned char value, int more)
+{
+	int const total = value + more;
+	return (unsigned char)((total > 255) ? 255 : total);
+}
+
+// The game's own sum for one corner (kshape.cpp, VertexIntensity_Standard_Opt), for the lights left out. This adds to the corner, and not to the
+// shape's list of finished corners, because a solid polygon can share this point and mustn't get these lights. A flare comes here at its
+// dim cap, because ToyHoldFlaresToTheirCap has already set the number read here.
+void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
+{
+	if (!numLightsLeftOut)
+	{
+		return;
+	}
+
+	VECTORCH const *point = Global_ShapePoints + vertexNumber;
+	VECTORCH const *normal = Global_ShapeVNormals ? Global_ShapeVNormals + vertexNumber : 0;
+	int red = 0, green = 0, blue = 0;
+	int glowRed = 0, glowGreen = 0, glowBlue = 0;
+
+	for (int i = 0; i < numLightsLeftOut; i++)
+	{
+		LIGHTBLOCK const *light = lightsLeftOut[i];
+
+		VECTORCH toLight;
+		toLight.vx = light->LocalLP.vx - point->vx;
+		toLight.vy = light->LocalLP.vy - point->vy;
+		toLight.vz = light->LocalLP.vz - point->vz;
+
+		int const distance = Approximate3dMagnitude(&toLight);
+
+		if (distance >= light->LightRange)
+		{
+			continue;
+		}
+
+		int amount = MUL_FIXED(light->LightRange - distance, light->BrightnessOverRange);
+
+		if (distance > 0 && normal)
+		{
+			int const facing = MUL_FIXED(normal->vx, toLight.vx) + MUL_FIXED(normal->vy, toLight.vy) + MUL_FIXED(normal->vz, toLight.vz);
+
+			amount = (facing > 0) ? (WideMulNarrowDiv(amount, facing, distance) + amount / 4) / 2 : amount / 8;
+		}
+
+		int const r = MUL_FIXED(amount, light->RedScale);
+		int const g = MUL_FIXED(amount, light->GreenScale);
+		int const b = MUL_FIXED(amount, light->BlueScale);
+
+		red = LightSumHeld(red, r);
+		green = LightSumHeld(green, g);
+		blue = LightSumHeld(blue, b);
+
+		if (!(light->LightFlags & LFlag_PreLitSource) && !(light->LightFlags & LFlag_NoSpecular))
+		{
+			glowRed = LightSumHeld(glowRed, r);
+			glowGreen = LightSumHeld(glowGreen, g);
+			glowBlue = LightSumHeld(glowBlue, b);
+		}
+	}
+
+	corner->R = AddUpTo255(corner->R, red >> 8);
+	corner->G = AddUpTo255(corner->G, green >> 8);
+	corner->B = AddUpTo255(corner->B, blue >> 8);
+	corner->SpecularR = AddUpTo255(corner->SpecularR, glowRed >> 10);
+	corner->SpecularG = AddUpTo255(corner->SpecularG, glowGreen >> 10);
+	corner->SpecularB = AddUpTo255(corner->SpecularB, glowBlue >> 10);
 }
 
 // THE WATER'S LIGHTS (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water with it, if they go

@@ -51,6 +51,12 @@
     <ClCompile Include="..\d3_func.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\platform_debug_win32.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\platform_time_win32.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\shader_built_in.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -109,6 +115,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\light_choice.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\light_passes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\logString.cpp">
@@ -604,6 +613,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\avp\near_wake.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\3dc\avp\sim_checksum.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\3dc\avp\stock_flags.cpp">
@@ -1691,6 +1703,9 @@
     <ClInclude Include="..\..\3dc\avp\near_wake.h">
       <Filter>Header Files\behaviours</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\3dc\avp\sim_checksum.h">
+      <Filter>Header Files\behaviours</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\3dc\avp\stock_flags.h">
       <Filter>Header Files\behaviours</Filter>
     </ClInclude>
@@ -1955,10 +1970,25 @@
     <ClInclude Include="..\..\3dc\os_header.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\3dc\platform_bytes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\3dc\platform_debug.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\3dc\platform_text.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\3dc\platform_time.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\d3_enumerate.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\d3_func.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\d3d9_handles.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\shader_built_in.h">

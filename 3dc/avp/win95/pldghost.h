@@ -59,7 +59,7 @@ typedef struct netghostdatablock
 	
 	int CloakingEffectiveness;
 
-	unsigned int lampDecidedAt;  // when this machine last decided whether an NPC marine's lamp is on, by timeGetTime: 0 until it first does
+	unsigned int lampDecidedAt;  // when this machine last decided whether an NPC marine's lamp is on, by Platform_Milliseconds: 0 until it first does
 	int lampLightTimes;           // how many times in a row it has found it clearly light where he is: see LampPick_MarineWantsItOn
 
 	unsigned int IgnitionHandshaking :1;

@@ -63,9 +63,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./tools/check-release.ps1 -Version $env:VERSION
 
-      # Hudson is the team's test bot, in the game since 2026-11-09, and a player's game must never run any of it. Every pull request has
-      # already run this: this is the last look.
-      - name: Refuse any way a player's game could run Hudson
+      # Hudson is the team's test bot, in the game since 2026-11-09, and none of it runs unless a run was asked for (-dev and -hudson). It
+      # doesn't forbid anyone, a player too, from asking for one. Every pull request has already run this: this is the last look.
+      - name: Hudson runs only when asked for
         shell: pwsh
         run: ./tools/check-hudson-asleep.ps1
 

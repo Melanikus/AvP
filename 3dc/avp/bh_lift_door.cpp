@@ -264,6 +264,7 @@ typedef struct lift_door_save_block
 	int ObMorphSpeed;
 
 }LIFT_DOOR_SAVE_BLOCK;
+static_assert(sizeof(LIFT_DOOR_SAVE_BLOCK) == 40, "LIFT_DOOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void LoadStrategy_LiftDoor(SAVE_BLOCK_STRATEGY_HEADER* header)
 {

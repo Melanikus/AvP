@@ -53,6 +53,14 @@ static inline bool NpcSequenceLength_IsGood(unsigned int length)
 	return length > 0;
 }
 
+// A change of an alien's sequence says its length as a signed number: -1 means "keep the length it has" (ProcessNetMsg_AlienAISequenceChange).
+// Any other number below nothing would run the animation backwards with no end (hmodel.cpp only wraps it upwards), and 0 is divided by.
+// Added 2026-12-04 for the AvP port (gate 5, G6 and G7).
+static inline bool NpcSequenceChangeLength_IsGood(int length)
+{
+	return length == -1 || length > 0;
+}
+
 // How cloaked a predator is goes over the network in one byte. The game counts it from 0, not cloaked at all, up to 65536,
 // and it draws a predator by that number, so a ghost has to have about the same one or it looks different on each machine.
 // Anything cloaked at all stays above 0, because 0 is what turns the cloak off.

@@ -180,7 +180,7 @@ static void TestMakingIt()
 static void TestTheGamesCode()
 {
 	std::string const code = ReadSourceFile("3dc/utilities.cpp");
-	std::string const finding = Between(code, "char *GetSaveFolderPath()", "FILE *avp_fopen");
+	std::string const finding = Between(code, "char *GetSaveFolderPath()", "FILE *avp_open_userfile");
 
 	Check(!finding.empty(), "GetSaveFolderPath is where it's expected to be");
 	Check(!Has(finding, "return NULL") && !Has(finding, "return 0"), "it never gives back nothing, so no caller has to check");
@@ -191,7 +191,7 @@ static void TestTheGamesCode()
 	Check(Has(finding, "sizeof(saveFolderProblem) - 1"), "without running past the end of the space for it");
 	Check(Has(finding, "SaveFolder_MakeOne(\"User_Profiles/\", NULL);") && Has(finding, "SaveFolder_MakeOne(\"MPConfig/\", NULL);"), "and the folders for saved games and network settings are made where the files go instead");
 	Check(Has(finding, "char documents[MAX_PATH]"), "Documents is found in a space of its own");
-	Check(Has(finding, "SHGFP_TYPE_CURRENT, documents)"), "so that a path to Documents is never left where the game's folder goes");
+	Check(Has(finding, "PlayersFolder(documents, sizeof(documents))"), "so that a path to Documents is never left where the game's folder goes");
 	Check(Has(finding, "SaveFolder_Make(documents, saveFolder, sizeof(saveFolder), &where, saveFolderIsTheSecondCopy)"), "and the folder is made by the part this test tries for real");
 
 	// The second copy: asked for too late, once the folder has been found, it changes nothing, because everything since went in that folder

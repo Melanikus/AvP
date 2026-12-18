@@ -29,7 +29,7 @@
 #include "kshape.h"
 #include "d3_func.h"
 #include "d3d_render.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pixel_lights.h"
 #include "sun_light.h"     // SunSums::kSkyLookNumbers, how many numbers the sky's look is
 #include "pixel_look.h"
@@ -37,6 +37,7 @@
 #include "light_total_picture.h"
 #include "surface_pictures.h"
 #include "render_seam.h"
+#include "light_passes.h"   // the light list's numbers, the samplers, and the four passes through the seam
 #include "echo_sense.h"   // the Alien's echo mode: its own one-light shader (lightOneEcho.psh)
 #include "hole_gas.h"     // the picture of a black hole's turning gas, made in code (HoleGas::Make)
 #include <string.h>       // memcpy, for filling that picture
@@ -45,36 +46,8 @@ extern VECTORCH *Global_ShapePoints;
 extern VECTORCH *Global_ShapeVNormals;
 extern int ShadowsPretendNoFloatBlend;
 
-// Where each number is in a light on the list. See kToyLightFloats.
-enum
-{
-	kLightRange = 3,
-	kLightRed = 4,
-	kLightGreen = 5,
-	kLightBlue = 6,
-	kLightKind = 7,
-	kLightLook = 8
-};
-
-// What a light's kind number means for one added per pixel, and the shapes in lightShapes.fxh.
-static const float kKindAddedPerPixel = 2.0f;
-
-// What a light's look says: 0 is a flare, 1 is any other light, and this is the marine's shoulder lamp
-static const float kLookCone = 2.0f;
-static const float kShapeGame = 1.0f;
-static const float kShapeFlare = 2.0f;
-static const float kShapeCone = 3.0f;
-
-// Which sampler each picture goes on, as lightShapes.fxh, lightShare.psh and lightOne.psh expect.
-enum
-{
-	kSamplerDepth = 0,
-	kSamplerNormals = 1,
-	kSamplerColours = 2,
-	kSamplerTotals = 3,
-	kSamplerMask = 4,
-	kNumSamplers = 5
-};
+// Where each number is in a light on the list, what a light's kind and look mean, and which sampler each picture goes on: light_passes.h,
+// which every renderer's passes share (moved there 2026-12-15 for the AvP port)
 
 // The sun's pass reads one picture more, on the sampler after the last of those: the game's cloud picture (lightSun.psh)
 static const int kSamplerSunClouds = kNumSamplers;
@@ -876,12 +849,23 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 }
 
 // The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port). See shaders/lightSun.psh for what the six lines
-// of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. Not on the new
-// drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings afterwards.
+// of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. With -dev
+// -rendernew it is drawn through the render seam (light_passes.cpp LightPasses_AddSun; modified 2026-12-15 for the AvP port: until then the
+// new route had no sun), without a black hole's own shader, its copy of the frame and the pictures of the clouds and the gas, and without the
+// copy of the frame for a body in front of the sun (that route draws no bodies: PixelLights_AddSkyBodies). The caller puts back the card's
+// settings afterwards.
+static void SeamAddSun(IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
+
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
 {
-	if (RenderSeam_New || d3d.lightSunEffect == kNullEffectID || !totalSurface)
+	if (d3d.lightSunEffect == kNullEffectID || !totalSurface)
 	{
+		return;
+	}
+
+	if (RenderSeam_New)
+	{
+		SeamAddSun(depth, sunPicture, skyPicture, waysColourPictureLines, skyLook);
 		return;
 	}
 
@@ -1007,7 +991,8 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // by hand from the planets proof of 2026-12-06, with no pictures). One pass over the whole screen for each body, after the sun's pass, by
 // shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
 // shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
-// alpha is left as it is. Not on the new drawing route (-renderseam), which has no sun yet. The caller puts back the card's settings.
+// alpha is left as it is. Not on the new drawing route (-rendernew), which has the sun's own pass (since 2026-12-15) but no bodies yet. The
+// caller puts back the card's settings.
 // THE OTHER STARS' LIGHT ON THE MAP (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5). Every star after the second sun
 // lights what is under the open sky, so the pass reads the sky picture, with its sixteen numbers (c8 to c11); with no sky picture the caller
 // gives every star a share of 0. The second sun casts its own shadows: its shadow picture on kSamplerSecondSun, with its sixteen numbers
@@ -1325,265 +1310,55 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
 	StopReadingPictures(device);
 }
 
-// The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
-static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
-static int numLightsLeftOut = 0;
+// The lights left out of the object being lit, and a see-through corner given them back (PixelLights_ForgetLeftOut, PixelLights_NoteLeftOut
+// and PixelLights_LightSeeThroughCorner, pixel_lights.h), are in kshape.cpp: they are the game's own sums, which every renderer needs
+// (moved there 2026-12-15 for the AvP port).
 
-void PixelLights_ForgetLeftOut()
+// THE SAME FOUR PASSES THROUGH THE RENDER SEAM (render_seam.h), with -dev -rendernew: light_passes.cpp's (moved there 2026-12-15 for the AvP
+// port, so another renderer can draw them too), asked of the seam's Direct3D 9 renderer with this file's pictures. The same numbers in the same
+// order as the four passes above, which stay as they are: the reference the compares measure these against. -renderdroplight leaves every
+// other light out of the total, so the compare must find a difference. Added 2026-12-03 for the AvP port.
+static LightPassPictures SeamPictures(IDirect3DTexture9 *depth)
 {
-	numLightsLeftOut = 0;
-}
+	LightPassPictures pictures;
 
-void PixelLights_NoteLeftOut(LIGHTBLOCK *light)
-{
-	if (numLightsLeftOut < kToyMostLights)
-	{
-		lightsLeftOut[numLightsLeftOut++] = light;
-	}
-}
-
-static unsigned char AddUpTo255(unsigned char value, int more)
-{
-	int const total = value + more;
-	return (unsigned char)((total > 255) ? 255 : total);
-}
-
-// The game's own sum for one corner (kshape.cpp, VertexIntensity_Standard_Opt), for the lights left out. This adds to the corner, and not to the
-// shape's list of finished corners, because a solid polygon can share this point and mustn't get these lights. A flare comes here at its
-// dim cap, because ToyHoldFlaresToTheirCap has already set the number read here.
-void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
-{
-	if (!numLightsLeftOut)
-	{
-		return;
-	}
-
-	VECTORCH const *point = Global_ShapePoints + vertexNumber;
-	VECTORCH const *normal = Global_ShapeVNormals ? Global_ShapeVNormals + vertexNumber : 0;
-	int red = 0, green = 0, blue = 0;
-	int glowRed = 0, glowGreen = 0, glowBlue = 0;
-
-	for (int i = 0; i < numLightsLeftOut; i++)
-	{
-		LIGHTBLOCK const *light = lightsLeftOut[i];
-
-		VECTORCH toLight;
-		toLight.vx = light->LocalLP.vx - point->vx;
-		toLight.vy = light->LocalLP.vy - point->vy;
-		toLight.vz = light->LocalLP.vz - point->vz;
-
-		int const distance = Approximate3dMagnitude(&toLight);
-
-		if (distance >= light->LightRange)
-		{
-			continue;
-		}
-
-		int amount = MUL_FIXED(light->LightRange - distance, light->BrightnessOverRange);
-
-		if (distance > 0 && normal)
-		{
-			int const facing = MUL_FIXED(normal->vx, toLight.vx) + MUL_FIXED(normal->vy, toLight.vy) + MUL_FIXED(normal->vz, toLight.vz);
-
-			amount = (facing > 0) ? (WideMulNarrowDiv(amount, facing, distance) + amount / 4) / 2 : amount / 8;
-		}
-
-		int const r = MUL_FIXED(amount, light->RedScale);
-		int const g = MUL_FIXED(amount, light->GreenScale);
-		int const b = MUL_FIXED(amount, light->BlueScale);
-
-		red = LightSumHeld(red, r);
-		green = LightSumHeld(green, g);
-		blue = LightSumHeld(blue, b);
-
-		if (!(light->LightFlags & LFlag_PreLitSource) && !(light->LightFlags & LFlag_NoSpecular))
-		{
-			glowRed = LightSumHeld(glowRed, r);
-			glowGreen = LightSumHeld(glowGreen, g);
-			glowBlue = LightSumHeld(glowBlue, b);
-		}
-	}
-
-	corner->R = AddUpTo255(corner->R, red >> 8);
-	corner->G = AddUpTo255(corner->G, green >> 8);
-	corner->B = AddUpTo255(corner->B, blue >> 8);
-	corner->SpecularR = AddUpTo255(corner->SpecularR, glowRed >> 10);
-	corner->SpecularG = AddUpTo255(corner->SpecularG, glowGreen >> 10);
-	corner->SpecularB = AddUpTo255(corner->SpecularB, glowBlue >> 10);
-}
-
-// THE SAME FOUR PASSES THROUGH THE RENDER SEAM (render_seam.h), with -dev -rendernew. The same numbers in the same order as the four above,
-// every call to the card asked of the seam's renderer instead: these are what a renderer other than Direct3D 9 would be asked for. The four
-// above stay as they are, the reference the compares measure these against. -renderdroplight leaves every other light out of the total,
-// so the compare must find a difference. Added 2026-12-03 for the AvP port.
-static void SeamScreenConstant(RenderBackend &renderer)
-{
-	float const screen[4] =
-	{
-		1.0f / (float)totalWidth, 1.0f / (float)totalHeight,
-		1.0f / d3d.matProjection._11, 1.0f / d3d.matProjection._22,
-	};
-
-	renderer.ScreenConstants(0, screen, 1);
-}
-
-static void SeamLampLookConstants(RenderBackend &renderer)
-{
-	float look[8];
-
-	ShoulderLamp_LightNumbers(look);
-	renderer.ScreenConstants(26, look, 2);
-}
-
-static void SeamSayTheLightsGoThrough()
-{
-	static bool said = false;
-
-	if (!said)
-	{
-		said = true;
-		LogString(std::string("render seam: the per-pixel lights go through the seam") +
-			(RenderSeam_DropLight ? " (-renderdroplight: every other light left out of the total)" : ""));
-	}
+	pictures.depth = depth;
+	pictures.normals = SurfacePictures_Normal();
+	pictures.colours = SurfacePictures_Colour();
+	pictures.totals = totalTexture;
+	pictures.totalsTarget = totalSurface;
+	pictures.width = totalWidth;
+	pictures.height = totalHeight;
+	return pictures;
 }
 
 static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth)
 {
-	RenderBackend &renderer = RenderSeam_Direct3D9();
-
-	SeamSayTheLightsGoThrough();
-	renderer.ScreenTarget(totalSurface);
-	renderer.ScreenScissorOn(false);
-	renderer.ScreenClear();
-	renderer.ScreenShader(d3d.lightTotalEffect);
-	SeamScreenConstant(renderer);
-	SeamLampLookConstants(renderer);
-	renderer.ScreenPicture(kSamplerDepth, depth);
-	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
-	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
-	renderer.ScreenState(false, true);
-	renderer.ScreenScissorOn(true);
-
-	double pixelsAsked = 0.0;
-	unsigned int lightsSeen = 0;
-
-	for (int i = 0; i < numLights && i < kToyMostLights; i++)
-	{
-		float const *light = &lights[i * kToyLightFloats];
-
-		if (LightOnListIsDark(light) || !reachesScreen[i] || reach[i].right <= reach[i].left || reach[i].bottom <= reach[i].top)
-		{
-			continue;
-		}
-
-		if (RenderSeam_DropLight && (lightsSeen++ & 1u))
-		{
-			continue;
-		}
-
-		bool const perPixel = light[kLightKind] == kKindAddedPerPixel;
-		float const constants[2 * 4] =
-		{
-			light[0], light[1], light[2], 1.0f / light[kLightRange],
-			perPixel ? Largest(light[kLightRed], light[kLightGreen], light[kLightBlue]) : (light[kLightRed] + light[kLightGreen] + light[kLightBlue]) / 3.0f,
-			perPixel ? ((light[kLightLook] == 0.0f) ? kShapeFlare : (light[kLightLook] == kLookCone) ? kShapeCone : kShapeGame) : light[kLightKind],
-			perPixel ? 1.0f : 0.0f,
-			0.0f,
-		};
-
-		renderer.ScreenScissorPart(reach[i]);
-		renderer.ScreenConstants(1, constants, 2);
-
-		if (perPixel && light[kLightLook] == kLookCone)
-		{
-			renderer.ScreenConstants(25, &light[kToyLightAim], 1);
-		}
-
-		renderer.ScreenRectangle();
-		pixelsAsked += (double)(reach[i].right - reach[i].left) * (double)(reach[i].bottom - reach[i].top);
-	}
-
-	renderer.ScreenScissorOn(false);
-	renderer.ScreenStopReading(kNumSamplers);
-
-	return (float)(pixelsAsked / ((double)totalWidth * (double)totalHeight));
+	return LightPasses_DrawTotal(RenderSeam_Direct3D9(), SeamPictures(depth), lights, numLights, reach, reachesScreen);
 }
 
 static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth)
 {
-	RenderBackend &renderer = RenderSeam_Direct3D9();
-	float const constants[2 * 4] =
-	{
-		light[0], light[1], light[2], 1.0f / light[kLightRange],
-		(light[kLightRed] + light[kLightGreen] + light[kLightBlue]) / 3.0f, light[kLightKind], strength, 0.0f,
-	};
-
-	renderer.ScreenShader(d3d.lightShareEffect);
-	SeamScreenConstant(renderer);
-	SeamLampLookConstants(renderer);
-	renderer.ScreenConstants(1, constants, 2);
-	renderer.ScreenPicture(kSamplerDepth, depth);
-	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
-	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
-	renderer.ScreenPicture(kSamplerTotals, totalTexture);
-	renderer.ScreenState(true, true);
-
-	HRESULT const result = (HRESULT)renderer.ScreenRectangle();
-
-	renderer.ScreenStopReading(kNumSamplers);
-	return result;
+	return (HRESULT)LightPasses_AddShareToMask(RenderSeam_Direct3D9(), SeamPictures(depth), light, strength);
 }
 
 static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
-	RenderBackend &renderer = RenderSeam_Direct3D9();
-	float const bright = Largest(light[kLightRed], light[kLightGreen], light[kLightBlue]);
-	float const perBright = (bright > 0.0f) ? 1.0f / bright : 0.0f;
-	float look[4];
-
-	PixelLook_Numbers(look);
-
-	float const constants[5 * 4] =
-	{
-		light[0], light[1], light[2], 1.0f / light[kLightRange],
-		light[kLightRed] * perBright, light[kLightGreen] * perBright, light[kLightBlue] * perBright, 0.0f,
-		softWidth, softStaysWideTo, 0.0f, 0.0f,
-		bright, (light[kLightLook] == 0.0f) ? 0.0f : 1.0f, (light[kLightLook] == kLookCone) ? 1.0f : 0.0f, 0.0f,
-		look[0], look[1], look[2], 0.0f,
-	};
-
-	renderer.ScreenShader(d3d.lightOneEffect);
-	SeamScreenConstant(renderer);
-	SeamLampLookConstants(renderer);
-	renderer.ScreenConstants(1, constants, 5);
-	renderer.ScreenConstants(25, &light[kToyLightAim], 1);
-	renderer.ScreenPicture(kSamplerDepth, depth);
-	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
-	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
-	renderer.ScreenPicture(kSamplerTotals, totalTexture);
-	renderer.ScreenPicture(kSamplerMask, mask);
-	renderer.ScreenState(false, true);
-	renderer.ScreenRectangle();
-	renderer.ScreenStopReading(kNumSamplers);
+	LightPasses_AddLight(RenderSeam_Direct3D9(), SeamPictures(depth), mask, light, softWidth, softStaysWideTo);
 }
 
 static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
 {
-	if (d3d.lightLampShineEffect == kNullEffectID)
-	{
-		return;
-	}
+	LightPasses_AddLampGlint(RenderSeam_Direct3D9(), SeamPictures(depth), lampSwingSpotPlace);
+}
 
-	RenderBackend &renderer = RenderSeam_Direct3D9();
+// The sun's pass the same way (added 2026-12-15 for the AvP port), with the normals and colours PixelLights_AddSun reads: the level editor's
+// picture of what is drawn, in place of the surface pictures, when it has one (PixelLights_SkyOnly)
+static void SeamAddSun(IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
+{
+	LightPassPictures pictures = SeamPictures(depth);
 
-	renderer.ScreenShader(d3d.lightLampShineEffect);
-	SeamScreenConstant(renderer);
-	renderer.ScreenConstants(1, lampSwingSpotPlace, 4);
-	renderer.ScreenPicture(kSamplerDepth, depth);
-	renderer.ScreenPicture(kSamplerNormals, SurfacePictures_Normal());
-	renderer.ScreenPicture(kSamplerColours, SurfacePictures_Colour());
-	renderer.ScreenScissorOn(false);
-	renderer.ScreenState(false, true);
-	renderer.ScreenRectangle();
-	renderer.ScreenStopReading(kNumSamplers);
+	pictures.normals = SunNormals();
+	pictures.colours = SunColours();
+	LightPasses_AddSun(RenderSeam_Direct3D9(), pictures, sunPicture, skyPicture, waysColourPictureLines, skyLook);
 }

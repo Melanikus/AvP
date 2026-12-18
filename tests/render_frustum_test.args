@@ -1,0 +1,6 @@
+/std:c++17 /EHsc /MD /J /W3 /sdl /FC /Itests/every_test /FIevery_test.h
+/DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_MSVC_STL_HARDENING=1 /DUSE_NULL_RENDERER
+/I3dc /I3dc/include /I3dc/avp /I3dc/avp/win95 /I3dc/avp/win95/frontend /I3dc/win95 /I3dc/avp/support /Iwin32
+tests/render_frustum_test.cpp
+3dc/render_frustum.cpp
+3dc/render_math.cpp

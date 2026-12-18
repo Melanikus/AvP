@@ -56,15 +56,17 @@
 #include "savegame.h"
 #include "save_checks.h"
 #include "save_level_record.h"
+#include "save_layout.h"
 #include "huffman.hpp"
-#include "fmvCutscenes.h"
+#include "FmvCutscenes.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include <assert.h>
-#include "logString.h"
+#include "logstring.h"
 #include "utilities.h"
 #include "custom_maps.h"
 #include "level_switch.h"
+#include "avpx_parent.h"   // AvPxParent_AfterLoad: Set Parent's children put where the save left their parents (added 2026-12-18 for the AvP port, AvP #468)
 
 extern void NewOnScreenMessage(char *messagePtr);
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
@@ -457,6 +459,7 @@ typedef struct level_identity_save_block
 	SAVE_BLOCK_HEADER header;
 	SaveLevelRecord record;
 } LEVEL_IDENTITY_SAVE_BLOCK;
+static_assert(sizeof(LEVEL_IDENTITY_SAVE_BLOCK) == 60, "LEVEL_IDENTITY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 void SaveGame_NoteTheLevel(const char *name, unsigned int fileBytes, const unsigned char sum[16])
 {
@@ -477,6 +480,34 @@ static void SaveLevelIdentity(void)
 	block->header.type = SaveBlock_LevelIdentity;
 	block->header.size = sizeof(*block);
 	block->record = levelLoaded;
+}
+
+// ---- The layout stamp (save_layout.h says why). Added 2026-12-15 by Melanikus for the AvP port.
+
+// The stamp's block, as it's stored in the save: its header, then the stamp's 4 bytes
+typedef struct layout_stamp_save_block
+{
+	SAVE_BLOCK_HEADER header;
+	SaveLayoutRecord record;
+} LAYOUT_STAMP_SAVE_BLOCK;
+static_assert(sizeof(LAYOUT_STAMP_SAVE_BLOCK) == 12, "a layout stamp's block is a header and 4 bytes");
+
+// The stamp, right after the level record, so a load is held to it before any block that depends on the layout. The Windows 32-bit build
+// writes none: its saves are the bytes they always were, and a save with no stamp is one of those.
+static void SaveLayoutStamp(void)
+{
+	uint32_t const mine = SaveLayout_ThisBuildsId();
+
+	if (!SaveLayout_WritesAStamp(mine))
+	{
+		return;
+	}
+
+	LAYOUT_STAMP_SAVE_BLOCK *block = NULL;
+	GET_SAVE_BLOCK_POINTER(LAYOUT_STAMP_SAVE_BLOCK, block);
+	block->header.type = SaveBlock_LayoutStamp;
+	block->header.size = sizeof(*block);
+	SaveLayout_Make(mine, &block->record);
 }
 
 // Whether the save's first block lets the load go on (PO's ruling, 2026-11-10): a record of this level, and this copy of it, or no record
@@ -534,6 +565,34 @@ static bool TheSaveIsForThisLevel(bool customMapSave)
 	return true;
 }
 
+// Whether the save is of this build's layout (added 2026-12-15 by Melanikus for the AvP port, save_layout.h): the stamp that follows the level
+// record, or none, which is a Windows 32-bit save. A save of another layout isn't loaded at all, so no game is ever half restored from blocks of
+// the wrong size. A stamp is used up here, so the blocks after it load as before.
+static bool TheSaveIsOfThisLayout(void)
+{
+	SAVE_BLOCK_HEADER const *const header = (SAVE_BLOCK_HEADER const *)LoadInfo.BufferPos;
+	bool const stampIsNext = LoadInfo.BufferSpaceLeft >= (int)sizeof(SAVE_BLOCK_HEADER) && header->type == SaveBlock_LayoutStamp;
+
+	if (stampIsNext && (header->size < (int)sizeof(SAVE_BLOCK_HEADER) || header->size > LoadInfo.BufferSpaceLeft))
+	{
+		LogString(std::string("save: not loaded: ") + SaveLayout_RefusalWords(kSaveLayoutWrongSize));
+		return false;
+	}
+
+	SaveLayoutVerdict const verdict = SaveLayout_Judge(stampIsNext, stampIsNext ? (size_t)header->size : 0, stampIsNext ? (const void *)(header + 1) : NULL,
+		stampIsNext ? (size_t)header->size - sizeof(SAVE_BLOCK_HEADER) : 0, SaveLayout_ThisBuildsId());
+	LogString(verdict.words);
+
+	if (!verdict.loads)
+	{
+		return false;
+	}
+
+	LoadInfo.BufferPos += (int)verdict.consumed;
+	LoadInfo.BufferSpaceLeft -= (int)verdict.consumed;
+	return true;
+}
+
 void SaveGame()
 {
 	char filename[MAX_PATH];
@@ -574,6 +633,9 @@ void SaveGame()
 
 	// The level record first, so a load is held to it before anything changes the level (added 2026-11-10, SAVE-HOSTILE-1 part c)
 	SaveLevelIdentity();
+
+	// then the layout stamp, if this build writes one (added 2026-12-15 for the AvP port, save_layout.h)
+	SaveLayoutStamp();
 
 	SaveDeadStrategies();
 
@@ -882,6 +944,12 @@ void LoadSavedGame()
 		terminal_error = TRUE;
 	}
 
+	// The layout stamp, next: a save made by a build with another layout isn't loaded (added 2026-12-15 by Melanikus for the AvP port, save_layout.h)
+	if (!terminal_error && !TheSaveIsOfThisLayout())
+	{
+		terminal_error = TRUE;
+	}
+
 	//go through loading things
 	while(LoadInfo.BufferSpaceLeft && !terminal_error)
 	{
@@ -1005,6 +1073,12 @@ void LoadSavedGame()
 				terminal_error = TRUE;
 				break;
 
+			// A layout stamp anywhere but right after the level record, where TheSaveIsOfThisLayout has already used it up, is one the game never writes
+			case SaveBlock_LayoutStamp :
+				LogString("save: not loaded: its layout stamp isn't where the game writes it");
+				terminal_error = TRUE;
+				break;
+
 			default :
 				GLOBALASSERT("Unrecognized save block type"==0);
 				terminal_error = TRUE;
@@ -1030,6 +1104,10 @@ void LoadSavedGame()
 	EndLoadGame();
 
 	RemoveDestroyedStrategyBlocks();
+
+	// AvPx's Set Parent (avpx_parent.h): each child put where the save left its parent, and a small track object's own place taken again from its
+	// own track as the save left it (added 2026-12-18 for the AvP port, AvP #468)
+	AvPxParent_AfterLoad();
 
 	//make sure all the containing modules are set properly
 	{
@@ -1556,6 +1634,7 @@ typedef struct dead_strategy_save_block
 	SAVE_BLOCK_HEADER header;
 	char SBname[SB_NAME_LENGTH];
 }DEAD_STRATEGY_SAVE_BLOCK;
+static_assert(sizeof(DEAD_STRATEGY_SAVE_BLOCK) == 16, "DEAD_STRATEGY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 static void SaveDeadStrategies()
 {
@@ -1622,6 +1701,7 @@ typedef struct misc_global_save_block
 	int FMV_FrameNumber;
 
 }MISC_GLOBAL_SAVE_BLOCK;
+static_assert(sizeof(MISC_GLOBAL_SAVE_BLOCK) == 452, "MISC_GLOBAL_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 static void LoadMiscGlobalStuff(SAVE_BLOCK_HEADER* header)
 {

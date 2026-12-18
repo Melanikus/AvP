@@ -16,7 +16,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "dynblock.h"
 #include "pvisible.h"
@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include "platform_time.h"
 
 extern SCENE Global_Scene;
 
@@ -252,9 +253,9 @@ const char *HudsonGridLevel_ListPolygons(std::vector<HudsonGridPolygon> *polygon
 
 const char *HudsonGridLevel_Build(HudsonGrid *grid, const std::vector<HudsonGridPolygon> &polygons)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	const char *const why = grid->Build(polygons);
-	DWORD const took = GetTickCount() - started;
+	DWORD const took = Platform_TickCount() - started;
 	char line[300] = { 0 };
 
 	_snprintf(line, sizeof(line) - 1, "grid: built in %lu ms, on its own thread: %d polygons used, %d left out as scenery or nonsense. %d places, %d moves, %d drops, %d crossings before joining, %d KB kept",

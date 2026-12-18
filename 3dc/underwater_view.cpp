@@ -7,6 +7,7 @@
 #include "underwater_view.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <string>
 
 #include "3dc.h"
@@ -20,14 +21,20 @@
 #include "los.h"
 #include "particle.h"
 #include "avpx_data.h"
+#ifdef USE_D3D9
 #include "d3_func.h"
 #include "device_reset_hooks.h"
+#else
+#include "render_common.h"   // d3d.matProjection: the record every renderer keeps
+#include "renderStates.h"
+#endif
+#include "render_gl_underwater.h"   // UnderwaterGL: OpenGL's last step (render_gl_underwater.cpp); the constants are shared
 #include "vision.h"
 #include "vdb.h"
 #include "renderer.h"
 #include "render_seam.h"
 #include "view_switches.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pheromone.h"      // playerPherModule: the room the player is in, none while a level is still being set up
 #include "frame_timing.h"   // FrameTiming_FrameNumber: the frame's number as the log gives it
 #include "TextureManager.h"   // Tex_GetTexture: the water's own picture, for its average colour
@@ -63,6 +70,9 @@ namespace
 	int const kColumns = 16;                   // the strips the screen is drawn in, so the line can take a wave's shape
 	int const kSamples = 2 * (kColumns + 1);   // the places on the slice asked about: kColumns + 1 along its top, as many along its bottom
 	int const kMostHalvings = 16;              // enough halvings for any screen down to kToneSmallest
+
+	// the strips and the places asked about are the same number for every renderer (render_gl_underwater.h)
+	static_assert(kColumns == UnderwaterGL::kColumns && kSamples == UnderwaterGL::kSamples, "OpenGL's look must have the same strips");
 
 	// ---- Its state
 
@@ -118,13 +128,16 @@ namespace
 		t.seeFar = saidDistance ? t.seeFar : (float)water.viewDistance;
 		return t;
 	}
+#ifdef USE_D3D9
 	effectID_t effect = kNullEffectID;         // the plain look (underwater.vsh/.psh, shader model 2): the water's colour fixed
 	effectID_t toneLook = kNullEffectID;       // the look with the water's colour from the place (underwaterTone.vsh/.psh, model 3)
 	bool effectLoaded = false;
+#endif
 	bool toldWhichLook = false;
 	bool toldNoEffect = false, toldNoCopy = false, toldNoNumbers = false;
 	bool endedInARoom = false;                 // the last frame drawn ended with the player in a room (playerPherModule)
 
+#ifdef USE_D3D9   // Direct3D 9's own: OpenGL's pictures are render_gl_underwater.cpp's
 	// The frame's copy: a picture on the card alone, so a device reset loses it (it is let go through device_reset_hooks.h and made again)
 	IDirect3DTexture9 *copy = 0;
 	UINT copyWidth = 0, copyHeight = 0;
@@ -141,6 +154,7 @@ namespace
 	bool toneFresh = true;                     // toneEased is to be filled in full: a new size, a reset, or the look starting again
 	effectID_t easeEffect = kNullEffectID;     // the ease's draw (shaders/underwaterEase.psh)
 	bool toldNoTone = false;
+#endif
 
 	// The water's own picture's average colour, worked out once for each picture
 	bool pictureKnown = false;
@@ -155,6 +169,7 @@ namespace
 	bool wasIn = false;
 	int logLines = 0;
 
+#ifdef USE_D3D9
 	void LetGoOfTheCopy(void *)
 	{
 		if (copy)
@@ -231,20 +246,10 @@ namespace
 		toneFresh = true;
 	}
 
-	// The water's own picture's average colour, from its smallest level, worked out once for each picture. Tao 3: the sizes are the card's
-	// own, and every row read lies inside what the lock gives. Mid grey when it can't be read (not a 32-bit picture the processor can read),
-	// and the log says so once
-	void PictureAverageOf(texID_t picture)
+	// The water's own picture's average colour, from its smallest level, read as Direct3D reads it (OpenGL's reader is render_gl_underwater.cpp). Tao 3: the sizes are the
+	// card's own, and every row read lies inside what the lock gives. False when it can't be read (not a 32-bit picture the processor can read), and rgb is left as it was
+	bool ReadPictureAverage(texID_t picture, float rgb[3])
 	{
-		if (pictureKnown && picture == pictureOf)
-		{
-			return;
-		}
-
-		pictureKnown = true;
-		pictureOf = picture;
-		pictureAverage[0] = pictureAverage[1] = pictureAverage[2] = 0.5f;
-
 		IDirect3DTexture9 *const texture = Tex_GetTexture(picture);
 		DWORD const levels = texture ? texture->GetLevelCount() : 0;
 		D3DSURFACE_DESC desc;
@@ -278,7 +283,7 @@ namespace
 
 				for (int c = 0; c < 3; c++)
 				{
-					pictureAverage[c] = (float)(sum[c] / pixels);
+					rgb[c] = (float)(sum[c] / pixels);
 				}
 			}
 			else
@@ -288,6 +293,29 @@ namespace
 
 			texture->UnlockRect(levels - 1);
 		}
+
+		return read;
+	}
+#endif
+
+	// The water's own picture's average colour, worked out once for each picture (the card's reading is above, or render_gl_underwater.cpp's). Mid grey when it can't be read, and
+	// the log says so once
+	void PictureAverageOf(texID_t picture)
+	{
+		if (pictureKnown && picture == pictureOf)
+		{
+			return;
+		}
+
+		pictureKnown = true;
+		pictureOf = picture;
+		pictureAverage[0] = pictureAverage[1] = pictureAverage[2] = 0.5f;
+
+#ifdef USE_D3D9
+		bool const read = ReadPictureAverage(picture, pictureAverage);
+#else
+		bool const read = UnderwaterGL::PictureAverage(picture, pictureAverage);
+#endif
 
 		if (!read && !toldNoPicture)
 		{
@@ -357,6 +385,7 @@ namespace
 		return LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule && (double)LOS_Lambda < length;
 	}
 
+#ifdef USE_D3D9
 	void SetStage(IDirect3DDevice9 *device, DWORD stage, IDirect3DTexture9 *picture, D3DTEXTUREFILTERTYPE filter)
 	{
 		device->SetTexture(stage, picture);
@@ -444,6 +473,8 @@ namespace
 		return done;
 	}
 
+#endif
+
 	void LogInOrOut(bool in, int surface, double const under[4], double eyeDepth, char const *eyeModuleName)
 	{
 		if (logLines >= kMostLogLines)
@@ -468,6 +499,7 @@ namespace
 		LogString(line);
 	}
 
+#ifdef USE_D3D9
 	// The copy halved down to the smallest (each StretchRect a box average of 2 by 2 where the card smooths), then the smallest eased into
 	// toneEased: drawn over it at this frame's share of kToneEaseSeconds, or copied in full when it is fresh. False when any step fails
 	bool MakeThePlaceTone(IDirect3DDevice9 *device, double seconds)
@@ -600,8 +632,10 @@ namespace
 			device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(ORTHOVERTEX));
 		}
 	}
+#endif
 }
 
+#ifdef USE_D3D9
 void Underwater_LoadEffect()
 {
 	effect = kNullEffectID;
@@ -619,10 +653,21 @@ void Underwater_LoadEffect()
 		effectLoaded = true;
 	}
 }
+#else
+// OpenGL makes the look's two programs the first time it draws it (render_gl_underwater.cpp): none to make here
+void Underwater_LoadEffect()
+{
+}
+#endif
 
 void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 {
+#ifdef USE_D3D9
 	IDirect3DDevice9 *const device = d3d.lpD3DDevice;
+	bool const cardIsUp = device != 0;
+#else
+	bool const cardIsUp = UnderwaterGL::Ready();   // a window to draw on; the program with none gets nothing drawn and nothing asked of the level either
+#endif
 
 	if (!toldOnOff)
 	{
@@ -630,7 +675,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 		toldOnOff = true;
 	}
 
-	if (!on || !device)
+	if (!on || !cardIsUp)
 	{
 		shownValid = false;
 		return;
@@ -793,7 +838,9 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 	// ---- 5. Nothing to draw while every corner is clear of the line
 
+#ifdef USE_D3D9
 	D3DSURFACE_DESC size;
+#endif
 	int const screenHeight = ScreenDescriptorBlock.SDB_Height > 0 ? ScreenDescriptorBlock.SDB_Height : 480;
 	double const unitsAPixel = 2.0 * halfTall / (double)screenHeight;   // how much of the slice one pixel of the screen's height is
 	// a sample further above the line than four times the soft edge and the bright line shows nothing; the screen's inside lies between its samples
@@ -807,7 +854,14 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 	if (any != wasIn)
 	{
+#ifdef USE_D3D9
 		toneFresh = toneFresh || any;   // the look starting again: the place's tone starts from where the eye is, not where it last was
+#else
+		if (any)
+		{
+			UnderwaterGL::LookStartsAgain();   // the same for OpenGL's eased tone
+		}
+#endif
 		double const corners[4] = { under[0], under[kColumns], under[kColumns + 1], under[kSamples - 1] };
 
 		LogInOrOut(any, chosen, corners, eyeDepth, eyeModule && eyeModule->name ? eyeModule->name : "none");   // the module the rule went by
@@ -820,9 +874,15 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	}
 
 	// THE TWO LOOKS: the one with the water's colour from the place when it loaded, else the plain one with a fixed colour; neither, nothing drawn
+#ifdef USE_D3D9
 	bool const withTone = effectLoaded && toneLook != kNullEffectID;
+	bool const hasLook = effectLoaded && (effect != kNullEffectID || withTone);
+#else
+	bool const withTone = true;   // OpenGL's one look is the tone's: with no place counted it is the plain look to the number (shaders/glsl/underwaterTone.psh.glsl)
+	bool const hasLook = UnderwaterGL::LookMade();
+#endif
 
-	if (!effectLoaded || (effect == kNullEffectID && !withTone))
+	if (!hasLook)
 	{
 		if (!toldNoEffect)
 		{
@@ -835,20 +895,42 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 	if (!toldWhichLook)
 	{
+#ifdef USE_D3D9
 		LogString(withTone ? "AvPx under the water: the look with the water's colour from the place (shaders/underwaterTone, shader model 3)"
 		                   : "AvPx under the water: the plain look, the water's colour fixed (shaders/underwater, shader model 2: the colour from the place needs 3)");
+#else
+		LogString("AvPx under the water: the look with the water's colour from the place (OpenGL: shaders/glsl/underwaterTone.psh.glsl); the murk reads the frame's distance picture "
+		          "when it has one, and is even over the view when not (the same as Direct3D's)");
+#endif
 		toldWhichLook = true;
 	}
 
+	int frameWidth = 0, frameHeight = 0;
+
+#ifdef USE_D3D9
 	if (!CopyTheFrame(device, &size))
 	{
 		return;
 	}
 
+	frameWidth = (int)size.Width;
+	frameHeight = (int)size.Height;
+#else
+	if (!UnderwaterGL::CopyFrame(&frameWidth, &frameHeight))
+	{
+		if (!toldNoCopy)
+		{
+			LogString("AvPx under the water: the card couldn't copy the frame, so the look under the water isn't drawn (said once)");
+			toldNoCopy = true;
+		}
+
+		return;
+	}
+#endif
+
 	// ---- 6. The two draws: the world, then the gun
 
-	double const unitsOnScreen = 2.0 * halfTall / (double)size.Height;
-	float const halfPixel[4] = { -1.0f / (float)size.Width, 1.0f / (float)size.Height, 0.0f, 0.0f };
+	double const unitsOnScreen = 2.0 * halfTall / (double)frameHeight;
 
 	// THE TONE, of the water shown (ToneFor). The fixed colour: the tint's when it is on, else stock water's own tones (D3D_DrawWaterPatch),
 	// darkened; a vision mode keeps its own, and the place counts for none of it then. How far one sees is the water's DISTANCE
@@ -881,7 +963,11 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	// What of the place counts: what is behind the water and the water's own picture, both as lit, when asked and when the card made the
 	// place's tone this frame. Each counted adds up with the other, and the tint is added on top; with neither, the fixed colour alone
 	bool const placeWanted = withTone && !visionOwnsTheTone && (tone.behind || tone.picture);
+#ifdef USE_D3D9
 	bool const placeMade = placeWanted && MakeThePlaceTone(device, seconds);
+#else
+	bool const placeMade = placeWanted && UnderwaterGL::MakePlaceTone(seconds);
+#endif
 
 	if (placeMade && tone.picture && chosen >= 0 && chosen < AvPxWaterSurfaceCount && chosen < kAvPxWaterMostSurfaces)
 	{
@@ -896,6 +982,14 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 	double const clock = RenderSeam_FlickerSeconds();   // the wall clock, unless -renderfixedtime
 	float const look[4] = { (float)(kSoftEdgePixels * unitsOnScreen), 1.0f, kWobbleSize, (float)fmod(clock * kWobbleTurnsASecond, 1.0) };
+
+	// The line's brightness and the distance each pass takes: the world's pixels read theirs from the depth picture (or an even murk without one), the gun's are kGunDistance away
+	float const lineBrightness = lineOn ? kLineBrightness : 0.0f;
+	float const worldEdge[4] = { depthPicture ? -1.0f : kEvenDistance, lineBrightness, (float)(kLinePixels * unitsOnScreen), kWobbleWaves };
+	float const gunEdge[4] = { kGunDistance, lineBrightness, (float)(kLinePixels * unitsOnScreen), kWobbleWaves };
+
+#ifdef USE_D3D9
+	float const halfPixel[4] = { -1.0f / (float)frameWidth, 1.0f / (float)frameHeight, 0.0f, 0.0f };
 
 	d3d.orthoDecl->Set();
 	d3d.effectSystem->SetActive(withTone ? toneLook : effect);
@@ -918,9 +1012,6 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	DWORD depthTest = TRUE, depthCompare = D3DCMP_LESSEQUAL;
 	bool const canSplit = gunDrawn && SUCCEEDED(device->GetRenderState(D3DRS_ZENABLE, &depthTest)) && depthTest != FALSE &&
 	                      SUCCEEDED(device->GetRenderState(D3DRS_ZFUNC, &depthCompare));
-	float const lineBrightness = lineOn ? kLineBrightness : 0.0f;
-	float const worldEdge[4] = { depthPicture ? -1.0f : kEvenDistance, lineBrightness, (float)(kLinePixels * unitsOnScreen), kWobbleWaves };
-	float const gunEdge[4] = { kGunDistance, lineBrightness, (float)(kLinePixels * unitsOnScreen), kWobbleWaves };
 
 	if (canSplit)
 	{
@@ -953,6 +1044,25 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	device->SetTexture(4, NULL);
 	device->SetTexture(5, NULL);
 	ChangeZWriteEnable(ZWRITE_ENABLED);
+#else
+	// OpenGL draws the same numbers (render_gl_underwater.cpp). The frame's distance picture comes as the handle the game passes Direct3D's draw; a handle OpenGL can't read is none, and the
+	// world's distance is then the even one
+	UnderwaterGL::Look numbers;
+
+	numbers.depthPicture = UnderwaterGL::DepthUsable(depthPicture) ? depthPicture : 0;
+
+	memcpy(numbers.shown, shown, sizeof(numbers.shown));
+	memcpy(numbers.look, look, sizeof(numbers.look));
+	memcpy(numbers.tint, tint, sizeof(numbers.tint));
+	memcpy(numbers.toneMix, toneMix, sizeof(numbers.toneMix));
+	memcpy(numbers.pictureTone, pictureTone, sizeof(numbers.pictureTone));
+	memcpy(numbers.worldEdge, worldEdge, sizeof(numbers.worldEdge));
+	numbers.worldEdge[0] = numbers.depthPicture ? -1.0f : kEvenDistance;
+	memcpy(numbers.gunEdge, gunEdge, sizeof(numbers.gunEdge));
+	numbers.placeMade = placeMade;
+	numbers.gunDrawn = gunDrawn;
+	UnderwaterGL::Draw(numbers);
+#endif
 }
 
 void UnderwaterCommand(char *words)

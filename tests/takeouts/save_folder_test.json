@@ -129,8 +129,8 @@
 			"changes": [
 				{
 					"file": "3dc/utilities.cpp",
-					"from": "SHGFP_TYPE_CURRENT, documents)",
-					"to": "SHGFP_TYPE_CURRENT, saveFolder)"
+					"from": "PlayersFolder(documents, sizeof(documents))",
+					"to": "PlayersFolder(saveFolder, sizeof(saveFolder))"
 				}
 			]
 		},

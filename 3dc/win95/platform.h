@@ -343,7 +343,9 @@ void ReleaseDirectMouse(void);
 #ifdef AVP_DEBUG_VERSION
 int textprint(const char* t, ...);
 #else
-#define textprint(ignore)
+// A call can have any number of arguments, and all of them are dropped (written 2026-12-15 for the AvP port: the macro took one, and gcc
+// refuses a call with more, where Microsoft's compiler dropped the rest with warning C4002)
+#define textprint(...)
 #endif
 
 int textprintXY(int x, int y, const char* t, ...);

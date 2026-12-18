@@ -3,3 +3,5 @@
 /I3dc /I3dc/win95 /Iwin32
 tests/frame_timing_stall_test.cpp
 3dc/frame_timing.cpp
+win32/platform_time_win32.cpp
+winmm.lib

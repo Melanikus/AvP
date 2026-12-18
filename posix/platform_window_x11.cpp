@@ -1,0 +1,1023 @@
+// platform_window_x11.cpp: the game's window on Linux, made with X11 and GLX, and nothing else. Written 2026-12-15 for the AvP port (GL sub-MVP 1).
+//
+// WHAT IT DOES. Opens a window with an OpenGL context on it, tells the game's side (platform_window_x11_game.cpp) what happens to the window as plain
+// events (platform_x11.h), clears the window to one colour and shows it (PlatformGL_ClearAndSwap), and gives the renderer the swap, the size and the address of a GL function (the names of 3dc/platform_gl.h, the same on every system).
+// Closing it frees the context, the window, the colour map and the connection to the X server, each once.
+//
+// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the owner's choice, 12-15: "No dependencies other than opengl, we write our own
+// stuff to run in the most basic linux interface that can render possible"). The calls are Xlib's and GLX's.
+//
+// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the owner, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
+// (glXCreateContextAttribsARB, found through glXGetProcAddressARB) on a framebuffer configuration (glXChooseFBConfig, GLX 1.3), version 3.3, core profile. If the
+// server cannot give that, the window is not made: the reason is in words (X11Window_Why) with the version the server did give, and there is no fallback to an older
+// OpenGL, so a renderer written for 3.3 never runs on something it does not understand. A server that gives MORE (Mesa's llvmpipe gives 4.5 core) is taken: a core
+// context of 3.3 or later has everything a 3.3 renderer needs and nothing it has been told to leave. The version, the renderer's name and the vendor are kept
+// (PlatformGL_Describe) for the log.
+//
+// WHAT IT DOES NOT KNOW. The game. It includes none of the game's headers, because X11 and Windows' names both take names like Bool, Status and None, and
+// the game has the Windows ones. The game's side is the other two x11 files.
+//
+// WHAT IT DOES NOT TRUST. Every event is checked before it is passed on (platform_x11.h says to what): a key code a keyboard has, a button 1 to 9, a position
+// X11 can say, a size from 1 to 16384. A flood of events can't fill the memory: the queue holds a few hundred, a motion that is not yet taken is replaced by
+// the next one, and the rest of a flood is left in X11's own queue for the next frame (X11 is not read while the queue has no room for what one event can
+// make, so no event is ever dropped: a close sent after a flood still comes).
+//
+// THE KEYS' PLACES. X11's key codes are the keys' places when the server uses the evdev rules (every Linux X server does: XWayland, Xorg, Xvfb), the Linux
+// key number plus 8. The input file turns them into the game's keys by place (as DirectInput's scan codes did in 1999). A server with other rules gives other
+// numbers, and keys that go to the wrong game key; nothing is read out of range because of it.
+
+#include "platform_gl.h"
+#include "platform_x11.h"
+
+#include <X11/XKBlib.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <GL/gl.h>
+#include <GL/glx.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace
+{
+	struct WindowState
+	{
+		Display *display = NULL;
+		Window window = 0;
+		Colormap colormap = 0;
+		GLXContext context = NULL;
+		Atom closeMessage = 0;
+		Atom protocols = 0;
+		int width = 0;
+		int height = 0;
+		bool open = false;
+		bool shown = false;
+		bool rendererSwaps = false;
+		bool exitHandlerSet = false;
+		int errors = 0;
+		unsigned long swaps = 0;
+		int depthBits = 0;     // what the framebuffer configuration the window was made with really has: the log says them (a stencil of 8 is what the shadows need)
+		int stencilBits = 0;
+		char describe[420] = "";
+		char why[200] = "";
+	};
+
+	WindowState state;
+
+	// What X11 sent, by kind (platform_x11.h, X11EventCounts)
+	X11EventCounts counts;
+
+	void CountEvent(const XEvent &event)
+	{
+		counts.total++;
+
+		switch (event.type)
+		{
+			case KeyPress: counts.keyPress++; break;
+			case KeyRelease: counts.keyRelease++; break;
+			case ButtonPress: counts.buttonPress++; break;
+			case ButtonRelease: counts.buttonRelease++; break;
+			case MotionNotify: counts.motion++; break;
+			case FocusIn: counts.focusIn++; break;
+			case FocusOut: counts.focusOut++; break;
+			case EnterNotify: counts.enter++; break;
+			case LeaveNotify: counts.leave++; break;
+			case MapNotify: counts.map++; break;
+			case UnmapNotify: counts.unmap++; break;
+			case Expose: counts.expose++; break;
+			case ConfigureNotify: counts.configure++; break;
+			case ClientMessage: counts.clientMessage++; break;
+			case DestroyNotify: counts.destroy++; break;
+			default: counts.other++; break;
+		}
+	}
+
+	// Events waiting for the game's side: a few hundred, as many as one frame of a fast keyboard and mouse makes
+	int const kMostWaiting = 256;
+	X11Event waiting[kMostWaiting];
+	int firstWaiting = 0;
+	int countWaiting = 0;
+
+	// The most events taken from X11 in one call, so that a flood is spread over the frames and never held onto
+	int const kMostTakenAtOnce = 512;
+
+	// What one X11 event can make: a key down is the key and up to 15 letters. X11 is not read while there is less room than that, so that nothing is ever
+	// left out of the queue for want of room (a close, in particular, is never lost behind a flood): what is not read waits in X11's own queue.
+	int const kRoomOneEventNeeds = 24;
+
+	void SayWhy(const char *words)
+	{
+		snprintf(state.why, sizeof(state.why), "%s", words);
+	}
+
+	// The GLX tokens of GLX_ARB_create_context and GLX_ARB_create_context_profile, and OpenGL 3's own, as the Khronos headers (glxext.h, glcorearb.h) give them.
+	// They are here because the pinned folder of those headers has no glxext.h yet; the values are the standard's and are checked against the pinned download.
+	int const kGlxContextMajorVersion = 0x2091;
+	int const kGlxContextMinorVersion = 0x2092;
+	int const kGlxContextProfileMask = 0x9126;
+	int const kGlxContextCoreProfileBit = 0x00000001;
+	unsigned int const kGlMajorVersion = 0x821B;
+	unsigned int const kGlMinorVersion = 0x821C;
+	unsigned int const kGlContextProfileMask = 0x9126;
+	int const kGlContextCoreProfileBit = 0x00000001;
+
+	typedef GLXContext (*CreateContextAttribsFunction)(Display *, GLXFBConfig, GLXContext, Bool, const int *);
+
+	// Text from a driver, held to what a person can read on a line: printable ASCII, at most 'room' bytes with the end, anything else a ?
+	void CopyDriverText(char *to, size_t room, const char *from)
+	{
+		size_t at = 0;
+
+		if (from == NULL)
+		{
+			from = "";
+		}
+
+		for (; from[at] != 0 && at + 1 < room; at++)
+		{
+			to[at] = (from[at] >= 32 && from[at] < 127) ? from[at] : '?';
+		}
+
+		to[at] = 0;
+	}
+
+	// A framebuffer configuration (GLX 1.3) for a window: double-buffered, true colour, 8 bits to each colour, a depth buffer, as much of a stencil and an alpha as
+	// the server has. Tried from the best to the least that will do: depth 24 with a stencil of 8 and an alpha of 8 (the game's Direct3D 9 target is a 24 bit depth
+	// and an 8 bit stencil), then without the alpha, then without the stencil, then a depth of 16. One that is not multisampled is taken first. NULL when none.
+	GLXFBConfig ChooseFramebufferConfig(Display *display, int screen)
+	{
+		static const int tries[][3] = { { 24, 8, 8 }, { 24, 8, 0 }, { 24, 0, 0 }, { 16, 0, 0 } };   // depth, stencil, alpha
+
+		for (size_t i = 0; i < sizeof(tries) / sizeof(tries[0]); i++)
+		{
+			int const wanted[] =
+			{
+				GLX_X_RENDERABLE, True,
+				GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT,
+				GLX_RENDER_TYPE, GLX_RGBA_BIT,
+				GLX_X_VISUAL_TYPE, GLX_TRUE_COLOR,
+				GLX_RED_SIZE, 8,
+				GLX_GREEN_SIZE, 8,
+				GLX_BLUE_SIZE, 8,
+				GLX_ALPHA_SIZE, tries[i][2],
+				GLX_DEPTH_SIZE, tries[i][0],
+				GLX_STENCIL_SIZE, tries[i][1],
+				GLX_DOUBLEBUFFER, True,
+				None
+			};
+			int count = 0;
+			GLXFBConfig *configs = glXChooseFBConfig(display, screen, wanted, &count);
+
+			if (configs == NULL || count <= 0)
+			{
+				if (configs != NULL)
+				{
+					XFree(configs);
+				}
+
+				continue;
+			}
+
+			GLXFBConfig chosen = configs[0];
+
+			for (int c = 0; c < count; c++)
+			{
+				int samples = 0;
+
+				if (glXGetFBConfigAttrib(display, configs[c], GLX_SAMPLE_BUFFERS, &samples) == Success && samples == 0)
+				{
+					chosen = configs[c];
+					break;
+				}
+			}
+
+			XFree(configs);
+			return chosen;
+		}
+
+		return NULL;
+	}
+
+	// The X error of a request for a context that the server refuses comes later, not as the answer to the call: this notes that it came, for the call's caller
+	bool contextRequestFailed = false;
+
+	int OnContextXError(Display *, XErrorEvent *)
+	{
+		contextRequestFailed = true;
+		return 0;
+	}
+
+	// X11 errors that don't end the program (a request for a window that has just gone): said a few times, and the game goes on. A broken connection is not
+	// this kind: Xlib ends the program itself then, and nothing here can stop it.
+	int OnXError(Display *, XErrorEvent *error)
+	{
+		state.errors++;
+
+		if (state.errors <= 5)
+		{
+			fprintf(stderr, "X11: an error (request %u, code %u) that the game goes on after\n", (unsigned)error->request_code, (unsigned)error->error_code);
+		}
+
+		return 0;
+	}
+
+	void Push(X11EventKind kind, unsigned int code, int x, int y, bool down)
+	{
+		// A motion that has not been taken yet is replaced by the next one: only where the pointer is now matters
+		if (kind == kX11Motion && countWaiting > 0)
+		{
+			X11Event &last = waiting[(firstWaiting + countWaiting - 1) % kMostWaiting];
+
+			if (last.kind == kX11Motion)
+			{
+				last.x = x;
+				last.y = y;
+				return;
+			}
+		}
+
+		if (countWaiting >= kMostWaiting)
+		{
+			return;   // full: the newest is left out, the oldest are kept (a close or a focus is more likely among them than in a flood's tail)
+		}
+
+		X11Event &slot = waiting[(firstWaiting + countWaiting) % kMostWaiting];
+		slot.kind = kind;
+		slot.code = code;
+		slot.x = x;
+		slot.y = y;
+		slot.down = down;
+		countWaiting++;
+	}
+
+	bool InRange(int value, int least, int most)
+	{
+		return value >= least && value <= most;
+	}
+
+	// What X11 sent, as events for the game's side. Everything that comes in is checked here.
+	void Translate(XEvent &event)
+	{
+		switch (event.type)
+		{
+			case KeyPress:
+			case KeyRelease:
+			{
+				unsigned int const keyCode = event.xkey.keycode;
+
+				if (keyCode < 8 || keyCode > 255)
+				{
+					break;
+				}
+
+				bool const down = event.type == KeyPress;
+				Push(kX11Key, keyCode, 0, 0, down);
+
+				if (down)
+				{
+					char typed[16];
+					KeySym symbol = 0;
+					int const count = XLookupString(&event.xkey, typed, (int)sizeof(typed), &symbol, NULL);
+
+					for (int i = 0; i < count && i < (int)sizeof(typed); i++)
+					{
+						unsigned char const letter = (unsigned char)typed[i];
+
+						if (letter >= 1 && letter <= 127)
+						{
+							Push(kX11Character, letter, (int)keyCode, 0, true);
+						}
+					}
+				}
+
+				break;
+			}
+
+			case ButtonPress:
+			case ButtonRelease:
+			{
+				unsigned int const button = event.xbutton.button;
+
+				if (button >= 1 && button <= 9)
+				{
+					Push(kX11Button, button, 0, 0, event.type == ButtonPress);
+				}
+
+				break;
+			}
+
+			case MotionNotify:
+			{
+				int const x = event.xmotion.x;
+				int const y = event.xmotion.y;
+
+				if (InRange(x, -32768, 32767) && InRange(y, -32768, 32767))
+				{
+					Push(kX11Motion, 0, x, y, false);
+				}
+
+				break;
+			}
+
+			case LeaveNotify:
+				Push(kX11PointerLeft, 0, 0, 0, false);
+				break;
+
+			case FocusIn:
+			case FocusOut:
+				// A focus that only changes hands for a moment (a grab) is not the window losing the keyboard
+				if (event.xfocus.mode != NotifyGrab && event.xfocus.mode != NotifyUngrab)
+				{
+					Push(kX11Focus, 0, 0, 0, event.type == FocusIn);
+				}
+
+				break;
+
+			case ConfigureNotify:
+			{
+				int const width = event.xconfigure.width;
+				int const height = event.xconfigure.height;
+
+				if (InRange(width, 1, kX11MostWindowSide) && InRange(height, 1, kX11MostWindowSide))
+				{
+					state.width = width;
+					state.height = height;
+					Push(kX11Resized, 0, width, height, false);
+				}
+
+				break;
+			}
+
+			case ClientMessage:
+				// The window manager's close: a message of the protocols kind, in 32-bit words, whose first word is the close atom
+				if (event.xclient.message_type == state.protocols && event.xclient.format == 32 && (Atom)event.xclient.data.l[0] == state.closeMessage)
+				{
+					Push(kX11CloseAsked, 0, 0, 0, false);
+				}
+
+				break;
+
+			case DestroyNotify:
+				Push(kX11CloseAsked, 0, 0, 0, false);
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	// Takes what X11 has waiting, up to kMostTakenAtOnce, and turns it into events
+	void TakeFromX11(void)
+	{
+		if (!state.open || state.display == NULL)
+		{
+			return;
+		}
+
+		int taken = 0;
+
+		while (taken < kMostTakenAtOnce && countWaiting + kRoomOneEventNeeds <= kMostWaiting && XPending(state.display) > 0)
+		{
+			XEvent event;
+			XNextEvent(state.display, &event);
+			CountEvent(event);
+			Translate(event);
+			taken++;
+		}
+	}
+}
+
+bool X11Window_IsOpen(void)
+{
+	return state.open;
+}
+
+const char *X11Window_Why(void)
+{
+	return state.why;
+}
+
+unsigned long X11Window_Id(void)
+{
+	return state.open ? (unsigned long)state.window : 0;
+}
+
+void X11Window_Close(void)
+{
+	if (state.display != NULL)
+	{
+		// Nothing of the context is current any more, then the context, the window, the colour map and the connection go, in that order
+		glXMakeCurrent(state.display, None, NULL);
+
+		if (state.context != NULL)
+		{
+			glXDestroyContext(state.display, state.context);
+		}
+
+		if (state.window != 0)
+		{
+			XDestroyWindow(state.display, state.window);
+		}
+
+		if (state.colormap != 0)
+		{
+			XFreeColormap(state.display, state.colormap);
+		}
+
+		XCloseDisplay(state.display);
+	}
+
+	state.display = NULL;
+	state.window = 0;
+	state.colormap = 0;
+	state.context = NULL;
+	state.open = false;
+	state.shown = false;
+	state.swaps = 0;
+	state.describe[0] = 0;
+	firstWaiting = 0;
+	countWaiting = 0;
+}
+
+// Whether an extension's name is in a list of names (GLX's string is names with a space between): the whole name, not a part of a longer one
+bool X11Window_HasExtension(const char *list, const char *name)
+{
+	if (list == NULL || name == NULL || name[0] == 0)
+	{
+		return false;
+	}
+
+	size_t const length = strlen(name);
+
+	for (const char *at = list; (at = strstr(at, name)) != NULL; at += length)
+	{
+		bool const startsName = (at == list) || at[-1] == ' ';
+		bool const endsName = at[length] == 0 || at[length] == ' ';
+
+		if (startsName && endsName)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// OpenGL 3.3 or later, and the core profile: what the numbers the server gave must say for its context to be taken
+bool X11Window_ContextIsEnough(int major, int minor, int profileMask)
+{
+	bool const version = major > 3 || (major == 3 && minor >= 3);
+
+	return version && (profileMask & kGlContextCoreProfileBit) != 0;
+}
+
+bool X11Window_Open(int width, int height, bool show, const char *title)
+{
+	if (state.open)
+	{
+		SayWhy("the window is already open");
+		return false;
+	}
+
+	width = width < kX11LeastWindowSide ? kX11LeastWindowSide : (width > kX11MostWindowSide ? kX11MostWindowSide : width);
+	height = height < kX11LeastWindowSide ? kX11LeastWindowSide : (height > kX11MostWindowSide ? kX11MostWindowSide : height);
+
+	state.display = XOpenDisplay(NULL);
+
+	if (state.display == NULL)
+	{
+		SayWhy("no X display: DISPLAY is not set, or no X server is there");
+		return false;
+	}
+
+	XSetErrorHandler(OnXError);
+
+	int errorBase = 0;
+	int eventBase = 0;
+
+	if (!glXQueryExtension(state.display, &errorBase, &eventBase))
+	{
+		SayWhy("this X server has no GLX (no OpenGL through X11)");
+		X11Window_Close();
+		return false;
+	}
+
+	// GLX 1.3 or later: its framebuffer configurations are what an OpenGL 3.3 core context is made on
+	int glxMajor = 0;
+	int glxMinor = 0;
+
+	if (!glXQueryVersion(state.display, &glxMajor, &glxMinor) || glxMajor < 1 || (glxMajor == 1 && glxMinor < 3))
+	{
+		SayWhy("this X server's GLX is older than 1.3, so it has no framebuffer configurations, which an OpenGL 3.3 core context needs");
+		X11Window_Close();
+		return false;
+	}
+
+	int const screen = DefaultScreen(state.display);
+	GLXFBConfig const config = ChooseFramebufferConfig(state.display, screen);
+
+	if (config == NULL)
+	{
+		SayWhy("this X server has no double-buffered RGB framebuffer configuration with a depth buffer");
+		X11Window_Close();
+		return false;
+	}
+
+	state.depthBits = 0;
+	state.stencilBits = 0;
+	glXGetFBConfigAttrib(state.display, config, GLX_DEPTH_SIZE, &state.depthBits);
+	glXGetFBConfigAttrib(state.display, config, GLX_STENCIL_SIZE, &state.stencilBits);
+
+	XVisualInfo *visual = glXGetVisualFromFBConfig(state.display, config);
+
+	if (visual == NULL)
+	{
+		SayWhy("this X server has no visual for its framebuffer configuration");
+		X11Window_Close();
+		return false;
+	}
+
+	state.colormap = XCreateColormap(state.display, RootWindow(state.display, visual->screen), visual->visual, AllocNone);
+
+	XSetWindowAttributes attributes;
+	memset(&attributes, 0, sizeof(attributes));
+	attributes.colormap = state.colormap;
+	attributes.border_pixel = 0;
+	attributes.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | EnterWindowMask | LeaveWindowMask | StructureNotifyMask |
+		FocusChangeMask | ExposureMask;
+
+	state.window = XCreateWindow(state.display, RootWindow(state.display, visual->screen), 0, 0, (unsigned int)width, (unsigned int)height, 0, visual->depth,
+		InputOutput, visual->visual, CWColormap | CWBorderPixel | CWEventMask, &attributes);
+
+	if (state.window == 0)
+	{
+		XFree(visual);
+		SayWhy("the X server would not make the window");
+		X11Window_Close();
+		return false;
+	}
+
+	memset(&counts, 0, sizeof(counts));
+	XStoreName(state.display, state.window, (title != NULL && title[0] != 0) ? title : "AvPx");
+
+	XClassHint classHint;
+	char name[] = "avpx";
+	char className[] = "AvPx";
+	classHint.res_name = name;
+	classHint.res_class = className;
+	XSetClassHint(state.display, state.window, &classHint);
+
+	// The window manager is told the window takes the keyboard (the input hint of WM_HINTS, ICCCM 4.1.7: the "passive" model), as a window should say. It was not the fault of the 2026-12-15 report (the window
+	// manager of WSLg gave a window with no hints the keyboard all the same, as tests/linux/x11_shown_focus_probe.cpp showed), but a window with no hints is one a window manager may treat as taking none.
+	XWMHints *const hints = XAllocWMHints();
+
+	if (hints != NULL)
+	{
+		hints->flags = InputHint | StateHint;
+		hints->input = True;
+		hints->initial_state = NormalState;
+		XSetWMHints(state.display, state.window, hints);
+		XFree(hints);
+	}
+
+	// The window manager's close is asked of the game, and is not the end of the connection
+	state.protocols = XInternAtom(state.display, "WM_PROTOCOLS", False);
+	state.closeMessage = XInternAtom(state.display, "WM_DELETE_WINDOW", False);
+	XSetWMProtocols(state.display, state.window, &state.closeMessage, 1);
+
+	// A key held down sends its key-down once, not a key-up and a key-down for each repeat (the typed letters still repeat: they come from the key-downs)
+	Bool supported = False;
+	XkbSetDetectableAutoRepeat(state.display, True, &supported);
+
+	XFree(visual);
+
+	// The context: OpenGL 3.3, core profile (glXCreateContextAttribsARB), or no window. The extension is looked for by name first: a server without it answers a
+	// request for the function with a stand-in (libglvnd's), and a stand-in is not something to call.
+	const char *glxExtensions = glXQueryExtensionsString(state.display, screen);
+
+	if (!X11Window_HasExtension(glxExtensions, "GLX_ARB_create_context") || !X11Window_HasExtension(glxExtensions, "GLX_ARB_create_context_profile"))
+	{
+		SayWhy("this X server cannot make an OpenGL core context (GLX_ARB_create_context_profile is missing), and this game needs OpenGL 3.3 core");
+		X11Window_Close();
+		return false;
+	}
+
+	CreateContextAttribsFunction const createContext = reinterpret_cast<CreateContextAttribsFunction>(glXGetProcAddressARB(reinterpret_cast<const GLubyte *>("glXCreateContextAttribsARB")));
+
+	if (createContext == NULL)
+	{
+		SayWhy("this X server lists GLX_ARB_create_context but gives no glXCreateContextAttribsARB, and this game needs OpenGL 3.3 core");
+		X11Window_Close();
+		return false;
+	}
+
+	int const contextAttributes[] =
+	{
+		kGlxContextMajorVersion, 3,
+		kGlxContextMinorVersion, 3,
+		kGlxContextProfileMask, kGlxContextCoreProfileBit,
+		None
+	};
+
+	// a refusal can come as an error a moment later: a handler of our own sees it, and XSync makes it come now
+	contextRequestFailed = false;
+	XSetErrorHandler(OnContextXError);
+	state.context = createContext(state.display, config, NULL, True, contextAttributes);
+	XSync(state.display, False);
+	XSetErrorHandler(OnXError);
+
+	if (state.context == NULL || contextRequestFailed)
+	{
+		if (state.context != NULL)
+		{
+			glXDestroyContext(state.display, state.context);
+			state.context = NULL;
+		}
+
+		SayWhy("this X server would not make an OpenGL 3.3 core context for the window, and this game needs one (there is no fallback to an older OpenGL)");
+		X11Window_Close();
+		return false;
+	}
+
+	if (!glXMakeCurrent(state.display, state.window, state.context))
+	{
+		SayWhy("OpenGL would not use its context on the window");
+		X11Window_Close();
+		return false;
+	}
+
+	// What the server gave. Asked in the two ways: OpenGL 3's own numbers, and the text a person reads. A core context of 3.3 or later is what is wanted.
+	{
+		GLint major = 0;
+		GLint minor = 0;
+		GLint profile = 0;
+
+		glGetIntegerv(kGlMajorVersion, &major);
+		glGetIntegerv(kGlMinorVersion, &minor);
+		glGetIntegerv(kGlContextProfileMask, &profile);
+		(void)glGetError();   // an older OpenGL does not know these names and says so; that is not an error of ours
+
+		char version[96];
+		char renderer[96];
+		char vendor[96];
+
+		CopyDriverText(version, sizeof(version), reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+		CopyDriverText(renderer, sizeof(renderer), reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
+		CopyDriverText(vendor, sizeof(vendor), reinterpret_cast<const char *>(glGetString(GL_VENDOR)));
+
+		snprintf(state.describe, sizeof(state.describe), "OpenGL %d.%d %s: %s, %s (version string: %s); depth %d bits, stencil %d bits", (int)major, (int)minor, (profile & kGlContextCoreProfileBit) ? "core" : "not core",
+			renderer, vendor, version, state.depthBits, state.stencilBits);
+
+		if (!X11Window_ContextIsEnough((int)major, (int)minor, (int)profile))
+		{
+			char why[200];
+
+			snprintf(why, sizeof(why), "this game needs OpenGL 3.3 core and the server gave %d.%d %s (%s, %s); there is no fallback to an older OpenGL", (int)major, (int)minor,
+				(profile & kGlContextCoreProfileBit) ? "core" : "not core", renderer, vendor);
+			SayWhy(why);
+			X11Window_Close();
+			return false;
+		}
+	}
+
+	if (show)
+	{
+		XMapWindow(state.display, state.window);
+		state.shown = true;
+	}
+
+	XSync(state.display, False);
+
+	state.width = width;
+	state.height = height;
+	state.open = true;
+	SayWhy("");
+
+	if (!state.exitHandlerSet)
+	{
+		// The game may end through exit() and not through its own shutdown: the window and the connection are let go then too
+		atexit(X11Window_Close);
+		state.exitHandlerSet = true;
+	}
+
+	return true;
+}
+
+bool X11Window_NextEvent(X11Event *event)
+{
+	if (event == NULL)
+	{
+		return false;
+	}
+
+	if (countWaiting == 0)
+	{
+		TakeFromX11();
+	}
+
+	if (countWaiting == 0)
+	{
+		return false;
+	}
+
+	*event = waiting[firstWaiting];
+	firstWaiting = (firstWaiting + 1) % kMostWaiting;
+	countWaiting--;
+	return true;
+}
+
+void X11Window_Resize(int width, int height)
+{
+	if (!state.open)
+	{
+		return;
+	}
+
+	width = width < kX11LeastWindowSide ? kX11LeastWindowSide : (width > kX11MostWindowSide ? kX11MostWindowSide : width);
+	height = height < kX11LeastWindowSide ? kX11LeastWindowSide : (height > kX11MostWindowSide ? kX11MostWindowSide : height);
+
+	XResizeWindow(state.display, state.window, (unsigned int)width, (unsigned int)height);
+	XSync(state.display, False);
+	state.width = width;
+	state.height = height;
+}
+
+bool PlatformGL_IsReady(void)
+{
+	return state.open && state.context != NULL;
+}
+
+// The context was made with the window, and is current on this thread (X11Window_Open): there is nothing left to make
+bool PlatformGL_MakeContext(void)
+{
+	return PlatformGL_IsReady() && glXGetCurrentContext() == state.context;
+}
+
+void *PlatformGL_ProcAddress(const char *name)
+{
+	if (!PlatformGL_IsReady() || name == NULL || name[0] == 0)
+	{
+		return NULL;
+	}
+
+	// a function's name is letters, digits and underscores, from a renderer that is ours: anything else is no function
+	for (const char *at = name; *at != 0; at++)
+	{
+		bool const word = (*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || (*at >= '0' && *at <= '9') || *at == '_';
+
+		if (!word)
+		{
+			return NULL;
+		}
+	}
+
+	return reinterpret_cast<void *>(glXGetProcAddressARB(reinterpret_cast<const GLubyte *>(name)));
+}
+
+bool PlatformGL_Size(int *width, int *height)
+{
+	if (!state.open || width == NULL || height == NULL)
+	{
+		return false;
+	}
+
+	*width = state.width;
+	*height = state.height;
+	return true;
+}
+
+bool PlatformGL_DesktopSize(int *width, int *height)
+{
+	if (!state.open || width == NULL || height == NULL)
+	{
+		return false;
+	}
+
+	int const screen = DefaultScreen(state.display);
+	int const wide = DisplayWidth(state.display, screen);
+	int const high = DisplayHeight(state.display, screen);
+
+	// what the server says is input: a screen of no size, or one that is too big to be one, is not given
+	if (!InRange(wide, 1, kX11MostWindowSide) || !InRange(high, 1, kX11MostWindowSide))
+	{
+		return false;
+	}
+
+	*width = wide;
+	*height = high;
+	return true;
+}
+
+void PlatformGL_ClearAndSwap(void)
+{
+	if (!state.open)
+	{
+		return;
+	}
+
+	glViewport(0, 0, state.width, state.height);
+	glClearColor(0.07f, 0.13f, 0.30f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glXSwapBuffers(state.display, state.window);
+	state.swaps++;
+}
+
+bool PlatformGL_SwapBuffers(void)
+{
+	if (!state.open)
+	{
+		return false;
+	}
+
+	glXSwapBuffers(state.display, state.window);
+	state.swaps++;
+	return true;
+}
+
+unsigned long X11Window_Swaps(void)
+{
+	return state.swaps;
+}
+
+void X11Window_EventCounts(X11EventCounts *out)
+{
+	if (out != NULL)
+	{
+		*out = counts;
+	}
+}
+
+const char *X11Window_FocusWords(void)
+{
+	static char words[96];
+
+	if (!state.open || state.display == NULL)
+	{
+		return "no window";
+	}
+
+	Window focus = 0;
+	int revertTo = 0;
+
+	XGetInputFocus(state.display, &focus, &revertTo);
+
+	if (focus == state.window)
+	{
+		return "this window has the keyboard";
+	}
+
+	if (focus == None)
+	{
+		return "nobody has the keyboard (None)";
+	}
+
+	if (focus == PointerRoot)
+	{
+		return "the keyboard is with whichever window the pointer is in (PointerRoot)";
+	}
+
+	snprintf(words, sizeof(words), "another window (%lu) has the keyboard", (unsigned long)focus);
+	return words;
+}
+
+void PlatformGL_RendererSwaps(bool yes)
+{
+	state.rendererSwaps = yes;
+}
+
+bool PlatformGL_TheRendererSwaps(void)
+{
+	return state.rendererSwaps;
+}
+
+const char *PlatformGL_Describe(void)
+{
+	return state.describe;
+}
+
+const char *PlatformGL_WhyNot(void)
+{
+	return X11Window_Why();
+}
+
+// Linux has one renderer chosen when the game is built, and the context goes with the window (X11Window_Close), so these three stand in for what Windows needs
+bool PlatformGL_Asked(void)
+{
+	return true;
+}
+
+void PlatformGL_Ask(void)
+{
+}
+
+void PlatformGL_FreeContext(void)
+{
+}
+
+// ---- THE POINTER'S GRAB (added 2026-12-15 for the AvP port: the mouse look of the Linux game; platform_x11.h says what it is for) ----
+
+namespace
+{
+	// The cursor that shows nothing, made once for the connection it was made on (a window opened again is a new connection: the old number means nothing there)
+	Cursor blankCursor = 0;
+	Display *blankCursorOn = NULL;
+
+	bool pointerGrabbed = false;
+	Display *pointerGrabbedOn = NULL;
+}
+
+bool X11Pointer_IsGrabbed(void)
+{
+	return pointerGrabbed && state.open && state.display != NULL && state.display == pointerGrabbedOn;
+}
+
+bool X11Pointer_Grab(void)
+{
+	if (X11Pointer_IsGrabbed())
+	{
+		return true;
+	}
+
+	pointerGrabbed = false;
+
+	// A window that is not on a screen (a run with no screen, a test) has nothing to grab: the pointer is never taken for it
+	if (!state.open || state.display == NULL || state.window == 0 || !state.shown)
+	{
+		return false;
+	}
+
+	if (blankCursor == 0 || blankCursorOn != state.display)
+	{
+		static char const noBits[1] = { 0 };
+		Pixmap const empty = XCreateBitmapFromData(state.display, state.window, noBits, 1, 1);
+
+		if (empty == 0)
+		{
+			return false;
+		}
+
+		XColor black;
+		memset(&black, 0, sizeof(black));
+		blankCursor = XCreatePixmapCursor(state.display, empty, empty, &black, &black, 0, 0);
+		blankCursorOn = state.display;
+		XFreePixmap(state.display, empty);
+
+		if (blankCursor == 0)
+		{
+			return false;
+		}
+	}
+
+	// Confined to the window, so a flick of the hand cannot leave it before the game puts the pointer back; events go to the window as they always did
+	int const result = XGrabPointer(state.display, state.window, True, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync, state.window, blankCursor,
+		CurrentTime);
+
+	if (result != GrabSuccess)
+	{
+		return false;
+	}
+
+	pointerGrabbed = true;
+	pointerGrabbedOn = state.display;
+	XFlush(state.display);
+	return true;
+}
+
+void X11Pointer_Release(void)
+{
+	// A connection already closed took its grab with it
+	if (pointerGrabbed && state.open && state.display != NULL && state.display == pointerGrabbedOn)
+	{
+		XUngrabPointer(state.display, CurrentTime);
+		XFlush(state.display);
+	}
+
+	pointerGrabbed = false;
+}
+
+bool X11Pointer_WarpToCentre(int *x, int *y)
+{
+	if (!X11Pointer_IsGrabbed() || state.width < 1 || state.height < 1)
+	{
+		return false;
+	}
+
+	int const centreX = state.width / 2;
+	int const centreY = state.height / 2;
+
+	XWarpPointer(state.display, None, state.window, 0, 0, 0, 0, centreX, centreY);
+	XFlush(state.display);
+
+	if (x != NULL)
+	{
+		*x = centreX;
+	}
+
+	if (y != NULL)
+	{
+		*y = centreY;
+	}
+
+	return true;
+}

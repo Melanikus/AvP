@@ -16,10 +16,11 @@
 #ifndef LEVEL_LOG_H
 #define LEVEL_LOG_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <string>
 #include <string.h>
 #include <limits.h>
+#include "platform_text.h"   // _snprintf and the others, with Microsoft's answers on every system (Modified 2026-12-15 for the AvP port)
 
 // The longest file name a level's log can be named after. Real levels' names are far shorter, and this leaves room for the ending
 // and the folder on any path the game uses.

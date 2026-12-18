@@ -27,7 +27,7 @@
 #include <time.h>
 #include "utilities.h"
 #include "shoulder_lamp.h"
-#include "logString.h"
+#include "logstring.h"
 #include "profile_checks.h"
 
 static int LoadUserProfiles(void);

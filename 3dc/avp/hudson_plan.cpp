@@ -37,6 +37,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 const char *const kHudsonRefusedNotNameAndValue = "a word after -hudson isn't name=value";
@@ -185,6 +186,8 @@ const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedMeetsAgainWithoutMeets = "meetsagain= needs meets=yes, whose first reading it is the second of";
 const char *const kHudsonRefusedDieAtNotANumber = "dieat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedRestartAtNotANumber = "restartat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedRestartAtInANetGame = "restartat= is single player's Restart Level, so it can't go with net=";
 const char *const kHudsonRefusedSayAtNotANumber = "say= isn't a number of seconds from 1 to 600";
 const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line to the other player, so it needs net=host";
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
@@ -240,6 +243,13 @@ const char *const kHudsonRefusedGunWithAMarine = "gun= tries a gun in the player
 const char *const kHudsonRefusedFlareNotYes = "flare= can only be yes";
 const char *const kHudsonRefusedFlareSpoilsComparing = "a flare changes what's on the screen, so a run that compares it, with vision= or compare=, can't have flare=";
 const char *const kHudsonRefusedFlareWithoutHolds = "flare= throws one as each hold starts, so it needs a run that stands in rooms and looks round";
+// cloak=yes and plotfilm= (added 2026-12-15 for the AvP port: two things no word showed, a cloaked Predator and a level's own film screen)
+const char *const kHudsonRefusedCloakNotYes = "cloak= can only be yes";
+const char *const kHudsonRefusedCloakSpoilsComparing = "a cloaked Predator changes what's on the screen, so a run that compares it, with vision= or compare=, can't have cloak=";
+const char *const kHudsonRefusedCloakWithoutHolds = "cloak= makes one as each hold starts, so it needs a run that stands in rooms and looks round";
+const char *const kHudsonRefusedPlotFilmNotANumber = "plotfilm= isn't a number";
+const char *const kHudsonRefusedPlotFilmOutOfRange = "plotfilm= is out of its range";
+const char *const kHudsonRefusedPlotFilmWithoutHolds = "plotfilm= fires its message as the first hold starts, so it needs a run that stands in rooms and looks round";
 // flares=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: the owner, "throwing flares when aliens approach him")
 const char *const kHudsonRefusedFlaresNotYes = "flares= can only be yes";
 const char *const kHudsonRefusedFlaresWithoutPlay = "flares= has him throw flares at aliens as he plays, so it needs play=yes";
@@ -252,6 +262,10 @@ const char *const kHudsonRefusedHoldGroundWithoutPlay = "holdground= has him sta
 // crouchanywhere=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: shft21's crouch-only walkway, and no duct marked with Airduct off)
 const char *const kHudsonRefusedCrouchAnywhereNotYes = "crouchanywhere= can only be yes";
 const char *const kHudsonRefusedCrouchAnywhereWithoutPlay = "crouchanywhere= lets his way go wherever he fits crouched as he plays, so it needs play=yes";
+// visionmode= and visionat= (added 2026-12-15 for the AvP port: how each of the game's vision modes is drawn, with no key)
+const char *const kHudsonRefusedVisionModeUnknown = "visionmode= isn't normal, alien, image, thermal, seealiens or predtech";
+const char *const kHudsonRefusedVisionAtNotAFrame = "visionat= isn't a frame number from 1 to 100000";
+const char *const kHudsonRefusedVisionAtWithoutMode = "visionat= is the frame visionmode= puts its mode on, so it needs visionmode=";
 // crouchat=N (added 2026-12-05 for the AvP port: a crouched marine's eye, for the look under AvPx's water)
 const char *const kHudsonRefusedCrouchAtNotANumber = "crouchat= isn't a number of seconds from 1 to 600";
 const char *const kHudsonRefusedCrouchAtWithPlay = "crouchat= holds crouch from then on, and play=yes crouches as his way needs, so they can't go together";
@@ -295,7 +309,7 @@ const char *const kHudsonRefusedVisionUnknown = "vision= isn't check";
 const char *const kHudsonRefusedVisionWithoutRooms = "vision= means nothing without rooms=";
 const char *const kHudsonRefusedVisionWithoutPictures = "vision= reads the pictures only perpixel, normals and relief draw, so it needs lighting= to say one of them";
 const char *const kHudsonRefusedVisionWithoutViews = "vision= looks once in each view he holds still for, so it doesn't go with compare=, strategy=, combat=, nav= or route=";
-const char *const kHudsonRefusedSizeUnknown = "size= isn't 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
+const char *const kHudsonRefusedSizeUnknown = "size= isn't 320x240, 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440";
 const char *const kHudsonRefusedShowNotYes = "show= can only be yes";
 const char *const kHudsonRefusedShowWithoutSharing = "show=yes takes the focus, so it needs machine=shared, a run whose timings mean nothing";
 const char *const kHudsonRefusedMachineUnknown = "machine= isn't alone or shared";
@@ -459,6 +473,57 @@ static bool ReadServerName(const char *text, size_t length, char *name)
 	return true;
 }
 
+// A word of Hudson's that comes AFTER a switch (added 2026-12-15 for the AvP port). Hudson's words stop at the next switch, which is right (the switches are the game's own), but a
+// name=value word after one was then dropped without a word: lamp=on after -renderscreenat=200 never put the lamp on, and the run said nothing (found 2026-12-15). So it is found here, and
+// the plan is refused, naming it. Any token that doesn't start with - and has a name, an =, and something after it counts; a token with no = is no word (a switch's own value, or a stray
+// one), as before. The reason is written into a buffer of its own, as the plan hands back text that outlives the call
+static const char *DroppedWordAfterASwitch(const char *from)
+{
+	static char reason[200];
+	const char *at = from;
+
+	while (*at)
+	{
+		while (IsSpace(*at))
+		{
+			at++;
+		}
+
+		size_t length = 0;
+
+		while (at[length] != 0 && !IsSpace(at[length]))
+		{
+			length++;
+		}
+
+		if (length == 0)
+		{
+			break;
+		}
+
+		if (at[0] != '-')
+		{
+			size_t nameLength = 0;
+
+			while (nameLength < length && ((at[nameLength] >= 'a' && at[nameLength] <= 'z') || (at[nameLength] >= 'A' && at[nameLength] <= 'Z') || (at[nameLength] >= '0' && at[nameLength] <= '9') ||
+			       at[nameLength] == '_'))
+			{
+				nameLength++;
+			}
+
+			if (nameLength > 0 && nameLength + 1 < length && at[nameLength] == '=')
+			{
+				snprintf(reason, sizeof(reason), "%.*s= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch", (int)(nameLength > 40 ? 40 : nameLength), at);
+				return reason;
+			}
+		}
+
+		at += length;
+	}
+
+	return 0;
+}
+
 // Where -hudson is, as a word on its own. It's the same test as CommandLineHasWord, but this needs the place.
 static const char *FindHudsonWord(const char *commandLine)
 {
@@ -531,11 +596,42 @@ bool HudsonPlan_NameMatches(const char *levelName, const char *word)
 	}
 }
 
-// The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which is as deep
+// The lane probe's later words (supplygate=, dieroll=, watchmost=, crouchanywhere=), read here and not in HudsonPlan_Read's chain of words, which was (until it was split into groups, HudsonWordsRead) as deep
 // as the compiler takes (C1061, blocks nested too deeply). Moved 2026-11-20 by Melanikus (Frost). save= is read here too, for the same reason (2026-12-01,
 // Frost: in the chain it was one block too deep once #296 met avpx_main). 0, or why it was refused
 static const char *ReadALaneProbeWord(const char *place, size_t nameLength, const char *value, size_t valueLength, HudsonPlan *plan, bool *seenWatchMost)
 {
+	if (WordIs(place, nameLength, "visionmode"))
+	{
+		// visionmode=normal|alien|image|thermal|seealiens|predtech: the vision mode put on at visionat= (hudson.cpp). Read before the chain below so that it is no deeper
+		static const char *const kNames[6] = { "normal", "alien", "image", "thermal", "seealiens", "predtech" };
+
+		if (plan->visionMode != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		for (int n = 0; n < 6; n++)
+		{
+			if (WordIs(value, valueLength, kNames[n]))
+			{
+				plan->visionMode = n + 1;
+			}
+		}
+
+		return plan->visionMode == 0 ? kHudsonRefusedVisionModeUnknown : 0;
+	}
+
+	if (WordIs(place, nameLength, "visionat"))
+	{
+		if (plan->visionAtFrame != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		return ReadNumber(value, valueLength, &plan->visionAtFrame) && plan->visionAtFrame >= 1 && plan->visionAtFrame <= 100000 ? 0 : kHudsonRefusedVisionAtNotAFrame;
+	}
+
 	if (WordIs(place, nameLength, "looksun"))
 	{
 		// looksun=<seconds>: at the end of a walk he follows the sun (read here for the same reason as the rest; added 2026-12-05)
@@ -786,6 +882,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 			return kHudsonRefusedLoadAtWithoutSave;
 		}
 	}
+	else if (WordIs(place, nameLength, "restartat"))
+	{
+		// restartat=: this many seconds in, the level starts again as the in-game menu's Restart Level starts it (hudson.cpp, RestartIfItIsTime;
+		// added 2026-12-18 for the AvP port, AvP #468)
+		if (plan->restartAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->restartAtSeconds) || plan->restartAtSeconds < 1 || plan->restartAtSeconds > 3600)
+		{
+			return kHudsonRefusedRestartAtNotANumber;
+		}
+	}
 	else if (WordIs(place, nameLength, "crouchat"))
 	{
 		// crouchat=N: from N seconds after his first frame he holds crouch (hudson.cpp Hudson_CrouchInput). Added 2026-12-05 for the AvP port
@@ -816,25 +926,15 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 	return 0;
 }
 
-const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
+// A Hudson run's words are read one at a time, and each word is one branch of a chain of "else if". The chain grew past what Microsoft's compiler takes in one function (about 120 nested
+// blocks, error C1061), so the words are in groups, each its own function, and the groups are tried in turn. A word belongs to one group, and a group says "not mine" when it isn't.
+// The "seen" flags, which refuse a word asked for twice, are what the groups share, and they are read again once all the words are in.
+namespace
 {
-	memset(plan, 0, sizeof(*plan));
-	plan->deathWay = -1;
-	plan->seconds = kHudsonDefaultSeconds;
-	plan->framesPerSecond = kHudsonDefaultFramesPerSecond;
-	plan->views = kHudsonDefaultViews;
-	plan->wallRank = 1;
-	plan->holdFrames = kHudsonDefaultHoldFrames;
-	plan->difficulty = 1;
-	plan->windowsTogether = 1;
-	plan->windowBig = -1;
-	plan->width = kHudsonDefaultWidth;
-	plan->height = kHudsonDefaultHeight;
-	plan->strategySeconds = kHudsonDefaultStrategySeconds;
-	plan->combatAliens = 1;
-	plan->accessWaitSeconds = kHudsonDefaultAccessWaitSeconds;
-	plan->answerAfterSeconds = kHudsonDefaultAnswerAfterSeconds;
+const char kWordIsNotHere[] = "not one of this group's words";
 
+struct HudsonWordsRead
+{
 	bool seenAccess = false, seenAccessWait = false, seenAnswer = false, seenAnswerAfter = false, seenFindGames = false;
 	bool seenMenus = false;
 	bool seenYesPage = false, seenHostRow = false;   // added 2026-11-10 by Melanikus (Third) for the AvP port
@@ -865,7 +965,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	bool seenGunAlien = false;
 	bool seenGunMarine = false;
 	bool seenClass = false;
-	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
+	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenCloak = false, seenPlotFilm = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
 	bool seenNet = false;
 	bool seenMap = false;
 	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false;
@@ -875,6 +975,2531 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	bool seenAlienOn = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
 	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
+
+	// 0 when the word was read, the reason when it was refused. This is the one that goes through the groups.
+	const char *ReadWord(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+
+	const char *ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadTheWallAndTheAlienWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadTheGameSwitchWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadTheMenuAndNetWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadThePicturesLampAndGunWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+	const char *ReadTheLastWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
+};
+
+// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (17 words)
+const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "level"))
+	{
+		if (seenLevel)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLevel = true;
+
+		if (valueLength > kHudsonLongestLevelName)
+		{
+			return kHudsonRefusedLevelTooLong;
+		}
+
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedLevelCharacter;
+			}
+		}
+
+		memcpy(plan->level, value, valueLength);
+		plan->level[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "frames"))
+	{
+		if (seenFrames)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFrames = true;
+
+		if (!ReadNumber(value, valueLength, &plan->frames))
+		{
+			return kHudsonRefusedFramesNotANumber;
+		}
+
+		if (plan->frames < 1 || plan->frames > kHudsonMostFrames)
+		{
+			return kHudsonRefusedFramesOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "seconds"))
+	{
+		if (seenSeconds)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSeconds = true;
+
+		if (!ReadNumber(value, valueLength, &plan->seconds))
+		{
+			return kHudsonRefusedSecondsNotANumber;
+		}
+
+		if (plan->seconds < kHudsonFewestSeconds || plan->seconds > kHudsonMostSeconds)
+		{
+			return kHudsonRefusedSecondsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "rooms"))
+	{
+		if (seenRooms)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenRooms = true;
+
+		if (!ReadNumber(value, valueLength, &plan->rooms))
+		{
+			return kHudsonRefusedRoomsNotANumber;
+		}
+
+		if (plan->rooms > kHudsonMostRooms)
+		{
+			return kHudsonRefusedRoomsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "views"))
+	{
+		if (seenViews)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenViews = true;
+
+		if (!ReadNumber(value, valueLength, &plan->views))
+		{
+			return kHudsonRefusedViewsNotANumber;
+		}
+
+		if (plan->views < 1 || plan->views > kHudsonMostViews)
+		{
+			return kHudsonRefusedViewsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "hold"))
+	{
+		if (seenHold)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHold = true;
+
+		if (!ReadNumber(value, valueLength, &plan->holdFrames))
+		{
+			return kHudsonRefusedHoldNotANumber;
+		}
+
+		if (plan->holdFrames < kHudsonFewestHoldFrames || plan->holdFrames > kHudsonMostHoldFrames)
+		{
+			return kHudsonRefusedHoldOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "framehold"))
+	{
+		if (seenFrameHold)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFrameHold = true;
+
+		if (!WordIs(value, valueLength, "off"))
+		{
+			return kHudsonRefusedFrameHoldNotOff;
+		}
+
+		plan->frameHoldOff = true;
+	}
+	else if (WordIs(place, nameLength, "map"))
+	{
+		if (seenMap)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMap = true;
+
+		if (WordIs(value, valueLength, "grid"))
+		{
+			plan->mapGrid = true;
+		}
+		else if (!WordIs(value, valueLength, "rays"))
+		{
+			return kHudsonRefusedMapUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "pace"))
+	{
+		if (seenPace)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenPace = true;
+
+		if (WordIs(value, valueLength, "run"))
+		{
+			plan->paceRun = true;
+		}
+		else if (!WordIs(value, valueLength, "walk"))
+		{
+			return kHudsonRefusedPaceUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "route"))
+	{
+		if (seenRoute)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenRoute = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedRouteEmpty;
+		}
+
+		if (valueLength > kHudsonLongestRouteName)
+		{
+			return kHudsonRefusedRouteTooLong;
+		}
+
+		// It becomes part of a file's name, so nothing that could lead to another folder gets through
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedRouteCharacter;
+			}
+		}
+
+		memcpy(plan->route, value, valueLength);
+		plan->route[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "nav"))
+	{
+		if (seenNav)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenNav = true;
+
+		if (!ReadNumber(value, valueLength, &plan->navModules))
+		{
+			return kHudsonRefusedNavNotANumber;
+		}
+
+		if (plan->navModules < kHudsonFewestNavModules || plan->navModules > kHudsonMostNavModules)
+		{
+			return kHudsonRefusedNavOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "lighting"))
+	{
+		if (seenLighting)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLighting = true;
+
+		if (WordIs(value, valueLength, "gouraud"))
+		{
+			plan->lighting = kHudsonLightingGouraud;
+		}
+		else if (WordIs(value, valueLength, "perpixel"))
+		{
+			plan->lighting = kHudsonLightingPerPixel;
+		}
+		else if (WordIs(value, valueLength, "normals"))
+		{
+			plan->lighting = kHudsonLightingNormals;
+		}
+		else if (WordIs(value, valueLength, "relief"))
+		{
+			plan->lighting = kHudsonLightingRelief;
+		}
+		else
+		{
+			return kHudsonRefusedLightingUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "shadows"))
+	{
+		if (seenShadows)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenShadows = true;
+
+		if (WordIs(value, valueLength, "on"))
+		{
+			plan->shadows = kHudsonShadowsOn;
+		}
+		else if (WordIs(value, valueLength, "off"))
+		{
+			plan->shadows = kHudsonShadowsOff;
+		}
+		else
+		{
+			return kHudsonRefusedShadowsUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "strategies"))
+	{
+		if (seenStrategies)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategies = true;
+
+		if (!WordIs(value, valueLength, "list"))
+		{
+			return kHudsonRefusedStrategiesUnknown;
+		}
+
+		plan->listStrategies = true;
+	}
+	else if (WordIs(place, nameLength, "strategy"))
+	{
+		if (seenStrategy)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategy = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedStrategyEmpty;
+		}
+
+		if (valueLength > kHudsonLongestStrategyName)
+		{
+			return kHudsonRefusedStrategyTooLong;
+		}
+
+		// Only ever compared with the names of the level's strategies, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedStrategyCharacter;
+			}
+
+			plan->strategy[i] = c;
+		}
+
+		plan->strategy[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "strategylook"))
+	{
+		if (seenStrategyLook)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategyLook = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedStrategyLookEmpty;
+		}
+
+		if (valueLength > kHudsonLongestStrategyName)
+		{
+			return kHudsonRefusedStrategyLookTooLong;
+		}
+
+		// Only ever compared with the names of the level's strategies, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedStrategyLookCharacter;
+			}
+
+			plan->strategyLook[i] = c;
+		}
+
+		plan->strategyLook[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "strategyseconds"))
+	{
+		if (seenStrategySeconds)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategySeconds = true;
+
+		if (!ReadNumber(value, valueLength, &plan->strategySeconds))
+		{
+			return kHudsonRefusedStrategySecondsNotANumber;
+		}
+
+		if (plan->strategySeconds < 1 || plan->strategySeconds > kHudsonMostStrategySeconds)
+		{
+			return kHudsonRefusedStrategySecondsOutOfRange;
+		}
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The wall to look at, the fight with an alien and where he stands (16 words)
+const char *HudsonWordsRead::ReadTheWallAndTheAlienWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "wall"))
+	{
+		if (seenWall)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWall = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedWallEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedWallTooLong;
+		}
+
+		// Only ever compared with the names of the level's pictures, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedWallCharacter;
+			}
+
+			plan->wall[i] = c;
+		}
+
+		plan->wall[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "wallrank"))
+	{
+		if (seenWallRank)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWallRank = true;
+
+		if (!ReadNumber(value, valueLength, &plan->wallRank))
+		{
+			return kHudsonRefusedWallRankNotANumber;
+		}
+
+		if (plan->wallRank < 1 || plan->wallRank > kHudsonMostWallRank)
+		{
+			return kHudsonRefusedWallRankOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "wallroom"))
+	{
+		if (seenWallRoom)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWallRoom = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedWallRoomEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedWallRoomTooLong;
+		}
+
+		// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedWallRoomCharacter;
+			}
+
+			plan->wallRoom[i] = c;
+		}
+
+		plan->wallRoom[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "combat"))
+	{
+		if (seenCombat)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenCombat = true;
+
+		if (!WordIs(value, valueLength, "alien"))
+		{
+			return kHudsonRefusedCombatUnknown;
+		}
+
+		plan->combatAlien = true;
+	}
+	else if (WordIs(place, nameLength, "watch"))
+	{
+		if (seenWatch)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWatch = true;
+
+		if (!WordIs(value, valueLength, "alien"))
+		{
+			return kHudsonRefusedWatchUnknown;
+		}
+
+		plan->watchAlien = true;
+	}
+	else if (WordIs(place, nameLength, "together"))
+	{
+		if (seenTogether)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenTogether = true;
+
+		if (!ReadNumber(value, valueLength, &plan->watchTogether) || plan->watchTogether < 2 || plan->watchTogether > kHudsonMostTogether)
+		{
+			return kHudsonRefusedTogetherNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "every"))
+	{
+		if (seenEvery)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenEvery = true;
+
+		// Read by hand: one or two figures, and then perhaps a dot and one more, so 0.5 is 5 tenths. Nothing else, so no "1e9" and no comma for a dot.
+		size_t const dot = (valueLength >= 3 && value[valueLength - 2] == '.') ? valueLength - 2 : valueLength;
+		bool shaped = dot >= 1 && dot <= 2 && (dot == valueLength || isdigit((unsigned char)value[valueLength - 1]));
+		int tenths = 0;
+
+		for (size_t i = 0; shaped && i < dot; i++)
+		{
+			shaped = isdigit((unsigned char)value[i]) != 0;
+			tenths = tenths * 10 + (value[i] - '0');
+		}
+
+		tenths = tenths * 10 + ((shaped && dot < valueLength) ? value[valueLength - 1] - '0' : 0);
+
+		if (!shaped || tenths < 1 || tenths > 100)
+		{
+			return kHudsonRefusedEveryNotASecond;
+		}
+
+		plan->watchEveryMs = tenths * 100;
+	}
+	else if (WordIs(place, nameLength, "watchfrom"))
+	{
+		if (seenWatchFrom)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWatchFrom = true;
+
+		// side is the camera beside the alien (the same as not saying it); eyes is his own eyes, where he stands
+		if (WordIs(value, valueLength, "eyes"))
+		{
+			plan->watchFromEyes = true;
+		}
+		else if (!WordIs(value, valueLength, "side"))
+		{
+			return kHudsonRefusedWatchFromUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "holdfire"))
+	{
+		if (seenHoldFire)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHoldFire = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedHoldFireNotYes;
+		}
+
+		plan->holdFire = true;
+	}
+	else if (WordIs(place, nameLength, "alienat"))
+	{
+		if (seenAlienAt)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAlienAt = true;
+
+		// One place, or several with / between them: the first is the watched alien's, the others are together='s, in order
+		size_t start = 0;
+
+		plan->alienAtPlaces = 0;
+
+		while (start <= valueLength)
+		{
+			size_t end = start;
+
+			while (end < valueLength && value[end] != '/')
+			{
+				end++;
+			}
+
+			if (plan->alienAtPlaces >= kHudsonMostTogether)
+			{
+				return kHudsonRefusedTooManyPlaces;
+			}
+
+			int *const x = plan->alienAtPlaces == 0 ? &plan->alienAtX : &plan->alienAtMore[plan->alienAtPlaces - 1][0];
+			int *const y = plan->alienAtPlaces == 0 ? &plan->alienAtY : &plan->alienAtMore[plan->alienAtPlaces - 1][1];
+			int *const z = plan->alienAtPlaces == 0 ? &plan->alienAtZ : &plan->alienAtMore[plan->alienAtPlaces - 1][2];
+
+			if (!ReadPlace(value + start, end - start, x, y, z))
+			{
+				return kHudsonRefusedPlaceNotThreeNumbers;
+			}
+
+			plan->alienAtPlaces++;
+			start = end + 1;
+		}
+
+		plan->alienAtSaid = true;
+	}
+	else if (WordIs(place, nameLength, "standat"))
+	{
+		if (seenStandAt)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStandAt = true;
+
+		if (!ReadPlace(value, valueLength, &plan->standAtX, &plan->standAtY, &plan->standAtZ))
+		{
+			return kHudsonRefusedPlaceNotThreeNumbers;
+		}
+
+		plan->standAtSaid = true;
+	}
+	else if (WordIs(place, nameLength, "follow"))
+	{
+		if (seenFollow)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFollow = true;
+
+		if (valueLength == 0 || valueLength > kHudsonLongestStrategyName)
+		{
+			return kHudsonRefusedFollowName;
+		}
+
+		// Only ever compared with the names of the level's own things, but nothing on the command line is believed
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedFollowName;
+			}
+
+			plan->follow[i] = c;
+		}
+	}
+	else if (WordIs(place, nameLength, "walkfrom") || WordIs(place, nameLength, "walkto") || WordIs(place, nameLength, "lookat"))
+	{
+		bool const from = WordIs(place, nameLength, "walkfrom");
+		bool const to = WordIs(place, nameLength, "walkto");
+		bool *const seen = from ? &seenWalkFrom : to ? &seenWalkTo : &seenLookAt;
+		int *const x = from ? &plan->walkFromX : to ? &plan->walkToX : &plan->lookAtX;
+		int *const y = from ? &plan->walkFromY : to ? &plan->walkToY : &plan->lookAtY;
+		int *const z = from ? &plan->walkFromZ : to ? &plan->walkToZ : &plan->lookAtZ;
+
+		if (*seen)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		*seen = true;
+
+		if (!ReadPlace(value, valueLength, x, y, z))
+		{
+			return kHudsonRefusedWalkPlaceNotThreeNumbers;
+		}
+	}
+	else if (WordIs(place, nameLength, "aliens"))
+	{
+		if (seenAliens)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAliens = true;
+
+		if (!ReadNumber(value, valueLength, &plan->combatAliens))
+		{
+			return kHudsonRefusedAliensNotANumber;
+		}
+
+		if (plan->combatAliens < 1 || plan->combatAliens > kHudsonMostAliens)
+		{
+			return kHudsonRefusedAliensOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "holdseconds"))
+	{
+		if (seenHoldSeconds)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHoldSeconds = true;
+
+		if (!ReadNumber(value, valueLength, &plan->holdSeconds))
+		{
+			return kHudsonRefusedHoldSecondsNotANumber;
+		}
+
+		if (plan->holdSeconds < 1 || plan->holdSeconds > kHudsonMostHoldSeconds)
+		{
+			return kHudsonRefusedHoldSecondsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "tourfrom"))
+	{
+		if (seenTourFrom)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenTourFrom = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedTourFromEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedTourFromTooLong;
+		}
+
+		// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedTourFromCharacter;
+			}
+
+			plan->tourFrom[i] = c;
+		}
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The words that set the game up: the folder, co-op, the bots, lanes, speed (12 words)
+const char *HudsonWordsRead::ReadTheGameSwitchWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "steam"))
+	{
+		if (seenSteam)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSteam = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedSteamNotYes;
+		}
+
+		plan->steamFolderAllowed = true;
+	}
+	else if (WordIs(place, nameLength, "coop"))
+	{
+		if (plan->coop)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedCoopNotYes;
+		}
+
+		plan->coop = true;
+	}
+	else if (WordIs(place, nameLength, "hostile"))
+	{
+		if (plan->hostile)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (WordIs(value, valueLength, "drain"))
+		{
+			plan->hostileKind = kHudsonHostileDrain;
+		}
+		else if (WordIs(value, valueLength, "watch"))
+		{
+			plan->hostileKind = kHudsonHostileWatch;
+		}
+		else if (WordIs(value, valueLength, "hold"))
+		{
+			plan->hostileKind = kHudsonHostileHold;
+		}
+		else if (WordIs(value, valueLength, "flood"))
+		{
+			plan->hostileKind = kHudsonHostileFlood;
+		}
+		else if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedCoopNotYes;
+		}
+
+		plan->hostile = true;
+	}
+	else if (WordIs(place, nameLength, "coopwalk"))
+	{
+		if (plan->coopWalk)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedCoopNotYes;
+		}
+
+		plan->coopWalk = true;
+	}
+	else if (WordIs(place, nameLength, "friendlyfire"))
+	{
+		if (plan->noFriendlyFire)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "off"))
+		{
+			return kHudsonRefusedFriendlyFireNotOff;
+		}
+
+		plan->noFriendlyFire = true;
+	}
+	else if (WordIs(place, nameLength, "alienon"))
+	{
+		// alienon=ceiling: the lane probe's alien is made hanging from the ceiling, for a run of the lane alone (Drake 11-19); floor is the default.
+		// Added 2026-11-19 by Melanikus (Frost) for the AvP port.
+		if (seenAlienOn)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAlienOn = true;
+
+		if (WordIs(value, valueLength, "ceiling"))
+		{
+			plan->alienOnCeiling = true;
+		}
+		else if (!WordIs(value, valueLength, "floor"))
+		{
+			return kHudsonRefusedAlienOnNotFloorOrCeiling;
+		}
+	}
+	else if (WordIs(place, nameLength, "lanes"))
+	{
+		// The lane probe (hudson_lanes.h): one alien made at alienat=, the player put at standat=, 1999's aliens, and a line a frame of what the alien's
+		// route is, for whether it stays on the ceiling. Added 2026-11-19 by Melanikus (Frost) for the AvP port (the owner's ceiling lanes).
+		if (plan->lanes)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		// lanes=watch: the level as he plays it, every near alien a line a frame (Bishop 11-20; added 2026-11-20 by Melanikus (Frost))
+		if (WordIs(value, valueLength, "watch"))
+		{
+			plan->lanesWatch = true;
+		}
+		else if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedLanesNotYes;
+		}
+
+		plan->lanes = true;
+	}
+	else if (WordIs(place, nameLength, "floorislava"))
+	{
+		// 1999's aliens, for the other side of a film, as the console's FLOORISLAVA OFF gives a player. Only off: the ways are on in every
+		// run without it. Added 2026-11-11 by Melanikus (Third) for the AvP port (#109's flip, F5).
+		if (plan->floorIsLavaOff)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "off"))
+		{
+			return kHudsonRefusedFloorIsLavaNotOff;
+		}
+
+		plan->floorIsLavaOff = true;
+	}
+	else if (WordIs(place, nameLength, "stock"))
+	{
+		// 1999's aliens for the lane probe: every flag of stock_flags.h off before any level (the owner 2026-11-20, through Bishop: "we need any new
+		// behavior we added behind a flag in AVPX or these tests mean nothing"). Only yes. Added 2026-11-20 by Melanikus (Vasquez) for the AvP port.
+		if (plan->stock)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedStockNotYes;
+		}
+
+		plan->stock = true;
+	}
+	else if (WordIs(place, nameLength, "fps"))
+	{
+		if (WordIs(value, valueLength, "uncapped"))
+		{
+			plan->framesPerSecond = 0;
+		}
+		else if (!ReadNumber(value, valueLength, &plan->framesPerSecond) || plan->framesPerSecond < kHudsonFewestFramesPerSecond || plan->framesPerSecond > kHudsonMostFramesPerSecond)
+		{
+			return kHudsonRefusedFramesPerSecond;
+		}
+	}
+	else if (WordIs(place, nameLength, "botsingle"))
+	{
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedBotFightUnknown;
+		}
+
+		plan->botSingle = true;
+	}
+	else if (WordIs(place, nameLength, "vsync"))
+	{
+		if (!WordIs(value, valueLength, "off"))
+		{
+			return kHudsonRefusedVsync;
+		}
+
+		plan->vsyncOff = true;
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The words for the menus, the answer to an invitation and the bots of a net game (16 words)
+const char *HudsonWordsRead::ReadTheMenuAndNetWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "access"))
+	{
+		// Added 2026-11-09 by Melanikus for the AvP port: see kHudsonAccess... in hudson_plan.h
+		if (seenAccess)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAccess = true;
+
+		if (WordIs(value, valueLength, "request"))
+		{
+			plan->accessPress = kHudsonAccessRequest;
+		}
+		else if (WordIs(value, valueLength, "check"))
+		{
+			plan->accessPress = kHudsonAccessCheck;
+		}
+		else
+		{
+			return kHudsonRefusedAccessWord;
+		}
+	}
+	else if (WordIs(place, nameLength, "menus"))
+	{
+		// Added 2026-11-10 by Melanikus for the AvP port: see menuPictures in hudson_plan.h
+		if (seenMenus)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMenus = true;
+
+		if (!WordIs(value, valueLength, "pictures"))
+		{
+			return kHudsonRefusedMenusWord;
+		}
+
+		plan->menuPictures = true;
+	}
+	else if (WordIs(place, nameLength, "accesswait"))
+	{
+		if (seenAccessWait)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAccessWait = true;
+
+		if (!ReadNumber(value, valueLength, &plan->accessWaitSeconds))
+		{
+			return kHudsonRefusedAccessWaitNotANumber;
+		}
+
+		if (plan->accessWaitSeconds < kHudsonLeastAccessWaitSeconds || plan->accessWaitSeconds > kHudsonMostAccessWaitSeconds)
+		{
+			return kHudsonRefusedAccessWaitOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "answer"))
+	{
+		// Added 2026-11-09 by Melanikus for the AvP port: see kHudsonAnswer... in hudson_plan.h
+		if (seenAnswer)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAnswer = true;
+
+		if (WordIs(value, valueLength, "letin"))
+		{
+			plan->answerPress = kHudsonAnswerLetIn;
+		}
+		else if (WordIs(value, valueLength, "no"))
+		{
+			plan->answerPress = kHudsonAnswerSayNo;
+		}
+		else
+		{
+			return kHudsonRefusedAnswerWord;
+		}
+	}
+	else if (WordIs(place, nameLength, "findgames"))
+	{
+		// Added 2026-11-09 by Melanikus for the AvP port: see findGames in hudson_plan.h
+		if (seenFindGames)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFindGames = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedFindGamesWord;
+		}
+
+		plan->findGames = true;
+	}
+	else if (WordIs(place, nameLength, "yespage"))
+	{
+		// Added 2026-11-10 by Melanikus (Third) for the AvP port: see kHudsonYesPage... in hudson_plan.h
+		if (seenYesPage)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenYesPage = true;
+
+		if (WordIs(value, valueLength, "yes"))
+		{
+			plan->yesPage = kHudsonYesPageYes;
+		}
+		else if (WordIs(value, valueLength, "no"))
+		{
+			plan->yesPage = kHudsonYesPageNo;
+		}
+		else
+		{
+			return kHudsonRefusedYesPageWord;
+		}
+	}
+	else if (WordIs(place, nameLength, "hostrow"))
+	{
+		// Added 2026-11-10 by Melanikus (Third) for the AvP port: see kHudsonHostRow... in hudson_plan.h
+		if (seenHostRow)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHostRow = true;
+
+		if (WordIs(value, valueLength, "online"))
+		{
+			plan->hostRow = kHudsonHostRowOnline;
+		}
+		else
+		{
+			return kHudsonRefusedHostRowWord;
+		}
+	}
+	else if (WordIs(place, nameLength, "hoston"))
+	{
+		// Added 2026-11-11 by Melanikus (Third) for the AvP port: see hoston= in hudson_plan.h
+		if (seenHostOn)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHostOn = true;
+
+		if (!ReadServerName(value, valueLength, plan->hostOn))
+		{
+			return kHudsonRefusedHostOnName;
+		}
+	}
+	else if (WordIs(place, nameLength, "joinon"))
+	{
+		// Added 2026-11-11 by Melanikus (Third) for the AvP port: see joinon= in hudson_plan.h
+		if (seenJoinOn)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenJoinOn = true;
+
+		if (!ReadServerName(value, valueLength, plan->joinOn))
+		{
+			return kHudsonRefusedJoinOnName;
+		}
+	}
+	else if (WordIs(place, nameLength, "answerafter"))
+	{
+		if (seenAnswerAfter)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenAnswerAfter = true;
+
+		if (!ReadNumber(value, valueLength, &plan->answerAfterSeconds))
+		{
+			return kHudsonRefusedAnswerAfterNotANumber;
+		}
+
+		if (plan->answerAfterSeconds < 1 || plan->answerAfterSeconds > kHudsonMostAnswerAfterSeconds)
+		{
+			return kHudsonRefusedAnswerAfterOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "ratetest"))
+	{
+		if (WordIs(value, valueLength, "fall"))
+		{
+			plan->rateTest = kHudsonRateTestFall;
+		}
+		else if (WordIs(value, valueLength, "flame"))
+		{
+			plan->rateTest = kHudsonRateTestFlame;
+		}
+		else
+		{
+			return kHudsonRefusedRateTest;
+		}
+	}
+	else if (WordIs(place, nameLength, "ghostlog"))
+	{
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedBotFightUnknown;
+		}
+
+		plan->ghostLog = true;
+	}
+	else if (WordIs(place, nameLength, "botown"))
+	{
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedBotFightUnknown;
+		}
+
+		plan->botOwn = true;
+	}
+	else if (WordIs(place, nameLength, "deathway"))
+	{
+		if (!ReadNumber(value, valueLength, &plan->deathWay) || plan->deathWay < 0 || plan->deathWay > 99)
+		{
+			return kHudsonRefusedDeathWay;
+		}
+	}
+	else if (WordIs(place, nameLength, "botweapon"))
+	{
+		if (WordIs(value, valueLength, "blades"))
+		{
+			plan->botWeapon = kHudsonBotWeaponBlades;
+		}
+		else if (WordIs(value, valueLength, "plasma"))
+		{
+			plan->botWeapon = kHudsonBotWeaponPlasma;
+		}
+		else
+		{
+			return kHudsonRefusedBotWeapon;
+		}
+	}
+	else if (WordIs(place, nameLength, "botstay"))
+	{
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedBotFightUnknown;
+		}
+
+		plan->botStay = true;
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The pictures, the kills, the film, the lamp, the gun and where the window goes (23 words)
+const char *HudsonWordsRead::ReadThePicturesLampAndGunWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "pictures"))
+	{
+		if (!WordIs(value, valueLength, "no"))
+		{
+			return kHudsonRefusedPicturesWord;
+		}
+
+		plan->noNetPictures = true;
+	}
+	else if (WordIs(place, nameLength, "killkind"))
+	{
+		if (WordIs(value, valueLength, "marine"))
+		{
+			plan->killKind = kHudsonBotFightMarine;
+		}
+		else if (WordIs(value, valueLength, "predator"))
+		{
+			plan->killKind = kHudsonBotFightPredator;
+		}
+		else if (WordIs(value, valueLength, "xenoborg"))
+		{
+			plan->killKind = kHudsonBotFightXenoborg;
+		}
+		else if (WordIs(value, valueLength, "queen"))
+		{
+			plan->killKind = kHudsonBotFightQueen;
+		}
+		else
+		{
+			return kHudsonRefusedKillWords;
+		}
+	}
+	else if (WordIs(place, nameLength, "killat"))
+	{
+		if (!ReadPlace(value, valueLength, &plan->killX, &plan->killY, &plan->killZ))
+		{
+			return kHudsonRefusedKillWords;
+		}
+
+		plan->killAtSaid = true;
+	}
+	else if (WordIs(place, nameLength, "killer"))
+	{
+		if (WordIs(value, valueLength, "host"))
+		{
+			plan->killerIsHost = true;
+		}
+		else if (WordIs(value, valueLength, "nobody"))
+		{
+			plan->killerIsNobody = true;
+		}
+		else if (!WordIs(value, valueLength, "join"))
+		{
+			return kHudsonRefusedKillWords;
+		}
+
+		plan->killerSaid = true;
+	}
+	else if (WordIs(place, nameLength, "botfight"))
+	{
+		if (plan->botFight != kHudsonBotFightNone)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (WordIs(value, valueLength, "alien"))
+		{
+			plan->botFight = kHudsonBotFightAlien;
+		}
+		else if (WordIs(value, valueLength, "marine"))
+		{
+			plan->botFight = kHudsonBotFightMarine;
+		}
+		else if (WordIs(value, valueLength, "predator"))
+		{
+			plan->botFight = kHudsonBotFightPredator;
+		}
+		else if (WordIs(value, valueLength, "xenoborg"))
+		{
+			plan->botFight = kHudsonBotFightXenoborg;
+		}
+		else if (WordIs(value, valueLength, "queen"))
+		{
+			plan->botFight = kHudsonBotFightQueen;
+		}
+		else if (WordIs(value, valueLength, "facehugger"))
+		{
+			plan->botFight = kHudsonBotFightFacehugger;
+		}
+		else if (WordIs(value, valueLength, "sentry"))
+		{
+			plan->botFight = kHudsonBotFightSentry;
+		}
+		else if (WordIs(value, valueLength, "plasma"))
+		{
+			plan->botFight = kHudsonBotFightPlasma;
+		}
+		else if (WordIs(value, valueLength, "flame"))
+		{
+			plan->botFight = kHudsonBotFightFlame;
+		}
+		else
+		{
+			return kHudsonRefusedBotFightUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "coopend"))
+	{
+		if (plan->coopEndSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->coopEndSeconds) || plan->coopEndSeconds < 1 || plan->coopEndSeconds > 3600)
+		{
+			return kHudsonRefusedCoopEndNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "net"))
+	{
+		if (seenNet)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenNet = true;
+
+		if (WordIs(value, valueLength, "host"))
+		{
+			plan->netMode = kHudsonNetHost;
+		}
+		else if (WordIs(value, valueLength, "join"))
+		{
+			plan->netMode = kHudsonNetJoin;
+		}
+		else
+		{
+			return kHudsonRefusedNetUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "film"))
+	{
+		if (seenFilm)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFilm = true;
+
+		// film=menus asks for a film that starts at the menus (checked against the rest below); film=no for none
+		if (WordIs(value, valueLength, "menus"))
+		{
+			plan->filmMenus = true;
+		}
+		else if (!WordIs(value, valueLength, "no"))
+		{
+			return kHudsonRefusedFilmUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "pagehold"))
+	{
+		if (seenPageHold)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenPageHold = true;
+
+		if (!ReadNumber(value, valueLength, &plan->pageHoldSeconds))
+		{
+			return kHudsonRefusedPageHoldNotANumber;
+		}
+
+		if (plan->pageHoldSeconds < 1 || plan->pageHoldSeconds > kHudsonMostPageHoldSeconds)
+		{
+			return kHudsonRefusedPageHoldOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "lamp"))
+	{
+		if (seenLamp)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLamp = true;
+
+		if (WordIs(value, valueLength, "on"))
+		{
+			plan->lampOn = true;
+		}
+		else if (WordIs(value, valueLength, "blink"))
+		{
+			plan->lampBlink = true;
+		}
+		else if (!WordIs(value, valueLength, "off"))
+		{
+			return kHudsonRefusedLampUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "lampkind"))
+	{
+		if (seenLampKind)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampKind = true;
+
+		if (WordIs(value, valueLength, "real"))
+		{
+			plan->lampReal = true;
+		}
+		else if (!WordIs(value, valueLength, "painted"))
+		{
+			return kHudsonRefusedLampKindUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "lampat"))
+	{
+		if (seenLampAt)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampAt = true;
+
+		if (WordIs(value, valueLength, "wide"))
+		{
+			plan->lampWide = true;
+		}
+		else if (!WordIs(value, valueLength, "shoulder"))
+		{
+			return kHudsonRefusedLampAtUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "lampsize"))
+	{
+		if (seenLampSize)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampSize = true;
+
+		// Read by hand: "0." and one or two digits, so 0.35 is 35 hundredths. Nothing else, so no "1e9" and no comma for a dot. The limits are the lamp's own.
+		int const fewest = (int)(kShoulderLampFewestSpotSize * 100.0 + 0.5);
+		int const most = (int)(kShoulderLampMostSpotSize * 100.0 + 0.5);
+		bool const shaped = (valueLength == 3 || valueLength == 4) && value[0] == '0' && value[1] == '.' && isdigit((unsigned char)value[2]) && (valueLength == 3 || isdigit((unsigned char)value[3]));
+		int const hundredths = shaped ? (value[2] - '0') * 10 + (valueLength == 4 ? value[3] - '0' : 0) : 0;
+
+		if (!shaped || hundredths < fewest || hundredths > most)
+		{
+			return kHudsonRefusedLampSizeNotANumber;
+		}
+
+		plan->lampSizeHundredths = hundredths;
+	}
+	else if (WordIs(place, nameLength, "bright"))
+	{
+		if (seenBright)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenBright = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedBrightNotYes;
+		}
+
+		plan->brightWorld = true;
+	}
+	else if (WordIs(place, nameLength, "gun"))
+	{
+		if (seenGun)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenGun = true;
+
+		if (!ReadNumber(value, valueLength, &plan->gunSlot) || plan->gunSlot < 1 || plan->gunSlot > 15)
+		{
+			return kHudsonRefusedGunNotASlot;
+		}
+	}
+	else if (WordIs(place, nameLength, "playgun"))
+	{
+		if (seenPlayGun)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenPlayGun = true;
+
+		// One gun, so not 15, which is gun='s "each in turn"
+		if (!ReadNumber(value, valueLength, &plan->playGunSlot) || plan->playGunSlot < 1 || plan->playGunSlot > 14)
+		{
+			return kHudsonRefusedGunNotASlot;
+		}
+	}
+	else if (WordIs(place, nameLength, "stepseconds"))
+	{
+		if (seenStepSeconds)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStepSeconds = true;
+
+		// How long one step of play=yes may take before he's moved to it: shorter for a film that should move on, never so short that a
+		// step he's really walking is cut, nor longer than ten minutes
+		if (!ReadNumber(value, valueLength, &plan->playStepSeconds) || plan->playStepSeconds < 10 || plan->playStepSeconds > 600)
+		{
+			return kHudsonRefusedStepSeconds;
+		}
+	}
+	else if (WordIs(place, nameLength, "species"))
+	{
+		if (seenSpecies)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSpecies = true;
+
+		if (WordIs(value, valueLength, "predator"))
+		{
+			plan->playAsPredator = true;
+		}
+		else if (WordIs(value, valueLength, "alien"))
+		{
+			plan->playAsAlien = true;
+		}
+		else
+		{
+			return kHudsonRefusedSpeciesNotPredator;
+		}
+	}
+	else if (WordIs(place, nameLength, "meets"))
+	{
+		if (seenMeets)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMeets = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedMeetsNotYes;
+		}
+
+		plan->meets = true;
+	}
+	else if (WordIs(place, nameLength, "screen"))
+	{
+		if (seenScreen)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenScreen = true;
+
+		if (WordIs(value, valueLength, "main"))
+		{
+			plan->windowOnMainScreen = true;
+		}
+		else if (WordIs(value, valueLength, "away"))
+		{
+			plan->windowAway = true;   // added 2026-12-05 for the AvP port
+			// and it doesn't wait for a screen, as vsync=off: a window on no screen has none to wait for, and Windows then gives it
+			// about 30 frames a second, not the 60 a run asks for (measured 2026-12-05: 24 to 30 waiting, 55.8 not)
+			plan->vsyncOff = true;
+		}
+		else if (!WordIs(value, valueLength, "second"))
+		{
+			return kHudsonRefusedScreenWord;
+		}
+	}
+	else if (WordIs(place, nameLength, "windowslot"))
+	{
+		if (seenWindowSlot)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWindowSlot = true;
+
+		if (!ReadNumber(value, valueLength, &plan->windowSlot))
+		{
+			return kHudsonRefusedWindowSlot;
+		}
+	}
+	else if (WordIs(place, nameLength, "windowbig"))
+	{
+		if (seenWindowBig)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWindowBig = true;
+
+		// ReadNumber reads figures only, so the number is never below 0
+		if (!ReadNumber(value, valueLength, &plan->windowBig) || plan->windowBig > 1)
+		{
+			return kHudsonRefusedWindowBig;
+		}
+	}
+	else if (WordIs(place, nameLength, "windowsof"))
+	{
+		if (seenWindowsOf)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWindowsOf = true;
+
+		if (!ReadNumber(value, valueLength, &plan->windowsTogether) || plan->windowsTogether < 1 || plan->windowsTogether > 4)
+		{
+			return kHudsonRefusedWindowsOf;
+		}
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The hand-made map, the siege, what he does as a level goes and the play words (22 words)
+const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "custommap"))
+	{
+		if (seenCustomMap)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenCustomMap = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedCustomMapEmpty;
+		}
+
+		// The same rule as a map's file name. Whether there's such a map is for the game to say, from the maps it finds.
+		if (valueLength > kCustomMapNameMost)
+		{
+			return kHudsonRefusedCustomMapName;
+		}
+
+		memcpy(plan->customMap, value, valueLength);
+		plan->customMap[valueLength] = 0;
+
+		if (!CustomMapName_IsSafe(plan->customMap, sizeof(plan->customMap)))
+		{
+			plan->customMap[0] = 0;
+			return kHudsonRefusedCustomMapName;
+		}
+	}
+	// menuread=all (#229, Frost 2026-11-27): the one value, so that a word nobody meant can't switch it on
+	else if (WordIs(place, nameLength, "menuread"))
+	{
+		if (seenMenuRead)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMenuRead = true;
+
+		if (!WordIs(value, valueLength, "all"))
+		{
+			return kHudsonRefusedMenuReadValue;
+		}
+
+		plan->menuReadAll = true;
+	}
+	// levelstart=<seconds> (#229): long enough for the biggest stock level to load on a slow machine, and short enough that a broken copy
+	// whose set-up hangs ends as one that never got into its level, not at the run's own time limit
+	else if (WordIs(place, nameLength, "levelstart"))
+	{
+		if (seenLevelStart)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLevelStart = true;
+
+		if (!ReadNumber(value, valueLength, &plan->levelStartSeconds) || plan->levelStartSeconds < 10 || plan->levelStartSeconds > 600)
+		{
+			plan->levelStartSeconds = 0;
+			return kHudsonRefusedLevelStart;
+		}
+	}
+	else if (WordIs(place, nameLength, "siegefar"))
+	{
+		if (seenSiegeFar)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSiegeFar = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedSiegeFarEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedSiegeFarTooLong;
+		}
+
+		// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedSiegeFarCharacter;
+			}
+
+			plan->siegeFar[i] = c;
+		}
+	}
+	else if (WordIs(place, nameLength, "siegefrom"))
+	{
+		if (seenSiegeFrom)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSiegeFrom = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedSiegeFromEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedSiegeFromTooLong;
+		}
+
+		// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedSiegeFromCharacter;
+			}
+
+			plan->siegeFrom[i] = c;
+		}
+	}
+	else if (WordIs(place, nameLength, "remoterelay"))
+	{
+		// Added 2026-11-09 by Melanikus for the AvP port (server #14): see remoteRelay in hudson_plan.h
+		if (seenRemoteRelay)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenRemoteRelay = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedRemoteRelayEmpty;
+		}
+
+		if (valueLength > kHudsonLongestRelayAddress)
+		{
+			return kHudsonRefusedRemoteRelayTooLong;
+		}
+
+		// An address's digits and dots (modified 2026-11-10 by Melanikus for the AvP port, #175: a servers.cfg line's address, never a
+		// name). networking.cpp reads it again as one plain IPv4 address: nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= '0' && c <= '9') || c == '.'))
+			{
+				return kHudsonRefusedRemoteRelayCharacter;
+			}
+
+			plan->remoteRelay[i] = c;
+		}
+	}
+	else if (WordIs(place, nameLength, "siege"))
+	{
+		if (seenSiege)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSiege = true;
+
+		if (valueLength == 0)
+		{
+			return kHudsonRefusedSiegeEmpty;
+		}
+
+		if (valueLength > kHudsonLongestWallName)
+		{
+			return kHudsonRefusedSiegeTooLong;
+		}
+
+		// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+			{
+				return kHudsonRefusedSiegeCharacter;
+			}
+
+			plan->siegeRoom[i] = c;
+		}
+	}
+	else if (WordIs(place, nameLength, "look"))
+	{
+		if (seenLook)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLook = true;
+
+		if (WordIs(value, valueLength, "yes"))
+		{
+			plan->lookAllTheTime = true;
+		}
+		else if (WordIs(value, valueLength, "no"))
+		{
+			plan->lookAllTheTime = false;
+		}
+		else
+		{
+			return kHudsonRefusedLookNotYesOrNo;
+		}
+	}
+	else if (WordIs(place, nameLength, "levelfilms"))
+	{
+		if (seenLevelFilms)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLevelFilms = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedLevelFilmsNotYes;
+		}
+
+		plan->levelFilms = true;
+	}
+	else if (WordIs(place, nameLength, "filmskip"))
+	{
+		if (plan->filmSkipSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->filmSkipSeconds) || plan->filmSkipSeconds < 1 || plan->filmSkipSeconds > 3600)
+		{
+			return kHudsonRefusedFilmSkipNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "meetsagain"))
+	{
+		if (plan->meetsAgainSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->meetsAgainSeconds) || plan->meetsAgainSeconds < 1 || plan->meetsAgainSeconds > 3600)
+		{
+			return kHudsonRefusedMeetsAgainNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "dieat"))
+	{
+		if (plan->dieAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->dieAtSeconds) || plan->dieAtSeconds < 1 || plan->dieAtSeconds > 3600)
+		{
+			return kHudsonRefusedDieAtNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "say"))
+	{
+		if (plan->sayAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->sayAtSeconds) || plan->sayAtSeconds < 1 || plan->sayAtSeconds > 600)
+		{
+			return kHudsonRefusedSayAtNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "difficulty"))
+	{
+		if (seenDifficulty)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenDifficulty = true;
+
+		if (WordIs(value, valueLength, "easy"))
+		{
+			plan->difficulty = 0;
+		}
+		else if (WordIs(value, valueLength, "medium"))
+		{
+			plan->difficulty = 1;
+		}
+		else if (WordIs(value, valueLength, "hard"))
+		{
+			plan->difficulty = 2;
+		}
+		else
+		{
+			return kHudsonRefusedDifficultyUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "listplace"))
+	{
+		if (plan->listPlaceAsked)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		plan->listPlaceAsked = true;
+
+		// Only a sensible size here. Whether it's a place on the list, and the right one for level=, takes the game's own list.
+		if (!ReadNumber(value, valueLength, &plan->listPlace) || plan->listPlace > 999)
+		{
+			return kHudsonRefusedListPlaceNotANumber;
+		}
+
+		plan->meets = true;
+	}
+	else if (WordIs(place, nameLength, "gunmarine"))
+	{
+		if (seenGunMarine)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenGunMarine = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedGunMarineNotYes;
+		}
+
+		plan->gunMarine = true;
+	}
+	else if (WordIs(place, nameLength, "gunalien"))
+	{
+		if (seenGunAlien)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenGunAlien = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedGunAlienNotYes;
+		}
+
+		plan->gunAlien = true;
+	}
+	else if (WordIs(place, nameLength, "class"))
+	{
+		if (seenClass)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenClass = true;
+
+		if (WordIs(value, valueLength, "shotgun"))
+		{
+			plan->classSlider = kClassSliderFirstNew;
+		}
+		else if (WordIs(value, valueLength, "revolver"))
+		{
+			plan->classSlider = kClassSliderFirstNew + 1;
+		}
+		else if (WordIs(value, valueLength, "m79"))
+		{
+			plan->classSlider = kClassSliderFirstNew + 2;
+		}
+		else
+		{
+			return kHudsonRefusedClassNotOne;
+		}
+	}
+	else if (WordIs(place, nameLength, "play"))
+	{
+		if (plan->play)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedPlayNotYes;
+		}
+
+		plan->play = true;
+	}
+	else if (WordIs(place, nameLength, "flare"))
+	{
+		if (seenFlare)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenFlare = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedFlareNotYes;
+		}
+
+		plan->flareEachHold = true;
+	}
+	else if (WordIs(place, nameLength, "cloak"))
+	{
+		if (seenCloak)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenCloak = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedCloakNotYes;
+		}
+
+		plan->cloakedPredator = true;
+	}
+	else if (WordIs(place, nameLength, "plotfilm"))
+	{
+		if (seenPlotFilm)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenPlotFilm = true;
+
+		if (!ReadNumber(value, valueLength, &plan->plotFilm))
+		{
+			return kHudsonRefusedPlotFilmNotANumber;
+		}
+
+		if (plan->plotFilm < 1 || plan->plotFilm > kHudsonMostPlotFilm)
+		{
+			return kHudsonRefusedPlotFilmOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "flares"))
+	{
+		// flares=yes: as he plays, a flare at an alien he sees coming within 8 m (hudson_play.h; added 2026-11-20 by Melanikus (Frost), the owner: "throwing flares
+		// when aliens approach him")
+		if (plan->playFlares)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedFlaresNotYes;
+		}
+
+		plan->playFlares = true;
+	}
+	else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
+		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
+		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
+		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
+		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
+	{
+		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
+		const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
+
+		if (refused)
+		{
+			return refused;
+		}
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+// The play words that follow, the supply, vision, size, show, machine, compare and record (12 words)
+const char *HudsonWordsRead::ReadTheLastWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	if (WordIs(place, nameLength, "aimnearest") || WordIs(place, nameLength, "holdground"))
+	{
+		// aimnearest=yes: as he plays, his view and gun on the nearest alien, never firing; holdground=yes: an alien close ahead on his way, and he stands or backs
+		// off (hudson_play.h; added 2026-11-20 by Melanikus (Frost), the owner and Bishop)
+		bool const aim = WordIs(place, nameLength, "aimnearest");
+		bool &asked = aim ? plan->playAimNearest : plan->playHoldGround;
+
+		if (asked)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return aim ? kHudsonRefusedAimNearestNotYes : kHudsonRefusedHoldGroundNotYes;
+		}
+
+		asked = true;
+	}
+	else if (WordIs(place, nameLength, "normals") || WordIs(place, nameLength, "normalcolours") || WordIs(place, nameLength, "wireframe"))
+	{
+		// normals=yes, normalcolours=yes, wireframe=yes: the debug views, render only (3dc/debug_view.h; added 2026-11-20 by Melanikus (Drake), the owner: "see the
+		// aliens in the dark", "Showing normals would be enough/look cool", then "display normals like we did on debugging shaders": normals= is the NORMAL LINES view)
+		bool const normals = WordIs(place, nameLength, "normals"), colours = WordIs(place, nameLength, "normalcolours");
+		bool &asked = normals ? plan->viewNormals : colours ? plan->viewNormalColours : plan->viewWireframe;
+
+		if (asked)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return normals ? kHudsonRefusedNormalsNotYes : colours ? kHudsonRefusedNormalColoursNotYes : kHudsonRefusedWireframeNotYes;
+		}
+
+		asked = true;
+	}
+	else if (WordIs(place, nameLength, "supply") || WordIs(place, nameLength, "supplyevery"))
+	{
+		// supply=N, supplyevery=S: the lane probe's own aliens, N of them, one every S seconds (hudson_lanes.h; added 2026-11-20 by Melanikus (Frost))
+		bool const every = WordIs(place, nameLength, "supplyevery");
+		bool &seen = every ? seenSupplyEvery : seenSupply;
+		int *const into = every ? &plan->supplyEvery : &plan->supply;
+
+		if (seen)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seen = true;
+
+		if (!ReadNumber(value, valueLength, into) || *into < 1 || *into > (every ? 120 : 8))
+		{
+			return kHudsonRefusedSupplyOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "supplyin"))
+	{
+		// supplyin=room,room,...: the supply's aliens made only in these rooms (the corridors of his route; hudson_supply.h; added 2026-11-20 by Melanikus (Frost))
+		if (seenSupplyIn)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSupplyIn = true;
+
+		if (valueLength == 0 || valueLength >= sizeof(plan->supplyIn))
+		{
+			return kHudsonRefusedSupplyInName;
+		}
+
+		for (size_t i = 0; i < valueLength; i++)
+		{
+			char const c = value[i];
+
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '?' || c == ','))
+			{
+				return kHudsonRefusedSupplyInName;
+			}
+		}
+
+		memcpy(plan->supplyIn, value, valueLength);
+		plan->supplyIn[valueLength] = 0;
+	}
+	else if (WordIs(place, nameLength, "supplyat"))
+	{
+		if (seenSupplyAt)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSupplyAt = true;
+
+		// supplyat=around: made around him as he moves (hudson_lanes.h), not at a place
+		if (WordIs(value, valueLength, "around"))
+		{
+			plan->supplyAround = true;
+		}
+		// supplyat=ahead: in rooms by his way 15 to 40 m along it (the moving full-run supply, hudson_supply.h; Frost 2026-11-21)
+		else if (WordIs(value, valueLength, "ahead"))
+		{
+			plan->supplyAhead = true;
+		}
+		else if (!ReadPlace(value, valueLength, &plan->supplyAtX, &plan->supplyAtY, &plan->supplyAtZ))
+		{
+			return kHudsonRefusedPlaceNotThreeNumbers;
+		}
+	}
+	else if (WordIs(place, nameLength, "break"))
+	{
+		if (seenBreak)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenBreak = true;
+
+		if (WordIs(value, valueLength, "prisms"))
+		{
+			plan->breakPrisms = true;
+		}
+		else if (WordIs(value, valueLength, "video"))
+		{
+			plan->breakVideo = true;
+		}
+		else
+		{
+			return kHudsonRefusedBreakUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "vision"))
+	{
+		if (seenVision)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenVision = true;
+
+		if (!WordIs(value, valueLength, "check"))
+		{
+			return kHudsonRefusedVisionUnknown;
+		}
+
+		plan->vision = true;
+	}
+	else if (WordIs(place, nameLength, "size"))
+	{
+		if (seenSize)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenSize = true;
+		plan->sizeAsked = true;
+
+		// A short list of whole words, and not two numbers to read, because nothing on the command line is believed, and these are the only sizes anyone has a use for.
+		// 640x480, 1024x768 and 3440x1440 are for the HUD's pictures: the screen it was made for, the one whose look the HUD keeps, and an ultrawide.
+		// 320x240 is for a long film: a raw film on Linux stops at 2 GB (kHudsonVideoMostBytes), and a whole level of a play run at 30 pictures a second only fits at this size.
+		// A table and not a chain of else ifs: it was written when the chain of words around it was as deep as the compiler allows (C1061); each group of words has room now, and a table of sizes is still plainer to add one to.
+		static const struct
+		{
+			const char *word;
+			int width;
+			int height;
+		}
+		kSizes[] = { { "1280x720", 1280, 720 }, { "1600x900", 1600, 900 }, { "1920x1080", 1920, 1080 }, { "2560x1440", 2560, 1440 }, { "640x480", 640, 480 },
+			{ "1024x768", 1024, 768 }, { "3440x1440", 3440, 1440 }, { "320x240", 320, 240 } };
+		bool sizeKnown = false;
+
+		for (const auto &known : kSizes)
+		{
+			if (WordIs(value, valueLength, known.word))
+			{
+				plan->width = known.width;
+				plan->height = known.height;
+				sizeKnown = true;
+				break;
+			}
+		}
+
+		if (!sizeKnown)
+		{
+			return kHudsonRefusedSizeUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "show"))
+	{
+		if (seenShow)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenShow = true;
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedShowNotYes;
+		}
+
+		plan->showWindow = true;
+	}
+	else if (WordIs(place, nameLength, "machine"))
+	{
+		if (seenMachine)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMachine = true;
+
+		if (WordIs(value, valueLength, "shared"))
+		{
+			plan->machineShared = true;
+		}
+		else if (!WordIs(value, valueLength, "alone"))
+		{
+			return kHudsonRefusedMachineUnknown;
+		}
+	}
+	else if (WordIs(place, nameLength, "compare"))
+	{
+		if (seenCompare)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenCompare = true;
+
+		if (!WordIs(value, valueLength, "relief"))
+		{
+			return kHudsonRefusedCompareUnknown;
+		}
+
+		plan->compareRelief = true;
+	}
+	else if (WordIs(place, nameLength, "record"))
+	{
+		if (seenRecord)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenRecord = true;
+
+		if (WordIs(value, valueLength, "pictures"))
+		{
+			plan->pictures = true;
+		}
+		else if (WordIs(value, valueLength, "video"))
+		{
+			plan->recordVideo = true;
+		}
+		else if (!WordIs(value, valueLength, "numbers"))
+		{
+			return kHudsonRefusedRecordUnknown;
+		}
+	}
+	else
+	{
+		return kWordIsNotHere;
+	}
+
+	return 0;
+}
+
+const char *HudsonWordsRead::ReadWord(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
+{
+	const char *answer;
+
+	answer = ReadTheLevelAndHowItIsLookedAt(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadTheWallAndTheAlienWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadTheGameSwitchWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadTheMenuAndNetWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadThePicturesLampAndGunWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadTheMapSiegeAndPlayWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	answer = ReadTheLastWords(plan, place, nameLength, value, valueLength);
+
+	if (answer != kWordIsNotHere)
+	{
+		return answer;
+	}
+
+	return kHudsonRefusedUnknownName;
+}
+} // namespace
+
+const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
+{
+	memset(plan, 0, sizeof(*plan));
+	plan->deathWay = -1;
+	plan->seconds = kHudsonDefaultSeconds;
+	plan->framesPerSecond = kHudsonDefaultFramesPerSecond;
+	plan->views = kHudsonDefaultViews;
+	plan->wallRank = 1;
+	plan->holdFrames = kHudsonDefaultHoldFrames;
+	plan->difficulty = 1;
+	plan->windowsTogether = 1;
+	plan->windowBig = -1;
+	plan->width = kHudsonDefaultWidth;
+	plan->height = kHudsonDefaultHeight;
+	plan->strategySeconds = kHudsonDefaultStrategySeconds;
+	plan->combatAliens = 1;
+	plan->accessWaitSeconds = kHudsonDefaultAccessWaitSeconds;
+	plan->answerAfterSeconds = kHudsonDefaultAnswerAfterSeconds;
+
+	HudsonWordsRead state;
 	const char *place = commandLine ? FindHudsonWord(commandLine) : 0;
 
 	while (place)
@@ -908,2361 +3533,39 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		const char *const value = equals + 1;
 		size_t const valueLength = wordLength - nameLength - 1;
 
-		if (WordIs(place, nameLength, "level"))
-		{
-			if (seenLevel)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLevel = true;
-
-			if (valueLength > kHudsonLongestLevelName)
-			{
-				return kHudsonRefusedLevelTooLong;
-			}
-
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedLevelCharacter;
-				}
-			}
-
-			memcpy(plan->level, value, valueLength);
-			plan->level[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "frames"))
-		{
-			if (seenFrames)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFrames = true;
-
-			if (!ReadNumber(value, valueLength, &plan->frames))
-			{
-				return kHudsonRefusedFramesNotANumber;
-			}
-
-			if (plan->frames < 1 || plan->frames > kHudsonMostFrames)
-			{
-				return kHudsonRefusedFramesOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "seconds"))
-		{
-			if (seenSeconds)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSeconds = true;
-
-			if (!ReadNumber(value, valueLength, &plan->seconds))
-			{
-				return kHudsonRefusedSecondsNotANumber;
-			}
-
-			if (plan->seconds < kHudsonFewestSeconds || plan->seconds > kHudsonMostSeconds)
-			{
-				return kHudsonRefusedSecondsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "rooms"))
-		{
-			if (seenRooms)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenRooms = true;
-
-			if (!ReadNumber(value, valueLength, &plan->rooms))
-			{
-				return kHudsonRefusedRoomsNotANumber;
-			}
-
-			if (plan->rooms > kHudsonMostRooms)
-			{
-				return kHudsonRefusedRoomsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "views"))
-		{
-			if (seenViews)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenViews = true;
-
-			if (!ReadNumber(value, valueLength, &plan->views))
-			{
-				return kHudsonRefusedViewsNotANumber;
-			}
-
-			if (plan->views < 1 || plan->views > kHudsonMostViews)
-			{
-				return kHudsonRefusedViewsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "hold"))
-		{
-			if (seenHold)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenHold = true;
-
-			if (!ReadNumber(value, valueLength, &plan->holdFrames))
-			{
-				return kHudsonRefusedHoldNotANumber;
-			}
-
-			if (plan->holdFrames < kHudsonFewestHoldFrames || plan->holdFrames > kHudsonMostHoldFrames)
-			{
-				return kHudsonRefusedHoldOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "framehold"))
-		{
-			if (seenFrameHold)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFrameHold = true;
-
-			if (!WordIs(value, valueLength, "off"))
-			{
-				return kHudsonRefusedFrameHoldNotOff;
-			}
-
-			plan->frameHoldOff = true;
-		}
-		else if (WordIs(place, nameLength, "map"))
-		{
-			if (seenMap)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenMap = true;
-
-			if (WordIs(value, valueLength, "grid"))
-			{
-				plan->mapGrid = true;
-			}
-			else if (!WordIs(value, valueLength, "rays"))
-			{
-				return kHudsonRefusedMapUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "pace"))
-		{
-			if (seenPace)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenPace = true;
-
-			if (WordIs(value, valueLength, "run"))
-			{
-				plan->paceRun = true;
-			}
-			else if (!WordIs(value, valueLength, "walk"))
-			{
-				return kHudsonRefusedPaceUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "route"))
-		{
-			if (seenRoute)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenRoute = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedRouteEmpty;
-			}
-
-			if (valueLength > kHudsonLongestRouteName)
-			{
-				return kHudsonRefusedRouteTooLong;
-			}
-
-			// It becomes part of a file's name, so nothing that could lead to another folder gets through
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedRouteCharacter;
-				}
-			}
-
-			memcpy(plan->route, value, valueLength);
-			plan->route[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "nav"))
-		{
-			if (seenNav)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenNav = true;
-
-			if (!ReadNumber(value, valueLength, &plan->navModules))
-			{
-				return kHudsonRefusedNavNotANumber;
-			}
-
-			if (plan->navModules < kHudsonFewestNavModules || plan->navModules > kHudsonMostNavModules)
-			{
-				return kHudsonRefusedNavOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "lighting"))
-		{
-			if (seenLighting)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLighting = true;
-
-			if (WordIs(value, valueLength, "gouraud"))
-			{
-				plan->lighting = kHudsonLightingGouraud;
-			}
-			else if (WordIs(value, valueLength, "perpixel"))
-			{
-				plan->lighting = kHudsonLightingPerPixel;
-			}
-			else if (WordIs(value, valueLength, "normals"))
-			{
-				plan->lighting = kHudsonLightingNormals;
-			}
-			else if (WordIs(value, valueLength, "relief"))
-			{
-				plan->lighting = kHudsonLightingRelief;
-			}
-			else
-			{
-				return kHudsonRefusedLightingUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "shadows"))
-		{
-			if (seenShadows)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenShadows = true;
-
-			if (WordIs(value, valueLength, "on"))
-			{
-				plan->shadows = kHudsonShadowsOn;
-			}
-			else if (WordIs(value, valueLength, "off"))
-			{
-				plan->shadows = kHudsonShadowsOff;
-			}
-			else
-			{
-				return kHudsonRefusedShadowsUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "strategies"))
-		{
-			if (seenStrategies)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStrategies = true;
-
-			if (!WordIs(value, valueLength, "list"))
-			{
-				return kHudsonRefusedStrategiesUnknown;
-			}
-
-			plan->listStrategies = true;
-		}
-		else if (WordIs(place, nameLength, "strategy"))
-		{
-			if (seenStrategy)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStrategy = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedStrategyEmpty;
-			}
-
-			if (valueLength > kHudsonLongestStrategyName)
-			{
-				return kHudsonRefusedStrategyTooLong;
-			}
-
-			// Only ever compared with the names of the level's strategies, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedStrategyCharacter;
-				}
-
-				plan->strategy[i] = c;
-			}
-
-			plan->strategy[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "strategylook"))
-		{
-			if (seenStrategyLook)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStrategyLook = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedStrategyLookEmpty;
-			}
-
-			if (valueLength > kHudsonLongestStrategyName)
-			{
-				return kHudsonRefusedStrategyLookTooLong;
-			}
-
-			// Only ever compared with the names of the level's strategies, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedStrategyLookCharacter;
-				}
-
-				plan->strategyLook[i] = c;
-			}
-
-			plan->strategyLook[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "strategyseconds"))
-		{
-			if (seenStrategySeconds)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStrategySeconds = true;
-
-			if (!ReadNumber(value, valueLength, &plan->strategySeconds))
-			{
-				return kHudsonRefusedStrategySecondsNotANumber;
-			}
-
-			if (plan->strategySeconds < 1 || plan->strategySeconds > kHudsonMostStrategySeconds)
-			{
-				return kHudsonRefusedStrategySecondsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "wall"))
-		{
-			if (seenWall)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWall = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedWallEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedWallTooLong;
-			}
-
-			// Only ever compared with the names of the level's pictures, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedWallCharacter;
-				}
-
-				plan->wall[i] = c;
-			}
-
-			plan->wall[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "wallrank"))
-		{
-			if (seenWallRank)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWallRank = true;
-
-			if (!ReadNumber(value, valueLength, &plan->wallRank))
-			{
-				return kHudsonRefusedWallRankNotANumber;
-			}
-
-			if (plan->wallRank < 1 || plan->wallRank > kHudsonMostWallRank)
-			{
-				return kHudsonRefusedWallRankOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "wallroom"))
-		{
-			if (seenWallRoom)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWallRoom = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedWallRoomEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedWallRoomTooLong;
-			}
-
-			// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedWallRoomCharacter;
-				}
-
-				plan->wallRoom[i] = c;
-			}
-
-			plan->wallRoom[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "combat"))
-		{
-			if (seenCombat)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenCombat = true;
-
-			if (!WordIs(value, valueLength, "alien"))
-			{
-				return kHudsonRefusedCombatUnknown;
-			}
-
-			plan->combatAlien = true;
-		}
-		else if (WordIs(place, nameLength, "watch"))
-		{
-			if (seenWatch)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWatch = true;
-
-			if (!WordIs(value, valueLength, "alien"))
-			{
-				return kHudsonRefusedWatchUnknown;
-			}
-
-			plan->watchAlien = true;
-		}
-		else if (WordIs(place, nameLength, "together"))
-		{
-			if (seenTogether)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenTogether = true;
-
-			if (!ReadNumber(value, valueLength, &plan->watchTogether) || plan->watchTogether < 2 || plan->watchTogether > kHudsonMostTogether)
-			{
-				return kHudsonRefusedTogetherNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "every"))
-		{
-			if (seenEvery)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenEvery = true;
-
-			// Read by hand: one or two figures, and then perhaps a dot and one more, so 0.5 is 5 tenths. Nothing else, so no "1e9" and no comma for a dot.
-			size_t const dot = (valueLength >= 3 && value[valueLength - 2] == '.') ? valueLength - 2 : valueLength;
-			bool shaped = dot >= 1 && dot <= 2 && (dot == valueLength || isdigit((unsigned char)value[valueLength - 1]));
-			int tenths = 0;
-
-			for (size_t i = 0; shaped && i < dot; i++)
-			{
-				shaped = isdigit((unsigned char)value[i]) != 0;
-				tenths = tenths * 10 + (value[i] - '0');
-			}
-
-			tenths = tenths * 10 + ((shaped && dot < valueLength) ? value[valueLength - 1] - '0' : 0);
-
-			if (!shaped || tenths < 1 || tenths > 100)
-			{
-				return kHudsonRefusedEveryNotASecond;
-			}
-
-			plan->watchEveryMs = tenths * 100;
-		}
-		else if (WordIs(place, nameLength, "watchfrom"))
-		{
-			if (seenWatchFrom)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWatchFrom = true;
-
-			// side is the camera beside the alien (the same as not saying it); eyes is his own eyes, where he stands
-			if (WordIs(value, valueLength, "eyes"))
-			{
-				plan->watchFromEyes = true;
-			}
-			else if (!WordIs(value, valueLength, "side"))
-			{
-				return kHudsonRefusedWatchFromUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "holdfire"))
-		{
-			if (seenHoldFire)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenHoldFire = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedHoldFireNotYes;
-			}
-
-			plan->holdFire = true;
-		}
-		else if (WordIs(place, nameLength, "alienat"))
-		{
-			if (seenAlienAt)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAlienAt = true;
-
-			// One place, or several with / between them: the first is the watched alien's, the others are together='s, in order
-			size_t start = 0;
-
-			plan->alienAtPlaces = 0;
-
-			while (start <= valueLength)
-			{
-				size_t end = start;
-
-				while (end < valueLength && value[end] != '/')
-				{
-					end++;
-				}
-
-				if (plan->alienAtPlaces >= kHudsonMostTogether)
-				{
-					return kHudsonRefusedTooManyPlaces;
-				}
-
-				int *const x = plan->alienAtPlaces == 0 ? &plan->alienAtX : &plan->alienAtMore[plan->alienAtPlaces - 1][0];
-				int *const y = plan->alienAtPlaces == 0 ? &plan->alienAtY : &plan->alienAtMore[plan->alienAtPlaces - 1][1];
-				int *const z = plan->alienAtPlaces == 0 ? &plan->alienAtZ : &plan->alienAtMore[plan->alienAtPlaces - 1][2];
-
-				if (!ReadPlace(value + start, end - start, x, y, z))
-				{
-					return kHudsonRefusedPlaceNotThreeNumbers;
-				}
-
-				plan->alienAtPlaces++;
-				start = end + 1;
-			}
-
-			plan->alienAtSaid = true;
-		}
-		else if (WordIs(place, nameLength, "standat"))
-		{
-			if (seenStandAt)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStandAt = true;
-
-			if (!ReadPlace(value, valueLength, &plan->standAtX, &plan->standAtY, &plan->standAtZ))
-			{
-				return kHudsonRefusedPlaceNotThreeNumbers;
-			}
-
-			plan->standAtSaid = true;
-		}
-		else if (WordIs(place, nameLength, "follow"))
-		{
-			if (seenFollow)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFollow = true;
-
-			if (valueLength == 0 || valueLength > kHudsonLongestStrategyName)
-			{
-				return kHudsonRefusedFollowName;
-			}
-
-			// Only ever compared with the names of the level's own things, but nothing on the command line is believed
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedFollowName;
-				}
-
-				plan->follow[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "walkfrom") || WordIs(place, nameLength, "walkto") || WordIs(place, nameLength, "lookat"))
-		{
-			bool const from = WordIs(place, nameLength, "walkfrom");
-			bool const to = WordIs(place, nameLength, "walkto");
-			bool *const seen = from ? &seenWalkFrom : to ? &seenWalkTo : &seenLookAt;
-			int *const x = from ? &plan->walkFromX : to ? &plan->walkToX : &plan->lookAtX;
-			int *const y = from ? &plan->walkFromY : to ? &plan->walkToY : &plan->lookAtY;
-			int *const z = from ? &plan->walkFromZ : to ? &plan->walkToZ : &plan->lookAtZ;
-
-			if (*seen)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			*seen = true;
-
-			if (!ReadPlace(value, valueLength, x, y, z))
-			{
-				return kHudsonRefusedWalkPlaceNotThreeNumbers;
-			}
-		}
-		else if (WordIs(place, nameLength, "aliens"))
-		{
-			if (seenAliens)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAliens = true;
-
-			if (!ReadNumber(value, valueLength, &plan->combatAliens))
-			{
-				return kHudsonRefusedAliensNotANumber;
-			}
-
-			if (plan->combatAliens < 1 || plan->combatAliens > kHudsonMostAliens)
-			{
-				return kHudsonRefusedAliensOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "holdseconds"))
-		{
-			if (seenHoldSeconds)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenHoldSeconds = true;
-
-			if (!ReadNumber(value, valueLength, &plan->holdSeconds))
-			{
-				return kHudsonRefusedHoldSecondsNotANumber;
-			}
-
-			if (plan->holdSeconds < 1 || plan->holdSeconds > kHudsonMostHoldSeconds)
-			{
-				return kHudsonRefusedHoldSecondsOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "tourfrom"))
-		{
-			if (seenTourFrom)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenTourFrom = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedTourFromEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedTourFromTooLong;
-			}
-
-			// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedTourFromCharacter;
-				}
-
-				plan->tourFrom[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "steam"))
-		{
-			if (seenSteam)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSteam = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedSteamNotYes;
-			}
-
-			plan->steamFolderAllowed = true;
-		}
-		else if (WordIs(place, nameLength, "coop"))
-		{
-			if (plan->coop)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedCoopNotYes;
-			}
-
-			plan->coop = true;
-		}
-		else if (WordIs(place, nameLength, "hostile"))
-		{
-			if (plan->hostile)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (WordIs(value, valueLength, "drain"))
-			{
-				plan->hostileKind = kHudsonHostileDrain;
-			}
-			else if (WordIs(value, valueLength, "watch"))
-			{
-				plan->hostileKind = kHudsonHostileWatch;
-			}
-			else if (WordIs(value, valueLength, "hold"))
-			{
-				plan->hostileKind = kHudsonHostileHold;
-			}
-			else if (WordIs(value, valueLength, "flood"))
-			{
-				plan->hostileKind = kHudsonHostileFlood;
-			}
-			else if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedCoopNotYes;
-			}
-
-			plan->hostile = true;
-		}
-		else if (WordIs(place, nameLength, "coopwalk"))
-		{
-			if (plan->coopWalk)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedCoopNotYes;
-			}
-
-			plan->coopWalk = true;
-		}
-		else if (WordIs(place, nameLength, "friendlyfire"))
-		{
-			if (plan->noFriendlyFire)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "off"))
-			{
-				return kHudsonRefusedFriendlyFireNotOff;
-			}
-
-			plan->noFriendlyFire = true;
-		}
-		else if (WordIs(place, nameLength, "alienon"))
-		{
-			// alienon=ceiling: the lane probe's alien is made hanging from the ceiling, for a run of the lane alone (Drake 11-19); floor is the default.
-			// Added 2026-11-19 by Melanikus (Frost) for the AvP port.
-			if (seenAlienOn)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAlienOn = true;
-
-			if (WordIs(value, valueLength, "ceiling"))
-			{
-				plan->alienOnCeiling = true;
-			}
-			else if (!WordIs(value, valueLength, "floor"))
-			{
-				return kHudsonRefusedAlienOnNotFloorOrCeiling;
-			}
-		}
-		else if (WordIs(place, nameLength, "lanes"))
-		{
-			// The lane probe (hudson_lanes.h): one alien made at alienat=, the player put at standat=, 1999's aliens, and a line a frame of what the alien's
-			// route is, for whether it stays on the ceiling. Added 2026-11-19 by Melanikus (Frost) for the AvP port (the owner's ceiling lanes).
-			if (plan->lanes)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			// lanes=watch: the level as he plays it, every near alien a line a frame (Bishop 11-20; added 2026-11-20 by Melanikus (Frost))
-			if (WordIs(value, valueLength, "watch"))
-			{
-				plan->lanesWatch = true;
-			}
-			else if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedLanesNotYes;
-			}
-
-			plan->lanes = true;
-		}
-		else if (WordIs(place, nameLength, "floorislava"))
-		{
-			// 1999's aliens, for the other side of a film, as the console's FLOORISLAVA OFF gives a player. Only off: the ways are on in every
-			// run without it. Added 2026-11-11 by Melanikus (Third) for the AvP port (#109's flip, F5).
-			if (plan->floorIsLavaOff)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "off"))
-			{
-				return kHudsonRefusedFloorIsLavaNotOff;
-			}
-
-			plan->floorIsLavaOff = true;
-		}
-		else if (WordIs(place, nameLength, "stock"))
-		{
-			// 1999's aliens for the lane probe: every flag of stock_flags.h off before any level (the owner 2026-11-20, through Bishop: "we need any new
-			// behavior we added behind a flag in AVPX or these tests mean nothing"). Only yes. Added 2026-11-20 by Melanikus (Vasquez) for the AvP port.
-			if (plan->stock)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedStockNotYes;
-			}
-
-			plan->stock = true;
-		}
-		else if (WordIs(place, nameLength, "fps"))
-		{
-			if (WordIs(value, valueLength, "uncapped"))
-			{
-				plan->framesPerSecond = 0;
-			}
-			else if (!ReadNumber(value, valueLength, &plan->framesPerSecond) || plan->framesPerSecond < kHudsonFewestFramesPerSecond || plan->framesPerSecond > kHudsonMostFramesPerSecond)
-			{
-				return kHudsonRefusedFramesPerSecond;
-			}
-		}
-		else if (WordIs(place, nameLength, "botsingle"))
-		{
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedBotFightUnknown;
-			}
-
-			plan->botSingle = true;
-		}
-		else if (WordIs(place, nameLength, "vsync"))
-		{
-			if (!WordIs(value, valueLength, "off"))
-			{
-				return kHudsonRefusedVsync;
-			}
-
-			plan->vsyncOff = true;
-		}
-		else if (WordIs(place, nameLength, "access"))
-		{
-			// Added 2026-11-09 by Melanikus for the AvP port: see kHudsonAccess... in hudson_plan.h
-			if (seenAccess)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAccess = true;
-
-			if (WordIs(value, valueLength, "request"))
-			{
-				plan->accessPress = kHudsonAccessRequest;
-			}
-			else if (WordIs(value, valueLength, "check"))
-			{
-				plan->accessPress = kHudsonAccessCheck;
-			}
-			else
-			{
-				return kHudsonRefusedAccessWord;
-			}
-		}
-		else if (WordIs(place, nameLength, "menus"))
-		{
-			// Added 2026-11-10 by Melanikus for the AvP port: see menuPictures in hudson_plan.h
-			if (seenMenus)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenMenus = true;
-
-			if (!WordIs(value, valueLength, "pictures"))
-			{
-				return kHudsonRefusedMenusWord;
-			}
-
-			plan->menuPictures = true;
-		}
-		else if (WordIs(place, nameLength, "accesswait"))
-		{
-			if (seenAccessWait)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAccessWait = true;
-
-			if (!ReadNumber(value, valueLength, &plan->accessWaitSeconds))
-			{
-				return kHudsonRefusedAccessWaitNotANumber;
-			}
-
-			if (plan->accessWaitSeconds < kHudsonLeastAccessWaitSeconds || plan->accessWaitSeconds > kHudsonMostAccessWaitSeconds)
-			{
-				return kHudsonRefusedAccessWaitOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "answer"))
-		{
-			// Added 2026-11-09 by Melanikus for the AvP port: see kHudsonAnswer... in hudson_plan.h
-			if (seenAnswer)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAnswer = true;
-
-			if (WordIs(value, valueLength, "letin"))
-			{
-				plan->answerPress = kHudsonAnswerLetIn;
-			}
-			else if (WordIs(value, valueLength, "no"))
-			{
-				plan->answerPress = kHudsonAnswerSayNo;
-			}
-			else
-			{
-				return kHudsonRefusedAnswerWord;
-			}
-		}
-		else if (WordIs(place, nameLength, "findgames"))
-		{
-			// Added 2026-11-09 by Melanikus for the AvP port: see findGames in hudson_plan.h
-			if (seenFindGames)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFindGames = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedFindGamesWord;
-			}
-
-			plan->findGames = true;
-		}
-		else if (WordIs(place, nameLength, "yespage"))
-		{
-			// Added 2026-11-10 by Melanikus (Third) for the AvP port: see kHudsonYesPage... in hudson_plan.h
-			if (seenYesPage)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenYesPage = true;
-
-			if (WordIs(value, valueLength, "yes"))
-			{
-				plan->yesPage = kHudsonYesPageYes;
-			}
-			else if (WordIs(value, valueLength, "no"))
-			{
-				plan->yesPage = kHudsonYesPageNo;
-			}
-			else
-			{
-				return kHudsonRefusedYesPageWord;
-			}
-		}
-		else if (WordIs(place, nameLength, "hostrow"))
-		{
-			// Added 2026-11-10 by Melanikus (Third) for the AvP port: see kHudsonHostRow... in hudson_plan.h
-			if (seenHostRow)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenHostRow = true;
-
-			if (WordIs(value, valueLength, "online"))
-			{
-				plan->hostRow = kHudsonHostRowOnline;
-			}
-			else
-			{
-				return kHudsonRefusedHostRowWord;
-			}
-		}
-		else if (WordIs(place, nameLength, "hoston"))
-		{
-			// Added 2026-11-11 by Melanikus (Third) for the AvP port: see hoston= in hudson_plan.h
-			if (seenHostOn)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenHostOn = true;
-
-			if (!ReadServerName(value, valueLength, plan->hostOn))
-			{
-				return kHudsonRefusedHostOnName;
-			}
-		}
-		else if (WordIs(place, nameLength, "joinon"))
-		{
-			// Added 2026-11-11 by Melanikus (Third) for the AvP port: see joinon= in hudson_plan.h
-			if (seenJoinOn)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenJoinOn = true;
-
-			if (!ReadServerName(value, valueLength, plan->joinOn))
-			{
-				return kHudsonRefusedJoinOnName;
-			}
-		}
-		else if (WordIs(place, nameLength, "answerafter"))
-		{
-			if (seenAnswerAfter)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenAnswerAfter = true;
-
-			if (!ReadNumber(value, valueLength, &plan->answerAfterSeconds))
-			{
-				return kHudsonRefusedAnswerAfterNotANumber;
-			}
-
-			if (plan->answerAfterSeconds < 1 || plan->answerAfterSeconds > kHudsonMostAnswerAfterSeconds)
-			{
-				return kHudsonRefusedAnswerAfterOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "ratetest"))
-		{
-			if (WordIs(value, valueLength, "fall"))
-			{
-				plan->rateTest = kHudsonRateTestFall;
-			}
-			else if (WordIs(value, valueLength, "flame"))
-			{
-				plan->rateTest = kHudsonRateTestFlame;
-			}
-			else
-			{
-				return kHudsonRefusedRateTest;
-			}
-		}
-		else if (WordIs(place, nameLength, "ghostlog"))
-		{
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedBotFightUnknown;
-			}
-
-			plan->ghostLog = true;
-		}
-		else if (WordIs(place, nameLength, "botown"))
-		{
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedBotFightUnknown;
-			}
-
-			plan->botOwn = true;
-		}
-		else if (WordIs(place, nameLength, "deathway"))
-		{
-			if (!ReadNumber(value, valueLength, &plan->deathWay) || plan->deathWay < 0 || plan->deathWay > 99)
-			{
-				return kHudsonRefusedDeathWay;
-			}
-		}
-		else if (WordIs(place, nameLength, "botweapon"))
-		{
-			if (WordIs(value, valueLength, "blades"))
-			{
-				plan->botWeapon = kHudsonBotWeaponBlades;
-			}
-			else if (WordIs(value, valueLength, "plasma"))
-			{
-				plan->botWeapon = kHudsonBotWeaponPlasma;
-			}
-			else
-			{
-				return kHudsonRefusedBotWeapon;
-			}
-		}
-		else if (WordIs(place, nameLength, "botstay"))
-		{
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedBotFightUnknown;
-			}
-
-			plan->botStay = true;
-		}
-		else if (WordIs(place, nameLength, "pictures"))
-		{
-			if (!WordIs(value, valueLength, "no"))
-			{
-				return kHudsonRefusedPicturesWord;
-			}
-
-			plan->noNetPictures = true;
-		}
-		else if (WordIs(place, nameLength, "killkind"))
-		{
-			if (WordIs(value, valueLength, "marine"))
-			{
-				plan->killKind = kHudsonBotFightMarine;
-			}
-			else if (WordIs(value, valueLength, "predator"))
-			{
-				plan->killKind = kHudsonBotFightPredator;
-			}
-			else if (WordIs(value, valueLength, "xenoborg"))
-			{
-				plan->killKind = kHudsonBotFightXenoborg;
-			}
-			else if (WordIs(value, valueLength, "queen"))
-			{
-				plan->killKind = kHudsonBotFightQueen;
-			}
-			else
-			{
-				return kHudsonRefusedKillWords;
-			}
-		}
-		else if (WordIs(place, nameLength, "killat"))
-		{
-			if (!ReadPlace(value, valueLength, &plan->killX, &plan->killY, &plan->killZ))
-			{
-				return kHudsonRefusedKillWords;
-			}
-
-			plan->killAtSaid = true;
-		}
-		else if (WordIs(place, nameLength, "killer"))
-		{
-			if (WordIs(value, valueLength, "host"))
-			{
-				plan->killerIsHost = true;
-			}
-			else if (WordIs(value, valueLength, "nobody"))
-			{
-				plan->killerIsNobody = true;
-			}
-			else if (!WordIs(value, valueLength, "join"))
-			{
-				return kHudsonRefusedKillWords;
-			}
-
-			plan->killerSaid = true;
-		}
-		else if (WordIs(place, nameLength, "botfight"))
-		{
-			if (plan->botFight != kHudsonBotFightNone)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (WordIs(value, valueLength, "alien"))
-			{
-				plan->botFight = kHudsonBotFightAlien;
-			}
-			else if (WordIs(value, valueLength, "marine"))
-			{
-				plan->botFight = kHudsonBotFightMarine;
-			}
-			else if (WordIs(value, valueLength, "predator"))
-			{
-				plan->botFight = kHudsonBotFightPredator;
-			}
-			else if (WordIs(value, valueLength, "xenoborg"))
-			{
-				plan->botFight = kHudsonBotFightXenoborg;
-			}
-			else if (WordIs(value, valueLength, "queen"))
-			{
-				plan->botFight = kHudsonBotFightQueen;
-			}
-			else if (WordIs(value, valueLength, "facehugger"))
-			{
-				plan->botFight = kHudsonBotFightFacehugger;
-			}
-			else if (WordIs(value, valueLength, "sentry"))
-			{
-				plan->botFight = kHudsonBotFightSentry;
-			}
-			else if (WordIs(value, valueLength, "plasma"))
-			{
-				plan->botFight = kHudsonBotFightPlasma;
-			}
-			else if (WordIs(value, valueLength, "flame"))
-			{
-				plan->botFight = kHudsonBotFightFlame;
-			}
-			else
-			{
-				return kHudsonRefusedBotFightUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "coopend"))
-		{
-			if (plan->coopEndSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->coopEndSeconds) || plan->coopEndSeconds < 1 || plan->coopEndSeconds > 3600)
-			{
-				return kHudsonRefusedCoopEndNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "net"))
-		{
-			if (seenNet)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenNet = true;
-
-			if (WordIs(value, valueLength, "host"))
-			{
-				plan->netMode = kHudsonNetHost;
-			}
-			else if (WordIs(value, valueLength, "join"))
-			{
-				plan->netMode = kHudsonNetJoin;
-			}
-			else
-			{
-				return kHudsonRefusedNetUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "film"))
-		{
-			if (seenFilm)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFilm = true;
-
-			// film=menus asks for a film that starts at the menus (checked against the rest below); film=no for none
-			if (WordIs(value, valueLength, "menus"))
-			{
-				plan->filmMenus = true;
-			}
-			else if (!WordIs(value, valueLength, "no"))
-			{
-				return kHudsonRefusedFilmUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "pagehold"))
-		{
-			if (seenPageHold)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenPageHold = true;
-
-			if (!ReadNumber(value, valueLength, &plan->pageHoldSeconds))
-			{
-				return kHudsonRefusedPageHoldNotANumber;
-			}
-
-			if (plan->pageHoldSeconds < 1 || plan->pageHoldSeconds > kHudsonMostPageHoldSeconds)
-			{
-				return kHudsonRefusedPageHoldOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "lamp"))
-		{
-			if (seenLamp)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLamp = true;
-
-			if (WordIs(value, valueLength, "on"))
-			{
-				plan->lampOn = true;
-			}
-			else if (WordIs(value, valueLength, "blink"))
-			{
-				plan->lampBlink = true;
-			}
-			else if (!WordIs(value, valueLength, "off"))
-			{
-				return kHudsonRefusedLampUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "lampkind"))
-		{
-			if (seenLampKind)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLampKind = true;
-
-			if (WordIs(value, valueLength, "real"))
-			{
-				plan->lampReal = true;
-			}
-			else if (!WordIs(value, valueLength, "painted"))
-			{
-				return kHudsonRefusedLampKindUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "lampat"))
-		{
-			if (seenLampAt)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLampAt = true;
-
-			if (WordIs(value, valueLength, "wide"))
-			{
-				plan->lampWide = true;
-			}
-			else if (!WordIs(value, valueLength, "shoulder"))
-			{
-				return kHudsonRefusedLampAtUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "lampsize"))
-		{
-			if (seenLampSize)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLampSize = true;
-
-			// Read by hand: "0." and one or two digits, so 0.35 is 35 hundredths. Nothing else, so no "1e9" and no comma for a dot. The limits are the lamp's own.
-			int const fewest = (int)(kShoulderLampFewestSpotSize * 100.0 + 0.5);
-			int const most = (int)(kShoulderLampMostSpotSize * 100.0 + 0.5);
-			bool const shaped = (valueLength == 3 || valueLength == 4) && value[0] == '0' && value[1] == '.' && isdigit((unsigned char)value[2]) && (valueLength == 3 || isdigit((unsigned char)value[3]));
-			int const hundredths = shaped ? (value[2] - '0') * 10 + (valueLength == 4 ? value[3] - '0' : 0) : 0;
-
-			if (!shaped || hundredths < fewest || hundredths > most)
-			{
-				return kHudsonRefusedLampSizeNotANumber;
-			}
-
-			plan->lampSizeHundredths = hundredths;
-		}
-		else if (WordIs(place, nameLength, "bright"))
-		{
-			if (seenBright)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenBright = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedBrightNotYes;
-			}
-
-			plan->brightWorld = true;
-		}
-		else if (WordIs(place, nameLength, "gun"))
-		{
-			if (seenGun)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenGun = true;
-
-			if (!ReadNumber(value, valueLength, &plan->gunSlot) || plan->gunSlot < 1 || plan->gunSlot > 15)
-			{
-				return kHudsonRefusedGunNotASlot;
-			}
-		}
-		else if (WordIs(place, nameLength, "playgun"))
-		{
-			if (seenPlayGun)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenPlayGun = true;
-
-			// One gun, so not 15, which is gun='s "each in turn"
-			if (!ReadNumber(value, valueLength, &plan->playGunSlot) || plan->playGunSlot < 1 || plan->playGunSlot > 14)
-			{
-				return kHudsonRefusedGunNotASlot;
-			}
-		}
-		else if (WordIs(place, nameLength, "stepseconds"))
-		{
-			if (seenStepSeconds)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenStepSeconds = true;
-
-			// How long one step of play=yes may take before he's moved to it: shorter for a film that should move on, never so short that a
-			// step he's really walking is cut, nor longer than ten minutes
-			if (!ReadNumber(value, valueLength, &plan->playStepSeconds) || plan->playStepSeconds < 10 || plan->playStepSeconds > 600)
-			{
-				return kHudsonRefusedStepSeconds;
-			}
-		}
-		else if (WordIs(place, nameLength, "species"))
-		{
-			if (seenSpecies)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSpecies = true;
-
-			if (WordIs(value, valueLength, "predator"))
-			{
-				plan->playAsPredator = true;
-			}
-			else if (WordIs(value, valueLength, "alien"))
-			{
-				plan->playAsAlien = true;
-			}
-			else
-			{
-				return kHudsonRefusedSpeciesNotPredator;
-			}
-		}
-		else if (WordIs(place, nameLength, "meets"))
-		{
-			if (seenMeets)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenMeets = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedMeetsNotYes;
-			}
-
-			plan->meets = true;
-		}
-		else if (WordIs(place, nameLength, "screen"))
-		{
-			if (seenScreen)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenScreen = true;
-
-			if (WordIs(value, valueLength, "main"))
-			{
-				plan->windowOnMainScreen = true;
-			}
-			else if (WordIs(value, valueLength, "away"))
-			{
-				plan->windowAway = true;   // added 2026-12-05 for the AvP port
-				// and it doesn't wait for a screen, as vsync=off: a window on no screen has none to wait for, and Windows then gives it
-				// about 30 frames a second, not the 60 a run asks for (measured 2026-12-05: 24 to 30 waiting, 55.8 not)
-				plan->vsyncOff = true;
-			}
-			else if (!WordIs(value, valueLength, "second"))
-			{
-				return kHudsonRefusedScreenWord;
-			}
-		}
-		else if (WordIs(place, nameLength, "windowslot"))
-		{
-			if (seenWindowSlot)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWindowSlot = true;
-
-			if (!ReadNumber(value, valueLength, &plan->windowSlot))
-			{
-				return kHudsonRefusedWindowSlot;
-			}
-		}
-		else if (WordIs(place, nameLength, "windowbig"))
-		{
-			if (seenWindowBig)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWindowBig = true;
-
-			// ReadNumber reads figures only, so the number is never below 0
-			if (!ReadNumber(value, valueLength, &plan->windowBig) || plan->windowBig > 1)
-			{
-				return kHudsonRefusedWindowBig;
-			}
-		}
-		else if (WordIs(place, nameLength, "windowsof"))
-		{
-			if (seenWindowsOf)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenWindowsOf = true;
-
-			if (!ReadNumber(value, valueLength, &plan->windowsTogether) || plan->windowsTogether < 1 || plan->windowsTogether > 4)
-			{
-				return kHudsonRefusedWindowsOf;
-			}
-		}
-		else if (WordIs(place, nameLength, "custommap"))
-		{
-			if (seenCustomMap)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenCustomMap = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedCustomMapEmpty;
-			}
-
-			// The same rule as a map's file name. Whether there's such a map is for the game to say, from the maps it finds.
-			if (valueLength > kCustomMapNameMost)
-			{
-				return kHudsonRefusedCustomMapName;
-			}
-
-			memcpy(plan->customMap, value, valueLength);
-			plan->customMap[valueLength] = 0;
-
-			if (!CustomMapName_IsSafe(plan->customMap, sizeof(plan->customMap)))
-			{
-				plan->customMap[0] = 0;
-				return kHudsonRefusedCustomMapName;
-			}
-		}
-		// menuread=all (#229, Frost 2026-11-27): the one value, so that a word nobody meant can't switch it on
-		else if (WordIs(place, nameLength, "menuread"))
-		{
-			if (seenMenuRead)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenMenuRead = true;
-
-			if (!WordIs(value, valueLength, "all"))
-			{
-				return kHudsonRefusedMenuReadValue;
-			}
-
-			plan->menuReadAll = true;
-		}
-		// levelstart=<seconds> (#229): long enough for the biggest stock level to load on a slow machine, and short enough that a broken copy
-		// whose set-up hangs ends as one that never got into its level, not at the run's own time limit
-		else if (WordIs(place, nameLength, "levelstart"))
-		{
-			if (seenLevelStart)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLevelStart = true;
-
-			if (!ReadNumber(value, valueLength, &plan->levelStartSeconds) || plan->levelStartSeconds < 10 || plan->levelStartSeconds > 600)
-			{
-				plan->levelStartSeconds = 0;
-				return kHudsonRefusedLevelStart;
-			}
-		}
-		else if (WordIs(place, nameLength, "siegefar"))
-		{
-			if (seenSiegeFar)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSiegeFar = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedSiegeFarEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedSiegeFarTooLong;
-			}
-
-			// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedSiegeFarCharacter;
-				}
-
-				plan->siegeFar[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "siegefrom"))
-		{
-			if (seenSiegeFrom)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSiegeFrom = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedSiegeFromEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedSiegeFromTooLong;
-			}
-
-			// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedSiegeFromCharacter;
-				}
-
-				plan->siegeFrom[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "remoterelay"))
-		{
-			// Added 2026-11-09 by Melanikus for the AvP port (server #14): see remoteRelay in hudson_plan.h
-			if (seenRemoteRelay)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenRemoteRelay = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedRemoteRelayEmpty;
-			}
-
-			if (valueLength > kHudsonLongestRelayAddress)
-			{
-				return kHudsonRefusedRemoteRelayTooLong;
-			}
-
-			// An address's digits and dots (modified 2026-11-10 by Melanikus for the AvP port, #175: a servers.cfg line's address, never a
-			// name). networking.cpp reads it again as one plain IPv4 address: nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= '0' && c <= '9') || c == '.'))
-				{
-					return kHudsonRefusedRemoteRelayCharacter;
-				}
-
-				plan->remoteRelay[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "siege"))
-		{
-			if (seenSiege)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSiege = true;
-
-			if (valueLength == 0)
-			{
-				return kHudsonRefusedSiegeEmpty;
-			}
-
-			if (valueLength > kHudsonLongestWallName)
-			{
-				return kHudsonRefusedSiegeTooLong;
-			}
-
-			// Only ever compared with the names of the level's rooms, but nothing on the command line is believed.
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-				{
-					return kHudsonRefusedSiegeCharacter;
-				}
-
-				plan->siegeRoom[i] = c;
-			}
-		}
-		else if (WordIs(place, nameLength, "look"))
-		{
-			if (seenLook)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLook = true;
-
-			if (WordIs(value, valueLength, "yes"))
-			{
-				plan->lookAllTheTime = true;
-			}
-			else if (WordIs(value, valueLength, "no"))
-			{
-				plan->lookAllTheTime = false;
-			}
-			else
-			{
-				return kHudsonRefusedLookNotYesOrNo;
-			}
-		}
-		else if (WordIs(place, nameLength, "levelfilms"))
-		{
-			if (seenLevelFilms)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenLevelFilms = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedLevelFilmsNotYes;
-			}
-
-			plan->levelFilms = true;
-		}
-		else if (WordIs(place, nameLength, "filmskip"))
-		{
-			if (plan->filmSkipSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->filmSkipSeconds) || plan->filmSkipSeconds < 1 || plan->filmSkipSeconds > 3600)
-			{
-				return kHudsonRefusedFilmSkipNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "meetsagain"))
-		{
-			if (plan->meetsAgainSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->meetsAgainSeconds) || plan->meetsAgainSeconds < 1 || plan->meetsAgainSeconds > 3600)
-			{
-				return kHudsonRefusedMeetsAgainNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "dieat"))
-		{
-			if (plan->dieAtSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->dieAtSeconds) || plan->dieAtSeconds < 1 || plan->dieAtSeconds > 3600)
-			{
-				return kHudsonRefusedDieAtNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "say"))
-		{
-			if (plan->sayAtSeconds != 0)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!ReadNumber(value, valueLength, &plan->sayAtSeconds) || plan->sayAtSeconds < 1 || plan->sayAtSeconds > 600)
-			{
-				return kHudsonRefusedSayAtNotANumber;
-			}
-		}
-		else if (WordIs(place, nameLength, "difficulty"))
-		{
-			if (seenDifficulty)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenDifficulty = true;
-
-			if (WordIs(value, valueLength, "easy"))
-			{
-				plan->difficulty = 0;
-			}
-			else if (WordIs(value, valueLength, "medium"))
-			{
-				plan->difficulty = 1;
-			}
-			else if (WordIs(value, valueLength, "hard"))
-			{
-				plan->difficulty = 2;
-			}
-			else
-			{
-				return kHudsonRefusedDifficultyUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "listplace"))
-		{
-			if (plan->listPlaceAsked)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			plan->listPlaceAsked = true;
-
-			// Only a sensible size here. Whether it's a place on the list, and the right one for level=, takes the game's own list.
-			if (!ReadNumber(value, valueLength, &plan->listPlace) || plan->listPlace > 999)
-			{
-				return kHudsonRefusedListPlaceNotANumber;
-			}
-
-			plan->meets = true;
-		}
-		else if (WordIs(place, nameLength, "gunmarine"))
-		{
-			if (seenGunMarine)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenGunMarine = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedGunMarineNotYes;
-			}
-
-			plan->gunMarine = true;
-		}
-		else if (WordIs(place, nameLength, "gunalien"))
-		{
-			if (seenGunAlien)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenGunAlien = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedGunAlienNotYes;
-			}
-
-			plan->gunAlien = true;
-		}
-		else if (WordIs(place, nameLength, "class"))
-		{
-			if (seenClass)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenClass = true;
-
-			if (WordIs(value, valueLength, "shotgun"))
-			{
-				plan->classSlider = kClassSliderFirstNew;
-			}
-			else if (WordIs(value, valueLength, "revolver"))
-			{
-				plan->classSlider = kClassSliderFirstNew + 1;
-			}
-			else if (WordIs(value, valueLength, "m79"))
-			{
-				plan->classSlider = kClassSliderFirstNew + 2;
-			}
-			else
-			{
-				return kHudsonRefusedClassNotOne;
-			}
-		}
-		else if (WordIs(place, nameLength, "play"))
-		{
-			if (plan->play)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedPlayNotYes;
-			}
-
-			plan->play = true;
-		}
-		else if (WordIs(place, nameLength, "flare"))
-		{
-			if (seenFlare)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenFlare = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedFlareNotYes;
-			}
-
-			plan->flareEachHold = true;
-		}
-		else if (WordIs(place, nameLength, "flares"))
-		{
-			// flares=yes: as he plays, a flare at an alien he sees coming within 8 m (hudson_play.h; added 2026-11-20 by Melanikus (Frost), the owner: "throwing flares
-			// when aliens approach him")
-			if (plan->playFlares)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedFlaresNotYes;
-			}
-
-			plan->playFlares = true;
-		}
-		else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
-			WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
-			WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-			WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
-			WordIs(place, nameLength, "walklook"))
-		{
-			// the lane probe's later words, and save=, read in ReadALaneProbeWord (this chain is as deep as the compiler takes)
-			const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
-
-			if (refused)
-			{
-				return refused;
-			}
-		}
-		else if (WordIs(place, nameLength, "aimnearest") || WordIs(place, nameLength, "holdground"))
-		{
-			// aimnearest=yes: as he plays, his view and gun on the nearest alien, never firing; holdground=yes: an alien close ahead on his way, and he stands or backs
-			// off (hudson_play.h; added 2026-11-20 by Melanikus (Frost), the owner and Bishop)
-			bool const aim = WordIs(place, nameLength, "aimnearest");
-			bool &asked = aim ? plan->playAimNearest : plan->playHoldGround;
-
-			if (asked)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return aim ? kHudsonRefusedAimNearestNotYes : kHudsonRefusedHoldGroundNotYes;
-			}
-
-			asked = true;
-		}
-		else if (WordIs(place, nameLength, "normals") || WordIs(place, nameLength, "normalcolours") || WordIs(place, nameLength, "wireframe"))
-		{
-			// normals=yes, normalcolours=yes, wireframe=yes: the debug views, render only (3dc/debug_view.h; added 2026-11-20 by Melanikus (Drake), the owner: "see the
-			// aliens in the dark", "Showing normals would be enough/look cool", then "display normals like we did on debugging shaders": normals= is the NORMAL LINES view)
-			bool const normals = WordIs(place, nameLength, "normals"), colours = WordIs(place, nameLength, "normalcolours");
-			bool &asked = normals ? plan->viewNormals : colours ? plan->viewNormalColours : plan->viewWireframe;
-
-			if (asked)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return normals ? kHudsonRefusedNormalsNotYes : colours ? kHudsonRefusedNormalColoursNotYes : kHudsonRefusedWireframeNotYes;
-			}
-
-			asked = true;
-		}
-		else if (WordIs(place, nameLength, "supply") || WordIs(place, nameLength, "supplyevery"))
-		{
-			// supply=N, supplyevery=S: the lane probe's own aliens, N of them, one every S seconds (hudson_lanes.h; added 2026-11-20 by Melanikus (Frost))
-			bool const every = WordIs(place, nameLength, "supplyevery");
-			bool &seen = every ? seenSupplyEvery : seenSupply;
-			int *const into = every ? &plan->supplyEvery : &plan->supply;
-
-			if (seen)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seen = true;
-
-			if (!ReadNumber(value, valueLength, into) || *into < 1 || *into > (every ? 120 : 8))
-			{
-				return kHudsonRefusedSupplyOutOfRange;
-			}
-		}
-		else if (WordIs(place, nameLength, "supplyin"))
-		{
-			// supplyin=room,room,...: the supply's aliens made only in these rooms (the corridors of his route; hudson_supply.h; added 2026-11-20 by Melanikus (Frost))
-			if (seenSupplyIn)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSupplyIn = true;
-
-			if (valueLength == 0 || valueLength >= sizeof(plan->supplyIn))
-			{
-				return kHudsonRefusedSupplyInName;
-			}
-
-			for (size_t i = 0; i < valueLength; i++)
-			{
-				char const c = value[i];
-
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '?' || c == ','))
-				{
-					return kHudsonRefusedSupplyInName;
-				}
-			}
-
-			memcpy(plan->supplyIn, value, valueLength);
-			plan->supplyIn[valueLength] = 0;
-		}
-		else if (WordIs(place, nameLength, "supplyat"))
-		{
-			if (seenSupplyAt)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSupplyAt = true;
-
-			// supplyat=around: made around him as he moves (hudson_lanes.h), not at a place
-			if (WordIs(value, valueLength, "around"))
-			{
-				plan->supplyAround = true;
-			}
-			// supplyat=ahead: in rooms by his way 15 to 40 m along it (the moving full-run supply, hudson_supply.h; Frost 2026-11-21)
-			else if (WordIs(value, valueLength, "ahead"))
-			{
-				plan->supplyAhead = true;
-			}
-			else if (!ReadPlace(value, valueLength, &plan->supplyAtX, &plan->supplyAtY, &plan->supplyAtZ))
-			{
-				return kHudsonRefusedPlaceNotThreeNumbers;
-			}
-		}
-		else if (WordIs(place, nameLength, "break"))
-		{
-			if (seenBreak)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenBreak = true;
-
-			if (WordIs(value, valueLength, "prisms"))
-			{
-				plan->breakPrisms = true;
-			}
-			else if (WordIs(value, valueLength, "video"))
-			{
-				plan->breakVideo = true;
-			}
-			else
-			{
-				return kHudsonRefusedBreakUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "vision"))
-		{
-			if (seenVision)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenVision = true;
-
-			if (!WordIs(value, valueLength, "check"))
-			{
-				return kHudsonRefusedVisionUnknown;
-			}
-
-			plan->vision = true;
-		}
-		else if (WordIs(place, nameLength, "size"))
-		{
-			if (seenSize)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenSize = true;
-			plan->sizeAsked = true;
-
-			// A short list of whole words, and not two numbers to read, because nothing on the command line is believed, and these are the only sizes anyone has a use for.
-			// 640x480, 1024x768 and 3440x1440 are for the HUD's pictures: the screen it was made for, the one whose look the HUD keeps, and an ultrawide.
-			if (WordIs(value, valueLength, "1280x720"))
-			{
-				plan->width = 1280;
-				plan->height = 720;
-			}
-			else if (WordIs(value, valueLength, "1600x900"))
-			{
-				plan->width = 1600;
-				plan->height = 900;
-			}
-			else if (WordIs(value, valueLength, "1920x1080"))
-			{
-				plan->width = 1920;
-				plan->height = 1080;
-			}
-			else if (WordIs(value, valueLength, "2560x1440"))
-			{
-				plan->width = 2560;
-				plan->height = 1440;
-			}
-			else if (WordIs(value, valueLength, "640x480"))
-			{
-				plan->width = 640;
-				plan->height = 480;
-			}
-			else if (WordIs(value, valueLength, "1024x768"))
-			{
-				plan->width = 1024;
-				plan->height = 768;
-			}
-			else if (WordIs(value, valueLength, "3440x1440"))
-			{
-				plan->width = 3440;
-				plan->height = 1440;
-			}
-			else
-			{
-				return kHudsonRefusedSizeUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "show"))
-		{
-			if (seenShow)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenShow = true;
-
-			if (!WordIs(value, valueLength, "yes"))
-			{
-				return kHudsonRefusedShowNotYes;
-			}
-
-			plan->showWindow = true;
-		}
-		else if (WordIs(place, nameLength, "machine"))
-		{
-			if (seenMachine)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenMachine = true;
-
-			if (WordIs(value, valueLength, "shared"))
-			{
-				plan->machineShared = true;
-			}
-			else if (!WordIs(value, valueLength, "alone"))
-			{
-				return kHudsonRefusedMachineUnknown;
-			}
-		}
-		else if (WordIs(place, nameLength, "compare"))
-		{
-			if (seenCompare)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenCompare = true;
-
-			if (!WordIs(value, valueLength, "relief"))
-			{
-				return kHudsonRefusedCompareUnknown;
-			}
-
-			plan->compareRelief = true;
-		}
-		else if (WordIs(place, nameLength, "record"))
-		{
-			if (seenRecord)
-			{
-				return kHudsonRefusedAskedTwice;
-			}
-
-			seenRecord = true;
+		const char *const refused = state.ReadWord(plan, place, nameLength, value, valueLength);
 
-			if (WordIs(value, valueLength, "pictures"))
-			{
-				plan->pictures = true;
-			}
-			else if (WordIs(value, valueLength, "video"))
-			{
-				plan->recordVideo = true;
-			}
-			else if (!WordIs(value, valueLength, "numbers"))
-			{
-				return kHudsonRefusedRecordUnknown;
-			}
-		}
-		else
+		if (refused)
 		{
-			return kHudsonRefusedUnknownName;
+			return refused;
 		}
 
 		place += wordLength;
 	}
 
-	if (!seenLevel || plan->level[0] == 0)
+	// Hudson's words end at the next switch; a name=value word after it would be dropped without a word, so it is refused aloud, named (DroppedWordAfterASwitch)
+	if (place && *place == '-')
+	{
+		const char *const dropped = DroppedWordAfterASwitch(place);
+
+		if (dropped)
+		{
+			return dropped;
+		}
+	}
+
+	if (!state.seenLevel || plan->level[0] == 0)
 	{
 		return kHudsonRefusedNoLevel;
 	}
 
-	if (!seenFrames)
+	if (!state.seenFrames)
 	{
 		return kHudsonRefusedNoFrames;
 	}
 
 	// Nobody is there to look, so asking for this can only be a mistake about what was asked for.
-	if (seenViews && plan->rooms == 0)
+	if (state.seenViews && plan->rooms == 0)
 	{
 		return kHudsonRefusedViewsWithoutRooms;
 	}
@@ -3335,6 +3638,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedLoadAtWithoutSave;
 	}
 
+	// restartat= is the in-game menu's Restart Level, which only single player has
+	if (plan->restartAtSeconds != 0 && plan->netMode != kHudsonNetNone)
+	{
+		return kHudsonRefusedRestartAtInANetGame;
+	}
+
 	// class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost: AvP.Network = I_Host), so
 	// it saves none there either (Drake's review, MUST 1)
 	if (plan->saveAtSeconds != 0 && (plan->classSlider != 0 || plan->listPlaceAsked))
@@ -3345,13 +3654,13 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	// The lamp is off in every run unless it asks with lamp=on or lamp=blink. The user, 2026-11-08: "Hudson tests weirdly show the marine shoulder lamp all the time,
 	// turn it off". The painted lamp is drawn from wherever the camera is, so in a run whose camera follows something else it lit that instead. A run that compares
 	// what's on the screen can't ask for it, because it would quietly spoil the comparison.
-	if (seenLamp && (plan->lampOn || plan->lampBlink) && (plan->vision || plan->compareRelief))
+	if (state.seenLamp && (plan->lampOn || plan->lampBlink) && (plan->vision || plan->compareRelief))
 	{
 		return kHudsonRefusedLampSpoilsComparing;
 	}
 
 	// A size for a lamp that isn't on would say something about the run that isn't so
-	if (seenLampSize && !plan->lampOn && !plan->lampBlink)
+	if (state.seenLampSize && !plan->lampOn && !plan->lampBlink)
 	{
 		return kHudsonRefusedLampSizeWithoutLamp;
 	}
@@ -3364,14 +3673,14 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	// A run that shares the machine films itself unless it says otherwise, because the user wants to see them, and it only reads what's already drawn, so it can't spoil a run that compares pictures. There are two ways to say no: film=no, and record=numbers,
 	// which means numbers and nothing else. A run that measures time has no film, because a film slows the frames it records, and asking for one by name there is refused just below.
 	// film=menus asks for a film too, one that starts at the menus, so only film=no is the other way round from record=video
-	if (plan->recordVideo && seenFilm && !plan->filmMenus)
+	if (plan->recordVideo && state.seenFilm && !plan->filmMenus)
 	{
 		return kHudsonRefusedFilmBothWays;
 	}
 
-	bool const saidOnlyNumbers = seenRecord && !plan->pictures && !plan->recordVideo;
+	bool const saidOnlyNumbers = state.seenRecord && !plan->pictures && !plan->recordVideo;
 
-	if (plan->machineShared && (!seenFilm || plan->filmMenus) && !saidOnlyNumbers)
+	if (plan->machineShared && (!state.seenFilm || plan->filmMenus) && !saidOnlyNumbers)
 	{
 		plan->recordVideo = true;
 	}
@@ -3388,7 +3697,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedFilmMenusWithoutFilm;
 	}
 
-	if (seenPageHold && !plan->filmMenus)
+	if (state.seenPageHold && !plan->filmMenus)
 	{
 		return kHudsonRefusedPageHoldWithoutFilmMenus;
 	}
@@ -3398,115 +3707,115 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedBreakVideoWithoutVideo;
 	}
 
-	if (seenHold && seenHoldSeconds)
+	if (state.seenHold && state.seenHoldSeconds)
 	{
 		return kHudsonRefusedHoldTwoWays;
 	}
 
-	if (seenHoldSeconds && plan->rooms == 0)
+	if (state.seenHoldSeconds && plan->rooms == 0)
 	{
 		return kHudsonRefusedHoldWithoutRooms;
 	}
 
-	if (seenTourFrom && plan->rooms < 2)
+	if (state.seenTourFrom && plan->rooms < 2)
 	{
 		return kHudsonRefusedTourFromWithoutATour;
 	}
 
-	if (seenHold && plan->rooms == 0)
+	if (state.seenHold && plan->rooms == 0)
 	{
 		return kHudsonRefusedHoldWithoutRooms;
 	}
 
-	if (seenNav && plan->rooms != 1)
+	if (state.seenNav && plan->rooms != 1)
 	{
 		return kHudsonRefusedNavWithoutOneRoom;
 	}
 
-	if (seenNav && plan->wall[0])
+	if (state.seenNav && plan->wall[0])
 	{
 		return kHudsonRefusedNavWithWall;
 	}
 
-	if (seenPace && !seenNav && !seenRoute)
+	if (state.seenPace && !state.seenNav && !state.seenRoute)
 	{
 		return kHudsonRefusedPaceWithoutWalking;
 	}
 
-	if (seenMap && !seenNav && !seenRoute)
+	if (state.seenMap && !state.seenNav && !state.seenRoute)
 	{
 		return kHudsonRefusedMapWithoutWalking;
 	}
 
-	if (seenFrameHold && !seenNav && !seenRoute)
+	if (state.seenFrameHold && !state.seenNav && !state.seenRoute)
 	{
 		return kHudsonRefusedFrameHoldWithoutWalking;
 	}
 
-	if (seenRoute && plan->rooms != 1)
+	if (state.seenRoute && plan->rooms != 1)
 	{
 		return kHudsonRefusedRouteWithoutOneRoom;
 	}
 
-	if (seenRoute && plan->wall[0])
+	if (state.seenRoute && plan->wall[0])
 	{
 		return kHudsonRefusedRouteWithWall;
 	}
 
 	// A route says where to go, so unless nav= says to stop sooner, he goes on until it ends.
-	if (seenRoute && !seenNav)
+	if (state.seenRoute && !state.seenNav)
 	{
 		plan->navModules = kHudsonMostNavModules;
 	}
 
 	// A walk takes its own two pictures, once it has got where it was going, and so does a look at the sun with no walk: see "A WALK"
 	// in hudson.cpp
-	if (plan->pictures && plan->rooms == 0 && plan->gunSlot == 0 && !(seenWalkFrom && seenWalkTo) && plan->lookSunSeconds == 0)
+	if (plan->pictures && plan->rooms == 0 && plan->gunSlot == 0 && !(state.seenWalkFrom && state.seenWalkTo) && plan->lookSunSeconds == 0)
 	{
 		return kHudsonRefusedPicturesWithoutRooms;
 	}
 
-	if (seenStrategies && plan->rooms == 0)
+	if (state.seenStrategies && plan->rooms == 0)
 	{
 		return kHudsonRefusedStrategiesWithoutRooms;
 	}
 
-	if (seenStrategy && plan->rooms == 0)
+	if (state.seenStrategy && plan->rooms == 0)
 	{
 		return kHudsonRefusedStrategyWithoutRooms;
 	}
 
-	if (seenStrategy && seenWall)
+	if (state.seenStrategy && state.seenWall)
 	{
 		return kHudsonRefusedStrategyWithWall;
 	}
 
-	if (seenStrategyLook && !seenStrategy)
+	if (state.seenStrategyLook && !state.seenStrategy)
 	{
 		return kHudsonRefusedStrategyLookWithoutStrategy;
 	}
 
-	if (seenStrategySeconds && !seenStrategy)
+	if (state.seenStrategySeconds && !state.seenStrategy)
 	{
 		return kHudsonRefusedStrategySecondsWithoutStrategy;
 	}
 
-	if (seenWall && plan->rooms == 0)
+	if (state.seenWall && plan->rooms == 0)
 	{
 		return kHudsonRefusedWallWithoutRooms;
 	}
 
-	if (seenWall && plan->rooms > 1)
+	if (state.seenWall && plan->rooms > 1)
 	{
 		return kHudsonRefusedWallInManyRooms;
 	}
 
-	if (seenWallRank && !seenWall)
+	if (state.seenWallRank && !state.seenWall)
 	{
 		return kHudsonRefusedWallRankWithoutWall;
 	}
 
-	if (seenWallRoom && !seenWall)
+	if (state.seenWallRoom && !state.seenWall)
 	{
 		return kHudsonRefusedWallRoomWithoutWall;
 	}
@@ -3522,23 +3831,23 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	// A fight is him standing where the level starts him, for as long as it takes. Holds and views would be asking for something it won't do.
-	if (plan->combatAlien && (seenWall || plan->compareRelief || seenHold || seenHoldSeconds || plan->rooms > 1 || (seenViews && plan->views != 1)))
+	if (plan->combatAlien && (state.seenWall || plan->compareRelief || state.seenHold || state.seenHoldSeconds || plan->rooms > 1 || (state.seenViews && plan->views != 1)))
 	{
 		return kHudsonRefusedCombatNotAlone;
 	}
 
-	if ((seenStrategy ? 1 : 0) + (plan->combatAlien ? 1 : 0) + ((seenNav || seenRoute) ? 1 : 0) + (plan->rooms > 1 ? 1 : 0) > 1)
+	if ((state.seenStrategy ? 1 : 0) + (plan->combatAlien ? 1 : 0) + ((state.seenNav || state.seenRoute) ? 1 : 0) + (plan->rooms > 1 ? 1 : 0) > 1)
 	{
 		return kHudsonRefusedOneJobAtATime;
 	}
 
 	// Watching an alien is a fight he doesn't take part in, so each of these only means something in a fight. alienat= and standat= also place the lane probe's alien and player
-	if ((seenWatch || seenHoldFire || ((seenAlienAt || seenStandAt) && !plan->lanes) || seenWatchFrom || seenTogether) && !plan->combatAlien)
+	if ((state.seenWatch || state.seenHoldFire || ((state.seenAlienAt || state.seenStandAt) && !plan->lanes) || state.seenWatchFrom || state.seenTogether) && !plan->combatAlien)
 	{
 		return kHudsonRefusedWatchWordsWithoutCombat;
 	}
 
-	if (seenAlienOn && !plan->lanes)
+	if (state.seenAlienOn && !plan->lanes)
 	{
 		return kHudsonRefusedAlienOnWithoutLanes;
 	}
@@ -3550,7 +3859,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		if (plan->lanesWatch)
 		{
 			// lanes=watch: the level's own aliens only, the player at standat= (added 2026-11-20 by Melanikus (Frost))
-			if (seenAlienAt || seenAlienOn)
+			if (state.seenAlienAt || state.seenAlienOn)
 			{
 				return kHudsonRefusedLanesWatchNoAlien;
 			}
@@ -3571,8 +3880,8 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 			return kHudsonRefusedLanesNeedsPlaces;
 		}
 
-		if (plan->rooms > 0 || plan->combatAlien || seenWatch || seenHoldFire || seenWatchFrom || seenTogether || (plan->play && !plan->lanesWatch) || plan->netMode != kHudsonNetNone ||
-			plan->gunSlot != 0 || seenWalkFrom || seenWalkTo || seenNav || seenRoute || seenStrategy)
+		if (plan->rooms > 0 || plan->combatAlien || state.seenWatch || state.seenHoldFire || state.seenWatchFrom || state.seenTogether || (plan->play && !plan->lanesWatch) || plan->netMode != kHudsonNetNone ||
+			plan->gunSlot != 0 || state.seenWalkFrom || state.seenWalkTo || state.seenNav || state.seenRoute || state.seenStrategy)
 		{
 			return kHudsonRefusedLanesNotAlone;
 		}
@@ -3589,7 +3898,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	// every= needs several aliens: from together=, or from several places in alienat=
-	if (seenEvery && !seenTogether && plan->alienAtPlaces <= 1)
+	if (state.seenEvery && !state.seenTogether && plan->alienAtPlaces <= 1)
 	{
 		return kHudsonRefusedEveryWithoutTogether;
 	}
@@ -3600,43 +3909,43 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedPlacesWithoutWatch;
 	}
 
-	if (plan->alienAtPlaces > 1 && seenTogether && plan->watchTogether != plan->alienAtPlaces)
+	if (plan->alienAtPlaces > 1 && state.seenTogether && plan->watchTogether != plan->alienAtPlaces)
 	{
 		return kHudsonRefusedTogetherNotThePlaces;
 	}
 
-	if (plan->alienAtPlaces > 1 && !seenTogether)
+	if (plan->alienAtPlaces > 1 && !state.seenTogether)
 	{
 		plan->watchTogether = plan->alienAtPlaces;
 	}
 
-	if (seenTogether && !plan->watchAlien)
+	if (state.seenTogether && !plan->watchAlien)
 	{
 		return kHudsonRefusedTogetherWithoutWatch;
 	}
 
-	if (seenWatchFrom && !plan->watchAlien)
+	if (state.seenWatchFrom && !plan->watchAlien)
 	{
 		return kHudsonRefusedWatchFromWithoutWatch;
 	}
 
 	// A walk is the player walking, so it needs both ends, and nothing else moving him or the camera. rooms= of any number hands the camera to a marine and makes the
 	// player only a watcher, who can walk into nothing: on 2026-11-08 a walk run with rooms=1 looked round its room and ended before the walk began.
-	if (seenWalkFrom != seenWalkTo)
+	if (state.seenWalkFrom != state.seenWalkTo)
 	{
 		return kHudsonRefusedWalkNeedsBoth;
 	}
 
-	plan->walkSaid = seenWalkFrom && seenWalkTo;
+	plan->walkSaid = state.seenWalkFrom && state.seenWalkTo;
 
 	if (plan->still && !plan->walkSaid && !plan->lookSunSeconds)
 	{
 		return kHudsonRefusedStillWithoutWalk;
 	}
 
-	plan->lookAtSaid = seenLookAt;
+	plan->lookAtSaid = state.seenLookAt;
 
-	if (seenLookAt && !plan->walkSaid)
+	if (state.seenLookAt && !plan->walkSaid)
 	{
 		return kHudsonRefusedLookAtWithoutWalk;
 	}
@@ -3658,18 +3967,18 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	}
 
 	// A fight needs rooms=1 (above), so rooms > 0 covers a walk with a fight too
-	if (plan->walkSaid && (seenStrategy || seenNav || seenRoute || plan->rooms > 0))
+	if (plan->walkSaid && (state.seenStrategy || state.seenNav || state.seenRoute || plan->rooms > 0))
 	{
 		return kHudsonRefusedWalkNotAlone;
 	}
 
 	// One alien is followed, and its first blow ends the run, so aliens made one after another would never be seen
-	if (plan->watchAlien && seenAliens)
+	if (plan->watchAlien && state.seenAliens)
 	{
 		return kHudsonRefusedWatchWithAliens;
 	}
 
-	if (seenAliens && !plan->combatAlien)
+	if (state.seenAliens && !plan->combatAlien)
 	{
 		return kHudsonRefusedAliensWithoutCombat;
 	}
@@ -3689,14 +3998,14 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedAlienWithGun;
 	}
 
-	if (plan->windowOnMainScreen && (seenWindowSlot || seenWindowsOf || seenWindowBig))
+	if (plan->windowOnMainScreen && (state.seenWindowSlot || state.seenWindowsOf || state.seenWindowBig))
 	{
 		return kHudsonRefusedWindowPartsOnMain;
 	}
 
 	// screen=away puts the window where no screen shows it, so the parts that share out the second screen, and show=yes (which brings the
 	// window forward for someone to see), mean nothing with it (added 2026-12-05 for the AvP port)
-	if (plan->windowAway && (seenWindowSlot || seenWindowsOf || seenWindowBig))
+	if (plan->windowAway && (state.seenWindowSlot || state.seenWindowsOf || state.seenWindowBig))
 	{
 		return kHudsonRefusedWindowPartsAway;
 	}
@@ -3705,7 +4014,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedShowAway;
 	}
 
-	if (seenWindowBig && plan->windowsTogether != 2)
+	if (state.seenWindowBig && plan->windowsTogether != 2)
 	{
 		return kHudsonRefusedWindowBig;
 	}
@@ -3718,35 +4027,35 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	// A walk and a hostile test turn him themselves, and a game with no campaign has an old test that does too
 	bool const aPairOnTheCampaign = plan->netMode != kHudsonNetNone && plan->coop && !plan->coopWalk && !plan->hostile;
 
-	if (!plan->play && seenStepSeconds)
+	if (!plan->play && state.seenStepSeconds)
 	{
 		return kHudsonRefusedStepSecondsWithoutPlay;
 	}
 
 	// The Online access presses (added 2026-11-09): an access run never starts a network game, accesswait= belongs to access=check alone,
 	// and the host's answer to a player asking to join is a host's
-	if (seenAccess && plan->netMode != kHudsonNetNone)
+	if (state.seenAccess && plan->netMode != kHudsonNetNone)
 	{
 		return kHudsonRefusedAccessWithNet;
 	}
 
 	// menus=pictures (added 2026-11-10): it stays at the menus and only pictures them, so it's neither a network run nor an access run
-	if (seenMenus && (plan->netMode != kHudsonNetNone || seenAccess))
+	if (state.seenMenus && (plan->netMode != kHudsonNetNone || state.seenAccess))
 	{
 		return kHudsonRefusedMenusWithOthers;
 	}
 
-	if (seenAccessWait && plan->accessPress != kHudsonAccessCheck)
+	if (state.seenAccessWait && plan->accessPress != kHudsonAccessCheck)
 	{
 		return kHudsonRefusedAccessWaitWithoutCheck;
 	}
 
-	if (seenAnswer && plan->netMode != kHudsonNetHost)
+	if (state.seenAnswer && plan->netMode != kHudsonNetHost)
 	{
 		return kHudsonRefusedAnswerWithoutHost;
 	}
 
-	if (seenAnswerAfter && !seenAnswer)
+	if (state.seenAnswerAfter && !state.seenAnswer)
 	{
 		return kHudsonRefusedAnswerAfterWithoutAnswer;
 	}
@@ -3760,7 +4069,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedAnswerWithRelayHost;
 	}
 
-	if (seenFindGames && plan->netMode != kHudsonNetJoin)
+	if (state.seenFindGames && plan->netMode != kHudsonNetJoin)
 	{
 		return kHudsonRefusedFindGamesWithoutJoin;
 	}
@@ -3768,12 +4077,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	// yespage= and hostrow= (added 2026-11-10 by Melanikus (Third) for the AvP port): the yes page opens at an access run's first press,
 	// Online access; and a host through the rows is a deathmatch host's, which
 	// neither hosts by itself as the menus start (relay_auto.h) nor plays a campaign
-	if (seenYesPage && plan->accessPress != kHudsonAccessRequest && plan->accessPress != kHudsonAccessCheck)
+	if (state.seenYesPage && plan->accessPress != kHudsonAccessRequest && plan->accessPress != kHudsonAccessCheck)
 	{
 		return kHudsonRefusedYesPageWithoutAccess;
 	}
 
-	if (seenHostRow && plan->netMode != kHudsonNetHost)
+	if (state.seenHostRow && plan->netMode != kHudsonNetHost)
 	{
 		return kHudsonRefusedHostRowWithoutHost;
 	}
@@ -3783,56 +4092,56 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedSayAtWithoutHost;
 	}
 
-	if (seenHostRow && (CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners")))
+	if (state.seenHostRow && (CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners")))
 	{
 		return kHudsonRefusedHostRowWithRelayAuto;
 	}
 
-	if (seenHostRow && plan->coop)
+	if (state.seenHostRow && plan->coop)
 	{
 		return kHudsonRefusedHostRowWithCoop;
 	}
 
 	// hoston= and joinon= (added 2026-11-11 by Melanikus (Third) for the AvP port): a host through the rows names its server, as nothing is
 	// chosen for a player ("No auto choice, they choose"), and each name is for the one way in that chooses one
-	if (seenHostRow && !seenHostOn)
+	if (state.seenHostRow && !state.seenHostOn)
 	{
 		return kHudsonRefusedHostRowWithoutHostOn;
 	}
 
-	if (seenHostOn && !seenHostRow)
+	if (state.seenHostOn && !state.seenHostRow)
 	{
 		return kHudsonRefusedHostOnWithoutHostRow;
 	}
 
-	if (seenJoinOn && !plan->findGames)
+	if (state.seenJoinOn && !plan->findGames)
 	{
 		return kHudsonRefusedJoinOnWithoutFindGames;
 	}
 
-	if (seenSiegeFrom && !seenSiege)
+	if (state.seenSiegeFrom && !state.seenSiege)
 	{
 		return kHudsonRefusedSiegeFromWithoutSiege;
 	}
 
-	if (seenRemoteRelay && plan->netMode == kHudsonNetNone)
+	if (state.seenRemoteRelay && plan->netMode == kHudsonNetNone)
 	{
 		return kHudsonRefusedRemoteRelayWithoutNet;
 	}
 
 	// A hostile run sends the other game bad messages on purpose, of every kind (yes, drain, watch, hold, flood). Through a relay beyond this
 	// machine, the other end could be anybody's game, so none of them ever goes there (Primary's read of this line, 2026-11-09).
-	if (seenRemoteRelay && plan->hostile)
+	if (state.seenRemoteRelay && plan->hostile)
 	{
 		return kHudsonRefusedRemoteRelayHostile;
 	}
 
-	if (seenSiegeFar && !seenSiege)
+	if (state.seenSiegeFar && !state.seenSiege)
 	{
 		return kHudsonRefusedSiegeFarWithoutSiege;
 	}
 
-	if (seenSiege)
+	if (state.seenSiege)
 	{
 		if (!aPairOnTheCampaign || plan->botFight != kHudsonBotFightNone || plan->killKind != kHudsonBotFightNone)
 		{
@@ -3843,12 +4152,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		plan->noFriendlyFire = true;
 	}
 
-	if (seenLook && !aPairOnTheCampaign)
+	if (state.seenLook && !aPairOnTheCampaign)
 	{
 		return kHudsonRefusedLookNeedsAPair;
 	}
 
-	if (!seenLook && aPairOnTheCampaign)
+	if (!state.seenLook && aPairOnTheCampaign)
 	{
 		bool const aFight = plan->botFight != kHudsonBotFightNone || plan->killKind != kHudsonBotFightNone;
 
@@ -3925,18 +4234,34 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedFlareWithoutHolds;
 	}
 
+	// cloak=yes: the picture would have a Predator in it, so a run that compares pictures can't; and plotfilm= and cloak= both act as a hold starts
+	if (plan->cloakedPredator && (plan->vision || plan->compareRelief))
+	{
+		return kHudsonRefusedCloakSpoilsComparing;
+	}
+
+	if (plan->cloakedPredator && (plan->rooms == 0 || plan->combatAlien || plan->navModules || plan->strategy[0] || plan->listStrategies))
+	{
+		return kHudsonRefusedCloakWithoutHolds;
+	}
+
+	if (plan->plotFilm && (plan->rooms == 0 || plan->combatAlien || plan->navModules || plan->strategy[0] || plan->listStrategies))
+	{
+		return kHudsonRefusedPlotFilmWithoutHolds;
+	}
+
 	// supply=: the lane probe's own aliens as he plays (lanes=watch, play=yes), at supplyat=, one every supplyevery= seconds, 10 without it
-	if (seenSupplyIn && seenSupplyAt)
+	if (state.seenSupplyIn && state.seenSupplyAt)
 	{
 		return kHudsonRefusedSupplyInAndAt;
 	}
 
-	if ((seenSupply || seenSupplyAt || seenSupplyEvery || seenSupplyIn) && !(plan->lanes && plan->lanesWatch && plan->play))
+	if ((state.seenSupply || state.seenSupplyAt || state.seenSupplyEvery || state.seenSupplyIn) && !(plan->lanes && plan->lanesWatch && plan->play))
 	{
 		return kHudsonRefusedSupplyWithoutPlay;
 	}
 
-	if ((seenSupply || seenSupplyEvery) != (seenSupplyAt || seenSupplyIn) || (seenSupplyEvery && !seenSupply))
+	if ((state.seenSupply || state.seenSupplyEvery) != (state.seenSupplyAt || state.seenSupplyIn) || (state.seenSupplyEvery && !state.seenSupply))
 	{
 		return kHudsonRefusedSupplyNeedsPlace;
 	}
@@ -3969,6 +4294,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->crouchAtSeconds != 0 && plan->play)
 	{
 		return kHudsonRefusedCrouchAtWithPlay;
+	}
+
+	if (plan->visionAtFrame != 0 && plan->visionMode == 0)
+	{
+		return kHudsonRefusedVisionAtWithoutMode;
 	}
 
 	if (plan->rearGuard > 0 && !plan->play)
@@ -4016,13 +4346,13 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedVisionWithoutPictures;
 	}
 
-	if (plan->vision && (plan->compareRelief || seenStrategy || plan->combatAlien || seenNav || seenRoute))
+	if (plan->vision && (plan->compareRelief || state.seenStrategy || plan->combatAlien || state.seenNav || state.seenRoute))
 	{
 		return kHudsonRefusedVisionWithoutViews;
 	}
 
 	// Someone may be watching a run that shares the machine. Pictures stay the usual size, so that they compare with the last ones.
-	if (!seenSize && plan->machineShared && !plan->pictures)
+	if (!state.seenSize && plan->machineShared && !plan->pictures)
 	{
 		plan->width = kHudsonWatchedWidth;
 		plan->height = kHudsonWatchedHeight;

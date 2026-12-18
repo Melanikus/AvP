@@ -33,8 +33,12 @@
 // them, looking past the end of a list stops the program at once. Without them, it reads whatever happens to be in memory there, and a
 // check such as "a texture nothing has heard of gets the flat picture" can pass by luck: memory that happens to be zero reads as "no
 // picture here". That is how take-out row 38 went unnoticed on GitHub's machine. So the test refuses to build without the checks.
+#ifdef _WIN32
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "texture_relief_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "texture_relief_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 static int checksFailed = 0;

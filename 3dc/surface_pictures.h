@@ -8,7 +8,15 @@
 #ifndef SURFACE_PICTURES_H
 #define SURFACE_PICTURES_H
 
+#ifdef USE_D3D9
 #include <d3d9.h>
+#else
+// No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
+struct IDirect3DDevice9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
+struct IDirect3DSurface9;
+struct IDirect3DTexture9;
+#endif
 
 // Whether this card has what the pictures need at all: shader model 3, and three pictures drawn at once. Without that, nothing that
 // feeds the pictures needs to run.

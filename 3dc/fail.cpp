@@ -2,7 +2,7 @@
 // the game. Written 2026-11-08 by Melanikus for the AvP port (issue #87). See fail.h. Credit: this does the job of Jamie Lokier's
 // fail(), from 1995; it's new code, written from what the game's callers need, not from his.
 #include "fail.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include <stdio.h>
 #include <stdlib.h>

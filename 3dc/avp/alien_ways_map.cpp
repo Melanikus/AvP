@@ -1,4 +1,6 @@
 // See alien_ways_map.h. Written 2026-11-08 by Melanikus for the AvP port.
+// Modified 2026-12-15 by Melanikus for the AvP port: BoxOf rounds down without floor(), which costs about 139 cycles a call on 32-bit Linux.
+// Modified 2026-12-15 by Melanikus for the AvP port: the corners and the touches are sorted by every number they have, so every compiler makes the same map.
 #include "alien_ways_map.h"
 
 #include <float.h>
@@ -12,6 +14,9 @@ namespace
 {
 	// The corners are sorted into boxes a metre on each side, so what's near an edge can be found without looking at every corner.
 	int const kBox = 1000;
+
+	// The furthest a box's number can be from 0 and still fit in KeyOf's 17 bits (see KeyOf)
+	double const kMostBoxNumber = 65536.0;
 
 	// Each edge is walked in steps of half a metre, and at each step the boxes within kAlienWaysTouch of it are looked in. Half a box, so no box
 	// an edge passes through is missed.
@@ -58,9 +63,23 @@ namespace
 	}
 
 	// Which box a number falls in. Rounded down, for numbers below 0 too.
+	//
+	// What keeps the number small enough to be an int. Only two places ask: a corner of a kept polygon (step 2 of BuildIt), and a point on an
+	// edge between two kept corners, moved kAlienWaysTouch either way (JoinEdge). Step 1 leaves out every polygon with a corner further out than
+	// kAlienWaysMostCoordinate (FarOut), so every box number here is within about 64,000 either side of 0. The number is still held to 65,536
+	// either side (the most KeyOf takes) before it becomes an int: a number too big for an int, or not a number at all, can't be turned into
+	// one, so if a new caller ever forgot the check it would get a wrong box, never undefined behaviour. The limit goes first in std::min,
+	// which gives back its first number when the other isn't a number.
+	//
+	// Why not floor(). On the 32-bit Linux game, floor() (glibc's) saves and restores the whole x87 floating-point state on every call: about
+	// 139 cycles. Joining a level's polygons up asks for 24 box numbers at each half-metre step along every edge, 20.6 million for the Colony,
+	// and those calls were most of its 1.5 seconds (measured 2026-12-15; the Windows game builds the same map in about 0.2 seconds). Cutting
+	// the fraction off and going one down when that went up (which only happens below 0) gives exactly the answer floor() gives.
 	int BoxOf(double v)
 	{
-		return static_cast<int>(floor(v / kBox));
+		double const q = std::max(-kMostBoxNumber, std::min(kMostBoxNumber, v / kBox));
+		int const cut = static_cast<int>(q);
+		return cut > q ? cut - 1 : cut;
 	}
 
 	// One box's key, from its three numbers. A kept corner is at most 64 km out and each box a metre, so each number is within 65,536 either side
@@ -632,7 +651,14 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 	firstCorner.push_back(static_cast<int>(cornerX.size()));
 	GiveBack(&keep);
 
-	std::sort(buckets.begin(), buckets.end(), [](const Corner &a, const Corner &b) { return a.box < b.box; });
+	// Sorted by every number a corner has: its box, then its polygon, then x, y and z. Sorted by the box alone, the corners in one box would be
+	// left in whatever order the compiler's own library leaves things that sort the same, and the libraries differ (Microsoft's and gcc's do).
+	// The touches below would then be found in another order, step 4 would keep other points for some pairs, and the same level would get
+	// another map from another compiler: 18,081 of the Colony's 66,643 stretches differed between the Windows and the Linux game (2026-12-15).
+	std::sort(buckets.begin(), buckets.end(), [](const Corner &a, const Corner &b)
+	{
+		return a.box != b.box ? a.box < b.box : a.polygon != b.polygon ? a.polygon < b.polygon : a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+	});
 
 	// Too many corners in one box would make joining up the polygons there take a long time
 	for (size_t i = 0; i < buckets.size();)
@@ -701,7 +727,12 @@ const char *AlienWaysMap::BuildIt(const std::vector<AlienWaysPolygon> &polygons)
 	GiveBack(&cornerX); GiveBack(&cornerY); GiveBack(&cornerZ);
 
 	// --- 4. Make one join for each pair that touches, with the stretch between its two touching points furthest apart
-	std::sort(touches.begin(), touches.end(), [](const Touch &a, const Touch &b) { return a.low != b.low ? a.low < b.low : a.high < b.high; });
+	// Sorted by every number a touch has, for the same reason as the corners above: a pair keeps its first 16 points, and of two stretches as
+	// long as each other the first, so the order of a pair's touches picks its stretch, and that order has to be the same on every compiler.
+	std::sort(touches.begin(), touches.end(), [](const Touch &a, const Touch &b)
+	{
+		return a.low != b.low ? a.low < b.low : a.high != b.high ? a.high < b.high : a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z;
+	});
 
 	size_t joins = 0;
 

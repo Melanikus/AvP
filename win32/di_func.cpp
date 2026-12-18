@@ -8,12 +8,12 @@
 
 #define DIRECTINPUT_VERSION 0x0800
 
-#include "logString.h"
+#include "logstring.h"
 #include "hudson.h"
 #include <dinput.h>
 #include <XInput.h> // XInput API
 #include "io.h"
-#include "Input.h"
+#include "input.h"
 #include "3dc.h"
 #include "module.h"
 #include "inline.h"
@@ -23,7 +23,7 @@
 #include "user_io.h"
 #include "reentrant_queue.h"
 #include "console.h"
-#include "onscreenKeyboard.h"
+#include "OnScreenKeyboard.h"
 #include "iofocus.h"
 #include "showcmds.h"
 

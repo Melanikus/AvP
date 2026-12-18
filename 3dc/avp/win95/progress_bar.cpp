@@ -20,7 +20,7 @@
 #include "TextureManager.h"
 #include "d3d_render.h"
 #include "io.h"
-#include "Input.h"
+#include "input.h"
 #include "language.h"
 #include "d3d_hud.h"
 

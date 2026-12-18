@@ -34,7 +34,7 @@
 #include "kshape.h"
 #include "d3_func.h"
 #include "d3d_render.h"
-#include "logString.h"
+#include "logstring.h"
 #include "pixel_lights.h"
 #include "surface_pictures.h"
 #include "shadow_shoot.h"

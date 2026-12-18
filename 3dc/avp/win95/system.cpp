@@ -43,11 +43,12 @@ New sound system
 #include "bh_rubberduck.h"
 #include "game_statistics.h"
 #include "MusicPlayer.h"
-#include "logString.h"
+#include "logstring.h"
 #include "savegame.h"   // SaveGame_NoteTheLevel: the level a save records (added 2026-11-10)
 #include "save_level_record.h"   // kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "custom_maps.h"   // CustomMaps_Playing: a custom map's record names it kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "avpx_data.h"   // AvPxData_ForgetLevel: AvPx's tables of the level, forgotten at its end (added 2026-12-06 for the AvP port)
+#include "avpx_parent.h"   // AvPxParent_BindAtLevelStart: a restart binds Set Parent's links again (added 2026-12-18 for the AvP port, AvP #468)
 
 
 // EXTERNS
@@ -301,6 +302,9 @@ void RestartLevel()
 
 	create_strategies_from_list();
 	AssignAllSBNames();
+	// AvPx's Set Parent (avpx_parent.h): the links the level gave bound again to the objects just made, as the level's first start binds them
+	// (game.cpp). A load then puts the save on top (savegame.cpp, AvPxParent_AfterLoad). Added 2026-12-18 for the AvP port, AvP #468
+	AvPxParent_BindAtLevelStart();
 
 	SetupVision();
 	InitObjectVisibilities();

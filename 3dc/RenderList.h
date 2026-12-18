@@ -34,6 +34,8 @@
 #include <vector>
 #include "renderStates.h"
 #include "renderer.h"
+#include "VertexBuffer.h"   // (Modified 2026-12-15 for the AvP port: these two came in through d3_func.h before)
+#include "IndexBuffer.h"
 
 const int kLayerWorld = 0;
 const int kLayerWeapon = 1;

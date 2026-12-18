@@ -1173,7 +1173,7 @@ Shape_Vertex_Chunk::~Shape_Vertex_Chunk()
 
 BOOL Shape_Vertex_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -1249,7 +1249,7 @@ Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Sub_Shape_Chunk * par
 
 BOOL Shape_Vertex_Normal_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -1360,7 +1360,7 @@ Shape_Polygon_Normal_Chunk::~Shape_Polygon_Normal_Chunk()
 
 BOOL Shape_Polygon_Normal_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -1479,7 +1479,7 @@ Shape_Polygon_Chunk::Shape_Polygon_Chunk (Shape_Sub_Shape_Chunk * parent, const 
 
 BOOL Shape_Polygon_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -1731,7 +1731,7 @@ uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
 
 BOOL Shape_UV_Coord_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -1900,7 +1900,7 @@ tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 
 BOOL Shape_Texture_Filenames_Chunk::output_chunk (HANDLE &hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 
@@ -2049,7 +2049,7 @@ size_t Shape_Header_Chunk::size_chunk()
 
 BOOL Shape_Header_Chunk::output_chunk(HANDLE & hand)
 {
-	unsigned long junk;
+	DWORD junk;
 	BOOL ok;
 	char * data_block;
 

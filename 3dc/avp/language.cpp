@@ -51,7 +51,7 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "menus.h"
-#include "logString.h"
+#include "logstring.h"
 
 void ChangeWindowsSize(uint32_t width, uint32_t height);
 

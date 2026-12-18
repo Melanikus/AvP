@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# run-gl-hostile-tests.sh: builds and runs the two hostile-input tests of the OpenGL shadow mask and surface pictures on Linux (Ubuntu, 32-bit gcc), and with "mutations" as the first
+# word, each mutation red: the real source with one line broken, which a test must catch. Written 2026-12-15 for the AvP port.
+#
+#   bash tests/linux/run-gl-hostile-tests.sh [mutations] [folder of the third-party headers: AL/, enet/, fmt/ ...]
+#
+# Neither test needs an X server or a card: what the files ask of the window and the card is faked in the tests (their heads say how). Each prints "N ok, M failed".
+# THE MUTATIONS. Each one is a sed on a COPY of the file (the repository's own files are never changed), the test built against the copy, and it is RED when the test fails to
+# build, crashes, or says "M failed" with M above 0. A mutation that stays green is a SURVIVOR: a check that cannot fail, said at the end, and the exit code is 1.
+set -u
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+mode=""
+[ "${1:-}" = "mutations" ] && { mode=mutations; shift; }
+third="${1:-}"
+out="${TMPDIR:-/tmp}/avp-gl-hostile-$$"
+mkdir -p "$out/mut"
+
+inc=""
+for d in 3dc 3dc/video 3dc/avp 3dc/avp/support 3dc/avp/win95 3dc/avp/win95/frontend 3dc/avp/win95/gadgets 3dc/include 3dc/win95 win32 \
+	dependencies/libbinkdec/include dependencies/libsmackerdec/include dependencies/khronos-opengl/include posix/include posix; do
+	inc="$inc -I$root/$d"
+done
+[ -n "$third" ] && inc="$inc -I$third"
+
+# THE WORD SIZE (added 2026-12-18): 32-bit is the default, as CMakeLists.txt's main build; AVP_WORD=64 builds and runs the same tests 64-bit (what CI's 64-bit Linux job does)
+case "${AVP_WORD:-32}" in
+	32) wordflag=-m32 ;;
+	64) wordflag=-m64 ;;
+	*) echo "AVP_WORD is 32 or 64, not '${AVP_WORD}'"; exit 2 ;;
+esac
+
+# the same settings as CMakeLists.txt: 32-bit (or 64, above), SSE2, unsigned char, no fused multiply-add, 64-bit files and times
+flags="-std=gnu++17 $wordflag -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -w -DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64"
+
+# build <program> <test source> <the file under test> [folder of the file under test, for a mutated copy]
+build_mask() { # <folder holding render_gl_shadow_mask.cpp and .h> <program>
+	g++ $flags -I"$1" $inc "$root/tests/linux/gl_shadow_mask_test.cpp" "$1/render_gl_shadow_mask.cpp" -o "$2" 2>"$out/build.txt"
+}
+build_surface() { # <folder holding render_gl_surface_pictures.cpp> <program>
+	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/3dc/render_math.cpp" -o "$2" 2>"$out/build.txt"
+}
+
+status=0
+
+if [ -z "$mode" ]; then
+	echo "== gl_shadow_mask_test"
+	build_mask "$root/3dc" "$out/mask" || { echo "gl_shadow_mask_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	"$out/mask" || status=1
+	echo "== gl_shadow_mask_test (a card that lacks a function)"
+	"$out/mask" missing || status=1
+
+	echo "== gl_surface_pictures_test"
+	build_surface "$root/3dc" "$out/surface" || { echo "gl_surface_pictures_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	"$out/surface" || status=1
+
+	rm -rf "$out"
+	exit $status
+fi
+
+# ---- the mutations
+survivors=0
+reds=0
+
+# one <name> <test: mask|surface|missing> <file> <sed expression>
+mutate() {
+	local name=$1 which=$2 file=$3 expr=$4
+	# ONLY=<regex of names> runs just those mutations (to try a changed one without the whole run)
+	[ -n "${ONLY:-}" ] && ! echo "$name" | grep -qE "$ONLY" && return
+	rm -rf "$out/mut"; mkdir -p "$out/mut"
+	cp "$root/3dc/render_gl_shadow_mask.cpp" "$root/3dc/render_gl_shadow_mask.h" "$root/3dc/render_gl_surface_pictures.cpp" "$out/mut/"
+	tr -d '\r' < "$root/3dc/$file" > "$out/mut/$file.orig"
+	sed "$expr" "$out/mut/$file.orig" > "$out/mut/$file"
+	if cmp -s "$out/mut/$file" "$out/mut/$file.orig"; then
+		echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"
+		survivors=$((survivors + 1))
+		return
+	fi
+
+	local result
+	case "$which" in
+		surface)
+			if ! build_surface "$out/mut" "$out/mut/p"; then echo "  RED (does not build)   $name"; reds=$((reds + 1)); return; fi
+			result=$("$out/mut/p" 2>&1); local code=$?;;
+		*)
+			if ! build_mask "$out/mut" "$out/mut/p"; then echo "  RED (does not build)   $name"; reds=$((reds + 1)); return; fi
+			if [ "$which" = missing ]; then result=$("$out/mut/p" missing 2>&1); else result=$("$out/mut/p" 2>&1); fi
+			local code=$?;;
+	esac
+	if [ $code -ne 0 ]; then
+		echo "  RED   $name   ($(echo "$result" | grep -c FAILED) checks failed, exit $code)"
+		reds=$((reds + 1))
+	else
+		echo "  SURVIVED   $name"
+		survivors=$((survivors + 1))
+	fi
+}
+
+echo "== mutations of render_gl_shadow_mask.cpp / .h"
+mutate "a window of no size is not refused"                 mask render_gl_shadow_mask.cpp 's/ || width < 1 || height < 1)/)/'
+mutate "a size change does not make a new mask"              mask render_gl_shadow_mask.cpp 's/maskWidth != width || maskHeight != height/false/'
+mutate "the old mask is not given back on a size change"     mask render_gl_shadow_mask.cpp '0,/\t\tGiveBack();/s//\t\t;/'
+mutate "a refusal is tried again every frame"                mask render_gl_shadow_mask.cpp 's/\t\tif (failedWidth == width && failedHeight == height)/\t\tif (false)/'
+mutate "a refusal holds whatever size the window changes to" mask render_gl_shadow_mask.cpp 's/failedWidth == width && failedHeight == height/failedWidth != 0/'
+mutate "the world's depth failing is ignored"                mask render_gl_shadow_mask.cpp 's/if (!copied)/if (false)/'
+mutate "a depth to copy from is not used"                    mask render_gl_shadow_mask.cpp 's/depthFrom != 0 ? GLTarget_CopyDepth(depthFrom, maskTarget) : //'
+mutate "the bind failing is ignored"                         mask render_gl_shadow_mask.cpp 's/return GLTarget_Bind(maskTarget);/GLTarget_Bind(maskTarget); return true;/'
+mutate "a run with no screen still asks the card"            mask render_gl_shadow_mask.cpp 's/if (Headless || !EnsureFunctions()/if (!EnsureFunctions()/'
+mutate "DrawInto(true) with no mask says yes"                mask render_gl_shadow_mask.cpp 's/return maskTarget != 0 && GLTarget_Bind(maskTarget);/GLTarget_Bind(maskTarget); return true;/'
+mutate "DrawInto(false) does not bind the screen"            mask render_gl_shadow_mask.cpp 's/\t\tGLTarget_BindScreen();/\t\t;/'
+mutate "Empty does not turn the scissor off"                 mask render_gl_shadow_mask.cpp 's/\tgl.Disable(GL_SCISSOR_TEST);/\t;/'
+mutate "Empty does not put the scissor back"                 mask render_gl_shadow_mask.cpp 's/\t\tgl.Enable(GL_SCISSOR_TEST);/\t\t;/'
+mutate "Empty turns the scissor on when it was off"          mask render_gl_shadow_mask.cpp 's/\tif (scissor)$/\tif (true)/'
+mutate "Empty clears with no mask"                           mask render_gl_shadow_mask.cpp 's/if (maskTarget == 0 || !EnsureFunctions())/if (!EnsureFunctions())/'
+mutate "the given-back mask is not forgotten"                mask render_gl_shadow_mask.cpp 's/\tmaskTarget = 0;//'
+mutate "Release does not forget a refusal"                   mask render_gl_shadow_mask.cpp '/^void GLShadowMask_Release()/,/^}/ { s/^\tfailedWidth = 0;$/\t;/; s/^\tfailedHeight = 0;$/\t;/ }'
+mutate "the mask is emptied to something other than 0"       mask render_gl_shadow_mask.cpp 's/GLTarget_ClearColour(maskTarget, 0, 0.0f, 0.0f, 0.0f, 0.0f)/GLTarget_ClearColour(maskTarget, 0, 1.0f, 0.0f, 0.0f, 0.0f)/'
+mutate "a function the card lacks is not noticed"            missing render_gl_shadow_mask.cpp 's/all = all && address != NULL;/;/'
+mutate "the flare grey: not a number paints"                 mask render_gl_shadow_mask.h 's/if (!(amount > 0.0f))/if (amount < 0.0f)/'
+# the two guards of an amount above 1 (the early return at 1 and the final clamp to 255) each cover the other, so either gone alone is an EQUIVALENT mutant (nothing can show it); both gone is the one that must be red
+mutate "the flare grey: above 1 is held by neither guard"       mask render_gl_shadow_mask.h 's/if (amount >= 1.0f)/if (amount >= 1.0e30f)/; s/return grey > 255 ? 255 : grey;/return grey;/'
+mutate "the flare grey: rounded down"                        mask render_gl_shadow_mask.h 's/if ((float)grey < scaled)/if (false)/'
+
+echo "== mutations of render_gl_surface_pictures.cpp"
+S=render_gl_surface_pictures.cpp
+mutate "a draw with no axes goes on"                         surface $S 's/ || worldAxes == NULL)/)/'
+mutate "a window of no size is not refused"                  surface $S 's/ || width < 1 || height < 1 || !EnsureFunctions())/ || !EnsureFunctions())/'
+mutate "a size change does not make new targets"             surface $S 's/targetsWidth == width && targetsHeight == height/true/'
+mutate "a refusal is tried again every frame"                surface $S 's/ || (failedWidth == width && failedHeight == height))/ || false)/'
+mutate "a refusal holds whatever size the window changes to" surface $S 's/failedWidth == width && failedHeight == height/failedWidth != 0/'
+mutate "a refusal of the card is forgotten at a new size (the capability flag is gone)" surface $S 's/cannotDrawThem || //'
+mutate "Release does not forget what the card or renderer lacks"  surface $S '/^void SurfacePictures_Release()/,/^}/ s/^\tcannotDrawThem = false;$/\t;/'
+mutate "the reason is written for each size, not once"            surface $S '/void SayOnce(const char \*why)/,/^\t}/ s/if (said != why)/if (true)/'
+mutate "the surface pictures are not given back first"       surface $S 's/\t\tGLTarget_Release(surfaceTarget);   \/\/ the one that took the distance picture goes first/\t\tGLTarget_Release(distanceTarget);/'
+mutate "the distance picture is kept when the surface ones are refused" surface $S 's/^\t\tGiveTheTargetsBack();$/\t\t;/'
+# (a refused draw fails before it changes any setting, so its PutBack is an EQUIVALENT mutant when gone; the one that must be red is the PutBack at the end of a whole draw)
+mutate "the card's settings are not put back after a whole draw"    surface $S 's/^\tPutBack(saved);$/\t;/'
+mutate "the screen is not bound again after a refused draw"  surface $S '0,/\t\tGLTarget_BindScreen();/s//\t\t;/'
+mutate "a draw adding to a list still clears"                surface $S 's/\tif (!addToWhatIsThere)$/\tif (true)/'
+mutate "the normals are not emptied by a draw"               surface $S 's/\t\tGLTarget_ClearColour(surfaceTarget, 1, 0, 0, 0, 0);//'
+mutate "Release does not forget a refusal"                   surface $S '/^void SurfacePictures_Release()/,/^}/ { s/^\tfailedWidth = 0;$/\t;/; s/^\tfailedHeight = 0;$/\t;/ }'
+mutate "a run with no screen can draw them"                  surface $S 's/if (Headless || !PlatformGL_IsReady() || !EnsureFunctions())/if (!PlatformGL_IsReady() || !EnsureFunctions())/'
+mutate "a card that can't draw them keeps the relief on"     surface $S 's/\t\ttextureRelief.TurnOff();//'
+mutate "the end does not give back every target"             surface $S 's/\tGLTarget_ReleaseAll();//'
+mutate "the end does not give back the list of normals"      surface $S 's/\tSurfaceNormals_Release();$/\t;/'
+mutate "the start makes the list for a different size"       surface $S 's/SurfaceNormals_Create(kMainListCorners);/SurfaceNormals_Create(kMainListCorners + 1);/'
+mutate "the relief depth is set with no walk"                surface $S 's/march ? ReliefDepthNow : 0.0f/ReliefDepthNow/'
+mutate "the height flip is lost"                             surface $S 's/ReliefHeightFlipped ? -1.0f : 1.0f/1.0f/'
+mutate "the tilt flip is lost"                               surface $S 's/ReliefTiltFlipped ? -1.0f : 1.0f/1.0f/'
+mutate "relief could run with the pictures off"              surface $S 's/return textureRelief.IsOn() && d3d.surfaceReliefEffect/return d3d.surfaceReliefEffect/'
+mutate "the distance is not cleared to far"                  surface $S 's/GLTarget_ClearColour(distanceTarget, 0, 1.0f, 1.0f, 1.0f, 1.0f)/GLTarget_ClearColour(distanceTarget, 0, 0.0f, 0.0f, 0.0f, 0.0f)/'
+mutate "the draws asked are not counted"                     surface $S 's/\tdrawsAsked++;//'
+
+echo "$reds red, $survivors survived or were not made"
+rm -rf "$out"
+[ $survivors -eq 0 ] || exit 1
+exit 0

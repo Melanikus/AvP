@@ -50,8 +50,13 @@
 //   the log lines for -dev and for a developer switch asked for without it start "developer tools:", not "shadows:", as the switches
 //   aren't all about the shadows, and the comment over them says what -dev turns on now; G is the shoulder lamp, not a shadow key (#122)
 //   the log says at the start that NEWDYNAMICCOLLISIONS is on, as every run starts (#180, new_dynamic_collisions.h)
+// Modified 2026-12-15 for the AvP port:
+//   the game's start and end are Game_Main (game_main.h), the same on every system: WinMain keeps what Windows gives for the window and
+//   calls it, and a POSIX build's main() calls it too (posix/main_posix.cpp). The few lines only Windows has (the sticky keys, the timer's
+//   period, the message box, the cursor) are marked _WIN32.
 
 #include "3dc.h"
+#include "game_main.h"
 #include "alien_ways.h"
 #include "window_slot.h"
 #include "build_identity.h"
@@ -95,7 +100,7 @@
 #include "psndplat.h"
 #include "user_profile.h"
 #include "menus.h"
-#include "configFile.h"
+#include "ConfigFile.h"
 #include "networking.h"
 #include "relay_auto.h"
 #include "relay_list.h"
@@ -103,7 +108,7 @@
 #include "renderer.h"
 #include "mp_config.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built, handed to the renderer before it makes any
-#include "logString.h"
+#include "logstring.h"
 #include "command_line_word.h"
 #include "level_switch.h"
 #include "savegame.h"
@@ -111,13 +116,15 @@
 #include "FastFile.h"
 #include "console.h"
 #include "new_dynamic_collisions.h"
+#include "platform_gl.h"   // -rendergl: an OpenGL context on the window, PlatformGL_Ask (added 2026-12-15 for the AvP port)
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
-#include "pulsar_stand_in.h"    // the star system's pulsar's stand-in launch words (pulsar_stand_in.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
+#include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
+#include "platform_time.h"
 
 #if debug
 #define MainTextPrint 1
@@ -205,9 +212,16 @@ void exit_break_point_function()
 extern void LoadKeyConfiguration();
 extern bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode);
 
+// What Windows hands WinMain for the window's start: the program's instance and how its window is first shown. WinMain keeps them here for
+// InitialiseWindowsSystem. A POSIX build has neither, so they stay 0 there, and its window layer reads neither.
+static HINSTANCE gameInstance = 0;
+static int gameShowWindow = 0;
+
+#ifdef _WIN32
 // so we can disable/enable stickey keys
 STICKYKEYS startupStickyKeys = {sizeof(STICKYKEYS), 0};
 STICKYKEYS skOff;
+#endif
 
 #ifdef _ALLOC_CONSOLE
 // The Debug build opens a console window and sends the game's printed text
@@ -231,8 +245,21 @@ static void CloseDebugConsole(void)
 #endif
 }
 
-// entry point
+#ifdef _WIN32
+// Windows' entry point: keeps what Windows gives for the window's start, then runs the game with the command line Windows gives, which is
+// everything after the program's own name, as one line
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLine, int nCmdShow)
+{
+	gameInstance = hInstance;
+	gameShowWindow = nCmdShow;
+
+	return Game_Main(lpCmdLine);
+}
+#endif
+
+// The game, from its start to its end (game_main.h). Until 2026-12-15 this was WinMain's own body; it moved here unchanged, so that every
+// system starts the game the same way, but for the few lines only Windows has, which are marked _WIN32.
+int Game_Main(char *lpCmdLine)
 {
 	StopGameIfNewFails();
 	// FIRST, before anything is read: the folder the game reads from (game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
@@ -288,6 +315,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	debugConsole = freopen("CONOUT$", "wb", stdout);
 #endif
 
+#ifdef _WIN32
 	skOff = startupStickyKeys;
 
 	// a run isn't anyone playing, so it has no business changing how the keyboard works for whoever's machine this is
@@ -299,6 +327,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &skOff, 0);
 	}
+#endif
 
 	DetermineGameVersion();
 
@@ -602,6 +631,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		extern bool RenderSeam_FixedTime;
 		extern bool RenderSeam_DropSurface;
 		extern bool RenderSeam_DropLight;
+		extern bool RenderSeam_SkipDrawing;
+		if (devSwitch("-renderskipdrawing"))
+		{
+			RenderSeam_SkipDrawing = true;
+			LogString("render seam: the frames aren't drawn; only the local player's part of the view runs (-renderskipdrawing)");
+		}
 		if (devSwitch("-renderdroplight"))
 		{
 			RenderSeam_DropLight = true;
@@ -618,6 +653,42 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			RenderSeam_FixedTime = true;
 			FastRandom_StartFrom(1);
 			LogString("render seam: every frame counts as 16 ms, and the random numbers start from 1 (-renderfixedtime)");
+		}
+		// The sim's checksum (sim_checksum.h): every N frames the world's sums go to the log, and its control moves one creature 1 mm at
+		// frame F, so the sums must see it. Added 2026-12-03 for the AvP port.
+		for (int which = 0; which < 2; which++)
+		{
+			char const *const switchName = which == 0 ? "-simchecksum=" : "-simnudge=";
+			char const *const simSwitch = devNumber(switchName);
+			if (simSwitch)
+			{
+				char *afterNumber = 0;
+				long const asked = strtol(simSwitch + strlen(switchName), &afterNumber, 10);
+				if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+				{
+					(which == 0 ? SimChecksum_Every : SimChecksum_NudgeAt) = (int)asked;
+					LogString(std::string("sim checksum: ") + switchName + std::to_string(asked));
+				}
+				else
+				{
+					LogString(std::string("sim checksum: ") + switchName + " takes a number from 1 to 1000000, so it's left off");
+				}
+			}
+		}
+		// -simlist=F, with -simchecksum: the world listed thing by thing at frame F, to name what two runs disagree on (sim_checksum.h)
+		if (char const *const listSwitch = devNumber("-simlist="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(listSwitch + strlen("-simlist="), &afterNumber, 10);
+			if (asked >= 1 && asked <= 1000000 && afterNumber && (*afterNumber == 0 || *afterNumber == ' '))
+			{
+				SimChecksum_ListAt = (int)asked;
+				LogString(std::string("sim checksum: -simlist=") + std::to_string(asked));
+			}
+			else
+			{
+				LogString("sim checksum: -simlist= takes a number from 1 to 1000000, so it's left off");
+			}
 		}
 		for (int which = 0; which < 2; which++)
 		{
@@ -642,6 +713,35 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		{
 			RenderSeam_New = true;
 			LogString("render seam: the render lists go through the seam's Direct3D 9 renderer (-rendernew)");
+		}
+		// A run with no screen (render_tripwire.h): no Direct3D, a stand-in device that counts every call made to it, and the render
+		// lists drawn by the renderer that draws nothing. Added 2026-12-03 for the AvP port.
+		extern bool Headless;
+		extern bool HeadlessControl;
+		if (devSwitch("-renderheadless"))
+		{
+			Headless = true;
+			LogString("headless: no Direct3D; a stand-in device counts every call made to it, and the render lists go to the renderer that "
+				"draws nothing (-renderheadless)");
+			if (devSwitch("-renderheadlesscontrol"))
+			{
+				HeadlessControl = true;
+				LogString("headless: the control, one deliberate call to the stand-in on the first frame, which its count must name "
+					"(-renderheadlesscontrol)");
+			}
+		}
+		// OpenGL on the game's own window in place of the Direct3D 9 device (platform_gl.h): the run is a run with no screen as far as Direct3D goes,
+		// and the window shows what OpenGL gives it. Added 2026-12-15 for the AvP port.
+		if (devSwitch("-rendergl"))
+		{
+#ifdef USE_D3D9
+			// the Direct3D 9 program carries no OpenGL (platform_gl_win32.cpp says why): OpenGL is the other program, AvPxGL.exe, and this run goes on drawing with Direct3D
+			LogString("OpenGL: -rendergl is ignored: this is the Direct3D 9 program and carries no OpenGL; AvPxGL.exe is the one that draws with it");
+#else
+			PlatformGL_Ask();
+			Headless = true;
+			LogString("OpenGL: the game's window gets an OpenGL context in place of the Direct3D device (-rendergl)");
+#endif
 		}
 		if (devSwitch("-renderdropcheck"))
 		{
@@ -671,18 +771,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			SecondSun::Words const words = SecondSun::Read(devNumber);
 
 			SunLight_SetOtherStars(words.light, words.shadows, words.boost);
-
-			for (const std::string &line : words.lines)
-			{
-				LogString(line);
-			}
-		}
-		// THE STAR SYSTEM'S PULSAR'S STAND-IN'S LAUNCH WORDS, -rendersystempulsar= and -rendersystempulsarturns=: read in 3dc/pulsar_stand_in.h,
-		// which says what each does and why they stand in for now, and put up here (added 2026-12-08 for the AvP port)
-		{
-			PulsarStandIn::Words const words = PulsarStandIn::Read(devNumber);
-
-			SunLight_SetPulsarStandIn(words.asked, words.name.c_str(), words.turns);
 
 			for (const std::string &line : words.lines)
 			{
@@ -1359,10 +1447,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 	/******* System initialisation **********/
 
+#ifdef _WIN32
 	timeBeginPeriod(1);
+#endif
 
 	// Initialise main window, windows procedure etc
-	InitialiseWindowsSystem(hInstance, nCmdShow, WinInitFull);
+	InitialiseWindowsSystem(gameInstance, gameShowWindow, WinInitFull);
 	InitialiseSystem();
 	InitialiseRenderer();
 
@@ -1387,7 +1477,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		std::string error = "Failed to initialise Direct3D backend.\n" + GetLastErrorMessage();
 		Hudson_StopIfTheGameWantsToAsk(error.c_str());
+#ifdef _WIN32
 		MessageBox(hWndMain, error.c_str(), "Couldn't create render device!", MB_OK | MB_ICONSTOP);
+#else
+		// no window to ask in: the words go where whoever started the game reads them
+		fprintf(stderr, "Couldn't create render device!\n%s\n", error.c_str());
+#endif
 		CloseDebugConsole();
 		exit(-1);
 	}
@@ -1406,7 +1501,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	// call a function to remove the red grid from the small font texture- only if the texture is loaded
 	if (MISSING_TEXTURE != AAFontImageNumber)
 	{
-		DeRedTexture((Texture)Tex_GetTextureDetails(AAFontImageNumber));
+		// a copy of the picture's details, as the cast always made: its pixels are changed on the card through it. A named copy, because only
+		// Microsoft's compiler lets a passing copy stand for a reference that can change it.
+		Texture fontPicture = (Texture)Tex_GetTextureDetails(AAFontImageNumber);
+		DeRedTexture(fontPicture);
 	}
 
 	// load slider graphics
@@ -1439,8 +1537,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 		SoundSys_SwitchOff();
 	}
 
+#ifdef _WIN32
 	// get rid of the mouse cursor
 	SetCursor(NULL);
+#endif
 
 	// load language file and setup text string access
 	InitTextStrings();
@@ -1481,7 +1581,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 			if (answer == kLevelSwitchUseIt)
 			{
 				LogString(std::string("level: loading ") + named + ", which -n names, instead of " + LevelName + ", which the menus chose");
-				strcpy_s(LevelName, sizeof(LevelName), named);
+				// named has room for kLevelSwitchMostLetters + 1 and LevelName for more (the static_assert above), so the whole name fits
+				snprintf(LevelName, sizeof(LevelName), "%s", named);
 			}
 			else if (answer != kLevelSwitchNotAsked)
 			{
@@ -1553,7 +1654,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 
 		IngameKeyboardInput_ClearBuffer();
 
-		uint32_t startTime = timeGetTime();
+		uint32_t startTime = Platform_Milliseconds();
 
 		while (AvP.MainLoopRunning && bRunning) 
 		{
@@ -1605,19 +1706,38 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 							DoAllShapeAnimations();
 
 							UpdateGame();
+
+							// The sim's checksum, right after the frame's rules have run and before anything is drawn (sim_checksum.h)
+							SimChecksum_Frame();
 						}
 
 						{
 							ProcessorStageClock clock(kProcessorViews);
 
-							AvpShowViews();
+							// -renderskipdrawing (render_seam.h): nothing is drawn, only the local player's part of the view runs
+							extern bool RenderSeam_SkipDrawing;
+							extern void AvpShowViews_TheLocalPlayersPart(void);
+
+							if (RenderSeam_SkipDrawing)
+							{
+								AvpShowViews_TheLocalPlayersPart();
+							}
+							else
+							{
+								AvpShowViews();
+							}
 						}
 
 						{
 							ProcessorStageClock clock(kProcessorHud);
 
 							// Do screen shot here so that text and hud graphics aren't shown
-							MaintainHUD();
+							extern bool RenderSeam_SkipDrawing;   // -renderskipdrawing (render_seam.h): no HUD either
+
+							if (!RenderSeam_SkipDrawing)
+							{
+								MaintainHUD();
+							}
 
 							// A tester's mark: noted now, and its picture taken when this frame is drawn
 							Mark_ReadKey();
@@ -1807,11 +1927,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 	Music_Deinit();
 	ClearMemoryPool();
 
+#ifdef _WIN32
 	// restore stickey keys setting
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &startupStickyKeys, 0);
 
 	// 'shutdown' timer
 	timeEndPeriod(1);
+#endif
 
 	if (UseMouseCentreing)
 	{

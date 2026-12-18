@@ -2059,7 +2059,7 @@ void ShapeMissing_Say(char const *shapename)
 		return;
 	}
 
-	strncpy_s(said[saidCount++], sizeof(said[0]), shapename, _TRUNCATE);
+	snprintf(said[saidCount++], sizeof(said[0]), "%s", shapename);   // as much of the name as fits, always ended (strncpy_s with _TRUNCATE did the same)
 	LogErrorStringC((std::string("a shape the game asks for by name isn't in this level's or its models' files: \"") + shapename +
 		"\"; what would show it isn't made or drawn").c_str());
 }

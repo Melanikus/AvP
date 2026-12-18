@@ -31,9 +31,8 @@
 //   2. Every call after it is closed in its callback, unsent, unless the list shows the very key that matched.
 
 #include "3dc.h"
-#include "enet\enet.h"
-#include "configFile.h"
-#include "logString.h"
+#include "enet/enet.h"
+#include "logstring.h"
 #include "networking.h"
 #include "coop_lobby.h"
 #include "relay_list.h"
@@ -52,6 +51,7 @@
 #include <string.h>
 #include <wchar.h>
 #include <new>
+#include "platform_time.h"
 
 // WinHTTP's library, which comes with Windows, and crypt32, Windows' own, to let go of the certificate WinHTTP hands over
 // (CertFreeCertificateContext)
@@ -859,7 +859,7 @@ namespace
 		// sent twice. This is the list's own thread, so the waits hold up no one's game.
 		for (int triesDone = 1; RelayList_WaitBeforeTry(triesDone, a.neverConnected) >= 0; triesDone++)
 		{
-			Sleep(static_cast<DWORD>(RelayList_WaitBeforeTry(triesDone, a.neverConnected)));
+			Platform_Sleep(static_cast<DWORD>(RelayList_WaitBeforeTry(triesDone, a.neverConnected)));
 			a = CallChecked(s, L"GET", L"/v1/relay-keys", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);
 		}
 
@@ -1785,7 +1785,7 @@ void RelayList_BeforeQuitting(unsigned int mostMs)
 	// A game still on the list comes off it, even if the networking code never said the room had ended. If it did, this does nothing.
 	RelayList_HostRoomClosed();
 
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
 	for (;;)
 	{
@@ -1798,7 +1798,7 @@ void RelayList_BeforeQuitting(unsigned int mostMs)
 			break;
 		}
 
-		DWORD const waited = GetTickCount() - started;
+		DWORD const waited = Platform_TickCount() - started;
 
 		if (waited >= mostMs)
 		{

@@ -33,7 +33,7 @@
 #include "inventory.h"
 #include "triggers.h"
 #include "mslhand.h"
-#include "Player.h"
+#include "player.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "pmove.h"
@@ -60,7 +60,7 @@
 #include "bh_far.h"
 #include "targeting.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "los.h"
 #include "psndplat.h"
 #include "bh_dummy.h"
@@ -1669,6 +1669,7 @@ typedef struct agun_save_block
 	DYNAMICSBLOCK dynamics;
 
 }AGUN_SAVE_BLOCK;
+static_assert(sizeof(AGUN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 440 : 448), "AGUN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

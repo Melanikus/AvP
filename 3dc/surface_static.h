@@ -4,7 +4,13 @@
 #ifndef SURFACE_STATIC_H
 #define SURFACE_STATIC_H
 
+#ifdef USE_D3D9
 #include <d3d9.h>
+#else
+// No Direct3D here: the card's things are named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
+struct IDirect3DDevice9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
+#endif
 
 #include "static_level.h"
 

@@ -4,7 +4,10 @@
 #ifndef STATIC_SCENE_H
 #define STATIC_SCENE_H
 
-#include <d3d9.h>
+// The Direct3D 9 device these functions take, named only, so a file that includes this for the game's side of it needs no Direct3D
+// (Modified 2026-12-15 for the AvP port: this was #include <d3d9.h>)
+struct IDirect3DDevice9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 
 #include "static_level.h"
 

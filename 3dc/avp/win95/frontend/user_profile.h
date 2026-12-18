@@ -64,6 +64,7 @@ typedef struct {
 	AvP_GameStats_Stored StatTargets;
 	enum CHEATMODE_ID CheatModeToActivate;
 } AvP_Level_Target_Desc;
+static_assert(sizeof(AvP_Level_Target_Desc) == 260, "AvP_Level_Target_Desc is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct
 {
@@ -107,6 +108,7 @@ typedef struct
 	/* Yes, it contains impossible!  So sue me! */
 
 } AVP_USER_PROFILE;
+static_assert(sizeof(AVP_USER_PROFILE) == 44556, "AVP_USER_PROFILE is kept in a file or sent over the network: its size is part of the format");
 
 
 

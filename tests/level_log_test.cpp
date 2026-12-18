@@ -517,12 +517,12 @@ static void TestTheGameUsesIt()
 	// The game's log writes a line only if it goes in (the cap on what one file makes it say, level_log.h); copying a file holds that cap
 	// from the copy's first step, a model file's copy too, and so does reading a level's AvPx data again for the editor
 	Check(ComesBefore(log, "bool const goesInTheLog = LevelLog_NoteLine(written, mustGoIn);", "if (!goesInTheLog)") &&
-	      ComesBefore(log, "if (!goesInTheLog)", "EnterCriticalSection(&listLock);"), "the game's log writes a line only if it goes in");
+	      ComesBefore(log, "if (!goesInTheLog)", "listLock.lock();"), "the game's log writes a line only if it goes in");
 	// and what stands between the two is only the return, so a line that doesn't go in is never written: with that "if" kept and
 	// its return taken out, the game would count every line past the cap and still write it. Spaces, tabs and line ends don't count.
 	std::string const notIn = "if (!goesInTheLog)";
 	size_t const notInAt = log.find(notIn);
-	size_t const listTakenAt = notInAt == std::string::npos ? std::string::npos : log.find("EnterCriticalSection(&listLock);", notInAt);
+	size_t const listTakenAt = notInAt == std::string::npos ? std::string::npos : log.find("listLock.lock();", notInAt);
 	std::string between;
 	if (listTakenAt != std::string::npos)
 	{

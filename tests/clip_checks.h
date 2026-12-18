@@ -72,7 +72,10 @@ static int logLines = 0;
 void LogString(const std::string &logString)
 {
 	logLines++;
-	fprintf(report, "  (the game logs: %s)\n", logString.c_str());
+	// the text is written by its length (a std::string knows it), the fixed words as they are: nothing here reads to a zero
+	fputs("  (the game logs: ", report);
+	fwrite(logString.data(), 1, logString.size(), report);
+	fputs(")\n", report);
 }
 
 // Clipping doesn't use these. Other functions in frustum.cpp do, so they have to exist for the test to link.

@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -110,7 +111,8 @@ static void TestBadPlans()
 	Refused("-hudson frames=1", kHudsonRefusedNoLevel);
 	Refused("-hudson level= frames=1", kHudsonRefusedNoLevel);
 	Refused("-hudson level=a", kHudsonRefusedNoFrames);
-	Refused("-hudson level=a -w frames=1", kHudsonRefusedNoFrames);
+	// a word after a switch is not read, and now says so aloud, naming it (it used to leave the run to be refused for the frames it never read)
+	Refused("-hudson level=a -w frames=1", "frames= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
 
 	Refused("-hudson derelict frames=1", kHudsonRefusedNotNameAndValue);
 	Refused("-hudson level=a frames=1 extra", kHudsonRefusedNotNameAndValue);
@@ -258,6 +260,11 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=derelict frames=5 custommap=My_map save=5 loadat=5", kHudsonRefusedLoadAtWithoutSave);
 	Refused("-hudson level=derelict frames=5 loadat=9", kHudsonRefusedLoadAtWithoutSave);
+	Refused("-hudson level=a frames=1 restartat=0", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=3601", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=x", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=5 restartat=5", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host restartat=5", kHudsonRefusedRestartAtInANetGame);
 	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
@@ -535,6 +542,13 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=medium", &plan) == 0 && plan.difficulty == 1, "medium is 1");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=hard", &plan) == 0 && plan.difficulty == 2, "hard is 2");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 dieat=12", &plan) == 0 && plan.dieAtSeconds == 12, "dieat= is read");
+		// restartat= (added 2026-12-18 for the AvP port, AvP #468): the level started again as the in-game menu's Restart Level starts it
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.restartAtSeconds == 0, "a run starts no level again unless asked");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=9", &plan) == 0 && plan.restartAtSeconds == 9, "restartat= is read");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=1", &plan) == 0 && plan.restartAtSeconds == 1, "restartat= from 1 second");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=3600", &plan) == 0 && plan.restartAtSeconds == 3600, "restartat= to an hour");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 restartat=20", &plan) == 0 && plan.loadAtSeconds == 9 && plan.restartAtSeconds == 20,
+			"restartat= goes with save= and loadat=");
 		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
@@ -784,6 +798,24 @@ static void TestBadPlans()
 	Refused("-hudson level=a frames=1 rooms=1 route=a flare=yes", kHudsonRefusedFlareWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a flare=yes", kHudsonRefusedFlareWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 strategies=list flare=yes", kHudsonRefusedFlareWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=no", kHudsonRefusedCloakNotYes);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=", kHudsonRefusedCloakNotYes);
+	Refused("-hudson level=a frames=1 rooms=1 cloak=yes cloak=yes", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check cloak=yes", kHudsonRefusedCloakSpoilsComparing);
+	Refused("-hudson level=a frames=1 rooms=1 views=3 wall=hive01 wallroom=hole compare=relief record=pictures lighting=relief cloak=yes", kHudsonRefusedCloakSpoilsComparing);
+	Refused("-hudson level=a frames=1 cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 combat=alien cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 nav=3 cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 strategies=list cloak=yes", kHudsonRefusedCloakWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=abc", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=12x", kHudsonRefusedPlotFilmNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=0", kHudsonRefusedPlotFilmOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=1000", kHudsonRefusedPlotFilmOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 plotfilm=121 plotfilm=121", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 combat=alien plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
+	Refused("-hudson level=a frames=1 rooms=1 route=a plotfilm=121", kHudsonRefusedPlotFilmWithoutHolds);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check break=prisms break=prisms", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief break=prisms", kHudsonRefusedBreakWithoutVision);
 	Refused("-hudson level=a frames=1 rooms=1 lighting=relief vision=check vision=check", kHudsonRefusedAskedTwice);
@@ -1428,14 +1460,11 @@ static std::string ReadSourceFile(const char *name)
 	std::stringstream all;
 	all << file.rdbuf();
 
-	// Windows line endings are taken out, because a copy of the repository can have them or not.
+	// Windows line endings are taken out, because a copy of the repository can have them or not. In ONE pass: taking them out one at a time, each with its own erase,
+	// moved all the text after it again, so a file of 12,000 lines (hudson.cpp) was shifted 12,000 times on every one of the 79 times it is read, and the test took two minutes.
 	std::string text = all.str();
-	std::string::size_type place = 0;
 
-	while ((place = text.find('\r', place)) != std::string::npos)
-	{
-		text.erase(place, 1);
-	}
+	text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
 
 	return text;
 }
@@ -1504,7 +1533,7 @@ static void TestTheRealGame()
 	Check(ComesBefore(video, "Config_GetInt(\"[VideoMode]\", \"Width\"", "Config_SetInt(\"[VideoMode]\", \"Width\""), "in a new folder the width is put there, then set");
 	Check(ComesBefore(video, "Config_GetInt(\"[VideoMode]\", \"Height\"", "Config_SetInt(\"[VideoMode]\", \"Height\""), "and the height");
 	Check(ComesBefore(video, "Config_GetBool(\"[VideoMode]\", \"UseVSync\"", "Config_SetBool(\"[VideoMode]\", \"UseVSync\""), "and waiting for the screen");
-	Check(Has(hudson, "size=%ux%u vsync=%s") && Has(hudson, "d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight"), "and the result says what the graphics card really got");
+	Check(Has(hudson, "size=%ux%u vsync=%s") && Has(hudson, "ScreenWidthGiven(), ScreenHeightGiven()") && Has(hudson, "return d3d.d3dpp.BackBufferWidth;") && Has(hudson, "return d3d.d3dpp.BackBufferHeight;"), "and the result says what the graphics card really got");
 
 	std::string const window = ReadSourceFile("3dc/avp/win95/win_proj.cpp");
 
@@ -1639,7 +1668,7 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (pressedThisTime || now - sawHimOutAt < 3000)"), "SOURCE: one key press each time he goes out");
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (lastAsked == 0 || now - lastAsked > 1000)\n\t{\n\t\tsawHimOutAt = now;\n\t\tpressedThisTime = false;"), "SOURCE: and a gap in the asking is a new time out");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)"), "SOURCE: which is soon after the start without dieat=");
-		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = GetTickCount() + 3000;"), "SOURCE: and after the restart with it");
+		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = Platform_TickCount() + 3000;"), "SOURCE: and after the restart with it");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"middle\" : \"2s\");"), "SOURCE: a picture 2 seconds after he gets there, or at the middle of a look at the sun");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"low\" : \"5s\");"), "SOURCE: and 5, or with the sun low");
 		Check(Has(watchCode, "else if ((plan.walkSaid || plan.lookSunSeconds > 0) && walkPictureName[0])\n\t{\n\t\t_snprintf(name, sizeof(name) - 1, \"walk-%s.png\", walkPictureName);"), "SOURCE: named for the walk or the look at the sun, and only theirs");
@@ -1652,7 +1681,7 @@ static void TestTheRealGame()
 		Check(Has(ReadSourceFile("3dc/avp/hudson_strategies.cpp"), "\t\tcase I_BehaviourFaceHugger:\n\t\t{\n\t\t\tstatic const char *const states[] = { \"approaching\", \"attacking\", \"waiting\", \"avoiding\", \"dying\", \"floating\", \"jumping\", \"about to jump\" };"), "SOURCE: a facehugger's state is said in words");
 		Check(Has(ReadSourceFile("3dc/avp/bh_facehugger.h"), "\tFHNS_Approach,\n\tFHNS_Attack,\n\tFHNS_Wait,\n\tFHNS_Avoidance,\n\tFHNS_Dying,\n\tFHNS_Floating,\n\tFHNS_Jumping,\n\tFHNS_AboutToJump,"), "SOURCE: in the order the game has them");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($LampSize) { $arguments += \" lampsize=$LampSize\" }"), "SOURCE: the script can ask for lampsize=");
-		Check(Has(watchCode, "if (plan.watchTogether > 1)\n\t{\n\t\ttogetherFirst = spot;\n\t\ttogetherFirstAt = GetTickCount();"), "SOURCE: together= makes the others round the first, from when it was made");
+		Check(Has(watchCode, "if (plan.watchTogether > 1)\n\t{\n\t\ttogetherFirst = spot;\n\t\ttogetherFirstAt = Platform_TickCount();"), "SOURCE: together= makes the others round the first, from when it was made");
 		Check(Has(Between(watchCode, "static void MakeTheOtherAliens(LONG frame)\n{", "\n}\n"), "if (!ModuleFromPosition(&spot, (MODULE *)0))"), "SOURCE: only where there's a room");
 		Check(Has(Between(watchCode, "static void MakeTheOtherAliens(LONG frame)\n{", "\n}\n"), "while (togetherTried < plan.watchTogether - 1 && togetherTried < kHudsonMostTogether - 1 && now - togetherFirstAt >= (DWORD)(togetherTried + 1) * (DWORD)plan.watchEveryMs)"), "SOURCE: never more than there are names for, and each only once its turn has come");
 		Check(Has(watchCode, "if (plan.alienAtPlaces > 1)\n\t\t{\n\t\t\tspot.vx = plan.alienAtMore[i][0];\n\t\t\tspot.vy = plan.alienAtMore[i][1] - kAlienStartsAboveTheFloor;"), "SOURCE: the others go at alienat='s places when it names them, just above, as the first does");
@@ -1727,8 +1756,8 @@ static void TestTheRealGame()
 	}
 	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (aliensMade < plan.combatAliens)"), "the next alien comes until there have been as many as were asked for");
 	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "status->Courage = ONE_FIXED << 1;"), "he keeps his courage, because someone who can't die would otherwise only ever try to run");
-	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)"), "a fight where the alien isn't being hurt moves on, so a run can't hang on it");
-	Check(ComesBefore(Between(hudson, "if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)", "static const char *HowTheFightRanOut()"), "status->Target = NULL;", "DestroyAnyStrategyBlock(alien);"), "and nothing is left pointing at the alien it takes away");
+	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (Platform_TickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)"), "a fight where the alien isn't being hurt moves on, so a run can't hang on it");
+	Check(ComesBefore(Between(hudson, "if (Platform_TickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)", "static const char *HowTheFightRanOut()"), "status->Target = NULL;", "DestroyAnyStrategyBlock(alien);"), "and nothing is left pointing at the alien it takes away");
 	Check(Has(hudson, "killed=%ld/%d stalled=%ld enemy=%s"), "and the result line counts those, so it can't be mistaken for a win");
 	Check(Has(Between(marineCode, "void MarineIsDamaged(STRATEGYBLOCK *sbPtr", "LOCALASSERT(sbPtr);"), "if (HudsonWorldIsLive) {\n\t\tHudson_HeWasHit(sbPtr, damage->Id);"), "a blow on a marine is told to a run with a fight, and only to that");
 	Check(Has(Between(hudson, "void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)", "static const char *HowTheFightRanOut()"), "NAME_ISEQUAL(block->SBname, marineName)"), "and only a blow on him counts, not on a marine the level placed");
@@ -1766,7 +1795,7 @@ static void TestTheRealGame()
 	Check(Has(saving, "D3DXIFF_PNG"), "as a file that loses nothing");
 	Check(Has(picture, "\"room%ld-view%d.png\""), "named for its view, so that two runs can be compared");
 	Check(Has(saving, "copy->Release();") && Has(saving, "screen->Release();"), "and nothing is left held");
-	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
+	Check(Has(hudson, "if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))"), "and only a run that asked for pictures has one due, in the middle of a hold");
 
 	Check(Has(hudson, "pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld"), "the result says how many pictures, what was drawn, and how many frames took the fixed walls");
 	Check(Has(hudson, "WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked,"), "with the frames that drew them first, then the frames that asked");
@@ -1817,7 +1846,7 @@ static void TestTheRealGame()
 	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "if (devSwitch(\"-staticcomparedrop\"))"), "and it needs -dev");
 	Check(ComesBefore(script, "-dev -statusoff$staticSwitches", "-hudson level=$Level"), "and they go before -hudson, because the game refuses anything after it that isn't name=value");
 	Check(ComesBefore(script, "switch ($Static)", "-dev -statusoff$staticSwitches"), "once they've been worked out");
-	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
+	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
 	Check(ComesBefore(script, "Copy-Item -LiteralPath $picture.FullName", "'run.txt'"), "and keeps the pictures with the run, before the next run clears them");
 
 	std::string const making = Between(hudson, "static void MakeTheMarine(LONG frame)", "static int GameLighting");
@@ -1950,7 +1979,10 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin", "Marine_GuardAndFace(marine, &point);"), "he's only told again if he's somewhere new, because being told every frame stops him ever turning");
 	Check(Has(watching, "if (abs(place.vx - toldToFaceFrom.vx) > kStillIsWithin || abs(place.vz - toldToFaceFrom.vz) > kStillIsWithin)"), "SOURCE: somewhere new means moved either way, along x or along z");
 	Check(Has(hudson, "toldToFaceFrom = marine->DynPtr->Position;"), "and each view starts from where he stands");
-	Check(Has(watching, "GetTickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
+	Check(Has(watching, "MillisecondsSettling() > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle)"), "a run that won't settle ends in seconds, not when frames= runs out");
+	Check(Has(hudson, "return RenderSeam_FixedTime ? (DWORD)framesSettling * 16u : Platform_TickCount() - settlingSince;"), "SOURCE: with -renderfixedtime those seconds are frames at 16 ms each, so a slow machine takes its holds at the same frames as a fast one");
+	Check(Has(hudson, "framesSettling = 0;\n\tsettlingSince = Platform_TickCount();"), "SOURCE: and the frames start again at each view, with the clock");
+	Check(Has(watching, "if (marineStage == kMarineSettling)\n\t{\n\t\tframesSettling++;"), "SOURCE: and count every frame he settles");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);"), "and it says why as it goes");
 	Check(Has(watching, "SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);\n\t\t\tSayWhereHeIs(\"he won't settle\", frame, marine);"), "SOURCE: and when he never settles, it says why before it says where he is");
 	Check(Has(watching, "HeCantStayHere(marine, \"he moved while he was meant to hold still\");"), "and so does one he moves in");
@@ -2129,6 +2161,8 @@ static void TestTourAndSharedMachine()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=640x480", &plan) == 0 && plan.width == 640 && plan.height == 480 && plan.sizeAsked, "and, for the HUD's pictures, 640x480");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=1024x768", &plan) == 0 && plan.width == 1024 && plan.height == 768, "and 1024x768");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 size=3440x1440", &plan) == 0 && plan.width == 3440 && plan.height == 1440, "and 3440x1440");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 size=320x240", &plan) == 0 && plan.width == 320 && plan.height == 240 && plan.sizeAsked, "and 320x240, for a film of a whole level in the film file's 2 GB");
+	Refused("-hudson level=a frames=1 size=320x241", kHudsonRefusedSizeUnknown);
 	Refused("-hudson level=a frames=1 size=3440x1080", kHudsonRefusedSizeUnknown);
 	Refused("-hudson level=a frames=1 size=640x4800", kHudsonRefusedSizeUnknown);
 	Check(HudsonPlan_SizeFits(1920, 1080, 2560, 1440), "1920x1080 fits on a 2560x1440 screen");
@@ -2197,6 +2231,11 @@ static void TestTourAndSharedMachine()
 	// A flare for each hold, for seeing what a flare's light does
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared flare=yes", &plan) == 0 && plan.flareEachHold, "flare=yes throws one as each hold starts");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared", &plan) == 0 && !plan.flareEachHold, "and a run that doesn't ask has none");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared cloak=yes", &plan) == 0 && plan.cloakedPredator && plan.plotFilm == 0, "cloak=yes makes a cloaked predator as each hold starts, and asks no film");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 wall=triggered_plot plotfilm=121", &plan) == 0 && plan.plotFilm == 121 && !plan.cloakedPredator, "plotfilm=121 fires plot message 121 as the first hold starts, and goes with wall=");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 plotfilm=999", &plan) == 0 && plan.plotFilm == 999, "999 is the most");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 machine=shared", &plan) == 0 && !plan.cloakedPredator && plan.plotFilm == 0, "and a run that doesn't ask for either has neither");
+	Check(Has(hudson, "Hudson_ShowWhatThisRunAsksFor(marine);   // cloak= and plotfilm="), "both are asked as a hold starts");
 	Check(Has(hudson, "visionTakenThisHold = false;\n\n\t\t\tif (plan.flareEachHold)\n\t\t\t{\n\t\t\t\tThrowFlareForThisHold();"), "it's thrown as a hold starts");
 	Check(Has(Between(hudson, "static void ThrowFlareForThisHold()", "// Is all he's doing standing in places"), "if (AvP.PlayerType == I_Marine)\n\t{\n\t\tThrowAFlare();"), "by a marine only, through the same call as the key");
 	Check(Has(Between(hudson, "static void ThrowFlareForThisHold()", "// Is all he's doing standing in places"), "if (NumberOfFlaresActive > before)\n\t{\n\t\tflaresThrown++;"), "and only the ones that really went are counted");
@@ -2240,7 +2279,8 @@ static void TestTourAndSharedMachine()
 	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "if (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn(NULL);"), "and so is one on a part of him");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!HudsonRunIsOn || !HudsonPlan_PlayersCannotDie(plan) || !player || !damage)"), "and only in a run, whose plan says so");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegeSayWhatWasTurnedAway();"), "and every blow turned away is logged");
-	Check(CountOf(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 6, "everything a siege makes is put on a floor the game can find");
+	// six places a siege makes something, and the one cloaked Predator cloak= makes (Hudson_MakeACloakedPredatorAhead, added 2026-12-15): all of them put on a floor the game can find, each with its answer used
+	Check(CountOf(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 7, "everything a siege makes, and the cloaked Predator cloak= makes, is put on a floor the game can find");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!LOS_ObjectHitPtr || LOS_Lambda > kLookFromAbove + kLookBelow)"), "and nothing is made where there is none");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (maxstblocks - NumActiveStBlocks < kBlocksKeptFree)"), "which leaves the level room for everything else");
 	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "kHudsonBotFightXenoborg)\n\t\t{\n\t\t\tCreateXenoborg(&place, 0);\n\t\t\tHudson_SiegeWakeTheXenoborgAt(place);"), "and a xenoborg the siege makes starts waking");
@@ -2267,7 +2307,7 @@ static void TestTourAndSharedMachine()
 		std::string const lampScript = ReadSourceFile("tools/hudson/run-hudson.ps1");
 		std::string const comparing = ReadSourceFile("tools/hudson/compare-pictures.ps1");
 
-		Check(Has(frames, "bool const wanted = plan.lampOn || (plan.lampBlink && (GetTickCount() / 1500) % 2 == 0);\n\n\t\tif (wanted != ShoulderLamp_IsOn())\n\t\t{\n\t\t\tShoulderLamp_Toggle();"), "a run switches the lamp through the same call as the key");
+		Check(Has(frames, "bool const wanted = plan.lampOn || (plan.lampBlink && (Platform_TickCount() / 1500) % 2 == 0);\n\n\t\tif (wanted != ShoulderLamp_IsOn())\n\t\t{\n\t\t\tShoulderLamp_Toggle();"), "a run switches the lamp through the same call as the key");
 		Check(Has(frames, "ShoulderLamp_SetRealLightWanted(plan.lampReal);"), "and asks for the real light");
 		Check(Has(frames, "if (plan.lampWide)\n\t\t{\n\t\t\tShoulderLamp_SetPlaceFromEyes(kHudsonLampWideAcross, kHudsonLampWideUp, 0.0f);"), "and moves it");
 		Check(Has(hudson, "\"lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\\n\""), "the result always says whether a run had the lamp");
@@ -2439,7 +2479,7 @@ static void TestTourAndSharedMachine()
 			"SOURCE: its name is made by the checked rule, and MoveFileA never replaces a file that's there");
 		Check(Has(naming, "memcpy(videoName, clipName, clipLength);\n\tvideoName[clipLength] = 0;"),
 			"SOURCE: the new name is copied by its letters, then ended with a 0 of its own, so the film's name is always ended");
-		Check(Has(hudson, "_snprintf(videoName, sizeof(videoName) - 1, \"hudson-video-%s-clip%02d.mp4\", filmStamp, clipNumber);"),
+		Check(Has(hudson, "_snprintf(videoName, sizeof(videoName) - 1, \"hudson-video-%s-clip%02d\" kFilmFileEnd, filmStamp, clipNumber);"),
 			"SOURCE: each clip has its own number, so none has another's name even if it can't be renamed");
 		Check(Has(hudson, "if (copy && (copySize.Width != filmSize.Width || copySize.Height != filmSize.Height || copySize.Format != filmSize.Format))"),
 			"SOURCE: a clip of another size gets a copy of its own size");
@@ -2530,7 +2570,7 @@ static void TestTourAndSharedMachine()
 		Check(Has(watchdog, "if (AStopFileAsksToEnd())\n\t\t\t{\n\t\t\t\tEndAtOnce(\"it was stopped by hand: a hudson-stop file asked it to end\", kHudsonExitStoppedByHand);"),
 			"SOURCE: a stop file ends the run as its time limit does, through EndAtOnce, so the result is written and the film finished");
 		Check(Has(Between(hudson, "static void EndAtOnce(const char *howItEnded, int code)", "TerminateProcess"), "WriteResult(howItEnded, code);"), "SOURCE: and EndAtOnce writes the result, which finishes the film, before the game ends");
-		Check(Has(watchdog, "if (GetTickCount() - stopLookedAt >= 1000)"), "SOURCE: it's looked for once a second, not every turn");
+		Check(Has(watchdog, "if (Platform_TickCount() - stopLookedAt >= 1000)"), "SOURCE: it's looked for once a second, not every turn");
 		Check(Has(looking, "if (!folder || folder[0] == 0 || runStartedFileTime == 0)"), "SOURCE: and never before the run's start is known");
 		Check(Has(looking, "GetFileAttributesExA((std::string(folder) + kHudsonStopFileName).c_str(), GetFileExInfoStandard, &file)") && !Has(looking, "CreateFile") && !Has(looking, "fopen"),
 			"SOURCE: only its kind and date are read, in the run's own folder, never what's in it");
@@ -2566,7 +2606,7 @@ static void TestTourAndSharedMachine()
 		Check(!Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfplat") && !Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfreadwrite"), "and the game doesn't link to it, so a normal game never loads it");
 		Check(Has(scriptForFilm, "if ($Record -eq 'video' -and -not ($TimingsDontMatter -and $WhileInUse)) { Stop-Here"), "the script won't make a film of a run that measures time");
 		Check(Has(scriptForFilm, "Move-Item -LiteralPath $film.FullName -Destination $kept"), "and it keeps the film with the run, because the next run clears what's left");
-		Check(Has(scriptForFilm, "-Filter 'hudson-video-*.mp4'") && Has(hudson, "\"hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4\""), "and it looks for the name the game gives it");
+		Check(Has(scriptForFilm, "-Filter 'hudson-video-*.mp4'") && Has(hudson, "\"hudson-video-%04d-%02d-%02d-%02d%02d%02d\" kFilmFileEnd") && Has(hudson, "#define kFilmFileEnd \".mp4\""), "and it looks for the name the game gives it");
 		Check(Has(scriptForFilm, "$pictureLines += \"video=$($film.Name) sha256="), "with its fingerprint in run.txt");
 	}
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lighting=relief vision=check", &plan) == 0 && !plan.breakPrisms && !plan.brightWorld, "nothing is broken on purpose unless it's asked");
@@ -2652,7 +2692,7 @@ static void TestTourAndSharedMachine()
 
 	Check(Has(writingTheResult, "if (!isTheFirst)\n\t{\n\t\tWaitForTheResultToBeOnDisk();"), "a second to end the run waits for the first's result, so that it can't be lost, and its own line goes after it");
 	Check(ComesBefore(writingTheResult, "fclose(file);", "InterlockedExchange(&resultIsOnDisk, 1);"), "and that wait ends once the result really is written");
-	Check(Has(hudson, "DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;") && Has(hudson, "while (!resultIsOnDisk && GetTickCount() - started < most)"), "and it has a limit longer than finishing a film can take");
+	Check(Has(hudson, "DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;") && Has(hudson, "while (!resultIsOnDisk && Platform_TickCount() - started < most)"), "and it has a limit longer than finishing a film can take");
 
 	std::string const afterTheFilm = Between(ReadSourceFile("3dc/avp/hudson_video_writer.cpp"), "HRESULT const finished = sink->Finalize();", "InterlockedExchange(&video.goingOn, 0);");
 
@@ -3281,8 +3321,62 @@ static void TestEachAliensOwnBlows()
 		"and every alien that comes for him is followed, once a frame of play=yes");
 }
 
+// A word after a switch is refused aloud, named (added 2026-12-15 for the AvP port): it was dropped without a word, and a run asked for lamp=on after -renderscreenat=200 had no lamp
+static void CheckWordsAfterASwitch()
+{
+	printf("Words after a switch:\n");
+
+	HudsonPlan plan;
+
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 lamp=on", &plan) == 0 && plan.lampOn, "a word before any switch is read as it was");
+	Check(HudsonPlan_Read("-dev -renderscreenat=200 -hudson level=genshd1 frames=300 lamp=on", &plan) == 0 && plan.lampOn, "and a switch BEFORE -hudson changes nothing");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -renderscreenat=200", &plan) == 0, "a switch after the words, with nothing after it, is the game's own and is let through");
+	Check(HudsonPlan_Read("-hudson frames=5 seconds=10 level=stat101_m -dev -w", &plan) == 0, "a switch and a lone letter after it are still no word");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -simchecksum=50 -renderscreenat=200", &plan) == 0, "switches with = of their own are no words");
+
+	Refused("-dev -hudson level=genshd1 frames=300 -renderscreenat=200 lamp=on", "lamp= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Refused("-dev -hudson level=genshd1 -simchecksum=50 frames=300", "frames= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Refused("-dev -hudson level=genshd1 frames=300 -rendersun   visionmode=thermal  visionat=150", "visionmode= comes after a -switch, so the run does not read it: Hudson's words go right after -hudson, before any other -switch");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -w 640 =x", &plan) == 0, "a token with no name before its = is no word");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 -w abc= -x", &plan) == 0, "nor one with nothing after it");
+}
+
+// visionmode= and visionat= (added 2026-12-15 for the AvP port): the game's vision modes put on at a frame, with no key
+static void CheckVisionWords()
+{
+	printf("The vision words:\n");
+
+	HudsonPlan plan;
+	char const *const names[6] = { "normal", "alien", "image", "thermal", "seealiens", "predtech" };
+
+	for (int n = 0; n < 6; n++)
+	{
+		char words[200];
+
+		_snprintf(words, sizeof(words) - 1, "-dev -hudson level=genshd1 frames=300 visionmode=%s", names[n]);
+		words[sizeof(words) - 1] = 0;
+		Check(HudsonPlan_Read(words, &plan) == 0 && plan.visionMode == n + 1 && plan.visionAtFrame == 0, (std::string("visionmode=") + names[n] + " is mode " + std::to_string(n + 1) + ", at the default frame").c_str());
+	}
+
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=150", &plan) == 0 && plan.visionMode == 4 && plan.visionAtFrame == 150, "visionat= says the frame");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionat=1 visionmode=alien", &plan) == 0 && plan.visionAtFrame == 1 && plan.visionMode == 2, "in either order, the first frame too");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300 visionmode=predtech visionat=100000", &plan) == 0 && plan.visionAtFrame == 100000, "and the last");
+	Check(HudsonPlan_Read("-dev -hudson level=genshd1 frames=300", &plan) == 0 && plan.visionMode == 0 && plan.visionAtFrame == 0, "no word asks for nothing");
+
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=banana", "visionmode= isn't normal, alien, image, thermal, seealiens or predtech");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=", "visionmode= isn't normal, alien, image, thermal, seealiens or predtech");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionmode=alien", "something after -hudson is there twice");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=0", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=100001", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=soon", "visionat= isn't a frame number from 1 to 100000");
+	Refused("-dev -hudson level=genshd1 frames=300 visionmode=thermal visionat=5 visionat=6", "something after -hudson is there twice");
+	Refused("-dev -hudson level=genshd1 frames=300 visionat=150", "visionat= is the frame visionmode= puts its mode on, so it needs visionmode=");
+}
+
 int main()
 {
+	CheckWordsAfterASwitch();
+	CheckVisionWords();
 	CheckBotFight();
 	CheckFriendlyFire();
 	CheckFloorIsLavaWord();

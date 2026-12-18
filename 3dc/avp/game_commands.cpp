@@ -25,12 +25,12 @@
 #include "console_command.hpp"
 #include "build_identity.h"
 #include "strutil.h"
-#include "fmvCutscenes.h"
+#include "FmvCutscenes.h"
 #include "view_switches.h"
 #include "new_dynamic_collisions.h"
 #include "floor_is_lava.h"
 #include "underwater_view.h"   // UNDERWATER (added 2026-12-05 for the AvP port)
-#include "logString.h"
+#include "logstring.h"
 
 extern void NewOnScreenMessage(char *messagePtr);
 #define UseLocalAssert TRUE
@@ -53,7 +53,7 @@ extern void NewOnScreenMessage(char *messagePtr);
 #include "lighting.h"
 #include "paintball.h"		  
 #include "decal.h"
-#include "ConsoleLog.hpp"
+#include "consolelog.hpp"
 #include "psndplat.h"
 #include "menus.h"
 #include "detaillevels.h"

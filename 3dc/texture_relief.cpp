@@ -31,7 +31,7 @@
 #include "FileStream.h"
 #include "FastFile.h"
 #include "d3_func.h"
-#include "logString.h"
+#include "logstring.h"
 
 TextureRelief textureRelief;
 

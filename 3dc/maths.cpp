@@ -17,6 +17,7 @@
 #include "io.h"
 #include "tables.h"
 #include "fast_random.h"
+#include "platform_time.h"
 
 #define UseTimsPinp TRUE
 
@@ -2220,7 +2221,7 @@ int PointInPolygon(int *point, int *polygon, int c, int ppsize)
 // it starts them from the time, so no two runs of the game draw the same numbers. WinMain calls it before anything draws one.
 void SetFastRandom(void)
 {
-	FastRandom_StartFrom(timeGetTime());
+	FastRandom_StartFrom(Platform_Milliseconds());
 }
 
 #if StandardShapeLanguage

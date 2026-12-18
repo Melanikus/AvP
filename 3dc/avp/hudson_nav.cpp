@@ -53,7 +53,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "dynblock.h"
 #include "bh_ais.h"
@@ -72,6 +72,7 @@
 #include "hudson_grid_level.h"
 #include "hudson_nav_save.h"
 #include "utilities.h"
+#include "render_seam.h"   // RenderSeam_FixedTime
 #include "hudson_nav_feel.h"
 #include "weapons.h"
 
@@ -80,9 +81,10 @@
 #include <string.h>
 #include <string>
 #include <vector>
-#include <windows.h>
+#include "os_header.h"
 #include <process.h>
 #include <mmsystem.h>
+#include "platform_time.h"
 
 extern DAMAGE_PROFILE FallingDamage;
 
@@ -285,7 +287,14 @@ bool HudsonNav_StartANewGrid()
 	nextGrid.SetCrouchAnywhere(theGrid.CrouchesAnywhere());
 	InterlockedExchange(&nextGridIsDone, 0);
 	nextGridIsBuilding = true;
-	nextGridStartedAt = GetTickCount();
+	nextGridStartedAt = Platform_TickCount();
+
+	// -renderfixedtime: built right here, so the next frame that asks takes it, the same frame in every run (see StartBuildingTheGrid)
+	if (RenderSeam_FixedTime)
+	{
+		NextGridThread(NULL);
+		return true;
+	}
 
 	uintptr_t const thread = _beginthreadex(NULL, 0, NextGridThread, NULL, 0, NULL);
 
@@ -314,7 +323,7 @@ bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds)
 	}
 
 	nextGridIsBuilding = false;
-	*milliseconds = GetTickCount() - nextGridStartedAt;
+	*milliseconds = Platform_TickCount() - nextGridStartedAt;
 
 	if (nextGrid.Ready())
 	{
@@ -350,6 +359,15 @@ static void StartBuildingTheGrid()
 
 	InterlockedExchange(&gridIsDone, 0);
 	gridIsBuilding = true;
+
+	// -renderfixedtime promises that two runs of a level reach the same frame with the same world (render_seam.h). A grid that is finished by a thread is ready at whatever frame the clock
+	// lets it be, and he stands still until then, so no two runs would walk from the same frame. In that mode it is built right here instead, before the first frame goes on.
+	if (RenderSeam_FixedTime)
+	{
+		LogString("grid: -renderfixedtime, so it is built on this thread, and he walks from the same frame in every run");
+		BuildTheGridAndSaveIt();
+		return;
+	}
 
 	uintptr_t const thread = _beginthreadex(NULL, 0, GridThread, NULL, 0, NULL);
 
@@ -784,12 +802,12 @@ static void SendHimTo(STRATEGYBLOCK *marine, AIMODULE *module, long frame, int s
 // How long a piece of work took, for the log, so that nobody has to guess what the map costs.
 static double SecondsNow()
 {
-	LARGE_INTEGER counts, perSecond;
+	int64_t counts, perSecond;
 
-	QueryPerformanceCounter(&counts);
-	QueryPerformanceFrequency(&perSecond);
+	counts = Platform_Ticks();
+	perSecond = Platform_TicksPerSecond();
 
-	return (double)counts.QuadPart / (double)perSecond.QuadPart;
+	return (double)counts / (double)perSecond;
 }
 
 // Puts his spot ahead of him, on the line towards this point: past it, if it's near, because a guard stops short of his spot. It's in his own module, so that he goes straight at it, and not by the game's way
@@ -1242,7 +1260,7 @@ static bool ReadTheRoute(const char *name)
 	*lastSlash = 0;
 
 	std::string const path = std::string(exePath) + "\\" + kRouteFolder + "\\" + name + ".txt";
-	FILE *const file = fopen(path.c_str(), "rb");
+	FILE *const file = avp_fopen(path.c_str(), "rb");
 
 	if (!file)
 	{
@@ -1281,7 +1299,7 @@ void HudsonNav_HoldTheFrameRate()
 	{
 		if (kSecondsForAFrame - (now - lastFrameEnded) > 0.002)
 		{
-			Sleep(1);
+			Platform_Sleep(1);
 		}
 
 		now = SecondsNow();

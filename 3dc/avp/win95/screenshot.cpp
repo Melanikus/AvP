@@ -12,9 +12,9 @@
 #include "ourasert.h"
 #include "renderer.h"
 #include "pheromone.h"
-#include "logString.h"
+#include "logstring.h"
 
-#include "frontend\menus.h"
+#include "frontend/menus.h"
 
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 extern int VideoModeTypeScreen;

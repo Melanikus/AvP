@@ -55,7 +55,7 @@ Source file for predator AI
 #include "ai_sight.h"
 #include "targeting.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_file_checks.h"
 #include "showcmds.h"
 #include "huddefs.h"
@@ -7144,6 +7144,7 @@ typedef struct predator_save_block
 	DYNAMICSBLOCK dynamics;
 
 }PREDATOR_SAVE_BLOCK;
+static_assert(sizeof(PREDATOR_SAVE_BLOCK) == (sizeof(void *) == 4 ? 616 : 624), "PREDATOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 
 //defines for load/save macros

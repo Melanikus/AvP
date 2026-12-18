@@ -111,7 +111,7 @@ void CheckIfMirroringIsRequired(void);
 static void ModifyHeadOrientation(void);
 void UpdateAllFMVTextures();
 void D3D_DrawBackdrop(void);
-int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int or);
+int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int obr);   // (Modified 2026-12-15 for the AvP port: the last name was or, a word of C++ itself that gcc refuses)
 
 #define TILT_THRESHOLD 128
 
@@ -780,6 +780,32 @@ void AvpShowViews(void)
 	PlatformSpecificShowViewExit(Global_VDB_Ptr, &ScreenDescriptorBlock);
 }
 
+
+// THE LOCAL PLAYER'S PART of AvpShowViews, alone, for the render seam's -renderskipdrawing (render_seam.h): what the player's own view
+// does for the game when nothing is drawn. The camera follows him (UpdateCamera) and the view's numbers are made from it
+// (PrepareVDBForShowView); the list of things in view is made, because his gun finds its target among them (CalculatePlayersTarget,
+// targeting.cpp); the alien bite's zoom runs down; his weapon acts (UpdateWeaponStateMachine: it fires his shots); and the lights
+// it made are put in place. In the same order as AvpShowViews, which does all this between its drawing. Added 2026-12-03 for the AvP
+// port.
+void AvpShowViews_TheLocalPlayersPart(void)
+{
+	UpdateCamera();
+	PrepareVDBForShowView(Global_VDB_Ptr);
+	AVPGetInViewVolumeList(Global_VDB_Ptr);
+
+	if (AlienBiteAttackInProgress)
+	{
+		CameraZoomScale += (float)NormalFrameTime / 65536.0f;
+		if (CameraZoomScale > 1.0f)
+		{
+			AlienBiteAttackInProgress = false;
+			CameraZoomScale = 1.0f;
+		}
+	}
+
+	UpdateWeaponStateMachine();
+	UpdateObjectLights(Player);
+}
 
 void InitCameraValues(void)
 {

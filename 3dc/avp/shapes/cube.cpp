@@ -25,26 +25,28 @@ Prototype CUBE Data
 
 #define CUBE_colour1 col24(255,16,16)
 
-int *CUBE_points[];
-int *CUBE_normals[];
-int *CUBE_vnormals[];
-int *CUBE_items[];
+// These are declared here and defined below. extern says so (modified 2026-12-15 for the AvP port): without it each line is a definition of an
+// array whose size isn't known, which gcc refuses and Microsoft's compiler lets through.
+extern int *CUBE_points[];
+extern int *CUBE_normals[];
+extern int *CUBE_vnormals[];
+extern int *CUBE_items[];
 
-SHAPEINSTR CUBE_instructions[];
+extern SHAPEINSTR CUBE_instructions[];
 
-int CUBE_points0[];
+extern int CUBE_points0[];
 
-int CUBE_normals0[];
+extern int CUBE_normals0[];
 
-int CUBE_vnormals0[];
+extern int CUBE_vnormals0[];
 
 /* Items Data */
-int CUBE_item0[];
-int CUBE_item1[];
-int CUBE_item2[];
-int CUBE_item3[];
-int CUBE_item4[];
-int CUBE_item5[];
+extern int CUBE_item0[];
+extern int CUBE_item1[];
+extern int CUBE_item2[];
+extern int CUBE_item3[];
+extern int CUBE_item4[];
+extern int CUBE_item5[];
 
 
 SHAPEHEADER CUBE_header =

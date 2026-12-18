@@ -118,7 +118,7 @@
 #include "TextureManager.h"
 #include "renderer.h"   // R_SetEditorPreferBmp
 #include "utilities.h"
-#include "logString.h"
+#include "logstring.h"
 #include "surface_normals.h"
 #include "shadow_reach.h"
 #include "level_file_name.h"
@@ -5315,7 +5315,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		LogString("AvPx data, " + std::string(file) + ": " + std::to_string(rideIndices.size()) + " track objects carry riders");
 	}
 
-	// SET PARENT, once every link is read: one level only (a link whose parent follows another track object is left out, whatever the order),
+	// SET PARENT, once every link is read: chains are allowed, but a loop and a chain past kParentMostDepth links are left out, whatever the order (ParentChainsWhy),
 	// and the rest go to avpx_parent, which binds them once the game has made the level's objects (game.cpp)
 	{
 		std::vector<AvPxRules::ParentRecord> links;

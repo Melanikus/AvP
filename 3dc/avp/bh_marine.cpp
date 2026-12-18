@@ -60,7 +60,7 @@
 #include "save_checks.h"
 #include "dynamics.h"
 #include "lighting.h"
-#include "Player.h"
+#include "player.h"
 #include "pfarlocs.h"
 #include "pvisible.h"
 #include "pheromone.h"
@@ -88,7 +88,7 @@
 #include "npc_kinds.h"
 #include "tables.h"
 #include "dxlog.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_file_checks.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
@@ -18450,6 +18450,7 @@ typedef struct marine_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }MARINE_SAVE_BLOCK;
+static_assert(sizeof(MARINE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 640 : 648), "MARINE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -18835,6 +18836,7 @@ typedef struct marine_squad_save_block
 	int alertZone_index;
 
 }MARINE_SQUAD_SAVE_BLOCK;
+static_assert(sizeof(MARINE_SQUAD_SAVE_BLOCK) == 80, "MARINE_SQUAD_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 #undef SAVELOAD_BEHAV
 //defines for load/save macros

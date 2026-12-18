@@ -38,6 +38,11 @@
 //   the level editor's plain polygons painted white: R_SetEditorPlainWhite
 // Modified 2026-12-11 for the AvP port:
 //   the level editor's 3D view: R_SetEditorMainViewport refuses a box starting left of or above the window
+// Modified 2026-12-15 for the AvP port:
+//   takes only the renderer's names for its things (d3d9_handles.h), not all of Direct3D 9 (d3_func.h)
+//   TextureUsage, TextureLock (from TextureManager.h) and SHADER_CONSTANT (from ShaderManager.h) are declared here, before the functions that
+//   name them: gcc refuses an enum named before it is declared, which Visual C++ lets through
+//   with no renderer picked for Direct3D 9, the build picks the renderer that draws nothing (USE_NULL_RENDERER, render_null_handles.h)
 
 #ifndef _renderer_h_
 #define _renderer_h_
@@ -46,6 +51,36 @@
 #include <string>
 #include <vector>
 #include "renderStates.h"
+
+// What a picture is for, which decides where it lives (TextureManager.h keeps the pictures)
+enum TextureUsage
+{
+	TextureUsage_Normal,
+	TextureUsage_Dynamic,
+
+	// A PICTURE DRAWN INTO ON THE CARD (added 2026-11-23 for the level editor's live picker panes, R-INT-16; see TextureManager.h's notes): 32 bits a pixel only, it
+	// lives on the card alone, so it is released for a reset of the device and made again after, as a Dynamic one is, and it is never locked (the card
+	// draws into it; nothing is written into it from here)
+	TextureUsage_RenderTarget
+};
+
+// How a picture is opened for writing: keeping what it had, or throwing it away (faster, for one written whole)
+enum TextureLock
+{
+	TextureLock_Normal,
+	TextureLock_Discard
+};
+
+// shader constant types (ShaderManager.h keeps the shaders)
+enum SHADER_CONSTANT
+{
+	CONST_INT,
+	CONST_FLOAT,
+	CONST_VECTOR3,
+	CONST_VECTOR4,
+	CONST_MATRIX
+	// etc etc
+};
 
 enum R_USAGE
 {
@@ -65,6 +100,16 @@ struct r_VertexShader;
 struct r_PixelShader;
 struct Texture;
 struct AVPTEXTURE;
+
+// The two pictures every renderer makes at its start: NO_TEXTURE, plain white, for what is drawn with no picture; MISSING_TEXTURE, for a picture
+// that couldn't be found. (Modified 2026-12-15 for the AvP port: these five were in d3_func.h, so only files that took in Direct3D had them.)
+extern texID_t NO_TEXTURE;
+extern texID_t MISSING_TEXTURE;
+
+// The screen's size: a share of its width or height in pixels, and its width
+uint32_t XPercentToScreen(float percent);
+uint32_t YPercentToScreen(float percent);
+uint32_t R_GetScreenWidth();
 
 bool R_BeginScene();
 bool R_EndScene();
@@ -91,10 +136,19 @@ bool R_ReleaseVertexBuffer (class VertexBuffer &vertexBuffer);
 bool R_LockVertexBuffer    (class VertexBuffer &vertexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, void **data, enum R_USAGE usage);
 bool R_UnlockVertexBuffer  (class VertexBuffer &vertexBuffer);
 bool R_SetVertexBuffer     (class VertexBuffer &vertexBuffer);
+#ifndef USE_D3D9
+// Direct3D 9's SetStreamSource(stream, buffer, 0, stride) for the second and third stream (1 and 2) of a vertex declaration: the surface pictures' normals (stream 1) and tangents
+// (stream 2). NULL takes the stream off. False for any other stream. Direct3D 9's game code makes the call itself (surface_normals.cpp), so only the other renderers have this.
+bool R_SetVertexStream     (uint32_t stream, class VertexBuffer *vertexBuffer);
+#endif
 bool R_DrawPrimitive       (uint32_t numPrimitives);
 //bool R_DrawIndexedPrimitive(uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives);
 uint32_t R_MostTrianglesInOneDraw();   // the most triangles the card draws in one call (its MaxPrimitiveCount); see d3_func.cpp
+// A strip of triangles from the game's own memory, with the layout given: triangles + 2 corners, stride bytes apart (Direct3D 9's
+// DrawPrimitiveUP with a strip). The tall font's letters and the film's picture are drawn so. False when nothing was drawn. Added 2026-12-15
+// for the AvP port, so those two draw with any renderer.
+bool R_DrawStripFromMemory(class VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride);
 
 // index buffer functions
 bool R_CreateIndexBuffer   (class IndexBuffer &indexBuffer);
@@ -143,6 +197,20 @@ void ChangeTranslucencyMode   (enum TRANSLUCENCY_TYPE translucencyRequired);
 void ChangeTextureAddressMode (uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE textureAddressMode);
 void ChangeFilteringMode      (uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired);
 void ChangeZWriteEnable       (enum ZWRITE_ENABLE zWriteEnable);
+
+// STRAIGHT TO THE CARD (added 2026-12-15 for the AvP port: RenderList.cpp told Direct3D 9 these itself, so it could only be built with it).
+// The functions above keep the game's own record of what the card is set to, and leave out a change the record says is made already. These
+// don't: they set the card at once and leave the record as it is, because their callers put the card back themselves afterwards
+// (RenderList::DrawOpaqueAgain, which draws a list a second time for the light passes and the level editor's tint, and the editor's lines).
+void R_StraightSetPicture     (uint32_t stage, texID_t textureID, enum TEXTURE_ADDRESS_MODE addressing);   // a picture on a stage, wrapped or clamped both ways
+void R_StraightSetFiltering   (uint32_t stage, enum FILTERING_MODE_ID filtering);                         // read smoothly or not, close up and far away
+void R_StraightTakePictureOff (uint32_t stage);                                                            // no picture on a stage
+void R_StraightSetTint        (uint32_t colour);   // the colour the level editor's tint pass draws its items in, with its see-through part
+void R_StraightTintFilled     (bool filled);       // the tint pass's untextured polygon filled with its tint times its light; false: back to the pass's plain lines
+void R_StraightDrawLines      (bool lines);        // polygons drawn as lines, or filled
+// The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
+// changes. False when the card won't make it; then nothing is set.
+bool R_SetPlainPicture        (uint32_t colour);
 
 void R_ClearZBuffer();
 
@@ -428,8 +496,17 @@ void SetTransforms();
 uint32_t R_GetNumVideoModes();
 char*    R_GetDeviceName();
 
+// WHAT THE RENDERER BEING BUILT CALLS ITS THINGS. The game holds the pictures, buffers and shaders a renderer makes, and hands them back to
+// it, but never looks inside. So it needs only their names, which each renderer gives in a small file of its own, with no graphics or
+// system headers in it. A file that does look inside (it talks to Direct3D 9 itself) includes d3_func.h. (Modified 2026-12-15 for the AvP
+// port: this took in all of d3_func.h, so every includer took in Direct3D 9 too.)
 #ifdef USE_D3D9
-	#include <../win32/d3_func.h>
+	#include <../win32/d3d9_handles.h>
+#endif
+
+// The renderer that draws nothing, for the headless game on any system (Added 2026-12-15 for the AvP port)
+#ifdef USE_NULL_RENDERER
+	#include "render_null_handles.h"
 #endif
 
 #ifdef USE_OPENGL

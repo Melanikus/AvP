@@ -21,7 +21,7 @@
 //     that isn't, and NetCrypto_EcdhAgree also refuses an agreed secret of all 0.
 
 #define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include "os_header.h"
 #include <bcrypt.h>
 
 #include <string.h>

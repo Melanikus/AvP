@@ -41,15 +41,17 @@
 #include "utilities.h"
 #include "hudson.h"
 #include "plain_write.h"
+#include "spelled_path.h"
+#include <errno.h>
 #include <string>
 #include <algorithm>
-#include "configFile.h"
-#include "logString.h"
+#include "ConfigFile.h"
+#include "logstring.h"
 #include "save_folder.h"
 #include <assert.h>
 #include <stdio.h>
 
-#ifdef _WIN32
+#ifndef _XBOX
 	#include <shlobj.h>
 	#include <shlwapi.h>
 #endif
@@ -70,6 +72,17 @@ extern void ReleaseDirect3D();
 #ifdef _WIN32
 	extern HWND	hWndMain;
 #endif
+
+// The player's own folder, where the game makes its folder of files: Documents on Windows (asked of the shell, as it always was), the data
+// folder on Linux. False if it can't be found.
+static bool PlayersFolder(char *into, size_t size)
+{
+#ifdef _WIN32
+	return SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, into));
+#else
+	return Posix_PlayersFolder(into, size);
+#endif
+}
 
 namespace Util {
 
@@ -169,7 +182,8 @@ bool SaveFolder_UseThisFolder(const char *folder)
 		return false;
 	}
 
-	strcpy_s(saveFolder, sizeof(saveFolder), checked);
+	// checked and saveFolder are both MAX_PATH letters, and checked ends within them, so the whole folder fits
+	snprintf(saveFolder, sizeof(saveFolder), "%s", checked);
 	return true;
 }
 
@@ -199,14 +213,14 @@ char *GetSaveFolderPath()
 	strcat(saveFolder, "D:\\");
 	return saveFolder;
 #endif
-#ifdef _WIN32
+#ifndef _XBOX
 
 	// The game's folder is made in the player's Documents. Documents is found in a space of its own, so that if anything goes wrong there's no half a path left where the game's folder goes.
 	// A Hudson run has a folder of its own beside the game in place of Documents, so it never touches the player's.
 	char documents[MAX_PATH] = {0};
 	char const *whatWentWrong = HudsonRunIsOn ? "Can't find the run's own folder" : "Can't find the player's Documents folder";
 	std::string where;
-	bool const found = HudsonRunIsOn ? Hudson_RunFolder(documents, sizeof(documents)) : SUCCEEDED(::SHGetFolderPath(NULL, CSIDL_MYDOCUMENTS, NULL, SHGFP_TYPE_CURRENT, documents));
+	bool const found = HudsonRunIsOn ? Hudson_RunFolder(documents, sizeof(documents)) : PlayersFolder(documents, sizeof(documents));
 
 	if (found)
 	{
@@ -244,7 +258,7 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 	return fopen(finalPath.c_str(), mode);
 #endif
 
-#ifdef _WIN32
+#ifndef _XBOX
 
 	std::string sFileName(fileName);
 	std::string savePath(GetSaveFolderPath());
@@ -268,7 +282,16 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 		return PlainWrite_FOpen(finalPath, mode);
 	}
 
-	return fopen(finalPath.c_str(), mode);
+	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)
+	std::string spelled;
+
+	if (!SpelledPath(finalPath, &spelled))
+	{
+		errno = EACCES;
+		return NULL;
+	}
+
+	return fopen(spelled.c_str(), mode);
 #endif
 }
 
@@ -286,7 +309,7 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 
 	return fopen(finalPath.c_str(), mode);
 #endif
-#ifdef _WIN32
+#ifndef _XBOX
 
 	finalPath += fileName;
 
@@ -296,7 +319,16 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 		return PlainWrite_FOpen(finalPath, mode);
 	}
 
-	return fopen(finalPath.c_str(), mode);
+	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)
+	std::string spelled;
+
+	if (!SpelledPath(finalPath, &spelled))
+	{
+		errno = EACCES;
+		return NULL;
+	}
+
+	return fopen(spelled.c_str(), mode);
 #endif
 }
 
@@ -314,7 +346,7 @@ DWORD avp_GetFileAttributes(LPCTSTR lpFileName)
 
 	return GetFileAttributes(finalPath.c_str());
 #endif
-#ifdef _WIN32
+#ifndef _XBOX
 	return GetFileAttributes(lpFileName);
 #endif
 }
@@ -334,7 +366,7 @@ HANDLE avp_CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMo
 	return CreateFile(finalPath.c_str(), dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
 
 #endif
-#ifdef _WIN32
+#ifndef _XBOX
 	// Only a plain read of a file that is there opens as it was. Anything else goes through PlainWrite_Open, never through a link
 	// (plain_write.h says why): an access beyond reading (writing its data, and also FILE_WRITE_ATTRIBUTES, FILE_WRITE_EA, DELETE,
 	// WRITE_DAC, WRITE_OWNER, MAXIMUM_ALLOWED, which change a file without writing its data), and any way but OPEN_EXISTING (OPEN_ALWAYS
@@ -365,7 +397,7 @@ HANDLE avp_FindFirstFile(LPCTSTR lpFileName, LPWIN32_FIND_DATA lpFindFileData)
 
 	return FindFirstFile(finalPath.c_str(), lpFindFileData);
 #endif
-#ifdef _WIN32
+#ifndef _XBOX
 	return FindFirstFile(lpFileName, lpFindFileData);
 #endif
 }
@@ -376,12 +408,17 @@ void avp_MessageBox(const char* message, int type)
 	Hudson_StopIfTheGameWantsToAsk(message);
 	ReleaseDirect3D();
 	MessageBox(hWndMain, message, "AvP Error", type);
+#else
+	// a game with no screen has nobody to ask: the words go to the error output (a Hudson run still stops, as on Windows)
+	Hudson_StopIfTheGameWantsToAsk(message);
+	fprintf(stderr, "AvP Error: %s\n", message);
+	(void)type;
 #endif
 }
 
 void avp_exit(int code)
 {
-#ifdef _WIN32
+#ifndef _XBOX
 	exit(code);
 #endif
 }

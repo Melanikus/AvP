@@ -1,13 +1,18 @@
 // What casts the sun's shadows, built from the level's modules and sent to the card. Written 2026-12-05 for the AvP port.
 // See sun_casters.h for what goes in and why the sun has a list of its own.
+//
+// WITH A RENDERER OTHER THAN DIRECT3D 9 (added 2026-12-15 for the AvP port): the list is built the same way, and its corners are kept in
+// memory instead of on Direct3D 9's card (SunCasters_CornersInMemory), for that renderer to send to its own (sun_pictures.h).
 
 #include "sun_casters.h"
 #include "static_level.h"
 #include "3dc.h"
 #include "module.h"
 #include "strategy_def.h"
+#ifdef USE_D3D9
 #include "d3_func.h"
-#include "logString.h"
+#endif
+#include "logstring.h"
 #include "TextureManager.h"
 #include "texel_centre.h"
 
@@ -35,7 +40,11 @@ struct CasterTriangle
 	StaticVertex corners[3];
 };
 
+#ifdef USE_D3D9
 static IDirect3DVertexBuffer9 *cornerBuffer = 0;
+#else
+static std::vector<StaticVertex> cornersInMemory;   // with any other renderer: the corners, for it to send to its card
+#endif
 static std::vector<SunCasterRun> runs;
 static float boxLow[3] = { 0.0f, 0.0f, 0.0f };
 static float boxHigh[3] = { 0.0f, 0.0f, 0.0f };
@@ -297,15 +306,23 @@ static void Build()
 {
 	std::vector<CasterTriangle> triangles;
 	CasterCounts counts;
-	D3DCAPS9 caps;
 
 	memset(&counts, 0, sizeof(counts));
+
+#ifdef USE_D3D9
+	D3DCAPS9 caps;
 
 	if (!d3d.lpD3DDevice || FAILED(d3d.lpD3DDevice->GetDeviceCaps(&caps)) || caps.MaxPrimitiveCount == 0)
 	{
 		LogString("sun casters: couldn't ask what the card can do, so this level has no sun");
 		return;
 	}
+
+	uint32_t const mostInOneDraw = (uint32_t)caps.MaxPrimitiveCount;
+#else
+	// any other renderer is given no such limit for one draw here: a run may hold the whole list
+	uint32_t const mostInOneDraw = (uint32_t)kMostTriangles;
+#endif
 
 	if (!ListTriangles(&triangles, &counts))
 	{
@@ -321,6 +338,7 @@ static void Build()
 
 	std::stable_sort(triangles.begin(), triangles.end(), ComesBefore);
 
+#ifdef USE_D3D9
 	UINT const bytes = (UINT)(triangles.size() * 3 * sizeof(StaticVertex));
 	void *memory = 0;
 
@@ -339,6 +357,11 @@ static void Build()
 	}
 
 	StaticVertex *corners = (StaticVertex *)memory;
+#else
+	cornersInMemory.assign(triangles.size() * 3, StaticVertex());
+
+	StaticVertex *corners = &cornersInMemory[0];
+#endif
 
 	for (size_t i = 0; i < triangles.size(); i++)
 	{
@@ -358,7 +381,7 @@ static void Build()
 		}
 
 		// a new run where the texture changes, and where one run would be more triangles than the card takes in one draw
-		if (runs.empty() || runs.back().solid != triangle.solid || runs.back().texture != triangle.texture || runs.back().triangles >= caps.MaxPrimitiveCount)
+		if (runs.empty() || runs.back().solid != triangle.solid || runs.back().texture != triangle.texture || runs.back().triangles >= mostInOneDraw)
 		{
 			SunCasterRun const run = { triangle.texture, triangle.solid, (uint32_t)(i * 3), 0 };
 
@@ -368,7 +391,9 @@ static void Build()
 		runs.back().triangles++;
 	}
 
+#ifdef USE_D3D9
 	cornerBuffer->Unlock();
+#endif
 
 	char line[420];
 
@@ -396,21 +421,34 @@ bool SunCasters_Ready()
 
 void SunCasters_Release()
 {
+#ifdef USE_D3D9
 	if (cornerBuffer)
 	{
 		cornerBuffer->Release();
 		cornerBuffer = 0;
 	}
+#else
+	std::vector<StaticVertex>().swap(cornersInMemory);
+#endif
 
 	std::vector<SunCasterRun>().swap(runs);
 	ready = false;
 	triedThisLevel = false;
 }
 
+#ifdef USE_D3D9
 IDirect3DVertexBuffer9 *SunCasters_Corners()
 {
 	return ready ? cornerBuffer : 0;
 }
+#else
+const StaticVertex *SunCasters_CornersInMemory(uint32_t *count)
+{
+	*count = ready ? (uint32_t)cornersInMemory.size() : 0;
+
+	return (ready && !cornersInMemory.empty()) ? &cornersInMemory[0] : 0;
+}
+#endif
 
 const SunCasterRun *SunCasters_Runs(int *count)
 {

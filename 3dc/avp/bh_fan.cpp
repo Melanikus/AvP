@@ -198,6 +198,7 @@ typedef struct fan_save_block
 	int speed_mult;	//0 to one_fixed : current speed relative to full speed
 	int wind_speed;//fixed point multiplier , taking the fan's current speed into account
 }FAN_SAVE_BLOCK;
+static_assert(sizeof(FAN_SAVE_BLOCK) == 32, "FAN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

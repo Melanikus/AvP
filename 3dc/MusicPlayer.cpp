@@ -18,7 +18,7 @@
 //   - Not done: the last 0.2 to 0.3 s of a track, still in the player's ring and OpenAL's queue as its file ends, isn't played (Frost's point 4,
 //     accepted: the next track starts at once).
 
-#include <windows.h>
+#include "os_header.h"
 
 #include <new>
 #include <set>
@@ -30,11 +30,12 @@
 #include "BinkPlayback.h"
 #include "FmvPlayback.h"
 #include "FileStream.h"
-#include "logString.h"
+#include "logstring.h"
 #include "3dc.h"
 #include "gamedef.h"
 #include "env_info.h"
 #include "ConfigFile.h"
+#include "platform_time.h"
 
 extern bool SameAsSinglePlayer(void); // pldnet.cpp
 extern int NumberForCurrentLevel();
@@ -186,7 +187,7 @@ namespace
 
 		playing = music;
 		trackPlaying = track;
-		trackStartedMs = ::timeGetTime();
+		trackStartedMs = Platform_Milliseconds();
 		volumeSet = volume;
 		LogString("Level music: track " + std::to_string(track) + " plays FMVs/" + file);
 		return true;
@@ -300,7 +301,7 @@ void Music_Check()
 				return;
 			}
 		}
-		else if (::timeGetTime() - trackStartedMs < kEndedAtOnceMs)
+		else if (Platform_Milliseconds() - trackStartedMs < kEndedAtOnceMs)
 		{
 			// a track that ends as soon as it starts would start again each frame
 			Refuse(trackPlaying, "it ended less than 2 s after it started");

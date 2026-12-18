@@ -3,9 +3,14 @@
 #include "beta_build.h"
 #include "md5.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
+#include "platform_time.h"
+
+#ifndef _WIN32
+#include <sys/utsname.h>
+#endif
 
 // tools/build-and-package.ps1 writes this file before it builds the game, for every pull request's build, test build and release. It isn't
 // in the repository. A build made any other way, such as in Visual Studio on someone's own machine, doesn't have it, and says so.
@@ -21,34 +26,22 @@
 #define AVP_RELEASE_COMMIT "not known"
 #endif
 
-// The program file's size and MD5, read in pieces. MD5 is only a fingerprint here, to tell builds apart, not a security check. Only the
-// numbers go in the log: the program's folder holds the player's Windows user name, so it's never written.
-static std::string Fingerprint()
+// A file's size and MD5, read in pieces of a fixed size (build_identity.h says what it gives back). MD5 is only a fingerprint here, to tell builds apart, not a security check.
+BuildFingerprint BuildIdentity_FileFingerprint(wchar_t const *path, unsigned long long *size, char hex[33])
 {
-	wchar_t path[MAX_PATH];
-	DWORD const length = ::GetModuleFileNameW(NULL, path, MAX_PATH);
-
-	if (length == 0 || length >= MAX_PATH)
-	{
-		return "build: this program's file couldn't be found, so it has no fingerprint";
-	}
+	*size = 0;
 
 	HANDLE const file = ::CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 
 	if (file == INVALID_HANDLE_VALUE)
 	{
-		return "build: this program's file couldn't be read, so it has no fingerprint";
+		return BuildFingerprint::NotOpened;
 	}
-
-	LARGE_INTEGER started, finished, ticksPerSecond;
-	::QueryPerformanceFrequency(&ticksPerSecond);
-	::QueryPerformanceCounter(&started);
 
 	struct MD5Context md5;
 	MD5Init(&md5);
 
 	static unsigned char piece[65536];
-	unsigned long long size = 0;
 	DWORD read = 0;
 	bool readAll = true;
 
@@ -66,32 +59,63 @@ static std::string Fingerprint()
 		}
 
 		MD5Update(&md5, piece, read);
-		size += read;
+		*size += read;
 	}
 
 	::CloseHandle(file);
 
+	if (!readAll)
+	{
+		return BuildFingerprint::NotAllRead;
+	}
+
 	unsigned char digest[16];
 	MD5Final(digest, &md5);
-	::QueryPerformanceCounter(&finished);
 
-	double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+	for (int i = 0; i < 16; i++)
+	{
+		_snprintf(hex + i * 2, 3, "%02x", digest[i]);
+	}
+
+	hex[32] = '\0';
+	return BuildFingerprint::Done;
+}
+
+// The program file's size and MD5. Only the numbers go in the log: the program's folder holds the player's Windows user name, so it's never written.
+static std::string Fingerprint()
+{
+	wchar_t path[MAX_PATH];
+	DWORD const length = ::GetModuleFileNameW(NULL, path, MAX_PATH);
+
+	if (length == 0 || length >= MAX_PATH)
+	{
+		return "build: this program's file couldn't be found, so it has no fingerprint";
+	}
+
+	int64_t started, finished, ticksPerSecond;
+	ticksPerSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
+
+	unsigned long long size = 0;
+	char hex[33];
+	BuildFingerprint const result = BuildIdentity_FileFingerprint(path, &size, hex);
+
+	finished = Platform_Ticks();
+
+	if (result == BuildFingerprint::NotOpened)
+	{
+		return "build: this program's file couldn't be read, so it has no fingerprint";
+	}
+
+	double const milliseconds = (double)(finished - started) * 1000.0 / (double)ticksPerSecond;
 	char line[200];
 
-	if (!readAll)
+	if (result == BuildFingerprint::NotAllRead)
 	{
 		_snprintf(line, sizeof(line) - 1, "build: this program's file couldn't all be read, after %llu bytes", size);
 	}
 	else
 	{
-		char hex[33];
-
-		for (int i = 0; i < 16; i++)
-		{
-			_snprintf(hex + i * 2, 3, "%02x", digest[i]);
-		}
-
-		hex[32] = '\0';
 		_snprintf(line, sizeof(line) - 1, "build: this program is %llu bytes, MD5 %s (worked out in %.1f ms)", size, hex, milliseconds);
 	}
 
@@ -104,6 +128,7 @@ static std::string Fingerprint()
 // address and leave out (log_files.h).
 std::string BuildIdentity_Windows()
 {
+#ifdef _WIN32
 	typedef LONG(WINAPI *GetVersionFunction)(OSVERSIONINFOW *);
 
 	HMODULE const ntdll = ::GetModuleHandleW(L"ntdll.dll");
@@ -126,6 +151,22 @@ std::string BuildIdentity_Windows()
 
 	line[sizeof(line) - 1] = '\0';
 	return line;
+#else
+	// Not Windows: the system's own name and the first two numbers of its version (every number after them is left out, as the log would take
+	// four with dots between for a network address)
+	struct utsname system;
+	char line[100];
+	int major = 0, minor = 0;
+
+	if (uname(&system) != 0)
+	{
+		return "build: running on a system whose name couldn't be found";
+	}
+
+	sscanf(system.release, "%d.%d", &major, &minor);
+	snprintf(line, sizeof(line), "build: running on %.20s %d.%d", system.sysname, major, minor);
+	return line;
+#endif
 }
 
 std::string BuildIdentity_Lines()

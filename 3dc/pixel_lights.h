@@ -4,7 +4,12 @@
 #ifndef PIXEL_LIGHTS_H
 #define PIXEL_LIGHTS_H
 
-#include <d3d9.h>
+// The Direct3D 9 things these functions take, named only, so a file that includes this for the game's side of it needs no Direct3D
+// (Modified 2026-12-15 for the AvP port: this was #include <d3d9.h>). RECT and HRESULT come from os_header.h.
+#include "os_header.h"
+struct IDirect3DDevice9;
+struct IDirect3DTexture9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 
 // Whether lights can be worked out from the pictures, making what's needed the first time it's asked. If this is false, no light may leave
 // the game's own lighting, because nothing here would add it back.
@@ -58,6 +63,7 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device);
 
 // LightSourcesInRangeOfObject tells this which lights it left out of the object it's working on, because they're being added per pixel.
+// These three are kshape.cpp's, so every renderer has them (moved there from this file 2026-12-15 for the AvP port).
 void PixelLights_ForgetLeftOut();
 void PixelLights_NoteLeftOut(LIGHTBLOCK *light);
 

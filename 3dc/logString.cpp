@@ -38,13 +38,25 @@
 // Modified 2026-12-06 for the AvP port:
 //   a line is written only if the level's log says it goes in: while one file is copied into the game, only its first lines are,
 //   errors too, and the rest are counted (level_log.h kFileMostLogLines)
+// Modified 2026-12-15 for the AvP port:
+//   the writer's locks, wake-up and thread are the C++ library's (std::recursive_mutex, std::condition_variable, std::thread), not Windows' own,
+//   so the same code runs on every system; the crash writer below is still the Windows one
 
-#include "logString.h"
+#include "logstring.h"
 #include "renderer.h"
+#ifdef USE_D3D9
+#include "d3_func.h"   // DxErrorToString reads Direct3D 9's own error numbers (Modified 2026-12-15 for the AvP port: renderer.h no longer takes it in)
+#endif
 #include "utilities.h"
 #include "frame_timing.h"
 #include "level_log.h"
 #include "log_files.h"
+#include "platform_time.h"
+
+#include <condition_variable>
+#include <mutex>
+#include <system_error>
+#include <thread>
 
 #ifdef _XBOX
 	#include "D3dx8core.h"
@@ -55,7 +67,7 @@
 
 static std::string lastError;
 
-#ifndef _XBOX
+#if defined(USE_D3D9) && !defined(_XBOX)   // the Direct3D 9 error names: only where there is Direct3D 9 (Modified 2026-12-15 for the AvP port: it was _WIN32)
 // Replacement for the DirectX SDK's dxerr library (DXGetErrorString / DXGetErrorDescription), which is not part
 // of the Windows 10 SDK: the symbolic name of the common Direct3D 9, D3DX9 and COM results (or the hex value),
 // followed by the system's message for the code when Windows has one.
@@ -130,6 +142,16 @@ std::string DxErrorToString(HRESULT hr)
 
 	return out.str();
 }
+#else
+// No Direct3D 9, so no Direct3D 9 error names: the number is said, in hex (Added 2026-12-15 for the AvP port: the OpenGL programs, on Linux and on Windows)
+#include <stdio.h>
+std::string DxErrorToString(HRESULT hr)
+{
+	char text[48];
+
+	snprintf(text, sizeof(text), "result 0x%08X", (unsigned int)hr);
+	return std::string(text);
+}
 #endif
 
 const std::string& GetLastErrorMessage()
@@ -187,11 +209,9 @@ void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 class LogWriter
 {
 public:
-	LogWriter() : file(INVALID_HANDLE_VALUE), wake(0), thread(0), writes(0), slowest(0.0), linesLost(0)
+	LogWriter() : wakeIsSet(false), hasThread(false), file(INVALID_HANDLE_VALUE), writes(0), slowest(0.0), linesLost(0)
 	{
-		InitializeCriticalSection(&listLock);
-		InitializeCriticalSection(&fileLock);
-		QueryPerformanceFrequency(&ticksPerSecond);
+		ticksPerSecond = Platform_TicksPerSecond();
 
 		// no folder means the current one: the log is only worth so much, and it mustn't be why the game won't start
 		filePath = GetSaveFolderPath();
@@ -200,11 +220,14 @@ public:
 		// What every line leaves out about the player: their folders, names and addresses (log_files.h). Found before any line is written.
 		LogFiles_PrivateGather(privateThings, GetSaveFolderPath());
 
-		wake = CreateEvent(NULL, FALSE, FALSE, NULL);
-
-		if (wake)
+		// The thread runs for as long as the game does, and nothing waits for it at the end. With no thread to be had, a line is written on the spot (Add).
+		try
 		{
-			thread = CreateThread(NULL, 0, WriterThread, this, 0, NULL);
+			std::thread(&LogWriter::WriterThread, this).detach();
+			hasThread = true;
+		}
+		catch (const std::system_error &)
+		{
 		}
 	}
 
@@ -224,7 +247,7 @@ public:
 			return;
 		}
 
-		EnterCriticalSection(&listLock);
+		listLock.lock();
 
 		if (!mustGoIn && waiting.size() + written.size() > kMostWaiting)
 		{
@@ -235,12 +258,12 @@ public:
 			waiting += written;
 		}
 
-		LeaveCriticalSection(&listLock);
+		listLock.unlock();
 
 		// with no thread to do it, this is the old way: write it here and now
-		if (thread)
+		if (hasThread)
 		{
-			SetEvent(wake);
+			Wake();
 		}
 		else
 		{
@@ -250,42 +273,42 @@ public:
 
 	void WriteWaiting()
 	{
-		EnterCriticalSection(&fileLock);
+		fileLock.lock();
 		WriteListToFile();
-		LeaveCriticalSection(&fileLock);
+		fileLock.unlock();
 	}
 
 	// For a crash. Whatever crashed may be holding a lock, and waiting for it for ever would hang the crash, so this only tries, for a moment, in case
 	// the writer thread is halfway through a write. The list's lock is kept once it's been won: if it were let go, another thread could take it and
-	// stop on the same broken memory that caused the crash. It's fine to take it again below, because a thread can hold a lock twice over.
+	// stop on the same broken memory that caused the crash. It's fine to take it again below, because these locks are recursive: a thread can hold one twice over.
 	void WriteWaitingIfFree()
 	{
 		for (int tries = 0; tries < kCrashTries; tries++)
 		{
-			if (TryEnterCriticalSection(&fileLock))
+			if (fileLock.try_lock())
 			{
-				if (TryEnterCriticalSection(&listLock))
+				if (listLock.try_lock())
 				{
 					WriteListToFile();
-					LeaveCriticalSection(&listLock);
-					LeaveCriticalSection(&fileLock);
+					listLock.unlock();
+					fileLock.unlock();
 					return;
 				}
 
-				LeaveCriticalSection(&fileLock);
+				fileLock.unlock();
 			}
 
-			Sleep(1);
+			Platform_Sleep(1);
 		}
 	}
 
 	void Empty()
 	{
-		EnterCriticalSection(&fileLock);
+		fileLock.lock();
 
-		EnterCriticalSection(&listLock);
+		listLock.lock();
 		waiting.clear();
-		LeaveCriticalSection(&listLock);
+		listLock.unlock();
 
 		if (file != INVALID_HANDLE_VALUE)
 		{
@@ -297,7 +320,7 @@ public:
 		LogFiles_MoveAlong(filePath);
 		LogFiles_Empty(filePath);
 
-		LeaveCriticalSection(&fileLock);
+		fileLock.unlock();
 	}
 
 	// For a crash: these words go straight to the file, with a handle of their own, so no lock is needed. Whatever crashed may be holding one.
@@ -319,45 +342,60 @@ public:
 
 	void TakeWriteTimes(int *writesDone, float *slowestMilliseconds, int *lost)
 	{
-		EnterCriticalSection(&listLock);
+		listLock.lock();
 		*writesDone = writes;
 		*slowestMilliseconds = (float)slowest;
 		*lost = linesLost;
 		writes = 0;
 		slowest = 0.0;
 		linesLost = 0;
-		LeaveCriticalSection(&listLock);
+		listLock.unlock();
 	}
 
 private:
 	static const size_t kMostWaiting = 4 * 1024 * 1024;
 	static const int kCrashTries = 200;   // a millisecond each
 
-	static DWORD WINAPI WriterThread(void *self)
+	// Tells the writer thread there is something waiting. Like a Windows event that resets itself: a wake-up that comes while the writer is busy is
+	// kept, and one wake-up answers any number of lines.
+	void Wake()
 	{
-		LogWriter *writer = (LogWriter *)self;
+		{
+			std::lock_guard<std::mutex> hold(wakeLock);
+			wakeIsSet = true;
+		}
 
+		wakeSignal.notify_one();
+	}
+
+	void WriterThread()
+	{
 		for (;;)
 		{
-			WaitForSingleObject(writer->wake, INFINITE);
-			writer->WriteWaiting();
+			{
+				std::unique_lock<std::mutex> hold(wakeLock);
+				wakeSignal.wait(hold, [this] { return wakeIsSet; });
+				wakeIsSet = false;
+			}
+
+			WriteWaiting();
 		}
 	}
 
 	// The file lock has to be held. Swapping the two lists takes no time, so the game never waits for the disk through the list's lock.
 	void WriteListToFile()
 	{
-		EnterCriticalSection(&listLock);
+		listLock.lock();
 		beingWritten.swap(waiting);
-		LeaveCriticalSection(&listLock);
+		listLock.unlock();
 
 		if (beingWritten.empty())
 		{
 			return;
 		}
 
-		LARGE_INTEGER started, finished;
-		QueryPerformanceCounter(&started);
+		int64_t started, finished;
+		started = Platform_Ticks();
 
 		// Only a plain file is written to: a folder or a link in the log's place gets nothing
 		if (file == INVALID_HANDLE_VALUE)
@@ -376,33 +414,38 @@ private:
 #endif
 		beingWritten.clear();
 
-		QueryPerformanceCounter(&finished);
+		finished = Platform_Ticks();
 
-		double const milliseconds = (double)(finished.QuadPart - started.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+		double const milliseconds = (double)(finished - started) * 1000.0 / (double)ticksPerSecond;
 
-		EnterCriticalSection(&listLock);
+		listLock.lock();
 		writes++;
 		slowest = (milliseconds > slowest) ? milliseconds : slowest;
-		LeaveCriticalSection(&listLock);
+		listLock.unlock();
 	}
 
-	CRITICAL_SECTION listLock;   // guards the waiting list and the counts
-	CRITICAL_SECTION fileLock;   // guards the file and the list being written
+	std::recursive_mutex listLock;   // guards the waiting list and the counts (a recursive lock: the crash writer takes it twice)
+	std::recursive_mutex fileLock;   // guards the file and the list being written
+	std::mutex wakeLock;             // guards wakeIsSet
+	std::condition_variable wakeSignal;
+	bool wakeIsSet;                  // something is waiting and the writer thread hasn't been told yet
+	bool hasThread;
 	std::string waiting;
 	std::string beingWritten;
 	std::string filePath;
 	LogFiles_Private privateThings;   // found once, before any line, and only read after that, so no lock is needed for it
 	char crashWritten[8192];          // the crash words with the player left out: they can come out longer than they went in
 	HANDLE file;
-	HANDLE wake;
-	HANDLE thread;
-	LARGE_INTEGER ticksPerSecond;
+	int64_t ticksPerSecond;
 	int writes;
 	double slowest;
 	int linesLost;
 };
 
 static LogWriter *logWriter = 0;
+
+#ifdef _WIN32
+// The crash writer is Windows' (its exception filter and its stack walk). A Linux one, from the signals a crash raises, comes with the platform step for it.
 static LPTOP_LEVEL_EXCEPTION_FILTER filterBeforeOurs = 0;
 
 // Kept here rather than on the stack, because a crash can be the stack running out
@@ -425,6 +468,7 @@ static LONG WINAPI WriteLogBeforeCrash(EXCEPTION_POINTERS *crash)
 
 	return filterBeforeOurs ? filterBeforeOurs(crash) : EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 static void WriteLogAtExit()
 {
@@ -441,7 +485,9 @@ static LogWriter *TheLogWriter()
 	{
 		beingMade = true;
 		logWriter = new LogWriter;
+#ifdef _WIN32
 		filterBeforeOurs = SetUnhandledExceptionFilter(WriteLogBeforeCrash);
+#endif
 		atexit(WriteLogAtExit);
 	}
 

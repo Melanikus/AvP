@@ -63,6 +63,7 @@
   ----------------------------------------------------------------------*/
 
 #include "3dc.h"
+#include "platform_debug.h"   // Platform_DebugText, where this file called OutputDebugString (Modified 2026-12-15 for the AvP port)
 #include "inline.h"
 #include "ghost_guess.h"
 #include "module.h"
@@ -79,7 +80,7 @@
 #include "env_info.h"
 #include "level_events.h"
 #include "extents.h"
-#include "logString.h"
+#include "logstring.h"
 #include "marine_classes.h"
 #include "player_spots.h"
 #include "los.h"
@@ -104,11 +105,12 @@
 #include "scream.h"
 #include "targeting.h"
 #include "iofocus.h"
-#include "Input.h"
+#include "input.h"
 
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "showcmds.h"
+#include "platform_time.h"
 
 #define CalculateBytesSentPerSecond 0
 
@@ -119,7 +121,7 @@ int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISP
 #include "inventory.h"
 #include "custom_maps.h"
 #include "lift_checks.h"
-#include "logString.h"
+#include "logstring.h"
 #include "MemoryStream.h"
 #include <assert.h>
 #include "bh_xeno.h"
@@ -1062,7 +1064,7 @@ void NetCollectMessages(void)
 // A new player, once networking.cpp has let them in. False if there's no room for them.
 bool AddPlayerToGame(NetID id, const char *name)
 {
-	OutputDebugString("AddPlayerToGame() called\n");
+	Platform_DebugText("AddPlayerToGame() called\n");
 	LOCALASSERT(AvP.Network == I_Host);
 	
 	// find a free slot for the player
@@ -1350,7 +1352,7 @@ bool Net_ClientCanAfford(const uint8_t *message, size_t size, size_t connection)
 		return false;
 	}
 
-	if (NetPartsFitTheBudget(message + kMessageHeaderSize, size - kMessageHeaderSize, kNetPartRules, sizeof(kNetPartRules) / sizeof(kNetPartRules[0]), LengthOfANetPart, spent[connection], timeGetTime()))
+	if (NetPartsFitTheBudget(message + kMessageHeaderSize, size - kMessageHeaderSize, kNetPartRules, sizeof(kNetPartRules) / sizeof(kNetPartRules[0]), LengthOfANetPart, spent[connection], Platform_Milliseconds()))
 	{
 		return true;
 	}
@@ -2135,9 +2137,9 @@ void NetSendMessages(void)
 				// Where a level has to be finished together, a door that's shut on one machine and open on another stops the game. Each message holds 16 objects, so this takes a level of 160 round in a second, for about 130 bytes a second to each machine. It's safe to say often: a machine ignores it for an object that's moving, or that it has just pressed itself.
 				static DWORD lastObjectSynch = 0;
 
-				if (SameAsSinglePlayer() && timeGetTime() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)
+				if (SameAsSinglePlayer() && Platform_Milliseconds() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)
 				{
-					lastObjectSynch = timeGetTime();
+					lastObjectSynch = Platform_Milliseconds();
 					AddNetMsg_StrategySynch();
 					AddNetMsg_FragmentalObjectsStatus();
 				}
@@ -2162,8 +2164,8 @@ void NetSendMessages(void)
 		// Once a second, as in play. A loading screen comes here every frame, and a joiner still loading can't take what that would pile up.
 		static DWORD lastDescription = 0;
 
-		if (AvP.Network == I_Host && timeGetTime() - lastDescription >= 1000) {
-			lastDescription = timeGetTime();
+		if (AvP.Network == I_Host && Platform_Milliseconds() - lastDescription >= 1000) {
+			lastDescription = Platform_Milliseconds();
 			AddNetMsg_GameDescription();
 			Net_CoopHostSays();
 		}
@@ -2830,7 +2832,8 @@ void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, so no game's message is refused for it (NetElevationMadeGood). Modified 2026-12-04 for the AvP port (gate 5, G2)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 
 		switch (AvP.PlayerType)
 		{
@@ -3154,7 +3157,8 @@ void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr, BOOL sendOrient)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, as in the full message (gate 5, G2; modified 2026-12-04 for the AvP port)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 	}
 	/* my current weapon id, and whether I am firing it... */
 	{
@@ -6053,7 +6057,7 @@ void AddNetMsg_SpotOtherSound(enum soundindex SoundIndex, VECTORCH *position, in
   ----------------------------------------------------------------------*/
 static void ProcessNetMsg_GameDescription(NETMESSAGE_GAMEDESCRIPTION *messagePtr)
 {
-	OutputDebugString("ProcessNetMsg_GameDescription\n");
+	Platform_DebugText("ProcessNetMsg_GameDescription\n");
 
 	/* should only get this if we're not the host, and we're in start-up state */
 	if (AvP.Network != I_Peer)
@@ -6409,6 +6413,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	VECTORCH position;
 	position.vx = messagePtr->xPos;
 	position.vy = messagePtr->yPos;
@@ -6567,14 +6579,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 				MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 				/* Now, more disc. */
 
-				if (messagePtr->IHaveADisk)
+				// Only a Predator carries a disk. Another machine saying a marine or an alien has one is shown nothing, where it used to stop a test
+				// build. Modified 2026-12-04 for the AvP port (gate 5, G3).
+				NETGHOSTDATABLOCK *ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
+
+				if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 				{
-					NETGHOSTDATABLOCK *ghostData;
 					SECTION_DATA *disc;
 					// Find the thrower's ghost, and add his disc...
-					ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
-					GLOBALASSERT(ghostData);
-					GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 					disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 					if (disc) {
 						disc->flags &= ~section_data_notreal;
@@ -6732,6 +6744,14 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	// record whether the player is in the land of the living
 	netGameData.playerData[playerIndex].playerAlive = messagePtr->IAmAlive;
 	netGameData.playerData[playerIndex].playerHasLives = messagePtr->IHaveLifeLeft;
@@ -6786,11 +6806,11 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 			MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 			/* Now, more disc. */
 
-			if (messagePtr->IHaveADisk)
+			// Only a Predator carries a disk: anyone else is shown nothing (gate 5, G3; modified 2026-12-04 for the AvP port)
+			if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 			{
 				SECTION_DATA *disc;
 				// Find the thrower's ghost, and add his disc...
-				GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 				disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 
 				if (disc) {
@@ -7134,7 +7154,7 @@ static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *messagePtr, NetI
 		// A flood of these would use up the game's 1000 blocks, which everything in a level needs
 		int const sender = PlayerIdInPlayerList(senderId);
 
-		if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(timeGetTime(), &newGhostsSecond[sender], &newGhostsUsed[sender], kMostNewGhostsEachSecond))
+		if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(Platform_Milliseconds(), &newGhostsSecond[sender], &newGhostsUsed[sender], kMostNewGhostsEachSecond))
 		{
 			Net_NoteRefused("too many new ghosts from one player in a second");
 			return;
@@ -7562,7 +7582,9 @@ static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_R
 			RemovePickedUpObject(sbPtr);
 		}
 		else {
-			GLOBALASSERT(0);
+			// Only a pickup is ever asked for. The number names anything of ours: -1 is this machine's own player (FindObjectFromNetIndex), and
+			// our rockets and grenades have numbers too. Refused by name, where it used to stop a test build. Modified 2026-12-04 for the AvP port (gate 5, G4).
+			Net_NoteRefused("a request to take away something of ours named something that isn't a pickup");
 		}
 	}
 }
@@ -8016,8 +8038,10 @@ static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, 
 		stringLength++;
 	}
 
+	// No game sends a line with no letters, or one this long (AddNetMsg_ChatBroadcast), and the message's check (NetChatPartLength) refuses both
+	// before this reader runs. Should one get here all the same, it's refused by name, not by stopping the game. Modified 2026-12-04 for the AvP port.
 	if (stringLength == 1 || stringLength >= 255) {
-		LOCALASSERT(0);
+		Net_NoteRefused("a chat line with no letters, or with more than a game sends");
 		return ptr;
 	}
 
@@ -8401,6 +8425,14 @@ static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetI
 		return;
 	}
 
+	// An animation with no length has nothing to play, and the ghost's animation divides by it: no host sends one. The NPCs' own rule
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G5).
+	if (!NpcSequenceLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -8492,6 +8524,14 @@ static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The length is -1, "keep the length it has", or more than nothing: 0 is divided by, and any other number below nothing would run the
+	// animation backwards with no end (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G6 and G7).
+	if (!NpcSequenceChangeLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
 		return;
 	}
 
@@ -9312,6 +9352,14 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 		return;
 	}
 
+	// How much of the body to blow apart, where 65536 is all of it. A minus number is turned round below, and the lowest number an int holds
+	// can't be: no game sends one outside -65536 to 65536 (NetGibbFactorIsGood). Modified 2026-12-04 for the AvP port (gate 5, G8).
+	if (!NetGibbFactorIsGood(messagePtr->gibbFactor))
+	{
+		Net_NoteRefused("a gibbing message said how much of a body to blow apart with a number no game sends");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -9329,6 +9377,12 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 
 		// only interested in gibbing corpses
 		if (ghostData->type != I_BehaviourNetCorpse) {
+			return;
+		}
+
+		// A corpse always has a body: a ghost with none is taken away when it's made, and a corpse keeps the body it had. This doesn't rest on
+		// that, because both kinds of gibbing below walk the body's parts. Modified 2026-12-04 for the AvP port (gate 5, H1).
+		if (!ghostData->HModelController.section_data) {
 			return;
 		}
 
@@ -9351,6 +9405,14 @@ static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, 
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The pitch is added to the sound's own (scream.cpp), so a number from nowhere could overflow there. The same rule as an NPC's sound
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G9).
+	if (!NpcSoundPitch_IsGood(messagePtr->pitch))
+	{
+		Net_NoteRefused("an alien's sound had a pitch that can't be right");
 		return;
 	}
 
@@ -9383,7 +9445,7 @@ static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetI
 	// Each one lasts 20 seconds and uses one of the game's 1000 blocks
 	int const sender = PlayerIdInPlayerList(senderId);
 
-	if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(timeGetTime(), &droppedGunsSecond[sender], &droppedGunsUsed[sender], kMostDroppedGunsEachSecond))
+	if (sender == NET_IDNOTINPLAYERLIST || !NetThisSecondHasRoom(Platform_Milliseconds(), &droppedGunsSecond[sender], &droppedGunsUsed[sender], kMostDroppedGunsEachSecond))
 	{
 		Net_NoteRefused("too many dropped guns from one player in a second");
 		return;
@@ -13971,7 +14033,7 @@ void Coop_WaitOnLoadingScreenBegins(void)
 
 bool Coop_MayStartLevel(bool keyHasBeenPressed)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (keyHasBeenPressed && !coopThisPlayerPressed)
 	{
@@ -14045,7 +14107,7 @@ static void ProcessNetMsg_CoopReady(NetID senderId)
 	static unsigned int secondStarted = 0;
 	static int answersThisSecond = 0;
 
-	if (coopLevelIsRunningOnHost && NetThisSecondHasRoom(GetTickCount(), &secondStarted, &answersThisSecond, NET_MAXPLAYERS))
+	if (coopLevelIsRunningOnHost && NetThisSecondHasRoom(Platform_TickCount(), &secondStarted, &answersThisSecond, NET_MAXPLAYERS))
 	{
 		AddNetMsg_CoopWithNothingElse(NetMT_CoopGo);
 	}
@@ -14258,12 +14320,12 @@ void Net_CoopHostSays(void)
 		coopChoice = now;
 		Coop_ForgetTheAnswers();
 	}
-	else if (timeGetTime() - coopLastSaidAt < 1000)
+	else if (Platform_Milliseconds() - coopLastSaidAt < 1000)
 	{
 		return;
 	}
 
-	coopLastSaidAt = timeGetTime();
+	coopLastSaidAt = Platform_Milliseconds();
 	AddNetMsg_CoopCampaignChoice();
 }
 
@@ -14384,7 +14446,7 @@ void Net_CoopJoinerSays(void)
 	// gets said, on a later frame, so this only thins them out.
 	DWORD const kLeastMillisecondsBetweenAnswers = 500;
 
-	DWORD const sinceLast = timeGetTime() - coopLastSaidAt;
+	DWORD const sinceLast = Platform_Milliseconds() - coopLastSaidAt;
 	bool const hasNewsToSay = coopMyLastAnswerSaid != coopMyMapAnswer || coopChoiceLastAnswered != coopChoice.number;
 
 	if (sinceLast < kLeastMillisecondsBetweenAnswers || (!hasNewsToSay && sinceLast < kSayAnswerEveryMilliseconds))
@@ -14392,7 +14454,7 @@ void Net_CoopJoinerSays(void)
 		return;
 	}
 
-	coopLastSaidAt = timeGetTime();
+	coopLastSaidAt = Platform_Milliseconds();
 	coopMyLastAnswerSaid = coopMyMapAnswer;
 	coopChoiceLastAnswered = coopChoice.number;
 	AddNetMsg_CoopMapAnswer();

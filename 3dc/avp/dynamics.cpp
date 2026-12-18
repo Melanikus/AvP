@@ -16,6 +16,7 @@
 /* KJL 12:42:43 29/12/98 - this is effectively Dynamics V4.0. If you think this code looks bad,
 you should have seen the previous versions. */
 
+#include <math.h>   // atan2 (added 2026-12-15 for the AvP port: Microsoft's compiler found it through another header)
 #include "3dc.h"
 #include "module.h"					  
 #include "inline.h"
@@ -53,7 +54,7 @@ you should have seen the previous versions. */
 #include "tables.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
-#include "logString.h"
+#include "logstring.h"
 #include "new_dynamic_collisions.h"
 
 #define TELEPORT_IF_OUTSIDE_ENV 1	   

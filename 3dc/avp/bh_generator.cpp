@@ -839,6 +839,7 @@ typedef struct generator_save_block
 	int GenerationRate;		//scaled up by 100
 	int RateIncreaseTimer;
 }GENERATOR_SAVE_BLOCK;
+static_assert(sizeof(GENERATOR_SAVE_BLOCK) == 36, "GENERATOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -910,6 +911,7 @@ typedef struct hive_save_block
 	int generatorNPCsPerMinute;
 
 }HIVE_SAVE_BLOCK;
+static_assert(sizeof(HIVE_SAVE_BLOCK) == 24, "HIVE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 #undef  SAVELOAD_BLOCK
 #undef  SAVELOAD_BEHAV

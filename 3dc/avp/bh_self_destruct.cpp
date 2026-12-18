@@ -104,6 +104,7 @@ typedef struct self_destruct_save_block
 	int timer; //in fixed point seconds
 	BOOL active;
 }SELF_DESTRUCT_SAVE_BLOCK;
+static_assert(sizeof(SELF_DESTRUCT_SAVE_BLOCK) == 28, "SELF_DESTRUCT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV sd_bhv

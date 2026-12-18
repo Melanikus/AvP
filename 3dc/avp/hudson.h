@@ -13,6 +13,7 @@
 #define HUDSON_H
 
 #include <stddef.h>
+#include <string>
 
 struct vectorch;
 struct matrixch;
@@ -188,7 +189,7 @@ const char *Hudson_JoinOnName();
 void Hudson_PictureThisFrame(const char *name);
 // An access run is over: what happened, in fixed words, and whether it went as asked. A menus=pictures run ends the same way.
 void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked);
-// menus=pictures: the run pictures four of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 by Melanikus for the AvP port.
+// menus=pictures: the run pictures five of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 by Melanikus for the AvP port.
 bool Hudson_MenuPictures();
 
 // Whether the run plays as a Predator: species=predator on a gun= run. A marine otherwise.
@@ -225,6 +226,11 @@ bool Hudson_PressesAKeyAfterHeDied();
 
 // The level has just started again, as it does after dying.
 void Hudson_TheLevelStartedAgain();
+
+// A track has just given one of its sounds the place it plays from (track.cpp, TrackSoundPlace). For an object that follows a track object
+// (Set Parent), a run's log says that place beside where the object is drawn, once a second (added 2026-12-18 for the AvP port, AvP #468).
+// Outside a run it does nothing
+void Hudson_TrackSoundPlaced(STRATEGYBLOCK const *sb, VECTORCH const *place);
 // net=: is this run one of two games on this machine, and is it the host? See hudson_plan.h.
 bool Hudson_NetIsOn();
 bool Hudson_NetIsHost();

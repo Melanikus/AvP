@@ -12,6 +12,7 @@
 //   gunalien=yes makes an alien in front of him on a gun= run
 //   class= starts a gun= run as a skirmish as that marine class
 //   gun= tries a marine's gun
+//   visionmode= and visionat= put one of the game's vision modes on at a frame, with no key
 //   species=predator lets a gun= run play as a Predator
 //   botfight= has the host make an NPC beside the joiner in a network test
 //   friendlyfire=off has the host of a network test turn friendly fire off
@@ -100,6 +101,7 @@ enum
 	kHudsonWatchedHeight = 1080,
 	kHudsonRoomForTheWindowsFrame = 80,   // a window is bigger than its picture, by a title bar and edges
 	kHudsonMostHoldSeconds = 3600,
+	kHudsonMostPlotFilm = 999,   // plotfilm=: the game's own plot messages are numbered well under this (FMVs/message<number>.smk)
 	kHudsonDefaultHoldFrames = 300,    // as long as one of the game's reports
 	kHudsonFewestHoldFrames = 30,      // long enough that a picture comes after anything new has settled in
 	kHudsonMostHoldFrames = 100000,
@@ -284,9 +286,15 @@ struct HudsonPlan
 	int loadAtSeconds;    // loadat=: this many seconds in, once in the run, the save save= made is loaded as the console's QUICKLOAD loads it (after
 	                      // save='s time, up to 3600), for trying a save's round trip, a custom map's included (AvP #419; added 2026-12-08 for the
 	                      // AvP port). 0: nothing is loaded
+	int restartAtSeconds; // restartat=: this many seconds in (1 to 3600), once in the run, the level starts again as the in-game menu's Restart Level
+	                      // starts it (hudson.cpp, RestartIfItIsTime; added 2026-12-18 for the AvP port, AvP #468). Single player only. 0: no restart
 	int crouchAtSeconds;  // crouchat=: from this many seconds after his first frame he holds crouch and stays crouched (1 to 600), as a player holding
 	                      // the key, for a look at what a crouched marine's eye sees (the look under AvPx's water). 0: he never crouches by it.
 	                      // Added 2026-12-05 for the AvP port
+	int visionMode;       // visionmode=: the game's vision mode put on at a frame (visionat=), as a number: 1 normal, 2 alien sense, 3 the marine's image intensifier, 4 the predator's
+	                      // thermal (heat), 5 the predator's see-aliens (electrical), 6 the predator's see-predator-tech. 0: none is asked, and the run's own stays. It puts the mode on
+	                      // as the game's change would, for a run to compare how each is drawn, with no key. Added 2026-12-15 for the AvP port
+	int visionAtFrame;    // visionat=: the frame visionmode= puts its mode on (1 to 100000). 0: 150
 	int walkLookSeconds;  // walklook=: once he's at walkto=, he looks this many seconds before the run ends (6 to 600), so what he sees there (a
 	                      // crouched eye at the water's line, crouchat=) can be watched for longer. 0: 6 seconds, as before. Needs walkfrom= and
 	                      // walkto=. Added 2026-12-05 for the AvP port
@@ -339,6 +347,8 @@ struct HudsonPlan
 	int playGunSlot;      // playgun=: with play=yes, the slot of the gun he's given and holds, from 1 to 14. 0 leaves him what the level gives him
 	int playStepSeconds;  // stepseconds=: with play=yes, how long one step may take before he's moved to it, a logged cheat: 10 to 600. 0 is the usual 180
 	bool flareEachHold;   // flare=yes: he throws a flare as each hold starts, for seeing what a flare's light does. See hudson.cpp
+	bool cloakedPredator; // cloak=yes: a cloaked Predator is made in front of him as each hold starts, for a picture of one. See hudson.cpp
+	int plotFilm;         // plotfilm=: the number of a plot message the first hold fires, so the level's film screen plays its film: 1 to 999. 0 means none is fired. See hudson.cpp
 	bool playFlares;      // flares=yes: with play=yes, he throws a flare at an alien he sees coming within 8 m (hudson_play.h; the owner 11-20)
 	bool playAimNearest;  // aimnearest=yes: with play=yes, his view and gun on the nearest alien, never firing (hudson_play.h; the owner 11-20)
 	bool playHoldGround;  // holdground=yes: with play=yes, an alien close ahead on his way and he stands or backs off (hudson_play.h; Bishop 11-20, the snowplow)
@@ -415,7 +425,7 @@ struct HudsonPlan
 	int answerPress;      // answer=: from kHudsonAnswer...: a net=host run answers a player asking to join with that row. 0 for none: every joiner is let in, as before
 	int answerAfterSeconds; // answerafter=: the seconds the host's answer rows are up before the press, 1 to 15. Unless asked, 3
 	bool findGames;       // findgames=yes: a net=join run through the relay joins as a player does: Find Games, then the list's game's row, with pictures of the joining page asking (its check code) and let in. Otherwise the list's game is joined from the code, as before
-	bool menuPictures;    // menus=pictures: a run that stays at the menus, pictures four pages (main, Multiplayer, Online access, Options) and the intro's copyright screen and logo, and ends, pressing nothing that sends. For seeing how the menus are drawn at a screen size (menu_shape.h). Added 2026-11-10 by Melanikus for the AvP port
+	bool menuPictures;    // menus=pictures: a run that stays at the menus, pictures five pages (main, Multiplayer, Online access, Options, Load Game) and the intro's copyright screen and logo, and ends, pressing nothing that sends. For seeing how the menus are drawn at a screen size (menu_shape.h). Added 2026-11-10 by Melanikus for the AvP port
 	int yesPage;          // yespage=: from kHudsonYesPage...: an access run sees the yes page and presses that row. 0 for none: the line needs no yes, as before (added 2026-11-10)
 	int hostRow;          // hostrow=: from kHudsonHostRow...: a net=host run hosts through the Multiplayer page's Host row, as a player does. 0 for none: it hosts from the code, as before (added 2026-11-10)
 	char hostOn[kHudsonLongestServerName + 1];   // hoston=: the server's name, each _ turned back into a space; "" for none (added 2026-11-11)
@@ -611,6 +621,8 @@ extern const char *const kHudsonRefusedSayAtWithoutHost;
 extern const char *const kHudsonRefusedSaveNotANumber;
 extern const char *const kHudsonRefusedSaveInANetGame;
 extern const char *const kHudsonRefusedLoadAtWithoutSave;
+extern const char *const kHudsonRefusedRestartAtNotANumber;
+extern const char *const kHudsonRefusedRestartAtInANetGame;
 extern const char *const kHudsonRefusedSaveInASkirmish;
 extern const char *const kHudsonRefusedLevelFilmsNotYes;
 extern const char *const kHudsonRefusedScreenWord;
@@ -658,6 +670,12 @@ extern const char *const kHudsonRefusedGunWithAMarine;
 extern const char *const kHudsonRefusedFlareNotYes;
 extern const char *const kHudsonRefusedFlareSpoilsComparing;
 extern const char *const kHudsonRefusedFlareWithoutHolds;
+extern const char *const kHudsonRefusedCloakNotYes;
+extern const char *const kHudsonRefusedCloakSpoilsComparing;
+extern const char *const kHudsonRefusedCloakWithoutHolds;
+extern const char *const kHudsonRefusedPlotFilmNotANumber;
+extern const char *const kHudsonRefusedPlotFilmOutOfRange;
+extern const char *const kHudsonRefusedPlotFilmWithoutHolds;
 extern const char *const kHudsonRefusedFlaresNotYes;
 extern const char *const kHudsonRefusedFlaresWithoutPlay;
 extern const char *const kHudsonRefusedAimNearestNotYes;

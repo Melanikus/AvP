@@ -17,4 +17,19 @@ struct D3DXVECTOR3 { float x, y, z; };
 struct ID3DXConstantTable;
 typedef const char *D3DXHANDLE;
 
+// The maths render_math.h hands on to (Modified 2026-12-15 for the AvP port: d3_func.h brings render_math.h in, through render_common.h).
+// Declared only: the render lists call none of them, so nothing here is ever linked.
+D3DXMATRIX *D3DXMatrixIdentity(D3DXMATRIX *out);
+D3DXMATRIX *D3DXMatrixTranspose(D3DXMATRIX *out, const D3DXMATRIX *in);
+D3DXMATRIX *D3DXMatrixMultiply(D3DXMATRIX *out, const D3DXMATRIX *first, const D3DXMATRIX *second);
+D3DXMATRIX *D3DXMatrixPerspectiveFovLH(D3DXMATRIX *out, float fovY, float aspect, float zNear, float zFar);
+D3DXMATRIX *D3DXMatrixOrthoLH(D3DXMATRIX *out, float width, float height, float zNear, float zFar);
+float D3DXVec3Dot(const D3DXVECTOR3 *first, const D3DXVECTOR3 *second);
+D3DXVECTOR3 *D3DXVec3Cross(D3DXVECTOR3 *out, const D3DXVECTOR3 *first, const D3DXVECTOR3 *second);
+D3DXVECTOR3 *D3DXVec3Normalize(D3DXVECTOR3 *out, const D3DXVECTOR3 *in);
+D3DXVECTOR3 *D3DXVec3TransformCoord(D3DXVECTOR3 *out, const D3DXVECTOR3 *point, const D3DXMATRIX *matrix);
+float D3DXPlaneDotCoord(const D3DXPLANE *plane, const D3DXVECTOR3 *point);
+D3DXPLANE *D3DXPlaneNormalize(D3DXPLANE *out, const D3DXPLANE *in);
+#define D3DXToRadian(degree) ((degree) * (3.141592654f / 180.0f))
+
 #endif

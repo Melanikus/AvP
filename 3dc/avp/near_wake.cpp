@@ -16,7 +16,7 @@
 #include "bh_binary_switch.h"
 #include "bh_link_switch.h"
 #include "pvisible.h"
-#include "logString.h"
+#include "logstring.h"
 #include "near_wake_game.h"
 
 // Lines this level has had about boxes set off this way, and whether it has had the one about a box that wakes too many

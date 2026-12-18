@@ -14,7 +14,7 @@
 #ifndef LOG_FILES_H
 #define LOG_FILES_H
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -249,6 +249,14 @@ inline void LogFiles_PrivateAddWord(LogFiles_Private &p, const char *word, const
 	}
 
 	if (length == 0 || length >= MAX_PATH)
+	{
+		return;
+	}
+
+	// The game's own name is not the player's. An account called "avpx" (a Linux machine made for the game) would otherwise turn every "AvPx" the game
+	// writes into <user>: "<user>.exe", "<user>DATA". It tells nothing about the player, and the folder the player's name sits in is still written <user> by
+	// the folder rules above (whatever follows \Users\ or /home/). Added 2026-12-15 for the AvP port; every other name is left out as before.
+	if ((length == 4 && _strnicmp(word, "AvPx", 4) == 0) || (length == 3 && _strnicmp(word, "AvP", 3) == 0))
 	{
 		return;
 	}
@@ -888,7 +896,7 @@ inline void LogFiles_DescribePlace(const void *address, char *words, size_t size
 		}
 	}
 
-	_snprintf(words, size - 1, "%s+%IX", name, (size_t)((char const *)address - (char const *)module));
+	_snprintf(words, size - 1, "%s+%zX", name, (size_t)((char const *)address - (char const *)module));
 	words[size - 1] = '\0';
 }
 

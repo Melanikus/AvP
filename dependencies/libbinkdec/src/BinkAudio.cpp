@@ -53,6 +53,7 @@
 #include "BinkDecoder.h"
 #include "BinkAudio.h"
 #include "Util.h"
+#include <string.h>   // memcpy, memset
 
 const int kAudio16Bits = 0x4000;
 const int kAudioStereo = 0x2000;

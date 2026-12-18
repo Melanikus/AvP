@@ -4,7 +4,7 @@
 
 #include "3dc.h"
 #include "module.h"
-#include "logString.h"
+#include "logstring.h"
 
 #include "alien_ways_level.h"
 #include "alien_ways_map.h"
@@ -12,7 +12,7 @@
 #include "avpx_rain_doors.h"
 #include "avpx_rain_roofs.h"
 
-#include <windows.h>   // QueryPerformanceCounter: the log's time
+#include "platform_time.h"   // Platform_Ticks: the log's time
 
 #include <string>
 
@@ -33,9 +33,9 @@ void AvPxRain_BuildRoofs()
 		return;
 	}
 
-	LARGE_INTEGER perSecond, started, ended;
-	QueryPerformanceFrequency(&perSecond);
-	QueryPerformanceCounter(&started);
+	int64_t perSecond, started, ended;
+	perSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
 
 	std::vector<AlienWaysPolygon> polygons;
 	std::vector<AlienWaysRange> modules;
@@ -43,8 +43,8 @@ void AvPxRain_BuildRoofs()
 	AlienWaysLevelCounts counts;
 	char const *const why = AlienWaysLevel_List(&polygons, &modules, &doors, &counts);
 
-	QueryPerformanceCounter(&ended);
-	double const listMs = 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
+	ended = Platform_Ticks();
+	double const listMs = 1000.0 * (double)(ended - started) / (double)perSecond;
 
 	if (why)
 	{
@@ -124,10 +124,10 @@ void AvPxRain_BuildRoofs()
 		boxes[(size_t)r] = { rain.xMin, rain.yMin, rain.zMin, rain.xMax, rain.yMax, rain.zMax, haveSky ? (int)sky : rain.yMin };
 	}
 
-	QueryPerformanceCounter(&started);
+	started = Platform_Ticks();
 	AvPxRoofs_MakeAll(polygons, boxes, kAvPxRoofCell, kAvPxRoofMostCellsAll, &AvPxRainRoofs, &kept, &doorFaces);
-	QueryPerformanceCounter(&ended);
-	double const makeMs = 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart;
+	ended = Platform_Ticks();
+	double const makeMs = 1000.0 * (double)(ended - started) / (double)perSecond;
 
 	LogString("AvPx rain: roof maps from " + std::to_string(polygons.size()) + " of the level's polygons (listed in " + std::to_string(listMs) + " ms), "
 	          + std::to_string(count) + " made in " + std::to_string(makeMs) + " ms, from the sky at y " + std::to_string(haveSky ? sky : 0LL)

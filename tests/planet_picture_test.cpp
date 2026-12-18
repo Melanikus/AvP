@@ -41,8 +41,12 @@
 #include "utilities.h"
 
 // With the standard library's own bounds checks, a read past the end of a list stops the program at once, rather than passing by luck
+#ifdef _WIN32
 #if !defined(_MSVC_STL_HARDENING_VECTOR) || !_MSVC_STL_HARDENING_VECTOR
 #error "planet_picture_test needs the standard library's bounds checks: build it with /D_MSVC_STL_HARDENING=1"
+#endif
+#elif !defined(_GLIBCXX_ASSERTIONS)   // on Linux, gcc's own bounds checks (tests/every_test/every_test.h; modified 2026-12-15 for the AvP port)
+#error "planet_picture_test needs the standard library's bounds checks: on Linux, build it with -D_GLIBCXX_ASSERTIONS (tests/build-linux.sh does)"
 #endif
 
 static int checksFailed = 0;
@@ -980,7 +984,7 @@ static void CheckTheGame()
 
 	// the picture is worn round the body as the editor's Sky Map wears one (skyBodyLook.fxh BodyWears): the record's own picture becomes its wrap
 	// where the editor gives none, and the game has no editor
-	size_t const worn = (draw == std::string::npos) ? draw : sun.find("wrap = (!wrap && pictured) ? Tex_GetTexture(picture) : wrap;", draw);
+	size_t const worn = (draw == std::string::npos) ? draw : sun.find("wrap = (wrap == NoBodyPicture() && pictured) ? BodyPictureOf(picture) : wrap;", draw);
 	size_t const handed = (draw == std::string::npos) ? draw : sun.find("wraps[count] = wrap;", draw);
 	Check(worn != std::string::npos && handed != std::string::npos && asked < worn && worn < handed && handed < drawEnd, "the picture it gets is the body's wrap, handed to the sky's pass");
 

@@ -29,7 +29,7 @@
 #include "bh_debris.h"
 #include "pldnet.h"
 #include "tables.h"
-#include "logString.h"
+#include "logstring.h"
 #include "npc_level_names.h"
 #include "sb_name_numbers.h"
 #include "near_wake_game.h"
@@ -542,8 +542,9 @@ void RemoveDestroyedStrategyBlocks(void)
 
 void DestroyAllStrategyBlocks(void)
 {
-	// the level ends: Set Parent's links are let go of first, so each strategy block that goes has none to drop (avpx_parent.h)
-	AvPxParent_Forget();
+	// the level ends or starts again: Set Parent's links let go of their objects first, so each strategy block that goes has none to drop, and
+	// they keep what the level gave, for a restart to bind them again (avpx_parent.h; changed 2026-12-18 for the AvP port, AvP #468)
+	AvPxParent_LetGoOfObjects();
 
 	int i = 0;
 	int a = NumActiveStBlocks;

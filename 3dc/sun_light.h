@@ -2407,15 +2407,15 @@ const char *SunLight_HomeShipName();
 // sky's backdrop, behind everything, its colours only. True when drawn: then it is the sky's stars, and the game's own starfield is not drawn
 // over it (d3d_render.cpp D3D_DrawBackdrop). False with no ship home, no system, or a globe that couldn't be drawn: the sky as it was
 bool SunLight_DrawTheNebula(IDirect3DDevice9 *device);
+// WHETHER THE NEBULA FROM A SHIP IS DRAWN NOW, with any renderer (added 2026-12-15 for the AvP port, so that a renderer other than Direct3D 9
+// can draw it): true with a star system on and a ship as the map's home, and then *globeSeed (when not null) is the system's globe
+// (StarSystem::GlobeSeedOf), the one Sky Map draws. False otherwise, and *globeSeed is left as it was. SunLight_DrawTheNebula asks it
+bool SunLight_NebulaNow(unsigned int *globeSeed);
 // THE OTHER STARS (second_sun.h; added 2026-12-08 for the AvP port, star system slice 5): whether every star of the system but the sun lights
 // the map, whether the second sun casts its own shadows (when it doesn't, it gives the soft light of the stars after it), and how many times
 // as strongly they light it, 1 to 100 (anything else, or a number that isn't one, is 1). All three as they start unless second_sun.h's
 // launch words, for a test run's controls, say otherwise (winmain.cpp).
 void SunLight_SetOtherStars(bool light, bool shadows, float boost);
-// THE PULSAR'S STAND-IN (pulsar_stand_in.h; added 2026-12-08 for the AvP port): the name of the star system's body that is the pulsar, as
-// the launch words give it (asked false for none), and how many times a minute it turns. Matched against each system as it is put on
-// (SunLight_SetSystem); a turns not 1 to the most is the default
-void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns);
 
 // Added 2026-12-08 for the AvP port (for the level editor's "From the ground" view): the star system's sky as the sun's pass placed it
 // last, so the editor can aim its camera at exactly the body it draws. SunLight_SystemSkyNow copies up to `room` of StarSystem::SkyFrom's
@@ -2497,6 +2497,16 @@ static const int kSkyBodyNumbers = 18 * 4;   // 11 lines until 2026-12-14, when 
 // Adds the sun's light to the frame. depth is the frame's picture of how far away each pixel is; the other two surface pictures must be
 // this frame's. It changes the card's settings and puts back only where the card draws to: the caller saves and restores the rest.
 void SunLight_Draw(IDirect3DDevice9 *device, IDirect3DTexture9 *depth);
+
+#ifndef USE_D3D9
+class RenderBackend;
+struct LightPassPictures;
+
+// THE SUN'S PASS AND THE SKY WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port): what SunLight_Draw draws, in its order, through the
+// renderer's whole-screen passes (light_passes.h) and onto the frame's pictures given, this frame's. The caller keeps the card's settings and
+// puts them back (render_screen_passes.h, RenderSeam_KeepTheCard), as SunLight_Draw's caller does with Direct3D 9.
+void SunLight_DrawThroughTheSeam(RenderBackend &passes, const LightPassPictures &pictures);
+#endif
 
 // Lets the shadow picture go: the card takes its pictures back when the screen changes.
 void SunLight_Release();

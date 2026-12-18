@@ -10,7 +10,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "dynblock.h"
 #include "bh_binary_switch.h"
@@ -32,6 +32,7 @@
 #include <set>
 #include <stdio.h>
 #include <map>
+#include "platform_time.h"
 
 extern DISPLAYBLOCK *Player;
 
@@ -274,7 +275,7 @@ bool HudsonStrategies_LoadRoomList(const char *path)
 	roomsAlreadySaid.clear();
 	doorWasOpen.clear();
 
-	FILE *const file = fopen(path, "rb");
+	FILE *const file = avp_fopen(path, "rb");
 
 	if (!file)
 	{
@@ -625,7 +626,7 @@ void HudsonStrategies_NoteTheCrowd()
 	most = NumActiveStBlocks > most ? NumActiveStBlocks : most;
 	mostDrawn = NumActiveBlocks > mostDrawn ? NumActiveBlocks : mostDrawn;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (saidAt == 0)
 	{

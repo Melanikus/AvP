@@ -25,7 +25,7 @@ Project specific (or potentially project specific) windows functionality
 
 #include "console.h"
 #include "iofocus.h"
-#include "logString.h"
+#include "logstring.h"
 
 extern unsigned char KeyboardInput[256];
 
@@ -33,7 +33,7 @@ extern unsigned char KeyboardInput[256];
 #include "hudson.h"
 #include "inline.h"
 #include "psndplat.h"
-#include "onscreenKeyboard.h"
+#include "OnScreenKeyboard.h"
 #include "window_slot.h"
 #include "console_key.h"
 
@@ -44,6 +44,7 @@ extern unsigned char KeyboardInput[256];
 #include "dxlog.h"
 #include <zmouse.h>
 #include "vdb.h"
+#include "render_tripwire.h"   // Headless: a run with no screen shows no window (added 2026-12-03 for the AvP port)
 #include <assert.h>
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
@@ -636,6 +637,13 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 		return false;
 	}
 
+	// A run with no screen (-renderheadless, render_tripwire.h) keeps its window, for the messages Windows sends a program, but never shows
+	// it: nothing of it reaches any screen. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return true;
+	}
+
 	// Set the window up to be displayed 
 	// a run doesn't take the focus from whoever's using the machine
 	::ShowWindow(hWndMain, Hudson_StaysOutOfTheWay() ? SW_SHOWNOACTIVATE : (HudsonRunIsOn ? SW_SHOW : nCmdShow));
@@ -661,6 +669,12 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 
 void ChangeWindowsSize(uint32_t width, uint32_t height)
 {
+	// A run with no screen never sizes its window: sizing one shows it (SWP_SHOWWINDOW). Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	RECT testRect;
 	RECT newWindowSize;
 	HRESULT LastError;
@@ -688,6 +702,14 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	int wide = newWindowSize.right - newWindowSize.left;
 	int tall = newWindowSize.bottom - newWindowSize.top;
 
+#ifndef USE_D3D9
+	// The size the game asked for, kept: OpenGL draws at the window's own size (Direct3D 9 draws at its own and stretches it to the window), so a window the
+	// placement below makes bigger (screen=second and screen=away fit it to the screen) would be drawn, filmed and saved at that size, not at the asked one
+	// (added 2026-12-15 for the AvP port: the Windows program that draws with OpenGL)
+	int const askedWide = wide;
+	int const askedTall = tall;
+#endif
+
 	// A Hudson run places its own window (windowslot=, Hudson_PlaceTheWindow). Otherwise -dev -windowed puts a test copy's window in its own
 	// half of the screen, so two copies side by side never overlap (window_slot.h).
 	WindowSlot slot;
@@ -697,6 +719,11 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 		left = slot.left;
 		top = slot.top;
 	}
+
+#ifndef USE_D3D9
+	wide = askedWide;
+	tall = askedTall;
+#endif
 
 	if (::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize) == 0)
 	{

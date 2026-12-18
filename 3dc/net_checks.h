@@ -1,3 +1,7 @@
+// Modified 2026-12-04 for the AvP port:
+//   how much of a body a gibbing message blows apart, as a game sends it (NetGibbFactorIsGood; gate 5, G8)
+//   how far a player looks up or down, as a game sends it (NetElevationIsGood, NetElevationMadeGood; gate 5, G2)
+//   a chat line has 1 to 253 letters, as a game sends it and the reader takes it: an empty one, or one of 254, stopped the reader (gate 5, G1)
 // Modified 2026-11-10 by Melanikus for the AvP port:
 //   whether an address is on the player's home network (NetAddress_IsThisNetwork, #188), and who has asked about games lately
 //   (NetAddressHasRoom): both went the same day with the plain game (the owner's ruling for beta.2, "Everything over nyc3": every game
@@ -369,8 +373,10 @@ inline bool NetDamageMultipleIsGood(int multiple)
 	return multiple >= 0 && multiple <= kNetMostDamageMultiple;
 }
 
-// A chat line: a byte saying who it's for, then up to this many letters, then a zero. How long that is, or 0 if there's no zero in time. It has to end in the message, because the game reads along it until the zero.
-static const size_t kNetMostChatLetters = 254;
+// A chat line: a byte saying who it's for, then 1 to this many letters, then a zero. How long that is, or 0 if it isn't a line: no zero in time, or no letters. It has to end in the message, because the game reads along
+// it until the zero. The most is what a game sends: AddNetMsg_ChatBroadcast (pldnet.cpp) counts the letters from 1 and sends only under 255, so 253 letters, and ProcessNetMsg_ChatBroadcast takes no more. A line
+// with no letters is never sent either. Both used to pass this check, and the reader then stopped on its LOCALASSERT.
+static const size_t kNetMostChatLetters = 253;
 
 inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 {
@@ -378,11 +384,48 @@ inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 	{
 		if (part[i] == 0)
 		{
-			return i + 1;
+			// a zero right after the first byte is a line with no letters
+			return (i == 1) ? 0 : i + 1;
 		}
 	}
 
 	return 0;
+}
+
+// How far a player looks up or down: a 12-bit number, a whole turn being 4096. A player looks at most a quarter turn either way (pmove.cpp keeps
+// the view between them), so 0 to 1024 or 3072 to 4095, and a ghost's gun is posed from it by ExtractTimerFromElevation (pldghost.cpp), which
+// takes nothing else. A message with any other number is something no game sends.
+static const int kNetElevationQuarterTurn = 1024;
+static const int kNetElevationWholeTurn = 4096;
+
+inline bool NetElevationIsGood(int elevation)
+{
+	return (elevation >= 0 && elevation <= kNetElevationQuarterTurn) || (elevation >= kNetElevationWholeTurn - kNetElevationQuarterTurn && elevation < kNetElevationWholeTurn);
+}
+
+// The same number as a game sends it: taken round into a whole turn, as the message's 12 bits would, and anything past a quarter turn taken back
+// to it on its own side. A view can pass it for a moment (a mouse and a stick turning opposite ways in one frame), and a message that said so
+// would be refused by everyone.
+inline int NetElevationMadeGood(int elevation)
+{
+	int const round = ((elevation % kNetElevationWholeTurn) + kNetElevationWholeTurn) % kNetElevationWholeTurn;
+
+	if (NetElevationIsGood(round))
+	{
+		return round;
+	}
+
+	return (round <= kNetElevationWholeTurn / 2) ? kNetElevationQuarterTurn : kNetElevationWholeTurn - kNetElevationQuarterTurn;
+}
+
+// How much of a corpse a gibbing message blows apart, where 65536 is all of it. A game sends -65536 to 65536 (bh_corpse.cpp): a plus number
+// blows parts off, and a minus one only kills some. The reader turns a minus number round to plus, and the lowest number an int holds has no
+// plus to turn into, so a message with any number outside these is refused before that.
+static const int kNetMostGibbFactor = 65536;
+
+inline bool NetGibbFactorIsGood(int factor)
+{
+	return factor >= -kNetMostGibbFactor && factor <= kNetMostGibbFactor;
 }
 
 // Text that came from another machine and goes on the screen. Anything that isn't a character to draw becomes a space, so it can't break a line in two, or pretend to be a line of its own.

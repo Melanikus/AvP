@@ -3,6 +3,7 @@
 //   deleted the hand-written assembly versions of these maths functions, which were never compiled; the C
 //   versions the game uses are unchanged
 #include <math.h>
+#include <stdint.h>   // int64_t: the 64-bit whole number, written __int64 before (modified 2026-12-15 for the AvP port; the same type in Microsoft's compiler)
 
 #include "3dc.h"
 
@@ -28,16 +29,16 @@ void RotateAndCopyVector_ASM(VECTORCH *v1, VECTORCH *v2, MATRIXCH *m);
 // USE_ASM). They were never compiled in this port: the plain C versions below are the ones the game has always
 // used. The assembly was deleted because code scanners cannot read it.
 
-static __int64 ConvertToLongLong(const LONGLONGCH* llch)
+static int64_t ConvertToLongLong(const LONGLONGCH* llch)
 {
-	__int64 ll;
+	int64_t ll;
 	
-	ll = ((__int64)llch->hi32 << 32) | ((__int64)llch->lo32 << 0);
+	ll = ((int64_t)llch->hi32 << 32) | ((int64_t)llch->lo32 << 0);
 	
 	return ll;
 }
 
-static void ConvertFromLongLong(LONGLONGCH* llch, const __int64* ll)
+static void ConvertFromLongLong(LONGLONGCH* llch, const int64_t* ll)
 {
 	llch->lo32 = (unsigned int)((*ll>> 0) & 0xffffffff);
 	llch->hi32 = (  signed int)((*ll>>32) & 0xffffffff);	
@@ -59,10 +60,10 @@ void ADD_LL(LONGLONGCH *a, LONGLONGCH *b, LONGLONGCH *c)
 		mov	[ebx+4],edx
 	}
 */
-	__int64 aa = ConvertToLongLong(a);
-	__int64 bb = ConvertToLongLong(b);
+	int64_t aa = ConvertToLongLong(a);
+	int64_t bb = ConvertToLongLong(b);
 	
-	__int64 cc = aa + bb;
+	int64_t cc = aa + bb;
 	
 	ConvertFromLongLong(c, &cc);
 
@@ -84,8 +85,8 @@ void ADD_LL_PP(LONGLONGCH *c, LONGLONGCH *a)
 	}
 */
 
-	__int64 cc = ConvertToLongLong(c);
-	__int64 aa = ConvertToLongLong(a);
+	int64_t cc = ConvertToLongLong(c);
+	int64_t aa = ConvertToLongLong(a);
 	
 	cc += aa;
 	
@@ -110,10 +111,10 @@ void SUB_LL(LONGLONGCH *a, LONGLONGCH *b, LONGLONGCH *c)
 		mov	[ebx+4],edx
 	}
 */
-	__int64 aa = ConvertToLongLong(a);
-	__int64 bb = ConvertToLongLong(b);
+	int64_t aa = ConvertToLongLong(a);
+	int64_t bb = ConvertToLongLong(b);
 	
-	__int64 cc = aa - bb;
+	int64_t cc = aa - bb;
 	
 	ConvertFromLongLong(c, &cc);
 }
@@ -133,8 +134,8 @@ void SUB_LL_MM(LONGLONGCH *c, LONGLONGCH *a)
 		sbb	[edi+4],edx
 	}
 */
-	__int64 cc = ConvertToLongLong(c);
-	__int64 aa = ConvertToLongLong(a);
+	int64_t cc = ConvertToLongLong(c);
+	int64_t aa = ConvertToLongLong(a);
 	
 	cc -= aa;
 	
@@ -161,10 +162,10 @@ void MUL_I_WIDE(int a, int b, LONGLONGCH *c)
 		mov	[ebx+4],edx
 	}
 */
-	__int64 aa = (__int64) a;
-	__int64 bb = (__int64) b;
+	int64_t aa = (int64_t) a;
+	int64_t bb = (int64_t) b;
 	
-	__int64 cc = aa * bb;
+	int64_t cc = aa * bb;
 	
 	ConvertFromLongLong(c, &cc);
 }
@@ -245,7 +246,7 @@ void NEG_LL(LONGLONGCH *a)
 		adc	dword ptr[esi+4],0
 	}
 */
-	__int64 aa = ConvertToLongLong(a);
+	int64_t aa = ConvertToLongLong(a);
 	
 	aa = -aa;
 	
@@ -271,7 +272,7 @@ void ASR_LL(LONGLONGCH *a, int shift)
 		asrdn:
 	}
 */
-	__int64 aa = ConvertToLongLong(a);
+	int64_t aa = ConvertToLongLong(a);
 	
 	aa >>= shift;
 	
@@ -293,7 +294,7 @@ void IntToLL(LONGLONGCH *a, int *b)
 		mov	[edi+4],edx
 	}
 */
-	__int64 aa = (__int64) *b;
+	int64_t aa = (int64_t) *b;
 	
 	ConvertFromLongLong(a, &aa);
 }
@@ -309,7 +310,7 @@ void IntToLL(LONGLONGCH *a, int *b)
 
  A proper version of this function ought to read
  16.16 * 16.16 -> 32.16
- but this would require a __int64 result
+ but this would require a int64_t result
 
  Algorithm:
 
@@ -322,7 +323,7 @@ void IntToLL(LONGLONGCH *a, int *b)
 fixed_t MUL_FIXED(fixed_t a, fixed_t b)
 {
 
-	return (((__int64)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;
+	return (((int64_t)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;
 
 }
 
@@ -341,9 +342,9 @@ fixed_t DIV_FIXED(fixed_t a, fixed_t b)
 	}
 
 
-	__int64 aa = (__int64) a;
-	__int64 bb = (__int64) b;
-	__int64 cc = (aa << ONE_FIXED_SHIFT) / bb;
+	int64_t aa = (int64_t) a;
+	int64_t bb = (int64_t) b;
+	int64_t cc = (aa << ONE_FIXED_SHIFT) / bb;
 
 	return (fixed_t) (cc & 0xffffffff);
 
@@ -377,10 +378,10 @@ int NarrowDivide(LONGLONGCH *a, int b)
 		mov retval,eax
 	}
 */
-	__int64 aa = ConvertToLongLong(a);
-	__int64 bb = (__int64) b;
+	int64_t aa = ConvertToLongLong(a);
+	int64_t bb = (int64_t) b;
 	
-	__int64 cc = aa / bb;
+	int64_t cc = aa / bb;
 	
 	return (int) (cc & 0xffffffff);
 }
@@ -405,11 +406,11 @@ int WideMulNarrowDiv(int a, int b, int c)
 		mov retval,eax
 	}
 */
-	__int64 aa = (__int64) a;
-	__int64 bb = (__int64) b;
-	__int64 cc = (__int64) c;
+	int64_t aa = (int64_t) a;
+	int64_t bb = (int64_t) b;
+	int64_t cc = (int64_t) c;
 	
-	__int64 dd = (aa * bb) / cc;
+	int64_t dd = (aa * bb) / cc;
 	
 	return (int) (dd & 0xffffffff);
 }
@@ -422,7 +423,7 @@ int WideMulNarrowDiv(int a, int b, int c)
 // to the left (mathline.cpp:346), which a number below 0 can't be; a range of 0 or less gives 0, as such
 // a light reaches nothing. Held, it's at most 2^31 - 1, and it's held only for a range under
 // brightness / 32768. What every user does with it then, MUL_FIXED(range - distance, it) (kshape.cpp:1706,
-// 1808, 1893, 2000, 2176, 2376, 2575; pixel_lights.cpp:1302), still comes to no more than the brightness,
+// 1808, 1893, 2000, 2176, 2376, 2575; PixelLights_LightSeeThroughCorner, kshape.cpp), still comes to no more than the brightness,
 // as it does when it isn't held. Used at view.cpp:849, lighting.cpp:613 and kshape.cpp:6452. (Written
 // 2026-11-14 for the AvP port; brought over 2026-12-12.)
 int BrightnessOverRangeHeld(int brightness, int range)
@@ -458,8 +459,8 @@ static int const LightSumMost = 1 << 24;
 //     >> 8, or >> 10 for the glow (2218, 2242; 2440, 2464; 2621, 2645), each with one more >> 1, or >> 2
 //     for the glow, when the object is on fire (2208, 2408, 2607): 2^20 - 1 at most
 //   kshape.cpp:5923 (a point's intensity): held to ONE_FIXED (5929)
-//   pixel_lights.cpp:1315-1317, 1321-1323: added to a colour of 255 at most after >> 8, or >> 10 for the
-//     glow (1327-1332): 262,143 at most
+//   kshape.cpp, PixelLights_LightSeeThroughCorner (pixel_lights.cpp's until 2026-12-15), its six: added to a
+//     colour of 255 at most after >> 8, or >> 10 for the glow: 262,143 at most
 // A share below 0, which none of them gives, would be held at 0 too. (Written 2026-11-14 for the AvP
 // port; brought over 2026-12-12.)
 int LightSumHeld(int sum, int share)

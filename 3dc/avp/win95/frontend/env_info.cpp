@@ -13,6 +13,7 @@
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   a Hudson run can find one of the game's own levels by its exact name, and a siege is on the level its run named
 #include "3dc.h"		 
+#include "platform_debug.h"   // Platform_DebugText, where this file called OutputDebugString (Modified 2026-12-15 for the AvP port)
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -23,7 +24,7 @@
 #include "user_profile.h"
 #include "mp_config.h"
 #include "pldnet.h"
-#include "logString.h"
+#include "logstring.h"
 #include "hudson.h"
 
 static enum AVP_ENVIRONMENT_ID MarineEpisodes[] =
@@ -5454,7 +5455,7 @@ static BOOL DoesNamedLevelExist(const char* level_name)
 	HANDLE file_handle;
 	char filename[200];
 
-	OutputDebugString("DoesNamedLevelExist\n");
+	Platform_DebugText("DoesNamedLevelExist\n");
 
 	_snprintf(filename, sizeof(filename) - 1, "avp_rifs/%s.rif", level_name);
 	filename[sizeof(filename) - 1] = '\0';

@@ -3,10 +3,9 @@
 //
 // WHAT IT IS. Each frame the game fills its render lists (RenderList.h): for every polygon, which picture, how see-through, how its
 // picture is filtered and wrapped, and which corners. Until now RenderList::Draw handed those straight to Direct3D 9. Here a list can go
-// through a seam instead: a short list of things any renderer can be asked for (RenderBackend, below). Behind it is a Direct3D 9
-// renderer written afresh (render_seam.cpp). A renderer that draws nothing, for a game with no screen such as a dedicated server's,
-// would be a second, and an OpenGL renderer another. (Modified 2026-12-04 for the AvP port: the one that draws nothing waits for the
-// game that calls it, the headless renderer; REMOVED-CODE.md says where it is.)
+// through a seam instead: a short list of things any renderer can be asked for (RenderBackend, below). Behind it are a Direct3D 9
+// renderer written afresh (render_seam.cpp), and a renderer that draws nothing, for a game with no screen, such as a dedicated server.
+// An OpenGL renderer would be a third.
 //
 // THE OLD ROUTE STAYS, AS THE REFERENCE. RenderList::Draw's own body is not changed. Its first line asks RenderSeam_TakeTheDraw whether
 // the seam takes this draw; without the switches below, the answer is always no, and the list is drawn exactly as before.
@@ -34,7 +33,7 @@
 #include <stdint.h>
 #include "renderer.h"       // texID_t
 #include "renderStates.h"   // TRANSLUCENCY_TYPE, FILTERING_MODE_ID, TEXTURE_ADDRESS_MODE
-#include <windows.h>        // RECT
+#include "os_header.h"        // RECT
 
 class VertexBuffer;
 class IndexBuffer;
@@ -89,8 +88,9 @@ public:
 	virtual long ScreenRectangle() = 0;                                // the rectangle itself; the card's answer (an HRESULT)
 };
 
-// The Direct3D 9 renderer behind the seam
+// The Direct3D 9 renderer behind the seam, and the one that draws nothing
 RenderBackend &RenderSeam_Direct3D9();
+RenderBackend &RenderSeam_Nothing();
 
 // The switches above, read once at the start (winmain.cpp)
 extern bool RenderSeam_New;          // -rendernew
@@ -105,6 +105,13 @@ extern int  RenderSeam_ScreenEvery;  // -renderscreenevery=K; 0 when there's non
 
 // Called first thing in FlipBuffers (d3_func.cpp): saves the finished screen when -renderscreenat or -renderscreenevery asks for this frame
 void RenderSeam_ScreenBeforeItsShown();
+
+// -renderskipdrawing: the frame isn't drawn. After the tick and the sim's steps, only the local player's part of AvpShowViews runs
+// (AvpShowViews_TheLocalPlayersPart, view.cpp: the camera, the view's numbers, the list of things in view, the alien bite's zoom, the
+// player's weapon and its lights), and MaintainHUD not at all. The split's proof: a game that draws nothing must play the same as one
+// that draws, so the sim checksum of such a run against a drawn one names whatever the drawing still does for the sim. The local
+// player's part stays because it's the client's own view, which aims his gun; a dedicated server has no local player.
+extern bool RenderSeam_SkipDrawing;
 
 // The clock the shoulder lamps flicker by, in seconds (ShoulderLamp_Flicker): the wall clock, as always, or with -renderfixedtime the
 // game's frames at 16 ms each, so that two runs flicker alike

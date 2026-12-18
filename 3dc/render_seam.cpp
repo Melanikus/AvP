@@ -1,18 +1,24 @@
-// render_seam.cpp: the seam's walk through a render list, and its Direct3D 9 renderer. render_seam.h says what the seam is for. Written
-// 2026-12-03 for the AvP port. Modified 2026-12-04 for the AvP port: the renderer that draws nothing went until the game that calls it,
-// the headless renderer, lands (REMOVED-CODE.md).
+// render_seam.cpp: the seam's walk through a render list, its Direct3D 9 renderer, and the renderer that draws nothing. render_seam.h
+// says what the seam is for. Written 2026-12-03 for the AvP port. Modified 2026-12-15 for the AvP port: the renderer that draws nothing
+// is back, with the headless game that calls it. Modified 2026-12-15 for the AvP port: built on Linux too; its Direct3D 9 renderer and the compare
+// only with USE_D3D9. With any other renderer the seam draws only for a run with no screen, and every other list takes RenderList::Draw's own
+// route, which draws through the renderer's R_ calls (-rendernew and -rendercompare are the Direct3D 9 renderer's words).
 
 #include "render_seam.h"
+#include "render_tripwire.h"
 #include "RenderList.h"
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "TextureManager.h"
+#include "render_common.h"   // d3d on every system
+#include "renderStates.h"    // RENDERSTATES
+#ifdef USE_D3D9
 #include "d3_func.h"
-#include "logString.h"
+#endif
+#include "logstring.h"
 #include "texture_relief.h"
-#include <windows.h>
-#include <mmsystem.h>   // timeGetTime, the wall clock the lamps flicker by
+#include "platform_time.h"   // Platform_Milliseconds, the wall clock the lamps flicker by (timeGetTime on Windows)
 #include <string>
 
 bool RenderSeam_New = false;
@@ -22,6 +28,7 @@ bool RenderSeam_DropCheck = false;
 bool RenderSeam_FixedTime = false;
 bool RenderSeam_DropSurface = false;
 bool RenderSeam_DropLight = false;
+bool RenderSeam_SkipDrawing = false;
 int  RenderSeam_ScreenAt = 0;
 int  RenderSeam_ScreenEvery = 0;
 
@@ -205,9 +212,10 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 
 // THE DIRECT3D 9 RENDERER. Written afresh: it keeps no record shared with the old route. It remembers what it has set during one list,
 // so it doesn't set the same thing twice, and knows nothing at the start of a list. At the start it keeps the card's whole state (a state
-// block), and at the end puts it back, so the old route's own record of the card is still true after it.
+// block), and at the end puts it back, so the old route's own record of the card is still true after it. Built only with USE_D3D9.
 namespace
 {
+#ifdef USE_D3D9
 	class Direct3D9Renderer : public RenderBackend
 	{
 	public:
@@ -529,17 +537,51 @@ namespace
 		uint32_t mostTriangles = 65535;
 		Known known;
 	};
+#endif   // USE_D3D9
+
+	// THE RENDERER THAT DRAWS NOTHING: for a game with no screen. Every request is answered, and nothing is drawn.
+	class NothingRenderer : public RenderBackend
+	{
+	public:
+		void BeginList(VertexDeclaration &, VertexBuffer &, IndexBuffer &) override {}
+		void ClearDepth() override {}
+		void SetDepthWrites(bool) override {}
+		void SetPicture(uint32_t, texID_t) override {}
+		void SetSeeThrough(enum TRANSLUCENCY_TYPE, bool) override {}
+		void SetFiltering(uint32_t, enum FILTERING_MODE_ID) override {}
+		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override {}
+		void DrawTriangles(uint32_t, uint32_t, uint32_t) override {}
+		void EndList() override {}
+		void ScreenTarget(void *) override {}
+		void ScreenClear() override {}
+		void ScreenShader(effectID_t) override {}
+		void ScreenConstants(uint32_t, const float *, uint32_t) override {}
+		void ScreenPicture(uint32_t, void *) override {}
+		void ScreenStopReading(uint32_t) override {}
+		void ScreenState(bool, bool) override {}
+		void ScreenScissorOn(bool) override {}
+		void ScreenScissorPart(const RECT &) override {}
+		long ScreenRectangle() override { return 0; }
+	};
 }
 
+#ifdef USE_D3D9
 RenderBackend &RenderSeam_Direct3D9()
 {
 	static Direct3D9Renderer renderer;
 	return renderer;
 }
+#endif   // USE_D3D9
+
+RenderBackend &RenderSeam_Nothing()
+{
+	static NothingRenderer renderer;
+	return renderer;
+}
 
 double RenderSeam_FlickerSeconds()
 {
-	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)timeGetTime() / 1000.0;
+	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)Platform_Milliseconds() / 1000.0;
 }
 
 // Set by the compare while it draws a list the old way, so that RenderList::Draw then takes its own route
@@ -555,6 +597,26 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
 	bool onlyTinted, bool onlyTextured)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h): the surface pass too goes to the renderer that draws nothing, or nowhere
+	if (Headless)
+	{
+		if (declaration)
+		{
+			list.DrawOpaqueAgainThroughSeam(RenderSeam_Nothing(), *declaration, withRelief, withHeight);
+		}
+
+		return true;
+	}
+
+#ifndef USE_D3D9
+	// no seam renderer but Direct3D 9's: the pass takes its own route
+	(void)withRelief;
+	(void)withHeight;
+	(void)backwards;
+	(void)onlyTinted;
+	(void)onlyTextured;
+	return false;
+#else
 	if (!RenderSeam_New || !declaration || backwards || onlyTinted || onlyTextured)
 	{
 		return false;
@@ -571,10 +633,24 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 
 	list.DrawOpaqueAgainThroughSeam(RenderSeam_Direct3D9(), *declaration, withRelief, withHeight);
 	return true;
+#endif   // USE_D3D9
 }
 
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h): every list goes to the renderer that draws nothing. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		list.DrawThroughSeam(RenderSeam_Nothing(), (RenderList::Part)part);
+		return true;
+	}
+
+#ifndef USE_D3D9
+	// no seam renderer but Direct3D 9's, and no compare: the list takes RenderList::Draw's own route
+	(void)declarationWithHeights;
+	return false;
+#else
 	if (drawingTheOldWayForTheCompare || !RenderSeam_CanDrawNow(declarationWithHeights))
 	{
 		return false;
@@ -595,4 +671,5 @@ bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *decla
 
 	list.DrawThroughSeam(RenderSeam_Direct3D9(), (RenderList::Part)part);
 	return true;
+#endif   // USE_D3D9
 }

@@ -1,4 +1,9 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-15 for the AvP port:
+//   builds on Linux too: the renderer's record (d3d) and the corners' structs are render_common.h's, the D3DX maths on the main path is
+//   render_math.h's (R_Vec3TransformCoord and the rest), and what talks to Direct3D 9 itself is only built with it (USE_D3D9): a
+//   function that only Direct3D 9 draws is empty without it, one that needs its device or types is left out, and the frame's own
+//   path (the lists filled, drawn and handed to the render seam) is the same code everywhere
 // Modified 2026-12-11 for the AvP port:
 //   the level editor's box for its 3D view is refused when it starts left of or above the window (R_SetEditorMainViewport): the per-pixel
 //   lights divide by the box's width plus twice its left (pixel_lights.cpp SetScreenConstant); the surface pictures' emptying for a view
@@ -127,7 +132,7 @@
 #include <map>
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
-#include "logString.h"
+#include "logstring.h"
 #include "input.h"
 #include "iofocus.h"
 #include "RenderList.h"
@@ -138,6 +143,10 @@
 #include "shoulder_lamp.h"
 #include "view_settings.h"
 #include "surface_pictures.h"
+#include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
+#ifndef USE_D3D9
+#include "render_gl_passes.h"   // the shaders' registers, set by number (the relief drawing of the solids)
+#endif
 #include "shadow_gap.h"
 #include "static_scene.h"
 #include "shadow_shoot.h"
@@ -159,6 +168,10 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
+#include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
+#include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
+#include "platform_time.h"    // Platform_Ticks, for the rain's log lines on any system (added 2026-12-15 for the AvP port)
 #include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
 #include "kshape.h"
 #include "3dc.h"
@@ -173,6 +186,13 @@
 #include "frustum.h"
 #include "texel_centre.h"
 #include "particle_depth.h"
+#include "render_common.h"   // the corners' structs and the renderer's record, d3d, on every system (added 2026-12-15 for the AvP port)
+#include "ShaderManager.h"   // the shaders (EffectManager, kNullEffectID), which d3_func.h brought in before
+#include "VertexDeclaration.h"
+#include "IndexBuffer.h"
+#ifdef USE_D3D9
+#include "d3_func.h"   // the Direct3D 9 renderer itself (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
+#endif
 #include "d3d_render.h"
 #include "pixel_lights.h"
 #include "sun_light.h"
@@ -181,6 +201,8 @@
 #include "pixel_look.h"
 #include "light_reach.h"
 #include "shadow_reach.h"
+#include "shadow_marks.h"   // the shadow pass's drawing with any renderer other than Direct3D 9 (added 2026-12-15 for the AvP port)
+#include "platform_time.h"  // Platform_Ticks: how long that drawing takes, on every system (added 2026-12-15 for the AvP port)
 #include "frame_timing.h"
 #include "shadow_debug.h"
 #include "mark_key.h"
@@ -213,6 +235,14 @@
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
 #include "echo_sense.h"    // the Alien's echo mode (echo_sense.h)
 #include "editor_sky_map.h"   // the level editor's Sky Map as a little model of the star system (EditorSkyMap_Draw)
+#include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
+#include "render_effects.h"    // Hudson's ribbon and the lamp beams with any renderer but Direct3D 9 (added 2026-12-15 for the AvP port)
+#ifndef USE_D3D9
+#include "render_gl_targets.h"     // GLTargetId: the frame's pictures that are drawn into (added 2026-12-15 for the AvP port)
+#include "render_screen_passes.h"  // the whole-screen passes and their pictures, with any renderer but Direct3D 9
+#include "light_passes.h"          // the wet glint where the shoulder lamp lands
+#include "sun_pictures.h"          // the sun's two pictures as the whole-screen passes read them, with any renderer but Direct3D 9 (added 2026-12-15)
+#endif
 
 // This file's name in the error log, written by hand. __FILE__ would give the whole folder it was built in (C:\Users\<name>\...),
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
@@ -282,7 +312,12 @@ const float zNear = 64.0f;
 const float zFar  = 1000000.0f;
 
 // extern variables
+#ifdef USE_D3D9
 extern D3DINFO    d3d;
+#else
+// Without Direct3D 9 the renderer's record lives here, in the file that draws with it (render_common.h; added 2026-12-15 for the AvP port)
+RenderCommon d3d;
+#endif
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 extern VIEWDESCRIPTORBLOCK* Global_VDB_Ptr;
 extern float CameraZoomScale;
@@ -310,7 +345,7 @@ extern void HandleRain(int numberOfRaindrops);
 extern void RenderSky(void);
 extern void RenderStarfield(void);
 extern void ScanImagesForFMVs();
-extern bool CheckPointIsInFrustum(D3DXVECTOR3 *point);
+extern bool CheckPointIsInFrustum(R_VECTOR3 *point);
 extern bool CreateVolatileResources();
 extern bool ReleaseVolatileResources();
 void ColourFillBackBuffer(int FillColour);
@@ -749,7 +784,9 @@ static int earlyListsNotKeptThisFrame = 0;
 static unsigned long long cornersNotKeptThisFrame = 0;
 static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
 static void KeepTheWallsOfAnEarlyDrawing();
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole);   // (added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox)
+#endif   // USE_D3D9
 
 // WHAT THE FRAME DRAWS AFTER AvPx's MAIN LIST WRITERS (the waterfall sheets; the rain is on the card), measured for the rain's log line. After them
 // (AvPxMainList_NoteTheEnd) the main list's corners, the see-through polygons' corners still to come, and the early flushes so far are noted; the
@@ -802,6 +839,10 @@ static bool SunIsDrawnThisFrame();
 static bool GunSunIsLitThisFrame();
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
 static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);
+#ifndef USE_D3D9
+static void GunSun_PutOnTheCardThroughTheSeam();
+static void GunSun_TakeOffTheCardThroughTheSeam();
+#endif
 static void DrawOutlinesOverTheSolids();
 static void DrawTheSelectedInGreen();
 static void DrawTheKeptMarks();
@@ -862,6 +903,7 @@ static int toyFrame = 0;            // counts the shadow pass's frames. Both rep
 // this changes on the card is put back afterwards, because it's in the middle of the frame, and it only happens on a run of his.
 static void DrawHudsonPlayRibbon()
 {
+#ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawHudsonPlayRibbon (render_effects.cpp), in the #else below
 	static std::vector<HudsonPlayRibbonCorner> corners;
 	static std::vector<D3DLVERTEX> vertices;
 
@@ -895,7 +937,9 @@ static void DrawHudsonPlayRibbon()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
-	if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)))
+	// A run with no screen (-renderheadless) has no card to draw the ribbon on: its stand-in device refuses the copy of the settings, so the
+	// ribbon stops here without asking it, as it does for a card that refuses. Added 2026-12-03 for the AvP port.
+	if (Headless || FAILED(device->CreateStateBlock(D3DSBT_ALL, &asItWas)))
 	{
 		return;
 	}
@@ -932,6 +976,9 @@ static void DrawHudsonPlayRibbon()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else
+	RenderEffects_DrawHudsonPlayRibbon();   // added 2026-12-15 for the AvP port
+#endif   // USE_D3D9
 }
 
 // The level editor's switch for the fill mode (R_SetEditorFillFollowsWire, renderer.h). The game sets the card's fill mode (CheckWireFrameMode) as it ADDS
@@ -995,7 +1042,11 @@ static bool ExecuteBuffer()
 
 	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
 	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
+#ifdef USE_D3D9
 	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(d3d.lpD3DDevice);
+#else
+	bool const earlyWallsKept = !toyFinalFlush && mainList->GetSize() && SurfacePicturesMayBeDrawnThisFrame(NULL);
+#endif   // USE_D3D9
 	bool const seeThroughAfter = seeThroughLast || earlyWallsKept;
 
 	// A list drawn early whose walls aren't kept, because the frame's pictures aren't due now: noted, in case they are drawn at the
@@ -1015,6 +1066,7 @@ static bool ExecuteBuffer()
 	EditorFillForTheWorld(true);
 
 	// The editor's 3D view in a box of the window: the world's drawings go there, and the whole window comes back before the weapon's and the screen lists
+#ifdef USE_D3D9
 	D3DVIEWPORT9 wholeViewport;
 	bool const inABox = editorMainBoxOn && d3d.lpD3DDevice && SUCCEEDED(d3d.lpD3DDevice->GetViewport(&wholeViewport));
 
@@ -1028,6 +1080,9 @@ static bool ExecuteBuffer()
 		box.Height = (DWORD)editorMainBox[3];
 		d3d.lpD3DDevice->SetViewport(&box);
 	}
+#else
+	bool const inABox = false;   // only Direct3D 9 draws the level editor's view in a box of its window, for now
+#endif   // USE_D3D9
 
 	if (mainList->GetSize())
 	{
@@ -1075,7 +1130,9 @@ static bool ExecuteBuffer()
 
 	if (wallsAreDue)
 	{
+#ifdef USE_D3D9
 		StaticScene_DrawWalls(d3d.lpD3DDevice);
+#endif   // USE_D3D9
 
 		if (!seeThroughAfter && mainList->GetSize())
 		{
@@ -1313,7 +1370,11 @@ static bool ExecuteBuffer()
 
 		if (gunInTheSun)
 		{
+#ifdef USE_D3D9
 			GunSun_PutOnTheCard(d3d.lpD3DDevice);
+#else
+			GunSun_PutOnTheCardThroughTheSeam();
+#endif
 		}
 
 		// set main shaders to active
@@ -1338,7 +1399,11 @@ static bool ExecuteBuffer()
 
 		if (gunInTheSun)
 		{
+#ifdef USE_D3D9
 			GunSun_TakeOffTheCard(d3d.lpD3DDevice);
+#else
+			GunSun_TakeOffTheCardThroughTheSeam();
+#endif
 		}
 	}
 
@@ -1349,10 +1414,12 @@ static bool ExecuteBuffer()
 		DrawUnderwater(weaponList->GetSize() != 0);
 	}
 
+#ifdef USE_D3D9
 	if (inABox)
 	{
 		d3d.lpD3DDevice->SetViewport(&wholeViewport);
 	}
+#endif   // USE_D3D9
 
 	if (compareTheLamp)
 	{
@@ -1495,12 +1562,21 @@ void DrawFmvFrame(uint32_t frameWidth, uint32_t frameHeight, const std::vector<t
 
 	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
 
+#ifdef USE_D3D9   // drawn straight to the card from memory: Direct3D 9's own call, and R_DrawStripFromMemory with any other renderer
 	LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, &fmvVerts[0], sizeof(FMVVERTEX));
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
 		OutputDebugString("DrawPrimitiveUP failed\n");
 	}
+#else
+	// only with the film's own shader pair: if it could not be made (its GLSL file missing, or not compiled), the renderer has said so once,
+	// SetActive above changed nothing, and a draw would use the pair set last
+	if (d3d.fmvDecl && d3d.fmvEffect != kNullEffectID)
+	{
+		R_DrawStripFromMemory(*d3d.fmvDecl, &fmvVerts[0], 2, sizeof(FMVVERTEX));
+	}
+#endif   // USE_D3D9
 }
 
 void DrawProgressBar(const RECT &srcRect, const RECT &destRect, texID_t textureID)
@@ -1652,11 +1728,19 @@ void DrawTallFontCharacter(uint32_t topX, uint32_t topY, texID_t textureID, uint
 		textQuad[3].u2 = 1.0f;
 		textQuad[3].v2 = 0.0f;
 
+#ifdef USE_D3D9   // drawn straight to the card from memory: Direct3D 9's own call, and R_DrawStripFromMemory with any other renderer
 		LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, textQuad, sizeof(TALLFONT));
 		if (FAILED(LastError)) 
 		{
 			OutputDebugString("DrawTallFontCharacter quad draw failed\n");
 		}
+#else
+		// only with the tall letters' own shader pair: if it could not be made, the renderer has said so once, and a draw would use the pair set last
+		if (d3d.tallTextDecl && d3d.tallTextEffect != kNullEffectID && !R_DrawStripFromMemory(*d3d.tallTextDecl, textQuad, 2, sizeof(TALLFONT)))
+		{
+			OutputDebugString("DrawTallFontCharacter quad draw failed\n");
+		}
+#endif   // USE_D3D9
 	}
 	else
 	{
@@ -2086,10 +2170,10 @@ void DrawSmallMenuCharacter(uint32_t topX, uint32_t topY, uint32_t texU, uint32_
 
 void TransformToViewspace(VECTORCHF *vector)
 {
-	D3DXVECTOR3 output;
-	D3DXVECTOR3 input(vector->vx, vector->vy, vector->vz);
+	R_VECTOR3 output;
+	R_VECTOR3 input(vector->vx, vector->vy, vector->vz);
 
-	D3DXVec3TransformCoord(&output, &input, &d3d.matView);
+	R_Vec3TransformCoord(&output, &input, &d3d.matView);
 
 	vector->vx = output.x;
 	vector->vy = output.y;
@@ -2107,7 +2191,7 @@ void R_SetEditorFarPlane(float millimetres)
 void UpdateProjectionMatrix()
 {
 	// manually generate the perspective matrix as per http://msdn.microsoft.com/en-us/library/bb205350(VS.85).aspx
-	float fovY = D3DXToRadian(d3d.fieldOfView * CameraZoomScale);
+	float fovY = R_ToRadian(d3d.fieldOfView * CameraZoomScale);
 
 	// THE ASPECT IS THE BOX'S WHILE THE LEVEL EDITOR DRAWS INTO ONE (Modified 2026-12-14 for the AvP port): every view the editor draws in a box of
 	// its window (its 3D view, the Sky Map's ground inset) is set up again here before it is drawn (TranslationSetup), and this took the whole
@@ -2168,18 +2252,18 @@ void UpdateViewMatrix(float *viewMat)
 	 * the alien climbing a wall and looking to the Up axis relative to that wall. The error 
 	 * was due the different axis between world player orientation and local camera matrix.
 	 */ 
-	D3DXVECTOR3 vecRight	(viewMat[0], -viewMat[1], viewMat[2]);
-	D3DXVECTOR3 vecUp		(viewMat[4],  viewMat[5], viewMat[6]);
-	D3DXVECTOR3 vecFront	(viewMat[8], -viewMat[9], viewMat[10]);
-	D3DXVECTOR3 vecPosition (viewMat[3], -viewMat[7], viewMat[11]);
+	R_VECTOR3 vecRight	(viewMat[0], -viewMat[1], viewMat[2]);
+	R_VECTOR3 vecUp		(viewMat[4],  viewMat[5], viewMat[6]);
+	R_VECTOR3 vecFront	(viewMat[8], -viewMat[9], viewMat[10]);
+	R_VECTOR3 vecPosition (viewMat[3], -viewMat[7], viewMat[11]);
 
-	D3DXVec3Normalize(&vecFront, &vecFront);
+	R_Vec3Normalize(&vecFront, &vecFront);
 
-	D3DXVec3Cross(&vecUp, &vecFront, &vecRight);
-	D3DXVec3Normalize(&vecUp, &vecUp);
+	R_Vec3Cross(&vecUp, &vecFront, &vecRight);
+	R_Vec3Normalize(&vecUp, &vecUp);
 
-	D3DXVec3Cross(&vecRight, &vecUp, &vecFront);
-	D3DXVec3Normalize(&vecRight, &vecRight);
+	R_Vec3Cross(&vecRight, &vecUp, &vecFront);
+	R_Vec3Normalize(&vecRight, &vecRight);
 
 	// right
 	d3d.matView._11 = vecRight.x;
@@ -2202,9 +2286,9 @@ void UpdateViewMatrix(float *viewMat)
 	d3d.matView._34 = 0.0f;
 	d3d.matView._44 = 1.0f;
 
-	d3d.matView._41 = -D3DXVec3Dot(&vecPosition, &vecRight);
-	d3d.matView._42 = -D3DXVec3Dot(&vecPosition, &vecUp);
-	d3d.matView._43 = -D3DXVec3Dot(&vecPosition, &vecFront);
+	d3d.matView._41 = -R_Vec3Dot(&vecPosition, &vecRight);
+	d3d.matView._42 = -R_Vec3Dot(&vecPosition, &vecUp);
+	d3d.matView._43 = -R_Vec3Dot(&vecPosition, &vecFront);
 }
 
 void DrawCoronas()
@@ -2275,7 +2359,7 @@ void DrawCoronas()
 		}
 
 		// transform our coronas worldview position into projection then viewport space
-		D3DXVECTOR3 transformedPoint;
+		R_VECTOR3 transformedPoint;
 
 		transformedPoint.x = thisCorona.coronaPoint.vx;
 		transformedPoint.y = thisCorona.coronaPoint.vy;
@@ -2284,10 +2368,10 @@ void DrawCoronas()
 		float centreX = transformedPoint.x / transformedPoint.z;
 		float centreY = transformedPoint.y / transformedPoint.z;
 
-		D3DXMATRIX finalMatrix = d3d.matProjection * d3d.matViewPort;
+		R_MATRIX finalMatrix = d3d.matProjection * d3d.matViewPort;
 
 		// already view transformed, do projection transform and viewport transform
-		D3DXVec3TransformCoord(&transformedPoint, &transformedPoint, &finalMatrix);
+		R_Vec3TransformCoord(&transformedPoint, &transformedPoint, &finalMatrix);
 
 		// generate the quad around this point
 		uint32_t size = 100;
@@ -3849,6 +3933,7 @@ struct CardGrid
 	LPDIRECT3DDEVICE9 device = 0;   // the card it was made on
 };
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device, int const *order)
 {
 	if (device == grid->device && grid->corners && grid->indices)
@@ -3926,6 +4011,7 @@ static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device,
 	grid->device = device;
 	return true;
 }
+#endif   // USE_D3D9
 
 // THE WATER'S GRID: 128 x 128 corners, each its place in the tile (0 to 127 across, 0 to 127 deep)
 int const kWaterTileCorners = kAvPxWaterTileSquares + 1;
@@ -3958,9 +4044,22 @@ struct WaterAreaCounts
 // each looking only at the rings that reach this one; at the smallest, those past the 200 are left out and counted. The tile's own numbers
 // (c7 to c10) are already set; colour is c10's, put back after the editor's wire (wire: draw it, added 2026-12-05 for the AvP port). Gives false when the
 // card refused a draw
-static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile const &tile, int square, int q, int depth,
-                               AvPxWaterCard::Ripple const *rings, int count, float scale, int floorDepth, WaterAreaCounts *counts, bool wire,
-                               float const *colour, float waves)
+// What draws a part of a tile once its rings are chosen: Direct3D 9's sends them to its registers and draws; OpenGL's (render_gl_water.cpp) to its uniforms
+class WaterAreaSink
+{
+public:
+	virtual ~WaterAreaSink() {}
+
+	// the rings that reach quarter q of the tile, written of them (at most 200); false when the card refused the draw
+	virtual bool Draw(float const *ripples, int written, int q) = 0;
+};
+
+// QUARTER q OF A TILE (0: the whole tile; added 2026-12-04 for the AvP port): drawn with the rings that can reach it, in the order given (newest
+// first). When more than the card's 200 can, and it isn't yet the smallest (AvPxWaterCard::kQuarterDepth), its four quarters are drawn instead,
+// each looking only at the rings that reach this one; at the smallest, those past the 200 are left out and counted. The tile's own numbers
+// are already set. The choosing is the same for both renderers; the draw is the sink's (since 2026-12-15 for the AvP port). Gives false when the card refused a draw
+static bool AvPxWater_WalkArea(WaterAreaSink &sink, AvPxWaterCard::Tile const &tile, int square, int q, int depth,
+                               AvPxWaterCard::Ripple const *rings, int count, float scale, int floorDepth, WaterAreaCounts *counts, float waves)
 {
 	AvPxWaterCard::Tile area;
 
@@ -3981,7 +4080,7 @@ static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile con
 
 		for (int part = 4 * q + 1; worked && part <= 4 * q + 4; part++)
 		{
-			worked = AvPxWater_DrawArea(device, tile, square, part, depth + 1, reaching, reached, scale, floorDepth, counts, wire, colour, waves);
+			worked = AvPxWater_WalkArea(sink, tile, square, part, depth + 1, reaching, reached, scale, floorDepth, counts, waves);
 		}
 
 		return worked;
@@ -4000,51 +4099,73 @@ static bool AvPxWater_DrawArea(LPDIRECT3DDEVICE9 device, AvPxWaterCard::Tile con
 	counts->overFloor += stack * scale > (float)floorDepth ? 1 : 0;
 	counts->most = written > counts->most ? written : counts->most;
 
-	if (written)
-	{
-		device->SetVertexShaderConstantF(12, ripples, written);
-	}
-
-	int const loop[4] = { written, 0, 1, 0 };
-	device->SetVertexShaderConstantI(0, loop, 1);
-
-	bool const drew = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
-	                                                         waterQuarters[q].squares * 2));
-
-	if (!drew || !wire)
-	{
-		return drew;
-	}
-
-	// THE EDITOR'S WIRE (R_SetEditorWaterWire, above; added 2026-12-05 for the AvP port): the same squares again as lines, with the same numbers. Black (the
-	// colour's w, the waves' turn, kept), nothing blended, and a little nearer than the water (D3DRS_DEPTHBIAS: a card without it draws them at the same
-	// depth). Everything is put back as it was for the next draw: the fill as it was read here, since the editor's own wire draw mode sets it too
-	float const black[4] = { 0.0f, 0.0f, 0.0f, colour[3] };
-	float const nearer = -0.00005f;
-	DWORD nearerBits = 0, fillWas = D3DFILL_SOLID, biasWas = 0;
-
-	memcpy(&nearerBits, &nearer, sizeof(nearerBits));
-	device->GetRenderState(D3DRS_FILLMODE, &fillWas);
-	device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
-	device->SetVertexShaderConstantF(10, black, 1);
-	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
-	device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
-	device->SetRenderState(D3DRS_DEPTHBIAS, nearerBits);
-
-	bool const wired = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
-	                                                          waterQuarters[q].squares * 2));
-
-	device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
-	device->SetRenderState(D3DRS_FILLMODE, fillWas);
-	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
-	device->SetVertexShaderConstantF(10, colour, 1);
-
-	// The water itself was drawn: a wire the card refused only shows in the counts (fewer draws than tiles), and never stops the rest of the frame's
-	// water nor gets it logged as a refused tile (modified 2026-12-05 for the AvP port)
-	editorWaterWireDraws += wired ? 1 : 0;
-	editorWaterWireSquares += wired ? waterQuarters[q].squares : 0;
-	return drew;
+	return sink.Draw(ripples, written, q);
 }
+
+#ifdef USE_D3D9   // Direct3D 9's own sink
+class D3DWaterAreaSink : public WaterAreaSink
+{
+public:
+	// wire: the editor's wire as well (R_SetEditorWaterWire, above); colour: c10's, put back after it
+	D3DWaterAreaSink(LPDIRECT3DDEVICE9 theDevice, bool wireToo, float const *theColour) : device(theDevice), wire(wireToo), colour(theColour)
+	{
+	}
+
+	bool Draw(float const *ripples, int written, int q)
+	{
+		if (written)
+		{
+			device->SetVertexShaderConstantF(12, ripples, written);
+		}
+
+		int const loop[4] = { written, 0, 1, 0 };
+		device->SetVertexShaderConstantI(0, loop, 1);
+
+		bool const drew = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+		                                                         waterQuarters[q].squares * 2));
+
+		if (!drew || !wire)
+		{
+			return drew;
+		}
+
+		// THE EDITOR'S WIRE (R_SetEditorWaterWire, above; added 2026-12-05 for the AvP port): the same squares again as lines, with the same numbers. Black (the
+		// colour's w, the waves' turn, kept), nothing blended, and a little nearer than the water (D3DRS_DEPTHBIAS: a card without it draws them at the same
+		// depth). Everything is put back as it was for the next draw: the fill as it was read here, since the editor's own wire draw mode sets it too
+		float const black[4] = { 0.0f, 0.0f, 0.0f, colour[3] };
+		float const nearer = -0.00005f;
+		DWORD nearerBits = 0, fillWas = D3DFILL_SOLID, biasWas = 0;
+
+		memcpy(&nearerBits, &nearer, sizeof(nearerBits));
+		device->GetRenderState(D3DRS_FILLMODE, &fillWas);
+		device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
+		device->SetVertexShaderConstantF(10, black, 1);
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+		device->SetRenderState(D3DRS_DEPTHBIAS, nearerBits);
+
+		bool const wired = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kWaterTileCorners * kWaterTileCorners, waterQuarters[q].first * 6,
+		                                                          waterQuarters[q].squares * 2));
+
+		device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
+		device->SetRenderState(D3DRS_FILLMODE, fillWas);
+		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+		device->SetVertexShaderConstantF(10, colour, 1);
+
+		// The water itself was drawn: a wire the card refused only shows in the counts (fewer draws than tiles), and never stops the rest of the frame's
+		// water nor gets it logged as a refused tile (modified 2026-12-05 for the AvP port)
+		editorWaterWireDraws += wired ? 1 : 0;
+		editorWaterWireSquares += wired ? waterQuarters[q].squares : 0;
+		return drew;
+
+	}
+
+private:
+	LPDIRECT3DDEVICE9 device;
+	bool wire;
+	float const *colour;
+};
+#endif   // USE_D3D9
 
 // THE WATER'S PER-CORNER STREAM ON THE CARD (avpx_water_stream.h; added 2026-12-05 for the AvP port): the buffers the level's plan asks for
 // (AvPxWaterStreamPlanMade), each a tile's 128 x 128 corners of 8 bytes, read by water.vsh and lightWater.vsh as stream 1 (TEXCOORD1, waterEdgeDecl)
@@ -4058,6 +4179,7 @@ static LPDIRECT3DDEVICE9 waterStreamDevice = 0;                    // the card t
 static long long waterStreamPlan = -1;                              // the plan they were made for (AvPxWaterStreamPlanCount)
 static bool waterStreamTried = false;                               // made, or tried, for this card and plan: a failure isn't tried again every frame
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void WaterStream_Release()
 {
 	for (IDirect3DVertexBuffer9 *&buffer : waterStreamBuffers)
@@ -4136,6 +4258,7 @@ static bool WaterStream_Ready(LPDIRECT3DDEVICE9 device)
 	          + (waterStreamBuffers[0] ? std::string() : std::string("; not even the neutral one, so AvPx's water isn't drawn")));
 	return waterStreamBuffers[0] != 0;
 }
+#endif   // USE_D3D9
 
 // The buffer the card reads for tile (tx, tz) of surface s: the plan's, or the neutral one (0) where the card has none made for it
 static int WaterStream_BufferOf(int s, int tx, int tz)
@@ -4147,7 +4270,16 @@ static int WaterStream_BufferOf(int s, int tx, int tz)
 
 void AvPxWater_MakeStreamOnCard()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+	// A run with no screen (-renderheadless) has no card, and these buffers are only for drawing the water: the plan the game itself
+	// reads (AvPxWater_PlanStream) is made before this. So no card is asked for them. Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	WaterStream_Ready(d3d.lpD3DDevice);
+#endif   // USE_D3D9
 }
 
 bool AvPxWaterStream_CornerCalm(int s, int tx, int tz, int i, int j, int *calm)
@@ -4186,10 +4318,474 @@ bool AvPxWaterStream_CornerCalm(int s, int tx, int tz, int i, int j, int *calm)
 	return true;
 }
 
+// THIS FRAME'S NUMBERS EVERY SURFACE SHARES (since 2026-12-15 for the AvP port, so Direct3D 9 and OpenGL read them from one place): stock's colours for the vision
+// modes, the cloaking phase (the waves' clock), and the rings in use (waterRings, the pool the card's sums read: AvPx's own, newest first, then stock's)
+static void WaterFrame_Numbers(float *redOut, float *greenOut, float *blueOut, int *phaseOut, int *poolSizeOut)
+{
+	extern int CloakingPhase;
+
+	// Stock's colours for the vision modes (D3D_DrawWaterPatch)
+	float red = 1.0f, green = 1.0f, blue = 1.0f;
+
+	switch (CurrentVisionMode)
+	{
+		case VISION_MODE_IMAGEINTENSIFIER:
+			red = 0.0f; green = 51.0f / 255.0f; blue = 0.0f;
+			break;
+		case VISION_MODE_PRED_THERMAL:
+		case VISION_MODE_PRED_SEEALIENS:
+		case VISION_MODE_PRED_SEEPREDTECH:
+			red = 0.0f; green = 0.0f; blue = 28.0f / 255.0f;
+			break;
+		default:
+			break;
+	}
+
+	int const phase = CloakingPhase;
+
+	// This frame's rings (waterRings): AvPx's surfaces' own, newest first, so where the smallest quarter still has more than the card takes,
+	// the oldest, faded the most, are the ones left out; then stock's pool, as the card always read it
+	int poolSize = 0;
+	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
+	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
+
+	for (int r = avpxRings - 1; r >= 0; r--)
+	{
+		RIPPLE const &ring = AvPxRingStorage[r];
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
+	}
+
+	for (int r = 0; r < stockRings; r++)
+	{
+		waterRings[poolSize++] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
+	}
+	*redOut = red;
+	*greenOut = green;
+	*blueOut = blue;
+	*phaseOut = phase;
+	*poolSizeOut = poolSize;
+}
+
+// One surface's numbers (what water.vsh gets once for all its tiles) and what the view tests and the tiles go on to read
+struct WaterSurfaceDraw
+{
+	AvPxWaterSurfaceNumbers numbers;
+	AvPxWaterCard::Sea sea;
+	float scale;
+	int reach;      // how far its corners can move, for the view test
+	int sideways;   // and sideways, by the wind's crests
+	long long swell;
+};
+
+static_assert(AvPxWaterCard::kMostWaves == kAvPxWaterDrawMostWaves, "the numbers' room for the waves is the card's Waves[12]");
+
+static void WaterSurface_Make(AvPxWaterSurface const &surface, int phase, int poolSize, WaterSurfaceDraw *out)
+{
+	out->swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
+
+	// Its height (water.vsh's c212; added 2026-12-04 for the AvP port): its waves and rings at its percent of stock's, and its floor, how far
+	// below the surface a trough may go (the record's floor_depth, 800 by default; since 2026-12-05 for the AvP port, in place of the height cut);
+	// and its shape (added 2026-12-05 for the AvP port): its sharpness, the sine's power (1 is the sine itself), and its rings' eased edge, 0 to 1
+	out->scale = AvPxWaterCard::HeightScale(surface.height);
+	out->numbers.texture = (uint32_t)surface.texture;
+	out->numbers.height[0] = out->scale;
+	out->numbers.height[1] = (float)surface.floorDepth;
+	out->numbers.height[2] = (float)surface.sharpness / 100.0f;
+	out->numbers.height[3] = (float)surface.ringEdge / 100.0f;
+
+	// THE WIND'S SEA on it (avpx_water_card.h WindSea; added 2026-12-05 for the AvP port): the surface's own wind when its record carries one,
+	// else the console's (AvPxWater_SurfaceSea; modified 2026-12-05 for the AvP port)
+	out->sea = AvPxWater_SurfaceSea(surface, out->scale);
+
+	// HOW FAR ITS CORNERS CAN MOVE, for the view test (AvPxWater_PatchInView; added 2026-12-05 for the AvP port): up, as high as its two
+	// waves (32 + 16) and every ring that can reach the surface add up to, at its height; down, to its floor. A ring further than its radius
+	// from the surface's rectangle adds nothing (AvPxWaterCard::Reaches). Summed in 64 bits; held at INT_MAX
+	AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
+	long long rise = out->sea.count ? (long long)ceil(out->sea.rise) : 48;   // its waves: stock's two (32 + 16), or the wind's sea (since 2026-12-05)
+
+	for (int r = 0; r < poolSize; r++)
+	{
+		if (AvPxWaterCard::Reaches(waterRings[r], whole))
+		{
+			long long const amplitude = waterRings[r].amplitude;
+			rise += amplitude < 0 ? -amplitude : amplitude;
+		}
+	}
+
+	out->sideways = (int)ceil(out->sea.sideways);   // and sideways, by the wind's crests (0 with no wind; added 2026-12-05 for the AvP port)
+	double const up = ceil((double)rise * out->scale);
+	double const moves = (up > (double)surface.floorDepth ? up : (double)surface.floorDepth) + out->sideways;
+	out->reach = moves < (double)INT_MAX ? (int)moves : INT_MAX;
+
+	// its waves' ways and moves (waterWaves.fxh WaveWays, c225 on: all 0 with no wind), whether there is wind (Wind, c241), and how many waves (i1)
+	memset(out->numbers.ways, 0, sizeof out->numbers.ways);
+	out->numbers.waveCount = out->sea.count ? out->sea.count : 2;
+	out->numbers.wind[0] = out->sea.count ? 1.0f : 0.0f;
+	out->numbers.wind[1] = (float)out->sea.sideways;
+	out->numbers.wind[2] = 0.0f;
+	out->numbers.wind[3] = 0.0f;
+
+	for (int j = 0; j < out->sea.count; j++)
+	{
+		out->numbers.ways[j * 4 + 0] = out->sea.waves[j].wayX;
+		out->numbers.ways[j * 4 + 1] = out->sea.waves[j].wayZ;
+		out->numbers.ways[j * 4 + 2] = out->sea.waves[j].move;
+		out->numbers.ways[j * 4 + 3] = out->sea.waves[j].gusty ? 1.0f : 0.0f;
+	}
+}
+
+// One tile's numbers (what water.vsh gets for each tile, beside its rings)
+static void WaterTile_Make(AvPxWaterSurface const &surface, WaterSurfaceDraw const &drawn, AvPxWaterCard::Tile const &where, float red, float green, float blue,
+                           AvPxWaterTileNumbers *out)
+{
+	long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
+	AvPxWaterCard::Sea const &sea = drawn.sea;
+	long long const swell = drawn.swell;
+
+	// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
+	AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
+	                                                                  surface.textureXMax, surface.textureZMax);
+
+	out->tile[0] = (float)x0;
+	out->tile[1] = (float)z0;
+	out->tile[2] = (float)surface.square;
+	out->tile[3] = (float)surface.y;
+	out->reach[0] = (float)reachX;
+	out->reach[1] = (float)reachZ;
+	out->reach[2] = 0.0f;
+	out->reach[3] = 0.0f;
+
+	// THE SEA'S WAVES at this tile (waterWaves.fxh Waves, c213 on, their count in i1; added 2026-12-05 for the AvP port): each one's turn at the
+	// tile's first corner. With no wind stock's two, as they always were; with wind the sea's, from its own 64-bit clock (seaTicks) at the
+	// surface's swell speed, and the gusts' two (Gusts, c242). And the surface's own rectangle from here (SeaSides, c244), where the wind's
+	// moves ease to nothing
+	memset(out->waves, 0, sizeof out->waves);
+	memset(out->gusts, 0, sizeof out->gusts);
+	out->waves[0] = 1.0f;
+	out->waves[1] = 1.0f;
+	out->waves[2] = 32.0f;
+	out->waves[3] = AvPxWaterCard::Turn(x0 + z0 + swell);
+	out->waves[4] = 1.0f;
+	out->waves[5] = -2.0f;
+	out->waves[6] = 16.0f;
+	out->waves[7] = AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2);
+	out->sides[0] = (float)(surface.xMin - x0);
+	out->sides[1] = (float)(surface.zMin - z0);
+	out->sides[2] = (float)(surface.xMax - x0);
+	out->sides[3] = (float)(surface.zMax - z0);
+
+	for (int j = 0; j < sea.count; j++)
+	{
+		out->waves[j * 4 + 0] = sea.waves[j].stepsX;
+		out->waves[j * 4 + 1] = sea.waves[j].stepsZ;
+		out->waves[j * 4 + 2] = sea.waves[j].height;
+		out->waves[j * 4 + 3] = AvPxWaterCard::SeaTurn(sea.waves[j], x0, z0, seaTicks, surface.swellSpeed);
+	}
+
+	for (int g = 0; sea.count && g < 2; g++)
+	{
+		out->gusts[g * 4 + 0] = sea.gusts[g].stepsX;
+		out->gusts[g * 4 + 1] = sea.gusts[g].stepsZ;
+		out->gusts[g * 4 + 3] = AvPxWaterCard::SeaTurn(sea.gusts[g], x0, z0, seaTicks, surface.swellSpeed);
+	}
+
+	out->picture[0] = onPicture.x;
+	out->picture[1] = onPicture.z;
+	out->picture[2] = onPicture.scaleX;
+	out->picture[3] = onPicture.scaleZ;
+	out->colour[0] = red;
+	out->colour[1] = green;
+	out->colour[2] = blue;
+	out->colour[3] = AvPxWaterCard::Turn(16LL * surface.y);
+}
+
+#ifndef USE_D3D9
+// ---- OpenGL's AvPxWater_DrawOnCard (added 2026-12-15 for the AvP port): the same frame of water, the plain water only for now (not lit per pixel, no sun, no editor's
+// look or wire), through render_gl_water.cpp. What is chosen (which surfaces and tiles, which rings, which numbers) is the code above, read by both renderers
+
+// The per-corner stream's buffers on OpenGL's card: one for each of the plan's buffers (WaterStream_Ready's twin), made when the plan's count changes
+static std::vector<uint32_t> waterStreamGL;
+static long long waterStreamGLPlan = -1;
+static bool waterStreamGLTried = false;
+
+static bool WaterStreamGL_Ready()
+{
+	if (waterStreamGLTried && waterStreamGLPlan == AvPxWaterStreamPlanCount)
+	{
+		return !waterStreamGL.empty() && waterStreamGL[0] != 0;
+	}
+
+	for (uint32_t const stream : waterStreamGL)
+	{
+		AvPxWaterGL_ReleaseStream(stream);
+	}
+
+	waterStreamGL.clear();
+	waterStreamGLPlan = AvPxWaterStreamPlanCount;
+	waterStreamGLTried = true;
+
+	AvPxWaterStreamPlan const &plan = AvPxWaterStreamPlanMade;
+	size_t const count = plan.buffers.empty() ? 1 : plan.buffers.size();   // with no plan, the neutral one alone
+	std::vector<AvPxWaterCorner> corners((size_t)kAvPxWaterStreamCorners);
+	long long refused = 0;
+
+	waterStreamGL.assign(count, 0);
+
+	for (size_t b = 0; b < count; b++)
+	{
+		AvPxWaterStreamBuffer const one = b < plan.buffers.size() ? plan.buffers[b] : AvPxWaterStreamBuffer();
+
+		AvPxWaterStream_Fill(AvPxWaterEdgesMade, plan.surfaces, one, corners.data());
+		waterStreamGL[b] = AvPxWaterGL_MakeStream(corners.data(), corners.size() * sizeof(AvPxWaterCorner));
+		refused += waterStreamGL[b] ? 0 : 1;
+	}
+
+	LogString("AvPx water stream on OpenGL: " + std::to_string((long long)count - refused) + " of " + std::to_string(count) + " buffers made"
+	          + (refused ? std::string("; the tiles of the ones refused read the neutral one") : std::string())
+	          + (waterStreamGL[0] ? std::string() : std::string("; not even the neutral one, so AvPx's water isn't drawn")));
+	return waterStreamGL[0] != 0;
+}
+
+// The buffer tile (tx, tz) of surface s reads: the plan's, or the neutral one (0) where OpenGL has none made for it
+static uint32_t WaterStreamGL_Of(int s, int tx, int tz)
+{
+	int const b = AvPxWaterStream_BufferOf(AvPxWaterStreamPlanMade, s, AvPxWater_StreamSurfaceOf(s), tx, tz);
+
+	if (waterStreamGL.empty())
+	{
+		return 0;
+	}
+
+	return b >= 0 && (size_t)b < waterStreamGL.size() && waterStreamGL[(size_t)b] ? waterStreamGL[(size_t)b] : waterStreamGL[0];
+}
+
+class OpenGLWaterAreaSink : public WaterAreaSink
+{
+public:
+	bool Draw(float const *ripples, int written, int q)
+	{
+		return AvPxWaterGL_Area(ripples, written, (uint32_t)waterQuarters[q].first, (uint32_t)waterQuarters[q].squares);
+	}
+};
+
+static void AvPxWater_DrawOnOpenGL()
+{
+	static bool toldNoGrid = false, toldNoStream = false, toldFirst = false;
+
+	// the sea's own clock (above), once a frame, whether or not any water is on screen
+	AvPxWater_SeaTicks();
+
+	bool any = false;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		any = any || waterOnScreen[s];
+	}
+
+	if (!any)
+	{
+		return;
+	}
+
+	if (!waterQuartersMade)
+	{
+		AvPxWaterCard::Quarters(waterQuarters, waterSquareOrder);
+		waterQuartersMade = true;
+	}
+
+	if (!AvPxWaterGL_MakeGrid(waterSquareOrder, kWaterTileCorners))
+	{
+		return;
+	}
+
+	if (!WaterStreamGL_Ready())
+	{
+		if (!toldNoStream)
+		{
+			LogString("AvPx water on OpenGL: OpenGL would not make the water's per-corner stream, not even its neutral buffer, so AvPx's water isn't drawn");
+			toldNoStream = true;
+		}
+
+		return;
+	}
+
+	// THE WATER LIT PER PIXEL, as Direct3D 9's draw decides it (AvPxWater_DrawOnCard): while the walls' lights are added per pixel, in normal vision. Gouraud, the vision modes and the level
+	// editor's looks draw the plain water
+	static_assert(kWaterMostLights == kAvPxWaterDrawMostLights, "the numbers' room for the lights is the shader's LightPlaces[24]");
+
+	bool const lit = AvPxWaterGL_LitReady() && CurrentVisionMode == VISION_MODE_NORMAL && !editorWaterFlat && editorWaterWire == kEditorWaterWireNone &&
+		LightingReallyDrawn() != kLightingGouraud;
+	AvPxWaterLitFrame litFrame;
+
+	litFrame.sun = false;
+	litFrame.sunShadowTexture = litFrame.sunSkyTexture = 0;
+
+	if (lit)
+	{
+		PixelLook_Numbers(litFrame.look);
+		ShoulderLamp_LightNumbers(litFrame.lamp);
+
+		// THE SUN ON THE WATER (Direct3D 9's draw has the same lines, with SunForTheWater): on a frame the sun lights the walls (SunIsDrawnThisFrame), the lit water takes it too, drawn with
+		// lightWaterSun.psh.glsl, since the water is seen through and the sun's pass over the screen never reaches it. Asking can make the sun's pictures first, which puts back every
+		// setting it changes (render_gl_sun_pictures.cpp). With no sun or no pictures this frame, the lit water is drawn as without it
+		static_assert(kSunNumbers == kAvPxWaterDrawSunNumbers, "the numbers' room for the sun is the pass's kSunNumbers");
+
+		IDirect3DTexture9 *sunShadows = 0, *sunSky = 0;
+
+		if (SunIsDrawnThisFrame() && AvPxWaterGL_SunReady() && SunLight_IsOn() && SunLight_ForThisFrame(0, litFrame.sunNumbers, &sunShadows, &sunSky) && sunShadows && sunSky)
+		{
+			int sky[3] = { 0, 0, 0 };
+
+			SunLight_SkyFill(sky);   // the sky's colour this frame, for the water to mirror
+
+			litFrame.skyMirror[0] = (float)sky[0] / 255.0f;
+			litFrame.skyMirror[1] = (float)sky[1] / 255.0f;
+			litFrame.skyMirror[2] = (float)sky[2] / 255.0f;
+			litFrame.skyMirror[3] = 0.0f;
+			litFrame.sunShadowTexture = GLTarget_TextureOfHandle(sunShadows);
+			litFrame.sunSkyTexture = GLTarget_TextureOfHandle(sunSky);
+			litFrame.sun = litFrame.sunShadowTexture != 0 && litFrame.sunSkyTexture != 0;
+		}
+	}
+
+	if (!AvPxWaterGL_Begin(lit ? &litFrame : 0))
+	{
+		return;
+	}
+
+	float red = 1.0f, green = 1.0f, blue = 1.0f;
+	int phase = 0, poolSize = 0;
+
+	WaterFrame_Numbers(&red, &green, &blue, &phase, &poolSize);
+
+	OpenGLWaterAreaSink sink;
+	long long litTiles = 0, litLights = 0;
+	WaterAreaCounts measured;
+	long long tiles = 0;
+
+	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
+	{
+		if (!waterOnScreen[s])
+		{
+			continue;
+		}
+
+		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
+		WaterSurfaceDraw drawn;
+
+		WaterSurface_Make(surface, phase, poolSize, &drawn);
+
+		if (!AvPxWaterGL_Surface(drawn.numbers))
+		{
+			continue;
+		}
+
+		for (int tx = 0; tx < surface.tilesX; tx++)
+		{
+			for (int tz = 0; tz < surface.tilesZ; tz++)
+			{
+				AvPxWaterCard::Tile const where = AvPxWaterCard::TileAt(surface.xMin, surface.zMin, surface.xMax, surface.zMax, surface.square, tx, tz);
+				long long const x0 = where.x0, z0 = where.z0, reachX = where.reachX, reachZ = where.reachZ;
+
+				if (!AvPxWater_PatchInView((int)x0, (int)z0, (int)(x0 + reachX), (int)(z0 + reachZ), surface.y, drawn.reach))
+				{
+					continue;
+				}
+
+				bool overNone = false;
+
+				if (!AvPxWater_TileModuleOnScreen(surface, waterModulesOnScreen[s], tx, tz, drawn.sideways, &overNone))
+				{
+					continue;
+				}
+
+				AvPxWaterTileNumbers tileNumbers;
+
+				WaterTile_Make(surface, drawn, where, red, green, blue, &tileNumbers);
+
+				// Lit (Direct3D 9's draw has the same lines): every light that reaches the box the tile's corners can move in, the strongest first, and the floor's baked light at the
+				// tile's four corners (its first corner, then along x, then along z, then the far one; 0 at every corner when the surface has none, or a list that doesn't match its tiles)
+				AvPxWaterLitTile litTile;
+
+				if (lit)
+				{
+					long long const top = (long long)surface.y - drawn.reach, bottom = (long long)surface.y + drawn.reach;
+					int const box[6] = { (int)(x0 - drawn.sideways), (int)(top < INT_MIN ? INT_MIN : top), (int)(z0 - drawn.sideways),
+					                     (int)(x0 + reachX + drawn.sideways), (int)(bottom > INT_MAX ? INT_MAX : bottom), (int)(z0 + reachZ + drawn.sideways) };
+					int leftOut = 0;
+
+					litTile.lights = ToyShadows_WaterLights(box, litTile.places, litTile.colours, kWaterMostLights, &leftOut, litTile.aim);
+
+					for (int k = 0; k < 16; k++)
+					{
+						litTile.floorBase[k] = 0.0f;
+					}
+
+					size_t const cornersX = (size_t)surface.tilesX + 1;
+
+					if (surface.floorBase.size() == cornersX * ((size_t)surface.tilesZ + 1) * 3)
+					{
+						size_t const at[4] = { (size_t)tz * cornersX + (size_t)tx, (size_t)tz * cornersX + (size_t)tx + 1,
+						                       ((size_t)tz + 1) * cornersX + (size_t)tx, ((size_t)tz + 1) * cornersX + (size_t)tx + 1 };
+
+						for (int k = 0; k < 4; k++)
+						{
+							for (int c = 0; c < 3; c++)
+							{
+								litTile.floorBase[k * 4 + c] = surface.floorBase[at[k] * 3 + c];
+							}
+						}
+					}
+
+					litTiles++;
+					litLights += litTile.lights;
+				}
+
+				if (!AvPxWaterGL_Tile(WaterStreamGL_Of(s, tx, tz), tileNumbers, lit ? &litTile : 0))
+				{
+					continue;
+				}
+
+				// The whole tile with the rings that can reach it, in quarters when more than 200 can
+				AvPxWater_WalkArea(sink, where, surface.square, 0, 0, waterRings, poolSize, drawn.scale, surface.floorDepth, &measured, drawn.sea.count ? (float)drawn.sea.rise : 48.0f);
+				tiles++;
+			}
+		}
+	}
+
+	AvPxWaterGL_End();
+
+	if (tiles && !toldFirst)
+	{
+		LogString("AvPx water on OpenGL: the first frame of water: " + std::to_string(tiles) + " tiles, " + std::to_string(measured.areas) + " parts of them, " + std::to_string(measured.ripples)
+		          + " ripples handed over, " + std::to_string(poolSize) + " rings in use");
+		toldFirst = true;
+	}
+
+	static bool toldLit = false;
+
+	if (lit && litTiles && !toldLit)
+	{
+		LogString("AvPx water on OpenGL: the water lit per pixel, from the first frame the lights are added per pixel: " + std::to_string(litTiles) + " tiles, " + std::to_string(litLights)
+		          + " lights between them (lightWater.vsh.glsl and lightWater.psh.glsl)");
+		toldLit = true;
+	}
+
+	static bool toldSun = false;
+
+	if (lit && litFrame.sun && litTiles && !toldSun)
+	{
+		LogString("AvPx water on OpenGL: the sun on the water, from the first frame it lights the walls: " + std::to_string(litTiles) + " tiles (lightWaterSun.psh.glsl)");
+		toldSun = true;
+	}
+}
+#endif   // not USE_D3D9
+
 // THE LOG LINE, every 300 frames with water on screen: the surfaces and tiles drawn a frame, the ripples handed to the card (and any left out
 // where the smallest quarter still had more than the 200 a draw takes), and the processor's time here
 void AvPxWater_DrawOnCard()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static int measuredFrames = 0;
 	static long long measuredSurfaces = 0, measuredTiles = 0;
 	static long long measuredLitFrames = 0, measuredLitTiles = 0, measuredLitLights = 0, measuredLitLeftOut = 0;   // the water lit per pixel (added 2026-12-05)
@@ -4367,41 +4963,11 @@ void AvPxWater_DrawOnCard()
 	ChangeTextureAddressMode(0, TEXTURE_WRAP);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-	// Stock's colours for the vision modes (D3D_DrawWaterPatch)
+	// the vision's colours, the cloaking phase and this frame's rings: the same for both renderers (WaterFrame_Numbers)
 	float red = 1.0f, green = 1.0f, blue = 1.0f;
+	int phase = 0, poolSize = 0;
 
-	switch (CurrentVisionMode)
-	{
-		case VISION_MODE_IMAGEINTENSIFIER:
-			red = 0.0f; green = 51.0f / 255.0f; blue = 0.0f;
-			break;
-		case VISION_MODE_PRED_THERMAL:
-		case VISION_MODE_PRED_SEEALIENS:
-		case VISION_MODE_PRED_SEEPREDTECH:
-			red = 0.0f; green = 0.0f; blue = 28.0f / 255.0f;
-			break;
-		default:
-			break;
-	}
-
-	int const phase = CloakingPhase;
-
-	// This frame's rings (waterRings): AvPx's surfaces' own, newest first, so where the smallest quarter still has more than the card takes,
-	// the oldest, faded the most, are the ones left out; then stock's pool, as the card always read it
-	int poolSize = 0;
-	int const avpxRings = AvPxRingsInUse < AvPxWaterCard::kMostRings ? AvPxRingsInUse : AvPxWaterCard::kMostRings;
-	int const stockRings = RippleStorageSize < kWaterStockRingsRoom ? RippleStorageSize : kWaterStockRingsRoom;
-
-	for (int r = avpxRings - 1; r >= 0; r--)
-	{
-		RIPPLE const &ring = AvPxRingStorage[r];
-		waterRings[poolSize++] = AvPxWaterCard::Ripple{ ring.Active, ring.X, ring.Z, ring.Amplitude, ring.Radius };
-	}
-
-	for (int r = 0; r < stockRings; r++)
-	{
-		waterRings[poolSize++] = AvPxWaterCard::Ripple{ RippleStorage[r].Active, RippleStorage[r].X, RippleStorage[r].Z, RippleStorage[r].Amplitude, RippleStorage[r].Radius };
-	}
+	WaterFrame_Numbers(&red, &green, &blue, &phase, &poolSize);
 
 	for (int s = 0; worked && s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
@@ -4412,58 +4978,23 @@ void AvPxWater_DrawOnCard()
 
 		AvPxWaterSurface const &surface = AvPxWaterSurfaces[s];
 		bool const wire = editorWaterWire == kEditorWaterWireEvery || editorWaterWire == s;   // the editor's wire on it (none in the game)
-		long long const swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
+		WaterSurfaceDraw drawn;   // its numbers, the same for both renderers (WaterSurface_Make)
+
+		WaterSurface_Make(surface, phase, poolSize, &drawn);
+
+		AvPxWaterCard::Sea const &sea = drawn.sea;
+		float const scale = drawn.scale;
+		int const sideways = drawn.sideways, reach = drawn.reach;
+		int const waveCount = drawn.numbers.waveCount;
 		R_SetTexture(0, (texID_t)surface.texture);
 		measuredSurfaces++;
 
-		// Its height (water.vsh's c212; added 2026-12-04 for the AvP port): its waves and rings at its percent of stock's, and its floor, how far
-		// below the surface a trough may go (the record's floor_depth, 800 by default; since 2026-12-05 for the AvP port, in place of the height cut);
-		// and its shape (added 2026-12-05 for the AvP port): its sharpness, the sine's power (1 is the sine itself), and its rings' eased edge, 0 to 1
-		float const scale = AvPxWaterCard::HeightScale(surface.height);
-		float const height[4] = { scale, (float)surface.floorDepth, (float)surface.sharpness / 100.0f, (float)surface.ringEdge / 100.0f };
+		device->SetVertexShaderConstantF(212, drawn.numbers.height, 1);
+		device->SetVertexShaderConstantF(225, drawn.numbers.ways, waveCount);
+		device->SetVertexShaderConstantF(241, drawn.numbers.wind, 1);
 
-		// THE WIND'S SEA on it (avpx_water_card.h WindSea; added 2026-12-05 for the AvP port): the surface's own wind when its record carries one,
-		// else the console's (AvPxWater_SurfaceSea; modified 2026-12-05 for the AvP port)
-		AvPxWaterCard::Sea const sea = AvPxWater_SurfaceSea(surface, scale);
-
-		// HOW FAR ITS CORNERS CAN MOVE, for the view test (AvPxWater_PatchInView; added 2026-12-05 for the AvP port): up, as high as its two
-		// waves (32 + 16) and every ring that can reach the surface add up to, at its height; down, to its floor. A ring further than its radius
-		// from the surface's rectangle adds nothing (AvPxWaterCard::Reaches). Summed in 64 bits; held at INT_MAX
-		AvPxWaterCard::Tile const whole = { surface.xMin, surface.zMin, (long long)surface.xMax - surface.xMin, (long long)surface.zMax - surface.zMin };
-		long long rise = sea.count ? (long long)ceil(sea.rise) : 48;   // its waves: stock's two (32 + 16), or the wind's sea (since 2026-12-05)
-
-		for (int r = 0; r < poolSize; r++)
-		{
-			if (AvPxWaterCard::Reaches(waterRings[r], whole))
-			{
-				long long const amplitude = waterRings[r].amplitude;
-				rise += amplitude < 0 ? -amplitude : amplitude;
-			}
-		}
-
-		int const sideways = (int)ceil(sea.sideways);   // and sideways, by the wind's crests (0 with no wind; added 2026-12-05 for the AvP port)
-		double const up = ceil((double)rise * scale);
-		double const moves = (up > (double)surface.floorDepth ? up : (double)surface.floorDepth) + sideways;
-		int const reach = moves < (double)INT_MAX ? (int)moves : INT_MAX;
-
-		device->SetVertexShaderConstantF(212, height, 1);
-
-		// its waves' ways and moves (waterWaves.fxh WaveWays, c225 on: all 0 with no wind), whether there is wind (Wind, c241), and how many waves (i1)
-		float ways[AvPxWaterCard::kMostWaves * 4] = { 0.0f };
-		int const waveCount = sea.count ? sea.count : 2;
 		int const waveLoop[4] = { waveCount, 0, 1, 0 };
-		float const wind[4] = { sea.count ? 1.0f : 0.0f, (float)sea.sideways, 0.0f, 0.0f };
 
-		for (int j = 0; j < sea.count; j++)
-		{
-			ways[j * 4 + 0] = sea.waves[j].wayX;
-			ways[j * 4 + 1] = sea.waves[j].wayZ;
-			ways[j * 4 + 2] = sea.waves[j].move;
-			ways[j * 4 + 3] = sea.waves[j].gusty ? 1.0f : 0.0f;
-		}
-
-		device->SetVertexShaderConstantF(225, ways, waveCount);
-		device->SetVertexShaderConstantF(241, wind, 1);
 		device->SetVertexShaderConstantI(1, waveLoop, 1);
 
 		static_assert(AvPxWaterCard::kTileSquares == kAvPxWaterTileSquares, "the card's sums and the reader's tiles are the same grid");
@@ -4555,52 +5086,24 @@ void AvPxWater_DrawOnCard()
 					device->SetVertexShaderConstantF(237, base, 4);
 				}
 
-				// The picture: over the record's own rectangle, from the repeat the tile starts in (avpx_water_card.h)
-				AvPxWaterCard::Picture const onPicture = AvPxWaterCard::PictureAt(x0, z0, surface.textureRepeat, surface.textureXMin, surface.textureZMin,
-				                                                                  surface.textureXMax, surface.textureZMax);
+				// this tile's numbers, the same for both renderers (WaterTile_Make), set into the registers
+				AvPxWaterTileNumbers tileNumbers;
 
-				float const tile[4] = { (float)x0, (float)z0, (float)surface.square, (float)surface.y };
-				float const reach[4] = { (float)reachX, (float)reachZ, 0.0f, 0.0f };
+				WaterTile_Make(surface, drawn, where, red, green, blue, &tileNumbers);
 
-				// THE SEA'S WAVES at this tile (waterWaves.fxh Waves, c213 on, their count in i1; added 2026-12-05 for the AvP port): each one's turn at the
-				// tile's first corner. With no wind stock's two, as they always were; with wind the sea's, from its own 64-bit clock (seaTicks) at the
-				// surface's swell speed, and the gusts' two (Gusts, c242). And the surface's own rectangle from here (SeaSides, c244), where the wind's
-				// moves ease to nothing
-				float waves[AvPxWaterCard::kMostWaves * 4] = { 1.0f, 1.0f, 32.0f, AvPxWaterCard::Turn(x0 + z0 + swell),
-				                                               1.0f, -2.0f, 16.0f, AvPxWaterCard::Turn(x0 - 2 * z0 + swell / 2) };
-				float gusts[2 * 4] = { 0.0f };
-				float const sides[4] = { (float)(surface.xMin - x0), (float)(surface.zMin - z0), (float)(surface.xMax - x0), (float)(surface.zMax - z0) };
-
-				for (int j = 0; j < sea.count; j++)
-				{
-					waves[j * 4 + 0] = sea.waves[j].stepsX;
-					waves[j * 4 + 1] = sea.waves[j].stepsZ;
-					waves[j * 4 + 2] = sea.waves[j].height;
-					waves[j * 4 + 3] = AvPxWaterCard::SeaTurn(sea.waves[j], x0, z0, seaTicks, surface.swellSpeed);
-				}
-
-				for (int g = 0; sea.count && g < 2; g++)
-				{
-					gusts[g * 4 + 0] = sea.gusts[g].stepsX;
-					gusts[g * 4 + 1] = sea.gusts[g].stepsZ;
-					gusts[g * 4 + 3] = AvPxWaterCard::SeaTurn(sea.gusts[g], x0, z0, seaTicks, surface.swellSpeed);
-				}
-
-				device->SetVertexShaderConstantF(213, waves, waveCount);
-				device->SetVertexShaderConstantF(242, gusts, 2);
-				device->SetVertexShaderConstantF(244, sides, 1);
-				float const picture[4] = { onPicture.x, onPicture.z, onPicture.scaleX, onPicture.scaleZ };
-				float const colour[4] = { red, green, blue, AvPxWaterCard::Turn(16LL * surface.y) };
-
-				device->SetVertexShaderConstantF(7, tile, 1);
-				device->SetVertexShaderConstantF(8, reach, 1);
-				device->SetVertexShaderConstantF(9, picture, 1);
-				device->SetVertexShaderConstantF(10, colour, 1);
+				device->SetVertexShaderConstantF(213, tileNumbers.waves, waveCount);
+				device->SetVertexShaderConstantF(242, tileNumbers.gusts, 2);
+				device->SetVertexShaderConstantF(244, tileNumbers.sides, 1);
+				device->SetVertexShaderConstantF(7, tileNumbers.tile, 1);
+				device->SetVertexShaderConstantF(8, tileNumbers.reach, 1);
+				device->SetVertexShaderConstantF(9, tileNumbers.picture, 1);
+				device->SetVertexShaderConstantF(10, tileNumbers.colour, 1);
 
 				// The whole tile with the rings that can reach it (avpx_water_card.h: those further than their radius from it in x or z add
 				// nothing); in quarters when more than 200 can
-				worked = AvPxWater_DrawArea(device, where, surface.square, 0, 0, waterRings, poolSize, scale, surface.floorDepth, &measured, wire, colour,
-				                            sea.count ? (float)sea.rise : 48.0f);
+				D3DWaterAreaSink sink(device, wire, tileNumbers.colour);
+
+				worked = AvPxWater_WalkArea(sink, where, surface.square, 0, 0, waterRings, poolSize, scale, surface.floorDepth, &measured, sea.count ? (float)sea.rise : 48.0f);
 				measuredTiles++;
 				editorWaterTilesDrawn++;
 				editorWaterWireTiles += wire ? 1 : 0;
@@ -4674,6 +5177,10 @@ void AvPxWater_DrawOnCard()
 		AvPxRingsLeftOut = 0;
 		measuredMs = 0.0;
 	}
+#else
+	// OpenGL's own (above): the plain water through render_gl_water.cpp
+	AvPxWater_DrawOnOpenGL();
+#endif   // USE_D3D9
 }
 
 // THE WATER'S HEIGHT AT A POINT, FOR THE VIEW'S WATERLINE (added 2026-12-05 for the AvP port; avpx_water_card.h SeaDrawnAt says how): surface s's
@@ -4808,20 +5315,11 @@ static double rainTime = 0.0;                    // the rain's own clock, in sec
 static std::vector<AvPxRainWorld::Box> rainReach;   // each raining module's rain column box (AvPxRainWorld::RainReach): drawn when it comes within
                                                     // kAvPxRainNoneDrawn of the camera, on screen or not
 
-// One corner of one drop, as rain.vsh takes it: its column (x and z at its top, the top's y, the y it stops at) and its fall (speed down a second,
-// phase, rank plus which corner, slant)
-struct RainWorldCorner
-{
-	float x, z, top, stop;
-	float speed, phase, rankAndCorner, slant;
-	float doorStop, doorSlot;   // the shut door the drop passes, the y it stops at on it and its slot (1 to 32; 0: none)
-	float driftZ;               // its drift in z for each unit it falls (wind per room; slant is its drift in x)
-};
-
-static_assert(sizeof(RainWorldCorner) == 44, "rain.vsh's two float4s and its float3 (the door, the drift in z)");
+// RainWorldCorner, one corner of one drop as rain.vsh takes it, is in avpx_rain_card.h, with the sink the drops are written into (moved there 2026-12-15 for the AvP port)
 
 static void RainWorld_Release()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	if (rainWorldBuffer)
 	{
 		rainWorldBuffer->Release();
@@ -4829,6 +5327,9 @@ static void RainWorld_Release()
 	}
 
 	rainWorldDevice = 0;
+#else
+	AvPxRainGL_Forget();   // OpenGL's own: the drops it holds (render_gl_rain.cpp)
+#endif   // USE_D3D9
 }
 
 // The rain's measure for its log line (AvPxRain_Draw). It is made new with each level's pool, so a level's lines count only that level's own
@@ -4904,9 +5405,10 @@ void AvPxRain_ForgetDrops(int drops)
 // rain on that face). A drop that finds none is written with no fall, and rain.vsh draws nothing of it. Its fall is followed down its slant in at most
 // AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
 
-static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
+// Made into a sink: Direct3D 9 gives one that makes a buffer on its card (D3DRainSink, below), OpenGL one that keeps the drops and sends them to its own (render_gl_rain.cpp).
+static bool RainWorld_Make(AvPxRainSink &sink)
 {
-	if (rainWorldPool <= 0 || !device)
+	if (rainWorldPool <= 0)
 	{
 		return false;
 	}
@@ -4970,9 +5472,9 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	std::vector<AvPxRoofMap> ownedMaps((size_t)count);   // never resized below, so the pointers into it hold
 	long long doubleCells = 0, doubleArea = 0;
-	LARGE_INTEGER ownStarted, ownEnded, ownPerSecond;
+	int64_t ownStarted, ownEnded, ownPerSecond;
 
-	QueryPerformanceCounter(&ownStarted);
+	ownStarted = Platform_Ticks();
 
 	for (int r = 0; r < count; r++)
 	{
@@ -5009,11 +5511,11 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		roofMaps[(size_t)r] = &mine;
 	}
 
-	QueryPerformanceCounter(&ownEnded);
-	QueryPerformanceFrequency(&ownPerSecond);
+	ownEnded = Platform_Ticks();
+	ownPerSecond = Platform_TicksPerSecond();
 	LogString("AvPx rain: the overlap rule: " + std::to_string(doubleCells) + " open cells (" + std::to_string(doubleArea / 1000000)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
-	          + std::to_string(ownPerSecond.QuadPart ? 1000.0 * (double)(ownEnded.QuadPart - ownStarted.QuadPart) / (double)ownPerSecond.QuadPart : 0.0) + " ms");
+	          + std::to_string(ownPerSecond ? 1000.0 * (double)(ownEnded - ownStarted) / (double)ownPerSecond : 0.0) + " ms");
 
 	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
 	int pool = 0;
@@ -5035,24 +5537,17 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 		return true;   // nothing to draw: there is no buffer, and it isn't tried again this level
 	}
 
-	UINT const bytes = (UINT)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
+	uint32_t const bytes = (uint32_t)pool * 3 * sizeof(RainWorldCorner);   // at most 131,072 x 132 bytes (3 corners of 44): 17.3 MB
 
-	if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+	RainWorldCorner *const corners = sink.Begin(bytes);
+
+	if (!corners)
 	{
-		rainWorldBuffer = 0;
 		return false;
 	}
 
-	RainWorldCorner *corners = 0;
-
-	if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
-	{
-		RainWorld_Release();
-		return false;
-	}
-
-	LARGE_INTEGER started, ended, perSecond;
-	QueryPerformanceCounter(&started);
+	int64_t started, ended, perSecond;
+	started = Platform_Ticks();
 	memset(corners, 0, bytes);
 
 	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
@@ -5238,14 +5733,13 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 
 	unsigned long long const bufferHash = AvPxRainWorld::RainFnv64(0xCBF29CE484222325ULL, corners, bytes);   // every byte of every drop
 
-	rainWorldBuffer->Unlock();
-	rainWorldDevice = device;
+	sink.End();
 
 	LogString("AvPx rain: the level's seed: its rain data hashes to " + std::to_string(levelHash) + ", the buffer of " + std::to_string(pool)
 	          + " drops to " + std::to_string(bufferHash) + " (the same on every run and machine for the same level)");
 
-	QueryPerformanceCounter(&ended);
-	QueryPerformanceFrequency(&perSecond);
+	ended = Platform_Ticks();
+	perSecond = Platform_TicksPerSecond();
 	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
 	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
@@ -5311,15 +5805,60 @@ static bool RainWorld_Make(LPDIRECT3DDEVICE9 device)
 	          + std::to_string(kAvPxRoofLeastFall) + " under the open sky in 8 tries, " + std::to_string(pastTheBox) + " tries past a box's edge and " + std::to_string(notItsOwn)
 	          + " on another room's part of a cell tried again, "
 	          + std::to_string(bytes / 1024)
-	          + " KB on the card, in " + std::to_string(perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0) + " ms");
+	          + " KB on the card, in " + std::to_string(perSecond ? 1000.0 * (double)(ended - started) / (double)perSecond : 0.0) + " ms");
 	return true;
 }
+
+// For the OpenGL renderer (render_gl_rain.cpp): the same drops, into its own sink
+bool AvPxRain_MakeThrough(AvPxRainSink &sink)
+{
+	return RainWorld_Make(sink);
+}
+
+#ifdef USE_D3D9   // Direct3D 9's own sink: a managed buffer on its card, locked while the drops are written, let go of by RainWorld_Release
+class D3DRainSink : public AvPxRainSink
+{
+public:
+	explicit D3DRainSink(LPDIRECT3DDEVICE9 theDevice) : device(theDevice)
+	{
+	}
+
+	RainWorldCorner *Begin(uint32_t bytes)
+	{
+		if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
+		{
+			rainWorldBuffer = 0;
+			return 0;
+		}
+
+		RainWorldCorner *corners = 0;
+
+		if (FAILED(rainWorldBuffer->Lock(0, 0, (void **)&corners, 0)) || !corners)
+		{
+			RainWorld_Release();
+			return 0;
+		}
+
+		return corners;
+	}
+
+	void End()
+	{
+		rainWorldBuffer->Unlock();
+		rainWorldDevice = device;
+	}
+
+private:
+	LPDIRECT3DDEVICE9 device;
+};
+#endif   // USE_D3D9
 
 // At the level's start, right after its roof maps are made (game.cpp): the rain's buffer made then, while the level loads, not on the first frame the
 // rain is on screen (Vasquez's Q2 on 386b6eeb: 30 to 39 ms on Colony at 1000 per 100 m2, two frames). A make that fails here is not tried again this
 // level (its log line says so); a level with no device yet, or a new device, gets it made when its rain is first drawn
 void AvPxRain_MakeOnCard()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (rainWorldBuffer || rainWorldPool <= 0 || !device)
@@ -5329,10 +5868,15 @@ void AvPxRain_MakeOnCard()
 
 	rainWorldTried = true;
 
-	if (!RainWorld_Make(device))
+	D3DRainSink sink(device);
+
+	if (!RainWorld_Make(sink))
 	{
 		LogString("AvPx rain: the card wouldn't make the rain's buffer at the level's start, so AvPx's rain isn't drawn this level");
 	}
+#else
+	AvPxRainGL_Make(rainWorldPool);   // OpenGL's own (render_gl_rain.cpp), when the level has drops
+#endif   // USE_D3D9
 }
 
 // Each frame, after the landscape: which raining modules are on screen (their drops are drawn in the frame's last drawing), and the rain's clock.
@@ -5414,6 +5958,7 @@ void AvPxRain_Draw()
 // rain's buffer, moved and drawn by rain.vsh, seen through, writing no depth
 void AvPxRain_DrawOnCard()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static bool toldNoEffect = false;
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	bool any = false;
@@ -5450,7 +5995,9 @@ void AvPxRain_DrawOnCard()
 	{
 		rainWorldTried = true;
 
-		if (!RainWorld_Make(device))
+		D3DRainSink sink(device);
+
+		if (!RainWorld_Make(sink))
 		{
 			LogString("AvPx rain: the card wouldn't make the rain's buffer, so AvPx's rain isn't drawn this level");
 		}
@@ -5516,6 +6063,10 @@ void AvPxRain_DrawOnCard()
 	QueryPerformanceCounter(&ended);
 	QueryPerformanceFrequency(&perSecond);
 	rainMeasure.cardMs += perSecond.QuadPart ? 1000.0 * (double)(ended.QuadPart - started.QuadPart) / (double)perSecond.QuadPart : 0.0;
+#else
+	// OpenGL's own (render_gl_rain.cpp): the modules on screen this frame, the pool of drops, the rain's clock
+	AvPxRainGL_Draw(rainOnScreen.data(), rainOnScreen.size(), rainWorldPool, rainTime);
+#endif   // USE_D3D9
 }
 
 // AvPx's waterfalls (avpx_data.h). Each fall's spray drops are its own stretch of this array, which the reader keeps inside it; a drop
@@ -5553,8 +6104,42 @@ int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
 static CardGrid fallGrid;
 static long long fallSheetsOnCard = 0;     // sheets the card drew, for AvPxFall_Draw's log line
 
+// One sheet's numbers, as waterfall.vsh takes them (its registers c7 to c10), for the renderer that draws it (avpx_fall_card.h): where its lip is, how tall it is, how its picture
+// runs down it, its colour. Both renderers read them from here, so a sheet is the same on either.
+static void FallSheetNumbers(int f, AvPxFallSheet *out)
+{
+	AvPxFall const &fall = AvPxFalls[f];
+	int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
+	AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
+	float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+
+	// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
+	AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
+	                            fallScrolled[f], &u, &v);
+	AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
+
+	out->place[0] = (float)fall.from;
+	out->place[1] = (float)fall.topY;
+	out->place[2] = (float)fall.at;
+	out->place[3] = fall.along == 0 ? 0.0f : 1.0f;
+	out->size[0] = (float)length;
+	out->size[1] = (float)height;
+	out->size[2] = (float)grid.cols;
+	out->size[3] = (float)grid.rows;
+	out->picture[0] = u;
+	out->picture[1] = v;
+	out->picture[2] = uPerUnit;
+	out->picture[3] = vPerUnit;
+	out->colour[0] = 1.0f;
+	out->colour[1] = 1.0f;
+	out->colour[2] = 1.0f;
+	out->colour[3] = (float)fall.alpha / 255.0f;
+	out->texture = (uint32_t)fall.texture;
+}
+
 void AvPxFall_DrawOnCard()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static bool toldNoEffect = false, toldNoGrid = false, toldRefused = false;
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -5630,26 +6215,14 @@ void AvPxFall_DrawOnCard()
 			continue;
 		}
 
-		AvPxFall const &fall = AvPxFalls[f];
-		int const length = fall.to - fall.from, height = fall.bottomY - fall.topY;   // each at most 2^25 and more than 0 (the reader)
-		AvPxWaterCard::SheetGrid const grid = AvPxWaterCard::SheetGridFor(length, height);   // the sheet's sums: avpx_water_card.h
-		float u = 0.0f, v = 0.0f, uPerUnit = 0.0f, vPerUnit = 0.0f;
+		AvPxFallSheet sheet;
 
-		// The picture at the sheet's first corner (the lip's start, the top), and how it grows along and down (waterfall.vsh's Picture)
-		AvPxWaterCard::SheetPicture(fall.from, fall.topY, fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom,
-		                            fallScrolled[f], &u, &v);
-		AvPxWaterCard::SheetPictureSteps(fall.textureRepeat, fall.textureFrom, fall.textureTo, fall.textureTop, fall.textureBottom, &uPerUnit, &vPerUnit);
-
-		float const place[4] = { (float)fall.from, (float)fall.topY, (float)fall.at, fall.along == 0 ? 0.0f : 1.0f };
-		float const size[4] = { (float)length, (float)height, (float)grid.cols, (float)grid.rows };
-		float const picture[4] = { u, v, uPerUnit, vPerUnit };
-		float const colour[4] = { 1.0f, 1.0f, 1.0f, (float)fall.alpha / 255.0f };
-
-		R_SetTexture(0, (texID_t)fall.texture);
-		device->SetVertexShaderConstantF(7, place, 1);
-		device->SetVertexShaderConstantF(8, size, 1);
-		device->SetVertexShaderConstantF(9, picture, 1);
-		device->SetVertexShaderConstantF(10, colour, 1);
+		FallSheetNumbers(f, &sheet);
+		R_SetTexture(0, (texID_t)sheet.texture);
+		device->SetVertexShaderConstantF(7, sheet.place, 1);
+		device->SetVertexShaderConstantF(8, sheet.size, 1);
+		device->SetVertexShaderConstantF(9, sheet.picture, 1);
+		device->SetVertexShaderConstantF(10, sheet.colour, 1);
 
 		worked = SUCCEEDED(device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, kFallGridCorners * kFallGridCorners, 0,
 		                                                AvPxWaterCard::kSheetMostSquares * AvPxWaterCard::kSheetMostSquares * 2));
@@ -5665,6 +6238,25 @@ void AvPxFall_DrawOnCard()
 		LogString("AvPx waterfalls: the card refused a sheet, so the rest of that frame's sheets weren't drawn (said once)");
 		toldRefused = true;
 	}
+#else
+	// OpenGL's own (render_gl_fall.cpp): this frame's marks, taken and cleared as above, and the numbers of each marked sheet
+	AvPxFallSheet sheets[kAvPxFallMost];
+	size_t count = 0;
+
+	for (int f = 0; f < kAvPxFallMost; f++)
+	{
+		bool const marked = fallOnScreen[f] && f < AvPxFallCount;
+
+		fallOnScreen[f] = false;
+
+		if (marked)
+		{
+			FallSheetNumbers(f, &sheets[count++]);
+		}
+	}
+
+	AvPxFallGL_Draw(sheets, count);
+#endif   // USE_D3D9
 }
 
 // Each frame, after the rain and before the water: marks the sheets on screen (the card draws them in the frame's last drawing,
@@ -5834,7 +6426,7 @@ static int SkyLook_Colour()
 
 	int const *const colour = (skyColourAsked[0] >= 0) ? skyColourAsked : SunLight_IsOn() ? underTheSun : 0;
 
-	return colour ? (int)D3DCOLOR_XRGB(colour[0], colour[1], colour[2]) : 0;
+	return colour ? (int)(0xFF000000u | ((uint32_t)(colour[0] & 0xFF) << 16) | ((uint32_t)(colour[1] & 0xFF) << 8) | (uint32_t)(colour[2] & 0xFF)) : 0;   // D3DCOLOR_XRGB
 }
 
 // Whether a part of the sky is drawn: as asked, or else as the level has it. By day (a sun up) the stars are out of sight unless asked for.
@@ -5858,10 +6450,13 @@ float SkyLook_StarsShown()
 }
 
 // THE BACKDROP IS PAINTED, NOT CLEARED (PaintTheBackdrop, below, says why): false when it wasn't, so the caller clears in the colour
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box);
+#endif   // USE_D3D9
 
 static void FillTheBackdrop(int colour)
 {
+#ifdef USE_D3D9
 	// A VIEW DRAWN AFTER THE MAIN ONE (the level editor's ground inset or live plot inset: R_EditorClearBox) paints only its own box, whether or not
 	// the main view painted a backdrop. (Modified 2026-12-12 for the AvP port: a main view whose camera was outside every room and saw no sky painted
 	// none, so the flag was still down and the inset's sky painted the WHOLE window over the main view: the editor's Sky Map came out black on a level
@@ -5884,6 +6479,11 @@ static void FillTheBackdrop(int colour)
 	{
 		ColourFillBackBuffer(colour);
 	}
+#else
+	// Without Direct3D 9 nothing paints the backdrop or draws in a box of the window: the whole window is filled with the colour
+	backdropClearedThisFrame = true;
+	ColourFillBackBuffer(colour);
+#endif   // USE_D3D9
 }
 
 static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hidden blocks
@@ -5909,6 +6509,7 @@ void R_SetEditorSkyBehind(bool on)
 // noSystem (the level editor's views of a level with no star system), Sky Map's globe for one with no name
 static bool DrawTheNebulaBackdrop(bool noSystem = false)
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	D3DVIEWPORT9 whole;
 	bool const inABox = editorMainBoxOn && device && SUCCEEDED(device->GetViewport(&whole));
@@ -5932,6 +6533,13 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 	}
 
 	return drawn;
+#else
+	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home. SunLight_NebulaNow says whether one is, and gives the system's own number.
+	// The level editor's views of a level with no star system (noSystem) are the editor's, and the editor draws with Direct3D 9 only
+	unsigned int globeSeed = 0;
+
+	return !noSystem && SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true);
+#endif   // USE_D3D9
 }
 
 void D3D_DrawBackdrop(void)
@@ -6331,7 +6939,11 @@ void ThisFramesRenderingHasBegun()
 	// calls a function to perform d3d_device->Begin();
 	if (R_BeginScene())
 	{
+#ifdef USE_D3D9
 		FrameTiming_StartFrame(d3d.lpD3DDevice);
+#else
+		FrameTiming_StartFrame(0);   // no Direct3D 9 device: the timing asks no card
+#endif   // USE_D3D9
 		frameIsOpen = true;
 		LockExecuteBuffer(); // lock vertex buffer
 	}
@@ -6387,8 +6999,10 @@ void ThisFramesRenderingHasFinished()
 		}
 
 		FrameTiming_EndFrame();
+#ifdef USE_D3D9
 		ShadowCapture_EndFrame(d3d.lpD3DDevice, toyFrame);
 		Mark_EndFrame(d3d.lpD3DDevice);
+#endif   // USE_D3D9
 
 		if (HudsonRunIsOn)
 		{
@@ -6452,6 +7066,7 @@ void ThisFramesRenderingHasFinished()
 //   (drawingToChain), as they do while the game is in a level. (Until 2026-11-14 this said the editor was always in a level as the
 //   game counts it, MENUSSTATE_STARTGAME. It never is, so they counted the menus' 640 by 480 grid, and the panels came out stretched.)
 // It gives back true when the chain was presented. A lost device makes it false, and the editor's keeper sees that on its next frame.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 bool R_DrawScreenToChain(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t height, uint32_t background, void (*fill)(void *context), void *context)
 {
 	uint32_t const mostSide = 16384;
@@ -6568,6 +7183,7 @@ bool R_DrawScreenToChain(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t he
 
 	return presented;
 }
+#endif   // USE_D3D9
 
 extern void D3D_DrawSliderBar(int x, int y, int alpha)
 {
@@ -8448,6 +9064,7 @@ static void ToyAddPrism(const ToyVec *pts, int count, const ToyFlatSurface &surf
 }
 
 // the game's own vertex shader and declaration, so a prism lands exactly where the world's polygons do
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ToySetVolumeProgram(LPDIRECT3DDEVICE9 device)
 {
 	d3d.effectSystem->SetActive(d3d.mainEffect);
@@ -8455,11 +9072,13 @@ static void ToySetVolumeProgram(LPDIRECT3DDEVICE9 device)
 	d3d.mainDecl->Set();
 	device->SetPixelShader(NULL);
 }
+#endif   // USE_D3D9
 
 // For Hudson's vision: what this frame's shadow pass did.
 static HudsonVisionShadows visionShadows = { false, 0, 0, 0 };
 
 // the prisms in toyVerts, then whatever this light has kept on the card, under the same stencil and depth settings
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static HRESULT ToyDrawVolumes(D3DCOLOR colour)
 {
 	HRESULT result = S_OK;
@@ -8515,6 +9134,7 @@ static HRESULT ToyDrawVolumes(D3DCOLOR colour)
 
 	return result;
 }
+#endif   // USE_D3D9
 
 static int toyQueriesUnanswered = 0;   // a count that never came reads as 0, so the log has to say how many didn't
 
@@ -8584,6 +9204,7 @@ static void ToyLogFrame(const ToyFrameReport &report)
 	ShadowLights_SayCounts(report.frame, report.passes, report.screensOfTotal, report.milliseconds, report.frameMilliseconds);
 }
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ToySetVolumeState(LPDIRECT3DDEVICE9 device)
 {
 	ToySetVolumeProgram(device);
@@ -8736,6 +9357,7 @@ static unsigned int ToyCountFragments(LPDIRECT3DDEVICE9 device, IDirect3DQuery9 
 
 	return ToyAskCard(countQuery);
 }
+#endif   // USE_D3D9
 
 struct ToyMeasurements
 {
@@ -8747,6 +9369,7 @@ struct ToyMeasurements
 
 // Leaves the picture alone: the depth buffer isn't written, colour writes are off, and the two stencil counts are read with a
 // fully see-through quad. The real pass clears the stencil again afterwards.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ToyMeasure(LPDIRECT3DDEVICE9 device, IDirect3DQuery9 *countQuery, ToyMeasurements *measured)
 {
 	DWORD const seeThrough = 0;
@@ -8781,6 +9404,7 @@ static void ToyMeasure(LPDIRECT3DDEVICE9 device, IDirect3DQuery9 *countQuery, To
 	ToyDrawVolumes(0);
 	ToyDarkenStencilledPixels(device, seeThrough, countQuery, &measured->zPass);
 }
+#endif   // USE_D3D9
 
 // A closed box round the light. Every direction out of the light hits it, so everything in range is in its shadow, whatever
 // the room looks like.
@@ -8808,6 +9432,7 @@ static void ToyAddTestBox(const float *light, const float *centre)
 }
 
 // Lines in the light's colour, seen through everything.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ToyDrawWires(LPDIRECT3DDEVICE9 device, D3DCOLOR colour)
 {
 	ToySetVolumeState(device);
@@ -8870,6 +9495,7 @@ static void ToySetFloatState(LPDIRECT3DDEVICE9 device, D3DRENDERSTATETYPE state,
 	memcpy(&asBits, &value, sizeof(asBits));
 	device->SetRenderState(state, asBits);
 }
+#endif   // USE_D3D9
 
 // The level editor's selection (R_SetEditorSelectedBlock, renderer.h): the object it has selected, drawn again in green. kshape.cpp's AddShape marks
 // every list item it adds for that object; this draws those items once more over the level. Over the solid modes the green is see-through (half),
@@ -9070,6 +9696,7 @@ void R_SetEditorTintedBlocks(const struct displayblock *const *blocks, const uns
 // and not written into it, the way the green pass draws. A state block puts the card back.
 static void DrawTheTexturedAsPlainLines()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9108,10 +9735,12 @@ static void DrawTheTexturedAsPlainLines()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 static void DrawTheSelectedInGreen()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9157,6 +9786,7 @@ static void DrawTheSelectedInGreen()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // THE LEVEL EDITOR'S MARKS UNDER AvPx's LIGHTING, drawn (R_SetEditorTintLook, editor_kept_marks.h). In the frame's last drawing, after its lights and its sun: every
@@ -9167,6 +9797,7 @@ static void DrawTheSelectedInGreen()
 // DEBT: in look 2 a marked see-through polygon gets its mark but isn't drawn again (drawn twice it would show twice as much), so any light on it stays.
 static void DrawTheKeptMarks()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9265,6 +9896,7 @@ static void DrawTheKeptMarks()
 	asItWas->Apply();
 	asItWas->Release();
 	editorKeptMarks.Forget();
+#endif   // USE_D3D9
 }
 
 // ---- THE LEVEL EDITOR'S THREE ORTHOGRAPHIC VIEWS (renderer.h) ----
@@ -9407,6 +10039,7 @@ namespace
 		}
 	}
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 	void OrthoRebuild()
 	{
 		orthoVerts.clear();
@@ -9514,6 +10147,7 @@ namespace
 	{
 		d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
 	}
+#endif   // USE_D3D9
 }
 
 void R_SetEditorMainViewport(bool on, int x, int y, int width, int height)
@@ -9580,6 +10214,7 @@ void R_SetEditorFinalLinesSlot(int slot)
 // of the box inside the window's viewport (between drawings it is the whole window). The edges are worked out in 64 bits, so a box far off the window can't wrap round.
 void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (!frameIsOpen || !device || width <= 0 || height <= 0)
@@ -9618,6 +10253,7 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 	{
 		EmptyThePictures(device, whole);
 	}
+#endif   // USE_D3D9
 }
 
 void R_SetEditorOrtho(const EditorOrtho *settings)
@@ -9648,6 +10284,7 @@ bool R_EditorOrthoBounds(int mins[3], int maxs[3])
 
 static void DrawEditorOrthoViews()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9801,6 +10438,7 @@ static void DrawEditorOrthoViews()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // The level editor's Filled polyline (DrawFilledOutlines): each solid polygon's outline, drawn over it in DrawFilledOutlinesColour. Added
@@ -9819,6 +10457,7 @@ static void DrawEditorOrthoViews()
 //   card's settings stays true.
 static void DrawOutlinesOverTheSolids()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9870,6 +10509,7 @@ static void DrawOutlinesOverTheSolids()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 static inline void ToyPutScreenCorner(D3DLVERTEX &vertex, float x, float y, float u, float v)
@@ -9890,9 +10530,38 @@ static IDirect3DTexture9 *toyDepthTexture = 0;
 static IDirect3DSurface9 *toyMaskSurface = 0;
 static IDirect3DSurface9 *toyDepthSurface = 0;
 static bool toyTargetsFailed = false;
+#ifndef USE_D3D9
+// Any other renderer's surface pictures (added 2026-12-15 for the AvP port): one target of three pictures, 0 how far away each pixel is, 1 which way
+// it faces, 2 its colour (render_gl_targets.h GLTarget_CreateSurfacePictures). 0: none.
+static GLTargetId toySurfacePicturesGL = 0;
+#endif
+
+// ANY RENDERER BUT DIRECT3D 9 (added 2026-12-15 for the AvP port): the surface pictures' targets are render_gl_surface_pictures.cpp's. toyDepthTexture is the distance picture's handle (what the
+// shoulder lamp and the look under the water read it by), toyDistanceGL its target (the shadow pass draws into it alone), toySurfacePicturesGL the target of the three pictures at once: 0 for
+// none, else GLTarget_Colour(it, 0) is the distance, 1 the normals and 2 the colour. They are made when a frame needs the pictures, and made again when the screen's size changes.
+#ifndef USE_D3D9
+static GLTargetId toyDistanceGL = 0;   // (toySurfacePicturesGL is declared just above)
+
+static bool ToyMakeTargetsGL()
+{
+	if (!GLSurfacePictures_MakeTargets())
+	{
+		toyDistanceGL = 0;
+		toySurfacePicturesGL = 0;
+		toyDepthTexture = 0;
+		return false;
+	}
+
+	toyDistanceGL = GLSurfacePictures_DistanceTarget();
+	toySurfacePicturesGL = GLSurfacePictures_Target();
+	toyDepthTexture = GLSurfacePictures_DistanceHandle();
+	return true;
+}
+#endif   // !USE_D3D9
 
 // Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole)
 {
 	IDirect3DSurface9 *screen = 0, *normalPicture = 0, *colourPicture = 0;
@@ -9929,6 +10598,7 @@ static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole
 	device->SetViewport(&whole);
 	screen->Release();
 }
+#endif   // USE_D3D9
 
 // The look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port), given the depth picture when it is this frame's, as the
 // shoulder lamp reads it
@@ -9937,10 +10607,182 @@ static void DrawUnderwater(bool gunDrawn)
 	Underwater_Draw(surfacePicturesAreFromThisFrame ? toyDepthTexture : NULL, gunDrawn);
 }
 
+#ifndef USE_D3D9   // every other renderer (added 2026-12-15 for the AvP port)
+// What the light passes of the shadow pass read from here (render_screen_passes.h; render_gl_shadows.cpp's ShadowMarks_* calls draw them).
+// The surface pictures' target (toySurfacePicturesGL above): 0 while none can be made, and then the light passes stay off. Asking makes the targets when they are not there (the shadow pass
+// alone asks for them before any lamp or sun has: SurfacePicturesMayBeDrawnThisFrame), and that does not ask back.
+int ToyShadows_SurfacePicturesGL()
+{
+	return ToyMakeTargetsGL() ? toySurfacePicturesGL : 0;
+}
+
+bool ToyShadows_SurfacePicturesAreFromThisFrame()
+{
+	return surfacePicturesAreFromThisFrame;
+}
+
+// the soft edge's two numbers, exactly as ToyAddLight gives them to Direct3D 9's PixelLights_AddLight
+void ToyShadows_SoftEdge(float *width, float *staysWideTo)
+{
+	*width = (float)ToyShadowsSoft;
+	*staysWideTo = kToySoftStaysWideTo;
+}
+
+// The wet glint where the painted lamp lands, through the renderer's whole-screen passes (render_screen_passes.h, light_passes.cpp), with the
+// card kept and put back around it, as DrawLampGlint does below with its state block. The same numbers as there.
+static void DrawLampGlintThroughTheSeam(float strength, float wide, const float *aim, const float *spot)
+{
+	float const *const from = ShoulderLamp_PlaceFromEyes();
+
+	// the lamp's place beside his eyes has "up" the game's way round, which is down in the space of the light list
+	float const numbers[4 * 4] =
+	{
+		strength, 0.0f, 0.0f, wide,
+		aim[0], aim[1], 0.0f, 0.0f,
+		spot[0], spot[1], spot[2], spot[3],
+		from[0], -from[1], from[2], 0.0f,
+	};
+
+	// the pictures are the screen's size, as Direct3D's light total is (pixel_lights.cpp)
+	LightPassPictures pictures = {};
+
+	pictures.depth = RenderSeam_TargetPicture(toySurfacePicturesGL, 0);
+	pictures.normals = RenderSeam_TargetPicture(toySurfacePicturesGL, 1);
+	pictures.colours = RenderSeam_TargetPicture(toySurfacePicturesGL, 2);
+	pictures.width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	pictures.height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		LightPasses_AddLampGlint(RenderSeam_ScreenPasses(), pictures, numbers);
+		RenderSeam_PutBackTheCard();
+	}
+}
+
+// The painted spot and cone through the seam (renderer.h), as DrawShoulderLamp draws them with Direct3D 9 below, line for line: the surface pictures
+// when they are this frame's (toySurfacePicturesGL, read through render_screen_passes.h), the real light's two looks, and the wet glint. With no
+// pictures, the lamp is never a real light, adds no wall's own colour and has no glint, and the spot lights everything, as on a Direct3D card that
+// can't draw the pictures. shaders/glsl/shoulderLamp.psh.glsl is the same shader as shaders/shoulderLamp.psh.
+static void DrawShoulderLampThroughTheSeam()
+{
+	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
+	bool const blendedOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBoth;
+	bool const fullOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBothFull;
+	bool const paintedToo = blendedOver || fullOver;
+
+	if (isARealLight)
+	{
+		ShoulderLamp_NoteARealLightFrame();
+
+		if (!paintedToo)
+		{
+			return;
+		}
+	}
+
+	if (d3d.shoulderLampEffect == kNullEffectID || !d3d.orthoDecl)
+	{
+		return;
+	}
+
+	// The whole screen, the same corners as below
+	ORTHOVERTEX const corners[4] =
+	{
+		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 1.0f },
+		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 0.0f },
+		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 1.0f },
+		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 0.0f }
+	};
+
+	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());   // the wall clock, unless -renderfixedtime (render_seam.h)
+	float const strength = flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f);
+	float const wide = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// the pictures it reads, when they are this frame's: the colour picture says where a surface is, and how far away each pixel is lets the
+	// walls' own colour be added
+	void *const colour = surfacePicturesAreFromThisFrame ? RenderSeam_TargetPicture(toySurfacePicturesGL, 2) : 0;
+	void *const distance = surfacePicturesAreFromThisFrame ? RenderSeam_TargetPicture(toySurfacePicturesGL, 0) : 0;
+	bool const onWalls = (!isARealLight || fullOver) && colour && distance;
+	bool const onSurfacesOnly = colour != 0;
+
+	// A network game keeps these as built, asked before any of them is sent, as below
+	if (AvP.Network != I_No_Network && ShoulderLamp_PutSpotBack())
+	{
+		LogString("lamp: this is a network game, so its size and strength are back as they were built");
+	}
+
+	float const aim[4] =
+	{
+		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
+	};
+
+	float beam[4];
+	ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);
+
+	float middle[4];
+	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
+	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;   // with no picture to say where a surface is, the spot lights everything
+
+	float spot[4];
+	ShoulderLamp_SpotNumbers(spot);
+
+	// The game's numbers for the GLSL file's uniforms: their places in the order of their names, which that file lists
+	enum { kBeam = 0, kLamp = 1, kMiddle = 2, kSpot = 3, kSwing = 4 };
+
+	d3d.orthoDecl->Set();
+	d3d.effectSystem->SetActive(d3d.shoulderLampEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.shoulderLampEffect, 0, CONST_MATRIX, &d3d.matOrtho);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSwing, CONST_VECTOR4, aim);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kBeam, CONST_VECTOR4, beam);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kMiddle, CONST_VECTOR4, middle);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpot, CONST_VECTOR4, spot);
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+
+	// The pictures on stages 3 and 4, read exactly, as below: the colour picture whenever it's this frame's, the distance only when the walls' own
+	// colour is added. An empty stage reads as black, and black adds nothing.
+	RenderBackend &passes = RenderSeam_ScreenPasses();
+
+	passes.ScreenPicture(3, onSurfacesOnly ? colour : 0);
+	passes.ScreenPicture(4, onWalls ? distance : 0);
+
+	// Brightened twice (once, and less, over the real light), then added, as below
+	float const brighten[4] = { blendedOver ? strength * kShoulderLampOverARealLight : strength, 0.0f, 0.0f, wide };
+
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, brighten);
+	ChangeTranslucencyMode(TRANSLUCENCY_BRIGHTEN);
+	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+
+	if (!blendedOver)
+	{
+		R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+	}
+
+	float const add[4] = { strength, 1.0f, onWalls ? 1.0f : 0.0f, wide };
+
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kLamp, CONST_VECTOR4, add);
+	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
+	R_DrawStripFromMemory(*d3d.orthoDecl, corners, 2, sizeof(ORTHOVERTEX));
+
+	// The stages it borrowed, given back empty
+	R_StraightTakePictureOff(3);
+	R_StraightTakePictureOff(4);
+
+	// The wet glint needs to know which way each pixel faces, which only the pictures can say
+	if (onWalls && RenderSeam_TargetPicture(toySurfacePicturesGL, 1))
+	{
+		DrawLampGlintThroughTheSeam(strength, wide, aim, spot);
+	}
+
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+}
+#endif   // !USE_D3D9
+
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
 static void DrawShoulderLamp()
 {
+#ifdef USE_D3D9   // Direct3D 9's own; any other renderer draws it through the seam (DrawShoulderLampThroughTheSeam)
 	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
 
 	// LAMPLOOK 1 and 3 (shoulder_lamp.h; added 2026-11-11 by Melanikus (Third) for the AvP port): over the real light, the painted lamp too. 1 blends
@@ -9967,12 +10809,17 @@ static void DrawShoulderLamp()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	// The whole screen. The last two numbers are how far across and down each corner is, which is what the shader works from.
+	// They are half a pixel on each way, as the softened mask's are (ToyApplySoftenedMask): Direct3D 9 puts a pixel's middle on its whole number, so
+	// without it pixel i read the surface pictures at i / width, the edge between two texels, and with POINT reads it took one or the
+	// other, rows and columns of the wall's colour a texel out under the spot. Now each pixel reads its own texel, where OpenGL reads it
+	// (measured 2026-12-15, Colony room 1 at 1920x1080 against OpenGL: 0.30 mean, 1.26% of pixels off by more than 8, then 0.02 and 0.01%).
+	float const left = 0.5f / (float)ScreenDescriptorBlock.SDB_Width, top = 0.5f / (float)ScreenDescriptorBlock.SDB_Height;
 	ORTHOVERTEX const corners[4] =
 	{
-		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 1.0f },
-		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 0.0f, 0.0f },
-		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 1.0f },
-		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f, 0.0f }
+		{ -1.0f,  1.0f, 1.0f, 0xFFFFFFFF, left,        1.0f + top },
+		{ -1.0f, -1.0f, 1.0f, 0xFFFFFFFF, left,        top },
+		{  1.0f,  1.0f, 1.0f, 0xFFFFFFFF, 1.0f + left, 1.0f + top },
+		{  1.0f, -1.0f, 1.0f, 0xFFFFFFFF, 1.0f + left, top }
 	};
 
 	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());   // the wall clock, unless -renderfixedtime (render_seam.h)
@@ -10088,8 +10935,12 @@ static void DrawShoulderLamp()
 	}
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
+#else
+	DrawShoulderLampThroughTheSeam();
+#endif   // USE_D3D9
 }
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 template <class T> static void ToyRelease(T *&thing)
 {
 	if (thing)
@@ -10103,6 +10954,7 @@ template <class T> static void ToyRelease(T *&thing)
 // A copy of all the card's settings, to put back after the shadow pass. It's only made once, because making one every frame means asking for memory and
 // copying everything into it. It holds on to whatever was set when it last took its copy, so it has to go before the device can be reset.
 static IDirect3DStateBlock9 *savedCardSettings = 0;
+#endif   // USE_D3D9
 
 // The picture other marines' lamp beams are added up in, before it goes onto the screen once: see DrawLampBeams. Made when first needed, at the
 // screen's size.
@@ -10112,6 +10964,7 @@ static IDirect3DSurface9 *editorDrawnSurface = 0;
 static IDirect3DSurface9 *lampBeamSurface = 0;
 static bool lampBeamPictureFailed = false;
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ReleaseShadowPictures()
 {
 	ToyRelease(toyMaskSurface);
@@ -10135,6 +10988,7 @@ void ToyShadows_ReleaseTargets()
 	ReleaseShadowPictures();
 	ShadowShoot_ReleaseCardThings();
 }
+#endif   // USE_D3D9
 
 // THE BACKDROP IS PAINTED, NOT CLEARED (2026-12-08). The backdrop, what shows where nothing is drawn, takes the sky's colour, which changes
 // with the sky: through a running day, and in steps as an eclipse dims it. Clearing the window to that colour every frame
@@ -10152,6 +11006,7 @@ void ToyShadows_ReleaseTargets()
 static bool backdropPaintToldNo = false;
 static bool backdropDrawToldNo = false;
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box)
 {
 	D3DVIEWPORT9 view = {};
@@ -10260,6 +11115,7 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	savedCardSettings->Apply();
 	return got;
 }
+#endif   // USE_D3D9
 
 // THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun's pass
 // over the screen lights only what is in the surface pictures, and the gun and the hands are drawn after it, on a depth of their own, in
@@ -10273,8 +11129,10 @@ int const kGunSunConstants = 1;
 int const kGunSunSamplers[2] = { 4, 5 };
 static DWORD gunSunSamplerWas[2][5] = { { 0 } };
 static bool gunSunPicturesOn = false;
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static D3DSAMPLERSTATETYPE const kGunSunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
 static DWORD const kGunSunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+#endif   // USE_D3D9
 
 static bool GunSunIsLitThisFrame()
 {
@@ -10296,6 +11154,7 @@ bool GunSun_WayInTheWorld(float *way)
 
 // Puts the sun's numbers and pictures on the card for lightGunSun.psh. With no pictures this frame (SunForTheWater), its colour is 0, so the
 // shader adds nothing and reads no picture, and the gun is drawn as it always was. A black hole's colour is 0 too: it lights nothing
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device)
 {
 	float numbers[kSunNumbers] = { 0.0f };
@@ -10352,6 +11211,53 @@ static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device)
 
 	gunSunPicturesOn = false;
 }
+#else   // any other renderer (added 2026-12-15 for the AvP port): the same, through the renderer's whole-screen passes' calls (render_seam.h),
+	// which set a pixel shader's registers and read a picture on a stage point by point and held at its edges, as the two samplers are set above
+static void GunSun_PutOnTheCardThroughTheSeam()
+{
+	float numbers[kSunNumbers] = { 0.0f };
+	IDirect3DTexture9 *shadows = 0, *sky = 0;
+
+	// making the sun's pictures, when the sun or the level has changed, puts back every setting it changes (render_gl_sun_pictures.cpp)
+	gunSunPicturesOn = SunLight_IsOn() && SunLight_ForThisFrame(0, numbers, &shadows, &sky) && shadows && sky;
+
+	if (!gunSunPicturesOn)
+	{
+		for (int i = 0; i < kSunNumbers; i++)
+		{
+			numbers[i] = 0.0f;
+		}
+	}
+
+	RenderBackend &passes = RenderSeam_ScreenPasses();
+
+	passes.ScreenConstants(kGunSunConstants, numbers, kSunNumbers / 4);
+
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	passes.ScreenPicture(kGunSunSamplers[0], SunPictures_ForThePasses(kSunPictureShadow));
+	passes.ScreenPicture(kGunSunSamplers[1], SunPictures_ForThePasses(kSunPictureSky));
+}
+
+// Takes the two pictures off their stages again: the game's own pictures there are read again
+static void GunSun_TakeOffTheCardThroughTheSeam()
+{
+	if (!gunSunPicturesOn)
+	{
+		return;
+	}
+
+	for (int k = 0; k < 2; k++)
+	{
+		R_StraightTakePictureOff((uint32_t)kGunSunSamplers[k]);
+	}
+
+	gunSunPicturesOn = false;
+}
+#endif   // USE_D3D9
 
 // Other marines' lamp beams: see lamp_volume.h. Each is a faint shape, its light at its corners. The walls hide it where they're nearer, and it
 // writes no depth, so things behind it still show. A frame with no lamp shown leaves here at once, so it's drawn exactly as before. Every setting
@@ -10368,6 +11274,7 @@ int LampBeams_WallsLeftOut();
 
 // Makes the beams' picture the size of the screen, if it isn't already. It shares the game's depth buffer, so that walls hide beams in it the same
 // way, and a card needs that to be at least as big, with neither of them anti-aliased. False if any of that isn't so.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool LampBeams_MakePicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *screen)
 {
 	D3DSURFACE_DESC screenSize, pictureSize, depthSize;
@@ -10472,9 +11379,11 @@ static void LampBeams_AddPictureToScreen(LPDIRECT3DDEVICE9 device, int red, int 
 
 	device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(PictureCorner));
 }
+#endif   // USE_D3D9
 
 static void DrawLampBeams()
 {
+#ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawLampBeams (render_effects.cpp), in the #else below
 	if (LampBeams_Count() == 0)
 	{
 		return;
@@ -10485,6 +11394,13 @@ static void DrawLampBeams()
 	FrameTiming_CountLampBeams(LampBeams_Count(), LampBeams_WallsKept(), LampBeams_WallsLeftOut());
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	// A run with no screen (-renderheadless) has no card whose settings could be kept, so no beam is drawn, as for a card that refuses.
+	// Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
 
 	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
@@ -10584,10 +11500,14 @@ static void DrawLampBeams()
 
 	ToyRelease(screen);
 	savedCardSettings->Apply();
+#else
+	RenderEffects_DrawLampBeams();   // added 2026-12-15 for the AvP port
+#endif   // USE_D3D9
 }
 
 // The mask is added to many times, in small amounts, so eight bits would round them away. A float picture is better, but only if
 // the card can blend on one. Failing that, it's the old picture: it still works, with slightly rougher soft edges.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static D3DFORMAT ToyBestMaskFormat(LPDIRECT3DDEVICE9 device)
 {
 	static D3DFORMAT const wanted[2] = { D3DFMT_R16F, D3DFMT_A16B16G16R16F };
@@ -10683,6 +11603,7 @@ static bool ToyDrawPictures(LPDIRECT3DDEVICE9 device, const float *worldAxes, bo
 
 	return drawn;
 }
+#endif   // USE_D3D9
 
 // -staticsurface: the walls in the surface pictures come from the fixed buffer. -staticcompare: the same, and a report frame also draws the pictures
 // the old way and compares every pixel, which makes that frame wait for the card, so it's only for checking. Off is the old route. It stays
@@ -10705,6 +11626,7 @@ static int numFrameRanges = 0;
 
 // Works out which parts of the fixed buffer this frame draws, and whether it can use them. Every module the frame drew has to be in the list, or its
 // polygons would vanish from the pictures. So if there's any doubt, the answer is no, and the old route draws everything.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool ChooseStaticRoute()
 {
 	numFrameRanges = 0;
@@ -10834,10 +11756,12 @@ struct RoutePictures
 		return pictures;
 	}
 };
+#endif   // USE_D3D9
 
 // See hudson_vision.h. Reads what's drawn now, and doesn't draw anything or change what the card is doing.
 bool SurfacePictures_LookAtThisFrame(HudsonVisionCounts *counts, HudsonVisionView *view)
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	RoutePictures pictures;
 
 	if (!toyDepthSurface || !SurfacePictures_Normal() || !SurfacePictures_Colour() || !pictures.Read(d3d.lpD3DDevice, toyDepthSurface))
@@ -10878,6 +11802,9 @@ bool SurfacePictures_LookAtThisFrame(HudsonVisionCounts *counts, HudsonVisionVie
 	}
 
 	return true;
+#else
+	return false;
+#endif   // USE_D3D9
 }
 
 // Two empty pictures match perfectly, so a line of zeros only means something if there was a surface to compare. An error goes in the log, so that this can't be read as a pass.
@@ -10912,6 +11839,7 @@ static void SayWhereTheyDiffer(const char *which, int frame, const char *how, co
 
 // The routes differ on this frame. Is that the new route drawing something else, or two polygons tying, with each route keeping a different one? Drawing the
 // old route again with every polygon in the opposite order tells them apart: see TIES in static_frame.cpp.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void SayWhetherTheRoutesDifferOnTies(LPDIRECT3DDEVICE9 device, const float *worldAxes, int frame, const RoutePictures &oldRoute, const RoutePictures &newRoute)
 {
 	RoutePictures backwards;
@@ -11105,6 +12033,16 @@ static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 
 	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && device && ToyPicturesCanRun(device);
 }
+#else   // any other renderer: the same question, answered with its own pictures
+// The shadow pass's views take the pictures only where the renderer's shadows do (ShadowMarks_PicturesCanRun, shadow_marks.h), and the lamp and the sun when they are on this frame
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9)
+{
+	bool const shadowPassDrawsThem = (ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals) && ShadowMarks_PicturesCanRun();
+	bool const lampOrSunDrawsThem = ShoulderLamp_CouldBeDrawn() || SunIsDrawnThisFrame();
+
+	return (shadowPassDrawsThem || lampOrSunDrawsThem) && surfaceNormalsWereWrittenThisFrame && ToyMakeTargetsGL();
+}
+#endif   // USE_D3D9
 
 // Puts the walls of a list drawn early into the surface pictures: its solid polygons, drawn the way the frame's last drawing draws them
 // (ToyDrawPictures), once they are in the depth buffer, so that at each pixel only the nearest is kept. The frame's first such list clears
@@ -11113,6 +12051,7 @@ static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)
 // put back exactly as it was.
 static void KeepTheWallsOfAnEarlyDrawing()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DSurface9 *screen = 0;
 	D3DVIEWPORT9 viewport;
@@ -11154,7 +12093,61 @@ static void KeepTheWallsOfAnEarlyDrawing()
 	{
 		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
 	}
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h). SurfacePictures_Draw gives the card's settings back as it found them.
+	bool kept = false;
+
+	if (ToyMakeTargetsGL())
+	{
+		float worldAxes[9];
+
+		ToyShadows_WorldAxes(worldAxes);
+
+		// the frame's first: the distance picture starts at its empty value, far, as the frame's last drawing starts it
+		if (!surfacePicturesHoldEarlyWalls)
+		{
+			GLSurfacePictures_ClearDistance();
+		}
+
+		kept = SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, Lighting_UsesMaps(LightingNow), false, MainDrawUsesHeights(), false, surfacePicturesHoldEarlyWalls);
+	}
+
+	if (kept)
+	{
+		surfacePicturesHoldEarlyWalls = true;
+	}
+	else
+	{
+		cornersDrawnEarlyWithoutPictures += mainList->GetVertexCount();
+	}
+#endif   // USE_D3D9
 }
+
+#ifndef USE_D3D9   // any other renderer (added 2026-12-15 for the AvP port)
+// The frame's surface pictures with any other renderer: the distance picture cleared (unless a list drawn early this frame has put its walls there already: KeepTheWallsOfAnEarlyDrawing), then the
+// solid polygons drawn again into the three pictures. True when they are drawn, and then they are this frame's (surfacePicturesAreFromThisFrame). The shadow pass draws them this way, as Direct3D 9's
+// pass does (ToyDrawPictures), and the lamp and the sun do when no pass has.
+static bool ToyDrawSurfacePicturesGL(const float *worldAxes)
+{
+	if (!ToyMakeTargetsGL())
+	{
+		return false;
+	}
+
+	if (!surfacePicturesHoldEarlyWalls)
+	{
+		GLSurfacePictures_ClearDistance();
+	}
+
+	if (!SurfacePictures_Draw(NULL, reinterpret_cast<IDirect3DSurface9 *>(toyDepthTexture), worldAxes, Lighting_UsesMaps(LightingNow), false, MainDrawUsesHeights(), false, surfacePicturesHoldEarlyWalls))
+	{
+		return false;
+	}
+
+	surfacePicturesAreFromThisFrame = true;
+	FrameTiming_Mark(kStageSurfacePictures);
+	return true;
+}
+#endif   // !USE_D3D9
 
 // The shoulder lamp lights each wall's own colour, and reads that from the surface pictures. With lights added per pixel they're already there. In Gouraud nothing else draws them, so while the lamp is on this does: the solid polygons once more, into the
 // pictures, off the screen. Nothing on the screen changes, and with the lamp off, or for a player who can't have one, this does nothing at all.
@@ -11162,6 +12155,7 @@ static void KeepTheWallsOfAnEarlyDrawing()
 // pixel, and the sun is no light on that list. Without this the sun went out on every frame that had no such light and no lamp.
 static void DrawSurfacePicturesForTheLamp()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()))
 	{
 		return;
@@ -11200,11 +12194,23 @@ static void DrawSurfacePicturesForTheLamp()
 	}
 
 	screen->Release();
+#else   // any other renderer: the same, with the pictures' own targets (render_gl_surface_pictures.h)
+	if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()) || !ToyMakeTargetsGL())
+	{
+		return;
+	}
+
+	float worldAxes[9];
+
+	ToyShadows_WorldAxes(worldAxes);
+	ToyDrawSurfacePicturesGL(worldAxes);
+#endif   // USE_D3D9
 }
 
 // The stencil now marks the pixels this light can't reach. On each of those, this adds the light's share of all the light there to the mask. So
 // the mask ends up holding how much of each pixel's light is blocked. A spot in one lamp's shadow keeps the light of the others, and only a
 // spot blocked from all its lamps goes right down to the glow.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static HRESULT ToyShadeLevel(LPDIRECT3DDEVICE9 device, const float *light, float strength, IDirect3DQuery9 *countQuery, unsigned int *pixels)
 {
 	if (countQuery)
@@ -11282,6 +12288,7 @@ static void ToyApplySoftenedMask(LPDIRECT3DDEVICE9 device, bool showMaskAlone)
 	device->SetTexture(0, NULL);
 	device->SetTexture(1, NULL);
 }
+#endif   // USE_D3D9
 
 // While this isn't kShootRouteNone, WorkOutPrismsInWorld tells the shoot tool about each polygon's prism, and how that prism gets to the card.
 static ShootRoute shootCrossingRoute = kShootRouteNone;
@@ -11696,6 +12703,7 @@ static void ReportKeptPrisms()
 }
 
 // Clears the stencil and marks the pixels the light behind the prisms in toyVerts can't reach.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ToyMarkShadow(LPDIRECT3DDEVICE9 device, ToyFrameReport *report)
 {
 	FrameTiming_Mark(kStageShading);
@@ -11865,6 +12873,7 @@ static void ToyAddLight(LPDIRECT3DDEVICE9 device, const float *light)
 		ShadowShoot_AfterAddingLight(device, captureLightBeingBuilt);
 	}
 }
+#endif   // USE_D3D9
 
 // Is this a flare being added per pixel? Only those have a ninth number of 0. The kind can't say: 2 covers every light added per
 // pixel, such as a muzzle flash too.
@@ -11940,6 +12949,7 @@ bool ModuleShadowCanShow(const ShadowReachBall &ball, const float *lights, int n
 
 // One lamp, from all its positions. Each adds its part of the lamp's share to the mask, through the same stencil and shader as a
 // single position. Where the lamp's light falls on a pixel doesn't change: only how much of it gets blocked.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static HRESULT ToyShadeFromEveryPosition(LPDIRECT3DDEVICE9 device, const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, IDirect3DQuery9 *countQuery, unsigned int *pixels)
 {
 	float const part = 1.0f / (float)positions;
@@ -11999,6 +13009,7 @@ static void ToyPaintFlareFromEveryPosition(LPDIRECT3DDEVICE9 device, IDirect3DSu
 		ToyPaintFlareMask(device, screen, viewport, reach, true, kToyCloakedShadow, 0, &notCounted);
 	}
 }
+#endif   // USE_D3D9
 
 // What's in a picture on the card, read back on report frames only, because it makes the processor wait for the card. Every fourth
 // pixel each way is plenty for an average.
@@ -12025,6 +13036,7 @@ static float ToyHalfFloat(unsigned short half)
 // Failing to read is no harm: read stays false, and the log says so. A picture with several samples to a pixel can't be read this way.
 // Says whether the readers below know how big this kind of picture's pixels are. They walk along a row by that size, so a kind they don't know could take them past
 // the end of the copy. The screen can be one: the game falls back to a display format of three bytes a pixel if the four-byte ones fail (DisplayFormats, in d3_func.cpp).
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool CanReadPicture(D3DFORMAT format)
 {
 	return format == D3DFMT_R32F || format == D3DFMT_R16F || format == D3DFMT_A16B16G16R16F || format == D3DFMT_A8R8G8B8 || format == D3DFMT_X8R8G8B8;
@@ -12164,6 +13176,7 @@ static void ReadPictureSamples(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *pict
 		Flicker_AddPicture(which, samples);
 	}
 }
+#endif   // USE_D3D9
 
 // A small number for what carries a light, for a capture's numbers. The real thing is a place in memory, and that's no use to anyone reading them. 0 means nothing does.
 static int OwnerNumber(const void *owner)
@@ -12290,18 +13303,28 @@ static void ToyForgetCasters()
 // Whether the depth buffer the game was given has stencil bits, which is where a light's shadow marks go. The game asks for only two
 // kinds that have them (DepthFormats, d3_func.cpp). On a card that offers neither, the pass would work from marks that were never
 // made, and what it drew would be up to the driver, most likely a dark world.
+// With any other renderer, the renderer is asked (shadow_marks.h): a stencil of 8 bits, and the shaders its marks need. The renderer that
+// draws nothing says no. (Modified 2026-12-15 for the AvP port: this was no for every other renderer.)
 static bool ToyDepthBufferHasStencil()
 {
+#ifdef USE_D3D9
 	D3DFORMAT const format = d3d.d3dpp.AutoDepthStencilFormat;
 
 	return format == D3DFMT_D24S8 || format == D3DFMT_D24FS8;
+#else
+	return ShadowMarks_CanRun();
+#endif   // USE_D3D9
 }
 
 // Whether lights can be added per pixel. They go through the shadow pass, so that needs stencil bits as well as the pictures. Asking makes the pictures if they
 // aren't there yet, so anything that has no use for them shouldn't ask.
 static bool PerPixelLightsCanRun()
 {
+#ifdef USE_D3D9
 	return ToyDepthBufferHasStencil() && ToyPicturesCanRun(d3d.lpD3DDevice);
+#else   // any other renderer: the same two things, asked of it (the picture the shadow pass marks in has stencil bits; its surface pictures and light total can be made)
+	return ToyDepthBufferHasStencil() && ShadowMarks_PicturesCanRun();
+#endif   // USE_D3D9
 }
 
 // What's really being drawn, whatever was asked for
@@ -12651,6 +13674,7 @@ static void ShootSayWords(const char *words)
 
 // Shows the polygon last shot in green and each stopped polygon in red, so that anyone can see it's the one they meant. The colour stays on what's nearest, and the outline shows through
 // anything, so a polygon with something in front of it can still be found. Its corners are where it was when it was shot, so on something moving, it stays behind.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void ShootDrawTints(LPDIRECT3DDEVICE9 device)
 {
 	float view[12];
@@ -12729,6 +13753,7 @@ static void ShootDrawTints(LPDIRECT3DDEVICE9 device)
 		device->DrawPrimitiveUP(D3DPT_LINESTRIP, count, toyChunk, sizeof(D3DLVERTEX));
 	}
 }
+#endif   // USE_D3D9
 
 // Are chosen live lights added per pixel in the view being shown? In FINAL, LIGHTING decides. MASK and NORMALS are for looking inside the pass, so for the lights they
 // take no notice of it, though their surfaces only have their maps when it asks for them. Every other view leaves all the lights to the game.
@@ -12878,9 +13903,12 @@ void R_SetEditorWorldLinesSlot(int slot, const EditorWorldLine *lines, int count
 }
 
 // The occlusion queries of the editor's triangle groups (R_SetEditorWorldTriangles): the answers of the frame before are collected at the start of the next draw, then each group gets a query of its own
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static std::vector<std::pair<int, IDirect3DQuery9 *>> editorGroupQueries;
+#endif   // USE_D3D9
 static std::map<int, int> editorGroupPixels;
 
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void CollectEditorGroupQueries()
 {
 	for (std::pair<int, IDirect3DQuery9 *> &one : editorGroupQueries)
@@ -12909,6 +13937,7 @@ void ReleaseEditorGroupQueries()
 	editorGroupQueries.clear();
 	editorGroupPixels.clear();
 }
+#endif   // USE_D3D9
 
 int R_EditorTriangleGroupPixels(int group)
 {
@@ -12924,12 +13953,14 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 	if (!triangles || count <= 0)
 	{
 		// nothing to draw: the queries and what they said are let go
+#ifdef USE_D3D9
 		for (std::pair<int, IDirect3DQuery9 *> &one : editorGroupQueries)
 		{
 			one.second->Release();
 		}
 
 		editorGroupQueries.clear();
+#endif   // USE_D3D9
 		editorGroupPixels.clear();
 	}
 
@@ -13015,11 +14046,13 @@ bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int hei
 		return true;
 	}
 
+#ifdef USE_D3D9
 	if (picture.onCard)
 	{
 		picture.onCard->Release();
 		picture.onCard = nullptr;
 	}
+#endif   // USE_D3D9
 
 	picture.argb.assign(argb, argb + count);
 	picture.width = none ? 0 : width;
@@ -13028,6 +14061,7 @@ bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int hei
 }
 
 // Before the card is reset, and at the end (ReleaseVolatileResources, d3_func.cpp): the card's copies go; the kept ones stay, to be sent again
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 void ReleaseEditorPictures()
 {
 	for (EditorPicture &picture : editorPictures)
@@ -13079,6 +14113,7 @@ static IDirect3DTexture9 *EditorPictureOnCard(LPDIRECT3DDEVICE9 device, int numb
 	picture.onCard->UnlockRect(0);
 	return picture.onCard;
 }
+#endif   // USE_D3D9
 
 // The level editor's filled triangles (R_SetEditorWorldTriangles): the same sums and the same card settings as DrawEditorWorldLines, with a triangle list in place of the line list
 static void DrawEditorWorldTriangles()
@@ -13089,6 +14124,7 @@ static void DrawEditorWorldTriangles()
 // (added 2026-12-08 for the AvP port, for the level editor's ground inset: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
 static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups)
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static std::vector<D3DLVERTEX> vertices;
 	vertices.clear();
 
@@ -13231,6 +14267,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // THE LINES ON THE CARD (Frost 2026-11-19, the owner's waypoint display: every AI module's boxes and links at once, genshd1 v2d about 235,000 lines). Until then every end of every line was
@@ -13246,17 +14283,20 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 // (Frost 2026-11-21: the card's copy is a slot's own, EditorLineSlot, so the main view's lines and the inset's are kept apart)
 static void LetGoOfEditorLinesBuffer(EditorLineSlot &slot)
 {
+#ifdef USE_D3D9
 	if (slot.buffer)
 	{
 		slot.buffer->Release();
 		slot.buffer = 0;
 	}
+#endif   // USE_D3D9
 
 	slot.room = 0;
 	slot.device = 0;
 }
 
 // A slot's lines into its buffer on the card: made bigger only when they no longer fit. False when the card can't take them
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static bool PutEditorLinesOnTheCard(EditorLineSlot &slot, LPDIRECT3DDEVICE9 device)
 {
 	size_t const count = slot.lines.size();
@@ -13308,9 +14348,11 @@ static bool PutEditorLinesOnTheCard(EditorLineSlot &slot, LPDIRECT3DDEVICE9 devi
 	slot.changed = false;
 	return true;
 }
+#endif   // USE_D3D9
 
 static void DrawEditorWorldLines(EditorLineSlot &slot)
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	size_t const count = slot.lines.size();
 
@@ -13402,6 +14444,7 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // The ALIEN WAYS view: the way each alien is following, as coloured lines through the level (alien_ways_view.h), when the developer asks
@@ -13411,6 +14454,7 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 // aliens are going, through the walls.
 static void DrawAlienWays()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)
 	{
 		return;
@@ -13505,6 +14549,7 @@ static void DrawAlienWays()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // The NORMAL LINES view: see normal_lines.h. The lines go through the same sums as the level's own polygons, so the depth buffer can compare them with it, and that's what makes a wall hide them. Everything this changes
@@ -13512,6 +14557,7 @@ static void DrawAlienWays()
 // these views can show what's behind a wall.
 static void DrawNormalLines()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)
 	{
 		return;
@@ -13652,6 +14698,7 @@ static void DrawNormalLines()
 
 	asItWas->Apply();
 	asItWas->Release();
+#endif   // USE_D3D9
 }
 
 // The developer tools show what walls hide. EDGES and RED VOLUMES draw the shadow of someone behind a wall straight through it, and the shoot tool and the reports say much the same in
@@ -14240,6 +15287,7 @@ static bool SunIsDrawnThisFrame()
 // stages the game's own drawing uses, so everything is put back exactly as it was, because the game caches its render states.
 static void DrawTheSun()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (!SunIsDrawnThisFrame() || !device || !surfacePicturesAreFromThisFrame || !toyDepthTexture || !SurfacePictures_Normal() || !SurfacePictures_Colour())
@@ -14265,6 +15313,53 @@ static void DrawTheSun()
 		SunLight_Draw(device, toyDepthTexture);
 		savedCardSettings->Apply();
 	}
+#else   // any other renderer (added 2026-12-15 for the AvP port): the sun's light and shadow on the walls and the sky through the renderer's
+	// whole-screen passes (sun_light.cpp SunLight_DrawThroughTheSeam, in SunLight_Draw's order; light_passes.cpp), with the card kept and put
+	// back around it, as DrawLampGlintThroughTheSeam does. What that doesn't draw yet with this renderer, it says.
+	if (!SunIsDrawnThisFrame() || !surfacePicturesAreFromThisFrame || !RenderSeam_TargetPicture(toySurfacePicturesGL, 1) ||
+		!RenderSeam_TargetPicture(toySurfacePicturesGL, 2))
+	{
+		return;
+	}
+
+	// the show of suns says each arc's name on the screen as it begins, as above
+	static const char *showSaid = 0;
+
+	if (SunLight_ShowName() != showSaid)
+	{
+		showSaid = SunLight_ShowName();
+
+		if (showSaid)
+		{
+			SaySwitch(showSaid);
+		}
+	}
+
+	// the pictures are the screen's size, as Direct3D's light total is (pixel_lights.cpp)
+	LightPassPictures pictures = {};
+
+	pictures.depth = RenderSeam_TargetPicture(toySurfacePicturesGL, 0);
+	pictures.normals = RenderSeam_TargetPicture(toySurfacePicturesGL, 1);
+	pictures.colours = RenderSeam_TargetPicture(toySurfacePicturesGL, 2);
+	pictures.width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	pictures.height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		SunLight_DrawThroughTheSeam(RenderSeam_ScreenPasses(), pictures);
+		RenderSeam_PutBackTheCard();
+
+		// said once a run, so a log shows the pass ran at all: a log without it, with a sun or a star system up and the lighting per pixel, is a
+		// pass that never ran
+		static bool saidDrawn = false;
+
+		if (!saidDrawn)
+		{
+			LogString("sun: the sun's pass and the sky are drawn through the renderer's whole-screen passes (said once)");
+			saidDrawn = true;
+		}
+	}
+#endif   // USE_D3D9
 }
 
 // THE SUN AND THE BODIES BEHIND THE LEVEL EDITOR'S VIEWS (added 2026-12-14 for the AvP port; a fix, reported that day with a star system's level:
@@ -14280,6 +15375,7 @@ static bool TheEditorsSkyIsDue()
 
 static void DrawTheSkyBehindTheEditor()
 {
+#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (!TheEditorsSkyIsDue() || !device || !PixelLights_Ready(device) || !ToyMakeTargets(device))
@@ -14366,6 +15462,7 @@ static void DrawTheSkyBehindTheEditor()
 	}
 
 	screen->Release();
+#endif   // USE_D3D9
 }
 
 // SUN with a place, and SUNTIME, put the sun somewhere, and a running day or show of suns (SUNDAY, SUNSHOW) would move it away again at
@@ -15030,6 +16127,7 @@ bool ViewSwitches_MainDrawWentThroughHeights()
 // draw sees the game's list of corners as it always has.
 static void DrawSolidsWithHeights()
 {
+#ifdef USE_D3D9
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	d3d.effectSystem->SetActive(d3d.reliefMainEffect);
@@ -15055,6 +16153,30 @@ static void DrawSolidsWithHeights()
 	SurfaceNormals_StopUsingList();
 
 	device->SetSamplerState(2, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+#else   // any other renderer: the same, the shaders' numbers set in its registers (render_gl_passes.h) and the depth map read smoothly (the walk reads it many times)
+	d3d.effectSystem->SetActive(d3d.reliefMainEffect);
+
+	// A matrix is read down its columns there, and set by registers for the same reason as the surface pictures': see SurfacePictures_Draw
+	R_MATRIX projectionDown;
+	R_MatrixTranspose(&projectionDown, &d3d.matProjection);
+	RenderGL_SetVertexRegisters(0, reinterpret_cast<const float *>(&projectionDown), 4);
+
+	float worldAxes[9];
+	ToyShadows_WorldAxes(worldAxes);
+	SurfacePictures_SetReliefConstants(NULL, worldAxes, true);
+
+	R_StraightSetFiltering(2, FILTERING_BILINEAR_ON);
+	RenderGL_SetStageReadsSmallerCopies(2, true);   // as Direct3D 9 sets the depth map's MIPFILTER above
+
+	SurfaceNormals_UseList();
+	SurfaceNormals_UseTangents();
+
+	mainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);
+
+	SurfaceNormals_StopUsingTangents();
+	SurfaceNormals_StopUsingList();
+	RenderGL_SetStageReadsSmallerCopies(2, false);
+#endif   // USE_D3D9
 }
 
 bool ViewSwitches_SomethingAsked()
@@ -15208,9 +16330,17 @@ static void ViewSwitches_ApplyAsked()
 
 // A frame with no light on the list has nothing for the shadow pass to do, but its world still gets turned down like any other frame's. Without this, the whole screen would jump brighter each time
 // the last light left the list, and back when one came. The game caches its render states, so nothing is changed here unless it can be put back: that one frame then stays bright.
+#ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void DimWorldWithNoLights()
 {
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
+
+	// A run with no screen (-renderheadless) has no card whose settings could be kept, so nothing is dimmed, as for a card that refuses.
+	// Added 2026-12-15 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
 
 	if (FAILED(savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings)))
 	{
@@ -15220,9 +16350,15 @@ static void DimWorldWithNoLights()
 	ToyDimWorld(device);
 	savedCardSettings->Apply();
 }
+#endif   // USE_D3D9
+
+#ifndef USE_D3D9
+static void ToyShadows_DrawWithoutDirect3D();   // the pass with any other renderer: below ToyShadows_Draw
+#endif
 
 static void ToyShadows_Draw()
 {
+#ifdef USE_D3D9   // Direct3D 9's own pass; with any other renderer, ToyShadows_DrawWithoutDirect3D below
 	// With no stencil bits, shadows turn off and the game runs as it always has. This comes before the J key, so nothing can turn
 	// them back on, and with ToyShadowsMode at 0 nothing collects polygons or chooses lights.
 	if (!ToyDepthBufferHasStencil())
@@ -15375,7 +16511,15 @@ static void ToyShadows_Draw()
 
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
 
-	// The game caches its render states, so everything is put back exactly as it was, whatever happens here.
+	// The game caches its render states, so everything is put back exactly as it was, whatever happens here. A run with no screen
+	// (-renderheadless) has no card whose settings could be kept: it gets the refusal a card would give, without asking the stand-in device,
+	// so the pass stops below as it does for a card that refuses, after this frame's lights were chosen as on any run. (Added 2026-12-15
+	// for the AvP port.)
+	if (Headless)
+	{
+		report.block = D3DERR_INVALIDCALL;
+	}
+	else
 	{
 		ProcessorStageClock stateClock(kProcessorStateBlock);
 		report.block = savedCardSettings ? savedCardSettings->Capture() : device->CreateStateBlock(D3DSBT_ALL, &savedCardSettings);
@@ -16031,4 +17175,413 @@ static void ToyShadows_Draw()
 
 	ToyShadowsLightsByPixel = lightsOurs;
 	ToyForgetCasters();
+#else
+	ToyShadows_DrawWithoutDirect3D();
+#endif   // USE_D3D9
 }
+
+// THE SHADOW PASS WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port). The body of ToyShadows_Draw above is Direct3D 9's own. With any
+// other renderer the pass runs here instead, and asks for its drawing through shadow_marks.h (render_gl_shadows.cpp draws it with OpenGL). It is
+// the same pass, taking the way Direct3D 9's takes on a card that can't make the surface pictures (ToyPicturesCanRun):
+// - the same lights, chosen the same way, and the same prisms, built by the same code on the processor (ToyBuildPrisms);
+// - each light marks its prisms in the stencil and darkens the pixels it can't reach by a flat share, so a pixel no light reaches loses
+//   kToyFullDarkness of its brightness;
+// - then the whole level is turned down (ToyDimWorld), and every light stays in the game's own lighting.
+// The pictures' way, with the lights added per pixel, has its places below (ShadowMarks_PicturesCanRun, ShadowMarks_LightTotal and
+// ShadowMarks_AddLight, in shadow_marks.h): OpenGL draws them once its surface pictures are made (render_gl_shadows.cpp), and until then says
+// no to the first, so no light leaves the game's own lighting and the other two are never reached. The softened mask is not drawn yet.
+// LEFT OUT FOR NOW, each Direct3D 9's own until it is written for the others, and said in the log where a run would meet it:
+// - the J key's views that show the prisms themselves (EDGES, POLYGONS, RED VOLUMES): nothing is drawn in them here;
+// - prisms kept on the card between frames (ShadowVolumesCard_Ready says no with any other renderer, so every prism is built each frame, as
+//   on a card that can't keep them), and walls from the fixed buffer, whose prisms only the card's store draws;
+// - the F keys' tools (pictures of frames, the shot through the prisms), the counts of pixels in shadow and the full report.
+#ifndef USE_D3D9
+static_assert(sizeof(ToyVec) == 3 * sizeof(float), "shadow_marks.h reads the prisms' corners as three numbers each, one after another");
+
+// The colour ToyDimWorld multiplies the level by: ToyShadowsWorld percent of full brightness, packed as Direct3D packs a colour
+static uint32_t ToyDimColour()
+{
+	uint32_t const level = (uint32_t)(ToyShadowsWorld * 255 / 100) & 0xFF;
+
+	return 0xFF000000u | (level << 16) | (level << 8) | level;
+}
+
+// ONE LIGHT FROM ALL ITS POSITIONS, as Direct3D 9's ToyShadeFromEveryPosition and ToyPaintFlareFromEveryPosition draw it (added 2026-12-15 for the AvP port). A lamp the game chose to draw from several places
+// (ToyPositionsForLight: its size is not nothing, and PickLampsForPositions picked it) and every flare is treated as a spread of points, so its shadow has a soft edge: each position marks the prisms
+// it throws and adds its 1/positions part to the mask, and where a spot is blocked from some of them it keeps the rest. The light's own place still says how much light falls where, so only how much
+// of it is blocked changes. A cloaked Predator's shadow is faint, from something barely seen, so it is cast from the one true place.
+static void ToyShadeFromEveryPositionGL(const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, const LightReachBox &reach, int *cornersOnlyTheCardDraws)
+{
+	float const part = 1.0f / (float)positions;
+
+	for (int position = 0; position < positions; position++)
+	{
+		float moved[kToyLightFloats];
+		ToyLightAtPosition(light, position, axes, moved);
+
+		ToyBuildPrisms(moved, light, owner, report, false);
+		*cornersOnlyTheCardDraws += numWorldCorners + keptCornersThisPass;
+
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+		ShadowMarks_MaskAddShare(light, part, reach);
+	}
+
+	if (haveCloaked)
+	{
+		ToyBuildPrisms(light, light, owner, report, true);
+		ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+		ShadowMarks_MaskAddShare(light, kToyCloakedShadow, reach);
+	}
+}
+
+// One flare's own mask from all its positions: the first position empties the mask and paints its part, the rest add to it. The flare's colour, strength and cap stay with its true place.
+static void ToyPaintFlareFromEveryPositionGL(const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, const LightReachBox &reach)
+{
+	float const part = 1.0f / (float)positions;
+
+	for (int position = 0; position < positions; position++)
+	{
+		float moved[kToyLightFloats];
+		ToyLightAtPosition(light, position, axes, moved);
+
+		ToyBuildPrisms(moved, light, owner, report, false);
+
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+		ShadowMarks_MaskPaintFlare(position != 0, part, reach);
+	}
+
+	if (haveCloaked)
+	{
+		ToyBuildPrisms(light, light, owner, report, true);
+		ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+		ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, reach);
+	}
+}
+
+static void ToyShadows_DrawWithoutDirect3D()
+{
+	// A run with no screen draws nothing, as Direct3D 9's pass draws nothing on one: the polygons collected for casting are forgotten, and every
+	// light stays in the game's own lighting
+	if (Headless)
+	{
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	// With no stencil, or a shader the marks need held, shadows turn off, as Direct3D 9's pass turns them off with no stencil bits
+	if (!ToyDepthBufferHasStencil())
+	{
+		if (ToyShadowsMode)
+		{
+			LogString("toy-shadows: this renderer can't mark shadows (the line before says why), so shadows stay off");
+			ToyShadowsMode = 0;
+		}
+
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	bool const volumesThisFrame = ToyShadows_VolumesInThisView();
+
+	// Chosen live lights are ours, from the next frame on, while the view adds them per pixel and the renderer can: as Direct3D 9's pass decides it
+	bool const picturesOn = ViewAddsLightsPerPixel() && ToyWorldWasDrawn() && ShadowMarks_PicturesCanRun();
+
+	bool const logThisFrame = (++toyFrame % kFramesBetweenReports) == 0;
+
+	FrameTiming_SetFrameNumber(toyFrame);
+
+	ToyFrameReport report = { toyFrame, toyNumCasters, 0, 0, S_OK, S_OK, S_OK, S_OK, S_OK, 0, 0.0f, 0.0f };
+	int64_t const started = Platform_Ticks();
+	double const ticksPerSecond = (double)Platform_TicksPerSecond();
+
+	if (logThisFrame)
+	{
+		static int64_t lastReport = 0;
+
+		if (lastReport)
+		{
+			report.frameMilliseconds = (float)((double)(started - lastReport) * 1000.0 / ticksPerSecond / (double)kFramesBetweenReports);
+		}
+
+		lastReport = started;
+	}
+
+	// chosen before this frame's lighting ran: see ToyShadows_ChooseLights
+	float lights[kToyMostLights * kToyLightFloats];
+	void const *lightOwners[kToyMostLights];
+	report.lights = ToyWorldWasDrawn() ? ToyShadows_ChosenLights(lights, lightOwners) : 0;
+	EchoSense_NoteFrameLights(lights, report.lights);
+
+	visionShadows.volumesOn = volumesThisFrame;
+	visionShadows.lights = report.lights;
+	visionShadows.casters = report.casters;
+	visionShadows.corners = 0;
+
+	// a frame with no light on the list still has its world turned down, as DimWorldWithNoLights does it
+	if (report.lights == 0)
+	{
+		if (ToyWorldWasDrawn() && ToyShadowsMode == kToyViewFinal && ShadowMarks_Begin())
+		{
+			ShadowMarks_DimWorld(ToyDimColour());
+			ShadowMarks_End();
+		}
+
+		if (logThisFrame)
+		{
+			ToyLogFrame(report);
+		}
+
+		ToyShadowsLightsByPixel = picturesOn;
+		ToyForgetCasters();
+		return;
+	}
+
+	float worldAxes[9];
+	ToyShadows_WorldAxes(worldAxes);
+	StartKeptPrisms(lights, report.lights);
+
+	if (volumesThisFrame)
+	{
+		MakeShadowReachView();
+		polygonsReachKept = ToyShadows_CollectOutOfView(lights, report.lights, worldAxes, &polygonsReachLeftOut);
+	}
+
+	// The game caches its render states, so the card's settings are kept and put back. If they can't be, nothing is drawn on this frame.
+	if (!ShadowMarks_Begin())
+	{
+		if (logThisFrame)
+		{
+			ToyLogFrame(report);
+		}
+
+		ToyShadowsLightsByPixel = 0;
+		ToyForgetCasters();
+		return;
+	}
+
+	int litLights = 0;
+
+	for (int light = 0; light < report.lights; light++)
+	{
+		if (!LightOnListIsDark(&lights[light * kToyLightFloats]))
+		{
+			litLights++;
+		}
+	}
+
+	// each light takes a flat share, so that a pixel none of them reach ends up at the full darkness
+	float const keepPerLight = powf(1.0f - kToyFullDarkness, 1.0f / (float)(litLights ? litLights : 1));
+	uint32_t const flatShare = (uint32_t)((1.0f - keepPerLight) * 255.0f) << 24;
+	ToyShadows_CameraPlace(toyCameraInWorld);
+
+	// The pictures' way (see above): first all the lights added up at each pixel, before any light reads that total, as
+	// PixelLights_DrawTotal adds them. Which part of the screen each light can reach is worked out here for that, and kept for adding each light.
+	bool picturesThisFrame = ShadowMarks_PicturesCanRun();
+	LightReachBox lightReach[kToyMostLights];
+	bool lightReachesScreen[kToyMostLights];
+
+	// THIS FRAME'S SURFACE PICTURES, drawn here as Direct3D 9's pass draws them, in the views that darken: every light added per pixel reads them. A frame whose pictures can't be drawn takes the
+	// flat shadows, as there.
+	if (picturesThisFrame)
+	{
+		bool const darkening = ToyShadowsMode == kToyViewFinal || ToyShadowsMode == kToyViewMask || ToyShadowsMode == kViewNormals;
+
+		picturesThisFrame = darkening && ToyDrawSurfacePicturesGL(worldAxes);
+	}
+
+	if (picturesThisFrame)
+	{
+		for (int light = 0; light < report.lights; light++)
+		{
+			float const *thisLight = &lights[light * kToyLightFloats];
+
+			lightReachesScreen[light] = LightReach_Box(thisLight[0], thisLight[1], thisLight[2], thisLight[3], zNear, d3d.matProjection._11,
+			                                           d3d.matProjection._22, &lightReach[light]);
+		}
+
+		report.screensOfTotal = ShadowMarks_LightTotal(lights, report.lights, lightReach, lightReachesScreen);
+		FrameTiming_Mark(kStageLightTotal);   // the card's marks, at Direct3D 9's pass's places (added 2026-12-15 for the AvP port)
+	}
+
+	// THE MASK, as Direct3D 9's pass clears toyMaskSurface here: with the pictures drawn, each light's shadow is added to a mask (one number for each pixel: how much of its light is blocked), which is softened and
+	// multiplied into the screen at the end. A renderer that can't make one takes the flat shadows, as a frame without pictures does.
+	bool const maskRoute = picturesThisFrame && ShadowMarks_MaskBegin();
+	bool const haveCloaked = toyPolygonsOfKind[kToyCasterCloaked] > 0;
+
+	// every prism this frame is built after this line, for the pictures when the mask is there (see ToyBuildPrisms)
+	prismsForPictures = maskRoute;
+
+	bool const viewDrawnHere = ToyShadowsMode != kToyViewEdges && ToyShadowsMode != kToyViewPolygons && ToyShadowsMode != kViewRedVolumes;
+	int const lightsThatMark = (volumesThisFrame && viewDrawnHere) ? report.lights : 0;
+	int passes = 0;
+	int cornersOnlyTheCardDraws = 0;
+
+	for (int light = 0; light < lightsThatMark; light++)
+	{
+		float const *thisLight = &lights[light * kToyLightFloats];
+
+		captureLightBeingBuilt = light;
+
+		// lights added per pixel are the pictures' way's; a dark light blocks nothing
+		if (thisLight[7] == 2.0f || LightOnListIsDark(thisLight))
+		{
+			continue;
+		}
+
+		// a light that can't reach the screen has nothing to do, and one that can only marks and darkens the part it reaches (ToyLightRectangle)
+		LightReachBox reach;
+
+		if (!LightReach_Box(thisLight[0], thisLight[1], thisLight[2], thisLight[3], zNear, d3d.matProjection._11, d3d.matProjection._22, &reach))
+		{
+			continue;
+		}
+
+		// a light drawn from several positions, which only the mask can add up (the flat route has one place for every light, as Direct3D 9's has)
+		int const positions = maskRoute ? ToyPositionsForLight(thisLight) : 1;
+
+		if (positions > 1)
+		{
+			ToyShadeFromEveryPositionGL(thisLight, lightOwners[light], positions, worldAxes, haveCloaked, &report, reach, &cornersOnlyTheCardDraws);
+			passes += positions;
+			continue;
+		}
+
+		ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
+		cornersOnlyTheCardDraws += numWorldCorners + keptCornersThisPass;
+
+		// break=prisms: a run breaks the shadows on purpose, to see that Hudson's finding really fires. The stencil is still cleared.
+		int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+		ShadowMarks_Mark(&toyVerts[0].x, corners, reach);
+		visionShadows.corners += corners;
+		FrameTiming_CountPrismCorners(corners, 0);
+
+		if (maskRoute)
+		{
+			ShadowMarks_MaskAddShare(thisLight, 1.0f, reach);
+
+			// a cloaked Predator's shadow counts for less: its prisms, marked again, add a quarter
+			if (haveCloaked)
+			{
+				ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
+				ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, reach);
+				ShadowMarks_MaskAddShare(thisLight, kToyCloakedShadow, reach);
+			}
+		}
+		else
+		{
+			ShadowMarks_DarkenMarked(flatShare, reach);
+		}
+
+		passes++;
+	}
+
+	// the mask multiplied into the screen (softened), and the screen is what is drawn on again. With the volumes off nothing marked the mask, so shadowBlur would give 1 everywhere: it is left out.
+	if (maskRoute)
+	{
+		FrameTiming_Mark(kStageShading);
+		ShadowMarks_MaskDrawInto(false);
+
+		if (volumesThisFrame && viewDrawnHere)
+		{
+			ShadowMarks_MaskApply(ToyShadowsMode == kToyViewMask, (float)ToyShadowsDarkness / 100.0f);
+		}
+
+		FrameTiming_Mark(kStageSoftening);
+	}
+
+	if (ToyShadowsMode == kToyViewFinal)
+	{
+		ShadowMarks_DimWorld(ToyDimColour());
+		FrameTiming_Mark(kStageDimming);
+	}
+
+	// The pictures' way (see above): each light added per pixel comes after the world has been darkened, as ToyAddLight adds it. Its shadows'
+	// mask is not drawn yet with any other renderer, so it lights everything in its reach.
+	for (int light = 0; picturesThisFrame && light < report.lights; light++)
+	{
+		float const *thisLight = &lights[light * kToyLightFloats];
+
+		captureLightBeingBuilt = light;
+
+		if (thisLight[7] == 2.0f && !LightOnListIsDark(thisLight) && lightReachesScreen[light])
+		{
+			// the light's own mask: its prisms marked in the mask's stencil, and white where they are. With the volumes off nothing blocks it anywhere (the mask stays as it was emptied).
+			if (maskRoute && volumesThisFrame && viewDrawnHere)
+			{
+				captureLightBeingBuilt = light;
+				ShadowMarks_MaskDrawInto(true);
+
+				int const positions = ToyPositionsForLight(thisLight);
+
+				if (positions > 1)
+				{
+					ToyPaintFlareFromEveryPositionGL(thisLight, lightOwners[light], positions, worldAxes, haveCloaked, &report, lightReach[light]);
+				}
+				else
+				{
+					ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, false);
+
+					int const corners = HudsonBreaksPrisms ? 0 : toyNumVerts;
+
+					ShadowMarks_Mark(&toyVerts[0].x, corners, lightReach[light]);
+					visionShadows.corners += corners;
+					FrameTiming_CountPrismCorners(corners, 0);
+					ShadowMarks_MaskPaintFlare(false, 1.0f, lightReach[light]);
+
+					if (haveCloaked)
+					{
+						ToyBuildPrisms(thisLight, thisLight, lightOwners[light], &report, true);
+						ShadowMarks_Mark(&toyVerts[0].x, HudsonBreaksPrisms ? 0 : toyNumVerts, lightReach[light]);
+						ShadowMarks_MaskPaintFlare(true, kToyCloakedShadow, lightReach[light]);
+					}
+				}
+
+				ShadowMarks_MaskDrawInto(false);
+			}
+
+			ShadowMarks_AddLight(thisLight, lightReach[light]);
+		}
+	}
+
+	FrameTiming_Mark(kStageAddingLights);
+	ShadowMarks_End();
+
+	report.passes = passes;
+	report.milliseconds = (float)((double)(Platform_Ticks() - started) * 1000.0 / ticksPerSecond);
+	ShadowLights_NoteFrame(report.frame, passes, report.milliseconds);
+
+	if (logThisFrame)
+	{
+		ToyLogFrame(report);
+
+		char line[300];
+
+		if (cornersOnlyTheCardDraws > 0)
+		{
+			snprintf(line, sizeof(line), "toy-shadows: frame %d: %d corners of prisms not drawn: they come from the card's store, which only Direct3D 9 draws",
+			         toyFrame, cornersOnlyTheCardDraws);
+			LogString(line);
+		}
+
+		if (!viewDrawnHere)
+		{
+			snprintf(line, sizeof(line), "toy-shadows: the %s view is drawn with Direct3D 9 only, so nothing is marked or darkened here", kToyViewNames[ToyShadowsMode]);
+			LogString(line);
+		}
+	}
+
+	ToyShadowsLightsByPixel = picturesOn;
+	ToyForgetCasters();
+}
+#endif   // !USE_D3D9

@@ -38,12 +38,14 @@
 #include "SmackerPlayback.h"
 #include "FmvPlayback.h"
 #include "console.h"
-#include "logString.h"
+#include "logstring.h"
 #include "plain_file_name.h"
+#include "spelled_path.h"
 #include <assert.h>
 #include <new>
 #include <stdio.h>
 #include <string>
+#include "platform_time.h"
 
 static const int kAudioBufferSize  = 4096;
 static const int kAudioBufferCount = 3;
@@ -113,7 +115,7 @@ std::string SmackerPlayback::WhereForLog()
 // decoded against how much has been heard, which is how far the sound is ahead. If that comes down to 0, its sound runs dry.
 void SmackerPlayback::LogHowFar(uint32_t frame)
 {
-	uint32_t const wallMs = ::timeGetTime() - _filmStartMs;
+	uint32_t const wallMs = Platform_Milliseconds() - _filmStartMs;
 	std::string line = WhereForLog() + ": " + SecondsForLog(wallMs) + " on the wall clock, " + SecondsForLog((int64_t)FmvPlayback_FrameDueMs(frame, _frameRate)) + " on its own";
 
 	if (_audioStream)
@@ -195,7 +197,14 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 	_fileName = "d:/";
 	_fileName += fileName;
 #else
-	_fileName = fileName;
+	// The decoder opens the file itself, with a standard stream, and knows nothing of the game's name finder, so the name is spelled as the disk has it here (spelled_path.h).
+	// A name the disk holds twice in different capitals is refused.
+	if (!SpelledPath(fileName, &_fileName))
+	{
+		_fileName = fileName;
+		Con_PrintError("can't open Smacker file " + PlainFileName_Printable(fileName.c_str()) + ": the name is refused (a folder holds two names that differ only in capitals), or too long");
+		return FMV_INVALID_FILE;
+	}
 #endif
 
 	// the name comes from the level, so the log shows it with no control characters, and not too long (Tao 3)
@@ -278,7 +287,7 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 	_audioStarted = false;
 
 	// the film's clock starts here, before its threads do (see FmvPlayback_FrameDueMs)
-	_filmStartMs = ::timeGetTime();
+	_filmStartMs = Platform_Milliseconds();
 
 	// These used to return false, which is the same number as FMV_OK, so a film with no threads counted as playing.
 	if (pthread_mutex_init(&_frameCriticalSection, NULL) != 0) {
@@ -444,10 +453,10 @@ void *SmackerDecodeThread(void *args)
 		// waits 1 ms, as before, so the other threads get their turn. The time since the start is right across timeGetTime going round
 		// after 49 days, because it's unsigned.
 		uint64_t const due = FmvPlayback_FrameDueMs(fmv->_currentFrame + 1, fmv->_frameRate);
-		uint32_t const now = ::timeGetTime() - fmv->_filmStartMs;
+		uint32_t const now = Platform_Milliseconds() - fmv->_filmStartMs;
 		uint64_t const wait = (due > now) ? due - now : 1;
 
-		::Sleep((DWORD)((wait < 1000) ? wait : 1000));
+		Platform_Sleep((DWORD)((wait < 1000) ? wait : 1000));
 
 		uint32_t const frame = ++fmv->_currentFrame;
 
@@ -470,7 +479,7 @@ void *SmackerDecodeThread(void *args)
 	  We might get to this point because we've played all frames - rather than the game code asking us to stop, 
 	  or the user interrupting the FMV. Setting _fmvPlaying to false will ensure that the audio decoding thread knows to quit
 	 */
-	fmv->_wallMsAtEnd = ::timeGetTime() - fmv->_filmStartMs;
+	fmv->_wallMsAtEnd = Platform_Milliseconds() - fmv->_filmStartMs;
 	fmv->_fmvPlaying = false;
 	return 0;
 }
@@ -486,7 +495,7 @@ void *SmackerAudioThread(void *args)
 
 	while (fmv->_fmvPlaying)
 	{
-		startTime = ::timeGetTime();
+		startTime = Platform_Milliseconds();
 
 		uint32_t nBuffersFree = fmv->_audioStream->GetNumFreeBuffers();
 
@@ -507,7 +516,7 @@ void *SmackerAudioThread(void *args)
 
 				if (ranDry.found && ranDry.times <= kAudioStream_RanDryLinesMost)
 				{
-					LogString(fmv->WhereForLog() + ", " + SecondsForLog(::timeGetTime() - fmv->_filmStartMs) + " on the wall clock: " + AudioStream_RanDryWords(ranDry));
+					LogString(fmv->WhereForLog() + ", " + SecondsForLog(Platform_Milliseconds() - fmv->_filmStartMs) + " on the wall clock: " + AudioStream_RanDryWords(ranDry));
 				}
 
 				nBuffersFree--;
@@ -525,7 +534,7 @@ void *SmackerAudioThread(void *args)
 			}
 		}
 
-		endTime = ::timeGetTime();
+		endTime = Platform_Milliseconds();
 
 		timetoSleep = endTime - startTime;
 		timetoSleep -= kQuantum;
@@ -534,7 +543,7 @@ void *SmackerAudioThread(void *args)
 			timetoSleep = 1;
 		}
 
-		::Sleep(timetoSleep);
+		Platform_Sleep(timetoSleep);
 	}
 	return 0;
 }

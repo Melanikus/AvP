@@ -16,11 +16,20 @@
 //
 // The list is built the first time a sun is drawn on a level. A level whose list can't be built has no shadow picture, and then there
 // is no sun: a sun that lit the inside of every room would be worse than none.
+//
+// WITH A RENDERER OTHER THAN DIRECT3D 9 (added 2026-12-15 for the AvP port: the OpenGL game, avp_gl, and the headless one, avp_headless). This
+// file is built for every renderer. Everything that works out the sun (where it stands, its colour, the day, the air, the star system, the
+// numbers its pass reads) is the same for all of them. The two pictures are made and drawn by the renderer's own calls: Direct3D 9's below
+// (HavePicture, MakePicture), and any other's through sun_pictures.h. The bodies of a star system and the aurora are worked out the same way
+// for every renderer (DrawTheSystemsBodies, DrawTheAurora), and each renderer draws them with its own passes: Direct3D 9's in SunLight_Draw
+// (pixel_lights.cpp), any other's in SunLight_DrawThroughTheSeam (light_passes.cpp; added 2026-12-15). Still drawn with Direct3D 9 only, under
+// USE_D3D9: a second sun's shadows, the ships and the nebula from a ship. Whether the nebula from a ship is drawn now is
+// asked the same way with every renderer (SunLight_NebulaNow), so another renderer can draw it.
 
 #include "sun_light.h"
 #include "sun_light_quiet.h"
 #include "sun_casters.h"
-#include "pulsar_stand_in.h"
+#include "pulsar_lens.h"
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
@@ -31,11 +40,22 @@
 #include "star_picture_nearest.h"   // the picture a planet or a moon of no type wears: its nearest type's (THE PICTURE AND THE AIR)
 #include "static_level.h"
 #include "TextureManager.h"
+#ifdef USE_D3D9
 #include "d3_func.h"
+#endif
+#include "render_common.h"      // d3d: the effects and the layouts, on every renderer
+#include "ShaderManager.h"      // kNullEffectID: an effect that isn't there
 #include "VertexDeclaration.h"
-#include "logString.h"
+#include "logstring.h"
+#include "platform_time.h"      // Platform_TickCount64: the machine's clock, which the sky moves by (SkyClockNow)
+#include "render_seam.h"        // RenderSeam_FixedTime: -renderfixedtime, under which the sky counts the game's frames instead (SkyClockNow)
+#include "sun_pictures.h"       // the two pictures, with any renderer but Direct3D 9 (and which is which, with every renderer)
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
+#include "light_passes.h"       // the sky's passes with any renderer but Direct3D 9 (SunLight_DrawThroughTheSeam), and where they draw (SkyDrawnOn)
+#ifndef USE_D3D9
+#include "render_screen_passes.h"   // the pulsar's own picture, with any renderer but Direct3D 9 (RenderSeam_BodyPictureBegin)
+#endif
 
 #include <stdio.h>
 #include <algorithm>
@@ -43,12 +63,15 @@
 #include <utility>
 #include <vector>
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (above)
 // A LEVEL'S SHIPS IN THE SKY (below, DrawTheShips): sent to the card again with the next frame, and given back by a reset
 static void ShipsGoToTheCardAgain();
 static void GiveBackTheShips();
+#endif   // USE_D3D9
 
 void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of the world for this frame
 
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (above)
 // pixel_lights.cpp: the pass over the screen. Declared here, because its own header needs the game's light and polygon types first
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
@@ -63,6 +86,7 @@ void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
 // for body `body` of the star system, the picture and the clouds' picture its ball has (each 0 for none) and how far its clouds have gone
 // round by its wind. false when no ball of the editor's is that body (the game, which has none, then has none of its pictures)
 bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 **wrap, IDirect3DTexture9 **clouds, float *cloudTurn);
+#endif   // USE_D3D9
 
 // THE CLOUDS' PICTURE every planet's or moon's air wears in the game: graphics/AvPx/planets/c1.dds, read and checked as a body's own picture is
 // (planet_picture.h), so it counts as one of the level's 16. One for every air is ours (2026-12-14), as the editor's Sky Map wears it; c1, the
@@ -169,14 +193,11 @@ static bool otherStarsLight = true;
 static bool secondSunShadows = true;
 static float otherStarsBoost = 1.0f;
 
-// THE PULSAR (added 2026-12-08 for the AvP port; pulsar_stand_in.h says why a launch word names it for now): the words as winmain.cpp read
-// them (SunLight_SetPulsarStandIn), the body of the system they name (-1 for none; worked out again each time a system is put on, by
-// SunLight_SetSystem), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S JETS; lightSkyPulsar.psh), turning
-// from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a pulsar sun does
-static bool pulsarAsked = false;
-static std::string pulsarName;
-static int pulsarStandInTurns = PulsarStandIn::kDefaultTurns;   // the launch words' turns a minute
-static int systemPulsarTurns = PulsarStandIn::kDefaultTurns;    // the pulsar's on the sky now: the record's own, or the launch words'
+// THE PULSAR (added 2026-12-08 for the AvP port): the body of the system that is its main pulsar (-1 for none; worked out again each time a system is put on,
+// by SunLight_SetSystem, from the record's own body of kind kPulsar), and how many times a minute it turns. It throws two beams (sun_light.h, A PULSAR'S
+// JETS; lightSkyPulsar.psh), turning from the moment the system's clock starts, so its beams stand where the clock says, and flashes its light on the map as a
+// pulsar sun does. Until 2026-12-17 two launch words could name a pulsar for a record that had none; they are retired (pulsar_lens.h)
+static int systemPulsarTurns = PulsarLens::kDefaultTurns;    // the pulsar's on the sky now: its record's own
 static int systemPulsar = -1;
 // A LONE PULSAR AS THE SUN (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; "The 20k pulsar isn't
 // supposed to give light, its beams just flash the atmosphere/shield, that's ok"; "if the pulsar is not aimed at the planet/close to its rays
@@ -187,10 +208,10 @@ static int systemPulsar = -1;
 // glow, the lattice's and the air's glow, the beams' glow, the banks, and its own disc and halo round the pulsar), and lights nothing on
 // the map (SunLight_ForThisFrame)
 static bool pulsarIsSun = false;
-// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams, which takes the
-// place of the launch words; and whether its beams are drawn (false: the pulsar alone, no beams). The launch words stay for a record with no pulsar
+// LAYOUT 3 (2026-12-08; star_system.h): a record's own pulsar (a body of kind kPulsar) with its turns a minute and its beams; and whether its beams are
+// drawn (false: the pulsar alone, no beams). A record with no pulsar has none
 static bool systemPulsarBeams = true;
-static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand-in's most turns is a pulsar sun's");
+static_assert(PulsarLens::kMostTurns == SunSums::kMostPulsarTurns, "the lens's most turns is a pulsar sun's");
 
 // THE PULSAR'S BEAMS TO ITS DISTANCE (asked for 2026-12-08: "everything could be twice as far"). A pulsar sun's beams are a fixed length on the
 // sky; a system's pulsar's are as long and as thin as they look from the map, against a PICKED CALIBRATION, kPulsarBeamsCalibrationKm: a
@@ -198,7 +219,62 @@ static_assert(PulsarStandIn::kMostTurns == SunSums::kMostPulsarTurns, "the stand
 // as long; held to a quarter to four times
 static double const kPulsarBeamsCalibrationKm = 56000000.0;
 
-// How far through its turn the pulsar is at this machine's clock (GetTickCount64), 0 to under 1, from when the system's clock started
+// THE SKY'S CLOCK (added 2026-12-15 for the AvP port). Everything in the sky that moves with time reads the time here, and nowhere else: the
+// star system's clock, the running day, the pulsars' turns, the drifts (SkyDriftNow: the clouds, the made banks, a black hole's gas, the
+// aurora's curtains), a glowing air's held flash, and the log's "every five seconds". For a player it is the machine's own clock, as it always
+// was (Platform_TickCount64, milliseconds since the machine started).
+// UNDER -renderfixedtime (render_seam.h) the game counts every frame as 16 milliseconds, so that two runs reach the same frame with the same
+// world, however fast each one draws. The sky did not: it read the machine's clock, so the same program, at the same frame of a level with a
+// running day or a pulsar, drew a different sky when it drew faster (measured 12-15: 18% of the pixels apart at frame 200, capped against
+// uncapped). Now it counts the same way: a fixed start, kSkyClockStart, plus the game's frames (GlobalFrameCounter, win95/io.cpp) times
+// kSkyFrameMilliseconds, the rule Hudson's timed steps keep (avp/hudson_clock.h). The start is any number every program takes the same,
+// but not 0, which the readers below keep for "not started yet". The game starts its frame count again at a level's start or a saved
+// game's; the sky's clock then carries on from where it was, so it never goes back (a reader takes time differences, which must not
+// come out below 0) and never stands still waiting for the count to catch up
+extern int GlobalFrameCounter;
+static ULONGLONG const kSkyClockStart = 3600000;      // one hour of the machine's clock
+static ULONGLONG const kSkyFrameMilliseconds = 16;    // a frame under -renderfixedtime (win95/io.cpp, FrameCounterHandler)
+
+static ULONGLONG SkyClockNow()
+{
+	if (!RenderSeam_FixedTime)
+	{
+		return Platform_TickCount64();
+	}
+
+	// where the clock stood when the game's frame count last started again, and the count the last time it was asked
+	static ULONGLONG carried = kSkyClockStart;
+	static ULONGLONG lastFrames = 0;
+	static bool said = false;
+	ULONGLONG const frames = (GlobalFrameCounter > 0) ? (ULONGLONG)GlobalFrameCounter : 0;
+
+	if (frames < lastFrames)
+	{
+		carried += lastFrames * kSkyFrameMilliseconds;
+
+		char line[200];
+
+		snprintf(line, sizeof(line), "sun: the game's frame count started again (frame %llu after %llu), so the sky's clock carries on from %llu ms",
+			(unsigned long long)frames, (unsigned long long)lastFrames, (unsigned long long)carried);
+		LogString(line);
+	}
+
+	if (!said)
+	{
+		said = true;
+
+		char line[200];
+
+		snprintf(line, sizeof(line), "sun: the sky's clock counts the game's frames, 16 ms each (-renderfixedtime), from %llu ms at frame %llu (said once)",
+			(unsigned long long)carried, (unsigned long long)frames);
+		LogString(line);
+	}
+
+	lastFrames = frames;
+	return carried + frames * kSkyFrameMilliseconds;
+}
+
+// How far through its turn the pulsar is at the sky's clock (SkyClockNow), 0 to under 1, from when the system's clock started
 static float PulsarTurnedAt(ULONGLONG now)
 {
 	double const minutes = (systemStartedAt && now >= systemStartedAt) ? (double)(now - systemStartedAt) / 60000.0 : 0.0;
@@ -221,10 +297,10 @@ static bool IsSkyPulsar(int body)
 		(body == systemPulsar || systemNow.bodies[body].kind == StarSystem::kPulsar);
 }
 
-// its turns a minute: its record's own for a body of kind kPulsar, else the launch words' (the stand-in)
+// its turns a minute: its record's own for a body of kind kPulsar, else the default
 static int PulsarTurnsOf(int body)
 {
-	return IsSkyPulsar(body) && systemNow.bodies[body].kind == StarSystem::kPulsar ? systemNow.bodies[body].pulseTurns : pulsarStandInTurns;
+	return IsSkyPulsar(body) && systemNow.bodies[body].kind == StarSystem::kPulsar ? systemNow.bodies[body].pulseTurns : PulsarLens::kDefaultTurns;
 }
 
 // whether its beams are drawn: its record's own for a body of kind kPulsar (layout 3, beams 0 or 1), always for the stand-in
@@ -251,7 +327,7 @@ static float PulsarSunFlashNow()
 		return 0.0f;
 	}
 
-	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(GetTickCount64()));
+	return SunSums::PulsarAirFlash((float)systemNow.bodies[systemPulsar].axisTilt / 100.0f, PulsarTurnedAt(SkyClockNow()));
 }
 
 // Its beams' size on the sky against a pulsar sun's, to its distance (above); a distance that is not a number takes the smallest
@@ -289,10 +365,10 @@ static int64_t const kSystemClockMost = (int64_t)1 << 53;   // the clock is kept
 static bool skyDriftHeld = false;
 static ULONGLONG skyDriftHeldAt = 0;
 
-// The machine's clock as the sky's drifts read it: its own, or where a test run holds it
+// The sky's clock as its drifts read it (SkyClockNow), or where a test run holds it
 static ULONGLONG SkyDriftNow()
 {
-	return skyDriftHeld ? skyDriftHeldAt : GetTickCount64();
+	return skyDriftHeld ? skyDriftHeldAt : SkyClockNow();
 }
 
 void SunLight_SkyDriftHold(int64_t ms)
@@ -382,7 +458,7 @@ static int SkyNow(int64_t clock, StarSystem::InTheSky *out, int room)
 // inside is on no sky at all: it is taken as far under the horizon, a night
 static void PlaceFromTheSystem()
 {
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = SkyClockNow();
 
 	bool const starting = !systemStartedAt;   // the system's first frame: the log says the stars' light at load (below)
 
@@ -667,7 +743,7 @@ static void PlaceTheSunNow()
 	// draws it: a day set going by a launch word must not run on while the level loads. A held day starts afresh every time it is asked.
 	if (!dayStartedAt || dayHeld)
 	{
-		dayStartedAt = GetTickCount64();
+		dayStartedAt = SkyClockNow();
 
 		// said once for a day, not each time a look holds the day at its first minute (SunLight_HoldDay)
 		if (!dayStartSaid)
@@ -677,7 +753,7 @@ static void PlaceTheSunNow()
 		}
 	}
 
-	double const secondsGone = (double)(GetTickCount64() - dayStartedAt) / 1000.0;
+	double const secondsGone = (double)(SkyClockNow() - dayStartedAt) / 1000.0;
 
 	double const minutesGone = secondsGone * 1440.0 / (double)daySeconds;
 
@@ -920,7 +996,7 @@ static void SkyFillWithShare(int *sky, float share)
 	// two sweeps of the beams; an air with no afterglow just follows the flash, as before
 	static float glowHeld = 1.0f;
 	static ULONGLONG glowAt = 0;
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = SkyClockNow();
 	bool const lonePulsar = systemOn && pulsarIsSun;
 
 	glowHeld = SunSums::GlowHeld(glowHeld, lonePulsar ? AirColourLeft() : SunLight_PulseNow(), (float)(now - glowAt) / 1000.0f,
@@ -1032,7 +1108,7 @@ static float PulsarTurnedNow()
 {
 	ULONGLONG const oneTurn = 60000 / (ULONGLONG)((pulsarTurns > 0) ? pulsarTurns : 1);
 
-	return (float)(GetTickCount64() % oneTurn) / (float)oneTurn;
+	return (float)(SkyClockNow() % oneTurn) / (float)oneTurn;
 }
 
 static int jetsLook = 1;
@@ -1088,7 +1164,7 @@ bool SunLight_WayToSystemMiddle(float *way)
 
 	PlaceTheSunNow();
 
-	int64_t const clock = SystemClockAt(GetTickCount64());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
+	int64_t const clock = SystemClockAt(SkyClockNow());   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
 	StarSystem::PlacesAt(systemNow, clock, places);
@@ -1604,8 +1680,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			strnlen(systemNow.bodies[systemSun].name, sizeof(systemNow.bodies[systemSun].name))) + "\" (its record's own kind)");
 	}
 
-	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1), else the body
-	// the launch words name, checked against this system's own bodies (pulsar_stand_in.h, PulsarIn)
+	// THE PULSAR (above): the record's own (layout 3: a body of kind kPulsar, its turns and beams as Read took them, 1 to 120 and 0 or 1); a record with none has none
 	// THE MAIN PULSAR (THE PULSARS, above): the sun when the sun is a pulsar, else the record's first
 	int recordPulsar = pulsarIsSun ? systemSun : -1;
 
@@ -1615,7 +1690,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	}
 
 	systemPulsarBeams = true;
-	systemPulsarTurns = pulsarStandInTurns;
+	systemPulsarTurns = PulsarLens::kDefaultTurns;
 
 	if (recordPulsar >= 0)
 	{
@@ -1626,17 +1701,6 @@ void SunLight_SetSystem(const StarSystem::System *system)
 		systemPulsarBeams = pulsar.beams != 0;
 		SunLight_SayOfTheSystem("sun: the star system's pulsar is \"" + std::string(pulsar.name, strnlen(pulsar.name, sizeof(pulsar.name))) + "\" (its record's own kind), turning "
 			+ std::to_string(systemPulsarTurns) + " times a minute, its beams " + (systemPulsarBeams ? "on" : "off"));
-	}
-	else if (pulsarAsked)
-	{
-		PulsarStandIn::Words words;
-		std::string why;
-
-		words.asked = true;
-		words.name = pulsarName;
-		systemPulsar = PulsarStandIn::PulsarIn(systemNow, systemSun, words, &why);
-		SunLight_SayOfTheSystem((systemPulsar >= 0) ? "sun: the star system's pulsar is \"" + pulsarName + "\", turning " + std::to_string(systemPulsarTurns) + " times a minute" :
-			"sun: no pulsar in this star system: " + why);
 	}
 
 	// the sun has its star's colour; its strength stays as the level or the launch words put it. A BLACK HOLE keeps the colour the level's
@@ -1685,10 +1749,31 @@ void SunLight_SetSystem(const StarSystem::System *system)
 	}
 }
 
+// Whether the nebula from a ship is drawn now, with any renderer (sun_light.h; added 2026-12-15 for the AvP port). Direct3D 9's
+// SunLight_DrawTheNebula, below, asks it here too, so the rule is in one place
+bool SunLight_NebulaNow(unsigned int *globeSeed)
+{
+	if (!systemOn || HomeShipNow() < 0)
+	{
+		return false;
+	}
+
+	if (globeSeed)
+	{
+		*globeSeed = StarSystem::GlobeSeedOf(systemNow);
+	}
+
+	return true;
+}
+
+#ifdef USE_D3D9   // the sky's drawing: with Direct3D 9 only, for now (at the top)
 bool SunLight_DrawTheNebula(IDirect3DDevice9 *device)
 {
-	return systemOn && device && HomeShipNow() >= 0 && StarGlobe_Draw(device, StarSystem::GlobeSeedOf(systemNow), true);
+	unsigned int seed = 0;
+
+	return device && SunLight_NebulaNow(&seed) && StarGlobe_Draw(device, seed, true);
 }
+#endif   // USE_D3D9
 
 bool SunLight_SkyBodiesUp()
 {
@@ -1710,7 +1795,7 @@ const char *SunLight_HomeShipName()
 // Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
 int64_t SunLight_SystemClockNow()
 {
-	return systemOn ? SystemClockAt(GetTickCount64()) : 0;
+	return systemOn ? SystemClockAt(SkyClockNow()) : 0;
 }
 
 void SunLight_SystemClockSet(int64_t clock)
@@ -1720,7 +1805,7 @@ void SunLight_SystemClockSet(int64_t clock)
 		return;
 	}
 
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = SkyClockNow();
 
 	// the clock starts now if no frame has started it yet, so what is set here is what the first frame reads
 	if (!systemStartedAt)
@@ -1750,7 +1835,7 @@ void SunLight_SystemClockHold(bool held)
 		return;
 	}
 
-	int64_t const at = SystemClockAt(GetTickCount64());
+	int64_t const at = SystemClockAt(SkyClockNow());
 
 	systemClockHeld = held;
 
@@ -1813,7 +1898,7 @@ bool SunLight_PulsarTurnedOf(int body, float *turned)
 
 	if (turned)
 	{
-		*turned = drawn ? PulsarTurnedOf(body, GetTickCount64()) : 0.0f;
+		*turned = drawn ? PulsarTurnedOf(body, SkyClockNow()) : 0.0f;
 	}
 
 	return drawn;
@@ -1943,7 +2028,7 @@ char const *SunLight_PulsarsWords()
 
 		_snprintf_s(line, sizeof(line), _TRUNCATE, "%s%s %s, turning %d a minute, turned %.3f, beams %s, lean %.2f, at bearing %.2f height %.2f",
 			words.empty() ? "" : "; ", name.c_str(), body == systemPulsar ? "main" : "other", PulsarTurnsOf(body),
-			(double)PulsarTurnedOf(body, GetTickCount64()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
+			(double)PulsarTurnedOf(body, SkyClockNow()), PulsarBeamsOf(body) ? "on" : "off", (double)one.axisTilt / 100.0, bearing, height);
 		words += line;
 	}
 
@@ -1953,15 +2038,6 @@ char const *SunLight_PulsarsWords()
 	}
 
 	return words.c_str();
-}
-
-void SunLight_SetPulsarStandIn(bool asked, const char *name, int turns)
-{
-	pulsarAsked = asked && name != 0;
-	pulsarName = pulsarAsked ? std::string(name) : std::string();
-	// written so turns that are not 1 to the most are the default; used for a system whose record has no pulsar of its own
-	pulsarStandInTurns = (turns >= 1 && turns <= PulsarStandIn::kMostTurns) ? turns : PulsarStandIn::kDefaultTurns;
-	systemPulsarTurns = pulsarStandInTurns;
 }
 
 void SunLight_SetOtherStars(bool light, bool shadows, float boost)
@@ -2047,6 +2123,7 @@ void SunLight_KeepSky()
 	skyKeeper.Keep(ChoicesNow());
 }
 
+#ifdef USE_D3D9   // Direct3D 9's own pictures, queries and the sky's drawing, down to SunLight_Release (with any other renderer: sun_pictures.h)
 template <typename Thing>
 static void GiveBack(Thing *&thing)
 {
@@ -2308,6 +2385,73 @@ static bool MakePicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture, ID
 	return worked;
 }
 
+// Draws one of the two pictures (sun_pictures.h, SunPictureWhich: the sun's shadow picture or the sky picture) along lines
+static bool DrawPicture(LPDIRECT3DDEVICE9 device, int which, const float *lines, const SunCasterRun *runs, int count)
+{
+	return (which == kSunPictureSky) ? MakePicture(device, skySurface, skyDepth, lines, runs, count) : MakePicture(device, pictureSurface, pictureDepth, lines, runs, count);
+}
+
+// One of the two pictures, as the sun's pass reads it
+static IDirect3DTexture9 *PictureToRead(int which)
+{
+	return (which == kSunPictureSky) ? skyTexture : pictureTexture;
+}
+#else   // any other renderer: the two pictures are the renderer's own (sun_pictures.h), and this is what stands for the calls above
+
+void SunLight_Release()
+{
+	SunPictures_Release();
+	pictureSide = 0;
+	madeForLevel = 0;
+	skyMadeForLevel = 0;
+
+	// the renderer may start again able to make them, so it's worth trying again
+	pictureFailed = false;
+	secondFailed = false;
+}
+
+// Makes both pictures, the shadow picture at the largest side the renderer gives, as HavePicture does above. false if it gives neither.
+static bool HavePicture(LPDIRECT3DDEVICE9)
+{
+	if (pictureSide)
+	{
+		return true;
+	}
+
+	if (pictureFailed)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < 2; i++)
+	{
+		int const side = kPictureSides[i];
+
+		if (SunPictures_Make(side, kSkyPictureSide))
+		{
+			pictureSide = side;
+			return true;
+		}
+
+		SunLight_Release();
+	}
+
+	pictureFailed = true;
+	LogString("sun: the renderer wouldn't make the shadow picture and the sky picture, so there is no sun");
+	return false;
+}
+
+static bool DrawPicture(LPDIRECT3DDEVICE9, int which, const float *lines, const SunCasterRun *runs, int count)
+{
+	return SunPictures_Draw(which, lines, runs, count);
+}
+
+static IDirect3DTexture9 *PictureToRead(int which)
+{
+	return SunPictures_Picture(which);
+}
+#endif   // USE_D3D9
+
 // Makes sure the sky picture in hand is of this level. false means there is none to use.
 static bool SkyPictureIsGood(LPDIRECT3DDEVICE9 device, int level, const float *low, const float *high, const SunCasterRun *ranges, int count)
 {
@@ -2321,7 +2465,7 @@ static bool SkyPictureIsGood(LPDIRECT3DDEVICE9 device, int level, const float *l
 
 	SunSums::SunView(wayUp, low, high, skyLines, &skyDeep, &skyAcross);
 
-	if (!MakePicture(device, skySurface, skyDepth, skyLines, ranges, count))
+	if (!DrawPicture(device, kSunPictureSky, skyLines, ranges, count))
 	{
 		skyMadeForLevel = 0;
 		return false;
@@ -2378,7 +2522,7 @@ static bool PictureIsGood(LPDIRECT3DDEVICE9 device)
 	SunSums::WayToSun(placeDirection, pictureHeight, wayToSun);
 	SunSums::SunView(wayToSun, low, high, sunLines, &sunDeep, &sunAcross);
 
-	if (!MakePicture(device, pictureSurface, pictureDepth, sunLines, ranges, count))
+	if (!DrawPicture(device, kSunPictureShadow, sunLines, ranges, count))
 	{
 		// once is enough: the picture is tried again when the sun or the level changes
 		static bool told = false;
@@ -2582,8 +2726,8 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 		}
 
 		// the clouds in the lattice: two level ways for the camera, and how far the clouds have drifted each way, kept under one turn
-		// of their picture so the number stays exact however long the game runs. The clock is Windows' own (GetTickCount64, counted
-		// from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
+		// of their picture so the number stays exact however long the game runs. The clock is the sky's (SkyClockNow: for a player the
+		// machine's own, Windows' GetTickCount64, counted from when the machine started) taken round every 1000 seconds: in 1000 seconds the clouds drift exactly 12 turns east and
 		// 7 north (kCloudDriftEast, kCloudDriftNorth), whole turns, so nothing jumps when the clock comes round
 		{
 			float east[3], north[3];
@@ -2699,7 +2843,7 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	if (SunLight_DayIsRunning())
 	{
 		static ULONGLONG saidAt = 0;
-		ULONGLONG const now = GetTickCount64();
+		ULONGLONG const now = SkyClockNow();
 
 		if (now - saidAt >= 5000)
 		{
@@ -2737,11 +2881,12 @@ bool SunLight_ForThisFrame(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 	// kSunNumbers changes, the game won't build until what this writes changes with it (added 2026-12-06 for the AvP port)
 	static_assert(kSunNumbers == 39 + 1, "numbers[39] is the last of the kSunNumbers numbers the shaders read, and the last written here");
 
-	*shadowPicture = pictureTexture;
-	*skyPicture = skyTexture;
+	*shadowPicture = PictureToRead(kSunPictureShadow);
+	*skyPicture = PictureToRead(kSunPictureSky);
 	return true;
 }
 
+#ifdef USE_D3D9   // the second sun's picture with Direct3D 9: made, drawn and read with the card's own calls (any other renderer's below)
 // The second sun's picture made, once the sun's own picture and its depth buffer are there. false: the card won't make it, said once
 static bool HaveSecondPicture(LPDIRECT3DDEVICE9 device)
 {
@@ -2768,7 +2913,55 @@ static bool HaveSecondPicture(LPDIRECT3DDEVICE9 device)
 	return false;
 }
 
-// THE SECOND SUN'S SHADOWS THIS FRAME: its picture drawn again from where it stands (bearing and height, as the sun's place is), and its
+// The second sun's casters drawn into its picture, seen along lines, as the sun's are into the sun's (MakePicture, with the sun's depth buffer)
+static bool DrawSecondPicture(LPDIRECT3DDEVICE9 device, const float *secondLines, const SunCasterRun *ranges, int count)
+{
+	return MakePicture(device, secondSurface, pictureDepth, secondLines, ranges, count);
+}
+
+// The second sun's picture, as the bodies' pass reads it
+static IDirect3DTexture9 *SecondPictureToRead()
+{
+	return secondTexture;
+}
+#else   // any other renderer (added 2026-12-15 for the AvP port): the renderer's own picture (sun_pictures.h, kSunPictureSecond)
+
+// The second sun's picture made, once the sun's two are there, as HaveSecondPicture does above. false: the renderer won't make it, said once
+static bool HaveSecondPicture(LPDIRECT3DDEVICE9)
+{
+	if (SunPictures_Picture(kSunPictureSecond))
+	{
+		return true;
+	}
+
+	if (secondFailed || !pictureSide)
+	{
+		return false;
+	}
+
+	if (SunPictures_MakeSecond())
+	{
+		return true;
+	}
+
+	secondFailed = true;
+	LogString("sun: the renderer wouldn't make the second sun's shadow picture, so it gives the soft light instead until the renderer starts again");
+	return false;
+}
+
+static bool DrawSecondPicture(LPDIRECT3DDEVICE9, const float *secondLines, const SunCasterRun *ranges, int count)
+{
+	return SunPictures_Draw(kSunPictureSecond, secondLines, ranges, count);
+}
+
+static IDirect3DTexture9 *SecondPictureToRead()
+{
+	return SunPictures_Picture(kSunPictureSecond);
+}
+#endif   // USE_D3D9
+
+// THE SECOND SUN'S SHADOWS THIS FRAME (made for every renderer on 2026-12-15; each makes, draws and reads its picture with its own three calls,
+// above): its picture drawn again from where it stands (bearing and height, as the sun's place is), and its
 // sixteen numbers for lightSkyBody.psh's c12 to c15, laid out as the sun's c3 to c6 (SunLight_ForThisFrame's numbers[8] to [23]). width is
 // how wide it looks, in times our sun's: its shadows' edges are as soft. false: no picture this frame
 static bool SecondSunPicture(LPDIRECT3DDEVICE9 device, float bearing, float height, float width, float *numbers, IDirect3DTexture9 **picture)
@@ -2796,7 +2989,7 @@ static bool SecondSunPicture(LPDIRECT3DDEVICE9 device, float bearing, float heig
 	SunSums::WayToSun(bearing, pictureHeight, wayToIt);
 	SunSums::SunView(wayToIt, low, high, secondLines, &secondDeep, &secondAcross);
 
-	if (!MakePicture(device, secondSurface, pictureDepth, secondLines, ranges, count))
+	if (!DrawSecondPicture(device, secondLines, ranges, count))
 	{
 		return false;
 	}
@@ -2810,7 +3003,7 @@ static bool SecondSunPicture(LPDIRECT3DDEVICE9 device, float bearing, float heig
 	numbers[13] = secondAcross / (float)pictureSide;
 	numbers[14] = (width < SunSums::kSmallestDisc) ? SunSums::kSmallestDisc : (width <= SunSums::kWidestShadowEdge) ? width : SunSums::kWidestShadowEdge;
 	numbers[15] = secondDeep;
-	*picture = secondTexture;
+	*picture = SecondPictureToRead();
 	return true;
 }
 
@@ -2847,7 +3040,7 @@ static bool SkyPictureForTheStars(LPDIRECT3DDEVICE9 device, float *skyNumbers, I
 	skyNumbers[13] = skyAcross / (float)kSkyPictureSide;
 	skyNumbers[14] = 0.0f;
 	skyNumbers[15] = skyDeep;
-	*sky = skyTexture;
+	*sky = PictureToRead(kSunPictureSky);
 	return true;
 }
 
@@ -2889,6 +3082,15 @@ bool SunLight_HidesTheStar(const float *way)
 	}
 
 	return false;
+}
+
+// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the star system's pulsar,
+// at every hour: it is drawn by a shader of its own, lightSkyPulsar.psh, which has no eclipse's look (a star about 20 km across hides no
+// sun's disc behind it). So it covers no star, is never the body covering the sun most, and hides none of the level's stars
+// (SunLight_HidesTheStar, through systemDrawnHalf)
+static double CoverWidthOf(const StarSystem::InTheSky &sky)
+{
+	return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);
 }
 
 // THE STAR SYSTEM'S OTHER BODIES ON THE SKY (star_system.h; a proof, added 2026-12-08 for the AvP port, drawn by shaders/lightSkyBody.psh (the pulsar by lightSkyPulsar.psh),
@@ -2958,16 +3160,16 @@ static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem
 // in the frame the hole's pass bends, and its own pass (lightLensBody.psh) bends that picture by the pulsar's OWN ring and adds it to the
 // frame, after the hole's pass and before the bodies nearer than the hole:
 //   - f: how far behind the hole the pulsar is along our line of sight to the hole, over the most it reaches in one turn of the pair along
-//     that same line (pulsar_stand_in.h, MostBehindKm: from the pair's own orbits, worked out again once a second as the line of sight moves
+//     that same line (pulsar_lens.h, MostBehindKm: from the pair's own orbits, worked out again once a second as the line of sight moves
 //     slowly). The pair may be seen at a tilt, so that most can be less than their distance apart; f still reaches 1 at its farthest.
 //   - its ring: the far sky's (lightBend.fxh, 2 shadow radii) times the square root of f: none at the hole's own distance, the far sky's at
 //     its farthest. Real in kind (a lens bends the light of a source by the square root of how far behind it the source is); the scale is
 //     picked, so that at its farthest it is bent exactly as the far sky is.
-//   - how much the hole's shadow and gas hide it: none in front, rising smoothly to all of it over the first PulsarStandIn::kCoverRamp.
+//   - how much the hole's shadow and gas hide it: none in front, rising smoothly to all of it over the first PulsarLens::kCoverRamp.
 // ITS BEAMS AT THEIR OWN DEPTH (asked, of the pulsar coming out from behind the hole: "I want the transtion from behind it to the front"):
 // with one distance for the whole pulsar, a beam was hidden behind the hole in one frame and drawn over it, straight, the next. So the beams
 // are not on its picture: lightLensBody.psh draws them as a line, each point at its own distance behind the hole (the pulsar's, plus as much
-// as the beam points away from us along it; pulsar_stand_in.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
+// as the beam points away from us along it; pulsar_lens.h, BeamSlope), bent by its own f and hidden by its own f, as 12-degree cones
 // with a white core and a lavender sheath, wider where nearer, the one coming at us a little brighter (lightLensBody.psh, THE JETS AS CONES).
 // THE PULSAR AS A BALL (asked: "I want to see the pulsar (even if oversized, as no less than a radius of 6 pixel balls)"): on its own picture
 // it is drawn no smaller than kPulsarLeastPixels pixels in radius (lightSkyPulsar.psh, OwnPicture), oversized on purpose: from the map its true
@@ -2975,7 +3177,9 @@ static void SayThePulsarsBeams(const StarSystem::InTheSky &sun, const StarSystem
 // The pulsar's light on the map is drawn where it was (parts 1 and 2), its disc and beams left out there (lightSkyPulsar.psh: c5.w 2 more).
 // STATED LIMITS: its ball keeps one distance for all of it (it is small); and the pulsar is added over the frame, so it never hides what lies
 // behind it (the hole's disc when the pulsar is in front of it, or the sky).
-static int const kPulsarLensNumbers = 7 * 4;     // lightLensBody.psh's c1 to c7 (PulsarLensNumbers)
+// WITH ANY OTHER RENDERER (added 2026-12-15 for the AvP port) it is drawn the same way, through the renderer's whole-screen passes: its own
+// picture by render_screen_passes.h (RenderSeam_BodyPictureBegin and End), its pass by light_passes.cpp (LightPasses_LensBody), in
+// SunLight_Draw's order (SunLight_DrawThroughTheSeam)
 static float const kPulsarLeastPixels = 6.0f;
 // the shaders' own numbers for the hole's shadow, copied here: its disc's radius in degrees as drawn at a width of 1 (sunPass.fxh
 // kDiscInsideDegrees), and the shadow's size against it (lightHole.psh kHoleShadow)
@@ -2983,14 +3187,7 @@ static double const kHoleDiscInsideDegrees = 1.5;
 static double const kHoleShadowOfDisc = 2.20;
 static bool pulsarLensThisFrame = false;   // the pulsar is on its own picture this frame (SunLight_Draw): parts 1 and 2 leave its disc out
 
-// HOW WIDE A BODY COVERS, in degrees: as wide as it is drawn (DrawnWidthOf; THE COVER IS THE DRAWN ONE), but 0 for the star system's pulsar,
-// at every hour: it is drawn by a shader of its own, lightSkyPulsar.psh, which has no eclipse's look (a star about 20 km across hides no
-// sun's disc behind it). So it covers no star, is never the body covering the sun most, and hides none of the level's stars
-// (SunLight_HidesTheStar, through systemDrawnHalf)
-static double CoverWidthOf(const StarSystem::InTheSky &sky)
-{
-	return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);
-}
+static int const kPulsarLensNumbers = 7 * 4;     // lightLensBody.psh's c1 to c7 (PulsarLensNumbers)
 
 // lightLensBody.psh's numbers for this frame, kPulsarLensNumbers of them, into lens: the hole's way and its shadow's radius in radians (c1),
 // the sky's up and the shadow's slant (c2), one level way and how strongly the sky is bent (c3), f, how much the shadow and gas hide the
@@ -3006,7 +3203,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		return false;
 	}
 
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = SkyClockNow();
 	int64_t const clock = SystemClockAt(now);   // the one clock the sky is drawn at (held or moved on, for the editor's Sky Map)
 	StarSystem::Way places[StarSystem::kMostBodies];
 
@@ -3022,7 +3219,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 	}
 
 	StarSystem::Way const sight = StarSystem::Times(toHole, 1.0 / holeKm);
-	double const behindKm = PulsarStandIn::BehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+	double const behindKm = PulsarLens::BehindKm(systemNow, clock, systemPulsar, systemSun, sight);
 
 	// the most it reaches behind the hole, along this line of sight, over one turn of it (above), worked out again once a second
 	static ULONGLONG mostAt = 0;
@@ -3030,12 +3227,12 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 
 	if (!mostAt || now - mostAt >= 1000)
 	{
-		mostKm = PulsarStandIn::MostBehindKm(systemNow, clock, systemPulsar, systemSun, sight);
+		mostKm = PulsarLens::MostBehindKm(systemNow, clock, systemPulsar, systemSun, sight);
 		mostAt = now;
 	}
 
-	double const f = PulsarStandIn::F(behindKm, mostKm);
-	double const hidden = PulsarStandIn::Hidden(f);
+	double const f = PulsarLens::F(behindKm, mostKm);
+	double const hidden = PulsarLens::Hidden(f);
 	float const *const look = SunLight_SkyLook();
 	double const shadowRadians = kHoleShadowOfDisc * kHoleDiscInsideDegrees * (double)look[15] * StarSystem::kDegree;
 
@@ -3069,7 +3266,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		double const acrossX = beamCam[0] - wayCam[0] * away, acrossY = beamCam[1] - wayCam[1] * away, acrossZ = beamCam[2] - wayCam[2] * away;
 		double const shows = sqrt(acrossX * acrossX + acrossY * acrossY + acrossZ * acrossZ);
 
-		slope = (float)PulsarStandIn::BeamSlope(away, shows, sky.distanceKm, shadowRadians, mostKm);
+		slope = (float)PulsarLens::BeamSlope(away, shows, sky.distanceKm, shadowRadians, mostKm);
 	}
 
 	StarSystem::Body const &star = systemNow.bodies[systemPulsar];
@@ -3082,7 +3279,7 @@ static bool PulsarLensNumbers(const float *sunNumbers, float *lens)
 		(float)f, (float)hidden, (float)fmod((double)(now - systemStartedAt) / 1000.0, 1000.0), (HomeShipNow() < 0) ? 1.0f : 0.0f,
 		wayCam[0], wayCam[1], wayCam[2], beamsSize,
 		beamCam[0], beamCam[1], beamCam[2], slope,
-		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarStandIn::FBefore(behindKm, mostKm),
+		(float)star.red / 255.0f, (float)star.green / 255.0f, (float)star.blue / 255.0f, (float)PulsarLens::FBefore(behindKm, mostKm),
 	};
 
 	memcpy(lens, numbers, sizeof(numbers));
@@ -3116,15 +3313,66 @@ struct StarsSky
 	IDirect3DTexture9 *picture = 0;
 };
 
+// WHERE THE SKY IS DRAWN (added 2026-12-15 for the AvP port, so that every renderer draws the star system's bodies and the aurora from the same
+// sums): with Direct3D 9 its card and the frame's depth picture (SunLight_Draw); with any other renderer its whole-screen passes and the frame's
+// pictures (SunLight_DrawThroughTheSeam). Each renderer sets its own two and leaves the others 0
+struct SkyDrawnOn
+{
+	LPDIRECT3DDEVICE9 device;            // Direct3D 9's card
+	IDirect3DTexture9 *depth;            // and the frame's picture of how far away each pixel is
+	RenderBackend *passes;               // any other renderer's whole-screen passes (light_passes.h)
+	const LightPassPictures *pictures;   // and the frame's pictures they read
+};
+
+// Whether the sky can be drawn there: with Direct3D 9 with the frame's depth picture, as it always was; with any other renderer with its passes
+static bool SkyCanBeDrawn(const SkyDrawnOn &on)
+{
+#ifdef USE_D3D9
+	return on.depth != 0;
+#else
+	return on.passes && on.pictures;
+#endif
+}
+
+// A PLANET'S OR A MOON'S PICTURE AS THE BODIES' PASS READS IT (THE PICTURE AND THE AIR, below; added 2026-12-15 for the AvP port): with
+// Direct3D 9 the card's own texture, the editor's or the game's picture's (0 for none); with any other renderer the game's own picture,
+// which its pass puts on the card itself (light_passes.cpp; MISSING_TEXTURE for none, asked for each time: the renderer makes that picture at
+// its start, after the game's own numbers are set)
+#ifdef USE_D3D9
+typedef IDirect3DTexture9 *BodyPicture;
+
+static BodyPicture NoBodyPicture()
+{
+	return 0;
+}
+
+static BodyPicture BodyPictureOf(texID_t picture)
+{
+	return Tex_GetTexture(picture);
+}
+#else
+typedef texID_t BodyPicture;
+
+static BodyPicture NoBodyPicture()
+{
+	return MISSING_TEXTURE;
+}
+
+static BodyPicture BodyPictureOf(texID_t picture)
+{
+	return picture;
+}
+#endif
+
 // part (THE BODIES BEHIND A BLACK HOLE, sun_light.h SunSums::DrawnBeforeTheSunsPass): 1 draws only the bodies drawn before the sun's pass,
 // 2 only the others, after it, 0 every body (under any sun but a hole in a star system, SunLight_Draw draws them all after its pass); 3 only
 // the pulsar, on its own picture, with no light on the map (THE PULSAR'S OWN LENS, above).
 // ONE SKY FOR EVERY PART: SunLight_Draw works the sky out (PlaceTheSunNow) and gets the other stars' sky picture (starsSky) once a frame,
 // before any part, so every part reads the same clock and the same picture. Else a body crossing the hole's distance between two parts
 // could be drawn in both, or in neither, for that frame
-static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, int part, const StarsSky &starsSky)
+static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky &starsSky)
 {
-	if (!systemOn || !depth || d3d.skyBodyEffect == kNullEffectID)
+	if (!systemOn || !SkyCanBeDrawn(on) || d3d.skyBodyEffect == kNullEffectID)
 	{
 		return;
 	}
@@ -3178,7 +3426,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const strength = (float)sunNow.strength / 100.0f;
 	// every five seconds, the log says where every body is and what the stars give the map, so a run's log can be set beside its film
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const now = GetTickCount64();
+	ULONGLONG const now = SkyClockNow();
 	bool const sayNow = part != 1 && part != 3 && now - saidAt >= 5000;   // said once, from the part after the sun's pass
 	std::string shares;
 
@@ -3192,7 +3440,7 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float secondSunNumbers[16] = {};
 	IDirect3DTexture9 *secondSunPicture = 0;
 	bool const secondShadows = secondSun >= 0 && inThisPart(secondSun) && SunSums::DirectLeft((float)systemSky[secondSun].height) > 0.0f &&
-		SecondSunPicture(device, (float)systemSky[secondSun].bearing, (float)systemSky[secondSun].height,
+		SecondSunPicture(on.device, (float)systemSky[secondSun].bearing, (float)systemSky[secondSun].height,
 			(float)(systemSky[secondSun].width / StarSystem::kOurSunDegrees), secondSunNumbers, &secondSunPicture);
 
 	// A STAR'S DISC IS DRAWN AS THE SUN'S IS (DrawTheSun): by the square root of its true width (DiscDrawnFor), from under a lattice wider
@@ -3278,9 +3526,12 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	// way to the body in the sky's up's place, which every look at its disc passes
 	bool const noHorizon = HomeShipNow() >= 0;
 	float lines[StarSystem::kMostBodies * kSkyBodyNumbers];
-	IDirect3DTexture9 *wraps[StarSystem::kMostBodies] = {};    // a planet's or a moon's picture and its clouds' (THE PICTURE AND THE AIR, below)
-	IDirect3DTexture9 *clouds[StarSystem::kMostBodies] = {};
+	BodyPicture wraps[StarSystem::kMostBodies];    // a planet's or a moon's picture and its clouds' (THE PICTURE AND THE AIR, below)
+	BodyPicture clouds[StarSystem::kMostBodies];
 	int count = 0;
+
+	std::fill(wraps, wraps + StarSystem::kMostBodies, NoBodyPicture());
+	std::fill(clouds, clouds + StarSystem::kMostBodies, NoBodyPicture());
 	unsigned int pulsarsAt = 0u;   // one bit for each of them that is a pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
 	unsigned int holesAt = 0u;     // and for each black hole that is not the map's sun, drawn by its own (lightSkyHoleBody.psh)
 	// how far a black hole's soft glow reaches, in its shadow's radii (lightSkyHoleBody.psh kGlowEnd): its drawn half-width
@@ -3440,28 +3691,30 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 
 		if (!star && !pulsar && !hole)
 		{
-			IDirect3DTexture9 *wrap = 0, *cloudPicture = 0;
+			BodyPicture wrap = NoBodyPicture(), cloudPicture = NoBodyPicture();
 			float cloudTurn = SunSums::CloudTurnOf((double)SunSums::kWindByDefault, systemHours, (double)body.sizeKm);
 			float middleWay[3], eastWay[3];
 
-			R_EditorSkyBodyWears(device, sky.body, &wrap, &cloudPicture, &cloudTurn);
+#ifdef USE_D3D9   // the level editor draws with Direct3D 9 only, so only there can it give a picture
+			R_EditorSkyBodyWears(on.device, sky.body, &wrap, &cloudPicture, &cloudTurn);
+#endif
 			// the game: the record's own picture (planet_picture.h), the editor gives none
-			wrap = (!wrap && pictured) ? Tex_GetTexture(picture) : wrap;
+			wrap = (wrap == NoBodyPicture() && pictured) ? BodyPictureOf(picture) : wrap;
 			SunSums::WayToSunForCamera(view, sky.middle, middleWay);
 			SunSums::WayToSunForCamera(view, sky.east, eastWay);
 			onFace(middleWay, wrapMiddle);
 			onFace(eastWay, wrapEast);
-			wrapMiddle[3] = wrap ? 1.0f : 0.0f;
+			wrapMiddle[3] = (wrap != NoBodyPicture()) ? 1.0f : 0.0f;
 			SunSums::AirLookOf(body.airKind, body.airTint, airClear, airLoss, cloudLook, &airMore[1]);
 			SunSums::HaloLookOf(body.airKind, body.airTint, haloLook, &airMore[1]);   // its halo: the air's own fog, scaled down (THE HALO OF ITS AIR)
 			// the game's clouds: the one clouds' picture every air wears, as the editor's Sky Map does (kCloudWrapName, above)
-			if (!cloudPicture && airClear[3] > 0.5f)
+			if (cloudPicture == NoBodyPicture() && airClear[3] > 0.5f)
 			{
 				texID_t const cloudWrap = planetPictures.For(kCloudWrapName);
-				cloudPicture = (cloudWrap != MISSING_TEXTURE) ? Tex_GetTexture(cloudWrap) : 0;
+				cloudPicture = (cloudWrap != MISSING_TEXTURE) ? BodyPictureOf(cloudWrap) : NoBodyPicture();
 			}
 
-			cloudLook[3] = (cloudPicture && airClear[3] > 0.5f) ? 1.0f : 0.0f;
+			cloudLook[3] = (cloudPicture != NoBodyPicture() && airClear[3] > 0.5f) ? 1.0f : 0.0f;
 			airMore[0] = cloudTurn;
 			wraps[count] = wrap;
 			clouds[count] = cloudPicture;
@@ -3552,8 +3805,16 @@ static void DrawTheSystemsBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *de
 	float const holeNumbers[4] = { SunSums::HoleTurnedAt(SkyDriftNow()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
 		(float)(1.0 / kHoleGlowEndRadii) };
 
-	PixelLights_AddSkyBodies(device, depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
+	// each renderer draws them with its own passes (SkyDrawnOn): with any other than Direct3D 9, the sky picture and the second sun's as its
+	// passes read them
+#ifdef USE_D3D9
+	PixelLights_AddSkyBodies(on.device, on.depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
 		wraps, clouds, holesAt, holeNumbers);
+#else
+	LightPasses_AddSkyBodies(*on.passes, *on.pictures, lines, count, starsSky.picture ? SunPictures_ForThePasses(kSunPictureSky) : 0, starsSky.numbers,
+		secondSunPicture ? SunPictures_ForThePasses(kSunPictureSecond) : 0,
+		secondSunNumbers, ownPicture, pulsarsAt, lookAfter, wraps, clouds, holesAt, holeNumbers);
+#endif
 }
 
 // HOW MUCH OF THE AURORA SHOWS this moment, 0 to 1, for an aurora this strong (aurora_sums.h, AuroraSums::ShownFor): the night sky's own light,
@@ -3571,9 +3832,9 @@ static float AuroraShow(float strength)
 // THE WAYS: the map's north is the way to its world's spin pole along the ground (star_system.h, GroundAt), so the pole, from the world's
 // middle, is the way at bearing 0 as high as the map is from the equator (its latitude). Noon is the way to the star with the pole's part
 // taken out; with the star on the pole, any way square to it does
-static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
+static void DrawTheAurora(const SkyDrawnOn &on)
 {
-	if (!systemOn || d3d.skyAuroraEffect == kNullEffectID || systemNow.standsOn < 0 || systemNow.standsOn >= systemNow.count)
+	if (!systemOn || !SkyCanBeDrawn(on) || d3d.skyAuroraEffect == kNullEffectID || systemNow.standsOn < 0 || systemNow.standsOn >= systemNow.count)
 	{
 		return;
 	}
@@ -3601,7 +3862,7 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		float const lean = (float)systemNow.bodies[systemPulsar].axisTilt / 100.0f;
 
 		directness = SunSums::BeamDirectness(lean);
-		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(GetTickCount64()));
+		flash = SunSums::PulsarAirFlash(lean, PulsarTurnedAt(SkyClockNow()));
 		turns = systemPulsarTurns;
 	}
 
@@ -3666,13 +3927,18 @@ static void DrawTheAurora(LPDIRECT3DDEVICE9 device)
 		surge.threadsThin, surge.threadsFrom, surge.threadsFlicker, 0.0f,
 	};
 
-	// (timed: THE AURORA'S TIME ON THE CARD)
-	AuroraTimer *const timer = StartAnAuroraTimer(device);
+	// each renderer draws it with its own pass (SkyDrawnOn); with Direct3D 9 timed (THE AURORA'S TIME ON THE CARD)
+#ifdef USE_D3D9
+	AuroraTimer *const timer = StartAnAuroraTimer(on.device);
 
-	PixelLights_AddAurora(device, numbers);
+	PixelLights_AddAurora(on.device, numbers);
 	EndTheAuroraTimer(timer);
+#else
+	LightPasses_AddAurora(*on.passes, *on.pictures, numbers);
+#endif
 }
 
+#ifdef USE_D3D9   // a level's ships in the sky: with Direct3D 9 only, for now (at the top), down to SunLight_SkyShipsWords
 // A LEVEL'S SHIPS IN THE SKY (ship_record.h; added 2026-12-14 for the AvP port). Each ship the level holds (AvPxData_Ships) is a
 // real model: its triangles go to the card once for a level, and each frame it is drawn as a shape in the sky with its own shaders
 // (lightSkyShip.vsh and .psh), where its orbit puts it at the sky's clock, turned as its record says, lit by the sun from where the ship
@@ -4118,7 +4384,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 		return;
 	}
 
-	int64_t const clock = SystemClockAt(GetTickCount64());
+	int64_t const clock = SystemClockAt(SkyClockNow());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = GroundNow(clock, places);   // the home ship's when the level has one (HomeShipNow)
@@ -4147,7 +4413,7 @@ static void DrawTheShips(LPDIRECT3DDEVICE9 device)
 
 	// every five seconds, the log says where each ship is on the sky, so a run's log can be set beside its stills
 	static ULONGLONG saidAt = 0;
-	ULONGLONG const tick = GetTickCount64();
+	ULONGLONG const tick = SkyClockNow();
 
 	if (tick - saidAt >= 5000)
 	{
@@ -4296,6 +4562,19 @@ char const *SunLight_SkyShipsWords()
 {
 	return shipWords.empty() ? "no ship drawn" : shipWords.c_str();
 }
+#else   // any other renderer: a level's ships in the sky are not drawn yet (DrawTheShips, above, is Direct3D 9's)
+
+// nothing of them is on the card to be sent again
+void SunLight_ShipsChanged()
+{
+}
+
+// and no ship is drawn, as Direct3D 9's probe says when none is
+char const *SunLight_SkyShipsWords()
+{
+	return "no ship drawn";
+}
+#endif   // USE_D3D9
 
 // Where a ship is on the map's sky now (sun_light.h): the clock, the places and the ground the ships are drawn with (DrawTheShips)
 bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *height, double *distanceKm)
@@ -4305,7 +4584,7 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 		return false;
 	}
 
-	int64_t const clock = SystemClockAt(GetTickCount64());
+	int64_t const clock = SystemClockAt(SkyClockNow());
 	StarSystem::Way places[StarSystem::kMostBodies];
 	StarSystem::PlacesAt(systemNow, clock, places);
 	StarSystem::Ground const ground = StarSystem::GroundAt(systemNow, clock, places);
@@ -4322,8 +4601,10 @@ bool SunLight_SkyShipNow(const ShipRecord::Ship &ship, double *bearing, double *
 	return true;
 }
 
+#ifdef USE_D3D9   // the sun's pass and the sky's drawing with Direct3D 9. With any other renderer it is SunLight_DrawThroughTheSeam, below
 void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 {
+	SkyDrawnOn const on = { device, depth, 0, 0 };   // with Direct3D 9 (SkyDrawnOn)
 	float numbers[kSunNumbers];
 	IDirect3DTexture9 *shadowPicture = 0;
 	IDirect3DTexture9 *skyPicture = 0;
@@ -4358,14 +4639,14 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && d3d.skyPulsarEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) &&
 		PixelLights_BodyPictureBegin(device))
 	{
-		DrawTheSystemsBodies(device, depth, 3, starsSky);
+		DrawTheSystemsBodies(on, 3, starsSky);
 		PixelLights_BodyPictureEnd(device);
 		pulsarLensThisFrame = true;
 	}
 
 	if (holeSplit)
 	{
-		DrawTheSystemsBodies(device, depth, 1, starsSky);
+		DrawTheSystemsBodies(on, 1, starsSky);
 	}
 
 	if (sunDrawn)
@@ -4380,7 +4661,7 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	}
 
 	// a star system's other bodies, after the sun's pass, and on a night with no sun's light too
-	DrawTheSystemsBodies(device, depth, holeSplit ? 2 : 0, starsSky);
+	DrawTheSystemsBodies(on, holeSplit ? 2 : 0, starsSky);
 
 	// a level's ships in the sky, after its bodies, and behind the aurora, which is in the air (DrawTheShips)
 	DrawTheShips(device);
@@ -4388,6 +4669,81 @@ void SunLight_Draw(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth)
 	// the aurora, in the air in front of them all (DrawTheAurora)
 	if (depth)
 	{
-		DrawTheAurora(device);
+		DrawTheAurora(on);
 	}
 }
+#else   // any other renderer (added 2026-12-15 for the AvP port)
+void SunLight_DrawThroughTheSeam(RenderBackend &passes, const LightPassPictures &pictures)
+{
+	SkyDrawnOn const on = { 0, 0, &passes, &pictures };   // with any other renderer (SkyDrawnOn)
+	float numbers[kSunNumbers];
+	IDirect3DTexture9 *shadowPicture = 0;
+	IDirect3DTexture9 *skyPicture = 0;
+
+	// the sun's numbers and its two pictures for this frame: making them, when the sun or the level has changed, draws with settings of its own
+	// and puts every one back (sun_pictures.h)
+	bool const sunDrawn = d3d.lightSunEffect != kNullEffectID && SunLight_ForThisFrame(0, numbers, &shadowPicture, &skyPicture) && shadowPicture && skyPicture;
+
+	// THE BODIES BEHIND A BLACK HOLE, as SunLight_Draw says
+	bool const holeSplit = sunDrawn && systemOn && holeAsked;
+
+	// ONE SKY FOR EVERY PART, as SunLight_Draw says
+	StarsSky starsSky;
+
+	if (systemOn)
+	{
+		PlaceTheSunNow();
+
+		float seenView[12];
+
+		ToyShadows_ViewMatrix(seenView);
+		SeeTheSky(seenView);   // what this frame does is said by SunLight_SeenWords
+		starsSky.made = otherStarsLight && SkyPictureForTheStars(0, starsSky.numbers, &starsSky.picture);
+	}
+
+	// SunLight_Draw's order, a to g:
+	// a. THE PULSAR'S OWN LENS (above): the pulsar first, on its own picture (render_screen_passes.h); then it is left out of the frame's own
+	//    drawing
+	float lens[kPulsarLensNumbers];
+	void *bodyPicture = 0;
+
+	pulsarLensThisFrame = false;
+
+	if (holeSplit && d3d.lensBodyEffect != kNullEffectID && d3d.skyPulsarEffect != kNullEffectID && PulsarLensNumbers(numbers, lens) &&
+		RenderSeam_BodyPictureBegin(pictures.width, pictures.height))
+	{
+		DrawTheSystemsBodies(on, 3, starsSky);
+		bodyPicture = RenderSeam_BodyPictureEnd();
+		pulsarLensThisFrame = bodyPicture != 0;
+	}
+
+	// b. under a black hole, the bodies farther than it
+	if (holeSplit)
+	{
+		DrawTheSystemsBodies(on, 1, starsSky);
+	}
+
+	// c. the sun's pass (light_passes.cpp)
+	if (sunDrawn)
+	{
+		LightPasses_AddSun(passes, pictures, SunPictures_ForThePasses(kSunPictureShadow), SunPictures_ForThePasses(kSunPictureSky), numbers,
+			SunLight_SkyLook());
+		SeenDrawn(systemSun);
+	}
+
+	// d. the lens's own pass: the pulsar's own picture bent round the hole, and its jets, added (light_passes.cpp)
+	if (pulsarLensThisFrame)
+	{
+		LightPasses_LensBody(passes, pictures, lens, bodyPicture);
+	}
+
+	// e. a star system's other bodies, after the sun's pass, and on a night with no sun's light too
+	DrawTheSystemsBodies(on, holeSplit ? 2 : 0, starsSky);
+
+	// f. a level's ships in the sky, after its bodies and behind the aurora: not drawn yet with this renderer. Their call goes here:
+	//    void SunLight_DrawShipsThroughTheSeam(RenderBackend &backend, const LightPassPictures &pictures)
+
+	// g. the aurora, in the air in front of them all
+	DrawTheAurora(on);
+}
+#endif   // USE_D3D9

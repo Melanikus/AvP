@@ -22,14 +22,28 @@
  * md5_buffer added by Steven Fuller
  * Still in the public domain.
  *
- * Modified 2026-11-09 by Melanikus for the AvP port: MD5Update copies the caller's bytes with memcpy_s, told how
+ * Modified 2026-11-09 by Melanikus for the AvP port: MD5Update copies the caller's bytes with copyChecked, told how
  * much room is left in the 64-byte block each time, so a count too big for the block is refused at run time and
  * nothing is ever written past it. The counts were always right; now the copy itself checks them too.
  */
 
-#include <string.h>		/* for memcpy() and memcpy_s() */
+#include <stdlib.h>		/* for abort() */
+#include <string.h>		/* for memcpy() */
 
 #include "md5.h"
+
+/*
+ * Modified 2026-12-15 for the AvP port: memcpy_s is Microsoft's, and gcc's library has none. copyChecked checks the room first and then
+ * copies with memcpy; a copy that does not fit ends the program, as memcpy_s's invalid-parameter handler does. Every call below copies
+ * no more than it has room for.
+ */
+static void copyChecked(void *to, size_t room, const void *from, size_t count)
+{
+	if (count > room)
+		abort();
+
+	memcpy(to, from, count);
+}
 
 #ifdef WORDS_BIGENDIAN
 void
@@ -91,12 +105,12 @@ MD5Update(struct MD5Context *ctx, md5byte const *buf, unsigned len)
 	t = 64 - (t & 0x3f);	/* Space available in ctx->in (at least 1) */
 	if (t > len) {
 		/* The block has t bytes of room left, and len is less than t here */
-		memcpy_s((md5byte *)ctx->in + 64 - t, t, buf, len);
+		copyChecked((md5byte *)ctx->in + 64 - t, t, buf, len);
 		return;
 	}
 	/* First chunk is an odd size */
 	/* The block has t bytes of room left, and exactly t are copied, which fills it */
-	memcpy_s((md5byte *)ctx->in + 64 - t, t, buf, t);
+	copyChecked((md5byte *)ctx->in + 64 - t, t, buf, t);
 	byteSwap(ctx->in, 16);
 	MD5Transform(ctx->buf, ctx->in);
 	buf += t;
@@ -104,7 +118,7 @@ MD5Update(struct MD5Context *ctx, md5byte const *buf, unsigned len)
 
 	/* Process data in 64-byte chunks */
 	while (len >= 64) {
-		memcpy_s(ctx->in, sizeof(ctx->in), buf, 64);
+		copyChecked(ctx->in, sizeof(ctx->in), buf, 64);
 		byteSwap(ctx->in, 16);
 		MD5Transform(ctx->buf, ctx->in);
 		buf += 64;
@@ -113,7 +127,7 @@ MD5Update(struct MD5Context *ctx, md5byte const *buf, unsigned len)
 
 	/* Handle any remaining bytes of data. */
 	/* Fewer than 64 bytes are left here, and the block is empty */
-	memcpy_s(ctx->in, sizeof(ctx->in), buf, len);
+	copyChecked(ctx->in, sizeof(ctx->in), buf, len);
 }
 
 /*

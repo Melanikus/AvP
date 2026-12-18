@@ -110,7 +110,7 @@
 #include "env_info.h"
 #include "shared_roll.h"
 #include "3dc.h"
-#include "logString.h"
+#include "logstring.h"
 #include "level_file_name.h"
 #include "placed_npc_names.h"   // the names of the NPCs the level places, asked in one step whether a name is one
 

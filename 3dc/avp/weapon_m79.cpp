@@ -554,6 +554,7 @@ typedef struct
 
 	DYNAMICSBLOCK dynamics;
 } M79_GRENADE_SAVE_BLOCK;
+static_assert(sizeof(M79_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "M79_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_M79Grenade(SAVE_BLOCK_STRATEGY_HEADER *header)
 {

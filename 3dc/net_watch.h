@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 #include <stddef.h>
+#include "platform_text.h"   // _snprintf and the others, with Microsoft's answers on every system (Modified 2026-12-15 for the AvP port)
 
 // A frame slower than this is counted: as long as two frames at 60 a second
 static const unsigned int kNetSlowFrameMs = 33;

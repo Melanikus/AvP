@@ -2,7 +2,7 @@
 #include "FmvCutscenes.h"
 #include "TextureManager.h"
 #include "io.h"
-#include "Input.h"
+#include "input.h"
 #include "3dc.h"
 #include "inline.h"
 #include "menus.h"

@@ -4497,6 +4497,7 @@ typedef struct grenade_save_block
 
 	DYNAMICSBLOCK dynamics;
 }GRENADE_SAVE_BLOCK;
+static_assert(sizeof(GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -4554,6 +4555,7 @@ typedef struct cluster_grenade_save_block
 
 	DYNAMICSBLOCK dynamics;
 }CLUSTER_GRENADE_SAVE_BLOCK;
+static_assert(sizeof(CLUSTER_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "CLUSTER_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 
 void LoadStrategy_ClusterGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
@@ -4608,6 +4610,7 @@ typedef struct flare_grenade_save_block
 
 	DYNAMICSBLOCK dynamics;
 }FLARE_GRENADE_SAVE_BLOCK;
+static_assert(sizeof(FLARE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "FLARE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_FlareGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4664,6 +4667,7 @@ typedef struct prox_grenade_save_block
 
 	DYNAMICSBLOCK dynamics;
 }PROX_GRENADE_SAVE_BLOCK;
+static_assert(sizeof(PROX_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PROX_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_ProxGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4720,6 +4724,7 @@ typedef struct rocket_save_block
 
 	DYNAMICSBLOCK dynamics;
 }ROCKET_SAVE_BLOCK;
+static_assert(sizeof(ROCKET_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "ROCKET_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_Rocket(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4773,6 +4778,7 @@ typedef struct ppplasma_save_block
 
 	DYNAMICSBLOCK dynamics;
 }PPPLASMA_SAVE_BLOCK;
+static_assert(sizeof(PPPLASMA_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PPPLASMA_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_PPPlasmaBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4830,6 +4836,7 @@ typedef struct pred_energy_bolt_save_block
 
 	DYNAMICSBLOCK dynamics;
 }PREDATOR_ENERGY_BOLT_SAVE_BLOCK;
+static_assert(sizeof(PREDATOR_ENERGY_BOLT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 380 : 392), "PREDATOR_ENERGY_BOLT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_PredatorEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4889,6 +4896,7 @@ typedef struct pulse_grenade_save_block
 
 	DYNAMICSBLOCK dynamics;
 }PULSE_GRENADE_SAVE_BLOCK;
+static_assert(sizeof(PULSE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PULSE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_PulseGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4939,6 +4947,7 @@ typedef struct molotov_save_block
 
 	DYNAMICSBLOCK dynamics;
 }MOLOTOV_SAVE_BLOCK;
+static_assert(sizeof(MOLOTOV_SAVE_BLOCK) == (sizeof(void *) == 4 ? 352 : 360), "MOLOTOV_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_Molotov(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -5026,6 +5035,7 @@ typedef struct predator_disc_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }PREDATOR_DISC_SAVE_BLOCK;
+static_assert(sizeof(PREDATOR_DISC_SAVE_BLOCK) == (sizeof(void *) == 4 ? 404 : 416), "PREDATOR_DISC_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_PredatorDisc(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -5135,6 +5145,7 @@ typedef struct spear_bolt_save_block
 //strategy block stuff
 	DYNAMICSBLOCK dynamics;
 }SPEAR_BOLT_SAVE_BLOCK;
+static_assert(sizeof(SPEAR_BOLT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 420 : 432), "SPEAR_BOLT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 
 void LoadStrategy_SpearBolt(/*SAVE_BLOCK_HEADER*/SAVE_BLOCK_STRATEGY_HEADER* header)
@@ -5219,6 +5230,7 @@ typedef struct frisbee_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 } FRISBEE_SAVE_BLOCK;
+static_assert(sizeof(FRISBEE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 380 : 392), "FRISBEE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 void LoadStrategy_Frisbee(SAVE_BLOCK_STRATEGY_HEADER* header)
 {

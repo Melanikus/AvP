@@ -40,6 +40,9 @@ typedef enum save_block_type
 	// The level record: which level the save was made on, first in a new save's body (save_level_record.h). Last, so every block an older
 	// save holds keeps its number.
 	SaveBlock_LevelIdentity,
+	// The layout stamp: which kind of build made the save, right after the level record, written only by a build that isn't the Windows 32-bit
+	// one (save_layout.h). Last again, so every block an older save holds keeps its number.
+	SaveBlock_LayoutStamp,
 }SAVE_BLOCK_TYPE;
 
 
@@ -49,6 +52,7 @@ typedef struct save_block_header
 	SAVE_BLOCK_TYPE type;
 	int size;
 }SAVE_BLOCK_HEADER;
+static_assert(sizeof(SAVE_BLOCK_HEADER) == 8, "SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 
 //structure to go at the start of stategy save blocks
@@ -61,6 +65,7 @@ typedef struct save_block_strategy_header
 	char SBname[SB_NAME_LENGTH];
 
 }SAVE_BLOCK_STRATEGY_HEADER;
+static_assert(sizeof(SAVE_BLOCK_STRATEGY_HEADER) == 20, "SAVE_BLOCK_STRATEGY_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 typedef struct level_save_block
 {
@@ -77,6 +82,7 @@ typedef struct level_save_block
 	unsigned char 	NumberOfSavesLeft;//For Load/Save menu only (if it gets used)
 
 }LEVEL_SAVE_BLOCK;
+static_assert(sizeof(LEVEL_SAVE_BLOCK) == 28, "LEVEL_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 // A SAVE MADE ON A CUSTOM MAP (AvP #419; added 2026-12-08 for the AvP port): the same first block, with the map's name after it, its string
 // "AVPSAVE1" and its header's size this block's. The load page reads it to say which map the save is of, and a load starts that map by its
@@ -89,6 +95,7 @@ typedef struct level_save_block_custom
 	char CustomMapName[40];   // custom_map_name.h's rule: 1 to 39 letters, ended with a 0 inside these 40 bytes
 
 }LEVEL_SAVE_BLOCK_CUSTOM;
+static_assert(sizeof(LEVEL_SAVE_BLOCK_CUSTOM) == 68, "LEVEL_SAVE_BLOCK_CUSTOM is kept in a file or sent over the network: its size is part of the format");
 
 // How many loads have ended well since the game started (Hudson's loadat=; added 2026-12-08 for the AvP port)
 int SaveGame_LoadsDone(void);

@@ -45,15 +45,18 @@
 #ifndef PLAIN_WRITE_H
 #define PLAIN_WRITE_H
 
-#include <windows.h>
+#include "os_header.h"
+#ifdef _WIN32
 // _open_osfhandle and _close: the C library's <io.h> says them by including <corecrt_io.h>, which is included here by its own name,
 // because the game has an io.h of its own (3dc/win95/io.h) that comes first on the include path and hides the C library's
 #include <corecrt_io.h>
+#endif
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
 
+#ifdef _WIN32
 // Does this open file or folder stand for another name (a symbolic link, a junction or a mount point)? Asked of the handle itself. When
 // Windows can't say, it's taken as a link.
 inline bool PlainWrite_HandleIsLink(HANDLE handle)
@@ -373,10 +376,36 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 	return file;
 }
 
+#else
+// The POSIX body (proof of concept): the same four guarantees with openat and O_NOFOLLOW
+#include "plain_write_posix.h"
+#endif
+
 // Is this fopen mode one that writes ("w", "a", or any with "+")?
 inline bool PlainWrite_ModeWrites(const char *mode)
 {
 	return mode && (mode[0] == 'w' || mode[0] == 'a' || strchr(mode, '+') != NULL);
+}
+
+// A FILE made on a file descriptor, and a descriptor closed: Windows' C library names these _fdopen and _close, the others fdopen and close.
+// A FILE that is made owns its descriptor, and fclose closes both. (Written 2026-12-17 for the AvP port: one name for each, so the code that
+// uses them says it once.)
+inline FILE *PlainWrite_StreamOn(int descriptor, const char *mode)
+{
+#ifdef _WIN32
+	return _fdopen(descriptor, mode);
+#else
+	return fdopen(descriptor, mode);
+#endif
+}
+
+inline void PlainWrite_CloseDescriptor(int descriptor)
+{
+#ifdef _WIN32
+	_close(descriptor);
+#else
+	close(descriptor);
+#endif
 }
 
 // fopen for a writing mode, through PlainWrite_Open: "w" empties (or makes) the file, "a" adds to its end (or makes it), "r+" opens one
@@ -414,12 +443,14 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 			cMode += *c;
 		}
 	}
+#ifdef _WIN32
 	int ioFlags = (both ? _O_RDWR : _O_WRONLY) | (strchr(mode, 'b') ? _O_BINARY : _O_TEXT);
 
 	if (mode[0] == 'a')
 	{
 		ioFlags |= _O_APPEND;
 	}
+#endif
 
 	HANDLE const file = PlainWrite_Open(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, disposition, FILE_ATTRIBUTE_NORMAL, &whyNot);
 
@@ -429,7 +460,11 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 	}
 
 	// The C library takes the handle over: closing the FILE closes it
+#ifdef _WIN32
 	int const descriptor = _open_osfhandle((intptr_t)file, ioFlags);
+#else
+	int const descriptor = Posix_DescriptorOfHandle(file);   // the descriptor leaves the HANDLE
+#endif
 
 	if (descriptor == -1)
 	{
@@ -438,16 +473,16 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 		return NULL;
 	}
 
-	FILE *const stream = _fdopen(descriptor, cMode.c_str());
+	FILE *const stream = PlainWrite_StreamOn(descriptor, cMode.c_str());
 
 	if (!stream)
 	{
-		_close(descriptor);
+		PlainWrite_CloseDescriptor(descriptor);   // no FILE took it, so it is still ours to close
 		whyNot = "the C library can't take the file";
 		return NULL;
 	}
 
-	return stream;
+	return stream;   // the caller's to fclose, which closes the file under it too
 }
 
 

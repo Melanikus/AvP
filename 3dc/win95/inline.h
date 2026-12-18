@@ -5,13 +5,22 @@
 #ifndef INLINE_INCLUDED
 #define INLINE_INCLUDED
 
-#ifndef min
-#define min(a, b) (((a) < (b)) ? (a) : (b))
+// min and max are inline functions, not macros (modified 2026-12-15 for the AvP port). With macros, gcc could not read the standard library's own
+// headers (<algorithm>, <limits>, <random>: Microsoft's headers protect themselves from these macros, gcc's do not). A call gives what the
+// macro gave: the kind of number a comparison of the two arguments would use (an int and an unsigned give an unsigned, an int and a float give
+// a float). An argument is worked out once now, not twice. They are constexpr so that a call can still stand where a constant is asked for.
+#include <type_traits>
+
+#ifdef min
+#undef min
 #endif
 
-#ifndef max
-#define max(a, b) (((a) > (b)) ? (a) : (b))
+#ifdef max
+#undef max
 #endif
+
+template <class A, class B> constexpr typename std::common_type<A, B>::type min(A a, B b) { return (a < b) ? a : b; }
+template <class A, class B> constexpr typename std::common_type<A, B>::type max(A a, B b) { return (a > b) ? a : b; }
 
 /* 
 	Standard macros.  Note that FIXED_TO_INT

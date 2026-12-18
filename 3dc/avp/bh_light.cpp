@@ -174,8 +174,9 @@ void SetTextureAnimationSequence(int shapeindex, TXACTRLBLK* tac, int sequence)
 					pptxactrlblk = &pnew_txactrlblk->tac_next;
 					{
 						//see how many sequences there are
+						// (a pointer at a time: the list is pointer-sized places, CreateTxAnimUVArray in kshape.cpp; changed 2026-12-15 for the AvP port)
 						int num_seq = 0;
-						while (pnew_txactrlblk->tac_txarray[num_seq+1])
+						while (((void *const *) pnew_txactrlblk->tac_txarray)[num_seq+1])
 						{
 							num_seq++;
 						}
@@ -1074,6 +1075,7 @@ typedef struct placed_light_save_block
 	int integrity;
 	DAMAGEBLOCK SBDamageBlock;
 }PLACED_LIGHT_SAVE_BLOCK;
+static_assert(sizeof(PLACED_LIGHT_SAVE_BLOCK) == 96, "PLACED_LIGHT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

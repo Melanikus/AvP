@@ -78,7 +78,7 @@
 #include "gamedef.h"
 #include "bh_types.h"
 #include "pldnet.h"
-#include "Input.h"
+#include "input.h"
 #include "menus.h"
 #include "marine_classes.h"
 #include "view_settings.h"
@@ -88,7 +88,7 @@
 #include "coop_menu.h"
 #include "level_lists.h"
 #include "io.h"
-#include "hud_Layout.h"
+#include "hud_layout.h"
 #include "user_profile.h"
 #include "huffman.hpp"
 #include "FmvCutscenes.h"
@@ -110,11 +110,12 @@
 #include "tables.h"
 #include "d3d_render.h"
 #include "OnScreenKeyboard.h"
-#include "logString.h"
+#include "logstring.h"
 #include "hudson.h"
 #include "hudson_plan.h"
 #include <vector>
 #include "profile_checks.h"
+#include "menu_fit.h"
 #include "address_box.h"
 #include "relay_list.h"
 #include "relay_auto.h"
@@ -126,6 +127,7 @@
 #include "host_wait_rules.h"   // a host's wait for the server, and a failed host's line (PO's rulings, 2026-11-10)
 
 #include "credits_roll.h"
+#include "platform_time.h"
 
 #if defined(_MSC_VER)
 #define stricmp		_stricmp
@@ -442,19 +444,35 @@ SESSION_DESC SessionData[MAX_NO_OF_SESSIONS];
 uint32_t NumberOfSessionsFound;
 extern NETGAME_GAMEDATA netGameData;
 
+// THE PAGE THAT HAS TO FIT (menu_fit.h). The Single Player page is taller than the room it has, so its rows are laid out with a smaller gap above each, from the top they always had; every other page
+// is as it was. kMenuAreaBottom is where the help line's area starts: no row of a fitted page ends below it.
+static int const kMenuAreaBottom = 420;
+static bool pageIsFitted = false;
+static int fittedGap = MENU_ELEMENT_SPACING;
+static int fittedTop = 0;
+
+// Only while the Single Player page itself is the page: a flag left over from it never fits another one
+static bool FittedPageIsShown(void)
+{
+	return pageIsFitted && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_SINGLEPLAYER;
+}
+
+static int RowGap(void)
+{
+	return FittedPageIsShown() ? fittedGap : MENU_ELEMENT_SPACING;
+}
+
 static int InputIsDebounced = 0;
 static int KeyDepressedCounter = 0;
 static int EpisodeSelectScrollOffset;
 static int MaximumSelectableLevel;
 static int KeyConfigSelectionColumn;
 
-#ifdef _WIN32
-// When a profile was last used or a game saved, written the way the player's own settings write dates and times: see ProfileChecks_MakeTimeText.
+// When a profile was last used or a game saved, written the way the player's own settings write dates and times on Windows, and in one way (HH:MM:SS  DD/MM/YYYY) where there is no Windows: see ProfileChecks_MakeTimeText.
 static void MakeTimeText(const SYSTEMTIME &when, DWORD dateKind, char *text, size_t size)
 {
 	ProfileChecks_MakeTimeText(when, dateKind, NULL, NULL, text, size);
 }
-#endif
 
 // How bright each row of a scrolling menu is, as it fades up or down. Only about four rows are on the screen at once, and a row only
 // fades while it's on the screen, so two rows 16 apart can share a number and nobody can see it. That way any number of rows fits, and a
@@ -684,13 +702,13 @@ static void StartNetworkGameForHudsonRun(void)
 		Hudson_NetSay("the client has connected and asked to join, and it's waiting for the host to say who it is");
 
 		DWORD const mostMilliseconds = 20000;
-		DWORD const startedWaiting = GetTickCount();
+		DWORD const startedWaiting = Platform_TickCount();
 
-		while (netGameData.needGameDescription && GetTickCount() - startedWaiting < mostMilliseconds)
+		while (netGameData.needGameDescription && Platform_TickCount() - startedWaiting < mostMilliseconds)
 		{
 			CheckForWindowsMessages();
 			MinimalNetCollectMessages();
-			Sleep(10);
+			Platform_Sleep(10);
 		}
 
 		if (netGameData.needGameDescription)
@@ -763,7 +781,7 @@ static void ShowTheCustomMapsPageForHudsonRun(void)
 		}
 
 		FlipBuffers();
-		Sleep(SKIP_TICKS);
+		Platform_Sleep(SKIP_TICKS);
 	}
 
 	// The page's own Start row, pressed the way a player does
@@ -811,9 +829,9 @@ static void MenuFrameForARun(const char *picture, bool holdFirst = true)
 {
 	if (picture && holdFirst && Hudson_PageHoldSeconds() > 0)
 	{
-		DWORD const holdStarted = GetTickCount();
+		DWORD const holdStarted = Platform_TickCount();
 
-		while (bRunning && (DWORD)(GetTickCount() - holdStarted) < (DWORD)Hudson_PageHoldSeconds() * 1000u)
+		while (bRunning && (DWORD)(Platform_TickCount() - holdStarted) < (DWORD)Hudson_PageHoldSeconds() * 1000u)
 		{
 			MenuFrameForARun(NULL);
 		}
@@ -833,15 +851,15 @@ static void MenuFrameForARun(const char *picture, bool holdFirst = true)
 	}
 
 	FlipBuffers();
-	Sleep(SKIP_TICKS);
+	Platform_Sleep(SKIP_TICKS);
 }
 
 // Some seconds of the menus as they are. Taking one time from the other works across GetTickCount going round to 0.
 static void MenuSecondsForARun(int seconds)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
-	while (bRunning && (DWORD)(GetTickCount() - started) < (DWORD)seconds * 1000u)
+	while (bRunning && (DWORD)(Platform_TickCount() - started) < (DWORD)seconds * 1000u)
 	{
 		MenuFrameForARun(NULL);
 	}
@@ -851,12 +869,12 @@ static void MenuSecondsForARun(int seconds)
 // picture. False if the answer never came. (Modified 2026-11-11 by Melanikus for the AvP port: the answer of the line pressed.)
 static bool PictureTheAnswerForARun(int place, const char *picture)
 {
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	bool came = true;
 
 	while (bRunning && OnlineLines_AskingOn(place))
 	{
-		if ((DWORD)(GetTickCount() - started) > 30000u)
+		if ((DWORD)(Platform_TickCount() - started) > 30000u)
 		{
 			came = false;
 			break;
@@ -964,11 +982,11 @@ static bool JoinThroughFindGamesForARun(void)
 	int row = -1;
 	int linesWithAGame = 0;
 	int answered = 0;
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
 	// The list's games come within a few seconds of the page opening; at most 30 s. It waits on until every line's answer has come, the
 	// named game is there, and every server that has answered has a game on the page, so the picture shows them all.
-	while (joined && bRunning && (DWORD)(GetTickCount() - started) < 30000u)
+	while (joined && bRunning && (DWORD)(Platform_TickCount() - started) < 30000u)
 	{
 		MenuFrameForARun(NULL);
 		row = JoinableGameRowForARun(joinOn, &linesWithAGame);
@@ -1014,10 +1032,10 @@ static bool JoinThroughFindGamesForARun(void)
 
 	bool askingPictured = false;
 	bool letIn = false;
-	DWORD const asked = GetTickCount();
+	DWORD const asked = Platform_TickCount();
 
 	// Asking the host (J4), then let in (J5): at most 40 s, past the host's 30 s for an answer
-	while (joined && bRunning && !letIn && (DWORD)(GetTickCount() - asked) < 40000u)
+	while (joined && bRunning && !letIn && (DWORD)(Platform_TickCount() - asked) < 40000u)
 	{
 		int const answer = Net_JoinAnswerNow();
 		char digits[kNetRelayCheckCodeBytes];
@@ -1036,7 +1054,7 @@ static bool JoinThroughFindGamesForARun(void)
 			MenuSecondsForARun(2);
 			break;
 		}
-		else if (!askingPictured && Net_RelayCheckCodeNow(digits) && (DWORD)(GetTickCount() - asked) > 1000u)
+		else if (!askingPictured && Net_RelayCheckCodeNow(digits) && (DWORD)(Platform_TickCount() - asked) > 1000u)
 		{
 			picture = "join-asking.png";
 			askingPictured = true;
@@ -1164,13 +1182,14 @@ static void IntroFrameForARun(bool copyright, const char *picture)
 	ThisFramesRenderingHasFinished();
 	Hudson_SaveThePage(picture);
 	FlipBuffers();
-	Sleep(SKIP_TICKS);
+	Platform_Sleep(SKIP_TICKS);
 }
 
-// menus=pictures: four of the menus' pages as a player sees them, and the intro's two still pictures, each pictured, so how the menus
+// menus=pictures: five of the menus' pages as a player sees them, and the intro's two still pictures, each pictured, so how the menus
 // are drawn can be seen at any screen size (menu_shape.h). The only row pressed is Multiplayer's Online; the page opening sends nothing,
 // since it asks a line's server only once this run has sent it a request, which a new run never has. Added 2026-11-10 by Melanikus for the
-// AvP port.
+// AvP port. The Load Game page (eight empty save slots, the first lit by the green highlight bar) was added on 2026-12-15 for the AvP port, so that how it is drawn is compared between the renderers
+// as the others are (the lit slot's bar is RenderHighlightRectangle, added with TRANSLUCENCY_GLOWING).
 static void RunTheMenuPicturesForHudson(void)
 {
 	LoadAllAvPMenuGfx();
@@ -1192,11 +1211,15 @@ static void RunTheMenuPicturesForHudson(void)
 	MenuSecondsForARun(1);
 	MenuFrameForARun("menu-options.png");
 
+	SetupNewMenu(AVPMENU_LOADGAME);
+	MenuSecondsForARun(1);
+	MenuFrameForARun("menu-loadgame.png");
+
 	IntroFrameForARun(true, "menu-copyright.png");
 	IntroFrameForARun(false, "menu-logo.png");
 
 	ReleaseAllAvPMenuGfx();
-	Hudson_AccessRunEnds(accessOpened ? "four of the menus' pages and the intro's two still pictures were pictured"
+	Hudson_AccessRunEnds(accessOpened ? "five of the menus' pages and the intro's two still pictures were pictured"
 		: "the Online row couldn't be pressed, so it wasn't pictured", accessOpened);
 }
 
@@ -1511,7 +1534,7 @@ int AvP_MainMenus(void)
 	{
 		mainMenu = true;
 
-		DWORD nextGameTick = timeGetTime();
+		DWORD nextGameTick = Platform_Milliseconds();
 		int sleepTime = 0;
 
 		CheckForWindowsMessages();
@@ -1546,10 +1569,10 @@ int AvP_MainMenus(void)
 		FlipBuffers();
 
 		nextGameTick += SKIP_TICKS;
-		sleepTime = nextGameTick - timeGetTime();
+		sleepTime = nextGameTick - Platform_Milliseconds();
 		if (sleepTime >= 0) 
 		{
-			Sleep(sleepTime);
+			Platform_Sleep(sleepTime);
 		}
 	}
 
@@ -1843,7 +1866,7 @@ static void AnswerTheRequestForARun(void)
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (rowsUpSince == 0)
 	{
@@ -1889,7 +1912,7 @@ enum HostWaitFor
 
 static HostWaitFor hostWaiting = kHostWaitingForNothing;
 static enum AVPMENU_ID hostWaitPage = AVPMENU_MULTIPLAYER;   // the page it waits on: leaving it ends the wait
-static uint32_t hostWaitSince = 0;                           // GetTickCount when it began
+static uint32_t hostWaitSince = 0;                           // Platform_TickCount when it began
 static uint32_t hostWaitRetrySince = 0;                      // while a wait's host is tried: when that wait began, so a wait that
                                                              // follows keeps counting from the first press, never past 30 s in all
 static char hostLine[200];                                   // "Asking the server...", or why a host failed, under the page's rows
@@ -1938,7 +1961,7 @@ static bool AHostWaits(HostWaitFor what)
 
 	hostWaiting = what;
 	hostWaitPage = AvPMenus.CurrentMenu;
-	hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : GetTickCount();
+	hostWaitSince = hostWaitRetrySince != 0 ? hostWaitRetrySince : Platform_TickCount();
 	ShowTheHostLine(hostWaitPage, GetTextString(TEXTSTRING_HOST_ASKING));
 	return true;
 }
@@ -1967,7 +1990,7 @@ static void HostWaitFrame(void)
 	int const state = Net_ServerState(&why);
 	HostWaitFor const what = hostWaiting;
 
-	switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, GetTickCount()))
+	switch (HostWait_Step(state == kNetServerAsking, state == kNetServerReady, state == kNetServerCantUse, hostWaitSince, Platform_TickCount()))
 	{
 		case kHostWaitGoOn:
 			return;
@@ -2088,11 +2111,11 @@ static bool HostThroughTheRowsForARun(int level)
 
 	// The server's answer: hosted at once, or a wait on this page until it's hosted or the page gives up at 30 s (host_wait_rules.h). 40 s
 	// is past both. The wait's own state says which: a line on the page with no wait going on is a host that wasn't hosted.
-	DWORD const pressed = GetTickCount();
+	DWORD const pressed = Platform_TickCount();
 	bool askingPictured = false;
 	bool notHosted = false;
 
-	while (bRunning && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && (DWORD)(GetTickCount() - pressed) < 40000u)
+	while (bRunning && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && (DWORD)(Platform_TickCount() - pressed) < 40000u)
 	{
 		const char *picture = NULL;
 
@@ -2102,7 +2125,7 @@ static bool HostThroughTheRowsForARun(int level)
 			break;
 		}
 
-		if (!askingPictured && hostWaiting != kHostWaitingForNothing && (DWORD)(GetTickCount() - pressed) > 1000u)
+		if (!askingPictured && hostWaiting != kHostWaitingForNothing && (DWORD)(Platform_TickCount() - pressed) > 1000u)
 		{
 			LogString("hudson: the page says it's asking the server");
 			picture = "host-asking.png";
@@ -2141,13 +2164,13 @@ static bool ChooseOnTheHostPageForARun(void)
 	// hoston= names a line as servers.cfg does, letter for letter, so it can be as long as servers.cfg's longest name (Third)
 	static_assert(kHudsonLongestServerName == kServersCfgNameLetters, "hoston= and joinon= take a name as long as servers.cfg's longest");
 	const char *const name = Hudson_HostOnName();
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 	int row = -1;
 
 	// A line can be chosen only once its server has answered, so the run waits for its row, with the page drawn
 	// meanwhile. Nothing is ever chosen by default, not even the page's only line ("No auto choice, they choose", the owner, 2026-11-11).
 	while (name[0] && bRunning && !HostPage_RowCanBeChosen(row = HostPage_RowNamed(name)) &&
-		(DWORD)(GetTickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
+		(DWORD)(Platform_TickCount() - started) < (DWORD)kHudsonMostHostOnSeconds * 1000u)
 	{
 		MenuFrameForARun(NULL);
 	}
@@ -2440,9 +2463,9 @@ extern void AvP_UpdateMenus(void)
 
 			RenderMenuText(profilePtr->Name,MENU_CENTREX,MENU_CENTREY-100,ONE_FIXED,AVPMENUFORMAT_CENTREJUSTIFIED);
 			{
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(profilePtr->TimeLastUpdated, DATE_LONGDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
@@ -2565,6 +2588,7 @@ static void CountTheRowsOnThisPage(void)
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
 	AvPMenus.NumberOfElementsInMenu=0;
 	AvPMenus.MenuHeight=0;
+	pageIsFitted = false;
 	do
 	{
 		elementPtr->Brightness = BRIGHTNESS_OF_DARKENED_ELEMENT;
@@ -2575,6 +2599,25 @@ static void CountTheRowsOnThisPage(void)
 		elementPtr++;
 	}
 	while (elementPtr->ElementID != AVPMENU_ELEMENT_ENDOFMENU);
+
+	// The Single Player page only: if its rows, with the gap every page has, end past the help line's area, they are counted again with the gap that fits them (menu_fit.h)
+	if (AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_SINGLEPLAYER)
+	{
+		MenuFit const fit = MenuFit_Rows(AvPMenus.MenuHeight - AvPMenus.NumberOfElementsInMenu * MENU_ELEMENT_SPACING, AvPMenus.NumberOfElementsInMenu, MENU_ELEMENT_SPACING, MENU_CENTREY, kMenuAreaBottom);
+
+		if (fit.gap != MENU_ELEMENT_SPACING)
+		{
+			pageIsFitted = true;
+			fittedGap = fit.gap;
+			fittedTop = fit.top;
+			AvPMenus.MenuHeight = 0;
+
+			for (AVPMENU_ELEMENT *row = AvPMenus.MenuElements; row->ElementID != AVPMENU_ELEMENT_ENDOFMENU; row++)
+			{
+				AvPMenus.MenuHeight += HeightOfMenuElement(row);
+			}
+		}
+	}
 
 	if (AvPMenus.CurrentlySelectedElement >= AvPMenus.NumberOfElementsInMenu)
 	{
@@ -3143,6 +3186,12 @@ static void RenderMenu(void)
 	{
 //		y = (ScreenDescriptorBlock.SDB_Height - AvPMenus.MenuHeight) / 2;
 		y = (480 - AvPMenus.MenuHeight) / 2;
+	}
+
+	// The Single Player page, with its gaps closed to fit (menu_fit.h), starts where it started before they were: the top it was given
+	if (FittedPageIsShown())
+	{
+		y = fittedTop;
 	}
 
 	// The page of games found is drawn by the online-play screens (online_screens_page.h): its column headings, or the tail and the search's
@@ -3863,9 +3912,9 @@ static void RenderUserProfileSelectMenu(void)
 			RenderMenuText_Clipped(textPtr,MENU_CENTREX,MENU_CENTREY+y-60,b,AVPMENUFORMAT_CENTREJUSTIFIED,MENU_CENTREY-60-100,MENU_CENTREY-30+150);
 			{
 				char buffer[100];
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(profilePtr->TimeLastUpdated, DATE_LONGDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
@@ -4024,9 +4073,9 @@ static void RenderLoadGameMenu(void)
 			RenderText(buffer, MENU_CENTREX, y+HUD_FONT_HEIGHT+1, elementPtr->Brightness, AVPMENUFORMAT_CENTREJUSTIFIED);
 
 			{
-				char buffer2[100];
+				char buffer2[100] = { 0 };
 
-#ifdef _WIN32
+#ifndef _XBOX
 				MakeTimeText(slotPtr->TimeStamp, DATE_SHORTDATE, buffer2, sizeof(buffer2));
 #endif
 #ifdef _XBOX
@@ -6302,7 +6351,7 @@ static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y)
 
 static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr)
 {
-	int h = MENU_ELEMENT_SPACING;
+	int h = RowGap();
 
 	switch(elementPtr->ElementID)
 	{

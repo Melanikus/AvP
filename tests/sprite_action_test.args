@@ -31,4 +31,6 @@ tests/sprite_action_test.cpp
 3dc/win95/enumsch.cpp
 3dc/win95/environment_chunk.cpp
 3dc/win95/our_mem.cpp
+win32/platform_time_win32.cpp
 user32.lib
+winmm.lib

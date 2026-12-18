@@ -13,7 +13,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
+#include "os_header.h"
 #include <bcrypt.h>
 
 // A P-384 key inside CNG, with the algorithm it was made by, which is closed only after the key is destroyed (NetCrypto_EcdhFree)

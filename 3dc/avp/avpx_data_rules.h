@@ -366,6 +366,7 @@ namespace AvPxRules
 	int const kParentChildIsASound = -1;
 	int const kParentNone = -1;                 // the parent index of a link with no parent (AvP #430): its child is put once where the link stores it
 	int const kParentMostPlace = 1 << 24;
+	int const kParentMostDepth = 8;             // the most links in a chain of track objects that carry each other (ours, 2026-12-17: a hostile level must not make the game walk without end)
 
 	struct ParentRecord
 	{
@@ -386,9 +387,11 @@ namespace AvPxRules
 	std::string ParentEndWhy(char const *role, int index, std::string const &name, bool found, char const *objectName, int objectBytes, bool rightKind,
 	                         char const *wanted);
 
-	// ONE LEVEL ONLY (asked for on 2026-12-08: a carrying track can't itself be carried; no chains, no loops), once every link is read: a link whose
-	// parent is the child of any link is left out (its why, in words; "" for a link kept). So no kept link's parent follows anything, whatever
-	// the order of the links
+	// CHAINS (asked for on 2026-12-17: "Allow chains"; on 2026-12-08 it was one level only), once every link is read: a track object that is carried
+	// may carry riders of its own. A link is left out (its why, in words; "" for a link kept) when it is in a loop, when its parent's chain runs into
+	// a loop, when its chain is more than kParentMostDepth links deep (the loop and the depth are ours: a hostile level must not make the game walk
+	// without end), or when its parent is put once with no parent (it stands still). Whatever the order of the links; the links that hang from a
+	// refused one are refused with it, and the walk is never longer than kParentMostDepth steps
 	std::vector<std::string> ParentChainsWhy(std::vector<ParentRecord> const &links);
 
 	// "object #<i> \"<name>\" on track object #<j> \"<name>\"" ("placed sound \"<name>\" on ..." for a sound): how the log names a link

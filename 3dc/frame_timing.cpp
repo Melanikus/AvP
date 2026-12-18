@@ -10,7 +10,8 @@
 // The card works through its list of jobs some time after the game hands them over, so a clock on the processor can't time them. Instead the game
 // puts a "note the time" job between other jobs: that's a mark. Once every few seconds a frame is given a mark between each of its parts. The times
 // come back a frame or two later, and each new frame asks whether they've arrived, without stopping if they haven't. Taking one time from the next
-// says how long the part between them took.
+// says how long the part between them took. Without Direct3D 9 the renderer puts the marks in the card's list and reads them back (CardClock_* in
+// frame_timing.h; OpenGL's are in render_gl.cpp), at the same places and with the same rule: nothing waits. (Added 2026-12-15 for the AvP port.)
 //
 // THE PROCESSOR
 //
@@ -25,11 +26,13 @@
 
 #include "frame_timing.h"
 
-#include <windows.h>
+#include "os_header.h"
 #include <stdio.h>
 #include <string.h>
 
-#include "logString.h"
+#include "logstring.h"
+#include "platform_time.h"
+#include "render_tripwire.h"   // Headless: a run with no screen times no card (added 2026-12-03 for the AvP port)
 
 static const int kFramesBetweenReports = 300;
 
@@ -39,11 +42,15 @@ static const int kMostMarks = 300;
 // How long to go on asking before giving up on an answer. It would only come to this if the device had a problem.
 static const int kMostFramesToWait = 60;
 
+#ifdef USE_D3D9   // the card's own timing queries are Direct3D's; a system with no card times no card (Modified 2026-12-15 for the AvP port: was not there)
 static IDirect3DQuery9 *marks[kMostMarks];
-static FrameStage markStage[kMostMarks];
-static UINT64 markTime[kMostMarks];
 static IDirect3DQuery9 *clockChanged = 0;      // says whether the card's clock changed speed, which would spoil the times
 static IDirect3DQuery9 *clockSpeed = 0;
+#else
+static bool cardClockMade = false;             // the renderer has made its places for the marks (CardClock_Make). Added 2026-12-15 for the AvP port
+#endif
+static FrameStage markStage[kMostMarks];
+static UINT64 markTime[kMostMarks];
 static int marksUsed = 0;
 static int marksRead = 0;
 static bool timingThisFrame = false;
@@ -110,16 +117,12 @@ static int64_t lastReportClock = 0;
 
 static int64_t ClockNow()
 {
-	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
-	return now.QuadPart;
+	return Platform_Ticks();   // (Modified 2026-12-15 for the AvP port: was the performance counter, which this is
 }
 
 static double ClockMilliseconds(int64_t ticks)
 {
-	LARGE_INTEGER frequency;
-	QueryPerformanceFrequency(&frequency);
-	return (double)ticks * 1000.0 / (double)frequency.QuadPart;
+	return (double)ticks * 1000.0 / (double)Platform_TicksPerSecond();
 }
 
 ProcessorStageClock::ProcessorStageClock(ProcessorStage stageToCount)
@@ -222,6 +225,7 @@ void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 
 void FrameTiming_Release()
 {
+#ifdef USE_D3D9
 	for (int i = 0; i < kMostMarks; i++)
 	{
 		if (marks[i])
@@ -242,15 +246,27 @@ void FrameTiming_Release()
 		clockSpeed->Release();
 		clockSpeed = 0;
 	}
+#else
+	CardClock_Release();   // the renderer's places for the marks (added 2026-12-15 for the AvP port)
+	cardClockMade = false;
+#endif
 
 	timingThisFrame = false;
 	waitingForAnswers = false;
 	thisFrame.deviceReset = true;
 }
 
+#ifdef USE_D3D9
 // These are made the first time they're needed, and again after a device reset. If the card can't do it, nothing is timed.
 static bool MakeQueries(LPDIRECT3DDEVICE9 device)
 {
+	// A run with no screen (-renderheadless) has no card to time: nothing is timed, as for a card that can't. Added 2026-12-03 for the
+	// AvP port.
+	if (Headless)
+	{
+		return false;
+	}
+
 	if (clockChanged)
 	{
 		return true;
@@ -274,6 +290,10 @@ static bool MakeQueries(LPDIRECT3DDEVICE9 device)
 	return true;
 }
 
+#endif   // USE_D3D9
+
+// The card's times of the frame that was timed, to the log, one line. Every renderer's (Modified 2026-12-15 for the AvP port: was Direct3D 9's
+// alone): Direct3D 9's clock counts at its own speed, which it says; OpenGL's counts nanoseconds.
 static void ReportCardTimes(UINT64 ticksPerSecond)
 {
 	double stageTotal[kNumFrameStages] = { 0.0 };
@@ -297,6 +317,7 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 	LogString(line);
 }
 
+#ifdef USE_D3D9
 // Reads whatever has arrived, and comes back to the rest on the next frame. Passing no flag to GetData is what stops it making the card hurry.
 static void CheckForAnswers()
 {
@@ -386,6 +407,118 @@ void FrameTiming_Mark(FrameStage stage)
 	markStage[marksUsed] = stage;
 	marks[marksUsed++]->Issue(D3DISSUE_END);
 }
+#else
+// ANY OTHER RENDERER (Modified 2026-12-15 for the AvP port: was nothing, so a frame drawn with OpenGL was never timed on the card). The same marks
+// at the same places as Direct3D 9's above. Each is a job the renderer puts in the card's list (CardClock_Mark), and each time is read back only
+// once the card says it is there (CardClock_Read), so nothing waits. The times are in nanoseconds. OpenGL has no answer to "did the card's clock
+// change speed during the frame", as Direct3D 9 has (its time is meant to be real time whatever the card's speed), so none is asked.
+
+// The places are made the first time they're needed, and again after FrameTiming_Release. A run with no screen has no card to time, as above.
+static bool MakeCardClock()
+{
+	if (Headless)
+	{
+		return false;
+	}
+
+	if (!cardClockMade)
+	{
+		cardClockMade = CardClock_Make(kMostMarks);
+	}
+
+	return cardClockMade;
+}
+
+// Reads whatever has arrived, and comes back to the rest on the next frame
+static void CheckForAnswers()
+{
+	while (marksRead < marksUsed)
+	{
+		uint64_t nanoseconds = 0;
+		int const answer = CardClock_Read(marksRead, &nanoseconds);
+
+		if (answer != 1)
+		{
+			if (answer < 0 || ++framesWaited > kMostFramesToWait)
+			{
+				waitingForAnswers = false;
+			}
+
+			return;
+		}
+
+		markTime[marksRead++] = nanoseconds;
+	}
+
+	waitingForAnswers = false;
+
+	// A time earlier than the one before it would make its step a huge number (the times are unsigned): each such step counts as 0 instead, and
+	// the log says how many there were. OpenGL's times are meant never to run backwards, so any here is the card's or the driver's own.
+	int stepsBackwards = 0;
+
+	for (int i = 1; i < marksUsed; i++)
+	{
+		if (markTime[i] < markTime[i - 1])
+		{
+			markTime[i] = markTime[i - 1];
+			stepsBackwards++;
+		}
+	}
+
+	ReportCardTimes(1000000000);   // nanoseconds in a second
+
+	if (stepsBackwards > 0)
+	{
+		char line[160];
+		snprintf(line, sizeof(line), "card: %d of that frame's times came back earlier than the time before them, and each of those steps was counted as 0 ms", stepsBackwards);
+		LogString(line);
+	}
+}
+
+void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
+{
+	if (waitingForAnswers)
+	{
+		CheckForAnswers();
+	}
+
+	if (--framesUntilTimed > 0 || waitingForAnswers || timingThisFrame)
+	{
+		return;
+	}
+
+	framesUntilTimed = kFramesBetweenReports;
+
+	if (!MakeCardClock())
+	{
+		return;
+	}
+
+	marksUsed = 0;
+	cornersSent = 0;
+	cornersKept = 0;
+	timingThisFrame = true;
+
+	CardClock_Mark(marksUsed++);
+}
+
+void FrameTiming_Mark(FrameStage stage)
+{
+	if (!timingThisFrame)
+	{
+		return;
+	}
+
+	// one place is always left for the end of the frame, and none is ever taken past the last (as Direct3D 9's above says why)
+	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
+	{
+		return;
+	}
+
+	markStage[marksUsed] = stage;
+	CardClock_Mark(marksUsed++);
+}
+#endif
 
 void FrameTiming_CountPrismCorners(int sent, int kept)
 {
@@ -525,8 +658,10 @@ void FrameTiming_EndFrame()
 {
 	if (timingThisFrame)
 	{
+#ifdef USE_D3D9
 		clockSpeed->Issue(D3DISSUE_END);
 		clockChanged->Issue(D3DISSUE_END);
+#endif
 		timingThisFrame = false;
 		waitingForAnswers = true;
 		marksRead = 0;

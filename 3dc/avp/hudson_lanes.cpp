@@ -12,7 +12,7 @@
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "bh_types.h"
 #include "dynblock.h"
 #include "bh_alien.h"
@@ -42,6 +42,7 @@
 #include <vector>
 #include <deque>
 #include <map>
+#include "platform_time.h"
 
 extern void CreateAlienBot(VECTORCH *Position, int type);   // bh_alien.cpp: the console's own way of making one
 extern int NormalFrameTime;
@@ -2349,7 +2350,7 @@ void HudsonLanes_SayMark(const char *cleanWords)
 	}
 
 	// at most one a second, as the tester's mark key (mark_files.h), so a held key can't fill the disk
-	unsigned long const now = GetTickCount();
+	unsigned long const now = Platform_TickCount();
 
 	if (lastMarkAt != 0 && now - lastMarkAt < 1000)
 	{

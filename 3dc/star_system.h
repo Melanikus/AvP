@@ -149,7 +149,7 @@ namespace StarSystem
 	int const kLeastHeat = 1000;
 	int const kMostHeat = 100000;
 
-	// Layout 3's numbers: a pulsar's turns a minute (pulsar_stand_in.h kMostTurns, the same flashing limit), the game's airs (sun_sums.h SunSums::kAirs;
+	// Layout 3's numbers: a pulsar's turns a minute (pulsar_lens.h kMostTurns, the same flashing limit), the game's airs (sun_sums.h SunSums::kAirs;
 	// tested to be the same in tests/star_system_test.cpp), and a tint's 24 bits
 	int const kFewestPulseTurns = 1;
 	int const kMostPulseTurns = 120;

@@ -364,7 +364,7 @@ DISPLAYBLOCK *MakeThrownCase(char *shapeName, VECTORCH *positionPtr, MATRIXCH *t
 	return dispPtr;
 }
 
-void CreateShapeInstance(MODULEMAPBLOCK *mmbptr, char *shapeNamePtr)
+void CreateShapeInstance(MODULEMAPBLOCK *mmbptr, char const *shapeNamePtr)
 {
 	int shapenum;
 	shapenum = GetLoadedShapeMSL(shapeNamePtr);
@@ -1650,6 +1650,7 @@ typedef struct hier_debris_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }HIER_DEBRIS_SAVE_BLOCK;
+static_assert(sizeof(HIER_DEBRIS_SAVE_BLOCK) == (sizeof(void *) == 4 ? 400 : 408), "HIER_DEBRIS_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -1807,6 +1808,7 @@ typedef struct debris_save_block
 	DYNAMICSBLOCK dynamics;
 
 }DEBRIS_SAVE_BLOCK;
+static_assert(sizeof(DEBRIS_SAVE_BLOCK) == (sizeof(void *) == 4 ? 392 : 400), "DEBRIS_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 
 STRATEGYBLOCK*  MakeDebrisForLoad(int shapeIndex,int counter,BOOL dynamicModuleObject)

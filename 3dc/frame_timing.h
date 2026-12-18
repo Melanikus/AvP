@@ -4,7 +4,13 @@
 #ifndef FRAME_TIMING_H
 #define FRAME_TIMING_H
 
+#ifdef USE_D3D9
 #include <d3d9.h>
+#else
+// No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
+struct IDirect3DDevice9;
+typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
+#endif
 #include <stdint.h>
 
 // The parts of a frame on the card. Marking one says that everything the card has done since the last mark belongs to it.
@@ -74,6 +80,16 @@ void FrameTiming_CountLampBeams(int beams, int wallsKept, int wallsLeftOut);
 
 // Gives back what's held on the graphics card, which has to go whenever the device resets.
 void FrameTiming_Release();
+
+// THE CARD'S CLOCK WITHOUT DIRECT3D 9 (added 2026-12-15 for the AvP port). Direct3D 9's own queries are asked in frame_timing.cpp itself. Any other
+// renderer answers these four, and frame_timing.cpp asks them at the same marks: OpenGL's renderer with its time queries (render_gl.cpp), and the
+// renderer that draws nothing with "no clock" (render_null_headless.cpp). None of them ever waits for the card.
+#ifndef USE_D3D9
+bool CardClock_Make(int count);                         // makes this many places for a time; false if this card can't give one, and then nothing is timed
+void CardClock_Mark(int place);                         // puts a "note the time" job in the card's list, for this place
+int CardClock_Read(int place, uint64_t *nanoseconds);   // 1: the time is here, in nanoseconds; 0: not yet, ask again next frame; -1: it never will be
+void CardClock_Release();                               // gives the places back, before the card's context goes
+#endif
 
 // The parts of a frame on the processor. They can overlap: a level drawn inside the drawing counts in both.
 enum ProcessorStage

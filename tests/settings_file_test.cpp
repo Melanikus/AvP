@@ -37,6 +37,21 @@ static std::string SettingsTestFileText(std::filesystem::path const &path)
 	return all.str();
 }
 
+// The text with its letters made small, so a name looked for in it is found whatever capitals the file spells it with. A source file that said
+// #include "configFile.h" was not found by a search for "ConfigFile.h", and an include that Linux would not find either hid from this test.
+static std::string SettingsTestSmall(std::string text)
+{
+	for (char &letter : text)
+	{
+		if (letter >= 'A' && letter <= 'Z')
+		{
+			letter = static_cast<char>(letter - 'A' + 'a');
+		}
+	}
+
+	return text;
+}
+
 int main()
 {
 	std::string const render = SettingsTestFileText(Top() / "win32" / "d3_func.cpp");
@@ -59,7 +74,9 @@ int main()
 
 	// (Modified 2026-11-11 by Melanikus for the AvP port: every line's own state, as the one server's name went, rule J)
 	Check(relayList.find("bool RelayList_LineNow(int place, RelayListLineNow *out)") != std::string::npos, "this test is reading the file that finds the relay servers");
-	Check(relayList.find("Config_Get") == std::string::npos && relayList.find("ConfigFile.h") == std::string::npos,
+	// Looked for with small letters in the file's small letters, so a spelling of the include with other capitals can't hide from it
+	std::string const relayListSmall = SettingsTestSmall(relayList);
+	Check(relayListSmall.find(SettingsTestSmall("Config_Get")) == std::string::npos && relayListSmall.find(SettingsTestSmall("ConfigFile.h")) == std::string::npos,
 		"and the relay server doesn't come from the settings file in any way: no setting of any kind is read there");
 
 	for (char const *folder : { "3dc", "win32" })

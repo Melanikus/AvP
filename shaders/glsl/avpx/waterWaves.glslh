@@ -1,0 +1,220 @@
+// waterWaves.glslh: shaders/waterWaves.fxh in GLSL, the water's waves in ONE place for the OpenGL renderer's own drawing of AvPx's water (3dc/render_gl_water.cpp), included by
+// water.vsh.glsl (render_gl_card.h says how). Written 2026-12-15 for the AvP port. The HLSL file says the same maths and says why; this is it word for word, with the registers
+// as names. The lit water's slopes are here too, for lightWater when it comes.
+
+uniform vec4 WorldToView[3];      // the game's ViewMatrix, a line for each of x, y and z
+uniform vec4 ProjectionDown[4];   // the game's projection, read down its columns
+uniform vec4 Tile;                // x, z of the tile's first corner in the world; the squares' size; the surface's y
+uniform vec4 Reach;               // x, z: how far the surface goes past the tile's first corner (its last corner)
+uniform vec4 Picture;             // x, z: where the tile's first corner lies on the picture, in world units; z, w: stock's UScale, VScale
+uniform vec4 Colour;              // red, green, blue for the vision mode (0 to 1); w: 16 x the surface's y, inside one turn (4096)
+uniform vec4 Editor;              // x: 1 in the level editor's flat look, else 0
+uniform vec4 Ripples[200];        // x, z from the tile's first corner; the ripple's radius; its amplitude
+uniform vec4 Height;              // x: the surface's height, its waves and ripples at this times stock's; y: its floor; z: its sharpness; w: its ring edge
+uniform int RippleCount;
+uniform vec4 Waves[12];           // each wave: steps along x and z, its height, its turn at the tile's first corner
+uniform int WaveCount;
+uniform vec4 WaveWays[12];        // each wave: x, z the way it runs, z how far it moves a corner, w 1 where the gusts make it rougher
+uniform vec4 Wind;                // x: 1 with wind, 0 with none; y: how far all the moves can carry a corner sideways
+uniform vec4 Gusts[2];            // the gusts' two long slow waves, as Waves are
+uniform vec4 SeaSides;            // the surface's own rectangle, from the tile's first corner: x, z of its first corner, then of its last
+
+const float kStep = 6.28318530718 / 4096.0;   // one of the game's 4096 steps of a circle, in radians
+
+// A wave's or a ring's sine, s (from -1 to 1), bent by the surface's sharpness k: sign(s) times |s| to the power k. At k exactly 1 the sine is given back untouched
+float Shaped(float s)
+{
+	float k = clamp(Height.z, 0.25, 4.0);
+	return Height.z == 1.0 ? s : sign(s) * pow(max(abs(s), 1.0e-6), k);
+}
+
+// How much of a ring's lift is kept at t, its distance over its radius, for the surface's ring edge e: 1 less e times the smooth step 3t^2 - 2t^3
+float EdgeKept(float t)
+{
+	float e = clamp(Height.w, 0.0, 1.0);
+	float u = clamp(t, 0.0, 1.0);
+	return 1.0 - e * u * u * (3.0 - 2.0 * u);
+}
+
+// A wave's turn at a corner: its turn at the tile's first corner, and its steps for each unit along x and along z
+float WaveTurn(vec2 here, vec4 wave)
+{
+	return (wave.w + here.x * wave.x + here.y * wave.y) * kStep;
+}
+
+// How rough the wind's chop is at a corner, 0.3 to 1: the gusts' two long waves, each from 0 to 1, multiplied
+float GustAt(vec2 here)
+{
+	float first = 0.5 + 0.5 * sin(WaveTurn(here, Gusts[0]));
+	float second = 0.5 + 0.5 * sin(WaveTurn(here, Gusts[1]));
+
+	return 0.3 + 0.7 * first * second;
+}
+
+// THE RINGS' FADE IN: none of a ring at its birth radius, half at 1300, all of it from 2400 on, by a smooth step between
+const float kRingBorn = 200.0;
+const float kRingGrown = 2400.0;
+
+float RingGrownIn(float radius)
+{
+	return smoothstep(kRingBorn, kRingGrown, radius);
+}
+
+// One ripple's whole lift at a corner: one turn of a wave from its middle to its edge, as high as its amplitude. Its distance is the real one, so a ring is a circle
+float RingLiftWhole(vec2 here, vec4 ripple)
+{
+	float away = length(here - ripple.xy);
+	float inside = away < ripple.z ? 1.0 : 0.0;
+
+	return inside * ripple.w * Shaped(sin(away / ripple.z * 4090.0 * kStep)) * EdgeKept(away / ripple.z);
+}
+
+// One ripple's lift at a corner in the game's look: as much of it as has come in
+float RingLift(vec2 here, vec4 ripple)
+{
+	return RingLiftWhole(here, ripple) * RingGrownIn(ripple.z);
+}
+
+// THE RINGS' CUT: every ring's lift at a corner is summed apart from the sea's waves, and the sum is held to 256 up or down, as stock's was
+const float kRingsMostLift = 256.0;
+
+float RingsHeld(float rings)
+{
+	return clamp(rings, -kRingsMostLift, kRingsMostLift);
+}
+
+// Where the rings' sum is held, the cut is flat, so the rings give that corner no slope. 1 where it isn't held, 0 where it is
+float RingsSlopeKept(float rings)
+{
+	return abs(rings) >= kRingsMostLift ? 0.0 : 1.0;
+}
+
+// ---- THE SLOPES, for the lit water: how fast each of the sums above changes along x and along z, as the grid draws them
+
+float ShapedSlope(float s, float d)
+{
+	float low = clamp(s - d, -1.0, 1.0);
+	float high = clamp(s + d, -1.0, 1.0);
+
+	return Height.z == 1.0 ? 1.0 : (Shaped(high) - Shaped(low)) / max(high - low, 1.0e-3);
+}
+
+float SineMoveAcross(float c, float steps)
+{
+	float turn = steps * kStep;
+
+	return abs(c) * turn + 0.5 * turn * turn;
+}
+
+float EdgeKeptSlope(float t)
+{
+	float e = clamp(Height.w, 0.0, 1.0);
+	float u = clamp(t, 0.0, 1.0);
+
+	return (t < 1.0) ? -e * 6.0 * u * (1.0 - u) : 0.0;
+}
+
+// RingLift's slope: x along x, y along z. Out from the ring's middle, by how fast its lift changes with distance; nothing at its very middle (where no way is out) or past its rim.
+// As much of it as of its lift has come in (RingGrownIn: the radius is the same all over the ring). (waterWaves.fxh RingSlope; for lightWater.vsh.glsl's facing)
+vec2 RingSlope(vec2 here, vec4 ripple)
+{
+	vec2 away = here - ripple.xy;
+	float dist = length(away);
+	float inside = (dist < ripple.z && dist > 0.001) ? 1.0 : 0.0;
+	float radius = max(ripple.z, 0.001);
+	float t = dist / radius;
+	float s = sin(t * 4090.0 * kStep);
+	float c = cos(t * 4090.0 * kStep);
+
+	// across a square its turn moves by the square's share of the radius, of its 4090 steps
+	float across = SineMoveAcross(c, Tile.z / radius * 4090.0);
+	float change = ripple.w * (ShapedSlope(s, across) * c * 4090.0 * kStep * EdgeKept(t) + Shaped(s) * EdgeKeptSlope(t)) / radius;
+
+	return inside * change * RingGrownIn(ripple.z) * away / max(dist, 0.001);
+}
+
+// THE SEA AT A CORNER: its waves (Waves) added up in the list's order, how far they move it sideways (move), and their slope (slope: x along x, y along z)
+float SeaAt(vec2 here, out vec2 move, out vec2 slope)
+{
+	float offset = 0.0;
+	float upright = 1.0;
+	float gust = GustAt(here);
+	bool windy = Wind.x > 0.5;
+
+	move = vec2(0.0, 0.0);
+	slope = vec2(0.0, 0.0);
+
+	for (int j = 0; j < WaveCount; j++)
+	{
+		float turn = WaveTurn(here, Waves[j]);
+		float s = sin(turn);
+		float c = cos(turn);
+		float rough = WaveWays[j].w > 0.5 ? gust : 1.0;
+
+		offset += Waves[j].z * rough * (windy ? s : Shaped(s));
+		move -= WaveWays[j].xy * (WaveWays[j].z * rough * c);
+
+		float bend = windy ? 1.0 : ShapedSlope(s, SineMoveAcross(c, max(abs(Waves[j].x), abs(Waves[j].y)) * Tile.z));
+
+		slope += (Waves[j].z * rough * bend * c * kStep) * Waves[j].xy;
+		upright += WaveWays[j].z * rough * length(Waves[j].xy) * kStep * s;
+	}
+
+	vec2 fromEdge = min(here - SeaSides.xy, SeaSides.zw - here);
+
+	move *= clamp(fromEdge / max(Tile.z, 4.0 * Wind.y), 0.0, 1.0) * Wind.x;
+	slope /= upright;
+	return offset;
+}
+
+// The sea's waves at a corner, and how far they move it sideways
+float SwellOffsetAndMove(vec2 here, out vec2 move)
+{
+	vec2 slope;
+
+	return SeaAt(here, move, slope);
+}
+
+// How much of the wind's waves a corner keeps: its calm in the per-corner stream (0 under a roof to 255 open to the sky). Only with wind
+float WindCalm(vec4 edge)
+{
+	return Wind.x > 0.5 ? clamp(edge.w / 255.0, 0.0, 1.0) : 1.0;
+}
+
+// Where a corner's picture is taken from: on the open sea (calm 1) its still place, under a roof (calm 0) where the corner is drawn
+vec2 PicturePlace(vec2 here, vec2 move, float calm)
+{
+	return here + move * (1.0 - calm);
+}
+
+// ---- WHERE A CORNER GOES and how it looks
+
+// Where the corner stands, in the space the light list's shaders use (y turned upside down from the game's view)
+vec4 WaterOnList(vec2 here, float height)
+{
+	vec4 world = vec4(Tile.x + here.x, Tile.w + height, Tile.y + here.y, 1.0);
+	vec3 view = vec3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
+
+	return vec4(view.x, -view.y, view.z, 1.0);
+}
+
+// ...and on the screen
+vec4 WaterProjected(vec4 onList)
+{
+	return vec4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
+}
+
+// Stock's see-through: 128 less a quarter of how far the corner moved, of 255, counting at most stock's 256 of it
+float WaterSeeThrough(float offset)
+{
+	return (128.0 - trunc(clamp(offset, -256.0, 256.0) / 4.0)) / 255.0;
+}
+
+// Stock's picture: a quarter of the distance, nudged 128 by a wave of the corner's own height, times the scale, and a 256th
+vec2 WaterPicture(vec2 here, float offset)
+{
+	float lifted = Colour.w + 16.0 * offset;
+
+	return vec2(((Picture.x + here.x) / 4.0 + 128.0 * sin(lifted * kStep)) * Picture.z + 1.0 / 256.0,
+	            ((Picture.y + here.y) / 4.0 + 128.0 * sin((lifted + 200.0) * kStep)) * Picture.w + 1.0 / 256.0);
+}

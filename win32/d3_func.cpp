@@ -63,6 +63,7 @@
 //   R_ForgetTexture leaves a stage's record at "not known" (kTextureNotKnown, an id no picture has), where it left NO_TEXTURE, the white
 //   picture's own id: a forgotten stage then asked for the white picture was never given it, and kept what other code had put there
 #include "d3_func.h"
+#include "render_start.h"   // what every renderer makes when it starts: the declarations, the effects and the buffers (moved out of this file 2026-12-15 for the AvP port)
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
@@ -77,16 +78,18 @@
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
 #include "sha256_stream.h"
-#include "fmvCutscenes.h"
+#include "FmvCutscenes.h"
 #include "chunk_load.hpp" // c++ header which ignores class definitions/member functions if __cplusplus is not defined ?
-#include "logString.h"
-#include "configFile.h"
+#include "logstring.h"
+#include "ConfigFile.h"
 #include "Fonts.h"
 #include <XInput.h> // XInput API
 #include "user_profile.h"
 #include "console.h"
 #include "texture_size_check.h"
 #include "render_seam.h"
+#include "render_tripwire.h"
+#include "platform_gl.h"   // -rendergl: an OpenGL context on the window in place of the device (added 2026-12-15 for the AvP port)
 #include "one_pixel_picture.h"
 #include "echo_sense.h"
 #include "editor_sky_map.h"   // EditorSkyMap_LetGo: the level editor's Sky Map's shaders and picture, let go with the card
@@ -106,29 +109,7 @@ extern bool IsDemoVersion();
 
 extern AVPIndexedFont IntroFont_Light;
 
-// size of vertex and index buffers
-const uint32_t kMaxVertices = 4096;
-const uint32_t kMaxIndices  = 9216;
-
-// THE MAIN LIST'S ROOM: how many corners the level, its glass and the player's weapon can put in it in one frame (Frost's finding, 2026-11-30).
-// It was kMaxVertices*5, 20,480, and Colony as a Predator needed 20,892 (18,983 for the level before its glass, 228 of glass, about 1,680 for the
-// weapon): the list was drawn early to make room, and the walls drawn in that early part missed the lamp pass and their shadows. Twice that now.
-// - Its corners are numbered with 16 bits, so it could go to 65,536; 40,960 leaves the frame above almost as much again.
-// - The surface normals keep one entry for each corner of this list, so they're made the same size (below), and stay so.
-// render_list_test reads this line, and the three that use it, and fills a list of this size with the measured frame.
-const uint32_t kMainListCorners = 40960;
-
-// THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (Drake's review, 2026-11-30). A polygon of n
-// corners asks (n - 2) x 3 of them, fewer than 3 a corner. The stock water and molten-metal meshes ask the most: 1,350 for their 256 corners, about
-// 5.3 a corner (kNumMeshIndices, d3d_render.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
-// (26,112 corners), before the corners did, and that is an early flush too. 245,760 numbers of 2 bytes each: 480 KB on the card.
-const uint32_t kMainListIndices = kMainListCorners * 6;
-
-// The screen list's (orthoList's) room: its corners are numbered with 16 bits, so 65536 is the most, 16384 quads of 4 corners and 6 index numbers
-// each. The game's HUD and menus use a few hundred a frame; the level editor's panels, every letter a quad, used more than the game's 4096 at
-// 2560 x 1440 (Frost 2026-11-18).
-const uint32_t kMaxOrthoVertices = 65536;
-const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;
+// The size of the vertex and index buffers is in render_start.h (modified 2026-12-15 for the AvP port: it was here), and a corner's size in render_common.h
 
 static HRESULT LastError;
 texID_t NO_TEXTURE = 0;
@@ -609,6 +590,14 @@ bool R_BeginScene()
 {
 	ProcessorStageClock clock(kProcessorBeginScene);
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to lose, no scene and nothing to clear: the frame starts
+	// with only the game's own count put back. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		nDrawIndexedPrimCalls = 0;
+		return true;
+	}
+
 	// check for lost device
 	LastError = d3d.lpD3DDevice->TestCooperativeLevel();
 	if (FAILED(LastError))
@@ -744,6 +733,12 @@ bool R_BeginScene()
 
 bool R_EndScene()
 {
+	// A run with no screen opened no scene (R_BeginScene), so there's none to close
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->EndScene();
 	if (FAILED(LastError))
 	{
@@ -760,6 +755,13 @@ bool R_EndScene()
 
 bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 {
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to hold a buffer: none is made, as a card that refused one.
+	// The same in R_CreateIndexBuffer, the shaders, the vertex declarations and the render state below. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return false;
+	}
+
 	D3DPOOL vbPool;
 	DWORD	vbUsage;
 
@@ -803,6 +805,12 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 
 bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return false;
+	}
+
 	D3DPOOL ibPool;
 	DWORD	ibUsage;
 
@@ -1164,14 +1172,9 @@ bool R_UnlockIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
-bool CreateVolatileResources()
+// What the card makes for the surface pictures, after the main list's vertex buffer (modified 2026-12-15 for the AvP port: it was in CreateVolatileResources)
+static void MakeTheSurfacePictures()
 {
-	Tex_ReloadDynamicTextures();
-
-	// main
-	d3d.mainVB = new VertexBuffer;
-	d3d.mainVB->Create(kMainListCorners, sizeof(D3DLVERTEX), USAGE_DYNAMIC);
-
 	// This list is filled and emptied every frame, and only the surface pictures read it, so a card that can't draw them skips it.
 	if (SurfacePictures_CardCanDrawThem(d3d.lpD3DDevice))
 	{
@@ -1189,37 +1192,20 @@ bool CreateVolatileResources()
 		// relief pictures are only ever read by the surface pictures, so this card would make them for nothing
 		textureRelief.TurnOff();
 	}
+}
 
-	d3d.mainIB = new IndexBuffer;
-	d3d.mainIB->Create(kMainListIndices, USAGE_DYNAMIC);   // 6 for each of the main list's corners (kMainListIndices, above)
+bool CreateVolatileResources()
+{
+	Tex_ReloadDynamicTextures();
 
-	// orthographic projected quads
-	d3d.orthoVB = new VertexBuffer;
-	d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);
-
-	d3d.orthoIB = new IndexBuffer;
-	d3d.orthoIB->Create(kMaxOrthoIndices, USAGE_DYNAMIC);
-
-	// particle vertex buffer
-	d3d.particleVB = new VertexBuffer;
-	d3d.particleVB->Create(kMaxVertices*6, sizeof(PARTICLEVERTEX), USAGE_DYNAMIC);
-
-	d3d.particleIB = new IndexBuffer;
-	d3d.particleIB->Create((kMaxIndices*6) * 3, USAGE_DYNAMIC);
-
-	// decal buffers
-	d3d.decalVB = new VertexBuffer;
-	// (MAX_NO_OF_DECALS + MAX_NO_OF_FIXED_DECALS) * 4 * 2 (as we have mirrored decals so we redraw everything)
-	d3d.decalVB->Create(8192 * 2, sizeof(DECAL_VERTEX), USAGE_DYNAMIC);
-
-	d3d.decalIB = new IndexBuffer;
-	// (MAX_NO_OF_DECALS + MAX_NO_OF_FIXED_DECALS) * 6 * 2 (as we have mirrored decals so we redraw everything)
-	d3d.decalIB->Create(12288 * 2, USAGE_DYNAMIC);
+	// the lists' buffers: render_start.cpp, the same for every renderer (modified 2026-12-15 for the AvP port: they were made here). The surface pictures' own are made after the main list's
+	// vertex buffer, as they always were
+	RenderStart_MakeTheBuffers(MakeTheSurfacePictures);
 
 	SetRenderStateDefaults();
 
-	// going to clear texture stages too
-	for (int stage = 0; stage < kMaxTextureStages; stage++)
+	// going to clear texture stages too (a run with no screen has no card whose stages to clear: added 2026-12-03 for the AvP port)
+	for (int stage = 0; !Headless && stage < kMaxTextureStages; stage++)
 	{
 		LastError = d3d.lpD3DDevice->SetTexture(stage, Tex_GetTexture(NO_TEXTURE));
 		if (FAILED(LastError))
@@ -1283,6 +1269,13 @@ bool R_UnlockTexture(Texture &texture)
 
 void ColourFillBackBuffer(int FillColour)
 {
+	// A run with no screen (-renderheadless) has no picture to fill: the stand-in device would refuse, so no card is asked. Added
+	// 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return;
+	}
+
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, FillColour, 1.0f, 0);
 }
 
@@ -1322,6 +1315,25 @@ void CheckWireFrameMode(int shouldBeOn)
 void R_SetFov(uint32_t fov)
 {
 	d3d.fieldOfView = fov;
+}
+
+// A strip of triangles from memory, with the layout given (renderer.h; added 2026-12-15 for the AvP port): the DrawPrimitiveUP the tall font
+// and the film called themselves (d3d_render.cpp), moved here with the layout's Set, so their callers are the same with any renderer
+bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_t triangles, uint32_t stride)
+{
+	if (!corners || triangles == 0 || stride == 0 || !decl.Set())
+	{
+		return false;
+	}
+
+	LastError = d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, triangles, corners, stride);
+	if (FAILED(LastError))
+	{
+		LogDxError(LastError, __LINE__, kThisFile);
+		return false;
+	}
+
+	return true;
 }
 
 void R_ClearZBuffer()
@@ -1497,7 +1509,17 @@ bool R_CreateTallFontTexture(AVPTEXTURE &tex, enum TextureUsage usageType, Textu
 		numTotalChars = maxChars;
 	}
 
-	LastError = d3d.lpD3DDevice->CreateTexture(padWidth, padHeight, 1, textureUsage, colourFormat, texturePool, &texture.texture, NULL);
+	// A run with no screen (-renderheadless) makes the font's picture in memory (render_tripwire.h), so its letters are still read and
+	// written as on a card. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		texture.texture = Tripwire_MemoryPicture(padWidth, padHeight, 4);
+		LastError = texture.texture ? D3D_OK : E_OUTOFMEMORY;
+	}
+	else
+	{
+		LastError = d3d.lpD3DDevice->CreateTexture(padWidth, padHeight, 1, textureUsage, colourFormat, texturePool, &texture.texture, NULL);
+	}
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
@@ -1672,6 +1694,12 @@ static BYTE VD_TYPEtoD3DDECLTYPE(VD_TYPE type)
 
 bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return false;
+	}
+
 	// take a local copy of this to aid in keeping the code below a bit tidier..
 	size_t elementsSize = vertexDeclaration->elements.size();
 
@@ -1742,6 +1770,12 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *vertexDeclaration)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
+	if (Headless)
+	{
+		return false;
+	}
+
 	LPD3DXBUFFER pErrors = NULL;
 	LPD3DXBUFFER pCode = NULL;
 	std::string actualPath = shaderPath + fileName;
@@ -1834,6 +1868,12 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
+	if (Headless)
+	{
+		return false;
+	}
+
 	LPD3DXBUFFER pErrors = NULL;
 	LPD3DXBUFFER pCode = NULL;
 	std::string actualPath = shaderPath + fileName;
@@ -1941,6 +1981,13 @@ bool R_SetVertexShader(r_VertexShader &vertexShader)
 
 bool R_UnsetVertexShader()
 {
+	// A run with no screen (-renderheadless) has no shader set on any card: nothing to unset. The same in R_UnsetPixelShader. Added
+	// 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->SetVertexShader(NULL);
 	if (FAILED(LastError))
 	{
@@ -2057,6 +2104,12 @@ bool R_SetPixelShader(r_PixelShader &pixelShader)
 
 bool R_UnsetPixelShader()
 {
+	// none in a run with no screen (R_UnsetVertexShader says why)
+	if (Headless)
+	{
+		return true;
+	}
+
 	LastError = d3d.lpD3DDevice->SetPixelShader(NULL);
 	if (FAILED(LastError))
 	{
@@ -2425,6 +2478,31 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 		}
 	}
 
+	// A run with no screen (-renderheadless, render_tripwire.h) has no card to ask or to hold a picture: it's made in memory at the size
+	// asked (Tripwire_MemoryPicture), so its file is still read, decoded and checked as on a card, and it keeps its own id. Added 2026-12-03
+	// for the AvP port.
+	if (Headless)
+	{
+		IDirect3DTexture9 *const picture = Tripwire_MemoryPicture(width, height, bitsPerPixel / 8);
+
+		if (!picture)
+		{
+			Con_PrintError("A run with no screen can't hold texture " + texture.name + " at " + std::to_string(width) + " x " + std::to_string(height) + ", so it's left out");
+			return false;
+		}
+
+		texture.bitsPerPixel = bitsPerPixel;
+		texture.width  = width;
+		texture.height = height;
+		texture.realWidth  = width;
+		texture.realHeight = height;
+		texture.usage   = usageType;
+		texture.texture = picture;
+		texture.isValid = true;
+
+		return true;
+	}
+
 	uint32_t realWidth  = width;
 	uint32_t realHeight = height;
 
@@ -2589,19 +2667,12 @@ bool R_ChangeResolution(uint32_t width, uint32_t height)
 }
 
 // need to redo all the enumeration code here, as it's not very good..
-bool InitialiseDirect3D()
+// The card's own device, made as the settings ask: the adapter, its display mode and formats, the window's size, and the presentation
+// (d3dpp). width and height come in as the settings' and go out as the mode chosen. False, with the reason in the console, when there's
+// no Direct3D or no device. (Moved out of InitialiseDirect3D 2026-12-03 for the AvP port, so that a run with no
+// screen can take another way: its lines are as they were, d3dpp now given to it.)
+static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTripleBuffering, bool useVSync, D3DPRESENT_PARAMETERS &d3dpp)
 {
-	// clear log file first, then write header text
-//	ClearLog();
-	Con_PrintMessage("Starting to initialise Direct3D9");
-
-	// grab the users selected resolution from the config file
-	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
-//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
-	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
-	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
-
 	// set some defaults
 	uint32_t defaultDevice = D3DADAPTER_DEFAULT;
 	bool windowed = false;
@@ -2612,9 +2683,6 @@ bool InitialiseDirect3D()
 	if (WindowMode == WindowModeSubWindow) {
 		windowed = true;
 	}
-
-	// Zero d3d structure
-	ZeroMemory(&d3d, sizeof(D3DINFO));
 
 	// Set up Direct3D interface object
 	d3d.lpD3D = Direct3DCreate9(D3D_SDK_VERSION);
@@ -2784,7 +2852,6 @@ bool InitialiseDirect3D()
 	}
 
 	// set up the presentation parameters
-	D3DPRESENT_PARAMETERS d3dpp;
 	ZeroMemory (&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
 	d3dpp.hDeviceWindow = hWndMain;
 	d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -2882,9 +2949,86 @@ bool InitialiseDirect3D()
 		return false;
 	}
 
-	// get device capabilities
+	return true;
+}
+
+// The two pictures every renderer has (renderer.h): a hot pink one for a picture that can't be loaded and a white one for what is drawn with none, and the
+// record of the pictures set on the card's stages. render_start.cpp calls this between the vertex declarations and the effects, where the block always was
+// (modified 2026-12-15 for the AvP port: it was in InitialiseDirect3D)
+static void MakeTheTwoPictures()
+{
+	// a hot pink picture for one that can't be loaded, and a white one sampled where nothing is textured (what was a NULL texture in the fixed
+	// function pipeline), each 1 pixel (one_pixel_picture.cpp)
+	// A run with no screen gives both their ids with no texture behind them, as for a card that won't make them (added 2026-12-03 for
+	// the AvP port)
+	if (Headless)
+	{
+		MISSING_TEXTURE = Tex_AddTexture("missing", NULL, 1, 1, 32, TextureUsage_Normal);
+		NO_TEXTURE = Tex_AddTexture("white", NULL, 1, 1, 32, TextureUsage_Normal);
+	}
+	else
+	{
+		MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
+			"Could not lock missing texture signifying texture");
+		MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
+			"Could not lock white texture for shader sampling");
+	}
+
+	setTextureArray.resize(kMaxTextureStages);
+}
+
+bool InitialiseDirect3D()
+{
+	// clear log file first, then write header text
+//	ClearLog();
+	Con_PrintMessage("Starting to initialise Direct3D9");
+
+	// grab the users selected resolution from the config file
+	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
+	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
+//	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
+	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
+	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
+
+	// Zero d3d structure
+	ZeroMemory(&d3d, sizeof(D3DINFO));
+
+	// The presentation's settings: what the card's device is made with, or, in a run with no screen, only the size and formats the rest
+	// of this reads
+	D3DPRESENT_PARAMETERS d3dpp;
+	ZeroMemory(&d3dpp, sizeof(D3DPRESENT_PARAMETERS));
+
+	// A run with no screen (-renderheadless, render_tripwire.h): no Direct3D and no card's device. The stand-in takes the device's place, so
+	// everything below that would use one is counted, and answered with a failure. Added 2026-12-03 for the AvP port.
+	if (Headless)
+	{
+		d3d.lpD3DDevice = Tripwire_Device();
+		d3dpp.BackBufferWidth = width;
+		d3dpp.BackBufferHeight = height;
+		d3dpp.BackBufferFormat = D3DFMT_X8R8G8B8;
+		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
+		Con_PrintMessage("Headless: no Direct3D9 and no device; a stand-in counts every call made to one (render_tripwire.h)");
+
+		// -rendergl: the window gets an OpenGL context (platform_gl.h). If it can't be made, the game stops, as it does for a card that gives no device.
+		if (PlatformGL_Asked() && !PlatformGL_MakeContext())
+		{
+			Con_PrintError("OpenGL: the window could not be given a context (-rendergl); the log says why");
+			return false;
+		}
+	}
+	else if (!MakeTheCardsDevice(width, height, useTripleBuffering, useVSync, d3dpp))
+	{
+		return false;
+	}
+
+	// get device capabilities (a run with no screen has none: all zeros, as the stand-in gave; added 2026-12-03 for the AvP port)
 	D3DCAPS9 d3dCaps;
-	d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
+	ZeroMemory(&d3dCaps, sizeof(d3dCaps));
+
+	if (!Headless)
+	{
+		d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
+	}
 
 	// set this to true initially
 	d3d.supportsShaders = true;
@@ -2992,7 +3136,8 @@ bool InitialiseDirect3D()
 	d3d.D3DViewport.MinZ = 0.0f;
 	d3d.D3DViewport.MaxZ = 1.0f;
 
-	LastError = d3d.lpD3DDevice->SetViewport(&d3d.D3DViewport);
+	// A run with no screen keeps the viewport's numbers, which the game reads, and tells no card (added 2026-12-03 for the AvP port)
+	LastError = Headless ? D3D_OK : d3d.lpD3DDevice->SetViewport(&d3d.D3DViewport);
 	if (FAILED(LastError))
 	{
 		LogDxError(LastError, __LINE__, kThisFile);
@@ -3034,230 +3179,20 @@ bool InitialiseDirect3D()
 	// set aspect ratio
 	d3d.aspectRatio = (float)width / (float)height;
 
-	SetTransforms();
+	// (SetTransforms is the first thing render_start.cpp's start-up does, below)
 
 	Con_AddCommand("r_togglewireframe", ToggleWireframe);
 	Con_AddCommand("r_setfov", SetFov);
 	Con_AddCommand("r_texlist", Tex_ListTextures);
 	Con_AddCommand("fcull", ToggleFrustumCull);
 
-	// create vertex declarations
-	d3d.mainDecl = new VertexDeclaration;
-	d3d.mainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.mainDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.mainDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    1);
-	d3d.mainDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.mainDecl->Create();
-
-	// the game's vertices, plus the normal that goes with each, from a second list. Only the surface pass uses this.
-	d3d.surfaceDecl = new VertexDeclaration;
-	d3d.surfaceDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.surfaceDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.surfaceDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    1);
-	d3d.surfaceDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.surfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
-	d3d.surfaceDecl->Create();
-
-	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): a ship's corners, each with its face's outward way (added 2026-12-14 for the AvP port)
-	d3d.skyShipDecl = new VertexDeclaration;
-	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
-	d3d.skyShipDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.skyShipDecl->Create();
-
-	d3d.surfaceStaticDecl = new VertexDeclaration;
-	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
-	d3d.surfaceStaticDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TANGENT,  0);
-	d3d.surfaceStaticDecl->Create();
-
-	d3d.surfaceSceneDecl = new VertexDeclaration;
-	d3d.surfaceSceneDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.surfaceSceneDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.surfaceSceneDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
-	d3d.surfaceSceneDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TANGENT,  0);
-	d3d.surfaceSceneDecl->Add(1, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.surfaceSceneDecl->Create();
-
-	// AvPx's water on the card (Frost, 2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
-	d3d.waterDecl = new VertexDeclaration;
-	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.waterDecl->Create();
-
-	// AvPx's water with its per-corner stream (added 2026-12-05 for the AvP port; avpx_water_stream.h): a corner's place in its tile (stream 0, as in
-	// waterDecl), and its four numbers (stream 1, TEXCOORD1: its distance to the nearest wall, that wall's run per rise, its room and its calm, whole
-	// numbers of 16 bits). The water and the water lit per pixel are drawn with it; the waterfalls keep waterDecl
-	d3d.waterEdgeDecl = new VertexDeclaration;
-	d3d.waterEdgeDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.waterEdgeDecl->Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
-	d3d.waterEdgeDecl->Create();
-
-	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
-	// phase, rank and corner, slant); rain.vsh does the rest
-	d3d.rainDecl = new VertexDeclaration;
-	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.rainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);   // the shut door a drop passes (its stop on it, its slot), its drift in z
-	d3d.rainDecl->Create();
-
-	d3d.surfaceReliefDecl = 0;
-
-	if (textureRelief.IsOn())
-	{
-		d3d.surfaceReliefDecl = new VertexDeclaration;
-		d3d.surfaceReliefDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-		d3d.surfaceReliefDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-		d3d.surfaceReliefDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    1);
-		d3d.surfaceReliefDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-		d3d.surfaceReliefDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_NORMAL,   0);
-		d3d.surfaceReliefDecl->Add(2, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TANGENT,  0);
-		d3d.surfaceReliefDecl->Create();
-	}
-
-	d3d.volumeDecl = new VertexDeclaration;
-	d3d.volumeDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.volumeDecl->Create();
-
-	d3d.volumeCutDecl = new VertexDeclaration;
-	d3d.volumeCutDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.volumeCutDecl->Create();
-
-	d3d.orthoDecl = new VertexDeclaration;
-	d3d.orthoDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.orthoDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.orthoDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.orthoDecl->Create();
-
-	d3d.decalDecl = new VertexDeclaration;
-	d3d.decalDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.decalDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.decalDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.decalDecl->Create();
-
-	d3d.fmvDecl = new VertexDeclaration;
-	d3d.fmvDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.fmvDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.fmvDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
-	d3d.fmvDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
-	d3d.fmvDecl->Create();
-
-	d3d.tallTextDecl = new VertexDeclaration;
-	d3d.tallTextDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.tallTextDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.tallTextDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.tallTextDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
-	d3d.tallTextDecl->Create();
-
-	d3d.particleDecl = new VertexDeclaration;
-	d3d.particleDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.particleDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
-	d3d.particleDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.particleDecl->Create();
-
-	// rhw pretransformed
-	d3d.rhwDecl = new VertexDeclaration;
-	d3d.rhwDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
-	d3d.rhwDecl->Add(0, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,     0);
-	d3d.rhwDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD,  0);
-	d3d.rhwDecl->Create();
-
-	// a hot pink picture for one that can't be loaded, and a white one sampled where nothing is textured (what was a NULL texture in the fixed
-	// function pipeline), each 1 pixel (one_pixel_picture.cpp)
-	MakeOnePixelPicture(d3d.lpD3DDevice, "missing", D3DCOLOR_XRGB(255, 0, 255), MISSING_TEXTURE, "Could not create missing texture signifying texture",
-		"Could not lock missing texture signifying texture");
-	MakeOnePixelPicture(d3d.lpD3DDevice, "white", D3DCOLOR_XRGB(255, 255, 255), NO_TEXTURE, "Could not create white texture for shader sampling",
-		"Could not lock white texture for shader sampling");
-
-	setTextureArray.resize(kMaxTextureStages);
-
-	d3d.effectSystem = new EffectManager;
-
-	d3d.mainEffect  = d3d.effectSystem->Add("main", "vertex.vsh", "pixel.psh", d3d.mainDecl);
-	// the normals view's pair (3dc/debug_view.h, Drake 11-20): the main list's declaration; a folder without them only goes without the view
-	d3d.debugNormalsEffect = d3d.effectSystem->Add("debugNormals", "debugNormals.vsh", "debugNormals.psh", d3d.mainDecl);
-	d3d.orthoEffect = d3d.effectSystem->Add("ortho", "orthoVertex.vsh", "orthoPixel.psh", d3d.orthoDecl);
-	d3d.shoulderLampEffect = d3d.effectSystem->Add("shoulderLamp", "orthoVertex.vsh", "shoulderLamp.psh", d3d.orthoDecl);
-	d3d.decalEffect = d3d.effectSystem->Add("decal", "decal.vsh", "decal.psh", d3d.decalDecl);
-	d3d.fmvEffect   = d3d.effectSystem->Add("fmv", "fmvVertex.vsh", "fmvPixel.psh", d3d.fmvDecl);
-	d3d.rhwEffect   = d3d.effectSystem->Add("rhw", "rhw.vsh", "rhw.psh", d3d.rhwDecl);
-	d3d.tallTextEffect = d3d.effectSystem->Add("tallText", "tallText.vsh", "tallText.psh", d3d.tallTextDecl);
-	d3d.particleEffect = d3d.effectSystem->Add("particle", "particle.vsh", "particle.psh", d3d.particleDecl);
-
-	d3d.surfaceEffect = d3d.effectSystem->Add("surface", "surface.vsh", "surface.psh", d3d.surfaceDecl);
-	d3d.surfaceReliefEffect = kNullEffectID;
-	d3d.reliefMainEffect = kNullEffectID;
-	d3d.surfaceStaticEffect = d3d.effectSystem->Add("surfaceStatic", "surfaceStatic.vsh", "surface.psh", d3d.surfaceStaticDecl);
-	d3d.surfaceSceneEffect = d3d.effectSystem->Add("surfaceScene", "surfaceScene.vsh", "surfaceScene.psh", d3d.surfaceSceneDecl);
-	d3d.surfaceSceneCompareEffect = d3d.effectSystem->Add("surfaceSceneCompare", "surfaceScene.vsh", "surfaceSceneCompare.psh", d3d.surfaceSceneDecl);
-	d3d.waterEffect = d3d.effectSystem->Add("water", "water.vsh", "pixel.psh", d3d.waterEdgeDecl);   // a folder without it: AvPx's water isn't drawn, and the log says so
-	// the water lit per pixel (added 2026-12-05 for the AvP port): shader model 3, as the light passes are; a folder or a card without it: the water is drawn as it always was
-	d3d.lightWaterEffect = d3d.effectSystem->Add("lightWater", "lightWater.vsh", "lightWater.psh", d3d.waterEdgeDecl);
-	// and the same with the sun on it (added 2026-12-05 for the AvP port): a folder or a card without it: the lit water takes no sun, as before
-	d3d.lightWaterSunEffect = d3d.effectSystem->Add("lightWaterSun", "lightWater.vsh", "lightWaterSun.psh", d3d.waterEdgeDecl);
-	// the gun and the hands with the sun on them (added 2026-12-06 for the AvP port; a first look): the main layout, the gun's own; a folder or a card
-	// without them: the gun takes no sun, as before
-	d3d.lightGunSunEffect = d3d.effectSystem->Add("lightGunSun", "lightGun.vsh", "lightGunSun.psh", d3d.mainDecl);
-	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
-	Underwater_LoadEffect();
-	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
-	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
-	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
-	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
-	d3d.surfaceStaticReliefEffect = kNullEffectID;
-
-	if (d3d.surfaceReliefDecl)
-	{
-		d3d.surfaceReliefEffect = d3d.effectSystem->Add("surfaceRelief", "surfaceRelief.vsh", "surfaceRelief.psh", d3d.surfaceReliefDecl);
-		d3d.reliefMainEffect = d3d.effectSystem->Add("reliefMain", "reliefMain.vsh", "reliefMain.psh", d3d.surfaceReliefDecl);
-		d3d.surfaceStaticReliefEffect = d3d.effectSystem->Add("surfaceStaticRelief", "surfaceStatic.vsh", "surfaceRelief.psh", d3d.surfaceStaticDecl);
-	}
-
-	// the pixel shader is never used: a prism only marks the stencil, so this runs with none, as the ordinary prisms do
-	d3d.volumeEffect = d3d.effectSystem->Add("volume", "volume.vsh", "pixel.psh", d3d.volumeDecl);
-	d3d.volumeCutEffect = d3d.effectSystem->Add("volumeCut", "volumeCut.vsh", "pixel.psh", d3d.volumeCutDecl);
-
-	// These draw one rectangle over the screen, and read the pictures the surface pass made.
-	d3d.lightTotalEffect = d3d.effectSystem->Add("lightTotal", "shadowBlur.vsh", "lightTotal.psh", d3d.mainDecl);
-	d3d.lightShareEffect = d3d.effectSystem->Add("lightShare", "shadowBlur.vsh", "lightShare.psh", d3d.mainDecl);
-	d3d.lightOneEffect = d3d.effectSystem->Add("lightOne", "shadowBlur.vsh", "lightOne.psh", d3d.mainDecl);
-	// The Alien's echo mode's own one-light shader (echo_sense.h, lightOneEcho.psh) and its wave pass (lightOneEchoWaves.psh): compiled only
-	// while the echo sense is on, so with it off no new shader is even read
-	d3d.lightOneEchoEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEcho", "shadowBlur.vsh", "lightOneEcho.psh", d3d.mainDecl) : kNullEffectID;
-	d3d.lightOneEchoWavesEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEchoWaves", "shadowBlur.vsh", "lightOneEchoWaves.psh", d3d.mainDecl) : kNullEffectID;
-	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
-	// The sun (3dc/sun_light.h; added 2026-12-05 for the AvP port): its light on the screen, and its shadow picture of the level's fixed buffer
-	d3d.lightSunEffect = d3d.effectSystem->Add("lightSun", "shadowBlur.vsh", "lightSun.psh", d3d.mainDecl);
-	// the same pass when the star is a black hole (3dc/sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)
-	d3d.lightHoleEffect = d3d.effectSystem->Add("lightHole", "shadowBlur.vsh", "lightHole.psh", d3d.mainDecl);
-	// a star system's other bodies on the sky, a proof (3dc/star_system.h; added 2026-12-08 for the AvP port). Its file's name starts "light",
-	// so it is made as shader model 3 (shader_model.h)
-	d3d.skyBodyEffect = d3d.effectSystem->Add("lightSkyBody", "shadowBlur.vsh", "lightSkyBody.psh", d3d.mainDecl);
-	// THE PULSAR'S OWN LENS (3dc/sun_light.cpp): the pulsar's own picture bent round the hole; made as shader model 3, as above
-	d3d.lensBodyEffect = d3d.effectSystem->Add("lightLensBody", "shadowBlur.vsh", "lightLensBody.psh", d3d.mainDecl);
-	// A STAR SYSTEM'S PULSAR (3dc/sun_light.cpp): drawn by a shader of its own in every drawing of it; made as shader model 3, as above
-	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
-	// A SECOND BLACK HOLE (3dc/sun_light.cpp): one that is not the map's sun; made as shader model 3, as above
-	d3d.skyHoleBodyEffect = d3d.effectSystem->Add("lightSkyHoleBody", "shadowBlur.vsh", "lightSkyHoleBody.psh", d3d.mainDecl);
-	// THE ECLIPSE'S LOOK (3dc/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
-	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
-	// THE AURORA (3dc/aurora_sums.h; added 2026-12-14 for the AvP port): drawn after the star system's bodies; made as shader model 3, as above
-	d3d.skyAuroraEffect = d3d.effectSystem->Add("lightSkyAurora", "shadowBlur.vsh", "lightSkyAurora.psh", d3d.mainDecl);
-	// A LEVEL'S SHIPS IN THE SKY (3dc/sun_light.cpp DrawTheShips): each a model drawn on the sky; made as shader model 3, as above
-	d3d.skyShipEffect = d3d.effectSystem->Add("lightSkyShip", "lightSkyShip.vsh", "lightSkyShip.psh", d3d.skyShipDecl);
-	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
-	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
-
-	// we should bail out if the shaders can't be loaded
-	if ((d3d.mainEffect  == kNullShaderID)    ||
-		(d3d.orthoEffect == kNullShaderID)    ||
-		(d3d.decalEffect == kNullShaderID)    ||
-		(d3d.particleEffect == kNullShaderID) ||
-		(d3d.fmvEffect   == kNullShaderID)    || // make this optional?
-		(d3d.tallTextEffect == kNullShaderID))   // make this optional?
+	// the vertex declarations, the two pictures, the effect manager and every effect: render_start.cpp, the same for every renderer (modified 2026-12-15 for the AvP port: it was here, in this order)
+	// A run with no screen has no shader to load, and draws nothing (-renderheadless)
+	if (!RenderStart_MakeDeclarationsAndEffects(MakeTheTwoPictures, !Headless))
 	{
 		return false;
 	}
+
 
 	// create vertex and index buffers
 	CreateVolatileResources();
@@ -3269,38 +3204,20 @@ bool InitialiseDirect3D()
 	return true;
 }
 
-void SetTransforms()
-{
-	// create an identity matrix
-	D3DXMatrixIdentity(&d3d.matIdentity);
-
-	D3DXMatrixIdentity(&d3d.matView);
-
-	// set up orthographic projection matrix
-	D3DXMatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);
-
-	// set up projection matrix
-	D3DXMatrixPerspectiveFovLH(&d3d.matProjection, D3DXToRadian(d3d.fieldOfView), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
-
-	// bjd - 15/01/2013 - AvP would adjust the projection to a 'wide' projection before rendering the Aliens
-	// claws and tail. This is a hacky way to do that with the new rendering system. The below is a rough estimation of what their code was doing. May not look 100% accurate..
-	// TODO - FIXME - What if the user wants to specify their own FOV? how to handle this? Again this shouldn't be using a magic number..
-	D3DXMatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection, D3DXToRadian(75), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
-	
-	// set up a viewport transform matrix
-	d3d.matViewPort = d3d.matIdentity;
-
-	d3d.matViewPort._11 = (float)(ScreenDescriptorBlock.SDB_Width / 2);
-	d3d.matViewPort._22 = (float)((-ScreenDescriptorBlock.SDB_Height) / 2);
-	d3d.matViewPort._33 = (1.0f - 0.0f);
-	d3d.matViewPort._41 = (0.0f + d3d.matViewPort._11); // dwX + dwWidth / 2
-	d3d.matViewPort._42 = (float)(ScreenDescriptorBlock.SDB_Height / 2) + 0;
-	d3d.matViewPort._43 = 0.0f; // minZ
-	d3d.matViewPort._44 = 1.0f;
-}
-
+// SetTransforms is in render_start.cpp (modified 2026-12-15 for the AvP port: it was here), the same for every renderer
 void FlipBuffers()
 {
+	// The headless run's control (render_tripwire.h): one deliberate call to the stand-in, on the first frame, only with -renderheadlesscontrol
+	Tripwire_TheControl();
+
+	// A run with no screen shows nothing and saves no screen: only the frame's timing goes on, as for a frame shown
+	if (Headless)
+	{
+		PlatformGL_ClearAndSwap();   // only with -rendergl: one colour on the window, until the renderer swaps for itself
+		FrameTiming_FrameShown();
+		return;
+	}
+
 	// The render seam's whole-screen picture, for comparing two runs (render_seam.h): nothing unless -dev asked for it. Added 2026-12-03
 	// for the AvP port.
 	RenderSeam_ScreenBeforeItsShown();
@@ -3321,6 +3238,14 @@ void FlipBuffers()
 
 void ReleaseDirect3D()
 {
+	// A run with no screen writes how many calls the stand-in had, and from where (render_tripwire.h), before anything is released
+	if (Headless)
+	{
+		Tripwire_Report();
+	}
+
+	PlatformGL_FreeContext();   // only with -rendergl
+
 	Font_Release();
 
 	Tex_DeInit();
@@ -3654,6 +3579,91 @@ void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filtering
 	}
 }
 
+// STRAIGHT TO THE CARD (renderer.h; added 2026-12-15 for the AvP port). These are the calls RenderList.cpp made to Direct3D 9 itself, moved
+// here unchanged and in the same order, so that file builds with any renderer. The game's record of the card's settings (CurrentRenderStates,
+// setTextureArray) isn't touched: the callers put the card back themselves.
+void R_StraightSetPicture(uint32_t stage, texID_t textureID, enum TEXTURE_ADDRESS_MODE addressing)
+{
+	DWORD const mode = (addressing == TEXTURE_WRAP) ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+
+	d3d.lpD3DDevice->SetTexture(stage, Tex_GetTexture(textureID));
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_ADDRESSU, mode);
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_ADDRESSV, mode);
+}
+
+void R_StraightSetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering)
+{
+	DWORD const filter = (filtering == FILTERING_BILINEAR_ON) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_MINFILTER, filter);
+	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
+}
+
+void R_StraightTakePictureOff(uint32_t stage)
+{
+	d3d.lpD3DDevice->SetTexture(stage, NULL);
+}
+
+void R_StraightSetTint(uint32_t colour)
+{
+	d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
+}
+
+void R_StraightTintFilled(bool filled)
+{
+	if (filled)
+	{
+		d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	}
+	else
+	{
+		d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+		d3d.lpD3DDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	}
+}
+
+void R_StraightDrawLines(bool lines)
+{
+	d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, lines ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
+}
+
+// The level editor's plain picture, and the colour it was made in
+static IDirect3DTexture9 *editorPlainTexture = 0;
+static unsigned int editorPlainTextureColour = 0;
+
+bool R_SetPlainPicture(uint32_t colour)
+{
+	if (!editorPlainTexture || editorPlainTextureColour != colour)
+	{
+		if (editorPlainTexture)
+		{
+			editorPlainTexture->Release();
+			editorPlainTexture = 0;
+		}
+
+		if (FAILED(d3d.lpD3DDevice->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &editorPlainTexture, NULL)))
+		{
+			editorPlainTexture = 0;
+			return false;
+		}
+
+		D3DLOCKED_RECT rect;
+
+		if (SUCCEEDED(editorPlainTexture->LockRect(0, &rect, NULL, 0)))
+		{
+			*(unsigned int *)rect.pBits = colour;
+			editorPlainTexture->UnlockRect(0);
+		}
+
+		editorPlainTextureColour = colour;
+	}
+
+	d3d.lpD3DDevice->SetTexture(0, editorPlainTexture);
+	return true;
+}
+
 void ToggleWireframe()
 {
 	if (CurrentRenderStates.WireFrameModeIsOn) {
@@ -3666,6 +3676,12 @@ void ToggleWireframe()
 
 bool SetRenderStateDefaults()
 {
+	// none in a run with no screen (R_CreateVertexBuffer says why)
+	if (Headless)
+	{
+		return true;
+	}
+
 	const int kNumStages = 8; // TODO, dont hardcode this?
 
 	for (int i = 0; i < kNumStages; i++)

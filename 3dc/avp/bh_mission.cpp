@@ -144,6 +144,7 @@ typedef struct message_save_block
 	BOOL active;
 
 }MESSAGE_SAVE_BLOCK;
+static_assert(sizeof(MESSAGE_SAVE_BLOCK) == 24, "MESSAGE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 void LoadStrategy_Message(SAVE_BLOCK_STRATEGY_HEADER* header)
@@ -198,6 +199,7 @@ typedef struct mission_complete_save_block
 	int state;
 
 }MISSION_COMPLETE_SAVE_BLOCK;
+static_assert(sizeof(MISSION_COMPLETE_SAVE_BLOCK) == 24, "MISSION_COMPLETE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 void LoadStrategy_MissionComplete(SAVE_BLOCK_STRATEGY_HEADER* header)

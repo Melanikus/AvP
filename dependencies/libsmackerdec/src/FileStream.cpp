@@ -24,6 +24,12 @@
 
 #include "FileStream.h"
 #include <stdlib.h>
+#include <stdint.h>
+// Microsoft's names for the byte swaps (stdlib.h); on another compiler the compiler's own swaps do the same (a gcc refusal: they were not declared)
+#ifndef _MSC_VER
+#define _byteswap_ulong(value) __builtin_bswap32(value)
+#define _byteswap_ushort(value) __builtin_bswap16(value)
+#endif
 
 namespace SmackerCommon {
 

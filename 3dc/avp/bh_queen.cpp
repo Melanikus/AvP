@@ -5208,6 +5208,7 @@ typedef struct queen_save_block
 	DAMAGEBLOCK SBDamageBlock;
 	DYNAMICSBLOCK dynamics;
 }QUEEN_SAVE_BLOCK;
+static_assert(sizeof(QUEEN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 608 : 632), "QUEEN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

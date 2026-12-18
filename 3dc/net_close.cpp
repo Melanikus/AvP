@@ -3,7 +3,8 @@
 
 #include "net_close.h"
 
-#include <windows.h>
+#include "os_header.h"
+#include "platform_time.h"
 
 // A connection part of the way through closing: told to close once its messages have been heard, saying goodbye and waiting for
 // the other end to answer, or closed and waiting for ENet to report it
@@ -38,7 +39,7 @@ int Net_CloseConnectionsAfterWhatsWaiting(ENetHost *host, unsigned int mostMilli
 	}
 
 	// GetTickCount goes back to 0 every 49 days. Taking one reading from a later one still gives the time between them, even then.
-	DWORD const startedAt = GetTickCount();
+	DWORD const startedAt = Platform_TickCount();
 
 	for (;;)
 	{
@@ -52,7 +53,7 @@ int Net_CloseConnectionsAfterWhatsWaiting(ENetHost *host, unsigned int mostMilli
 			}
 		}
 
-		if (closing == 0 || GetTickCount() - startedAt >= mostMilliseconds)
+		if (closing == 0 || Platform_TickCount() - startedAt >= mostMilliseconds)
 		{
 			return closing;
 		}

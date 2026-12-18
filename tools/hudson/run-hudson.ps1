@@ -133,6 +133,7 @@ param(
     [string]$Static = '',
     [string]$ShadowSwitches = '',
     [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
+    [string]$SimSwitches = '',    # the sim checksum's switches (3dc/avp/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
@@ -174,6 +175,8 @@ param(
     [string]$LookAt = '',   # x,y,z the same way: once he's walked, he looks here, and with -Record pictures a picture comes 2 and 5 seconds later
     [switch]$Bright,
     [switch]$Flare,
+    [switch]$Cloak,        # a cloaked Predator is made in front of him as each hold starts (cloak=yes), for a picture of one. A run that looks round, never one that compares pictures
+    [int]$PlotFilm = 0,    # 1 to 999: the level's plot message of that number is fired as the first hold starts (plotfilm=), so its film screen plays FMVs/message<number>.smk. -Wall triggered_plot stands him in front of the screen
     [int]$Gun = 0,
     [string]$Species = '',
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
@@ -274,7 +277,8 @@ param(
     [string]$JoinOn = '',         # with -FindGames: press only a game that server listed, by its servers.cfg name
     [switch]$ShippedServers,      # with -Relay: the copy keeps the build's own servers.cfg, every line it ships, in place of one -ServersLine
     [string]$ServersSha = '',     # with -ShippedServers: the SHA-256 that servers.cfg must have (the build's own file's), or the run doesn't start
-    [int]$PortNumber = 0          # with -Net host: the port it hosts on (the settings' [Networking] PortNumber), 1024 to 65535, so two hosts can play on one PC. Left out: 23513
+    [int]$PortNumber = 0,         # with -Net host: the port it hosts on (the settings' [Networking] PortNumber), 1024 to 65535, so two hosts can play on one PC. Left out: 23513
+    [int]$RestartAt = 0           # restartat=: this many seconds in (1 to 3600), once in the run, the level starts again as the in-game menu's Restart Level starts it (single player only; AvP #468)
 )
 $ErrorActionPreference = 'Stop'
 
@@ -529,10 +533,12 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (added 2026-12-03 for the AvP port)
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
-# Since 2026-12-08 (modified for the AvP port) one switch takes a name, -rendersystempulsar=NAME (3dc/pulsar_stand_in.h): letters, digits
-# and _ only, 1 to 31 of them, which the game checks again against the star system's own bodies
-if ($RenderSwitches -and $RenderSwitches -notmatch '^(-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?)( (-rendersystempulsar=[A-Za-z0-9_]{1,31}|-render[a-z]+(=\d+(,\d+)*)?))*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, 3dc/pulsar_lens.h)
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
+# The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
+if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
+if ($SimSwitches) { $tryingOut += " $SimSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
 $alienWaysSwitch = ''
 if ($AlienWaysAim -ge 0 -and (-not $AlienWays -or $AlienWaysAim -gt 10000)) { Stop-Here "-AlienWaysAim is 0 to 10000 mm, and it needs -AlienWays" }
@@ -591,12 +597,15 @@ if ($WalkTo) { $arguments += " walkto=$($WalkTo -replace 'm', '-')" }
 if ($LookAt) { $arguments += " lookat=$($LookAt -replace 'm', '-')" }
 if ($Bright) { $arguments += " bright=yes" }
 if ($Flare) { $arguments += " flare=yes" }
+if ($Cloak) { $arguments += " cloak=yes" }
+if ($PlotFilm -gt 0) { $arguments += " plotfilm=$PlotFilm" }
 if ($Gun -gt 0) { $arguments += " gun=$Gun" }
 if ($Species) { $arguments += " species=$Species" }
 if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
+if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }

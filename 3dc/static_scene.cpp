@@ -34,7 +34,7 @@
 #include "d3_func.h"
 #include "renderer.h"
 #include "VertexDeclaration.h"
-#include "logString.h"
+#include "logstring.h"
 #include "user_profile.h"
 #include "kshape.h"
 

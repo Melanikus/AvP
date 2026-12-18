@@ -1,0 +1,19 @@
+// render_gl_surface.h: which surface the OpenGL renderer is drawing on. Written 2026-12-15 for the AvP port.
+//
+// Direct3D 9 puts a pixel's centre at its corner and OpenGL at its middle, so the same place on the screen lands half a pixel off between the two.
+// render_gl.cpp's FromDirect3D (the end of every vertex shader) moves each corner back by half a pixel, and to do that it needs the size of the surface
+// being drawn on. The window's own surface is said at the start of every frame, by R_BeginScene. Anything that draws into a picture of another size (a
+// framebuffer) says that picture's size when it makes it the surface drawn on, and the window's again when the window comes back.
+#ifndef RENDER_GL_SURFACE_H
+#define RENDER_GL_SURFACE_H
+
+// width and height in pixels; a size under 1 in either way changes nothing
+void RenderGL_SetHalfPixelFor(int width, int height);
+
+// For a file that makes programs of its own (render_gl_card.cpp, AvPx's rain, waterfalls and water) and wants the same FromDirect3D as every vertex shader of the loader:
+// the GLSL text they all begin with (the version line, HalfPixel, FromDirect3D, "#line 1"), so there is one copy of it, and the shift HalfPixel is given for the surface
+// being drawn on now: x = 1 over its width, y = minus 1 over its height. Both only after the renderer has started
+const char *RenderGL_VertexHelpers();
+void RenderGL_HalfPixel(float *twoNumbers);
+
+#endif

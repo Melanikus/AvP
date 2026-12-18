@@ -72,10 +72,10 @@
 //   RelayKey and its checks here are gone
 
 #include "3dc.h"
-#include "enet\enet.h"
+#include "enet/enet.h"
 #include "console.h"
-#include "configFile.h"
-#include "logString.h"
+#include "ConfigFile.h"
+#include "logstring.h"
 #include "menus.h"
 #include "mp_config.h"
 #include "networking.h"
@@ -95,6 +95,9 @@
 #include "net_watch.h"
 #include <assert.h>
 #include <random>
+#ifdef _WIN32
+#include <objbase.h>   // CoCreateGuid (Modified 2026-12-15 for the AvP port: it came in with Direct3D 9 through renderer.h before). Elsewhere windows.h names it.
+#endif
 
 #include "MemoryStream.h"
 

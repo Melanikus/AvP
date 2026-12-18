@@ -190,7 +190,9 @@ void* LinkSwitchBehaveInit(void* bhdata, STRATEGYBLOCK* sbptr)
 					pnew_txactrlblk->tac_node = 0;
 					pnew_txactrlblk->tac_txarray = GetTxAnimArrayZ(shape_num, item_num);
 
-					while(pnew_txactrlblk->tac_txarray[num_seq+1])num_seq++;
+					// The list is pointer-sized places, the number shown first and then one sequence in each place, up to an empty one
+					// (CreateTxAnimUVArray, kshape.cpp), so it's counted a pointer at a time. (Changed 2026-12-15 for the AvP port.)
+					while(((void *const *) pnew_txactrlblk->tac_txarray)[num_seq+1])num_seq++;
 
 					// the sequence it rests on comes from the level file, and it's used as a place in this list of sequences
 					if(ls_tt->rest_state >= 0 && ls_tt->rest_state < num_seq)
@@ -851,6 +853,7 @@ typedef struct link_switch_save_block
 	int txanim_sequence;
 
 }LINK_SWITCH_SAVE_BLOCK;
+static_assert(sizeof(LINK_SWITCH_SAVE_BLOCK) == 60, "LINK_SWITCH_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
 //defines for load/save macros

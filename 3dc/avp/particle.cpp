@@ -5204,6 +5204,7 @@ typedef struct particle_save_block_header
 	//followed by paricle array after this block
 
 }PARTICLE_SAVE_BLOCK_HEADER;
+static_assert(sizeof(PARTICLE_SAVE_BLOCK_HEADER) == 16, "PARTICLE_SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 void Load_Particles(SAVE_BLOCK_HEADER* header)
 {
@@ -5286,6 +5287,7 @@ typedef struct explosion_save_block_header
 	//followed by explosion array after this block
 
 }EXPLOSION_SAVE_BLOCK_HEADER;
+static_assert(sizeof(EXPLOSION_SAVE_BLOCK_HEADER) == 12, "EXPLOSION_SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 
 
@@ -5383,6 +5385,7 @@ typedef struct pheromone_save_block_header
 	//followed by pheromone array after this block
 
 }PHEROMONE_SAVE_BLOCK_HEADER;
+static_assert(sizeof(PHEROMONE_SAVE_BLOCK_HEADER) == 12, "PHEROMONE_SAVE_BLOCK_HEADER is kept in a file or sent over the network: its size is part of the format");
 
 
 

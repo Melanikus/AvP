@@ -22,6 +22,7 @@
 #include "tables.h"
 #include "savegame.h"
 #include "save_checks.h"
+#include "hudson.h"   // Hudson_TrackSoundPlaced: a run's log says where a carried object's track puts its sounds
 #include <math.h>
 
 /*--------------------**
@@ -49,6 +50,7 @@ typedef struct track_save_block
 	int end_sound_time_left;
 	
 }TRACK_SAVE_BLOCK;
+static_assert(sizeof(TRACK_SAVE_BLOCK) == 36, "TRACK_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -381,23 +383,44 @@ void Update_Track_Position_Only(TRACK_CONTROLLER* tc)
 	}
 }
 
+// WHERE A TRACK'S SOUNDS PLAY FROM (added 2026-12-18 for the AvP port, AvP #468): the place of the object the track moves, as the 1999 code
+// gave it. The track's start, middle and end sounds all take their place from here, and in a run Hudson's log says where they were put
+// (hudson.cpp, Hudson_TrackSoundPlaced)
+static VECTORCH TrackSoundPlace(TRACK_CONTROLLER const* tc)
+{
+	VECTORCH const place = tc->sbptr->DynPtr->Position;
+
+	Hudson_TrackSoundPlaced(tc->sbptr, &place);
+	return place;
+}
+
+static void StartTrackSound(TRACK_CONTROLLER const* tc, TRACK_SOUND* ts)
+{
+	VECTORCH place = TrackSoundPlace(tc);
+
+	Start_Track_Sound(ts, &place);
+}
+
+static void UpdateTrackSound(TRACK_CONTROLLER const* tc, TRACK_SOUND* ts)
+{
+	VECTORCH place = TrackSoundPlace(tc);
+
+	Update_Track_Sound(ts, &place);
+}
+
 void Update_Track_Position(TRACK_CONTROLLER* tc)
 {
-	DYNAMICSBLOCK* dynptr;
-	
 	GLOBALASSERT(tc);
 
 	if (!tc->playing) return;
 
 	GLOBALASSERT(tc->sbptr);
 	GLOBALASSERT(tc->sections);
-
-	dynptr=tc->sbptr->DynPtr;
-	GLOBALASSERT(dynptr);
+	GLOBALASSERT(tc->sbptr->DynPtr);
 
 	if (tc->playing_start_sound)
 	{
-		Update_Track_Sound(tc->start_sound,&dynptr->Position);
+		UpdateTrackSound(tc, tc->start_sound);
 		if (tc->start_sound->playing)
 		{
 			return;
@@ -405,7 +428,7 @@ void Update_Track_Position(TRACK_CONTROLLER* tc)
 		tc->playing_start_sound=FALSE;
 		if (tc->sound)
 		{
-			Start_Track_Sound(tc->sound,&tc->sbptr->DynPtr->Position);
+			StartTrackSound(tc, tc->sound);
 		}
 	}
 
@@ -431,14 +454,14 @@ void Update_Track_Position(TRACK_CONTROLLER* tc)
 	{
 		if (tc->playing)
 		{
-			Update_Track_Sound(tc->sound,&dynptr->Position);
+			UpdateTrackSound(tc, tc->sound);
 		}
 		else
 		{
 			Stop_Track_Sound(tc->sound);
 			if (tc->end_sound)
 			{
-				Start_Track_Sound(tc->end_sound,&tc->sbptr->DynPtr->Position);
+				StartTrackSound(tc, tc->end_sound);
 			}
 		}
 	}
@@ -503,11 +526,11 @@ void Start_Track_Playing(TRACK_CONTROLLER* tc)
 	if (tc->start_sound)
 	{
 		tc->playing_start_sound=1;
-		Start_Track_Sound(tc->start_sound,&tc->sbptr->DynPtr->Position);
+		StartTrackSound(tc, tc->start_sound);
 	}
 	else if (tc->sound)
 	{
-		Start_Track_Sound(tc->sound,&tc->sbptr->DynPtr->Position);
+		StartTrackSound(tc, tc->sound);
 	}
 }
 
@@ -532,7 +555,7 @@ void Stop_Track_Playing(TRACK_CONTROLLER* tc)
 	}
 	if (tc->end_sound)
 	{
-		Start_Track_Sound(tc->end_sound,&tc->sbptr->DynPtr->Position);
+		StartTrackSound(tc, tc->end_sound);
 	}
 }
 

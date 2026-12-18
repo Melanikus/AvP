@@ -1,3 +1,6 @@
+// Modified 2026-12-15 by Melanikus for the AvP port:
+//   the timed steps (a gun= run's seconds, holdseconds=, crouchat=, the mirror pictures) count frames under -renderfixedtime (hudson_clock.h), and visionmode= and visionat= put a
+//   vision mode on at a frame
 // Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
 //   a run no longer waits for nobody to have touched the machine (idle= is gone), a touch no longer ends it, and the result has no touched= any more
 // Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
@@ -110,10 +113,21 @@
 // A FLARE. flare=yes has him throw a flare as each hold starts, through the same call as the key, so that a picture and a film can show what a flare's light does to the room. It's a run that looks round and
 // nothing else, and never one that compares what's on the screen. The game allows only a few at a time and throws no more past that, without saying so, and that's why the result counts the ones that really went.
 //
+// A CLOAKED PREDATOR. cloak=yes makes one 4 m in front of him as each hold starts (the nearest place with room round it and a clear view, when that one has none), and sets it cloaking the way the game starts a cloak, so that a picture shows
+// what a cloaked model looks like on the card. It does what any Predator does after that, and he takes no notice of it. One at a time: a hold that starts while the last one is still in the level makes no other. It's a run that looks round and
+// nothing else, and never one that compares what's on the screen. The log says where each was made or why none was, and the result counts them.
+//
+// A PLOT FILM. plotfilm=121 fires the level's plot message 121 as the first hold starts, through the call a mission's message makes (StartTriggerPlotFMV), so that a level's film screen (a picture named triggered_plot, in Area52 and the
+// like) plays FMVs/message121.smk, and a picture shows it. A level with no such screen, or no such file, plays nothing, and says so in the log, and the result says whether the film was playing. wall= can't stand him in front of the
+// screen in Area52 (it only looks at the polygons of rooms with no behaviour of their own, and a run of 2026-12-15 found none named triggered_plot there), so plotfilm= does it itself when there is no wall=: when he has settled where the level put him,
+// it looks at the polygons of every room and of every object that is awake, stands him in front of the biggest one that shows the screen's picture, he settles again facing it, and the views are a wall='s. It says what it found, and refuses (the level ends,
+// kHudsonExitNoSuchWall) with no film screen, with none to stand in front of, or with a wall in the way of his view of it; with more than one screen it says so and takes the biggest. With wall= given, wall= puts him where it says.
+// It's a run that looks round and nothing else.
+//
 // SHOWING THE WINDOW. A run's window stays out of the way: it can't be activated and has no taskbar button. show=yes is for someone watching or recording: it opens as a normal game's window does and comes to the front, and Alt+F4 closes it.
 // It writes where the window is to hudson-window.txt as it goes, for someone who can't see it.
 //
-// THE SIZE. A run is 1280x720, so that one run compares with the last. size= can ask for 1600x900, 1920x1080 or 2560x1440, and for the HUD's pictures 640x480, 1024x768 or 3440x1440. A run sharing the machine is 1920x1080 unless it says otherwise or saves pictures, because someone may be watching, and it gives way
+// THE SIZE. A run is 1280x720, so that one run compares with the last. size= can ask for 1600x900, 1920x1080 or 2560x1440, and for the HUD's pictures 640x480, 1024x768 or 3440x1440, and 320x240 for a film of a whole level inside the film file's 2 GB. A run sharing the machine is 1920x1080 unless it says otherwise or saves pictures, because someone may be watching, and it gives way
 // to 1280x720 if that doesn't fit the main screen. The result line says what size it really was.
 //
 // READING WHAT HE SEES. vision=check reads the frame's three surface pictures once in each hold, and says in the log what's missing, with the polygon it's on. hudson_vision.h says what it counts. It stops the game for a moment each view, so such a run says nothing about timings.
@@ -130,28 +144,33 @@
 // Only two small places here touch the shadow code: Hudson_SetTheMode, and what reads the mode back. Leave those out, and a run can be added to a local build of an older branch, to compare with.
 
 #include "3dc.h"
+#ifdef USE_D3D9   // (Modified 2026-12-15 for the AvP port: pictures taken from a card are the Windows renderer's; a run with no screen takes none)
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
+#endif
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
 #include "gamedef.h"
-#include "logString.h"
+#include "logstring.h"
 #include "ConfigFile.h"
 #include "psnd.h"
 #include "psndplat.h"
 #include "detaillevels.h"
 #include "networking.h"
 #include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
-#include "enet\enet.h"
+#include "enet/enet.h"
 #include <psapi.h>
+#ifdef USE_D3D9
 #include "d3_func.h"
+#endif
 #include "bh_types.h"
 
 #include "targeting.h"
 #include "weapons.h"
 #include "pldghost.h"
 #include "pldnet.h"
+#include "platform_time.h"
 
 extern NetID AvPNetID;
 extern MODULE *playerPherModule;
@@ -179,7 +198,7 @@ extern int InGameMenusAreRunning(void);                             // menus.cpp
 #include "equipment.h"
 #include "los.h"
 #include "extents.h"
-#include "Player.h"
+#include "player.h"
 #include "view_switches.h"
 #include "pvisible.h"
 #include "pheromone.h"
@@ -205,9 +224,12 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "surface_pictures.h"
 #include "shadow_shoot.h"
 #include "TextureManager.h"
+#include "FmvCutscenes.h"   // plotfilm=: the level's film screens (FMVTexture), to stand in front of one
 #include "hudson.h"
 #include "load_shape.h"
 #include "hudson_plan.h"
+#include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
+#include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
 #include "custom_maps.h"
 #include "hmodel.h"
@@ -215,6 +237,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "weapon_revolver.h"
 #include "static_scene.h"
 #include "hudson_strategies.h"
+#include "avpx_parent.h"   // AvPxParent_IsChild: which objects follow a track object, for Hudson_TrackSoundPlaced
 #include "level_events.h"
 #include "coop_reach.h"
 #include "hudson_nav.h"
@@ -227,6 +250,23 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "pldghost.h"
 #include "hudson_nav_plan.h"
 #include "hudson_play.h"
+#ifndef USE_D3D9
+#include "platform_gl.h"            // PlatformGL_IsReady, PlatformGL_Size: whether there is a window with a context to read a frame from
+#include "platform_gl_readback.h"   // PlatformGL_ReadFrame: the frame OpenGL has drawn, for the film
+#include "screen_save_gl.h"         // ScreenSaveGL_ToFile: the screen as it is now, in a PNG file (the game's own, shared with the picture at a frame)
+#endif
+
+#ifndef USE_D3D9
+// What a run with no graphics card needs of Direct3D's description of a surface: the film's size, kept and handed on, and never read from a card (Modified 2026-12-15 for the AvP port: a system with no Direct3D)
+struct D3DSURFACE_DESC
+{
+	unsigned int Width;
+	unsigned int Height;
+	unsigned int Format;
+};
+#endif
+
+#include "render_tripwire.h"   // Headless: a run with no screen keeps no picture and no film (added 2026-12-03 for the AvP port)
 
 #include <math.h>
 #include <process.h>
@@ -236,7 +276,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include <map>
 #include <string>
 #include <vector>
-#include <windows.h>
+#include "os_header.h"
 
 // The commit this was built from, for the result. This file isn't in the repository, and nothing in the repository writes it: whoever builds the game can make 3dc/build_commit.h with one line,
 // #define AVP_BUILD_COMMIT "abc1234". Without it the result says "not known". tools/hudson/run-hudson.ps1 also keeps a fingerprint of the exe, which is right whatever this says.
@@ -271,6 +311,15 @@ extern int ModuleArraySize;                        // how many rooms the level h
 extern int GlobalFrameCounter;                     // the game's frame count, stamped under a film's clock (added 2026-12-03 for the AvP port)
 void ViewSwitches_AskLighting(int choice);         // d3d_render.cpp: the way the game's commands and menu ask
 bool ViewSwitches_MainDrawWentThroughHeights();    // d3d_render.cpp
+
+// THE CLOCK THE TIMED STEPS COUNT SECONDS ON (added 2026-12-15 for the AvP port; hudson_clock.h says why): the wall clock, except under -renderfixedtime, where every frame counts
+// as 16 ms, so the step that is "at second 9" is at the same frame in every program. A gun= run's steps and the crouch's, the mirror pictures, and each hold's length (holdseconds=) read it
+static DWORD HudsonRunClock()
+{
+	static uint32_t last = 0;
+
+	return HudsonClock::Now(RenderSeam_FixedTime, GlobalFrameCounter, (uint32_t)Platform_TickCount(), &last);
+}
 
 bool HudsonRunIsOn = false;
 bool HudsonBreaksPrisms = false;
@@ -382,11 +431,15 @@ static char marineName[SB_NAME_LENGTH] = { 0 };
 static VECTORCH marinePlaceLastFrame = { 0, 0, 0 };
 static int viewNow = 0;
 static DWORD settlingSince = 0;
+static long framesSettling = 0;   // the frames since he was last put at a view and began to settle (MillisecondsSettling)
 static DWORD lastSettlingReportAt = 0;
 static VECTORCH toldToFaceFrom = { 0, 0, 0 };   // where he was when he was last told which way to face
 static DWORD holdStartedAt = 0;
 static bool pictureTakenThisHold = false;
 static long flaresThrown = 0;
+static long cloakedPredatorsMade = 0;   // cloak=yes: how many were really made
+static STRATEGYBLOCK *cloakedPredatorMade = 0;   // the last one made, to know whether it is still in the level
+static int plotFilmState = 0;   // plotfilm=: 0 not fired, 1 fired and the film was playing, 2 fired and it was not
 // save= (SaveIfItIsTime): what came of the save, and the save file's name (its last part only: the folders are the player's), for the result
 static const char *saveSaid = "not-yet";
 static char saveFileName[MAX_PATH] = { 0 };
@@ -479,6 +532,48 @@ static const char *WhereTheMouseIs()
 }
 
 // What the graphics card was given, which is what counts: a size it won't take falls back to another by itself. A run stopped before the card was set up has no answer yet, and its size says 0x0.
+// Whether this run has no screen. A system whose renderer draws nothing never has one; one with an OpenGL window has one unless -renderheadless says not (Modified 2026-12-15 for
+// the AvP port: it was only the -renderheadless switch; then always true off Windows, until the Linux game got a window with a picture to keep)
+static bool NoScreen()
+{
+#ifdef USE_D3D9
+	return Headless;
+#else
+	return Headless || !PlatformGL_IsReady();
+#endif
+}
+
+// Whether there is no frame to read for a film. A run with no screen has none. On Windows that is -renderheadless; elsewhere it is a program with no window
+// and context to read from (Modified 2026-12-15 for the AvP port: the Linux game with an OpenGL window films itself, as a Hudson run on Windows does)
+static bool NoFrameToRead()
+{
+#ifdef USE_D3D9
+	return Headless;
+#else
+	return !PlatformGL_IsReady();
+#endif
+}
+
+// The main screen's size, which a window asked for has to fit in. A run with no screen draws nothing, so any size fits it.
+static int MainScreenWidth()
+{
+#ifdef _WIN32
+	return GetSystemMetrics(SM_CXSCREEN);
+#else
+	return 1 << 30;
+#endif
+}
+
+static int MainScreenHeight()
+{
+#ifdef _WIN32
+	return GetSystemMetrics(SM_CYSCREEN);
+#else
+	return 1 << 30;
+#endif
+}
+
+#ifdef USE_D3D9
 static const char *WhetherItWaitsForTheScreen()
 {
 	if (d3d.d3dpp.BackBufferWidth == 0)
@@ -488,6 +583,33 @@ static const char *WhetherItWaitsForTheScreen()
 
 	return d3d.d3dpp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? "off" : "on";
 }
+
+static unsigned int ScreenWidthGiven()
+{
+	return d3d.d3dpp.BackBufferWidth;
+}
+
+static unsigned int ScreenHeightGiven()
+{
+	return d3d.d3dpp.BackBufferHeight;
+}
+#else
+// (Modified 2026-12-15 for the AvP port: there's no graphics card on a system whose renderer draws nothing, so nothing was given to one)
+static const char *WhetherItWaitsForTheScreen()
+{
+	return "unknown";
+}
+
+static unsigned int ScreenWidthGiven()
+{
+	return 0;
+}
+
+static unsigned int ScreenHeightGiven()
+{
+	return 0;
+}
+#endif
 
 static const char *WordForLightingDrawn()
 {
@@ -562,11 +684,11 @@ static void FinishTheVideo(HudsonVideoFacts *facts)
 static void WaitForTheResultToBeOnDisk()
 {
 	DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;
-	DWORD const started = GetTickCount();
+	DWORD const started = Platform_TickCount();
 
-	while (!resultIsOnDisk && GetTickCount() - started < most)
+	while (!resultIsOnDisk && Platform_TickCount() - started < most)
 	{
-		Sleep(10);
+		Platform_Sleep(10);
 	}
 }
 
@@ -621,7 +743,7 @@ static void WriteResult(const char *howItEnded, int code)
 	}
 
 	_snprintf(line, sizeof(line) - 1, "commit=%s level=%s frames_asked=%d frames_done=%ld seconds=%.1f rooms_asked=%d rooms_reached=%ld views_done=%ld pictures=%ld%s lighting=%s shadows=%s static_frames=%ld/%ld size=%ux%u vsync=%s focus_frames=%ld mouse=%s sound=%s machine=%s ended=%s exit=%d", AVP_BUILD_COMMIT, plan.level, plan.frames, framesDone,
-		(double)(GetTickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, d3d.d3dpp.BackBufferWidth, d3d.d3dpp.BackBufferHeight, WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
+		(double)(Platform_TickCount() - startedAt) / 1000.0, plan.rooms, roomsReached, viewsDone, picturesSaved, fight, WordForLightingDrawn(), WordForShadowsDrawn(), staticFramesWithWalls, staticFramesAsked, ScreenWidthGiven(), ScreenHeightGiven(), WhetherItWaitsForTheScreen(), framesWithTheFocus, WhereTheMouseIs(), SoundSys_IsOn() ? "on" : "off", plan.machineShared ? "shared" : "alone", howItEnded, code);
 
 	FILE *const file = PlainWrite_FOpen(path.c_str(), "w");
 
@@ -655,6 +777,7 @@ static void WriteResult(const char *howItEnded, int code)
 		fprintf(file, "lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\n", plan.lampOn ? "on" : plan.lampBlink ? "blink" : "off", plan.lampReal ? "real" : "painted", plan.lampWide ? "wide" : "shoulder", ShoulderLamp_FramesDrawn(), ShoulderLamp_FramesAsARealLight(),
 			lampSize / 100, lampSize % 100);
 		fprintf(file, "flares_thrown=%ld\n", flaresThrown);
+		fprintf(file, "cloaked_predators=%ld plot_film=%d plot_film_playing=%s\n", cloakedPredatorsMade, plan.plotFilm, plan.plotFilm == 0 ? "off" : plotFilmState == 1 ? "yes" : plotFilmState == 2 ? "no" : "not-yet");
 
 		// save=: whether the game wrote its save (SaveIfItIsTime says each answer), only in a run that asked for one
 		if (plan.saveAtSeconds != 0)
@@ -768,7 +891,7 @@ static bool saidFramesStopped = false;
 static void WatchForFramesStopping()
 {
 	LONG const frames = framesDone;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (frames != framesLastSeen)
 	{
@@ -792,6 +915,7 @@ static void WatchForFramesStopping()
 
 	saidFramesStopped = true;
 
+#ifdef _WIN32
 	GUITHREADINFO state;
 	memset(&state, 0, sizeof(state));
 	state.cbSize = sizeof(state);
@@ -803,6 +927,12 @@ static void WatchForFramesStopping()
 		(state.flags & GUI_INMOVESIZE) ? "yes" : "no", (state.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)) ? "yes" : "no",
 		IsIconic(hWndMain) ? "yes" : "no", (state.hwndCapture == hWndMain) ? "yes" : "no");
 	LogString(line);
+#else
+	// No window on this system, so nothing of one to say (Modified 2026-12-15 for the AvP port: the window's own state is Windows')
+	char line[100] = { 0 };
+	_snprintf(line, sizeof(line) - 1, "hudson: no new frame for %lu seconds, at frame %ld", (unsigned long)(kFramesHaveStoppedAfterMilliseconds / 1000), frames);
+	LogString(line);
+#endif
 }
 
 // #198, a clean early stop (added 2026-11-10 by Melanikus (Third) for the AvP port): whether a hudson-stop file in the run's own folder
@@ -852,19 +982,19 @@ static unsigned __stdcall WatchdogThread(void *)
 
 	for (;;)
 	{
-		Sleep(kWatchdogLooksEveryMilliseconds);
+		Platform_Sleep(kWatchdogLooksEveryMilliseconds);
 
 		WatchForFramesStopping();
 
 		// this goes on through the shutdown, because that can get stuck too
-		if (GetTickCount() - startedAt > (DWORD)plan.seconds * 1000)
+		if (Platform_TickCount() - startedAt > (DWORD)plan.seconds * 1000)
 		{
 			EndAtOnce("it went past its time limit", kHudsonExitOutOfTime);
 		}
 
 		// levelstart= (#229): the level's first frame hasn't come in that many seconds from the run's start, so it never got into the level. Its own
 		// end, so that a broken copy whose set-up hangs reads as that, with how far it got, and not as a run that merely ran out of time
-		if (plan.levelStartSeconds > 0 && framesDone == 0 && GetTickCount() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
+		if (plan.levelStartSeconds > 0 && framesDone == 0 && Platform_TickCount() - startedAt > (DWORD)plan.levelStartSeconds * 1000)
 		{
 			EndAtOnce(plan.customMap[0] ? (std::string("it never got into the level (custommap_stage=") + customMapStage + ")").c_str() : "it never got into the level",
 				kHudsonExitNeverInLevel);
@@ -872,9 +1002,9 @@ static unsigned __stdcall WatchdogThread(void *)
 
 		// #198: someone asked it to end, with a hudson-stop file. It ends the same way as at its time limit: the result written and the
 		// film finished (WriteResult), then the game ended. Looked for once a second, not every turn, since it asks the disk.
-		if (GetTickCount() - stopLookedAt >= 1000)
+		if (Platform_TickCount() - stopLookedAt >= 1000)
 		{
-			stopLookedAt = GetTickCount();
+			stopLookedAt = Platform_TickCount();
 
 			if (AStopFileAsksToEnd())
 			{
@@ -910,7 +1040,7 @@ void Hudson_ReadCommandLine(const char *commandLine)
 	HudsonRunIsOn = true;
 	HudsonBreaksPrisms = plan.breakPrisms;
 	HudsonWayOfDying = plan.deathWay;
-	startedAt = GetTickCount();
+	startedAt = Platform_TickCount();
 
 	// When the run started, as Windows dates a file, so a hudson-stop file left from an earlier run is too old to count (#198)
 	FILETIME now;
@@ -979,7 +1109,7 @@ int Hudson_CheckBeforeStarting()
 	// It only has to fit the main screen if that's where it goes. On the second screen it's made smaller to fit its part, and the game goes on drawing the size that was asked for.
 	RECT secondScreen = { 0, 0, 0, 0 };
 
-	if (plan.sizeAsked && !HudsonPlan_SizeFits(plan.width, plan.height, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) && (plan.windowOnMainScreen || !Hudson_FindTheSecondScreen(&secondScreen)))
+	if (plan.sizeAsked && !HudsonPlan_SizeFits(plan.width, plan.height, MainScreenWidth(), MainScreenHeight()) && (plan.windowOnMainScreen || !Hudson_FindTheSecondScreen(&secondScreen)))
 	{
 		WriteResult("a window of the size= that was asked for wouldn't fit on the main screen", kHudsonExitBadArguments);
 		return kHudsonExitBadArguments;
@@ -1106,6 +1236,12 @@ int Hudson_CheckBeforeStarting()
 	}
 
 	// A fight in plain single player has to load what it's going to make. A network game that plays like single player already loads every kind.
+	// cloak=yes makes a Predator in plain single player: its models have to be loaded
+	if (plan.cloakedPredator)
+	{
+		ForceLoad_Predator = TRUE;
+	}
+
 	if (plan.botSingle)
 	{
 		ForceLoad_Predator = ForceLoad_Predator || plan.botFight == kHudsonBotFightPredator || plan.botFight == kHudsonBotFightPlasma;
@@ -1220,16 +1356,20 @@ bool Hudson_RunFolder(char *folder, size_t size)
 		return false;
 	}
 
-	char *const lastSlash = strrchr(exePath, '\\');
+	// The last separator, whichever the system writes: a backslash on Windows, a slash on Linux (the exe's path comes from /proc/self/exe there)
+	char *const lastBackslash = strrchr(exePath, '\\');
+	char *const lastForward = strrchr(exePath, '/');
+	char *const lastSlash = (lastBackslash && (!lastForward || lastBackslash > lastForward)) ? lastBackslash : lastForward;
 
 	if (!lastSlash)
 	{
 		return false;
 	}
 
+	char const separator = *lastSlash;
 	*lastSlash = 0;
 
-	std::string const path = std::string(exePath) + "\\" + kRunFolderName;
+	std::string const path = std::string(exePath) + separator + kRunFolderName;
 
 	if (path.size() + 1 > size)
 	{
@@ -1254,7 +1394,7 @@ void Hudson_SayWhichShaderWasCompiled(const char *path)
 		return;
 	}
 
-	FILE *const file = fopen(path, "rb");
+	FILE *const file = avp_fopen(path, "rb");
 	std::vector<uint8_t> bytes;
 
 	if (file)
@@ -1281,6 +1421,7 @@ bool Hudson_StaysOutOfTheWay()
 	return HudsonRunIsOn && !plan.showWindow;
 }
 
+#ifdef _WIN32
 // With show=yes, someone wants to see this window. Windows can get in the way of that in three ways, so each is dealt with. The first ShowWindow of a program can be ignored, if whatever started it, like Steam,
 // said how to show it, so it's asked again. It can refuse to let a program come to the front, but not to put its window above the others for a moment. And a window can end up on a monitor that's gone.
 void Hudson_BringTheWindowForward()
@@ -1443,6 +1584,49 @@ void Hudson_SayWhereTheWindowWent()
 		onTheMainOne ? "the main screen" : "not the main screen", (onTheMainOne && !plan.windowOnMainScreen) ? " There's no second screen, so it stays there." : "");
 	LogString(line);
 }
+#else
+// A system with no window has none to bring forward or place, and no second screen (Modified 2026-12-15 for the AvP port: the window and its screens are Windows')
+// The three the game calls start as their Windows ones do, by doing nothing unless a run is on (tools/check-hudson-asleep.ps1, rule 4), so that check
+// holds here too. Modified 2026-12-18 for the AvP port.
+void Hudson_BringTheWindowForward()
+{
+	if (!HudsonRunIsOn)
+	{
+		return;
+	}
+
+	// a run here has no window to bring forward
+}
+
+static void SayWhereTheWindowIs(LONG)
+{
+}
+
+static bool Hudson_FindTheSecondScreen(RECT *)
+{
+	return false;
+}
+
+bool Hudson_PlaceTheWindow(int *, int *, int *, int *)
+{
+	if (!HudsonRunIsOn)
+	{
+		return false;
+	}
+
+	return false;   // a run here has no window, so none is placed
+}
+
+void Hudson_SayWhereTheWindowWent()
+{
+	if (!HudsonRunIsOn)
+	{
+		return;
+	}
+
+	// a run here has no window to say anything about
+}
+#endif
 
 void Hudson_SetVideoSettings()
 {
@@ -1452,7 +1636,7 @@ void Hudson_SetVideoSettings()
 	}
 
 	// With no second screen, or with screen=main, the window goes in the top left of the main screen, so it has to fit there. On a second screen it's made smaller if it has to be. A size somebody asked for and doesn't fit is refused in Hudson_CheckBeforeStarting. One nobody asked for just gives way.
-	bool const fits = HudsonPlan_SizeFits(plan.width, plan.height, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+	bool const fits = HudsonPlan_SizeFits(plan.width, plan.height, MainScreenWidth(), MainScreenHeight());
 	int const width = (fits || plan.sizeAsked) ? plan.width : kHudsonDefaultWidth;
 	int const height = (fits || plan.sizeAsked) ? plan.height : kHudsonDefaultHeight;
 
@@ -1596,8 +1780,18 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 	std::string const pictures = std::string(folder ? folder : "") + "pictures\\";
 	char name[48] = { 0 };
 
-	CreateDirectoryA(pictures.c_str(), NULL);
 	_snprintf(name, sizeof(name) - 1, "lamp-%02d-%s.png", lampCompareNumber, stage);
+
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-03 for the AvP port.
+	if (NoScreen())
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
+		return;
+	}
+
+#ifdef USE_D3D9
+	CreateDirectoryA(pictures.c_str(), NULL);
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DSurface9 *screen = 0;
@@ -1620,6 +1814,7 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 	{
 		LogErrorString(std::string("hudson: couldn't save ") + name);
 	}
+#endif
 }
 
 void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
@@ -1639,10 +1834,12 @@ void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
 	{
 		LogString(std::string("hudson: no surface picture this frame, for ") + name);
 	}
+#ifdef USE_D3D9
 	else if (!PlainWrite_TextureToFile(pictures + name, D3DXIFF_PNG, surface, NULL))
 	{
 		LogErrorString(std::string("hudson: couldn't save ") + name);
 	}
+#endif
 }
 
 static STRATEGYBLOCK *TheAlienJustMadeAt(const VECTORCH &spot);
@@ -2198,7 +2395,7 @@ void Hudson_CrouchInput(void *playerStatus)
 
 	static DWORD started = 0;
 	static bool said = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonRunClock();
 
 	if (started == 0)
 	{
@@ -2233,7 +2430,7 @@ void Hudson_GunInput(void *playerStatus)
 	static bool pictureTaken[kGunMostStatesWithPictures] = { false };
 
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
-	DWORD const now = GetTickCount();
+	DWORD const now = HudsonRunClock();
 
 	if (started == 0)
 	{
@@ -2400,7 +2597,7 @@ void Hudson_GunInput(void *playerStatus)
 	{
 		static DWORD lastMirrorPicture = 0;
 		static int mirrorPictures = 0;
-		DWORD const clock = GetTickCount();
+		DWORD const clock = HudsonRunClock();
 
 		status->Mvt_InputRequests.Flags.Rqst_TurnRight = 1;
 		status->Mvt_TurnIncrement = ONE_FIXED / 2;
@@ -2576,21 +2773,21 @@ void Hudson_GunInput(void *playerStatus)
 
 	// How long a shot takes. The game fires after this function has run, so when a round has just gone, the time since this function last ran is the frame that fired it. It's set against the ordinary frames since the shot before.
 	{
-		static LARGE_INTEGER lastTicks = { 0 }, ticksPerSecond = { 0 };
+		static int64_t lastTicks = 0, ticksPerSecond = 0;
 		static double ordinaryMilliseconds = 0.0;
 		static int ordinaryFrames = 0;
-		LARGE_INTEGER ticks;
+		int64_t ticks;
 
-		if (ticksPerSecond.QuadPart == 0)
+		if (ticksPerSecond == 0)
 		{
-			QueryPerformanceFrequency(&ticksPerSecond);
+			ticksPerSecond = Platform_TicksPerSecond();
 		}
 
-		QueryPerformanceCounter(&ticks);
+		ticks = Platform_Ticks();
 
-		if (lastTicks.QuadPart != 0)
+		if (lastTicks != 0)
 		{
-			double const milliseconds = (double)(ticks.QuadPart - lastTicks.QuadPart) * 1000.0 / (double)ticksPerSecond.QuadPart;
+			double const milliseconds = (double)(ticks - lastTicks) * 1000.0 / (double)ticksPerSecond;
 
 			if (slot == lastSlot && rounds < lastRounds)
 			{
@@ -2936,6 +3133,255 @@ static bool ChooseTheWall(HudsonWallSpot *chosen)
 	return true;
 }
 
+// WHERE THE LEVEL'S FILM SCREEN IS (plotfilm=). wall= only reads the polygons of rooms with no behaviour of their own, and a film screen is not always one of those (Area52's is not: a run of 2026-12-15 found none
+// there). So this looks at every place a level keeps polygons: all the rooms', and those of every object that is awake. It stands him in front of the biggest polygon that shows the screen's picture, as wall= would
+// stand him, and sets the same numbers, so that the views of the run, and their steps along the "wall", are the ones wall= has. It says aloud what it found, and the level ends (the caller does it) when there is
+// no film screen, or none with a place to stand in front of it.
+static bool filmScreensLookedFor = false;
+static bool filmScreenIsTheWall = false;
+static int filmScreenMiddle[3] = { 0, 0, 0 };
+
+// A Hudson run never looks for the level's film screens when the level loads (winmain.cpp says so in the log), so a run that wants one looks, once.
+static void Hudson_LookForTheFilmScreens()
+{
+	extern void ScanImagesForFMVs();
+
+	if (!filmScreensLookedFor)
+	{
+		filmScreensLookedFor = true;
+		ScanImagesForFMVs();
+	}
+}
+
+struct FilmScreenPlace
+{
+	HudsonWallSpot spot;
+	int middle[3];     // the middle of the polygon, in the world
+	int polygon;       // its number in its shape
+	int room;          // the room it's a polygon of, or -1 for an object's
+};
+
+// The polygons of one shape that show a film screen's picture. Each is a place to stand when it is upright, half a metre each way (HudsonPlan_WallSpot), and has a room to stand in. at and turn put the shape in the
+// world: a room's polygons are placed by the room's place alone (turn is 0), an object's by its place and its turn. Gives back how many polygons showed the picture at all, so a refusal can say that they were there.
+static int Hudson_FilmScreenPolygons(SHAPEHEADER const *shape, texID_t picture, VECTORCH const &at, MATRIXCH *turn, int roomNumber, MODULE const *room, std::vector<FilmScreenPlace> *found)
+{
+	if (!shape || !shape->items || !shape->points || !*shape->points || !shape->sh_normals || !*shape->sh_normals)
+	{
+		return 0;
+	}
+
+	VECTORCH const *const points = (VECTORCH const *)*shape->points;
+	int showing = 0;
+
+	for (int polygonNumber = 0; polygonNumber < shape->numitems; polygonNumber++)
+	{
+		POLYHEADER const *const polygon = (POLYHEADER const *)shape->items[polygonNumber];
+
+		if (!polygon || polygon->PolyItemType == I_ZB_GouraudPolygon || (polygon->PolyFlags & iflag_notvis) || (((uint32_t)polygon->PolyColour & ClrTxDefn) != (uint32_t)picture))
+		{
+			continue;
+		}
+
+		showing++;
+
+		int const place = polygon->PolyNormalIndex;   // counted in single numbers, three for each polygon
+
+		if (place < 0 || place > (shape->numitems - 1) * 3)
+		{
+			continue;
+		}
+
+		int corners[kMostCornersOfAWall][3];
+		int count = 0;
+		int const *const cornerNumbers = &polygon->Poly1stPt;
+		bool cornersAreGood = true;
+		long long sum[3] = { 0, 0, 0 };
+
+		for (; count < kMostCornersOfAWall && cornerNumbers[count] != kEndOfCorners; count++)
+		{
+			if (cornerNumbers[count] < 0 || cornerNumbers[count] >= shape->numpoints)
+			{
+				cornersAreGood = false;
+				break;
+			}
+
+			VECTORCH point = points[cornerNumbers[count]];
+
+			if (turn)
+			{
+				VECTORCH turned;
+
+				RotateAndCopyVector(&point, &turned, turn);
+				point = turned;
+			}
+
+			corners[count][0] = point.vx + at.vx;
+			corners[count][1] = point.vy + at.vy;
+			corners[count][2] = point.vz + at.vz;
+			sum[0] += corners[count][0];
+			sum[1] += corners[count][1];
+			sum[2] += corners[count][2];
+		}
+
+		VECTORCH face = *(VECTORCH const *)(*shape->sh_normals + place);
+
+		if (turn)
+		{
+			VECTORCH turned;
+
+			RotateAndCopyVector(&face, &turned, turn);
+			face = turned;
+		}
+
+		FilmScreenPlace candidate;
+
+		if (!cornersAreGood || count < 3 || !HudsonPlan_WallSpot(corners, count, face.vx, face.vy, face.vz, &candidate.spot))
+		{
+			continue;
+		}
+
+		VECTORCH standHere = { candidate.spot.x, candidate.spot.y, candidate.spot.z };
+		MODULE const *const standsIn = ModuleFromPosition(&standHere, (MODULE *)0);
+
+		// A room's polygon needs room to stand in front of it inside that same room, as a wall= has. An object's only needs to be inside some room of the level.
+		if (!standsIn || (room && standsIn != room))
+		{
+			continue;
+		}
+
+		for (int axis = 0; axis < 3; axis++)
+		{
+			candidate.middle[axis] = (int)(sum[axis] / count);
+		}
+
+		candidate.polygon = polygonNumber;
+		candidate.room = roomNumber;
+		found->push_back(candidate);
+	}
+
+	return showing;
+}
+
+// Puts where to stand in front of the film screen in place, and sets what a wall= sets. False, with the log saying why, when the level has no film screen, or none with a place to stand in front of it.
+static bool Hudson_StandInFrontOfTheFilmScreen(VECTORCH *place)
+{
+	extern DISPLAYBLOCK *ActiveBlockList[];
+	extern int NumActiveBlocks;
+
+	char line[400];
+
+	Hudson_LookForTheFilmScreens();
+
+	SCENEMODULE const *const scene = MainSceneArray[0];   // the game only ever has the one
+	std::vector<FilmScreenPlace> found;
+	int screens = 0, showing = 0;
+
+	for (uint32_t s = 0; s < NumberOfFMVTextures && s < MAX_NO_FMVTEXTURES; s++)
+	{
+		if (!FMVTexture[s].IsTriggeredPlotFMV)
+		{
+			continue;
+		}
+
+		screens++;
+
+		for (int i = 0; scene && scene->sm_marray && i < ModuleArraySize; i++)
+		{
+			MODULE *const room = scene->sm_marray[i];
+
+			if (room && room->m_mapptr)
+			{
+				showing += Hudson_FilmScreenPolygons(GetShapeData(room->m_mapptr->MapShape), FMVTexture[s].textureID, room->m_world, NULL, i, room, &found);
+			}
+		}
+
+		// The objects that are awake. A room's own block has a room of its own (ObMyModule), and its polygons are the ones above.
+		for (int i = 0; i < NumActiveBlocks; i++)
+		{
+			DISPLAYBLOCK *const block = ActiveBlockList[i];
+
+			if (block && block->ObShapeData && !block->ObMyModule)
+			{
+				showing += Hudson_FilmScreenPolygons(block->ObShapeData, FMVTexture[s].textureID, block->ObWorld, &block->ObMat, -1, NULL, &found);
+			}
+		}
+	}
+
+	if (screens == 0)
+	{
+		LogString("hudson: plotfilm=: this level has no film screen (a picture of the FMVs folder with no film of its own), so there is none to stand in front of");
+		return false;
+	}
+
+	if (found.empty())
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the level has %d film screen%s, and its picture is on %d polygon%s of the rooms and of the objects that are awake, but none is upright, half a metre across and tall, with room to stand in front of it", screens, screens == 1 ? "" : "s", showing, showing == 1 ? "" : "s");
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+		return false;
+	}
+
+	// The biggest, and the first one found when two are as big
+	size_t picked = 0;
+
+	for (size_t i = 1; i < found.size(); i++)
+	{
+		if (found[i].spot.size > found[picked].spot.size)
+		{
+			picked = i;
+		}
+	}
+
+	FilmScreenPlace const &screen = found[picked];
+
+	// One screen can be two polygons, side by side or one over the other. Another place counts as another screen only if it is more than three metres from the one picked.
+	int others = 0;
+
+	for (size_t i = 0; i < found.size(); i++)
+	{
+		long long const across = (long long)found[i].middle[0] - screen.middle[0], up = (long long)found[i].middle[1] - screen.middle[1], along = (long long)found[i].middle[2] - screen.middle[2];
+
+		others += (across * across + up * up + along * along > 3000LL * 3000LL) ? 1 : 0;
+	}
+
+	if (others > 0)
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the film screen's picture is on %d places more than three metres from the biggest, so the level has more than one film screen. He stands in front of the biggest, which is size %.0f", others, screen.spot.size);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+	}
+
+	// Where each place that shows the picture is, so that a run can see which one it took and where the others are (the first eight)
+	for (size_t i = 0; i < found.size() && i < 8; i++)
+	{
+		_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: place %d of %d showing the film screen's picture: %s polygon %d, %.0f wide and %.0f tall, at %d %d %d%s", (int)i + 1, (int)found.size(), found[i].room >= 0 ? "room" : "object", found[i].polygon,
+			found[i].spot.wide, found[i].spot.tall, found[i].middle[0], found[i].middle[1], found[i].middle[2], i == picked ? " (the one he stands in front of)" : "");
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+	}
+
+	MODULE const *const room = (screen.room >= 0 && scene && scene->sm_marray) ? scene->sm_marray[screen.room] : NULL;
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=: the film screen is polygon %d of %s %s, %.0f wide and %.0f tall, at %d %d %d. He stands at %d %d %d, and the way to it is %d %d", screen.polygon,
+		screen.room >= 0 ? "room" : "an object that is awake, not a room's", room && room->name ? room->name : (screen.room >= 0 ? "with no name" : ""), screen.spot.wide, screen.spot.tall, screen.middle[0], screen.middle[1], screen.middle[2],
+		screen.spot.x, screen.spot.y, screen.spot.z, screen.spot.towardsX, screen.spot.towardsZ);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	place->vx = screen.spot.x;
+	place->vy = screen.spot.y;
+	place->vz = screen.spot.z;
+	wallTowardsX = screen.spot.towardsX;
+	wallTowardsZ = screen.spot.towardsZ;
+	wallStandX = screen.spot.x;
+	wallStandZ = screen.spot.z;
+	filmScreenMiddle[0] = screen.middle[0];
+	filmScreenMiddle[1] = screen.middle[1];
+	filmScreenMiddle[2] = screen.middle[2];
+	filmScreenIsTheWall = true;
+	return true;
+}
+
 // The same steps the game takes to move a player in a network game.
 static void MoveThePlayerTo(const VECTORCH &place)
 {
@@ -3193,6 +3639,9 @@ static void ThrowFlareForThisHold()
 	}
 }
 
+// cloak= and plotfilm= at a hold's start (below, with the helpers they use)
+static void Hudson_ShowWhatThisRunAsksFor(STRATEGYBLOCK *marine);
+
 // Is all he's doing standing in places and looking round? A fight, a walk and a strategy want him behaving as any marine would, so they don't count.
 static bool ThisRunOnlyLooksRound()
 {
@@ -3224,7 +3673,7 @@ static void SayIfTheSquadSuspectsAnything(const STRATEGYBLOCK *marine)
 
 static void StartThisView(STRATEGYBLOCK *marine)
 {
-	if (plan.wall[0])
+	if (plan.wall[0] || filmScreenIsTheWall)
 	{
 		if (!StandForThisView(marine))
 		{
@@ -3256,9 +3705,54 @@ static void StartThisView(STRATEGYBLOCK *marine)
 	marineStage = kMarineSettling;
 	framesInThisStage = 0;
 	framesSettled = 0;
-	settlingSince = GetTickCount();
+	framesSettling = 0;
+	settlingSince = Platform_TickCount();
 	lastSettlingReportAt = settlingSince;
 	toldToFaceFrom = marine->DynPtr->Position;
+}
+
+// plotfilm= with no wall=: he has settled where the level put him, and now goes in front of the level's film screen and settles again, facing it. It is done now and not when he is made because Area52's start
+// moves (he was carried 7.4 m in the first 5 seconds of a run), and the friendly marines riding with it kept turning him away from where he was told to look. By now the ride has stopped, and the objects round
+// him are awake and where they stay. He is put on the floor in front of the screen, found by looking straight down from the screen's middle height (a marine put down in the air stays there, and
+// looking down from higher up found a beam over the screen, with the camera two and a half metres above its middle).
+static void Hudson_GoInFrontOfTheFilmScreen(STRATEGYBLOCK *marine)
+{
+	static const int kAboveTheFloor = 110;   // millimetres: a body stands a little above it
+	static const int kFurthestFloor = 4000;  // millimetres below the screen's middle
+
+	VECTORCH where = marine->DynPtr->Position;
+
+	if (!Hudson_StandInFrontOfTheFilmScreen(&where))
+	{
+		EndTheLevel("plotfilm= found no film screen to stand in front of: the log says why", kHudsonExitNoSuchWall);
+		return;
+	}
+
+	VECTORCH const from = where;   // at the screen's middle height, two metres in front of it
+	VECTORCH down = { 0, ONE_FIXED, 0 };
+	MODULE const *const there = ModuleFromPosition(&where, (MODULE *)0);
+
+	if (there && ModuleCurrVisArray && ModuleCurrVisArray[there->m_index])
+	{
+		FindPolygonInLineOfSight(&down, &where, 0, marine->SBdptr);   // 0: everything that is active
+	}
+	else
+	{
+		LOS_ObjectHitPtr = NULL;
+	}
+
+	if (!LOS_ObjectHitPtr || LOS_Lambda > kFurthestFloor)
+	{
+		LogString("hudson: plotfilm=: no floor was found within four metres under the place in front of the film screen (or that room is asleep), so he can't stand there");
+		EndTheLevel("plotfilm= found no floor in front of the film screen", kHudsonExitNoSuchWall);
+		return;
+	}
+
+	where.vy = from.vy + LOS_Lambda - kAboveTheFloor;
+
+	marine->DynPtr->Position.vy = where.vy;
+	marine->DynPtr->PrevPosition.vy = where.vy;
+	StartThisView(marine);
 }
 
 // In a fight the player is only there because the game decides from where he is which rooms are up. He's standing right where the marine is, and something can't be hidden from a line of sight just by not being
@@ -3355,7 +3849,7 @@ static void MakeTheMarine(LONG frame)
 	if (plan.combatAlien)
 	{
 		MakeThePlayerAGhost();
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 	}
 
 	// CreateMarineBot counts its weapons from 1, and 0 means a random one. The rifle is number 0 in the game's own list, so it's asked for as that plus 1. Without this, a run's marine could have any gun, and one run couldn't be compared with the next.
@@ -3561,7 +4055,7 @@ static bool WatchTheStrategy(LONG frame)
 	}
 
 	VECTORCH const place = marine->DynPtr->Position;
-	DWORD const now = timeGetTime();
+	DWORD const now = Platform_Milliseconds();
 
 	if (strategyStage == kStrategySettling)
 	{
@@ -3844,10 +4338,10 @@ static WatchSurface SurfaceItsOn(const DYNAMICSBLOCK *body)
 // Called as the alien is made. The time of day and the computer's tick count are both written, so that these lines can be lined up with any others in the log.
 static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
-	SYSTEMTIME now;
+	PlatformLocalTime now;
 
-	GetLocalTime(&now);
-	watchStartedAt = GetTickCount();
+	Platform_LocalTime(&now);
+	watchStartedAt = Platform_TickCount();
 	watchFirstBlowAt = 0;
 	watchSecondsLogged = 0;
 	memcpy(watchAlienName, alien->SBname, sizeof(watchAlienName));
@@ -3871,7 +4365,7 @@ static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK
 	char line[400] = { 0 };
 
 	_snprintf(line, sizeof(line) - 1, "hudson: watch: started at %02d:%02d:%02d.%03d (tick %lu), frame %ld. The alien is at %d %d %d, in room %d. He's at %d %d %d, in room %d. Same room: %s. His room sees the alien's: %s. The alien's room sees his: %s",
-		now.wHour, now.wMinute, now.wSecond, now.wMilliseconds, (unsigned long)watchStartedAt, frame,
+		now.hour, now.minute, now.second, now.milliseconds, (unsigned long)watchStartedAt, frame,
 		alien->DynPtr->Position.vx, alien->DynPtr->Position.vy, alien->DynPtr->Position.vz, itsRoom ? itsRoom->m_index : -1,
 		marine->DynPtr->Position.vx, marine->DynPtr->Position.vy, marine->DynPtr->Position.vz, hisRoom ? hisRoom->m_index : -1,
 		sameRoom ? "yes" : "no", hisSeesIts ? "yes" : "no", itsSeesHis ? "yes" : "no");
@@ -3902,7 +4396,7 @@ static void MakeTheOtherAliens(LONG frame);
 
 static bool WatchTheAlien(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	VECTORCH const here = alien->DynPtr->Position;
 	WatchSurface const surface = SurfaceItsOn(alien->DynPtr);
 
@@ -4135,7 +4629,7 @@ static void MakeTheOtherAliens(LONG frame)
 	static const int kApart = 2000;   // mm, along the floor
 	static const int offsets[kHudsonMostTogether - 1][2] = { { kApart, 0 }, { -kApart, 0 }, { 0, kApart }, { 0, -kApart }, { kApart, kApart }, { -kApart, kApart }, { kApart, -kApart } };
 	char line[200] = { 0 };
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	while (togetherTried < plan.watchTogether - 1 && togetherTried < kHudsonMostTogether - 1 && now - togetherFirstAt >= (DWORD)(togetherTried + 1) * (DWORD)plan.watchEveryMs)
 	{
@@ -4248,7 +4742,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	alienHealthLastFrame = alien->SBDamageBlock.Health;
 	aliensMade++;
 	thisAlienIsHisTarget = false;
-	alienLastHurtAt = GetTickCount();
+	alienLastHurtAt = Platform_TickCount();
 	InterlockedExchange(&enemyState, kEnemyAlive);
 
 	// the same field a level would set, so that he's looking the right way. Seeing it, and what to do about it, is up to him
@@ -4270,7 +4764,7 @@ static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 	if (plan.watchTogether > 1)
 	{
 		togetherFirst = spot;
-		togetherFirstAt = GetTickCount();
+		togetherFirstAt = Platform_TickCount();
 		togetherTried = 0;
 		otherAliensMade = 0;
 		togetherSaidHowMany = false;
@@ -4321,7 +4815,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 	if (marineStage == kMarineSettling)
 	{
-		if (GetTickCount() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
+		if (Platform_TickCount() - thisPartOfTheFightStartedAt >= kMillisecondsBeforeTheAlien)
 		{
 			MakeTheAlien(marine, frame);
 		}
@@ -4336,7 +4830,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 			AskForAFightPicture("after-the-kill");
 		}
 
-		DWORD const sinceTheKill = GetTickCount() - thisPartOfTheFightStartedAt;
+		DWORD const sinceTheKill = Platform_TickCount() - thisPartOfTheFightStartedAt;
 
 		if (aliensMade < plan.combatAliens)
 		{
@@ -4390,7 +4884,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	if (alien && alien->SBDamageBlock.Health < alienHealthLastFrame)
 	{
 		hurtThisFrame = true;
-		alienLastHurtAt = GetTickCount();
+		alienLastHurtAt = Platform_TickCount();
 		InterlockedIncrement(&timesItWasHurt);
 		_snprintf(line, sizeof(line) - 1, "hudson: the alien was hurt at frame %ld, and has %d health left", frame, alien->SBDamageBlock.Health >> ONE_FIXED_SHIFT);
 		LogString(line);
@@ -4415,7 +4909,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 		LogString(line);
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 		return;
 	}
 
@@ -4431,7 +4925,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 	}
 
 	// Nothing in the game ends a fight like this one, so the run has to, or it would stand here until frames= ran out.
-	if (GetTickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
+	if (Platform_TickCount() - alienLastHurtAt >= kMillisecondsBeforeAFightHasStalled)
 	{
 		ReportTheFight(marine, status, alien, frame);
 		InterlockedIncrement(&fightsStalled);
@@ -4445,7 +4939,7 @@ static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 
 		marineStage = kMarineAfterTheKill;
 		framesInThisStage = 0;
-		thisPartOfTheFightStartedAt = GetTickCount();
+		thisPartOfTheFightStartedAt = Platform_TickCount();
 		return;
 	}
 
@@ -4502,7 +4996,7 @@ void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)
 
 	if (plan.watchAlien && watchFirstBlowAt == 0 && marineStage == kMarineFighting && theWatchedAliensOwn)
 	{
-		watchFirstBlowAt = GetTickCount();
+		watchFirstBlowAt = Platform_TickCount();
 		InterlockedExchange(&watchReachedMilliseconds, (LONG)(watchFirstBlowAt - watchStartedAt));
 
 		char reached[120] = { 0 };
@@ -4547,13 +5041,24 @@ static const char *HowTheFightRanOut()
 	return shotsFired > 0 ? "frames= ran out with the alien still alive" : "frames= ran out: he took the alien as a target and never fired";
 }
 
+// How long he has been settling at this view, which the limits above are measured in. With -renderfixedtime every frame counts as 16 ms
+// (io.cpp), as the film's clock does, so a slow machine gives him the same frames to land and turn as a fast one, and every run of a tour
+// takes its holds at the same frames. Otherwise it is the wall clock. (Changed 2026-12-15 for the AvP port: by the wall clock alone, the
+// slow first frames of a run on Linux's software OpenGL used up the tour's 10 s while he was still falling into room 1, so room 1 was left
+// out and every later hold came 727 frames earlier than on Windows.)
+static DWORD MillisecondsSettling()
+{
+	extern bool RenderSeam_FixedTime;
+	return RenderSeam_FixedTime ? (DWORD)framesSettling * 16u : Platform_TickCount() - settlingSince;
+}
+
 // Why he isn't settled yet: what's been holding him up, where he is, and what his own brain is doing.
 static void SayWhySettlingIsTakingSoLong(const STRATEGYBLOCK *marine, LONG frame, bool stoodStill, bool facing)
 {
 	MARINE_STATUS_BLOCK const *const status = (const MARINE_STATUS_BLOCK *)marine->SBdataptr;
 	char line[260] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((GetTickCount() - settlingSince) / 1000),
+	_snprintf(line, sizeof(line) - 1, "hudson: frame %ld: he's been settling for %lu seconds. Standing still: %s. Facing the way he was told: %s. He's at %d %d %d, facing %d %d, told %d %d, in state %d, with %s", frame, (unsigned long)((Platform_TickCount() - settlingSince) / 1000),
 		stoodStill ? "yes" : "no", facing ? "yes" : "no", marine->DynPtr->Position.vx, marine->DynPtr->Position.vy, marine->DynPtr->Position.vz, marine->DynPtr->OrientMat.mat31, marine->DynPtr->OrientMat.mat33, wantedX, wantedZ, (int)status->behaviourState, status->Target ? "a target" : "no target");
 	LogString(line);
 
@@ -4671,6 +5176,7 @@ static void WatchTheMarine(LONG frame)
 
 	if (marineStage == kMarineSettling)
 	{
+		framesSettling++;
 		framesSettled = (stoodStill && facing) ? framesSettled + 1 : 0;
 
 		// He can come to rest somewhere other than where he was put, and then the point he was told to face is the wrong way for this view. So while he's standing still and not facing the right way, he's told again from where he is.
@@ -4686,9 +5192,9 @@ static void WatchTheMarine(LONG frame)
 			}
 		}
 
-		if (GetTickCount() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
+		if (Platform_TickCount() - lastSettlingReportAt >= kMillisecondsBetweenSettlingReports)
 		{
-			lastSettlingReportAt = GetTickCount();
+			lastSettlingReportAt = Platform_TickCount();
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 		}
 
@@ -4712,12 +5218,17 @@ static void WatchTheMarine(LONG frame)
 				EndTheLevel("he can't start walking from here, or the route can't be used", kHudsonExitNoSuchRoute);
 			}
 		}
+		else if (framesSettled >= kFramesToSettle && plan.plotFilm && !plan.wall[0] && !filmScreenIsTheWall)
+		{
+			SayWhereHeIs("he goes in front of the film screen", frame, marine);
+			Hudson_GoInFrontOfTheFilmScreen(marine);
+		}
 		else if (framesSettled >= kFramesToSettle)
 		{
 			SayWhereHeIs("a hold starts", frame, marine);
 			marineStage = kMarineHolding;
 			framesInThisStage = 0;
-			holdStartedAt = GetTickCount();
+			holdStartedAt = HudsonRunClock();
 			pictureTakenThisHold = false;
 			visionTakenThisHold = false;
 
@@ -4726,13 +5237,15 @@ static void WatchTheMarine(LONG frame)
 				ThrowFlareForThisHold();
 			}
 
+			Hudson_ShowWhatThisRunAsksFor(marine);   // cloak= and plotfilm=
+
 			if (plan.compareRelief)
 			{
 				caseNow = 0;
 				DrawThisCase();
 			}
 		}
-		else if (GetTickCount() - settlingSince > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
+		else if (MillisecondsSettling() > (plan.rooms > 1 ? kMostMillisecondsToSettleOnATour : kMostMillisecondsToSettle))
 		{
 			SayWhySettlingIsTakingSoLong(marine, frame, stoodStill, facing);
 			SayWhereHeIs("he won't settle", frame, marine);
@@ -4783,20 +5296,20 @@ static void WatchTheMarine(LONG frame)
 
 			caseNow = 0;
 		}
-		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		else if (plan.pictures && !pictureTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			pictureIsDue = true;
 			pictureTakenThisHold = true;
 		}
 
 		// In the middle of a hold, the same as a picture, once he's had time to be still
-		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
+		if (plan.vision && !visionTakenThisHold && (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 500 : framesInThisStage == plan.holdFrames / 2))
 		{
 			visionIsDue = true;
 			visionTakenThisHold = true;
 		}
 
-		if (plan.compareRelief || (plan.holdSeconds > 0 ? GetTickCount() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
+		if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))
 		{
 			SayWhereHeIs("the hold ends", frame, marine);
 			InterlockedIncrement(&viewsDone);
@@ -5134,11 +5647,36 @@ static void LookAtThisFrame()
 	LogString(line);
 }
 
+// What a film's file ends in: Windows' writer makes an MP4 (also in the Windows program that draws with OpenGL: the picture is read back from the window, and the
+// writer is the same); the Linux game writes a raw film of its own (hudson_film_raw.h) that a program on Windows makes the MP4 from
+#ifdef _WIN32
+#define kFilmFileEnd ".mp4"
+#else
+#define kFilmFileEnd ".avpxraw"
+#endif
+
 // Starts the film on the first frame of the level, at the size the screen is. A film that can't start says why, and the run goes on without one.
 static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 {
+#ifdef USE_D3D9
 	IDirect3DSurface9 *screen = 0;
+#endif
 
+	// A run with no screen (-renderheadless) has no frame to read, so no card is asked for one: there's no film, as when the frame can't
+	// be found, but nothing went wrong, so the log says it once, as a plain line. Added 2026-12-03 for the AvP port.
+	if (NoFrameToRead())
+	{
+		HudsonVideoWriter_StopBecause("headless", "a run with no screen has no frame to read, so there's no film, and the run goes on");
+
+		if (InterlockedExchange(&videoSaidItStopped, 1) == 0)
+		{
+			LogString("video: a run with no screen has no frame to read, so there's no film, and the run goes on");
+		}
+
+		return;
+	}
+
+#ifdef USE_D3D9
 	if (FAILED(d3d.lpD3DDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)))
 	{
 		HudsonVideoWriter_StopBecause("grab", "couldn't find the frame to read, so there's no film, and the run goes on");
@@ -5154,6 +5692,21 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		HudsonVideoWriter_StopBecause("grab", "the screen isn't in the kind of pixels a film is made from, so there's no film, and the run goes on");
 		return;
 	}
+#else
+	// The window's picture, as OpenGL's window has it now: a film is that size for as long as it goes
+	int windowWidth = 0;
+	int windowHeight = 0;
+
+	if (!PlatformGL_Size(&windowWidth, &windowHeight))
+	{
+		HudsonVideoWriter_StopBecause("grab", "couldn't find the window's size, so there's no film, and the run goes on");
+		return;
+	}
+
+	filmSize->Width = (unsigned int)windowWidth;
+	filmSize->Height = (unsigned int)windowHeight;
+	filmSize->Format = 0;
+#endif
 
 	char const *const folder = GetSaveFolderPath();
 
@@ -5163,30 +5716,31 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 		return;
 	}
 
-	SYSTEMTIME now;
+	PlatformLocalTime now;
 
-	GetLocalTime(&now);
+	Platform_LocalTime(&now);
 
 	if (plan.filmMenus)
 	{
 		// film=menus: one of the run's clips, with the time the first started and its own number, so no clip has another's name
 		if (filmStamp[0] == 0)
 		{
-			_snprintf(filmStamp, sizeof(filmStamp) - 1, "%04d-%02d-%02d-%02d%02d%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+			_snprintf(filmStamp, sizeof(filmStamp) - 1, "%04d-%02d-%02d-%02d%02d%02d", now.year, now.month, now.day, now.hour, now.minute, now.second);
 		}
 
 		clipNumber++;
-		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%s-clip%02d.mp4", filmStamp, clipNumber);
+		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%s-clip%02d" kFilmFileEnd, filmStamp, clipNumber);
 	}
 	else
 	{
-		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d.mp4", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+		_snprintf(videoName, sizeof(videoName) - 1, "hudson-video-%04d-%02d-%02d-%02d%02d%02d" kFilmFileEnd, now.year, now.month, now.day, now.hour, now.minute, now.second);
 	}
 
 	HudsonVideoWriter_Start((std::string(folder) + videoName).c_str(), (int)filmSize->Width, (int)filmSize->Height, plan.breakVideo ? kHudsonVideoBreakAtPicture : 0, kHudsonVideoMostBytes);
 }
 
 // Reads the finished frame back from the card and gives it to the film. copy is kept for the whole run, because making one for each frame would cost more than the reading does.
+#ifdef USE_D3D9
 static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
 {
 	static IDirect3DSurface9 *copy = 0;
@@ -5251,7 +5805,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 			// filmclock=off (the films for the public): no clock in the corner, and no frame number
 			if (clockFilm && !plan.filmClockOff && (filmSize.Format == D3DFMT_X8R8G8B8 || filmSize.Format == D3DFMT_A8R8G8B8))
 			{
-				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, GetTickCount());
+				HudsonPlan_StampNumber((unsigned char *)locked.pBits, locked.Pitch, (int)filmSize.Width, (int)filmSize.Height, Platform_TickCount());
 
 				// The frame number: the same figures, given the rows under the clock's, so the clock's own place (which join-films reads) is
 				// untouched
@@ -5272,7 +5826,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 				unsigned char *const pixels = (unsigned char *)locked.pBits;
 				unsigned long const vision = EchoSense_IsShowing() ? 2 : (CurrentVisionMode == VISION_MODE_ALIEN_SENSE) ? 1 : 0;
 
-				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, GetTickCount());
+				HudsonPlan_StampNumber(pixels, locked.Pitch, (int)filmSize.Width, height, Platform_TickCount());
 
 				if (height > 3 * line)
 				{
@@ -5297,6 +5851,28 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 		screen->Release();
 	}
 }
+
+#else
+// Reads the frame OpenGL has just drawn (the game is whole, and the buffers are not swapped yet: Hudson_TakePictureIfDue is called where the renderer
+// finishes the frame) and gives it to the film (Modified 2026-12-15 for the AvP port: the Linux game films itself)
+static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
+{
+	static std::vector<uint8_t> frame;
+
+	if (frame.size() != (size_t)filmSize.Width * filmSize.Height * 4)
+	{
+		frame.assign((size_t)filmSize.Width * filmSize.Height * 4, 0);
+	}
+
+	if (!PlatformGL_ReadFrame((int)filmSize.Width, (int)filmSize.Height, &frame[0]))
+	{
+		HudsonVideoWriter_StopBecause("grab", "couldn't read the frame back, or the window changed size, so the film stops here and the run goes on");
+		return;
+	}
+
+	HudsonVideoWriter_Add(&frame[0], (int)filmSize.Width * 4, seconds);
+}
+#endif
 
 // film=menus: a clip that has just been finished gets the step that ended it at the end of its name (hudson_video.h, HudsonVideo_ClipName:
 // a plain name in the same folder). MoveFileA never replaces a file that's already there, so no clip can be written over. If it can't be
@@ -5374,7 +5950,8 @@ static void TakeVideoFrame()
 	static bool triedToStart = false;
 	static bool levelClipCut = false;
 	static D3DSURFACE_DESC filmSize;
-	static LARGE_INTEGER started, ticksPerSecond;
+	static int64_t started, ticksPerSecond;
+	static long framesCounted = 0;   // -renderfixedtime: the frames since the film (or its clip) started
 
 	// framesDone only counts frames of the level, so a film starts with the level, not with whatever was on the screen before. With
 	// film=menus (hudson_plan.h) it starts at the first frame drawn, the menus' too (modified 2026-11-10 by Melanikus (Third) for the AvP port)
@@ -5387,8 +5964,9 @@ static void TakeVideoFrame()
 	{
 		triedToStart = true;
 		StartTheVideo(&filmSize);
-		QueryPerformanceFrequency(&ticksPerSecond);
-		QueryPerformanceCounter(&started);
+		ticksPerSecond = Platform_TicksPerSecond();
+		started = Platform_Ticks();
+		framesCounted = 0;
 	}
 
 	// film=menus: the level's first frame ends the clip of the menus and the loading, so the level starts a clip of its own. Each clip's
@@ -5399,25 +5977,29 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm("before-level", &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			started = Platform_Ticks();
+			framesCounted = 0;
 		}
 	}
 
-	LARGE_INTEGER before;
+	int64_t before;
 
-	QueryPerformanceCounter(&before);
+	before = Platform_Ticks();
 
-	double const seconds = (double)(before.QuadPart - started.QuadPart) / (double)ticksPerSecond.QuadPart;
+	// -renderfixedtime counts every frame as 16 ms (io.cpp), so the film's clock does too: a film is then the same however fast or slow the machine draws, and a
+	// machine that draws slowly makes a longer run, not a film in slow motion (added 2026-12-15 for the AvP port, for the Linux game's films at 1920 x 1080)
+	extern bool RenderSeam_FixedTime;
+	double const seconds = RenderSeam_FixedTime ? (double)(framesCounted++) * 0.016 : (double)(before - started) / (double)ticksPerSecond;
 
 	if (HudsonVideoWriter_WantsPictureFor(seconds))
 	{
 		GiveTheFilmThisFrame(filmSize, seconds);
 
-		LARGE_INTEGER after;
+		int64_t after;
 
-		QueryPerformanceCounter(&after);
+		after = Platform_Ticks();
 
-		LONG const microseconds = (LONG)((after.QuadPart - before.QuadPart) * 1000000 / ticksPerSecond.QuadPart);
+		LONG const microseconds = (LONG)((after - before) * 1000000 / ticksPerSecond);
 
 		InterlockedIncrement(&videoGrabs);
 		InterlockedExchangeAdd(&videoGrabMicroseconds, microseconds);
@@ -5443,7 +6025,8 @@ static void TakeVideoFrame()
 
 		if (CutTheFilm(step, &filmSize))
 		{
-			QueryPerformanceCounter(&started);
+			started = Platform_Ticks();
+			framesCounted = 0;
 		}
 	}
 }
@@ -5476,6 +6059,7 @@ static void SayTheHostIsReady()
 }
 
 // What's on the screen now, in a PNG file
+#ifdef USE_D3D9
 static bool SaveTheScreen(std::string const &path)
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -5497,6 +6081,23 @@ static bool SaveTheScreen(std::string const &path)
 
 	return saved;
 }
+#else
+// With OpenGL: the screen saved by the game's own code (screen_save_gl.h), which the picture at a frame (-renderscreenat, render_gl_compare.cpp) uses too.
+// Modified 2026-12-18 for the AvP port: the saving was written here, and the picture at a frame called Hudson for it, so a developer's tool ran Hudson's
+// code with no run (tools/check-hudson-asleep.ps1, rule 4). It moved, word for word; the log lines here are the same as before.
+static bool SaveTheScreen(std::string const &path)
+{
+	std::string why;
+	bool const saved = ScreenSaveGL_ToFile(path, &why);
+
+	if (!saved && !why.empty())
+	{
+		LogErrorString("hudson: " + why);
+	}
+
+	return saved;
+}
+#endif
 
 bool Hudson_CustomMapHasEnded()
 {
@@ -5525,6 +6126,14 @@ void Hudson_SaveThePage(const char *name)
 {
 	if (!HudsonRunIsOn)
 	{
+		return;
+	}
+
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
+	if (NoScreen())
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
 		return;
 	}
 
@@ -5649,6 +6258,21 @@ void Hudson_TakePictureIfDue()
 		return;
 	}
 
+	// visionmode= (hudson_plan.h): the game's vision mode put on, once, at visionat= (150 by default), as its change would: no key, so a run can compare how each is drawn
+	if (plan.visionMode != 0 && GlobalFrameCounter == (plan.visionAtFrame != 0 ? plan.visionAtFrame : 150))
+	{
+		static const VISION_MODE_ID kModes[6] = { VISION_MODE_NORMAL, VISION_MODE_ALIEN_SENSE, VISION_MODE_IMAGEINTENSIFIER, VISION_MODE_PRED_THERMAL, VISION_MODE_PRED_SEEALIENS,
+		                                          VISION_MODE_PRED_SEEPREDTECH };
+		static const char *const kNames[6] = { "normal", "alien sense", "image intensifier", "predator thermal", "predator see-aliens", "predator tech" };
+		int const which = plan.visionMode - 1;
+
+		if (which >= 0 && which < 6)
+		{
+			CurrentVisionMode = kModes[which];
+			LogString(std::string("hudson: the vision mode is ") + kNames[which] + " from frame " + std::to_string(GlobalFrameCounter) + " (visionmode=)");
+		}
+	}
+
 	// A picture the menus asked for in this frame (Hudson_PictureThisFrame): the frame is whole now
 	if (pictureThisFrame[0])
 	{
@@ -5681,8 +6305,6 @@ void Hudson_TakePictureIfDue()
 	char const *const folder = GetSaveFolderPath();
 	std::string const pictures = std::string(folder ? folder : "") + "pictures\\";
 
-	CreateDirectoryA(pictures.c_str(), NULL);
-
 	char name[48] = { 0 };
 
 	if (plan.gunSlot)
@@ -5706,6 +6328,16 @@ void Hudson_TakePictureIfDue()
 	{
 		_snprintf(name, sizeof(name) - 1, "room%ld-view%d.png", roomsReached, viewNow + 1);
 	}
+
+	// A run with no screen (-renderheadless) has no picture to keep, so no card is asked for one and no folder is made. Nothing went
+	// wrong, so the log says it as a plain line. Added 2026-12-15 for the AvP port.
+	if (NoScreen())
+	{
+		LogString(std::string("hudson: no picture ") + name + ": a run with no screen keeps none");
+		return;
+	}
+
+	CreateDirectoryA(pictures.c_str(), NULL);
 
 	std::string const path = pictures + name;
 	bool const saved = SaveTheScreen(path);
@@ -5961,7 +6593,7 @@ void Hudson_TheLevelStartedAgain()
 	// With dieat=, the walk is for after the restart
 	if (plan.walkSaid && plan.dieAtSeconds != 0)
 	{
-		walkMayStartAt = GetTickCount() + 3000;
+		walkMayStartAt = Platform_TickCount() + 3000;
 	}
 }
 
@@ -5982,7 +6614,7 @@ void Hudson_FilmStarts(const char *film)
 		return;
 	}
 
-	filmStartedAt = filmLastFrameAt = GetTickCount();
+	filmStartedAt = filmLastFrameAt = Platform_TickCount();
 	filmLongestGap = 0;
 	LogString(std::string("film: ") + film + " starts");
 }
@@ -5994,7 +6626,7 @@ bool Hudson_FilmGoesOn()
 		return true;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (now - filmLastFrameAt > filmLongestGap)
 	{
@@ -6015,7 +6647,7 @@ void Hudson_FilmEnded()
 
 	char line[120];
 
-	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", GetTickCount() - filmStartedAt, filmLongestGap);
+	_snprintf(line, sizeof(line) - 1, "film: it ran for %lu ms, and the connection never went more than %lu ms without being looked after", Platform_TickCount() - filmStartedAt, filmLongestGap);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6049,7 +6681,7 @@ bool Hudson_PressesAKeyAfterHeDied()
 		return false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (lastAsked == 0 || now - lastAsked > 1000)
 	{
@@ -6103,7 +6735,7 @@ static void SayIfHisAmmunitionChanged()
 		char line[160];
 		VECTORCH const *const at = &Player->ObStrategyBlock->DynPtr->Position;
 
-		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, GetTickCount());
+		_snprintf(line, sizeof(line) - 1, "meets-only-here: his spare ammunition went from %d to %d at %d %d %d, tick %u", lastTotal, total, at->vx, at->vy, at->vz, Platform_TickCount());
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
 	}
@@ -6124,7 +6756,7 @@ static void FollowTheNamedThing()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (firstAt == 0)
 	{
@@ -6161,6 +6793,78 @@ static void FollowTheNamedThing()
 	LogString(line);
 }
 
+// A CARRIED OBJECT'S TRACK SOUND (added 2026-12-18 for the AvP port, AvP #468): where its track put the sound, beside where the object is drawn
+// (its display block, which the follow pass puts where its parent carries it, avpx_parent.cpp), once a second at most. A run plays no sound
+// (winmain.cpp switches it off), but the track still works out the place it would give it, and that place is what this says. An object far
+// from him has no display block, and then only the sound's place is said
+void Hudson_TrackSoundPlaced(STRATEGYBLOCK const *sb, VECTORCH const *place)
+{
+	static DWORD lastSaid = 0;
+
+	if (!HudsonRunIsOn || !sb || !place || !AvPxParent_IsChild(sb))
+	{
+		return;
+	}
+
+	DWORD const now = Platform_TickCount();
+
+	if (lastSaid != 0 && now - lastSaid < 1000)
+	{
+		return;
+	}
+
+	lastSaid = now;
+
+	char line[400] = { 0 };
+
+	if (sb->SBdptr)
+	{
+		VECTORCH const drawn = sb->SBdptr->ObWorld;
+		double const dx = (double)place->vx - drawn.vx;
+		double const dy = (double)place->vy - drawn.vy;
+		double const dz = (double)place->vz - drawn.vz;
+
+		_snprintf(line, sizeof(line) - 1, "track sound: %s: its track puts its sound at %d %d %d, and it is drawn at %d %d %d, %.0f mm apart",
+			HudsonStrategies_Title(sb).c_str(), place->vx, place->vy, place->vz, drawn.vx, drawn.vy, drawn.vz, sqrt(dx * dx + dy * dy + dz * dz));
+	}
+	else
+	{
+		_snprintf(line, sizeof(line) - 1, "track sound: %s: its track puts its sound at %d %d %d; it isn't drawn now (far from him)", HudsonStrategies_Title(sb).c_str(),
+			place->vx, place->vy, place->vz);
+	}
+
+	LogString(line);
+}
+
+// restartat= (added 2026-12-18 for the AvP port, AvP #468): that many seconds in, once in the run, the level starts again the way the in-game
+// menu's Restart Level starts it (menus.cpp, AVPMENU_ELEMENT_RESTARTGAME: AvP.RestartLevel is set, and the main loop, winmain.cpp, calls
+// RestartLevel once the frame is over). Dying asks for the same restart (pmove.cpp), so this is the restart with nobody dead. Single player
+// only: the plan refuses it with net= (hudson_plan.cpp)
+static void RestartIfItIsTime()
+{
+	static DWORD started = 0;
+	static bool askedAlready = false;
+
+	if (plan.restartAtSeconds == 0 || askedAlready)
+	{
+		return;
+	}
+
+	DWORD const now = Platform_TickCount();
+
+	if (started == 0)
+	{
+		started = now;
+	}
+
+	if (now - started >= (DWORD)plan.restartAtSeconds * 1000)
+	{
+		askedAlready = true;
+		LogString("hudson: the level starts again now, as the in-game menu's Restart Level starts it (restartat=)");
+		AvP.RestartLevel = 1;
+	}
+}
+
 static void DieIfItIsTime()
 {
 	static DWORD started = 0;
@@ -6171,7 +6875,7 @@ static void DieIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6221,7 +6925,7 @@ static void SaveIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6328,7 +7032,7 @@ static void LoadIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6374,7 +7078,7 @@ static void SayWhereHeIsAgainIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (started == 0)
 	{
@@ -6421,7 +7125,7 @@ static void ReachTheEndIfItIsTime()
 		return;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (levelSeen != netGameData.coopCampaignLevel || started == 0)
 	{
@@ -6449,29 +7153,29 @@ static void ReachTheEndIfItIsTime()
 // fps=: wait until the next frame is due. HudsonNextFrameDue says when that is, and why.
 static void HoldToTheFrameRate()
 {
-	static LARGE_INTEGER ticksEachSecond = { 0 }, frameDue = { 0 };
+	static int64_t ticksEachSecond = 0, frameDue = 0;
 
 	if (plan.framesPerSecond <= 0)
 	{
 		return;
 	}
 
-	if (ticksEachSecond.QuadPart == 0)
+	if (ticksEachSecond == 0)
 	{
-		QueryPerformanceFrequency(&ticksEachSecond);
-		QueryPerformanceCounter(&frameDue);
+		ticksEachSecond = Platform_TicksPerSecond();
+		frameDue = Platform_Ticks();
 	}
 
-	LONGLONG const ticksEachFrame = ticksEachSecond.QuadPart / plan.framesPerSecond;
-	LARGE_INTEGER now;
+	LONGLONG const ticksEachFrame = ticksEachSecond / plan.framesPerSecond;
+	int64_t now;
 
-	QueryPerformanceCounter(&now);
-	frameDue.QuadPart = HudsonNextFrameDue(frameDue.QuadPart, now.QuadPart, ticksEachFrame);
+	now = Platform_Ticks();
+	frameDue = HudsonNextFrameDue(frameDue, now, ticksEachFrame);
 
-	while (now.QuadPart < frameDue.QuadPart)
+	while (now < frameDue)
 	{
-		Sleep(1);
-		QueryPerformanceCounter(&now);
+		Platform_Sleep(1);
+		now = Platform_Ticks();
 	}
 }
 
@@ -6482,24 +7186,24 @@ static LONGLONG ticksEachSecondForTheRate = 0;
 
 static void NoteHowFastThisFrameWent()
 {
-	static LARGE_INTEGER lastFrame = { 0 };
-	LARGE_INTEGER now;
+	static int64_t lastFrame = 0;
+	int64_t now;
 
 	if (ticksEachSecondForTheRate == 0)
 	{
-		LARGE_INTEGER ticks;
+		int64_t ticks;
 
-		QueryPerformanceFrequency(&ticks);
-		ticksEachSecondForTheRate = ticks.QuadPart;
-		QueryPerformanceCounter(&lastFrame);
+		ticks = Platform_TicksPerSecond();
+		ticksEachSecondForTheRate = ticks;
+		lastFrame = Platform_Ticks();
 		return;
 	}
 
-	QueryPerformanceCounter(&now);
+	now = Platform_Ticks();
 
-	if (now.QuadPart - lastFrame.QuadPart < ticksEachSecondForTheRate)
+	if (now - lastFrame < ticksEachSecondForTheRate)
 	{
-		ticksPlaying += now.QuadPart - lastFrame.QuadPart;
+		ticksPlaying += now - lastFrame;
 		framesTimed++;
 	}
 
@@ -6579,7 +7283,7 @@ void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int 
 
 	static_assert(SB_NAME_LENGTH == 4 + sizeof(number), "a name is four bytes and then its number");
 	memcpy(&number, &name[4], sizeof(number));
-	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)timeGetTime(), number, x, y, z);
+	_snprintf(line, sizeof(line) - 1, "thrownlog: t=%lu id=%d x=%d y=%d z=%d", (unsigned long)Platform_Milliseconds(), number, x, y, z);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6601,7 +7305,7 @@ void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 
 	entry->message = *message;
 	entry->messages++;
-	entry->messageAt = timeGetTime();
+	entry->messageAt = Platform_Milliseconds();
 }
 
 void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor)
@@ -6613,7 +7317,7 @@ void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor
 
 	char line[160];
 
-	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)timeGetTime(), guid, deathCode, deathTime, gibbFactor);
+	_snprintf(line, sizeof(line) - 1, "ghostlog: t=%lu id=%d death=1 code=%d time=%d gibb=%d", (unsigned long)Platform_Milliseconds(), guid, deathCode, deathTime, gibbFactor);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
 }
@@ -6700,7 +7404,7 @@ static void Hudson_GhostLogEachFrame()
 		return;
 	}
 
-	DWORD const now = timeGetTime();
+	DWORD const now = Platform_Milliseconds();
 	static std::map<int, DWORD> seenAt;
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
@@ -6920,6 +7624,7 @@ void Hudson_EndOfFrame()
 	SayWhereHeIsAgainIfItIsTime();
 	SaveIfItIsTime();
 	LoadIfItIsTime();
+	RestartIfItIsTime();
 
 	// After dying, in single player or in the mode that plays like it: the same lines, for comparing with the first
 	if (levelStartedAgain)
@@ -6937,12 +7642,12 @@ void Hudson_EndOfFrame()
 			// A walk ends the run itself, once it has looked
 			if (!plan.walkSaid)
 			{
-				endAfterLookingAt = GetTickCount() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
+				endAfterLookingAt = Platform_TickCount() + (plan.netMode == kHudsonNetHost ? 15000 : plan.netMode == kHudsonNetJoin ? 8000 : 0);
 			}
 		}
 	}
 
-	if (endAfterLookingAt != 0 && GetTickCount() >= endAfterLookingAt)
+	if (endAfterLookingAt != 0 && Platform_TickCount() >= endAfterLookingAt)
 	{
 		endAfterLookingAt = 0;
 		EndTheLevel("the level started again after he died, and it's been looked at again", kHudsonExitFinished);
@@ -6988,7 +7693,7 @@ void Hudson_EndOfFrame()
 
 // Through the same call as the key. Every frame, in case anything turned it off, or on.
 	{
-		bool const wanted = plan.lampOn || (plan.lampBlink && (GetTickCount() / 1500) % 2 == 0);
+		bool const wanted = plan.lampOn || (plan.lampBlink && (Platform_TickCount() / 1500) % 2 == 0);
 
 		if (wanted != ShoulderLamp_IsOn())
 		{
@@ -7169,7 +7874,7 @@ static void TrackTheAliensComing(const STRATEGYBLOCK *him)
 		aliensComing[i].seen = false;
 	}
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
 	{
@@ -7277,7 +7982,7 @@ static void AlienComingStruck(const STRATEGYBLOCK *alien)
 
 	if (coming && !coming->firstBlow)
 	{
-		coming->firstBlow = GetTickCount();
+		coming->firstBlow = Platform_TickCount();
 		AlienComingLine(*coming, alien, "first blow");
 	}
 }
@@ -7343,7 +8048,7 @@ void Hudson_PlayInput(void *playerStatus)
 	{
 		static const DWORD kMostWaitForTheOther = 60000;
 		static DWORD waitingSince = 0;
-		DWORD const now = GetTickCount();
+		DWORD const now = Platform_TickCount();
 
 		if (waitingSince == 0)
 		{
@@ -7408,14 +8113,14 @@ static void Hudson_NetLoadWalk()
 	walkAt = 0;
 	walkEnded = false;
 	walkWaitingSince = 0;
-	walkNextAt = GetTickCount() + 8000;
+	walkNextAt = Platform_TickCount() + 8000;
 
 	std::string const path = std::string("HudsonChains\\") + LevelName + ".txt";
 
 	// Which rooms join which. Without one, a step can't be checked, and the log says so.
 	HudsonStrategies_LoadRoomList((std::string("HudsonChains\\") + LevelName + ".rooms").c_str());
 
-	FILE *const file = fopen(path.c_str(), "rb");
+	FILE *const file = avp_fopen(path.c_str(), "rb");
 
 	if (!file)
 	{
@@ -7525,7 +8230,7 @@ static void Hudson_NetLoadWalk()
 
 static void Hudson_NetWalk()
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	if (walkEnded || now < walkNextAt)
 	{
@@ -7882,7 +8587,7 @@ static void Hudson_NetHostileOtherKinds(STRATEGYBLOCK *me, STRATEGYBLOCK *other,
 		{
 			killed = true;
 			LogString("hostile: row HOLD: this game stops answering now");
-			Sleep(40000);
+			Platform_Sleep(40000);
 			LogString("hostile: row HOLD: this game is answering again");
 			finished = true;
 			EndTheLevel("the hostile rows have all gone", kHudsonExitFinished);
@@ -8874,7 +9579,7 @@ void Hudson_NetWhileDead(void *playerStatus)
 
 	static DWORD diedAt = 0;
 	static DWORD lastCalled = 0;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 
 	// A game whose player is dead still has its clock to keep
 	if (plan.hostile && plan.hostileKind != kHudsonHostileRows)
@@ -9245,7 +9950,7 @@ static void Hudson_NetBotFight(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 
 	static DWORD sawThemAt = 0, lastLine = 0;
 	static bool made = false, sawTheBot = false, saidItDied = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	char line[480];
 
@@ -9825,7 +10530,7 @@ static void Hudson_KillNamed(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 	static DWORD lastPicture = 0;
 	static DWORD ghostWentAt = 0;
 	static bool saidAfter = false, saidLongAfter = false;
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	bool const isHost = plan.netMode == kHudsonNetHost;
 	// killer=nobody: neither machine is the killer, so the NPC is brought to the joiner, both players face it, and nobody fires
 	bool const iAmTheKiller = !plan.killerIsNobody && isHost == plan.killerIsHost;
@@ -10773,6 +11478,188 @@ static bool Hudson_SiegeMakeNearby(int kind, STRATEGYBLOCK *me)
 	return false;
 }
 
+// Whether no wall or floor of the level is between the camera and this place. Hudson_WayIsClearTo also counts anything else the line hits, and from the camera that is the marine's own body, a few hundred millimetres in
+// front of it (the log of 2026-12-15 showed it: every place was turned down for a thing of the marine's kind, 330 mm along). The camera tests above count only a room's own polygons for the same reason.
+static bool Hudson_NoWallBetweenTheCameraAnd(STRATEGYBLOCK *me, VECTORCH const &place, int slack)
+{
+	VECTORCH eye = Global_VDB_Ptr->VDB_World;
+	VECTORCH there = place;
+	VECTORCH direction = { place.vx - eye.vx, place.vy - eye.vy, place.vz - eye.vz };
+	int const distance = VectorDistance(&eye, &there);
+
+	Normalise(&direction);
+	FindPolygonInLineOfSight(&direction, &eye, kLookAtAllThatsActive, me->SBdptr);
+
+	// slack: how far short of the place a wall may be hit and still not count, for a place that is itself on a wall
+	return !(LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule && LOS_Lambda < distance - slack);
+}
+
+// A cloaked Predator in front of him (cloak=yes). The places are tried nearest the log's 4 m first, then others, each needing what a siege's NPC needs: a floor under it, a module of the level, room round it, and no wall
+// between the camera and it. The Predator is made by the same call as a siege's and set cloaking as that is: the only one standing exactly there, before anything has moved, is the one just made. Nothing is random.
+// True when one was made, and the log says where, or why not.
+static bool Hudson_MakeACloakedPredatorAhead(STRATEGYBLOCK *me)
+{
+	extern void CreatePredoBot(VECTORCH *position, int weapon);
+
+	static const int kAhead[] = { 4000, 3000, 5000, 6000, 2500 };   // millimetres
+
+	float const forwardX = (float)me->DynPtr->OrientMat.mat31 / (float)ONE_FIXED;
+	float const forwardZ = (float)me->DynPtr->OrientMat.mat33 / (float)ONE_FIXED;
+	char why[800] = "";   // for each distance tried, the first test that turned the place down
+
+	for (size_t tried = 0; tried < sizeof(kAhead) / sizeof(kAhead[0]); tried++)
+	{
+		VECTORCH place = me->DynPtr->Position;
+		char const *turnedDown = NULL;
+		char inTheWay[150];
+
+		place.vx += (int)(forwardX * (float)kAhead[tried]);
+		place.vz += (int)(forwardZ * (float)kAhead[tried]);
+
+		if (!Hudson_SiegePutOnTheFloor(&place, me))
+		{
+			turnedDown = "no floor found (or that room is asleep)";
+		}
+		else if (!ModuleFromPosition(&place, (MODULE *)0))
+		{
+			turnedDown = "no room of the level there";
+		}
+		else if (Hudson_BotFightRoomAround(&place, me->SBdptr) < kRoomAnNpcNeeds)
+		{
+			turnedDown = "walls too close";
+		}
+		else if (!Hudson_NoWallBetweenTheCameraAnd(me, place, 0))
+		{
+			// The call has just left its answer in LOS_*: what was hit, and how far off, against how far the place is.
+			_snprintf(inTheWay, sizeof(inTheWay) - 1, "a wall in the way (it was hit %d mm along, the place is %d mm off; strategy type %d, belongs to a room: %s)", LOS_Lambda, VectorDistance(&Global_VDB_Ptr->VDB_World, &place), (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObStrategyBlock) ? (int)LOS_ObjectHitPtr->ObStrategyBlock->I_SBtype : -1, (LOS_ObjectHitPtr && LOS_ObjectHitPtr->ObMyModule) ? "yes" : "no");
+			inTheWay[sizeof(inTheWay) - 1] = 0;
+			turnedDown = inTheWay;
+		}
+
+		if (turnedDown)
+		{
+			size_t const used = strlen(why);
+
+			_snprintf(why + used, sizeof(why) - 1 - used, "%s%d mm: %s", used ? "; " : "", kAhead[tried], turnedDown);
+			why[sizeof(why) - 1] = 0;
+			continue;
+		}
+
+		CreatePredoBot(&place, 0);
+
+		bool cloaked = false;
+
+		for (int i = 0; i < NumActiveStBlocks && !cloaked; i++)
+		{
+			STRATEGYBLOCK *const block = ActiveStBlockList[i];
+
+			if (block && block->I_SBtype == I_BehaviourPredator && block->DynPtr && block->SBdataptr && block->DynPtr->Position.vx == place.vx && block->DynPtr->Position.vz == place.vz)
+			{
+				PREDATOR_STATUS_BLOCK *const predator = (PREDATOR_STATUS_BLOCK *)block->SBdataptr;
+
+				predator->CloakStatus = PCLOAK_Activating;
+				predator->CloakTimer = ONE_FIXED - 1;
+				cloakedPredatorMade = block;
+				cloaked = true;
+			}
+		}
+
+		char line[190];
+
+		_snprintf(line, sizeof(line) - 1, "hudson: cloak=yes: %s at %d %d %d, %d mm ahead of him", cloaked ? "a cloaked predator was made" : "a predator was made but couldn't be found to cloak", place.vx, place.vy, place.vz, kAhead[tried]);
+		line[sizeof(line) - 1] = 0;
+		LogString(line);
+
+		if (cloaked)
+		{
+			cloakedPredatorsMade++;
+		}
+
+		return cloaked;
+	}
+
+	char line[1100];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: cloak=yes: no place with a floor, room round it and a clear way from him was found ahead of him (2.5 to 6 m), so no predator was made at this hold. Turned down: %s", why);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+	return false;
+}
+
+// Is the Predator cloak= made last still in the level?
+static bool Hudson_TheCloakedPredatorIsStillThere()
+{
+	for (int i = 0; cloakedPredatorMade && i < NumActiveStBlocks; i++)
+	{
+		if (ActiveStBlockList[i] == cloakedPredatorMade && cloakedPredatorMade->I_SBtype == I_BehaviourPredator)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// The plot film (plotfilm=): the level's plot message fired through the call a mission's message makes. It says whether a screen is playing it afterwards, from the same answer the sound code asks for the film's frame.
+// A Hudson run never looks for the level's film screens when the level loads (winmain.cpp says so in the log), so without a look here the message would always find no screen: this run asked for a film, so it looks.
+static void Hudson_StartThePlotFilm()
+{
+	extern void StartTriggerPlotFMV(int number);
+	extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr);
+
+	char line[190];
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=%d: firing plot message %d, as a mission's message does", plan.plotFilm, plan.plotFilm);
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+
+	Hudson_LookForTheFilmScreens();
+	StartTriggerPlotFMV(plan.plotFilm);
+
+	int message = 0, frame = 0;
+
+	GetFMVInformation(&message, &frame);
+	plotFilmState = message == plan.plotFilm ? 1 : 2;
+
+	_snprintf(line, sizeof(line) - 1, "hudson: plotfilm=%d: %s", plan.plotFilm, plotFilmState == 1 ? "the film is playing on a screen" : "no screen is playing it (the film code's own line above says why: this level has no film screen, or the file isn't there)");
+	line[sizeof(line) - 1] = 0;
+	LogString(line);
+}
+
+// What cloak= and plotfilm= ask at a hold's start. A cloaked Predator once at a time, the plot message once in the run.
+static void Hudson_ShowWhatThisRunAsksFor(STRATEGYBLOCK *marine)
+{
+	if (plan.cloakedPredator)
+	{
+		if (Hudson_TheCloakedPredatorIsStillThere())
+		{
+			LogString("hudson: cloak=yes: the predator made at an earlier hold is still in the level, so no other was made");
+		}
+		else
+		{
+			Hudson_MakeACloakedPredatorAhead(marine);
+		}
+	}
+
+	if (plan.plotFilm && plotFilmState == 0)
+	{
+		// He was stood in front of the screen when he was made, and has settled since: is there a clear view of it from his eyes? The screen is on a wall itself, so a hit a hand's breadth short of it still counts as the screen.
+		if (filmScreenIsTheWall)
+		{
+			VECTORCH const middle = { filmScreenMiddle[0], filmScreenMiddle[1], filmScreenMiddle[2] };
+
+			if (!Hudson_NoWallBetweenTheCameraAnd(marine, middle, 200))
+			{
+				LogString("hudson: plotfilm=: no clear view of the film screen from where he stands: a wall of the level is in the way");
+				EndTheLevel("plotfilm= has no clear view of the film screen from where he stands", kHudsonExitNoSuchWall);
+				return;
+			}
+		}
+
+		Hudson_StartThePlotFilm();
+	}
+}
+
 // The two marines on the players' side. They stand either side of the players and a little ahead, in both windows and out of the line from the players and the guns to the canyon, on guard and facing the same way. NPC marines don't shoot marine players, and sentry guns and these players don't shoot them.
 static void Hudson_SiegeMakeTheMarines(STRATEGYBLOCK *me, VECTORCH const &lookingAt)
 {
@@ -11112,7 +11999,7 @@ static void Hudson_Siege(PLAYER_STATUS *status, STRATEGYBLOCK *me, STRATEGYBLOCK
 	aimedThisFrame = true;
 
 	// The ending, on the host, once: the run's own clock started when the game did
-	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && GetTickCount() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
+	if (isHost && room && !finaleDone && plan.seconds * 1000 > (int)kFinaleBeforeTheEnd && Platform_TickCount() - startedAt >= (DWORD)plan.seconds * 1000 - kFinaleBeforeTheEnd)
 	{
 		char line[100];
 
@@ -11333,7 +12220,7 @@ static void Hudson_RateTestFall(STRATEGYBLOCK *me)
 	static bool falling = false, saidItsDone = false;
 	static DWORD onTheFloorSince = 0, letGoAt = 0;
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	DYNAMICSBLOCK *const body = me->DynPtr;
 	char line[160];
 
@@ -11419,7 +12306,7 @@ static void Hudson_RateTestFlame(PLAYER_STATUS *status, STRATEGYBLOCK *me)
 	static DWORD started = 0, burningSince = 0, restingSince = 0;
 	static char targetName[SB_NAME_LENGTH];
 
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	char line[160];
 
 	if (started == 0)
@@ -11605,7 +12492,7 @@ static void WalkSaysLookSunHasNoSun()
 
 static void WalkHim(PLAYER_STATUS *status)
 {
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	// A look at the sun with no walk starts at once: he isn't moved, so there is nothing to wait for, and a film of it has him following
@@ -11834,7 +12721,7 @@ void Hudson_NetInput(void *playerStatus)
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 	STRATEGYBLOCK *const other = Hudson_NetOtherPlayer();
-	DWORD const now = GetTickCount();
+	DWORD const now = Platform_TickCount();
 	static int levelSeen = -1;
 
 	// A new level starts everything here again, once it's really here: the number changes while the old one is still loaded

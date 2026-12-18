@@ -169,7 +169,7 @@ uint32_t Font_DrawCenteredText(const std::string &text, enum eFontTypes fontType
 	int x = (R_GetScreenWidth()/2) - (textWidth/2);
 	int y = 40;
 
-	return Font_DrawText(text, x, y, RGB_MAKE(255, 255, 255), fontType);
+	return Font_DrawText(text, x, y, RCOLOR_XRGB(255, 255, 255), fontType);   // white (Modified 2026-12-15 for the AvP port: aw.h's RCOLOR_XRGB, not Direct3D's, the same number)
 }
 
 uint32_t Font_DrawText(const std::string &text, uint32_t x, uint32_t y, RCOLOR colour, enum eFontTypes fontType)

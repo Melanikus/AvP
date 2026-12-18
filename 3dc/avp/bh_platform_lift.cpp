@@ -31,7 +31,7 @@
 #include "dynamics.h"
 #include "showcmds.h"
 #include "io.h"
-#include "logString.h"
+#include "logstring.h"
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 #include "bh_platform_lift.h"
@@ -39,6 +39,7 @@
 #include "pldghost.h"
 #include "weapons.h"
 #include "net_checks.h"
+#include "platform_time.h"
 
 /* prototypes for this file */
 static int SquashingSomething(DYNAMICSBLOCK *dynPtr);
@@ -759,7 +760,7 @@ void PlatformLift_TakeTheHostsCar(STRATEGYBLOCK *sbPtr, int height, int state, i
 	lift->syncHeight = height;
 	lift->syncState = state;
 	lift->syncEnd = end;
-	lift->syncHeardAt = timeGetTime();
+	lift->syncHeardAt = Platform_Milliseconds();
 	lift->syncHeard = TRUE;
 	lift->syncMessages++;
 	lift->state = (PLATFORMLIFT_STATES)state;
@@ -778,7 +779,7 @@ static void Lift_FollowTheHostsCar(STRATEGYBLOCK *sbPtr)
 
 	// How long since the host said where its car was, by this machine's own clock: the host's car went on moving all that time, however
 	// long this machine's frames were, or if it stood still (net_checks.h, NetLiftMsSince). #90.
-	int const msSince = NetLiftMsSince(timeGetTime(), lift->syncHeardAt);
+	int const msSince = NetLiftMsSince(Platform_Milliseconds(), lift->syncHeardAt);
 	int const hostHeight = NetLiftHostHeightNow(lift->syncHeight, moving != FALSE, endHeight, PLATFORMLIFT_SPEED, msSince);
 
 	// But how far this car may move in one frame stays in game time, the time everything on it moves by, so a rider is carried with it
@@ -820,6 +821,7 @@ typedef struct platform_lift_save_block
 	
 
 }PLATFORM_LIFT_SAVE_BLOCK;
+static_assert(sizeof(PLATFORM_LIFT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 364 : 376), "PLATFORM_LIFT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

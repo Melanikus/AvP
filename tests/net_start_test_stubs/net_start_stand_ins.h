@@ -25,8 +25,15 @@ void LogString(const std::string &logString);
 
 typedef uint32_t NetID;
 
-// Not in the smallest windows.h: the stand-in's own
-inline long CoCreateGuid(GUID *guid)
+// Modified 2026-12-18 for the AvP port: the game's files now take in Windows' COM and multimedia headers themselves (networking.cpp asks
+// for objbase.h, for CoCreateGuid; net_crypto_cng.cpp and pq_key_exchange.cpp ask for os_header.h, which takes in mmsystem.h, for
+// timeGetTime). So both are read here first, with Windows' own declarations of the two, and the two stand-ins below get names of their
+// own, mapped on further down the way Sleep's is: the game's calls still reach the stand-ins, and no name is declared two ways.
+#include <objbase.h>
+#include <mmsystem.h>
+
+// The stand-in for CoCreateGuid: the id it makes is all zeros
+inline long NetStartTestCoCreateGuid(GUID *guid)
 {
 	memset(guid, 0, sizeof(GUID));
 	return 0;
@@ -35,7 +42,7 @@ inline long CoCreateGuid(GUID *guid)
 // The clock is the test's, so that a five-second wait takes no time
 extern uint32_t fakeTime;
 
-inline uint32_t timeGetTime()
+inline uint32_t NetStartTestTimeGetTime()
 {
 	return fakeTime;
 }
@@ -52,6 +59,10 @@ inline void NetStartTestOutputDebugString(const char *)
 #define Sleep NetStartTestSleep
 #undef OutputDebugString
 #define OutputDebugString NetStartTestOutputDebugString
+#undef CoCreateGuid
+#define CoCreateGuid NetStartTestCoCreateGuid
+#undef timeGetTime
+#define timeGetTime NetStartTestTimeGetTime
 
 // console.h
 typedef void (*funcPointer)(void);
