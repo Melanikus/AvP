@@ -9,10 +9,11 @@
 //
 // WHAT IT TESTS
 //
-//   1. ShaderInclude_WhyRefused: the game's own kind of name, a plain name in the shaders folder or a folder in it, is opened; a name that
-//      climbs out of the folder (".." or what Windows reads as ".."), starts at the top of a disk or names a server, names a drive or a second
-//      stream, holds a control character or an empty part, is a device's name (spaces before its ending too), or is longer than
-//      kMostShaderIncludeNameBytes, isn't; ShaderInclude_ShownName shows every byte past the plain letters as '?', and a cut name's length;
+//   1. ShaderInclude_WhyRefused: the game's own kind of name, a plain name of one file in the shaders folder, is opened; a name with a / or a \ in it
+//      (below the folder, up out of it, the top of a disk, a server: PlainRead_Open's own words, "its name isn't the name of a file in the folder
+//      itself"), ".." or what Windows reads as "..", a name that names a drive or a second stream, holds a control character, is a device's name
+//      (spaces before its ending too), or is longer than kMostShaderIncludeNameBytes, isn't; the rule of what a name may hold is plain_name.h's
+//      (the same one PlainRead_Open holds every name to), and a row asks both the same; ShaderInclude_ShownName shows every byte past the plain letters as '?', and a cut name's length;
 //   2. ShaderIncludeReader, with a reader of the test's own that counts what it is asked: a refused name is never read; at most
 //      kMostShaderIncludesOpen included files are open at once, and one more is refused until one is closed; the shader and its includes
 //      together hold at most kMostShaderBytesInAll bytes, and one byte more is refused; a file that can't be read is refused; the log's line
@@ -40,6 +41,7 @@
 // whatever it is handed, or with Open leaving D3DX's answer as it was on a refusal.
 
 #include "shader_include.h"
+#include "plain_name.h"
 
 #include <windows.h>
 #include <unknwn.h>
@@ -74,7 +76,7 @@ static void TestTheNames()
 {
 	printf("1. which names may be included\n");
 
-	const char *const opened[] = { "lightShapes.fxh", "sub/x.fxh", "sub\\x.fxh", "a.b.c", "CONSOLE.fxh", "COM10.fxh", "comA.fxh", "nul_x.fxh",
+	const char *const opened[] = { "lightShapes.fxh", "a.b.c", "CONSOLE.fxh", "COM10.fxh", "comA.fxh", "nul_x.fxh",
 		" NULL.fxh", "PRN x.fxh" };
 
 	for (const char *name : opened)
@@ -90,25 +92,31 @@ static void TestTheNames()
 
 	const Refused refused[] = {
 		{ "", "no name" },
-		{ "../x.fxh", "dot" },
-		{ "..\\x.fxh", "dot" },
-		{ "a/../../x.fxh", "dot" },
-		{ ".. /x.fxh", "dot or a space" },
+		// a / or a \ in a name: below the folder, up out of it, or a folder in it, said in PlainRead_Open's words
+		{ "sub/x.fxh", "name of a file in the folder itself" },
+		{ "sub\\x.fxh", "name of a file in the folder itself" },
+		{ "../x.fxh", "name of a file in the folder itself" },
+		{ "..\\x.fxh", "name of a file in the folder itself" },
+		{ "a/../../x.fxh", "name of a file in the folder itself" },
+		{ ".. /x.fxh", "name of a file in the folder itself" },
+		{ "./x.fxh", "name of a file in the folder itself" },
+		{ ".", "name of a file in the folder itself" },
+		{ "..", "name of a file in the folder itself" },
+		{ ".. ", "dot or a space" },
 		{ "...", "dot" },
-		{ "./x.fxh", "dot" },
 		{ "x.fxh.", "dot" },
 		{ "x.fxh ", "space" },
-		{ "/x.fxh", "top of a disk" },
-		{ "\\x.fxh", "top of a disk" },
-		{ "\\\\server\\share\\x.fxh", "server" },
+		{ "/x.fxh", "name of a file in the folder itself" },
+		{ "\\x.fxh", "name of a file in the folder itself" },
+		{ "\\\\server\\share\\x.fxh", "name of a file in the folder itself" },
 		{ "C:/x.fxh", "drive" },
 		{ "C:x.fxh", "drive" },
 		{ "x.fxh:hidden", "second stream" },
-		{ "a//x.fxh", "no name" },
-		{ "a/", "no name" },
+		{ "a//x.fxh", "name of a file in the folder itself" },
+		{ "a/", "name of a file in the folder itself" },
 		{ "CON", "device" },
 		{ "con.fxh", "device" },
-		{ "sub/NUL.txt", "device" },
+		{ "sub/NUL.txt", "name of a file in the folder itself" },
 		{ "COM1", "device" },
 		{ "lpt9.fxh", "device" },
 		{ "CONOUT$", "device" },
@@ -120,7 +128,7 @@ static void TestTheNames()
 		{ "NUL .fxh", "device" },
 		{ "con  .fxh", "device" },
 		{ "COM1 .fxh", "device" },
-		{ "sub/AUX .txt", "device" },
+		{ "sub/AUX .txt", "name of a file in the folder itself" },
 		{ "AUX  .x", "device" },
 		{ "conin$ .x", "device" },
 		// a byte above 127: a raised 1, 2 or 3 after COM or LPT in the code pages that have one (Western European, Korean, UTF-8), an
@@ -132,7 +140,8 @@ static void TestTheNames()
 		{ "COM\xb4.fxh", "above 127" },
 		{ "COM\xA9\xF6.fxh", "above 127" },
 		{ "LPT\xA9\xF8.fxh", "above 127" },
-		{ "sub/COM\xA9\xF7 .fxh", "above 127" },
+		{ "COM\xA9\xF7 .fxh", "above 127" },
+		{ "sub/COM\xA9\xF7 .fxh", "name of a file in the folder itself" },
 		{ "COM\xC2\xB9.fxh", "above 127" },
 		{ "LPT\xC2\xB2", "above 127" },
 		{ "caf\xC3\xA9.fxh", "above 127" },
@@ -147,6 +156,14 @@ static void TestTheNames()
 	}
 
 	Check(ShaderInclude_WhyRefused(0) != 0, "nor is a name that isn't there");
+
+	// the rule is plain_name.h's, the one PlainRead_Open holds every name to: where an include's name has no ':' and is not too long, both say the same
+	for (const char *name : { "x.fxh", "con", "NUL .fxh", "x.", ".. ", "..", "a/b", "a\\b", "COM\xb9", "x\ty", "sub/NUL" })
+	{
+		const char *const rule = PlainName_WhyRefused(name, strlen(name));
+		const char *const here = ShaderInclude_WhyRefused(name);
+		Check((rule == 0) == (here == 0) && (rule == 0 || strcmp(rule, here) == 0), std::string("\"") + ShaderInclude_ShownName(name) + "\" is judged the same by plain_name.h and by the include rules: " + (rule ? rule : "(opened)"));
+	}
 
 	// The game's own shaders: every #include "<name>" in avpx/shaders/hlsl is let in (the test runs from the top of the repository)
 	size_t includesFound = 0;

@@ -23,17 +23,22 @@
 //   a linked folder         the FOLDER itself being a link (to the folder holding the cases): its files are read, where the player put it (the open of the folder
 //                           follows a link, which the write body's does not); a row so that this is written down by a test, and a mutation that breaks it
 // EVERY CASE leaves no descriptor open: the count of the test's open descriptors (/proc/self/fd) is the same after each read as before it, so that a close
-// dropped from any way out of PlainRead_Open is seen. THE FLAGS of the opens (read out of the header's own text, the way tests/input_file_size_test.cpp reads
-// a source): the open that follows a name found plain in PlainWrite_Open has O_NONBLOCK (a pipe swapped in after the look can't make an open to write wait
-// for ever; no case here can make that swap happen, so the text is what is checked) and O_NOCTTY, PlainRead_Open's has O_NOFOLLOW, O_NONBLOCK and O_NOCTTY.
+// dropped from any way out of PlainRead_Open is seen.
+// A PIPE SWAPPED IN AFTER THE LOOK (added 2026-12-18 for the AvP port, the review of the shader reads, AvP #488): PlainWrite_Open looks at a name (fstatat), and
+// then opens it. Between the two a pipe can be put where the plain file was, and an open of a pipe with nobody on its other end waits for ever unless it is
+// told not to (O_NONBLOCK). This test is put between the two: fstatat, as PlainWrite_Open calls it, is TestFstatat here, which calls the real one and then, once,
+// takes the file away and puts a pipe at its name. With the flag the open gives nothing, at once, and says so; without it the open waits, and the runner's time
+// limit says so. Tried to write (the file is judged by what is open: a pipe is no plain file) and to read.
+// THE FLAGS of the opens are also read out of the header's own text (the way tests/input_file_size_test.cpp reads a source), CODE only: what follows a // on a line
+// is never read, as a flag named in a comment is no flag, and each open must be the exact line, O_NOFOLLOW, O_NONBLOCK and O_NOCTTY in it, PlainWrite_Open's
+// and PlainRead_Open's. O_NOCTTY (a terminal's device becoming the game's) can't be tried here, so for it the text is what is checked.
 // NO MEMORY TO HOLD THE OPEN FILE (added 2026-12-18 for the AvP port), for PlainRead_Open and for PlainWrite_Open (plain_write_posix.h's other
 // body): os_compat_posix.cpp's Posix_HandleOfDescriptor makes the HANDLE with new(std::nothrow), which this test makes fail for one call each.
 // Neither is given, the why says so, and the count of the test's open descriptors (/proc/self/fd) is what it was: the descriptor was closed.
 // Prints "N ok, M failed".
 
-#include "plain_write.h"
-
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +47,31 @@
 
 #include <new>
 #include <string>
+
+// The look PlainWrite_Open takes at a name before it opens it is TestFstatat here (below), so that the test can put something between the look and the open.
+// The header sys/stat.h is in already, so the real fstatat is as it was declared; only the calls written after this line are the test's.
+static int TestFstatat(int folder, const char *name, struct stat *what, int how);
+#define fstatat TestFstatat
+#include "plain_write.h"
+#undef fstatat
+
+// While swapName is set, the look at that name is followed by the file there being taken away and a pipe put at its name: what happens between a look and an
+// open, which nothing else in a test can be put into. swaps counts the swaps made.
+static const char *swapName = NULL;
+static int swaps = 0;
+
+static int TestFstatat(int folder, const char *name, struct stat *what, int how)
+{
+	int const answer = fstatat(folder, name, what, how);
+
+	if (swapName && strcmp(name, swapName) == 0)
+	{
+		swapName = NULL;
+		swaps += (unlinkat(folder, name, 0) == 0 && mkfifoat(folder, name, 0644) == 0) ? 1 : 0;
+	}
+
+	return answer;
+}
 
 // While this is true, every new(std::nothrow) fails, as when no memory is left (the no-memory case in the head). Otherwise it is the standard
 // library's own: the plain new, with a failure given back as no memory.
@@ -194,8 +224,22 @@ static std::string FunctionText(const std::string &text, const char *begins)
 	return text.substr(from, to == std::string::npos ? std::string::npos : to - from);
 }
 
-// the one line of a text that holds the needle ("" when none does, or when more than one does)
-static std::string OnlyLineWith(const std::string &text, const char *needle)
+// the code of a line: what comes before a //, without the tabs and spaces at its start and end (a flag named only in a comment after the line is no flag)
+static std::string CodeOf(const std::string &line)
+{
+	std::string const code = line.substr(0, line.find("//"));
+	size_t const from = code.find_first_not_of(" \t");
+
+	if (from == std::string::npos)
+	{
+		return std::string();
+	}
+
+	return code.substr(from, code.find_last_not_of(" \t\r") - from + 1);
+}
+
+// the code of the one line of a text whose code starts with <start> ("" when none does, or when more than one does)
+static std::string OnlyCodeLineStarting(const std::string &text, const std::string &start)
 {
 	std::string found;
 	int count = 0;
@@ -210,11 +254,11 @@ static std::string OnlyLineWith(const std::string &text, const char *needle)
 			end = text.size();
 		}
 
-		std::string const line = text.substr(at, end - at);
+		std::string const code = CodeOf(text.substr(at, end - at));
 
-		if (line.find(needle) != std::string::npos)
+		if (code.compare(0, start.size(), start) == 0)
 		{
-			found = line;
+			found = code;
 			count++;
 		}
 
@@ -222,11 +266,6 @@ static std::string OnlyLineWith(const std::string &text, const char *needle)
 	}
 
 	return count == 1 ? found : std::string();
-}
-
-static bool Holds(const std::string &text, const char *word)
-{
-	return text.find(word) != std::string::npos;
 }
 
 int main()
@@ -316,17 +355,38 @@ int main()
 			file == INVALID_HANDLE_VALUE && why == "there is no memory to hold the open file" && GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
 		Check("and its descriptor is closed (" + std::to_string(before) + " open before, " + std::to_string(OpenDescriptors()) + " after)",
 			before > 0 && OpenDescriptors() == before);
+
+		// A PIPE SWAPPED IN AFTER THE LOOK (the head says how): to write, and to read. Without O_NONBLOCK the open to write waits for a reader for ever (and the open to read, for a writer)
+		for (int reading = 0; reading < 2; reading++)
+		{
+			std::string const swapped = reading ? "swap-read.txt" : "swap-write.txt";
+			Write(top + "/" + swapped, "plain");
+			before = OpenDescriptors();
+			swaps = 0;
+			swapName = swapped.c_str();
+			file = PlainWrite_Open(top + "/" + swapped, reading ? GENERIC_READ : GENERIC_WRITE, 0, OPEN_EXISTING, 0, &why);
+			swapName = NULL;
+			struct stat now;
+			bool const isPipe = lstat((top + "/" + swapped).c_str(), &now) == 0 && S_ISFIFO(now.st_mode);
+			std::string const how = reading ? "to read" : "to write";
+			Check("a pipe put at the name after the look is really there (" + how + ")", swaps == 1 && isPipe);
+			Check("PlainWrite_Open " + how + " a pipe swapped in after the look: not given, at once, and said (" + why + ")", file == INVALID_HANDLE_VALUE && !why.empty());
+			Check("and its descriptor is closed (" + std::to_string(before) + " open before, " + std::to_string(OpenDescriptors()) + " after)", before > 0 && OpenDescriptors() == before);
+			unlink((top + "/" + swapped).c_str());
+		}
 	}
 
-	// THE FLAGS, as the header's text says them
+	// THE FLAGS, as the header's text says them: the code of each open, a // comment never read, the whole line exact
 	std::string const header = WholeFile(PLAIN_WRITE_POSIX_H_PATH);
 	Check(std::string("the header's text is read (") + PLAIN_WRITE_POSIX_H_PATH + ")", !header.empty());
-	std::string const writeOpen = OnlyLineWith(FunctionText(header, "inline HANDLE PlainWrite_Open("), "how | O_NOFOLLOW |");
-	Check("PlainWrite_Open opens a name found plain without waiting for a reader or a writer (O_NONBLOCK) (" + writeOpen + ")", !writeOpen.empty() && Holds(writeOpen, "O_NONBLOCK"));
-	Check("and never as a terminal (O_NOCTTY), and never through a link (O_NOFOLLOW) (" + writeOpen + ")", !writeOpen.empty() && Holds(writeOpen, "O_NOCTTY") && Holds(writeOpen, "O_NOFOLLOW"));
-	std::string const readOpen = OnlyLineWith(FunctionText(header, "inline HANDLE PlainRead_Open("), "openat(held, name.c_str(), O_RDONLY");
-	Check("PlainRead_Open opens the file without following a link, without waiting, and never as a terminal (" + readOpen + ")",
-		!readOpen.empty() && Holds(readOpen, "O_NOFOLLOW") && Holds(readOpen, "O_NONBLOCK") && Holds(readOpen, "O_NOCTTY"));
+	std::string const writeFunction = FunctionText(header, "inline HANDLE PlainWrite_Open(");
+	std::string const writeOpen = OnlyCodeLineStarting(writeFunction, "file = openat(held, name.c_str(), how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);");
+	Check("PlainWrite_Open opens a name found plain never through a link (O_NOFOLLOW), without waiting for a reader or a writer (O_NONBLOCK) and never as a terminal (O_NOCTTY): its open is that exact line, in code (" + writeOpen + ")",
+		!writeOpen.empty() && writeFunction.find("/*") == std::string::npos);
+	std::string const readFunction = FunctionText(header, "inline HANDLE PlainRead_Open(");
+	std::string const readOpen = OnlyCodeLineStarting(readFunction, "int const file = openat(held, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);");
+	Check("PlainRead_Open opens the file without following a link, without waiting, and never as a terminal: its open is that exact line, in code (" + readOpen + ")",
+		!readOpen.empty() && readFunction.find("/*") == std::string::npos);
 
 	for (const char *name : { "plain.glsl", "empty.glsl", "link-out.glsl", "link-in.glsl", "dangling.glsl", "second.glsl", "pipe.glsl", "up" })
 	{
@@ -338,6 +398,8 @@ int main()
 	rmdir(shaders.c_str());
 	unlink((top + "/outside.glsl").c_str());
 	unlink((top + "/written.txt").c_str());
+	unlink((top + "/swap-write.txt").c_str());
+	unlink((top + "/swap-read.txt").c_str());
 	Check("the folder made is taken away", rmdir(top.c_str()) == 0);
 
 	printf("%d ok, %d failed\n", passed, failed);

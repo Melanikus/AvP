@@ -8,17 +8,22 @@
 //   bytes in the code page the computer is set to, so COM or LPT with a raised 1, 2 or 3 (a device) can be written in bytes a rule can't
 //   know in advance (0xB9 in Western European Windows, 0xA9 0xF6 in Korean, 0xC2 0xB9 in UTF-8). With every such byte refused, a device's
 //   name is refused by name in every code page, before anything is opened.
+// Modified 2026-12-18 for the AvP port (the review of the shader reads, AvP #488): an include's name is one file's name in the shaders folder,
+//   so a / or a \ in it is refused, in PlainRead_Open's own words. (The rules let a folder in a name through, and PlainRead_Open refused it after: an
+//   include of "sub/x.fxh" failed anyway, with different words.) What else a name may hold (a control character, a byte above 127, an ending in a dot
+//   or a space, a device's name) is plain_name.h's rule now, the one PlainRead_Open holds every name to as well; before, PlainRead_Open had only a
+//   part of it.
 //
 // WHY. A shader file that isn't the one the game was built with (a mod's, say) is compiled from its text (d3_func.cpp, CompileTheShader).
 // Before, D3DX read it, and every file it #included, by name: no size was asked, and an #include could name any file the computer can open
 // ("../../x", "C:/x", "\\server\x"). A shader that comes with a mod is hostile input (Tao 3). Now the shader and each file it includes are read
 // through d3_func.cpp's ReadShaderBytes (a plain file on a disk, its size asked of the open file, at most 4 MB), and an include is first held
 // to these rules:
-//   - its name is a plain name inside the shaders folder: not empty, not longer than kMostShaderIncludeNameBytes, not starting with a slash
-//     or a backslash (the top of a disk, or a server), no ':' (a drive, or a file's second stream), no control character, no byte above 127
-//     (outside plain ASCII: what it means depends on the computer's code page), and no part (between slashes)
-//     that is empty, ends in a dot or a space ("..", and what Windows would read as ".."), or is a device's name (CON, NUL, COM1 and the
-//     like);
+//   - its name is one file's name in the shaders folder: not empty, not longer than kMostShaderIncludeNameBytes, no slash or backslash (no folder
+//     in it: a name below the shaders folder, up out of it, at the top of a disk or at a server; none of the game's own shaders includes by a
+//     folder), no ':' (a drive, or a file's second stream), and nothing plain_name.h refuses in a name Windows opens: a control character, a
+//     byte above 127 (outside plain ASCII: what it means depends on the computer's code page), an ending in a dot or a space ("..", and what
+//     Windows would read as ".."), a device's name (CON, NUL, COM1 and the like);
 //   - at most kMostShaderIncludesOpen included files open at once: an include inside an include inside an include... (a file that includes
 //     itself would otherwise go on until D3DX's own limit, which is more than that: includes nine deep compiled before these rules);
 //   - at most kMostShaderBytesInAll bytes in all: the shader and every file it includes, each time one shader is compiled.
@@ -44,6 +49,8 @@
 #include <string>
 #include <vector>
 
+#include "plain_name.h"   // PlainName_WhyRefused: what a name may hold (one rule, for here and for PlainRead_Open)
+
 // The most included files open at once, one inside another
 static const size_t kMostShaderIncludesOpen = 8;
 
@@ -58,65 +65,6 @@ static_assert(kMostShaderIncludeNameBytes == 259, "ShaderInclude_WhyRefused's wo
 // The most bytes of D3DX's own message the log shows when a shader doesn't compile. The game's own shaders' messages are a few lines.
 static const size_t kMostShaderMessageBytes = 8192;
 
-// Why one part of an #include's name (a folder's name, or the file's, between slashes) isn't opened: empty when it may be.
-// - An empty part: two slashes together, or one at the end.
-// - A part ending in a dot or a space. Windows takes those off a name, so ".. " or "..." could be read as "..", which climbs out of the folder;
-//   "." and ".." end in a dot too.
-// - A device's name (CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9, CONIN$, CONOUT$), with or without an ending, and with or without spaces
-//   before the ending ("NUL .fxh"): Windows opens the device in any folder (Windows 10 and older take those spaces off first). ReadShaderBytes
-//   would refuse one, as it isn't a file on a disk, but only after opening it, and opening a device can do something. COM and LPT with a
-//   raised 1, 2 or 3 are devices too; a raised digit is a byte above 127 in every code page, and ShaderInclude_WhyRefused refuses such a byte
-//   before it looks at the part it is in.
-inline const char *ShaderInclude_WhyPartRefused(const char *part, size_t length)
-{
-	if (length == 0)
-	{
-		return "a folder in it has no name (two slashes together, or one at its end)";
-	}
-
-	if (part[length - 1] == '.' || part[length - 1] == ' ')
-	{
-		return "a part of it ends in a dot or a space, which Windows takes off (so \"..\" or \".. \" would climb out of the shaders folder)";
-	}
-
-	size_t stem = 0;
-
-	while (stem < length && part[stem] != '.')
-	{
-		stem++;
-	}
-
-	while (stem > 0 && part[stem - 1] == ' ')
-	{
-		stem--;   // "NUL .fxh" is NUL to Windows 10 and older: they take the spaces off before they compare
-	}
-
-	char upper[8] = {};
-
-	for (size_t i = 0; i < stem && i < 7; i++)
-	{
-		char const c = part[i];
-		upper[i] = (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
-	}
-
-	static const char *const devices[] = { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" };
-
-	for (const char *device : devices)
-	{
-		if (stem == strlen(device) && strcmp(upper, device) == 0)
-		{
-			return "it is a device's name, which Windows opens in any folder";
-		}
-	}
-
-	if (stem == 4 && (strncmp(upper, "COM", 3) == 0 || strncmp(upper, "LPT", 3) == 0) && upper[3] >= '0' && upper[3] <= '9')
-	{
-		return "it is a device's name, which Windows opens in any folder";
-	}
-
-	return 0;
-}
-
 // Why an #include of this name isn't opened: empty when it may be. The name is the one written in the shader, as D3DX hands it on.
 inline const char *ShaderInclude_WhyRefused(const char *name)
 {
@@ -125,50 +73,20 @@ inline const char *ShaderInclude_WhyRefused(const char *name)
 		return "it has no name";
 	}
 
-	if (name[0] == '/' || name[0] == '\\')
+	size_t const length = strnlen(name, kMostShaderIncludeNameBytes + 1);
+
+	if (length > kMostShaderIncludeNameBytes)
 	{
-		return "it starts at the top of a disk or names a server, and only a file in the shaders folder may be included";
+		return "its name is longer than the 259 bytes an include's name may have";   // every byte before here isn't the ending zero
 	}
 
-	const char *part = name;
-
-	for (const char *at = name; ; at++)
+	if (memchr(name, ':', length))
 	{
-		if ((size_t)(at - name) > kMostShaderIncludeNameBytes)
-		{
-			return "its name is longer than the 259 bytes an include's name may have";   // every byte before here isn't the ending zero
-		}
-
-		unsigned char const c = (unsigned char)*at;
-
-		if (c == 0 || c == '/' || c == '\\')
-		{
-			const char *const why = ShaderInclude_WhyPartRefused(part, (size_t)(at - part));
-
-			if (why || c == 0)
-			{
-				return why;
-			}
-
-			part = at + 1;
-			continue;
-		}
-
-		if (c == ':')
-		{
-			return "it names a drive or a file's second stream (':'), and only a file in the shaders folder may be included";
-		}
-
-		if (c < 32 || c == 127)
-		{
-			return "its name holds a control character";
-		}
-
-		if (c > 127)
-		{
-			return "its name holds a byte above 127 (outside plain ASCII), which the computer's code page could read as a device's name";
-		}
+		return "it names a drive or a file's second stream (':'), and only a file in the shaders folder may be included";
 	}
+
+	// a / or a \ (no folder in an include's name, as PlainRead_Open has it, in its words), and all else a name may hold
+	return PlainName_WhyRefused(name, length);
 }
 
 // A name as the log can show it: at most 260 bytes of it, and every byte that isn't a plain letter, digit, space or mark shown as '?': a

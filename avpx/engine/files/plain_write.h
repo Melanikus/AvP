@@ -62,6 +62,8 @@
 #include <string.h>
 #include <string>
 
+#include "plain_name.h"   // PlainName_WhyRefused: which names PlainRead_Open opens at all (Windows)
+
 #ifdef _WIN32
 // Does this open file or folder stand for another name (a symbolic link, a junction or a mount point)? Asked of the handle itself. When
 // Windows can't say, it's taken as a link.
@@ -248,9 +250,13 @@ inline bool PlainWrite_InsideFolder(HANDLE folder, HANDLE file, std::string *why
 }
 
 // Opens folder/name to READ it, only when it is a plain file inside folder with one name (the top of this file, PlainRead_Open):
-//   0. The name is one file's name in the folder itself, as on Linux (the same words): not empty, not "." or "..", and with no /, \ or : in it, so that
-//      no name leads below the folder, up out of it, to a drive or into a file's other stream (no caller names a file below the folder). Nothing is opened for
-//      a name that isn't. (Added 2026-12-18 for the AvP port, the review of the shader reads: Windows had no such rule, and Linux has.)
+//   0. The name is one file's name in the folder itself, and one that Windows opens as just a file (plain_name.h, the rule shader_include.h holds an #include
+//      to as well): not empty, not "." or "..", with no /, \ or : in it (so that no name leads below the folder, up out of it, to a drive or into a file's
+//      other stream; no caller names a file below the folder), no control character, no byte above 127, no ending in a dot or a space (Windows takes those
+//      off, so what is opened isn't what was named), and not a device's name (CON, NUL, COM1 and the like, which Windows opens as the device in any
+//      folder). Nothing is opened for a name that isn't. (Added 2026-12-18 for the AvP port, the review of the shader reads: Windows had no such rule, and
+//      Linux has its own. The device names, the endings and the bytes were added in the review of that change: before it, only PlainWrite_FileWhy refused a
+//      device, after it was open, and a name ending in a dot was read as the file without it.)
 //   1. The folder is opened and held while the file is opened, without FILE_SHARE_DELETE, so that it can't be renamed, or swapped for a
 //      junction, meanwhile. The folder itself is followed as it is: if it is a junction, that is where the player put it, as for a write
 //      (WHAT IS GUARDED, above).
@@ -267,9 +273,11 @@ inline HANDLE PlainRead_Open(const std::string &folder, const std::string &name,
 {
 	why->clear();
 
-	if (name.empty() || name == "." || name == ".." || name.find_first_of("/\\:") != std::string::npos)
+	const char *const badName = PlainName_WhyRefused(name.data(), name.size());
+
+	if (badName)
 	{
-		*why = "its name isn't the name of a file in the folder itself";
+		*why = badName;
 		::SetLastError(ERROR_INVALID_PARAMETER);
 		return INVALID_HANDLE_VALUE;
 	}

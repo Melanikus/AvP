@@ -13,7 +13,9 @@
 //
 // It tries PlainRead_Open too (added 2026-12-18 for the AvP port, the second review of AvP #477), the same rules for a read inside one folder,
 // which the game's shaders are read with: a file in the folder is read; a name that is not one file's name in the folder itself (empty, ".", "..",
-// or with a /, a \ or a : in it: as on Linux, the same words), a folder's name and a device's name are refused; PlainWrite_InsideFolder, which judges what
+// or with a /, a \ or a : in it: as on Linux, the same words), a device's name (CON, NUL, COM1 and the like: refused before anything is opened, with or without an
+// ending or spaces before it), a name ending in a dot or a space (Windows would read "one.fxh." as "one.fxh"), a control character or a byte above 127 in it, and
+// a folder's name are refused, and every read leaves the process's handle count as it was (GetProcessHandleCount, before and after each); PlainWrite_InsideFolder, which judges what
 // was opened, is tried by itself on files opened the plain way (a file outside, one in a folder beside it whose name starts the same, one below); and,
 // where links are made, a second name of a file outside, and a symbolic link that leads out of the folder, are refused, while a link that stays inside
 // it is read, and the same is asked of a junction through PlainWrite_InsideFolder.
@@ -326,7 +328,7 @@ static void TestSameFolder(const std::string &base)
 
 // What a read through PlainRead_Open(folder, name) gives: the file's first bytes, or "(refused: <why>)", or "(not there)" when it gives back
 // no file and no words
-static std::string PlainRead(const std::string &folder, const std::string &name)
+static std::string PlainReadWhole(const std::string &folder, const std::string &name)
 {
 	std::string why;
 	HANDLE const file = PlainRead_Open(folder, name, &why);
@@ -341,6 +343,33 @@ static std::string PlainRead(const std::string &folder, const std::string &name)
 	bool const read = ::ReadFile(file, bytes, sizeof(bytes), &got, NULL) != 0;
 	::CloseHandle(file);
 	return read ? std::string(bytes, got) : "(not read)";
+}
+
+// A name as a line of the test can show it: every byte that isn't a plain letter, digit, space or mark as ?
+static std::string Shown(const std::string &name)
+{
+	std::string shown = name;
+
+	for (char &c : shown)
+	{
+		if ((unsigned char)c < 32 || (unsigned char)c >= 127)
+		{
+			c = '?';
+		}
+	}
+
+	return shown;
+}
+
+// The same, and a check that it left no handle open (GetProcessHandleCount of this process: the same after as before), whatever it gave, a file given and closed or a refusal
+static std::string PlainRead(const std::string &folder, const std::string &name)
+{
+	DWORD before = 0, after = 0;
+	bool const countedBefore = ::GetProcessHandleCount(::GetCurrentProcess(), &before) != 0;
+	std::string const answer = PlainReadWhole(folder, name);
+	bool const countedAfter = ::GetProcessHandleCount(::GetCurrentProcess(), &after) != 0;
+	Check(countedBefore && countedAfter && before == after, ("no handle is left open by reading '" + Shown(name) + "' (" + std::to_string((unsigned long long)before) + " open before, " + std::to_string((unsigned long long)after) + " after)").c_str());
+	return answer;
 }
 
 static bool Refused(const std::string &read)
@@ -413,7 +442,39 @@ static void TestPlainRead(const std::string &base)
 	std::string const folderNamed = PlainRead(folder, "sub");
 	Check(Refused(folderNamed), ("a folder's name is refused: " + folderNamed).c_str());
 	std::string const device = PlainRead(folder, "NUL");
-	Check(Refused(device) && device.find("on a disk") != std::string::npos, ("a device's name (NUL) is refused: " + device).c_str());
+	Check(Refused(device) && device.find("opens in any folder") != std::string::npos, ("a device's name (NUL) is refused by its name, before anything is opened: " + device).c_str());
+
+	// every device's name, with or without an ending and spaces before it: refused by the name rule (plain_name.h), so nothing is opened. Before, such a name reached
+	// CreateFileA and was refused only after the open, by what it turned out to be, and opening a device can do something
+	for (const char *name : { "NUL", "nul.fxh", "CON", "con.txt", "PRN", "AUX", "aux.fxh", "COM1", "com9.fxh", "COM0", "LPT1", "lpt9.fxh", "LPT0", "CONIN$", "CONOUT$", "conout$.fxh", "NUL .fxh", "con  .x", "COM1 .fxh" })
+	{
+		std::string const read = PlainRead(folder, name);
+		Check(Refused(read) && read.find("opens in any folder") != std::string::npos, ("the device name '" + Shown(name) + "' is refused by its name: " + read).c_str());
+	}
+
+	// a name Windows takes the ending off: "one.fxh." is "one.fxh" to it, so a plain open would read the file in the folder under a name that isn't its own
+	Check(ReadWholeFile(folder + "\\one.fxh.") == "in the folder", "(a plain open of one.fxh. from the folder reads the file one.fxh)");
+	for (const char *name : { "one.fxh.", "one.fxh ", "one.fxh..", "one.fxh . ", "ONE.FXH.", "x..." })
+	{
+		std::string const read = PlainRead(folder, name);
+		Check(Refused(read) && read.find("dot or a space") != std::string::npos, ("the name '" + Shown(name) + "' ends in a dot or a space and is refused, never read as the file without it: " + read).c_str());
+	}
+
+	// a byte above 127 (a raised 1, 2 or 3 after COM or LPT is a device in the code pages that have one), and a control character (CreateFileA stops reading a name at a zero)
+	for (const char *name : { "COM\xb9", "lpt\xb2.fxh", "LPT\xb3 .fxh", "caf\xe9.fxh", "COM\xc2\xb9.fxh", "one.fxh\xc2\xb9" })
+	{
+		std::string const read = PlainRead(folder, name);
+		Check(Refused(read) && read.find("above 127") != std::string::npos, ("the name '" + Shown(name) + "' holds a byte above 127 and is refused: " + read).c_str());
+	}
+
+	for (const std::string &name : { std::string("one.fxh\0x", 9), std::string("one.fxh\0", 8), std::string("one\tfxh"), std::string("one.fxh\x7f"), std::string("\0one.fxh", 8) })
+	{
+		std::string const read = PlainRead(folder, name);
+		Check(Refused(read) && read.find("control character") != std::string::npos, ("the name '" + Shown(name) + "' holds a control character and is refused (CreateFileA would stop reading it at a zero): " + read).c_str());
+	}
+
+	// and the plain names the game uses are still read
+	Check(PlainRead(folder, "one.fxh") == "in the folder", "a plain name is read as before");
 	std::string const fileAsFolder = PlainRead(outside, "one.fxh");
 	Check(Refused(fileAsFolder) || fileAsFolder == "(not there)", ("a file given as the folder is no folder: " + fileAsFolder).c_str());
 	Check(ReadWholeFile(outside) == "outside", "and nothing was changed outside");

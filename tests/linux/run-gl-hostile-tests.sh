@@ -203,9 +203,15 @@ mutate_read "a file that isn't there is said as refused"      "$R s/^\t\tif (err
 # no memory to hold the open file: the descriptor is left open (both bodies; added 2026-12-18)
 mutate_read "PlainRead_Open leaves its descriptor open with no memory"  "$R { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
 mutate_read "PlainWrite_Open leaves its descriptor open with no memory" "/^inline HANDLE PlainWrite_Open(/,/^}/ { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
-# the open that follows a name found plain (a pipe swapped in after the look: no test can make that swap, so the header's text is read): the two flags
+# the open that follows a name found plain: O_NONBLOCK is tried by a pipe swapped in after the look (plain_read_test's TestFstatat), O_NOCTTY can't be tried, so the header's text is read, in code only (the
+# last mutations: a flag named only in a comment after the line must be red too, as the rows once read the whole line and a comment was enough to fool them)
 mutate_read "PlainWrite_Open waits for a reader or a writer"   "/^inline HANDLE PlainWrite_Open(/,/^}/ s/how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/how | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC/"
 mutate_read "PlainWrite_Open can make a terminal the game's"    "/^inline HANDLE PlainWrite_Open(/,/^}/ s/how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/how | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/"
+# O_NONBLOCK made 0 for the one open, its line as it was: only the pipe swapped in can show it (the open waits, and the time limit makes it red)
+mutate_read "PlainWrite_Open's O_NONBLOCK is 0 where it is used, its line unchanged" $'/^inline HANDLE PlainWrite_Open(/,/^}/ {\n/how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);$/ {\ni #pragma push_macro("O_NONBLOCK")\ni #undef O_NONBLOCK\ni #define O_NONBLOCK 0\na #pragma pop_macro("O_NONBLOCK")\n}\n}'
+mutate_read "PlainWrite_Open's O_NONBLOCK is named only in a comment after its line" "/^inline HANDLE PlainWrite_Open(/,/^}/ s#how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#how | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC); // O_NONBLOCK#"
+mutate_read "PlainWrite_Open's O_NOCTTY is named only in a comment after its line"   "/^inline HANDLE PlainWrite_Open(/,/^}/ s#how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#how | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); // O_NOCTTY#"
+mutate_read "PlainRead_Open's O_NOCTTY is named only in a comment after its line"    "$R s#O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); // O_NOCTTY#"
 
 echo "$reds red, $survivors survived or were not made"
 rm -rf "$out"
