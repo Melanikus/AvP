@@ -20,8 +20,15 @@ for d in 3dc 3dc/video 3dc/avp 3dc/avp/support 3dc/avp/win95 3dc/avp/win95/front
 done
 [ -n "$third" ] && inc="$inc -I$third"
 
-# the same settings as CMakeLists.txt: 32-bit, SSE2, unsigned char, no fused multiply-add, 64-bit files and times
-flags="-std=gnu++17 -m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -w -DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64"
+# THE WORD SIZE (added 2026-12-18): 32-bit is the default, as CMakeLists.txt's main build; AVP_WORD=64 builds and runs the same tests 64-bit (what CI's 64-bit Linux job does)
+case "${AVP_WORD:-32}" in
+	32) wordflag=-m32 ;;
+	64) wordflag=-m64 ;;
+	*) echo "AVP_WORD is 32 or 64, not '${AVP_WORD}'"; exit 2 ;;
+esac
+
+# the same settings as CMakeLists.txt: 32-bit (or 64, above), SSE2, unsigned char, no fused multiply-add, 64-bit files and times
+flags="-std=gnu++17 $wordflag -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -w -DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64"
 
 status=0
 
