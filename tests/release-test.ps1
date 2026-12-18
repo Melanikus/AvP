@@ -571,6 +571,16 @@ foreach ($gate in @(@{ Script = 'check-hudson-asleep.ps1'; Name = 'hudson-asleep
     }
 }
 
+# A file the check can't see is a file it doesn't check. Get-ChildItem leaves out the hidden files (the Hidden mark on Windows, a name that starts with a dot on Linux) unless it is given -Force,
+# and a check that skipped one in silence, at a release, would be a blind spot. So the two checks that read the working tree read them. Hidden on Windows is what these rows can make;
+# a dot name is hidden on Linux, where the release's check job runs these same checks. (The row for Hudson's files is with the Hudson rows, below.)
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work '3dc/.net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+[System.IO.File]::SetAttributes((Join-Path $work '3dc/.net.cpp'), [System.IO.FileAttributes]::Hidden)
+Write-GameFoldersFile
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'the game has network code' 'a hidden file with a name lookup in it is read, and refused'
+
 # THE TRAP of 2026-12-18: the code has moved, the list still names the old folders (which are still there, with other code in them), and the check, reading none of
 # Hudson's or none of the network's, says "none of it is here" and passes. It refuses, because the repository has the code, in a folder the list doesn't name.
 Clear-Work
@@ -1201,6 +1211,12 @@ foreach ($case in $sayCases)
         Expect-Refused 'check-hudson-asleep.ps1' @('-Repository', $work) $case.Reason $case.What
     }
 }
+
+# Hudson's files marked hidden are still read (the same blind spot as in the row for a hidden file with a name lookup, in the online rows): without -Force the check read none of them
+Make-HudsonRepository @{}
+foreach ($name in $hudsonGood.Keys) { [System.IO.File]::SetAttributes((Join-Path $work $name), [System.IO.FileAttributes]::Hidden) }
+$result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("A player's game can't run Hudson: 2 of its names are used by the game, each one checked.")) "Hudson's files are read though they are marked hidden. It said: $($result.Text)"
 
 # No Hudson at all, as in a commit from before it came in, is let through
 Make-GoodRepository
