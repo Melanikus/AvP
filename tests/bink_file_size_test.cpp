@@ -1,5 +1,5 @@
 // The test for the Bink film decoder's own most (BK-P24 in dependencies/libbinkdec/src/FileStream.cpp). Written 2026-12-18 for the AvP
-// port (Windows x64, AvP #471). 3dc/input_file_size.h says why the game reads no file of more than 2147483647 bytes; the decoder opens its
+// port (Windows x64, AvP #471). avpx/engine/files/input_file_size.h says why the game reads no file of more than 2147483647 bytes; the decoder opens its
 // file itself, with a standard stream, so it holds itself to the same most.
 //
 // WHAT IT TESTS. On real files of 2147483647 bytes, 2147483648 bytes, and 4 GB and 100 bytes (sparse: input_file_size_files.h), the

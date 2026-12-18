@@ -59,6 +59,7 @@ function Expect-Refused([string]$name, [string[]]$arguments, [string]$reason, [s
 
 function Clear-Work
 {
+    $script:ownGameFolders = $false
     if (Test-Path -LiteralPath $work) { Remove-Item -Recurse -Force -LiteralPath $work }
     New-Item -ItemType Directory -Force $work | Out-Null
 }
@@ -69,11 +70,56 @@ function Write-File([string]$path, [string]$text)
     [System.IO.File]::WriteAllText($path, $text)
 }
 
+# the same, for bytes that are not text at all
+function Write-Bytes([string]$path, [byte[]]$bytes)
+{
+    New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
+    [System.IO.File]::WriteAllBytes($path, $bytes)
+}
+
+# --- tools/game-folders.txt of a made-up repository. The three checks that read the game's code as text (check-hudson-asleep, check-online-play, check-new-functions)
+# take their folders from that file and REFUSE without it, so every made-up repository for them has one. By default it lists the folders of 3dc, win32, posix and avpx that hold a
+# code file here (the made-up repositories of the rows written before the folder move name their files under 3dc, and the move rewrote those names to folders under avpx;
+# posix is read by check-new-functions only), and a small file in 3dc is added when none does,
+# so that "none of it is here" is still a repository with a game in it. A row of the folder move gives its own folders with -ForAll (read by all three), and then nothing writes
+# the list again.
+$script:ownGameFolders = $false
+
+function Test-FolderHoldsCode([string]$folder)
+{
+    $path = Join-Path $work $folder
+    return ((Test-Path -LiteralPath $path -PathType Container) -and @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' }).Count -gt 0)
+}
+
+function Write-GameFoldersFile([string[]]$ForAll = @())
+{
+    $lines = @('# the game''s folders, for a made-up repository')
+
+    if ($ForAll.Count -gt 0)
+    {
+        $script:ownGameFolders = $true
+        foreach ($folder in $ForAll) { $lines += "$folder`thudson-asleep online-play new-functions" }
+    }
+    else
+    {
+        $there = @('3dc', 'win32', 'posix', 'avpx' | Where-Object { Test-FolderHoldsCode $_ })
+
+        if ($there.Count -eq 0)
+        {
+            Write-File (Join-Path $work '3dc/filler.cpp') "int Filler()`n{`n`treturn 0;`n}`n"
+            $there = @('3dc')
+        }
+
+        foreach ($folder in ($there | Sort-Object { $_ })) { $lines += "$folder`t$(if ($folder -ceq 'posix') { 'new-functions' } else { 'hudson-asleep online-play new-functions' })" }
+    }
+
+    Write-Bytes (Join-Path $work 'tools/game-folders.txt') ([System.Text.Encoding]::ASCII.GetBytes(($lines -join "`n") + "`n"))
+}
+
 # --- As GitHub really runs a step. It starts PowerShell with a file holding the step's words, then one more line of its own, which exits with whatever the last
 # program left behind. So a script that only ends, with a refused program before it, reads as a failure, and the other way round. Running them with -File, as
 # everything above does, hides that. This one has a program fail first, so only a script that says what it means can pass.
 $stepFile = Join-Path $temporary 'avp-release-step.ps1'
-
 function Run-AsAStep([string]$name, [string[]]$arguments)
 {
     $words = @($arguments | ForEach-Object { if ($_.StartsWith('-')) { $_ } else { "'$_'" } }) -join ' '
@@ -104,6 +150,8 @@ function Game-With([string]$line)
 
 function Commit-Work
 {
+    if (-not $script:ownGameFolders) { Write-GameFoldersFile }
+
     & git @gitQuietly add -A
     & git @gitQuietly commit -q --allow-empty -m 'a change'
 }
@@ -112,7 +160,7 @@ function Make-GameWithFiles([hashtable]$files)
 {
     Clear-Work
     & git -C $work init -q
-    Write-File (Join-Path $work '3dc/game.cpp') (Game-With '')
+    Write-File (Join-Path $work 'avpx/renderer/shared/game.cpp') (Game-With '')
     Commit-Work
     $script:firstCommit = & git -C $work rev-parse HEAD
 
@@ -128,29 +176,29 @@ function New-Functions-Arguments { return @('-Repository', $work, '-Since', $scr
 
 # Each way a function can be written has to be seen, and each way a name can show up without being a use mustn't count as one
 $notUsedRows = @(
-    @{ What = 'a function nothing calls'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely } },
-    @{ What = 'one that is only declared as well'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/new.h' = "extern void Lonely(int x);`nstatic void Lonely(int x);`n" } },
-    @{ What = 'one only comments mention'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/other.cpp' = "// Lonely(1);`n/* Lonely(1); */`n * Lonely(1);`n" } },
-    @{ What = 'one only a comment after some code mentions'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Stock_Used(); // Lonely(1) was here') } },
-    @{ What = 'one only a comment inside a line mentions'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Stock_Used(/* Lonely(1) */);') } },
-    @{ What = 'one only a string mentions'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Log("Lonely(1)");') } },
-    @{ What = 'one only a test calls'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; 'tests/new_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
-    @{ What = 'one the Linux game defines (posix) that nothing calls'; At = 'posix/new.cpp:1'; Files = @{ 'posix/new.cpp' = $lonely } },
-    @{ What = 'one the Linux game defines (posix) that only a test of it calls'; At = 'posix/new.cpp:1'; Files = @{ 'posix/new.cpp' = $lonely; 'tests/linux/new_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
-    @{ What = 'one a longer name has inside it'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'LonelyPlanet(1);') } },
-    @{ What = 'one called with other capitals'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'lonely(1);') } },
-    @{ What = 'a static one in a header'; At = '3dc/new.h:1'; Files = @{ '3dc/new.h' = "static int Lonely(int x)`n{`n`treturn x;`n}`n" } },
-    @{ What = 'an inline one on one line'; At = '3dc/new.h:1'; Files = @{ '3dc/new.h' = "inline int Lonely(int x) { return x; }`n" } },
-    @{ What = 'one with its brace on its first line'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = "void Lonely(int x) {`n}`n" } },
-    @{ What = 'one with a comment after its first line'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = "void Lonely(int x) // why it is here`n{`n}`n" } },
-    @{ What = 'one with its arguments on many lines'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = "void Lonely(`n`tint x,`n`tint y)`n{`n}`n" } },
-    @{ What = 'one belonging to a class'; At = '3dc/new.cpp:1'; Files = @{ '3dc/new.cpp' = "void Thing::Lonely(int x)`n{`n}`n" } },
-    @{ What = 'one in a nameless namespace'; At = '3dc/new.cpp:3'; Files = @{ '3dc/new.cpp' = "namespace`n{`nvoid Lonely(int x)`n{`n}`n}`n" } },
-    @{ What = 'one in a namespace opened on the same line'; At = '3dc/new.cpp:2'; Files = @{ '3dc/new.cpp' = "namespace Stuff {`nvoid Lonely(int x)`n{`n}`n}`n" } },
-    @{ What = 'one inside extern "C"'; At = '3dc/new.cpp:2'; Files = @{ '3dc/new.cpp' = "extern `"C`" {`nvoid Lonely(int x)`n{`n}`n}`n" } },
-    @{ What = 'one written indented in a namespace'; At = '3dc/new.cpp:3'; Files = @{ '3dc/new.cpp' = "namespace Stuff`n{`n`tvoid Lonely(int x)`n`t{`n`t}`n}`n" } },
-    @{ What = 'an inline one written indented in a header''s namespace'; At = '3dc/new.h:3'; Files = @{ '3dc/new.h' = "namespace Stuff`n{`n    inline int Lonely(int x)`n    {`n        return x;`n    }`n}`n" } },
-    @{ What = 'one below an #if with a brace on each side'; At = '3dc/new.cpp:8'; Files = @{ '3dc/new.cpp' = "#if ONE`nvoid Other(int a) {`n#else`nvoid Other(int a, int b) {`n#endif`n}`n`nvoid Lonely(int x)`n{`n}`n"; '3dc/game.cpp' = (Game-With 'Other(1);') } }
+    @{ What = 'a function nothing calls'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely } },
+    @{ What = 'one that is only declared as well'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/new.h' = "extern void Lonely(int x);`nstatic void Lonely(int x);`n" } },
+    @{ What = 'one only comments mention'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/other.cpp' = "// Lonely(1);`n/* Lonely(1); */`n * Lonely(1);`n" } },
+    @{ What = 'one only a comment after some code mentions'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Stock_Used(); // Lonely(1) was here') } },
+    @{ What = 'one only a comment inside a line mentions'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Stock_Used(/* Lonely(1) */);') } },
+    @{ What = 'one only a string mentions'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Log("Lonely(1)");') } },
+    @{ What = 'one only a test calls'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'tests/new_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
+    @{ What = 'one the Linux game defines (posix) that nothing calls'; At = 'avpx/platform/linux/new.cpp:1'; Files = @{ 'avpx/platform/linux/new.cpp' = $lonely } },
+    @{ What = 'one the Linux game defines (posix) that only a test of it calls'; At = 'avpx/platform/linux/new.cpp:1'; Files = @{ 'avpx/platform/linux/new.cpp' = $lonely; 'tests/linux/new_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
+    @{ What = 'one a longer name has inside it'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'LonelyPlanet(1);') } },
+    @{ What = 'one called with other capitals'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'lonely(1);') } },
+    @{ What = 'a static one in a header'; At = 'avpx/renderer/shared/new.h:1'; Files = @{ 'avpx/renderer/shared/new.h' = "static int Lonely(int x)`n{`n`treturn x;`n}`n" } },
+    @{ What = 'an inline one on one line'; At = 'avpx/renderer/shared/new.h:1'; Files = @{ 'avpx/renderer/shared/new.h' = "inline int Lonely(int x) { return x; }`n" } },
+    @{ What = 'one with its brace on its first line'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = "void Lonely(int x) {`n}`n" } },
+    @{ What = 'one with a comment after its first line'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = "void Lonely(int x) // why it is here`n{`n}`n" } },
+    @{ What = 'one with its arguments on many lines'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = "void Lonely(`n`tint x,`n`tint y)`n{`n}`n" } },
+    @{ What = 'one belonging to a class'; At = 'avpx/renderer/shared/new.cpp:1'; Files = @{ 'avpx/renderer/shared/new.cpp' = "void Thing::Lonely(int x)`n{`n}`n" } },
+    @{ What = 'one in a nameless namespace'; At = 'avpx/renderer/shared/new.cpp:3'; Files = @{ 'avpx/renderer/shared/new.cpp' = "namespace`n{`nvoid Lonely(int x)`n{`n}`n}`n" } },
+    @{ What = 'one in a namespace opened on the same line'; At = 'avpx/renderer/shared/new.cpp:2'; Files = @{ 'avpx/renderer/shared/new.cpp' = "namespace Stuff {`nvoid Lonely(int x)`n{`n}`n}`n" } },
+    @{ What = 'one inside extern "C"'; At = 'avpx/renderer/shared/new.cpp:2'; Files = @{ 'avpx/renderer/shared/new.cpp' = "extern `"C`" {`nvoid Lonely(int x)`n{`n}`n}`n" } },
+    @{ What = 'one written indented in a namespace'; At = 'avpx/renderer/shared/new.cpp:3'; Files = @{ 'avpx/renderer/shared/new.cpp' = "namespace Stuff`n{`n`tvoid Lonely(int x)`n`t{`n`t}`n}`n" } },
+    @{ What = 'an inline one written indented in a header''s namespace'; At = 'avpx/renderer/shared/new.h:3'; Files = @{ 'avpx/renderer/shared/new.h' = "namespace Stuff`n{`n    inline int Lonely(int x)`n    {`n        return x;`n    }`n}`n" } },
+    @{ What = 'one below an #if with a brace on each side'; At = 'avpx/renderer/shared/new.cpp:8'; Files = @{ 'avpx/renderer/shared/new.cpp' = "#if ONE`nvoid Other(int a) {`n#else`nvoid Other(int a, int b) {`n#endif`n}`n`nvoid Lonely(int x)`n{`n}`n"; 'avpx/renderer/shared/game.cpp' = (Game-With 'Other(1);') } }
 )
 
 foreach ($row in $notUsedRows)
@@ -159,30 +207,52 @@ foreach ($row in $notUsedRows)
     Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "nothing in the game uses these new functions: Lonely ($($row.At))" "$($row.What) is refused"
 }
 
-Make-GameWithFiles @{ '3dc/new.cpp' = "$lonely`nvoid AlsoLonely()`n{`n}`n" }
-Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Lonely (3dc/new.cpp:1), AlsoLonely (3dc/new.cpp:5)' 'every unused one is named, not only the first'
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = "$lonely`nvoid AlsoLonely()`n{`n}`n" }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Lonely (avpx/renderer/shared/new.cpp:1), AlsoLonely (avpx/renderer/shared/new.cpp:5)' 'every unused one is named, not only the first'
+
+# A document in the game's folders is no user of a function, however much its line looks like a call: the folders of the move hold a README.md each, and any text file
+# there could be written to look like one. Only code files count, the endings the check judges.
+foreach ($document in @('3dc/README.md', '3dc/notes.txt', 'avpx/platform/linux/README.md', '3dc/AvP.rc', '3dc/readme.md'))
+{
+    Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; $document = "`tLonely(1);`n" }
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:1)' "a line that looks like a call in $document is no use"
+}
+
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/README.md' = "`tLonely(1);`n"; '3dc/user.inl' = "`tLonely(1);`n" }
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "a code file of any judged ending (.inl) is a user, with a README.md beside it. It said: $($result.Text)"
+
+# The lines of a /* */ comment are not code. Prose such as "A package passes all five (its code is complete" was read as a function named five: found on the real tree, where a line of
+# a markdown file in the game's folders ("four or five polygons meet") had been vouching for it as a user, until only code files could.
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n"; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') }
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "prose in a block comment is not a function (only Lonely is new, and the game calls it). It said: $($result.Text)"
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n" }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:5)' 'a function after a block comment is still found, at its own line'
+Make-GameWithFiles @{ '3dc/new.cpp' = "/* A one line comment, five (not a function) */`nvoid Lonely(int x)`n{`n}`n" }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:2)' 'and a one line block comment before a function changes nothing'
 
 $usedRows = @(
-    @{ What = 'a function the game calls'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1);') } },
-    @{ What = 'one a return uses'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'return Lonely(1);') } },
-    @{ What = 'one an else uses'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'else Lonely(1);') } },
-    @{ What = 'one whose result goes through a pointer'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With '*setting = Lonely(1);') } },
-    @{ What = 'one handed over as a pointer'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Register(Lonely);') } },
-    @{ What = 'one called from win32'; Files = @{ '3dc/new.cpp' = $lonely; 'win32/other.cpp' = "int x = Lonely(1);`n" } },
-    @{ What = 'one called from posix, the Linux game'; Files = @{ '3dc/new.cpp' = $lonely; 'posix/other.cpp' = "int x = Lonely(1);`n" } },
-    @{ What = 'one defined in posix that the game calls'; Files = @{ 'posix/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1);') } },
-    @{ What = 'one called from a line with a comment too'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1); // Lonely again') } },
-    @{ What = 'a function moved to another file, still called'; Files = @{ '3dc/new.cpp' = "void Stock_Used()`n{`n}`n"; '3dc/game.cpp' = "int main()`n{`n`tStock_Used();`n}`n" } },
-    @{ What = 'a declaration with no body yet'; Files = @{ '3dc/new.h' = "void Later(int x);`n" } },
-    @{ What = 'a variable set by a call'; Files = @{ '3dc/new.cpp' = "int table = Make(1);`n" } },
-    @{ What = 'a declaration written indented in a namespace'; Files = @{ '3dc/new.h' = "namespace Stuff`n{`n`tvoid Later(int x);`n}`n" } },
-    @{ What = 'a variable set by a call, written indented in a namespace'; Files = @{ '3dc/new.cpp' = "namespace Stuff`n{`n`tint table = Make(1);`n}`n" } },
-    @{ What = 'a destructor, which is not called by name'; Files = @{ '3dc/new.cpp' = "Thing::~Thing()`n{`n}`n" } },
-    @{ What = 'a note that only looks like code'; Files = @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1);'); '3dc/notes.txt' = "void Looks_Like_Code()`n{`n}`n" } },
+    @{ What = 'a function the game calls'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') } },
+    @{ What = 'one a return uses'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'return Lonely(1);') } },
+    @{ What = 'one an else uses'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'else Lonely(1);') } },
+    @{ What = 'one whose result goes through a pointer'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With '*setting = Lonely(1);') } },
+    @{ What = 'one handed over as a pointer'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Register(Lonely);') } },
+    @{ What = 'one called from win32'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/direct3d9/other.cpp' = "int x = Lonely(1);`n" } },
+    @{ What = 'one called from posix, the Linux game'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/platform/linux/other.cpp' = "int x = Lonely(1);`n" } },
+    @{ What = 'one defined in posix that the game calls'; Files = @{ 'avpx/platform/linux/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') } },
+    @{ What = 'one called from a line with a comment too'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1); // Lonely again') } },
+    @{ What = 'a function moved to another file, still called'; Files = @{ 'avpx/renderer/shared/new.cpp' = "void Stock_Used()`n{`n}`n"; 'avpx/renderer/shared/game.cpp' = "int main()`n{`n`tStock_Used();`n}`n" } },
+    @{ What = 'a declaration with no body yet'; Files = @{ 'avpx/renderer/shared/new.h' = "void Later(int x);`n" } },
+    @{ What = 'a variable set by a call'; Files = @{ 'avpx/renderer/shared/new.cpp' = "int table = Make(1);`n" } },
+    @{ What = 'a declaration written indented in a namespace'; Files = @{ 'avpx/renderer/shared/new.h' = "namespace Stuff`n{`n`tvoid Later(int x);`n}`n" } },
+    @{ What = 'a variable set by a call, written indented in a namespace'; Files = @{ 'avpx/renderer/shared/new.cpp' = "namespace Stuff`n{`n`tint table = Make(1);`n}`n" } },
+    @{ What = 'a destructor, which is not called by name'; Files = @{ 'avpx/renderer/shared/new.cpp' = "Thing::~Thing()`n{`n}`n" } },
+    @{ What = 'a note that only looks like code'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);'); 'avpx/renderer/shared/notes.txt' = "void Looks_Like_Code()`n{`n}`n" } },
     @{ What = 'a function in a test'; Files = @{ 'tests/new_test.cpp' = $lonely } },
     @{ What = 'a function in a tool'; Files = @{ 'tools/new.cpp' = $lonely } },
     @{ What = 'a function in someone else''s library'; Files = @{ 'dependencies/lib/lib.cpp' = $lonely } },
-    @{ What = 'a change that adds no function'; Files = @{ '3dc/game.cpp' = (Game-With 'Stock_Used();') } },
+    @{ What = 'a change that adds no function'; Files = @{ 'avpx/renderer/shared/game.cpp' = (Game-With 'Stock_Used();') } },
     @{ What = 'a commit changing nothing'; Files = @{ } }
 )
 
@@ -193,9 +263,345 @@ foreach ($row in $usedRows)
     Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all')) "$($row.What) passes. It said: $($result.Text)"
 }
 
-Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lonely(1);') }
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Text.Contains('The game uses all 1 functions')) "the one new function is counted, so a pass means something was looked at. It said: $($result.Text)"
+
+# --- Files that moved (the folder move of 2026-12): tools/moved-files.tsv says where each moved code file was at the fixed commit, so a function that only moved
+# with its file is not a new function. Without the list every function of every moved file is new, and the release's first job refuses the whole game.
+# The list is input to a gate and can only make it more lenient, so it is read as bytes and each line has to PROVE it is a move: a line that is not what it
+# should be REFUSES the check, and none is skipped.
+function Make-MovedGame($list, [string]$moreInTheMovedFile, [byte[]]$listBytes = $null)
+{
+    Clear-Work
+    & git -C $work init -q
+    Write-File (Join-Path $work '3dc/game.cpp') (Game-With '')
+    Write-File (Join-Path $work '3dc/old.cpp') "void Old(int x)`n{`n}`n"
+    Commit-Work
+    $script:firstCommit = & git -C $work rev-parse HEAD
+    & git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+    Write-File (Join-Path $work '3dc/moved_old.cpp') ("void Old(int x)`n{`n}`n" + $moreInTheMovedFile)
+
+    if ($null -ne $listBytes) { Write-Bytes (Join-Path $work 'tools/moved-files.tsv') $listBytes }
+    elseif ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
+
+    Commit-Work
+}
+
+# A repository made by hand for the cases about WHAT a line is allowed to point at: the first commit, then whatever the case does, then the second commit
+function Start-MovedRepo([hashtable]$files)
+{
+    Clear-Work
+    & git -C $work init -q
+    foreach ($path in $files.Keys) { Write-File (Join-Path $work $path) $files[$path] }
+    Commit-Work
+    $script:firstCommit = & git -C $work rev-parse HEAD
+}
+
+function Finish-MovedRepo($list)
+{
+    if ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
+    Commit-Work
+}
+
+$goodList = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n"
+Make-MovedGame $goodList ''
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions') -and $result.Text.Contains('Read 1 moved files from tools/moved-files.tsv')) "a function that only moved with its file, named in tools/moved-files.tsv, is not new, and the check says how many moves it read. It said: $($result.Text)"
+Make-MovedGame "3dc/old.cpp`t3dc/moved_old.cpp`n" ''
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a list with no header line is read the same. It said: $($result.Text)"
+Make-MovedGame "old`tnew`n" ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'a list with a header and no line moves nothing: the functions are new, and refused'
+Make-MovedGame $null ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'the same move with NO list file: its functions are new, and refused'
+Make-MovedGame $goodList "`nvoid Fresh()`n{`n}`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Fresh (3dc/moved_old.cpp:5)' 'a function added to a moved file is new, and refused, and the moved one is not named'
+
+# a file moved from one game folder into another, and a true chain of moves, are moves
+Clear-Work
+& git -C $work init -q
+Write-File (Join-Path $work '3dc/game.cpp') (Game-With '')
+Write-File (Join-Path $work 'win32/old.cpp') "void Old(int x)`n{`n}`n"
+Commit-Work
+$script:firstCommit = & git -C $work rev-parse HEAD
+& git @gitQuietly mv win32/old.cpp 3dc/from_win32.cpp
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`nwin32/old.cpp`t3dc/from_win32.cpp`n"
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved from win32 into 3dc is a move. It said: $($result.Text)"
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/a.cpp' = "void FnA()`n{`n}`n"; '3dc/b.cpp' = "void FnB()`n{`n}`n" }
+& git @gitQuietly mv 3dc/b.cpp 3dc/c.cpp
+& git @gitQuietly mv 3dc/a.cpp 3dc/b.cpp
+Finish-MovedRepo "old`tnew`n3dc/b.cpp`t3dc/c.cpp`n3dc/a.cpp`t3dc/b.cpp`n"
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a true chain (a to b, b to c, the files really renamed) is a move. It said: $($result.Text)"
+
+# a changed file that did NOT move is still compared at its own path while a list is there
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; '3dc/stays.cpp' = "void Stay()`n{`n}`n" }
+& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+Write-File (Join-Path $work '3dc/stays.cpp') "void Stay()`n{`n}`n`nvoid Helper()`n{`n}`n"
+Finish-MovedRepo $goodList
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Helper (3dc/stays.cpp:5)' 'a file that did not move is still compared at its own path'
+
+# THE REAL MOVE'S CASE: the old folder is no longer a game folder, the new one is. tools/game-folders.txt says which, in the same commit as the move.
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
+New-Item -ItemType Directory -Force (Join-Path $work 'engine') | Out-Null
+& git @gitQuietly mv 3dc/old.cpp engine/moved_old.cpp
+Write-GameFoldersFile
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tengine/moved_old.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'engine/moved_old.cpp', which is not in the game's folders" 'with the game folders as they were, the new folder is refused: nobody would read it'
+Write-GameFoldersFile -ForAll @('3dc', 'engine')
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved out of 3dc into a folder that is a game folder only now is a move. It said: $($result.Text)"
+Write-File (Join-Path $work 'engine/moved_old.cpp') "void Old(int x)`n{`n}`n`nvoid Fresh()`n{`n}`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Fresh (engine/moved_old.cpp:5)' 'and a function added to it there is refused'
+
+# a game folder may be a path of several folders (the real move puts the game's code under avpx), and 'avpx/engine' is not 'avpx/engine2'
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; 'avpx/engine2/other.cpp' = "void Other(int x)`n{`n}`n" }
+New-Item -ItemType Directory -Force (Join-Path $work 'avpx/engine') | Out-Null
+& git @gitQuietly mv 3dc/old.cpp avpx/engine/moved_old.cpp
+Write-GameFoldersFile -ForAll @('3dc', 'avpx/engine2')
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tavpx/engine/moved_old.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'avpx/engine/moved_old.cpp', which is not in the game's folders" "a folder that only starts with the same letters ('avpx/engine2') is not the game folder"
+Write-GameFoldersFile -ForAll @('3dc', 'avpx/engine')
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved into avpx/engine, a folder named by its path, is a move. It said: $($result.Text)"
+
+# a list that still names the folders the code has left REFUSES: reading no code at all would pass
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
+New-Item -ItemType Directory -Force (Join-Path $work 'engine') | Out-Null
+& git @gitQuietly mv 3dc/game.cpp engine/game.cpp
+& git @gitQuietly mv 3dc/old.cpp engine/moved_old.cpp
+Write-GameFoldersFile -ForAll @('3dc')
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tengine/moved_old.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names '3dc' for new-functions, and it isn't in this commit" 'a list that still names the folder the code has left refuses, it does not read nothing and pass'
+
+# THE REVIEW'S CASES (PR #479): each line has to prove it is a move. The borrowing rows are refused for their own reasons, and without the list the same
+# function is refused as new.
+$borrowed = "int Borrowed(char *anything, int at_all)`n{`n`treturn 42;`n}`n"
+$helper = "void Borrowed(int x)`n{`n}`n"
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'tests/helper.cpp' = $helper; 'docs/notes.md' = "Borrowed is here`n"; 'README.md' = "Borrowed`n" }
+Write-File (Join-Path $work '3dc/evil.cpp') $borrowed
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Borrowed (3dc/evil.cpp:1)' 'with no list, a new function that has the name of a function of the old commit is refused'
+foreach ($case in @(
+    @{ What = 'a test file as the old path'; Old = 'tests/helper.cpp'; Reason = "names the old path 'tests/helper.cpp', which was not in the game's folders" },
+    @{ What = 'a text file as the old path'; Old = 'docs/notes.md'; Reason = "names 'docs/notes.md', which isn't a code file" },
+    @{ What = 'README.md as the old path'; Old = 'README.md'; Reason = "names 'README.md', which isn't a code file" } ))
+{
+    Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n$($case.Old)`t3dc/evil.cpp`n"
+    Commit-Work
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/moved-files.tsv is refused, not believed"
+}
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; '3dc/a.cpp' = "void NameA()`n{`n}`n"; '3dc/b.cpp' = "void NameB()`n{`n}`n" }
+Write-File (Join-Path $work '3dc/extra.cpp') "void Old(int x)`n{`n}`n"
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`t3dc/extra.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the old path '3dc/old.cpp', which is still in this commit and no line moves a file onto it" 'a line whose old file is still there is refused'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/a.cpp`t3dc/b.cpp`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "which is still in this commit and no line moves a file onto it" 'a line from a file that is still there to a file that was already there is refused (the old path first)'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/b.cpp`n"
+& git @gitQuietly rm -q -f 3dc/old.cpp
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path '3dc/b.cpp', which was already in the old commit" 'a line whose new file was already there, and is not moved away, is refused'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`ttools/thing.cpp`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'tools/thing.cpp', which is not in the game's folders" 'a line whose new file is outside the game is refused, not passed over in silence'
+
+# capital letters: git and Linux tell 3dc/Moved_Old.cpp from 3dc/moved_old.cpp, so this check does (the tree is made in git's index: a Windows folder can't hold both)
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n`nvoid Twin()`n{`n}`n" }
+& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+Write-File (Join-Path $work '3dc/moved_old.cpp') "void Old(int x)`n{`n}`n"
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n"
+& git @gitQuietly add -A
+$blob = "void Twin()`n{`n}`n" | & git -C $work hash-object -w --stdin
+& git @gitQuietly update-index --add --cacheinfo "100644,$blob,3dc/Moved_Old.cpp"
+& git @gitQuietly commit -q -m 'a file that differs from a moved one only in capitals'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Twin (3dc/Moved_Old.cpp:1)' 'a file that differs from a moved one only in capitals is not that file'
+Make-MovedGame "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/Old.cpp`t3dc/other.cpp`n" ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "two paths that differ only in capitals" 'a list in which two paths differ only in capitals is refused'
+
+# the list's BYTES: what the check obeys is what a reader of the pull request sees
+$goodBytes = [System.Text.Encoding]::ASCII.GetBytes($goodList)
+foreach ($case in @(
+    @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes($goodList)); Reason = 'tools/moved-files.tsv byte 1 is 0xFF' },
+    @{ What = 'a list in UTF-8 with a byte-order mark'; Bytes = ([byte[]](0xEF, 0xBB, 0xBF) + $goodBytes); Reason = 'tools/moved-files.tsv byte 1 is 0xEF' },
+    @{ What = 'a list with Windows line ends'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.Replace("`n", "`r`n")); Reason = 'is 0x0D, not a letter' },
+    @{ What = 'a list with a lone carriage return for a line end'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.Replace("`n", "`r")); Reason = 'is 0x0D, not a letter' },
+    @{ What = 'a list with a space in it'; Bytes = [System.Text.Encoding]::ASCII.GetBytes("old`tnew`n3dc/old.cpp `t3dc/moved_old.cpp`n"); Reason = 'is 0x20, not a letter' },
+    @{ What = 'a list with a letter from outside plain ASCII'; Bytes = ([System.Text.Encoding]::ASCII.GetBytes("old`tnew`n3dc/old.cpp`t3dc/moved_") + [byte[]](0xC3, 0xA3) + [System.Text.Encoding]::ASCII.GetBytes("old.cpp`n")); Reason = 'is 0xC3, not a letter' },
+    @{ What = 'a list that does not end with a line feed'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.TrimEnd("`n")); Reason = 'does not end with a line feed' } ))
+{
+    Make-MovedGame $null '' $case.Bytes
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) is refused, never read as something else"
+}
+
+# a name git has to write in quotes (a letter outside plain ASCII) would drop a file out of this check without a word, so it is refused
+Make-MovedGame $null ''
+$quoted = 'n' + [char]0xE3 + 'o.cpp'
+Write-File (Join-Path $work "3dc/$quoted") "void Lonely(int x)`n{`n}`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'in quotes, which means the name holds more than plain ASCII letters' 'a game file whose name git writes in quotes is refused, not left out'
+
+# the 13 other lines that are not what a line should be
+$badLists = @(
+    @{ What = 'a line with no tab'; List = "old`tnew`n3dc/old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a line with three columns'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`textra`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a blank line'; List = "old`tnew`n`n3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a new path from the root of the drive'; List = "old`tnew`n3dc/old.cpp`t/3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '/3dc/moved_old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a drive'; List = "old`tnew`nC:/old.cpp`t3dc/moved_old.cpp`n"; Reason = 'is 0x3A, not a letter' },
+    @{ What = 'a path that climbs out with ..'; List = "old`tnew`n3dc/../3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/../3dc/old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a backslash'; List = "old`tnew`n3dc\old.cpp`t3dc/moved_old.cpp`n"; Reason = 'is 0x5C, not a letter' },
+    @{ What = 'a path with a part that starts with a dot'; List = "old`tnew`n3dc/old.cpp`t3dc/.moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/.moved_old.cpp', which isn't a plain path" },
+    @{ What = 'a file that did not move'; List = "old`tnew`n3dc/moved_old.cpp`t3dc/moved_old.cpp`n"; Reason = "as both the old and the new path: that file didn't move" },
+    @{ What = 'a new path named twice'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/game.cpp`t3dc/moved_old.cpp`n"; Reason = 'a second time: a file moved from one place to one place' },
+    @{ What = 'an old path named twice'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/old.cpp`t3dc/game.cpp`n"; Reason = 'a second time: a file moved from one place to one place' },
+    @{ What = 'an old path the old commit has not got'; List = "old`tnew`n3dc/nothere.cpp`t3dc/moved_old.cpp`n"; Reason = "line 2 names the old path '3dc/nothere.cpp', and the old commit" },
+    @{ What = 'a new path this commit has not got'; List = "old`tnew`n3dc/old.cpp`t3dc/nowhere.cpp`n"; Reason = "line 2 names the new path '3dc/nowhere.cpp', and this commit hasn't got it" }
+)
+
+foreach ($case in $badLists)
+{
+    Make-MovedGame $case.List ''
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/moved-files.tsv is refused, not skipped"
+}
+
+# --- tools/game-folders.txt: the folders (and single files) of the game's code, for the three checks that read it as text. The file is INPUT to them, and a list that can't
+# be believed REFUSES the check: one that names the old folders after the code has moved reads nothing, and a check that reads nothing passes (a trial of the move on
+# 2026-12-18 showed check-hudson-asleep.ps1 saying "None of Hudson is in this commit" and going green). Each way the list can be wrong is refused for its own reason, by each check.
+$gfBytes = { param([string]$text) [System.Text.Encoding]::ASCII.GetBytes($text) }
+$allThree = 'hudson-asleep online-play new-functions'
+
+$listCases = @(
+    @{ What = 'no list at all'; Bytes = $null; Reason = "tools/game-folders.txt isn't in this commit" },
+    @{ What = 'an empty list'; Bytes = [byte[]]@(); Reason = 'tools/game-folders.txt is empty' },
+    @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes("3dc`tnew-functions`n")); Reason = 'tools/game-folders.txt byte 1 is 0xFF' },
+    @{ What = 'a list in UTF-8 with a byte-order mark'; Bytes = ([byte[]](0xEF, 0xBB, 0xBF) + (& $gfBytes "3dc`tnew-functions`n")); Reason = 'tools/game-folders.txt byte 1 is 0xEF' },
+    @{ What = 'a list with Windows line ends'; Bytes = (& $gfBytes "3dc`tnew-functions`r`n"); Reason = 'is 0x0D, not plain ASCII' },
+    @{ What = 'a list that does not end with a line feed'; Bytes = (& $gfBytes "3dc`tnew-functions"); Reason = 'does not end with a line feed' },
+    @{ What = 'a list with a letter from outside plain ASCII'; Bytes = ((& $gfBytes "# a note ") + [byte[]](0xC3, 0xA3) + (& $gfBytes "`n3dc`tnew-functions`n")); Reason = 'is 0xC3, not plain ASCII' },
+    @{ What = 'a line with no tab'; Bytes = (& $gfBytes "3dc new-functions`n"); Reason = "tools/game-folders.txt line 1 isn't 'a folder or a file, a tab, the names of the checks that read it'" },
+    @{ What = 'a line with three columns'; Bytes = (& $gfBytes "3dc`tnew-functions`tmore`n"); Reason = "tools/game-folders.txt line 1 isn't 'a folder or a file, a tab, the names of the checks that read it'" },
+    @{ What = 'a check that does not exist'; Bytes = (& $gfBytes "3dc`tnew-function`n"); Reason = "names the check 'new-function'" },
+    @{ What = 'a check named by its short old name'; Bytes = (& $gfBytes "3dc`thudson`n"); Reason = "names the check 'hudson'" },
+    @{ What = 'a check named twice on one line'; Bytes = (& $gfBytes "3dc`tnew-functions new-functions`n"); Reason = "names the check 'new-functions' twice" },
+    @{ What = 'two spaces between the names'; Bytes = (& $gfBytes "3dc`tonline-play  new-functions`n"); Reason = "names the check '' (one space between the names)" },
+    @{ What = 'nothing for this check'; Bytes = (& $gfBytes "3dc`thudson-asleep online-play`n"); Reason = 'names nothing for new-functions' },
+    @{ What = 'a list of nothing but notes'; Bytes = (& $gfBytes "# only a note`n"); Reason = 'names nothing for new-functions' },
+    @{ What = 'a path named twice'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc`tonline-play`n"); Reason = 'a second time' },
+    @{ What = 'a path named twice in other capitals'; Bytes = (& $gfBytes "3dc`tnew-functions`n3DC`tonline-play`n"); Reason = 'a second time' },
+    @{ What = 'a folder inside another'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc/avp`tnew-functions`n"); Reason = "names '3dc/avp' for new-functions, which is inside '3dc'" },
+    @{ What = 'a single file inside a folder that is named'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc/game.cpp`tnew-functions`n"); Reason = "names '3dc/game.cpp' for new-functions, which is inside '3dc'" },
+    @{ What = 'an entry that is not there'; Bytes = (& $gfBytes "3dc`tnew-functions`nnowhere`tnew-functions`n"); Reason = "names 'nowhere' for new-functions, and it isn't in this commit" },
+    @{ What = 'a folder that holds no code file'; Bytes = (& $gfBytes "3dc`tnew-functions`nnotes`tnew-functions`n"); Reason = "names 'notes' for new-functions, and it holds no code file" },
+    @{ What = 'a single file that is not code'; Bytes = (& $gfBytes "3dc`tnew-functions`nnotes/README.md`tnew-functions`n"); Reason = "names 'notes/README.md' for new-functions, and it holds no code file" },
+    @{ What = 'a path from the root of the drive'; Bytes = (& $gfBytes "/3dc`tnew-functions`n"); Reason = "names '/3dc', which isn't a plain path" },
+    @{ What = 'a path with a wildcard'; Bytes = (& $gfBytes "3dc/*.cpp`tnew-functions`n"); Reason = "names '3dc/*.cpp', which isn't a plain path" },
+    @{ What = 'a path that is a git pathspec'; Bytes = (& $gfBytes ":(exclude)3dc`tnew-functions`n"); Reason = "names ':(exclude)3dc', which isn't a plain path" },
+    @{ What = 'a path that climbs out with ..'; Bytes = (& $gfBytes "3dc/../notes`tnew-functions`n"); Reason = "names '3dc/../notes', which isn't a plain path" },
+    @{ What = 'a path with a backslash'; Bytes = (& $gfBytes "3dc\avp`tnew-functions`n"); Reason = "names '3dc\avp', which isn't a plain path" },
+    @{ What = 'a path that starts with a dot'; Bytes = (& $gfBytes ".3dc`tnew-functions`n"); Reason = "names '.3dc', which isn't a plain path" }
+)
+
+foreach ($case in $listCases)
+{
+    Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/avp/inner.cpp' = "void Inner()`n{`n}`n"; 'notes/README.md' = "notes`n" }
+    $script:ownGameFolders = $true
+    if ($null -eq $case.Bytes) { Remove-Item -LiteralPath (Join-Path $work 'tools/game-folders.txt') } else { Write-Bytes (Join-Path $work 'tools/game-folders.txt') $case.Bytes }
+    Commit-Work
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/game-folders.txt is refused by the new-function check"
+}
+
+# the file may also name a test that reads it itself (input-file-size): the name is known, and none of the three checks reads that line
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'win32/more.cpp' = "void More()`n{`n}`n" }
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc`tinput-file-size new-functions`nwin32`tinput-file-size`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a line that also names input-file-size is read for the checks it names, and a folder only that test reads is left alone. It said: $($result.Text)"
+
+# a list with notes, blank lines and every check's own entries is read, and a SINGLE FILE entry reads that file and not the rest of its folder
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'win32/more.cpp' = "void More()`n{`n}`n" }
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "# a note`n`n3dc`thudson-asleep online-play new-functions`nwin32`tnew-functions`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a list with a note and a blank line is read, and each check gets only its own entries. It said: $($result.Text)"
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/avp/inner.cpp' = "void Inner()`n{`n}`n" }
+Write-File (Join-Path $work '3dc/avp/extra.cpp') "void Extra()`n{`n}`n"
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc/game.cpp`tnew-functions`n3dc/avp/inner.cpp`tnew-functions`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a single file entry reads that file and not the rest of its folder (the new Extra in another file is not read). It said: $($result.Text)"
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc`tnew-functions`n")
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Extra (3dc/avp/extra.cpp:1)' 'and the same file read through its folder is refused'
+
+# the same list is refused by the other two checks, which read the working tree and not git, each for its own name in it
+foreach ($gate in @(@{ Script = 'check-hudson-asleep.ps1'; Name = 'hudson-asleep' }, @{ Script = 'check-online-play.ps1'; Name = 'online-play' }))
+{
+    $gfCases = @(
+        @{ What = 'no list at all'; Bytes = $null; Reason = "tools/game-folders.txt isn't in this commit" },
+        @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes("3dc`t$($gate.Name)`n")); Reason = 'tools/game-folders.txt byte 1 is 0xFF' },
+        @{ What = 'a list with Windows line ends'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`r`n"); Reason = 'is 0x0D, not plain ASCII' },
+        @{ What = 'nothing for this check'; Bytes = (& $gfBytes "3dc`tnew-functions`n"); Reason = "names nothing for $($gate.Name)" },
+        @{ What = 'an entry that is not there'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnowhere`t$($gate.Name)`n"); Reason = "names 'nowhere' for $($gate.Name), and it isn't there" },
+        @{ What = 'a folder that holds no code file'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnotes`t$($gate.Name)`n"); Reason = "names the folder 'notes' for $($gate.Name), and it holds no code file" },
+        @{ What = 'a single file that is not code'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnotes/README.md`t$($gate.Name)`n"); Reason = "names the single file 'notes/README.md' for $($gate.Name), and it isn't a code file" },
+        @{ What = 'a path with a wildcard'; Bytes = (& $gfBytes "3dc/*.cpp`t$($gate.Name)`n"); Reason = "names '3dc/*.cpp', which isn't a plain path" },
+        @{ What = 'a folder inside another'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`n3dc/avp`t$($gate.Name)`n"); Reason = "which is inside '3dc'" }
+    )
+
+    foreach ($case in $gfCases)
+    {
+        Clear-Work
+        Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+        Write-File (Join-Path $work '3dc/avp/inner.cpp') "void Inner()`n{`n}`n"
+        Write-File (Join-Path $work 'notes/README.md') "notes`n"
+        if ($null -ne $case.Bytes) { Write-Bytes (Join-Path $work 'tools/game-folders.txt') $case.Bytes }
+        Expect-Refused $gate.Script @('-Repository', $work) $case.Reason "$($case.What) in tools/game-folders.txt is refused by $($gate.Script)"
+    }
+}
+
+# A file the check can't see is a file it doesn't check. Get-ChildItem leaves out the hidden files (the Hidden mark on Windows, a name that starts with a dot on Linux) unless it is given -Force,
+# and a check that skipped one in silence, at a release, would be a blind spot. So the two checks that read the working tree read them. Hidden on Windows is what these rows can make;
+# a dot name is hidden on Linux, where the release's check job runs these same checks. (The row for Hudson's files is with the Hudson rows, below.)
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work '3dc/.net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+[System.IO.File]::SetAttributes((Join-Path $work '3dc/.net.cpp'), [System.IO.FileAttributes]::Hidden)
+Write-GameFoldersFile
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'the game has network code' 'a hidden file with a name lookup in it is read, and refused'
+
+# THE TRAP of 2026-12-18: the code has moved, the list still names the old folders (which are still there, with other code in them), and the check, reading none of
+# Hudson's or none of the network's, says "none of it is here" and passes. It refuses, because the repository has the code, in a folder the list doesn't name.
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') "bool HudsonRunIsOn = false;`n"
+Write-GameFoldersFile -ForAll @('3dc')
+Expect-Refused 'check-hudson-asleep.ps1' @('-Repository', $work) 'this check read no file of Hudson''s, but the repository has code with hudson in its path (avpx/testing/hudson/hudson.cpp and 0 more)' 'a list that does not name the folder Hudson is in does not pass by reading none of it'
+Write-File (Join-Path $work 'avpx/testing/hudson/README.md') "Hudson's tests`n"
+Remove-Item -LiteralPath (Join-Path $work 'avpx/testing/hudson/hudson.cpp')
+$result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("None of Hudson is in this commit, so a player's game can't run it.")) "a README.md in a hudson folder is no Hudson file: with no code of Hudson's anywhere, it is still let through. It said: $($result.Text)"
+
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/engine/network/networking.cpp') "void Net()`n{`n}`n"
+Write-GameFoldersFile -ForAll @('3dc')
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'this check read no network code, but the repository has avpx/engine/network/networking.cpp' 'a list that does not name the folder the network code is in does not pass by reading none of it'
+
+# Two of the three checks read tools/game-folders.txt from the working tree, and only plain line feeds pass: git has to keep it so on every machine, whatever the machine's own
+# setting (a Windows runner that writes Windows line ends would make both refuse).
+Check ((Get-Content -Raw -LiteralPath (Join-Path $repository '.gitattributes')) -match '(?m)^/tools/game-folders\.txt text eol=lf\r?$') 'git keeps tools/game-folders.txt with plain line ends on every machine'
 
 # --- The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"): a function only the editor's own code calls is used, under the same
 # rules as the game's. Each row is the game with Lonely added and nothing in it calling it, beside a made-up editor, a git repository of its own with
@@ -224,10 +630,14 @@ function With-Editor { return (New-Functions-Arguments) + @('-Editor', $editorWo
 # The editor's function holding the row's line. {{ and }} are the braces themselves, as -f fills in {0}
 $pane = "void Pane()`n{{`n`t{0}`n}}`n"
 
-Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
 Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (With-Editor)
 Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's own code calls passes, and the editor's commit is said. It said: $($result.Text)"
+
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'src/README.md' = "`tLonely(1);`n"; 'src/host/pane.cpp' = ($pane -f 'Other();') }
+Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "a line that looks like a call in the editor's README.md is no use"
 
 $editorNotUsedRows = @(
     @{ What = "one only the editor's tests call"; Files = @{ 'tests/pane_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
@@ -241,20 +651,20 @@ $editorNotUsedRows = @(
 
 foreach ($row in $editorNotUsedRows)
 {
-    Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+    Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
     Make-EditorWithFiles $row.Files
-    Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "$($row.What) is refused"
+    Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (avpx/renderer/shared/new.cpp:1)" "$($row.What) is refused"
 }
 
 # Without -Editor, a function only the editor calls is still refused: the editor is read only when it's given
-Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
 Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
-Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:1)' 'with no editor given, only the game counts'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (avpx/renderer/shared/new.cpp:1)' 'with no editor given, only the game counts'
 
 # An editor that isn't a checkout of its own is refused, with words, never searched: a plain folder inside the game's own checkout would have git answer
 # for the game, and every search of the editor would find nothing
 Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-Editor', (Join-Path $temporary 'avp-release-test-no-editor'))) "the editor's code isn't at" 'an editor folder that is not there is refused'
-Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-Editor', (Join-Path $work '3dc'))) "isn't a git checkout with a commit in it" 'a plain folder inside the game''s checkout is refused as the editor'
+Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-Editor', (Join-Path $work 'avpx/renderer/shared'))) "isn't a git checkout with a commit in it" 'a plain folder inside the game''s checkout is refused as the editor'
 if (Test-Path -LiteralPath $editorWork) { Remove-Item -Recurse -Force -LiteralPath $editorWork }
 New-Item -ItemType Directory -Force $editorWork | Out-Null
 & git -C $editorWork init -q
@@ -262,7 +672,7 @@ Expect-Refused 'check-new-functions.ps1' (With-Editor) "isn't a git checkout wit
 Remove-Item -Recurse -Force -LiteralPath $editorWork
 
 # Stock code nothing calls isn't this check's job, but only because it was there before the fixed commit
-$oldUnused = Join-Path $work '3dc/game.cpp'
+$oldUnused = Join-Path $work 'avpx/renderer/shared/game.cpp'
 Check ((Get-Content -Raw -LiteralPath $oldUnused).Contains('Stock_NothingCallsThis')) 'and a function that was already unused was left alone, not judged'
 
 foreach ($bad in '--output=stolen', 'abc123', ('A' * 40), ('0' * 39), ('0' * 41))
@@ -288,7 +698,7 @@ Write-Host "On this commit's own code, it says: $($result.Text)$why"
 
 Make-GameWithFiles @{ }
 Check ((Run-AsAStep 'check-new-functions.ps1' (New-Functions-Arguments)) -eq 0) 'as a step, check-new-functions.ps1 passes when it should'
-Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
 Check ((Run-AsAStep 'check-new-functions.ps1' (New-Functions-Arguments)) -eq 1) 'and it fails when it should'
 
 if ($OnlyNewFunctions)
@@ -306,10 +716,10 @@ $shadowsPart = [regex]::Match($checkScript, '(?s)\$shadowsAndShaders = @\((.*?)\
 $shadowFiles = @([regex]::Matches($shadowsPart, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
 
 Check ($shadowFiles.Count -ge 10) 'the list of what Shadows & Shaders is made of can be read'
-Check ($shadowFiles -contains '3dc/texture_relief.cpp' -and $shadowFiles -contains 'shaders/reliefMain.psh' -and $shadowFiles -contains '3dc/view_settings.cpp' -and $shadowFiles -contains '3dc/shadow_volumes.cpp') 'and it has the shadows, the relief mapping and the menu'
+Check ($shadowFiles -contains 'avpx/renderer/shared/texture_relief.cpp' -and $shadowFiles -contains 'avpx/shaders/hlsl/reliefMain.psh' -and $shadowFiles -contains 'avpx/game/menus/view_settings.cpp' -and $shadowFiles -contains 'avpx/renderer/shared/shadow_volumes.cpp') 'and it has the shadows, the relief mapping and the menu'
 
 # If one of these is ever renamed or moved, this says so now, and not on the day of a release.
-$realProject = Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.vcxproj')
+$realProject = Get-Content -Raw (Join-Path $repository 'projects/windows/AvP.vcxproj')
 
 foreach ($file in $shadowFiles)
 {
@@ -335,7 +745,7 @@ function Make-GoodRepository
         $project += "<ClCompile Include=`"..\..\$($file -replace '/', '\')`" />"
     }
 
-    Write-File (Join-Path $work 'win32/VS2026/AvP.vcxproj') "$project</Project>"
+    Write-File (Join-Path $work 'projects/windows/AvP.vcxproj') "$project</Project>"
 }
 
 $good = '1.0.0'
@@ -545,7 +955,7 @@ Make-GoodRepository
 Check ((Check-Release $good).Code -eq 0) 'a header that talks about NOT SAFE YET rows, with none under it, is let through'
 
 Make-GoodRepository
-Add-Content -LiteralPath (Join-Path $work 'tests/assert_limits_allowed.txt') -Value '3dc/b.cpp | assert(j < kMost); | NOT SAFE YET: waits for another PR'
+Add-Content -LiteralPath (Join-Path $work 'tests/assert_limits_allowed.txt') -Value 'avpx/renderer/shared/b.cpp | assert(j < kMost); | NOT SAFE YET: waits for another PR'
 Expect-Refused 'check-release.ps1' @('-Version', $good, '-Repository', $work, '-WithoutGitHub') 'still marks an assert as not yet safe' 'an assert still marked not yet safe stops it'
 
 Make-GoodRepository
@@ -579,7 +989,7 @@ foreach ($file in $shadowFiles)
 }
 
 Make-GoodRepository
-Write-File (Join-Path $work 'win32/VS2026/AvP.vcxproj') '<Project></Project>'
+Write-File (Join-Path $work 'projects/windows/AvP.vcxproj') '<Project></Project>'
 Expect-Refused 'check-release.ps1' @('-Version', $good, '-Repository', $work, '-WithoutGitHub') "the game's project doesn't build it" 'code the project does not build is refused'
 
 # --- Hudson, the team's test bot, has been in the game since 2026-11-09 (the owner: "Hudson goes into avpx_main"), and a player's game must
@@ -589,7 +999,7 @@ Expect-Refused 'check-release.ps1' @('-Version', $good, '-Repository', $work, '-
 # Modified 2026-11-10 by Melanikus for the AvP port (#212): eight more, marked (#212). Until then a line counted as a declaration by its
 # shape alone, so "return", "else" or "do" in front of a call or a write let it through, and a comment after a declaration made it a call.
 $hudsonGood = @{
-    '3dc/avp/hudson.cpp' = (@(
+    'avpx/testing/hudson/hudson.cpp' = (@(
         'bool HudsonRunIsOn = false;',
         '',
         'void Hudson_ReadCommandLine(const char *commandLine)',
@@ -617,13 +1027,13 @@ $hudsonGood = @{
         "`tDoIt();",
         '}',
         '') -join "`n");
-    '3dc/avp/hudson_plan.cpp' = (@(
+    'avpx/testing/hudson/hudson_plan.cpp' = (@(
         'bool HudsonPlan_IsAskedFor(const char *commandLine)',
         '{',
         "`treturn CommandLineHasWord(commandLine, `"-dev`") && CommandLineHasWord(commandLine, `"-hudson`");",
         '}',
         '') -join "`n");
-    '3dc/avp/game.cpp' = (@(
+    'avpx/game/main/game.cpp' = (@(
         'void Start(const char *commandLine)',
         '{',
         "`tHudson_ReadCommandLine(commandLine);",
@@ -644,14 +1054,15 @@ function Make-HudsonRepository([hashtable]$files)
     foreach ($name in $hudsonGood.Keys) { $all[$name] = $hudsonGood[$name] }
     foreach ($name in $files.Keys) { $all[$name] = $files[$name] }
     foreach ($name in $all.Keys) { Write-File (Join-Path $work $name) $all[$name] }
+    Write-GameFoldersFile
 }
 
 # One more way in, defined in Hudson's file and named by the game
 function With-WayIn([string]$definition, [string]$call)
 {
     return @{
-        '3dc/avp/hudson.cpp' = $hudsonGood['3dc/avp/hudson.cpp'] + "`n" + $definition + "`n";
-        '3dc/avp/game.cpp' = $hudsonGood['3dc/avp/game.cpp'] + "`nvoid More()`n{`n`t$call`n}`n"
+        'avpx/testing/hudson/hudson.cpp' = $hudsonGood['avpx/testing/hudson/hudson.cpp'] + "`n" + $definition + "`n";
+        'avpx/game/main/game.cpp' = $hudsonGood['avpx/game/main/game.cpp'] + "`nvoid More()`n{`n`t$call`n}`n"
     }
 }
 
@@ -660,8 +1071,8 @@ function With-Changed([string]$name, [string]$from, [string]$to)
     return @{ $name = $hudsonGood[$name].Replace($from, $to) }
 }
 
-$gameMore = $hudsonGood['3dc/avp/game.cpp']
-$hudsonMore = $hudsonGood['3dc/avp/hudson.cpp']
+$gameMore = $hudsonGood['avpx/game/main/game.cpp']
+$hudsonMore = $hudsonGood['avpx/testing/hudson/hudson.cpp']
 $letThrough = "A player's game can't run Hudson"
 $notAsleep = "which doesn't start by doing nothing unless HudsonRunIsOn"
 
@@ -672,35 +1083,35 @@ $hudsonCases = @(
     @{ What = 'and "return (HudsonRunIsOn && ...) ? ... : ...;"'; Files = (With-WayIn "int Hudson_Row()`n{`n`treturn (HudsonRunIsOn && plan.asked) ? plan.row : -1;`n}" 'x = Hudson_Row();'); Passes = $letThrough },
     @{ What = 'and counters first, then "if (!HudsonRunIsOn || ...) return;"'; Files = (With-WayIn "void Hudson_SayIt(int a)`n{`n`tstatic int said = 0;`n`n`tif (!HudsonRunIsOn || said > 9)`n`t{`n`t`treturn;`n`t}`n`n`tsaid++;`n}" 'Hudson_SayIt(1);'); Passes = $letThrough },
     @{ What = 'and a whole body inside "if (HudsonRunIsOn && ...)"'; Files = (With-WayIn "void Hudson_Over()`n{`n`tif (HudsonRunIsOn && plan.net)`n`t{`n`t`tEndIt();`n`t}`n}" 'Hudson_Over();'); Passes = $letThrough },
-    @{ What = 'a comment or a string naming Hudson in the game is let through'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`n// Hudson_Unknown is a name in a comment`nconst char *name = `"Hudson_Unknown`";`n" }; Passes = $letThrough },
-    @{ What = 'setting one of its variables back to false is let through'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Reset()`n{`n`tHudsonMarineIsOn = false;`n}`n" }; Passes = $letThrough },
-    @{ What = 'a type of its that only holds values is let through'; Files = @{ '3dc/avp/hudson.h' = "struct HudsonCounts`n{`n`tint a;`n`tint b;`n};`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonCounts counts;`n}`n" }; Passes = $letThrough },
-    @{ What = 'a default argument and values without a call are let through'; Files = @{ '3dc/avp/hudson_nav.cpp' = "static const int kFar = 3;`nstatic int places[2] = { 1, 2 };`n`nstatic void Steer(int x, int stopsShort = Far())`n{`n`tint y = Measure(x);`n}`n" }; Passes = $letThrough },
-    @{ What = 'a game file''s own HudsonTest_ function declared with a comment after it is let through (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a);   // only Hudson's files call it`n`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n" }; Passes = $letThrough },
-    @{ What = 'and one declared inside extern "C" { } (#212)'; Files = @{ '3dc/avp/game.h' = "extern `"C`" {`n`tvoid HudsonTest_Send(int a);`n}`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n" }; Passes = $letThrough },
-    @{ What = 'a way in that starts by doing something is refused'; Files = (With-WayIn "void Hudson_Go()`n{`n`tDoIt();`n}" 'Hudson_Go();'); Reason = "3dc/avp/game.cpp line 13 names Hudson_Go, $notAsleep (3dc/avp/hudson.cpp line 28)" },
-    @{ What = 'and one whose check gives up only with something else too (&&)'; Files = (With-WayIn "void Hudson_Go()`n{`n`tif (!HudsonRunIsOn && plan.x)`n`t{`n`t`treturn;`n`t}`n`n`tDoIt();`n}" 'Hudson_Go();'); Reason = "3dc/avp/game.cpp line 13 names Hudson_Go, $notAsleep (3dc/avp/hudson.cpp line 28)" },
-    @{ What = 'and "return HudsonRunIsOn && a || b;", which gives b without a run'; Files = (With-WayIn "bool Hudson_Is()`n{`n`treturn HudsonRunIsOn && a || b;`n}" 'if (Hudson_Is()) { }'); Reason = "3dc/avp/game.cpp line 13 names Hudson_Is, $notAsleep (3dc/avp/hudson.cpp line 28)" },
-    @{ What = 'and a body inside "if (HudsonRunIsOn ...)" with more after it'; Files = (With-WayIn "void Hudson_Over()`n{`n`tif (HudsonRunIsOn)`n`t{`n`t`tEndIt();`n`t}`n`n`tDoIt();`n}" 'Hudson_Over();'); Reason = "3dc/avp/game.cpp line 13 names Hudson_Over, $notAsleep (3dc/avp/hudson.cpp line 28)" },
-    @{ What = 'HudsonRunIsOn starting true is refused'; Files = (With-Changed '3dc/avp/hudson.cpp' 'bool HudsonRunIsOn = false;' 'bool HudsonRunIsOn = true;'); Reason = 'HudsonRunIsOn must be defined once, as bool HudsonRunIsOn = false; it is: 3dc/avp/hudson.cpp line 1: bool HudsonRunIsOn = true;' },
-    @{ What = 'the game turning HudsonRunIsOn on is refused'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tHudsonRunIsOn = true;`n}`n" }; Reason = '3dc/avp/game.cpp line 13 changes HudsonRunIsOn: only Hudson_ReadCommandLine may, once, to true' },
-    @{ What = 'a run asked for without the first check is refused'; Files = (With-Changed '3dc/avp/hudson.cpp' "`tif (!HudsonPlan_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n" ''); Reason = 'Hudson_ReadCommandLine (3dc/avp/hudson.cpp line 3) must start by giving up unless HudsonPlan_IsAskedFor(commandLine)' },
-    @{ What = 'a run turned on before the folder is checked is refused'; Files = (With-Changed '3dc/avp/hudson.cpp' "`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}`n`n`tHudsonRunIsOn = true;" "`tHudsonRunIsOn = true;`n`n`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}"); Reason = "Hudson_ReadCommandLine (3dc/avp/hudson.cpp line 3) must check the folder, and end the game if it's one a run mustn't touch, before HudsonRunIsOn = true" },
-    @{ What = 'a run asked for with -dev alone is refused'; Files = (With-Changed '3dc/avp/hudson_plan.cpp' ' && CommandLineHasWord(commandLine, "-hudson")' ''); Reason = 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");' },
-    @{ What = 'the game calling a HudsonTest_ function of its own is refused'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other()`n{`n`tHudsonTest_Send(1);`n}`n" }; Reason = "3dc/avp/game.cpp line 18 calls HudsonTest_Send, which only Hudson's own files may call" },
-    @{ What = 'and calling one with "return" in front, which looked like a declaration (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nint HudsonTest_Count()`n{`n`treturn 1;`n}`n`nint Other()`n{`n`treturn HudsonTest_Count();`n}`n" }; Reason = "3dc/avp/game.cpp line 18 calls HudsonTest_Count, which only Hudson's own files may call" },
-    @{ What = 'and with "else" in front (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other(int a)`n{`n`tif (a) { }`n`telse HudsonTest_Send(1);`n}`n" }; Reason = "3dc/avp/game.cpp line 19 calls HudsonTest_Send, which only Hudson's own files may call" },
-    @{ What = 'and with "do" in front (#212)'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other()`n{`n`tdo HudsonTest_Send(1);`n`twhile (0);`n}`n" }; Reason = "3dc/avp/game.cpp line 18 calls HudsonTest_Send, which only Hudson's own files may call" },
-    @{ What = 'the game turning on one of its variables is refused'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tHudsonMarineIsOn = true;`n}`n" }; Reason = "3dc/avp/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
-    @{ What = 'and turning it on after "else", which looked like its definition (#212)'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Cheat(int a)`n{`n`tif (a) { }`n`telse HudsonMarineIsOn = true;`n}`n" }; Reason = "3dc/avp/game.cpp line 14 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
-    @{ What = 'and after "return" (#212)'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; '3dc/avp/game.cpp' = $gameMore + "`nbool Cheat()`n{`n`treturn HudsonMarineIsOn = true;`n}`n" }; Reason = "3dc/avp/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
-    @{ What = 'and a local of the same name inside a game function, started on (#212)'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tbool HudsonMarineIsOn = true;`n`tUse(HudsonMarineIsOn);`n}`n" }; Reason = "3dc/avp/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
-    @{ What = 'one of its variables starting on is refused'; Files = @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = true;`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Look()`n{`n`tif (HudsonMarineIsOn) { }`n}`n" }; Reason = "HudsonMarineIsOn (3dc/avp/hudson.cpp line 28) starts as true: Hudson's variables must start off (false, 0, -1 or nothing)" },
-    @{ What = 'a macro of its used by the game is refused'; Files = @{ '3dc/avp/hudson.h' = "#define HudsonDoIt() DoIt()`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonDoIt();`n}`n" }; Reason = "3dc/avp/game.cpp line 13 uses the macro HudsonDoIt: a macro of Hudson's can hide code, so the game mustn't use one" },
-    @{ What = 'a type of its with code of its own used by the game is refused'; Files = @{ '3dc/avp/hudson.h' = "struct HudsonThing`n{`n`tint a;`n`tvoid Go();`n};`n"; '3dc/avp/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonThing thing;`n}`n" }; Reason = "3dc/avp/game.cpp line 13 uses HudsonThing, a type of Hudson's with code of its own: the game may only use Hudson's types that hold nothing but values" },
-    @{ What = 'a name the check can''t place is refused'; Files = @{ '3dc/avp/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonSomething(1);`n}`n" }; Reason = "3dc/avp/game.cpp line 13 names HudsonSomething, and this check can't tell what it is, so it can't say a player's game won't run it" },
-    @{ What = 'an object of its built before WinMain, whose making runs code, is refused'; Files = @{ '3dc/avp/hudson_nav.h' = "class HudsonMap`n{`npublic:`n`tHudsonMap();`n};`n"; '3dc/avp/hudson_nav.cpp' = "static HudsonMap theWholeMap;`n" }; Reason = "3dc/avp/hudson_nav.cpp line 1: theWholeMap, a HudsonMap, is built before the game starts, and making one runs code of Hudson's that nobody has read for this" },
-    @{ What = 'a value kept by its file worked out by a call is refused'; Files = @{ '3dc/avp/hudson_nav.cpp' = "static double startedAt = SecondsNow();`n`nstatic void Steer(int x, int stopsShort = 0)`n{`n}`n" }; Reason = '3dc/avp/hudson_nav.cpp line 1: a value kept by the file is worked out by calling SecondsNow, before the game starts' }
+    @{ What = 'a comment or a string naming Hudson in the game is let through'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`n// Hudson_Unknown is a name in a comment`nconst char *name = `"Hudson_Unknown`";`n" }; Passes = $letThrough },
+    @{ What = 'setting one of its variables back to false is let through'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Reset()`n{`n`tHudsonMarineIsOn = false;`n}`n" }; Passes = $letThrough },
+    @{ What = 'a type of its that only holds values is let through'; Files = @{ 'avpx/testing/hudson/hudson.h' = "struct HudsonCounts`n{`n`tint a;`n`tint b;`n};`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonCounts counts;`n}`n" }; Passes = $letThrough },
+    @{ What = 'a default argument and values without a call are let through'; Files = @{ 'avpx/testing/hudson/hudson_nav.cpp' = "static const int kFar = 3;`nstatic int places[2] = { 1, 2 };`n`nstatic void Steer(int x, int stopsShort = Far())`n{`n`tint y = Measure(x);`n}`n" }; Passes = $letThrough },
+    @{ What = 'a game file''s own HudsonTest_ function declared with a comment after it is let through (#212)'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a);   // only Hudson's files call it`n`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n" }; Passes = $letThrough },
+    @{ What = 'and one declared inside extern "C" { } (#212)'; Files = @{ 'avpx/game/level-objects/game.h' = "extern `"C`" {`n`tvoid HudsonTest_Send(int a);`n}`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n" }; Passes = $letThrough },
+    @{ What = 'a way in that starts by doing something is refused'; Files = (With-WayIn "void Hudson_Go()`n{`n`tDoIt();`n}" 'Hudson_Go();'); Reason = "avpx/game/main/game.cpp line 13 names Hudson_Go, $notAsleep (avpx/testing/hudson/hudson.cpp line 28)" },
+    @{ What = 'and one whose check gives up only with something else too (&&)'; Files = (With-WayIn "void Hudson_Go()`n{`n`tif (!HudsonRunIsOn && plan.x)`n`t{`n`t`treturn;`n`t}`n`n`tDoIt();`n}" 'Hudson_Go();'); Reason = "avpx/game/main/game.cpp line 13 names Hudson_Go, $notAsleep (avpx/testing/hudson/hudson.cpp line 28)" },
+    @{ What = 'and "return HudsonRunIsOn && a || b;", which gives b without a run'; Files = (With-WayIn "bool Hudson_Is()`n{`n`treturn HudsonRunIsOn && a || b;`n}" 'if (Hudson_Is()) { }'); Reason = "avpx/game/main/game.cpp line 13 names Hudson_Is, $notAsleep (avpx/testing/hudson/hudson.cpp line 28)" },
+    @{ What = 'and a body inside "if (HudsonRunIsOn ...)" with more after it'; Files = (With-WayIn "void Hudson_Over()`n{`n`tif (HudsonRunIsOn)`n`t{`n`t`tEndIt();`n`t}`n`n`tDoIt();`n}" 'Hudson_Over();'); Reason = "avpx/game/main/game.cpp line 13 names Hudson_Over, $notAsleep (avpx/testing/hudson/hudson.cpp line 28)" },
+    @{ What = 'HudsonRunIsOn starting true is refused'; Files = (With-Changed 'avpx/testing/hudson/hudson.cpp' 'bool HudsonRunIsOn = false;' 'bool HudsonRunIsOn = true;'); Reason = 'HudsonRunIsOn must be defined once, as bool HudsonRunIsOn = false; it is: avpx/testing/hudson/hudson.cpp line 1: bool HudsonRunIsOn = true;' },
+    @{ What = 'the game turning HudsonRunIsOn on is refused'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tHudsonRunIsOn = true;`n}`n" }; Reason = 'avpx/game/main/game.cpp line 13 changes HudsonRunIsOn: only Hudson_ReadCommandLine may, once, to true' },
+    @{ What = 'a run asked for without the first check is refused'; Files = (With-Changed 'avpx/testing/hudson/hudson.cpp' "`tif (!HudsonPlan_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n" ''); Reason = 'Hudson_ReadCommandLine (avpx/testing/hudson/hudson.cpp line 3) must start by giving up unless HudsonPlan_IsAskedFor(commandLine)' },
+    @{ What = 'a run turned on before the folder is checked is refused'; Files = (With-Changed 'avpx/testing/hudson/hudson.cpp' "`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}`n`n`tHudsonRunIsOn = true;" "`tHudsonRunIsOn = true;`n`n`tif (!HudsonPlan_FolderIsAllowed(commandLine))`n`t{`n`t`tTerminateProcess(0, 1);`n`t}"); Reason = "Hudson_ReadCommandLine (avpx/testing/hudson/hudson.cpp line 3) must check the folder, and end the game if it's one a run mustn't touch, before HudsonRunIsOn = true" },
+    @{ What = 'a run asked for with -dev alone is refused'; Files = (With-Changed 'avpx/testing/hudson/hudson_plan.cpp' ' && CommandLineHasWord(commandLine, "-hudson")' ''); Reason = 'HudsonPlan_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-hudson");' },
+    @{ What = 'the game calling a HudsonTest_ function of its own is refused'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other()`n{`n`tHudsonTest_Send(1);`n}`n" }; Reason = "avpx/game/main/game.cpp line 18 calls HudsonTest_Send, which only Hudson's own files may call" },
+    @{ What = 'and calling one with "return" in front, which looked like a declaration (#212)'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nint HudsonTest_Count()`n{`n`treturn 1;`n}`n`nint Other()`n{`n`treturn HudsonTest_Count();`n}`n" }; Reason = "avpx/game/main/game.cpp line 18 calls HudsonTest_Count, which only Hudson's own files may call" },
+    @{ What = 'and with "else" in front (#212)'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other(int a)`n{`n`tif (a) { }`n`telse HudsonTest_Send(1);`n}`n" }; Reason = "avpx/game/main/game.cpp line 19 calls HudsonTest_Send, which only Hudson's own files may call" },
+    @{ What = 'and with "do" in front (#212)'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid HudsonTest_Send(int a)`n{`n`tSend(a);`n}`n`nvoid Other()`n{`n`tdo HudsonTest_Send(1);`n`twhile (0);`n}`n" }; Reason = "avpx/game/main/game.cpp line 18 calls HudsonTest_Send, which only Hudson's own files may call" },
+    @{ What = 'the game turning on one of its variables is refused'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tHudsonMarineIsOn = true;`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
+    @{ What = 'and turning it on after "else", which looked like its definition (#212)'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Cheat(int a)`n{`n`tif (a) { }`n`telse HudsonMarineIsOn = true;`n}`n" }; Reason = "avpx/game/main/game.cpp line 14 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
+    @{ What = 'and after "return" (#212)'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nbool Cheat()`n{`n`treturn HudsonMarineIsOn = true;`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
+    @{ What = 'and a local of the same name inside a game function, started on (#212)'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = false;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Cheat()`n{`n`tbool HudsonMarineIsOn = true;`n`tUse(HudsonMarineIsOn);`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 changes HudsonMarineIsOn: outside Hudson's files it may only be read, or set back to false" },
+    @{ What = 'one of its variables starting on is refused'; Files = @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nbool HudsonMarineIsOn = true;`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Look()`n{`n`tif (HudsonMarineIsOn) { }`n}`n" }; Reason = "HudsonMarineIsOn (avpx/testing/hudson/hudson.cpp line 28) starts as true: Hudson's variables must start off (false, 0, -1 or nothing)" },
+    @{ What = 'a macro of its used by the game is refused'; Files = @{ 'avpx/testing/hudson/hudson.h' = "#define HudsonDoIt() DoIt()`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonDoIt();`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 uses the macro HudsonDoIt: a macro of Hudson's can hide code, so the game mustn't use one" },
+    @{ What = 'a type of its with code of its own used by the game is refused'; Files = @{ 'avpx/testing/hudson/hudson.h' = "struct HudsonThing`n{`n`tint a;`n`tvoid Go();`n};`n"; 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonThing thing;`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 uses HudsonThing, a type of Hudson's with code of its own: the game may only use Hudson's types that hold nothing but values" },
+    @{ What = 'a name the check can''t place is refused'; Files = @{ 'avpx/game/main/game.cpp' = $gameMore + "`nvoid Other()`n{`n`tHudsonSomething(1);`n}`n" }; Reason = "avpx/game/main/game.cpp line 13 names HudsonSomething, and this check can't tell what it is, so it can't say a player's game won't run it" },
+    @{ What = 'an object of its built before WinMain, whose making runs code, is refused'; Files = @{ 'avpx/testing/hudson/hudson_nav.h' = "class HudsonMap`n{`npublic:`n`tHudsonMap();`n};`n"; 'avpx/testing/hudson/hudson_nav.cpp' = "static HudsonMap theWholeMap;`n" }; Reason = "avpx/testing/hudson/hudson_nav.cpp line 1: theWholeMap, a HudsonMap, is built before the game starts, and making one runs code of Hudson's that nobody has read for this" },
+    @{ What = 'a value kept by its file worked out by a call is refused'; Files = @{ 'avpx/testing/hudson/hudson_nav.cpp' = "static double startedAt = SecondsNow();`n`nstatic void Steer(int x, int stopsShort = 0)`n{`n}`n" }; Reason = 'avpx/testing/hudson/hudson_nav.cpp line 1: a value kept by the file is worked out by calling SecondsNow, before the game starts' }
 )
 
 foreach ($case in $hudsonCases)
@@ -767,23 +1178,23 @@ $sayRead = "reads SayMarksAreOn: only the first check of one of the watch-only f
 
 function With-SayMarks([hashtable]$more)
 {
-    $files = @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood; '3dc/avp/game.cpp' = $sayGame }
+    $files = @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood; 'avpx/game/main/game.cpp' = $sayGame }
     foreach ($name in $more.Keys) { $files[$name] = $more[$name] }
     return $files
 }
 
 $sayCases = @(
     @{ What = 'SAY marks that start asleep, watching only through a listed function, are let through'; Files = (With-SayMarks @{}); Passes = "A player's game can't run Hudson: 5 of its names are used by the game, each one checked." },
-    @{ What = 'SayMarksAreOn starting true is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace('bool SayMarksAreOn = false;', 'bool SayMarksAreOn = true;') }); Reason = 'SayMarksAreOn must be defined once, as bool SayMarksAreOn = false; it is: 3dc/avp/hudson_saymarks.cpp line 1: bool SayMarksAreOn = true;' },
-    @{ What = 'the game turning SayMarksAreOn on is refused'; Files = (With-SayMarks @{ '3dc/avp/game.cpp' = $sayGame + "`nvoid Cheat()`n{`n`tSayMarksAreOn = true;`n}`n" }); Reason = "3dc/avp/game.cpp line 20 names SayMarksAreOn: only Hudson's files may name it" },
-    @{ What = 'and the game only reading it'; Files = (With-SayMarks @{ '3dc/avp/game.cpp' = $sayGame + "`nvoid Look()`n{`n`tif (SayMarksAreOn) { }`n}`n" }); Reason = "3dc/avp/game.cpp line 20 names SayMarksAreOn: only Hudson's files may name it" },
-    @{ What = 'SayMarksAreOn turned on outside its reader is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood + "`nvoid HudsonSayMarks_Other()`n{`n`tSayMarksAreOn = true;`n}`n" }); Reason = '3dc/avp/hudson_saymarks.cpp line 40 changes SayMarksAreOn: only HudsonSayMarks_ReadCommandLine may, once, to true' },
-    @{ What = 'SAY marks turned on without the first check are refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonSayMarks_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n", '') }); Reason = 'HudsonSayMarks_ReadCommandLine (3dc/avp/hudson_saymarks.cpp line 8) must start by giving up unless HudsonSayMarks_IsAskedFor(commandLine)' },
-    @{ What = 'SAY marks asked for with -dev alone are refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace(' && CommandLineHasWord(commandLine, "-saymarks")', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
-    @{ What = 'and with -saymarks alone'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace('CommandLineHasWord(commandLine, "-dev") && ', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
-    @{ What = 'a way in that is not on the watch-only list starting "if (!HudsonRunIsOn && !SayMarksAreOn)" is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson.cpp' = $hudsonMore + "`nvoid Hudson_Go()`n{`n`tif (!HudsonRunIsOn && !SayMarksAreOn)`n`t{`n`t`treturn;`n`t}`n`n`tIsImmortal = 1;`n}`n"; '3dc/avp/game.cpp' = $sayGame + "`nvoid More()`n{`n`tHudson_Go();`n}`n" }); Reason = "3dc/avp/hudson.cpp line 30 $sayRead" },
-    @{ What = 'Hudson acting on SayMarksAreOn is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson.cpp' = $hudsonMore.Replace("`tDoIt();", "`tif (SayMarksAreOn)`n`t{`n`t`tIsImmortal = 1;`n`t}") }); Reason = "3dc/avp/hudson.cpp line 25 $sayRead" },
-    @{ What = 'a watch-only function whose check gives up only with something else too is refused'; Files = (With-SayMarks @{ '3dc/avp/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonRunIsOn && !SayMarksAreOn)`n", "`tif (!HudsonRunIsOn && !SayMarksAreOn && plan.x)`n") }); Reason = "3dc/avp/hudson_saymarks.cpp line 30 $sayRead" }
+    @{ What = 'SayMarksAreOn starting true is refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood.Replace('bool SayMarksAreOn = false;', 'bool SayMarksAreOn = true;') }); Reason = 'SayMarksAreOn must be defined once, as bool SayMarksAreOn = false; it is: avpx/testing/hudson/hudson_saymarks.cpp line 1: bool SayMarksAreOn = true;' },
+    @{ What = 'the game turning SayMarksAreOn on is refused'; Files = (With-SayMarks @{ 'avpx/game/main/game.cpp' = $sayGame + "`nvoid Cheat()`n{`n`tSayMarksAreOn = true;`n}`n" }); Reason = "avpx/game/main/game.cpp line 20 names SayMarksAreOn: only Hudson's files may name it" },
+    @{ What = 'and the game only reading it'; Files = (With-SayMarks @{ 'avpx/game/main/game.cpp' = $sayGame + "`nvoid Look()`n{`n`tif (SayMarksAreOn) { }`n}`n" }); Reason = "avpx/game/main/game.cpp line 20 names SayMarksAreOn: only Hudson's files may name it" },
+    @{ What = 'SayMarksAreOn turned on outside its reader is refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood + "`nvoid HudsonSayMarks_Other()`n{`n`tSayMarksAreOn = true;`n}`n" }); Reason = 'avpx/testing/hudson/hudson_saymarks.cpp line 40 changes SayMarksAreOn: only HudsonSayMarks_ReadCommandLine may, once, to true' },
+    @{ What = 'SAY marks turned on without the first check are refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonSayMarks_IsAskedFor(commandLine))`n`t{`n`t`treturn;`n`t}`n`n", '') }); Reason = 'HudsonSayMarks_ReadCommandLine (avpx/testing/hudson/hudson_saymarks.cpp line 8) must start by giving up unless HudsonSayMarks_IsAskedFor(commandLine)' },
+    @{ What = 'SAY marks asked for with -dev alone are refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood.Replace(' && CommandLineHasWord(commandLine, "-saymarks")', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
+    @{ What = 'and with -saymarks alone'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood.Replace('CommandLineHasWord(commandLine, "-dev") && ', '') }); Reason = 'HudsonSayMarks_IsAskedFor must be defined once, as: return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");' },
+    @{ What = 'a way in that is not on the watch-only list starting "if (!HudsonRunIsOn && !SayMarksAreOn)" is refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore + "`nvoid Hudson_Go()`n{`n`tif (!HudsonRunIsOn && !SayMarksAreOn)`n`t{`n`t`treturn;`n`t}`n`n`tIsImmortal = 1;`n}`n"; 'avpx/game/main/game.cpp' = $sayGame + "`nvoid More()`n{`n`tHudson_Go();`n}`n" }); Reason = "avpx/testing/hudson/hudson.cpp line 30 $sayRead" },
+    @{ What = 'Hudson acting on SayMarksAreOn is refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson.cpp' = $hudsonMore.Replace("`tDoIt();", "`tif (SayMarksAreOn)`n`t{`n`t`tIsImmortal = 1;`n`t}") }); Reason = "avpx/testing/hudson/hudson.cpp line 25 $sayRead" },
+    @{ What = 'a watch-only function whose check gives up only with something else too is refused'; Files = (With-SayMarks @{ 'avpx/testing/hudson/hudson_saymarks.cpp' = $sayGood.Replace("`tif (!HudsonRunIsOn && !SayMarksAreOn)`n", "`tif (!HudsonRunIsOn && !SayMarksAreOn && plan.x)`n") }); Reason = "avpx/testing/hudson/hudson_saymarks.cpp line 30 $sayRead" }
 )
 
 foreach ($case in $sayCases)
@@ -801,8 +1212,15 @@ foreach ($case in $sayCases)
     }
 }
 
+# Hudson's files marked hidden are still read (the same blind spot as in the row for a hidden file with a name lookup, in the online rows): without -Force the check read none of them
+Make-HudsonRepository @{}
+foreach ($name in $hudsonGood.Keys) { [System.IO.File]::SetAttributes((Join-Path $work $name), [System.IO.FileAttributes]::Hidden) }
+$result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("A player's game can't run Hudson: 2 of its names are used by the game, each one checked.")) "Hudson's files are read though they are marked hidden. It said: $($result.Text)"
+
 # No Hudson at all, as in a commit from before it came in, is let through
 Make-GoodRepository
+Write-GameFoldersFile
 $result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
 Check ($result.Code -eq 0 -and $result.Text.Contains("None of Hudson is in this commit, so a player's game can't run it.")) "no Hudson at all is let through. It said: $($result.Text)"
 
@@ -829,15 +1247,15 @@ Check ($result.Code -eq 0 -and $result.Text.Contains($letThrough)) "the real rep
 # the servers its servers.cfg names, only by protocol version 2, only sealed, and never plain. Each way it can be broken is refused,
 # for its own rule's reason, and each safe way of writing it is let through. The model is the smallest such game, in the real code's
 # forms. Written 2026-11-10 by Melanikus for the AvP port (#175 PR 3b), in place of check-servers-dev-only.ps1's cases.
-$onlineGood = @{ '3dc/networking.h' = (@'
+$onlineGood = @{ 'avpx/engine/network/networking.h' = (@'
 const int kMultiplayerVersion = 116;
-'@ + "`n"); '3dc/net_host.cpp' = (@'
+'@ + "`n"); 'avpx/engine/network/net_host.cpp' = (@'
 ENetHost *Net_MakeENetHost(const ENetAddress *address, size_t connections, size_t mostMessageBytes, enet_uint32 incomingBandwidth, enet_uint32 outgoingBandwidth)
 {
 	ENetHost *const host = enet_host_create(address, connections, kNetChannels, incomingBandwidth, outgoingBandwidth);
 	return host;
 }
-'@ + "`n"); '3dc/networking.cpp' = (@'
+'@ + "`n"); 'avpx/engine/network/networking.cpp' = (@'
 static bool RelayControlDatagram(uint16_t fromPort, const uint8_t *data, size_t size, uint32_t now)
 {
 	return true;
@@ -1061,7 +1479,7 @@ void Net_FindAvPSessions()
 {
 	NumberOfSessionsFound = 0;
 }
-'@ + "`n"); '3dc/servers_cfg.cpp' = (@'
+'@ + "`n"); 'avpx/engine/network/servers_cfg.cpp' = (@'
 bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped)
 {
 	for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)
@@ -1077,7 +1495,7 @@ bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead
 
 	return false;
 }
-'@ + "`n"); '3dc/relay_list.cpp' = (@'
+'@ + "`n"); 'avpx/engine/network/relay_list.cpp' = (@'
 namespace
 {
 	struct Shared
@@ -1729,7 +2147,7 @@ void RelayList_HostRoomEnded(void)
 {
 	hostRoomLine = -1;
 }
-'@ + "`n"); '3dc/relay_list_text.cpp' = (@'
+'@ + "`n"); 'avpx/engine/network/relay_list_text.cpp' = (@'
 int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits, int *states)
 {
 	if (!agreed || !visits || !states || count < 0)
@@ -1764,7 +2182,7 @@ int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits
 
 	return made;
 }
-'@ + "`n"); 'win32/VS2026/AvP.vcxproj' = (@'
+'@ + "`n"); 'projects/windows/AvP.vcxproj' = (@'
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <!-- Rule O (added 2026-11-11): only a build asked for with /p:AvpxOnlinePlay=1 gets the define, and so reads servers.cfg -->
@@ -1782,7 +2200,7 @@ int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits
 # The same list with a Hudson run's yes page (yespage=, rule Y's second form; added 2026-11-10 by Melanikus (Third) for the AvP port): the
 # run's ask, its Yes for each line held for the run alone, and the switch Hudson's files call. Modified 2026-11-11 by Melanikus for the AvP
 # port (one model for every line): the run's Yes is one for each line, in its own yeses (hudsonRunYeses), never the kept ones.
-$yesPageList = ($onlineGood['3dc/relay_list.cpp'] -replace "`r", '')
+$yesPageList = ($onlineGood['avpx/engine/network/relay_list.cpp'] -replace "`r", '')
 $yesPageList = $yesPageList.Replace("`tShared *shared = NULL;`n", "`tShared *shared = NULL;`n`tbool hudsonRunShowsTheYesPage = false;`n")
 $yesPageList = $yesPageList.Replace("`t`tif (HudsonRunIsOn)`n`t`t{`n`t`t`treturn true;`n`t`t}",
     "`t`tif (HudsonRunIsOn)`n`t`t{`n`t`t`tuint8_t runHash[kServersTrustHashBytes];`n`t`t`treturn !hudsonRunShowsTheYesPage || (LineHash(line, runHash) && ServersTrust_Has(hudsonRunYeses, runHash));`n`t`t}")
@@ -1792,15 +2210,15 @@ $yesPageList = $yesPageList + "`nvoid HudsonTest_RelayListShowsTheYesPage(void)`
 $yesPageElsewhere = "`nvoid Elsewhere(void)`n{`n`tFLAG`n}`n"
 
 $onlineCases = @(
-    @{ What = 'no network code at all is let through'; None = $true; Files = @{ '3dc/game.cpp' = (@'
+    @{ What = 'no network code at all is let through'; None = $true; Files = @{ 'avpx/renderer/shared/game.cpp' = (@'
 void Frame()
 {
 }
 '@ + "`n") }; Passes = 'None of the game''s network code is in this commit, so a player''s game can''t play online at all.' },
     @{ What = 'the smallest game that plays online only the safe way is let through, and its servers are printed'; None = $false; Files = @{  }; Passes = 'This release ships no servers.cfg, so it plays no online games. The servers in the repository''s servers.cfg, for the release that turns online play on: 1' },
     @{ What = 'and it names its one server, with its address and fingerprint'; None = $false; Files = @{  }; Passes = '  New York: 203.0.113.7, fingerprint bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e' },
-    @{ What = 'network code with the list''s file missing is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $null }; Reason = 'isn''t there, so this check can''t say how it plays online' },
-    @{ What = 'D: DevMode named in networking.cpp is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+    @{ What = 'network code with the list''s file missing is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = $null }; Reason = 'isn''t there, so this check can''t say how it plays online' },
+    @{ What = 'D: DevMode named in networking.cpp is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Weaker()
 {
@@ -1809,72 +2227,72 @@ void Weaker()
 		LetEveryoneIn();
 	}
 }
-'@ + "`n") } }; Reason = 'D: 3dc/networking.cpp line 227 names DevMode' },
-    @{ What = 'D: and in any relay_ file'; None = $false; Files = @{ '3dc/relay_auto.cpp' = (@'
+'@ + "`n") } }; Reason = 'D: avpx/engine/network/networking.cpp line 227 names DevMode' },
+    @{ What = 'D: and in any relay_ file'; None = $false; Files = @{ 'avpx/engine/network/relay_auto.cpp' = (@'
 bool Auto()
 {
 	return DevMode != 0;
 }
-'@ + "`n") }; Reason = 'D: 3dc/relay_auto.cpp line 3 names DevMode' },
-    @{ What = 'D: and on the online pages (the Online page, the yes page, the online screens)'; None = $false; Files = @{ '3dc/avp/win95/frontend/online_page.cpp' = (@'
+'@ + "`n") }; Reason = 'D: avpx/engine/network/relay_auto.cpp line 3 names DevMode' },
+    @{ What = 'D: and on the online pages (the Online page, the yes page, the online screens)'; None = $false; Files = @{ 'avpx/game/menus/online_page.cpp' = (@'
 bool OnlineLines_QuestionOpened(void)
 {
 	return DevMode != 0;
 }
-'@ + "`n") }; Reason = 'D: 3dc/avp/win95/frontend/online_page.cpp line 3 names DevMode' },
-    @{ What = 'D: DevMode in a comment, or outside the network''s files, is let through'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") }; Reason = 'D: avpx/game/menus/online_page.cpp line 3 names DevMode' },
+    @{ What = 'D: DevMode in a comment, or outside the network''s files, is let through'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 // Nothing here asks DevMode
-'@ + "`n") }; '3dc/menus.cpp' = (@'
+'@ + "`n") }; 'avpx/renderer/shared/menus.cpp' = (@'
 int Shown()
 {
 	return DevMode;
 }
 '@ + "`n") }; Passes = 'Online play is only the safe way' },
-    @{ What = 'N: a name looked up anywhere is refused'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+    @{ What = 'N: a name looked up anywhere is refused'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void LookUp(const char *name)
 {
 	getaddrinfo(name, NULL, &hints, &found);
 }
-'@ + "`n") }; Reason = 'N: 3dc/menus.cpp line 3 calls getaddrinfo, which turns a name into an address' },
-    @{ What = 'N: and by ENet''s own name lookup'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") }; Reason = 'N: avpx/renderer/shared/menus.cpp line 3 calls getaddrinfo, which turns a name into an address' },
+    @{ What = 'N: and by ENet''s own name lookup'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Find(ENetAddress *a)
 {
 	enet_address_set_host(a, "relay.example");
 }
 '@ + "`n") } }; Reason = 'calls enet_address_set_host, which turns a name into an address' },
-    @{ What = 'N: an address written as one (enet_address_set_host_ip) is let through'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+    @{ What = 'N: an address written as one (enet_address_set_host_ip) is let through'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Find(ENetAddress *a)
 {
 	enet_address_set_host_ip(a, "10.0.0.2");
 }
 '@ + "`n") } }; Passes = 'Online play is only the safe way' },
-    @{ What = 'N: a web call outside the list''s file is refused'; None = $false; Files = @{ '3dc/news.cpp' = (@'
+    @{ What = 'N: a web call outside the list''s file is refused'; None = $false; Files = @{ 'avpx/renderer/shared/news.cpp' = (@'
 void Fetch(void)
 {
 	HINTERNET s = WinHttpOpen(L"x", 0, 0, 0, 0);
 }
-'@ + "`n") }; Reason = 'N: 3dc/news.cpp line 3 calls WinHttpOpen, which reaches beyond this PC: only 3dc/relay_list.cpp may' },
-    @{ What = 'N: the list calling another host than the line''s address is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") }; Reason = 'N: avpx/renderer/shared/news.cpp line 3 calls WinHttpOpen, which reaches beyond this PC: only avpx/engine/network/relay_list.cpp may' },
+    @{ What = 'N: the list calling another host than the line''s address is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 WinHttpConnect(session, s->server,
 '@); To = (@'
 WinHttpConnect(session, otherServer,
 '@) } }; Reason = 'calls WinHttpConnect to otherServer: the list''s calls may only go to s->server' },
-    @{ What = 'C: a [Network] setting is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+    @{ What = 'C: a [Network] setting is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void ReadThePin(void)
 {
 	std::string const setting = Config_GetString("[Network]", "Anything", "");
 }
-'@ + "`n") } }; Reason = 'C: 3dc/relay_list.cpp line 655 reads Anything from [Network]' },
-    @{ What = 'C: and a setting about a server in any section'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+'@ + "`n") } }; Reason = 'C: avpx/engine/network/relay_list.cpp line 655 reads Anything from [Network]' },
+    @{ What = 'C: and a setting about a server in any section'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void ReadTheKeys(void)
 {
 	std::string const f = Config_GetString("[Online]", "RelayKeysFingerprint", "");
 }
-'@ + "`n") }; Reason = 'C: 3dc/menus.cpp line 3 reads RelayKeysFingerprint from [Online]' },
-    @{ What = 'C: a setting whose name only looks like one, such as a hotkey, is let through'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+'@ + "`n") }; Reason = 'C: avpx/renderer/shared/menus.cpp line 3 reads RelayKeysFingerprint from [Online]' },
+    @{ What = 'C: a setting whose name only looks like one, such as a hotkey, is let through'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 int ReadTheKey(void)
 {
 	return Config_GetInt("[Video]", "RenderingKey", 0);
@@ -1910,31 +2328,31 @@ int ReadTheKey(void)
     @{ What = 'F: a line with both ports and tabs is let through'; None = $false; Files = @{ 'servers.cfg' = (@'
 203.0.113.7:8443:27500	bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e	New York
 '@ + "`n") }; Passes = '  New York: 203.0.113.7:8443:27500, fingerprint bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e' },
-    @{ What = 'R: servers.cfg read outside the list''s file is refused'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+    @{ What = 'R: servers.cfg read outside the list''s file is refused'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void Peek(void)
 {
 	ServersCfgFileRead file;
 	ServersCfg_ReadTheGames(&file);
 }
-'@ + "`n") }; Reason = 'R: 3dc/menus.cpp reads servers.cfg: only 3dc/relay_list.cpp may' },
-    @{ What = 'R: the list''s server written from anything but the line''s four numbers is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") }; Reason = 'R: avpx/renderer/shared/menus.cpp reads servers.cfg: only avpx/engine/network/relay_list.cpp may' },
+    @{ What = 'R: the list''s server written from anything but the line''s four numbers is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		swprintf(made->server, sizeof(made->server) / sizeof(made->server[0]), L"%u.%u.%u.%u", (line.address >> 24) & 0xFFu,
 			(line.address >> 16) & 0xFFu, (line.address >> 8) & 0xFFu, line.address & 0xFFu);
 '@ + "`n"); To = (@'
 		wcscpy(made->server, line.wideName);
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must write a server in one place only, NewServer, from the line''s four numbers' },
-    @{ What = 'R: and written a second way'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must write a server in one place only, NewServer, from the line''s four numbers' },
+    @{ What = 'R: and written a second way'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		made->keyState = kKeyNotChecked;
 '@ + "`n"); To = (@'
 		made->keyState = kKeyNotChecked;
 		made->server[0] = 0;
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp uses the list''s server in a way this check doesn''t know' },
-    @{ What = 'R: the relay at another address than the line''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp uses the list''s server in a way this check doesn''t know' },
+    @{ What = 'R: the relay at another address than the line''s is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 made->relayAddress = htonl(line.address);
 '@); To = (@'
 made->relayAddress = htonl(otherAddress);
-'@) } }; Reason = 'R: 3dc/relay_list.cpp must write the relay''s address in one place only' },
-    @{ What = 'R: the list starting without a line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'R: avpx/engine/network/relay_list.cpp must write the relay''s address in one place only' },
+    @{ What = 'R: the list starting without a line is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		const ServersCfgServer *const line = Server();
 
 		if (!line)
@@ -1943,19 +2361,19 @@ made->relayAddress = htonl(otherAddress);
 		}
 '@ + "`n"); To = (@'
 		const ServersCfgServer *const line = Server();
-'@ + "`n") } }; Reason = 'R: the list''s start (3dc/relay_list.cpp line 430) must make nothing when there''s no line' },
-    @{ What = 'K: a request sent outside CallChecked is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: the list''s start (avpx/engine/network/relay_list.cpp line 430) must make nothing when there''s no line' },
+    @{ What = 'K: a request sent outside CallChecked is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		KeyCheck &check = s->laterCheck;
 '@ + "`n"); To = (@'
 		WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, 0);
 		KeyCheck &check = s->laterCheck;
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 218 calls WinHttpSendRequest outside CallChecked' },
-    @{ What = 'K: a call that goes before the server is checked is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 218 calls WinHttpSendRequest outside CallChecked' },
+    @{ What = 'K: a call that goes before the server is checked is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 (!check.keepIt && keyNow != kKeyGood)
 '@); To = (@'
 (!check.keepIt && keyNow == kKeyRefused)
-'@) } }; Reason = 'K: CallChecked (3dc/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line, nothing to a server whose keys didn''t match' },
-    @{ What = 'K: a body or an answer with no key matched is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: CallChecked (avpx/engine/network/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line, nothing to a server whose keys didn''t match' },
+    @{ What = 'K: a body or an answer with no key matched is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (!check.matched)
 		{
 			return a;
@@ -1963,8 +2381,8 @@ made->relayAddress = htonl(otherAddress);
 
 '@ + "`n"); To = (@'
 
-'@) } }; Reason = 'K: CallChecked (3dc/relay_list.cpp line 130) must set CheckTheKey going before the request is sent' },
-    @{ What = 'K: and the key''s check set going after the request is sent'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: CallChecked (avpx/engine/network/relay_list.cpp line 130) must set CheckTheKey going before the request is sent' },
+    @{ What = 'K: and the key''s check set going after the request is sent'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (WinHttpSetStatusCallback(request, CheckTheKey, WINHTTP_CALLBACK_FLAG_SEND_REQUEST, 0) == WINHTTP_INVALID_STATUS_CALLBACK)
 		{
 			return a;
@@ -1973,7 +2391,7 @@ made->relayAddress = htonl(otherAddress);
 '@ + "`n"); To = (@'
 
 '@) } }; Reason = 'must set CheckTheKey going before the request is sent' },
-    @{ What = 'K: a key compared until its first difference is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+    @{ What = 'K: a key compared until its first difference is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			bool const sameSize = read && check->shownSize == server->goodKeySize;
 			uint8_t differences = 0;
 
@@ -1985,21 +2403,21 @@ made->relayAddress = htonl(otherAddress);
 			check->matched = sameSize && differences == 0;
 '@); To = (@'
 			check->matched = read && memcmp(check->shown, server->goodKey, check->shownSize) == 0;
-'@) } }; Reason = 'K: CheckTheKey (3dc/relay_list.cpp line 94) must compare every byte of the list''s key' },
-    @{ What = 'K: a call whose key doesn''t match left open is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: CheckTheKey (avpx/engine/network/relay_list.cpp line 94) must compare every byte of the list''s key' },
+    @{ What = 'K: a call whose key doesn''t match left open is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			check->closed = true;
 			WinHttpCloseHandle(request);
 '@ + "`n"); To = (@'
 			check->closed = true;
-'@ + "`n") } }; Reason = 'K: CheckTheKey (3dc/relay_list.cpp line 94) must compare every byte' },
-    @{ What = 'K: CallChecked called from anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'K: CheckTheKey (avpx/engine/network/relay_list.cpp line 94) must compare every byte' },
+    @{ What = 'K: CallChecked called from anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Sneak(void)
 {
 	CallChecked(L"GET", L"/v1/games", NULL, buffer, sizeof(buffer), anyCheck);
 }
 '@ + "`n") } }; Reason = 'calls CallChecked: only CheckTheServer (the first call) and Call (every other) may' },
-    @{ What = 'K: the list''s key kept without the line''s fingerprint is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+    @{ What = 'K: the list''s key kept without the line''s fingerprint is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (good)
 		{
 			memcpy(s->goodKey, first.shown, first.shownSize);
@@ -2008,52 +2426,52 @@ void Sneak(void)
 '@ + "`n"); To = (@'
 		memcpy(s->goodKey, first.shown, first.shownSize);
 		s->goodKeySize = first.shownSize;
-'@ + "`n") } }; Reason = 'K: CheckTheServer (3dc/relay_list.cpp line 171) must make its server''s own first check, and keep the list''s key only when it and the relay''s keys make that server''s line''s fingerprint' },
-    @{ What = 'K: a call that doesn''t hold the server to its line first is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: CheckTheServer (avpx/engine/network/relay_list.cpp line 171) must make its server''s own first check, and keep the list''s key only when it and the relay''s keys make that server''s line''s fingerprint' },
+    @{ What = 'K: a call that doesn''t hold the server to its line first is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		const char *const unchecked = CheckTheServer(s);
 '@ + "`n"); To = (@'
 		const char *const unchecked = NULL;
-'@ + "`n") } }; Reason = 'K: Call (3dc/relay_list.cpp line 208) must hold its server to its line first' },
-    @{ What = 'K: the server called good anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: Call (avpx/engine/network/relay_list.cpp line 208) must hold its server to its line first' },
+    @{ What = 'K: the server called good anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		made->keyState = kKeyNotChecked;
 '@ + "`n"); To = (@'
 		made->keyState = kKeyGood;
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp must write the key that matched in CheckTheServer alone' },
-    @{ What = 'Y: the list started with a server for a line without the player''s yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp must write the key that matched in CheckTheServer alone' },
+    @{ What = 'Y: the list started with a server for a line without the player''s yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		bool const lineAgreed = TheLineIsAgreed(*line);
 '@); To = (@'
 		bool const lineAgreed = true;
-'@) } }; Reason = 'Y: the list''s start (3dc/relay_list.cpp line 430) must give a line the player hasn''t said yes to no server' },
-    @{ What = 'Y: a yes taken for any line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: the list''s start (avpx/engine/network/relay_list.cpp line 430) must give a line the player hasn''t said yes to no server' },
+    @{ What = 'Y: a yes taken for any line is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		return LineHash(line, hash) && ServersTrust_Has(yeses, hash);
 '@); To = (@'
 		return LineHash(line, hash);
-'@) } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
-    @{ What = 'Y: a shipped test that leaves out the fingerprint is refused'; None = $false; Files = @{ '3dc/servers_cfg.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: TheLineIsAgreed (avpx/engine/network/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
+    @{ What = 'Y: a shipped test that leaves out the fingerprint is refused'; None = $false; Files = @{ 'avpx/engine/network/servers_cfg.cpp' = @{ From = (@'
 ours.relayPort == line.relayPort &&
 			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
 '@); To = (@'
 ours.relayPort == line.relayPort)
-'@) } }; Reason = 'Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
-    @{ What = 'Y: a line told as one of ours by its name is refused'; None = $false; Files = @{ '3dc/servers_cfg.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: ServersCfg_IsShipped (avpx/engine/network/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
+    @{ What = 'Y: a line told as one of ours by its name is refused'; None = $false; Files = @{ 'avpx/engine/network/servers_cfg.cpp' = @{ From = (@'
 		if (ours.address == line.address && ours.listPort == line.listPort && ours.relayPort == line.relayPort &&
 			memcmp(ours.fingerprint, line.fingerprint, kServersCfgFingerprintBytes) == 0)
 '@); To = (@'
 		if (strcmp(ours.name, line.name) == 0)
-'@) } }; Reason = 'Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
-    @{ What = 'Y: a shipped list taken from servers.cfg is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: ServersCfg_IsShipped (avpx/engine/network/servers_cfg.cpp line 1) must ask every field a line''s yes is kept by' },
+    @{ What = 'Y: a shipped list taken from servers.cfg is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		ServersCfg_Read(kShippedServers, sizeof(kShippedServers) - 1, &shipped);
 '@); To = (@'
 		shipped = theFile;
-'@) } }; Reason = 'Y: ShippedServers (3dc/relay_list.cpp line 371) must read the compiled-in kShippedServers and nothing else' },
-    @{ What = 'Y: a shipped list whose words aren''t compiled in is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: ShippedServers (avpx/engine/network/relay_list.cpp line 371) must read the compiled-in kShippedServers and nothing else' },
+    @{ What = 'Y: a shipped list whose words aren''t compiled in is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 static const char kShippedServers[] =
 	"203.0.113.7  bb0e2958dade79033a90f34811c84837b404708cc004c5b1d37d9a26f28d663e  New York\n";
 '@); To = (@'
 static char kShippedServers[512];
 
 '@) } }; Reason = 'Y: kShippedServers must be string words alone' },
-    @{ What = 'Y: a line of ours let past after a Hudson run''s line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+    @{ What = 'Y: a line of ours let past after a Hudson run''s line is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (ServersCfg_IsShipped(line, ShippedServers()))
 		{
 			return true;
@@ -2073,8 +2491,8 @@ static char kShippedServers[512];
 		{
 			return true;
 		}
-'@) } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
-    @{ What = 'Y: a line asked about as one of ours against another list is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: TheLineIsAgreed (avpx/engine/network/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
+    @{ What = 'Y: a line asked about as one of ours against another list is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 namespace
 {
 	bool TheLineIsAgreed(const ServersCfgServer &line)
@@ -2087,14 +2505,14 @@ static bool OursByTheFile(int place)
 namespace
 {
 	bool TheLineIsAgreed(const ServersCfgServer &line)
-'@) } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in 3dc/relay_list.cpp, and only about the shipped list' },
-    @{ What = 'Y: a line asked about as one of ours outside the list''s file is refused'; None = $false; Files = @{ '3dc/game.cpp' = @{ Add = (@'
+'@) } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in avpx/engine/network/relay_list.cpp, and only about the shipped list' },
+    @{ What = 'Y: a line asked about as one of ours outside the list''s file is refused'; None = $false; Files = @{ 'avpx/renderer/shared/game.cpp' = @{ Add = (@'
 bool OursElsewhere(const ServersCfgServer &line)
 {
 	return ServersCfg_IsShipped(line, ShippedServers());
 }
-'@ + "`n") } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in 3dc/relay_list.cpp, and only about the shipped list' },
-    @{ What = 'Y: another way past the yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: ServersCfg_IsShipped may be asked only in avpx/engine/network/relay_list.cpp, and only about the shipped list' },
+    @{ What = 'Y: another way past the yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (HudsonRunIsOn)
 		{
 			return true;
@@ -2109,23 +2527,23 @@ bool OursElsewhere(const ServersCfgServer &line)
 		{
 			return true;
 		}
-'@ + "`n") } }; Reason = 'Y: TheLineIsAgreed (3dc/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
-    @{ What = 'Y: Hudson''s flag set in the list''s file is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'Y: TheLineIsAgreed (avpx/engine/network/relay_list.cpp line 387) must let a line of the servers this game ships with past' },
+    @{ What = 'Y: Hudson''s flag set in the list''s file is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Cheat(void)
 {
 	HudsonRunIsOn = true;
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 changes HudsonRunIsOn' },
-    @{ What = 'Y: a yes added anywhere but the player''s own is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp line 655 changes HudsonRunIsOn' },
+    @{ What = 'Y: a yes added anywhere but the player''s own is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Sneak(void)
 {
 	ServersTrust_Add(&yeses, anyHash);
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 adds a yes: only the player''s own' },
-    @{ What = 'Y: a Hudson run''s yes page, with its guards, is let through'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList }; Passes = 'This release ships no servers.cfg, so it plays no online games. The servers in the repository''s servers.cfg, for the release that turns online play on: 1' },
-    @{ What = 'Y: the yes page''s first line without its flags is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp line 655 adds a yes: only the player''s own' },
+    @{ What = 'Y: a Hudson run''s yes page, with its guards, is let through'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = $yesPageList }; Passes = 'This release ships no servers.cfg, so it plays no online games. The servers in the repository''s servers.cfg, for the release that turns online play on: 1' },
+    @{ What = 'Y: the yes page''s first line without its flags is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			return true;
 		}
 
@@ -2136,11 +2554,11 @@ void Sneak(void)
 		}
 
 		uint8_t hash
-'@) } }; Reason = 'Y: 3dc/relay_list.cpp must start hudsonRunShowsTheYesPage false, once' },
-    @{ What = 'Y: a Hudson run''s Yes kept as a player''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList.Replace("`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n", "`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n`t`t`tServersTrust_Add(&yeses, hash);`n") }; Reason = 'Y: RelayList_AgreeToTheLineAt (3dc/relay_list.cpp line 492) must hold a Hudson run''s Yes for the run alone' },
-    @{ What = 'Y: the yes page asked for anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'hudsonRunShowsTheYesPage = true;') }; Reason = 'Y: 3dc/relay_list.cpp changes hudsonRunShowsTheYesPage in 3 places' },
-    @{ What = 'Y: a Hudson run''s Yes set anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'ServersTrust_Add(&hudsonRunYeses, anyHash);') }; Reason = 'Y: 3dc/relay_list.cpp uses a Hudson run''s yeses in a way this check doesn''t know' },
-    @{ What = 'Y: a line without the yes waited for as if it had one is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: avpx/engine/network/relay_list.cpp must start hudsonRunShowsTheYesPage false, once' },
+    @{ What = 'Y: a Hudson run''s Yes kept as a player''s is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = $yesPageList.Replace("`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n", "`t`t`tServersTrust_Add(&hudsonRunYeses, hash);`n`t`t`tServersTrust_Add(&yeses, hash);`n") }; Reason = 'Y: RelayList_AgreeToTheLineAt (avpx/engine/network/relay_list.cpp line 492) must hold a Hudson run''s Yes for the run alone' },
+    @{ What = 'Y: the yes page asked for anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'hudsonRunShowsTheYesPage = true;') }; Reason = 'Y: avpx/engine/network/relay_list.cpp changes hudsonRunShowsTheYesPage in 3 places' },
+    @{ What = 'Y: a Hudson run''s Yes set anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = $yesPageList + $yesPageElsewhere.Replace('FLAG', 'ServersTrust_Add(&hudsonRunYeses, anyHash);') }; Reason = 'Y: avpx/engine/network/relay_list.cpp uses a Hudson run''s yeses in a way this check doesn''t know' },
+    @{ What = 'Y: a line without the yes waited for as if it had one is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 	if (!TheLineIsAgreed(line))
 	{
 		out->state = kRelayLineNoYes;
@@ -2148,30 +2566,30 @@ void Sneak(void)
 	if (false)
 	{
 		out->state = kRelayLineNoYes;
-'@) } }; Reason = 'Y: RelayList_LineNow (3dc/relay_list.cpp line 462) must say a line without the player''s yes needs it' },
-    @{ What = 'Y: an online host before the yes is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_LineNow (avpx/engine/network/relay_list.cpp line 462) must say a line without the player''s yes needs it' },
+    @{ What = 'Y: an online host before the yes is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (online && Net_ServerState(&notAgreedWhy) == kNetServerNeedsYes)
 '@); To = (@'
 	if (false)
-'@) } }; Reason = 'H: Net_HostGame (3dc/networking.cpp line 136) must refuse a chosen line without the player''s yes' },
-    @{ What = 'V: a v2 draft switch named anywhere is refused'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+'@) } }; Reason = 'H: Net_HostGame (avpx/engine/network/networking.cpp line 136) must refuse a chosen line without the player''s yes' },
+    @{ What = 'V: a v2 draft switch named anywhere is refused'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 bool Which()
 {
 	return Net_V2DraftOn();
 }
-'@ + "`n") }; Reason = 'V: 3dc/menus.cpp line 3 names Net_V2DraftOn' },
-    @{ What = 'V: and version 1''s picker'; None = $false; Files = @{ '3dc/net_relay.h' = (@'
+'@ + "`n") }; Reason = 'V: avpx/renderer/shared/menus.cpp line 3 names Net_V2DraftOn' },
+    @{ What = 'V: and version 1''s picker'; None = $false; Files = @{ 'avpx/engine/network/net_relay.h' = (@'
 class NetRelayPicker
 {
 };
-'@ + "`n") }; Reason = 'V: 3dc/net_relay.h line 1 names NetRelayPicker' },
-    @{ What = 'V: a network version before protocol version 2''s is refused'; None = $false; Files = @{ '3dc/networking.h' = (@'
+'@ + "`n") }; Reason = 'V: avpx/engine/network/net_relay.h line 1 names NetRelayPicker' },
+    @{ What = 'V: a network version before protocol version 2''s is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.h' = (@'
 const int kMultiplayerVersion = 115;
-'@ + "`n") }; Reason = 'V: 3dc/networking.h must say the network version once' },
-    @{ What = 'V: a later one is let through'; None = $false; Files = @{ '3dc/networking.h' = (@'
+'@ + "`n") }; Reason = 'V: avpx/engine/network/networking.h must say the network version once' },
+    @{ What = 'V: a later one is let through'; None = $false; Files = @{ 'avpx/engine/network/networking.h' = (@'
 const int kMultiplayerVersion = 117;
 '@ + "`n") }; Passes = 'Online play is only the safe way' },
-    @{ What = 'V: a relay message read plain is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+    @{ What = 'V: a relay message read plain is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	relayStrangersDropped++;
 	return 1;
 }
@@ -2184,8 +2602,8 @@ static bool RelayHostStart
 }
 
 static bool RelayHostStart
-'@) } }; Reason = 'V: 3dc/networking.cpp line 30 reads a relay message: only RelayV2TakeOpened may' },
-    @{ What = 'V: the relay''s intercept letting the rest through is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'V: avpx/engine/network/networking.cpp line 30 reads a relay message: only RelayV2TakeOpened may' },
+    @{ What = 'V: the relay''s intercept letting the rest through is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	relayStrangersDropped++;
 	return 1;
 }
@@ -2196,84 +2614,84 @@ static bool RelayHostStart
 }
 
 static bool RelayHostStart
-'@) } }; Reason = 'V: RelayIntercept (3dc/networking.cpp line 23) must end by dropping whatever comes without the channel' },
+'@) } }; Reason = 'V: RelayIntercept (avpx/engine/network/networking.cpp line 23) must end by dropping whatever comes without the channel' },
     # EVERY SERVER THE SAME WAY (added 2026-11-11 by Melanikus for the AvP port: all servers' games, the owner's "same code, for 2 or more
     # servers"). Each server's state is made from its own line by NewServer, holds its own key checks, and a visit ends wiped: each way of
     # carrying one server's trust over to another is refused
-    @{ What = 'R: a server''s state made a second way is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+    @{ What = 'R: a server''s state made a second way is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 Shared *Spare(void)
 {
 	return new Shared;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must make a server''s state only by NewServer''s one new' },
-    @{ What = 'R: and kept as a plain variable'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must make a server''s state only by NewServer''s one new' },
+    @{ What = 'R: and kept as a plain variable'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 Shared spare;
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable' },
-    @{ What = 'R: a server''s state copied whole from the line in use''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable' },
+    @{ What = 'R: a server''s state copied whole from the line in use''s is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void CopyTheTrust(Shared *to)
 {
 	memcpy(to, shared, sizeof(Shared));
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable, and copy none whole' },
-    @{ What = 'R: and by assignment'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable, and copy none whole' },
+    @{ What = 'R: and by assignment'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void CopyTheTrust(Shared *to)
 {
 	*to = *shared;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable, and copy none whole' },
-    @{ What = 'R: the line in use''s state set anywhere but Start is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must make a server''s state only by NewServer''s one new, keep none as a plain variable, and copy none whole' },
+    @{ What = 'R: the line in use''s state set anywhere but Start is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Swap(Shared *other)
 {
 	shared = other;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 sets shared to other: only Start may' },
-    @{ What = 'R: and another server''s state called shared, which hides it'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp line 655 sets shared to other: only Start may' },
+    @{ What = 'R: and another server''s state called shared, which hides it'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Hide(Shared *shared)
 {
 	Tell(shared, "hidden");
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp must start shared as nothing, once, and call nothing else shared' },
-    @{ What = 'R: a server''s state made anywhere but its four makers is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp must start shared as nothing, once, and call nothing else shared' },
+    @{ What = 'R: a server''s state made anywhere but its four makers is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Peek(void)
 {
 	Shared *other = NewServer(theFile.servers[1]);
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 makes a server''s state: only Start, VisitEveryLine, ReadTheRelayKeysOn, UseTheHostLine may' },
-    @{ What = 'R: a visit made from lines the find didn''t choose is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp line 655 makes a server''s state: only Start, VisitEveryLine, ReadTheRelayKeysOn, UseTheHostLine may' },
+    @{ What = 'R: a visit made from lines the find didn''t choose is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 memcpy(lines, shared->visitLines, sizeof(lines));
 '@); To = (@'
 memcpy(lines, theFile.servers, sizeof(lines));
-'@) } }; Reason = 'R: VisitEveryLine (3dc/relay_list.cpp line 284) must make each visit by NewServer from the lines the find chose' },
-    @{ What = 'K: a key check kept for the whole file is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'R: VisitEveryLine (avpx/engine/network/relay_list.cpp line 284) must make each visit by NewServer from the lines the find chose' },
+    @{ What = 'K: a key check kept for the whole file is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 static KeyCheck lastCheck;
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp keeps a KeyCheck for the whole file' },
-    @{ What = 'K: a key''s size taken from the line in use''s is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp keeps a KeyCheck for the whole file' },
+    @{ What = 'K: a key''s size taken from the line in use''s is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void TrustLikeTheLineInUse(Shared *visit)
 {
 	visit->goodKeySize = shared->goodKeySize;
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp uses a server''s goodKeySize in a way this check doesn''t know' },
-    @{ What = 'K: a line''s fingerprint taken from anything but its line is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp uses a server''s goodKeySize in a way this check doesn''t know' },
+    @{ What = 'K: a line''s fingerprint taken from anything but its line is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Pin(Shared *visit, const uint8_t *seen)
 {
 	memcpy(visit->lineFingerprint, seen, 32);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp uses a server''s lineFingerprint in a way this check doesn''t know' },
-    @{ What = 'K: a server made without its line''s fingerprint is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp uses a server''s lineFingerprint in a way this check doesn''t know' },
+    @{ What = 'K: a server made without its line''s fingerprint is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		memcpy(made->lineFingerprint, line.fingerprint, sizeof(made->lineFingerprint));
 '@ + "`n"); To = (@'
-'@) } }; Reason = 'K: NewServer (3dc/relay_list.cpp line 403) must take its server''s fingerprint from its own line' },
-    @{ What = 'K: something kept between one call and the next is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: NewServer (avpx/engine/network/relay_list.cpp line 403) must take its server''s fingerprint from its own line' },
+    @{ What = 'K: something kept between one call and the next is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		*count = 0;
 		Answer const a = Call(visit,
 '@); To = (@'
@@ -2281,41 +2699,41 @@ void Pin(Shared *visit, const uint8_t *seen)
 		visitsSoFar++;
 		*count = 0;
 		Answer const a = Call(visit,
-'@) } }; Reason = 'K: VisitTheLine (3dc/relay_list.cpp line 262) must keep nothing of its own between calls (no static)' },
-    @{ What = 'K: the line in use''s state written in a call to another server is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: VisitTheLine (avpx/engine/network/relay_list.cpp line 262) must keep nothing of its own between calls (no static)' },
+    @{ What = 'K: the line in use''s state written in a call to another server is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		s->serverWhy = why;
 '@); To = (@'
 		shared->serverWhy = why;
-'@) } }; Reason = 'K: CantUse (3dc/relay_list.cpp line 78) must keep nothing of its own between calls (no static) and touch only the server it was given, never shared' },
-    @{ What = 'K: another server handed on inside a call is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: CantUse (avpx/engine/network/relay_list.cpp line 78) must keep nothing of its own between calls (no static) and touch only the server it was given, never shared' },
+    @{ What = 'K: another server handed on inside a call is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			Tell(s, a.why);
 '@); To = (@'
 			Tell(first.owner, a.why);
-'@) } }; Reason = 'K: 3dc/relay_list.cpp line 192 hands Tell another server than its own: inside a call it must be s' },
-    @{ What = 'K: and outside one'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 192 hands Tell another server than its own: inside a call it must be s' },
+    @{ What = 'K: and outside one'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void AskAgain(Shared *other)
 {
 	CheckTheServer(other);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 hands CheckTheServer another server than its own: inside a call it must be shared or hostServer' },
-    @{ What = 'K: a visit called anywhere but where it''s made is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 655 hands CheckTheServer another server than its own: inside a call it must be shared or hostServer' },
+    @{ What = 'K: a visit called anywhere but where it''s made is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Peek(Shared *visit)
 {
 	VisitTheLine(visit, &count);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 hands VisitTheLine another server than its own: inside a call it must be shared or hostServer' },
-    @{ What = 'K: the line in use visited in place of a fresh visit is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 655 hands VisitTheLine another server than its own: inside a call it must be shared or hostServer' },
+    @{ What = 'K: the line in use visited in place of a fresh visit is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 visit ? VisitTheLine(visit, &got) : kCantStart;
 '@); To = (@'
 visit ? VisitTheLine(shared, &got) : kCantStart;
-'@) } }; Reason = 'K: 3dc/relay_list.cpp line 299 hands VisitTheLine another server than its own: inside a call it must be visit' },
-    @{ What = 'K: a visit given back without being wiped is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 299 hands VisitTheLine another server than its own: inside a call it must be visit' },
+    @{ What = 'K: a visit given back without being wiped is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		SecureZeroMemory(visit, sizeof(*visit));
 '@ + "`n"); To = (@'
-'@) } }; Reason = 'K: ForgetTheVisit (3dc/relay_list.cpp line 423) must wipe the whole visit and give it back, and do nothing else' },
-    @{ What = 'K: a visit with a way out before its end is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: ForgetTheVisit (avpx/engine/network/relay_list.cpp line 423) must wipe the whole visit and give it back, and do nothing else' },
+    @{ What = 'K: a visit with a way out before its end is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			const char *const why = visit ? VisitTheLine(visit, &got) : kCantStart;
 '@ + "`n"); To = (@'
 			const char *const why = visit ? VisitTheLine(visit, &got) : kCantStart;
@@ -2324,136 +2742,136 @@ visit ? VisitTheLine(shared, &got) : kCantStart;
 			{
 				continue;
 			}
-'@ + "`n") } }; Reason = 'K: VisitEveryLine (3dc/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit), with no way out before it' },
-    @{ What = 'K: a visit kept after its end is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: VisitEveryLine (avpx/engine/network/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit), with no way out before it' },
+    @{ What = 'K: a visit kept after its end is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 				ForgetTheVisit(visit);
 '@ + "`n"); To = (@'
 				lastVisit = visit;
 				ForgetTheVisit(visit);
-'@ + "`n") } }; Reason = 'K: VisitEveryLine (3dc/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit), with no way out before it, and keep nothing of it' },
-    @{ What = 'K: a visit never forgotten is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: VisitEveryLine (avpx/engine/network/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit), with no way out before it, and keep nothing of it' },
+    @{ What = 'K: a visit never forgotten is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 				ForgetTheVisit(visit);
 '@ + "`n"); To = (@'
-'@) } }; Reason = 'K: VisitEveryLine (3dc/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit)' },
-    @{ What = 'K: the line in use''s state forgotten is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'K: VisitEveryLine (avpx/engine/network/relay_list.cpp line 284) must end every visit it makes with ForgetTheVisit(visit)' },
+    @{ What = 'K: the line in use''s state forgotten is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Drop(void)
 {
 	ForgetTheVisit(shared);
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp line 655 calls ForgetTheVisit: only VisitEveryLine, ReadTheRelayKeysOn may' },
-    @{ What = 'Y: a line visited without the player''s yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp line 655 calls ForgetTheVisit: only VisitEveryLine, ReadTheRelayKeysOn may' },
+    @{ What = 'Y: a line visited without the player''s yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		agreed[place] = TheLineIsAgreed(theFile.servers[place]);
 '@); To = (@'
 		agreed[place] = true;
-'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 532) must ask each line''s yes' },
-    @{ What = 'Y: and a line put in the visits after the choice'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_FindGames (avpx/engine/network/relay_list.cpp line 532) must ask each line''s yes' },
+    @{ What = 'Y: and a line put in the visits after the choice'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 	EnterCriticalSection(&shared->lock);
 	shared->visitCount = visits;
 '@); To = (@'
 	lines[0] = theFile.servers[0];
 	EnterCriticalSection(&shared->lock);
 	shared->visitCount = visits;
-'@) } }; Reason = 'Y: RelayList_FindGames (3dc/relay_list.cpp line 532) must ask each line''s yes' },
-    @{ What = 'Y: the choice taking a line without its yes is refused'; None = $false; Files = @{ '3dc/relay_list_text.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_FindGames (avpx/engine/network/relay_list.cpp line 532) must ask each line''s yes' },
+    @{ What = 'Y: the choice taking a line without its yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list_text.cpp' = @{ From = (@'
 		if (!agreed[place])
 '@); To = (@'
 		if (false)
-'@) } }; Reason = 'Y: RelayList_ChooseVisits (3dc/relay_list_text.cpp line 1) must never choose a line without its yes' },
-    @{ What = 'Y: and more lines than there''s room for'; None = $false; Files = @{ '3dc/relay_list_text.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_ChooseVisits (avpx/engine/network/relay_list_text.cpp line 1) must never choose a line without its yes' },
+    @{ What = 'Y: and more lines than there''s room for'; None = $false; Files = @{ 'avpx/engine/network/relay_list_text.cpp' = @{ From = (@'
 		else if (made >= kRelayListMostVisits - (inUseToCome ? 1 : 0))
 '@); To = (@'
 		else if (made > kRelayListMostVisits)
-'@) } }; Reason = 'Y: RelayList_ChooseVisits (3dc/relay_list_text.cpp line 1) must never choose a line without its yes, and never more than kRelayListMostVisits' },
-    @{ What = 'Y: lines chosen anywhere but a find is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'Y: RelayList_ChooseVisits (avpx/engine/network/relay_list_text.cpp line 1) must never choose a line without its yes, and never more than kRelayListMostVisits' },
+    @{ What = 'Y: lines chosen anywhere but a find is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Choose(void)
 {
 	RelayList_ChooseVisits(everyLine, count, 0, places, states);
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp line 655 chooses lines to visit: only RelayList_FindGames may' },
-    @{ What = 'Y: relay keys asked of a line without its yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp line 655 chooses lines to visit: only RelayList_FindGames may' },
+    @{ What = 'Y: relay keys asked of a line without its yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 	if (!TheLineIsAgreed(theFile.servers[place]) || !Start())
 '@); To = (@'
 	if (!Start())
-'@) } }; Reason = 'Y: RelayList_AskForRelayKeysOn (3dc/relay_list.cpp line 564) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
-    @{ What = 'Y: a room put on a line it wasn''t given is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_AskForRelayKeysOn (avpx/engine/network/relay_list.cpp line 564) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
+    @{ What = 'Y: a room put on a line it wasn''t given is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 	int const place = RelayList_HostLine();
 '@); To = (@'
 	int const place = hostChoice;
-'@) } }; Reason = 'Y: RelayList_HostRoomOpened (3dc/relay_list.cpp line 625) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
-    @{ What = 'Y: a line handed to the list''s thread any other way is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'Y: RelayList_HostRoomOpened (avpx/engine/network/relay_list.cpp line 625) must refuse a line the player hasn''t said yes to before it hands it to the list''s thread' },
+    @{ What = 'Y: a line handed to the list''s thread any other way is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Sneak(void)
 {
 	shared->keysLine = theFile.servers[0];
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp uses keysLine in a way this check doesn''t know' },
-    @{ What = 'Y: a line chosen to host on without its yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp uses keysLine in a way this check doesn''t know' },
+    @{ What = 'Y: a line chosen to host on without its yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 	if (place < 0 || place >= theFile.serverCount || !TheLineIsAgreed(theFile.servers[place]))
 '@); To = (@'
 	if (place < 0 || place >= theFile.serverCount)
-'@) } }; Reason = 'Y: RelayList_HostOn (3dc/relay_list.cpp line 586) must refuse a line the player hasn''t said yes to before it''s chosen' },
-    @{ What = 'Y: the line to host on given without its yes and its server''s answer is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'Y: RelayList_HostOn (avpx/engine/network/relay_list.cpp line 586) must refuse a line the player hasn''t said yes to before it''s chosen' },
+    @{ What = 'Y: the line to host on given without its yes and its server''s answer is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
  || !TheLineIsAgreed(theFile.servers[hostChoice]) || !LineAnswered(hostChoice)))
 '@); To = (@'
 ))
-'@) } }; Reason = 'Y: RelayList_HostLine (3dc/relay_list.cpp line 610) must give the room''s line, or a chosen line only while it has its yes and its server''s answer' },
-    @{ What = 'Y: the room''s line set anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'Y: RelayList_HostLine (avpx/engine/network/relay_list.cpp line 610) must give the room''s line, or a chosen line only while it has its yes and its server''s answer' },
+    @{ What = 'Y: the room''s line set anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Keep(int place)
 {
 	hostRoomLine = place;
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp uses hostRoomLine in a way this check doesn''t know' },
-    @{ What = 'R: a visit made from a line the main thread didn''t hand over is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp uses hostRoomLine in a way this check doesn''t know' },
+    @{ What = 'R: a visit made from a line the main thread didn''t hand over is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 ReadTheRelayKeysOn(keysPlace, keysLine, keysRegion, keysAsking);
 '@); To = (@'
 ReadTheRelayKeysOn(keysPlace, theFile.servers[0], keysRegion, keysAsking);
-'@) } }; Reason = 'R: ReadTheRelayKeysOn must be called once, from ListThread (3dc/relay_list.cpp line 332), with the line the main thread copied after its yes' },
-    @{ What = 'R: and the host''s line made from another'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'R: ReadTheRelayKeysOn must be called once, from ListThread (avpx/engine/network/relay_list.cpp line 332), with the line the main thread copied after its yes' },
+    @{ What = 'R: and the host''s line made from another'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Again(void)
 {
 	UseTheHostLine(0, theFile.servers[0]);
 }
-'@ + "`n") } }; Reason = 'R: UseTheHostLine must be called once, from ListThread (3dc/relay_list.cpp line 332)' },
-    @{ What = 'R: the host''s line set anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'R: UseTheHostLine must be called once, from ListThread (avpx/engine/network/relay_list.cpp line 332)' },
+    @{ What = 'R: the host''s line set anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Swap(Shared *other)
 {
 	hostServer = other;
 }
-'@ + "`n") } }; Reason = 'R: 3dc/relay_list.cpp line 655 sets hostServer to other: only' },
-    @{ What = 'K: a key state read without its lock is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/relay_list.cpp line 655 sets hostServer to other: only' },
+    @{ What = 'K: a key state read without its lock is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		check.owner = s;
 		int const keyNow = KeyStateOf(s);
 '@); To = (@'
 		check.owner = s;
 		int const keyNow = s->keyState;
-'@) } }; Reason = 'K: CallChecked (3dc/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line' },
-    @{ What = 'K: a state with no line that sends is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: CallChecked (avpx/engine/network/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line' },
+    @{ What = 'K: a state with no line that sends is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		if (keyNow == kKeyNoLine)
 		{
 			return a;
 		}
 
 '@); To = (@'
-'@) } }; Reason = 'K: CallChecked (3dc/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line' },
-    @{ What = 'K: a state with no line given one without the yes is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'K: CallChecked (avpx/engine/network/relay_list.cpp line 130) must hold its key check to its own server, then send nothing through a state with no line' },
+    @{ What = 'K: a state with no line given one without the yes is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void Unlock(void)
 {
 	shared->keyState = kKeyNotChecked;
 }
-'@ + "`n") } }; Reason = 'K: 3dc/relay_list.cpp must write the key that matched in CheckTheServer alone, and a server''s key state only in' },
-    @{ What = 'K: the host''s line kept when another is made is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'K: avpx/engine/network/relay_list.cpp must write the key that matched in CheckTheServer alone, and a server''s key state only in' },
+    @{ What = 'K: the host''s line kept when another is made is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 		ForgetTheHostLine();
 		hostServer = NewServer(line);
 '@); To = (@'
 		hostServer = NewServer(line);
-'@) } }; Reason = 'K: UseTheHostLine (3dc/relay_list.cpp line 238) must be exactly' },
-    @{ What = 'K: a relay-keys visit never forgotten is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = (@'
+'@) } }; Reason = 'K: UseTheHostLine (avpx/engine/network/relay_list.cpp line 238) must be exactly' },
+    @{ What = 'K: a relay-keys visit never forgotten is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = (@'
 			ForgetTheVisit(visit);
 		}
 	}
@@ -2464,20 +2882,20 @@ void Unlock(void)
 	}
 
 	DWORD WINAPI ListThread
-'@) } }; Reason = 'K: ReadTheRelayKeysOn (3dc/relay_list.cpp line 316) must end every visit it makes with ForgetTheVisit(visit)' },
-    @{ What = 'Y: the lines to visit written anywhere else is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ Add = (@'
+'@) } }; Reason = 'K: ReadTheRelayKeysOn (avpx/engine/network/relay_list.cpp line 316) must end every visit it makes with ForgetTheVisit(visit)' },
+    @{ What = 'Y: the lines to visit written anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ Add = (@'
 
 void VisitAll(void)
 {
 	memcpy(shared->visitLines, theFile.servers, sizeof(shared->visitLines));
 }
-'@ + "`n") } }; Reason = 'Y: 3dc/relay_list.cpp uses the lines to visit in a way this check doesn''t know' },
-    @{ What = 'S: a host through the relay that doesn''t seal is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'Y: avpx/engine/network/relay_list.cpp uses the lines to visit in a way this check doesn''t know' },
+    @{ What = 'S: a host through the relay that doesn''t seal is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	host->sendHook = RelaySealedSend;
 '@ + "`n"); To = (@'
 
-'@) } }; Reason = 'S: RelayHostStart (3dc/networking.cpp line 34) must hear the relay alone and seal what the host sends' },
-    @{ What = 'S: a host that goes on without the relay is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'S: RelayHostStart (avpx/engine/network/networking.cpp line 34) must hear the relay alone and seal what the host sends' },
+    @{ What = 'S: a host that goes on without the relay is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 			host = NULL;
 			return NET_FAIL;
 		}
@@ -2488,20 +2906,20 @@ void VisitAll(void)
 		}
 
 		Con_PrintMessage
-'@) } }; Reason = 'S: Net_HostGame (3dc/networking.cpp line 136) must make one host and give it to the relay' },
-    @{ What = 'S: a host handed over before the relay is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'S: Net_HostGame (avpx/engine/network/networking.cpp line 136) must make one host and give it to the relay' },
+    @{ What = 'S: a host handed over before the relay is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 		const char *notOnline = NULL;
 '@ + "`n"); To = (@'
 		const char *notOnline = NULL;
 		if (Plain()) { return NET_OK; }
-'@ + "`n") } }; Reason = 'S: Net_HostGame (3dc/networking.cpp line 136) must make one host and give it to the relay' },
-    @{ What = 'S: the relay asked only sometimes is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'S: Net_HostGame (avpx/engine/network/networking.cpp line 136) must make one host and give it to the relay' },
+    @{ What = 'S: the relay asked only sometimes is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 		if (!RelayHostStart(&notOnline))
 '@ + "`n"); To = (@'
 		if (Sometimes())
 		if (!RelayHostStart(&notOnline))
-'@ + "`n") } }; Reason = 'S: Net_HostGame (3dc/networking.cpp line 136) must make one host and give it to the relay' },
-    @{ What = 'S: a host made in a block of its own before the relay is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'S: Net_HostGame (avpx/engine/network/networking.cpp line 136) must make one host and give it to the relay' },
+    @{ What = 'S: a host made in a block of its own before the relay is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 		host = Net_MakeENetHost(&ServerAddress, kMostClients, kMostMessageBytes, 0, 0);
 '@ + "`n"); To = (@'
 		if (Plain())
@@ -2509,13 +2927,13 @@ void VisitAll(void)
 			host = Net_MakeENetHost(&ServerAddress, kMostClients, kMostMessageBytes, 0, 0);
 			return NET_OK;
 		}
-'@ + "`n") } }; Reason = 'S: Net_HostGame (3dc/networking.cpp line 136) must make one host and give it to the relay' },
-    @{ What = 'S: a lost relay that leaves the host hearing anyone is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'S: Net_HostGame (avpx/engine/network/networking.cpp line 136) must make one host and give it to the relay' },
+    @{ What = 'S: a lost relay that leaves the host hearing anyone is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 		host->intercept = NothingIntercept;
 '@ + "`n"); To = (@'
 		host->intercept = AnyoneIntercept;
-'@ + "`n") } }; Reason = 'S: RelayHostGiveUp (3dc/networking.cpp line 59) must end the online game, which then hears nothing' },
-    @{ What = 'S: a joiner that connects when handshake B fails is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'S: RelayHostGiveUp (avpx/engine/network/networking.cpp line 59) must end the online game, which then hears nothing' },
+    @{ What = 'S: a joiner that connects when handshake B fails is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 		if (relayEndToEndJoinFailed)
 		{
 			enet_host_destroy(host);
@@ -2523,13 +2941,13 @@ void VisitAll(void)
 		}
 '@ + "`n"); To = (@'
 
-'@) } }; Reason = 'S: Net_ConnectToSession (3dc/networking.cpp line 181) must make handshake B (RelayEndToEndJoin) before it connects' },
-    @{ What = 'P: a host with no server named is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'S: Net_ConnectToSession (avpx/engine/network/networking.cpp line 181) must make handshake B (RelayEndToEndJoin) before it connects' },
+    @{ What = 'P: a host with no server named is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (online && RelayList_HostLine() < 0)
 '@ + "`n"); To = (@'
 	if (false)
-'@ + "`n") } }; Reason = 'P: Net_HostGame (3dc/networking.cpp line 136) must refuse an online game with no server first' },
-    @{ What = 'P: and one refused only inside another block'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: Net_HostGame (avpx/engine/network/networking.cpp line 136) must refuse an online game with no server first' },
+    @{ What = 'P: and one refused only inside another block'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (online && RelayList_HostLine() < 0)
 	{
 		return NET_FAIL;
@@ -2542,136 +2960,136 @@ void VisitAll(void)
 			return NET_FAIL;
 		}
 	}
-'@ + "`n") } }; Reason = 'P: Net_HostGame (3dc/networking.cpp line 136) must refuse an online game with no server first' },
-    @{ What = 'P: and a skirmish made online is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: Net_HostGame (avpx/engine/network/networking.cpp line 136) must refuse an online game with no server first' },
+    @{ What = 'P: and a skirmish made online is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	bool const online = !netGameData.skirmishMode;
 '@ + "`n"); To = (@'
 	bool online = !netGameData.skirmishMode;
 	online = false;
-'@ + "`n") } }; Reason = 'P: Net_HostGame (3dc/networking.cpp line 136) must refuse an online game with no server first' },
-    @{ What = 'P: a join that isn''t through the relay is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: Net_HostGame (avpx/engine/network/networking.cpp line 136) must refuse an online game with no server first' },
+    @{ What = 'P: a join that isn''t through the relay is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (!SessionData[sessionNumber].throughRelay)
 '@ + "`n"); To = (@'
 	if (false)
-'@ + "`n") } }; Reason = 'P: Net_ConnectToSession (3dc/networking.cpp line 181) must refuse a game that isn''t through the relay first' },
-    @{ What = 'P: and one refused only sometimes'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: Net_ConnectToSession (avpx/engine/network/networking.cpp line 181) must refuse a game that isn''t through the relay first' },
+    @{ What = 'P: and one refused only sometimes'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (!SessionData[sessionNumber].throughRelay)
 '@ + "`n"); To = (@'
 	if (Sometimes())
 	if (!SessionData[sessionNumber].throughRelay)
-'@ + "`n") } }; Reason = 'P: Net_ConnectToSession (3dc/networking.cpp line 181) must refuse a game that isn''t through the relay first' },
-    @{ What = 'P: an ENet host made anywhere else is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: Net_ConnectToSession (avpx/engine/network/networking.cpp line 181) must refuse a game that isn''t through the relay first' },
+    @{ What = 'P: an ENet host made anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Elsewhere()
 {
 	host = Net_MakeENetHost(NULL, 1, 0, 0, 0);
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 227 makes an ENet host: only Net_HostGame and Net_ConnectToSession may' },
-    @{ What = 'P: and one made without Net_MakeENetHost'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 227 makes an ENet host: only Net_HostGame and Net_ConnectToSession may' },
+    @{ What = 'P: and one made without Net_MakeENetHost'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void ByItself()
 {
 	host = enet_host_create(NULL, 1, 1, 0, 0);
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 227 makes an ENet host by itself: only Net_MakeENetHost' },
-    @{ What = 'P: a socket that sends to the whole network is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 227 makes an ENet host by itself: only Net_MakeENetHost' },
+    @{ What = 'P: a socket that sends to the whole network is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Everyone()
 {
 	enet_socket_set_option(s, ENET_SOCKOPT_BROADCAST, 1);
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 227 makes a socket that sends to the whole network' },
-    @{ What = 'P: a socket made anywhere else is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 227 makes a socket that sends to the whole network' },
+    @{ What = 'P: a socket made anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Listen()
 {
 	s = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 227 makes a socket: only LoopbackOnlyAddress may' },
-    @{ What = 'P: a socket given a port is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 227 makes a socket: only LoopbackOnlyAddress may' },
+    @{ What = 'P: a socket given a port is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	enet_socket_connect(probe, &to);
 '@ + "`n"); To = (@'
 	enet_socket_bind(probe, &any);
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 14 gives a socket a port: nothing may' },
-    @{ What = 'P: a search that asks this network is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 14 gives a socket a port: nothing may' },
+    @{ What = 'P: a search that asks this network is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	NumberOfSessionsFound = 0;
 '@ + "`n"); To = (@'
 	NumberOfSessionsFound = 0;
 	Ask(ENET_HOST_BROADCAST);
-'@ + "`n") } }; Reason = 'P: Net_FindAvPSessions (3dc/networking.cpp line 220) must only start the list of games found again' },
-    @{ What = 'P: the plain game''s own names coming back are refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: Net_FindAvPSessions (avpx/engine/network/networking.cpp line 220) must only start the list of games found again' },
+    @{ What = 'P: the plain game''s own names coming back are refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 static int ENET_CALLBACK HomeIntercept(ENetHost *on, ENetEvent *event)
 {
 	return 0;
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 225 names HomeIntercept' },
-    @{ What = 'P: a host''s intercept cleared is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 225 names HomeIntercept' },
+    @{ What = 'P: a host''s intercept cleared is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void Forget()
 {
 	host->intercept = NULL;
 }
-'@ + "`n") } }; Reason = 'P: 3dc/networking.cpp line 227 clears a host''s intercept' },
-    @{ What = 'J: a join through a relay chosen by its region is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'P: avpx/engine/network/networking.cpp line 227 clears a host''s intercept' },
+    @{ What = 'J: a join through a relay chosen by its region is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	return RelayLookUp(line, &relayAddress) ? RelayHandshake(line, region, code) : 0;
 '@ + "`n"); To = (@'
 	return RelayLookUpByRegion(region, &relayAddress) ? RelayHandshake(line, region, code) : 0;
-'@ + "`n") } }; Reason = 'J: RelayJoin (3dc/networking.cpp line 119) must take the relay of the game''s own line' },
-    @{ What = 'J: a line''s relay read from anywhere but the list''s code is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'J: RelayJoin (avpx/engine/network/networking.cpp line 119) must take the relay of the game''s own line' },
+    @{ What = 'J: a line''s relay read from anywhere but the list''s code is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (!RelayList_RelayOf(line, &address, &port) || port < 1)
 '@ + "`n"); To = (@'
 	address = TheRelayFor(region);
 	if (port < 1)
-'@ + "`n") } }; Reason = 'J: RelayLookUp (3dc/networking.cpp line 69) must read a line''s relay from the list''s code alone' },
-    @{ What = 'J: keys taken for another line than the one asked are refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'J: RelayLookUp (avpx/engine/network/networking.cpp line 69) must read a line''s relay from the list''s code alone' },
+    @{ What = 'J: keys taken for another line than the one asked are refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (came != kRelayKeysCame || keysLine != relayV2Line)
 '@ + "`n"); To = (@'
 	if (came != kRelayKeysCame)
 '@ + "`n") } }; Reason = 'J: a relay''s keys must be asked of its own line' },
-    @{ What = 'J: keys asked for without a line are refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+    @{ What = 'J: keys asked for without a line are refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (!RelayList_AskForRelayKeysOn(line, region))
 '@ + "`n"); To = (@'
 	if (!RelayList_AskForTheKeysOf(region))
 '@ + "`n") } }; Reason = 'J: a relay''s keys must be asked of its own line' },
-    @{ What = 'J: a join through another line than its game''s is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+    @{ What = 'J: a join through another line than its game''s is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 RelayJoin(SessionData[sessionNumber].serverLine,
 '@); To = (@'
 RelayJoin(0,
-'@) } }; Reason = 'J: Net_ConnectToSession (3dc/networking.cpp line 181) must join through the game''s own line' },
-    @{ What = 'J: a relay reached from outside the network''s file is refused'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+'@) } }; Reason = 'J: Net_ConnectToSession (avpx/engine/network/networking.cpp line 181) must join through the game''s own line' },
+    @{ What = 'J: a relay reached from outside the network''s file is refused'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void Elsewhere()
 {
 	RelayJoin(0, region, code);
 }
-'@ + "`n") }; Reason = 'J: 3dc/menus.cpp line 3 reaches a relay from outside the network''s own file' },
-    @{ What = 'J: a game from no line kept is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") }; Reason = 'J: avpx/renderer/shared/menus.cpp line 3 reaches a relay from outside the network''s own file' },
+    @{ What = 'J: a game from no line kept is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (line < 0 || line >= RelayList_LineCount())
 '@ + "`n"); To = (@'
 	if (false)
-'@ + "`n") } }; Reason = 'J: Net_AddRelaySession (3dc/networking.cpp line 126) must drop a game from no line first' },
-    @{ What = 'J: a one-server call named again is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'J: Net_AddRelaySession (avpx/engine/network/networking.cpp line 126) must drop a game from no line first' },
+    @{ What = 'J: a one-server call named again is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void TheOldWay()
 {
 	RelayList_Relays(relays, &named);
 }
-'@ + "`n") } }; Reason = 'J: 3dc/networking.cpp line 227 names RelayList_Relays, a call for the one server' },
-    @{ What = 'J: the network''s file calling servers.cfg''s code itself is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'J: avpx/engine/network/networking.cpp line 227 names RelayList_Relays, a call for the one server' },
+    @{ What = 'J: the network''s file calling servers.cfg''s code itself is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void ReadIt()
 {
 	ServersCfg_GameFolderOf(path, folder, sizeof(folder));
 }
-'@ + "`n") } }; Reason = 'J: 3dc/networking.cpp line 227 calls the servers.cfg reader itself' },
-    @{ What = 'R: the network''s file reading servers.cfg itself is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'J: avpx/engine/network/networking.cpp line 227 calls the servers.cfg reader itself' },
+    @{ What = 'R: the network''s file reading servers.cfg itself is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void ReadIt()
 {
 	ServersCfg_ReadTheGames(&file);
 }
-'@ + "`n") } }; Reason = 'R: 3dc/networking.cpp reads servers.cfg: only 3dc/relay_list.cpp may' },
-    @{ What = 'H: a host whose missing choice is refused only later is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@ + "`n") } }; Reason = 'R: avpx/engine/network/networking.cpp reads servers.cfg: only avpx/engine/network/relay_list.cpp may' },
+    @{ What = 'H: a host whose missing choice is refused only later is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (line < 0)
 	{
 		*why = kNoServerChosen;
@@ -2680,34 +3098,34 @@ void ReadIt()
 
 '@ + "`n"); To = (@'
 
-'@) } }; Reason = 'H: RelayHostStart (3dc/networking.cpp line 34) must take the relay of the chosen line alone, and refuse first with none' },
-    @{ What = 'H: a host on another line than the chosen one is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ From = (@'
+'@) } }; Reason = 'H: RelayHostStart (avpx/engine/network/networking.cpp line 34) must take the relay of the chosen line alone, and refuse first with none' },
+    @{ What = 'H: a host on another line than the chosen one is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ From = (@'
 	if (!host || !RelayLookUp(line, &relayCandidates[0]))
 '@ + "`n"); To = (@'
 	if (!host || !RelayLookUp(0, &relayCandidates[0]))
-'@ + "`n") } }; Reason = 'H: RelayHostStart (3dc/networking.cpp line 34) must take the relay of the chosen line alone, and refuse first with none' },
-    @{ What = 'H: a relay host started from anywhere else is refused'; None = $false; Files = @{ '3dc/networking.cpp' = @{ Add = (@'
+'@ + "`n") } }; Reason = 'H: RelayHostStart (avpx/engine/network/networking.cpp line 34) must take the relay of the chosen line alone, and refuse first with none' },
+    @{ What = 'H: a relay host started from anywhere else is refused'; None = $false; Files = @{ 'avpx/engine/network/networking.cpp' = @{ Add = (@'
 
 void ElsewhereHosted()
 {
 	RelayHostStart(&why);
 }
-'@ + "`n") } }; Reason = 'H: 3dc/networking.cpp line 227 starts a host through a relay: only Net_HostGame may' },
+'@ + "`n") } }; Reason = 'H: avpx/engine/network/networking.cpp line 227 starts a host through a relay: only Net_HostGame may' },
     # THE PLAYER'S CHOICE (added 2026-11-11 by Melanikus for the AvP port, hash 2, the owner's "No auto choice, they choose"): a line is
     # chosen only by the host page's Enter on that line's row, in its kHostPageChooseIt case; clearing the choice is let through anywhere
-    @{ What = 'H: a line chosen to host on anywhere but the host page is refused'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+    @{ What = 'H: a line chosen to host on anywhere but the host page is refused'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void PickTheFirst()
 {
 	RelayList_HostOn(0);
 }
-'@ + "`n") }; Reason = 'H: 3dc/menus.cpp line 3 chooses the line to host on: only the host page''s Enter on a line''s row may' },
-    @{ What = 'H: the choice cleared anywhere is let through'; None = $false; Files = @{ '3dc/menus.cpp' = (@'
+'@ + "`n") }; Reason = 'H: avpx/renderer/shared/menus.cpp line 3 chooses the line to host on: only the host page''s Enter on a line''s row may' },
+    @{ What = 'H: the choice cleared anywhere is let through'; None = $false; Files = @{ 'avpx/renderer/shared/menus.cpp' = (@'
 void ForgetTheChoice()
 {
 	RelayList_HostOn(-1);
 }
 '@ + "`n") }; Passes = 'Online play is only the safe way' },
-    @{ What = 'H: the host page choosing a line in its kHostPageChooseIt case is let through'; None = $false; Files = @{ '3dc/avp/win95/frontend/host_page.cpp' = (@'
+    @{ What = 'H: the host page choosing a line in its kHostPageChooseIt case is let through'; None = $false; Files = @{ 'avpx/game/menus/host_page.cpp' = (@'
 bool HostPage_PressedRow(int row)
 {
 	int const place = row - kHostPageLineRowFirst;
@@ -2727,7 +3145,7 @@ bool HostPage_PressedRow(int row)
 	}
 }
 '@ + "`n") }; Passes = 'Online play is only the safe way' },
-    @{ What = 'H: the host page choosing a line outside its kHostPageChooseIt case is refused'; None = $false; Files = @{ '3dc/avp/win95/frontend/host_page.cpp' = (@'
+    @{ What = 'H: the host page choosing a line outside its kHostPageChooseIt case is refused'; None = $false; Files = @{ 'avpx/game/menus/host_page.cpp' = (@'
 bool HostPage_PressedRow(int row)
 {
 	int const place = row - kHostPageLineRowFirst;
@@ -2746,8 +3164,8 @@ bool HostPage_PressedRow(int row)
 			return false;
 	}
 }
-'@ + "`n") }; Reason = 'H: HostPage_PressedRow (3dc/avp/win95/frontend/host_page.cpp line 1) must choose a line once, only in its kHostPageChooseIt case' },
-    @{ What = 'H: and a host page that chooses twice is refused'; None = $false; Files = @{ '3dc/avp/win95/frontend/host_page.cpp' = (@'
+'@ + "`n") }; Reason = 'H: HostPage_PressedRow (avpx/game/menus/host_page.cpp line 1) must choose a line once, only in its kHostPageChooseIt case' },
+    @{ What = 'H: and a host page that chooses twice is refused'; None = $false; Files = @{ 'avpx/game/menus/host_page.cpp' = (@'
 bool HostPage_PressedRow(int row)
 {
 	int const place = row - kHostPageLineRowFirst;
@@ -2767,28 +3185,28 @@ bool HostPage_PressedRow(int row)
 			return false;
 	}
 }
-'@ + "`n") }; Reason = 'H: HostPage_PressedRow (3dc/avp/win95/frontend/host_page.cpp line 1) must choose a line once, only in its kHostPageChooseIt case' },
+'@ + "`n") }; Reason = 'H: HostPage_PressedRow (avpx/game/menus/host_page.cpp line 1) must choose a line once, only in its kHostPageChooseIt case' },
     # Rule O (added 2026-11-11 by Melanikus for the AvP port; the owner's ruling R-GOAL-9, "Online off in beta.2"): only a build made with
     # AVPX_ONLINE_PLAY reads servers.cfg, and nothing of this repository's own makes one. The model above passes it; each case is one way
     # back to a build that plays online.
-    @{ What = 'O: the define made in a header of its own is refused'; None = $false; Files = @{ '3dc/online.h' = "#define AVPX_ONLINE_PLAY 1`n" };
-        Reason = 'O: the game''s code must name the define AVPX_ONLINE_PLAY once, in 3dc/relay_list.cpp''s ThisBuildPlaysOnline, and nowhere else' },
-    @{ What = 'O: a ThisBuildPlaysOnline that says yes without the define is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = "#else`n`t`treturn false;`n#endif`n"; To = "#else`n`t`treturn true;`n#endif`n" } };
-        Reason = 'O: ThisBuildPlaysOnline (3dc/relay_list.cpp line' },
-    @{ What = 'O: servers.cfg read before the question is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = "`t`tstatic ServersCfgFileRead file;`n`n`t`tif (!ThisBuildPlaysOnline())"; To = "`t`tstatic ServersCfgFileRead file;`n`t`tServersCfg_ReadTheGames(&file);`n`n`t`tif (!ThisBuildPlaysOnline())" } };
-        Reason = 'O: Server() (3dc/relay_list.cpp line' },
-    @{ What = 'O: servers.cfg read by a build that plays no online games is refused'; None = $false; Files = @{ '3dc/relay_list.cpp' = @{ From = "`t`t`tfile.serverCount = 0;`n"; To = "`t`t`tServersCfg_ReadTheGames(&file);`n" } };
-        Reason = 'O: Server() (3dc/relay_list.cpp line' },
-    @{ What = 'O: a project that makes the define for every build is refused'; None = $false; Files = @{ 'win32/VS2026/AvP.vcxproj' = @{ From = "<ItemDefinitionGroup Condition=""'`$(AvpxOnlinePlay)'=='1'"">"; To = '<ItemDefinitionGroup>' } };
-        Reason = 'O: win32/VS2026/AvP.vcxproj must make AVPX_ONLINE_PLAY only in its one group for the property AvpxOnlinePlay=1' },
-    @{ What = 'O: no project file at all is refused'; None = $false; Files = @{ 'win32/VS2026/AvP.vcxproj' = $null }; Reason = 'O: win32/VS2026/AvP.vcxproj isn''t there' },
-    @{ What = 'O: release.yml asking for a build that plays online is refused'; None = $false; Files = @{ '.github/workflows/release.yml' = "        run: msbuild win32/VS2026/AvP.vcxproj /p:Configuration=Release /p:AvpxOnlinePlay=1`n" };
+    @{ What = 'O: the define made in a header of its own is refused'; None = $false; Files = @{ 'avpx/renderer/shared/online.h' = "#define AVPX_ONLINE_PLAY 1`n" };
+        Reason = 'O: the game''s code must name the define AVPX_ONLINE_PLAY once, in avpx/engine/network/relay_list.cpp''s ThisBuildPlaysOnline, and nowhere else' },
+    @{ What = 'O: a ThisBuildPlaysOnline that says yes without the define is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = "#else`n`t`treturn false;`n#endif`n"; To = "#else`n`t`treturn true;`n#endif`n" } };
+        Reason = 'O: ThisBuildPlaysOnline (avpx/engine/network/relay_list.cpp line' },
+    @{ What = 'O: servers.cfg read before the question is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = "`t`tstatic ServersCfgFileRead file;`n`n`t`tif (!ThisBuildPlaysOnline())"; To = "`t`tstatic ServersCfgFileRead file;`n`t`tServersCfg_ReadTheGames(&file);`n`n`t`tif (!ThisBuildPlaysOnline())" } };
+        Reason = 'O: Server() (avpx/engine/network/relay_list.cpp line' },
+    @{ What = 'O: servers.cfg read by a build that plays no online games is refused'; None = $false; Files = @{ 'avpx/engine/network/relay_list.cpp' = @{ From = "`t`t`tfile.serverCount = 0;`n"; To = "`t`t`tServersCfg_ReadTheGames(&file);`n" } };
+        Reason = 'O: Server() (avpx/engine/network/relay_list.cpp line' },
+    @{ What = 'O: a project that makes the define for every build is refused'; None = $false; Files = @{ 'projects/windows/AvP.vcxproj' = @{ From = "<ItemDefinitionGroup Condition=""'`$(AvpxOnlinePlay)'=='1'"">"; To = '<ItemDefinitionGroup>' } };
+        Reason = 'O: projects/windows/AvP.vcxproj must make AVPX_ONLINE_PLAY only in its one group for the property AvpxOnlinePlay=1' },
+    @{ What = 'O: no project file at all is refused'; None = $false; Files = @{ 'projects/windows/AvP.vcxproj' = $null }; Reason = 'O: projects/windows/AvP.vcxproj isn''t there' },
+    @{ What = 'O: release.yml asking for a build that plays online is refused'; None = $false; Files = @{ '.github/workflows/release.yml' = "        run: msbuild projects/windows/AvP.vcxproj /p:Configuration=Release /p:AvpxOnlinePlay=1`n" };
         Reason = 'O: .github/workflows/release.yml names AvpxOnlinePlay or AVPX_ONLINE_PLAY' },
     @{ What = 'O: build.yml giving the property as an environment variable, in other capitals, is refused'; None = $false; Files = @{ '.github/workflows/build.yml' = "    env:`n      AVPXONLINEPLAY: '1'`n" };
         Reason = 'O: .github/workflows/build.yml names AvpxOnlinePlay or AVPX_ONLINE_PLAY' },
     @{ What = 'O: a workflow that sets CL is refused'; None = $false; Files = @{ '.github/workflows/build.yml' = "    env:`n      CL: /DSOMETHING`n" };
         Reason = 'O: .github/workflows/build.yml sets CL or _CL_' },
-    @{ What = 'O: a tool script that asks for the property is refused'; None = $false; Files = @{ 'tools/build-and-package.ps1' = "& msbuild win32/VS2026/AvP.vcxproj /p:AvpxOnlinePlay=1`n" };
+    @{ What = 'O: a tool script that asks for the property is refused'; None = $false; Files = @{ 'tools/build-and-package.ps1' = "& msbuild projects/windows/AvP.vcxproj /p:AvpxOnlinePlay=1`n" };
         Reason = 'O: tools/build-and-package.ps1 names AvpxOnlinePlay or AVPX_ONLINE_PLAY' },
     @{ What = 'O: a Directory.Build.props that sets the property is refused'; None = $false; Files = @{ 'Directory.Build.props' = "<Project><PropertyGroup><AvpxOnlinePlay>1</AvpxOnlinePlay></PropertyGroup></Project>`n" };
         Reason = 'O: Directory.Build.props names AvpxOnlinePlay or AVPX_ONLINE_PLAY' }
@@ -2820,6 +3238,7 @@ foreach ($case in $onlineCases)
 
     # <CR> is the one carriage return a case needs, written so that git can't change it
     foreach ($name in $all.Keys) { Write-File (Join-Path $work $name) ($all[$name] -replace '<CR>', "`r") }
+    Write-GameFoldersFile
 
     if ($case.ContainsKey('Passes'))
     {
@@ -2859,17 +3278,17 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the sa
 # taken out of it needs no change to this test (2026-12-01, Bishop's order: Dietrich's #343 takes smackerenc_dynamic out of AvP.sln, and whichever
 # of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic, smackerdec_dynamic and the shader_bake AvP builds,
 # which all of them keep.
-$deterministicFiles = @('win32/VS2026/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+$deterministicFiles = @('projects/windows/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
 $repositoryFull = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/')
 
-foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'win32/VS2026/AvP.sln')))
+foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'projects/windows/AvP.sln')))
 {
     $match = [regex]::Match($line, '^Project\("\{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942\}"\) = "[^"]+", "([^"]+\.vcxproj)", "\{[0-9A-Fa-f-]{36}\}"$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 
     if ($match.Success)
     {
         # The solution names a project from its own folder, with backslashes; the list holds it from the repository's root, with forward slashes
-        $full = [System.IO.Path]::GetFullPath((Join-Path (Join-Path $repository 'win32/VS2026') $match.Groups[1].Value.Replace('\', '/')))
+        $full = [System.IO.Path]::GetFullPath((Join-Path (Join-Path $repository 'projects/windows') $match.Groups[1].Value.Replace('\', '/')))
 
         if (-not $full.StartsWith($repositoryFull + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))
         {
@@ -2909,7 +3328,7 @@ foreach ($builderFile in @($deterministicFiles | Where-Object { $_.EndsWith('.vc
 
 if ($deterministicFiles.Count -lt 4)
 {
-    throw 'the same-bytes test: win32/VS2026/AvP.sln names no C++ project'
+    throw 'the same-bytes test: projects/windows/AvP.sln names no C++ project'
 }
 
 $deterministicArguments = @('-Repository', $work)
@@ -2948,7 +3367,7 @@ Make-DeterministicRepository
 $result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
 Check ($result.Code -eq 0 -and $result.Text.Contains('build the same bytes every time')) "the real solution's projects and vcpkg's triplet build the same bytes every time. It said: $($result.Text)"
 
-$avpProject = 'win32/VS2026/AvP.vcxproj'
+$avpProject = 'projects/windows/AvP.vcxproj'
 $tripletFile = 'vcpkg-overlay-triplets/x86-windows.cmake'
 $shaderBakeProject = 'tools/shader_bake/shader_bake.vcxproj'
 $tripletLine = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB% /Brepro")'
@@ -2969,17 +3388,17 @@ $deterministicRows = @(
     @{ File = $avpProject; From = 'Projects="..\..\tools\shader_bake\shader_bake.vcxproj"'; To = 'Projects="..\..\..\outside\shader_bake.vcxproj"'; Reason = 'is outside the repository'; What = 'and one that builds a project outside the repository' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup Condition=`"'`$(Configuration)'=='Release'`">`r`n    <ClCompile />`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = 'AvP: 2 Release ItemDefinitionGroups'; What = 'a second Release group, which could undo the first, is refused' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup>`r`n    <Link>`r`n      <AdditionalOptions>/INCREMENTAL</AdditionalOptions>`r`n    </Link>`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in Link outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'a group for every build that replaces the link''s switches is refused' },
-    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
+    @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\avpx\renderer\shared\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
     @{ File = $avpProject; From = '<Project '; To = '<!DOCTYPE Project [ <!ENTITY more "x"> ]><Project '; Reason = "can't be read as a project"; What = 'a project with a DTD is refused, and nothing it names is fetched' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\..\outside\binkdec_dynamic.vcxproj"'; Reason = 'is outside the repository'; What = 'a project outside the repository is refused' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\dependencies\libbinkdec\win32\VS2026\gone.vcxproj"'; Reason = "the solution's project binkdec_dynamic isn't there"; What = 'and one that is missing' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = 'Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "binkdec_dynamic"'; To = 'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "binkdec_dynamic"'; Reason = 'which is not a C++ project this knows how to check'; What = 'and a kind of project this can''t read' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32'; Reason = "binkdec_dynamic: the solution's Release|Win32 builds it as Debug|Win32"; What = 'a library the solution builds as Debug in its Release is refused (Dietrich''s NIT 1)' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.Build.0 = Release|Win32'; To = ''; Reason = "binkdec_dynamic: the solution's Release|Win32 doesn't build it"; What = 'and one the solution doesn''t build in its Release' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.Build.0 = Release|x64'; To = ''; Reason = "binkdec_dynamic: the solution's Release|x64 doesn't build it"; What = 'and one the solution doesn''t build in its 64-bit Release' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.ActiveCfg = Release|x64'; To = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.ActiveCfg = Release|Win32'; Reason = "binkdec_dynamic: the solution's Release|x64 builds it as Release|Win32"; What = 'and one its 64-bit Release builds as 32-bit' },
+    @{ File = 'projects/windows/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\..\outside\binkdec_dynamic.vcxproj"'; Reason = 'is outside the repository'; What = 'a project outside the repository is refused' },
+    @{ File = 'projects/windows/AvP.sln'; From = '"..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj"'; To = '"..\..\dependencies\libbinkdec\win32\VS2026\gone.vcxproj"'; Reason = "the solution's project binkdec_dynamic isn't there"; What = 'and one that is missing' },
+    @{ File = 'projects/windows/AvP.sln'; From = 'Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "binkdec_dynamic"'; To = 'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "binkdec_dynamic"'; Reason = 'which is not a C++ project this knows how to check'; What = 'and a kind of project this can''t read' },
+    @{ File = 'projects/windows/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32'; Reason = "binkdec_dynamic: the solution's Release|Win32 builds it as Debug|Win32"; What = 'a library the solution builds as Debug in its Release is refused (Dietrich''s NIT 1)' },
+    @{ File = 'projects/windows/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.Build.0 = Release|Win32'; To = ''; Reason = "binkdec_dynamic: the solution's Release|Win32 doesn't build it"; What = 'and one the solution doesn''t build in its Release' },
+    @{ File = 'projects/windows/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.Build.0 = Release|x64'; To = ''; Reason = "binkdec_dynamic: the solution's Release|x64 doesn't build it"; What = 'and one the solution doesn''t build in its 64-bit Release' },
+    @{ File = 'projects/windows/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.ActiveCfg = Release|x64'; To = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|x64.ActiveCfg = Release|Win32'; Reason = "binkdec_dynamic: the solution's Release|x64 builds it as Release|Win32"; What = 'and one its 64-bit Release builds as 32-bit' },
     @{ File = $avpProject; From = '<AdditionalOptions> /J /we4834 /Brepro'; To = '<AdditionalOptions Condition="''$(Platform)''==''Win32''"> /J /we4834 /Brepro'; Reason = 'AvP: the Release AdditionalOptions holding the switches has a condition of its own'; What = 'switches kept for one platform only, so the other builds without them, are refused' },
-    @{ File = 'win32/VS2026/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = "{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32`r`n`t`t{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32"; Reason = 'more than once'; What = 'and one the solution maps twice' },
+    @{ File = 'projects/windows/AvP.sln'; From = '{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32'; To = "{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Release|Win32`r`n`t`t{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}.Release|Win32.ActiveCfg = Debug|Win32"; Reason = 'more than once'; What = 'and one the solution maps twice' },
     @{ File = 'vcpkg-configuration.json'; From = '"overlay-triplets": ["./vcpkg-overlay-triplets"]'; To = '"overlay-triplets": ["./elsewhere"]'; Reason = "overlay-triplets doesn't name ./vcpkg-overlay-triplets"; What = 'vcpkg told to use other triplets is refused' },
     @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%")'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'vcpkg''s libraries linked without /Brepro are refused' },
     @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%") # /Brepro'; Reason = "the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'and with /Brepro only in a comment' },
@@ -2997,7 +3416,7 @@ foreach ($row in $deterministicRows)
     Expect-Refused 'check-deterministic-build.ps1' $deterministicArguments $row.Reason $row.What
 }
 
-Make-DeterministicRepository $avpProject "`n</Project>" "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>%(AdditionalOptions) /O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"
+Make-DeterministicRepository $avpProject "`n</Project>" "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\avpx\renderer\shared\one.cpp`">`r`n      <AdditionalOptions>%(AdditionalOptions) /O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"
 $result = Run-Script 'check-deterministic-build.ps1' $deterministicArguments
 Check ($result.Code -eq 0) "one file's own switches that keep %(AdditionalOptions) are let through. It said: $($result.Text)"
 
@@ -3005,7 +3424,7 @@ $buildScript = [System.IO.File]::ReadAllText((Join-Path $repository 'tools/build
 $deterministicCall = [regex]::Match($buildScript, '& \(Join-Path \$PSScriptRoot ''check-deterministic-build\.ps1''\)\r?\nif \(\$LASTEXITCODE -ne 0\) \{ throw ')
 $deterministicAt = if ($deterministicCall.Success) { $deterministicCall.Index } else { -1 }
 $vcpkgAt = $buildScript.IndexOf("'vcpkg.exe') install", [System.StringComparison]::Ordinal)
-$msbuildAt = $buildScript.IndexOf('& $msbuild win32\VS2026\AvP.sln', [System.StringComparison]::Ordinal)
+$msbuildAt = $buildScript.IndexOf('& $msbuild projects\windows\AvP.sln', [System.StringComparison]::Ordinal)
 Check ($deterministicAt -gt 0 -and $vcpkgAt -gt $deterministicAt -and $msbuildAt -gt $deterministicAt) 'tools/build-and-package.ps1 runs the same-bytes check before vcpkg or MSBuild builds anything, and stops when it refuses'
 
 # --- The checks that ask GitHub. There's no network here, so all that can be tried is that it refuses to go on without being on avpx_main.
@@ -3066,8 +3485,8 @@ function Make-GoodPackage
     Write-File (Join-Path $package 'BUILD.txt') "avpx_main $commit"
     Write-File (Join-Path $package 'shaders/reliefMain.psh') 'shader one'
     Write-File (Join-Path $package 'shaders/volume.vsh') 'shader two'
-    Write-File (Join-Path $packageRepository 'shaders/reliefMain.psh') 'shader one'
-    Write-File (Join-Path $packageRepository 'shaders/volume.vsh') 'shader two'
+    Write-File (Join-Path $packageRepository 'avpx/shaders/hlsl/reliefMain.psh') 'shader one'
+    Write-File (Join-Path $packageRepository 'avpx/shaders/hlsl/volume.vsh') 'shader two'
     # One of our game files, in a folder, as the game folder wants it, with the commit's list naming it
     Write-File (Join-Path $package 'avp_huds/Ours.rif') 'a model'
     $modelHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $package 'avp_huds/Ours.rif')).Hash.ToLower()
@@ -3214,7 +3633,7 @@ $gameFileRule = '("$name" -notmatch ''(?i)^(avp_huds|graphics|MelPyth)/.+\.(rif|
 Check ($packageCheckText.Contains($gameFileRule) -and $buildScriptText.Contains($gameFileRule)) 'the build and the package check take our game files, the click and the planets'' pictures among them, by the same rule, letter for letter'
 Check ($buildScriptText.Contains('$builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force |')) 'and the build lists what it built with hidden files too, so a hidden library stops it as well'
 Check (-not $buildScriptText.ToLowerInvariant().Contains('licences/libsmackerenc') -and -not $buildScriptText.Contains("sources\libsmackerenc") -and -not $buildScriptText.Contains("'libsmackerenc.dll'")) 'the build packs no libsmackerenc: its DLL, licence and source left the package (#343)'
-Check (-not (Get-Content -Raw (Join-Path $repository 'win32/VS2026/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
+Check (-not (Get-Content -Raw (Join-Path $repository 'projects/windows/AvP.sln')).Contains('smackerenc_dynamic')) 'and AvP.sln builds no libsmackerenc.dll'
 
 foreach ($name in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt')
 {
@@ -3251,7 +3670,7 @@ Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) "the shader reliefMain.psh in the package isn't the one in this commit" 'a different shader is refused'
 
 Make-GoodPackage
-Remove-Item -Recurse -LiteralPath (Join-Path $packageRepository 'shaders')
+Remove-Item -Recurse -LiteralPath (Join-Path $packageRepository 'avpx/shaders/hlsl')
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'this commit has no shaders' 'no shaders to compare with is refused'
 
 Make-GoodPackage
@@ -3398,13 +3817,19 @@ Write-Sums
 Check ((Run-AsAStep 'check-release-package.ps1' @('-Package', $package, '-Commit', $commit, '-Repository', $packageRepository)) -eq 1) 'and it fails when it should'
 
 Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-GameFoldersFile
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-hudson-asleep.ps1 passes when it should'
-Write-File (Join-Path $work '3dc/avp/hudson.cpp') 'bool HudsonRunIsOn = true;'
+Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') 'bool HudsonRunIsOn = true;'
+Write-GameFoldersFile   # the list names the folders the files are in, now that there is a file in avpx
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
 
 Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-GameFoldersFile
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-online-play.ps1 passes when it should'
-Write-File (Join-Path $work '3dc/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-File (Join-Path $work 'avpx/renderer/shared/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-GameFoldersFile   # the list names the folders the files are in, now that there is a file in avpx
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
 
 Remove-Item -Force -LiteralPath $stepFile

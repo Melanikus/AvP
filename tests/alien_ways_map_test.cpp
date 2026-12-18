@@ -1,4 +1,4 @@
-// The test for 3dc/avp/alien_ways_map.h: the map of a level's surfaces an alien can cling to, and the search across it that can make the floor
+// The test for avpx/game/alien-paths/alien_ways_map.h: the map of a level's surfaces an alien can cling to, and the search across it that can make the floor
 // dear ("floor is lava", issue #109). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game. Every world here is

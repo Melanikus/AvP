@@ -4,8 +4,8 @@
 // WHAT IT TESTS
 //
 // A 3D sound is one that comes from a place in the world: Sound_Play with 'd' (a position) or 'n' (a position and its ranges) in its format
-// (3dc/avp/psnd.cpp). How loud it is depends on how far it is from the one who hears it, the listener, and the game's listener is its view:
-// Global_VDB_Ptr. 3dc/avp/win95/openal_audio.cpp's PlatDo3dSound works out that distance, when the sound starts (PlatPlaySound), on every
+// (avpx/engine/sound/psnd.cpp). How loud it is depends on how far it is from the one who hears it, the listener, and the game's listener is its view:
+// Global_VDB_Ptr. avpx/engine/sound/openal_audio.cpp's PlatDo3dSound works out that distance, when the sound starts (PlatPlaySound), on every
 // frame (SoundSys_Management) and when its volume changes (Sound_ChangeVolume). Global_VDB_Ptr starts at 0 and is set when a level makes
 // its view, so before that there is no listener. PlatDo3dSound read it with no check: a 3D sound played before a level (on a start screen,
 // in a test, from a new tool) read memory at address 0 and stopped the program. Every real path today sets the view first, but that rested

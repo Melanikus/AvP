@@ -181,7 +181,7 @@ int main()
 	Found found;
 	size_t sourceFiles = 0;
 
-	for (char const *folder : { "3dc", "win32" })
+	for (char const *folder : { "avpx", "projects" })
 	{
 		std::error_code error;
 		std::filesystem::recursive_directory_iterator walk(std::filesystem::path(top + folder), error);

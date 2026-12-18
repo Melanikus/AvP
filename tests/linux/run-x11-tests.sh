@@ -14,8 +14,8 @@ out="${TMPDIR:-/tmp}/avp-x11-tests-$$"
 mkdir -p "$out"
 
 inc=""
-for d in 3dc 3dc/video 3dc/avp 3dc/avp/support 3dc/avp/win95 3dc/avp/win95/frontend 3dc/avp/win95/gadgets 3dc/include 3dc/win95 win32 \
-	dependencies/libbinkdec/include dependencies/libsmackerdec/include posix/include posix; do
+for d in avpx/engine/core avpx/engine/files avpx/engine/film avpx/engine/maths avpx/engine/network avpx/engine/sound avpx/engine/text avpx/engine/world avpx/game/alien-paths avpx/game/hud avpx/game/level-objects avpx/game/levels avpx/game/main avpx/game/menus avpx/game/player avpx/game/weather-water avpx/platform/linux avpx/platform/shared avpx/renderer/opengl avpx/renderer/shared avpx/testing/support avpx/engine/memory avpx/game/creatures avpx/game/effects avpx/game/weapons avpx/testing/hudson \
+	dependencies/libbinkdec/include dependencies/libsmackerdec/include avpx/platform/linux/include; do
 	inc="$inc -I$root/$d"
 done
 [ -n "$third" ] && inc="$inc -I$third"
@@ -33,31 +33,31 @@ flags="-std=gnu++17 $wordflag -msse2 -mfpmath=sse -funsigned-char -ffp-contract=
 status=0
 
 echo "== x11_input_test"
-g++ $flags $inc "$root/tests/linux/x11_input_test.cpp" "$root/posix/platform_input_x11.cpp" -o "$out/x11_input_test" || { echo "x11_input_test did not build"; exit 1; }
+g++ $flags $inc "$root/tests/linux/x11_input_test.cpp" "$root/avpx/platform/linux/platform_input_x11.cpp" -o "$out/x11_input_test" || { echo "x11_input_test did not build"; exit 1; }
 "$out/x11_input_test" || status=1
 
 echo "== x11_window_probe"
-g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/posix/platform_window_x11_game.cpp" \
-	"$root/posix/platform_input_x11.cpp" "$root/tests/linux/x11_probe_helpers.cpp" -lX11 -lGL -o "$out/x11_window_probe" || { echo "x11_window_probe did not build"; exit 1; }
+g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/platform/linux/platform_window_x11_game.cpp" \
+	"$root/avpx/platform/linux/platform_input_x11.cpp" "$root/tests/linux/x11_probe_helpers.cpp" -lX11 -lGL -o "$out/x11_window_probe" || { echo "x11_window_probe did not build"; exit 1; }
 "$out/x11_window_probe" || status=1
 
 echo "== gl_screen_probe"
-g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/3dc/render_gl_screen.cpp" "$root/posix/platform_window_x11.cpp" "$root/3dc/platform_gl_readback.cpp" \
-	"$root/posix/platform_time_posix.cpp" "$root/posix/os_compat_posix.cpp" -lX11 -lGL -o "$out/gl_screen_probe" || { echo "gl_screen_probe did not build"; exit 1; }
+g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/avpx/renderer/opengl/render_gl_screen.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/renderer/opengl/platform_gl_readback.cpp" \
+	"$root/avpx/platform/linux/platform_time_posix.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" -lX11 -lGL -o "$out/gl_screen_probe" || { echo "gl_screen_probe did not build"; exit 1; }
 "$out/gl_screen_probe" || status=1
 
 echo "== gl_hud_shader_probe"
-g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_hud_shader_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/3dc/platform_gl_readback.cpp" \
+g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_hud_shader_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/renderer/opengl/platform_gl_readback.cpp" \
 	-lX11 -lGL -o "$out/gl_hud_shader_probe" || { echo "gl_hud_shader_probe did not build"; exit 1; }
 (cd "$root" && "$out/gl_hud_shader_probe") || status=1
 
 echo "== gl_editor_shader_probe"
-g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_editor_shader_probe.cpp" "$root/posix/platform_window_x11.cpp" "$root/3dc/platform_gl_readback.cpp" \
+g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_editor_shader_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/renderer/opengl/platform_gl_readback.cpp" \
 	-lX11 -lGL -o "$out/gl_editor_shader_probe" || { echo "gl_editor_shader_probe did not build"; exit 1; }
 "$out/gl_editor_shader_probe" "$root" || status=1
 
 echo "== gl_targets_probe"
-g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_targets_probe.cpp" "$root/3dc/render_gl_targets.cpp" "$root/posix/platform_window_x11.cpp" \
+g++ $flags $inc -I"$root/dependencies/khronos-opengl/include" "$root/tests/linux/gl_targets_probe.cpp" "$root/avpx/renderer/opengl/render_gl_targets.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" \
 	-lX11 -lGL -o "$out/gl_targets_probe" || { echo "gl_targets_probe did not build"; exit 1; }
 "$out/gl_targets_probe" || status=1
 

@@ -1,4 +1,4 @@
-// Tests closing a network game's connections without losing what was said last (3dc/net_close.cpp). Written 2026-11-07 by Melanikus
+// Tests closing a network game's connections without losing what was said last (avpx/engine/network/net_close.cpp). Written 2026-11-07 by Melanikus
 // for the AvP port.
 //
 // WHAT IT TESTS
@@ -18,7 +18,7 @@
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this with 3dc/net_close.cpp and links vcpkg's ENet, using tests/net_close_test.args. tests.yml installs
+// tests/build.ps1 compiles this with avpx/engine/network/net_close.cpp and links vcpkg's ENet, using tests/net_close_test.args. tests.yml installs
 // that ENet before building the tests. The program gives back a non-zero result if any check failed.
 
 #include "net_close.h"

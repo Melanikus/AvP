@@ -1,4 +1,4 @@
-// water_rings_test: when something makes rings on the water (3dc/avp/water_rings.h): stock's rule on things moved by hand; a track object, a
+// water_rings_test: when something makes rings on the water (avpx/game/weather-water/water_rings.h): stock's rule on things moved by hand; a track object, a
 // switch's moving part and a fan's blade moved frame by frame the way their behaviours move them, which must ring only on the frames they move
 // through the surface; and, by reading the game's files, that each of those behaviours begins its frame before anything moves it, and that the
 // card holds the rings' summed lift as stock did (THE RINGS' CUT, added later that day), each ring faded in as it spreads (THE RINGS' FADE IN,
@@ -349,10 +349,10 @@ static void TheGameUsesIt()
 
 	struct Behaviour { char const *file, *firstLine, *what; };
 	Behaviour const behaviours[] = {
-		{ "3dc/avp/bh_track.cpp", "void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)", "a track object" },
-		{ "3dc/avp/bh_binary_switch.cpp", "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "a binary switch" },
-		{ "3dc/avp/bh_link_switch.cpp", "void LinkSwitchBehaveFun(STRATEGYBLOCK* sbptr)", "a link switch" },
-		{ "3dc/avp/bh_fan.cpp", "void FanBehaveFun(STRATEGYBLOCK* sbptr)", "a fan" },
+		{ "avpx/game/level-objects/bh_track.cpp", "void TrackObjectBehaveFun(STRATEGYBLOCK* sbptr)", "a track object" },
+		{ "avpx/game/level-objects/bh_binary_switch.cpp", "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "a binary switch" },
+		{ "avpx/game/level-objects/bh_link_switch.cpp", "void LinkSwitchBehaveFun(STRATEGYBLOCK* sbptr)", "a link switch" },
+		{ "avpx/game/level-objects/bh_fan.cpp", "void FanBehaveFun(STRATEGYBLOCK* sbptr)", "a fan" },
 	};
 
 	for (Behaviour const &b : behaviours)
@@ -365,7 +365,7 @@ static void TheGameUsesIt()
 		Check(!body.empty() && first, std::string(b.what) + "'s behaviour (" + b.file + ") begins its frame before it returns or its track moves it");
 	}
 
-	std::string const particles = ReadSourceFile("3dc/avp/particle.cpp");
+	std::string const particles = ReadSourceFile("avpx/game/effects/particle.cpp");
 	std::string const water = BodyOf(particles,
 	                                 "static void ObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY, int spreadPercent, int fadePercent, bool everyFrame)");
 
@@ -386,7 +386,7 @@ static void TheGameUsesIt()
 	      "an AvPx surface rings a ring a metre (CheckForObjectsInAvPxWater)");
 	Check(BodyOf(particles, "void InitialiseRainDrops(void)").find("WaterRings_Forget();") != std::string::npos,
 	      "every thing's last ring is forgotten as a level starts (InitialiseRainDrops)");
-	Check(BodyOf(ReadSourceFile("3dc/avp/dynblock.cpp"), "void DeallocateDynamicsBlock(DYNAMICSBLOCK *dynPtr)").find("WaterRings_ForgetThing(dynPtr);") !=
+	Check(BodyOf(ReadSourceFile("avpx/engine/world/dynblock.cpp"), "void DeallocateDynamicsBlock(DYNAMICSBLOCK *dynPtr)").find("WaterRings_ForgetThing(dynPtr);") !=
 	          std::string::npos,
 	      "a thing's last ring is forgotten as its dynamics block is freed (dynblock.cpp, DeallocateDynamicsBlock)");
 }
@@ -593,14 +593,14 @@ static void TheCardHoldsTheRings()
 {
 	printf("The rings' cut on the card, by reading the shaders' files\n");
 
-	std::string const waves = ReadSourceFile("shaders/waterWaves.fxh");
+	std::string const waves = ReadSourceFile("avpx/shaders/hlsl/waterWaves.fxh");
 
 	Check(waves.find("static const float kRingsMostLift = 256.0f;\n") != std::string::npos &&
 	      BodyOf(waves, "float RingsHeld(float rings)").find("return clamp(rings, -kRingsMostLift, kRingsMostLift);") != std::string::npos &&
 	      BodyOf(waves, "float RingsSlopeKept(float rings)").find("return abs(rings) >= kRingsMostLift ? 0.0f : 1.0f;") != std::string::npos,
 	      "waterWaves.fxh: the cut is 256, RingsHeld holds a sum to it either way, and RingsSlopeKept is 0 where a sum is held");
 
-	std::string const drawn = BodyOf(ReadSourceFile("shaders/water.vsh"), "VS_OUTPUT vs_main(in VS_INPUT In)");
+	std::string const drawn = BodyOf(ReadSourceFile("avpx/shaders/hlsl/water.vsh"), "VS_OUTPUT vs_main(in VS_INPUT In)");
 	std::string::size_type const drawnHeight = FirstOf(drawn, "offset * Height.x");
 
 	Check(!drawn.empty() && drawn.find("rings += RingLiftWhole(here, Ripples[i]) * max(RingGrownIn(Ripples[i].z), wholeInEditor);") != std::string::npos &&
@@ -608,7 +608,7 @@ static void TheCardHoldsTheRings()
 	      drawn.find("offset += RingLift") == std::string::npos && drawn.find("offset += lift") == std::string::npos,
 	      "water.vsh: the rings summed apart, and added to the offset only held, before the surface's height");
 
-	std::string const lit = BodyOf(ReadSourceFile("shaders/lightWater.vsh"), "VS_OUTPUT vs_main(in VS_INPUT In)");
+	std::string const lit = BodyOf(ReadSourceFile("avpx/shaders/hlsl/lightWater.vsh"), "VS_OUTPUT vs_main(in VS_INPUT In)");
 	std::string::size_type const litHeight = FirstOf(lit, "offset * Height.x");
 
 	Check(!lit.empty() && lit.find("rings += RingLift(here, Ripples[i]);") != std::string::npos &&

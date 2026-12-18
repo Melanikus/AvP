@@ -1,6 +1,6 @@
 // Tests that the tag on the top right of the screen is off until it's asked for. Written 2026-11-09 by Melanikus for the AvP port.
 //
-// The tag (ShadowStatus_Draw in 3dc/d3d_render.cpp) says how the shadows and the lighting are set: KEPT PRISMS, LIGHTING, RELIEF DEPTH,
+// The tag (ShadowStatus_Draw in avpx/renderer/shared/d3d_render.cpp) says how the shadows and the lighting are set: KEPT PRISMS, LIGHTING, RELIEF DEPTH,
 // STATIC, PIXEL GLOW, the view, COMMIT, FRAME, ROOM and the keys. Every run with -dev used to show it, Hudson's films included, and it
 // covered the top right of the game, where the relay's line in play is. The user's ruling (2026-11-09): off by default, even with -dev,
 // and shown only when asked for. So:
@@ -82,9 +82,9 @@ static std::string Between(const std::string &text, const char *from, const char
 
 int main()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	TagCheck(!render.empty() && !winmain.empty(), "read 3dc/d3d_render.cpp and 3dc/avp/win95/winmain.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	TagCheck(!render.empty() && !winmain.empty(), "read avpx/renderer/shared/d3d_render.cpp and avpx/game/main/winmain.cpp");
 
 	// It starts off, and nothing else in d3d_render.cpp turns it on
 	TagCheck(Has(render, "\nint ShadowStatusOn = 0;"), "SOURCE: the tag starts off, with -dev or without");

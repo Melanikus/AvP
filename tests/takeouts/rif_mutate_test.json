@@ -1,7 +1,7 @@
 {
 	"copy": [
-		"3dc",
-		"win32",
+		"avpx",
+		"projects",
 		"tools",
 		"tests"
 	],

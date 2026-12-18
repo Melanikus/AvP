@@ -1,4 +1,4 @@
-// Tests the sums behind the NORMAL LINES view, in 3dc/normal_lines.h, and that the game is wired to them. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests the sums behind the NORMAL LINES view, in avpx/renderer/shared/normal_lines.h, and that the game is wired to them. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Nothing here needs a graphics card or the game's data. What the lines look like in the game, and whether they say anything about the dark patches, needs a person looking at it.
 
@@ -497,9 +497,9 @@ static void CheckTheShapes()
 	NormalLines_DescribeShapes(shapes, NameForTest, 1, line, sizeof(line));
 	Check(Has(line, "and 66 more shapes, 3 of them not kept"), "and said");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const kshape = ReadSourceFile("3dc/kshape.cpp");
-	std::string const chunks = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const kshape = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const chunks = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 
 	Check(Has(render, "ToyShadows_WhatIsBeingDrawn(&polygon.shapeNumber, &polygon.behaviour, &polygon.hasPolygonList);"), "each polygon notes what it was drawn as");
 	Check(Has(kshape, "*hasPolygonList = Global_ShapeHeaderPtr && Global_ShapeHeaderPtr->sh_surfacepolygons;"), "from the shape being drawn");
@@ -531,10 +531,10 @@ static void CheckJ()
 
 static void CheckTheGame()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const normals = ReadSourceFile("3dc/surface_normals.cpp");
-	std::string const pictures = ReadSourceFile("3dc/surface_pictures.cpp");
-	std::string const card = ReadSourceFile("3dc/static_level_card.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const normals = ReadSourceFile("avpx/renderer/shared/surface_normals.cpp");
+	std::string const pictures = ReadSourceFile("avpx/renderer/direct3d9/surface_pictures.cpp");
+	std::string const card = ReadSourceFile("avpx/renderer/direct3d9/static_level_card.cpp");
 
 	Check(!render.empty() && !normals.empty() && !pictures.empty() && !card.empty(), "the game's source can be read");
 

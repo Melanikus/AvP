@@ -1,4 +1,4 @@
-// avpx_rain_world_test.cpp: WHERE ONE OF AvPx's RAIN DROPS STOPS IN THE WORLD (3dc/avp/avpx_rain_world.h; Frost, 2026-11-30, the owner: "I want it
+// avpx_rain_world_test.cpp: WHERE ONE OF AvPx's RAIN DROPS STOPS IN THE WORLD (avpx/game/weather-water/avpx_rain_world.h; Frost, 2026-11-30, the owner: "I want it
 // absolute-space"). Every number here is worked out by hand: a 10 m box (x, y, z 0 to 10,000; y grows downwards, so its top is 0), cut into 1 m cells.
 // Tried: the rain shared per open sky, a drop's place over an open cell, rain from the sky, the walk from the sky on and off its own map and its bound,
 // the overlap rule by area, which room a point belongs to, the level's seed and the wind per room.

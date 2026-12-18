@@ -25,7 +25,6 @@ x64/
 x86/
 [Ww][Ii][Nn]32/
 # AvP keeps its Windows platform sources and VS projects in these win32/ folders; they are not build output
-!/win32/
 !/dependencies/libbinkdec/win32/
 !/dependencies/libsmackerdec/win32/
 !/dependencies/libsmackerenc/win32/
@@ -368,4 +367,5 @@ FodyWeavers.xsd
 # vcpkg manifest mode: installed packages are build output
 vcpkg_installed/
 # Written by tools/build-and-package.ps1 for each build: which version and commit it is
-3dc/build_version.h
+avpx/engine/core/build_version.h
+avpx/engine/core/build_commit.h

@@ -1,6 +1,6 @@
 // Turns a picture of normals into a map file the game can read, for tools/rimpng. Written 2026-11-05 by Melanikus for the AvP port.
 //
-// 3dc/relief_map_file.h says what a map is. This only makes them. It works from arrows, not colours: each pixel of a normal map is an arrow saying which way the surface faces, so
+// avpx/engine/files/relief_map_file.h says what a map is. This only makes them. It works from arrows, not colours: each pixel of a normal map is an arrow saying which way the surface faces, so
 // averaging or shrinking has to keep it an arrow one long, or the surface comes out flatter than it was drawn.
 
 #ifndef MAP_MAKER_H

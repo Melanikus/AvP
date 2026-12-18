@@ -75,8 +75,8 @@ int main()
 {
 	puts("The level editor's far plane, by reading the renderer:");
 
-	std::string const header = ReadSource("3dc/renderer.h");
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const header = ReadSource("avpx/renderer/shared/renderer.h");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	Check(header.size() > 10000 && render.size() > 100000, "renderer.h and d3d_render.cpp were found and read, from the top of the repository");
 
 	Check(Has(header, "\nvoid R_SetEditorFarPlane\t\t(float millimetres);\n"), "renderer.h names R_SetEditorFarPlane");

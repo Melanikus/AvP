@@ -1,6 +1,6 @@
 // render_math_cases.h: the inputs of the render_math tests, made the same way on every machine and every compiler. Written 2026-12-15 for the AvP port.
 //
-// WHY ONE MAKER FOR ALL. The test of 3dc/render_math.cpp compares its answers with what D3DX answered for the SAME inputs. D3DX only runs on Windows, so its
+// WHY ONE MAKER FOR ALL. The test of avpx/renderer/shared/render_math.cpp compares its answers with what D3DX answered for the SAME inputs. D3DX only runs on Windows, so its
 // answers were written to a file once (golden-d3dx9_43.txt, by tests/render_math/d3dx_golden_tool.cpp) and the inputs are made again, number for number, wherever
 // the test runs. That only works if the inputs come out the same everywhere, so they are made with whole-number arithmetic and exact float steps only (no
 // library function, no rounding that depends on the compiler), and the same few lines serve the tool that writes the file and the test that reads it.
@@ -160,7 +160,7 @@ namespace RenderMathCases
 
 		if (operation == kPerspective)
 		{
-			// the game's own call (win32/d3_func.cpp): 75 degrees up and down, the screen's shape, 64 to 1,000,000; then a spread of shapes and depths
+			// the game's own call (avpx/renderer/direct3d9/d3_func.cpp): 75 degrees up and down, the screen's shape, 64 to 1,000,000; then a spread of shapes and depths
 			static const float aspects[] = { 4.0f / 3.0f, 16.0f / 9.0f, 16.0f / 10.0f, 21.0f / 9.0f, 5.0f / 4.0f, 1.0f };
 
 			if (which < 600)

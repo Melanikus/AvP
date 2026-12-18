@@ -47,7 +47,7 @@ bool FileStream::Open(const std::string &fileName)
 
 	// SM-P20: a file of more than 2147483647 bytes isn't read at all, and neither is one whose size can't be told. A place in the file is
 	// kept in 32 bits here (Seek and GetPosition take an int32_t), so past that a place would turn negative; and the game reads no file
-	// that big (its 3dc/input_file_size.h). The film player says in the game's log that the file couldn't be opened, by its name.
+	// that big (its avpx/engine/files/input_file_size.h). The film player says in the game's log that the file couldn't be opened, by its name.
 	file.seekg(0, std::ios::end);
 	std::streamoff const size = file.tellg();
 	file.seekg(0, std::ios::beg);

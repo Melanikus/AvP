@@ -1,5 +1,5 @@
 /std:c++17 /EHsc /MD /J /W3 /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
 /DUSE_D3D9 /D_WINDOWS /DUSE_OPENAL /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WIN32_WINNT=0x0602 /D_SECURE_SCL=0 /D_HAS_ITERATOR_DEBUGGING=0
-/I3dc /I3dc/avp/win95 /I3dc/win95 /Iwin32
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support
 tests/plain_write_test.cpp
-3dc/FileStream.cpp
+avpx/engine/files/FileStream.cpp

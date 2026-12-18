@@ -352,7 +352,7 @@ static int LogLinesContaining(char const *words)
 
 // ---- A list with its buffers, and the shapes written into it ------------------------------------------------------
 
-static uint32_t const kMaxVertices = 4096; // these two are the game's own numbers, from win32/d3_func.cpp
+static uint32_t const kMaxVertices = 4096; // these two are the game's own numbers, from avpx/renderer/direct3d9/d3_func.cpp
 static uint32_t const kMaxIndices  = 9216;
 static uint32_t const kMainListCorners = 40960;   // and the main list's room, also d3_func.cpp's (CheckTheMainListsRoom reads it there)
 static uint32_t const kMainListIndices = kMainListCorners * 6;   // and its index numbers, 6 a corner (the same)
@@ -1066,8 +1066,8 @@ static void CheckGlassWithoutDepth()
 	}
 
 	// Where the game opens and closes the stretch (read, not run: it needs the whole game)
-	std::string const particles = WithoutReturns(ReadSourceFile("3dc/avp/particle.cpp"));
-	std::string const render = WithoutReturns(ReadSourceFile("3dc/d3d_render.cpp"));
+	std::string const particles = WithoutReturns(ReadSourceFile("avpx/game/effects/particle.cpp"));
+	std::string const render = WithoutReturns(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"));
 	size_t const handle = particles.find("void HandleParticleSystem(void)\n{");
 	size_t const handleEnd = handle == std::string::npos ? std::string::npos : particles.find("\n}\n", handle);
 	std::string const handling = handleEnd == std::string::npos ? std::string() : particles.substr(handle, handleEnd + 3 - handle);
@@ -2113,7 +2113,7 @@ static void CheckTheRealWriters()
 {
 	printf("Reading the real writers in d3d_render.cpp:\n");
 
-	std::string const source = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const source = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	Check(source.size() > 100000, "the source file was found and read");
 
 	SourceFindings const found = ReadTheWriters(source);
@@ -2265,13 +2265,13 @@ static void CheckTheRealWriters()
 	}
 
 	// The compiler has to be asked to refuse a thrown away answer, and the list has to ask for that
-	std::string const header = JustTheCode(ReadSourceFile("3dc/RenderList.h"));
+	std::string const header = JustTheCode(ReadSourceFile("avpx/renderer/shared/RenderList.h"));
 	Check(header.find("[[nodiscard]] bool AddItem") != std::string::npos, "the list says its answer can't be thrown away");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
 	Check(CountOf(project, "/we4834") >= 2, "and both of the game's builds treat throwing it away as an error");
 
 	// The wait for a lost graphics card can't be run here, because it needs a graphics card, so it's read.
-	std::string const device = JustTheCode(ReadSourceFile("win32/d3_func.cpp"));
+	std::string const device = JustTheCode(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp"));
 	bool deviceBalanced = false;
 	std::vector<SourceFunction> const deviceFunctions = SplitIntoFunctions(device, &deviceBalanced);
 	std::string beginScene;
@@ -2327,12 +2327,12 @@ static void CheckTheRealWriters()
 	size_t const stoppedAfterClear = (clear == std::string::npos) ? clear : beginScene.find("return false", clear);
 	Check(closedAfterClear != std::string::npos && stoppedAfterClear != std::string::npos && closedAfterClear < stoppedAfterClear, "and a frame stopped by a failed clear closes the scene it opened, or no frame could ever start again");
 
-	std::string const windows = JustTheCode(ReadSourceFile("3dc/win95/win_func.cpp"));
+	std::string const windows = JustTheCode(ReadSourceFile("avpx/platform/windows/win_func.cpp"));
 	// Modified 2026-11-09 by Melanikus for the AvP port: the loop's end also lets a network game go on behind another window, after bRunning
 	Check(windows.find("while (!bActive && bRunning") != std::string::npos, "and being closed also ends the wait for the game to become active");
 
 	// Nothing else adds to these lists. kshape.cpp has the only other mention, in code that's switched off.
-	std::string const shapes = JustTheCode(ReadSourceFile("3dc/kshape.cpp"));
+	std::string const shapes = JustTheCode(ReadSourceFile("avpx/renderer/shared/kshape.cpp"));
 	Check(shapes.size() > 100000 && shapes.find("->AddItem(") == std::string::npos, "and the only other file that uses the lists doesn't add shapes to them");
 }
 
@@ -2343,7 +2343,7 @@ static void CheckTheScreenListsRoom()
 {
 	printf("The screen list's room:\n");
 
-	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp") + ReadSourceFile("3dc/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
 	Check(device.find("const uint32_t kMaxOrthoVertices = 65536;") != std::string::npos, "d3_func.cpp gives the screen list 65536 corners, the most 16-bit numbers reach");
 	Check(device.find("const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;") != std::string::npos, "and the index numbers for that many quads");
 	Check(device.find("d3d.orthoVB->Create(kMaxOrthoVertices, sizeof(ORTHOVERTEX), USAGE_DYNAMIC);") != std::string::npos
@@ -2542,7 +2542,7 @@ static void CheckTheMainListsRoom()
 {
 	printf("The main list's room:\n");
 
-	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp") + ReadSourceFile("3dc/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.h")));   // the list sizes and the buffers are made in render_start.h and .cpp, which d3_func.cpp's start calls (2026-12-15)
 	uint64_t const cornersRead = FirstArgumentSizeIn(device, "d3d.mainVB->Create");
 	uint64_t const indicesRead = FirstArgumentSizeIn(device, "d3d.mainIB->Create");
 	uint32_t const corners = cornersRead > 0 && cornersRead <= 65536 ? (uint32_t)cornersRead : 1;
@@ -2564,7 +2564,7 @@ static void CheckTheMainListsRoom()
 		sixAtMost = sixAtMost && GetNumIndices(n) <= 6 * n;
 	}
 
-	std::string const render = JustTheCode(WithoutReturns(ReadSourceFile("3dc/d3d_render.cpp")));
+	std::string const render = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp")));
 	bool const meshCount = render.find("const uint32_t kNumMeshIndices = 15 * 15 * 6;") != std::string::npos
 		&& render.find("mainList->AddItem(kNumMeshVerts, kNumMeshIndices, currentWaterTexture, TRANSLUCENCY_NORMAL)") != std::string::npos;
 
@@ -2669,7 +2669,7 @@ static void CheckDrawsTheCardTakes()
 
 	// Both of RenderList's batch draws (Draw, and DrawOpaqueAgain for the shadow work, which talks to the card itself, so it isn't run here) go
 	// through the one that takes the card's count: the card's draw is called in two places only, that one, and the backwards pass's one triangle at a time
-	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/shared/RenderList.cpp")));
 	int calls = 0, parts = 0;
 
 	for (std::string::size_type at = list.find("R_DrawIndexedPrimitive("); at != std::string::npos; at = list.find("R_DrawIndexedPrimitive(", at + 1))
@@ -2691,7 +2691,7 @@ static void CheckDrawsTheCardTakes()
 	// new one can reuse (a laptop that moves from a big card to a small one would keep the big card's count, and an item over the small one's would go
 	// undrawn). d3_func.cpp forgets the count where it makes the device, after its last CreateDevice, and where it releases it, right after the
 	// release; and R_MostTrianglesInOneDraw keeps no device of its own to compare with. Each place's text is read letter by letter, a fixed most
-	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("win32/d3_func.cpp")));
+	std::string const device = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp")));
 	std::string::size_type const lastMade = device.rfind("CreateDevice(");
 	std::string::size_type const released = device.find("SAFE_RELEASE(d3d.lpD3DDevice);");
 	std::string::size_type const asking = device.find("uint32_t R_MostTrianglesInOneDraw()");
@@ -2817,7 +2817,7 @@ static void CheckTheEditorsKeptMarks()
 	}
 
 	// the tint pass of each drawing (DrawOpaqueAgain with onlyTinted, which talks to the card itself, so it isn't run here) leaves a kept item out
-	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("3dc/RenderList.cpp")));
+	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/shared/RenderList.cpp")));
 
 	Check(list.find("bool const wrongKind = onlyTinted ? (!it->tinted || it->kept) :") != std::string::npos,
 		"SOURCE: RenderList.cpp's tint pass leaves out an item that isn't marked, and one that is kept");

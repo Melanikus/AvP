@@ -101,7 +101,7 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 static void TheGamesSide()
 {
 	puts("The game's side, read from its files:");
-	std::string const blocks = ReadSourceFile("3dc/avp/strategy_def.cpp");
+	std::string const blocks = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
 	Check(!blocks.empty(), "SOURCE: strategy_def.cpp can be read");
 
 	std::string const naming = Between(blocks, "void AssignNewSBName(STRATEGYBLOCK *sbPtr)\n{", "\n}\n");

@@ -1,4 +1,4 @@
-// The test of keeping the star system's log lines out of the log for a while (3dc/sun_light_quiet.h). Written 2026-12-14 by Melanikus for
+// The test of keeping the star system's log lines out of the log for a while (avpx/game/weather-water/sun_light_quiet.h). Written 2026-12-14 by Melanikus for
 // the AvP port.
 //
 // WHAT IT TESTS. While a SunLight_SystemQuiet stands, the lines about the system being put on aren't written. It goes with its block however

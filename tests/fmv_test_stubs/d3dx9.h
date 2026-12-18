@@ -1,6 +1,6 @@
 // A stand-in for the DirectX helper library's header, for the video test only. Written 2026-11-04 by Melanikus for the AvP port.
 //
-// The game's graphics header (win32/d3_func.h) includes the real d3dx9.h, which comes from a package the tests don't install. The
+// The game's graphics header (avpx/renderer/direct3d9/d3_func.h) includes the real d3dx9.h, which comes from a package the tests don't install. The
 // video code never uses anything from it. It only needs these names to exist, because that header declares structures that mention them.
 
 #ifndef fmv_test_d3dx9_h

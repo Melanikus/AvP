@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "the sine table is read with no wrap",
 			"changes": [
 				{
-					"file": "3dc/win95/circle_tables.h",
+					"file": "avpx/engine/maths/circle_tables.h",
 					"from": "#define GetSin(a) sine[(a) & kCircleStepMask]",
 					"to": "#define GetSin(a) sine[a]"
 				}
@@ -18,7 +19,7 @@
 			"name": "the cosine table is read with no wrap",
 			"changes": [
 				{
-					"file": "3dc/win95/circle_tables.h",
+					"file": "avpx/engine/maths/circle_tables.h",
 					"from": "#define GetCos(a) cosine[(a) & kCircleStepMask]",
 					"to": "#define GetCos(a) cosine[a]"
 				}
@@ -28,7 +29,7 @@
 			"name": "the wrap keeps one step too few",
 			"changes": [
 				{
-					"file": "3dc/win95/circle_tables.h",
+					"file": "avpx/engine/maths/circle_tables.h",
 					"from": "#define kCircleStepMask 4095",
 					"to": "#define kCircleStepMask 2047"
 				}
@@ -38,7 +39,7 @@
 			"name": "SOURCE: the game goes back to its own reads of the tables",
 			"changes": [
 				{
-					"file": "3dc/win95/platform.h",
+					"file": "avpx/platform/shared/platform.h",
 					"from": "#include \"circle_tables.h\"",
 					"to": "#define GetSin(a) sine[a]\n#define GetCos(a) cosine[a]"
 				}
@@ -48,7 +49,7 @@
 			"name": "a frame may count as nothing",
 			"changes": [
 				{
-					"file": "3dc/win95/frame_time.h",
+					"file": "avpx/engine/core/frame_time.h",
 					"from": "return frameTime < 1 ? 1 : frameTime;",
 					"to": "return frameTime < 0 ? 1 : frameTime;"
 				}
@@ -58,7 +59,7 @@
 			"name": "a frame may count as below nothing",
 			"changes": [
 				{
-					"file": "3dc/win95/frame_time.h",
+					"file": "avpx/engine/core/frame_time.h",
 					"from": "return frameTime < 1 ? 1 : frameTime;",
 					"to": "return frameTime == 0 ? 1 : frameTime;"
 				}
@@ -68,7 +69,7 @@
 			"name": "SOURCE: a frame's length doesn't go through the rule",
 			"changes": [
 				{
-					"file": "3dc/win95/io.cpp",
+					"file": "avpx/engine/core/io.cpp",
 					"from": "NormalFrameTime = FrameTime_NeverNothing(NormalFrameTime);",
 					"to": ""
 				}
@@ -78,7 +79,7 @@
 			"name": "SOURCE: a marine with no target works out its aim from numbers nothing set",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_marine.cpp",
+					"file": "avpx/game/creatures/bh_marine.cpp",
 					"from": "mod = marineStatusPointer->Target ? SpeedRangeMods(&relPos,&relPos2) : 0;",
 					"to": "mod = SpeedRangeMods(&relPos,&relPos2);"
 				}
@@ -88,7 +89,7 @@
 			"name": "SOURCE: a target standing exactly on the marine divides by nothing",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_marine.cpp",
+					"file": "avpx/game/creatures/bh_marine.cpp",
 					"from": "if (magrange==0) return(0);",
 					"to": ""
 				}
@@ -98,7 +99,7 @@
 			"name": "SOURCE: the xenoborg turns at another speed",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_xeno.h",
+					"file": "avpx/game/creatures/bh_xeno.h",
 					"from": "\t#define XENO_FOOT_TURN_RATE\t\t\t(5)",
 					"to": "\t#define XENO_FOOT_TURN_RATE\t\t\t(4)"
 				}
@@ -108,7 +109,7 @@
 			"name": "SOURCE: MUL_FIXED rounds to the nearest",
 			"changes": [
 				{
-					"file": "3dc/mathline.cpp",
+					"file": "avpx/engine/maths/mathline.cpp",
 					"from": "return (((int64_t)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;",
 					"to": "return ((((int64_t)a * b) + 32768) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"
 				}
@@ -118,7 +119,7 @@
 			"name": "SOURCE: a turn left is worked out another way",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_ais.cpp",
+					"file": "avpx/game/creatures/bh_ais.cpp",
 					"from": "turnThisFrame = (4096-maxTurnThisFrame);",
 					"to": "turnThisFrame = (4095-maxTurnThisFrame);"
 				}

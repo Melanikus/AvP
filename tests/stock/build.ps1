@@ -60,7 +60,7 @@ $steps = @(
     @('cl.exe', "/c $flags /I$smacker\include /I$smacker\src `"/Fo$out\smacker/`" `"/Fd$out\smacker\vc.pdb`" $smacker\src\*.cpp"),
     @('cl.exe', "/c $flags /I$bink\include /I$smacker\include `"/Fo$out/`" `"/Fd$out\main.pdb`" tests\stock\film_close_check.cpp"),
     @('link.exe', "/nologo /DEBUG /INCREMENTAL:NO `"/OUT:$out\film_close_check.exe`" `"$out\film_close_check.obj`" `"$out\bink\*.obj`" `"$out\smacker\*.obj`""),
-    @('cl.exe', "/nologo /std:c++17 /EHsc /MD /J /W3 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /I3dc tests\stock\rim_fingerprints.cpp 3dc\RimLoader.cpp 3dc\FileStream.cpp /Fe:`"$out\rim_fingerprints.exe`" /Fo:`"$out\pictures\\`"")
+    @('cl.exe', "/nologo /std:c++17 /EHsc /MD /J /W3 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support tests\stock\rim_fingerprints.cpp avpx\engine\files\RimLoader.cpp avpx\engine\files\FileStream.cpp /Fe:`"$out\rim_fingerprints.exe`" /Fo:`"$out\pictures\\`"")
 )
 $number = 0
 

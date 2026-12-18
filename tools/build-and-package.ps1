@@ -37,7 +37,7 @@ Set-Location $repository
 $triplet = "$Platform-windows"
 $msbuildPlatform = if ($Platform -ceq 'x86') { 'Win32' } else { 'x64' }
 
-# --- THE ONE COMPILER (win32/msvc-pin.props says why: alpha.3 shipped what a newer runner compiler made, never what had been scanned). On GitHub's
+# --- THE ONE COMPILER (projects/windows/msvc-pin.props says why: alpha.3 shipped what a newer runner compiler made, never what had been scanned). On GitHub's
 # runner it is installed here, from Microsoft's own installer (tools/install-msvc-pin.ps1); on anyone else's machine it is only checked, and the
 # build stops if it is missing: this script never changes the Visual Studio of a machine it doesn't own. The libraries (vcpkg's triplet), the
 # game and its DLLs (each project imports msvc-pin.props) and the runtime DLLs below all come from that one MSVC.
@@ -87,7 +87,7 @@ $env:VCPKG_ROOT = $vcpkgRoot
 
 # --- Which commit this is, for the log a tester sends us. The code carries on if this file isn't there, and it's never committed.
 $commit = (git rev-parse --short HEAD)
-Set-Content -Encoding Ascii -Path '3dc\build_commit.h' -Value "#define AVP_BUILD_COMMIT `"$commit`""
+Set-Content -Encoding Ascii -Path 'avpx\engine\core\build_commit.h' -Value "#define AVP_BUILD_COMMIT `"$commit`""
 
 # --- The libraries, with vcpkg run here and not from inside the build. MSBuild reads everything vcpkg prints, and fails the build if a line
 # looks like an error, even when vcpkg recovers. On the first run on a runner, one download mirror failed, vcpkg got the file from another and
@@ -100,7 +100,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
 if (-not $msbuild) { throw 'MSBuild was not found' }
 
-# --- Which build this is, for the top of the game's log (3dc/build_identity.cpp). The release workflow gives a version in VERSION; every
+# --- Which build this is, for the top of the game's log (avpx/engine/core/build_identity.cpp). The release workflow gives a version in VERSION; every
 # other build is a test build. Only what tools/check-release.ps1 lets through is written, in the same three forms, letter for letter:
 # three numbers with dots between, such as 1.0.0, or an alpha or a beta, those and -alpha. or -beta. and its number, such as 1.0.0-alpha.0
 # or 1.0.0-beta.0. So nothing in it can break the C++ it goes into. Never four numbers: the log leaves out anything that looks like a
@@ -112,14 +112,14 @@ $version = if ($env:VERSION -and ($env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0
     '// Written by tools/build-and-package.ps1 for this build. Not in the repository.'
     "#define AVP_RELEASE_VERSION `"$version`""
     "#define AVP_RELEASE_COMMIT `"$commit`""
-) | Out-File -Encoding ascii '3dc\build_version.h'
+) | Out-File -Encoding ascii 'avpx\engine\core\build_version.h'
 
-& $msbuild win32\VS2026\AvP.sln /nologo /v:minimal /m /p:Configuration=Release /p:Platform=$msbuildPlatform /p:VcpkgManifestInstall=false
+& $msbuild projects\windows\AvP.sln /nologo /v:minimal /m /p:Configuration=Release /p:Platform=$msbuildPlatform /p:VcpkgManifestInstall=false
 if ($LASTEXITCODE -ne 0) { throw 'The game did not build' }
 
 # --- The package: only what the game needs, plus a hash of every file so anyone can check their copy
 New-Item -ItemType Directory -Force $OutFolder | Out-Null
-$release = "win32\VS2026\$msbuildPlatform\Release"
+$release = "projects\windows\$msbuildPlatform\Release"
 
 # The package is laid out as the game folder is, so a tester unzips it over theirs. The game goes in bin as AvPx.exe, BESIDE Steam's own
 # bin\AvP_Classic.exe, which it never replaces (the owner, 2026-11-29: "From this release of AvPx onwards our exe is AvPx.exe, we don't
@@ -196,11 +196,21 @@ foreach ($name in $builtNames) {
     if (@(($alwaysInBin + $whenImportedInBin) | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name would go in the package, and tools/package-programs.txt doesn't name it: build only what ships, or name it there" }
 }
 
-Copy-Item -Recurse shaders (Join-Path $OutFolder 'shaders')
+# The package's shader folder has the game's shape: the Direct3D 9 shaders in it, the OpenGL ones in its glsl folder (with its own folders).
+# The repository keeps them in avpx/shaders/hlsl/ and avpx/shaders/glsl/: only their shader files are copied, so a note kept beside them stays out.
+$packageShaders = Join-Path $OutFolder 'shaders'
+New-Item -ItemType Directory -Force -Path $packageShaders | Out-Null
+Get-ChildItem -LiteralPath 'avpx/shaders/hlsl' -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } | Copy-Item -Destination $packageShaders
+$glslFrom = (Resolve-Path -LiteralPath 'avpx/shaders/glsl').Path
+foreach ($shader in @(Get-ChildItem -LiteralPath $glslFrom -Recurse -File | Where-Object { $_.Extension -in '.glsl', '.glslh' })) {
+    $to = Join-Path (Join-Path $packageShaders 'glsl') $shader.FullName.Substring($glslFrom.Length + 1)
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+    Copy-Item -LiteralPath $shader.FullName -Destination $to
+}
 Copy-Item PLAYTEST.md, License.txt $OutFolder
 
 # No servers.cfg goes in the package: this release plays no online games (the owner's ruling R-GOAL-9, 2026-11-11: "Online off in
-# beta.2", "These are all MP which we already postponed"). The game looks for the file only beside bin (3dc/servers_cfg_file.h), and
+# beta.2", "These are all MP which we already postponed"). The game looks for the file only beside bin (avpx/engine/network/servers_cfg_file.h), and
 # with none it has no server, so it reaches none: its list starts only for a servers.cfg line (tools/check-online-play.ps1, rule R).
 # The servers.cfg at the repository's root stays there, still held to its rules, for the release that turns online play on: that
 # release copies it here again. Until then tools/check-release-package.ps1 refuses a package with one. Modified 2026-11-11 by Melanikus

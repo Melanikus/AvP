@@ -1,4 +1,4 @@
-// Tests for Hudson's map, in a small made-up world of boxes. Written 2026-11-05 by Melanikus for the AvP port. See 3dc/avp/hudson_nav_graph.h.
+// Tests for Hudson's map, in a small made-up world of boxes. Written 2026-11-05 by Melanikus for the AvP port. See avpx/testing/hudson/hudson_nav_graph.h.
 //
 // In this world, as in the game, y goes down. A floor at height 0 is a box from y = 0 to y = 100: a smaller y is higher up.
 

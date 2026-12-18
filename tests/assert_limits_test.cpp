@@ -264,8 +264,8 @@ int main(int argc, char **argv)
 	std::map<Row, int> rows;
 	int filesRead = 0;
 
-	ReadFolder(top, "3dc", rows, &filesRead);
-	ReadFolder(top, "win32", rows, &filesRead);
+	ReadFolder(top, "avpx", rows, &filesRead);
+	ReadFolder(top, "projects", rows, &filesRead);
 
 	if (argc > 1 && strcmp(argv[1], "--list") == 0)
 	{

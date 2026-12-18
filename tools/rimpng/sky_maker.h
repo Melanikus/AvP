@@ -1,7 +1,7 @@
 // Turns a picture into the sky's cloud picture, for tools/rimpng. Written 2026-12-14 for the AvP port.
 //
-// WHAT IT'S FOR: a level whose sky has no stars draws moving clouds (3dc/kshape.cpp RenderSky): one small picture, tiled over and over across
-// the sky in three layers, each drifting its own way. AvPx and the level editor draw OUR picture there (3dc/sky_clouds.h says where it lives),
+// WHAT IT'S FOR: a level whose sky has no stars draws moving clouds (avpx/renderer/shared/kshape.cpp RenderSky): one small picture, tiled over and over across
+// the sky in three layers, each drifting its own way. AvPx and the level editor draw OUR picture there (avpx/game/hud/d3d_hud.h says where it lives),
 // so this makes it. It is grey on black: the sky adds it over what is behind (glowing), so black is clear sky and white is the thickest cloud.
 //
 // HOW:

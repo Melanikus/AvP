@@ -1,4 +1,4 @@
-// The test of -dev -relayhost and -dev -relayjoin's deciding (3dc/relay_auto.h). Written 2026-11-09 by Melanikus for the AvP port.
+// The test of -dev -relayhost and -dev -relayjoin's deciding (avpx/engine/network/relay_auto.h). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS: which of the two a command line asks for (whole words only, nothing without -dev, neither when both are asked), and which
 // of the list's games a -relayjoin copy picks (the first of this version that isn't full and has a whole code; none past the list's limit).
@@ -108,8 +108,8 @@ static bool Has(const std::string &text, const char *piece)
 static void HostingByItself()
 {
 	printf("A host copy hosting by itself as the menus start (read, not run: it needs the whole game)\n");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const autoCode = ReadSource("3dc/relay_auto.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const autoCode = ReadSource("avpx/engine/network/relay_auto.cpp");
 	Check(menus.size() > 100000 && autoCode.size() > 1000, "menus.cpp and relay_auto.cpp were found and read, from the top of the repository");
 
 	std::string const hostItself = SourceSlice(menus, "static bool HostByItselfThroughTheRelay(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);

@@ -1,13 +1,13 @@
-// A test of how the game writes a level file: File_Chunk::write_file (3dc/win95/mishchnk.cpp).
+// A test of how the game writes a level file: File_Chunk::write_file (avpx/engine/files/mishchnk.cpp).
 // Written 2026-12-01 by Melanikus (Drake) for the AvP port, AvP issue #255.
 //
 // WHAT IT TESTS
 //
 // Two rules for a level file the game writes:
-// - Every byte of it is one the game meant to write. A chunk's block starts as zeros (Chunk::make_data_block_from_chunk, 3dc/win95/chunk.cpp),
+// - Every byte of it is one the game meant to write. A chunk's block starts as zeros (Chunk::make_data_block_from_chunk, avpx/engine/files/chunk.cpp),
 //   so the bytes after a name that round it up to 4, which no chunk's writer touches, are written as 0.
 // - The old level is replaced only once the new one is written whole and flushed to the disk, in one step, the same way a saved game is
-//   (SaveFile_WriteSafely, 3dc/save_file_write.h). If anything goes wrong on the way, the old level is still there as it was, write_file says
+//   (SaveFile_WriteSafely, avpx/game/levels/save_file_write.h). If anything goes wrong on the way, the old level is still there as it was, write_file says
 //   so (FALSE), and nothing new is left beside it. TRUE means the new level is in place.
 //
 // HOW IT WORKS
@@ -68,7 +68,7 @@ void Sound_ForgetAddressesInside(const void *, size_t)
 {
 }
 
-// The game's own file calls put the game's folder in front of a name (3dc/utilities.cpp). Here every name is already the whole path, so
+// The game's own file calls put the game's folder in front of a name (avpx/engine/files/utilities.cpp). Here every name is already the whole path, so
 // they go to Windows as they are.
 HANDLE avp_CreateFile(const char *name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
 {

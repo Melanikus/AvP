@@ -93,7 +93,7 @@ function Assert-MicrosoftSignature([string]$path, [string]$name) {
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-# THE ONE COMPILER (win32/msvc-pin.props): its dumpbin, and its runtime DLLs, never the newest this machine has
+# THE ONE COMPILER (projects/windows/msvc-pin.props): its dumpbin, and its runtime DLLs, never the newest this machine has
 . (Join-Path $PSScriptRoot 'msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion (Split-Path -Parent $PSScriptRoot)
 $dumpbin = Get-Item -LiteralPath (Join-Path (Get-MsvcPinFolder $visualStudio $msvcPin) 'bin\Hostx64\x86\dumpbin.exe') -ErrorAction SilentlyContinue

@@ -3,7 +3,7 @@
 //   spelled_path_probe
 //
 // It makes a folder of its own under the system's temporary folder, with the files the checks need, runs the checks on it, and takes it away (only the files and folders it made, by their
-// own names). It checks 3dc/spelled_path.h and posix/os_compat_posix.cpp, the two things every open of the game's own files goes through:
+// own names). It checks avpx/engine/files/spelled_path.h and avpx/platform/linux/os_compat_posix.cpp, the two things every open of the game's own files goes through:
 //  - a name in lower case finds the file the disk spells in capitals, in the file and in each folder of the path ("fmvs/menubackground.bik" is "FMVs/Menubackground.bik");
 //  - a file that is not there is not made up: the answer is true (the open then fails by itself) and the name keeps the spelling given from the first part that is missing;
 //  - a folder that holds two names that differ only in capitals REFUSES a name that is either of them, in any spelling: the answer is false, nothing is opened, and the refusal is said;

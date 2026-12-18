@@ -1,7 +1,7 @@
 // The test of the OpenGL renderer's pictures: what the game writes into one is what OpenGL holds. Written 2026-12-15 for the AvP port.
 //
 // WHAT IT'S FOR: the game makes a picture, locks it, writes its pixels in Direct3D's byte order, and unlocks it; the OpenGL renderer sends them to a texture
-// (3dc/gl_picture.h). A picture that comes out different on the card is a wrong colour on the screen, and a number from a level file that makes one is a bug in
+// (avpx/renderer/opengl/gl_picture.h). A picture that comes out different on the card is a wrong colour on the screen, and a number from a level file that makes one is a bug in
 // somebody's machine. So this makes pictures on this machine's own OpenGL, on a window that is never shown, writes known pixels and reads each one back
 // with glGetTexImage: every byte has to come back as it should (the colours in OpenGL's order, the 16-bit pixels spread over 8 bits, the grey as it was, every
 // smaller copy as its own, the part of a picture past what was asked zero). And a size, a bit count or a number of copies that is outside its range, or is

@@ -1,7 +1,7 @@
 {
 	"copy": [
-		"3dc",
-		"win32",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -9,7 +9,7 @@
 			"name": "the room for far locations is counted the old way, one for each module",
 			"changes": [
 				{
-					"file": "3dc/avp/pfarlocs.cpp",
+					"file": "avpx/game/alien-paths/pfarlocs.cpp",
 					"from": "\t\t\t\tmodulearray++;\n\t\t\t\tFL_TotalNumAuxLocs += FAR_MAX_LOCS;",
 					"to": "\t\t\t\tmodulearray++;"
 				}
@@ -19,7 +19,7 @@
 			"name": "a four-cornered ceiling's 4th corner is read as its 3rd again",
 			"changes": [
 				{
-					"file": "3dc/avp/pfarlocs.cpp",
+					"file": "avpx/game/alien-paths/pfarlocs.cpp",
 					"from": "if(polygonData.PolyPoint[3].vy > tmpHeight) tmpHeight = polygonData.PolyPoint[3].vy;",
 					"to": "if(polygonData.PolyPoint[3].vy > tmpHeight) tmpHeight = polygonData.PolyPoint[2].vy;"
 				}
@@ -29,7 +29,7 @@
 			"name": "a four-cornered floor's 4th corner is read as its 3rd again",
 			"changes": [
 				{
-					"file": "3dc/avp/pfarlocs.cpp",
+					"file": "avpx/game/alien-paths/pfarlocs.cpp",
 					"from": "if(polygonData.PolyPoint[3].vy < tmpHeight) tmpHeight = polygonData.PolyPoint[3].vy;",
 					"to": "if(polygonData.PolyPoint[3].vy < tmpHeight) tmpHeight = polygonData.PolyPoint[2].vy;"
 				}

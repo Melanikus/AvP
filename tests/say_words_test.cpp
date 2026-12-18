@@ -1,4 +1,4 @@
-// The test of a SAY mark's words and its line (3dc/say_words.h). Written 2026-11-21 by Melanikus (Frost) for the AvP port.
+// The test of a SAY mark's words and its line (avpx/testing/support/say_words.h). Written 2026-11-21 by Melanikus (Frost) for the AvP port.
 //
 // WHAT IT'S FOR: with -dev -saymarks, what the player types after SAY (or the F2 mark key) drops a MARK line into the probe's log
 // (hudson_saymarks.h), so "if I say 'stuck' in SAY log do you see it" (the owner) is answered by reading the log. The words come from a

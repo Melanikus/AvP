@@ -146,7 +146,7 @@ static void TestTheList()
 {
 	puts("2. where relay_list.cpp turns it off (by reading the source)");
 
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(source.size() > 50000, "relay_list.cpp was found and read");
 
 	std::string const call = SourceSlice(source, "Answer CallChecked(Shared *s, const wchar_t *method, const wchar_t *path, const char *body, char *answer, size_t room, KeyCheck &check)\n\t{",

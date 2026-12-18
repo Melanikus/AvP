@@ -4,7 +4,7 @@
 // as it was, then writes the end mark. Nothing else from the bigger file comes along.
 //
 // Why: the MelPyth mod's sound file (MelPyth\fastfile\common.ffl) holds 15 sounds, but the game only takes 4 of them (the
-// list is kNewWeaponSounds in 3dc/avp/psndproj.cpp). The other 11 are the mod's own versions of sounds the game already
+// list is kNewWeaponSounds in avpx/engine/sound/psndproj.cpp). The other 11 are the mod's own versions of sounds the game already
 // has, and the user ruled that the game keeps its own. So the file we ship holds just the 4.
 //
 // How to run it, with node, from the folder that holds the file it reads (see the names' check below). The new file goes in that
@@ -18,7 +18,7 @@
 // anything by mistake. It stops, writing nothing, if a name isn't found, or is found twice, or if anything in the bigger file
 // isn't the way the game's reader expects.
 //
-// The layout of a sound file, the same as 3dc/avp/weapon_sound_bank.h describes:
+// The layout of a sound file, the same as avpx/game/weapons/weapon_sound_bank.h describes:
 //   a row of entries, then two bytes of 255 that mark the end. Each entry is:
 //   one byte, the sound's number
 //   one byte, how far to shift its pitch

@@ -1,4 +1,4 @@
-// The test of the texture manager's slots around a lost device (3dc/TextureManager.cpp). Written 2026-11-23 by Melanikus (Frost) for the AvP port.
+// The test of the texture manager's slots around a lost device (avpx/renderer/shared/TextureManager.cpp). Written 2026-11-23 by Melanikus (Frost) for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -186,7 +186,7 @@ const std::string &FF_GetFastFileName(int32_t)
 	return none;
 }
 
-// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// FileStream says in the game's log why a file too big to read isn't read (avpx/engine/files/input_file_size.h). Every file this test opens is small,
 // so it never says anything there; this stand-in for the game's log writes nowhere.
 void LogString(const std::string &)
 {

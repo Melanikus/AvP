@@ -1,4 +1,4 @@
-// gl_hud_shader_probe.cpp: DRAWS with the OpenGL shaders of the flat screen (shaders/glsl/orthoVertex.vsh.glsl, orthoPixel.psh.glsl, tallText.vsh.glsl, tallText.psh.glsl) on a
+// gl_hud_shader_probe.cpp: DRAWS with the OpenGL shaders of the flat screen (avpx/shaders/glsl/orthoVertex.vsh.glsl, orthoPixel.psh.glsl, tallText.vsh.glsl, tallText.psh.glsl) on a
 // real OpenGL 3.3 core window that is never shown, reads the picture back and checks the pixels. Written 2026-12-15 for the AvP port (the OpenGL build).
 //
 // WHAT IT TRIES. That each shader compiles and links on the server's OpenGL, and that what is drawn is what the HLSL shader it was written from would draw:
@@ -11,7 +11,7 @@
 // shader) and "#line 1" in front of each file; this probe puts in front of them the same, written the way the loader's rules say (FromDirect3D takes Direct3D's clip space, depth 0 to w, to OpenGL's, -w to w; AlphaTested drops a pixel of alpha 0), so a
 // difference between the loader's helpers and these is a thing to look at when they are put together. The matrix goes up turned over (row-major to OpenGL's), as the loader does.
 //
-// Needs DISPLAY and OpenGL 3.3 core. Run from the top of the repository (the shaders are read from shaders/glsl/ of the folder it is run in). Prints "N ok, M failed".
+// Needs DISPLAY and OpenGL 3.3 core. Run from the top of the repository (the shaders are read from avpx/shaders/glsl/ of the folder it is run in). Prints "N ok, M failed".
 #include "platform_gl.h"
 #include "platform_gl_readback.h"
 #include "platform_x11.h"
@@ -103,7 +103,7 @@ static const char *kPixelPrefix =
 
 static GLuint Compile(GLenum kind, const std::string &file, std::string *log)
 {
-	std::string const body = ShaderFileText("shaders/glsl/" + file);
+	std::string const body = ShaderFileText("avpx/shaders/glsl/" + file);
 
 	if (body.empty())
 	{

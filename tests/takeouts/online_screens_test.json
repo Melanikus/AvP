@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "a name keeps every byte as it is",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "to[used++] = (letter >= 32 && letter <= 126) ? (char)letter : '?';",
 					"to": "to[used++] = (char)letter;"
 				}
@@ -18,7 +19,7 @@
 			"name": "a name keeps 127 and the bytes above it",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "(letter >= 32 && letter <= 126)",
 					"to": "(letter >= 32)"
 				}
@@ -28,7 +29,7 @@
 			"name": "a name is read past the bytes it is given",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "for (size_t i = 0; from && i < mostBytes && used + 1 < toSize; i++)",
 					"to": "for (size_t i = 0; from && used + 1 < toSize; i++)"
 				}
@@ -38,7 +39,7 @@
 			"name": "a name fills its room to the last byte, leaving none for its 0",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "used + 1 < toSize",
 					"to": "used < toSize"
 				}
@@ -48,7 +49,7 @@
 			"name": "a room of no bytes is written",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (toSize == 0)",
 					"to": "if (false)"
 				}
@@ -58,7 +59,7 @@
 			"name": "a shortened name has no dots",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "text[keep] = '.';",
 					"to": "text[keep] = '\\0';"
 				}
@@ -68,7 +69,7 @@
 			"name": "a shortened name can grow past its room",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "while (keep < length - 2)",
 					"to": "while (keep < length)"
 				}
@@ -78,7 +79,7 @@
 			"name": "a column too narrow for the dots still gets them",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (dots > mostWidth)",
 					"to": "if (false)"
 				}
@@ -88,7 +89,7 @@
 			"name": "a name too wide is left as it is",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (width <= mostWidth)",
 					"to": "if (true)"
 				}
@@ -98,7 +99,7 @@
 			"name": "one letter too wide is kept as two dots",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (length < 2)",
 					"to": "if (false)"
 				}
@@ -108,7 +109,7 @@
 			"name": "a letter's width is taken below 0",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "return Between(widthOf((unsigned char)letter), 0, 1000);",
 					"to": "return Between(widthOf((unsigned char)letter), -1000000, 1000);"
 				}
@@ -118,7 +119,7 @@
 			"name": "the spaces before a bracket stay in the name",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "while (nameEnd > 0 && sessionName[nameEnd - 1] == ' ')",
 					"to": "while (false)"
 				}
@@ -128,7 +129,7 @@
 			"name": "a name that does not end with a bracket is split",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (length >= 2 && sessionName[length - 1] == ')')",
 					"to": "if (length >= 2)"
 				}
@@ -138,7 +139,7 @@
 			"name": "the players part is copied as it comes",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "OnlineScreens_SafeName(sessionName + open + 1, length - open - 2, players, playersSize);",
 					"to": "{ size_t const n = (length - open - 2 < playersSize - 1) ? length - open - 2 : playersSize - 1; memcpy(players, sessionName + open + 1, n); players[n] = '\\0'; }"
 				}
@@ -148,7 +149,7 @@
 			"name": "a code is told apart by its first seven letters",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "memcmp(a.code, b.code, sizeof(a.code)) == 0",
 					"to": "memcmp(a.code, b.code, sizeof(a.code) - 1) == 0"
 				}
@@ -158,7 +159,7 @@
 			"name": "games on this network are told apart by their address alone",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "return a.host == b.host && a.port == b.port;",
 					"to": "return a.host == b.host;"
 				}
@@ -168,7 +169,7 @@
 			"name": "a relay game and a game on this network can be the same game",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (a.throughRelay != b.throughRelay)",
 					"to": "if (false)"
 				}
@@ -178,7 +179,7 @@
 			"name": "a game that was gone already comes back",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (before[j].gone)",
 					"to": "if (false)"
 				}
@@ -188,7 +189,7 @@
 			"name": "a game that went can still be joined",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "out[made].canJoin = false;",
 					"to": ""
 				}
@@ -198,7 +199,7 @@
 			"name": "a game that went keeps its old place in the list",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "out[made].session = -1;",
 					"to": ""
 				}
@@ -208,7 +209,7 @@
 			"name": "a game that went is not marked gone",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "out[made].gone = true;",
 					"to": ""
 				}
@@ -218,7 +219,7 @@
 			"name": "a game that went is written past the room",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "for (int j = 0; before && j < beforeCount && made < mostOut; j++)",
 					"to": "for (int j = 0; before && j < beforeCount; j++)"
 				}
@@ -228,7 +229,7 @@
 			"name": "the games there now are written past the room",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "for (int i = 0; now && i < nowCount && made < mostOut; i++)",
 					"to": "for (int i = 0; now && i < nowCount; i++)"
 				}
@@ -238,7 +239,7 @@
 			"name": "a game on this network gets a ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (!throughRelay)",
 					"to": "if (false)"
 				}
@@ -248,7 +249,7 @@
 			"name": "a relay nobody has timed gets a ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (joinerMs < 0)",
 					"to": "if (false)"
 				}
@@ -258,7 +259,7 @@
 			"name": "the host's time is left out of the ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Between(joinerMs, 0, kRelayListMostHostMs) + Between(hostMs, 0, kRelayListMostHostMs)",
 					"to": "Between(joinerMs, 0, kRelayListMostHostMs)"
 				}
@@ -268,7 +269,7 @@
 			"name": "the host's time isn't capped",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "+ Between(hostMs, 0, kRelayListMostHostMs)",
 					"to": "+ Between(hostMs, 0, 1000000)"
 				}
@@ -278,7 +279,7 @@
 			"name": "a host's time below 0 is taken off the ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Between(hostMs, 0, kRelayListMostHostMs)",
 					"to": "Between(hostMs, -1000, kRelayListMostHostMs)"
 				}
@@ -288,7 +289,7 @@
 			"name": "the seconds left are rounded down",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "(mostMs - gone + 999) / 1000",
 					"to": "(mostMs - gone) / 1000"
 				}
@@ -298,7 +299,7 @@
 			"name": "a wait goes on past its end",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (gone >= mostMs)",
 					"to": "if (false)"
 				}
@@ -308,7 +309,7 @@
 			"name": "a screen has no words",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"Esc gives up\",",
 					"to": "\"\","
 				}
@@ -318,7 +319,7 @@
 			"name": "a wait's words leave out its seconds",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"%s (%d s)\"",
 					"to": "\"%s\""
 				}
@@ -328,7 +329,7 @@
 			"name": "a name longer than a row is kept whole",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "char letters[kOnlineRowLetters];",
 					"to": "char letters[kOnlineRowLetters + 20];"
 				}
@@ -338,7 +339,7 @@
 			"name": "the listed line leaves out the relay's region",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Put(region, sizeof(region), safeRegion);",
 					"to": "Put(region, sizeof(region), \"\");"
 				}
@@ -348,7 +349,7 @@
 			"name": "the listed line's round trip isn't capped",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "region, Between(ms, 0, kRelayListMostHostMs)",
 					"to": "region, Between(ms, 0, 2000000000)"
 				}
@@ -358,7 +359,7 @@
 			"name": "the play line leaves out the relay's region",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Put(place, sizeof(place), (safeRegion && safeRegion[0] != '\\0') ? safeRegion : OnlineScreens_Words(kOnlineWordsARelay));",
 					"to": "Put(place, sizeof(place), OnlineScreens_Words(kOnlineWordsARelay));"
 				}
@@ -368,7 +369,7 @@
 			"name": "an unknown region is left empty in play",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "? safeRegion : OnlineScreens_Words(kOnlineWordsARelay)",
 					"to": "? safeRegion : \"\""
 				}
@@ -378,7 +379,7 @@
 			"name": "the joiner says it hosts",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "isHost ? kOnlineWordsHostingThrough : kOnlineWordsJoinedThrough",
 					"to": "kOnlineWordsHostingThrough"
 				}
@@ -388,7 +389,7 @@
 			"name": "a time not yet measured shows as 0 ms",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (ms < 0)",
 					"to": "if (false)"
 				}
@@ -398,7 +399,7 @@
 			"name": "the play line's round trip isn't capped",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "place, Between(ms, 0, kRelayListMostHostMs)",
 					"to": "place, Between(ms, 0, 2000000000)"
 				}
@@ -408,7 +409,7 @@
 			"name": "a region is never cut to its 16 letters",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "char region[kRelayListRegionLetters + 1];",
 					"to": "char region[64];"
 				}
@@ -418,7 +419,7 @@
 			"name": "an empty region still says through",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (!safeRegion || safeRegion[0] == '\\0')",
 					"to": "if (!safeRegion)"
 				}
@@ -428,7 +429,7 @@
 			"name": "the room's reason is left out",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Put(why, sizeof(why), safeWhy);",
 					"to": "Put(why, sizeof(why), \"\");"
 				}
@@ -438,7 +439,7 @@
 			"name": "no reason still gives a colon",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (!safeWhy || safeWhy[0] == '\\0')",
 					"to": "if (false)"
 				}
@@ -448,7 +449,7 @@
 			"name": "the host is not told who asks",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"%s asks to join (%d s)\", RowName(safeName).letters",
 					"to": "\"%s asks to join (%d s)\", \"\""
 				}
@@ -458,7 +459,7 @@
 			"name": "the tail turns anticlockwise",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "double const angle = lead - i * step;",
 					"to": "double const angle = -lead - i * step;"
 				}
@@ -468,7 +469,7 @@
 			"name": "the tail turns by something other than the clock",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "(double)(ms % kOnlineTailTurnMs)",
 					"to": "(double)(ms % (kOnlineTailTurnMs + 1))"
 				}
@@ -478,7 +479,7 @@
 			"name": "the tail's size isn't kept in its range",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "double const s = Between(size, kOnlineTailSmallest, kOnlineTailBiggest);",
 					"to": "double const s = size;"
 				}
@@ -488,7 +489,7 @@
 			"name": "the tail's middle isn't kept near the screen",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "double const middleX = Between(centreX, -kOnlineTailFarthest, kOnlineTailFarthest);",
 					"to": "double const middleX = centreX;"
 				}
@@ -498,7 +499,7 @@
 			"name": "the bones never fade",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "piece.brightness = 230 - (i - 1) * 11;",
 					"to": "piece.brightness = 230;"
 				}
@@ -508,7 +509,7 @@
 			"name": "a bone's corners don't go round in order",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "piece.corner[2].y = Pixel(atY + aheadY * halfLong + outY * halfWide);",
 					"to": "piece.corner[2].y = Pixel(atY - aheadY * halfLong + outY * halfWide);"
 				}
@@ -518,7 +519,7 @@
 			"name": "the blade's point is behind it",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "piece.corner[2].y = Pixel(atY + aheadY * length * 0.60);",
 					"to": "piece.corner[2].y = Pixel(atY - aheadY * length * 0.60);"
 				}
@@ -528,7 +529,7 @@
 			"name": "a check code of 7 digits is shown",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\tif (digits[6] != '\\0')\n\t{\n\t\treturn;\n\t}\n",
 					"to": ""
 				}
@@ -538,7 +539,7 @@
 			"name": "a letter in a check code is taken for a digit",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (!digits || digits[i] < '0' || digits[i] > '9')",
 					"to": "if (!digits || digits[i] == '\\0')"
 				}
@@ -548,7 +549,7 @@
 			"name": "the check code isn't split in two threes",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"Check code: %.3s %.3s\", digits, digits + 3",
 					"to": "\"Check code: %.6s\", digits"
 				}
@@ -558,7 +559,7 @@
 			"name": "a check code's line that's cut isn't ended",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\t_snprintf(words, size - 1, \"Check code: %.3s %.3s\", digits, digits + 3);\n\twords[size - 1] = '\\0';\n",
 					"to": "\t_snprintf(words, size - 1, \"Check code: %.3s %.3s\", digits, digits + 3);\n"
 				}
@@ -568,7 +569,7 @@
 			"name": "SOURCE: the screen asking the host doesn't show the joiner's check code",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\tTwoLines(line, OnlineScreens_Words(kOnlineWordsEscGivesUp), true);\n\t\tDrawTheCheckCode();\n",
 					"to": "\t\tTwoLines(line, OnlineScreens_Words(kOnlineWordsEscGivesUp), true);\n"
 				}
@@ -578,7 +579,7 @@
 			"name": "SOURCE: the host is shown the check code of no joiner in particular",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "!Net_JoinRequestCheckCode(askingWho, digits)",
 					"to": "!Net_JoinRequestCheckCode(NetJoinWho(), digits)"
 				}
@@ -588,7 +589,7 @@
 			"name": "SOURCE: the host's check code isn't drawn",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "\t\tif (checkCodeLine[0])\n\t\t{\n\t\t\tRenderSmallMenuText(checkCodeLine, MENU_CENTREX, 58,",
 					"to": "\t\tif (false)\n\t\t{\n\t\t\tRenderSmallMenuText(checkCodeLine, MENU_CENTREX, 58,"
 				}
@@ -598,7 +599,7 @@
 			"name": "a name is never cut in play",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "char place[kRelayListShownNameLetters + 1];",
 					"to": "char place[64];"
 				}
@@ -608,7 +609,7 @@
 			"name": "the joiner's own time to the server is never said",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "else if (serverMs < 0)",
 					"to": "else if (true)"
 				}
@@ -618,7 +619,7 @@
 			"name": "the host's line doesn't say what its time measures",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"%s %s, %d ms (round trip, host to server)\"",
 					"to": "\"%s %s, %d ms\""
 				}
@@ -628,7 +629,7 @@
 			"name": "a search keeps letters the fonts lack",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "OnlineScreens_SafeName(typed, typedBytes, letters, sizeof(letters));",
 					"to": "{ size_t n = 0; while (typed && n < typedBytes && n < kOnlineSearchLetters && typed[n]) { letters[n] = typed[n]; n++; } letters[n] = '\\0'; }"
 				}
@@ -638,7 +639,7 @@
 			"name": "a search is never cut to its 20 letters",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "char letters[kOnlineSearchLetters + 1];",
 					"to": "char letters[64];"
 				}
@@ -648,7 +649,7 @@
 			"name": "a search cares about capitals",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Small(safeName[start + i]) == Small(safeSearch[i])",
 					"to": "safeName[start + i] == safeSearch[i]"
 				}
@@ -658,7 +659,7 @@
 			"name": "more than A to Z count as capitals",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "(letter >= 'A' && letter <= 'Z')",
 					"to": "(letter >= 'A' && letter <= '_')"
 				}
@@ -668,7 +669,7 @@
 			"name": "an empty search takes no game",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\t\treturn true;\n\t}\n\n\tif (!safeName)",
 					"to": "\t\treturn false;\n\t}\n\n\tif (!safeName)"
 				}
@@ -678,7 +679,7 @@
 			"name": "no name has everything in it",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\tif (!safeName)\n\t{\n\t\treturn false;",
 					"to": "\tif (!safeName)\n\t{\n\t\treturn true;"
 				}
@@ -688,7 +689,7 @@
 			"name": "only the start of a name is looked at",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "for (size_t start = 0; safeName[start] != '\\0'; start++)",
 					"to": "for (size_t start = 0; safeName[start] != '\\0' && start < 1; start++)"
 				}
@@ -698,7 +699,7 @@
 			"name": "the fetching line names no server",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"Fetching %s's open sessions\", ServerName(safeServer).letters",
 					"to": "\"Fetching %s's open sessions\", \"\""
 				}
@@ -708,7 +709,7 @@
 			"name": "one session is called sessions",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "else if (sessions == 1)",
 					"to": "else if (false)"
 				}
@@ -718,7 +719,7 @@
 			"name": "no sessions is called two",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (sessions <= 0)",
 					"to": "if (false)"
 				}
@@ -728,7 +729,7 @@
 			"name": "the sessions' count isn't capped",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "Between(sessions, 2, 999)",
 					"to": "Between(sessions, 2, 2000000000)"
 				}
@@ -738,7 +739,7 @@
 			"name": "a failure to connect names no server",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"Couldn't connect to %s\", ServerName(safeServer).letters",
 					"to": "\"Couldn't connect to %s\", \"\""
 				}
@@ -748,7 +749,7 @@
 			"name": "a failure to fetch says it never connected",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "\"Connected to %s, but couldn't fetch its open sessions\"",
 					"to": "\"Couldn't connect to %s\""
 				}
@@ -758,7 +759,7 @@
 			"name": "a server's name is never cut",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "char letters[kRelayListHostLetters + 1];",
 					"to": "char letters[128];"
 				}
@@ -768,7 +769,7 @@
 			"name": "SOURCE: the relay line in play is drawn at the top, under the tag",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "int const top = ShadowStatus_Bottom() + margin;",
 					"to": "int const top = margin;"
 				}
@@ -778,7 +779,7 @@
 			"name": "SOURCE: a split line's second half is drawn from the very top, over the tag",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "LineAtTheTopRight(bracket + 1, top + lineHeight, margin);",
 					"to": "LineAtTheTopRight(bracket + 1, margin + lineHeight, margin);"
 				}
@@ -788,7 +789,7 @@
 			"name": "SOURCE: the tag's room leaves out its last line",
 			"changes": [
 				{
-					"file": "3dc/d3d_render.cpp",
+					"file": "avpx/renderer/shared/d3d_render.cpp",
 					"from": "return sizes.margin / 2 + sizes.lineHeight * kShadowStatusMostLines + sizes.margin;",
 					"to": "return sizes.margin / 2 + sizes.lineHeight * (kShadowStatusMostLines - 1) + sizes.margin;"
 				}
@@ -798,7 +799,7 @@
 			"name": "SOURCE: the tag's room is said without -dev too",
 			"changes": [
 				{
-					"file": "3dc/d3d_render.cpp",
+					"file": "avpx/renderer/shared/d3d_render.cpp",
 					"from": "\tif (!DevMode || !ShadowStatusOn)\n\t{\n\t\treturn 0;",
 					"to": "\tif (!ShadowStatusOn)\n\t{\n\t\treturn 0;"
 				}
@@ -808,7 +809,7 @@
 			"name": "SOURCE: the tag has more lines than its room",
 			"changes": [
 				{
-					"file": "3dc/d3d_render.cpp",
+					"file": "avpx/renderer/shared/d3d_render.cpp",
 					"from": "enum { kMostLines = kShadowStatusMostLines, kLineLength = 48 };",
 					"to": "enum { kMostLines = kShadowStatusMostLines + 1, kLineLength = 48 };"
 				}
@@ -818,7 +819,7 @@
 			"name": "SelectAgain never looks for the game, so a Refresh puts the selection on its old row number, whatever game is there now",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (OnlineScreens_SameGame(selected, rows[i].key))",
 					"to": "if (false)"
 				}
@@ -828,7 +829,7 @@
 			"name": "SelectAgain gives back a row past the last one, or before the first, when the selected game has gone",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "return Between(selectedRow, 0, count - 1);",
 					"to": "return selectedRow;"
 				}
@@ -838,7 +839,7 @@
 			"name": "with no rows, or none to read, the first row is still selected",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (!rows || count <= 0)\n\t{\n\t\treturn -1;",
 					"to": "if (!rows || count <= 0)\n\t{\n\t\treturn 0;"
 				}
@@ -848,7 +849,7 @@
 			"name": "SOURCE: after a Refresh, the selection goes to the first game, not back to the one it was on",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "int const again = lastGameKept ? OnlineScreens_SelectAgain(lastGame, lastGameRow, visible, visibleCount) : (visibleCount > 0 ? 0 : -1);",
 					"to": "int const again = visibleCount > 0 ? 0 : -1;"
 				}
@@ -858,7 +859,7 @@
 			"name": "SOURCE: the page never keeps the game the selection is on",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\tlastGame = selected;\n\t\tlastGameRow = oldElement - kFirstGameElement;\n\t\tlastGameKept = true;\n",
 					"to": ""
 				}
@@ -868,7 +869,7 @@
 			"name": "SOURCE: a page just opened goes back to a game from before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\tlastGameKept = false;\n\tStartFetching();",
 					"to": "\tStartFetching();"
 				}
@@ -878,7 +879,7 @@
 			"name": "SOURCE: while the list is shown, the selection keeps its row number instead of following its game",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "int const again = OnlineScreens_SelectAgain(selected, oldElement - kFirstGameElement, visible, visibleCount);",
 					"to": "int const again = oldElement - kFirstGameElement;"
 				}
@@ -888,7 +889,7 @@
 			"name": "the play line's round trip isn't capped, for a joiner with no time to the server",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "through server)\", OnlineScreens_Words(start), place,\n\t\t\tBetween(ms, 0, kRelayListMostHostMs));",
 					"to": "through server)\", OnlineScreens_Words(start), place,\n\t\t\tms);"
 				}
@@ -898,7 +899,7 @@
 			"name": "SOURCE: the relay's news is shown while a join request is answered, over the check code",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\tif (held)\n\t{\n\t\tnewsAt = Now();\n\t\treturn false;\n\t}",
 					"to": "\tif (held && false)\n\t{\n\t\tnewsAt = Now();\n\t\treturn false;\n\t}"
 				}
@@ -908,7 +909,7 @@
 			"name": "SOURCE: the co-op host page never holds the relay's news back",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "OnlineHost_NewsLine(relayNews, sizeof(relayNews), answering))",
 					"to": "OnlineHost_NewsLine(relayNews, sizeof(relayNews), false))"
 				}
@@ -918,7 +919,7 @@
 			"name": "SOURCE: the relay's news is drawn at y 56 again, over the check code at 58",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "RenderSmallMenuText(relayNews, MENU_CENTREX, 40,",
 					"to": "RenderSmallMenuText(relayNews, MENU_CENTREX, answering ? 56 : 40,"
 				}
@@ -928,7 +929,7 @@
 			"name": "while the page is timing the relay, the ping is a question mark",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "joinerMs == kOnlineJoinerMsMeasuring ? \"...\" : \"?\"",
 					"to": "\"?\""
 				}
@@ -938,7 +939,7 @@
 			"name": "a campaign game shows the name its host sent",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (campaignName)",
 					"to": "if (campaignName && !hostsName)"
 				}
@@ -948,7 +949,7 @@
 			"name": "a campaign level's name isn't made safe",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "OnlineScreens_SafeName(campaignName, strlen(campaignName), words, size);",
 					"to": "Put(words, size, campaignName);"
 				}
@@ -958,7 +959,7 @@
 			"name": "a host's level name is read to its 0, past the bytes it was given",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "hostsName ? hostsNameBytes : 0",
 					"to": "hostsName ? strlen(hostsName) : 0"
 				}
@@ -968,7 +969,7 @@
 			"name": "only a campaign place with no name shows \"-\"",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.cpp",
+					"file": "avpx/game/menus/online_screens.cpp",
 					"from": "if (words[0] == '\\0')\n\t{\n\t\tPut(words, size, \"-\");\n\t}\n}\n\n// ---- The ping column",
 					"to": "if (words[0] == '\\0' && campaignName)\n\t{\n\t\tPut(words, size, \"-\");\n\t}\n}\n\n// ---- The ping column"
 				}
@@ -978,7 +979,7 @@
 			"name": "SOURCE: the page never gives the campaign's name, so a campaign game shows the host's",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "OnlineScreens_LevelWords(onACampaign ? CoopMenu_LevelName(campaign, campaignLevel) : NULL,",
 					"to": "OnlineScreens_LevelWords(NULL,"
 				}
@@ -988,7 +989,7 @@
 			"name": "SOURCE: the place is looked for on the multiplayer list, where the co-op numbers mean other levels",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "LevelList_CampaignAt(session.levelIndex, MAX_NO_OF_COOPERATIVE_EPISODES,",
 					"to": "LevelList_CampaignAt(session.levelIndex, MAX_NO_OF_MULTIPLAYER_EPISODES,"
 				}
@@ -998,7 +999,7 @@
 			"name": "SOURCE: a game that is not co-op is named as a campaign level too",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "bool const onACampaign = session.gameStyle == NGT_Coop &&",
 					"to": "bool const onACampaign ="
 				}
@@ -1008,7 +1009,7 @@
 			"name": "SOURCE: the host's level name is written into the column the old way first",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "OnlineScreens_LevelWords(onACampaign ? CoopMenu_LevelName(campaign, campaignLevel) : NULL, session.levelName,",
 					"to": "OnlineScreens_SafeName(session.levelName, sizeof(session.levelName), row.level, sizeof(row.level));\n\t\tOnlineScreens_LevelWords(onACampaign ? CoopMenu_LevelName(campaign, campaignLevel) : NULL, session.levelName,"
 				}
@@ -1018,7 +1019,7 @@
 			"name": "SOURCE: the host's screen doesn't say what not comparing the code means",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "OnlinePage_DrawCheckCodeHelp(OnlineScreens_Words(kOnlineWordsCheckCodeMeansHost), OnlineScreens_Words(kOnlineWordsCheckCodeSkipped),",
 					"to": "OnlinePage_DrawCheckCodeHelp(OnlineScreens_Words(kOnlineWordsCheckCodeMeansHost), NULL,"
 				}
@@ -1028,7 +1029,7 @@
 			"name": "RULE: the check code's two help lines are 10 apart again, on each other",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.h",
+					"file": "avpx/game/menus/online_screens.h",
 					"from": "\tat.secondTop = at.firstTop + at.firstLines * kOnlineHelpLineHeight + kOnlineHelpGap;",
 					"to": "\tat.secondTop = at.firstTop + 10;"
 				}
@@ -1038,7 +1039,7 @@
 			"name": "RULE: the help lines go past their limit",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.h",
+					"file": "avpx/game/menus/online_screens.h",
 					"from": "\troom = room < 0 ? 0 : room;",
 					"to": "\troom = 99;"
 				}
@@ -1048,7 +1049,7 @@
 			"name": "SOURCE: the joining page draws its help lines with no limit",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\t\tkWordsTop + 50, kOnlineHelpPageBottom);",
 					"to": "\t\t\tkWordsTop + 50, 9999);"
 				}
@@ -1058,7 +1059,7 @@
 			"name": "SOURCE: the host's help lines go over its answer rows",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "\t\t\t\t58, y - kOnlineHelpGap);",
 					"to": "\t\t\t\t58, 480);"
 				}
@@ -1068,7 +1069,7 @@
 			"name": "RULE: a narrower help text isn't centred between the menus' edges",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens.h",
+					"file": "avpx/game/menus/online_screens.h",
 					"from": "\treturn width <= 0 || width >= widest ? kOnlineHelpLeft : kOnlineHelpLeft + (widest - width) / 2;",
 					"to": "\treturn kOnlineHelpLeft;"
 				}
@@ -1078,7 +1079,7 @@
 			"name": "SOURCE: a help text of two lines isn't evened out, so a last word can sit on a line of its own",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\treturn wide;\n}",
 					"to": "\treturn widest;\n}"
 				}
@@ -1088,7 +1089,7 @@
 			"name": "SOURCE: the join's wait closes a frame whether or not one is open",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\tjoinClosedAFrame = ThisFramesRenderingIsOpen();",
 					"to": "\t\tjoinClosedAFrame = true;"
 				}
@@ -1098,7 +1099,7 @@
 			"name": "SOURCE: the join's wait gives back a frame it never closed",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\tif (joinClosedAFrame)\n\t\t{\n\t\t\tThisFramesRenderingHasBegun();",
 					"to": "\t\tif (true)\n\t\t{\n\t\t\tThisFramesRenderingHasBegun();"
 				}
@@ -1108,7 +1109,7 @@
 			"name": "SOURCE: a join the home network's rule refused says nothing",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/menus.cpp",
+					"file": "avpx/game/menus/menus.cpp",
 					"from": "\t\t\t\t\t\tOnlinePage_JoinFailed(Net_JoinRefusedWhy());\n",
 					"to": "\n"
 				}
@@ -1118,7 +1119,7 @@
 			"name": "SOURCE: the page's failure line is one line again",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "WrappedWords(failedLine, linesTop, 2, ONE_FIXED);",
 					"to": "WrappedWords(failedLine, linesTop, 1, ONE_FIXED);"
 				}
@@ -1128,7 +1129,7 @@
 			"name": "SOURCE: the failure line has its old 96 bytes",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "static char failedLine[200];",
 					"to": "static char failedLine[96];"
 				}
@@ -1138,7 +1139,7 @@
 			"name": "SOURCE: a line with no yes says nothing on the games page",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "case kRelayLineNoYes: words = TEXTSTRING_FINDGAMES_LINE_NOYES; break;",
 					"to": "case kRelayLineNoYes: break;"
 				}
@@ -1148,7 +1149,7 @@
 			"name": "SOURCE: a line that didn't answer says nothing on the games page",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "case kRelayLineNoAnswer: words = TEXTSTRING_FINDGAMES_LINE_NOANSWER; break;",
 					"to": "case kRelayLineNoAnswer: break;"
 				}
@@ -1158,7 +1159,7 @@
 			"name": "SOURCE: a line's name on the games page isn't made safe",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\tOnlineScreens_SafeName(now.line.name, kServersCfgNameLetters, name, sizeof(name));\n",
 					"to": "\tPut(name, sizeof(name), now.line.name);\n"
 				}
@@ -1168,7 +1169,7 @@
 			"name": "SOURCE: an approved line with no games up shows nothing, not even its ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "now.games > 0 ? -1 : TEXTSTRING_FINDGAMES_LINE_NOGAMES;",
 					"to": "-1;"
 				}
@@ -1178,7 +1179,7 @@
 			"name": "SOURCE: a line's words never carry its ping",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/frontend/online_screens_page.cpp",
+					"file": "avpx/game/menus/online_screens_page.cpp",
 					"from": "\t\tsnprintf(ping, sizeof(ping), \" - %s\", measured);\n",
 					"to": ""
 				}

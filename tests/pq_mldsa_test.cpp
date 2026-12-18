@@ -1,4 +1,4 @@
-// Tests of the game's post-quantum signature check, ML-DSA-87: 3dc/pq_signature_check.cpp, and the library under it, mldsa-native, as
+// Tests of the game's post-quantum signature check, ML-DSA-87: avpx/engine/network/pq_signature_check.cpp, and the library under it, mldsa-native, as
 // vcpkg builds it for the game (vcpkg-overlay-ports/mldsa-native). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // The library's upstream checks its code with proofs, but those are for 64-bit builds by other compilers, not for this one: 32-bit,

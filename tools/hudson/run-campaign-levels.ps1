@@ -39,7 +39,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # The three campaigns, in the order they're on the level row. The first is at place 13 of the co-op list, which is
-# the 13 levels made for co-op, numbered from 0. See 3dc/avp/win95/frontend/level_lists.h.
+# the 13 levels made for co-op, numbered from 0. See avpx/game/levels/level_lists.h.
 $firstPlace = 13
 $campaign = @(
     @('derelict', 'marine'), @('genshd1', 'marine'), @('invasion', 'marine'), @('odobenus', 'marine'), @('sulaco', 'marine'), @('hangar', 'marine'),

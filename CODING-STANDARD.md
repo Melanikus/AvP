@@ -102,14 +102,14 @@ the name is what makes the scan read the program wrongly.
 
 **What to do instead:** give the function a name of its own that is used nowhere else, such as `ReadTestBytes` for a test's helper
 that reads a file. Where the Windows name has to exist because the game calls it, as in the Linux build, the function is declared
-and defined under another name, `PosixShim_ReadFile` and so on, in `posix/include/windows.h` and `posix/os_compat_posix.cpp`, and
-`posix/include/windows.h` maps the Windows name onto it with one `#define`, as Windows' own headers map `CreateFile` to
+and defined under another name, `PosixShim_ReadFile` and so on, in `avpx/platform/linux/include/windows.h` and `avpx/platform/linux/os_compat_posix.cpp`, and
+`avpx/platform/linux/include/windows.h` maps the Windows name onto it with one `#define`, as Windows' own headers map `CreateFile` to
 `CreateFileW`. The game's calls keep the Windows names, and a call is not a definition, so nothing is refused. That header is the
 only place those names are mapped.
 
 **How we found it:** on 2026-12-12 six test helpers named like Windows file calls were renamed, and the check below was written.
 On 2026-12-18 it was run on the Linux build and found the nine file-call shims there named exactly like the Windows calls (18
-lines in `posix/`) and two more test helpers; all were renamed the same way.
+lines in `avpx/platform/linux/`) and two more test helpers; all were renamed the same way.
 
 **What enforces it:** the step "Refuse a function of ours named like a Windows file call" in the job "Release checks on Ubuntu" in
 `.github/workflows/tests.yml`. It reads every C and C++ file in the repository, line by line, and names each line that defines or

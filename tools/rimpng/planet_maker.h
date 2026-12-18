@@ -1,6 +1,6 @@
 // Turns a colour picture into a planet's or a moon's picture file, for tools/rimpng. Written 2026-12-08 for the AvP port.
 //
-// 3dc/planet_picture_file.h says what the file has to be: a picture wrapped round the body's ball, longitude across and latitude down, so twice
+// avpx/game/weather-water/planet_picture_file.h says what the file has to be: a picture wrapped round the body's ball, longitude across and latitude down, so twice
 // as wide as high (since 2026-12-14; before, a square picture of the disc). This only makes one. Unlike a relief map (map_maker.h), its
 // pixels are colours, so a smaller copy is the plain average of the four pixels it's made from.
 //

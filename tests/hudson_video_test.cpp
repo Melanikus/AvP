@@ -848,7 +848,7 @@ static std::string ReadSourceFile(char const *name)
 // all seven, so leaving one out can't be seen by making a film: the writer's own text is read for it.
 static void TestTheWriterNeedsAllItsFunctions()
 {
-	std::string const writer = ReadSourceFile("3dc/avp/hudson_video_writer.cpp");
+	std::string const writer = ReadSourceFile("avpx/testing/hudson/hudson_video_writer.cpp");
 
 	Check(writer.find("dllsAreLoaded = dll.Startup && dll.Shutdown && dll.CreateAttributes && dll.CreateMediaType && dll.CreateMemoryBuffer && dll.CreateSample && dll.CreateSinkWriter;")
 		!= std::string::npos, "SOURCE: the writer uses Media Foundation only with all seven of the functions it calls");

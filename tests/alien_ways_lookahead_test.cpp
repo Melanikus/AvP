@@ -1,4 +1,4 @@
-// The test of where an alien on its way aims (3dc/avp/alien_ways_lookahead.h, #109). Written 2026-11-08 by Melanikus for the AvP port.
+// The test of where an alien on its way aims (avpx/game/alien-paths/alien_ways_lookahead.h, #109). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //

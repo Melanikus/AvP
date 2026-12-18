@@ -1,4 +1,4 @@
-// The plan that puts a level's own sun on (3dc/level_sky.h): what each choice gives the sun's setters, which ones the launch words keep
+// The plan that puts a level's own sun on (avpx/game/weather-water/level_sky.h): what each choice gives the sun's setters, which ones the launch words keep
 // instead, and which levels put nothing on. Written 2026-12-06 for the AvP port.
 //
 // What it checks: a level of every default gives the sun the films had (G, OUR SUN at 90, a day of 24 seconds from 5 in the morning at

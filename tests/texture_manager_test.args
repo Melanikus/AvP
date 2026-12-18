@@ -1,8 +1,8 @@
 /std:c++17 /EHsc /MD /J /W3 /sdl /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE
 /Itests/texture_manager_test_stubs /FIgame_stand_ins.h
-/I3dc /Iwin32 /I3dc/avp/win95/frontend
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support
 tests/texture_manager_test.cpp
-3dc/TextureManager.cpp
-3dc/RimLoader.cpp
-3dc/FileStream.cpp
+avpx/renderer/shared/TextureManager.cpp
+avpx/engine/files/RimLoader.cpp
+avpx/engine/files/FileStream.cpp

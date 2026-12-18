@@ -1,4 +1,4 @@
-// avpx_rain_roofs_test: AvPx's rule for where its rain falls inside a ticked module (3dc/avp/avpx_rain_roofs.h AvPxRoofs_Make), on made-up worlds whose answer is
+// avpx_rain_roofs_test: AvPx's rule for where its rain falls inside a ticked module (avpx/game/weather-water/avpx_rain_roofs.h AvPxRoofs_Make), on made-up worlds whose answer is
 // worked out by hand. Written 2026-11-29 by Melanikus (Drake) for the AvP port (Bishop: the roof map as proper code for AvPx beta.3, red first).
 //
 // Every world is one module's box, 4 x 4 m and 5 m tall (x 0..4000, y -5000..0, z 0..4000; y grows downwards, so -5000 is its top), cut into 1 m cells, and a few

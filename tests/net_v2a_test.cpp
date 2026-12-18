@@ -1,4 +1,4 @@
-// Tests of 3dc/net_handshake_a.cpp, protocol version 2's handshake A on the game's side, against the relay's own bytes. Written 2026-11-09
+// Tests of avpx/engine/network/net_handshake_a.cpp, protocol version 2's handshake A on the game's side, against the relay's own bytes. Written 2026-11-09
 // by Melanikus for the AvP port.
 //
 // tests/vectors/crypto-v2.json is the relay's Java's whole handshake A, from fixed seeds (tests/vectors/README.md). From the file's own

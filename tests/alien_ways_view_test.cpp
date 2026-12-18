@@ -1,4 +1,4 @@
-// The test for 3dc/avp/alien_ways_view.h: the ALIEN WAYS developer view's lines, an alien's way drawn as coloured lines with a cross at
+// The test for avpx/game/alien-paths/alien_ways_view.h: the ALIEN WAYS developer view's lines, an alien's way drawn as coloured lines with a cross at
 // each point (issue #109). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game. Coordinates are
@@ -221,9 +221,9 @@ static void TestTheLimits()
 // The game's own files, read as text: the view is drawn where and when it should be, and never in a network game
 static void TestJoiningTheGame()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const ways = ReadSourceFile("3dc/avp/alien_ways.h");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const ways = ReadSourceFile("avpx/game/alien-paths/alien_ways.h");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
 
 	Check(!render.empty() && !ways.empty() && !winmain.empty(), "the game's files are there to read");
 
@@ -232,7 +232,7 @@ static void TestJoiningTheGame()
 	// (modified 2026-11-11 by Melanikus (Third) for the AvP port, #109, PO's decision R-LAVA-P2)
 	Check(Has(winmain, "if (devSwitch(\"-alienwaysview\"))\n\t\t{\n\t\t\tAlienWaysViewSwitchedOn = 1;"), "the view's own switch is a developer's");
 	Check(CountOf(winmain, "AlienWaysViewSwitchedOn = 1;") == 1 && !Has(render, "AlienWaysViewSwitchedOn = 1;"), "and nothing else turns the view on");
-	Check(Has(ReadSourceFile("3dc/avp/alien_ways.cpp"), "\nint AlienWaysViewSwitchedOn = 0;\n"), "and it starts off");
+	Check(Has(ReadSourceFile("avpx/game/alien-paths/alien_ways.cpp"), "\nint AlienWaysViewSwitchedOn = 0;\n"), "and it starts off");
 
 	std::string const draw = Between(render, "static void DrawAlienWays()\n{", "\n}\n");
 	Check(Has(draw, "if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)\n\t{\n\t\treturn;"), "the view is only drawn with its own developer switch, and never in a network game");
@@ -250,7 +250,7 @@ static void TestJoiningTheGame()
 	Check(Has(ways, "struct AlienWaysShown\n{\n\tconst AlienWaysPoint *points;\n\tint count;\n\tint heading;\n\tbool kept;") && Has(ways, "size_t AlienWays_WaysToShow(AlienWaysShown *out, size_t most);"), "the alien ways code gives the ways in the shape the view reads");
 	Check(Has(draw, "\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n") && Has(draw, "if (ends.empty())\n\t{\n\t\treturn;\n\t}\n\n\t// Every line about three pixels wide"),
 		"every way's lines are thickened, kept ways too, once they're all in the list (added 2026-11-11 by Melanikus (Third), the owner's ask)");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\avp\\alien_ways_view.cpp"), "and the game builds the view");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "avpx\\game\\alien-paths\\alien_ways_view.cpp"), "and the game builds the view");
 }
 
 // Thicker lines (added 2026-11-11 by Melanikus (Third) for the AvP port, #109; the owner: "let's make the line of alien path a bit

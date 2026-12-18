@@ -1,4 +1,4 @@
-// The test of the hooks that let go of what else lives on the card alone before the device is reset (3dc/device_reset_hooks.cpp). Written 2026-11-23 by
+// The test of the hooks that let go of what else lives on the card alone before the device is reset (avpx/renderer/shared/device_reset_hooks.cpp). Written 2026-11-23 by
 // Melanikus (Frost) for the AvP port.
 //
 // WHAT IT TESTS

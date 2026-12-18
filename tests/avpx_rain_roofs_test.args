@@ -1,6 +1,6 @@
 /std:c++17 /EHsc /MD /J /W3 /FC /Itests/every_test /FIevery_test.h
 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_MSVC_STL_HARDENING=1
-/I3dc/avp
+/Iavpx/engine/core /Iavpx/engine/memory /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/creatures /Iavpx/game/effects /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weapons /Iavpx/game/weather-water /Iavpx/renderer/shared /Iavpx/testing/hudson /Iavpx/testing/support
 tests/avpx_rain_roofs_test.cpp
-3dc/avp/avpx_rain_roofs.cpp
-3dc/avp/alien_ways_map.cpp
+avpx/game/weather-water/avpx_rain_roofs.cpp
+avpx/game/alien-paths/alien_ways_map.cpp

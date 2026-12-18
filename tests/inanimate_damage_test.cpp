@@ -86,7 +86,7 @@ static void TestTheDamageIsThere()
 {
 	puts("The damage done to an object, when there may be none (pvisible.cpp InanimateObjectIsDamaged):");
 
-	std::string const damaged = Between(ReadSourceFile("3dc/avp/pvisible.cpp"),
+	std::string const damaged = Between(ReadSourceFile("avpx/game/level-objects/pvisible.cpp"),
 		"void InanimateObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)\n{", "\n}\n");
 
 	std::string const read = "damage->";

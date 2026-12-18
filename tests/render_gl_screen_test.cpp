@@ -1,4 +1,4 @@
-// The test of 3dc/render_gl_screen.h: the list of sizes the player can choose, the places on it, and the fill colour. Written 2026-12-15 for the AvP port (the OpenGL build).
+// The test of avpx/renderer/opengl/render_gl_screen.h: the list of sizes the player can choose, the places on it, and the fill colour. Written 2026-12-15 for the AvP port (the OpenGL build).
 //
 // WHAT IT'S FOR. The video menu of the OpenGL build chooses from a list that is made, not read from a card: the usual sizes that fit the desktop, plus the window's own and
 // the desktop's. The desktop's size comes from the X server and the window's from the settings file, so both are numbers from outside. A list that holds a size no window can

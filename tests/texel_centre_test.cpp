@@ -1,4 +1,4 @@
-// The test of putting a polygon's corners in the middle of the texels they name (3dc/texel_centre.h, #148). Written 2026-11-08 by Melanikus for the AvP port.
+// The test of putting a polygon's corners in the middle of the texels they name (avpx/renderer/shared/texel_centre.h, #148). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -133,7 +133,7 @@ static void TestTheGame()
 {
 	puts("Every path that makes a texture coordinate goes through it:");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	Check(!render.empty(), "d3d_render.cpp is there to read");
 	Check(Has(render, "#include \"texel_centre.h\""), "and it has the sum");
 
@@ -163,7 +163,7 @@ static void TestTheGame()
 		&& CountOf(render, "(float)(vertices->V) * RecipH") == 0 && CountOf(render, "((float)vertices->V) * RecipH") == 0,
 		"and none of them is left on the old sum, which put a polygon's edge on the line between two texels");
 
-	std::string const still = ReadSourceFile("3dc/static_level.cpp");
+	std::string const still = ReadSourceFile("avpx/renderer/shared/static_level.cpp");
 	Check(Has(still, "#include \"texel_centre.h\"")
 		&& Has(still, "vertex.u = textured ? TexelCentre(coordinates[corner * 2 + 0], 1.0f, placed.recipWidth) : 0.0f;\n\t\tvertex.v = textured ? TexelCentre(coordinates[corner * 2 + 1], 1.0f, placed.recipHeight) : 0.0f;"),
 		"the still level's corners, sent to the card once, are the same sum, so they match the game's to the last digit");

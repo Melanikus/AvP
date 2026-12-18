@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "the scent test asks the list's first module, not the door",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\tModule *const door = AIModuleDoor_Find(list, kindOf, &kind);",
 					"to": "\tAIModuleDoor_Find(list, kindOf, &kind);\n\tModule *const door = list ? list[0] : 0;"
 				}
@@ -18,7 +19,7 @@
 			"name": "only the list's first module can be the door",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t\t\treturn *at;\n\t\t}\n",
 					"to": "\t\t\treturn *at;\n\t\t}\n\n\t\treturn 0;\n"
 				}
@@ -28,7 +29,7 @@
 			"name": "no list leaves the kind as it was",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t*kind = kAIModuleNotADoor;\n\n\tif (!list)\n\t{\n\t\treturn 0;\n\t}\n",
 					"to": "\tif (!list)\n\t{\n\t\treturn 0;\n\t}\n\n\t*kind = kAIModuleNotADoor;\n"
 				}
@@ -38,7 +39,7 @@
 			"name": "a proximity door that can't be read stops the scent",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t\t\treturn lockedOf(door) != 1;",
 					"to": "\t\t\treturn lockedOf(door) == 0;"
 				}
@@ -48,7 +49,7 @@
 			"name": "a locked proximity door lets the scent through",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t\t\treturn lockedOf(door) != 1;",
 					"to": "\t\t\treturn true;"
 				}
@@ -58,7 +59,7 @@
 			"name": "a lift or switch door lets the scent through shut",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t\t\treturn openOf(door);",
 					"to": "\t\t\treturn true;"
 				}
@@ -68,7 +69,7 @@
 			"name": "something that isn't a door stops the scent",
 			"changes": [
 				{
-					"file": "3dc/avp/ai_module_door.h",
+					"file": "avpx/game/alien-paths/ai_module_door.h",
 					"from": "\t\tdefault:\n\t\t\treturn true;",
 					"to": "\t\tdefault:\n\t\t\treturn false;"
 				}
@@ -78,7 +79,7 @@
 			"name": "SOURCE: the kinds aren't checked against the game's",
 			"changes": [
 				{
-					"file": "3dc/avp/pfarlocs.cpp",
+					"file": "avpx/game/alien-paths/pfarlocs.cpp",
 					"from": "static_assert(MDT_NotADoor == kAIModuleNotADoor && MDT_ProxDoor == kAIModuleProxDoor && MDT_LiftDoor == kAIModuleLiftDoor && MDT_SecurityDoor == kAIModuleSecurityDoor,\n\t\"ai_module_door.h lists the kinds of door in MODULEDOORTYPE's order\");\n",
 					"to": ""
 				}
@@ -88,7 +89,7 @@
 			"name": "SOURCE: a module's kind isn't the game's own test",
 			"changes": [
 				{
-					"file": "3dc/avp/pfarlocs.cpp",
+					"file": "avpx/game/alien-paths/pfarlocs.cpp",
 					"from": "\treturn static_cast<int>(ModuleIsADoor(module));",
 					"to": "\treturn module->m_sbptr ? 1 : 0;"
 				}
@@ -98,7 +99,7 @@
 			"name": "SOURCE: the scent test reads the list's first module itself",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "\treturn AIModuleDoor_LetsScentThrough(targetModule->m_module_ptrs, AIModuleDoorKindOf, ProxDoorIsLocked, DoorIsOpen) ? 1 : 0;",
 					"to": "\treturn ProxDoorIsLocked(*(targetModule->m_module_ptrs)) != 1;"
 				}
@@ -108,7 +109,7 @@
 			"name": "SOURCE: a door's block isn't checked to be a proximity door's",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "!block || block->I_SBtype != I_BehaviourProximityDoor || !block->SBdataptr",
 					"to": "!block || !block->SBdataptr"
 				}
@@ -118,7 +119,7 @@
 			"name": "SOURCE: a door's block isn't checked for its data",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "!block || block->I_SBtype != I_BehaviourProximityDoor || !block->SBdataptr",
 					"to": "!block || block->I_SBtype != I_BehaviourProximityDoor"
 				}
@@ -128,7 +129,7 @@
 			"name": "SOURCE: a lift or switch door that isn't there is asked anyway",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "\treturn door && GetState(door->m_sbptr);",
 					"to": "\treturn GetState(door->m_sbptr);"
 				}
@@ -138,7 +139,7 @@
 			"name": "SOURCE: the scent test also reads the list's first module itself",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "\treturn AIModuleDoor_LetsScentThrough(targetModule->m_module_ptrs, AIModuleDoorKindOf, ProxDoorIsLocked, DoorIsOpen) ? 1 : 0;",
 					"to": "\tMODULE *const first = *(targetModule->m_module_ptrs);\n\t(void)first;\n\treturn AIModuleDoor_LetsScentThrough(targetModule->m_module_ptrs, AIModuleDoorKindOf, ProxDoorIsLocked, DoorIsOpen) ? 1 : 0;"
 				}
@@ -148,7 +149,7 @@
 			"name": "SOURCE: a door's lock is read before its block is checked",
 			"changes": [
 				{
-					"file": "3dc/avp/pheromone.cpp",
+					"file": "avpx/game/alien-paths/pheromone.cpp",
 					"from": "\tif (!block || block->I_SBtype != I_BehaviourProximityDoor || !block->SBdataptr)\n",
 					"to": "\tint const lockedFirst = static_cast<PROXDOOR_BEHAV_BLOCK const *>(door->m_sbptr->SBdataptr)->door_locked;\n\t(void)lockedFirst;\n\n\tif (!block || block->I_SBtype != I_BehaviourProximityDoor || !block->SBdataptr)\n"
 				}

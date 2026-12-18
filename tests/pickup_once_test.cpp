@@ -319,7 +319,7 @@ static void TestEachKindIsPickedUpOnce()
 {
 	puts("The things the player walks into and picks up (inventory.cpp MaintainPlayersInventory):");
 
-	std::string const inventory = Between(ReadSourceFile("3dc/avp/inventory.cpp"), "void MaintainPlayersInventory(void)\n{", "\n}\n");
+	std::string const inventory = Between(ReadSourceFile("avpx/game/player/inventory.cpp"), "void MaintainPlayersInventory(void)\n{", "\n}\n");
 	std::string const theSwitch = Between(inventory, "switch(objStatPtr->typeId)", "default: ;");
 	std::vector<CaseLabel> const labels = CaseLabels(WithoutComments(theSwitch));
 

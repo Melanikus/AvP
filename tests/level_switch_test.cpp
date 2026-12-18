@@ -1,4 +1,4 @@
-// The test for 3dc/level_switch.h, which decides whether the level the -n switch names is loaded (LEVEL-SWITCH-1). Written 2026-11-08 by
+// The test for avpx/game/levels/level_switch.h, which decides whether the level the -n switch names is loaded (LEVEL-SWITCH-1). Written 2026-11-08 by
 // Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no graphics card and runs none
@@ -200,7 +200,7 @@ static std::string Between(std::string const &text, std::string const &from, std
 
 static void SourceOfTheGame()
 {
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
 	Check(!winmain.empty(), "SOURCE: winmain.cpp is read");
 
 	// -n
@@ -232,13 +232,13 @@ static void SourceOfTheGame()
 	// -ip's word has to fit the 16 bytes of CommandLineIPAddressString (menu_data.cpp), because it's copied there whole
 	Check(Has(winmain, "char address[15 + 1];\n\t\tconst CommandLineWordAfterAnswer asked = CommandLineWordAfter(command_line, \"-ip\", address, sizeof(address));"),
 		"SOURCE: -ip reads a word no longer than the address it's copied into");
-	Check(Has(ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp"), "#define MAX_IPADDRESS_LENGTH 15\n") , "SOURCE: which holds 15 letters and its end marker");
+	Check(Has(ReadSourceFile("avpx/game/menus/menu_data.cpp"), "#define MAX_IPADDRESS_LENGTH 15\n") , "SOURCE: which holds 15 letters and its end marker");
 
 	// -staticcomparedrop still turns the comparing on, as it did when -staticcompare was found inside it
 	Check(Has(Between(winmain, "if (devSwitch(\"-staticcomparedrop\"))", "extern int KeptPrismsOff;"), "StaticSurfaceCompare = 1;"), "SOURCE: -staticcomparedrop compares, as before");
 
 	// The save side of -n (SAVE-LEVEL-1)
-	std::string const saves = ReadSourceFile("3dc/avp/savegame.cpp");
+	std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	std::string const allowed = Between(saves, "if (CustomMaps_Playing() && !CustomMaps_PlayingName()[0])", "//cheating?");
 	std::string const validate = Between(saves, "BOOL ValidateLevelForLoadGameRequest(", "void LoadSavedGame()");
 	Check(Has(allowed, "if (PlayingLevelFromSwitch)\n\t{\n\t\tNewOnScreenMessage(GetTextString(TEXTSTRING_SAVEGAME_NOTALLOWED));\n\t\tLogString("), "SOURCE: no saving on -n's level, said on the screen and in the log");
@@ -259,7 +259,7 @@ static void SourceOfTheGame()
 
 	// No other switch the game reads would be taken for -l, since -l takes letters straight after it. The switches are read in winmain.cpp,
 	// and the sun's five in sun_launch_words.h, which winmain.cpp calls (moved there 2026-12-07 for the AvP port)
-	std::string const switches = winmain + ReadSourceFile("3dc/sun_launch_words.h");
+	std::string const switches = winmain + ReadSourceFile("avpx/game/weather-water/sun_launch_words.h");
 	std::vector<std::string> names;
 
 	for (std::string::size_type place = switches.find("\"-"); place != std::string::npos; place = switches.find("\"-", place + 1))

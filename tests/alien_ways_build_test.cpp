@@ -1,4 +1,4 @@
-// The test for 3dc/avp/alien_ways_build.h, which builds an alien ways map on a thread of its own, and for how the game starts and stops that
+// The test for avpx/game/alien-paths/alien_ways_build.h, which builds an alien ways map on a thread of its own, and for how the game starts and stops that
 // build (alien_ways.h). Written 2026-11-08 by Melanikus for the AvP port (#109, #118).
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. The first part runs real builds, on real
@@ -241,11 +241,11 @@ static std::string Between(std::string const &text, char const *from, char const
 static void SourceOfTheGame()
 {
 	printf("How the game starts and stops the build\n");
-	std::string const game = ReadSourceFile("3dc/avp/game.cpp");
-	std::string const system = ReadSourceFile("3dc/avp/win95/system.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const ways = ReadSourceFile("3dc/avp/alien_ways.cpp");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
+	std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
+	std::string const system = ReadSourceFile("avpx/game/levels/system.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const ways = ReadSourceFile("avpx/game/alien-paths/alien_ways.cpp");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
 
 	// The grid's ready line says how many joins an alien's way pays more to cross (added 2026-11-11 by Melanikus (Third) for the AvP port,
 	// #109, corners repel; THE KIND OF A JOIN, npc_grid.h), so a level where the sort looks wrong shows in the log at once
@@ -295,7 +295,7 @@ static void SourceOfTheGame()
 
 	// The listing reads a level's own numbers, so it's checked for what it trusts (Secondary's review, F1 and F2). The sums themselves are
 	// tested in alien_ways_map_test, where they can be run.
-	std::string const level = ReadSourceFile("3dc/avp/alien_ways_level.cpp");
+	std::string const level = ReadSourceFile("avpx/game/alien-paths/alien_ways_level.cpp");
 	Check(Has(level, "int const kAlienWaysRecordCorners = 5;"), "SOURCE: the listing knows a polygon's record has room for 5 corners");
 	Check(Has(level, "while (count < kAlienWaysRecordCorners && corners[count] >= 0)"), "SOURCE: and never reads past them");
 	Check(Has(level, "\t\tif (count == kAlienWaysRecordCorners)\n\t\t{\n\t\t\tlisting->counts->noEnd++;\n\t\t\tcontinue;\n\t\t}"),
@@ -310,7 +310,7 @@ static void SourceOfTheGame()
 	// the list (a shape's polygons, the level's modules, its still objects) stops once the list is past the cap, and the count is checked
 	// after every polygon added, one at a time. So the list never holds more than one polygon past the cap. A listing past it is let go of,
 	// all of it, and refused with its reason, which the game's log gives ("alien ways: no map: ..."); one the memory runs out for is too.
-	std::string const levelHeader = ReadSourceFile("3dc/avp/alien_ways_level.h");
+	std::string const levelHeader = ReadSourceFile("avpx/game/alien-paths/alien_ways_level.h");
 	Check(Has(levelHeader, "size_t const kAlienWaysMostListed = 400000;"), "SOURCE: the listing's cap is 400,000 polygons");
 	Check(Has(level, "for (int number = 0; number < shape->numitems && !listing->tooMany; number++)")
 		&& Has(level, "for (int i = 0; i < ModuleArraySize && !listing->tooMany; i++)")
@@ -336,7 +336,7 @@ static void SourceOfTheGame()
 
 	for (char const *const name : files)
 	{
-		Check(Has(project, (std::string("<ClCompile Include=\"..\\..\\3dc\\avp\\") + name + "\" />").c_str()), std::string("SOURCE: the game's project builds ") + name);
+		Check(Has(project, (std::string("<ClCompile Include=\"..\\..\\avpx\\game\\alien-paths\\") + name + "\" />").c_str()), std::string("SOURCE: the game's project builds ") + name);
 	}
 }
 

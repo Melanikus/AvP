@@ -3,6 +3,10 @@
 # for the AvP port (#175).
 /servers.cfg text eol=lf
 
+# tools/game-folders.txt is read as bytes by the checks that need it (tools/game-folders.ps1), and only plain line feeds pass: git keeps it that way on every machine,
+# whatever the machine's own setting (added 2026-12-18 for the AvP port).
+/tools/game-folders.txt text eol=lf
+
 # The shaders keep plain line ends on every machine too (added 2026-12-12 for the AvP port). The files in the repository already have them;
 # these lines change no file, only how a checkout writes them. WHY: the game's build compiles every shader into the game and keeps the
 # SHA-256 of each file it read (tools/shader_bake, #454). At start a shader is taken from the game, not compiled again, only while its text
@@ -10,13 +14,13 @@
 # tools/make-shader-text.js). A machine whose git writes Windows line ends (core.autocrlf=true, Git for Windows' own setting) gave the
 # build other bytes than the editor's copy, so the two could never match and the editor would compile every shader at every start.
 # A checkout made before these lines keeps its Windows line ends until its shader files are written again (delete them, then
-# "git checkout -- shaders").
-/shaders/*.vsh text eol=lf
-/shaders/*.psh text eol=lf
-/shaders/*.fxh text eol=lf
-# The OpenGL renderer's shaders (shaders/glsl, added 2026-12-15 for the AvP port): plain line ends for the same reason, one text on every
+# "git checkout -- avpx/shaders/hlsl").
+/avpx/shaders/hlsl/*.vsh text eol=lf
+/avpx/shaders/hlsl/*.psh text eol=lf
+/avpx/shaders/hlsl/*.fxh text eol=lf
+# The OpenGL renderer's shaders (avpx/shaders/glsl, added 2026-12-15 for the AvP port): plain line ends for the same reason, one text on every
 # machine, so whatever reads, hashes or bakes them later gets the same bytes everywhere.
-/shaders/glsl/*.glsl text eol=lf
+/avpx/shaders/glsl/*.glsl text eol=lf
 
 # Shell scripts keep plain line ends on every machine too (added 2026-12-15 for the AvP port): bash stops at a Windows line end
 # ("$'\r': command not found"), and tests/build-linux.sh is run in WSL straight from a Windows checkout, where core.autocrlf=true would write them.

@@ -1,4 +1,4 @@
-// The test of 3dc/png_write.h: a picture made into a PNG file's bytes with nothing but our own code. Written 2026-12-15 for the AvP port (the OpenGL build's screenshot).
+// The test of avpx/engine/files/png_write.h: a picture made into a PNG file's bytes with nothing but our own code. Written 2026-12-15 for the AvP port (the OpenGL build's screenshot).
 //
 // WHAT IT'S FOR. The Linux build has no D3DX to save a screenshot, so the file's bytes are made by png_write.h. A file that is a little wrong is not opened by
 // anything, and a wrong sum looks like a good file to a program that does not check it. So this reads the bytes back the way a PNG reader does, with its own

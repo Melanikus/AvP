@@ -1,0 +1,59 @@
+// platform_gl.h: the OpenGL window, as the game's renderer sees it: the same names on every system. Written 2026-12-15 for the AvP port (GL sub-MVP 1).
+//
+// WHY. The renderer that draws with OpenGL has to ask the window for four things: that there is a context to draw with, the buffers' swap, the size of what it
+// draws into, and the address of a GL function it wants that the system's own library does not export. Those four are asked by the same names on Windows
+// (where the context is WGL's, on the game's own window) and on Linux (GLX's, on a window X11 makes: avpx/platform/linux/platform_window_x11.cpp), so the renderer is written
+// once. Nothing in this file, or in a name the renderer calls, says X11, GLX, WGL or Windows: it is plain types only.
+//
+// WHEN THE CONTEXT IS MADE. On Linux a GLX context is made with the window (a window has to be made with the visual its context will use), so
+// PlatformGL_MakeContext finds it made and says so. On Windows it is made on the window the game already has. Either way, once PlatformGL_MakeContext
+// answers true, GL calls from the game's thread draw into the window, until the window is closed.
+//
+// ONLY THE GAME'S MAIN THREAD calls any of these.
+
+#ifndef PLATFORM_GL_H
+#define PLATFORM_GL_H
+
+// There is a window with an OpenGL context on it, current on this thread: GL calls work. False before the window is made and after it is closed.
+bool PlatformGL_MakeContext(void);
+
+// The same answer without making anything
+bool PlatformGL_IsReady(void);
+
+// The size of the window's picture now, in pixels. False (and nothing written) when there is no window.
+bool PlatformGL_Size(int *width, int *height);
+
+// The size of the desktop (the screen the window is on), in pixels, for the list of sizes the player can choose. False, with nothing written, when there is no window or the
+// system gives a size no screen has (under 1 or over 16384 a side).
+bool PlatformGL_DesktopSize(int *width, int *height);
+
+// Shows what has been drawn and starts the next picture. False when there is no window.
+bool PlatformGL_SwapBuffers(void);
+
+// The address of a GL function by its name ("glGenBuffers"), or NULL for no name, a name that is not a letter, digit or _ word, or no context. A driver may
+// give an address for a name it has not got (the system's GL library hands out stand-ins for what it does not know), so a renderer asks the driver for the
+// extension (glGetString(GL_EXTENSIONS) or a version) before it calls a function that needs one. Needs a context made.
+void *PlatformGL_ProcAddress(const char *name);
+
+// The sub-MVP's frame: the whole window cleared to one colour and shown. Until the renderer draws and swaps the buffers itself, the game's message pump calls
+// this once a frame, so a window that is alive shows it. The renderer says it has taken over with PlatformGL_RendererSwaps(true), which turns that off.
+void PlatformGL_ClearAndSwap(void);
+void PlatformGL_RendererSwaps(bool yes);
+bool PlatformGL_TheRendererSwaps(void);
+
+// THE CONTEXT IS OPENGL 3.3 CORE OR LATER, on every system ("Let's not do 1995 opengl", the owner, 12-15). A window that cannot give one is not made, and there is no
+// fallback to an older OpenGL: a renderer written for 3.3 core must never run on something it does not understand.
+// PlatformGL_Describe: one line of words about the context, for the log: the version and profile the system gave, the renderer's name and the vendor. Empty before the
+// window is made and after it is closed. PlatformGL_WhyNot: in words, why the last try at a window or a context did not work (empty when it did): the renderer
+// that is refused a context says this in its own message. Both are text for a person; neither is to be parsed.
+const char *PlatformGL_Describe(void);
+const char *PlatformGL_WhyNot(void);
+
+// WHAT WINDOWS NEEDS THAT LINUX DOES NOT. Windows picks OpenGL when the game runs (the launch word -rendergl), and its window is the game's own, made before any
+// context, so a context made on it is let go by a call of its own when the renderer is. On Linux OpenGL is the only renderer and the context goes with the window,
+// so there PlatformGL_Asked says yes, and PlatformGL_Ask and PlatformGL_FreeContext do nothing: the game's calls read the same on both systems.
+bool PlatformGL_Asked(void);
+void PlatformGL_Ask(void);
+void PlatformGL_FreeContext(void);
+
+#endif

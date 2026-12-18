@@ -1,4 +1,4 @@
-// The test for 3dc/relief_map_file.h, which decides whether a hand-made map's file can be used. Written 2026-11-05 by Melanikus for the AvP port.
+// The test for avpx/engine/files/relief_map_file.h, which decides whether a hand-made map's file can be used. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //

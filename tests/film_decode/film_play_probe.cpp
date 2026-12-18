@@ -15,7 +15,7 @@
 // sound was given to the stream and how much OpenAL played. A film that plays right takes about as long as the film is and comes to the end of its frames; one stopped part way (the
 // second number) stops at once and lets go of everything. The textures are made by the stand-ins below.
 //
-// THE SOUND. The sound system is chosen as the game chooses it (posix/platform_sound_posix.cpp), then OpenAL Soft's device is made with the FILM'S sample rate, so OpenAL does no
+// THE SOUND. The sound system is chosen as the game chooses it (avpx/platform/linux/platform_sound_posix.cpp), then OpenAL Soft's device is made with the FILM'S sample rate, so OpenAL does no
 // resampling and the sound it plays is the film's sound, sample for sample (tests/linux/run-sound-tests.sh holds that to the decoder's own sound). The three functions the game's sound
 // system (openal_audio.cpp) gives its streams are stand-ins below, as in tests/audio_stream_test.cpp, so the probe needs none of the game's sound world: a source, the sound being on,
 // and a volume. When the film has ended, the probe waits until everything given to OpenAL has been played and a little after, so the device's last sound is out before it closes.

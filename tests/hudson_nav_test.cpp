@@ -1,4 +1,4 @@
-// Tests for the sums Hudson's navigation runs on. Written 2026-11-05 by Melanikus for the AvP port. See 3dc/avp/hudson_nav.cpp.
+// Tests for the sums Hudson's navigation runs on. Written 2026-11-05 by Melanikus for the AvP port. See avpx/testing/hudson/hudson_nav.cpp.
 
 #include "hudson_nav_plan.h"
 

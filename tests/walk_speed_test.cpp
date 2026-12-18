@@ -1,4 +1,4 @@
-// The test for 3dc/avp/walk_speeds.h: how walking and crouching slow the player down, with the TurnSpeedAdjust setting both
+// The test for avpx/game/player/walk_speeds.h: how walking and crouching slow the player down, with the TurnSpeedAdjust setting both
 // ways. Written 2026-11-07 by Melanikus for the AvP port. Found through Bobblen's avp-forever (commit 2b70546).
 //
 // WHAT IT TESTS
@@ -98,8 +98,8 @@ static void TestTheHalving()
 
 static void TestTheGameUsesIt()
 {
-	std::string const pmove = ReadSourceFile("3dc/avp/pmove.cpp");
-	std::string const game = ReadSourceFile("3dc/avp/game.cpp");
+	std::string const pmove = ReadSourceFile("avpx/game/player/pmove.cpp");
+	std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
 
 	Check(!pmove.empty() && !game.empty(), "pmove.cpp and game.cpp can be read");
 	Check(CountOf(pmove, "WalkSpeeds_Halve(forwardSpeed, strafeSpeed, turnSpeed, bTurnSpeedAdjust);") == 1, "the player's movement halves its speeds this way, with the setting deciding the turning");

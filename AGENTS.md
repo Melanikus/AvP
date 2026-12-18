@@ -21,7 +21,7 @@ helping, and any instructions you already work under, come first.
 ## Design facts that keep it working
 
 - **`AvPx.exe` never replaces `AvP_Classic.exe`,** and the package's added files never replace the player's own.
-- **One compiler.** Every project that ships imports `win32/msvc-pin.props`, and the build refuses another MSVC until the pin is changed on
+- **One compiler.** Every project that ships imports `projects/windows/msvc-pin.props`, and the build refuses another MSVC until the pin is changed on
   purpose. The same compiler gives the same bytes, so a build can be checked against another machine's.
 - **No compiled files in the repository.** Libraries are built from pinned sources (`vcpkg.json`, `vcpkg-overlay-ports/`); Barry Duncan's
   decoders, and his Smacker encoder, are kept as source in `dependencies/`.

@@ -29,8 +29,8 @@ source of truth; this table is only their summary.
 
 | What | Pinned to | Where the pin lives |
 |---|---|---|
-| The compiler (MSVC) | toolset folder 14.51.36231, compiler build 36263 (the third number of `cl.exe`'s and `link.exe`'s version) | `win32/msvc-pin.props`, installed by `tools/install-msvc-pin.ps1` |
-| Visual Studio | 2026, with "Desktop development with C++" | `win32/VS2026/AvP.sln` |
+| The compiler (MSVC) | toolset folder 14.51.36231, compiler build 36263 (the third number of `cl.exe`'s and `link.exe`'s version) | `projects/windows/msvc-pin.props`, installed by `tools/install-msvc-pin.ps1` |
+| Visual Studio | 2026, with "Desktop development with C++" | `projects/windows/AvP.sln` |
 | vcpkg (the library builder) | commit `afa249f12f52ed8a3b919f195495ba8b330288d1` | `vcpkg.json`, `builtin-baseline` |
 | OpenAL Soft (sound) | 1.25.2, source by SHA-512 | `vcpkg-overlay-ports/openal-soft/` |
 | fmt (text formatting) | 12.2.0, source by SHA-512 | `vcpkg-overlay-ports/fmt/` |
@@ -54,8 +54,8 @@ connection the first time (vcpkg downloads each library's source).
    builds the libraries from source, builds the game, and leaves the program, its libraries, the shaders, the notes, each library's licence
    and a list of every file's SHA-256 in `<a folder>`. It's the same script every pull request runs. `-UseVcpkgAt <path>` uses a vcpkg you
    already have (it still downloads the libraries' sources). The first build on a clean machine takes a while.
-   - Or, from a Visual Studio developer prompt: `msbuild win32\VS2026\AvP.sln /p:Configuration=Release /p:Platform=Win32`. The program and
-     its DLLs land in `win32\VS2026\Win32\Release`.
+   - Or, from a Visual Studio developer prompt: `msbuild projects\windows\AvP.sln /p:Configuration=Release /p:Platform=Win32`. The program and
+     its DLLs land in `projects\windows\Win32\Release`.
 4. **Check the package:** `pwsh tools/check-release-package.ps1 -Package <a folder> -Commit <the commit>`.
 5. **Run the unit tests:** `pwsh tests/build.ps1` builds each test (a `tests/*.cpp` and its `.args` file) into a small program that returns
    0 only if every check in it passed. `built.txt` in the output folder lists them; run each. `tests/build.ps1 -Only <name>` builds one.
@@ -96,7 +96,7 @@ are the ones worth a closer look.
 4. Play a level, and try what the library does (sound for OpenAL Soft, online play for ENet and the encryption libraries).
 5. Write down what changed and why, next to the pin.
 
-**The compiler is gone:** use the closest MSVC that still builds 32-bit Windows programs, and change `win32/msvc-pin.props` on purpose (the
+**The compiler is gone:** use the closest MSVC that still builds 32-bit Windows programs, and change `projects/windows/msvc-pin.props` on purpose (the
 build refuses any other compiler until you do). A new compiler makes different bytes; prove the result with the unit tests and a level played.
 
 **A scanning service is gone** (the project used Snyk for its code and libraries, VirusTotal for its released programs): what they proved
@@ -104,7 +104,7 @@ was no known flaw pattern in the code, no known-vulnerable library on release da
 Whatever does the same in your time will serve.
 
 **Direct3D 9 is gone:** a translation layer from Direct3D 9 to a newer graphics API is the likely road; porting the renderer
-(`3dc/d3d_render.cpp` and its neighbours) is the other.
+(`avpx/renderer/shared/d3d_render.cpp` and its neighbours) is the other.
 
 **What each CI check proved**, so you can prove the same thing another way if its tool is gone:
 
@@ -131,11 +131,16 @@ How the code protects its players, so a change can keep it that way.
 
 ## 6. How it's laid out
 
-- `3dc/`: the engine (renderer, files, sound, networking); `3dc/avp/`: the game itself (aliens, marines, predators, weapons, levels);
-  `3dc/win95/`: the Windows layer. `3dc/avp/ALIEN-WAYS.md` explains how the aliens find their way over walls and ceilings.
-- `win32/VS2026/`: the project files. `dependencies/`: Barry Duncan's decoders, and his Smacker encoder (which the level editor builds,
+- `avpx/`: the game's own code, in 5 folders: `avpx/engine/`: what the game is built on (`core/`, `files/`, `film/`, `maths/`, `memory/`,
+  `network/`, `sound/`, `text/`, `world/`); `avpx/game/`: the game itself (`alien-paths/`, `creatures/`, `effects/`, `hud/`,
+  `level-objects/`, `levels/`, `main/`, `menus/`, `player/`, `weapons/`, `weather-water/`); `avpx/platform/`: the layer that talks to the
+  operating system (`linux/`, `shared/`, `windows/`); `avpx/renderer/`: the drawing code (`direct3d9/`, `none/`, `opengl/`, `shared/`);
+  `avpx/testing/`: the test bot and other code that is only for tests (`hudson/`, `support/`). `avpx/game/alien-paths/ALIEN-WAYS.md`
+  explains how the aliens find their way over walls and ceilings.
+- `projects/windows/`: the project files. `dependencies/`: Barry Duncan's decoders, and his Smacker encoder (which the level editor builds,
   not the game), as source. `vcpkg-overlay-ports/`: the pinned libraries.
-- `shaders/`: the Direct3D 9 shaders. `package-files/`: the game files the package adds. `notices/`: licences the package ships with.
+- `avpx/shaders/hlsl/`: the Direct3D 9 shaders, and `avpx/shaders/glsl/`: the OpenGL ones (the package puts both in the game's own shader
+  folder). `package-files/`: the game files the package adds. `notices/`: licences the package ships with.
 - `tests/`: the unit tests and their build script. `tools/`: the build, package and check scripts, each saying what it does at its top.
 - `REMOVED-CODE.md`: what was taken out of the 1999 code, and how to bring it back. `RELEASING.md`: how a release was made.
 

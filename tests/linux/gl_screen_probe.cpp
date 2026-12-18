@@ -1,4 +1,4 @@
-// gl_screen_probe.cpp: tries 3dc/render_gl_screen.cpp on a REAL OpenGL 3.3 core window (X11, never shown). Written 2026-12-15 for the AvP port (the OpenGL build).
+// gl_screen_probe.cpp: tries avpx/renderer/opengl/render_gl_screen.cpp on a REAL OpenGL 3.3 core window (X11, never shown). Written 2026-12-15 for the AvP port (the OpenGL build).
 //
 // WHAT IT TRIES, the calls that need OpenGL itself (the sizes and the colours are tried without it: tests/render_gl_screen_test.cpp):
 //   ColourFillBackBuffer     the back buffer is the colour (read back), the clear colour and the colour mask are put back as they were

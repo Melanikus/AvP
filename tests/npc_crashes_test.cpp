@@ -98,7 +98,7 @@ static void TestTheXenoborg()
 {
 	puts("A xenoborg that has just been killed:");
 
-	std::string const hurt = Between(ReadSourceFile("3dc/avp/bh_xeno.cpp"), "void XenoborgIsDamaged(STRATEGYBLOCK *sbPtr,", "static void KillXeno(STRATEGYBLOCK *sbPtr,int wounds");
+	std::string const hurt = Between(ReadSourceFile("avpx/game/creatures/bh_xeno.cpp"), "void XenoborgIsDamaged(STRATEGYBLOCK *sbPtr,", "static void KillXeno(STRATEGYBLOCK *sbPtr,int wounds");
 	std::string const kill = "KillXeno(sbPtr,wounds,damage,multiple,incoming);";
 
 	Check(Has(hurt, kill), "the code that hurts it still kills it");
@@ -115,7 +115,7 @@ static void TestTheXenoborgJustMade()
 {
 	puts("A xenoborg that has just been made:");
 
-	std::string const xeno = ReadSourceFile("3dc/avp/bh_xeno.cpp");
+	std::string const xeno = ReadSourceFile("avpx/game/creatures/bh_xeno.cpp");
 	std::string const ways[2][2] = {
 		{ "made during play", Between(xeno, "void CreateXenoborg(VECTORCH *Position,int type)\n{", "static void VerifyDeltaControllers(STRATEGYBLOCK *sbPtr) {") },
 		{ "made when a level loads", Between(xeno, "void InitXenoborgBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)", "void XenoborgBehaviour(STRATEGYBLOCK *sbPtr)") },
@@ -139,7 +139,7 @@ static void TestTheSentryGunJustMade()
 {
 	puts("A sentry gun that has just been made:");
 
-	std::string const gun = ReadSourceFile("3dc/avp/bh_agun.cpp");
+	std::string const gun = ReadSourceFile("avpx/game/creatures/bh_agun.cpp");
 	std::string const ways[2][2] = {
 		{ "made during play", Between(gun, "void CreateSentrygun(VECTORCH *Position,int type)\n{", "void MakeSentrygunNear(STRATEGYBLOCK *sbPtr)") },
 		{ "made when a level loads", Between(gun, "void AutoGunBehaveInit(void *bhdata,STRATEGYBLOCK *sbPtr) {", "void MakeSentrygunFar(STRATEGYBLOCK *sbPtr)") },
@@ -163,7 +163,7 @@ static void TestTheHalfMadeNpc()
 {
 	puts("An NPC whose making stopped before its block existed:");
 
-	std::string const cleanup = Between(ReadSourceFile("3dc/avp/bh_types.cpp"), "void RemoveBehaviourStrategy(STRATEGYBLOCK* sbptr)", "case I_BehaviourNetGhost:");
+	std::string const cleanup = Between(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"), "void RemoveBehaviourStrategy(STRATEGYBLOCK* sbptr)", "case I_BehaviourNetGhost:");
 
 	Check(Has(cleanup, "\t\t\t\tif (asb)\n\t\t\t\t{\n\t\t\t\t\tDispel_HModel(&asb->HModelController);"), "an alien's cleanup only reads its block if there is one");
 	Check(Has(cleanup, "\t\t\t\tif(fhugStatusPointer->soundHandle!=SOUND_NOACTIVEINDEX) Sound_Stop(fhugStatusPointer->soundHandle);\n\t\t\t\tDispel_HModel(&fhugStatusPointer->HModelController);\n\t\t\t}"), "and a facehugger's");
@@ -183,8 +183,8 @@ static void TestTheWeaponFromAFile()
 	Check(!NpcFile_WeaponNumberIsOnList(-2147483647 - 1, 10), "and the smallest");
 	Check(NpcFile_WeaponNumberIsOnList(0, 10) && NpcFile_WeaponNumberIsOnList(9, 10), "but the first and the last weapon on it are kept");
 
-	std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
-	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+	std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
+	std::string const predator = ReadSourceFile("avpx/game/creatures/bh_predator.cpp");
 	std::string const marineMade = Between(marine, "void InitMarineBehaviour(", "#if 0");
 	std::string const marineLoaded = Between(marine, "void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)", "void SaveStrategy_Marine(");
 	std::string const predatorMade = Between(predator, "void InitPredatorBehaviour(", "void InitDormantPredatorBehaviour(");
@@ -225,7 +225,7 @@ static void TestTheCharacterWithNoModel()
 {
 	puts("A character whose model isn't loaded:");
 
-	std::string const types = ReadSourceFile("3dc/avp/bh_types.cpp");
+	std::string const types = ReadSourceFile("avpx/game/level-objects/bh_types.cpp");
 
 	Check(Has(types, "if (root)\n\t{\n\t\treturn true;\n\t}"), "a model that's there passes");
 	Check(Has(types, "LogString(std::string(\"npc: refused: \") + who + \" needs the model \" + modelName + \" from \" + fileName + \", which isn't loaded, so it isn't made\");\n\treturn false;"), "and one that isn't is refused, and the log names the model and its file");
@@ -233,47 +233,47 @@ static void TestTheCharacterWithNoModel()
 
 	ModelMaker const makers[] =
 	{
-		{ "3dc/avp/bh_marine.cpp", "void InitMarineBehaviour(", "void InitSealBehaviour(",
+		{ "avpx/game/creatures/bh_marine.cpp", "void InitMarineBehaviour(", "void InitSealBehaviour(",
 			"if (!NpcModelIsLoaded(root_section, \"a marine the level places\", marineStatus->My_Weapon->Riffname, marineStatus->My_Weapon->HierarchyName))\n\t\t{\n\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\treturn;\n\t\t}",
 			"Create_HModel(&marineStatus->HModelController,root_section);",
 			{ "marineStatus->HModelController.section_data=NULL;", "marineStatus->HModelController.Deltas=NULL;", "marineStatus->myGunFlash = (DISPLAYBLOCK *)0;", "marineStatus->soundHandle = SOUND_NOACTIVEINDEX;" },
 			"a marine the level places" },
-		{ "3dc/avp/bh_marine.cpp", "void CreateMarineDynamic(", "void SetMarineElevation(",
+		{ "avpx/game/creatures/bh_marine.cpp", "void CreateMarineDynamic(", "void SetMarineElevation(",
 			"if (!NpcModelIsLoaded(root_section, \"a marine or civilian a generator makes\", marineStatus->My_Weapon->Riffname, marineStatus->My_Weapon->HierarchyName))\n\t\t{\n\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\treturn;\n\t\t}",
 			"Create_HModel(&marineStatus->HModelController,root_section);",
 			{ "marineStatus->HModelController.section_data=NULL;", "marineStatus->HModelController.Deltas=NULL;", "marineStatus->myGunFlash = (DISPLAYBLOCK *)0;", "marineStatus->soundHandle = SOUND_NOACTIVEINDEX;" },
 			"a marine or civilian a generator makes" },
-		{ "3dc/avp/bh_alien.cpp", "void CreateAlienDynamic(", "void InitAlienBehaviour(",
+		{ "avpx/game/creatures/bh_alien.cpp", "void CreateAlienDynamic(", "void InitAlienBehaviour(",
 			"if (!NpcModelIsLoaded(root_section, \"an alien a generator makes\", modelFile, modelName))\n\t\t\t{\n\t\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\t\treturn;\n\t\t\t}",
 			"Create_HModel(&alienStatus->HModelController,root_section);",
 			{ "alienStatus->HModelController.section_data=NULL;", "alienStatus->HModelController.Deltas=NULL;", 0, 0 },
 			"an alien a generator makes" },
-		{ "3dc/avp/bh_alien.cpp", "void InitAlienBehaviour(", "static BOOL PlayerIsDeadAndNoLivingNetghosts(",
+		{ "avpx/game/creatures/bh_alien.cpp", "void InitAlienBehaviour(", "static BOOL PlayerIsDeadAndNoLivingNetghosts(",
 			"if (!NpcModelIsLoaded(root_section, \"an alien the level places\", modelFile, modelName))\n\t\t\t{\n\t\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\t\treturn;\n\t\t\t}",
 			"Create_HModel(&alienStatus->HModelController,root_section);",
 			{ "alienStatus->HModelController.section_data=NULL;", "alienStatus->HModelController.Deltas=NULL;", 0, 0 },
 			"an alien the level places" },
-		{ "3dc/avp/bh_facehugger.cpp", "void InitFacehuggerBehaviour(", "void FacehuggerBehaviour(",
+		{ "avpx/game/creatures/bh_facehugger.cpp", "void InitFacehuggerBehaviour(", "void FacehuggerBehaviour(",
 			"if (!NpcModelIsLoaded(root_section, \"a facehugger the level places\", \"hnpchugger\", \"Template\"))\n\t\t{\n\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\treturn;\n\t\t}",
 			"Create_HModel(&facehuggerStatus->HModelController,root_section);",
 			{ "facehuggerStatus->HModelController.section_data=NULL;", "facehuggerStatus->HModelController.Deltas=NULL;", "facehuggerStatus->soundHandle = SOUND_NOACTIVEINDEX;", "facehuggerStatus->soundHandle2 = SOUND_NOACTIVEINDEX;" },
 			"a facehugger the level places" },
-		{ "3dc/avp/bh_predator.cpp", "void InitPredatorBehaviour(", "void InitDormantPredatorBehaviour(",
+		{ "avpx/game/creatures/bh_predator.cpp", "void InitPredatorBehaviour(", "void InitDormantPredatorBehaviour(",
 			"if (!NpcModelIsLoaded(root_section, \"a predator the level places\", predatorStatus->Selected_Weapon->Riffname, predatorStatus->Selected_Weapon->HierarchyName))\n                {\n                        RemoveBehaviourStrategy(sbPtr);\n                        return;\n                }",
 			"Create_HModel(&predatorStatus->HModelController,root_section);",
 			{ "predatorStatus->HModelController.section_data=NULL;", "predatorStatus->HModelController.Deltas=NULL;", "predatorStatus->soundHandle = SOUND_NOACTIVEINDEX;", 0 },
 			"a predator the level places" },
-		{ "3dc/avp/bh_queen.cpp", "void InitQueenBehaviour(", "static BOOL QueenPlayingStunAnimation(",
+		{ "avpx/game/creatures/bh_queen.cpp", "void InitQueenBehaviour(", "static BOOL QueenPlayingStunAnimation(",
 			"if (!NpcModelIsLoaded(root_section, \"a queen the level places\", \"queen\", \"Template\"))\n\t\t{\n\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\treturn;\n\t\t}",
 			"Create_HModel(&queenStatus->HModelController,root_section);",
 			{ "queenStatus->HModelController.section_data=NULL;", "queenStatus->HModelController.Deltas=NULL;", "queenStatus->soundHandle=SOUND_NOACTIVEINDEX;", 0 },
 			"a queen the level places" },
-		{ "3dc/avp/bh_xeno.cpp", "void InitXenoborgBehaviour(", "void XenoborgBehaviour(",
+		{ "avpx/game/creatures/bh_xeno.cpp", "void InitXenoborgBehaviour(", "void XenoborgBehaviour(",
 			"if (!NpcModelIsLoaded(root_section, \"a xenoborg the level places\", \"hnpc_xenoborg\", \"xenobasic\"))\n\t\t{\n\t\t\tRemoveBehaviourStrategy(sbPtr);\n\t\t\treturn;\n\t\t}",
 			"Create_HModel(&xenoStatus->HModelController,root_section);",
 			{ "xenoStatus->HModelController.section_data=NULL;", "xenoStatus->HModelController.Deltas=NULL;", "xenoStatus->soundHandle1=SOUND_NOACTIVEINDEX;", "xenoStatus->torso_whirr=SOUND_NOACTIVEINDEX;" },
 			"a xenoborg the level places" },
-		{ "3dc/avp/bh_placed_hierarchy.cpp", "void* PlacedHierarchyBehaveInit(", "void MakePlacedHierarchyNear(",
+		{ "avpx/game/level-objects/bh_placed_hierarchy.cpp", "void* PlacedHierarchyBehaveInit(", "void MakePlacedHierarchyNear(",
 			"if (!NpcModelIsLoaded(root_section, \"a placed hierarchy the level names\", ph_tt->file_name, ph_tt->hier_name))\n\t{\n\t\tDeallocateMem(ph_bhv);\n\t\treturn ((void *)NULL);\n\t}",
 			"Create_HModel(&ph_bhv->HModelController,root_section);",
 			{ 0, 0, 0, 0 },
@@ -302,7 +302,7 @@ static void TestTheEmptyModule()
 {
 	puts("An NPC outside every room:");
 
-	std::string const visible = Between(ReadSourceFile("3dc/module.cpp"), "int IsModuleVisibleFromModule(MODULE *source, MODULE *target) {", "while(");
+	std::string const visible = Between(ReadSourceFile("avpx/engine/world/module.cpp"), "int IsModuleVisibleFromModule(MODULE *source, MODULE *target) {", "while(");
 	std::string const check = "if ((source==NULL)||(target==NULL)) return(0);";
 
 	Check(Has(visible, check), "an empty room is checked for");
@@ -314,7 +314,7 @@ static void TestTheDeadQueen()
 {
 	puts("Whether a queen is dead:");
 
-	std::string const dead = Between(ReadSourceFile("3dc/avp/bh_ais.cpp"), "int NPC_IsDead(STRATEGYBLOCK *sbPtr)", "case(I_BehaviourNetCorpse):");
+	std::string const dead = Between(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "int NPC_IsDead(STRATEGYBLOCK *sbPtr)", "case(I_BehaviourNetCorpse):");
 	std::string const queen = Between(dead, "case(I_BehaviourQueenAlien):", "case(I_BehaviourPredatorAlien):");
 
 	Check(Has(queen, "(QUEEN_STATUS_BLOCK *)(sbPtr->SBdataptr)"), "a queen is read as a queen");
@@ -327,7 +327,7 @@ static void TestTheQueenWithNoRoomToBeDrawn()
 {
 	puts("A queen when there's no room left to draw her:");
 
-	std::string const near = Between(ReadSourceFile("3dc/avp/bh_queen.cpp"), "void MakeQueenNear(STRATEGYBLOCK *sbPtr)", "void MakeQueenFar(STRATEGYBLOCK *sbPtr)");
+	std::string const near = Between(ReadSourceFile("avpx/game/creatures/bh_queen.cpp"), "void MakeQueenNear(STRATEGYBLOCK *sbPtr)", "void MakeQueenFar(STRATEGYBLOCK *sbPtr)");
 	std::string const leave = "if(dPtr==NULL) return;";
 
 	Check(Has(near, leave), "she stays far, like every other NPC, and it tries again next frame");
@@ -342,7 +342,7 @@ static void TestTheMarineSeenByAnAlien()
 {
 	puts("A marine's glow when you play the alien:");
 
-	std::string const glow = Between(ReadSourceFile("3dc/kshape.cpp"), "void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)\n{", "case I_BehaviourNetCorpse: {");
+	std::string const glow = Between(ReadSourceFile("avpx/renderer/shared/kshape.cpp"), "void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)\n{", "case I_BehaviourNetCorpse: {");
 	std::string const marine = Between(glow, "case I_BehaviourSeal: {", "case I_BehaviourNetGhost: {");
 	std::string const colour = "colour = MARINES_LIFEFORCE_GLOW_COLOUR;";
 	std::string::size_type const colourAt = marine.find(colour);
@@ -361,7 +361,7 @@ static void TestTheAliensSeenByAnAlien()
 {
 	puts("A facehugger's and the queen's glow when you play the alien:");
 
-	std::string const choice = Between(ReadSourceFile("3dc/kshape.cpp"), "void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)\n{", "ProveHModel(controllerPtr, dispPtr);");
+	std::string const choice = Between(ReadSourceFile("avpx/renderer/shared/kshape.cpp"), "void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)\n{", "ProveHModel(controllerPtr, dispPtr);");
 	std::string const colour = "colour = ALIENS_LIFEFORCE_GLOW_COLOUR;";
 
 	// Each part runs from where it starts up to the first line that gives the alien colour, so what's in it leads there
@@ -384,7 +384,7 @@ static void TestTheGhostJustMade()
 {
 	puts("A ghost that has just been made:");
 
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
 	std::string const made = "NETGHOSTDATABLOCK *ghostData = (NETGHOSTDATABLOCK*)AllocateMem(sizeof(NETGHOSTDATABLOCK));";
 
 	Check(Has(ghosts, made + "\n\t\tif(!ghostData)\n"), "its block is checked as soon as it's asked for");
@@ -398,7 +398,7 @@ static void TestTheAlienWithNoTarget()
 {
 	puts("An alien coming for a target it no longer has:");
 
-	std::string const approach = Between(ReadSourceFile("3dc/avp/bh_near.cpp"), "static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)\n{", "/* Update sequence! */");
+	std::string const approach = Between(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)\n{", "/* Update sequence! */");
 	std::string const check = "if (alienStatusPointer->Target==NULL) {";
 	std::string const read = "alienStatusPointer->Target->DynPtr";
 
@@ -415,7 +415,7 @@ static void TestTheNpcHeadingForAPlayerInNoRoom()
 {
 	puts("An NPC heading for the player while the player is in no room (playerPherModule NULL), or the NPC is in none:");
 
-	std::string const target = Between(ReadSourceFile("3dc/avp/bh_ais.cpp"), "void NPCGetMovementTarget(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH *targetPosition, int *targetIsAirduct, int alien)",
+	std::string const target = Between(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "void NPCGetMovementTarget(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH *targetPosition, int *targetIsAirduct, int alien)",
 		"Calculates best direction of movement for NPC");
 	std::string const check = "if (playerPherModule && sbPtr->containingModule && sbPtr->containingModule->m_aimodule != playerPherModule->m_aimodule)";
 
@@ -432,9 +432,9 @@ static void TestTheWokenPredator()
 {
 	puts("A dormant predator that wakes:");
 
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
-	std::string const blocks = ReadSourceFile("3dc/avp/strategy_def.cpp");
-	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
+	std::string const blocks = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
+	std::string const predator = ReadSourceFile("avpx/game/creatures/bh_predator.cpp");
 
 	std::string const placed = Between(setup, "void create_strategies_from_list ()", "\n}\n");
 	std::string const destroyed = Between(blocks, "int DestroyActiveStrategyBlock(STRATEGYBLOCK* sb)", "\n}\n");
@@ -457,7 +457,7 @@ static void TestTheZoneAlertLine()
 {
 	puts("A zone alert's line:");
 
-	std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
+	std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 	std::string const alert = Between(marine, "void Console_ZoneAlert(int input)", "\n}\n");
 
 	Check(Has(marine, "static char tempstring[256];"), "the line has room for 256 letters");

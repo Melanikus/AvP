@@ -1,4 +1,4 @@
-// Tests the checks on the new guns' sound file, in 3dc/avp/weapon_sound_bank.h, and that the game is wired to them.
+// Tests the checks on the new guns' sound file, in avpx/game/weapons/weapon_sound_bank.h, and that the game is wired to them.
 // Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Nothing here needs a sound card or the game's data. Each broken file below has to be refused for its own named
@@ -7,7 +7,7 @@
 // It reads no file it's told about: the game's own real sound files aren't in the repository, so they were checked through the game's
 // real loader instead (in the project's notes, outside the repository), and the test takes no path from its command line.
 
-#include "avp/weapon_sound_bank.h"
+#include "weapon_sound_bank.h"
 
 #include <stdio.h>
 #include <stdint.h>
@@ -425,7 +425,7 @@ static std::string ReadSource(const char *name)
 // The checks above mean nothing if the game doesn't use them, so read the game's own source.
 static void TestWiring()
 {
-	const std::string project = ReadSource("3dc/avp/psndproj.cpp");
+	const std::string project = ReadSource("avpx/engine/sound/psndproj.cpp");
 	Check(project.find("SoundBank_CheckWholeFile(") != std::string::npos, "the game checks the whole file");
 	Check(project.find("LoadNewWeaponSounds();") != std::string::npos, "the game loads the new sounds");
 	// Where the game reads its own sounds. Main changed that line to check what it read (4134ce73), so the check names the line as it is now.
@@ -439,7 +439,7 @@ static void TestWiring()
 	Check(project.find("\"SniperRifle_Fire.wav\", SID_WEAPON_SNIPER_FIRE") != std::string::npos, "the sniper's sound has its number");
 	Check(project.find("\"shotgun2.wav\"") == std::string::npos, "the mod's pistol sound isn't taken: the player keeps the game's own");
 
-	const std::string header = ReadSource("3dc/avp/psndproj.h");
+	const std::string header = ReadSource("avpx/engine/sound/psndproj.h");
 	Check(header.find("SID_ENDOF_LOADSLOTS=796") != std::string::npos, "the new numbers are kept clear of the slots filled during a level");
 	const size_t end = header.find("SID_ENDOF_LOADSLOTS=796");
 	const size_t max = header.find("SID_MAXIMUM,");

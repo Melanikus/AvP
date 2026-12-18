@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/coop_lobby.h and the walk over a message's parts in 3dc/net_checks.h:
+// avpx/engine/network/coop_lobby.h and the walk over a message's parts in avpx/engine/network/net_checks.h:
 // - the host's choice, each number good and bad, each bad one refused for its own reason;
 // - a choice's number, which only goes forward, and stops at the start;
 // - a joiner's answer about the map;
@@ -450,8 +450,8 @@ static void TestTheLists()
 {
 	puts("What the lobby takes, against every kind of message there is:");
 
-	std::string const header = ReadSourceFile("3dc/avp/win95/pldnet.h");
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const header = ReadSourceFile("avpx/engine/network/pldnet.h");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 	std::vector<std::string> const allKinds = KindsIn(Between(header, "typedef enum", "} NETMESSAGETYPE;"));
 
 	Check(allKinds.size() > 50, "the kinds were read from the game's header");
@@ -465,8 +465,8 @@ static void TestTheGameUsesIt()
 {
 	puts("The game's own files:");
 
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-	std::string const networking = ReadSourceFile("3dc/networking.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+	std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
 	std::string const isGood = Between(pldnet, "bool Net_GameMessageIsGood(const uint8_t *message, size_t size, bool fromTheHost)\n{", "\n}\n");
 
 	Check(Has(isGood, "case kNetPartsGood:\n\t\t\treturn Net_CoopLobbyTakesThis(message, size);"), "everything that arrives goes past the lobby's lists, once it's shown to be well made");
@@ -535,7 +535,7 @@ static void TestTheGameUsesIt()
 	Check(Has(description, "if (coopLobbyState == kCoopLobbyNone)\n\t\t{\n\t\t\tif (Coop_LevelChangeIsDue())"), "in the lobby a joiner's campaign doesn't come from the game description");
 	Check(Has(description, "if (coopLobbyState == kCoopLobbyNone)\n\t\t{\n\t\t\tnetGameData.disableFriendlyFire = messagePtr->disableFriendlyFire;"), "and nor does friendly fire");
 
-	std::string const environment = ReadSourceFile("3dc/avp/win95/frontend/env_info.cpp");
+	std::string const environment = ReadSourceFile("avpx/game/levels/env_info.cpp");
 
 	Check(Has(environment, "return netGameData.coopCustomMap[0] != 0 ? 1 : 0;"), "a custom map only counts as a campaign once a lobby has chosen one");
 	Check(Has(environment, "if (campaign == kCampaignCustom || place < 0 || place >= Campaign_LevelCount(campaign))"), "and is never looked up on the lists of the game's own levels");
@@ -564,7 +564,8 @@ static std::set<std::string> RefusalReasons()
 {
 	std::set<std::string> reasons;
 
-	for (std::filesystem::directory_entry const &entry : std::filesystem::recursive_directory_iterator("3dc"))
+	for (char const *const gameFolder : { "avpx" })
+	for (std::filesystem::directory_entry const &entry : std::filesystem::recursive_directory_iterator(gameFolder))
 	{
 		std::string const extension = entry.path().extension().string();
 
@@ -742,9 +743,9 @@ static void TestThePages()
 {
 	puts("The two pages:");
 
-	std::string const data = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const pages = ReadSourceFile("3dc/avp/win95/frontend/coop_menu.cpp");
+	std::string const data = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const pages = ReadSourceFile("avpx/game/menus/coop_menu.cpp");
 	std::string const hostPage = Between(data, "AVPMENU_ELEMENT AvPMenu_CoopHost[] =", "};");
 	std::string const joinPage = Between(data, "AVPMENU_ELEMENT AvPMenu_CoopJoin[] =", "};");
 
@@ -810,8 +811,8 @@ static void TestThePages()
 	Check(Has(menus, "case AVPMENU_COOP_HOST:\n\t\t\t\tcase AVPMENU_COOP_JOIN:\n\t\t\t\t{\n\t\t\t\t\tCoopMenu_PageLeft();"), "and Escape on either page does that");
 	Check(Has(menus, "SetupNewMenu((enum AVPMENU_ID)CoopMenu_PageAfterACustomMap());"), "a custom map played with others goes back to the multiplayer page");
 
-	std::string const networking = ReadSourceFile("3dc/networking.cpp");
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 	std::string const remove = Between(networking, "void Net_RemoveThisPlayer(NetID id)\n{", "\n}\n");
 	std::string const letIn = Between(networking, "static void LetClientIn(ENetPeer *peer, const uint8_t *details)\n{", "\n}\n");
 

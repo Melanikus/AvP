@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/lift_checks.h holds the checks, with nothing but plain numbers in them, so this test tries them with good and bad values.
+// avpx/engine/network/lift_checks.h holds the checks, with nothing but plain numbers in them, so this test tries them with good and bad values.
 // The code that receives the message brings most of the game with it, so this reads it as text instead: it has to ask before it
 // uses the state, and say so in the log. tests/takeouts/lift_checks_test.json proves each check can fail.
 //
@@ -98,14 +98,14 @@ static void TestTheMessage()
 {
 	puts("The host's message about a lift's state, on another machine:");
 
-	std::string const lift = ReadSourceFile("3dc/avp/bh_platform_lift.h");
-	std::string const received = Between(ReadSourceFile("3dc/avp/win95/pldnet.cpp"), "static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr)\n{", "static void ProcessNetMsg_RequestPlatformLiftActivate(");
+	std::string const lift = ReadSourceFile("avpx/game/level-objects/bh_platform_lift.h");
+	std::string const received = Between(ReadSourceFile("avpx/engine/network/pldnet.cpp"), "static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr)\n{", "static void ProcessNetMsg_RequestPlatformLiftActivate(");
 	std::string const check = "if (!Lift_StateIsKnown(msgPtr->state, (int)PLBS_GoingDown + 1))";
 
 	Check(Has(lift, "\tPLBS_GoingDown,\n} PLATFORMLIFT_STATES;"), "the last of a lift's states is still PLBS_GoingDown, which the check counts to");
 	Check(ComesBefore(received, check, "NetworkPeerChangePlatformLiftState(objectPtr, (PLATFORMLIFT_STATES)(msgPtr->state));"), "the state is checked before the car is given it");
 	Check(Has(received, check + "\n\t{\n\t\tNoteRefusedLiftState();\n\t\treturn;"), "and one that isn't a lift's is refused");
-	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.cpp"), "LogString(\"net: refused: a lift's message named a state lifts don't have. Any more aren't written down\");"), "and the first refusal says so in the log, in those words");
+	Check(Has(ReadSourceFile("avpx/engine/network/pldnet.cpp"), "LogString(\"net: refused: a lift's message named a state lifts don't have. Any more aren't written down\");"), "and the first refusal says so in the log, in those words");
 }
 
 int main()

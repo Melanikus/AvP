@@ -1,4 +1,4 @@
-// Tests the room an alien has to aim for inside a waypoint (3dc/waypoint_room.h). Written 2026-11-14 by Melanikus for the AvP port.
+// Tests the room an alien has to aim for inside a waypoint (avpx/game/alien-paths/waypoint_room.h). Written 2026-11-14 by Melanikus for the AvP port.
 //
 // WHY: an alien sent to a big waypoint aims for a random place inside it, cut down to fit the room on each axis by dividing by the room.
 // The level reader now refuses a box with a room of 0, worked out at the level's scale as the game works it out, and the game takes the
@@ -346,7 +346,7 @@ int main()
 	puts("Where the game uses it:");
 
 	{
-		std::string const bh = ReadSource("3dc/avp/bh_waypoint.cpp");
+		std::string const bh = ReadSource("avpx/game/alien-paths/bh_waypoint.cpp");
 		std::string const target = FunctionText(bh, "void GetTargetPositionInWaypoint(WAYPOINT_VOLUME *waypoint,VECTORCH *output) {");
 
 		Check(!target.empty(), "bh_waypoint.cpp is there to read, with GetTargetPositionInWaypoint in it");
@@ -364,7 +364,7 @@ int main()
 			"and it takes the place on each axis through the rule, with a random number for each");
 		Check(Times(target, "%") == 0, "and divides by nothing itself");
 
-		std::string const projload = ReadSource("3dc/avp/win95/projload.cpp");
+		std::string const projload = ReadSource("avpx/game/levels/projload.cpp");
 		Check(Times(projload, "wv->centre=ScaledVectorWithin(cw->centre, local_scale, kScaledPlaceMost, \"a place, at the level's scale\");") == 1
 			&& Times(projload, "wv->min_extents=ScaledVectorWithin(cw->min, local_scale, kScaledPlaceMost, \"a place, at the level's scale\");") == 1
 			&& Times(projload, "SubVector(&wv->centre,&wv->min_extents);") == 1
@@ -374,9 +374,9 @@ int main()
 			"the level setup still scales and holds each corner, keeps them as how far from the centre, and takes 1 off the highest, as copied here");
 		Check(Times(projload, "local_scale = GlobalScale;") == 1 && Times(projload, "local_scale *= ((Environment_Scale_Chunk *)pChunk)->scale;") == 1,
 			"and the level's scale is still GlobalScale times the scale its environment gives");
-		Check(Times(ReadSource("3dc/avp/equates.h"), "#define GlobalScale 1\n") == 1, "and GlobalScale is still 1, which the level reader takes it to be");
+		Check(Times(ReadSource("avpx/engine/core/equates.h"), "#define GlobalScale 1\n") == 1, "and GlobalScale is still 1, which the level reader takes it to be");
 
-		std::string const scaleHeader = ReadSource("3dc/win95/level_scale.h");
+		std::string const scaleHeader = ReadSource("avpx/engine/files/level_scale.h");
 		std::string const held = FunctionText(scaleHeader, "inline double ScaledHeld(double product, double most, const char * what)\n{");
 		Check(Times(scaleHeader, "kScaledPlaceMost = 1 << 24,") == 1
 			&& Times(scaleHeader, "held.x = (decltype(held.x))ScaledHeld(vector.x * scale, (double)most, what);") == 1
@@ -384,10 +384,10 @@ int main()
 			&& Times(scaleHeader, "held.z = (decltype(held.z))ScaledHeld(vector.z * scale, (double)most, what);") == 1
 			&& Times(held, "kept = (bits >> 63) ? -most : most;") == 1 && Times(held, "kept = most;") == 1 && Times(held, "kept = -most;") == 1,
 			"and level_scale.h still holds each of a corner's x, y and z within 2^24 either way, endless by its sign, then keeps the whole number");
-		Check(Times(ReadSource("3dc/win95/chunk_waypoint.cpp"), "static_assert(kWaypointCornerMost == kScaledPlaceMost,") == 1,
+		Check(Times(ReadSource("avpx/engine/files/chunk_waypoint.cpp"), "static_assert(kWaypointCornerMost == kScaledPlaceMost,") == 1,
 			"and chunk_waypoint.cpp still makes sure, as it builds, that waypoint_room.h's bound is level_scale.h's");
 
-		std::string const subVector = FunctionText(ReadSource("3dc/maths.cpp"), "void SubVector(VECTORCH *v1, VECTORCH *v2)\n{");
+		std::string const subVector = FunctionText(ReadSource("avpx/engine/maths/maths.cpp"), "void SubVector(VECTORCH *v1, VECTORCH *v2)\n{");
 		Check(Times(subVector, "v2->vx -= v1->vx;") == 1 && Times(subVector, "v2->vy -= v1->vy;") == 1 && Times(subVector, "v2->vz -= v1->vz;") == 1,
 			"and SubVector still takes its first from its second");
 	}

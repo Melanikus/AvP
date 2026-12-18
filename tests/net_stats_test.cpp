@@ -119,7 +119,7 @@ static void TestTheNetworkCodeUsesIt()
 {
 	printf("Where the network code uses it, by reading:\n");
 
-	std::string const net = ReadSource("3dc/networking.cpp");
+	std::string const net = ReadSource("avpx/engine/network/networking.cpp");
 	std::string const service = Between(net, "void Net_ServiceNetwork()\n{", "\n}\n");
 	Check(Has(service, "\t\tenet_host_service(host, NULL, 0);\n\n\t\tLogConnectionNumbers();"), "the numbers are looked at every time the network is served, on a host and a client alike");
 

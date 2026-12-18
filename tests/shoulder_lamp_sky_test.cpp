@@ -1,4 +1,4 @@
-// The marine's shoulder lamp, shaders/shoulderLamp.psh, RUN on a device over a picture that is half sky and half wall: the spot lights the wall
+// The marine's shoulder lamp, avpx/shaders/hlsl/shoulderLamp.psh, RUN on a device over a picture that is half sky and half wall: the spot lights the wall
 // and leaves the sky as it was. Written 2026-12-08 for the AvP port (AvP #403: the lamp's spot brightened the sky, and the sun's disc and the
 // planets in it, which are drawn before the lamp and are no surface at all).
 //
@@ -22,7 +22,7 @@
 //   the wall exactly as with the pictures.
 // The places under the spot come from that last run, so the test needs no copy of the spot's shape.
 //
-// Needs a device: the test's own hidden window, and a picture of floating-point numbers to draw into. With none, or with no shaders/shoulderLamp.psh,
+// Needs a device: the test's own hidden window, and a picture of floating-point numbers to draw into. With none, or with no avpx/shaders/hlsl/shoulderLamp.psh,
 // it fails, and says so. Run it from the top of the repository, after building the game (the compiler library comes from its vcpkg folder).
 
 #include <windows.h>
@@ -230,7 +230,7 @@ static DWORD FloatBits(float number)
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);   // each line out at once, so a run that stops says how far it got
-	puts("The shoulder lamp's shader (shaders/shoulderLamp.psh), run on a device over a picture half sky and half wall");
+	puts("The shoulder lamp's shader (avpx/shaders/hlsl/shoulderLamp.psh), run on a device over a picture half sky and half wall");
 
 	HMODULE const compilerLibrary = LoadFromBuild(CompilerLibrary);
 	HMODULE const d3dx = LoadFromBuild(D3DXLibrary);
@@ -265,11 +265,11 @@ int main()
 
 	// The shader compiled to the same code as the game compiles it (R_CreatePixelShader: no flags) for shader model 2, the lowest the game draws it with
 	CompilerBuffer *code = nullptr, *messages = nullptr;
-	HRESULT const compiled = compile("shaders/shoulderLamp.psh", NULL, NULL, "ps_main", "ps_2_0", 0, &code, &messages, NULL);
+	HRESULT const compiled = compile("avpx/shaders/hlsl/shoulderLamp.psh", NULL, NULL, "ps_main", "ps_2_0", 0, &code, &messages, NULL);
 	IDirect3DPixelShader9 *shader = nullptr;
 
 	Check(SUCCEEDED(compiled) && code && SUCCEEDED(device->CreatePixelShader((DWORD const *)code->GetBufferPointer(), &shader)) && shader,
-		"shaders/shoulderLamp.psh compiles as the game compiles it (ps_2_0) and the device takes it");
+		"avpx/shaders/hlsl/shoulderLamp.psh compiles as the game compiles it (ps_2_0) and the device takes it");
 
 	if (messages)
 	{

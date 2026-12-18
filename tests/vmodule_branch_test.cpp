@@ -1,4 +1,4 @@
-// Tests where a door's branch in a module's visibility list may go (3dc/vmodule_branch.h). Written 2026-11-14 by Melanikus for the
+// Tests where a door's branch in a module's visibility list may go (avpx/engine/world/vmodule_branch.h). Written 2026-11-14 by Melanikus for the
 // AvP port.
 //
 // WHY: the game walks a module's visibility list each frame, and an item that "branches if the door is closed" jumps along it. The jump
@@ -133,7 +133,7 @@ int main()
 
 	puts("Where the game uses it, in module.cpp:");
 
-	std::string const module = ReadSource("3dc/module.cpp");
+	std::string const module = ReadSource("avpx/engine/world/module.cpp");
 	Check(!module.empty(), "module.cpp is there to read");
 	Check(Times(module, "#include \"vmodule_branch.h\"") == 1, "it uses the rule");
 	// The three walks of a list. Each finds its own list's end first, and jumps only through the rule.

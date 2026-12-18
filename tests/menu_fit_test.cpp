@@ -1,4 +1,4 @@
-// The test of a page that has to fit (3dc/avp/win95/frontend/menu_fit.h, MenuFit_Rows). Written 2026-12-15 for the AvP port.
+// The test of a page that has to fit (avpx/game/menus/menu_fit.h, MenuFit_Rows). Written 2026-12-15 for the AvP port.
 //
 // WHAT IT'S FOR: the menus lay a page's rows out in their own 640 x 480 space. Each row is its picture or its text and, above it, a gap (menus.h: MENU_ELEMENT_SPACING, 9), and the whole
 // is centred on MENU_CENTREY (280). A page of eight lines of text is 240 high and ends at 400; the Single Player page has three pictures (the Alien logo, the dog tag, the Predator

@@ -1,4 +1,4 @@
-// The test of the R_ texture calls in OpenGL (3dc/render_gl_textures.cpp). Written 2026-12-15 for the AvP port.
+// The test of the R_ texture calls in OpenGL (avpx/renderer/opengl/render_gl_textures.cpp). Written 2026-12-15 for the AvP port.
 //
 // WHAT IT'S FOR: the game makes its pictures with R_CreateTexture and the rest, writes their pixels by locking them in Direct3D's byte order, and sets them for
 // drawing with R_SetTexture. For OpenGL those calls make OpenGL textures (gl_picture.h); a call that does something different from d3_func.cpp's is a wrong

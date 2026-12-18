@@ -1,4 +1,4 @@
-// Where a corner of a waterfall's sheet stands, worked out on the processor: the same sum shaders/waterfall.vsh does on the card,
+// Where a corner of a waterfall's sheet stands, worked out on the processor: the same sum avpx/shaders/hlsl/waterfall.vsh does on the card,
 // kept here for the tests that hold the shader to it. avpx_fall_shader_test.cpp runs the shader and checks every corner against this;
 // avpx_water_card_test.cpp tries it at its edges. The game itself never works a corner out on the processor (the card does), so the
 // sum lives with the tests. Moved here from avpx_water_card.h on 2026-12-06, where nothing in the game called it.

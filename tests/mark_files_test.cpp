@@ -393,7 +393,7 @@ static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading:\n");
 
-	std::string const key = ReadSource("3dc/avp/mark_key.cpp");
+	std::string const key = ReadSource("avpx/testing/support/mark_key.cpp");
 	Check(Has(key, "static const unsigned char kMarkKey = KEY_F2;"), "the key is F2");
 	Check(Has(key, "if (!DebouncedKeyboardInput[kMarkKey] || momentWaiting || !Player || !Player->ObStrategyBlock || KeyIsTaken())"), "it marks once a press, and not when the player has given F2 to one of their controls");
 	Check(Has(key, "if (Mark_TooSoon(now, lastMarkAt))"), "nor within a second of the last");
@@ -403,13 +403,13 @@ static void TestTheGameUsesIt()
 	Check(ComesBefore(key, "if (device && Mark_FolderIsPlain(folder))", "saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), picture->GetBufferPointer(), picture->GetBufferSize());"), "it's only written into a plain folder, as a new file");
 	Check(ComesBefore(key, "\tif (saved)\n\t{\n\t\tMark_KeepTheNewest(folder, moment.number);", "LogString(std::string(words)"), "then the oldest go, and the line goes through the log, which leaves out the player");
 
-	std::string const loop = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const loop = ReadSource("avpx/game/main/winmain.cpp");
 	Check(ComesBefore(loop, "\t\t\t\t\t\t\tMaintainHUD();\n", "\t\t\t\t\t\t\tMark_ReadKey();\n"), "the key is read while a level is played, once its HUD is drawn");
 
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	Check(ComesBefore(render, "\t\t\tR_EndScene();\n", "\t\tMark_EndFrame(d3d.lpD3DDevice);\n"), "the picture is taken once the frame is drawn");
 
-	std::string const net = ReadSource("3dc/networking.cpp");
+	std::string const net = ReadSource("avpx/engine/network/networking.cpp");
 	std::string const connections = net.substr(net.find("void Net_DescribeConnections(char *words, size_t size)") == std::string::npos ? net.size() : net.find("void Net_DescribeConnections(char *words, size_t size)"));
 	Check(Has(connections, "\"%sconnection %u at %u ms\"") && Has(connections, "(unsigned)peer.roundTripTime"), "each connection is named by number and round trip");
 	Check(!connections.empty() && !Has(connections, "address") && !Has(connections, "enet_address"), "and never by its address");

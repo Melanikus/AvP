@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "the most a player has to come is 5 m",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "kNearWakeMostMillimetres = 4000.0;",
 					"to": "kNearWakeMostMillimetres = 5000.0;"
 				}
@@ -18,7 +19,7 @@
 			"name": "the least a player has to come is 1 m",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "kNearWakeLeastMillimetres = 1500.0;",
 					"to": "kNearWakeLeastMillimetres = 1000.0;"
 				}
@@ -28,7 +29,7 @@
 			"name": "two switches can be between a box and its NPC",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tkNearWakeMostSwitchesBetween = 1,",
 					"to": "\tkNearWakeMostSwitchesBetween = 2,"
 				}
@@ -38,7 +39,7 @@
 			"name": "a box's list holds a different number",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tkNearWakeMostSleepers = 32,",
 					"to": "\tkNearWakeMostSleepers = 31,"
 				}
@@ -48,7 +49,7 @@
 			"name": "a level gets a different number of lines",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tkNearWakeMostLines = 100 ",
 					"to": "\tkNearWakeMostLines = 99 "
 				}
@@ -58,7 +59,7 @@
 			"name": "a point inside the box is some distance from it",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\treturn outside > 0 ? outside : 0;",
 					"to": "\treturn outside > 0 ? outside : 1;"
 				}
@@ -68,7 +69,7 @@
 			"name": "only one side of the box is measured",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tdouble const outside = below > above ? below : above;",
 					"to": "\tdouble const outside = above;"
 				}
@@ -78,7 +79,7 @@
 			"name": "a corner is measured along one axis",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\treturn sqrt(dx * dx + dy * dy + dz * dz);\n}\n\n// How near a player",
 					"to": "\treturn dx + dy + dz;\n}\n\n// How near a player"
 				}
@@ -88,7 +89,7 @@
 			"name": "the floor isn't kept to",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tif (boxDistance < kNearWakeLeastMillimetres)\n\t{\n\t\treturn kNearWakeLeastMillimetres;\n\t}\n\n",
 					"to": ""
 				}
@@ -98,7 +99,7 @@
 			"name": "the cap isn't kept to",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\treturn boxDistance > kNearWakeMostMillimetres ? kNearWakeMostMillimetres : boxDistance;",
 					"to": "\treturn boxDistance;"
 				}
@@ -108,7 +109,7 @@
 			"name": "a full list doesn't say so",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\t\tsleepers->full = true;\n\t\treturn false;",
 					"to": "\t\treturn false;"
 				}
@@ -118,7 +119,7 @@
 			"name": "emptying the list leaves the note that it was full",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tsleepers->count = 0;\n\tsleepers->full = false;",
 					"to": "\tsleepers->count = 0;"
 				}
@@ -128,7 +129,7 @@
 			"name": "a sleeper's reach isn't worked out",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tsleeper.reach = NearWake_Reach(sleeper.boxDistance);",
 					"to": "\tsleeper.reach = sleeper.boxDistance;"
 				}
@@ -138,7 +139,7 @@
 			"name": "a sleeper's block isn't kept",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tsleeper.who = who;\n",
 					"to": ""
 				}
@@ -148,7 +149,7 @@
 			"name": "a sleeper's module isn't kept",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tsleeper.room = room;\n",
 					"to": ""
 				}
@@ -158,7 +159,7 @@
 			"name": "a player exactly at the reach counts as near",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "if (distance < sleepers.list[i].reach && inRoomOrView(sleepers.list[i]))",
 					"to": "if (distance <= sleepers.list[i].reach && inRoomOrView(sleepers.list[i]))"
 				}
@@ -168,7 +169,7 @@
 			"name": "a player near but out of the room and out of view counts",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "if (distance < sleepers.list[i].reach && inRoomOrView(sleepers.list[i]))",
 					"to": "if (distance < sleepers.list[i].reach)"
 				}
@@ -178,7 +179,7 @@
 			"name": "the room is asked about every sleeper, near or not",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "if (distance < sleepers.list[i].reach && inRoomOrView(sleepers.list[i]))",
 					"to": "if (inRoomOrView(sleepers.list[i]) && distance < sleepers.list[i].reach)"
 				}
@@ -188,7 +189,7 @@
 			"name": "how near the player came isn't said",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\t\t\t*howFar = distance;\n",
 					"to": ""
 				}
@@ -198,7 +199,7 @@
 			"name": "opening the way doesn't count as safe",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "if (jobs[i] != kNearWakeJobWakesASleeper && jobs[i] != kNearWakeJobOpensTheWay)",
 					"to": "if (jobs[i] != kNearWakeJobWakesASleeper)"
 				}
@@ -208,7 +209,7 @@
 			"name": "anything else counts as safe",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "if (jobs[i] != kNearWakeJobWakesASleeper && jobs[i] != kNearWakeJobOpensTheWay)",
 					"to": "if (jobs[i] > kNearWakeJobAnythingElse)"
 				}
@@ -218,7 +219,7 @@
 			"name": "a box with more targets than are sorted counts as safe",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tif (tooMany)\n\t{\n\t\treturn false;\n\t}\n\n\tfor (int i = 0; i < count; i++)",
 					"to": "\tfor (int i = 0; i < count; i++)"
 				}
@@ -228,7 +229,7 @@
 			"name": "a door or track counts as on the way from 5 m",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "kNearWakeMostJobDistance = 4000.0;",
 					"to": "kNearWakeMostJobDistance = 5000.0;"
 				}
@@ -238,7 +239,7 @@
 			"name": "a box's jobs are sorted to a different number",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\tkNearWakeMostJobs = 32 ",
 					"to": "\tkNearWakeMostJobs = 31 "
 				}
@@ -248,7 +249,7 @@
 			"name": "the line gives the distances in mm",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "playerDistance / 1000.0, NearWake_KindName(sleeper.kind), sleeper.where.x / 1000.0,\n\t\tsleeper.where.y / 1000.0, sleeper.where.z / 1000.0, sleeper.boxDistance / 1000.0, sleeper.reach / 1000.0);\n\treturn text;\n}\n\n// The log's line for a sleeper woken",
 					"to": "playerDistance, NearWake_KindName(sleeper.kind), sleeper.where.x / 1000.0,\n\t\tsleeper.where.y / 1000.0, sleeper.where.z / 1000.0, sleeper.boxDistance / 1000.0, sleeper.reach / 1000.0);\n\treturn text;\n}\n\n// The log's line for a sleeper woken"
 				}
@@ -258,7 +259,7 @@
 			"name": "a sleeper woken by itself is said otherwise",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "at (%.1f, %.1f, %.1f), so it was woken by itself",
 					"to": "at (%.1f, %.1f, %.1f), so it woke"
 				}
@@ -268,7 +269,7 @@
 			"name": "a number that isn't a kind gets a kind's name",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "kNearWakeKindNames[kind] : \"NPC\";",
 					"to": "kNearWakeKindNames[kind] : \"alien\";"
 				}
@@ -278,7 +279,7 @@
 			"name": "the line after the most a level has changes",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "walk-in boxes set off this way in this level, so no more lines",
 					"to": "boxes set off in this level, so no more lines"
 				}
@@ -288,7 +289,7 @@
 			"name": "the line for a box that wakes too many changes",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.h",
+					"file": "avpx/game/level-objects/near_wake.h",
 					"from": "\"near wake: a walk-in box wakes more than %d sleeping NPCs, so only the first %d are looked at\"",
 					"to": "\"near wake: a box wakes more than %d NPCs, so the first %d are looked at\""
 				}
@@ -298,7 +299,7 @@
 			"name": "SOURCE: a joiner looks for sleepers too",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\treturn AvP.Network == I_No_Network || AvP.NetworkAIServer;",
 					"to": "\treturn true;"
 				}
@@ -308,7 +309,7 @@
 			"name": "SOURCE: something destroyed isn't gone",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\treturn !block || block->SBflags.destroyed_but_preserved || !block->SBdataptr;",
 					"to": "\treturn !block || !block->SBdataptr;"
 				}
@@ -318,7 +319,7 @@
 			"name": "SOURCE: a sleeper that's gone is still looked at",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "static bool SleeperFrom(STRATEGYBLOCK *target, NearWakePoint *where, int *kind)\n{\n\tif (Gone(target))\n\t{\n\t\treturn false;\n\t}\n\n",
 					"to": "static bool SleeperFrom(STRATEGYBLOCK *target, NearWakePoint *where, int *kind)\n{\n"
 				}
@@ -328,7 +329,7 @@
 			"name": "SOURCE: an alien that's awake counts as asleep",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "if (alien->BehaviourState != ABS_Dormant || !target->DynPtr)",
 					"to": "if (!target->DynPtr)"
 				}
@@ -338,7 +339,7 @@
 			"name": "SOURCE: a facehugger that's awake counts as asleep",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "if (hugger->nearBehaviourState != FHNS_Floating || !target->DynPtr)",
 					"to": "if (!target->DynPtr)"
 				}
@@ -348,7 +349,7 @@
 			"name": "SOURCE: a dormant predator is never looked at",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tcase I_BehaviourDormantPredator:\n\t\t{\n\t\t\t// A dormant predator",
 					"to": "\t\tcase I_BehaviourPredator:\n\t\t{\n\t\t\t// A dormant predator"
 				}
@@ -358,7 +359,7 @@
 			"name": "SOURCE: a sentry gun that's on counts as asleep",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "if (gun->behaviourState != I_inactive || !target->DynPtr)",
 					"to": "if (!target->DynPtr)"
 				}
@@ -368,7 +369,7 @@
 			"name": "SOURCE: a xenoborg is looked at",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tdefault:\n\t\t\treturn false;\n\t}\n}",
 					"to": "\t\tcase I_BehaviourXenoborg:\n\t\tdefault:\n\t\t\treturn false;\n\t}\n}"
 				}
@@ -378,7 +379,7 @@
 			"name": "SOURCE: a sleeper a box wakes isn't put on its list",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tNearWakeSleepers_Add(sleepers, where, kind, box, target, target->containingModule);\n\t\treturn;",
 					"to": "\t\treturn;"
 				}
@@ -388,7 +389,7 @@
 			"name": "SOURCE: a sleeper's block isn't given to the list",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "NearWakeSleepers_Add(sleepers, where, kind, box, target, target->containingModule);",
 					"to": "NearWakeSleepers_Add(sleepers, where, kind, box, 0, target->containingModule);"
 				}
@@ -398,7 +399,7 @@
 			"name": "SOURCE: there's no limit to the switches between a box and its NPC",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": " || switchesBetween >= kNearWakeMostSwitchesBetween)",
 					"to": ")"
 				}
@@ -408,7 +409,7 @@
 			"name": "SOURCE: a link switch between is never looked through",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\t\tAddSleepersFrom(between->ls_targets[i].sbptr, between->ls_targets[i].request_message, box, sleepers, switchesBetween + 1);\n",
 					"to": ""
 				}
@@ -418,7 +419,7 @@
 			"name": "SOURCE: a sleeper the box asks off is woken",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tif ((message & 1) == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\n",
 					"to": ""
 				}
@@ -428,7 +429,7 @@
 			"name": "SOURCE: a switch between is taken to ask its sleepers on",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "AddSleepersFrom(between->bs_targets[i], between->request_messages[i], box",
 					"to": "AddSleepersFrom(between->bs_targets[i], 1, box"
 				}
@@ -438,7 +439,7 @@
 			"name": "SOURCE: a box is taken to ask its sleepers on",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "AddSleepersFrom(own->bs_targets[i], own->request_messages[i], box",
 					"to": "AddSleepersFrom(own->bs_targets[i], 1, box"
 				}
@@ -448,7 +449,7 @@
 			"name": "SOURCE: an NPC asked off counts as waking it",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "Note(jobs, on ? kNearWakeJobWakesASleeper : kNearWakeJobAnythingElse);",
 					"to": "Note(jobs, kNearWakeJobWakesASleeper);"
 				}
@@ -458,7 +459,7 @@
 			"name": "SOURCE: a box's list isn't emptied first",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tNearWakeSleepers_Clear(sleepers);\n\n\tif (!areaSwitch",
 					"to": "\tif (!areaSwitch"
 				}
@@ -468,7 +469,7 @@
 			"name": "SOURCE: a box that wakes too many is said every time",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tif (sleepers->full && !saidABoxWakesTooMany)",
 					"to": "\tif (sleepers->full)"
 				}
@@ -478,7 +479,7 @@
 			"name": "SOURCE: a dormant predator's module isn't found from its place",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\treturn ModuleFromPosition(&place, startFrom);",
 					"to": "\treturn startFrom;"
 				}
@@ -488,7 +489,7 @@
 			"name": "SOURCE: a module with no list of what it sees is asked anyway",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "(from->m_vmptr && IsModuleVisibleFromModule(from, other))",
 					"to": "(IsModuleVisibleFromModule(from, other))"
 				}
@@ -498,7 +499,7 @@
 			"name": "SOURCE: a module that isn't there is asked anyway",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tif (!from || !other)\n\t{\n\t\treturn false;\n\t}\n\n\treturn from == other",
 					"to": "\treturn from == other"
 				}
@@ -508,7 +509,7 @@
 			"name": "SOURCE: every player is in the room or in view",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\treturn SameOrInView(RoomOf(sleeper, playerModule), playerModule);",
 					"to": "\treturn true;"
 				}
@@ -518,7 +519,7 @@
 			"name": "SOURCE: a target that's gone is read for its job",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tif (Gone(target))\n\t{\n\t\treturn;\n\t}\n\n\tbool const on",
 					"to": "\tbool const on"
 				}
@@ -528,7 +529,7 @@
 			"name": "SOURCE: a door or track asked off counts as opening the way",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "Note(jobs, on && DistanceFrom(sleeper, target) <= kNearWakeMostJobDistance ?",
 					"to": "Note(jobs, DistanceFrom(sleeper, target) <= kNearWakeMostJobDistance ?"
 				}
@@ -538,7 +539,7 @@
 			"name": "SOURCE: a door or track far from the sleeper counts as opening the way",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "Note(jobs, on && DistanceFrom(sleeper, target) <= kNearWakeMostJobDistance ?",
 					"to": "Note(jobs, on ?"
 				}
@@ -548,7 +549,7 @@
 			"name": "SOURCE: a self-destruct counts as opening the way",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tcase I_BehaviourLiftDoor:\n\t\tcase I_BehaviourTrackObject:\n",
 					"to": "\t\tcase I_BehaviourLiftDoor:\n\t\tcase I_BehaviourSelfDestruct:\n\t\tcase I_BehaviourTrackObject:\n"
 				}
@@ -558,7 +559,7 @@
 			"name": "SOURCE: a generator counts as waking an NPC",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tcase I_BehaviourAutoGun:\n\t\t\tNote(jobs, on ?",
 					"to": "\t\tcase I_BehaviourAutoGun:\n\t\tcase I_BehaviourGenerator:\n\t\t\tNote(jobs, on ?"
 				}
@@ -568,7 +569,7 @@
 			"name": "SOURCE: on is read from the whole request",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tbool const on = (message & 1) != 0;",
 					"to": "\tbool const on = message != 0;"
 				}
@@ -578,7 +579,7 @@
 			"name": "SOURCE: a switch too far on isn't counted",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\t\t\tNote(jobs, kNearWakeJobAnythingElse);\n\t\t\t\treturn;\n\t\t\t}\n\n\t\t\tif (target->I_SBtype == I_BehaviourBinarySwitch)",
 					"to": "\t\t\t\treturn;\n\t\t\t}\n\n\t\t\tif (target->I_SBtype == I_BehaviourBinarySwitch)"
 				}
@@ -588,7 +589,7 @@
 			"name": "SOURCE: a switch between is taken to ask everything on",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "SortJob(between->bs_targets[i], between->request_messages[i], sleeper",
 					"to": "SortJob(between->bs_targets[i], 1, sleeper"
 				}
@@ -598,7 +599,7 @@
 			"name": "SOURCE: anything else counts as waking an NPC",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tdefault:\n\t\t\tNote(jobs, kNearWakeJobAnythingElse);",
 					"to": "\t\tdefault:\n\t\t\tNote(jobs, kNearWakeJobWakesASleeper);"
 				}
@@ -608,7 +609,7 @@
 			"name": "SOURCE: a box is taken to ask everything on",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "SortJob(own->bs_targets[i], own->request_messages[i], sleeper, 0, &jobs);",
 					"to": "SortJob(own->bs_targets[i], 1, sleeper, 0, &jobs);"
 				}
@@ -618,7 +619,7 @@
 			"name": "SOURCE: a link switch's box is taken to ask everything on",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "SortJob(own->ls_targets[i].sbptr, own->ls_targets[i].request_message, sleeper, 0, &jobs);",
 					"to": "SortJob(own->ls_targets[i].sbptr, 1, sleeper, 0, &jobs);"
 				}
@@ -628,7 +629,7 @@
 			"name": "SOURCE: a box with too many targets doesn't say so",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tjobs->tooMany = true;\n\t\treturn;",
 					"to": "\t\treturn;"
 				}
@@ -638,7 +639,7 @@
 			"name": "SOURCE: a sleeper woken alone is read when it's gone",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tif (Gone(npc))\n\t{\n\t\treturn;\n\t}\n\n",
 					"to": ""
 				}
@@ -648,7 +649,7 @@
 			"name": "SOURCE: a sleeper woken alone is asked off",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tRequestState(npc, 1, areaSwitch);",
 					"to": "\tRequestState(npc, 0, areaSwitch);"
 				}
@@ -658,7 +659,7 @@
 			"name": "SOURCE: a sleeper woken alone isn't said",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tSay(NearWake_WokeAloneLine(sleeper, playerDistance));\n",
 					"to": ""
 				}
@@ -668,7 +669,7 @@
 			"name": "SOURCE: a level's lines have no limit",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tif (linesThisLevel >= kNearWakeMostLines)\n\t{\n\t\treturn;\n\t}\n\n",
 					"to": ""
 				}
@@ -678,7 +679,7 @@
 			"name": "SOURCE: the line after the most a level has is never written",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\t\tLogString(NearWake_LinesStop());\n",
 					"to": ""
 				}
@@ -688,7 +689,7 @@
 			"name": "SOURCE: the count carries into the next level",
 			"changes": [
 				{
-					"file": "3dc/avp/near_wake.cpp",
+					"file": "avpx/game/level-objects/near_wake.cpp",
 					"from": "\tlinesThisLevel = 0;\n",
 					"to": ""
 				}
@@ -698,7 +699,7 @@
 			"name": "SOURCE: destroying every block doesn't start the count again",
 			"changes": [
 				{
-					"file": "3dc/avp/strategy_def.cpp",
+					"file": "avpx/engine/world/strategy_def.cpp",
 					"from": "\tNearWake_LevelEnds();\n",
 					"to": ""
 				}
@@ -708,7 +709,7 @@
 			"name": "SOURCE: a switch's box doesn't look for sleepers",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\tNearWake_FindSleepers(sbptr, &bs_bhv->trigger_volume_min, &bs_bhv->trigger_volume_max, &sleepers);\n",
 					"to": ""
 				}
@@ -718,7 +719,7 @@
 			"name": "SOURCE: a switch's box looks for sleepers on a joiner too",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\tif (NearWakeOn && NearWake_ThisMachineRunsNpcs())\n\t\t{\n\t\t\tNearWake_FindSleepers(sbptr, &bs",
 					"to": "\t\t{\n\t\t\tNearWake_FindSleepers(sbptr, &bs"
 				}
@@ -728,7 +729,7 @@
 			"name": "SOURCE: a switch's box counts a player near a sleeper anywhere",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "[playerModule](NearWakeSleeper const &sleeper) { return NearWake_InTheRoomOrInView(sleeper, playerModule); }",
 					"to": "[playerModule](NearWakeSleeper const &) { return true; }"
 				}
@@ -738,7 +739,7 @@
 			"name": "SOURCE: a switch's box isn't set off by a player in it",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\tif (inTheBox)\n\t    \t{\n\t    \t\tbs_bhv->request=I_request_on;",
 					"to": "\t\t\tif (false)\n\t    \t{\n\t    \t\tbs_bhv->request=I_request_on;"
 				}
@@ -748,7 +749,7 @@
 			"name": "SOURCE: a switch's box is always set off whole",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\t\tif (NearWake_BoxOnlyOpensTheWay(sbptr, sleepers.list[sleeperNearBy]))",
 					"to": "\t\t\t\tif (true)"
 				}
@@ -758,7 +759,7 @@
 			"name": "SOURCE: a switch's sleeper is never woken by itself",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\t\t\tNearWake_WakeItAlone(sbptr, sleepers.list[sleeperNearBy], nearDistance);\n",
 					"to": ""
 				}
@@ -768,7 +769,7 @@
 			"name": "SOURCE: a switch's box is tested for things that aren't players",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\tif (!needToTest)\n\t\t\t{\n\t\t\t\tcontinue;\n\t\t\t}\n\n\t\t\tVECTORCH const &at = sbPtr->DynPtr->Position;\n\t\t\tbool const inTheBox =\n\t\t\t\tat.vx > bs_bhv",
 					"to": "\t\t\tif (!sbPtr->DynPtr)\n\t\t\t{\n\t\t\t\tcontinue;\n\t\t\t}\n\n\t\t\tVECTORCH const &at = sbPtr->DynPtr->Position;\n\t\t\tbool const inTheBox =\n\t\t\t\tat.vx > bs_bhv"
 				}
@@ -778,7 +779,7 @@
 			"name": "SOURCE: a switch's line is written every frame a player stays near",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_binary_switch.cpp",
+					"file": "avpx/game/level-objects/bh_binary_switch.cpp",
 					"from": "\t\t\tbs_bhv->triggered_last = TRUE;\n\n\t\t\t// Only when it really is set off, not on each frame the player stays near\n\t\t\tif (setOffByNearness)\n\t\t\t{\n\t\t\t\tNearWake_SayBoxSetOff(nearSleeper, nearDistance);\n\t\t\t}\n",
 					"to": "\t\t\tbs_bhv->triggered_last = TRUE;\n"
 				}
@@ -788,7 +789,7 @@
 			"name": "SOURCE: a link switch's box doesn't look for sleepers",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\tNearWake_FindSleepers(sbptr, &ls_bhv->trigger_volume_min, &ls_bhv->trigger_volume_max, &sleepers);\n",
 					"to": ""
 				}
@@ -798,7 +799,7 @@
 			"name": "SOURCE: a link switch's box looks for sleepers on a joiner too",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\tif (NearWakeOn && NearWake_ThisMachineRunsNpcs())\n\t\t{\n\t\t\tNearWake_FindSleepers(sbptr, &ls",
 					"to": "\t\t{\n\t\t\tNearWake_FindSleepers(sbptr, &ls"
 				}
@@ -808,7 +809,7 @@
 			"name": "SOURCE: a link switch's box counts a player near a sleeper anywhere",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "[playerModule](NearWakeSleeper const &sleeper) { return NearWake_InTheRoomOrInView(sleeper, playerModule); }",
 					"to": "[playerModule](NearWakeSleeper const &) { return true; }"
 				}
@@ -818,7 +819,7 @@
 			"name": "SOURCE: a link switch's box isn't set off by a player in it",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\tif (inTheBox)\n\t    \t{\n\t    \t\tls_bhv->request = linkswitch_request_on;//I_request_on;",
 					"to": "\t\t\tif (false)\n\t    \t{\n\t    \t\tls_bhv->request = linkswitch_request_on;//I_request_on;"
 				}
@@ -828,7 +829,7 @@
 			"name": "SOURCE: a link switch's box is always set off whole",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\t\tif (NearWake_BoxOnlyOpensTheWay(sbptr, sleepers.list[sleeperNearBy]))",
 					"to": "\t\t\t\tif (true)"
 				}
@@ -838,7 +839,7 @@
 			"name": "SOURCE: a link switch's sleeper is never woken by itself",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\t\t\tNearWake_WakeItAlone(sbptr, sleepers.list[sleeperNearBy], nearDistance);\n",
 					"to": ""
 				}
@@ -848,7 +849,7 @@
 			"name": "SOURCE: a link switch's box is tested for things that aren't players",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\tif (!needToTest)\n\t\t\t{\n\t\t\t\tcontinue;\n\t\t\t}\n\n\t\t\tVECTORCH const &at = sbPtr->DynPtr->Position;\n\t\t\tbool const inTheBox =\n\t\t\t\tat.vx > ls_bhv",
 					"to": "\t\t\tif (!sbPtr->DynPtr)\n\t\t\t{\n\t\t\t\tcontinue;\n\t\t\t}\n\n\t\t\tVECTORCH const &at = sbPtr->DynPtr->Position;\n\t\t\tbool const inTheBox =\n\t\t\t\tat.vx > ls_bhv"
 				}
@@ -858,7 +859,7 @@
 			"name": "SOURCE: a link switch's line is written every frame a player stays near",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_link_switch.cpp",
+					"file": "avpx/game/level-objects/bh_link_switch.cpp",
 					"from": "\t\t\tls_bhv->triggered_last = TRUE;\n\n\t\t\t// Only when it really is set off, not on each frame the player stays near\n\t\t\tif (setOffByNearness)\n\t\t\t{\n\t\t\t\tNearWake_SayBoxSetOff(nearSleeper, nearDistance);\n\t\t\t}\n",
 					"to": "\t\t\tls_bhv->triggered_last = TRUE;\n"
 				}

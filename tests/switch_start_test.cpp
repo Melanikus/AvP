@@ -1,5 +1,5 @@
-// The test of how a switch starts: the fields a switch moving along its track goes back to when the track stops (3dc/avp/bh_binary_switch.cpp,
-// 3dc/avp/bh_link_switch.cpp). Written 2026-12-06 for the AvP port.
+// The test of how a switch starts: the fields a switch moving along its track goes back to when the track stops (avpx/game/level-objects/bh_binary_switch.cpp,
+// avpx/game/level-objects/bh_link_switch.cpp). Written 2026-12-06 for the AvP port.
 //
 // WHY
 //
@@ -29,7 +29,7 @@
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles this with tests/switch_start_test.args, which builds the two switch files with it, and the program gives back
-// a non-zero result if any check failed. It builds the game's own 3dc/avp/water_rings.cpp too, never a stand-in for it: each switch's
+// a non-zero result if any check failed. It builds the game's own avpx/game/weather-water/water_rings.cpp too, never a stand-in for it: each switch's
 // frame begins with WaterRings_StaticFrameBegins (water_rings.h), which does nothing to a switch with no dynamics, as every switch here
 // is. (Modified 2026-12-06 for the AvP port: water_rings.cpp built with it, since the switches call it.)
 

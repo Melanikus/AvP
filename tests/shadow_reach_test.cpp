@@ -1,4 +1,4 @@
-// The test for 3dc/shadow_reach.cpp, which decides which walls out of view can be left out of a light's shadows.
+// The test for avpx/renderer/shared/shadow_reach.cpp, which decides which walls out of view can be left out of a light's shadows.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS

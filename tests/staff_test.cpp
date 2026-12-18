@@ -1,9 +1,9 @@
-// Tests the Predator's staff: its numbers, in 3dc/avp/staff.h, and that the game is wired to them.
+// Tests the Predator's staff: its numbers, in avpx/game/weapons/staff.h, and that the game is wired to them.
 // Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Nothing here needs the game or its data. How the staff looks, how it feels and where a thrown one goes need a real run.
 
-#include "avp/staff.h"
+#include "staff.h"
 
 #include <stdio.h>
 
@@ -110,7 +110,7 @@ static void TestSavedNumbers()
 
 static void TestTable()
 {
-	const std::string table = ReadSource("3dc/avp/equipment.cpp");
+	const std::string table = ReadSource("avpx/game/weapons/equipment.cpp");
 	const std::string row = RowOf(table, "*   WEAPON_PRED_STAFF", "*   WEAPON_ALIEN_CLAW");
 	const std::string ammo = RowOf(table, "/* AMMO_PRED_STAFF */", "/* AMMO_NPC_PRED_STAFF */");
 
@@ -139,10 +139,10 @@ static void TestTable()
 
 static void TestWiring()
 {
-	const std::string staff = ReadSource("3dc/avp/weapon_staff.cpp");
-	const std::string setup = ReadSource("3dc/avp/win95/npcsetup.cpp");
-	const std::string cheat = ReadSource("3dc/avp/win95/cheat.cpp");
-	const std::string text = ReadSource("3dc/avp/language.cpp");
+	const std::string staff = ReadSource("avpx/game/weapons/weapon_staff.cpp");
+	const std::string setup = ReadSource("avpx/game/levels/npcsetup.cpp");
+	const std::string cheat = ReadSource("avpx/game/player/cheat.cpp");
+	const std::string text = ReadSource("avpx/engine/text/language.cpp");
 
 	Check(Has(staff, "MeleeWeapon_180Degree_Front_Core(&ammo->MaxDamage[AvP.Difficulty], ONE_FIXED, ammo->MaxRange)"), "a swing uses the row's damage and reach");
 	Check(Has(staff, "if (PlayersWeaponHModelController.keyframe_flags & 1)\n"), "a swing lands when the model says");
@@ -176,18 +176,18 @@ static void TestWiring()
 	Check(Has(staff, "!ThrownStaff_SavedPlaceIsGood(&block->LinVelocity)"), "and its speed");
 	Check(!Has(staff, "*sbPtr->DynPtr = block"), "and a file can't choose how it moves");
 
-	const std::string kinds = ReadSource("3dc/avp/bh_types.cpp");
+	const std::string kinds = ReadSource("avpx/game/level-objects/bh_types.cpp");
 	Check(Has(kinds, "ThrownStaffBehaviour(sbptr);"), "the game runs it each frame");
 	Check(Has(kinds, "GetLoadedShapeMSL(\"StaffPickup\") >= 0 ? \"StaffPickup\" : \"spear\""), "a missing model is safe");
 
-	const std::string saves = ReadSource("3dc/avp/savegame.cpp");
+	const std::string saves = ReadSource("avpx/game/levels/savegame.cpp");
 	Check(Has(saves, "SaveStrategy_ThrownStaff(sbPtr);"), "it goes into a save");
 	Check(Has(saves, "LoadStrategy_ThrownStaff(header);"), "and comes back from one");
 
-	const std::string bolt = ReadSource("3dc/avp/bh_weapon.cpp");
+	const std::string bolt = ReadSource("avpx/game/weapons/bh_weapon.cpp");
 	Check(!Has(bolt, "kThrownStaffMark"), "the spear bolt's code is stock's again");
 
-	const std::string old = ReadSource("3dc/avp/weapons.cpp");
+	const std::string old = ReadSource("avpx/game/weapons/weapons.cpp");
 	Check(!Has(old, "void Staff_SwapIn("), "the old bringing up is gone");
 	Check(!Has(old, "void Staff_SwapOut("), "the old putting away is gone");
 	Check(!Has(old, "void Staff_Idle("), "the old idle is gone");

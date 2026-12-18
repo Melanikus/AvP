@@ -1,4 +1,4 @@
-// The test of 3dc/render_math.cpp: the matrix, vector and plane maths the renderer takes from D3DX, written as our own for the build with no Direct3D.
+// The test of avpx/renderer/shared/render_math.cpp: the matrix, vector and plane maths the renderer takes from D3DX, written as our own for the build with no Direct3D.
 // Written 2026-12-15 for the AvP port (the Linux build).
 //
 // WHAT IT'S FOR. D3DX is Windows-only, so the Linux game cannot call it. render_math.h gives the game the same names with our own maths behind them, and the game's

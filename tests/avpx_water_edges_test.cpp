@@ -1,4 +1,4 @@
-// avpx_water_edges_test: where AvPx's water meets the level (3dc/avp/avpx_water_edges.h): the wall cut, the calm and the rooms, on made-up
+// avpx_water_edges_test: where AvPx's water meets the level (avpx/game/weather-water/avpx_water_edges.h): the wall cut, the calm and the rooms, on made-up
 // worlds whose answers are worked out by hand. Written 2026-12-05 for the AvP port.
 //
 // Most worlds are one water surface 4 x 4 m (x 0..4000, z 0..4000) with its still water at y 0 (y grows downwards, so a wall's top is at a

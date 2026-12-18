@@ -1,4 +1,4 @@
-// The test for 3dc/net_watch.h, the 10-second report's lines on frames and on figures that wait for news (issue #88). Written 2026-11-08
+// The test for avpx/engine/network/net_watch.h, the 10-second report's lines on frames and on figures that wait for news (issue #88). Written 2026-11-08
 // by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no network and runs none of
@@ -156,7 +156,7 @@ static std::string Between(std::string const &text, std::string const &from, std
 
 static void TheGameUsesIt()
 {
-	std::string const net = ReadSourceFile("3dc/networking.cpp");
+	std::string const net = ReadSourceFile("avpx/engine/network/networking.cpp");
 	Check(!net.empty(), "SOURCE: networking.cpp is read");
 	Check(Has(net, "NetFrameWatch_Note(&netFrames, NetFrameWatch_Milliseconds(frameTime));"), "SOURCE: a frame's time is counted, in milliseconds");
 	Check(Has(net, "NetFigureWatch_Note(&netFigures, waitedMs, jumpMm, aPlayer);"), "SOURCE: and so is a figure's wait");
@@ -168,11 +168,11 @@ static void TheGameUsesIt()
 	Check(Has(lines, "netFrames = NetFrameWatch();\n\t\tnetFigures = NetFigureWatch();"), "SOURCE: and both counts start again after them");
 	Check(Has(Between(logging, "if (host != netStatsHost)", "return;"), "netFrames = NetFrameWatch();\n\t\tnetFigures = NetFigureWatch();"), "SOURCE: and with a new game's host");
 
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 	Check(Has(pldnet, "\t\tPlayerGhostExtrapolation();\n#endif\n\t\t// For the 10-second report: how long the frame took (net_watch.h). This is the frame just played, so it counts frames of play only.\n\t\tNet_NoteFrame(RealFrameTime);"),
 		"SOURCE: each frame of play tells the report its time, where the ghosts are moved");
 
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
 	std::string const update = Between(ghosts, "void UpdateGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientation,int sequence, int special)", "UpdateObjectTrails(sbPtr);");
 	Check(ComesBefore(update, "Ghost_NewsCame(ghostData, &dynPtr->Position);", "dynPtr->Position = *position;"), "SOURCE: a player's news is noted before it moves the ghost");
 	std::string const alien = Between(ghosts, "void UpdateAlienAIGhost(", "UpdateAlienAIGhostAnimSequence(");
@@ -183,11 +183,11 @@ static void TheGameUsesIt()
 	Check(Has(each, "SubVector(&ghostData->placeBeforeNews, &moved);") && Has(each, "Net_NoteFigureWait(waitedMs, (unsigned int)Approximate3dMagnitude(&moved), aPlayer);"), "SOURCE: and a long wait goes to the report with how far the news moved it");
 	Check(Has(each, "ghostData->newsThisFrame = 0;\n\t\t\t\t}"), "SOURCE: and the frame's news is done with");
 
-	std::string const npcs = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+	std::string const npcs = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 	std::string const apply = Between(npcs, "void NpcGhosts_ApplyState(", "CreateEulerMatrix(");
 	Check(ComesBefore(apply, "Ghost_NewsCame(ghostData, &dynPtr->Position);", "dynPtr->Position = *position;"), "SOURCE: an NPC's news is noted before it moves the ghost");
 
-	std::string const record = ReadSourceFile("3dc/avp/win95/pldghost.h");
+	std::string const record = ReadSourceFile("avpx/engine/network/pldghost.h");
 	Check(Has(Between(record, "inline void Ghost_NewsCame(", "}\n}"), "if (!ghostData->newsThisFrame)\n\t{\n\t\tghostData->placeBeforeNews = *drawnAt;\n\t\tghostData->newsThisFrame = 1;"),
 		"SOURCE: only the frame's first news keeps where the ghost was, so the jump is the whole frame's");
 }

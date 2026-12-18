@@ -1,4 +1,4 @@
-// The test of the grid's pieces (3dc/avp/npc_grid_pieces.h, #145). Written 2026-11-08 by Melanikus for the AvP port.
+// The test of the grid's pieces (avpx/game/alien-paths/npc_grid_pieces.h, #145). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS, on made-up grids:
 // - what joins two cells: a step on a sheet, a link either way, a fall (only for a body that falls, and onto a cell whatever its flags);

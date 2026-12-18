@@ -1,4 +1,4 @@
-// gl_surface_pictures_test.cpp: tries 3dc/render_gl_surface_pictures.cpp against the things a broken or hostile machine hands it. Written 2026-12-15 for the AvP port (the hostile-input tests of the
+// gl_surface_pictures_test.cpp: tries avpx/renderer/opengl/render_gl_surface_pictures.cpp against the things a broken or hostile machine hands it. Written 2026-12-15 for the AvP port (the hostile-input tests of the
 // OpenGL surface pictures).
 //
 // NO WINDOW, NO CARD, NO X SERVER. What the file asks of the outside (the window's size, the card's pictures, the eleven OpenGL calls it makes, the list of normals, the relief pictures' switch, the

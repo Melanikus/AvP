@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/custom_map_name.h decides which names may be used to build a path, be shown, or be sent to other players. This tries it with
+// avpx/game/levels/custom_map_name.h decides which names may be used to build a path, be shown, or be sent to other players. This tries it with
 // names that keep to the rule and names that each break one part of it, so that every part is shown to matter.
 //
 // HOW IT RUNS

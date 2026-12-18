@@ -1,5 +1,5 @@
 # The Linux build of the game (written 2026-12-15 by Melanikus for the AvP port). Windows keeps Visual Studio's build
-# (win32/VS2026/AvP.sln) until this one matches it; this file never builds the Windows game.
+# (projects/windows/AvP.sln) until this one matches it; this file never builds the Windows game.
 #
 # WHAT IT BUILDS TODAY. A 32-bit Linux build of the game's portable files, one object each, nothing linked yet: the first thing it is for is the
 # list of what gcc still refuses (platform names, Windows types, code only MSVC accepts), so each of those can be answered one at a time.
@@ -18,7 +18,7 @@ cmake_minimum_required(VERSION 3.20)
 project(AvPx LANGUAGES C CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-	message(FATAL_ERROR "This file builds the game on Linux only. Windows is built with win32/VS2026/AvP.sln.")
+	message(FATAL_ERROR "This file builds the game on Linux only. Windows is built with projects/windows/AvP.sln.")
 endif()
 
 # THE WORD SIZE (added 2026-12-15). The main build is 32-bit, as the Windows game is. -DAVP_64BIT=ON builds the same game for 64-bit x86 in another build folder, the way
@@ -85,7 +85,7 @@ set(AVP_THIRD_PARTY_INCLUDE "" CACHE PATH "Folder with the third-party headers (
 # ---- The portable files ----
 
 # The paths in the lists are from the top of the repository
-# The portable files, and the Linux body of each platform interface (posix/), which the Windows project never names
+# The portable files, and the Linux body of each platform interface (avpx/platform/linux/), which the Windows project never names
 set(AVP_PORTABLE_FILES ${AVP_SOURCES_PORTABLE} ${AVP_SOURCES_POSIX})
 list(TRANSFORM AVP_PORTABLE_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 
@@ -128,23 +128,39 @@ endforeach()
 
 function(avp_apply_game_settings target)
 	# The same folders as AvP.vcxproj:184, in the same order
-	# posix/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
-	# beside it), until each moves behind a platform_*.h function. It has to come last because the game has a header of its own called io.h (3dc/win95),
-	# and the stand-in io.h in posix/include would hide it from every file that says #include "io.h" (the frame-time names and textprint are in it).
+	# avpx/platform/linux/include LAST, after the game's own folders: the Windows names the game still uses outside the platform files (windows.h and the small headers
+	# beside it), until each moves behind a platform_*.h function. It has to come last because the game has a header of its own called io.h (avpx/engine/core),
+	# and the stand-in io.h in avpx/platform/linux/include would hide it from every file that says #include "io.h" (the frame-time names and textprint are in it).
 	target_include_directories(${target} PRIVATE
-		3dc
-		3dc/video
-		3dc/avp
-		3dc/avp/support
-		3dc/avp/win95
-		3dc/avp/win95/frontend
-		3dc/avp/win95/gadgets
-		3dc/include
-		3dc/win95
-		win32
+		avpx/engine/core
+		avpx/engine/files
+		avpx/engine/film
+		avpx/engine/maths
+		avpx/engine/memory
+		avpx/engine/network
+		avpx/engine/sound
+		avpx/engine/text
+		avpx/engine/world
+		avpx/game/alien-paths
+		avpx/game/creatures
+		avpx/game/effects
+		avpx/game/hud
+		avpx/game/level-objects
+		avpx/game/levels
+		avpx/game/main
+		avpx/game/menus
+		avpx/game/player
+		avpx/game/weapons
+		avpx/game/weather-water
+		avpx/platform/linux
+		avpx/platform/shared
+		avpx/renderer/opengl
+		avpx/renderer/shared
+		avpx/testing/hudson
+		avpx/testing/support
 		dependencies/libbinkdec/include
 		dependencies/libsmackerdec/include
-		posix/include
+		avpx/platform/linux/include
 	)
 
 	# OpenAL's own headers, from the unpacked pinned source (cmake/openal_soft.cmake), before any other folder's AL/
@@ -173,7 +189,7 @@ endforeach()
 target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/include)
 
 # ---- The program: everything above, linked. The first goal is a headless run (no window, no sound, no film), so what this still lacks is the list of names ----
-# the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in posix/.
+# the link reports as undefined: each belongs to a platform step, the null renderer, or a headless stand-in in avpx/platform/linux/.
 add_executable(avp_headless)
 target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec avp_openal pthread dl m)
 

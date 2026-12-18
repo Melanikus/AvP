@@ -38,7 +38,7 @@ function Show-Name([object]$named) { return ("$named" -replace "[`r`n]+", ' / ')
 # the very start and end of the name: ^ and $ would also take a name that ends in a line end.
 function Test-TestName([string]$name) { return $name -cmatch '\A[A-Za-z0-9_]+\z' }
 
-# The rule for every name inside a folder that a list, or a test's settings, give this, such as 3dc/avp or vcpkg_installed/x86-windows/lib/enet.lib.
+# The rule for every name inside a folder that a list, or a test's settings, give this, such as avpx/game/level-objects or vcpkg_installed/x86-windows/lib/enet.lib.
 # It is a name: text, and not empty. It has no : (which names a drive, or a second part of a file). It doesn't start at a root (\ or /). And
 # each of its parts is letters, digits and - _ . + only, is not dots alone (. is the folder itself, and .. the one above it), and doesn't end
 # in a dot (Windows drops a dot at the end of a part, so it would read the name as another), and isn't one Windows reads as a device
@@ -480,7 +480,7 @@ if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found'
 # the same as the game.
 $env:PATH = "$(Split-Path -Parent $vswhere);$env:PATH"
 Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
-# THE ONE COMPILER (win32/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
+# THE ONE COMPILER (projects/windows/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
 if ($env:GITHUB_ACTIONS -eq 'true')
@@ -567,7 +567,7 @@ for ($r = $From; $r -le $last; $r++) {
         $why = Get-RowFileRefusal $change.file $tree
         if ($why) {
             Write-Host "#$r $($name): CAN'T RUN, $why"
-            Write-Host "    A row names a file inside the repository, such as 3dc/module.cpp, in a folder the list copies. $whatToDo"
+            Write-Host "    A row names a file inside the repository, such as avpx/engine/world/module.cpp, in a folder the list copies. $whatToDo"
             Write-GitHubNote "Take-out row $r of $Test names a file that isn't there" "Row $r ($name) names $(Show-OneLine $file). $whatToDo"
             $matched = $false
             continue

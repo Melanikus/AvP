@@ -213,7 +213,7 @@ static void TestKeptDriving(const std::string &source)
 
 int main()
 {
-	std::string const source = ReadSourceFile("3dc/avp/bh_near.cpp");
+	std::string const source = ReadSourceFile("avpx/game/creatures/bh_near.cpp");
 	Check(!source.empty(), "the game's file is there to read");
 
 	puts("1. hunting");

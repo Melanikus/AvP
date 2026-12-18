@@ -499,7 +499,7 @@ static void TestTheStandInIsTheGames()
 {
 	puts("7. the game's RequestState, for an object (bh_types.cpp)");
 
-	std::string const request = SourceSlice(ReadSourceFile("3dc/avp/bh_types.cpp"),
+	std::string const request = SourceSlice(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"),
 		"void RequestState(STRATEGYBLOCK* sbptr, int message, STRATEGYBLOCK * SBRequester)\n{", "\n}\n", kSliceEndAfterTheStart,
 		[](const std::string &why) { Check(false, why.c_str()); });
 	std::string const object = SourceSlice(request, "case I_BehaviourInanimateObject:", "break;", kSliceEndAfterTheStart,

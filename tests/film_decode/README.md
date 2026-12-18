@@ -3,9 +3,9 @@
 Written 2026-12-15 for the AvP port (the Linux build's films).
 
 The game's films are Bink (`.bik`: the menu background, the logos, the intros and outros, the level music) and Smacker (`.smk`: the messages). On Linux the game's own film
-code plays them (`3dc/FmvCutscenes.cpp`, `3dc/FmvPlayback.cpp`, `3dc/video/BinkPlayback.cpp`, `3dc/video/SmackerPlayback.cpp`), through the same decoders as on Windows
-(`dependencies/libbinkdec`, `dependencies/libsmackerdec`), and their sound goes to the game's own sound stream (`3dc/avp/win95/openal_stream.cpp`) and OpenAL Soft, as on Windows: through ALSA where there is a sound card, and through OpenAL Soft's
-null sound system (silent, at the pace the sound would play) where there is none or in a Hudson run (`posix/platform_sound_posix.cpp`). `tests/linux/run-sound-tests.sh` plays films and
+code plays them (`avpx/engine/film/FmvCutscenes.cpp`, `avpx/engine/film/FmvPlayback.cpp`, `avpx/engine/film/BinkPlayback.cpp`, `avpx/engine/film/SmackerPlayback.cpp`), through the same decoders as on Windows
+(`dependencies/libbinkdec`, `dependencies/libsmackerdec`), and their sound goes to the game's own sound stream (`avpx/engine/sound/openal_stream.cpp`) and OpenAL Soft, as on Windows: through ALSA where there is a sound card, and through OpenAL Soft's
+null sound system (silent, at the pace the sound would play) where there is none or in a Hudson run (`avpx/platform/linux/platform_sound_posix.cpp`). `tests/linux/run-sound-tests.sh` plays films and
 music through ALSA's own "file" PCM and holds what comes out to the decoder's sound, sample for sample. The picture is drawn by the OpenGL renderer's film shaders.
 
 ## film_decode_probe: the same films, the same pictures
@@ -52,6 +52,6 @@ beside the raw film. To use a film in another folder, run the tool in that folde
 ## To run them
 
 Linux (the 32-bit libraries, as the game's build has them): build `dependencies/libbinkdec/src/*` and `dependencies/libsmackerdec/src/*` each with its own `-I<lib>/include`, and
-the three probe files, as the comments above say; the play probe also needs `3dc/video/BinkPlayback.cpp`, `SmackerPlayback.cpp`, `3dc/FmvPlayback.cpp`, `3dc/RingBuffer.cpp`,
-`3dc/avp/win95/openal_stream.cpp`, `posix/platform_sound_posix.cpp` and `posix/platform_time_posix.cpp`, linked with the build's own OpenAL Soft (`third_party/install/lib/libopenal.so`, made by
+the three probe files, as the comments above say; the play probe also needs `avpx/engine/film/BinkPlayback.cpp`, `SmackerPlayback.cpp`, `avpx/engine/film/FmvPlayback.cpp`, `avpx/engine/film/RingBuffer.cpp`,
+`avpx/engine/sound/openal_stream.cpp`, `avpx/platform/linux/platform_sound_posix.cpp` and `avpx/platform/linux/platform_time_posix.cpp`, linked with the build's own OpenAL Soft (`third_party/install/lib/libopenal.so`, made by
 `cmake/openal_soft.cmake`); `tests/linux/run-sound-tests.sh` builds and runs it. Windows: the same decoder files and the three probe files with `cl`, as `/O2 /arch:SSE /fp:precise /MD` (no `/J`).

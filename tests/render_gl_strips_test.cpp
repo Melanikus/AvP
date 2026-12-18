@@ -1,4 +1,4 @@
-// The test of 3dc/render_gl_strips.h: where THE STRIPS' STREAM puts each strip drawn from memory. Written 2026-12-15 for the AvP port (the OpenGL build).
+// The test of avpx/renderer/opengl/render_gl_strips.h: where THE STRIPS' STREAM puts each strip drawn from memory. Written 2026-12-15 for the AvP port (the OpenGL build).
 //
 // WHAT IT'S FOR. Every strip the OpenGL renderer draws from memory (the tall font's letters, the film's picture, the screen passes' and the shadows'
 // squares) is written into one store on the card, at a place this arithmetic gives. A place outside the frame's part would write over strips a

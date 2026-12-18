@@ -10,7 +10,7 @@ should change nothing has to read **zero**, and a step that changes something ha
 | `picture-compare.js` | the renderer: the screens two runs saved | `-dev -renderfixedtime -renderscreenat=N` (or `-renderscreenevery=N`) |
 
 Both read only. They write only into the folder named with `--out`. Their words and numbers follow the game's own compare
-(`3dc/render_compare.cpp`) so that a line from either can be put beside a line from the game.
+(`avpx/renderer/direct3d9/render_compare.cpp`) so that a line from either can be put beside a line from the game.
 
 ## The simulation: `sim-compare.js`
 

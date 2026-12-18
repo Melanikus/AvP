@@ -1,4 +1,4 @@
-// The test for 3dc/gun_sun.h: how squarely a corner of the gun or the hands faces the sun, the number the sun on the gun is drawn with
+// The test for avpx/renderer/shared/gun_sun.h: how squarely a corner of the gun or the hands faces the sun, the number the sun on the gun is drawn with
 // (kshape.cpp GunSunFacing, d3d_render.cpp THE SUN ON THE GUN). Written 2026-12-08 for the AvP port.
 //
 // WHAT IT TESTS
@@ -9,7 +9,7 @@
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this with 3dc/mathline.cpp (tests/gun_sun_test.args). The program gives back a non-zero result if anything
+// tests/build.ps1 compiles this with avpx/engine/maths/mathline.cpp (tests/gun_sun_test.args). The program gives back a non-zero result if anything
 // failed.
 
 #include <stdint.h>
@@ -20,7 +20,7 @@
 
 #include "gun_sun.h"
 
-int MUL_FIXED(int a, int b);   // the game's own, 3dc/mathline.cpp (win95/inline.h declares it the same way)
+int MUL_FIXED(int a, int b);   // the game's own, avpx/engine/maths/mathline.cpp (win95/inline.h declares it the same way)
 
 static int checksFailed = 0;
 

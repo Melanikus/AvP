@@ -1,4 +1,4 @@
-// net_start_test's stand-in for 3dc/net_relay_v2.h: a scripted session with a relay and a scripted picker, with the real one's calls.
+// net_start_test's stand-in for avpx/engine/network/net_relay_v2.h: a scripted session with a relay and a scripted picker, with the real one's calls.
 // Written 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft, step 7).
 //
 // WHY A STAND-IN. net_start_test tries networking.cpp's wiring of the channel to the relay (v2-step7-design.md): keys before anything,

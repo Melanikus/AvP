@@ -1,4 +1,4 @@
-// The test for 3dc/avp/floor_is_lava.h, the FLOORISLAVA console command ("For Aliens, Floor is lava", #109). Written 2026-11-11 by
+// The test for avpx/game/alien-paths/floor_is_lava.h, the FLOORISLAVA console command ("For Aliens, Floor is lava", #109). Written 2026-11-11 by
 // Melanikus (Third) for the AvP port.
 //
 // WHAT IT TESTS
@@ -153,10 +153,10 @@ static void TestTheGamesFiles()
 {
 	printf("The game's own files:\n");
 
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const ways = ReadSourceFile("3dc/avp/alien_ways.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const ways = ReadSourceFile("avpx/game/alien-paths/alien_ways.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 
 	Check(!commands.empty() && !ways.empty() && !winmain.empty() && !hudson.empty(), "the files are found");
 

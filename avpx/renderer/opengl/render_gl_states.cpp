@@ -1,0 +1,206 @@
+// render_gl_states.cpp: the game's render states (renderStates.h) answered with OpenGL. Written 2026-12-15 for the AvP port.
+//
+// WHAT IT IS. The game asks the card for four settings: how a polygon mixes with what is already drawn (ChangeTranslucencyMode), whether it writes
+// its depth (ChangeZWriteEnable), whether polygons are drawn as lines or filled (CheckWireFrameMode), and whether a stage's picture is smooth or
+// blocky between its pixels (ChangeFilteringMode). avpx/renderer/direct3d9/d3_func.cpp answers them with Direct3D 9. This file answers them with OpenGL, the same
+// way: the same record (CurrentRenderStates), the same early return when the record already says so, and the same two factors for every kind of
+// mixing.
+//
+// WHAT GOES TO THE CARD AT ONCE, AND WHAT WAITS FOR THE DRAW. Mixing, depth writes and lines are one setting each for the whole card, in OpenGL as
+// in Direct3D, so they are set here at once. A picture's filtering is not: OpenGL keeps it in a sampler, and the renderer (render_gl.cpp) sets each
+// stage's sampler from this record at every draw. So ChangeFilteringMode only keeps the record.
+//
+// ONE DIFFERENCE FROM d3_func.cpp. Direct3D's file keeps a second record, of the mixing it last sent the card, and skips a send the card already
+// has. Here the mixing is sent whenever the game's record changes: the seam's renderer (render_gl.cpp) sets the card's mixing too, and puts it back
+// from CurrentRenderStates, so a second record here could fall out of step with the card. Two calls more, sometimes, and never a wrong setting.
+//
+// THE START. The renderer sets the card and this record to Direct3D's starting settings together when it starts (render_gl.cpp), so the early
+// returns below start in step with the card. With no OpenGL context (before the window is made, or after it is closed) only the record changes.
+//
+// OPENGL 1.0 NAMES ONLY. glEnable, glDisable, glBlendFunc, glDepthMask and glPolygonMode are in every OpenGL, and still in 3.3 core (glPolygonMode
+// there for both sides of a polygon at once, which is all it is asked for here). Every system's OpenGL library exports them by name (libGL on
+// Linux, opengl32.dll on Windows), so nothing has to be looked up first.
+
+#ifdef _WIN32
+#include <windows.h>   // Windows' own GL/gl.h needs its names (APIENTRY, WINGDIAPI)
+#endif
+#include <GL/gl.h>
+
+#include <stdint.h>
+#include <string>
+
+#include "3dc.h"
+#include "renderStates.h"
+#include "user_profile.h"   // TRIPTASTIC_CHEATMODE, MOTIONBLUR_CHEATMODE: the cheat modes that blend even solid polygons
+#include "logstring.h"
+#include "platform_gl.h"
+
+// The record of the card's settings that the whole game reads (d3_func.cpp has Direct3D 9's)
+RENDERSTATES CurrentRenderStates;
+
+namespace
+{
+	// How many stages the record has a filtering for (8)
+	uint32_t const kStagesInTheRecord = sizeof(CurrentRenderStates.FilteringMode) / sizeof(CurrentRenderStates.FilteringMode[0]);
+
+	// A way of mixing: on or off, and its two factors. The colour drawn is what's drawn times the first, plus what is there times the second.
+	struct Mixing
+	{
+		bool on;
+		GLenum source;
+		GLenum destination;
+	};
+
+	// The factors of each kind, the same as d3_func.cpp's ChangeTranslucencyMode, in OpenGL's names. False for a kind that changes nothing on the
+	// card (TRANSLUCENCY_NOT_SET and anything else), as there.
+	bool MixingFor(enum TRANSLUCENCY_TYPE kind, bool solidsBlend, Mixing *mixing)
+	{
+		switch (kind)
+		{
+			case TRANSLUCENCY_OFF:
+			{
+				// Solid polygons are not mixed, unless a cheat mode blends them (the picture's alpha the other way round)
+				Mixing const solid = { false, GL_ONE, GL_ZERO };
+				Mixing const cheat = { true, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA };
+				*mixing = solidsBlend ? cheat : solid;
+				return true;
+			}
+			case TRANSLUCENCY_NORMAL:
+			{
+				Mixing const normal = { true, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA };
+				*mixing = normal;
+				return true;
+			}
+			case TRANSLUCENCY_COLOUR:
+			{
+				Mixing const colour = { true, GL_ZERO, GL_SRC_COLOR };
+				*mixing = colour;
+				return true;
+			}
+			case TRANSLUCENCY_INVCOLOUR:
+			{
+				Mixing const inverseColour = { true, GL_ZERO, GL_ONE_MINUS_SRC_COLOR };
+				*mixing = inverseColour;
+				return true;
+			}
+			case TRANSLUCENCY_GLOWING:
+			{
+				Mixing const glowing = { true, GL_SRC_ALPHA, GL_ONE };
+				*mixing = glowing;
+				return true;
+			}
+			case TRANSLUCENCY_BRIGHTEN:
+			{
+				// what is there times one and a bit: the picture's own colour times what's drawn, added to it, so black stays black
+				Mixing const brighten = { true, GL_DST_COLOR, GL_ONE };
+				*mixing = brighten;
+				return true;
+			}
+			case TRANSLUCENCY_DARKENINGCOLOUR:
+			{
+				Mixing const darkening = { true, GL_ONE_MINUS_DST_COLOR, GL_ZERO };
+				*mixing = darkening;
+				return true;
+			}
+			default:
+			{
+				return false;
+			}
+		}
+	}
+}
+
+void ChangeTranslucencyMode(enum TRANSLUCENCY_TYPE translucencyRequired)
+{
+	if (CurrentRenderStates.TranslucencyMode == translucencyRequired)
+	{
+		return;
+	}
+
+	CurrentRenderStates.TranslucencyMode = translucencyRequired;
+
+	Mixing mixing;
+
+	if (!MixingFor(translucencyRequired, TRIPTASTIC_CHEATMODE || MOTIONBLUR_CHEATMODE, &mixing) || !PlatformGL_IsReady())
+	{
+		return;
+	}
+
+	if (mixing.on)
+	{
+		glEnable(GL_BLEND);
+	}
+	else
+	{
+		glDisable(GL_BLEND);
+	}
+
+	glBlendFunc(mixing.source, mixing.destination);
+}
+
+void ChangeZWriteEnable(enum ZWRITE_ENABLE zWriteEnable)
+{
+	if (CurrentRenderStates.ZWriteEnable == zWriteEnable)
+	{
+		return;
+	}
+
+	if (zWriteEnable == ZWRITE_ENABLED || zWriteEnable == ZWRITE_DISABLED)
+	{
+		if (PlatformGL_IsReady())
+		{
+			glDepthMask(zWriteEnable == ZWRITE_ENABLED ? GL_TRUE : GL_FALSE);
+		}
+	}
+	else
+	{
+		// d3_func.cpp asserts here, in a debug build only; the record takes the number either way, as there
+		LogDebugString("Unrecognized ZWriteEnable mode");
+	}
+
+	CurrentRenderStates.ZWriteEnable = zWriteEnable;
+}
+
+void CheckWireFrameMode(int shouldBeOn)
+{
+	if (shouldBeOn)
+	{
+		shouldBeOn = 1;
+	}
+
+	if (CurrentRenderStates.WireFrameModeIsOn == (unsigned int)shouldBeOn)
+	{
+		return;
+	}
+
+	CurrentRenderStates.WireFrameModeIsOn = shouldBeOn;
+
+	if (PlatformGL_IsReady())
+	{
+		glPolygonMode(GL_FRONT_AND_BACK, shouldBeOn ? GL_LINE : GL_FILL);
+	}
+}
+
+// Only the record: the renderer sets each stage's sampler from it when it draws (see the top of this file)
+void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired)
+{
+	// The record has 8 stages. d3_func.cpp writes a stage past them without asking; here such a stage changes nothing, and says so.
+	if (samplerIndex >= kStagesInTheRecord)
+	{
+		LogDebugString("ChangeFilteringMode: there is no stage " + std::to_string(samplerIndex) + " in the record of the card's settings");
+		return;
+	}
+
+	if (CurrentRenderStates.FilteringMode[samplerIndex] == filteringRequired)
+	{
+		return;
+	}
+
+	CurrentRenderStates.FilteringMode[samplerIndex] = filteringRequired;
+
+	if (filteringRequired != FILTERING_BILINEAR_OFF && filteringRequired != FILTERING_BILINEAR_ON)
+	{
+		// as d3_func.cpp says it: the record keeps the number, and the renderer reads anything but "on" as blocky
+		LogDebugString("Unrecognized filtering mode\n");
+	}
+}

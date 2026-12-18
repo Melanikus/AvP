@@ -1,4 +1,4 @@
-// The test for 3dc/shadow_volumes.cpp, the bookkeeping for shadow prisms kept between frames.
+// The test for avpx/renderer/shared/shadow_volumes.cpp, the bookkeeping for shadow prisms kept between frames.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS

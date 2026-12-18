@@ -41,7 +41,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
 
-# THE ONE COMPILER (win32/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
+# THE ONE COMPILER (projects/windows/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
 if ($env:GITHUB_ACTIONS -eq 'true')

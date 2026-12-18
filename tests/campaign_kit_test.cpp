@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/campaign_kit.h: the rule itself, with made-up kits. And that the game's own files use it the way the rule says, read from
+// avpx/game/player/campaign_kit.h: the rule itself, with made-up kits. And that the game's own files use it the way the rule says, read from
 // their source, because a player's real kit needs a whole game around it.
 //
 // HOW IT RUNS
@@ -258,9 +258,9 @@ static void TestTheGameUsesIt()
 {
 	puts("The game's own files:");
 
-	std::string const glue = ReadSourceFile("3dc/avp/campaign_kit.cpp");
-	std::string const inventory = ReadSourceFile("3dc/avp/inventory.cpp");
-	std::string const net = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const glue = ReadSourceFile("avpx/game/player/campaign_kit.cpp");
+	std::string const inventory = ReadSourceFile("avpx/game/player/inventory.cpp");
+	std::string const net = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 
 	Check(Has(glue, "static_assert(MAX_NO_OF_WEAPON_SLOTS <= kCampaignKitMostGuns"), "the build stops if a species can ever have more slots than a kit holds");
 	Check(Has(glue, "Campaign_PlayerIsAliveAtTheEnd()"), "a dead player is noted as dead");

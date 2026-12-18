@@ -1,4 +1,4 @@
-// gen-tripwire.js: makes 3dc/render_tripwire_device.h, stand-ins for a card that refuses everything, from the Windows SDK's own declarations
+// gen-tripwire.js: makes avpx/renderer/direct3d9/render_tripwire_device.h, stand-ins for a card that refuses everything, from the Windows SDK's own declarations
 // in d3d9.h, so no method is missed and none is made up. Written 2026-12-03 for the AvP port. Modified 2026-12-03 for the AvP port: a
 // texture's stand-in too (IDirect3DTexture9), for a test whose card makes a picture and then won't lock it.
 //
@@ -23,7 +23,7 @@ if (typeof given !== 'string' || !kVersion.test(given)) {
 }
 const version = path.basename(given);
 const header = path.join(kKitsInclude, version, 'shared', 'd3d9.h');
-const out = path.join(__dirname, '..', '3dc', 'render_tripwire_device.h');
+const out = path.join(__dirname, '..', 'avpx', 'renderer', 'direct3d9', 'render_tripwire_device.h');
 const h = fs.readFileSync(header, 'utf8').replace(/\r/g, '');
 
 // One interface's methods, in the order d3d9.h declares them (each interface there lists its inherited methods too)

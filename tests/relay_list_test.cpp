@@ -720,7 +720,7 @@ static void TestTheCalls()
 {
 	puts("13. how relay_list.cpp makes its calls (read, not run: it needs the network)");
 
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(source.size() > 5000, "the source was found and read, from the top of the repository");
 
 	// Modified 2026-11-10 by Melanikus for the AvP port (#175): the list is its servers.cfg line's, trusted by its key alone (relay_list.cpp's
@@ -823,7 +823,7 @@ static void TestTheCalls()
 		"SOURCE: the list asks for this copy's version's games, and reads and writes hosts' ids always");
 	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): a relay is a line's, straight from its servers.cfg line
 	// (RelayList_RelayOf), and its keys are asked of that line (RelayList_AskForRelayKeysOn); the one server's calls went (rule J)
-	std::string const header = ReadSource("3dc/relay_list.h");
+	std::string const header = ReadSource("avpx/engine/network/relay_list.h");
 	Check(!Has(source, "RelayList_Relays(") && !Has(source, "RelayList_FindRelays(") && !Has(source, "RelayList_AskForRelayKeys(") &&
 		!Has(source, "RelayList_RelayKeysCame(") && !Has(source, "Relay_ServerName(") && !Has(source, "RelayList_ServerState(") &&
 		!Has(header, "RelayList_Relays(") && !Has(header, "Relay_ServerName(") && Has(source, "bool RelayList_RelayOf(int place, uint32_t *address, int *port)"),
@@ -923,8 +923,8 @@ static void TestTheCalls()
 		"SOURCE: a host chooses among the lines that answered, and a choice is refused, or cleared, for a line without its answer");
 	// And the game's other readers of a line read its state: the games page's greying, the Online page's asking, a host's server state,
 	// and a run's log of where each line stands
-	const char *const readers[] = { "3dc/avp/win95/frontend/menus.cpp", "3dc/avp/win95/frontend/online_page.cpp", "3dc/networking.cpp",
-		"3dc/relay_auto.cpp" };
+	const char *const readers[] = { "avpx/game/menus/menus.cpp", "avpx/game/menus/online_page.cpp", "avpx/engine/network/networking.cpp",
+		"avpx/engine/network/relay_auto.cpp" };
 	bool noAccessRead = true;
 
 	for (const char *file : readers)
@@ -934,9 +934,9 @@ static void TestTheCalls()
 			!Has(text, "accessWhy") && !Has(text, "RelayList_ApprovedLines");
 	}
 
-	Check(noAccessRead && !Has(ReadSource("3dc/networking.cpp"), "kNotApprovedThere") &&
-		Has(ReadSource("3dc/avp/win95/frontend/online_page.cpp"), "RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;") &&
-		Has(ReadSource("3dc/relay_auto.cpp"), "\"'s state: \""),
+	Check(noAccessRead && !Has(ReadSource("avpx/engine/network/networking.cpp"), "kNotApprovedThere") &&
+		Has(ReadSource("avpx/game/menus/online_page.cpp"), "RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;") &&
+		Has(ReadSource("avpx/engine/network/relay_auto.cpp"), "\"'s state: \""),
 		"SOURCE: no reader of a line asks for its access: each reads the line's state, and a host is never told it isn't approved");
 	// Added 2026-12-03 for the AvP port (version 118: approval is gone; every server is open, with a password where it asks): so the
 	// game sends no access request at all: the list has no access visit and no POST /v1/access-requests, nothing asks it for one, and
@@ -982,7 +982,7 @@ static void TestTheCalls()
 		"whether a relay asks for a password is kept only from a check whose keys matched the line");
 	// (Whether its server was open was kept the same way, for the access request alone: it went with that request, version 118, and an
 	// answer that still says so is refused, above.)
-	Check(!Has(source, "isOpen") && !Has(ReadSource("3dc/relay_list_text.cpp"), "readOpen") && !Has(ReadSource("3dc/relay_list_text.h"), "bool *open"),
+	Check(!Has(source, "isOpen") && !Has(ReadSource("avpx/engine/network/relay_list_text.cpp"), "readOpen") && !Has(ReadSource("avpx/engine/network/relay_list_text.h"), "bool *open"),
 		"SOURCE: whether a server is open is kept nowhere: every server is open now");
 	// Added 2026-12-03 for the AvP port (version 118): and whether its relay wants the player's ID, the same way
 	size_t const playerIdKept = passwordCheck.find("s->relayWantsPlayerId = wantsPlayerId;");
@@ -1050,7 +1050,7 @@ static void TestTheCalls()
 	// Both keep their first answer for the run, so nothing may ask them before winmain.cpp reads -dev: winmain.cpp itself never asks.
 	// Modified 2026-11-09 by Melanikus for the AvP port: its one call of the list's is RelayList_BeforeQuitting, after the menus have ended
 	// and before the game shuts down, and that never starts the list (below).
-	std::string const winmain = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const winmain = ReadSource("avpx/game/main/winmain.cpp");
 	size_t const firstListCall = winmain.find("RelayList_");
 	// The call itself, not the tab before it, so it's where winmain's first "RelayList_" is (Fourth's fix of 2026-11-09: with the tab the
 	// two were a letter apart, and the check below could never pass)
@@ -1121,7 +1121,7 @@ static void TestTheMenus()
 {
 	puts("14. when the menus ask the list (read, not run: the menus need the whole game)");
 
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	Check(menus.size() > 100000, "menus.cpp was found and read, from the top of the repository");
 
 	// The page of games found asks the list when it's first opened, and then only when the player asks again: Refresh on the list, or
@@ -1137,7 +1137,7 @@ static void TestTheMenus()
 		CountOf(menus, "RelayList_FindGames();") == 3,
 		"the menus ask the lines when the page of games found opens, when the player asks again there, and when the Multiplayer page opens, and nowhere else");
 
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
 	Check(page.size() > 20000, "online_screens_page.cpp was found and read");
 	std::string const timeToAsk = SourceSlice(page, "bool OnlinePage_TimeToAskAgain(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const findAgain = SourceSlice(page, "void OnlinePage_FindAgain(void)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
@@ -1152,7 +1152,7 @@ static void TestTheMenus()
 	// "Couldn't connect" and "connected, but couldn't fetch its open sessions" are told apart by the list code's own reason (the user's
 	// design): no connection is the four reasons a call gives before any answer has come, compared as the very words relay_list.cpp hands
 	// out. An answer that came and was too big, a no, or one the hostile reader refused, is a failure to fetch.
-	std::string const list = ReadSource("3dc/relay_list.cpp");
+	std::string const list = ReadSource("avpx/engine/network/relay_list.cpp");
 	std::string const noConnection = SourceSlice(list, "bool RelayList_WhyIsNoConnection(const char *why)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	// (Modified 2026-11-10 by Melanikus for the AvP port, F1: and a Windows that can't be told to fetch nothing for the certificate)
 	Check(Has(noConnection, "return why == kCantReach || why == kTooLong || why == kCertificate || why == kCantStart || why == kNoChainOff;"),
@@ -1228,16 +1228,16 @@ static void TestTheMenus()
 	// this network. The online list is asked only with -dev, and a release game reaches no server, so the help never promises it (the
 	// owner's ruling). The words are the game's own (language.cpp, after everything language.txt holds), so a player's language file isn't
 	// touched.
-	std::string const pages = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
+	std::string const pages = ReadSource("avpx/game/menus/menu_data.cpp");
 	std::string const joinPage = SourceSlice(pages, "static AVPMENU_ELEMENT AvPMenu_MultiplayerJoinGame[]=", "\n};\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(joinPage, "{TEXTSTRING_MULTIPLAYER_FINDGAMES},") && Has(joinPage, "TEXTSTRING_MULTIPLAYER_FINDGAMES_HELP}") && !Has(joinPage, "FINDLOCAL"),
 		"the Join page's first row is Find Games, with its own help, and nothing of the old local-servers words");
-	std::string const words = ReadSource("3dc/avp/language.cpp");
+	std::string const words = ReadSource("avpx/engine/text/language.cpp");
 	Check(Has(words, "\t\"Find Games\",\n\t\"Press ENTER to see the games on the server's online list.\",\n") && !Has(words, "games on this network"),
 		"and its help says the server's online list, the only place games are found (modified 2026-11-10: there's no search of this network any more)");
 
 	// -dev -findgames: only with -dev, and then the player's own way to the page of games found, one page after another
-	std::string const startUp = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const startUp = ReadSource("avpx/game/main/winmain.cpp");
 	std::string const findGamesWord = SourceSlice(startUp, "if (CommandLineHasWord(command_line, \"-findgames\"))", "\n\t\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(findGamesWord, "if (DevMode)\n\t\t\t{\n\t\t\t\tOnlinePage_FindGamesAtStart();"), "-findgames does anything only with -dev");
 	std::string const findGames = SourceSlice(menus, "if (OnlinePage_GoStraightToFindGames())", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
@@ -1323,15 +1323,15 @@ static void TestAddresses()
 		!RelayList_ShownAddress(Address(203, 0, 113, 7), 443, 27500, shown, 0), "and nothing at all with nowhere to write it");
 
 	// The yes page's address is this one, in a room of this size (relay_list.h's RelayListLineToAgree), and nothing else writes it
-	std::string const header = ReadSource("3dc/relay_list.h");
-	std::string const lines = ReadSource("3dc/relay_list.cpp");
+	std::string const header = ReadSource("avpx/engine/network/relay_list.h");
+	std::string const lines = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(Has(header, "\tchar address[kRelayListShownAddressBytes];") &&
 		Has(lines, "if (!RelayList_ShownAddress(line->address, line->listPort, line->relayPort, out->address, sizeof(out->address)))\n\t{\n\t\treturn false;\n\t}") &&
 		!Has(lines, "%u.%u.%u.%u:%d:%d"), "the yes page's address is written by it alone, into room for the longest");
 
 	// Modified 2026-11-10 by Melanikus for the AvP port (#175): no name is looked up at all, now the server is a servers.cfg line with its
 	// address written plainly, and its relay is at that same address
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(!Has(source, "getaddrinfo") && !Has(source, "enet_address_set_host") && !Has(source, "gethostbyname") && !Has(source, "GetAddrInfo"),
 		"nothing in relay_list.cpp looks a name up");
 }
@@ -1343,9 +1343,9 @@ static void TestAddresses()
 static void TestNoAccessRequestText()
 {
 	puts("17. version 118: no access request's text, and no name to send");
-	std::string const textHeader = ReadSource("3dc/relay_list_text.h");
-	std::string const textSource = ReadSource("3dc/relay_list_text.cpp");
-	std::string const onlinePage = ReadSource("3dc/avp/win95/frontend/online_page.cpp");
+	std::string const textHeader = ReadSource("avpx/engine/network/relay_list_text.h");
+	std::string const textSource = ReadSource("avpx/engine/network/relay_list_text.cpp");
+	std::string const onlinePage = ReadSource("avpx/game/menus/online_page.cpp");
 	Check(textHeader.size() > 1000 && textSource.size() > 1000 && onlinePage.size() > 1000,
 		"relay_list_text.h, relay_list_text.cpp and online_page.cpp were found and read, from the top of the repository");
 	Check(!Has(textHeader, "RelayList_AccessBody") && !Has(textHeader, "RelayList_ReadAccess") && !Has(textHeader, "RelayAccessAnswer") &&
@@ -1359,7 +1359,7 @@ static void TestNoAccessRequestText()
 		"SOURCE: and no name to send: its rule, its row on the Online page and the page's words for it are gone");
 
 	// And net_identity.h reads no fingerprint from hex any more: the access answer's reader was its one caller in the game
-	std::string const identityHeader = ReadSource("3dc/net_identity.h");
+	std::string const identityHeader = ReadSource("avpx/engine/network/net_identity.h");
 	Check(identityHeader.size() > 1000 && !Has(identityHeader, "NetIdentity_FingerprintFromHex") &&
 		!Has(identityHeader, "kNetIdentityFingerprintHexBytes"),
 		"SOURCE: and net_identity.h has no reader of a fingerprint's hex, nor its size: its one caller in the game went");
@@ -1367,9 +1367,9 @@ static void TestNoAccessRequestText()
 	// And the request's words, which nothing shows any more (modified 2026-12-03 for the AvP port): the name to send's, the request's own
 	// waits and refusals, and a new identity's wait for every answer. The Online page's header says nothing of a server letting this PC
 	// in or approving it, nor of the access code's row, which went with the open servers.
-	std::string const ids = ReadSource("3dc/avp/langenum.h");
-	std::string const words = ReadSource("3dc/avp/language.cpp");
-	std::string const pageHeader = ReadSource("3dc/avp/win95/frontend/online_page.h");
+	std::string const ids = ReadSource("avpx/engine/text/langenum.h");
+	std::string const words = ReadSource("avpx/engine/text/language.cpp");
+	std::string const pageHeader = ReadSource("avpx/game/menus/online_page.h");
 	Check(ids.size() > 1000 && words.size() > 1000 && pageHeader.size() > 1000, "langenum.h, language.cpp and online_page.h were found and read");
 	const char *const idsGone[] = { "TEXTSTRING_ACCESS_NAME,", "TEXTSTRING_ACCESS_NAME_HELP,", "TEXTSTRING_ACCESS_CANT_REACH,",
 		"TEXTSTRING_ACCESS_WAIT_A_MINUTE,", "TEXTSTRING_ACCESS_NAME_EMPTY,", "TEXTSTRING_ACCESS_NAME_TOO_LONG,", "TEXTSTRING_ACCESS_NAME_BAD_LETTER,",
@@ -1624,7 +1624,7 @@ static void TestRelayKeys()
 		"and with nowhere to give the region back, nothing is read");
 
 	// How relay_list.cpp asks for them, and gives them to the game (read, not run: it needs the network)
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	// Modified 2026-11-10 by Melanikus for the AvP port (#175): they're the keys the server's check took (CheckTheServer, whose own checks
 	// are in TestTheCalls), proved by the server's servers.cfg line, and handed over only for its relay's region
 	// (Modified 2026-11-11 by Melanikus for the AvP port, one model for every line: they're fetched on a visit to the line they're asked
@@ -1748,7 +1748,7 @@ static void TestTheShippedServers()
 	std::vector<std::string> const shipped = ServerLinesOf(ReadSource("servers.cfg"));
 	Check(shipped.size() == 1 && shipped[0] == kNewYork, "servers.cfg ships exactly one server, New York");
 
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	std::string const ours = SourceSlice(source, "static const char kShippedServers[] =\n", ";\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(ours == std::string("static const char kShippedServers[] =\n\t\"") + kNewYork + "\\n\"" && CountOf(source, "kShippedServers") == 3,
 		"and the game's own list is exactly the same one, used in one place");
@@ -1765,7 +1765,7 @@ static void TestTheShippedServers()
 static void TestTheOpenServers()
 {
 	puts("26. the open servers: our own lines need no yes, a line added by hand still asks (by reading the source)");
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	std::string const agreed = SourceSlice(source, "bool TheLineIsAgreed(const ServersCfgServer &line)", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const shipped = agreed.find("if (ServersCfg_IsShipped(line, ShippedServers()))");
 	size_t const hudson = agreed.find("if (HudsonRunIsOn)");
@@ -1785,7 +1785,7 @@ static void TestTheOpenServers()
 static void TestTheServerLists()
 {
 	puts("23. every servers.cfg line on the pages, and no pick (by reading the source)");
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(source.size() > 50000, "relay_list.cpp was found and read");
 
 	// Modified 2026-11-11 by Melanikus for the AvP port (R-SRV-4: "every pick goes"): no pick is read, and the line the list's own state is
@@ -1902,7 +1902,7 @@ static void TestTheFirstCallAgain()
 
 	// Where it's used: CheckTheServer makes the first call again only while the rule says so, with the same first check (keepIt stays the
 	// one in the file), and CallChecked says a call never connected only on the branch where nothing was sent and its key was never looked at
-	std::string const source = ReadSource("3dc/relay_list.cpp");
+	std::string const source = ReadSource("avpx/engine/network/relay_list.cpp");
 	std::string const server = SourceSlice(source, "const char *CheckTheServer(Shared *s)\n\t{", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const call = SourceSlice(source, "Answer CallChecked(Shared *s, const wchar_t *method", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const firstTry = server.find("Answer a = CallChecked(s, L\"GET\", L\"/v1/relay-keys\", NULL, s->keysAnswer, sizeof(s->keysAnswer), first);");

@@ -1,4 +1,4 @@
-// game_folder_test.cpp: WHICH FOLDER AvPx READS THE GAME FROM (3dc/win95/game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
+// game_folder_test.cpp: WHICH FOLDER AvPx READS THE GAME FROM (avpx/engine/files/game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
 // Written 2026-11-30 by Melanikus (Dietrich) for the AvP port. The decision is given made-up exe paths, as GetModuleFileNameW would write them,
 // and a made-up list of the folders that hold the game's avp_rifs: no disk is read. RED FIRST on a stub that never switches.
 //

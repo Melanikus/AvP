@@ -1,4 +1,4 @@
-// The test for 3dc/flicker_meter.cpp, whose number decides which fix for flickering shadows is the right one.
+// The test for avpx/renderer/shared/flicker_meter.cpp, whose number decides which fix for flickering shadows is the right one.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this with the real flicker_meter.cpp, and the program gives back a non-zero result if any check failed. It uses no files,

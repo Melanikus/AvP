@@ -7,7 +7,7 @@ WHY: a compiler and a linker put the clock and the folder they ran in into what 
 #288 and #289, Frost): the same commit built twice on GitHub gave a different AvP_Classic.exe, libbinkdec.dll, fmt.dll and openal32.dll, each
 time; with the switches below, the same files, byte for byte. This check is what keeps a later change from quietly taking a switch out again.
 
-WHAT IT ASKS, of each project the game's solution (win32/VS2026/AvP.sln) builds:
+WHAT IT ASKS, of each project the game's solution (projects/windows/AvP.sln) builds:
 - the Release compile has /Brepro (no clock in the objects), /experimental:deterministic (the compiler refuses or warns about anything that
   would make its output differ, such as __DATE__) and /pathmap:<folder>=<name> (the build's own folder isn't written in). The Release settings are
   one group, Condition="'$(Configuration)'=='Release'", which Win32 and x64 both build with (x64 added 2026-12-18 for the AvP port), so the two can't
@@ -188,7 +188,7 @@ function Check-Project([string]$path, [string]$name)
 }
 
 # ---- The game's solution: every C++ project it builds (a solution folder, which builds nothing, is passed over; anything else is refused)
-$solution = Inside-Repository (Join-Path $root 'win32/VS2026/AvP.sln') 'the solution win32/VS2026/AvP.sln'
+$solution = Inside-Repository (Join-Path $root 'projects/windows/AvP.sln') 'the solution projects/windows/AvP.sln'
 $cppProject = '{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}'
 $solutionFolder = '{2150E333-8FDC-42A3-9474-1A3956D46DE8}'
 $projects = @()

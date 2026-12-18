@@ -1,11 +1,11 @@
 // A stand-in for the DirectX helper library's header, for the limits test only. Written 2026-11-04 by Melanikus for the AvP
 // port.
 //
-// The game's graphics header (win32/d3_func.h) includes the real d3dx9.h, which comes from a package the test machines
+// The game's graphics header (avpx/renderer/direct3d9/d3_func.h) includes the real d3dx9.h, which comes from a package the test machines
 // don't install. Nothing tested here uses it. These names only have to exist, because that header declares structures that
 // mention them.
 //
-// Modified 2026-12-15 for the AvP port: d3_func.h now takes its maths from 3dc/render_math.h, which on Windows is one line
+// Modified 2026-12-15 for the AvP port: d3_func.h now takes its maths from avpx/renderer/shared/render_math.h, which on Windows is one line
 // for each D3DX function it is named after. So the twelve D3DX maths names it calls are declared here too, and the three
 // types have D3DX's own layout (a matrix is D3DMATRIX, _11 to _44; a vector is D3DVECTOR, x y z), which the game's code reads.
 // They are declared, never defined: no test that uses this folder calls them (the limits test and the far locations test).

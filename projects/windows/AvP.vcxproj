@@ -1,0 +1,1041 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <!-- 64-bit Windows (added 2026-12-18 for the AvP port): Release only, with the same settings as Win32 but for the few lines marked for one platform -->
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{4BE3644E-61B5-4F5E-ACE0-F8A0844AB003}</ProjectGuid>
+    <RootNamespace>AvP</RootNamespace>
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseOfMfc>false</UseOfMfc>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet Condition="'$(Platform)'=='Win32'">x86-windows</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)'=='x64'">x64-windows</VcpkgTriplet>
+    <VcpkgAutoLink>false</VcpkgAutoLink>
+    <VcpkgConfiguration Condition="'$(Configuration)'=='Debug'">Debug</VcpkgConfiguration>
+    <VcpkgConfiguration Condition="'$(Configuration)'=='Release'">Release</VcpkgConfiguration>
+    <VcpkgInstalledDir>$(MSBuildProjectDirectory)\..\..\vcpkg_installed\</VcpkgInstalledDir>
+    <VcpkgRoot Condition="'$(VcpkgRoot)'=='' and '$(VCPKG_ROOT)'!=''">$(VCPKG_ROOT)</VcpkgRoot>
+    <VcpkgRoot Condition="'$(VcpkgRoot)'==''">$(VsInstallRoot)\VC\vcpkg</VcpkgRoot>
+  </PropertyGroup>
+  <!-- vcpkg reinstalls libraries only when vcpkg.json or vcpkg-configuration.json changes, so a changed patch in our
+       overlay ports, or a change to our triplet, would leave the old library in place with no warning. Adding the ports
+       and the triplet to the inputs of its step makes a change to them rebuild the libraries. -->
+  <ItemGroup>
+    <_ZVcpkgInstallManifestDependenciesInputs Include="..\..\vcpkg-overlay-ports\**\*" />
+    <_ZVcpkgInstallManifestDependenciesInputs Include="..\..\vcpkg-overlay-triplets\**\*" />
+  </ItemGroup>
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props" Condition="Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props')" />
+  <!-- THE ONE COMPILER (msvc-pin.props says why): before Microsoft.Cpp.props, which would otherwise take the newest installed MSVC -->
+  <Import Project="$(MSBuildThisFileDirectory)msvc-pin.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)'=='Release'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="$(VCTargetsPath)Microsoft.CPP.UpgradeFromVC60.props" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="$(VCTargetsPath)Microsoft.CPP.UpgradeFromVC60.props" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir)$(Platform)\$(Configuration)\</IntDir>
+    <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</LinkIncremental>
+    <OutDir Condition="'$(Configuration)'=='Release'">$(ProjectDir)$(Platform)\$(Configuration)\</OutDir>
+    <IntDir Condition="'$(Configuration)'=='Release'">$(ProjectDir)$(Platform)\$(Configuration)\</IntDir>
+    <LinkIncremental Condition="'$(Configuration)'=='Release'">false</LinkIncremental>
+    <GenerateManifest Condition="'$(Configuration)'=='Release'">true</GenerateManifest>
+    <CodeAnalysisRuleSet Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">AllRules.ruleset</CodeAnalysisRuleSet>
+    <CodeAnalysisRules Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" />
+    <CodeAnalysisRuleAssemblies Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" />
+    <CodeAnalysisRuleSet Condition="'$(Configuration)'=='Release'">AllRules.ruleset</CodeAnalysisRuleSet>
+    <CodeAnalysisRules Condition="'$(Configuration)'=='Release'" />
+    <CodeAnalysisRuleAssemblies Condition="'$(Configuration)'=='Release'" />
+    <IncludePath Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(IncludePath)</IncludePath>
+    <LibraryPath Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(LibraryPath)</LibraryPath>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">debug_AvPx</TargetName>
+    <TargetName Condition="'$(Configuration)'=='Release'">AvPx</TargetName>
+    <IncludePath Condition="'$(Configuration)'=='Release'">$(IncludePath)</IncludePath>
+    <LibraryPath Condition="'$(Configuration)'=='Release'">$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Midl>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MkTypLibCompatible>true</MkTypLibCompatible>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <TargetEnvironment>Win32</TargetEnvironment>
+      <TypeLibraryName>.\Debug/AvP.tlb</TypeLibraryName>
+      <HeaderFileName>
+      </HeaderFileName>
+    </Midl>
+    <ClCompile>
+      <AdditionalOptions>/MP /J /we4834 %(AdditionalOptions)</AdditionalOptions>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\..\avpx\engine\core;..\..\avpx\engine\files;..\..\avpx\engine\film;..\..\avpx\engine\maths;..\..\avpx\engine\network;..\..\avpx\engine\sound;..\..\avpx\engine\text;..\..\avpx\engine\world;..\..\avpx\game\alien-paths;..\..\avpx\game\hud;..\..\avpx\game\level-objects;..\..\avpx\game\levels;..\..\avpx\game\main;..\..\avpx\game\menus;..\..\avpx\game\player;..\..\avpx\game\weather-water;..\..\avpx\platform\shared;..\..\avpx\platform\windows;..\..\avpx\renderer\direct3d9;..\..\avpx\renderer\opengl;..\..\avpx\renderer\shared;..\..\avpx\testing\support;..\..\avpx\engine\memory;..\..\avpx\game\creatures;..\..\avpx\game\effects;..\..\avpx\game\weapons;..\..\avpx\testing\hudson;..\..\dependencies\libbinkdec\include;..\..\dependencies\khronos-opengl\include;..\..\dependencies\libsmackerdec\include;$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>D3D_DEBUG_INFO;USE_D3D9;USE_OPENAL;_DEBUG;AVP_DEBUG_VERSION;_CRT_SECURE_NO_WARNINGS;_WIN32_WINNT=0x0602;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MinimalRebuild>false</MinimalRebuild>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <!-- /sdl: treats the compiler warnings most likely to be security bugs as errors, and adds checks at run time. -->
+      <SDLCheck>true</SDLCheck>
+      <SmallerTypeCheck>false</SmallerTypeCheck>
+      <!-- /MDd: Microsoft's C and C++ runtime, with its debug checks, comes from Microsoft's own DLLs (vcruntime140d.dll, msvcp140d.dll and
+           ucrtbased.dll, which come with Visual Studio). Every library linked in is built the same way (the x86-windows triplet), or the
+           link stops with LNK2038. It was built into the game (/MTd) for a while, until Bitdefender flagged that build and the user ruled
+           it out (#111, card STATIC-UNDO-1, #125). -->
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <StructMemberAlignment>Default</StructMemberAlignment>
+      <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <FloatingPointExceptions>true</FloatingPointExceptions>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeaderOutputFile>
+      </PrecompiledHeaderOutputFile>
+      <AssemblerOutput>AssemblyAndSourceCode</AssemblerOutput>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)vc90.pdb</ProgramDataBaseFileName>
+      <WarningLevel>Level3</WarningLevel>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
+      <CompileAs>Default</CompileAs>
+      <ShowIncludes>false</ShowIncludes>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>0x0000</Culture>
+    </ResourceCompile>
+    <Link>
+      <AdditionalDependencies>winmm.lib;shell32.lib;shlwapi.lib;d3d9.lib;dxguid.lib;ws2_32.lib;ole32.lib;user32.lib;xinput.lib;d3dx9d.lib;enet.lib;OpenAL32.lib;pthreadVC3d.lib;mlkem_native.lib;mldsa_native.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <OutputFile>$(OutDir)\$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AssemblyDebug>true</AssemblyDebug>
+      <ProgramDatabaseFile>$(Platform)\$(Configuration)\$(TargetName).pdb</ProgramDatabaseFile>
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapExports>true</MapExports>
+      <SubSystem>Windows</SubSystem>
+      <HeapReserveSize>0</HeapReserveSize>
+      <HeapCommitSize>0</HeapCommitSize>
+      <StackReserveSize>0</StackReserveSize>
+      <StackCommitSize>0</StackCommitSize>
+      <!-- Two defences the operating system gives a program that asks for them. RandomizedBaseAddress (ASLR) loads the
+           program at a different address each run, so an attacker cannot know where anything is. DataExecutionPrevention
+           (DEP) refuses to run memory that holds data. Neither changes what the game does. -->
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+      <DataExecutionPrevention>true</DataExecutionPrevention>
+      <LargeAddressAware>true</LargeAddressAware>   <!-- 4 GB of addresses, as the Release build: see the words there -->
+      <TargetMachine>MachineX86</TargetMachine>
+    </Link>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>.\Debug/AvP.bsc</OutputFile>
+    </Bscmake>
+    <PostBuildEvent>
+      <Command>
+      </Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <Midl>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MkTypLibCompatible>true</MkTypLibCompatible>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <TargetEnvironment Condition="'$(Platform)'=='Win32'">Win32</TargetEnvironment>
+      <TargetEnvironment Condition="'$(Platform)'=='x64'">X64</TargetEnvironment>
+      <TypeLibraryName>.\Release/AvP.tlb</TypeLibraryName>
+      <HeaderFileName>
+      </HeaderFileName>
+    </Midl>
+    <ClCompile>
+      <Optimization>Full</Optimization>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <OmitFramePointers>true</OmitFramePointers>
+      <WholeProgramOptimization>true</WholeProgramOptimization>
+      <AdditionalIncludeDirectories>..\..\avpx\engine\core;..\..\avpx\engine\files;..\..\avpx\engine\film;..\..\avpx\engine\maths;..\..\avpx\engine\network;..\..\avpx\engine\sound;..\..\avpx\engine\text;..\..\avpx\engine\world;..\..\avpx\game\alien-paths;..\..\avpx\game\hud;..\..\avpx\game\level-objects;..\..\avpx\game\levels;..\..\avpx\game\main;..\..\avpx\game\menus;..\..\avpx\game\player;..\..\avpx\game\weather-water;..\..\avpx\platform\shared;..\..\avpx\platform\windows;..\..\avpx\renderer\direct3d9;..\..\avpx\renderer\opengl;..\..\avpx\renderer\shared;..\..\avpx\testing\support;..\..\avpx\engine\memory;..\..\avpx\game\creatures;..\..\avpx\game\effects;..\..\avpx\game\weapons;..\..\avpx\testing\hudson;..\..\dependencies\libbinkdec\include;..\..\dependencies\khronos-opengl\include;..\..\dependencies\libsmackerdec\include;$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>USE_D3D9;_WINDOWS;USE_OPENAL;NDEBUG;_CRT_SECURE_NO_DEPRECATE;_WIN32_WINNT=0x0602;_SECURE_SCL=0;_HAS_ITERATOR_DEBUGGING=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <StringPooling>true</StringPooling>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <!-- /sdl: treats the compiler warnings most likely to be security bugs as errors, and adds checks at run time. -->
+      <SDLCheck>true</SDLCheck>
+      <!-- Control Flow Guard: a call through a pointer may only land on the start of a real function. Release only, because
+           the Debug build uses Edit and Continue, which cannot be combined with it. -->
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <!-- /MD: Microsoft's C and C++ runtime comes from Microsoft's own DLLs: vcruntime140.dll and msvcp140.dll, and the Universal C
+           runtime, which is part of Windows 10 and 11. Every library linked in is built the same way (the triplet of this platform:
+           x86-windows or x64-windows), or the
+           link stops with LNK2038. It was built into the game (/MT) for a while, until Bitdefender flagged that build and the user ruled
+           it out (#111, card STATIC-UNDO-1, #125). -->
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <StructMemberAlignment>Default</StructMemberAlignment>
+      <FunctionLevelLinking>false</FunctionLevelLinking>
+      <!-- /arch:SSE2 for Win32 only: every 64-bit processor has SSE2, and the 64-bit compiler uses it without being asked -->
+      <EnableEnhancedInstructionSet Condition="'$(Platform)'=='Win32'">StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <!-- /Brepro: the same source and the same compiler make the same bytes (no time or random number written into the objects).
+           /pathmap (which needs /experimental:deterministic) names the repository's folder AvP wherever it is checked out, so no
+           checkout's path reaches the code (as the editor and the Smacker libraries build). Measured 2026-11-22 without them: the same
+           commit built twice on GitHub (run 45023318613, attempts 1 and 2) gave two AvP_Classic.exe, 11662cb4 and 633e2abd. -->
+      <AdditionalOptions> /J /we4834 /Brepro /experimental:deterministic /pathmap:$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))\=\AvP\</AdditionalOptions>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeaderOutputFile>
+      </PrecompiledHeaderOutputFile>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ProgramDataBaseFileName>$(IntDir)vc90.pdb</ProgramDataBaseFileName>
+      <WarningLevel>Level3</WarningLevel>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <!-- /Zi: the compiler writes what the .pdb needs, in a file of its own. It changes nothing in the code it makes. -->
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <CompileAs>Default</CompileAs>
+      <DisableSpecificWarnings>4018;4013;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Culture>0x0809</Culture>
+    </ResourceCompile>
+    <Link>
+      <AdditionalDependencies>winmm.lib;shell32.lib;shlwapi.lib;d3d9.lib;dxguid.lib;ws2_32.lib;ole32.lib;user32.lib;xinput.lib;d3dx9.lib;enet.lib;OpenAL32.lib;pthreadVC3.lib;mlkem_native.lib;mldsa_native.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <OutputFile>$(OutDir)\$(TargetName)$(TargetExt)</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <!-- Symbols: a .pdb and a .map beside the program, so the place of a crash can be named. They stay with the build and are
+           never in the package: tools/build-and-package.ps1 copies only what a player needs, and tools/check-release-package.ps1
+           refuses them. /PDBALTPATH has the program record only the .pdb's name, not the folder it was built in. /DEBUG would
+           turn off ICF (folding identical functions), so ICF and REF are set here, and the program's code is the same as without
+           symbols. /Brepro: the program's time stamp and its .pdb's GUID come from its contents, not the clock. -->
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <AssemblyDebug>false</AssemblyDebug>
+      <ProgramDatabaseFile>$(OutDir)$(TargetName).pdb</ProgramDatabaseFile>
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)$(TargetName).map</MapFileName>
+      <MapExports>false</MapExports>
+      <SubSystem>Windows</SubSystem>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <AdditionalOptions>/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)</AdditionalOptions>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <!-- Two defences the operating system gives a program that asks for them. RandomizedBaseAddress (ASLR) loads the
+           program at a different address each run, so an attacker cannot know where anything is. DataExecutionPrevention
+           (DEP) refuses to run memory that holds data. Neither changes what the game does. -->
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+      <DataExecutionPrevention>true</DataExecutionPrevention>
+      <!-- LargeAddressAware (added 2026-12-12 for the AvP port): on 64-bit Windows this 32-bit program may use 4 GB of addresses, not 2 GB, so
+           a big level, with its pictures and sounds, has twice the room before memory runs out. An address from 2 GB up is below 0 when read as a
+           signed int, so code must never keep an address in an int, or compare two addresses as ints. -->
+      <LargeAddressAware>true</LargeAddressAware>
+      <TargetMachine Condition="'$(Platform)'=='Win32'">MachineX86</TargetMachine>
+      <TargetMachine Condition="'$(Platform)'=='x64'">MachineX64</TargetMachine>
+    </Link>
+    <Bscmake>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <OutputFile>.\Release/AvP.bsc</OutputFile>
+    </Bscmake>
+  </ItemDefinitionGroup>
+  <!-- Online play is a build's choice (added 2026-11-11 by Melanikus for the AvP port; the owner's ruling R-GOAL-9, "Online off in
+       beta.2"): only a build asked for with /p:AvpxOnlinePlay=1 gets AVPX_ONLINE_PLAY, and only such a build reads servers.cfg
+       (avpx/engine/network/relay_list.cpp, ThisBuildPlaysOnline). Our own builds for online test runs ask for it. No workflow and no packaging script
+       ever does, so no published build plays online; tools/check-online-play.ps1, rule O, holds that. -->
+  <ItemDefinitionGroup Condition="'$(AvpxOnlinePlay)'=='1'">
+    <ClCompile>
+      <PreprocessorDefinitions>AVPX_ONLINE_PLAY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\avpx\game\creatures\ai_sight.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways_view.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways_build.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways_guide.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways_level.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\alien_ways_map.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\npc_grid.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_rain_doors.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_rain_roofs.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\avpx_data_rules.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\avpx_parent.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_rain_roofs_level.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\avpx_ride.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges_level.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_ais.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_alien.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_binary_switch.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_cable.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_corpse.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_death_volume.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_debris.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_dummy.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_facehugger.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_fan.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_far.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_generator.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_lift.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_lift_door.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_light.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_light_fx.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_link_switch.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_marine.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_mission.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_near.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_paq.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_particle_generator.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_placed_hierarchy.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_platform_lift.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_predator.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_queen.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_rubberduck.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_self_destruct.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_sounds.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_switch_door.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_track.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_types.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\bh_videoscreen.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\bh_waypoint.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\bh_weapon.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\bh_xeno.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\bonusabilities.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\cconvars.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\cheatmodes.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\compiled_map.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\compiled_shapes.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\consolelog.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\davehook.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\deaths.cpp" />
+    <ClCompile Include="..\..\avpx\game\effects\decal.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\detaillevels.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\dynamics.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\dynblock.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\equipment.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\equipment_util.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\extents.cpp" />
+    <ClCompile Include="..\..\avpx\game\main\game.cpp" />
+    <ClCompile Include="..\..\avpx\game\main\gameflow.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\gamevars.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\game_commands.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\game_statistics.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\hmodel.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\model_needs.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\save_checks.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\hud.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\campaign_kit.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\inventory.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\language.cpp" />
+    <ClCompile Include="..\..\avpx\game\effects\lighting.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\load_shape.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\los.cpp" />
+    <ClCompile Include="..\..\avpx\testing\support\mark_key.cpp" />
+    <ClCompile Include="..\..\avpx\engine\memory\mempool.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\messagehistory.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\missions.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\movement.cpp" />
+    <ClCompile Include="..\..\avpx\game\effects\paintball.cpp" />
+    <ClCompile Include="..\..\avpx\game\effects\particle.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\pfarlocs.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\pheromone.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\player.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\pmove.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\psnd.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\psndproj.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\pvisible.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\savegame.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\scream.cpp" />
+    <ClCompile Include="..\..\avpx\game\creatures\secstats.cpp" />
+    <ClCompile Include="..\..\avpx\game\effects\sfx.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\cube.cpp" />
+    <ClCompile Include="..\..\avpx\testing\support\sim_checksum.cpp" />
+    <ClCompile Include="..\..\avpx\game\alien-paths\stock_flags.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\strategy_def.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\near_wake.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console_batch.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console_bind.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\coord_strategies.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\daemon.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\index_font.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\r2base.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\r2pos666.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\reentrant_queue.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\reflist.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\refobj.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\scstring.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\string_table.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\strutil.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\trig666.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\wrap_string.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\targeting.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\track.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\track_carry.cpp" />
+    <ClCompile Include="..\..\avpx\game\level-objects\triggers.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\view.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\water_rings.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapons.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_hooks.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_shotgun.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_sniper.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_pulse_counter.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_revolver.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_m79.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_staff.cpp" />
+    <ClCompile Include="..\..\avpx\game\weapons\weapon_scope.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\avp_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\cheat.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\cheat_codes.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\d3d_hud.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\env_info.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\intro.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\menus.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\menu_data.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\menu_gfx.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\mp_config.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\custom_maps.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\coop_menu.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\host_page.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\online_screens_page.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\online_page.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\server_yes_page.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\online_screens.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\user_profile.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\alien_hud_gadget.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console_command.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console_symbol.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console_variable.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\gadget.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\hud_gadget.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\root_gadget.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\teletype.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\text_expansion.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\text_input.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\text_in_gadget.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\text_report_gadget.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\gammacontrol.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\hierplace.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\iofocus.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\jsndsup.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\kzsort.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\module_commands.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\module_link_game.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\mousecentreing.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\npcsetup.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\object_setup.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\openal_audio.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\openal_stream.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\path_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\platsup.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\pldghost.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\npc_ghosts.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\pldnet.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\progress_bar.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_lanes.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_plan.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_play.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_saymarks.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_strategies.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_vision.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_video.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_video_writer.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_plan.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_graph.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_grid.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_grid_level.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_save.cpp" />
+    <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_feel.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\projload.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\strategy_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\game\levels\system.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\user_io.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\vision.cpp" />
+    <ClCompile Include="..\..\avpx\game\main\winmain.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\win_proj.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\build_identity.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\ConfigFile.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\console.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\d3d_render.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\debug_view.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\device_reset_hooks.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\echo_sense.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\editor_sky_map.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\FastFile.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\FileStream.cpp" />
+    <ClCompile Include="..\..\avpx\engine\film\FmvCutscenes.cpp" />
+    <ClCompile Include="..\..\avpx\engine\film\FmvPlayback.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\Fonts.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\frustum.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\IndexBuffer.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\kshape.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\level_log.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\light_choice.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\light_passes.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\logString.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\map.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\mathline.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\maths.cpp" />
+    <ClCompile Include="..\..\avpx\engine\memory\mem3dcpp.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\MemoryStream.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\module.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\morph.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\mslhand.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\MurmurHash3.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\music_tracks.cpp" />
+    <ClCompile Include="..\..\avpx\engine\sound\MusicPlayer.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\networking.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\net_close.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\relay_list.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\relay_list_text.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\relay_auto.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\render_start.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\window_slot_game.cpp" />
+    <ClCompile Include="..\..\avpx\platform\shared\window_slot.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\net_host.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\net_crypto_cng.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\net_handshake_a.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\servers_cfg.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\servers_cfg_file.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\servers_trust.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\servers_yes_store.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\net_server_key.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\net_pq_native.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\pq_key_exchange.cpp" />
+    <ClCompile Include="..\..\avpx\engine\network\pq_signature_check.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\object.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\one_pixel_picture.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\OnScreenKeyboard.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\RenderList.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\render_compare.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\render_math.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\render_seam.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\render_tripwire.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\surface_normals.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\shoulder_lamp.cpp" />
+    <ClCompile Include="..\..\avpx\game\player\other_lamps.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\surface_pictures.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\surface_static.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\static_scene.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\texture_relief.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\underwater_view.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\pixel_lights.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\pixel_look.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\planet_picture.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\shadow_reach.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\static_level.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\static_level_card.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\star_globe.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\star_globe_data.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\sun_casters.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\sun_light.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\frame_timing.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\flicker_meter.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\shadow_debug.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\view_settings.cpp" />
+    <ClCompile Include="..\..\avpx\game\menus\view_keys.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\fast_random.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\hud_scale.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\texture_animation.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\shadow_shoot.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\static_frame.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\shadow_volumes.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\shadow_volumes_card.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\surface_tangent.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\RimLoader.cpp" />
+    <ClCompile Include="..\..\avpx\engine\film\RingBuffer.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\ShaderManager.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\shpanim.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\sphere.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\tables.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\TextureManager.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\utilities.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\vdb.cpp" />
+    <ClCompile Include="..\..\avpx\game\hud\version.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\VertexBuffer.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\VertexDeclaration.cpp" />
+    <ClCompile Include="..\..\avpx\engine\film\BinkPlayback.cpp" />
+    <ClCompile Include="..\..\avpx\engine\film\SmackerPlayback.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\animation_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\animation_objects.cpp" />
+    <ClCompile Include="..\..\avpx\engine\text\avp_string.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\bitmap_names.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_dummy.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_fragments.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_gsprites.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_light.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_load.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_map.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_object.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_palette.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_shape.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_sound.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_sprites.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_textures.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_type.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\chunk_waypoint.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\debuglog.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\dxlog.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\enumsch.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\enum_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\environment_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\fail.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\hierarchy_chunk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\huffman.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\io.cpp" />
+    <ClCompile Include="..\..\avpx\engine\core\list_tem.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\md5.c" />
+    <ClCompile Include="..\..\avpx\engine\files\mishchnk.cpp" />
+    <ClCompile Include="..\..\avpx\engine\memory\our_mem.cpp" />
+    <ClCompile Include="..\..\avpx\engine\world\plat_shp.cpp" />
+    <ClCompile Include="..\..\avpx\engine\maths\plspecfn.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\videomodes.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\win_func.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\d3_enumerate.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\d3_func.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\di_func.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\platform_debug_win32.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\platform_gl_win32.cpp" />
+    <ClCompile Include="..\..\avpx\platform\windows\platform_time_win32.cpp" />
+    <!-- shader_built_in_data.h, which this includes, is written into this build's own folder by the BakeShaders target below -->
+    <ClCompile Include="..\..\avpx\renderer\direct3d9\shader_built_in.cpp">
+      <AdditionalIncludeDirectories>$(IntDir.TrimEnd('\'));%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\avpx\game\creatures\ai_sight.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\floor_is_lava.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_view.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_build.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_guide.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_level.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_lookahead.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_stuck.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_map.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\alien_ways_claims.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\npc_grid.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\npc_grid_pieces.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\npc_grid_smooth.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\npc_grid_tiles.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_agun.h" />
+    <ClInclude Include="..\..\avpx\engine\world\npc_level_names.h" />
+    <ClInclude Include="..\..\avpx\engine\world\sb_name_numbers.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\near_wake.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\near_wake_game.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\link_misses.h" />
+    <ClInclude Include="..\..\avpx\engine\network\npc_kinds.h" />
+    <ClInclude Include="..\..\avpx\engine\network\npc_ghosts.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_ais.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_alien.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_binary_switch.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_cable.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_corpse.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_death_volume.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_debris.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_dummy.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_facehugger.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_fan.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_far.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_generator.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_lift.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_lift_door.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_light.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_light_fx.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_link_switch.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_marine.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_mission.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_near.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_paq.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_particle_generator.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_placed_hierarchy.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_platform_lift.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_predator.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_queen.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_rubberduck.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_self_destruct.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_sounds.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_switch_door.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_track.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_types.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\bh_videoscreen.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\bh_waypoint.h" />
+    <ClInclude Include="..\..\avpx\game\player\walk_speeds.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\bh_weapon.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\bh_xeno.h" />
+    <ClInclude Include="..\..\avpx\game\player\bonusabilities.h" />
+    <ClInclude Include="..\..\avpx\engine\world\compiled_shapes.h" />
+    <ClInclude Include="..\..\avpx\game\hud\consolelog.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\davehook.h" />
+    <ClInclude Include="..\..\avpx\game\effects\decal.h" />
+    <ClInclude Include="..\..\avpx\game\menus\detaillevels.h" />
+    <ClInclude Include="..\..\avpx\engine\world\dynamics.h" />
+    <ClInclude Include="..\..\avpx\engine\world\dynblock.h" />
+    <ClInclude Include="..\..\avpx\engine\core\equates.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\equipment.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\equipment_util.hpp" />
+    <ClInclude Include="..\..\avpx\game\creatures\extents.h" />
+    <ClInclude Include="..\..\avpx\game\main\gamedef.h" />
+    <ClInclude Include="..\..\avpx\game\main\gameflow.h" />
+    <ClInclude Include="..\..\avpx\game\player\game_statistics.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\hive_waits.h" />
+    <ClInclude Include="..\..\avpx\engine\world\hmodel.h" />
+    <ClInclude Include="..\..\avpx\game\levels\model_needs.h" />
+    <ClInclude Include="..\..\avpx\game\levels\save_checks.h" />
+    <ClInclude Include="..\..\avpx\game\levels\save_level_record.h" />
+    <ClInclude Include="..\..\avpx\game\hud\huddefs.h" />
+    <ClInclude Include="..\..\avpx\game\player\campaign_kit.h" />
+    <ClInclude Include="..\..\avpx\game\player\inventory.h" />
+    <ClInclude Include="..\..\avpx\engine\text\langenum.h" />
+    <ClInclude Include="..\..\avpx\engine\text\language.h" />
+    <ClInclude Include="..\..\avpx\game\effects\lighting.h" />
+    <ClInclude Include="..\..\avpx\game\levels\load_shape.h" />
+    <ClInclude Include="..\..\avpx\engine\world\los.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\ltfx_exp.h" />
+    <ClInclude Include="..\..\avpx\engine\memory\mempool.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\missions.hpp" />
+    <ClInclude Include="..\..\avpx\game\effects\paintball.h" />
+    <ClInclude Include="..\..\avpx\game\effects\particle.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\pfarlocs.h" />
+    <ClInclude Include="..\..\avpx\game\levels\placed_npc_names.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\ai_module_door.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\ai_module_neighbours.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\pheromone.h" />
+    <ClInclude Include="..\..\avpx\game\player\player.h" />
+    <ClInclude Include="..\..\avpx\game\player\pmove.h" />
+    <ClInclude Include="..\..\avpx\engine\text\projfont.h" />
+    <ClInclude Include="..\..\avpx\engine\text\projtext.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\psnd.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\psndproj.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_sound_bank.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\pvisible.h" />
+    <ClInclude Include="..\..\avpx\game\levels\savegame.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\scream.h" />
+    <ClInclude Include="..\..\avpx\game\creatures\sequences.h" />
+    <ClInclude Include="..\..\avpx\game\effects\sfx.h" />
+    <ClInclude Include="..\..\avpx\testing\support\sim_checksum.h" />
+    <ClInclude Include="..\..\avpx\game\hud\status_panel.h" />
+    <ClInclude Include="..\..\avpx\game\alien-paths\stock_flags.h" />
+    <ClInclude Include="..\..\avpx\engine\world\strategy_def.h" />
+    <ClInclude Include="..\..\avpx\game\hud\command.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\console_batch.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\console_bind.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\coord_strategies.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\daemon.h" />
+    <ClInclude Include="..\..\avpx\engine\files\dump_context.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\index_font.hpp" />
+    <ClInclude Include="..\..\avpx\renderer\shared\r2base.h" />
+    <ClInclude Include="..\..\avpx\game\hud\r2pos666.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\reentrant_queue.h" />
+    <ClInclude Include="..\..\avpx\engine\core\reflist.hpp" />
+    <ClInclude Include="..\..\avpx\engine\core\refobj.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\scstring.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\string_table.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\strutil.h" />
+    <ClInclude Include="..\..\avpx\game\hud\trig666.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\wrap_string.hpp" />
+    <ClInclude Include="..\..\avpx\game\weapons\targeting.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\track.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\triggers.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\view.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapons.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_hooks.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_shotgun.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_sniper.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_pulse_counter.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_pulse_counter_sums.h" />
+    <ClInclude Include="..\..\avpx\game\hud\hud_rounds_number.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_sniper_sums.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_revolver.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_m79.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\m79.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\staff.h" />
+    <ClInclude Include="..\..\avpx\game\player\marine_classes.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_pickups.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_staff.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_scope.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_slots.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\revolver.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\shotgun.h" />
+    <ClInclude Include="..\..\avpx\engine\files\avp_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\game\player\cheat.h" />
+    <ClInclude Include="..\..\avpx\game\hud\d3d_hud.h" />
+    <ClInclude Include="..\..\avpx\game\level-objects\dbdefs.h" />
+    <ClInclude Include="..\..\avpx\game\levels\env_info.h" />
+    <ClInclude Include="..\..\avpx\game\menus\intro.h" />
+    <ClInclude Include="..\..\avpx\game\menus\menus.h" />
+    <ClInclude Include="..\..\avpx\game\menus\menu_data.h" />
+    <ClInclude Include="..\..\avpx\game\menus\menu_gfx.hpp" />
+    <ClInclude Include="..\..\avpx\game\menus\mp_config.h" />
+    <ClInclude Include="..\..\avpx\game\levels\custom_maps.h" />
+    <ClInclude Include="..\..\avpx\game\menus\coop_menu.h" />
+    <ClInclude Include="..\..\avpx\game\menus\host_page.h" />
+    <ClInclude Include="..\..\avpx\game\menus\host_page_rules.h" />
+    <ClInclude Include="..\..\avpx\game\menus\online_screens_page.h" />
+    <ClInclude Include="..\..\avpx\game\menus\online_page.h" />
+    <ClInclude Include="..\..\avpx\game\menus\online_page_rules.h" />
+    <ClInclude Include="..\..\avpx\game\menus\server_yes_page.h" />
+    <ClInclude Include="..\..\avpx\game\menus\server_yes_rules.h" />
+    <ClInclude Include="..\..\avpx\game\menus\online_screens.h" />
+    <ClInclude Include="..\..\avpx\engine\network\coop_lobby.h" />
+    <ClInclude Include="..\..\avpx\game\levels\custom_map_name.h" />
+    <ClInclude Include="..\..\avpx\game\player\echo_sense.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\editor_sky_map.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\render_start.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\star_globe.h" />
+    <ClInclude Include="..\..\avpx\game\weather-water\star_globe_data.h" />
+    <ClInclude Include="..\..\avpx\engine\maths\view_ways.h" />
+    <ClInclude Include="..\..\avpx\game\levels\level_switch.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\reverb_choice.h" />
+    <ClInclude Include="..\..\avpx\game\levels\level_kind.h" />
+    <ClInclude Include="..\..\avpx\engine\files\level_file_sum.h" />
+    <ClInclude Include="..\..\avpx\game\menus\user_profile.h" />
+    <ClInclude Include="..\..\avpx\game\hud\alien_hud_gadget.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\console_command.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\console_symbol.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\console_variable.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\gadget.h" />
+    <ClInclude Include="..\..\avpx\game\hud\hud_gadget.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\root_gadget.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\teletype.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\text_expansion.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\text_input.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\text_in_gadget.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\text_report_gadget.hpp" />
+    <ClInclude Include="..\..\avpx\game\levels\gameplat.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\gammacontrol.h" />
+    <ClInclude Include="..\..\avpx\engine\core\heap_tem.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\hierplace.hpp" />
+    <ClInclude Include="..\..\avpx\game\hud\hud_gfx.h" />
+    <ClInclude Include="..\..\avpx\game\hud\hud_layout.h" />
+    <ClInclude Include="..\..\avpx\game\hud\iofocus.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\jsndsup.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\kzsort.h" />
+    <ClInclude Include="..\..\avpx\game\hud\module_commands.hpp" />
+    <ClInclude Include="..\..\avpx\game\levels\npcsetup.h" />
+    <ClInclude Include="..\..\avpx\game\levels\object_setup.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\path_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\network\pldghost.h" />
+    <ClInclude Include="..\..\avpx\engine\network\pldnet.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_checks.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_host.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_crypto.h" />
+    <ClInclude Include="..\..\avpx\platform\windows\net_crypto_cng_key.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_pq.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_noise.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_identity.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_handshake_a.h" />
+    <ClInclude Include="..\..\avpx\engine\network\servers_cfg.h" />
+    <ClInclude Include="..\..\avpx\engine\network\servers_cfg_file.h" />
+    <ClInclude Include="..\..\avpx\engine\network\servers_trust.h" />
+    <ClInclude Include="..\..\avpx\engine\network\servers_yes_store.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_server_fingerprint.h" />
+    <ClInclude Include="..\..\avpx\platform\windows\net_server_key.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_handshake_b.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_sealed_game.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_peer_v2.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_v2_fragments.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_v2_replay.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_v2_direction.h" />
+    <ClInclude Include="..\..\avpx\engine\network\pq_key_exchange.h" />
+    <ClInclude Include="..\..\avpx\engine\network\pq_signature_check.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_relay.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_version_check.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\sound_address.h" />
+    <ClInclude Include="..\..\avpx\game\menus\progress_bar.h" />
+    <ClInclude Include="..\..\avpx\game\levels\projload.hpp" />
+    <ClInclude Include="..\..\avpx\engine\sound\psndplat.h" />
+    <ClInclude Include="..\..\avpx\engine\sound\openal_shared.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\screenshot.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\strategy_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\core\system.h" />
+    <ClInclude Include="..\..\avpx\game\player\user_io.h" />
+    <ClInclude Include="..\..\avpx\game\player\vision.h" />
+    <ClInclude Include="..\..\avpx\engine\core\3dc.h" />
+    <ClInclude Include="..\..\avpx\engine\memory\mem3dc.h" />
+    <ClInclude Include="..\..\avpx\engine\world\module.h" />
+    <ClInclude Include="..\..\avpx\engine\world\prototyp.h" />
+    <ClInclude Include="..\..\avpx\engine\world\shape.h" />
+    <ClInclude Include="..\..\avpx\engine\files\MemoryStream.h" />
+    <ClInclude Include="..\..\avpx\engine\network\net_close.h" />
+    <ClInclude Include="..\..\avpx\engine\network\relay_list.h" />
+    <ClInclude Include="..\..\avpx\engine\network\relay_list_text.h" />
+    <ClInclude Include="..\..\avpx\engine\network\relay_auto.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\window_slot.h" />
+    <ClInclude Include="..\..\avpx\engine\network\relay_shared.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\os_header.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform_bytes.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform_debug.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform_gl.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform_text.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform_time.h" />
+    <ClInclude Include="..\..\avpx\engine\film\BinkPlayback.h" />
+    <ClInclude Include="..\..\avpx\engine\film\SmackerPlayback.h" />
+    <ClInclude Include="..\..\avpx\engine\files\animation_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\animation_objects.hpp" />
+    <ClInclude Include="..\..\avpx\engine\text\avp_string.hpp" />
+    <ClInclude Include="..\..\avpx\renderer\shared\aw.h" />
+    <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_dummy.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_fragments.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_gsprites.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_light.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_load.h" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_load.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_object.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_palette.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_shape.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_sound.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_sprites.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_object_name.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_textures.h" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_type.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\chunk_waypoint.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\debuglog.h" />
+    <ClInclude Include="..\..\avpx\engine\files\debuglog.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\dxlog.h" />
+    <ClInclude Include="..\..\avpx\engine\files\enumsch.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\enum_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\environment_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\core\fail.h" />
+    <ClInclude Include="..\..\avpx\engine\core\hash_tem.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\hierarchy_chunk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\huffman.hpp" />
+    <ClInclude Include="..\..\avpx\engine\maths\inline.h" />
+    <ClInclude Include="..\..\avpx\engine\core\io.h" />
+    <ClInclude Include="..\..\avpx\engine\core\list_tem.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\md5.h" />
+    <ClInclude Include="..\..\avpx\engine\files\mishchnk.hpp" />
+    <ClInclude Include="..\..\avpx\engine\files\oechunk.h" />
+    <ClInclude Include="..\..\avpx\engine\core\ourasert.h" />
+    <ClInclude Include="..\..\avpx\platform\shared\platform.h" />
+    <ClInclude Include="..\..\avpx\engine\world\plat_shp.h" />
+    <ClInclude Include="..\..\avpx\game\hud\showcmds.h" />
+    <ClInclude Include="..\..\avpx\engine\world\shpanim.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\d3_enumerate.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\d3_func.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\d3d9_handles.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h" />
+    <ClInclude Include="..\..\avpx\platform\windows\resource.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\..\avpx\platform\windows\AvP.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\avpx\shaders\hlsl\decal.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\decal.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\fmvPixel.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\fmvVertex.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\orthoPixel.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\orthoVertex.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\shoulderLamp.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\particle.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\particle.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\pixel.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\rhw.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\rhw.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\shadowBlur.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\shadowBlur.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\lightOne.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\lightShapes.fxh" />
+    <None Include="..\..\avpx\shaders\hlsl\lightShare.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\lightTotal.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\surface.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\surface.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceRelief.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceRelief.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceStatic.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceScene.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceScene.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceSceneCompare.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\surfaceSceneReplay.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\tallText.psh" />
+    <None Include="..\..\avpx\shaders\hlsl\tallText.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\vertex.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\volume.vsh" />
+    <None Include="..\..\avpx\shaders\hlsl\volumeCut.vsh" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\dependencies\libbinkdec\win32\VS2026\binkdec_dynamic.vcxproj">
+      <Project>{E92ED1F6-64A1-43CF-BD8A-4D6B68CB7EEC}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\dependencies\libsmackerdec\win32\VS2026\smackerdec_dynamic.vcxproj">
+      <Project>{27525681-871B-4484-B684-4073AC0BACE0}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+  <!-- The game compiles its shaders every time it starts. D3DX does that with D3DCompiler_43.dll, which it loads by name while the
+       game is running. vcpkg only copies what AvPx.exe links to, so it leaves this one behind. This copy fails the build if the
+       file isn't there. -->
+  <Target Name="CopyShaderCompiler" AfterTargets="Build">
+    <Copy SourceFiles="$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The shaders, compiled into the game while it's built (added 2026-12-12 for the AvP port; tools/shader_bake/shader_bake.cpp says why
+       and how). First the program that does it is built, with this build's configuration, in its own folder. Then it compiles every
+       shader of avpx/shaders/hlsl with the D3DX the game ships, and writes shader_built_in_data.h into this build's folder for
+       avpx/renderer/direct3d9/shader_built_in.cpp. It runs again only when a shader or the program has changed. A shader that doesn't compile, or whose
+       code isn't byte for byte what D3DX's own reading of the file (D3DXCompileShaderFromFile) gives, stops the build. -->
+  <PropertyGroup>
+    <ShaderBakeFolder>$(MSBuildProjectDirectory)\..\..\tools\shader_bake\$(Platform)\$(Configuration)\</ShaderBakeFolder>
+    <ShaderBakeProgram>$(ShaderBakeFolder)shader_bake.exe</ShaderBakeProgram>
+  </PropertyGroup>
+  <ItemGroup>
+    <BakeShaderSource Include="..\..\avpx\shaders\hlsl\*.vsh;..\..\avpx\shaders\hlsl\*.psh;..\..\avpx\shaders\hlsl\*.fxh" />
+  </ItemGroup>
+  <Target Name="BuildShaderBake" BeforeTargets="ClCompile">
+    <MSBuild Projects="..\..\tools\shader_bake\shader_bake.vcxproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=$(Platform);BakeD3dxIncludes=$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx" />
+  </Target>
+  <Target Name="BakeShaders" AfterTargets="BuildShaderBake" BeforeTargets="ClCompile" Inputs="@(BakeShaderSource);$(ShaderBakeProgram);$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DX9_43.dll;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" Outputs="$(IntDir)shader_built_in_data.h">
+    <!-- The program takes no arguments, so no path reaches it from outside: it finds D3DX beside itself and the shaders four folders up, in
+         avpx\shaders\hlsl, and writes the header beside itself (shader_bake.cpp, HOW). So the D3DX the game ships is copied beside it first,
+         and the header is copied into this build's folder after. -->
+    <Copy SourceFiles="$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DX9_43.dll;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" DestinationFolder="$(ShaderBakeFolder)" SkipUnchangedFiles="true" />
+    <Exec Command="&quot;$(ShaderBakeProgram)&quot;" />
+    <Copy SourceFiles="$(ShaderBakeFolder)shader_built_in_data.h" DestinationFolder="$(IntDir)" />
+  </Target>
+</Project>

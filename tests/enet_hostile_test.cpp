@@ -1,5 +1,5 @@
 // Tests ENet, the library that carries the game's messages, against packets made to harm it, and the game's own limits on it
-// (3dc/net_host.cpp). Written 2026-11-07 by Melanikus for the AvP port.
+// (avpx/engine/network/net_host.cpp). Written 2026-11-07 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -28,7 +28,7 @@
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this with 3dc/net_host.cpp and links vcpkg's ENet, built from our patched port, using
+// tests/build.ps1 compiles this with avpx/engine/network/net_host.cpp and links vcpkg's ENet, built from our patched port, using
 // tests/enet_hostile_test.args. tests.yml installs that ENet before building the tests. The program gives back a non-zero
 // result if any check failed.
 

@@ -1,4 +1,4 @@
-// The test of what the log says about a link in a level that finds nothing (3dc/avp/link_misses.h). Written 2026-11-08 by Melanikus for
+// The test of what the log says about a link in a level that finds nothing (avpx/game/level-objects/link_misses.h). Written 2026-11-08 by Melanikus for
 // the AvP port (#130).
 //
 // WHAT IT TESTS
@@ -174,7 +174,7 @@ static void TestTheGameUsesIt()
 {
 	puts("Where the game uses it, by reading its files:");
 
-	std::string const types = ReadSourceFile("3dc/avp/bh_types.cpp");
+	std::string const types = ReadSourceFile("avpx/game/level-objects/bh_types.cpp");
 	Check(Has(types, "static_assert(kLinkNameLength == SB_NAME_LENGTH,"), "a name in the list is as long as a strategy block's");
 
 	std::string const find = Between(types, "static STRATEGYBLOCK *FindLinkTarget(", "\n}\n");
@@ -198,12 +198,12 @@ static void TestTheGameUsesIt()
 	std::string const ends = Between(types, "void LinkMisses_LevelEnds(void)", "\n}\n");
 	Check(Has(ends, "LinkMisses_Forget(&linkMissesAtLoad);") && Has(ends, "LinkMisses_Forget(&linkMissesOnRequest);") && Has(ends, "linksToNpcsNotMadeHere = 0;"),
 		"both lists and the count are emptied for the next level");
-	Check(Has(Between(ReadSourceFile("3dc/avp/strategy_def.cpp"), "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName("), "LinkMisses_LevelEnds();"),
+	Check(Has(Between(ReadSourceFile("avpx/engine/world/strategy_def.cpp"), "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName("), "LinkMisses_LevelEnds();"),
 		"and that happens whenever every block is destroyed, at a level's end and at a restart");
 
 	// The NPCs' names are kept in a set as they join the level's list (placed_npc_names.h), and tests/placed_npc_names_test tries its
 	// answers against the walk of the list the game did before
-	std::string const setupFile = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setupFile = ReadSourceFile("avpx/game/levels/object_setup.cpp");
 	std::string const setup = Between(setupFile, "bool LevelNameIsAPlacedNpc(const char *name)", "\n}\n");
 	std::string const joins = Between(setupFile, "void AddToBehaviourList(", "void deallocate_behaviour_list()");
 	Check(Has(setup, "return placedNpcNames.Has(name);")
@@ -211,15 +211,15 @@ static void TestTheGameUsesIt()
 		&& Has(setupFile, "static_assert(sizeof(BehaviourBlockData::id) == PlacedNpcNames::kNameBytes && SB_NAME_LENGTH == PlacedNpcNames::kNameBytes,"),
 		"a placed NPC is one in the level's own list, made here or not, with the whole name compared");
 
-	std::string const binary = Between(ReadSourceFile("3dc/avp/bh_binary_switch.cpp"), "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "\n}\n");
+	std::string const binary = Between(ReadSourceFile("avpx/game/level-objects/bh_binary_switch.cpp"), "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "\n}\n");
 	Check(ComesBefore(binary, "BOOL const wasOn = bs_bhv->state;", "switch(bs_bhv->bs_mode)")
 		&& ComesBefore(binary, "if (bs_bhv->state != wasOn)\n\t{\n\t\tSayTargetsNotThere(sbptr, bs_bhv);\n\t}", "\n\tbs_bhv->request = I_no_request;"),
 		"a switch that goes on or off says which targets weren't there");
-	std::string const notThere = Between(ReadSourceFile("3dc/avp/bh_binary_switch.cpp"), "static void SayTargetsNotThere(", "\n}\n");
+	std::string const notThere = Between(ReadSourceFile("avpx/game/level-objects/bh_binary_switch.cpp"), "static void SayTargetsNotThere(", "\n}\n");
 	Check(Has(notThere, "if (!bs_bhv->bs_targets[i])\n\t\t{\n\t\t\tLinkMisses_SwitchWentOnOrOff(sbptr, bs_bhv->target_names[i].name);"),
 		"those are the ones that found nothing, named by the level's name for them");
 
-	std::string const link = Between(ReadSourceFile("3dc/avp/bh_link_switch.cpp"), "void LinkSwitchBehaveFun(STRATEGYBLOCK* sbptr)", "\n}\n");
+	std::string const link = Between(ReadSourceFile("avpx/game/level-objects/bh_link_switch.cpp"), "void LinkSwitchBehaveFun(STRATEGYBLOCK* sbptr)", "\n}\n");
 	Check(ComesBefore(link, "BOOL const wasOn = ls_bhv->system_state;", "if (ls_bhv->system_state)\n\t{\n\t\tif (!check_link_switch_states(ls_bhv))")
 		&& Has(link, "if (ls_bhv->system_state != wasOn)\n\t{\n\t\tfor(i=0;i<ls_bhv->num_targets;i++)\n\t\t{\n\t\t\tif (!ls_bhv->ls_targets[i].sbptr)\n\t\t\t{\n\t\t\t\tLinkMisses_SwitchWentOnOrOff(sbptr, ls_bhv->ls_targets[i].name);"),
 		"and so does a link switch");

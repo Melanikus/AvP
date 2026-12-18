@@ -1,4 +1,4 @@
-// The test of a self destruct's countdown from a level file (3dc/self_destruct_time.h, used by object_setup.cpp add_selfdestruct). Written 2026-11-16 by Melanikus for the AvP port.
+// The test of a self destruct's countdown from a level file (avpx/game/level-objects/self_destruct_time.h, used by object_setup.cpp add_selfdestruct). Written 2026-11-16 by Melanikus for the AvP port.
 //
 // A level file gives the countdown in whole seconds and the game shifts it into 16.16 fixed point. Shifted as it is, 40000 seconds overflows a signed int (a negative countdown, which runs
 // out at once) and -1 is undefined. CHECKS: the file's number is held to 0 to 32767 before it's turned (a hostile 40000 and -1, and the ends of an int); a number in the range is turned as
@@ -66,7 +66,7 @@ int main()
 	Check(SelfDestruct_FixedTimer(INT_MAX) == 32767 * 65536 && SelfDestruct_FixedTimer(INT_MIN) == 0, "and so are the ends of an int");
 
 	puts("The game turns the file's number only through the hold:");
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
 	std::string::size_type const start = setup.find("static void add_selfdestruct(");
 	std::string::size_type const end = start == std::string::npos ? start : setup.find("\n}\n", start);
 	std::string const add = start == std::string::npos || end == std::string::npos ? std::string() : setup.substr(start, end - start);

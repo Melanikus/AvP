@@ -7,7 +7,7 @@
 // WHAT IT'S FOR. The game's simulation (what moves, what's hurt, what each creature has decided, the random numbers) should depend only on the
 // level, the frame times and the input, never on which operating system or graphics library the game runs on. A run started with
 //   -dev -renderheadless -renderfixedtime -simchecksum=30
-// writes one line to its log every 30 frames (3dc/avp/sim_checksum.h): a sum of the whole world as the game's rules left it, in four parts
+// writes one line to its log every 30 frames (avpx/testing/support/sim_checksum.h): a sum of the whole world as the game's rules left it, in four parts
 // (positions, health, behaviour, random) and a count of things. Two runs of one level that agree on every line have run the same simulation.
 // This tool lines the lines up by level and frame, and says per level whether they're the same, and if not, the FIRST frame that isn't.
 //
@@ -61,7 +61,7 @@ const kMostLogs = 5000;        // logs on one side
 const kParts = ['positions', 'health', 'behaviour', 'random', 'blocks'];
 const kStatuses = ['SAME', 'DIFFERENT', 'INCOMPLETE', 'ONLY-IN-A', 'ONLY-IN-B', 'MISSING', 'NO-CHECKSUMS', 'NO-COMMON-FRAMES', 'AMBIGUOUS', 'INVALID'];
 
-// What the game writes (3dc/avp/sim_checksum.h, SimChecksum_Line and SimChecksum_Frame). Each is held to the whole line, so half a line
+// What the game writes (avpx/testing/support/sim_checksum.h, SimChecksum_Line and SimChecksum_Frame). Each is held to the whole line, so half a line
 // (a log cut off in the middle) is never taken for a checksum.
 // Two forms of the checksum line: the first the game wrote on 2026-12-03, the second adds the level ("level W" after the frame, W the name the game
 // loaded the level by: letters, digits and _ . - /, a \ written as /, anything else as _, at most 63 letters, "none" when there is none). "all" is the

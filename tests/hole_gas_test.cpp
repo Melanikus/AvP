@@ -1,4 +1,4 @@
-// The gas that turns round a black hole (3dc/hole_gas.h, shaders/holeGas.fxh): the picture is the same every time and holds what the
+// The gas that turns round a black hole (avpx/game/weather-water/hole_gas.h, avpx/shaders/hlsl/holeGas.fxh): the picture is the same every time and holds what the
 // shader expects, its rings go round whole numbers of times by Kepler's law so nothing jumps when the turn comes round, the shader's
 // numbers and lines are this test's, the near half and the far half go opposite ways, and no large part of the hole ever brightens
 // and dims together, at any speed. Written 2026-12-06 for the AvP port.
@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -215,7 +216,12 @@ static std::string ReadSourceFile(char const *name)
 	std::stringstream all;
 
 	all << file.rdbuf();
-	return all.str();
+
+	// A Windows checkout ends each line with \r\n and a Linux one with \n: the \r is dropped, so a line this test copies is the same
+	// text on both
+	std::string text = all.str();
+	text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+	return text;
 }
 
 // The number after "static const float <name>" and its "=", or NAN if the line isn't there
@@ -270,8 +276,8 @@ static void CheckLines(std::string const &text, char const *const *lines, int co
 
 static void TestTheShaderAsDrawn()
 {
-	std::string const gas = ReadSourceFile("shaders/holeGas.fxh");
-	std::string const hole = ReadSourceFile("shaders/holeLook.fxh");
+	std::string const gas = ReadSourceFile("avpx/shaders/hlsl/holeGas.fxh");
+	std::string const hole = ReadSourceFile("avpx/shaders/hlsl/holeLook.fxh");
 	Named const gasNumbers[] = { { "kGasRings", (double)HoleGas::kRings }, { "kGasRings", kGas.rings }, { "kGasRingsUnder", kGas.ringsUnder },
 		{ "kGasAcross", kGas.across }, { "kGasOuterAt", kGas.outerAt }, { "kGasOuterTurns", kGas.outerTurns }, { "kGasStreak", kGas.streak },
 		{ "kGasKnot", kGas.knot } };
@@ -302,7 +308,7 @@ static void TestTheShaderAsDrawn()
 		"static const float3 kGasCool = float3(1.0f, 0.427f, 0.000f);",
 		"lerp(kGasHot, kGasCool, saturate((onDisc - kGasFrom) / 3.0f))" };
 
-	Check(!gas.empty() && !hole.empty(), "shaders/holeGas.fxh and shaders/holeLook.fxh are read");
+	Check(!gas.empty() && !hole.empty(), "avpx/shaders/hlsl/holeGas.fxh and avpx/shaders/hlsl/holeLook.fxh are read");
 	CheckNumbers(gas, gasNumbers, (int)(sizeof(gasNumbers) / sizeof(gasNumbers[0])),
 		"holeGas.fxh's numbers are this test's, and its rings are hole_gas.h's kRings (numbers counted from 0 as listed here)");
 	CheckNumbers(hole, holeNumbers, (int)(sizeof(holeNumbers) / sizeof(holeNumbers[0])), "the numbers it takes from holeLook.fxh are this test's");
@@ -601,9 +607,9 @@ static void TestNoBlinking()
 // Each a line as written, as this test's others are: a change to one is looked at here again.
 static void TestTheHoleInAStarSystem()
 {
-	std::string const bend = ReadSourceFile("shaders/lightBend.fxh");
-	std::string const hole = ReadSourceFile("shaders/lightHole.psh");
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const bend = ReadSourceFile("avpx/shaders/hlsl/lightBend.fxh");
+	std::string const hole = ReadSourceFile("avpx/shaders/hlsl/lightHole.psh");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	char const *const bendLines[] = {
 		"float  reach   = step(kBendLeastShown, fade) * step(kBendLeastRadius, strength);",
 		"float  shown   = reach * inside * (1.0f - wall);",
@@ -614,7 +620,7 @@ static void TestTheHoleInAStarSystem()
 		"float  covers = 1.0f - exp(-kGasThick * saturate(gas));",
 		"bentSky.rgb * (1.0f - covers), 1.0f - (1.0f - bentSky.a) * (1.0f - covers));" };
 
-	Check(!bend.empty() && !hole.empty() && !sun.empty(), "shaders/lightBend.fxh, shaders/lightHole.psh and 3dc/sun_light.cpp are read");
+	Check(!bend.empty() && !hole.empty() && !sun.empty(), "avpx/shaders/hlsl/lightBend.fxh, avpx/shaders/hlsl/lightHole.psh and avpx/game/weather-water/sun_light.cpp are read");
 	CheckLines(bend, bendLines, (int)(sizeof(bendLines) / sizeof(bendLines[0])),
 		"lightBend.fxh shows one bent look, and nothing where it can't see (lines from 0)");
 	CheckLines(hole, holeLines, (int)(sizeof(holeLines) / sizeof(holeLines[0])),
@@ -640,7 +646,7 @@ static void TestTheHoleInAStarSystem()
 	// THE EDITOR'S READ AGAIN FOLDS THE HOLE AS THE LOAD DOES (added 2026-12-11 for the AvP port): the editor reads a level's sun again when it first
 	// sees the level and at each edit of its sun record (projload.cpp AvPxData_ReadSkyAgain). A level whose own sun record is a BLACK HOLE and that
 	// has a star system is folded there too, before the sun is put on, so the editor's game view shows the system the game plays
-	std::string const load = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const load = ReadSourceFile("avpx/game/levels/projload.cpp");
 	std::string::size_type const againFrom = load.find("void AvPxData_ReadSkyAgain(char const *data, int bytes)");
 	std::string::size_type const againTo = (againFrom == std::string::npos) ? std::string::npos : load.find("\n}", againFrom);
 	std::string const again = (againTo == std::string::npos) ? std::string() : load.substr(againFrom, againTo - againFrom);
@@ -658,7 +664,7 @@ static void TestTheHoleInAStarSystem()
 // first; a lone pulsar sun, 2026-12-14, gives only its flash)
 static void TestABodyInFrontOfAHole()
 {
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	std::string::size_type const from = sun.find("static void DrawTheSystemsBodies(");
 	std::string::size_type const to = (from == std::string::npos) ? std::string::npos : sun.find("\n}", from);
 	std::string const bodies = (to == std::string::npos) ? std::string() : sun.substr(from, to - from);
@@ -677,14 +683,14 @@ static void TestABodyInFrontOfAHole()
 // most, and whether that cover is whole. Each a line as written
 static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 {
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const card = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
-	std::string const body = ReadSourceFile("shaders/lightSkyBody.psh");
-	std::string const pulsar = ReadSourceFile("shaders/lightSkyPulsar.psh");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const card = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
+	std::string const body = ReadSourceFile("avpx/shaders/hlsl/lightSkyBody.psh");
+	std::string const pulsar = ReadSourceFile("avpx/shaders/hlsl/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
 		"return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);",
-		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
+		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
 		"candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };",
 		"bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=" };
@@ -710,12 +716,12 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 // can't be made, the pulsar isn't drawn, and the log says so once. Lines as written
 static void TestThePulsarIsStillCovered()
 {
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
 
 	Check(!sun.empty() && !lights.empty(), "sun_light.cpp and pixel_lights.cpp are read");
-	Check(sun.find("double const asCoverer = drawnSky[which].width;\r\n\r\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\r\n"
-			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\r\n"
+	Check(sun.find("double const asCoverer = drawnSky[which].width;\n\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\n"
+			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\n"
 			"\t\tdrawnSky[which].width = asCoverer;") != std::string::npos,
 		"each star's own cover is measured at its drawn width, the pulsar's too, and it is 0 wide again for every other star's");
 	Check(lights.find("LogString(\"sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)\");")

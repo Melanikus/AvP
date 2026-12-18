@@ -17,18 +17,18 @@ the servers the game ships with, compiled into it, need no yes, and a line added
 that on every pull request and before every release, and refuses either if it isn't so. Only the owner changes these rules. Until he
 does, nothing here is loosened to let a change through.
 
-HOW IT KNOWS. The game's own code is 3dc and win32. It reads the code as text, with the comments taken out, and it's strict about forms:
+HOW IT KNOWS. The game's own code is the folders that tools/game-folders.txt names on the lines that say online-play. It reads the code as text, with the comments taken out, and it's strict about forms:
 code written another way is refused, never guessed at. The forms are the ones the code has, and each refusal
 names its rule, which says why it matters:
 D. -dev decides nothing online: DevMode isn't named in the network's own files (networking, relay_*, net_*, servers_cfg*).
-N. No name is looked up: no call that turns a name into an address, anywhere. Web calls are only in 3dc/relay_list.cpp, and they go
+N. No name is looked up: no call that turns a name into an address, anywhere. Web calls are only in avpx/engine/network/relay_list.cpp, and they go
    only to the list's server the list was started with.
 C. No server comes from the settings file: nothing is read from AliensVsPredator.cfg's [Network] section, nor any setting whose name
    has Relay, Server, Pin or Fingerprint in it.
 F. servers.cfg, at the repository's root, is the list of the servers the game ships with when it plays online, packaged beside bin.
    This release plays none and packages no servers.cfg (the owner's ruling R-GOAL-9, 2026-11-11: "Online off in beta.2";
    tools/check-release-package.ps1 refuses one), but the file is still held to every rule, for the release that turns online play on.
-   It's held to the game's own rules (3dc/servers_cfg.h) and stricter ones, since it's ours: plain line ends, no mark at the start, no
+   It's held to the game's own rules (avpx/engine/network/servers_cfg.h) and stricter ones, since it's ours: plain line ends, no mark at the start, no
    empty line, no space at a line's ends, and no server at a home network's, this machine's or a shared provider's address. Its
    servers are printed, for the release's text: the owner's approval of the release is their review.
 R. The route: only the list's file reads servers.cfg (besides the reader's own files); the list's server is written in one place, from
@@ -88,28 +88,29 @@ function Stop-Check([string]$why)
 }
 
 # The relay list's own file: the one place a web call may be, and where rules R and K live. The network's own file: where V, S and P live.
-$listFile = '3dc/relay_list.cpp'
-$netFile = '3dc/networking.cpp'
+$listFile = 'avpx/engine/network/relay_list.cpp'
+$netFile = 'avpx/engine/network/networking.cpp'
 
 # The network's own files, where -dev may decide nothing (rule D). Modified 2026-11-10 by Melanikus for the AvP port (beta.2): and the
 # online pages, the access page, the yes page, the online screens and the Servers page (#175 2b), now that they're there for every player whose servers.cfg names a
 # server (modified 2026-11-11 by Melanikus for the AvP port: the Online page, online_page.*, in place of the access page and the Servers page),
 # server, so no word typed on the command line can open or close one
-$onlineFile = '^3dc/(networking\.(cpp|h)|relay_[\w]+\.(cpp|h)|net_[\w]+\.(cpp|h)|servers_cfg[\w]*\.(cpp|h)|avp/win95/frontend/(online_page|server_yes|online_screens)[\w]*\.(cpp|h))$'
+$onlineFile = '^(avpx/engine/network/(?!(net_version_check\.h)$)(networking\.(cpp|h)|relay_[\w]+\.(cpp|h)|net_[\w]+\.(cpp|h)|servers_cfg[\w]*\.(cpp|h))|avpx/game/menus/((online_page|server_yes|online_screens)[\w]*\.(cpp|h))|avpx/platform/windows/(net_[\w]+\.(cpp|h)))$'
 
 # ---- Reading the code
 
-$sourceFiles = @()
+# The game's folders are in tools/game-folders.txt, and a list that no longer matches the code REFUSES this check: reading no code at all would pass it.
+. (Join-Path $PSScriptRoot 'game-folders.ps1')
+$listPath = Join-Path $Repository $gameFoldersFile
 
-foreach ($folder in @('3dc', 'win32'))
+if (-not (Test-Path -LiteralPath $listPath -PathType Leaf))
 {
-    $path = Join-Path $Repository $folder
-
-    if (Test-Path -LiteralPath $path)
-    {
-        $sourceFiles += @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })
-    }
+    Stop-Check "$gameFoldersFile isn't in this commit: nothing says where the game's code is, so this check would read none of it"
 }
+
+$gameFolders = Get-GameFoldersOf ([System.IO.File]::ReadAllBytes($listPath)) 'online-play'
+Test-GameFoldersOnDisk $Repository $gameFolders 'online-play'
+$sourceFiles = Get-GameCodeFiles $Repository $gameFolders
 
 # One pass finds every comment, string and character in the order they come, so that a // inside a string isn't taken for a comment, and
 # a quote inside a comment isn't taken for a string. Each is kept the same size, with its line ends, so places and line numbers stay true.
@@ -340,6 +341,13 @@ $anyWeb = @($code.Keys | Where-Object { $webCall.IsMatch($code[$_]) -or $nameLoo
 
 if ($anyWeb.Count -eq 0 -and -not $code.ContainsKey($netFile) -and -not $code.ContainsKey($listFile))
 {
+    # "None of it is here" is only true if it is not somewhere this check did not look: a list of folders, or the two file names above, that no longer match the code read nothing, and say this
+    $elsewhere = Find-CodeFilesAnywhere $Repository ('(^|/)(' + [regex]::Escape((Split-Path -Leaf $netFile)) + '|' + [regex]::Escape((Split-Path -Leaf $listFile)) + ')$')
+
+    if ($elsewhere.Count -gt 0)
+    {
+        Stop-Check "this check read no network code, but the repository has $($elsewhere -join ', '): $gameFoldersFile or the names of the network files above do not match where the code is"
+    }
     Write-Host "None of the game's network code is in this commit, so a player's game can't play online at all."
     exit 0
 }
@@ -414,7 +422,7 @@ foreach ($relative in ($withWords.Keys | Sort-Object))
     }
 }
 
-# ---- F: the shipped servers.cfg, the list of our servers, keeps the game's rules (3dc/servers_cfg.h), and stricter ones, since it's ours
+# ---- F: the shipped servers.cfg, the list of our servers, keeps the game's rules (avpx/engine/network/servers_cfg.h), and stricter ones, since it's ours
 
 $shippedFile = 'servers.cfg'
 
@@ -506,7 +514,7 @@ for ($n = 0; $n -lt $lines.Count; $n++)
 # ---- R: the route. Only the list's file reads servers.cfg, and the list and its relay go only to the line's address.
 
 $serversCfgReader = [regex]'\bServersCfg_Read(TheGames|Folder)?\s*\('
-$serversCfgOwnFiles = @('3dc/servers_cfg.h', '3dc/servers_cfg.cpp', '3dc/servers_cfg_file.h', '3dc/servers_cfg_file.cpp')
+$serversCfgOwnFiles = @('avpx/engine/network/servers_cfg.h', 'avpx/engine/network/servers_cfg.cpp', 'avpx/engine/network/servers_cfg_file.h', 'avpx/engine/network/servers_cfg_file.cpp')
 
 foreach ($relative in ($code.Keys | Sort-Object))
 {
@@ -1091,7 +1099,7 @@ if (-not $inOrder -or ([regex]::Matches($finding.Flat, '\bagreed\b')).Count -ne 
     Stop-Check "Y: RelayList_FindGames ($listFile line $($finding.Line)) must ask each line's yes, let RelayList_ChooseVisits choose from those answers alone, and hand the list's thread only the lines it chose: $($findSteps -join ' ... ')"
 }
 
-$textFile = '3dc/relay_list_text.cpp'
+$textFile = 'avpx/engine/network/relay_list_text.cpp'
 $choice = Get-OneDefinition 'RelayList_ChooseVisits' 'Y' $textFile 'which lines a find visits'
 $choiceForm = 'if (!agreed || !visits || !states || count < 0) { return 0; } int made = 0; bool inUseToCome = inUse >= 0 && inUse < count; for (int place = 0; place < count; place++) { if (place == inUse) { inUseToCome = false; } if (!agreed[place]) { states[place] = kRelayLineNoYes; } else if (made >= kRelayListMostVisits - (inUseToCome ? 1 : 0)) { states[place] = kRelayLineNotAsked; } else { visits[made++] = place; states[place] = kRelayLineAsking; } } return made;'
 
@@ -1168,11 +1176,11 @@ if ($oursFirst -or $shippedAsks.Count -ne 0)
         Stop-Check "Y: kShippedServers must be string words alone, compiled into $listFile (static const char kShippedServers[] = ""..."";), named only there, and read only by ShippedServers"
     }
 
-    $isShipped = Get-OneDefinition 'ServersCfg_IsShipped' 'Y' '3dc/servers_cfg.cpp' 'whether a line is one of the servers this game ships with'
+    $isShipped = Get-OneDefinition 'ServersCfg_IsShipped' 'Y' 'avpx/engine/network/servers_cfg.cpp' 'whether a line is one of the servers this game ships with'
 
     if ($isShipped.Flat -cne $isShippedForm)
     {
-        Stop-Check "Y: ServersCfg_IsShipped (3dc/servers_cfg.cpp line $($isShipped.Line)) must ask every field a line's yes is kept by, its address, both ports and whole fingerprint, and never its name: $isShippedForm"
+        Stop-Check "Y: ServersCfg_IsShipped (avpx/engine/network/servers_cfg.cpp line $($isShipped.Line)) must ask every field a line's yes is kept by, its address, both ports and whole fingerprint, and never its name: $isShippedForm"
     }
 
     $shippedAsksOfOurs = ([regex]::Matches($listCode, '\bServersCfg_IsShipped\([^;{}]*?, ShippedServers\(\)\)')).Count
@@ -1282,12 +1290,12 @@ foreach ($gone in @('Net_V2On', 'Net_V2DraftOn', 'NetV2DraftAsked', 'Net_LanFall
     }
 }
 
-if (-not $code.ContainsKey('3dc/networking.h')) { Stop-Check "V: 3dc/networking.h isn't there, so this check can't read the network version" }
-$versions = @([regex]::Matches($code['3dc/networking.h'], '\bconst int kMultiplayerVersion = ([0-9]+);'))
+if (-not $code.ContainsKey('avpx/engine/network/networking.h')) { Stop-Check "V: avpx/engine/network/networking.h isn't there, so this check can't read the network version" }
+$versions = @([regex]::Matches($code['avpx/engine/network/networking.h'], '\bconst int kMultiplayerVersion = ([0-9]+);'))
 
 if ($versions.Count -ne 1 -or [int]$versions[0].Groups[1].Value -lt 116)
 {
-    Stop-Check "V: 3dc/networking.h must say the network version once, as const int kMultiplayerVersion = <116 or later>;, protocol version 2's"
+    Stop-Check "V: avpx/engine/network/networking.h must say the network version once, as const int kMultiplayerVersion = <116 or later>;, protocol version 2's"
 }
 
 $opened = Get-OneDefinition 'RelayV2TakeOpened' 'V' $netFile 'the relay''s messages, once the channel has opened them'
@@ -1410,7 +1418,7 @@ if ((Get-Count $joining 'Net_MakeENetHost(') -ne 1 -or -not (Test-Refusal $joini
 }
 
 # Those two are the only places an ENet host is made, and Net_MakeENetHost the only way
-$maker = Get-OneDefinition 'Net_MakeENetHost' 'P' '3dc/net_host.cpp' 'the one way an ENet host is made'
+$maker = Get-OneDefinition 'Net_MakeENetHost' 'P' 'avpx/engine/network/net_host.cpp' 'the one way an ENet host is made'
 
 foreach ($making in (Get-Calls 'Net_MakeENetHost'))
 {
@@ -1424,7 +1432,7 @@ foreach ($making in (Get-Calls 'enet_host_create'))
 {
     if (-not (Test-Inside $making $maker))
     {
-        Stop-Check "P: $($making.File) line $($making.Line) makes an ENet host by itself: only Net_MakeENetHost (3dc/net_host.cpp) may"
+        Stop-Check "P: $($making.File) line $($making.Line) makes an ENet host by itself: only Net_MakeENetHost (avpx/engine/network/net_host.cpp) may"
     }
 }
 
@@ -1588,9 +1596,9 @@ if (-not (Test-Refusal $hosting $yesForm 'return NET_FAIL;') -or -not (Test-Befo
 # the page's rules decide from what relay_list says of the line), or by a -dev test run's own choice (RelayAuto_WaitForRelays, in
 # relay_auto.cpp, for -dev -relayhost only). Clearing the choice, RelayList_HostOn(-1), is let through anywhere. With neither function
 # there, nothing may choose a line at all.
-$hostPageFile = '3dc/avp/win95/frontend/host_page.cpp'
+$hostPageFile = 'avpx/game/menus/host_page.cpp'
 $choosers = @(@(Get-Definitions 'HostPage_PressedRow') | Where-Object { $_.File -eq $hostPageFile }) +
-    @(@(Get-Definitions 'RelayAuto_WaitForRelays') | Where-Object { $_.File -eq '3dc/relay_auto.cpp' })
+    @(@(Get-Definitions 'RelayAuto_WaitForRelays') | Where-Object { $_.File -eq 'avpx/engine/network/relay_auto.cpp' })
 
 foreach ($choosing in (Get-Calls 'RelayList_HostOn'))
 {
@@ -1601,7 +1609,7 @@ foreach ($choosing in (Get-Calls 'RelayList_HostOn'))
 
     if (-not ($choosers | Where-Object { Test-Inside $choosing $_ }))
     {
-        Stop-Check "H: $($choosing.File) line $($choosing.Line) chooses the line to host on: only the host page's Enter on a line's row may (HostPage_PressedRow, $hostPageFile), or a -dev test run's own choice (RelayAuto_WaitForRelays, 3dc/relay_auto.cpp)"
+        Stop-Check "H: $($choosing.File) line $($choosing.Line) chooses the line to host on: only the host page's Enter on a line's row may (HostPage_PressedRow, $hostPageFile), or a -dev test run's own choice (RelayAuto_WaitForRelays, avpx/engine/network/relay_auto.cpp)"
     }
 }
 
@@ -1664,7 +1672,7 @@ if ($null -eq $offBlock -or $offBlock.Contains('ServersCfg_Read') -or $null -eq 
 }
 
 # AvP.vcxproj makes the define in one group, only for the MSBuild property AvpxOnlinePlay=1, and names neither anywhere else
-$projectFile = 'win32/VS2026/AvP.vcxproj'
+$projectFile = 'projects/windows/AvP.vcxproj'
 $projectPath = Join-Path $Repository $projectFile
 if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) { Stop-Check "O: $projectFile isn't there, so this check can't see which builds play online" }
 $projectFlat = Get-Flat ([regex]::Replace(([System.IO.File]::ReadAllText($projectPath) -replace "`r", ''), '<!--[\s\S]*?-->', ' '))

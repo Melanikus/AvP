@@ -4,7 +4,7 @@
 // WHAT IT TESTS
 //
 // An animated model is a tree of named parts, built from a file. The game asks for some parts by name, and a damaged
-// file can leave them out. 3dc/avp/model_needs.cpp holds a list of the parts the game can't do without, and the game
+// file can leave them out. avpx/game/levels/model_needs.cpp holds a list of the parts the game can't do without, and the game
 // holds each model against that list as it's built.
 //
 // This test builds small made-up trees in memory and hands them to the game's real check. It reads no game file. It
@@ -13,7 +13,7 @@
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this file and 3dc/avp/model_needs.cpp, with the settings in tests/model_needs_test.args. The
+// tests/build.ps1 compiles this file and avpx/game/levels/model_needs.cpp, with the settings in tests/model_needs_test.args. The
 // program prints a line for each check, and gives back a non-zero result if any check failed.
 
 #include <stdio.h>
@@ -213,7 +213,7 @@ static int CountOf(std::string const &text, char const *words)
 // The game's loader brings most of the game with it, so this reads it as text
 static void TestTheLoaderAsks()
 {
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 
 	Check(Has(loader, "Model_First_Missing_Part(hd->hierarchy_root, riffname, hd->hierarchy_name)"), "the game asks about each model as it's loaded");
 	Check(Has(loader, "Stop_On_Bad_Model(riffname, hd->hierarchy_name, missing_part);"), "and stops if a part is missing");

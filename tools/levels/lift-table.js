@@ -16,11 +16,11 @@
 // Each line is { "level", "name", top, bottom, minX, maxX, minZ, maxZ, radius }, in the game's mm: the file's numbers times the
 // level's scale, cut to whole numbers as the game cuts them. A bigger y is lower down, so the top is the smaller number.
 //   top, bottom: the two ends of the car's travel. The car starts where the level puts it, which is the top when the track goes
-//     down and the bottom when it goes up (InitialisePlatformLift, 3dc/avp/bh_platform_lift.cpp).
+//     down and the bottom when it goes up (InitialisePlatformLift, avpx/game/level-objects/bh_platform_lift.cpp).
 //   minX, maxX, minZ, maxZ: how far the car's shape reaches from its middle, seen from above.
 //   radius: the size of the car's whole shape, the rule the network game used to call a lift by until #189.
 //
-// Where each number is in a level file (the game's own readers, in 3dc/win95 and 3dc/avp/win95; rif-file.js explains chunks):
+// Where each number is in a level file (the game's own readers, in avpx/engine/files and avpx/game/levels; rif-file.js explains chunks):
 //   RBOBJECT   one thing in the level. Inside it:
 //     OBJHEAD1   its header (Object_Header_Chunk, chunk_object.cpp): flags (4 bytes), a lock name (16), its place as three
 //                4-byte whole numbers x, y, z at +20, a turn (16), its number, a version, its shape's number at +56, and its

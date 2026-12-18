@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "CNG's agreed secret isn't turned round",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "secretOut[i] = raw[kNetCryptoP384ScalarBytes - 1 - i];",
 					"to": "secretOut[i] = raw[i];"
 				}
@@ -18,7 +19,7 @@
 			"name": "a public key needn't start with 04",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "if (!wire || wire[0] != 0x04)",
 					"to": "if (!wire)"
 				}
@@ -28,7 +29,7 @@
 			"name": "a tag that fails still opens",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "ok = NT_SUCCESS(status) && done == size;",
 					"to": "ok = true;"
 				}
@@ -38,7 +39,7 @@
 			"name": "a refused opening leaves its plaintext",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "\t\t\tif (size > 0 && out)\n\t\t\t{\n\t\t\t\tNetCrypto_Wipe(out, size);\n\t\t\t}\n",
 					"to": ""
 				}
@@ -48,7 +49,7 @@
 			"name": "HMAC is plain SHA-384",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "hmac ? BCRYPT_ALG_HANDLE_HMAC_FLAG : 0",
 					"to": "0"
 				}
@@ -58,7 +59,7 @@
 			"name": "HKDF's blocks all have the same number",
 			"changes": [
 				{
-					"file": "3dc/net_crypto.h",
+					"file": "avpx/engine/network/net_crypto.h",
 					"from": "\t\tdone += take;\n\t\tnumber++;\n",
 					"to": "\t\tdone += take;\n"
 				}
@@ -68,12 +69,12 @@
 			"name": "HKDF gives more than it can",
 			"changes": [
 				{
-					"file": "3dc/net_crypto.h",
+					"file": "avpx/engine/network/net_crypto.h",
 					"from": "if (!out || outSize > kNetCryptoMostHkdfBytes || !prk || prkSize == 0)",
 					"to": "if (!out || !prk || prkSize == 0)"
 				},
 				{
-					"file": "3dc/net_crypto.h",
+					"file": "avpx/engine/network/net_crypto.h",
 					"from": "if (!out || outSize > kNetCryptoMostHkdfBytes)\n",
 					"to": "if (!out)\n"
 				}
@@ -83,7 +84,7 @@
 			"name": "the post-quantum stand-in says it is there",
 			"changes": [
 				{
-					"file": "3dc/net_pq_none.cpp",
+					"file": "avpx/engine/network/net_pq_none.cpp",
 					"from": "bool NetPq_Available()\n{\n\treturn false;",
 					"to": "bool NetPq_Available()\n{\n\treturn true;"
 				}
@@ -93,7 +94,7 @@
 			"name": "the stand-in's refused secret isn't wiped",
 			"changes": [
 				{
-					"file": "3dc/net_pq_none.cpp",
+					"file": "avpx/engine/network/net_pq_none.cpp",
 					"from": "\tNetCrypto_Wipe(ciphertextOut, ciphertextOut ? kNetPqKemCiphertextBytes : 0);\n\tNetCrypto_Wipe(secretOut, secretOut ? kNetPqKemSecretBytes : 0);\n",
 					"to": "\tNetCrypto_Wipe(ciphertextOut, ciphertextOut ? kNetPqKemCiphertextBytes : 0);\n"
 				}
@@ -103,7 +104,7 @@
 			"name": "an opened word isn't mixed into h",
 			"changes": [
 				{
-					"file": "3dc/net_noise.h",
+					"file": "avpx/engine/network/net_noise.h",
 					"from": "\ts->n++;\n\tmemcpy(s->h, next, sizeof(next));\n\t*written = textSize;",
 					"to": "\ts->n++;\n\t*written = textSize;"
 				}
@@ -113,7 +114,7 @@
 			"name": "both directions get the same secret",
 			"changes": [
 				{
-					"file": "3dc/net_noise.h",
+					"file": "avpx/engine/network/net_noise.h",
 					"from": "memcpy(out->responderToInitiatorSecret, all + kNetNoiseSecretBytes, kNetNoiseSecretBytes);",
 					"to": "memcpy(out->responderToInitiatorSecret, all, kNetNoiseSecretBytes);"
 				}
@@ -123,7 +124,7 @@
 			"name": "epoch 0 seals with the secret's own bytes, as before",
 			"changes": [
 				{
-					"file": "3dc/net_noise.h",
+					"file": "avpx/engine/network/net_noise.h",
 					"from": "\tuint8_t info[sizeof(kNetNoiseEpochInfo) - 1 + 4];\n\tmemcpy(info, kNetNoiseEpochInfo, sizeof(kNetNoiseEpochInfo) - 1);",
 					"to": "\tif (epoch == 0)\n\t{\n\t\tmemcpy(out, secret, kNetCryptoAesKeyBytes);\n\t\treturn true;\n\t}\n\n\tuint8_t info[sizeof(kNetNoiseEpochInfo) - 1 + 4];\n\tmemcpy(info, kNetNoiseEpochInfo, sizeof(kNetNoiseEpochInfo) - 1);"
 				}
@@ -133,7 +134,7 @@
 			"name": "Split's IVs come from the old 88-byte layout's place",
 			"changes": [
 				{
-					"file": "3dc/net_noise.h",
+					"file": "avpx/engine/network/net_noise.h",
 					"from": "memcpy(out->initiatorToResponderIv, all + 2 * kNetNoiseSecretBytes, kNetCryptoNonceBytes);",
 					"to": "memcpy(out->initiatorToResponderIv, all + 2 * kNetCryptoAesKeyBytes, kNetCryptoNonceBytes);"
 				}
@@ -143,7 +144,7 @@
 			"name": "an epoch's key is made from only the secret's first 32 bytes",
 			"changes": [
 				{
-					"file": "3dc/net_noise.h",
+					"file": "avpx/engine/network/net_noise.h",
 					"from": "return NetCrypto_HkdfExpandSha384(secret, kNetNoiseSecretBytes, info",
 					"to": "return NetCrypto_HkdfExpandSha384(secret, kNetCryptoAesKeyBytes, info"
 				}
@@ -153,7 +154,7 @@
 			"name": "SHA-256 is asked of SHA-384 (CNG then refuses the size)",
 			"changes": [
 				{
-					"file": "3dc/net_crypto_cng.cpp",
+					"file": "avpx/platform/windows/net_crypto_cng.cpp",
 					"from": "return Hash(BCRYPT_SHA256_ALGORITHM, kNetCryptoSha256Bytes",
 					"to": "return Hash(BCRYPT_SHA384_ALGORITHM, kNetCryptoSha256Bytes"
 				}

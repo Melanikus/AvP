@@ -54,8 +54,8 @@ static std::string SettingsTestSmall(std::string text)
 
 int main()
 {
-	std::string const render = SettingsTestFileText(Top() / "win32" / "d3_func.cpp");
-	std::string const utilities = SettingsTestFileText(Top() / "3dc" / "utilities.cpp");
+	std::string const render = SettingsTestFileText(Top() / "avpx" / "renderer" / "direct3d9" / "d3_func.cpp");
+	std::string const utilities = SettingsTestFileText(Top() / "avpx" / "engine" / "files" / "utilities.cpp");
 
 	Check(render.find("shaderPath") != std::string::npos, "this test is reading the file that uses the shaders' folder");
 	Check(render.find("\"ShaderPath\"") == std::string::npos, "the shaders' folder doesn't come from the settings file");
@@ -67,10 +67,10 @@ int main()
 	// and no file or folder is named by them.
 	// relay_list.cpp was on the list for -dev's RelayServer, until the server became a line of servers.cfg (modified 2026-11-10 by Melanikus for
 	// the AvP port, #175): it reads no settings at all now, so it's off the list, and the check below holds it to that. servers.cfg is its own
-	// file beside bin\, read by its own hostile reader (3dc/servers_cfg.cpp), and nothing in it is ever a path.
+	// file beside bin\, read by its own hostile reader (avpx/engine/network/servers_cfg.cpp), and nothing in it is ever a path.
 	std::set<std::string> const allowed = { "ConfigFile.cpp", "ConfigFile.h", "view_settings.cpp" };
 	int filesLookedAt = 0;
-	std::string const relayList = SettingsTestFileText(Top() / "3dc" / "relay_list.cpp");
+	std::string const relayList = SettingsTestFileText(Top() / "avpx" / "engine" / "network" / "relay_list.cpp");
 
 	// (Modified 2026-11-11 by Melanikus for the AvP port: every line's own state, as the one server's name went, rule J)
 	Check(relayList.find("bool RelayList_LineNow(int place, RelayListLineNow *out)") != std::string::npos, "this test is reading the file that finds the relay servers");
@@ -79,7 +79,7 @@ int main()
 	Check(relayListSmall.find(SettingsTestSmall("Config_Get")) == std::string::npos && relayListSmall.find(SettingsTestSmall("ConfigFile.h")) == std::string::npos,
 		"and the relay server doesn't come from the settings file in any way: no setting of any kind is read there");
 
-	for (char const *folder : { "3dc", "win32" })
+	for (char const *folder : { "avpx", "projects" })
 	{
 		for (auto const &entry : std::filesystem::recursive_directory_iterator(Top() / folder))
 		{

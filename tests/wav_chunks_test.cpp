@@ -16,7 +16,7 @@
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this file and 3dc/FileStream.cpp, with the settings in tests/wav_chunks_test.args. The
+// tests/build.ps1 compiles this file and avpx/engine/files/FileStream.cpp, with the settings in tests/wav_chunks_test.args. The
 // program prints a line for each check, and gives back a non-zero result if any check failed. A loop that never ends
 // can't print anything, so the two kinds of job that could hang run against a time limit, and going over it fails.
 
@@ -48,7 +48,7 @@ const std::string & FF_GetFastFileName(int32_t)
 	return noName;
 }
 
-// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// FileStream says in the game's log why a file too big to read isn't read (avpx/engine/files/input_file_size.h). Every file this test opens is small,
 // so it never says anything there; this stand-in for the game's log writes nowhere.
 void LogString(const std::string &)
 {
@@ -367,16 +367,16 @@ static int CountOf(const std::string &text, const char *words)
 
 static void TestTheGamesLoops()
 {
-	std::string const audio = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	std::string const audio = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
 	std::string const wavFile = Between(audio, "int LoadWavFile(int soundNum, const std::string &fileName)", "int ExtractWavFile(int soundNum, FileStream &fStream)");
 	std::string const bankWav = Between(audio, "int ExtractWavFile(int soundNum, FileStream &fStream)", "alBufferData");
 
-	std::string const header = ReadSourceFile("3dc/avp/win95/wav_chunks.h");
+	std::string const header = ReadSourceFile("avpx/engine/sound/wav_chunks.h");
 	Check(Has(wavFile, "WavHeader_Read(fStream, kMaxWavDataBytes, &header)") && Has(bankWav, "WavHeader_Read(fStream, kMaxWavDataBytes, &header)"), "both WAV loaders read the header with the reader tested above");
 	Check(Has(Between(header, "inline char const *WavHeader_Read(", "#endif"), "if (!FindWavDataChunk(stream))"), "which looks for the sound with the search tested above");
 	Check(!Has(wavFile, "while (1)") && !Has(bankWav, "while (1)"), "and neither has a search of its own");
 
-	std::string const bank = ReadSourceFile("3dc/avp/psndproj.cpp");
+	std::string const bank = ReadSourceFile("avpx/engine/sound/psndproj.cpp");
 
 	Check(ComesBefore(bank, "if (!fStream.IsGood())", "soundIndex = fStream.GetByte();"), "a sound bank that can't be opened is refused before anything is read from it");
 	Check(Has(bank, "while (((soundIndex != 0xff) || (pitch != -1)) && !fStream.RanOutOfData())"), "and its loop stops at the end of the file, end mark or not");
@@ -384,12 +384,12 @@ static void TestTheGamesLoops()
 	Check(Has(bank, "GameSounds[soundIndex].wavName.clear();"), "and its name is forgotten, because a name left there would make it look loaded, and it would stay silent instead of trying its own WAV");
 	Check(Has(bank, "wavName.clear();\n\t\t\tsoundIndex = fStream.GetByte();\n\t\t\tpitch      = fStream.GetByte();\n\t\t\tcontinue;"), "and the bank goes on to its next sound");
 
-	Check(Has(ReadSourceFile("3dc/FastFile.cpp"), "for (uint32_t i = 0; i < nFiles && !file.RanOutOfData(); i++)"), "an archive's list of files stops at the end of the file, whatever count it claims");
+	Check(Has(ReadSourceFile("avpx/engine/files/FastFile.cpp"), "for (uint32_t i = 0; i < nFiles && !file.RanOutOfData(); i++)"), "an archive's list of files stops at the end of the file, whatever count it claims");
 }
 
 static void TestTheSizesInSoundFiles()
 {
-	std::string const audio = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	std::string const audio = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
 	// AllocateWavData runs up to the WAV file loader, the next function in openal_audio.cpp
 	std::string const allocating = Between(audio, "static bool AllocateWavData(int soundNum, uint32_t nAudioBytes)", "int LoadWavFile(int soundNum, const std::string &fileName)");
 
@@ -402,7 +402,7 @@ static void TestTheSizesInSoundFiles()
 
 	Check(ComesBefore(bankWav, "if (!AllocateWavData(soundNum, nAudioBytes))", "fStream.Seek(startOffset + totalChunkSize, FileStream::SeekStart);\n\t\treturn ReturnInvalidWAV();"), "a sound refused from the bank is stepped over, so the next one is still found");
 
-	std::string const scream = ReadSourceFile("3dc/avp/scream.cpp");
+	std::string const scream = ReadSourceFile("avpx/engine/sound/scream.cpp");
 	std::string const list = Between(scream, "static void* AllocateScreamList(int count, size_t size)", "void CharacterSoundEffects::LoadSounds");
 
 	Check(ComesBefore(list, "if (count < 0 || count > (int)kMaxScreamFileSize)", "PoolAllocateMem(count * size)"), "a count from a character sound file is checked where it becomes a request for memory");
@@ -683,7 +683,7 @@ static void TestTheLoadersRefuse()
 {
 	puts("the WAV loaders refuse what the header's reader refuses");
 
-	std::string const audio = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	std::string const audio = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
 	std::string const wavFile = Between(audio, "int LoadWavFile(int soundNum, const std::string &fileName)", "int ExtractWavFile(int soundNum, FileStream &fStream)");
 	std::string const bankWav = Between(audio, "int ExtractWavFile(int soundNum, FileStream &fStream)", "alBufferData");
 

@@ -1,7 +1,7 @@
-// hudson_film_raw_read.h: the reading half of the raw film file (3dc/avp/hudson_film_raw.h): what checks a raw film's header and length before any picture is read.
+// hudson_film_raw_read.h: the reading half of the raw film file (avpx/testing/hudson/hudson_film_raw.h): what checks a raw film's header and length before any picture is read.
 // Written 2026-12-18 for the AvP port, by moving these two functions out of hudson_film_raw.h unchanged.
 //
-// WHY IT IS HERE, IN tests. The game only WRITES a raw film (posix/hudson_film_raw_posix.cpp). Nothing in the game reads one back: the program that does is the
+// WHY IT IS HERE, IN tests. The game only WRITES a raw film (avpx/platform/linux/hudson_film_raw_posix.cpp). Nothing in the game reads one back: the program that does is the
 // converter to an MP4, tests/avpx_raw_to_mp4_test.cpp, which is a tool of ours and not a part of the game, and the tests of the format. The release's check of new
 // functions (tools/check-new-functions.ps1) refuses a function the game doesn't use, so what only the converter and the tests use lives beside them.
 

@@ -1,4 +1,4 @@
-// The test for 3dc/static_level.cpp, which builds the lists of the level's still polygons that go to the graphics card.
+// The test for avpx/renderer/shared/static_level.cpp, which builds the lists of the level's still polygons that go to the graphics card.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
@@ -460,7 +460,7 @@ static void CheckBakedColours()
 	// whole path of this file, which is how the source is found.
 	std::string source = __FILE__;
 	std::string::size_type const testsFolder = source.rfind("tests");
-	std::ifstream loaderFile(((testsFolder == std::string::npos) ? std::string() : source.substr(0, testsFolder)) + "3dc/avp/win95/projload.cpp", std::ios::binary);
+	std::ifstream loaderFile(((testsFolder == std::string::npos) ? std::string() : source.substr(0, testsFolder)) + "avpx/game/levels/projload.cpp", std::ios::binary);
 	std::stringstream loaderText;
 	loaderText << loaderFile.rdbuf();
 	std::string const loader = loaderText.str();

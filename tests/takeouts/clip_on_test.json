@@ -1,7 +1,7 @@
 {
 	"copy": [
-		"3dc",
-		"win32",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -9,12 +9,12 @@
 			"name": "OLD: no limit at all, switch on",
 			"changes": [
 				{
-					"file": "3dc/frustum.cpp",
+					"file": "avpx/renderer/shared/frustum.cpp",
 					"from": "\t\tif (curVertexInside) \\\n\t\t{ \\\n\t\t\tif (numberOfPointsOutputted < maxpolypts) \\",
 					"to": "\t\tif (curVertexInside) \\\n\t\t{ \\\n\t\t\tif (true) \\"
 				},
 				{
-					"file": "3dc/frustum.cpp",
+					"file": "avpx/renderer/shared/frustum.cpp",
 					"from": "\t\tif (nextVertexInside != curVertexInside) \\\n\t\t{ \\\n\t\t\tif (numberOfPointsOutputted < maxpolypts) \\",
 					"to": "\t\tif (nextVertexInside != curVertexInside) \\\n\t\t{ \\\n\t\t\tif (true) \\"
 				}
@@ -24,7 +24,7 @@
 			"name": "switch on: corners kept have no limit",
 			"changes": [
 				{
-					"file": "3dc/frustum.cpp",
+					"file": "avpx/renderer/shared/frustum.cpp",
 					"from": "\t\tif (curVertexInside) \\\n\t\t{ \\\n\t\t\tif (numberOfPointsOutputted < maxpolypts) \\",
 					"to": "\t\tif (curVertexInside) \\\n\t\t{ \\\n\t\t\tif (true) \\"
 				}
@@ -34,7 +34,7 @@
 			"name": "switch on: corners made have no limit",
 			"changes": [
 				{
-					"file": "3dc/frustum.cpp",
+					"file": "avpx/renderer/shared/frustum.cpp",
 					"from": "\t\tif (nextVertexInside != curVertexInside) \\\n\t\t{ \\\n\t\t\tif (numberOfPointsOutputted < maxpolypts) \\",
 					"to": "\t\tif (nextVertexInside != curVertexInside) \\\n\t\t{ \\\n\t\t\tif (true) \\"
 				}

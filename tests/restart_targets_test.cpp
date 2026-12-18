@@ -69,9 +69,9 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 
 int main()
 {
-	std::string const hud = ReadSourceFile("3dc/avp/hud.cpp");
-	std::string const system = ReadSourceFile("3dc/avp/win95/system.cpp");
-	std::string const disc = ReadSourceFile("3dc/avp/bh_weapon.cpp");
+	std::string const hud = ReadSourceFile("avpx/game/hud/hud.cpp");
+	std::string const system = ReadSourceFile("avpx/game/levels/system.cpp");
+	std::string const disc = ReadSourceFile("avpx/game/weapons/bh_weapon.cpp");
 	Check(!hud.empty() && !system.empty() && !disc.empty(), "SOURCE: the game's files can be read");
 
 	// Restarting forgets the sight's target
@@ -84,8 +84,8 @@ int main()
 	// Set Parent's links (added 2026-12-18 for the AvP port, AvP #468): letting go of every object keeps the links the level gave, a restart binds
 	// them to the objects it makes, and a load puts each child where the save left its parent. Before, the links went with the objects, and
 	// after a load, a death or the menu's Restart Level nothing followed its parent
-	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
-	std::string const save = ReadSourceFile("3dc/avp/savegame.cpp");
+	std::string const strategies = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
+	std::string const save = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	Check(!strategies.empty() && !save.empty(), "SOURCE: the strategy and save files can be read");
 	std::string const destroyAll = Between(strategies, "void DestroyAllStrategyBlocks(void)\n{", "\n}\n");
 	Check(Has(destroyAll, "\tAvPxParent_LetGoOfObjects();\n") && !Has(destroyAll, "AvPxParent_Forget();"),

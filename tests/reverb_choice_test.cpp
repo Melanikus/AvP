@@ -1,4 +1,4 @@
-// The test for 3dc/reverb_choice.h, how loud the room echo comes out, and for the Room echo setting (REVERB-TOGGLE-1, issue #93).
+// The test for avpx/engine/sound/reverb_choice.h, how loud the room echo comes out, and for the Room echo setting (REVERB-TOGGLE-1, issue #93).
 // Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no sound device and runs
@@ -128,7 +128,7 @@ static std::string Between(std::string const &text, std::string const &from, std
 
 static void TheSoundCode()
 {
-	std::string const sound = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	std::string const sound = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
 	Check(!sound.empty(), "SOURCE: openal_audio.cpp is read");
 
 	std::string const start = Between(sound, "int PlatStartSoundSys()", "device = alcOpenDevice(NULL);");
@@ -185,18 +185,18 @@ static void TheSoundCode()
 
 static void TheMenus()
 {
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 	Check(CountOf(menus, "ViewSettings_MenuFrame();\n\t\tReverb_MenuFrame();") == 2, "SOURCE: both kinds of menu notice the Room echo row change, with the rendering page's rows");
 
-	std::string const pages = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
+	std::string const pages = ReadSourceFile("avpx/game/menus/menu_data.cpp");
 	std::string const row = "{AVPMENU_ELEMENT_TEXTSLIDER,\t{TEXTSTRING_AVOPTIONS_ROOMECHO}, {1}, {&ReverbIsOn},\t{TEXTSTRING_NO},\tTEXTSTRING_AVOPTIONS_ROOMECHO_HELP},";
 	Check(Has(Between(pages, "static AVPMENU_ELEMENT AvPMenu_InGameAVOptions[]", "AVPMENU_ELEMENT_ENDOFMENU"), row), "SOURCE: the sound page in the game has the row, No or Yes");
 	Check(Has(Between(pages, "static AVPMENU_ELEMENT AvPMenu_MainMenuAVOptions[]", "AVPMENU_ELEMENT_ENDOFMENU"), row), "SOURCE: and so does the one in the main menus");
 	Check(CountOf(pages, "{&ReverbIsOn}") == 2, "SOURCE: and nothing else changes the setting");
 
 	// The ids come last among ours, and the words last in the list, so each id gets its own words. The compiler checks how many there are.
-	std::string const ids = ReadSourceFile("3dc/avp/langenum.h");
-	std::string const words = ReadSourceFile("3dc/avp/language.cpp");
+	std::string const ids = ReadSourceFile("avpx/engine/text/langenum.h");
+	std::string const words = ReadSourceFile("avpx/engine/text/language.cpp");
 	Check(Has(ids, "\tTEXTSTRING_COOP_MAP_COMPLETE,\n\tTEXTSTRING_AVOPTIONS_ROOMECHO,      // the sound pages' Room echo row, and its help line (REVERB-TOGGLE-1)\n\tTEXTSTRING_AVOPTIONS_ROOMECHO_HELP,\n"),
 		"SOURCE: the row's two ids come right after the co-op pages' ones");
 	Check(Has(words, "\t\"Map complete\",\n\t\"Room echo\",\n\t\"The echo each room adds to sounds (EAX reverb). Turn it off for dry sound, if it's too strong on your speakers or headphones.\",\n"),

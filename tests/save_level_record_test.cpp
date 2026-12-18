@@ -1,4 +1,4 @@
-// The test of the level record in a saved game (SAVE-HOSTILE-1, part c; 3dc/avp/save_level_record.h). Written 2026-11-10 by Melanikus
+// The test of the level record in a saved game (SAVE-HOSTILE-1, part c; avpx/game/levels/save_level_record.h). Written 2026-11-10 by Melanikus
 // for the AvP port.
 //
 // WHAT IT TESTS
@@ -266,9 +266,9 @@ static void TestTheGame()
 {
 	puts("4. where the game writes the record and holds a load to it (by reading the source)");
 
-	std::string const savegame = ReadSource("3dc/avp/savegame.cpp");
-	std::string const header = ReadSource("3dc/avp/savegame.h");
-	std::string const system = ReadSource("3dc/avp/win95/system.cpp");
+	std::string const savegame = ReadSource("avpx/game/levels/savegame.cpp");
+	std::string const header = ReadSource("avpx/game/levels/savegame.h");
+	std::string const system = ReadSource("avpx/game/levels/system.cpp");
 	Check(savegame.size() > 20000 && !header.empty() && system.size() > 10000, "savegame.cpp, savegame.h and system.cpp were found and read");
 
 	// The block's number is the last, so every block an older save holds keeps its number
@@ -320,9 +320,9 @@ static void TestTheGame()
 	// A CUSTOM MAP'S SAVE WHOSE MAP IS GONE (AvP #419; added 2026-12-11 for the AvP port). The menus look for the map when the load starts
 	// (CheckForLoadGame): from the load page, or from the first page when a load in a level ended that level first. The load is refused,
 	// the log says why, as before, and now the menus say it too, where the player is looking: in the help line's place, on the page that's up.
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const texts = ReadSource("3dc/avp/langenum.h");
-	std::string const language = ReadSource("3dc/avp/language.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const texts = ReadSource("avpx/engine/text/langenum.h");
+	std::string const language = ReadSource("avpx/engine/text/language.cpp");
 	Check(menus.size() > 100000 && texts.size() > 10000 && language.size() > 10000, "menus.cpp, langenum.h and language.cpp were found and read");
 
 	std::string const starting = SourceSlice(menus, "static void CheckForLoadGame()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);

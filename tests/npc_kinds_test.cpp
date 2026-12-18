@@ -1,4 +1,4 @@
-// The numbers the host's NPC messages carry: see 3dc/avp/npc_kinds.h. Written 2026-11-06 by Melanikus for the AvP port.
+// The numbers the host's NPC messages carry: see avpx/engine/network/npc_kinds.h. Written 2026-11-06 by Melanikus for the AvP port.
 
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
@@ -104,8 +104,8 @@ int main()
 	Check(!NpcSequenceChangeLength_IsGood(-2) && !NpcSequenceChangeLength_IsGood(-32768), "nor any other number below nothing: the animation would run backwards for ever");
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
-		std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
+		std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 
 		puts("a queen's swipes");
 		Check(ghosts.find("state->extra2 = (unsigned char)(attack->sub_sequence + 1);") != std::string::npos, "SOURCE: a queen's message says which swipe she's in");
@@ -125,7 +125,7 @@ int main()
 	Check(!NpcSoundPitch_IsGood(INT_MAX) && !NpcSoundPitch_IsGood(INT_MIN), "nor the most a message can say");
 
 	{
-		char const *const files[] = { "3dc/avp/bh_marine.cpp", "3dc/avp/bh_predator.cpp", "3dc/avp/bh_queen.cpp" };
+		char const *const files[] = { "avpx/game/creatures/bh_marine.cpp", "avpx/game/creatures/bh_predator.cpp", "avpx/game/creatures/bh_queen.cpp" };
 		char const *const kinds[] = { "kNpcSoundMarine", "kNpcSoundPredator", "kNpcSoundQueen" };
 
 		for (int i = 0; i < 3; i++)
@@ -135,7 +135,7 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 		puts("a death whose animation is on the second model");
 		Check(ghosts.find("if (thisDeath && thisDeath->Template)") != std::string::npos, "SOURCE: the ghost looks at whether this way of dying needs it");
@@ -155,9 +155,9 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
-		std::string const network = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-		std::string const drawing = ReadSourceFile("3dc/avp/particle.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
+		std::string const network = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+		std::string const drawing = ReadSourceFile("avpx/game/effects/particle.cpp");
 
 		puts("a xenoborg's beams");
 		Check(NpcXenoBeams_AreGood(0), "none on is fine");
@@ -174,8 +174,8 @@ int main()
 	}
 
 	{
-		std::string const network = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-		std::string const queen = ReadSourceFile("3dc/avp/bh_queen.cpp");
+		std::string const network = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+		std::string const queen = ReadSourceFile("avpx/game/creatures/bh_queen.cpp");
 
 		puts("what a queen throws");
 		Check(queen.find("AddNetMsg_NpcThrownObject(QueenObjectList[i]);") != std::string::npos, "SOURCE: she tells the other machines when one moves");
@@ -188,12 +188,12 @@ int main()
 	}
 
 	{
-		std::string const targeting = ReadSourceFile("3dc/avp/targeting.cpp");
-		std::string const generators = ReadSourceFile("3dc/avp/bh_generator.cpp");
-		std::string const smell = ReadSourceFile("3dc/avp/pheromone.cpp");
-		std::string const tracker = ReadSourceFile("3dc/avp/hud.cpp");
-		std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
-		std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+		std::string const targeting = ReadSourceFile("avpx/game/weapons/targeting.cpp");
+		std::string const generators = ReadSourceFile("avpx/game/level-objects/bh_generator.cpp");
+		std::string const smell = ReadSourceFile("avpx/game/alien-paths/pheromone.cpp");
+		std::string const tracker = ReadSourceFile("avpx/game/hud/hud.cpp");
+		std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
+		std::string const predator = ReadSourceFile("avpx/game/creatures/bh_predator.cpp");
 
 		puts("what a player on another machine can do to NPCs, and they to him");
 		Check(targeting.find("ghostDataPtr->type==I_BehaviourXenoborg") != std::string::npos, "SOURCE: a shoulder cannon can lock on to a xenoborg's ghost");
@@ -214,7 +214,7 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 		puts("a dead facehugger or sentry gun");
 		Check(ghosts.find("UpdateAlienAIGhostAnimSequence(ghost, HMSQT_Hugger, ghost->SBDamageBlock.IsOnFire ? HSS_DieOnFire : HSS_Dies,") != std::string::npos, "SOURCE: a facehugger's ghost plays its death");
@@ -224,7 +224,7 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 		puts("an NPC outside every room");
 		Check(ghosts.find("if (!ModuleFromPosition(&place, sbPtr->containingModule) && ModuleFromPosition(&startOfFrame, sbPtr->containingModule))\n\t{\n\t\tplace = startOfFrame;\n\t}") != std::string::npos, "SOURCE: the host sends the place the game keeps it at, not one outside every room");
@@ -238,8 +238,8 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
-		std::string const gun = ReadSourceFile("3dc/avp/bh_agun.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
+		std::string const gun = ReadSourceFile("avpx/game/creatures/bh_agun.cpp");
 
 		puts("a destroyed sentry gun's wreck");
 		Check(gun.find("AddNetMsg_NpcKilled(sbPtr, agunStatusPointer->HModelController.Sub_Sequence, AGUN_DYINGTIME, 0);") != std::string::npos, "SOURCE: its death message carries the animation it stops on");
@@ -247,15 +247,15 @@ int main()
 	}
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 		puts("a facehugger that dies on someone's face");
 		Check(ghosts.find("if (PlayerStatusPtr && PlayerStatusPtr->MyFaceHugger == ghost)\n\t\t{\n\t\t\tPlayerStatusPtr->MyFaceHugger = NULL;") != std::string::npos, "SOURCE: its ghost lets go of this machine's player as it dies, as the real one does");
 	}
 
 	{
-		std::string const net = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-		std::string const lift = ReadSourceFile("3dc/avp/bh_platform_lift.cpp");
+		std::string const net = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+		std::string const lift = ReadSourceFile("avpx/game/level-objects/bh_platform_lift.cpp");
 		std::string const received = Between(net, "static void ProcessNetMsg_LiftState(NETMESSAGE_LIFTSTATE *messagePtr)\n{", "// A thing the queen throws has moved.");
 		std::string const take = "PlatformLift_TakeTheHostsCar(lift, messagePtr->y, messagePtr->state, messagePtr->end);";
 
@@ -285,7 +285,7 @@ int main()
 	Check(NpcCloak_FromByte(255) == 65280, "and full as nearly the whole of it");
 
 	{
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 		Check(ghosts.find("NpcCloak_ToByte(predator->CloakingEffectiveness)") != std::string::npos, "SOURCE: a predator's message says how cloaked it is");
 		Check(ghosts.find("NpcCloak_FromByte(state->extra1)") != std::string::npos, "SOURCE: and its ghost is drawn by that");
@@ -303,8 +303,8 @@ int main()
 	Check(!NpcDeathTime_IsGood(INT_MAX), "nor the highest");
 
 	{
-		std::string const corpses = ReadSourceFile("3dc/avp/bh_corpse.cpp");
-		std::string const network = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+		std::string const corpses = ReadSourceFile("avpx/game/creatures/bh_corpse.cpp");
+		std::string const network = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 
 		Check(corpses.find("corpseDataPtr->timer, corpseDataPtr->GibbFactor") == std::string::npos, "SOURCE: a death message doesn't send a timer nothing has set yet");
 		Check(network.find("NpcDeathTime_IsGood(messagePtr->death_time)") != std::string::npos, "SOURCE: a death's time from another machine is checked");
@@ -319,26 +319,26 @@ int main()
 	Check(NpcDelta_FromByte(255) < 65536, "and what comes back always fits a delta's timer");
 
 	puts("what a new NPC starts with");
-	std::string const hugger = ReadSourceFile("3dc/avp/bh_facehugger.cpp");
+	std::string const hugger = ReadSourceFile("avpx/game/creatures/bh_facehugger.cpp");
 	Check(hugger.find("facehuggerStatus->Target = NULL;") != std::string::npos, "a new facehugger is after nobody, because its memory holds whatever was there before, and the pointer gets followed");
 	Check(hugger.find("memset(facehuggerStatus->Target_SBname, 0,") != std::string::npos, "and it has no target's name either");
 	Check(hugger.find("memset(facehuggerStatus, 0, sizeof(FACEHUGGER_STATUS_BLOCK));") != std::string::npos, "and the rest of it starts empty too");
-	Check(ReadSourceFile("3dc/avp/bh_queen.cpp").find("memset(queenStatus, 0, sizeof(QUEEN_STATUS_BLOCK));") != std::string::npos, "so does a queen");
-	Check(ReadSourceFile("3dc/avp/win95/pldghost.cpp").find("memset(ghostData, 0, sizeof(NETGHOSTDATABLOCK));") != std::string::npos, "and a ghost");
-	Check(ReadSourceFile("3dc/avp/strategy_def.cpp").find("sptr->SBflags.placed_in_the_level = 0;") != std::string::npos, "and a block used again isn't still marked as placed in the level");
+	Check(ReadSourceFile("avpx/game/creatures/bh_queen.cpp").find("memset(queenStatus, 0, sizeof(QUEEN_STATUS_BLOCK));") != std::string::npos, "so does a queen");
+	Check(ReadSourceFile("avpx/engine/network/pldghost.cpp").find("memset(ghostData, 0, sizeof(NETGHOSTDATABLOCK));") != std::string::npos, "and a ghost");
+	Check(ReadSourceFile("avpx/engine/world/strategy_def.cpp").find("sptr->SBflags.placed_in_the_level = 0;") != std::string::npos, "and a block used again isn't still marked as placed in the level");
 
 	// The flags a state message may set: 1, 2 and 4. 8 was an NPC marine's lamp on one test branch; each machine decides that for itself now.
 	Check(kNpcFlagsKnown == 7, "the flags known are 1, 2 and 4");
 	Check(NpcFlags_AreKnown(0) && NpcFlags_AreKnown(7), "no flags, or all three, are known");
 	Check(!NpcFlags_AreKnown(8) && !NpcFlags_AreKnown(16) && !NpcFlags_AreKnown(255) && !NpcFlags_AreKnown(7 | 128), "and any other bit isn't, the lamp's old 8 included");
 	{
-		std::string const net = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
-		std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
+		std::string const net = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+		std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
+		std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 
 		Check(Has(net, "if (!NpcFlags_AreKnown(messagePtr->flags))"), "SOURCE: a state message with a flag nobody knows is refused");
 		Check(ComesBefore(net, "if (!NpcFlags_AreKnown(messagePtr->flags))", "NpcGhosts_ApplyState(sbPtr, messagePtr, &position, &orientation);"), "SOURCE: before anything in it is used");
-		Check(!Has(ghosts, "kNpcFlagLampOn") && !Has(ReadSourceFile("3dc/avp/npc_kinds.h"), "kNpcFlagLampOn"), "SOURCE: nothing about an NPC marine's lamp crosses the network");
+		Check(!Has(ghosts, "kNpcFlagLampOn") && !Has(ReadSourceFile("avpx/engine/network/npc_kinds.h"), "kNpcFlagLampOn"), "SOURCE: nothing about an NPC marine's lamp crosses the network");
 		Check(Has(ghosts, "if (ghostData->type == I_BehaviourMarine && !NpcGhosts_MarineIsAnAndroid(state->model)"), "SOURCE: each machine decides it for the NPC marines it shows, and only for a marine");
 		Check(Between(marine, "MARINE_STATUS_BLOCK *marineStatus = (MARINE_STATUS_BLOCK *)sbPtr->SBdataptr;", "marineStatus->lampOn = 0;").size() < 200, "SOURCE: a marine's lamp starts off");
 		Check(Has(net, "messagePtr->lampOn = ThisPlayersLampShows() ? 1 : 0;"), "SOURCE: a player's lamp bit is always written");
@@ -346,7 +346,7 @@ int main()
 		Check(Has(net, "if (messagePtr->lampOn && !(SameAsSinglePlayer() && messagePtr->characterType == NGCT_Marine && messagePtr->IAmAlive))"), "SOURCE: a player's message saying a lamp is on, from anyone who can't have one, is refused");
 		Check(ComesBefore(net, "a player's message said his lamp is on, and he can't have one, so none of it was used", "netGameData.playerData[playerIndex].lastKnownPosition = position;"), "SOURCE: whole, before even the place it gives is written down");
 		Check(Has(net, "ghostData->lampOn = (messagePtr->lampOn && ghostData->type == I_BehaviourMarinePlayer) ? 1 : 0;"), "SOURCE: and a player's ghost only stores it");
-		Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25,"), "SOURCE: and the player's message didn't grow");
+		Check(Has(ReadSourceFile("avpx/engine/network/pldnet.h"), "static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25,"), "SOURCE: and the player's message didn't grow");
 	}
 
 	if (checksFailed)

@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/plain_file_name.h says when a name, given to the game to save or read one of its settings files, is only a file's name. The
+// avpx/engine/files/plain_file_name.h says when a name, given to the game to save or read one of its settings files, is only a file's name. The
 // multiplayer settings are saved as <save folder>MPConfig/<name>.cfg, and the name comes from outside: the player types it, Ctrl+V
 // pastes it (anything at all, control characters too), and every multiplayer start saves "Previous Game" under a name read from
 // language.txt, which anyone can change. This test gives it good names, and the hostile ones: a way into other folders (the language
@@ -112,8 +112,8 @@ static void TestMpConfigUsesIt()
 {
 	puts("mp_config.cpp, by reading");
 
-	std::string const source = ReadSource("3dc/avp/win95/frontend/mp_config.cpp");
-	Check(!source.empty(), "3dc/avp/win95/frontend/mp_config.cpp is read (run from the top of the repository)");
+	std::string const source = ReadSource("avpx/game/menus/mp_config.cpp");
+	Check(!source.empty(), "avpx/game/menus/mp_config.cpp is read (run from the top of the repository)");
 
 	std::string const build = FunctionText(source, "static BOOL BuildConfigPath(");
 	size_t const judged = build.find("PlainFileName_Why(name)");
@@ -155,12 +155,12 @@ static void TestMpConfigUsesIt()
 	Check(!ip.empty() && ip.find("FileStream::FileWrite") != std::string::npos && ip.find("fopen") == std::string::npos,
 		"SaveIPAddress writes through FileStream's write too, never fopen");
 
-	std::string const stream = ReadSource("3dc/FileStream.cpp");
+	std::string const stream = ReadSource("avpx/engine/files/FileStream.cpp");
 	std::string const actual = FunctionText(stream, "bool FileStream::OpenActual(");
-	Check(actual.find("PlainWrite_Open(") != std::string::npos, "and FileStream opens a file to write only with PlainWrite_Open (3dc/plain_write.h)");
+	Check(actual.find("PlainWrite_Open(") != std::string::npos, "and FileStream opens a file to write only with PlainWrite_Open (avpx/engine/files/plain_write.h)");
 
 	// The language text reaches a file only as a name given to these functions
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	Check(menus.find("SaveMultiplayerConfiguration(GetTextString(TEXTSTRING_PREVIOUSGAME_FILENAME))") != std::string::npos,
 		"menus.cpp saves \"Previous Game\" under language.txt's name only through SaveMultiplayerConfiguration, so it's judged there");
 }

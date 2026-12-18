@@ -1,6 +1,6 @@
 /std:c++17 /EHsc /MD /J /W3 /sdl /FC /Itests/every_test /FIevery_test.h
 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_MSVC_STL_HARDENING=1 /DUSE_NULL_RENDERER
-/I3dc /I3dc/include /I3dc/avp /I3dc/avp/win95 /I3dc/avp/win95/frontend /I3dc/win95 /I3dc/avp/support /Iwin32
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support /Iavpx/engine/memory /Iavpx/game/creatures /Iavpx/game/effects /Iavpx/game/weapons /Iavpx/testing/hudson
 tests/render_frustum_test.cpp
-3dc/render_frustum.cpp
-3dc/render_math.cpp
+avpx/renderer/shared/render_frustum.cpp
+avpx/renderer/shared/render_math.cpp

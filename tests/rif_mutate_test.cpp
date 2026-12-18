@@ -14,7 +14,7 @@
 //  6. a chunk's name a map's name can't hold (a tab, a line end) leaves the list one line a copy, and gives no two copies one name.
 // It runs the tool's header, not its program. Stock levels are broken by the program itself, and read by rif_load (tools/rif_mutate/README.md).
 //
-// HOW IT RUNS: tests/build.ps1 compiles this file and 3dc/win95/huffman.cpp with the settings in tests/rif_mutate_test.args; the game's custom
+// HOW IT RUNS: tests/build.ps1 compiles this file and avpx/engine/files/huffman.cpp with the settings in tests/rif_mutate_test.args; the game's custom
 // map name rule comes in with its header (custom_map_name.h, header-only). /FC makes __FILE__ this file's whole path, which is how the game's
 // source is found for part 1.
 
@@ -214,7 +214,7 @@ static void TestTheContainersAreTheGames()
 	puts("1. the chunks that hold chunks are the game's");
 
 	std::string text;
-	AllSourceText(RepositoryRoot() + "/3dc", &text);
+	AllSourceText(RepositoryRoot() + "/avpx", &text);
 	Check(text.size() > 1000000, "the game's source is read (" + std::to_string(text.size()) + " bytes)");
 
 	// "class X : public Y": each class's base

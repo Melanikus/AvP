@@ -4,7 +4,7 @@
 // has no picture-taking in a release build (its F8 key is in the debug build only). A test that wants to SEE what a normal run draws, a few seconds apart, has no
 // other way than to ask OpenGL for the picture. This is a small library for LD_PRELOAD, so the game's files are not touched: it puts its own glXSwapBuffers in front of the
 // system's, and when the swap is the first one after the time is up, it reads the back buffer (the picture the game has just drawn, before it is shown) and writes it as a PNG
-// (3dc/png_write.h, the same writer as the game's own screenshot), then lets the swap go on.
+// (avpx/engine/files/png_write.h, the same writer as the game's own screenshot), then lets the swap go on.
 //
 //   LD_PRELOAD=<this library> AVPX_SWAP_PICTURES=<seconds between pictures>,<most pictures> <game>
 //

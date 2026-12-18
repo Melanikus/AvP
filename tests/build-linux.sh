@@ -32,21 +32,21 @@
 #   /EHsc /MD /W<n> /we<n> /sdl  dropped: exceptions are on in g++ anyway; /MD picks Microsoft's run-time library; /W and /we are
 #                          warnings (off here, -w, as in the game's Linux build); /sdl is Microsoft's extra checks
 #   After /link:
-#   <name>.lib             dropped when it is Windows' own (user32.lib, winmm.lib ...): the posix/ bodies stand in for what the game uses
+#   <name>.lib             dropped when it is Windows' own (user32.lib, winmm.lib ...): the avpx/platform/linux/ bodies stand in for what the game uses
 #   vcpkg_installed/...lib a library we build from source (enet, the post-quantum keys): the test is NOT BUILT until that library is built for Linux
 #   /FORCE:UNRESOLVED      -> -Wl,--unresolved-symbols=ignore-all, the same thing: link even with names nobody defines (calling one stops the test)
 #   Source files:
-#   win32/platform_<x>_win32.cpp -> posix/platform_<x>_posix.cpp, the Linux body of the same platform interface (3dc/platform_<x>.h)
-#   any other win32/ file  the test is NOT BUILT: that file is the Windows side, with no Linux body yet
+#   avpx/platform/windows/platform_<x>_win32.cpp -> avpx/platform/linux/platform_<x>_posix.cpp, the Linux body of the same platform interface (avpx/platform/shared/platform_<x>.h)
+#   any other file of the Windows side (di_func.cpp, d3_enumerate.cpp, d3_func.cpp, shader_built_in.cpp)  the test is NOT BUILT: that file is the Windows side, with no Linux body yet
 # WHAT WINDOWS GIVES EVERY PROGRAM. On Windows a test gets Windows' own calls (CreateFileA, GetLastError ...) and Microsoft's C library's
-# (_snprintf, _stricmp ...) without naming them. The Linux game gets them from two stand-ins, posix/os_compat_posix.cpp and
-# posix/platform_text_posix.cpp (posix/POC-SHIMS.md says what each holds). They are built once here, into the library
+# (_snprintf, _stricmp ...) without naming them. The Linux game gets them from two stand-ins, avpx/platform/linux/os_compat_posix.cpp and
+# avpx/platform/linux/platform_text_posix.cpp (avpx/platform/linux/POC-SHIMS.md says what each holds). They are built once here, into the library
 # <out>/stand-ins/windows-stand-ins.a, and every test is linked with it, after its own files, so the linker takes only what the test uses.
-# The library also holds the Linux bodies of two platform interfaces, posix/platform_time_posix.cpp and posix/platform_debug_posix.cpp: a test
-# whose .args doesn't name the Windows body of one it uses (win32/platform_time_win32.cpp ...) fails to link on Windows, and links here. That
+# The library also holds the Linux bodies of two platform interfaces, avpx/platform/linux/platform_time_posix.cpp and avpx/platform/linux/platform_debug_posix.cpp: a test
+# whose .args doesn't name the Windows body of one it uses (avpx/platform/windows/platform_time_win32.cpp ...) fails to link on Windows, and links here. That
 # Windows failure is the .args' own (the Windows run says so); here the test is let through, to see what its code does on Linux.
 # Every test also gets what CMakeLists.txt gives the game: -m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -D_FILE_OFFSET_BITS=64
-# -D_TIME_BITS=64 -w, and the folder posix/include searched LAST (after the test's own /I folders: CMakeLists.txt says why it must be last).
+# -D_TIME_BITS=64 -w, and the folder avpx/platform/linux/include searched LAST (after the test's own /I folders: CMakeLists.txt says why it must be last).
 #
 # HOW A TEST IS JUDGED, the same as on Windows (AvP-docs' run-editor-tests.sh): it passes when it ends with code 0 and prints no line starting
 # with FAILED. A test that says it tested nothing ("nothing was tested", "usage:", "no level was named" ...) has FAILED. It has 120 seconds.
@@ -100,10 +100,10 @@ build_one() {
 			/FC) fullPaths=1 ;;
 			/J|/fp:fast|/EHsc|/MD|/W[0-4]|/we[0-9]*|/sdl) ;;
 			/*) verdict "NOT BUILT the compiler switch $word is unknown to this script"; return ;;
-			win32/platform_*_win32.cpp)
-				posix="posix/${word#win32/}"; posix="${posix%_win32.cpp}_posix.cpp"
+			avpx/platform/windows/platform_*_win32.cpp)
+				posix="avpx/platform/linux/${word#avpx/platform/windows/}"; posix="${posix%_win32.cpp}_posix.cpp"
 				if [ -f "$tree/$posix" ]; then sources+=("$posix"); else verdict "NOT BUILT it builds $word, which has no Linux body ($posix) yet"; return; fi ;;
-			win32/*) verdict "NOT BUILT it builds $word, the Windows side, with no Linux body yet"; return ;;
+			avpx/platform/windows/*|avpx/renderer/direct3d9/*) verdict "NOT BUILT it builds $word, the Windows side, with no Linux body yet"; return ;;
 			*.cpp|*.c) sources+=("$word") ;;
 			vcpkg_installed/*.lib) verdict "NOT BUILT it links $word, a library built from source that isn't built for Linux yet"; return ;;
 			*/*.lib) verdict "NOT BUILT it links $word, unknown to this script"; return ;;
@@ -114,7 +114,7 @@ build_one() {
 	if [ ${#sources[@]} -eq 0 ]; then verdict "NOT BUILT its .args names no source file"; return; fi
 
 	local -a common=(-m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64 -w)
-	local -a last=(-Iposix/include)
+	local -a last=(-Iavpx/platform/linux/include)
 	if [ -n "$third" ]; then last+=("-I$third"); fi
 	local -a objects=()
 	local i=0 obj base
@@ -158,11 +158,11 @@ standIns="$out/stand-ins"
 mkdir -p "$standIns"
 rm -f -- "$standIns/windows-stand-ins.a"
 standInObjects=()
-for src in posix/os_compat_posix.cpp posix/platform_text_posix.cpp posix/platform_time_posix.cpp posix/platform_debug_posix.cpp; do
+for src in avpx/platform/linux/os_compat_posix.cpp avpx/platform/linux/platform_text_posix.cpp avpx/platform/linux/platform_time_posix.cpp avpx/platform/linux/platform_debug_posix.cpp; do
 	obj="$standIns/$(basename "$src" .cpp).o"
 	if ! (cd "$tree" && g++ -std=gnu++17 -m32 -msse2 -mfpmath=sse -funsigned-char -ffp-contract=off -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64 -w \
-		-DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_GLIBCXX_ASSERTIONS -I3dc -I3dc/video -I3dc/avp -I3dc/avp/support -I3dc/avp/win95 \
-		-I3dc/avp/win95/frontend -I3dc/avp/win95/gadgets -I3dc/include -I3dc/win95 -Iwin32 -Iposix/include ${third:+"-I$third"} -c "$src" -o "$obj") > "$standIns/build.txt" 2>&1; then
+		-DNDEBUG -DUSE_OPENAL -DUSE_NULL_RENDERER -D_GLIBCXX_ASSERTIONS -Iavpx/engine/core -Iavpx/engine/files -Iavpx/engine/film -Iavpx/engine/maths -Iavpx/engine/network -Iavpx/engine/sound -Iavpx/engine/text -Iavpx/engine/world -Iavpx/game/alien-paths -Iavpx/game/hud -Iavpx/game/level-objects -Iavpx/game/levels -Iavpx/game/main -Iavpx/game/menus -Iavpx/game/player -Iavpx/game/weather-water -Iavpx/platform/linux -Iavpx/platform/shared -Iavpx/renderer/opengl -Iavpx/renderer/shared -Iavpx/testing/support -Iavpx/engine/memory -Iavpx/game/creatures -Iavpx/game/effects -Iavpx/game/weapons -Iavpx/testing/hudson \
+		-Iavpx/platform/linux/include ${third:+"-I$third"} -c "$src" -o "$obj") > "$standIns/build.txt" 2>&1; then
 		echo "build-linux.sh: the stand-in $src doesn't build, so no test can be linked ($standIns/build.txt says why):" >&2
 		grep -m3 error "$standIns/build.txt" >&2; exit 1
 	fi

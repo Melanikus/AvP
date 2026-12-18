@@ -1,4 +1,4 @@
-// The test of giving a picture's see-through texels their solid neighbours' colour (3dc/rim_edges.h, #148). Written 2026-11-08 by Melanikus for the AvP port.
+// The test of giving a picture's see-through texels their solid neighbours' colour (avpx/engine/files/rim_edges.h, #148). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -315,7 +315,7 @@ static void TestTheGame()
 {
 	puts("The game does it to every picture it loads:");
 
-	std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
+	std::string const manager = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
 	Check(Has(manager, "#include \"rim_edges.h\""), "TextureManager.cpp has it");
 
 	// the reading's body, which Tex_CreateFromRIM and Tex_CreateFromRIMAt share (2026-12-14)
@@ -333,10 +333,10 @@ static void TestTheGame()
 
 	// The cell size reaches the colouring from the one who loads the picture, and the effects sheet says its own, in both places it's loaded
 	Check(Has(manager, "texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)\n{"), "Tex_CreateFromRIM takes the size of a sheet's squares");
-	Check(Has(ReadSourceFile("3dc/TextureManager.h"), "texID_t Tex_CreateFromRIM  (const std::string &fileName, uint32_t edgeCell = 0);"),
+	Check(Has(ReadSourceFile("avpx/renderer/shared/TextureManager.h"), "texID_t Tex_CreateFromRIM  (const std::string &fileName, uint32_t edgeCell = 0);"),
 		"and a picture that isn't a sheet needs to say nothing: 0, one picture");
 
-	std::string const hud = ReadSourceFile("3dc/avp/win95/d3d_hud.cpp");
+	std::string const hud = ReadSourceFile("avpx/game/hud/d3d_hud.cpp");
 	std::string const sheetLoad = "SpecialFXImageNumber = Tex_CreateFromRIM(\"graphics/Common/partclfx.RIM\", kEffectsSheetCell);";
 	size_t const firstLoad = hud.find(sheetLoad);
 	size_t const secondLoad = (firstLoad == std::string::npos) ? std::string::npos : hud.find(sheetLoad, firstLoad + 1);

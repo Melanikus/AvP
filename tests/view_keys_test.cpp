@@ -249,16 +249,16 @@ static void TestActing()
 
 static void TestJoiningTheGame()
 {
-	std::string const settings = ReadSourceFile("3dc/view_settings.cpp");
+	std::string const settings = ReadSourceFile("avpx/game/menus/view_settings.cpp");
 	std::string const loading = Between(settings, "void ViewSettings_Load()", "void ViewSettings_MenuFrame()");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const menuNames = ReadSourceFile("3dc/avp/win95/frontend/menus.h");
-	std::string const menuData = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const language = ReadSourceFile("3dc/avp/language.cpp");
-	std::string const textNames = ReadSourceFile("3dc/avp/langenum.h");
-	std::string const keyNames = ReadSourceFile("3dc/win95/platform.h");
-	std::string const userIO = ReadSourceFile("3dc/avp/win95/user_io.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const menuNames = ReadSourceFile("avpx/game/menus/menus.h");
+	std::string const menuData = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const language = ReadSourceFile("avpx/engine/text/language.cpp");
+	std::string const textNames = ReadSourceFile("avpx/engine/text/langenum.h");
+	std::string const keyNames = ReadSourceFile("avpx/platform/shared/platform.h");
+	std::string const userIO = ReadSourceFile("avpx/game/player/user_io.cpp");
 
 	// the usual keys, and what the game keeps
 	Check(Has(settings, "static const int kUsualKeys[kViewKeyLines] = { KEY_L, KEY_H, KEY_J };"), "L is the rendering mode, H the shadows and J the dev views, until the player says otherwise");
@@ -379,8 +379,8 @@ static void TestJoiningTheGame()
 	Check(Has(render, "\"KEYS: %s LIGHTING, %s SHADOWS\", lightingKey, GetDescriptionOfKey(static_cast<unsigned char>(ViewSettings_KeyOnLine(kViewKeyShadows))));"), "and says which the other two have");
 
 	// the game builds it
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\view_keys.cpp"), "the game builds these rules");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\view_keys.cpp"), "and the project's list of files shows them");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "avpx\\game\\menus\\view_keys.cpp"), "the game builds these rules");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\game\\menus\\view_keys.cpp"), "and the project's list of files shows them");
 }
 
 int main()

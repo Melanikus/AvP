@@ -1,4 +1,4 @@
-// x11_shown_focus_probe.cpp: opens the game's X11 window (posix/platform_window_x11.cpp) SHOWN, for a few seconds, and says what X11 and the window manager did with it. Written 2026-12-15 for the AvP port, after a
+// x11_shown_focus_probe.cpp: opens the game's X11 window (avpx/platform/linux/platform_window_x11.cpp) SHOWN, for a few seconds, and says what X11 and the window manager did with it. Written 2026-12-15 for the AvP port, after a
 // person ran the game in a shown window under WSLg and could press nothing.
 //
 // WHAT IT SAYS, once a second and at the end: which window has X11's keyboard focus (asked on a second connection to the X server, so the window's own code is not what answers), whether the window was

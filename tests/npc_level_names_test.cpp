@@ -1,4 +1,4 @@
-// The names placed NPCs have in a level, for a network game: see 3dc/avp/npc_level_names.h. Written 2026-11-06 by Melanikus for the AvP port.
+// The names placed NPCs have in a level, for a network game: see avpx/engine/world/npc_level_names.h. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a restart that doesn't empty the list leaves the first run's name to be found, and the game's lines that empty it are read (#126)
@@ -106,13 +106,13 @@ static void TheRestart()
 	Check(list.count == 1, "and the list holds only this run's pair, so a long game can't fill it");
 
 	puts("the game empties it whenever its NPCs are destroyed (strategy_def.cpp and system.cpp, read as text)");
-	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
+	std::string const strategies = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
 	std::string const destroyAll = Between(strategies, "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName(STRATEGYBLOCK *sbPtr)");
 	Check(Has(destroyAll, "NpcLevelNames_Clear(&TheNpcLevelNames);"), "DestroyAllStrategyBlocks empties the list");
 	Check(Has(strategies, "static NpcLevelNames TheNpcLevelNames;") && Has(strategies, "NpcLevelNames_Add(&TheNpcLevelNames, levelName, sbPtr->SBname)"),
 		"and that's the list NameFromTheLevel fills");
 
-	std::string const systemFile = ReadSourceFile("3dc/avp/win95/system.cpp");
+	std::string const systemFile = ReadSourceFile("avpx/game/levels/system.cpp");
 	std::string const restart = Between(systemFile, "void RestartLevel()\n{", "create_strategies_from_list();");
 	Check(Has(restart, "DestroyAllStrategyBlocks();"), "a restart destroys every NPC before it makes them again");
 	Check(Has(Between(systemFile, "int Destroy_CurrentEnvironment(void)", "KillFarModuleLocs();"), "DestroyAllStrategyBlocks();"), "and so does a level's end");
@@ -202,7 +202,7 @@ static void TheLookup()
 	NpcLevelNames_Add(&list, levelA, empty);
 	Check(Lookup(levelA, true) == 0 && looks == 1, "and nor is a new name of all zeros in the list, so it can't find something with no name");
 
-	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
+	std::string const strategies = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
 	// Its body, without the line that names it, so a call to itself would show
 	char const *const findStarts = "STRATEGYBLOCK* FindSBWithName(char* id_name)\n{\n";
 	std::string const find = Between(strategies, findStarts, "\n}\n");
@@ -230,10 +230,10 @@ static void TheLastByte()
 	};
 
 	Maker const makers[] = {
-		{ "3dc/win95/chunk_object.cpp", "ObjectID Object_Chunk::CalculateID()" },
-		{ "3dc/win95/chunk_sound.cpp", "ObjectID Sound_Object_Chunk::CalculateID()" },
-		{ "3dc/avp/win95/avp_chunk.cpp", "static ObjectID GeneratorID(const char * rif_name, const char * generator_name)" },
-		{ "3dc/avp/win95/strategy_chunk.cpp", "ObjectID Virtual_Object_Properties_Chunk::CalculateID()" },
+		{ "avpx/engine/files/chunk_object.cpp", "ObjectID Object_Chunk::CalculateID()" },
+		{ "avpx/engine/files/chunk_sound.cpp", "ObjectID Sound_Object_Chunk::CalculateID()" },
+		{ "avpx/engine/files/avp_chunk.cpp", "static ObjectID GeneratorID(const char * rif_name, const char * generator_name)" },
+		{ "avpx/engine/files/strategy_chunk.cpp", "ObjectID Virtual_Object_Properties_Chunk::CalculateID()" },
 	};
 
 	for (Maker const &maker : makers)
@@ -243,17 +243,17 @@ static void TheLastByte()
 	}
 
 	// A generator's ID is asked of CalculateID, or of a Generator_Lookups, and both get it from GeneratorID: so it's the only hash there
-	std::string const generators = ReadSourceFile("3dc/avp/win95/avp_chunk.cpp");
+	std::string const generators = ReadSourceFile("avpx/engine/files/avp_chunk.cpp");
 	std::string const generatorID = Between(generators, makers[2].function, "\n}\n");
 	std::string::size_type const hash = generators.find("md5_buffer(");
 	Check(Has(generatorID, "md5_buffer(") && generators.find("md5_buffer(", hash + 1) == std::string::npos,
 		"and avp_chunk.cpp hashes in GeneratorID only, so every ID a generator has is made there");
 
-	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
+	std::string const strategies = ReadSourceFile("avpx/engine/world/strategy_def.cpp");
 	std::string const named = Between(strategies, "void AssignNewSBName(STRATEGYBLOCK *sbPtr)", "\n}\n");
 	Check(Has(named, "\tif(AvP.Network != I_No_Network)\n\t{\n") && Has(named, "\t\tsbPtr->SBname[SB_NAME_LENGTH-1]=+10 + PlayerIdInPlayerList(AvPNetID);"),
 		"a new name in a network game ends in 10 + the player's place");
-	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "#define NET_IDNOTINPLAYERLIST       (-1)"),
+	Check(Has(ReadSourceFile("avpx/engine/network/pldnet.h"), "#define NET_IDNOTINPLAYERLIST       (-1)"),
 		"and a player who isn't on the list has the place -1, so that's a 9, never a 0");
 }
 

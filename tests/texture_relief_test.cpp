@@ -1,4 +1,4 @@
-// The test for 3dc/texture_relief.cpp, which works out a relief picture for each of a level's textures. Written 2026-11-04 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/texture_relief.cpp, which works out a relief picture for each of a level's textures. Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -1900,16 +1900,16 @@ static void CheckHandMadeMaps()
 
 	// The parts that only the real game has, and so only reading can check
 	{
-		std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
+		std::string const manager = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
 		size_t const release = manager.find("void Tex_Release(texID_t textureID)");
 		size_t const invalid = (release == std::string::npos) ? release : manager.find("textureList[textureID].isValid = false;", release);
 		size_t const forget = (release == std::string::npos) ? release : manager.find("textureRelief.ForgetPicture(textureID);", release);
 		Check(release != std::string::npos && invalid != std::string::npos && forget != std::string::npos && invalid < forget, "the game forgets a picture's maps when its texture is let go");
 	}
 
-	std::string const pictures = ReadSourceFile("3dc/surface_pictures.cpp");
-	std::string const card = ReadSourceFile("win32/d3_func.cpp");
-	std::string const reader = ReadSourceFile("3dc/texture_relief.cpp");
+	std::string const pictures = ReadSourceFile("avpx/renderer/direct3d9/surface_pictures.cpp");
+	std::string const card = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
+	std::string const reader = ReadSourceFile("avpx/renderer/shared/texture_relief.cpp");
 
 	// the check further on says the same words, so a file past the limit couldn't show this: only that it isn't read first
 	Check(reader.find("if (fileBytes > kReliefMapMostFileBytes)") != std::string::npos && reader.find("if (fileBytes > kReliefMapMostFileBytes)") < reader.find("file.ReadBytes(bytes.get()"), "a file's length is asked before any of it is read");

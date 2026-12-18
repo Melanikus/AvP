@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "a pass time past 2^53 - 1 is read as one",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (passTime > kNetRelayMostPassTime)",
 					"to": "if (false)"
 				}
@@ -18,7 +19,7 @@
 			"name": "a packet of any size is read as a message",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!data || size != kNetRelayMessageBytes)",
 					"to": "if (!data)"
 				}
@@ -28,7 +29,7 @@
 			"name": "only the first letter of AVPR is looked at",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (data[0] != 'A' || data[1] != 'V' || data[2] != 'P' || data[3] != 'R')",
 					"to": "if (data[0] != 'A')"
 				}
@@ -38,7 +39,7 @@
 			"name": "another version of the messages is read as this one",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (data[4] != kNetRelayVersion)",
 					"to": "if (false)"
 				}
@@ -48,7 +49,7 @@
 			"name": "a kind past the last one is read as a message",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (data[5] < 1 || data[5] > kNetRelayMostType)",
 					"to": "if (data[5] < 1)"
 				}
@@ -58,7 +59,7 @@
 			"name": "the reserved bytes needn't be 0",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (data[6] != 0 || data[7] != 0 || !NetRelay_AllZero",
 					"to": "if (!NetRelay_AllZero"
 				}
@@ -68,7 +69,7 @@
 			"name": "the padding needn't be 0",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": " || !NetRelay_AllZero(data + kNetRelayAtPadding, kNetRelayMessageBytes - kNetRelayAtPadding))",
 					"to": ")"
 				}
@@ -78,7 +79,7 @@
 			"name": "a secret where its kind has none is allowed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!(uses & kNetRelayUsesSecret) && !NetRelay_AllZero(data + kNetRelayAtSecret, kNetRelaySecretBytes))",
 					"to": "if (false)"
 				}
@@ -88,7 +89,7 @@
 			"name": "a code where its kind has none is allowed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!(uses & kNetRelayUsesCode) && !codeIsZero)",
 					"to": "if (false)"
 				}
@@ -98,7 +99,7 @@
 			"name": "a port where its kind has none is allowed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!(uses & kNetRelayUsesPort) && (data[kNetRelayAtPort] != 0 || data[kNetRelayAtPort + 1] != 0))",
 					"to": "if (false)"
 				}
@@ -108,7 +109,7 @@
 			"name": "a number where its kind has none is allowed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!(uses & kNetRelayUsesNumber) && (data[kNetRelayAtNumber] != 0 || data[kNetRelayAtNumber + 1] != 0))",
 					"to": "if (false)"
 				}
@@ -118,7 +119,7 @@
 			"name": "a pass time where its kind has no pass is allowed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!(uses & kNetRelayUsesPass) && !NetRelay_AllZero(data + kNetRelayAtPass, kNetRelayAtPadding - kNetRelayAtPass))",
 					"to": "if (!(uses & kNetRelayUsesPass) && !NetRelay_AllZero(data + kNetRelayAtPass, kNetRelayPassBytes))"
 				}
@@ -128,7 +129,7 @@
 			"name": "a code isn't checked",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!codeIsZero && !NetRelay_CodeIsGood(code))",
 					"to": "if (false)"
 				}
@@ -138,7 +139,7 @@
 			"name": "the port is read high byte first",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "out->port = static_cast<uint16_t>(data[kNetRelayAtPort] | (data[kNetRelayAtPort + 1] << 8));",
 					"to": "out->port = static_cast<uint16_t>(data[kNetRelayAtPort + 1] | (data[kNetRelayAtPort] << 8));"
 				}
@@ -148,7 +149,7 @@
 			"name": "the port is written high byte first",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "out[kNetRelayAtPort] = static_cast<uint8_t>(m.port & 0xFF);\n\tout[kNetRelayAtPort + 1] = static_cast<uint8_t>(m.port >> 8);",
 					"to": "out[kNetRelayAtPort] = static_cast<uint8_t>(m.port >> 8);\n\tout[kNetRelayAtPort + 1] = static_cast<uint8_t>(m.port & 0xFF);"
 				}
@@ -158,7 +159,7 @@
 			"name": "the pass time is read high byte first",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "passTime |= static_cast<uint64_t>(data[kNetRelayAtPassTime + i]) << (8 * i);",
 					"to": "passTime |= static_cast<uint64_t>(data[kNetRelayAtPassTime + i]) << (8 * (7 - i));"
 				}
@@ -168,7 +169,7 @@
 			"name": "the pass time is written high byte first",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "out[kNetRelayAtPassTime + i] = static_cast<uint8_t>((m.passTime >> (8 * i)) & 0xFF);",
 					"to": "out[kNetRelayAtPassTime + i] = static_cast<uint8_t>((m.passTime >> (8 * (7 - i))) & 0xFF);"
 				}
@@ -178,7 +179,7 @@
 			"name": "only 4 bytes of a pass time are read",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "for (size_t i = 0; i < 8; i++)\n\t{\n\t\tpassTime",
 					"to": "for (size_t i = 0; i < 4; i++)\n\t{\n\t\tpassTime"
 				}
@@ -188,7 +189,7 @@
 			"name": "two secrets are compared without their last byte",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "for (size_t i = 0; i < kNetRelaySecretBytes; i++)\n\t{\n\t\tdiffer",
 					"to": "for (size_t i = 0; i + 1 < kNetRelaySecretBytes; i++)\n\t{\n\t\tdiffer"
 				}
@@ -198,7 +199,7 @@
 			"name": "REFUSED's reason is kept whatever it is",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "return number >= kNetRelayRefusedNoGame && number <= kNetRelayRefusedTooMany ? number : kNetRelayRefusedOther;",
 					"to": "return number;"
 				}
@@ -208,7 +209,7 @@
 			"name": "the host listens to any port of the relay",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (state == kIdle || fromPort != controlPort)",
 					"to": "if (state == kIdle)"
 				}
@@ -218,7 +219,7 @@
 			"name": "the host opens a room with a token of all 0",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (NetRelay_AllZero(m.secret, kNetRelaySecretBytes) || !NetRelay_CodeIsGood(m.code))",
 					"to": "if (!NetRelay_CodeIsGood(m.code))"
 				}
@@ -228,7 +229,7 @@
 			"name": "the host opens a room with no pass",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (NetRelay_AllZero(m.pass, kNetRelayPassBytes) || m.passTime == 0)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayNoPass);\n\t\t\t\t}\n\n\t\t\t\tmemcpy(token",
 					"to": "memcpy(token"
 				}
@@ -238,7 +239,7 @@
 			"name": "HOST_KEPT is believed with any token",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!NetRelay_SameSecret(m.secret, token))\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayWrongSecret);\n\t\t\t\t}\n\n\t\t\t\tif (NetRelay_AllZero(m.pass",
 					"to": "if (NetRelay_AllZero(m.pass"
 				}
@@ -248,7 +249,7 @@
 			"name": "HOST_KEPT is used with no pass",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (NetRelay_AllZero(m.pass, kNetRelayPassBytes) || m.passTime == 0)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayNoPass);\n\t\t\t\t}\n\n\t\t\t\tkeptAt = now;",
 					"to": "keptAt = now;"
 				}
@@ -258,7 +259,7 @@
 			"name": "the list is given no pass",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "memcpy(pass, m.pass, sizeof(pass));\n\t\tpassTime = m.passTime;",
 					"to": "passTime = m.passTime;"
 				}
@@ -268,7 +269,7 @@
 			"name": "NEW_JOINER is believed with any token",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!NetRelay_SameSecret(m.secret, token))\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayWrongSecret);\n\t\t\t\t}\n\n\t\t\t\tif (m.port == 0 || m.port == controlPort)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayBadPort);\n\t\t\t\t}\n\n\t\t\t\treturn HelloTo",
 					"to": "if (m.port == 0 || m.port == controlPort)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayBadPort);\n\t\t\t\t}\n\n\t\t\t\treturn HelloTo"
 				}
@@ -278,7 +279,7 @@
 			"name": "the host says hello to port 0, or to the control port",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\t\tif (m.port == 0 || m.port == controlPort)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayBadPort);\n\t\t\t\t}\n\n\t\t\t\treturn HelloTo",
 					"to": "\t\t\t\treturn HelloTo"
 				}
@@ -288,7 +289,7 @@
 			"name": "HOST_KEEP comes later than every 15 s",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (now - keepAt >= kNetRelayKeepEveryMs)",
 					"to": "if (now - keepAt > kNetRelayKeepEveryMs)"
 				}
@@ -298,7 +299,7 @@
 			"name": "a room unkept for 45 s is never given up",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (now - keptAt >= kNetRelayKeptWithinMs)",
 					"to": "if (false)"
 				}
@@ -308,7 +309,7 @@
 			"name": "the host says hello to a joiner for ever",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (now - h.since >= kNetRelayWaitForReadyMs)",
 					"to": "if (false)"
 				}
@@ -318,7 +319,7 @@
 			"name": "the host never gives up asking for a room",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (now - startedAt >= kNetRelayGiveUpAskingMs)\n\t\t\t{\n\t\t\t\tLose(kNetRelayNoAnswer);",
 					"to": "if (false)\n\t\t\t{\n\t\t\t\tLose(kNetRelayNoAnswer);"
 				}
@@ -328,7 +329,7 @@
 			"name": "a joiner takes a port for another game's code",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (memcmp(m.code, code, sizeof(code)) != 0 || NetRelay_AllZero(m.secret, kNetRelaySecretBytes))",
 					"to": "if (NetRelay_AllZero(m.secret, kNetRelaySecretBytes))"
 				}
@@ -338,7 +339,7 @@
 			"name": "a joiner believes READY with any ticket",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!NetRelay_SameSecret(m.secret, ticket) || m.port != port)",
 					"to": "if (m.port != port)"
 				}
@@ -348,7 +349,7 @@
 			"name": "a joiner believes READY naming any port",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (!NetRelay_SameSecret(m.secret, ticket) || m.port != port)",
 					"to": "if (!NetRelay_SameSecret(m.secret, ticket))"
 				}
@@ -358,7 +359,7 @@
 			"name": "a joiner waits for READY for ever",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "if (now - portAt >= kNetRelayWaitForReadyMs)",
 					"to": "if (false)"
 				}
@@ -368,7 +369,7 @@
 			"name": "a joiner says hello only once",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "else if (now - helloAt >= kNetRelayJoinerHelloEveryMs)",
 					"to": "else if (false)"
 				}
@@ -378,7 +379,7 @@
 			"name": "a joiner takes the game's own packets from its port",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\tif (fromItsPort)\n\t\t\t{\n\t\t\t\treturn false;\n\t\t\t}\n\n\t\t\tnotMessages[why]++;",
 					"to": "\t\t\tnotMessages[why]++;"
 				}
@@ -388,7 +389,7 @@
 			"name": "a keep's answer isn't timed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\t\t\tkeepMs = took < 1 ? 1 : (took > kNetRelayMostKeepMs ? static_cast<int>(kNetRelayMostKeepMs) : static_cast<int>(took));\n",
 					"to": ""
 				}
@@ -398,7 +399,7 @@
 			"name": "a keep going doesn't wait for its answer",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\tkeepAt = now;\n\t\t\tkeepWaiting = true;\n",
 					"to": "\t\t\tkeepAt = now;\n"
 				}
@@ -408,12 +409,12 @@
 			"name": "a refused HOST_KEPT is timed",
 			"changes": [
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\t\t// The keep's round trip, from the HOST_KEEP this answers (KeepMs)\n\t\t\t\tif (keepWaiting)\n\t\t\t\t{\n\t\t\t\t\tuint32_t const took = now - keepAt;\n\t\t\t\t\tkeepMs = took < 1 ? 1 : (took > kNetRelayMostKeepMs ? static_cast<int>(kNetRelayMostKeepMs) : static_cast<int>(took));\n\t\t\t\t\tkeepWaiting = false;\n\t\t\t\t}\n\n",
 					"to": ""
 				},
 				{
-					"file": "3dc/net_relay.h",
+					"file": "avpx/engine/network/net_relay.h",
 					"from": "\t\t\tcase kNetRelayHostKept:\n\t\t\t\tif (state != kOpen)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayNotForNow);\n\t\t\t\t}\n",
 					"to": "\t\t\tcase kNetRelayHostKept:\n\t\t\t\tif (state != kOpen)\n\t\t\t\t{\n\t\t\t\t\treturn Unused(kNetRelayNotForNow);\n\t\t\t\t}\n\n\t\t\t\tif (keepWaiting)\n\t\t\t\t{\n\t\t\t\t\tkeepMs = static_cast<int>(now - keepAt);\n\t\t\t\t\tkeepWaiting = false;\n\t\t\t\t}\n"
 				}

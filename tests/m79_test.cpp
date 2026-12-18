@@ -1,8 +1,8 @@
-// Tests the sums behind the M79, in 3dc/avp/m79.h, and that the game is wired to them. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests the sums behind the M79, in avpx/game/weapons/m79.h, and that the game is wired to them. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Nothing here needs the game or its data. How the gun looks and sounds, and what its grenades do, need a real run.
 
-#include "avp/m79.h"
+#include "m79.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -216,13 +216,13 @@ static bool Has(const std::string &text, const char *what)
 // The sums mean nothing if the game doesn't use them, so read the game's own source.
 static void TestWiring()
 {
-	const std::string gun = ReadSource("3dc/avp/weapon_m79.cpp");
-	const std::string row = ReadSource("3dc/avp/equipment.cpp");
-	const std::string types = ReadSource("3dc/avp/bh_types.cpp");
-	const std::string save = ReadSource("3dc/avp/savegame.cpp");
-	const std::string inventory = ReadSource("3dc/avp/inventory.cpp");
-	const std::string cheat = ReadSource("3dc/avp/win95/cheat.cpp");
-	const std::string hud = ReadSource("3dc/avp/hud.cpp");
+	const std::string gun = ReadSource("avpx/game/weapons/weapon_m79.cpp");
+	const std::string row = ReadSource("avpx/game/weapons/equipment.cpp");
+	const std::string types = ReadSource("avpx/game/level-objects/bh_types.cpp");
+	const std::string save = ReadSource("avpx/game/levels/savegame.cpp");
+	const std::string inventory = ReadSource("avpx/game/player/inventory.cpp");
+	const std::string cheat = ReadSource("avpx/game/player/cheat.cpp");
+	const std::string hud = ReadSource("avpx/game/hud/hud.cpp");
 
 	Check(Has(gun, "M79_OwnStateIsGood(*(const M79OwnState *)state)"), "a saved state is checked before it's used");
 	Check(Has(gun, "M79_TapChangeKey(Own)"), "the key goes through the sums");
@@ -279,7 +279,7 @@ static std::string NumberAfter(const std::string &text, std::string::size_type f
 
 static void TestTheSightStaysCentred()
 {
-	const std::string row = ReadSource("3dc/avp/equipment.cpp");
+	const std::string row = ReadSource("avpx/game/weapons/equipment.cpp");
 	const std::string::size_type m79 = row.find("*   WEAPON_MYSTERYGUN   *");
 	const std::string::size_type launcher = row.find("*   WEAPON_GRENADELAUNCHER   *");
 

@@ -230,7 +230,7 @@ static void TestTheLines()
 
 static void TestTheLoader()
 {
-	std::string const saves = ReadSourceFile("3dc/avp/savegame.cpp");
+	std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	std::string const loading = Between(saves, "void LoadSavedGame()\n{", "\n}\n");
 
 	puts("5. LoadSavedGame takes the size and the bytes through save_file_read.h");
@@ -262,7 +262,7 @@ static void TestTheListOfSaves()
 {
 	puts("7. the list of saves reads each one's first block the same way");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 	std::string const slot = Between(menus, "static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename)\n{", "\n}\n");
 
 	Check(Has(menus, "#include \"save_file_read.h\""), "menus.cpp includes save_file_read.h");

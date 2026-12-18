@@ -1,25 +1,24 @@
 {
 	"copy": [
-		"3dc",
-		"win32",
+		"avpx",
+		"projects",
 		"tests",
 		"dependencies/libsmackerdec/include",
 		"dependencies/libsmackerdec/src",
 		"dependencies/libbinkdec/include",
-		"dependencies/libbinkdec/src",
-		"shaders"
+		"dependencies/libbinkdec/src"
 	],
 	"rows": [
 		{
 			"name": "OLD: a film writes its own size, whatever the picture is",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameHeight < height) ? _frameHeight : height",
 					"to": "_frameHeight"
 				},
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameWidth < width) ? _frameWidth : width",
 					"to": "_frameWidth"
 				}
@@ -29,7 +28,7 @@
 			"name": "OLD: the list of screens has no limit",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (NumberOfFMVTextures >= MAX_NO_FMVTEXTURES)",
 					"to": "if (false)"
 				}
@@ -39,7 +38,7 @@
 			"name": "OLD: a picture of any size makes a screen",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if ((width != kFMVTextureSize) || (height != kFMVTextureSize))",
 					"to": "if (false)"
 				}
@@ -49,7 +48,7 @@
 			"name": "OLD: a frame is drawn whatever size the picture is",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize || !DestBufferPtr) {",
 					"to": "if (false) {"
 				}
@@ -59,7 +58,7 @@
 			"name": "OLD: a film with no sound has its stream used anyway",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (fmvList[ftPtr->fmvHandle]->_audioStream)",
 					"to": "if (true)"
 				}
@@ -69,7 +68,7 @@
 			"name": "a film too tall is not stopped",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameHeight < height) ? _frameHeight : height",
 					"to": "_frameHeight"
 				}
@@ -79,7 +78,7 @@
 			"name": "a film too wide is not stopped",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameWidth < width) ? _frameWidth : width",
 					"to": "_frameWidth"
 				}
@@ -89,7 +88,7 @@
 			"name": "a film always writes the picture's whole height",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameHeight < height) ? _frameHeight : height",
 					"to": "height"
 				}
@@ -99,7 +98,7 @@
 			"name": "a film always writes the picture's whole width",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "(_frameWidth < width) ? _frameWidth : width",
 					"to": "width"
 				}
@@ -109,7 +108,7 @@
 			"name": "a wide film reads its rows from the wrong place",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "uint32_t index = y * _frameWidth;",
 					"to": "uint32_t index = y * columns;"
 				}
@@ -119,7 +118,7 @@
 			"name": "the list stops one too soon",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (NumberOfFMVTextures >= MAX_NO_FMVTEXTURES)",
 					"to": "if (NumberOfFMVTextures + 1 >= MAX_NO_FMVTEXTURES)"
 				}
@@ -129,7 +128,7 @@
 			"name": "the list stops one too late",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (NumberOfFMVTextures >= MAX_NO_FMVTEXTURES)",
 					"to": "if (NumberOfFMVTextures > MAX_NO_FMVTEXTURES)"
 				}
@@ -139,7 +138,7 @@
 			"name": "a full list goes on looking, and complains for each",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "the game has room for, so the rest stay still\");\n\t\t\t\tbreak;",
 					"to": "the game has room for, so the rest stay still\");\n\t\t\t\tcontinue;"
 				}
@@ -149,7 +148,7 @@
 			"name": "a full list says nothing",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "Con_PrintError(\"This level has more video screens than the game has room for, so the rest stay still\");",
 					"to": ""
 				}
@@ -159,7 +158,7 @@
 			"name": "a wrong picture says nothing",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "Con_PrintError(\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size, so it stays still\");",
 					"to": ""
 				}
@@ -169,7 +168,7 @@
 			"name": "the size check ignores width",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if ((width != kFMVTextureSize) || (height != kFMVTextureSize))",
 					"to": "if (height != kFMVTextureSize)"
 				}
@@ -179,7 +178,7 @@
 			"name": "the size check ignores height",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if ((width != kFMVTextureSize) || (height != kFMVTextureSize))",
 					"to": "if (width != kFMVTextureSize)"
 				}
@@ -189,7 +188,7 @@
 			"name": "a frame ignores the picture's width",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize || !DestBufferPtr) {",
 					"to": "if (height != kFMVTextureSize || !DestBufferPtr) {"
 				}
@@ -199,7 +198,7 @@
 			"name": "a frame ignores the picture's height",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize || !DestBufferPtr) {",
 					"to": "if (width != kFMVTextureSize || !DestBufferPtr) {"
 				}
@@ -209,7 +208,7 @@
 			"name": "a frame ignores missing memory",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize || !DestBufferPtr) {",
 					"to": "if (width != kFMVTextureSize || height != kFMVTextureSize) {"
 				}
@@ -219,7 +218,7 @@
 			"name": "a film with sound has none set",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (fmvList[ftPtr->fmvHandle]->_audioStream)",
 					"to": "if (false)"
 				}
@@ -229,7 +228,7 @@
 			"name": "a film is never closed, as it used to be",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "\tSmacker_Close(_handle);\n",
 					"to": ""
 				}
@@ -239,7 +238,7 @@
 			"name": "a film closes without stopping its sound",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "\t\t_audioStream->Stop();\n",
 					"to": ""
 				}
@@ -249,7 +248,7 @@
 			"name": "a thread that fails counts as success, as it used to",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "\t\t_fmvPlaying = false;\n\t\treturn FMV_ERROR;\n\t}\n\t_decodeThreadInited = true;",
 					"to": "\t\treturn false;\n\t}\n\t_decodeThreadInited = true;"
 				}
@@ -259,7 +258,7 @@
 			"name": "a thread that fails leaves the film playing",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "\t\t_fmvPlaying = false;\n\t\treturn FMV_ERROR;\n\t}\n\t_decodeThreadInited = true;",
 					"to": "\t\treturn FMV_ERROR;\n\t}\n\t_decodeThreadInited = true;"
 				}
@@ -269,7 +268,7 @@
 			"name": "a finished film keeps its place, as it used to",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "\t\t\tif (FMVTexture[i].fmvHandle != -1)\n\t\t\t{\n\t\t\t\tdelete fmvList[FMVTexture[i].fmvHandle];\n\t\t\t\tfmvList[FMVTexture[i].fmvHandle] = 0;\n\t\t\t\tFMVTexture[i].fmvHandle = -1;\n\t\t\t}\n\n\t\t\tFMVTexture[i].fmvHandle = OpenFMV(buffer);",
 					"to": "\t\t\tFMVTexture[i].fmvHandle = OpenFMV(buffer);"
 				}
@@ -299,7 +298,7 @@
 			"name": "SOURCE: stopping a stream that never started",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tif (_source)\n\t{\n\t\talSourceStop(_source->_alSource);\n\t\talGetError();\n\t}",
 					"to": "\talSourceStop(_source->_alSource);\n\talGetError();"
 				}
@@ -309,7 +308,7 @@
 			"name": "SOURCE: letting go waits for a thread that never started",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tif (_threadStarted)\n",
 					"to": "\tif (true)\n"
 				}
@@ -319,7 +318,7 @@
 			"name": "SOURCE: waiting on a stopped stream never ends",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "while (CountFreeBuffers() == 0 && _isPlaying)",
 					"to": "while (CountFreeBuffers() == 0)"
 				}
@@ -329,7 +328,7 @@
 			"name": "SOURCE: a room echo number with no limit",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_audio.cpp",
+					"file": "avpx/engine/sound/openal_audio.cpp",
 					"from": "if (env_index >= (unsigned int)kMaxReverbPresets)",
 					"to": "if (false)"
 				}
@@ -339,7 +338,7 @@
 			"name": "SOURCE: the other player waits for its sound",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\t\t_audioStream->Stop();\n",
 					"to": ""
 				}
@@ -349,7 +348,7 @@
 			"name": "OLD: a Bink film whose thread failed says it opened",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "BinkDecodeThread, static_cast<void*>(this)) != 0) {\n\t\t_fmvPlaying = false;\n\t\treturn FMV_ERROR;",
 					"to": "BinkDecodeThread, static_cast<void*>(this)) != 0) {\n\t\t_fmvPlaying = false;\n\t\treturn false;"
 				}
@@ -359,7 +358,7 @@
 			"name": "OLD: a Bink film whose sound thread failed says it opened",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "BinkAudioThread, static_cast<void*>(this)) != 0) {\n\t\t\t_fmvPlaying = false;\n\t\t\treturn FMV_ERROR;",
 					"to": "BinkAudioThread, static_cast<void*>(this)) != 0) {\n\t\t\t_fmvPlaying = false;\n\t\t\treturn false;"
 				}
@@ -369,7 +368,7 @@
 			"name": "a Bink film whose thread failed still says it is playing",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "BinkDecodeThread, static_cast<void*>(this)) != 0) {\n\t\t_fmvPlaying = false;",
 					"to": "BinkDecodeThread, static_cast<void*>(this)) != 0) {"
 				}
@@ -379,12 +378,12 @@
 			"name": "OLD: the first Bink thread is only noted at the end",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\t_decodeThreadInited = true;\n\n\tif (_nAudioTracks) {",
 					"to": "\tif (_nAudioTracks) {"
 				},
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\t\t_audioThreadInited  = true;\n\t}\n",
 					"to": "\t\t_audioThreadInited  = true;\n\t}\n\t_decodeThreadInited = true;\n"
 				}
@@ -394,7 +393,7 @@
 			"name": "the Bink sound thread is never noted",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\t\t_audioThreadInited  = true;\n",
 					"to": ""
 				}
@@ -404,7 +403,7 @@
 			"name": "OLD: a Bink decoder is never closed",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\tBink_Close(_handle);\n",
 					"to": ""
 				}
@@ -414,7 +413,7 @@
 			"name": "OLD: a Bink handle nobody set up",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.h",
+					"file": "avpx/engine/film/BinkPlayback.h",
 					"from": "\t\t\t\t_handle.isValid = false;\n\t\t\t\t_handle.instanceIndex = -1;\n",
 					"to": ""
 				}
@@ -424,7 +423,7 @@
 			"name": "OLD: the Bink ring is three frames at any size",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "FmvPlayback_RingSize(idealBufferSize, _audioStream->GetBufferSize(), kAudioBufferCount)",
 					"to": "idealBufferSize * kAudioBufferCount"
 				}
@@ -434,7 +433,7 @@
 			"name": "OLD: the Smacker ring is three frames at any size",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "FmvPlayback_RingSize(info.idealBufferSize, _audioStream->GetBufferSize(), kAudioBufferCount)",
 					"to": "info.idealBufferSize * kAudioBufferCount"
 				}
@@ -444,7 +443,7 @@
 			"name": "the ring takes the smaller size",
 			"changes": [
 				{
-					"file": "3dc/FmvPlayback.h",
+					"file": "avpx/engine/film/FmvPlayback.h",
 					"from": "(usual < least) ? least : usual",
 					"to": "(usual < least) ? usual : least"
 				}
@@ -454,7 +453,7 @@
 			"name": "the least ring forgets the frame",
 			"changes": [
 				{
-					"file": "3dc/FmvPlayback.h",
+					"file": "avpx/engine/film/FmvPlayback.h",
 					"from": "frameSoundSize + streamBufferSize",
 					"to": "streamBufferSize"
 				}
@@ -464,7 +463,7 @@
 			"name": "the least ring forgets the stream buffer",
 			"changes": [
 				{
-					"file": "3dc/FmvPlayback.h",
+					"file": "avpx/engine/film/FmvPlayback.h",
 					"from": "frameSoundSize + streamBufferSize",
 					"to": "frameSoundSize"
 				}
@@ -474,7 +473,7 @@
 			"name": "the usual ring is the wrong size",
 			"changes": [
 				{
-					"file": "3dc/FmvPlayback.h",
+					"file": "avpx/engine/film/FmvPlayback.h",
 					"from": "frameSoundSize * usualFramesOfSound",
 					"to": "frameSoundSize * 2"
 				}
@@ -519,7 +518,7 @@
 			"name": "SOURCE: no memory for the Bink ring is not noticed",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "if (!_ringBuffer || !_ringBuffer->Init(",
 					"to": "if (!_ringBuffer->Init("
 				}
@@ -529,7 +528,7 @@
 			"name": "SOURCE: no memory for the Bink sound buffer is not noticed",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "if (_audioDataBuffer == NULL)",
 					"to": "if (false)"
 				}
@@ -539,7 +538,7 @@
 			"name": "OLD: a Bink handle says it has a decoder when none is open",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.h",
+					"file": "avpx/engine/film/BinkPlayback.h",
 					"from": "\t\t\t\t_handle.instanceIndex = -1;\n",
 					"to": ""
 				}
@@ -549,7 +548,7 @@
 			"name": "SOURCE: the sound thread never sleeps",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "\t\t::Sleep(timetoSleep);\n",
 					"to": ""
 				}
@@ -559,7 +558,7 @@
 			"name": "SOURCE: no memory for a Bink stream stops the game",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "new(std::nothrow) AudioStream()",
 					"to": "new AudioStream()"
 				}
@@ -569,7 +568,7 @@
 			"name": "SOURCE: no memory for a Bink stream is not noticed",
 			"changes": [
 				{
-					"file": "3dc/video/BinkPlayback.cpp",
+					"file": "avpx/engine/film/BinkPlayback.cpp",
 					"from": "!_audioStream || !_audioStream->Init(",
 					"to": "!_audioStream->Init("
 				}
@@ -579,7 +578,7 @@
 			"name": "SOURCE: no memory for a Smacker stream stops the game",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "new(std::nothrow) AudioStream()",
 					"to": "new AudioStream()"
 				}
@@ -589,7 +588,7 @@
 			"name": "SOURCE: no memory for a Smacker stream is not noticed",
 			"changes": [
 				{
-					"file": "3dc/video/SmackerPlayback.cpp",
+					"file": "avpx/engine/film/SmackerPlayback.cpp",
 					"from": "!_audioStream || !_audioStream->Init(",
 					"to": "!_audioStream->Init("
 				}
@@ -619,7 +618,7 @@
 			"name": "a film's frames come every 1000 / (whole frames a second) ms, as before (the owner, 2026-11-30: his film's sound died at about 2:20)",
 			"changes": [
 				{
-					"file": "3dc/FmvPlayback.h",
+					"file": "avpx/engine/film/FmvPlayback.h",
 					"from": "return (uint64_t)((double)frame * 1000.0 / rate);",
 					"to": "return (uint64_t)frame * (uint64_t)(1000 / (int)(rate < 1000.0 ? rate : 1000.0));"
 				}
@@ -629,7 +628,7 @@
 			"name": "OLD: a level's start says nothing about its film screens",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "LogString(said);",
 					"to": "(void)said;"
 				}
@@ -639,7 +638,7 @@
 			"name": "OLD: a picture's name goes into the log as it is, control letters and all",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "kept += (c >= 32 && c <= 126) ? (char)c : '?';",
 					"to": "kept += (char)c;"
 				}
@@ -649,7 +648,7 @@
 			"name": "OLD: a picture's name of any length goes into the log",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "for (size_t i = 0; i < name.size() && i < kFilmLogNameMost; i++)",
 					"to": "for (size_t i = 0; i < name.size(); i++)"
 				}
@@ -659,7 +658,7 @@
 			"name": "OLD: a wrong-size picture's error names it as it is",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "\"The video screen picture \" + FilmLog_Name(name) + \" is the wrong size",
 					"to": "\"The video screen picture \" + name + \" is the wrong size"
 				}
@@ -669,7 +668,7 @@
 			"name": "OLD: a cheat mode stops a Message's film without a word",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "LogString(asked + \"not played, as a cheat mode is on\");",
 					"to": "(void)0;"
 				}
@@ -679,7 +678,7 @@
 			"name": "OLD: a missing film file is an error that doesn't say which",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "Con_PrintError(asked + \"not played, as that file can't be opened\");",
 					"to": "Con_PrintError(\"Couldn't open triggered plot fmv file\");"
 				}
@@ -689,7 +688,7 @@
 			"name": "OLD: a level with no film screen plays nothing without a word",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "LogString(asked + \"not played, as this level has no film screen\");",
 					"to": "(void)0;"
 				}
@@ -699,7 +698,7 @@
 			"name": "OLD: the log doesn't say on how many screens a film plays",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "LogString(asked + \"playing on \" + std::to_string(playing) + (playing == 1 ? \" screen\" : \" screens\"));",
 					"to": "(void)0;"
 				}
@@ -709,7 +708,7 @@
 			"name": "OLD: past the room for films, the other screens stop without a word",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "LogString(asked + \"playing on \" + std::to_string(playing) + \" of \" + std::to_string(screens) + \" screens; it couldn't be started on the rest\");",
 					"to": "(void)0;"
 				}
@@ -719,7 +718,7 @@
 			"name": "OLD: a Hudson run says nothing about not looking for film screens",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/winmain.cpp",
+					"file": "avpx/game/main/winmain.cpp",
 					"from": "LogString(\"film screens: not looked for in a Hudson run, so no level film plays in it\");",
 					"to": "(void)0;"
 				}
@@ -729,7 +728,7 @@
 			"name": "FMV INDEX: a video screen takes its picture's place among the valid textures as its number, as before (Bishop's FMV index card)",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "texID_t const textureID = fmvTextures[i].textureID;",
 					"to": "texID_t const textureID = i;"
 				}
@@ -739,7 +738,7 @@
 			"name": "FMV INDEX: a frame is copied into a texture of any bits a texel",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
 					"to": "if (surfaceWidth < width || surfaceHeight < height)"
 				}
@@ -749,7 +748,7 @@
 			"name": "FMV INDEX: a frame is copied into a texture the card made narrower than the frame",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
 					"to": "if (bitsPerPixel != 32 || surfaceHeight < height)"
 				}
@@ -759,7 +758,7 @@
 			"name": "FMV INDEX: a frame is copied into a texture the card made with fewer rows than the frame",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (bitsPerPixel != 32 || surfaceWidth < width || surfaceHeight < height)",
 					"to": "if (bitsPerPixel != 32 || surfaceWidth < width)"
 				}
@@ -769,7 +768,7 @@
 			"name": "FMV INDEX: a frame is copied into a texture locked with rows narrower than the frame's",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if ((uint64_t)pitch < (uint64_t)width * sizeof(uint32_t))",
 					"to": "if (false)"
 				}
@@ -779,7 +778,7 @@
 			"name": "FMV INDEX: a frame of any size is copied, though the screen's buffer is only 128 square",
 			"changes": [
 				{
-					"file": "3dc/FmvCutscenes.cpp",
+					"file": "avpx/engine/film/FmvCutscenes.cpp",
 					"from": "if (width != kFMVTextureSize || height != kFMVTextureSize)",
 					"to": "if (false)"
 				}

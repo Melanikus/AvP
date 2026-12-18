@@ -365,18 +365,18 @@ int main()
 
 	printf("Reading the real code:\n");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 	std::string const allowed = FunctionStartingWith(menus, "int MaxDifficultyLevelAllowed(");
 	Check(allowed.find("ProfileChecks_DifficultiesAllowed(UserProfilePtr->LevelCompleted[playerID][level-1])") != std::string::npos, "the menu's number of difficulties goes through the check");
 
-	std::string const profiles = ReadSourceFile("3dc/avp/win95/frontend/user_profile.cpp");
+	std::string const profiles = ReadSourceFile("avpx/game/menus/user_profile.cpp");
 	std::string::size_type const read = profiles.find("ReadFile(rif_file, profilePtr, sizeof(AVP_USER_PROFILE)");
 	std::string::size_type const limit = profiles.find("ProfileChecks_LimitLevels(profilePtr->LevelCompleted)", read == std::string::npos ? 0 : read);
 	std::string::size_type const added = profiles.find("InsertProfileIntoList(profilePtr)", read == std::string::npos ? 0 : read);
 	Check(read != std::string::npos && limit != std::string::npos && limit < added, "and a profile's levels are limited as soon as they're read, before anything can use them");
 	Check(profiles.find("MultiplayerCallsign[sizeof(profilePtr->MultiplayerCallsign) - 1] = 0") != std::string::npos, "and its multiplayer name has an end");
 
-	std::string const cheats = ReadSourceFile("3dc/avp/cheatmodes.cpp");
+	std::string const cheats = ReadSourceFile("avpx/game/menus/cheatmodes.cpp");
 	Check(cheats.find("ProfileChecks_StepToAllowed(speciesPtr, NUMBER_OF_SPECIES, searchForward,") != std::string::npos, "and the species slider uses the search that ends, over all its choices");
 	Check(cheats.find("ProfileChecks_StepToAllowed(environmentPtr, NUMBER_OF_ENVIRONMENTS, searchForward,") != std::string::npos, "and so does the environment slider");
 	Check(cheats.find("ProfileChecks_StepToAllowed(cheatModePtr, MAX_NUMBER_OF_CHEATMODES, searchForward,") != std::string::npos, "and the cheat-mode slider");

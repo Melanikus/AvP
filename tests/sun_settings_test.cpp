@@ -1,4 +1,4 @@
-// sun_settings_test.cpp: tries 3dc/sun_settings.h, the list of what a level can choose about its sun, and its record AVPXSUNS read as
+// sun_settings_test.cpp: tries avpx/game/weather-water/sun_settings.h, the list of what a level can choose about its sun, and its record AVPXSUNS read as
 // hostile bytes (Tao 3). Added 2026-12-06 for the AvP port.
 // Modified 2026-12-07 for the AvP port:
 //   a launch word may be read in sun_launch_words.h too, where the sun's own five are read now
@@ -119,9 +119,9 @@ static void TestTheTable()
 	FirstWrong keys, places, ranges, picks, words, lowests, applies, launches, pages, found;
 	int lastPage = SunSettings::kStarPage;
 	std::string onPage[SunSettings::kPages];
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
 	// the sun's own five launch words are read in sun_launch_words.h, which winmain.cpp calls (moved there 2026-12-07 for the AvP port)
-	std::string const sunWords = ReadSourceFile("3dc/sun_launch_words.h");
+	std::string const sunWords = ReadSourceFile("avpx/game/weather-water/sun_launch_words.h");
 
 	for (int which = 0; which < SunSettings::kRows; which++)
 	{

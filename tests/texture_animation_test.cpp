@@ -191,10 +191,10 @@ static void TestThePlaces()
 // The game's own files, read as text
 static void TestJoiningTheGame()
 {
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
-	std::string const animationChunk = ReadSourceFile("3dc/win95/animation_chunk.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
+	std::string const animationChunk = ReadSourceFile("avpx/engine/files/animation_chunk.cpp");
 
 	Check(!shapes.empty() && !render.empty() && !loader.empty() && !animationChunk.empty(), "the game's files are there to read");
 
@@ -223,8 +223,8 @@ static void TestJoiningTheGame()
 	Check(Has(animationChunk, "static int const animation_corners = 3;") && Has(animationChunk, "if (corners != animation_corners || sequences < 1)"), "and the count it reads is two numbers for each of 3 corners, which the chunk's own check has made sure of");
 
 	// The game builds the rules
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\texture_animation.cpp"), "the game builds these rules");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\texture_animation.cpp"), "and the project's list of files shows them");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "avpx\\renderer\\shared\\texture_animation.cpp"), "the game builds these rules");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\renderer\\shared\\texture_animation.cpp"), "and the project's list of files shows them");
 }
 
 int main()

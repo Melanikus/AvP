@@ -364,9 +364,9 @@ static std::string Between(const std::string &text, const char *from, const char
 // and from marwep.rif, as it always did, when it isn't.
 static void TestWhereTheModelComesFrom()
 {
-	std::string const hooks = ReadSourceFile("3dc/avp/weapon_hooks.cpp");
-	std::string const weapons = ReadSourceFile("3dc/avp/weapons.cpp");
-	std::string const npcs = ReadSourceFile("3dc/avp/win95/npcsetup.cpp");
+	std::string const hooks = ReadSourceFile("avpx/game/weapons/weapon_hooks.cpp");
+	std::string const weapons = ReadSourceFile("avpx/game/weapons/weapons.cpp");
+	std::string const npcs = ReadSourceFile("avpx/game/levels/npcsetup.cpp");
 	std::string const choice = Between(hooks, "char *Weapon_ModelFileFor(TEMPLATE_WEAPON_DATA const *row)\n{", "\n}\n");
 	std::string const marine = Between(npcs, "if (AvP.PlayerType == I_Marine || Load_HNPC[HNPC_Marine])", "// The Predator's staff is drawn");
 

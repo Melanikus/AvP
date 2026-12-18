@@ -1,4 +1,4 @@
-// gl_editor_shader_probe.cpp: DRAWS with the OpenGL shaders of the level editor's Sky Map balls (shaders/glsl/editorBall.vsh.glsl, editorBall.psh.glsl, editorHoleBall.psh.glsl) on a real
+// gl_editor_shader_probe.cpp: DRAWS with the OpenGL shaders of the level editor's Sky Map balls (avpx/shaders/glsl/editorBall.vsh.glsl, editorBall.psh.glsl, editorHoleBall.psh.glsl) on a real
 // OpenGL 3.3 core window that is never shown, reads the picture back and checks the pixels. Written 2026-12-16 for the AvP port (Open Inteng on OpenGL).
 //
 // WHAT IT TRIES. That each of the three pixel shaders compiles and links with the vertex shader, with the files they take in (#include) put in as the loader puts them in, and that what
@@ -93,10 +93,10 @@ static std::string ReadShaderText(const std::string &path)
 	return text;
 }
 
-// A file of shaders/glsl/ with the files its #include lines name put in their places, one level, as the loader does it. "" if a file is missing.
+// A file of avpx/shaders/glsl/ with the files its #include lines name put in their places, one level, as the loader does it. "" if a file is missing.
 static std::string FileWithIncludes(const std::string &name)
 {
-	std::string const body = ReadShaderText(root + "/shaders/glsl/" + name);
+	std::string const body = ReadShaderText(root + "/avpx/shaders/glsl/" + name);
 	std::string out;
 	size_t at = 0;
 
@@ -126,7 +126,7 @@ static std::string FileWithIncludes(const std::string &name)
 		if (line.compare(0, 10, "#include \"") == 0)
 		{
 			size_t const close = line.find('"', 10);
-			std::string const taken = ReadShaderText(root + "/shaders/glsl/" + line.substr(10, close - 10) + ".glsl");
+			std::string const taken = ReadShaderText(root + "/avpx/shaders/glsl/" + line.substr(10, close - 10) + ".glsl");
 
 			if (taken.empty())
 			{

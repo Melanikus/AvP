@@ -92,7 +92,7 @@ static void TestTheZoneAlert()
 {
 	puts("A zone alert typed at the console (bh_marine.cpp Console_ZoneAlert):");
 
-	std::string const alert = Between(ReadSourceFile("3dc/avp/bh_marine.cpp"), "void Console_ZoneAlert(int input)", "\n}\n");
+	std::string const alert = Between(ReadSourceFile("avpx/game/creatures/bh_marine.cpp"), "void Console_ZoneAlert(int input)", "\n}\n");
 
 	Check(Has(alert, "if ((input<=0)||(input>=ModuleArraySize))"),
 		"a number below 1 means the player's own module too: ZONEALERT -1 read the module list one place before its start");
@@ -105,7 +105,7 @@ static void TestTheAdjacencies()
 {
 	puts("The adjacencies shown each frame (player.cpp ShowAdjacencies):");
 
-	std::string const show = Between(ReadSourceFile("3dc/avp/player.cpp"), "void ShowAdjacencies(void) {", "Adjacencies TO Player's Module");
+	std::string const show = Between(ReadSourceFile("avpx/game/player/player.cpp"), "void ShowAdjacencies(void) {", "Adjacencies TO Player's Module");
 
 	Check(ComesBefore(show, "if (!playerPherModule || !playerPherModule->m_aimodule)", "playerPherModule->m_aimodule->m_module_ptrs"),
 		"with the player in no module (or a module with no AI module) it stops before reading them: each frame it read them through 0");
@@ -116,7 +116,7 @@ static void TestThePaintball()
 {
 	puts("The paintball decal drawn each frame (paintball.cpp PaintBallMode_DrawCurrentDecalAtTarget):");
 
-	std::string const paint = Between(ReadSourceFile("3dc/avp/paintball.cpp"), "extern void PaintBallMode_DrawCurrentDecalAtTarget(void)", "\n}\n");
+	std::string const paint = Between(ReadSourceFile("avpx/game/effects/paintball.cpp"), "extern void PaintBallMode_DrawCurrentDecalAtTarget(void)", "\n}\n");
 
 	Check(ComesBefore(paint, "if (!playerPherModule)", "playerPherModule->m_index"),
 		"with the player in no module no decal is drawn: each frame it read the decal's module from the player's through 0");
@@ -128,7 +128,7 @@ static void TestTheCameraLine()
 {
 	puts("The camera's place for module linking (win95/screenshot.cpp LogCameraPosForModuleLinking):");
 
-	std::string const camera = Between(ReadSourceFile("3dc/avp/win95/screenshot.cpp"), "void LogCameraPosForModuleLinking()", "\n}\n");
+	std::string const camera = Between(ReadSourceFile("avpx/renderer/shared/screenshot.cpp"), "void LogCameraPosForModuleLinking()", "\n}\n");
 
 	Check(!Has(camera, "strcpy("), "a module's name, from the level file, is never copied without its length known");
 	Check(ComesBefore(camera, "> sizeof(output_buffer)", "avp_open_userfile"),

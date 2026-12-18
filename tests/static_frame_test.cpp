@@ -1,4 +1,4 @@
-// The test for 3dc/static_frame.cpp: putting a frame's ranges in order, and comparing two routes' pictures.
+// The test for avpx/renderer/shared/static_frame.cpp: putting a frame's ranges in order, and comparing two routes' pictures.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this with the real static_frame.cpp, and the program gives back a non-zero result if any check failed. It uses no files,
@@ -516,9 +516,9 @@ static std::string Between(const std::string &text, const char *from, const char
 
 static void CheckTheDrawing()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const pictures = ReadSourceFile("3dc/surface_pictures.cpp");
-	std::string const list = ReadSourceFile("3dc/RenderList.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const pictures = ReadSourceFile("avpx/renderer/direct3d9/surface_pictures.cpp");
+	std::string const list = ReadSourceFile("avpx/renderer/shared/RenderList.cpp");
 	std::string const onTies = Between(render, "static void SayWhetherTheRoutesDifferOnTies", "// Draws the pictures both ways and compares them.");
 	std::string const surfaceRoutes = Between(render, "static void CompareSurfaceRoutes", "static void CompareSceneRoutes");
 	std::string const sceneRoutes = Between(render, "static void CompareSceneRoutes", "// There are two ways to show a shadow.");

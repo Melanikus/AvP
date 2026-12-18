@@ -63,8 +63,8 @@ jobs:
         with:
           name: symbols
           path: |
-            win32/VS2026/Win32/Release/*.pdb
-            win32/VS2026/Win32/Release/*.map
+            projects/windows/Win32/Release/*.pdb
+            projects/windows/Win32/Release/*.map
           if-no-files-found: error
 
       # What the Linux builds need and the Windows build has just fetched and built: the three pinned archives vcpkg downloaded (OpenAL Soft, fmt and fmt's patch;
@@ -118,7 +118,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check win32/VS2026/AvPGL.vcxproj
+      - name: Check projects/windows/AvPGL.vcxproj
         run: node tools/make-avpgl-vcxproj.js --check
 
   # The Windows program that draws with OpenGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
@@ -145,7 +145,7 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild was not found' }
-          & $msbuild win32\VS2026\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false
+          & $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false
           if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
 
       # What the program is, said by what it imports: the OpenGL program must import OPENGL32.dll and no Direct3D library, and the Direct3D one must import no OpenGL
@@ -153,7 +153,7 @@ jobs:
       - name: Check what the OpenGL program imports
         shell: pwsh
         run: |
-          $exe = 'win32\VS2026\Win32\ReleaseGL\AvPxGL.exe'
+          $exe = 'projects\windows\Win32\ReleaseGL\AvPxGL.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

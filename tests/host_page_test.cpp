@@ -263,7 +263,7 @@ int main()
 
 	// THE WORDS SINCE VERSION 118 (modified 2026-12-03 for the AvP port: approval is gone): no page says a server approved or refused
 	// this PC, or must let it in, or that a player asks one for access, and the host page says a server that answered can be chosen.
-	std::string const language = FileText("3dc/avp/language.cpp");
+	std::string const language = FileText("avpx/engine/text/language.cpp");
 	Check(!Has(language, "\"Not approved on \"") && !Has(language, "refused this PC") && !Has(language, "approved you") &&
 		!Has(language, "let this PC in") && !Has(language, "for access") &&
 		Has(language, "\t\"Host your game on this server: players join it through its relay. Only a server that answered can be chosen.\",\n") &&
@@ -273,15 +273,15 @@ int main()
 	// And a relay that doesn't answer a handshake (added 2026-12-03 for the AvP port, version 118): the relay answers no refusal, so its
 	// words say what it may be and what the player can do, never to ask for access, which nothing does any more. A wrong password has
 	// words of its own (NetRelay_WhyAfterPassword).
-	std::string const networking = FileText("3dc/networking.cpp");
+	std::string const networking = FileText("avpx/engine/network/networking.cpp");
 	Check(!Has(networking, "for access") && !Has(networking, "been approved") &&
 		Has(networking, "case kNetRelayV2NoAnswer: return \"the relay didn't answer (it may be down or busy, or this PC's key may be banned there: try again in a moment)\";\n"),
 		"a relay that didn't answer is told in words that say what it may be and to try again, never to ask for access");
 
 	// THE GAME'S HALF, read as text: what the rules can't prove alone
 	printf("The game's half (host_page.cpp, menus.cpp)\n");
-	std::string const page = FileText("3dc/avp/win95/frontend/host_page.cpp");
-	std::string const menus = FileText("3dc/avp/win95/frontend/menus.cpp");
+	std::string const page = FileText("avpx/game/menus/host_page.cpp");
+	std::string const menus = FileText("avpx/game/menus/menus.cpp");
 	Check(!page.empty() && !menus.empty(), "the page's file and the menus' file are there");
 
 	std::string const opened = Slice(page, "bool HostPage_Opened(AVPMENU_ELEMENT *rows, int room)\n{", "\n}\n");
@@ -328,7 +328,7 @@ int main()
 
 	// The Multiplayer page's rows: the player's name, the Online row, then the rows that host, and no Host on row (moved here from
 	// server_yes_page_test, 2026-11-11)
-	std::string const data = FileText("3dc/avp/win95/frontend/menu_data.cpp");
+	std::string const data = FileText("avpx/game/menus/menu_data.cpp");
 	std::string const setter = Slice(data, "void MenuData_SetMultiplayerRows(void)\n{", "\n}\n");
 	size_t const nameRow = setter.find("= PlayerNameRow;");
 	size_t const onlineRow = setter.find("= OnlineRow;");
@@ -343,7 +343,7 @@ int main()
 	Check(Has(setter, "\tAvPMenu_Multiplayer[row++] = OnlineRow;\n\n") && Has(setter, "\tif (RelayList_LineCount() > 0)\n\t{\n"
 		"\t\tAvPMenu_Multiplayer[row++] = StartGameRow;\n\t\tAvPMenu_Multiplayer[row++] = CoopRow;\n\t\tAvPMenu_Multiplayer[row++] = JoinGameRow;\n\t}\n") &&
 		Count(setter, "AvPMenu_Multiplayer[row++] =") == 6, "with no good servers.cfg line, the Multiplayer page has no Start game, Co-op campaign or Join game");
-	std::string const online = FileText("3dc/avp/win95/frontend/online_page.cpp");
+	std::string const online = FileText("avpx/game/menus/online_page.cpp");
 	std::string const top = Slice(online, "void OnlineLines_DrawTop(int chosen)\n{", "\n}\n");
 	size_t const off = top.find("\tif (!RelayList_PlaysOnline())\n\t{\n\t\tSmallLine(GetTextString(TEXTSTRING_ONLINE_OFF), kOnlinePageRefusedTop, ONE_FIXED / 2);\n\t\treturn;\n\t}\n");
 	Check(off != std::string::npos && off < top.find("const char *const fileWords = RelayList_FileWords();") && Count(online, "TEXTSTRING_ONLINE_OFF") == 1 &&
@@ -369,7 +369,7 @@ int main()
 	std::string const passwordRows = Slice(online, "bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)\n{", "\n}\n");
 	Check(Has(passwordRows, "OnlineLines_PasswordLine(words, typed, NetRelay_PasswordIsGood(row->TextPtr, typed), refused, typing, field, sizeof(field));") &&
 		Count(passwordRows, "row->TextPtr") == 2, "it's drawn as stars: what's typed is only measured and checked, never drawn");
-	std::string const passwordMenus = FileText("3dc/avp/win95/frontend/menus.cpp");
+	std::string const passwordMenus = FileText("avpx/game/menus/menus.cpp");
 	Check(Has(passwordMenus, "bool const mayRewrite = AvPMenus.CurrentMenu == AVPMENU_ONLINE && !AvPMenus.UserEnteringText;") &&
 		Has(passwordMenus, "if (OnlineLines_Frame(mayRewrite ? &chosen : NULL))"), "the rows are written again for a line found to ask later, never while something is typed");
 	Check(Has(online, "\tif (row->ElementID == AVPMENU_ELEMENT_TEXTFIELD)\n\t{\n\t\treturn -1;\n\t}") && !Has(online, "OnlinePageName"),
@@ -379,15 +379,15 @@ int main()
 	// at all: a relay is to know the player by an ID worked out from the PC and the line as it's sent (not sent yet: networking.cpp's
 	// PlayerIdForTheLine), and nothing on the pages can change it. So there is nothing to load, to make, or to ask about, and no page for
 	// the question.
-	std::string const menusHeader = FileText("3dc/avp/win95/frontend/menus.h");
+	std::string const menusHeader = FileText("avpx/game/menus/menus.h");
 	Check(online.size() > 1000 && menusHeader.size() > 1000 && !Has(online, "TakeTheIdentity") && !Has(online, "Net_OurIdentity") &&
 		!Has(online, "Net_MakeNewIdentity") && !Has(online, "Net_KeptIdentityResult") && !Has(online, "net_identity_run.h") &&
 		!Has(online, "kOnlineNewIdentity") && !Has(menusHeader, "AVPMENU_ONLINE_NEW_IDENTITY") &&
-		!Has(FileText("3dc/avp/win95/frontend/online_page.h"), "OnlineLines_DrawQuestion") &&
-		!Has(FileText("3dc/avp/win95/frontend/menu_data.cpp"), "AvPMenu_OnlineNewIdentity"),
+		!Has(FileText("avpx/game/menus/online_page.h"), "OnlineLines_DrawQuestion") &&
+		!Has(FileText("avpx/game/menus/menu_data.cpp"), "AvPMenu_OnlineNewIdentity"),
 		"the pages neither load, make nor ask about an identity of this PC's: none is kept since version 118, and its question's page is gone");
-	Check(Has(FileText("3dc/avp/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later release.\",\n") &&
-		Has(FileText("3dc/avp/langenum.h"), "\tTEXTSTRING_SERVERS_FILE_NOT_USED,        // before the game's words for why no line is used (RelayList_FileWords)\n"
+	Check(Has(FileText("avpx/engine/text/language.cpp"), "\t\"servers.cfg isn't used:\",\n\t\"This version of the game plays no online games: online play comes in a later release.\",\n") &&
+		Has(FileText("avpx/engine/text/langenum.h"), "\tTEXTSTRING_SERVERS_FILE_NOT_USED,        // before the game's words for why no line is used (RelayList_FileWords)\n"
 		"\tTEXTSTRING_ONLINE_OFF,"), "and those words are \"This version of the game plays no online games: online play comes in a later release.\", in their id's place");
 	Check(Has(data, "static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };") &&
 		Has(data, "{AVPMENU_FONT_SMALL,\tTEXTSTRING_HOSTPAGE_TITLE,\t\t\tAvPMenu_HostOn,\t\t\t\t\tAVPMENU_MULTIPLAYER, 0},"),

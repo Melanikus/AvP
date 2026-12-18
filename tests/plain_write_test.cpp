@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/plain_write.h opens a file to write it without ever writing through a link: a symbolic link, a junction for its folder, or a
+// avpx/engine/files/plain_write.h opens a file to write it without ever writing through a link: a symbolic link, a junction for its folder, or a
 // second name (a hard link) of another file. Before it, the game wrote its settings, profiles, saves and logs with a plain CreateFile or
 // fopen, which follows whatever is at the name, so a link put there by anyone made the game empty and write some other file.
 //
@@ -47,7 +47,7 @@ const std::string & FF_GetFastFileName(int32_t)
 	return noName;
 }
 
-// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// FileStream says in the game's log why a file too big to read isn't read (avpx/engine/files/input_file_size.h). Every file this test opens is small,
 // so it never says anything there; this stand-in for the game's log writes nowhere.
 void LogString(const std::string &)
 {
@@ -637,11 +637,11 @@ static bool IsJudgedItself(const std::string &name)
 {
 	static const char *const judged[] =
 	{
-		"3dc/plain_write.h",            // this: the folder held, the name opened as itself and judged, the same file written
-		"3dc/log_files.h",              // the game's log: FILE_FLAG_OPEN_REPARSE_POINT, then LogFiles_HandleIsPlainFile, before anything is written
-		"3dc/level_log.h",              // the level log: the same, on its own handle
-		"3dc/mark_files.h",             // the editor's marks: CREATE_NEW with FILE_FLAG_OPEN_REPARSE_POINT, so only a new file, made as itself
-		"3dc/servers_yes_store.cpp",   // the player's yeses: CREATE_NEW in %LOCALAPPDATA%\AVPx, and its reads refuse links (servers_yes_store.h)
+		"avpx/engine/files/plain_write.h",            // this: the folder held, the name opened as itself and judged, the same file written
+		"avpx/engine/files/log_files.h",              // the game's log: FILE_FLAG_OPEN_REPARSE_POINT, then LogFiles_HandleIsPlainFile, before anything is written
+		"avpx/engine/files/level_log.h",              // the level log: the same, on its own handle
+		"avpx/testing/support/mark_files.h",             // the editor's marks: CREATE_NEW with FILE_FLAG_OPEN_REPARSE_POINT, so only a new file, made as itself
+		"avpx/engine/network/servers_yes_store.cpp",   // the player's yeses: CREATE_NEW in %LOCALAPPDATA%\AVPx, and its reads refuse links (servers_yes_store.h)
 	};
 
 	for (const char *one : judged)
@@ -1017,8 +1017,8 @@ static void TestTheGameUsesIt()
 {
 	puts("where the game writes, by reading");
 
-	std::string const utilities = ReadSource("3dc/utilities.cpp");
-	Check(!utilities.empty(), "3dc/utilities.cpp is read (run from the top of the repository)");
+	std::string const utilities = ReadSource("avpx/engine/files/utilities.cpp");
+	Check(!utilities.empty(), "avpx/engine/files/utilities.cpp is read (run from the top of the repository)");
 
 	std::string const userfile = FunctionText(utilities, "FILE *avp_open_userfile(");
 	std::string const plainfile = FunctionText(utilities, "FILE *avp_fopen(");
@@ -1031,20 +1031,20 @@ static void TestTheGameUsesIt()
 	Check(createfile.find("dwCreationDisposition != OPEN_EXISTING") != std::string::npos && createfile.find("(dwDesiredAccess & ~reads) != 0") != std::string::npos,
 		"and anything but a plain read of a file that is there (OPEN_ALWAYS makes one; DELETE, WRITE_DAC and the like change one) goes through it too");
 
-	std::string const stream = FunctionText(ReadSource("3dc/FileStream.cpp"), "bool FileStream::OpenActual(");
+	std::string const stream = FunctionText(ReadSource("avpx/engine/files/FileStream.cpp"), "bool FileStream::OpenActual(");
 	Check(stream.find("PlainWrite_Open(") != std::string::npos, "FileStream opens a file to write only through PlainWrite_Open");
 
-	std::string const save = ReadSource("3dc/save_file_write.h");
+	std::string const save = ReadSource("avpx/game/levels/save_file_write.h");
 	Check(save.find("PlainWrite_Open(") != std::string::npos && save.find("::CreateFileA(") == std::string::npos, "a saved game's new file is made through PlainWrite_Open");
 
-	std::string const rif = ReadSource("3dc/win95/mishchnk.cpp");
+	std::string const rif = ReadSource("avpx/engine/files/mishchnk.cpp");
 	Check(rif.find("CreateFileA (temp_name, GENERIC_WRITE") == std::string::npos, "a level's new file (mishchnk.cpp) is never made with a plain CreateFileA");
 
 	// No other raw way to write, anywhere in the game's own code (every file under 3dc): no plain fopen in a writing mode, and no plain
 	// CreateFile asking to write. The only ones left are in the files that judge what they open themselves.
 	std::vector<std::string> sources;
-	FindSources("3dc", &sources);
-	FindSources("win32", &sources);   // the Direct3D code there (d3_func.cpp) writes the screenshot
+	FindSources("avpx", &sources);   // the Direct3D code there (d3_func.cpp) writes the screenshot
+	FindSources("projects", &sources);
 	Check(sources.size() > 500, "the game's source files under 3dc and win32 are found to be read");
 
 	std::vector<std::string> raw;

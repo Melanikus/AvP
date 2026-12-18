@@ -82,7 +82,7 @@ if (-not $visualStudio) { Write-Error 'Visual Studio with the C++ tools was not 
 # the same as the game.
 $env:PATH = "$(Split-Path -Parent $vswhere);$env:PATH"
 Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
-# THE ONE COMPILER (win32/msvc-pin.props): the tests are built with the same MSVC as the game (-vcvars_ver). On GitHub's runner it is installed
+# THE ONE COMPILER (projects/windows/msvc-pin.props): the tests are built with the same MSVC as the game (-vcvars_ver). On GitHub's runner it is installed
 # first, from Microsoft's own installer (tools/install-msvc-pin.ps1, as tools/build-and-package.ps1 does); anywhere else, the tests stop if it isn't there.
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
@@ -311,7 +311,7 @@ foreach ($test in $tests)
 {
     # STATIC-UNDO-1: a test is built the way the game is, with the C runtime as DLLs (/MD), so it runs the runtime the game runs. Not with the
     # runtime inside it (/MT), and not with the debug runtime (/MDd, /MTd), which no player has. The game's own settings are in
-    # win32/VS2026/AvP.vcxproj. It's checked before anything is built, so the reason is plain, and a test copied from an older branch, still
+    # projects/windows/AvP.vcxproj. It's checked before anything is built, so the reason is plain, and a test copied from an older branch, still
     # on /MT, is caught here instead of passing on a runtime the game doesn't use.
     $settings = [System.IO.File]::ReadAllText($test.FullName)
 

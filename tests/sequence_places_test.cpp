@@ -245,7 +245,7 @@ static std::string WithoutSpaces(std::string const & text)
 // model's loader stops the game on that 0, saying why, instead of writing through it.
 static void ModelBuildingUsesThePlaces()
 {
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 	int const asked = TimesIn(loader, "get_frames_by_place(");
 	int const byOwnPlace = TimesIn(loader, "frame_ref_no");
 	char what[300];

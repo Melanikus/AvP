@@ -1,4 +1,4 @@
-// The test for 3dc/light_choice.cpp, which works out how much of a light reaches what's on screen. Written 2026-11-06 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/light_choice.cpp, which works out how much of a light reaches what's on screen. Written 2026-11-06 by Melanikus for the AvP port.
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   other marines' lamps that are real lights come first too, with the player's own lights and flares
 //
@@ -207,7 +207,7 @@ static void TheListStaysItsSize()
 	Check(samples.count == 0 && samples.totalWeight == 0.0f && samples.leastWorthKeeping == 0.0f, "and forgetting starts again from nothing");
 }
 
-// LightShape in shaders/lightShapes.fxh, as it's written there, for comparing
+// LightShape in avpx/shaders/hlsl/lightShapes.fxh, as it's written there, for comparing
 static float ShaderShape(float const *light, float const *position, float const *normal, float range, bool baked)
 {
 	float const toX = light[0] - position[0], toY = light[1] - position[1], toZ = light[2] - position[2];
@@ -429,11 +429,11 @@ static std::string Between(std::string const &text, char const *from, char const
 
 static void TheRealGame()
 {
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const shader = ReadSourceFile("shaders/lightShapes.fxh");
-	std::string const limits = ReadSourceFile("3dc/d3d_render.h");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
+	std::string const limits = ReadSourceFile("avpx/renderer/shared/d3d_render.h");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
 
 	// If the shader's sums change, the score has to change with them
 	Check(Has(shader, "return cos(1.5707963f * reach) * saturate(turned);"), "the shader still has the baked sum that LightChoice_LightOnOneSurface copies");
@@ -460,12 +460,12 @@ static void TheRealGame()
 	Check(Has(choosing, "LightChoice_KeepTheLargest(&lightChoiceSamples);\n\tnumSteady = "), "only the largest samples are scored, which is what holds the cost down");
 	Check(Has(Between(choosing, "lightsThisFrame.briefChosen = numBrief;", "ToyFoundLight chosen[kToyMostLights];"), "LightChoice_Forget(&lightChoiceSamples);"), "and the samples start again for the frame about to be drawn");
 	Check(Has(Between(choosing, "if (!ToyShadowsMode || (CurrentVisionMode != VISION_MODE_NORMAL && !echoMode))", "return;"), "LightChoice_Forget(&lightChoiceSamples);"), "and when nothing's chosen, so old ones can't meet a newer view");
-	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "LightChoice_Forget(&lightChoiceSamples);\n\n\t\t// after StartGame, because that's when every module that's controlled by something has been told so\n\t\tStaticLevel_BuildThisLevel();"), "a new level starts with nothing to go by");
+	Check(Has(ReadSourceFile("avpx/game/main/winmain.cpp"), "LightChoice_Forget(&lightChoiceSamples);\n\n\t\t// after StartGame, because that's when every module that's controlled by something has been told so\n\t\tStaticLevel_BuildThisLevel();"), "a new level starts with nothing to go by");
 
 	std::string const keeping = Between(shapes, "static int KeepTheLightsThatShowMost(", "// The lights chosen for this frame");
 
 	Check(Has(keeping, "if (!LightChoice_HasSamples(lightChoiceSamples) || StaticSceneOn || ShadowLightsByNearest)"), "with nothing to go by, or walls that were never noted, or if -shadownearest asks, it goes by nearest");
-	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "if (devSwitch(\"-shadownearest\"))\n\t\t{\n\t\t\tShadowLightsByNearest = 1;"), "-shadownearest needs -dev");
+	Check(Has(ReadSourceFile("avpx/game/main/winmain.cpp"), "if (devSwitch(\"-shadownearest\"))\n\t\t{\n\t\t\tShadowLightsByNearest = 1;"), "-shadownearest needs -dev");
 	Check(Has(Between(render, "static const ShadowTuningNumber shadowTuning[] =", "static float const shadowSurfaceBiasAsBuilt"), "&ShadowLightsByNearest"), "and a network game puts it back");
 	Check(Has(render, "int ShadowLightsByNearest = 0;"), "and it starts off");
 	Check(Has(keeping, "return (numFound < most) ? numFound : most;"), "keeping the list as it came");
@@ -495,7 +495,7 @@ static void TheRealGame()
 	Check(Has(dimming, "if (FAILED(savedCardSettings ? savedCardSettings->Capture()"), "and it changes nothing if it couldn't be saved");
 
 	// The game is built with it
-	Check(Has(project, "..\\..\\3dc\\light_choice.cpp"), "the game is built with it");
+	Check(Has(project, "..\\..\\avpx\\renderer\\shared\\light_choice.cpp"), "the game is built with it");
 }
 
 int main()

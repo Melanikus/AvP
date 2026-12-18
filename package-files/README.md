@@ -30,7 +30,7 @@ by Melanikus in 3ds Max R3, as its modeller and animator.
 
 **Made here from plain sums**, with nothing recorded or taken from anywhere else:
 
-- `sound/echo_click.wav`: the Alien's click in the echo sense (`3dc/echo_sense.h`), made by `node tools/echo_click.js`,
+- `sound/echo_click.wav`: the Alien's click in the echo sense (`avpx/game/player/echo_sense.h`), made by `node tools/echo_click.js`,
   the same bytes every time (its SHA-256 is its line in `SHA256SUMS.txt`). It's the one sound file the package checks take, by that
   exact name. Added 2026-12-03 for the AvP port.
 
@@ -54,7 +54,7 @@ Not covered by those: the loaders don't build the models' moving parts, and noth
 Added 2026-12-14 for the AvP port. About 7.4 MB in all.
 
 - `graphics/AvPx/planets/`: the 42 pictures a planet or a moon of a level's star system can wear. Each is 512 x 256, DXT5, and
-  wraps once round its ball. The game's own list of them is `kShippedNames` in `3dc/star_picture_nearest.h`: a level only picks one
+  wraps once round its ball. The game's own list of them is `kShippedNames` in `avpx/game/weather-water/star_picture_nearest.h`: a level only picks one
   of those names, and never gives a path.
 - `graphics/AvPx/sky/clouds.rim`: the sky's cloud picture, 256 x 256, grey on black. AvPx draws it instead of the game's own
   `cloudy.RIM`, which is Rebellion's and can't be shipped.
@@ -80,6 +80,6 @@ wide as high. Then `tools/rimpng` made what the game reads, and read it back thr
 - `rimpng tosky <picture.png> clouds.rim --side 256` for the clouds. Joining the edges moved a pixel by at most 22 out of 255.
 
 **How they were checked.** The game takes a planet's picture only by a name on its own list, and only from this one folder. It checks
-the file before it uses it (`3dc/planet_picture_file.h`): its size before a byte is read, then DXT5, twice as wide as high, a size
+the file before it uses it (`avpx/game/weather-water/planet_picture_file.h`): its size before a byte is read, then DXT5, twice as wide as high, a size
 between 4 x 2 and 2048 x 1024, every smaller copy, and exactly as long as its heading says. These 43 files are byte for byte the
 copies in Melanikus's own game folder (compared 2026-12-14).

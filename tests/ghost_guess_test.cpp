@@ -1,4 +1,4 @@
-// The test for 3dc/ghost_guess.h, and a baseline of how figures move when news is late (issue #88). Written 2026-11-08 by Melanikus for
+// The test for avpx/engine/network/ghost_guess.h, and a baseline of how figures move when news is late (issue #88). Written 2026-11-08 by Melanikus for
 // the AvP port.
 //
 // WHAT IT DOES: part 1 checks the guess's sums one at a time. Part 2 runs them the way a network game does. A sender moves 60 times a
@@ -10,7 +10,7 @@
 //
 // WHAT'S THE GAME'S, AND WHAT'S A MODEL:
 // - the game's own: the guess's sums (ghost_guess.h, which the game calls), the approximate length of a speed (Approximate3dMagnitude,
-//   3dc/maths.cpp), and the marine's speed (read from 3dc/avp/pmove.cpp).
+//   avpx/engine/maths/maths.cpp), and the marine's speed (read from avpx/game/player/pmove.cpp).
 // - models, said as such:
 //   - the sender's rule for a full message or a small one (as AddNetMsg_PlayerState decides, pldnet.cpp; a SOURCE row checks its numbers
 //     are still these);
@@ -450,7 +450,7 @@ static bool ComesBefore(std::string const &text, std::string const &first, std::
 
 static void TheGameUsesIt()
 {
-	std::string const movement = ReadSourceFile("3dc/avp/pmove.cpp");
+	std::string const movement = ReadSourceFile("avpx/game/player/pmove.cpp");
 	std::string::size_type const at = movement.find("#define MARINE_MOVESCALE ");
 	Check(at != std::string::npos, "SOURCE: the marine's speed is read from the movement code");
 
@@ -461,11 +461,11 @@ static void TheGameUsesIt()
 
 	Check(marineSpeed > 0 && marineSpeed / 100 < 512, "SOURCE: and it's one a message can carry: in tenths of a metre a second, in 10 bits");
 
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
 	Check(Has(ghosts, "dynPtr->LinVelocity = GhostGuess_FrameSpeed(&ghostData->extrapTimer, &ghostData->extrapTimerLast, ghostData->velocity, NormalFrameTime, &stopped);"),
 		"SOURCE: each frame, the game moves a player's figure at the speed ghost_guess.h gives");
 
-	std::string const net = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const net = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 	Check(Has(net, "GhostGuess_Message(&ghostData->extrapTimer, &ghostData->extrapTimerLast, &ghostData->lastTimeRead, Approximate3dMagnitude(&diff) > 1000, playerTimer);"),
 		"SOURCE: a player's full message changes the clock through ghost_guess.h, with a change of speed of more than 1000");
 	Check(Has(net, "GhostGuess_Message(&ghostData->extrapTimer, &ghostData->extrapTimerLast, &ghostData->lastTimeRead, diff > 1500 || -diff > 1500, playerTimer);"),

@@ -245,23 +245,23 @@ static void CheckCallsMatch(const char *callingFile, const char *messageFile, in
 
 static void TestTheCallers()
 {
-	CheckCallsMatch("3dc/win95/list_tem.hpp", "3dc/win95/list_tem.cpp", 39);
-	CheckCallsMatch("3dc/avp/support/refobj.hpp", "3dc/avp/support/refobj.cpp", 3);
-	CheckCallsMatch("3dc/avp/support/reflist.hpp", "3dc/avp/support/reflist.cpp", 1);
+	CheckCallsMatch("avpx/engine/core/list_tem.hpp", "avpx/engine/core/list_tem.cpp", 39);
+	CheckCallsMatch("avpx/engine/core/refobj.hpp", "avpx/engine/core/refobj.cpp", 3);
+	CheckCallsMatch("avpx/engine/core/reflist.hpp", "avpx/engine/core/reflist.cpp", 1);
 
 	// A release build leaves every one of these checks out
-	std::string const lists = ReadSourceFile("3dc/win95/list_tem.hpp");
+	std::string const lists = ReadSourceFile("avpx/engine/core/list_tem.hpp");
 	Check(Has(lists, "#ifdef NDEBUG\n\t#define fail if (0)") && Has(lists, "#else\n\t#include \"fail.h\""), "a release build turns the list's checks into nothing, and only a build for finding bugs reads fail.h");
-	Check(Has(ReadSourceFile("3dc/avp/support/refobj.hpp"), "\t#include \"fail.h\"\n"), "the shared objects read the game's own fail.h");
+	Check(Has(ReadSourceFile("avpx/engine/core/refobj.hpp"), "\t#include \"fail.h\"\n"), "the shared objects read the game's own fail.h");
 
 	// Jamie Lokier's files are gone, and the game builds its own
 	Check(ReadSourceFile("3dc/win95/fail.cpp").empty() && ReadSourceFile("3dc/win95/fail.h").empty(), "Jamie Lokier's fail.cpp and fail.h are gone");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
-	Check(Has(project, "3dc\\fail.cpp") && !Has(project, "3dc\\win95\\fail.cpp"), "the game builds its own fail.cpp in their place");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\fail.cpp"), "and the project's list of files shows it");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
+	Check(Has(project, "avpx\\engine\\core\\fail.cpp") && !Has(project, "3dc\\win95\\fail.cpp"), "the game builds its own fail.cpp in their place");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\engine\\core\\fail.cpp"), "and the project's list of files shows it");
 
-	std::string const ours = ReadSourceFile("3dc/fail.cpp");
-	Check(Has(ours, "Credit: this does the job of Jamie Lokier's") && Has(ReadSourceFile("3dc/fail.h"), "Credit: this does the job of Jamie Lokier's fail()"), "both new files give him the credit");
+	std::string const ours = ReadSourceFile("avpx/engine/core/fail.cpp");
+	Check(Has(ours, "Credit: this does the job of Jamie Lokier's") && Has(ReadSourceFile("avpx/engine/core/fail.h"), "Credit: this does the job of Jamie Lokier's fail()"), "both new files give him the credit");
 	Check(Has(ours, "LogErrorString(std::string(\"the game stopped itself: \") + words);") && Has(ours, "exit(EXIT_FAILURE);"), "fail() writes its message as an error, and ends the game with the code for failure");
 }
 

@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/coop_reach.h: reading a level's room list, which comes from outside the code, and working out which rooms can be
+// avpx/testing/support/coop_reach.h: reading a level's room list, which comes from outside the code, and working out which rooms can be
 // reached through open doors. Every refusal of a bad file is checked by its exact reason, so a later check can't hide a
 // missing one.
 //

@@ -7,7 +7,7 @@ network protocol version 2:
 
 **Why:** a test written by us and code written by us can share a mistake, and then every test passes on a primitive that's wrong. A
 known answer from NIST, or one of Wycheproof's cases built to catch known mistakes, can't share it. `tests/pq_mlkem_test.cpp` and
-`tests/pq_mldsa_test.cpp` run every case here through the game's code (`3dc/pq_key_exchange.cpp`, `3dc/pq_signature_check.cpp`) and the
+`tests/pq_mldsa_test.cpp` run every case here through the game's code (`avpx/engine/network/pq_key_exchange.cpp`, `avpx/engine/network/pq_signature_check.cpp`) and the
 libraries under it (`vcpkg-overlay-ports/mlkem-native`, `vcpkg-overlay-ports/mldsa-native`).
 
 ## Where they're from
