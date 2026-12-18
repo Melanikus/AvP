@@ -8,7 +8,7 @@
 //
 // HOW: the game's build (projects/windows/AvP.vcxproj, target BakeShaders) runs it with no arguments. It works from its own folder, which its project
 // gives it (tools\shader_bake\<platform>\<configuration>\): D3DX9_43.dll and D3DCompiler_43.dll beside it, which the build copies there first;
-// the repository's shaders folder, four folders up; and the header it writes beside it, which the build then copies into its own folder. No path
+// the repository's avpx\shaders\hlsl folder, found four folders up; and the header it writes beside it, which the build then copies into its own folder. No path
 // comes from outside the program, so nothing handed to it can point it at another DLL or another file.
 // For each .vsh and .psh in the shaders folder, in name order, it:
 //   1. compiles the text with D3DX's own D3DXCompileShader, with the same entry, profile and flags as the game (vs_main or ps_main;
