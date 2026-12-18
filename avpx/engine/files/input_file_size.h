@@ -9,7 +9,8 @@
 // WHERE IT IS ASKED. The game opens a file to read through four doors: avp_fopen, avp_open_userfile and avp_CreateFile (utilities.cpp),
 // and FileStream::Open (FileStream.cpp). Each asks InputFile_SizeIsReadable (FileStream.h) about the file it has just opened, before any
 // of it is read, and closes it again when the answer is no, as if it couldn't be opened. The size is asked of the open file itself, never
-// of its name, so a file put in its place in between can't slip past. A file opened to be written isn't asked: it is the game's own output.
+// of its name, so a file put in its place in between can't slip past. A file opened only to be written isn't asked: it is the game's own
+// output. One opened with "+" reads as well, so it is asked (avp_fopen and avp_open_userfile, since 2026-12-18).
 //
 // THE OTHER WAYS IN (each read of a file that doesn't go through those doors, as of 2026-12-18, and why its size is safe):
 //   - the film decoders (dependencies/libbinkdec and libsmackerdec, FileStream::Open, a standard stream): each refuses a file of more than
@@ -28,7 +29,8 @@
 //   - posix (the Linux build): /proc/self/status a line at a time into 256 bytes, /dev/urandom a fixed count; os_compat_posix.cpp's
 //     CreateFile is the Linux body of the doors themselves (its windows.h only names it), and plain_write_posix.h's openat the Linux
 //     body of PlainWrite_Open;
-//   - plain_write.h's PlainWrite_FOpen opens to write; a mode with + would read too, and no code of the game asks one (2026-12-18);
+//   - plain_write.h's PlainWrite_FOpen opens to write; with a mode holding + it reads too, and avp_fopen and avp_open_userfile ask that
+//     file's size (no other code of the game asks such a mode, 2026-12-18);
 //   - hudson_video_writer.cpp and render_tripwire.cpp load Windows' own libraries by fixed names, from its own folder only, and
 //     platform_sound_posix.cpp libasound by a fixed name: the system's loader reads them, and the game reads none of their bytes.
 // A new reader goes through a door, or is added here with its own bound. tests/input_file_size_test.cpp holds the same list as data (its

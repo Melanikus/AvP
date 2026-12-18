@@ -16,8 +16,9 @@
 //   3. FileStream::Open, a file inside a fast file: what is asked is the size of the archive the file is in;
 //   4. InputFile_SizeIsReadable on a CreateFile handle (avp_CreateFile's way) and on an fopen FILE (avp_fopen's and avp_open_userfile's);
 // and, by reading the source, because utilities.cpp and ConfigFile.cpp need the whole game to run:
-//   5. avp_fopen and avp_open_userfile hand the FILE they opened to read to OpenedIfReadable, which asks; avp_CreateFile asks of the handle
-//      it opened to read; Config_Load asks of the stream it opened, and reads nothing when the answer is no;
+//   5. avp_fopen and avp_open_userfile hand the FILE they opened to read (with "r", or with "+", which reads as well as writes) to
+//      OpenedIfReadable, which asks; avp_CreateFile asks of the handle it opened to read; Config_Load asks of the stream it opened, and
+//      reads nothing when the answer is no;
 //   6. every other way of opening a file, in all the game's source (the folders tools/game-folders.txt names for this test): each fopen
 //      (and its kin), CreateFile (and its kin), standard file stream, POSIX or C library open, D3DX function that reads a file by its name,
 //      and other loader handed a file's name (LoadLibrary, dlopen and the like) is in a file on the list below (kReaders), as many times as
@@ -49,6 +50,9 @@
 // basic_ifstream, OpenFile and their like) and a new kind, the other loaders handed a name; a name wherever it is written, and in a string
 // of its own; the code read as the compiler reads it; every file read, whatever its ending; and the words of the rows that say a file only
 // writes, or only looks, checked.
+//
+// Modified 2026-12-18 for the AvP port: part 5 also checks that avp_fopen and avp_open_userfile ask the size of a file they open with "+"
+// (it reads as well as writes); before this change they didn't, and that check fails on utilities.cpp as it was.
 
 #include "FileStream.h"
 #include "FastFile.h"
@@ -403,6 +407,12 @@ static void TestTheOtherDoors()
 		"avp_open_userfile gives back a FILE opened to read only through OpenedIfReadable");
 	Check(Count(fopenDoor, "return OpenedIfReadable(fopen(spelled.c_str(), mode), spelled);") == 1 && Count(fopenDoor, "return fopen(spelled") == 0,
 		"and so does avp_fopen");
+	Check(Count(userFile, "FILE *const file = PlainWrite_FOpen(finalPath, mode);") == 1 &&
+		Count(userFile, "return strchr(mode, '+') ? OpenedIfReadable(file, finalPath) : file;") == 1 && Count(userFile, "return PlainWrite_FOpen(") == 0,
+		"avp_open_userfile hands a FILE it opened with \"+\" (which reads as well as writes) to OpenedIfReadable too");
+	Check(Count(fopenDoor, "FILE *const file = PlainWrite_FOpen(finalPath, mode);") == 1 &&
+		Count(fopenDoor, "return strchr(mode, '+') ? OpenedIfReadable(file, finalPath) : file;") == 1 && Count(fopenDoor, "return PlainWrite_FOpen(") == 0,
+		"and so does avp_fopen");
 	Check(Count(opened, "!InputFile_SizeIsReadable(name.c_str(), file)") == 1 && Count(opened, "fclose(file);") == 1 && Count(opened, "return NULL;") == 1,
 		"OpenedIfReadable asks, and closes a file that can't be read and gives back NULL");
 	Check(Count(createDoor, "!InputFile_SizeIsReadable(lpFileName, file)") == 1 && Count(createDoor, "return CreateFile(lpFileName") == 0 &&
@@ -537,7 +547,7 @@ static const Reader kReaders[] = {
 	{ "avpx/engine/files/level_log.h",                   { 0, 1, 0, 0, 0, 0, 0 }, "reads only its own first line back" },
 	{ "avpx/engine/files/log_files.h",                   { 0, 3, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
 	{ "avpx/testing/support/mark_files.h",                  { 0, 1, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
-	{ "avpx/engine/files/plain_write.h",                 { 2, 5, 0, 0, 0, 0, 0 }, "PlainWrite_FOpen's FILE (_fdopen, fdopen) and PlainWrite_Open write (a mode with + would read too: no code of the game asks one); PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
+	{ "avpx/engine/files/plain_write.h",                 { 2, 5, 0, 0, 0, 0, 0 }, "PlainWrite_FOpen's FILE (_fdopen, fdopen) and PlainWrite_Open write (with a mode holding + they read too: the doors ask that size, part 5, and no other code asks one); PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
 	{ "avpx/platform/linux/plain_write_posix.h",           { 0, 0, 0, 0, 3, 0, 0 }, "the Linux body of PlainWrite_Open: the folder's handle (O_DIRECTORY), then openat in it, to write (to read too only for a mode with +, as plain_write.h's row says)" },
 	{ "avpx/renderer/opengl/render_gl.cpp",                 { 0, 0, 6, 0, 0, 0, 0 }, "the shaders, at most its kMostShaderFileBytes (256 KB); its other stream only sees whether a file is there" },
 	{ "avpx/engine/network/servers_cfg_file.cpp",          { 0, 1, 0, 0, 0, 0, 0 }, "reads at most kServersCfgMostBytes + 1 bytes" },
