@@ -22,20 +22,48 @@ All of the game's own code is under `avpx/`, in five folders. Start with these.
 | `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
 | `avpx/shaders/` | The shader programs the renderers run on the graphics card. | `avpx/shaders/hlsl/` for Direct3D 9, `avpx/shaders/glsl/` for OpenGL |
 
-Inside them:
+[`avpx/README.md`](avpx/README.md) describes every folder inside `avpx/`. In short:
 
-- **`avpx/game/`**: `main` (start, main loop, level flow), `player`, `creatures`, `alien-paths` (how the aliens find their way), `weapons`,
-  `level-objects` (doors, lifts, switches, things that break), `levels` (loading, saving), `hud`, `menus`, `effects`, `weather-water`.
-- **`avpx/engine/`**: `core`, `files` (level, shape and picture files), `maths`, `memory`, `world` (rooms and what is in them), `sound`, `film`
-  (the game's videos), `text`, `network`.
-- **`avpx/renderer/`**: `shared` (used by every renderer), `direct3d9`, `opengl`, `none` (draws nothing, for tests).
-- **`avpx/platform/`**: `shared`, `windows`, `linux`.
-- **`avpx/shaders/`**: `hlsl` (Direct3D 9), `glsl` (OpenGL).
+- **`avpx/game/`**
+  - `main`: where the game starts, its main loop, starting a level, each frame.
+  - `player`: movement, controls, the shoulder lamps, the statistics at a level's end.
+  - `creatures`: the aliens and the other characters the game runs, and what they can see.
+  - `alien-paths`: how the characters find their way through a level.
+  - `weapons`: the guns and what they fire.
+  - `level-objects`: doors, lifts, switches, things that break, the mission's objectives.
+  - `levels`: loading a level, the lists of levels, saving and loading a game.
+  - `hud`: the on-screen messages and the console.
+  - `menus`: the menus and the online-play screens.
+  - `effects`: marks and particles: blood, sparks, smoke, flames, flashes.
+  - `weather-water`: rain, water, waterfalls and the sky.
+- **`avpx/engine/`**
+  - `core`: small things everything else uses, the frame clock, which build is running.
+  - `files`: reading and writing levels, shapes, pictures and the settings file.
+  - `maths`: vectors, matrices, angles, fixed-point numbers, random numbers.
+  - `memory`: how the game asks for memory, and what happens when it runs out.
+  - `world`: the rooms a level is made of, the objects in them, how things move and collide.
+  - `sound`: playing sounds and music, loading sound files.
+  - `film`: playing the game's films.
+  - `text`: fonts, drawing text, the language's words.
+  - `network`: multiplayer and online play.
+- **`avpx/renderer/`**
+  - `shared`: what every renderer uses, and the calls every renderer answers.
+  - `direct3d9`: drawing with Direct3D 9.
+  - `opengl`: drawing with OpenGL.
+  - `none`: a renderer that draws nothing, for tests.
+- **`avpx/platform/`**
+  - `shared`: what the game may ask of the system.
+  - `windows`: Windows' answers: the window, keyboard, mouse and pad.
+  - `linux`: Linux's answers: files, time, threads, text.
+- **`avpx/shaders/`**
+  - `hlsl`: the shader programs for Direct3D 9.
+  - `glsl`: the shader programs for OpenGL.
+- **`avpx/testing/`** (the sixth folder: game code that exists for testing)
+  - `hudson`: the test player, a part of the game that plays it by itself so a run can be repeated and compared.
+  - `support`: the testers' helpers.
 
 The rule between them: `avpx/game/` may use `avpx/engine/`, `avpx/renderer/` and `avpx/platform/`. Code that is only for one system or one way of drawing
 lives in that system's or renderer's folder, never in `avpx/game/`.
-
-A sixth folder under `avpx/` is `avpx/testing/`: game code that exists for testing. The test player (`hudson/`) is a part of the game that plays it by itself, so a run can be repeated and compared; `support/` holds the testers' helpers.
 
 The other folders, at the top of the repository:
 
