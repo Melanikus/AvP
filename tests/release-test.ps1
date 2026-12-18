@@ -69,6 +69,13 @@ function Write-File([string]$path, [string]$text)
     [System.IO.File]::WriteAllText($path, $text)
 }
 
+# the same, for bytes that are not text at all
+function Write-Bytes([string]$path, [byte[]]$bytes)
+{
+    New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
+    [System.IO.File]::WriteAllBytes($path, $bytes)
+}
+
 # --- As GitHub really runs a step. It starts PowerShell with a file holding the step's words, then one more line of its own, which exits with whatever the last
 # program left behind. So a script that only ends, with a refused program before it, reads as a failure, and the other way round. Running them with -File, as
 # everything above does, hides that. This one has a program fail first, so only a script that says what it means can pass.
@@ -197,10 +204,11 @@ Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/s
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Text.Contains('The game uses all 1 functions')) "the one new function is counted, so a pass means something was looked at. It said: $($result.Text)"
 
-# --- Files that moved (the folder move of 2026-12): tools/moved-files.tsv says where each moved file was at the fixed commit, so a function that only moved
+# --- Files that moved (the folder move of 2026-12): tools/moved-files.tsv says where each moved code file was at the fixed commit, so a function that only moved
 # with its file is not a new function. Without the list every function of every moved file is new, and the release's first job refuses the whole game.
-# The list is read from the commit, so a line that is not what it should be REFUSES the check; no line is skipped.
-function Make-MovedGame([AllowNull()][string]$list, [string]$moreInTheMovedFile)
+# The list is input to a gate and can only make it more lenient, so it is read as bytes and each line has to PROVE it is a move: a line that is not what it
+# should be REFUSES the check, and none is skipped.
+function Make-MovedGame($list, [string]$moreInTheMovedFile, [byte[]]$listBytes = $null)
 {
     Clear-Work
     & git -C $work init -q
@@ -211,30 +219,176 @@ function Make-MovedGame([AllowNull()][string]$list, [string]$moreInTheMovedFile)
     & git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
     Write-File (Join-Path $work '3dc/moved_old.cpp') ("void Old(int x)`n{`n}`n" + $moreInTheMovedFile)
 
-    if ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
+    if ($null -ne $listBytes) { Write-Bytes (Join-Path $work 'tools/moved-files.tsv') $listBytes }
+    elseif ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
 
+    Commit-Work
+}
+
+# A repository made by hand for the cases about WHAT a line is allowed to point at: the first commit, then whatever the case does, then the second commit
+function Start-MovedRepo([hashtable]$files)
+{
+    Clear-Work
+    & git -C $work init -q
+    foreach ($path in $files.Keys) { Write-File (Join-Path $work $path) $files[$path] }
+    Commit-Work
+    $script:firstCommit = & git -C $work rev-parse HEAD
+}
+
+function Finish-MovedRepo($list)
+{
+    if ($null -ne $list) { Write-File (Join-Path $work 'tools/moved-files.tsv') $list }
     Commit-Work
 }
 
 $goodList = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n"
 Make-MovedGame $goodList ''
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
-Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a function that only moved with its file, named in tools/moved-files.tsv, is not new. It said: $($result.Text)"
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions') -and $result.Text.Contains('Read 1 moved files from tools/moved-files.tsv')) "a function that only moved with its file, named in tools/moved-files.tsv, is not new, and the check says how many moves it read. It said: $($result.Text)"
+Make-MovedGame "3dc/old.cpp`t3dc/moved_old.cpp`n" ''
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a list with no header line is read the same. It said: $($result.Text)"
 Make-MovedGame "old`tnew`n" ''
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'a list with a header and no line moves nothing: the functions are new, and refused'
 Make-MovedGame $null ''
-Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'the same move with no list: its functions are new, and refused'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'the same move with NO list file: its functions are new, and refused'
 Make-MovedGame $goodList "`nvoid Fresh()`n{`n}`n"
-Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Fresh (3dc/moved_old.cpp:5)' 'a function added to a moved file is new, and refused'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Fresh (3dc/moved_old.cpp:5)' 'a function added to a moved file is new, and refused, and the moved one is not named'
 
+# a file moved from one game folder into another, and a true chain of moves, are moves
+Clear-Work
+& git -C $work init -q
+Write-File (Join-Path $work '3dc/game.cpp') (Game-With '')
+Write-File (Join-Path $work 'win32/old.cpp') "void Old(int x)`n{`n}`n"
+Commit-Work
+$script:firstCommit = & git -C $work rev-parse HEAD
+& git @gitQuietly mv win32/old.cpp 3dc/from_win32.cpp
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`nwin32/old.cpp`t3dc/from_win32.cpp`n"
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved from win32 into 3dc is a move. It said: $($result.Text)"
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/a.cpp' = "void FnA()`n{`n}`n"; '3dc/b.cpp' = "void FnB()`n{`n}`n" }
+& git @gitQuietly mv 3dc/b.cpp 3dc/c.cpp
+& git @gitQuietly mv 3dc/a.cpp 3dc/b.cpp
+Finish-MovedRepo "old`tnew`n3dc/b.cpp`t3dc/c.cpp`n3dc/a.cpp`t3dc/b.cpp`n"
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a true chain (a to b, b to c, the files really renamed) is a move. It said: $($result.Text)"
+
+# a changed file that did NOT move is still compared at its own path while a list is there
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; '3dc/stays.cpp' = "void Stay()`n{`n}`n" }
+& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+Write-File (Join-Path $work '3dc/stays.cpp') "void Stay()`n{`n}`n`nvoid Helper()`n{`n}`n"
+Finish-MovedRepo $goodList
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Helper (3dc/stays.cpp:5)' 'a file that did not move is still compared at its own path'
+
+# THE REAL MOVE'S CASE: the old folder is no longer a game folder, the new one is (the game's folders are a parameter, so the test can say so)
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
+New-Item -ItemType Directory -Force (Join-Path $work 'engine') | Out-Null
+& git @gitQuietly mv 3dc/old.cpp engine/moved_old.cpp
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tengine/moved_old.cpp`n"
+$afterTheMove = (New-Functions-Arguments) + @('-GameFolders', 'engine')
+$result = Run-Script 'check-new-functions.ps1' $afterTheMove
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved out of 3dc into a folder that is a game folder only now is a move. It said: $($result.Text)"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'engine/moved_old.cpp', which is not in the game's folders" 'the same list with the game folders as they were is refused: nobody would read the new folder'
+Write-File (Join-Path $work 'engine/moved_old.cpp') "void Old(int x)`n{`n}`n`nvoid Fresh()`n{`n}`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' $afterTheMove 'uses these new functions: Fresh (engine/moved_old.cpp:5)' 'and a function added to it there is refused'
+
+# a game folder may be a path of several folders (the real move puts the game's code under avpx), and 'avpx/engine' is not 'avpx/engine2'
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
+& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+New-Item -ItemType Directory -Force (Join-Path $work 'avpx/engine') | Out-Null
+& git @gitQuietly mv 3dc/moved_old.cpp avpx/engine/moved_old.cpp
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tavpx/engine/moved_old.cpp`n"
+$underAvpx = (New-Functions-Arguments) + @('-GameFolders', 'avpx/engine,avpx/game')
+$result = Run-Script 'check-new-functions.ps1' $underAvpx
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved into avpx/engine, a folder named by its path, is a move. It said: $($result.Text)"
+Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-GameFolders', 'avpx/engine2')) "names the new path 'avpx/engine/moved_old.cpp', which is not in the game's folders" 'a folder that only starts with the same letters is not the game folder'
+
+# the game's folders are also a git pathspec, so anything but a plain path of folders is refused
+foreach ($folders in @(':(exclude)3dc', '3dc/../win32', '*', '3dc/*.cpp', '/3dc', '3dc\win32', '.3dc', ',,'))
+{
+    Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-GameFolders', $folders)) "isn't a plain path of folders" "the game folders '$folders' are refused"
+}
+
+# THE REVIEW'S CASES (PR #479): each line has to prove it is a move. The borrowing rows are refused for their own reasons, and without the list the same
+# function is refused as new.
+$borrowed = "int Borrowed(char *anything, int at_all)`n{`n`treturn 42;`n}`n"
+$helper = "void Borrowed(int x)`n{`n}`n"
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'tests/helper.cpp' = $helper; 'docs/notes.md' = "Borrowed is here`n"; 'README.md' = "Borrowed`n" }
+Write-File (Join-Path $work '3dc/evil.cpp') $borrowed
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Borrowed (3dc/evil.cpp:1)' 'with no list, a new function that has the name of a function of the old commit is refused'
+foreach ($case in @(
+    @{ What = 'a test file as the old path'; Old = 'tests/helper.cpp'; Reason = "names the old path 'tests/helper.cpp', which was not in the game's folders" },
+    @{ What = 'a text file as the old path'; Old = 'docs/notes.md'; Reason = "names 'docs/notes.md', which isn't a code file" },
+    @{ What = 'README.md as the old path'; Old = 'README.md'; Reason = "names 'README.md', which isn't a code file" } ))
+{
+    Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n$($case.Old)`t3dc/evil.cpp`n"
+    Commit-Work
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/moved-files.tsv is refused, not believed"
+}
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; '3dc/a.cpp' = "void NameA()`n{`n}`n"; '3dc/b.cpp' = "void NameB()`n{`n}`n" }
+Write-File (Join-Path $work '3dc/extra.cpp') "void Old(int x)`n{`n}`n"
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`t3dc/extra.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the old path '3dc/old.cpp', which is still in this commit and no line moves a file onto it" 'a line whose old file is still there is refused'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/a.cpp`t3dc/b.cpp`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "which is still in this commit and no line moves a file onto it" 'a line from a file that is still there to a file that was already there is refused (the old path first)'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/b.cpp`n"
+& git @gitQuietly rm -q -f 3dc/old.cpp
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path '3dc/b.cpp', which was already in the old commit" 'a line whose new file was already there, and is not moved away, is refused'
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`ttools/thing.cpp`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'tools/thing.cpp', which is not in the game's folders" 'a line whose new file is outside the game is refused, not passed over in silence'
+
+# capital letters: git and Linux tell 3dc/Moved_Old.cpp from 3dc/moved_old.cpp, so this check does (the tree is made in git's index: a Windows folder can't hold both)
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n`nvoid Twin()`n{`n}`n" }
+& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+Write-File (Join-Path $work '3dc/moved_old.cpp') "void Old(int x)`n{`n}`n"
+Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n"
+& git @gitQuietly add -A
+$blob = "void Twin()`n{`n}`n" | & git -C $work hash-object -w --stdin
+& git @gitQuietly update-index --add --cacheinfo "100644,$blob,3dc/Moved_Old.cpp"
+& git @gitQuietly commit -q -m 'a file that differs from a moved one only in capitals'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Twin (3dc/Moved_Old.cpp:1)' 'a file that differs from a moved one only in capitals is not that file'
+Make-MovedGame "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/Old.cpp`t3dc/other.cpp`n" ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "two paths that differ only in capitals" 'a list in which two paths differ only in capitals is refused'
+
+# the list's BYTES: what the check obeys is what a reader of the pull request sees
+$goodBytes = [System.Text.Encoding]::ASCII.GetBytes($goodList)
+foreach ($case in @(
+    @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes($goodList)); Reason = 'tools/moved-files.tsv byte 1 is 0xFF' },
+    @{ What = 'a list in UTF-8 with a byte-order mark'; Bytes = ([byte[]](0xEF, 0xBB, 0xBF) + $goodBytes); Reason = 'tools/moved-files.tsv byte 1 is 0xEF' },
+    @{ What = 'a list with Windows line ends'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.Replace("`n", "`r`n")); Reason = 'is 0x0D, not a letter' },
+    @{ What = 'a list with a lone carriage return for a line end'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.Replace("`n", "`r")); Reason = 'is 0x0D, not a letter' },
+    @{ What = 'a list with a space in it'; Bytes = [System.Text.Encoding]::ASCII.GetBytes("old`tnew`n3dc/old.cpp `t3dc/moved_old.cpp`n"); Reason = 'is 0x20, not a letter' },
+    @{ What = 'a list with a letter from outside plain ASCII'; Bytes = ([System.Text.Encoding]::ASCII.GetBytes("old`tnew`n3dc/old.cpp`t3dc/moved_") + [byte[]](0xC3, 0xA3) + [System.Text.Encoding]::ASCII.GetBytes("old.cpp`n")); Reason = 'is 0xC3, not a letter' },
+    @{ What = 'a list that does not end with a line feed'; Bytes = [System.Text.Encoding]::ASCII.GetBytes($goodList.TrimEnd("`n")); Reason = 'does not end with a line feed' } ))
+{
+    Make-MovedGame $null '' $case.Bytes
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) is refused, never read as something else"
+}
+
+# a name git has to write in quotes (a letter outside plain ASCII) would drop a file out of this check without a word, so it is refused
+Make-MovedGame $null ''
+$quoted = 'n' + [char]0xE3 + 'o.cpp'
+Write-File (Join-Path $work "3dc/$quoted") "void Lonely(int x)`n{`n}`n"
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'in quotes, which means the name holds more than plain ASCII letters' 'a game file whose name git writes in quotes is refused, not left out'
+
+# the 13 other lines that are not what a line should be
 $badLists = @(
-    @{ What = 'a line with no tab'; List = "old`tnew`n3dc/old.cpp 3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
+    @{ What = 'a line with no tab'; List = "old`tnew`n3dc/old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
     @{ What = 'a line with three columns'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`textra`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
     @{ What = 'a blank line'; List = "old`tnew`n`n3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 isn't 'the old path, a tab, the new path'" },
     @{ What = 'a new path from the root of the drive'; List = "old`tnew`n3dc/old.cpp`t/3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '/3dc/moved_old.cpp', which isn't a plain path" },
-    @{ What = 'a path with a drive'; List = "old`tnew`nC:/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names 'C:/old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a drive'; List = "old`tnew`nC:/old.cpp`t3dc/moved_old.cpp`n"; Reason = 'is 0x3A, not a letter' },
     @{ What = 'a path that climbs out with ..'; List = "old`tnew`n3dc/../3dc/old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/../3dc/old.cpp', which isn't a plain path" },
-    @{ What = 'a path with a backslash'; List = "old`tnew`n3dc\old.cpp`t3dc/moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc\old.cpp', which isn't a plain path" },
+    @{ What = 'a path with a backslash'; List = "old`tnew`n3dc\old.cpp`t3dc/moved_old.cpp`n"; Reason = 'is 0x5C, not a letter' },
     @{ What = 'a path with a part that starts with a dot'; List = "old`tnew`n3dc/old.cpp`t3dc/.moved_old.cpp`n"; Reason = "tools/moved-files.tsv line 2 names '3dc/.moved_old.cpp', which isn't a plain path" },
     @{ What = 'a file that did not move'; List = "old`tnew`n3dc/moved_old.cpp`t3dc/moved_old.cpp`n"; Reason = "as both the old and the new path: that file didn't move" },
     @{ What = 'a new path named twice'; List = "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n3dc/game.cpp`t3dc/moved_old.cpp`n"; Reason = 'a second time: a file moved from one place to one place' },
