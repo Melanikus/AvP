@@ -17,6 +17,7 @@
 // it is stood in for below.
 
 #include <stdio.h>
+#include <string.h>
 
 #include <string>
 
@@ -67,17 +68,24 @@ void Sound_ForgetAddressesInside(const void *, size_t)
 
 void LogErrorString(const std::string &text)
 {
-	printf("  (game log) %s\n", text.c_str());
+	// the text is written by its length (a std::string knows it), the fixed words as they are: nothing here reads to a zero
+	fputs("  (game log) ", stdout);
+	fwrite(text.data(), 1, text.size(), stdout);
+	fputs("\n", stdout);
 }
 
 void LogErrorStringC(const char *text)
 {
-	printf("  (game log) %s\n", text ? text : "");
+	fputs("  (game log) ", stdout);
+	fwrite(text ? text : "", 1, text ? strnlen(text, 4096) : 0, stdout);
+	fputs("\n", stdout);
 }
 
 void avp_MessageBox(const char *message, int)
 {
-	printf("  (game message box) %s\n", message ? message : "");
+	fputs("  (game message box) ", stdout);
+	fwrite(message ? message : "", 1, message ? strnlen(message, 4096) : 0, stdout);
+	fputs("\n", stdout);
 }
 
 void avp_exit(int code)   // our_mem.cpp stops the game when memory runs out: here that is a failed run

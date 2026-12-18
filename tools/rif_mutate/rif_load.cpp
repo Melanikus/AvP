@@ -63,18 +63,23 @@
 static bool loaderReading = false;
 static std::string loaderSaid;
 
-static void LoaderSays(char const *words)
+// kept by its length: a std::string knows it, and a C string is read to its zero or to 4096 letters, whichever comes first
+static void LoaderSays(char const *words, size_t length)
 {
 	if (loaderReading && loaderSaid.empty() && words)
 	{
-		loaderSaid = words;
+		loaderSaid.assign(words, length);
 	}
 }
 
 void avp_MessageBox(const char *message, int)
 {
-	printf("message box: %s\n", message);
-	LoaderSays(message);
+	size_t const length = message ? strnlen(message, 4096) : 0;
+
+	fputs("message box: ", stdout);
+	fwrite(message ? message : "", 1, length, stdout);
+	fputs("\n", stdout);
+	LoaderSays(message, length);
 }
 
 void avp_exit(int code)
@@ -85,12 +90,12 @@ void avp_exit(int code)
 
 void LogErrorStringC(const char *words)
 {
-	LoaderSays(words);
+	LoaderSays(words, words ? strnlen(words, 4096) : 0);
 }
 
 void LogString(const std::string &words)
 {
-	LoaderSays(words.c_str());
+	LoaderSays(words.data(), words.size());
 }
 
 void Sound_ForgetAddressesInside(const void *, size_t)
@@ -323,7 +328,12 @@ static int ReadOne(std::string const &own, std::string const &run, std::string c
 		c = (c == '\t' || c == '\r' || c == '\n' || (unsigned char)c < 32) ? ' ' : c;
 	}
 
-	printf("menu: %s\nloader: %s\nloader words: %s\n", menu.c_str(), code == 0 ? "accepted" : "refused", words.c_str());
+	// the two texts are written by their length, the fixed words as they are
+	fputs("menu: ", stdout);
+	fwrite(menu.data(), 1, menu.size(), stdout);
+	printf("\nloader: %s\nloader words: ", code == 0 ? "accepted" : "refused");
+	fwrite(words.data(), 1, words.size(), stdout);
+	fputs("\n", stdout);
 	return 0;
 }
 
