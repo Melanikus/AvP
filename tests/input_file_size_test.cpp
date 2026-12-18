@@ -17,7 +17,11 @@
 //   4. InputFile_SizeIsReadable on a CreateFile handle (avp_CreateFile's way) and on an fopen FILE (avp_fopen's and avp_open_userfile's);
 // and, by reading the source, because utilities.cpp and ConfigFile.cpp need the whole game to run:
 //   5. avp_fopen and avp_open_userfile hand the FILE they opened to read to OpenedIfReadable, which asks; avp_CreateFile asks of the handle
-//      it opened to read; Config_Load asks of the stream it opened.
+//      it opened to read; Config_Load asks of the stream it opened, and reads nothing when the answer is no;
+//   6. every other way of opening a file, in all the game's source (3dc, win32 and posix): each fopen (and its kin), CreateFile, standard
+//      file stream, POSIX open and D3DX function that reads a file by its name is in a file on the list below (kReaders), as many times as
+//      the list says, with why its size is safe. A new one fails the test, by the file's name, until it goes through a door or is listed
+//      with its own bound (input_file_size.h, THE OTHER WAYS IN).
 //
 // HOW IT RUNS
 //
@@ -25,7 +29,9 @@
 // repository: the source it reads is found from there, and its three files are made there and taken away at its end.
 //
 // RED FIRST: with FileStream.cpp as it was before the cap (no InputFile_SizeIsReadable in Open), the opens of the two files too big in
-// check 2 and the archive in check 3 are let through; and with utilities.cpp and ConfigFile.cpp as they were, check 5 fails.
+// check 2 and the archive in check 3 are let through; and with utilities.cpp and ConfigFile.cpp as they were, check 5 fails. With
+// win32/d3_func.cpp as it was before 2026-12-18's change (the console's font and a changed shader read by D3DX, by name), check 6 fails and
+// names it.
 
 #include "FileStream.h"
 #include "FastFile.h"
@@ -34,7 +40,9 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -286,6 +294,383 @@ static void TestTheOtherDoors()
 	const size_t asks = load.find("if (!InputFile_SizeIsReadable(filePath.c_str(), size >= 0, size >= 0 ? (uint64_t)size : 0))");
 	const size_t reads = load.find("while (getline(file, tempLine))");
 	Check(asks != std::string::npos && reads != std::string::npos && asks < reads, "Config_Load asks of the stream it opened before it reads a line");
+	const size_t refuses = asks == std::string::npos ? std::string::npos : load.find("return false;", asks);
+	Check(refuses != std::string::npos && reads != std::string::npos && refuses < reads, "and gives back false, reading nothing, when the answer is no");
+}
+
+// ---- 6. Every other reader, read as source
+
+// How many times one file of the game's source names each way of opening a file that isn't a door
+struct ReaderCounts
+{
+	int fopens;        // fopen, _wfopen, fopen_s, _wfopen_s, _fsopen, _wfsopen, freopen, _wfreopen, freopen_s or _wfreopen_s, called
+	int createFiles;   // CreateFile, CreateFileA, CreateFileW or CreateFile2, called
+	int streams;       // ifstream, wifstream, fstream or wfstream, named at all (a type, or its ::in and ::binary)
+	int d3dxFiles;     // a D3DX function that reads a file by its name (D3DX...FromFile..., not ...InMemory...), called
+	int opens;         // open, called on its own: POSIX's, not a stream's .open or ->open
+	int rawStrings;    // R"(...)" strings, which this check can't read past: a file that holds one fails until the check is taught them
+};
+
+static bool SameCounts(const ReaderCounts &a, const ReaderCounts &b)
+{
+	return a.fopens == b.fopens && a.createFiles == b.createFiles && a.streams == b.streams && a.d3dxFiles == b.d3dxFiles && a.opens == b.opens &&
+		a.rawStrings == b.rawStrings;
+}
+
+static std::string CountsText(const ReaderCounts &c)
+{
+	return std::to_string(c.fopens) + " fopen, " + std::to_string(c.createFiles) + " CreateFile, " + std::to_string(c.streams) + " stream, " +
+		std::to_string(c.d3dxFiles) + " D3DX by name, " + std::to_string(c.opens) + " open" +
+		(c.rawStrings ? ", " + std::to_string(c.rawStrings) + " raw string" : std::string());
+}
+
+// THE LIST: every file of 3dc, win32 and posix that opens a file without a door, as of 2026-12-18, how many times, and why the size of
+// what it reads is safe (input_file_size.h says the same in words). A file joins it only with its own bound.
+struct Reader
+{
+	const char *file;   // from the top of the repository, with '/'
+	ReaderCounts counts;
+	const char *why;
+};
+
+static const Reader kReaders[] = {
+	{ "3dc/ConfigFile.cpp",                { 0, 0, 1, 0, 0, 0 }, "the settings file: Config_Load asks InputFile_SizeIsReadable of the stream it opened (part 5)" },
+	{ "3dc/FileStream.cpp",                { 0, 2, 0, 0, 0, 0 }, "FileStream::Open, a door itself (parts 2 and 3)" },
+	{ "3dc/avp/hudson.cpp",                { 0, 1, 0, 0, 0, 0 }, "a test run's check of a save: reads one block of a fixed size" },
+	{ "3dc/avp/win95/winmain.cpp",         { 1, 0, 0, 0, 0, 0 }, "freopen of CONOUT$, the debug console, to write to it" },
+	{ "3dc/build_identity.cpp",            { 0, 1, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
+	{ "3dc/level_log.cpp",                 { 0, 1, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
+	{ "3dc/level_log.h",                   { 0, 1, 0, 0, 0, 0 }, "reads only its own first line back" },
+	{ "3dc/log_files.h",                   { 0, 3, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
+	{ "3dc/mark_files.h",                  { 0, 1, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
+	{ "3dc/plain_write.h",                 { 0, 5, 0, 0, 0, 0 }, "writes; PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
+	{ "3dc/plain_write_posix.h",           { 0, 0, 0, 0, 1, 0 }, "a folder's handle (O_DIRECTORY), to write in it: reads nothing" },
+	{ "3dc/render_gl.cpp",                 { 0, 0, 6, 0, 0, 0 }, "the shaders, at most its kMostShaderFileBytes (256 KB); its other stream only sees whether a file is there" },
+	{ "3dc/servers_cfg_file.cpp",          { 0, 1, 0, 0, 0, 0 }, "reads at most kServersCfgMostBytes + 1 bytes" },
+	{ "3dc/servers_yes_store.cpp",         { 0, 2, 0, 0, 0, 0 }, "reads at most the room its caller gives; the other makes a new file (CREATE_NEW) to write" },
+	{ "3dc/utilities.cpp",                 { 4, 2, 0, 0, 0, 0 }, "avp_fopen, avp_open_userfile and avp_CreateFile, the doors themselves (part 5)" },
+	{ "win32/d3_func.cpp",                 { 0, 1, 6, 0, 0, 0 }, "ReadShaderBytes: a plain file on a disk, its size asked of the open file, at most kMostShaderFileBytes (4 MB); its two streams only see whether a file is there" },
+	{ "posix/include/windows_small_poc.h", { 1, 0, 0, 0, 0, 0 }, "/dev/urandom, a fixed count of bytes" },
+	{ "posix/os_compat_posix.cpp",         { 1, 0, 0, 0, 1, 0 }, "/proc/self/status a line at a time into 256 bytes; open is the Linux body of the doors" },
+};
+
+static bool IsLetter(unsigned char c)
+{
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+static bool IsLetterOrDigit(unsigned char c)
+{
+	return IsLetter(c) || (c >= '0' && c <= '9');
+}
+
+// The source with what isn't code taken out: comments, "..." and '...', numbers, and #include lines. Each becomes a space, and the lines
+// are kept, so a word inside them is never taken for a call. *rawStrings counts the R"(...)" strings, which this can't read past.
+static std::string CodeOnly(const std::string &source, int *rawStrings)
+{
+	std::string code;
+	size_t i = 0;
+	const size_t n = source.size();
+	bool lineStart = true;
+
+	while (i < n)
+	{
+		if (lineStart)
+		{
+			lineStart = false;
+			size_t j = i;
+
+			while (j < n && (source[j] == ' ' || source[j] == '\t'))
+			{
+				j++;
+			}
+
+			if (j < n && source[j] == '#')
+			{
+				size_t k = j + 1;
+
+				while (k < n && (source[k] == ' ' || source[k] == '\t'))
+				{
+					k++;
+				}
+
+				if (source.compare(k, 7, "include") == 0)
+				{
+					while (i < n && source[i] != '\n')
+					{
+						i++;
+					}
+
+					continue;
+				}
+			}
+		}
+
+		const unsigned char c = (unsigned char)source[i];
+		const unsigned char before = i > 0 ? (unsigned char)source[i - 1] : '\n';
+
+		if (c == '\n')
+		{
+			code += '\n';
+			lineStart = true;
+			i++;
+		}
+		else if (c == '/' && i + 1 < n && source[i + 1] == '/')
+		{
+			while (i < n && source[i] != '\n')
+			{
+				i++;
+			}
+		}
+		else if (c == '/' && i + 1 < n && source[i + 1] == '*')
+		{
+			for (i += 2; i < n && !(source[i] == '*' && i + 1 < n && source[i + 1] == '/'); i++)
+			{
+				if (source[i] == '\n')
+				{
+					code += '\n';
+				}
+			}
+
+			i += 2;
+		}
+		else if (c == '"' || c == '\'')
+		{
+			if (c == '"')
+			{
+				size_t b = i;
+
+				while (b > 0 && IsLetterOrDigit((unsigned char)source[b - 1]))
+				{
+					b--;
+				}
+
+				const std::string prefix = source.substr(b, i - b);
+
+				if (prefix == "R" || prefix == "LR" || prefix == "uR" || prefix == "UR" || prefix == "u8R")
+				{
+					(*rawStrings)++;
+				}
+			}
+
+			code += ' ';
+
+			for (i++; i < n && source[i] != (char)c && source[i] != '\n'; i++)
+			{
+				if (source[i] == '\\')
+				{
+					i++;
+				}
+			}
+
+			i++;
+		}
+		else if (c >= '0' && c <= '9' && !IsLetterOrDigit(before))
+		{
+			// a number, with any digit separators (1'000) in it
+			while (i < n && (IsLetterOrDigit((unsigned char)source[i]) || source[i] == '.' || source[i] == '\''))
+			{
+				i++;
+			}
+
+			code += ' ';
+		}
+		else
+		{
+			code += (char)c;
+			i++;
+		}
+	}
+
+	return code;
+}
+
+// How many times the code (CodeOnly's) names each way of opening a file that isn't a door
+static ReaderCounts CountReaders(const std::string &code, int rawStrings)
+{
+	static const char *const fopens[] = { "fopen", "_wfopen", "fopen_s", "_wfopen_s", "_fsopen", "_wfsopen", "freopen", "_wfreopen", "freopen_s", "_wfreopen_s" };
+	static const char *const createFiles[] = { "CreateFile", "CreateFileA", "CreateFileW", "CreateFile2" };
+	static const char *const streams[] = { "ifstream", "wifstream", "fstream", "wfstream" };
+
+	ReaderCounts counts = { 0, 0, 0, 0, 0, rawStrings };
+	const size_t n = code.size();
+
+	for (size_t i = 0; i < n; )
+	{
+		if (!IsLetter((unsigned char)code[i]))
+		{
+			i++;
+			continue;
+		}
+
+		const size_t start = i;
+
+		while (i < n && IsLetterOrDigit((unsigned char)code[i]))
+		{
+			i++;
+		}
+
+		const std::string word = code.substr(start, i - start);
+
+		size_t next = i;
+
+		while (next < n && (code[next] == ' ' || code[next] == '\t' || code[next] == '\n'))
+		{
+			next++;
+		}
+
+		const bool called = next < n && code[next] == '(';
+
+		size_t back = start;
+
+		while (back > 0 && (code[back - 1] == ' ' || code[back - 1] == '\t'))
+		{
+			back--;
+		}
+
+		const bool member = back > 0 && (code[back - 1] == '.' || (code[back - 1] == '>' && back > 1 && code[back - 2] == '-'));
+
+		bool counted = false;
+
+		for (const char *name : fopens)
+		{
+			if (called && word == name)
+			{
+				counts.fopens++;
+				counted = true;
+			}
+		}
+
+		for (const char *name : createFiles)
+		{
+			if (!counted && called && word == name)
+			{
+				counts.createFiles++;
+				counted = true;
+			}
+		}
+
+		for (const char *name : streams)
+		{
+			if (!counted && word == name)
+			{
+				counts.streams++;
+				counted = true;
+			}
+		}
+
+		if (!counted && called && word.compare(0, 4, "D3DX") == 0 && word.find("FromFile") != std::string::npos && word.find("InMemory") == std::string::npos)
+		{
+			counts.d3dxFiles++;
+			counted = true;
+		}
+
+		if (!counted && called && word == "open" && !member)
+		{
+			counts.opens++;
+		}
+	}
+
+	return counts;
+}
+
+static ReaderCounts CountReadersIn(const std::string &source)
+{
+	int rawStrings = 0;
+	const std::string code = CodeOnly(source, &rawStrings);
+	return CountReaders(code, rawStrings);
+}
+
+static void TestEveryOtherReader()
+{
+	printf("6. every other way of opening a file in the game's source is on the list, with its bound\n");
+
+	// The counting itself, on a text whose answer is known: what is in a comment, a string or a #include isn't counted, a stream's .open isn't
+	const ReaderCounts known = CountReadersIn(
+		"#include \"fopen(.h\"\n"
+		"FILE *f = fopen (name, \"rb\"); // CreateFile(\n"
+		"/* D3DXCreateTextureFromFileExA( */ const char *s = \"CreateFileW(\"; char q = '\\'';\n"
+		"HANDLE h = CreateFileW\n(name); std::ifstream in(name); in.open(name); p->open(name);\n"
+		"D3DXCreateTextureFromFileExA(device, name); D3DXCreateTextureFromFileInMemoryEx(device, bytes);\n"
+		"int fd = open(name, 0); int n = 1'000; int fopenCount = 0;\n");
+	Check(known.fopens == 1 && known.createFiles == 1 && known.streams == 1 && known.d3dxFiles == 1 && known.opens == 1 && known.rawStrings == 0,
+		"the count of a known text: 1 of each, as it should be (" + CountsText(known) + ")");
+	const ReaderCounts raw = CountReadersIn("const char *s = R\"(fopen()\";\n");
+	Check(raw.rawStrings == 1, "and an R\"(...)\" string is seen, so a file that holds one fails until the check is taught them");
+
+	std::map<std::string, ReaderCounts> found;
+	size_t filesRead = 0;
+
+	for (const char *folder : { "3dc", "win32", "posix" })
+	{
+		std::error_code error;
+
+		for (std::filesystem::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error))
+		{
+			if (!at->is_regular_file())
+			{
+				continue;
+			}
+
+			std::string extension = at->path().extension().string();
+
+			for (char &letter : extension)
+			{
+				if (letter >= 'A' && letter <= 'Z')
+				{
+					letter = (char)(letter - 'A' + 'a');
+				}
+			}
+
+			if (extension != ".c" && extension != ".cc" && extension != ".cpp" && extension != ".cxx" && extension != ".h" && extension != ".hpp" &&
+				extension != ".inl")
+			{
+				continue;
+			}
+
+			const std::string name = at->path().generic_string();
+			const ReaderCounts counts = CountReadersIn(ReadSource(name.c_str()));
+			filesRead++;
+
+			if (counts.fopens || counts.createFiles || counts.streams || counts.d3dxFiles || counts.opens || counts.rawStrings)
+			{
+				found[name] = counts;
+			}
+		}
+
+		Check(!error, std::string("the folder ") + folder + " is read whole" + (error ? ": " + error.message() : std::string()));
+	}
+
+	Check(filesRead > 900, "the game's source is read (" + std::to_string(filesRead) + " files; the test runs from the top of the repository)");
+
+	for (const Reader &reader : kReaders)
+	{
+		const std::map<std::string, ReaderCounts>::const_iterator at = found.find(reader.file);
+		const ReaderCounts none = { 0, 0, 0, 0, 0, 0 };
+		const ReaderCounts &counts = at == found.end() ? none : at->second;
+		Check(SameCounts(counts, reader.counts), std::string(reader.file) + ": " + CountsText(counts) + ", as the list says (" + CountsText(reader.counts) + "): " +
+			reader.why);
+	}
+
+	std::string unlisted;
+
+	for (const std::pair<const std::string, ReaderCounts> &file : found)
+	{
+		bool listed = false;
+
+		for (const Reader &reader : kReaders)
+		{
+			listed = listed || file.first == reader.file;
+		}
+
+		if (!listed)
+		{
+			unlisted += "\n    " + file.first + ": " + CountsText(file.second);
+		}
+	}
+
+	Check(unlisted.empty(), "no file off the list opens a file without a door" + (unlisted.empty() ? std::string() :
+		", but these do; each goes through a door, or onto the list with its own bound:" + unlisted));
 }
 
 int main()
@@ -299,6 +684,7 @@ int main()
 	RemoveBigFiles(files);
 
 	TestTheOtherDoors();
+	TestEveryOtherReader();
 
 	return EndOfTest();
 }

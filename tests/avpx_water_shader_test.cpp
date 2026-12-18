@@ -2,7 +2,7 @@
 // itself puts out. Written 2026-12-01 by Melanikus (Vasquez) for the AvP port, for the owner's water in the level editor: "We don't want deformable water, just
 // animated smoothly", and the surface not moved by the map (Bishop's order of 12-01).
 //
-// HOW: the shader is compiled exactly as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0: R_CreateVertexShader in win32/d3_func.cpp), and run
+// HOW: the shader is compiled to the same code as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0: R_CreateVertexShader in win32/d3_func.cpp), and run
 // by the device's own software vertex processing (IDirect3DDevice9::ProcessVertices), which writes each corner's output where it can be read back. The view and the
 // projection are set so a corner's output says its height straight away: x and z are scaled into the screen, y by 1/1024, and the viewport is 1024 pixels tall,
 // so a corner at the surface's height lands on row 512 and one H units above it on row 512 + H / 2. Its picture place and its see-through come out as they are.
@@ -36,7 +36,8 @@ struct CompilerBuffer : public IUnknown
 	virtual DWORD STDMETHODCALLTYPE GetBufferSize() = 0;
 };
 
-// The game's call, D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built
+// D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built. It reads the file and its includes
+// itself, and makes the same code as the game's own compile (tools/shader_bake checks that for every shader as the game is built)
 typedef HRESULT (WINAPI *CompileFromFile)(char const *file, void const *macros, void *includes, char const *function, char const *profile,
 	DWORD flags, CompilerBuffer **code, CompilerBuffer **messages, IUnknown **constants);
 

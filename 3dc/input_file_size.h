@@ -15,22 +15,28 @@
 //   - the film decoders (dependencies/libbinkdec and libsmackerdec, FileStream::Open, a standard stream): each refuses a file of more than
 //     2147483647 bytes itself (BK-P24, SM-P20), as they are libraries that know nothing of the game;
 //   - ConfigFile.cpp, the settings file (a standard stream): asks InputFile_SizeIsReadable itself;
-//   - win32/d3_func.cpp and render_gl.cpp, the shaders: refused past their own kMostShaderFileBytes (4 MB and 256 KB). Their other
-//     streams (d3_func.cpp's two, render_gl.cpp's second) only see whether a file is there, and read nothing;
+//   - win32/d3_func.cpp and render_gl.cpp, the shaders: refused past their own kMostShaderFileBytes (4 MB and 256 KB). In d3_func.cpp a
+//     shader compiled from the folder, and each file it #includes, is read that way too (shader_include.h holds what it may include and
+//     how much in all), and the console's font picture goes through FileStream::Open. Their other streams (d3_func.cpp's two,
+//     render_gl.cpp's second) only see whether a file is there, and read nothing;
 //   - servers_cfg_file.cpp: reads at most kServersCfgMostBytes + 1 bytes; servers_yes_store.cpp: at most the room its caller gives;
 //   - build_identity.cpp and level_log.cpp (a file's sum), and plain_write.h's PlainWrite_CopyFile: read in 64 KB pieces, counted in a
 //     64-bit number, so any size is safe;
 //   - hudson.cpp (a test run's check of a save): reads one block of a fixed size; level_log.h: reads only its own first line back;
 //   - log_files.h, mark_files.h, logString.cpp and the smacker encoder: open only to write, append, or ask a file's attributes;
+//     winmain.cpp's freopen opens the debug console (CONOUT$) to write to it;
 //   - posix (the Linux build): /proc/self/status a line at a time into 256 bytes, /dev/urandom a fixed count; os_compat_posix.cpp's
 //     CreateFile is the Linux body of the doors themselves.
-// A new reader goes through a door, or is added here with its own bound.
+// A new reader goes through a door, or is added here with its own bound. tests/input_file_size_test.cpp holds the same list as data (its
+// kReaders: each file of 3dc, win32 and posix that opens a file without a door, and how many times), reads all that source, and fails on
+// a reader that isn't on it.
 //
 // WHAT IT ANSWERS. A file of 0 to 2147483647 bytes can be read. One that holds more, or whose size can't be told (the system won't
 // say), can't, and the game's log says so by the file's name, each time it is opened.
 //
 // tests/input_file_size_test.cpp tries the answer at its edges, and opens files of 2147483647 and 2147483648 bytes (sparse, so they take
-// no room on the disk) through each kind of door and through both film decoders.
+// no room on the disk) through each kind of door. The film decoders' own refusals are tried in tests/bink_file_size_test.cpp and
+// tests/smacker_file_size_test.cpp.
 
 #ifndef INPUT_FILE_SIZE_H
 #define INPUT_FILE_SIZE_H
