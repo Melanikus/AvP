@@ -16,6 +16,10 @@
 #ifndef NET_RELAY_V2_H
 #define NET_RELAY_V2_H
 
+// Modified 2026-12-18 for the AvP port: net_start_stand_ins.h sends every "net_relay_v2.h" of this test here by name (#pragma include_alias),
+// so the game's own, beside networking.cpp, is never read. net_start_test.cpp fails to build if this mark is missing there.
+#define NET_START_STAND_IN_FOR_NET_RELAY_V2_H
+
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>

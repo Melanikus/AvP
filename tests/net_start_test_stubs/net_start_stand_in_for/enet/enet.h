@@ -1,8 +1,12 @@
 // A stand-in for the ENet library, for tests/net_start_test.cpp. It opens nothing on the network: each call only counts what the game asked for, so that the test can say which sockets would have been open.
-// Written 2026-11-06 by Melanikus for the AvP port. These are only the parts 3dc/networking.cpp uses, with the same names and meanings as the real enet.h.
+// Written 2026-11-06 by Melanikus for the AvP port. These are only the parts networking.cpp uses, with the same names and meanings as the real enet.h.
 
 #ifndef NET_START_FAKE_ENET_H
 #define NET_START_FAKE_ENET_H
+
+// Modified 2026-12-18 for the AvP port: net_start_stand_ins.h sends every "enet/enet.h" and <enet/enet.h> of this test here by name
+// (#pragma include_alias), and net_start_test.cpp fails to build if this mark is missing there
+#define NET_START_STAND_IN_FOR_ENET_ENET_H
 
 #include <stddef.h>
 #include <stdint.h>

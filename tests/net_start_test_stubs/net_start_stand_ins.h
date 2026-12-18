@@ -1,8 +1,35 @@
-// What 3dc/networking.cpp needs from the rest of the game, so that tests/net_start_test.cpp can run the real file with nothing else. Written 2026-11-06 by Melanikus for the AvP port.
-// tests/net_start_test.args puts this at the top of every file it compiles, and it sets the markers the game's own console.h, ConfigFile.h and logString.h look for, so that those stay out.
+// What networking.cpp needs from the rest of the game, so that tests/net_start_test.cpp can run the real file with nothing else. Written 2026-11-06 by Melanikus for the AvP port.
+// tests/net_start_test.args puts this at the top of every file it compiles. Its #pragma include_alias lines, below, send each header of the game that the test leaves out to its stand-in.
 
 #ifndef NET_START_STAND_INS_H
 #define NET_START_STAND_INS_H
+
+// THE GAME'S HEADERS THIS TEST LEAVES OUT, AND THE STAND-IN IT TAKES FOR EACH (added 2026-12-18 for the AvP port, before the folder move).
+// The compiler looks for a name in quotes first in the folder of the file that asks for it, and only then in the folders this test's settings
+// list, in their order. So a stand-in that only had the game's file name was taken only while the game's own file sat somewhere else: after
+// the move, networking.h's "pldnet.h" would have found the game's own pldnet.h beside it. And a game file that is taken in place of its
+// stand-in doesn't always break the build: with the game's module.h or mp_config.h beside networking.cpp, the test built and passed every
+// check (tried 2026-12-18). Until then, console.h, ConfigFile.h and logstring.h were the game's own, read and skipped because this file set
+// the marks they look for; a mark the game renamed would have let the whole file in, and the test passed that way too.
+// Each line below tells the compiler, before it looks anywhere, to take the stand-in in place of that name, so the game's own file is never
+// read, wherever it is. The stand-ins are in net_start_stand_in_for/, a folder name no folder of the game has, and each one sets a mark of
+// its own: net_start_test.cpp doesn't build if one of them is missing. A line that asks for one of these headers by any other name isn't sent
+// here, so tests/build.ps1 reads the compiler's own list of the files it opened for each file of this test, and fails on a file with one of
+// these names that isn't its stand-in, and on a stand-in that nothing opened.
+// #pragma include_alias is Microsoft's compiler's own: this test is built only with it (it needs Windows' bcrypt).
+#pragma include_alias("3dc.h", "net_start_stand_in_for/3dc.h")
+#pragma include_alias("ConfigFile.h", "net_start_stand_in_for/ConfigFile.h")
+#pragma include_alias("console.h", "net_start_stand_in_for/console.h")
+#pragma include_alias("enet/enet.h", "net_start_stand_in_for/enet/enet.h")
+#pragma include_alias(<enet/enet.h>, <net_start_stand_in_for/enet/enet.h>)
+#pragma include_alias("equipment.h", "net_start_stand_in_for/equipment.h")
+#pragma include_alias("logstring.h", "net_start_stand_in_for/logstring.h")
+#pragma include_alias("menus.h", "net_start_stand_in_for/menus.h")
+#pragma include_alias("module.h", "net_start_stand_in_for/module.h")
+#pragma include_alias("mp_config.h", "net_start_stand_in_for/mp_config.h")
+#pragma include_alias("net_relay_v2.h", "net_start_stand_in_for/net_relay_v2.h")
+#pragma include_alias("pldnet.h", "net_start_stand_in_for/pldnet.h")
+#pragma include_alias("strategy_def.h", "net_start_stand_in_for/strategy_def.h")
 
 #include <stdint.h>
 #include <stdio.h>
@@ -18,9 +45,6 @@
 #define NOMINMAX
 #include <windows.h>
 
-#define _console_h_
-#define _ConfigFile_h_
-#define LOGSTRING_H
 void LogString(const std::string &logString);
 
 typedef uint32_t NetID;
@@ -149,6 +173,8 @@ int GetLocalMultiplayerLevelIndex(int index, char *levelName, int gameType);
 // couldn't link (handshake A's functions aren't in this test), and would have been two different sessions in one program if it had.
 // Asked for here, from this folder, the stand-in is found first; it has the real one's guard (NET_RELAY_V2_H), so 3dc's is never
 // read after it, in any file. GitHub's test run found it, as that link error.
+// Modified 2026-12-18 for the AvP port: the include_alias line at the top now sends every "net_relay_v2.h" to the stand-in by name, so
+// the game's own is never even opened. It is still asked for here, so that every file this test builds has it, as before.
 #include "net_relay_v2.h"
 
 #endif
