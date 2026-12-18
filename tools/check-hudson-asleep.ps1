@@ -1,6 +1,8 @@
 <#
-Says whether a player's game could ever run Hudson. Hudson is the team's test bot: it plays the game for our tests, and a run of it is
+Proves that none of Hudson's code runs unless a run was asked for. Hudson is the team's test bot: it plays the game for our tests, and a run of it is
 asked for on the command line, with -dev and -hudson. Written 2026-11-09 by Melanikus for the AvP port.
+It doesn't forbid anyone, a player too, from asking for a run. (Reworded 2026-12-18: this said it was whether a player's game could ever run
+Hudson, which read as if a player may not ask. No rule below changed.)
 
 WHAT CHANGED, AND WHY. Until 2026-11-09 Hudson was kept out of the game altogether, and tools/check-no-hudson.ps1 refused any commit
 with any of its code. That day the owner ruled the other way: "Hudson goes into avpx_main", "I want avpx_main to support the hudson

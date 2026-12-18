@@ -253,7 +253,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #ifndef USE_D3D9
 #include "platform_gl.h"            // PlatformGL_IsReady, PlatformGL_Size: whether there is a window with a context to read a frame from
 #include "platform_gl_readback.h"   // PlatformGL_ReadFrame: the frame OpenGL has drawn, for the film
-#include "png_write.h"              // PngWrite_Encode: a picture of the screen as a PNG file's bytes, with no library
+#include "screen_save_gl.h"         // ScreenSaveGL_ToFile: the screen as it is now, in a PNG file (the game's own, shared with the picture at a frame)
 #endif
 
 #ifndef USE_D3D9
@@ -1586,8 +1586,16 @@ void Hudson_SayWhereTheWindowWent()
 }
 #else
 // A system with no window has none to bring forward or place, and no second screen (Modified 2026-12-15 for the AvP port: the window and its screens are Windows')
+// The three the game calls start as their Windows ones do, by doing nothing unless a run is on (tools/check-hudson-asleep.ps1, rule 4), so that check
+// holds here too. Modified 2026-12-18 for the AvP port.
 void Hudson_BringTheWindowForward()
 {
+	if (!HudsonRunIsOn)
+	{
+		return;
+	}
+
+	// a run here has no window to bring forward
 }
 
 static void SayWhereTheWindowIs(LONG)
@@ -1601,11 +1609,22 @@ static bool Hudson_FindTheSecondScreen(RECT *)
 
 bool Hudson_PlaceTheWindow(int *, int *, int *, int *)
 {
-	return false;
+	if (!HudsonRunIsOn)
+	{
+		return false;
+	}
+
+	return false;   // a run here has no window, so none is placed
 }
 
 void Hudson_SayWhereTheWindowWent()
 {
+	if (!HudsonRunIsOn)
+	{
+		return;
+	}
+
+	// a run here has no window to say anything about
 }
 #endif
 
@@ -6063,61 +6082,22 @@ static bool SaveTheScreen(std::string const &path)
 	return saved;
 }
 #else
-// With OpenGL: the back buffer as it is now, the frame the game has drawn so far (as Direct3D 9's back buffer is read above), read the way a film's frame is
-// (platform_gl_readback.h) and made into a PNG by our own writer (png_write.h), written as a new file and never through a link (plain_write.h). With no window there is
-// no picture of one. (Modified 2026-12-15 for the AvP port: this was a refusal, since the reading of a frame was Direct3D's.)
+// With OpenGL: the screen saved by the game's own code (screen_save_gl.h), which the picture at a frame (-renderscreenat, render_gl_compare.cpp) uses too.
+// Modified 2026-12-18 for the AvP port: the saving was written here, and the picture at a frame called Hudson for it, so a developer's tool ran Hudson's
+// code with no run (tools/check-hudson-asleep.ps1, rule 4). It moved, word for word; the log lines here are the same as before.
 static bool SaveTheScreen(std::string const &path)
 {
-	int width = 0;
-	int height = 0;
+	std::string why;
+	bool const saved = ScreenSaveGL_ToFile(path, &why);
 
-	if (!PlatformGL_IsReady() || !PlatformGL_Size(&width, &height) || width < 1 || height < 1)
+	if (!saved && !why.empty())
 	{
-		return false;
+		LogErrorString("hudson: " + why);
 	}
 
-	std::vector<uint8_t> frame;
-	std::vector<uint8_t> png;
-
-	try
-	{
-		frame.resize((size_t)width * height * 4);
-	}
-	catch (...)
-	{
-		return false;
-	}
-
-	if (!PlatformGL_ReadFrame(width, height, &frame[0]))
-	{
-		return false;
-	}
-
-	const char *why = 0;
-
-	if (!PngWrite_Encode(&frame[0], (uint32_t)width, (uint32_t)height, (size_t)width * 4, &png, &why))
-	{
-		LogErrorString(std::string("hudson: no picture: ") + (why ? why : "it can't be made"));
-		return false;
-	}
-
-	std::string whyNot;
-
-	if (!PlainWrite_WriteWholeFile(path, &png[0], png.size(), &whyNot))
-	{
-		LogErrorString("hudson: couldn't write " + path + ": " + whyNot);
-		return false;
-	}
-
-	return true;
+	return saved;
 }
 #endif
-
-// The same save, for a caller outside this file: the OpenGL renderer's picture at a frame (-renderscreenat, render_gl_compare.cpp)
-bool Hudson_SaveScreenTo(std::string const &path)
-{
-	return SaveTheScreen(path);
-}
 
 bool Hudson_CustomMapHasEnded()
 {
