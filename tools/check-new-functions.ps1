@@ -5,8 +5,14 @@ and a refusal stops the whole release.
 Why: dead code goes (AvP Tao #2). A function nothing calls has never really been tried, and nobody reading it can tell what it's for. It's
 easy to leave one behind, when its caller is taken out, or when it was only written for a tool that doesn't ship.
 
-What counts as used: its name as a whole word on any other line of the game's own code, 3dc and win32, unless that line only declares it
-or only mentions it in a comment or a string. Tests don't count, because a test of something the game never does proves nothing.
+What counts as used: its name as a whole word on any other line of the game's own code, 3dc, win32 and posix, unless that line only declares
+it or only mentions it in a comment or a string. Tests don't count, because a test of something the game never does proves nothing.
+
+CHANGED 2026-12-18: posix is the game's own code now. It is the Linux game's folder (the operating-system layer, the X11 window and the Linux
+sound and film code), and the Linux game ships. Until then only 3dc and win32 were read, so a function that only the Linux game calls was
+called unused (found by running this on the tree before the first release that carries the Linux work: four HudsonFilmRaw functions, used by
+posix/hudson_film_raw_posix.cpp, were refused). It works both ways: a function added in posix is now judged like any other, and needs a user
+in the game's own code or in the editor's. The folder's tests are in tests, which still doesn't count.
 
 The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"). Open Inteng builds the game's code into itself and calls it, so a
 function only the editor calls is used. Given -Editor, a git checkout of the editor's code, the same rules are applied to the editor's own
@@ -40,8 +46,9 @@ if (-not $Repository)
     $Repository = Split-Path -Parent $PSScriptRoot
 }
 
-# The game's own code. dependencies isn't here: those are other people's libraries, and they keep functions we don't happen to call.
-$gameFolders = '3dc', 'win32'
+# The game's own code (posix, the Linux game's folder, added 2026-12-18: see the top). dependencies isn't here: those are other people's
+# libraries, and they keep functions we don't happen to call.
+$gameFolders = '3dc', 'win32', 'posix'
 
 # The editor's own code: only src. Its tests don't count, and its avpx folder is this game again. Written as a list even with one name in
 # it: @ on a single word would hand git its letters, s, r and c, each as a folder of its own, and the search would find nothing.
