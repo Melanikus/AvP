@@ -41,7 +41,8 @@ build_surface() { # <folder holding render_gl_surface_pictures.cpp> <program>
 	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/avpx/renderer/shared/render_math.cpp" -o "$2" 2>"$out/build.txt"
 }
 build_read() { # <folder holding plain_write_posix.h: searched first, so that a mutated copy is the one taken> <program>
-	g++ $flags -I"$1" $inc "$root/tests/linux/plain_read_test.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" -o "$2" 2>"$out/build.txt"
+	# -DPLAIN_WRITE_POSIX_H_PATH: the header's own text, which the test reads for the flags of its opens (a mutated copy's, when it mutates)
+	g++ $flags -I"$1" -DPLAIN_WRITE_POSIX_H_PATH="\"$1/plain_write_posix.h\"" $inc "$root/tests/linux/plain_read_test.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" -o "$2" 2>"$out/build.txt"
 }
 
 status=0
@@ -187,8 +188,12 @@ mutate_read() {
 
 echo "== mutations of plain_write_posix.h's PlainRead_Open"
 R='/^inline HANDLE PlainRead_Open(/,/^}/'
-mutate_read "a link at the name is followed"                  "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/O_RDONLY | O_NONBLOCK | O_CLOEXEC/"
-mutate_read "the open waits on a pipe"                        "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/O_RDONLY | O_NOFOLLOW | O_CLOEXEC/"
+mutate_read "a link at the name is followed"                  "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/"
+mutate_read "the open waits on a pipe"                        "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/O_RDONLY | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC/"
+mutate_read "the open can make a terminal the game's"          "$R s/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/"
+mutate_read "a folder that is a link is refused"               "$R s/open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)/open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)/"
+mutate_read "the folder is left open"                          "$R s/^\tclose(held);$/\t;/"
+mutate_read "a refused file is left open"                     "$R { /if (whyNot)/,/^\t}/ s/^\t\tclose(file);$/\t\t;/ }"
 mutate_read "a second name is let through"                    "$R s/what.st_nlink != 1 ? /false ? /"
 mutate_read "a pipe is let through"                           "$R s/!S_ISREG(what.st_mode) ? /false ? /"
 mutate_read "a folder is let through"                         "$R s/S_ISDIR(what.st_mode) ? \"the name is a folder\"/false ? \"\"/; s/!S_ISREG(what.st_mode) ? /false ? /"
@@ -198,6 +203,9 @@ mutate_read "a file that isn't there is said as refused"      "$R s/^\t\tif (err
 # no memory to hold the open file: the descriptor is left open (both bodies; added 2026-12-18)
 mutate_read "PlainRead_Open leaves its descriptor open with no memory"  "$R { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
 mutate_read "PlainWrite_Open leaves its descriptor open with no memory" "/^inline HANDLE PlainWrite_Open(/,/^}/ { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
+# the open that follows a name found plain (a pipe swapped in after the look: no test can make that swap, so the header's text is read): the two flags
+mutate_read "PlainWrite_Open waits for a reader or a writer"   "/^inline HANDLE PlainWrite_Open(/,/^}/ s/how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/how | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC/"
+mutate_read "PlainWrite_Open can make a terminal the game's"    "/^inline HANDLE PlainWrite_Open(/,/^}/ s/how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC/how | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC/"
 
 echo "$reds red, $survivors survived or were not made"
 rm -rf "$out"

@@ -12,9 +12,11 @@
 // game thinks it saved. Then, by reading the source, that every way the game writes a file goes through it.
 //
 // It tries PlainRead_Open too (added 2026-12-18 for the AvP port, the second review of AvP #477), the same rules for a read inside one folder,
-// which the game's shaders are read with: a file in the folder, or in one below it, is read; a file outside it, one in a folder beside it whose
-// name starts the same, a folder's name and a device's name are refused; and, where links are made, a second name of a file outside, and a
-// symbolic link and a junction that lead out of the folder, are refused, while a link and a junction that stay inside it are read.
+// which the game's shaders are read with: a file in the folder is read; a name that is not one file's name in the folder itself (empty, ".", "..",
+// or with a /, a \ or a : in it: as on Linux, the same words), a folder's name and a device's name are refused; PlainWrite_InsideFolder, which judges what
+// was opened, is tried by itself on files opened the plain way (a file outside, one in a folder beside it whose name starts the same, one below); and,
+// where links are made, a second name of a file outside, and a symbolic link that leads out of the folder, are refused, while a link that stays inside
+// it is read, and the same is asked of a junction through PlainWrite_InsideFolder.
 //
 // The links themselves (a hard link, a symbolic link to a file and to nothing, a junction for the folder) are only made on GitHub's
 // machines, where GITHUB_ACTIONS is set, because making links is what antivirus programs watch for. Anywhere else the test says they
@@ -346,6 +348,33 @@ static bool Refused(const std::string &read)
 	return read.compare(0, 9, "(refused:") == 0;
 }
 
+// PlainWrite_InsideFolder by itself: the folder held as PlainRead_Open holds it, and the file opened the plain way, by any path, so that Windows follows ".." or a
+// junction as it would for a name that PlainRead_Open no longer lets through. "inside", or "(outside: <why>)", or "(not opened)"
+static std::string InsideBy(const std::string &folder, const std::string &path)
+{
+	HANDLE const held = ::CreateFileA(folder.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	HANDLE const file = ::CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	std::string answer = "(not opened)";
+
+	if (held != INVALID_HANDLE_VALUE && file != INVALID_HANDLE_VALUE)
+	{
+		std::string why;
+		answer = PlainWrite_InsideFolder(held, file, &why) ? std::string("inside") : "(outside: " + why + ")";
+	}
+
+	if (held != INVALID_HANDLE_VALUE)
+	{
+		::CloseHandle(held);
+	}
+
+	if (file != INVALID_HANDLE_VALUE)
+	{
+		::CloseHandle(file);
+	}
+
+	return answer;
+}
+
 static void TestPlainRead(const std::string &base)
 {
 	puts("PlainRead_Open: a file is read only when it is a plain file inside its folder");
@@ -361,16 +390,23 @@ static void TestPlainRead(const std::string &base)
 	WriteWholeFile(outside, "outside");
 
 	Check(PlainRead(folder, "one.fxh") == "in the folder", "a file in the folder is read");
-	Check(PlainRead(folder, "sub/two.fxh") == "one below", "and one in a folder below it");
+	Check(InsideBy(folder, below + "\\two.fxh") == "inside", "PlainWrite_InsideFolder: a file in a folder below the folder is inside it");
 	Check(PlainRead(base + "\\SHADERS", "ONE.fxh") == "in the folder", "the folder and the file named in other capitals are the same ones");
 
-	// Windows opens these names (".." is read as the folder above), so only the check of what was opened refuses them
+	// Windows opens these paths (".." is read as the folder above), so what PlainRead_Open does about them is two things: a name that is not one file's
+	// name in the folder is refused before anything is opened (as on Linux), and PlainWrite_InsideFolder, which judges what was opened, refuses what lies outside
 	Check(ReadWholeFile(folder + "\\..\\outside.fxh") == "outside", "(a plain open of ../outside.fxh from the folder reads the file outside)");
-	std::string const up = PlainRead(folder, "../outside.fxh");
-	Check(Refused(up) && up.find("outside the folder") != std::string::npos, ("a file outside the folder is refused: " + up).c_str());
-	std::string const sideways = PlainRead(folder, "../shaders2/three.fxh");
-	Check(Refused(sideways) && sideways.find("outside the folder") != std::string::npos,
-		("a file in the folder beside it, whose name starts the same (shaders, shaders2), is refused: " + sideways).c_str());
+	std::string const up = InsideBy(folder, folder + "\\..\\outside.fxh");
+	Check(up.compare(0, 9, "(outside:") == 0 && up.find("outside the folder") != std::string::npos, ("PlainWrite_InsideFolder: a file outside the folder is refused: " + up).c_str());
+	std::string const sideways = InsideBy(folder, folder + "\\..\\shaders2\\three.fxh");
+	Check(sideways.compare(0, 9, "(outside:") == 0 && sideways.find("outside the folder") != std::string::npos,
+		("PlainWrite_InsideFolder: a file in the folder beside it, whose name starts the same (shaders, shaders2), is refused: " + sideways).c_str());
+
+	for (const char *bad : { "", ".", "..", "sub/two.fxh", "sub\\two.fxh", "../outside.fxh", "..\\outside.fxh", "../shaders2/three.fxh", "one.fxh:stream", "C:one.fxh", "/one.fxh", "\\one.fxh" })
+	{
+		std::string const read = PlainRead(folder, bad);
+		Check(Refused(read) && read.find("its name isn't the name of a file in the folder itself") != std::string::npos, (std::string("the name '") + bad + "' is refused: a name is one file's in the folder itself (" + read + ")").c_str());
+	}
 
 	Check(PlainRead(folder, "none.fxh") == "(not there)", "a file that isn't there is not there, with no words for the log");
 	Check(PlainRead(base + "\\no folder", "one.fxh") == "(not there)", "and so is a file in a folder that isn't there");
@@ -721,9 +757,12 @@ static void TestPlainReadLinks(const std::string &base)
 	if (MakeJunction(link, away) && MakeJunction(within, inner) && MakeJunction(whole, folder))
 	{
 		Check(ReadWholeFile(link + "\\secret.fxh") == "from outside", "(the junction leads out of the folder)");
-		std::string const read = PlainRead(folder, "link/secret.fxh");
-		Check(Refused(read) && read.find("outside the folder") != std::string::npos, ("a file through a junction leading out of the folder is refused: " + read).c_str());
-		Check(PlainRead(folder, "within/below.fxh") == "below", "a file through a junction to a folder inside it is read");
+		std::string const through = InsideBy(folder, link + "\\secret.fxh");
+		Check(through.compare(0, 9, "(outside:") == 0 && through.find("outside the folder") != std::string::npos,
+			("PlainWrite_InsideFolder: a file through a junction leading out of the folder is outside it: " + through).c_str());
+		Check(InsideBy(folder, within + "\\below.fxh") == "inside", "and a file through a junction to a folder inside it is inside");
+		std::string const named = PlainRead(folder, "link/secret.fxh");
+		Check(Refused(named) && named.find("its name isn't the name of a file in the folder itself") != std::string::npos, ("and no name goes through the junction: " + named).c_str());
 		Check(PlainRead(whole, "plain.fxh") == "plain", "and when the folder itself is a junction, its files are read (where the player put it)");
 	}
 	else
