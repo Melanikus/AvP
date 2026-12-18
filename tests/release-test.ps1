@@ -606,6 +606,38 @@ Write-GameFoldersFile
 $result = Run-Script 'check-online-play.ps1' @('-Repository', $work)
 Check ($result.Code -eq 0 -and $result.Text.Contains("None of the game's network code is in this commit")) "a hidden file with no network in it changes nothing. It said: $($result.Text)"
 
+# CODE THE LIST DOES NOT NAME. A web call or a name lookup in a code file of a folder that tools/game-folders.txt does not name for the online check is read by no one, and the check said
+# "None of the game's network code is in this commit" and passed (found 2026-12-18, when the "as a step" row wrote its list before its file). So what the list leaves out is looked at
+# once more for those two things, and refused.
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/renderer/shared/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-GameFoldersFile -ForAll @('3dc')
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'has a web call or a name lookup' 'a name lookup in a folder the list does not name is refused'
+
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/renderer/shared/net.cpp') 'void Look() { WinHttpOpen(0, 0, 0, 0, 0); }'
+Write-GameFoldersFile -ForAll @('3dc')
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'has a web call or a name lookup' 'and so is a web call'
+
+# what the list leaves out is not refused for being left out: a folder with code that calls nothing of the kind, and a name lookup in a comment, change nothing
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/renderer/shared/plain.cpp') "// getaddrinfo(n, 0, 0, 0) is what a network file would call`nvoid Plain()`n{`n}`n"
+Write-GameFoldersFile -ForAll @('3dc')
+$result = Run-Script 'check-online-play.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("None of the game's network code is in this commit")) "code outside the list with no call of the kind, and a name lookup only in a comment, change nothing. It said: $($result.Text)"
+
+# and the folders that are not the game's own (tests, tools, dependencies) are not looked at
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'tests/net_test.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-File (Join-Path $work 'dependencies/lib/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-GameFoldersFile -ForAll @('3dc')
+$result = Run-Script 'check-online-play.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("None of the game's network code is in this commit")) "a test's or a library's name lookup is not the game's. It said: $($result.Text)"
+
 # THE TRAP of 2026-12-18: the code has moved, the list still names the old folders (which are still there, with other code in them), and the check, reading none of
 # Hudson's or none of the network's, says "none of it is here" and passes. It refuses, because the repository has the code, in a folder the list doesn't name.
 Clear-Work
