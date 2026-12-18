@@ -672,7 +672,8 @@ static void TestElevations()
 	{
 		if (!NetElevationIsGood(NetElevationMadeGood(elevation)))
 		{
-			Check(false, "a made-good elevation is always good: " + std::to_string(elevation) + " wasn't");
+			printf("    the elevation %d came out of NetElevationMadeGood and is not good\n", elevation);
+			Check(false, "a made-good elevation is always good");
 			return;
 		}
 	}
