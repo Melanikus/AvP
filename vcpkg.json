@@ -1,7 +1,7 @@
 {
   "name": "avpx",
   "version-string": "0",
-  "description": "Third-party libraries for the AvPx Windows build (x86-windows). Barry Duncan's libbinkdec and libsmackerdec are vendored source in dependencies/.",
+  "description": "Third-party libraries for the AvPx Windows build (x86-windows, and x64-windows for the 64-bit game). Barry Duncan's libbinkdec and libsmackerdec are vendored source in dependencies/.",
   "dependencies": [
     "dxsdk-d3dx",
     "enet",

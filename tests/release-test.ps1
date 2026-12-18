@@ -4297,32 +4297,48 @@ Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when
 # --- The test build, read as text. What it makes is recorded by a job that builds nothing, and only once that job has checked it, so the
 # owner can ask GitHub to vouch for a test build as for a release. Added 2026-11-09 by Melanikus for the AvP port.
 $buildWithoutComments = ((($buildWorkflow -replace "`r", '') -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$buildJobs = [regex]::Split($buildWithoutComments, '(?m)^  (?=(?:build|attest):\n)')
-Check ($buildJobs.Count -eq 3) 'the test build has its two jobs, and no others'
-$buildTop = $buildJobs[0]; $testBuildJob = $buildJobs[1]; $attestJob = $buildJobs[$buildJobs.Count - 1]
+# Each job is found by its own first line (changed 2026-12-18 for the AvP port: the 64-bit libraries have two jobs of their own, build-x64 and attest-x64)
+$buildJobs = [regex]::Split($buildWithoutComments, '(?m)^  (?=(?:build|build-x64|attest|attest-x64):\n)')
+Check ($buildJobs.Count -eq 5) 'the test build has its four jobs, and no others'
+$buildTop = $buildJobs[0]
+$testBuildJob = [string]@($buildJobs | Where-Object { $_.StartsWith("build:`n", [System.StringComparison]::Ordinal) })[0]
+$testBuildX64Job = [string]@($buildJobs | Where-Object { $_.StartsWith("build-x64:`n", [System.StringComparison]::Ordinal) })[0]
+$attestJob = [string]@($buildJobs | Where-Object { $_.StartsWith("attest:`n", [System.StringComparison]::Ordinal) })[0]
+$attestX64Job = [string]@($buildJobs | Where-Object { $_.StartsWith("attest-x64:`n", [System.StringComparison]::Ordinal) })[0]
 Check ($buildTop -match '(?m)^on:\n  workflow_dispatch:\n' -and $buildTop -notmatch '(?m)^\s+(push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):') 'the test build starts by hand, and in no other way'
-Check ($buildTop -notmatch ':\s*write\b' -and $testBuildJob -notmatch ':\s*write\b') 'the job that builds, which runs the libraries'' own build scripts, can write nothing and record nothing'
+Check ($testBuildJob.Length -gt 0 -and $testBuildX64Job.Length -gt 0 -and $buildTop -notmatch ':\s*write\b' -and $testBuildJob -notmatch ':\s*write\b' -and $testBuildX64Job -notmatch ':\s*write\b') 'the jobs that build, which run the libraries'' own build scripts, can write nothing and record nothing'
 Check ($attestJob -match '(?m)^    needs: build$') 'what the test build made is recorded once it is made'
 Check ($attestJob -match '(?m)^    permissions:\n      contents: read\n      id-token: write( +#[^\n]*)?\n      attestations: write( +#[^\n]*)?\n    steps:') 'by a job that can read, prove which workflow it is, and record, and nothing more'
 Check (-not $attestJob.Contains('actions/checkout') -and -not $attestJob.Contains('./tools/') -and -not $attestJob.Contains('vcpkg')) 'which has no copy of the code and builds nothing'
 Check ($testBuildJob.Contains('name: avp-${{ github.ref_name }}') -and $attestJob.Contains("name: avp-`${{ github.ref_name }}`n          path: package`n")) 'it gets the very package the build kept'
 Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: package/SHA256SUMS.txt' "the package's list is checked before it is recorded"
 Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: libraries/SHA256SUMS.txt' "and so is the libraries' list"
-Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: libraries-x64/SHA256SUMS.txt' "and so is the 64-bit libraries' list"
-Check ($attestJob.Contains("foreach (`$folder in 'package', 'libraries', 'libraries-x64') {")) 'the check is made on all three'
+Check ($attestJob.Contains("foreach (`$folder in 'package', 'libraries') {")) 'the check is made on both'
 Check ($attestJob.Contains('foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {')) 'and it looks at hidden files too, so none gets through unlisted'
 Check ($attestJob.Contains("is there and isn't listed") -and $attestJob.Contains("is listed and isn't there") -and $attestJob.Contains("isn't what the list says")) 'every file must be on the list, every one on it must be there, and each must be the same'
-$testBuildAttests = @([regex]::Matches($attestJob, 'uses: actions/attest-build-provenance@([0-9a-f]{40}) ') | ForEach-Object { $_.Groups[1].Value })
+$testBuildAttests = @([regex]::Matches($attestJob + $attestX64Job, 'uses: actions/attest-build-provenance@([0-9a-f]{40}) ') | ForEach-Object { $_.Groups[1].Value })
 $releaseAttest = [regex]::Match($publishJob, 'uses: actions/attest-build-provenance@([0-9a-f]{40}) ').Groups[1].Value
 Check ($testBuildAttests.Count -eq 3 -and $releaseAttest.Length -eq 40 -and @($testBuildAttests | Where-Object { $_ -cne $releaseAttest }).Count -eq 0) 'all three are recorded by the action release.yml uses, pinned to the same commit'
 
-# The 64-bit game's libraries (added 2026-12-18 for the AvP port, AvP issue #471): the test build's own job builds them with the same script, by the very
-# line every pull request's Game build runs too (its own job there, which keeps nothing), and keeps them only after it has refused anything that is not
-# scanned code on avpx_main
+# The 64-bit game's libraries (added 2026-12-18 for the AvP port, AvP issue #471): built with the same script, by the very line every pull request's Game
+# build runs too (its own job there, which keeps nothing), in a job of the test build's own that starts only once the build has refused anything that is
+# not scanned code on avpx_main, and recorded by a job of their own, so that a 64-bit build that fails never stops the package and the 32-bit libraries
+# from being recorded
 $x64LibrariesLine = 'run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"'
-Check ($testBuildJob.Contains($x64LibrariesLine)) 'the test build builds the 64-bit libraries with the same script'
-Check-Order $testBuildJob "throw 'Builds come only from avpx_main'" 'name: libraries-x64' 'and keeps them only after it has refused anything but scanned code on avpx_main'
-Check ($testBuildJob.Contains("path: `${{ runner.temp }}/libraries-x64/x64-windows`n") -and $attestJob.Contains("name: libraries-x64`n          path: libraries-x64`n")) 'it keeps the folder vcpkg put them in, and the next job gets that very artifact'
+Check ($testBuildX64Job.Contains($x64LibrariesLine)) 'the test build builds the 64-bit libraries with the same script, in a job of their own'
+Check (-not $testBuildJob.Contains('-LibrariesOnly') -and -not $testBuildJob.Contains('libraries-x64') -and -not $attestJob.Contains('libraries-x64') -and $attestJob -notmatch 'build-x64') 'and neither the package''s build nor its record touches them or waits for them'
+Check ($testBuildX64Job -match '(?m)^    needs: build$') 'that job starts only once the build has refused anything but scanned code on avpx_main'
+Check (-not $testBuildX64Job.Contains('GH_TOKEN') -and -not $testBuildX64Job.Contains('github.token') -and -not $testBuildX64Job.Contains('secrets.')) 'and it is given no token and no secret'
+Check ($testBuildX64Job.Contains("path: `${{ runner.temp }}/libraries-x64/x64-windows`n") -and $attestX64Job.Contains("name: libraries-x64`n          path: libraries-x64`n")) 'it keeps the folder vcpkg put them in, and attest-x64 gets that very artifact'
+Check ($attestX64Job -match '(?m)^    needs: build-x64$') 'they are recorded once they are built'
+Check ($attestX64Job -match '(?m)^    permissions:\n      contents: read\n      id-token: write( +#[^\n]*)?\n      attestations: write( +#[^\n]*)?\n    steps:') 'by a job that can read, prove which workflow it is, and record, and nothing more'
+Check (-not $attestX64Job.Contains('actions/checkout') -and -not $attestX64Job.Contains('./tools/') -and -not $attestX64Job.Contains('vcpkg')) 'which has no copy of the code and builds nothing'
+Check-Order $attestX64Job "name: Refuse 64-bit libraries that don't match their list" 'subject-path: libraries-x64/SHA256SUMS.txt' 'and only once it has checked their list'
+# The two checks of a list, read without their comments and without the line naming their folders, must be the same, word for word
+$listCheckPattern = '(?ms)^        run: \|\n          foreach \(\$folder in [^\n]*\n(.*?)(?=^      - name: )'
+$listCheck = [regex]::Match($attestJob, $listCheckPattern).Groups[1].Value
+$listCheckX64 = [regex]::Match($attestX64Job, $listCheckPattern).Groups[1].Value
+Check ($listCheck.Length -gt 500 -and $listCheck -ceq $listCheckX64 -and $attestX64Job.Contains("foreach (`$folder in 'libraries-x64') {")) 'which is the package''s own check, word for word, on that one folder'
 $gameBuildWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
 $gameBuildWithoutComments = (($gameBuildWorkflow -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
 $gameBuildX64 = [regex]::Match($gameBuildWithoutComments, "(?ms)^  build-the-64-bit-libraries:\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value
