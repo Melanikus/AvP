@@ -18,6 +18,9 @@ WHAT IT ASKS, of each project the game's solution (win32/VS2026/AvP.sln) builds:
   Release of that platform: the solution's ProjectConfigurationPlatforms has <its id>.Release|Win32.ActiveCfg and .Build.0 = Release|Win32, and
   <its id>.Release|x64.ActiveCfg and .Build.0 = Release|x64, each once. A project the solution
   mapped to Debug|Win32 would build without the switches above (Dietrich's NIT 1, 2026-12-01).
+The same is asked of each project one of those builds itself, through an MSBuild task (added 2026-12-18 for the AvP port: AvP.vcxproj builds
+tools/shader_bake/shader_bake.vcxproj so, and runs it to bake the shaders into the game), but for the solution's part: instead, the task must
+hand it the build's own Configuration and Platform, each once, and name it by a plain path inside the repository.
 And of the libraries vcpkg builds for it (x86-windows): vcpkg-configuration.json uses our triplets folder, and our x86-windows triplet links with
 /Brepro (VCPKG_LINKER_FLAGS).
 The switches must be written exactly so: the compiler doesn't promise to read another spelling the same way.
@@ -224,6 +227,47 @@ if ($projects.Count -eq 0)
     Refuse 'the solution names no C++ project'
 }
 
+# ---- The projects a project of the solution builds itself, through MSBuild's own MSBuild task (added 2026-12-18 for the AvP port). AvP.vcxproj
+# builds tools/shader_bake/shader_bake.vcxproj that way before it compiles, and runs it to bake the shaders into the game. The solution never
+# names it, so until then nothing held it to the switches, and two builds of the same commit gave two shader_bake.exe. Each such project is held
+# to them as the solution's are. Its task must hand it the build's own Configuration and Platform, each once (when a property is given twice,
+# MSBuild takes the last), so a Release build of the game builds it as Release. A task whose projects can't be read as plain paths (a property,
+# an item, a wildcard) is refused, because what it builds can't be told.
+$builtByProjects = @()
+
+foreach ($project in $projects)
+{
+    $document = Read-Project $project.Path
+    $space = New-Object System.Xml.XmlNamespaceManager($document.NameTable)
+    $space.AddNamespace('m', $msbuildSpace)
+
+    foreach ($task in @($document.SelectNodes('//m:MSBuild', $space)))
+    {
+        $given = @(([string]$task.GetAttribute('Properties')) -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+
+        foreach ($property in @('Configuration', 'Platform'))
+        {
+            $settings = @($given | Where-Object { $_.StartsWith("$property=", [System.StringComparison]::OrdinalIgnoreCase) })
+
+            if ($settings.Count -ne 1 -or $settings[0] -cne "$property=`$($property)")
+            {
+                Refuse "$($project.Name): an MSBuild task doesn't hand on the build's own $property, once, so what it builds could build without the switches: $($task.GetAttribute('Properties'))"
+            }
+        }
+
+        foreach ($named in @(([string]$task.GetAttribute('Projects')) -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }))
+        {
+            if ($named -match '[$@%*?]' -or -not $named.EndsWith('.vcxproj', [System.StringComparison]::OrdinalIgnoreCase))
+            {
+                Refuse "$($project.Name): an MSBuild task builds $named, which this can't read as a C++ project's path"
+            }
+
+            $path = Inside-Repository (Join-Path (Split-Path -Parent $project.Path) $named) "the project $named, which $($project.Name) builds"
+            $builtByProjects += [pscustomobject]@{ Name = [System.IO.Path]::GetFileNameWithoutExtension($path); Path = $path }
+        }
+    }
+}
+
 # ---- What the solution builds each project as, when the solution is built as Release|Win32 or Release|x64. The solution maps its own configuration to each project's,
 # in its ProjectConfigurationPlatforms section: a project mapped to Debug|Win32, which the switches below don't cover, would build without them and
 # still pass the checks below (Dietrich's NIT 1 on f8013cc5, 2026-12-01). So each C++ project must be built (.Build.0) as Release|Win32
@@ -300,6 +344,11 @@ foreach ($project in $projects)
     Check-Project $project.Path $project.Name
 }
 
+foreach ($project in $builtByProjects)
+{
+    Check-Project $project.Path $project.Name
+}
+
 # ---- vcpkg's libraries: our triplets folder is the one vcpkg uses, and our x86-windows triplet links with /Brepro
 $configurationPath = Inside-Repository (Join-Path $root 'vcpkg-configuration.json') 'vcpkg-configuration.json'
 
@@ -368,5 +417,5 @@ if ($linkerSets -ne 1)
     Refuse "the triplet sets VCPKG_LINKER_FLAGS $linkerSets times, where it must be exactly once (with /Brepro)"
 }
 
-Write-Host "check-deterministic-build: $($projects.Count) projects ($(($projects | ForEach-Object { $_.Name }) -join ', ')) and vcpkg's x86-windows libraries build the same bytes every time (/Brepro, /experimental:deterministic, /pathmap)"
+Write-Host "check-deterministic-build: $($projects.Count + $builtByProjects.Count) projects ($(((@($projects) + @($builtByProjects)) | ForEach-Object { $_.Name }) -join ', ')) and vcpkg's x86-windows libraries build the same bytes every time (/Brepro, /experimental:deterministic, /pathmap)"
 exit 0

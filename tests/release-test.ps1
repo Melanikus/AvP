@@ -2857,7 +2857,8 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the sa
 # stop breaking anything when a project changes.
 # The projects copied are the ones the real solution names, read from it here the way the check reads it, so a project added to the solution or
 # taken out of it needs no change to this test (2026-12-01, Bishop's order: Dietrich's #343 takes smackerenc_dynamic out of AvP.sln, and whichever
-# of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic and smackerdec_dynamic, which both keep.
+# of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic, smackerdec_dynamic and the shader_bake AvP builds,
+# which all of them keep.
 $deterministicFiles = @('win32/VS2026/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
 $repositoryFull = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/')
 
@@ -2876,6 +2877,33 @@ foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'win32/V
         }
 
         $deterministicFiles += $full.Substring($repositoryFull.Length + 1).Replace('\', '/')
+    }
+}
+
+# And the projects those build themselves, through an MSBuild task (AvP.vcxproj builds tools/shader_bake/shader_bake.vcxproj so; added 2026-12-18
+# for the AvP port), read from each project's MSBuild tasks the way the check reads them
+foreach ($builderFile in @($deterministicFiles | Where-Object { $_.EndsWith('.vcxproj', [System.StringComparison]::OrdinalIgnoreCase) }))
+{
+    $builderFolder = Split-Path -Parent (Join-Path $repository $builderFile)
+
+    foreach ($builderTask in [regex]::Matches([System.IO.File]::ReadAllText((Join-Path $repository $builderFile)), '<MSBuild\s[^>]*?\bProjects="([^"]+)"'))
+    {
+        foreach ($builtName in @($builderTask.Groups[1].Value -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }))
+        {
+            $builtFull = [System.IO.Path]::GetFullPath((Join-Path $builderFolder $builtName.Replace('\', '/')))
+
+            if (-not $builtFull.StartsWith($repositoryFull + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))
+            {
+                throw "the same-bytes test: $builderFile builds a project outside the repository: $builtName"
+            }
+
+            $builtFile = $builtFull.Substring($repositoryFull.Length + 1).Replace('\', '/')
+
+            if ($deterministicFiles -cnotcontains $builtFile)
+            {
+                $deterministicFiles += $builtFile
+            }
+        }
     }
 }
 
@@ -2922,6 +2950,7 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('build the same bytes every
 
 $avpProject = 'win32/VS2026/AvP.vcxproj'
 $tripletFile = 'vcpkg-overlay-triplets/x86-windows.cmake'
+$shaderBakeProject = 'tools/shader_bake/shader_bake.vcxproj'
 $tripletLine = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB% /Brepro")'
 $deterministicRows = @(
     @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /experimental'; Reason = 'AvP: the Release compile has no /Brepro'; What = 'the game compiled without /Brepro is refused' },
@@ -2931,6 +2960,13 @@ $deterministicRows = @(
     @{ File = $avpProject; From = '/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)'; To = '/PDBALTPATH:%_PDB% %(AdditionalOptions)'; Reason = 'AvP: the Release link has no /Brepro'; What = 'the game linked without /Brepro is refused' },
     @{ File = 'dependencies/libbinkdec/win32/VS2026/binkdec_dynamic.vcxproj'; From = '<AdditionalOptions>/Brepro /experimental'; To = '<AdditionalOptions>/experimental'; Reason = 'binkdec_dynamic: the Release compile has no /Brepro'; What = 'a library of ours compiled without /Brepro is refused' },
     @{ File = 'dependencies/libsmackerdec/win32/VS2026/smackerdec_dynamic.vcxproj'; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'smackerdec_dynamic: the Release link has no /Brepro'; What = 'and one linked without it' },
+    @{ File = $shaderBakeProject; From = '<AdditionalOptions>/Brepro /experimental'; To = '<AdditionalOptions>/experimental'; Reason = 'shader_bake: the Release compile has no /Brepro'; What = 'a program the game builds through an MSBuild task, compiled without /Brepro, is refused' },
+    @{ File = $shaderBakeProject; From = '/PDBALTPATH:%_PDB% /Brepro'; To = '/PDBALTPATH:%_PDB%'; Reason = 'shader_bake: the Release link has no /Brepro'; What = 'and linked without it' },
+    @{ File = $avpProject; From = 'Properties="Configuration=$(Configuration);'; To = 'Properties="Configuration=Debug;'; Reason = "AvP: an MSBuild task doesn't hand on the build's own Configuration"; What = 'a task that builds it as Debug is refused' },
+    @{ File = $avpProject; From = 'Properties="Configuration=$(Configuration);'; To = 'Properties="Configuration=$(Configuration);Configuration=Debug;'; Reason = "AvP: an MSBuild task doesn't hand on the build's own Configuration"; What = 'and one that gives it twice (MSBuild takes the last)' },
+    @{ File = $avpProject; From = ';Platform=$(Platform);'; To = ';'; Reason = "AvP: an MSBuild task doesn't hand on the build's own Platform"; What = 'and one that doesn''t hand on the platform' },
+    @{ File = $avpProject; From = 'Projects="..\..\tools\shader_bake\shader_bake.vcxproj"'; To = 'Projects="$(ShaderBakeProject)"'; Reason = "which this can't read as a C++ project's path"; What = 'and one whose project is named by a property, which can''t be told' },
+    @{ File = $avpProject; From = 'Projects="..\..\tools\shader_bake\shader_bake.vcxproj"'; To = 'Projects="..\..\..\outside\shader_bake.vcxproj"'; Reason = 'is outside the repository'; What = 'and one that builds a project outside the repository' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup Condition=`"'`$(Configuration)'=='Release'`">`r`n    <ClCompile />`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = 'AvP: 2 Release ItemDefinitionGroups'; What = 'a second Release group, which could undo the first, is refused' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemDefinitionGroup>`r`n    <Link>`r`n      <AdditionalOptions>/INCREMENTAL</AdditionalOptions>`r`n    </Link>`r`n  </ItemDefinitionGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in Link outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'a group for every build that replaces the link''s switches is refused' },
     @{ File = $avpProject; From = "`n</Project>"; To = "`n  <ItemGroup>`r`n    <ClCompile Include=`"..\..\3dc\one.cpp`">`r`n      <AdditionalOptions>/O1</AdditionalOptions>`r`n    </ClCompile>`r`n  </ItemGroup>`r`n</Project>"; Reason = "AvP: an AdditionalOptions in ClCompile outside the Debug group doesn't keep %(AdditionalOptions)"; What = 'and one file whose own switches replace them' },
