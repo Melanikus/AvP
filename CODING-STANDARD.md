@@ -90,3 +90,28 @@ Only the three forms above are known to stop the scan, so the rule is only about
 - The step "Fail if Snyk Code skipped any C/C++ file" in `.github/workflows/snyk.yml`. It counts the C and C++ files in the
   repository and the files Snyk Code read, and fails if they differ. It catches a file the first check misses, and anything
   else Snyk Code can't read, but it doesn't say which file it was.
+### 2. No function of ours is declared or defined with the name of a Windows file call
+
+**The names:** `CreateFile`, `ReadFile`, `WriteFile`, `DeleteFile`, `CopyFile` and `MoveFile`, with or without the ending `A`, `W`,
+`Ex`, `ExA`, `ExW` or `2`.
+
+**Why:** Snyk Code, the other scanner every change has to pass, joins functions by their names across the whole repository. A
+function of ours called `ReadFile` is read as the very function the game's code calls when it calls Windows' `ReadFile`, so every
+Windows call of that name is read as a call of ours, and what the scan finds follows from that. Nothing is wrong with the function;
+the name is what makes the scan read the program wrongly.
+
+**What to do instead:** give the function a name of its own that is used nowhere else, such as `ReadTestBytes` for a test's helper
+that reads a file. Where the Windows name has to exist because the game calls it, as in the Linux build, the function is declared
+and defined under another name, `PosixShim_ReadFile` and so on, in `posix/include/windows.h` and `posix/os_compat_posix.cpp`, and
+`posix/include/windows.h` maps the Windows name onto it with one `#define`, as Windows' own headers map `CreateFile` to
+`CreateFileW`. The game's calls keep the Windows names, and a call is not a definition, so nothing is refused. That header is the
+only place those names are mapped.
+
+**How we found it:** on 2026-12-12 six test helpers named like Windows file calls were renamed, and the check below was written.
+On 2026-12-18 it was run on the Linux build and found the nine file-call shims there named exactly like the Windows calls (18
+lines in `posix/`) and two more test helpers; all were renamed the same way.
+
+**What enforces it:** the step "Refuse a function of ours named like a Windows file call" in the job "Release checks on Ubuntu" in
+`.github/workflows/tests.yml`. It reads every C and C++ file in the repository, line by line, and names each line that defines or
+declares a function with one of those names, with its file and line number. A call is not refused. It reads lines, not code, so a
+definition split over two lines is seen only by its first line.
