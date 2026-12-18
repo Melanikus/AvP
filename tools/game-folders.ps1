@@ -123,7 +123,9 @@ function Get-GameFoldersOf([byte[]]$bytes, [string]$check)
     return ,$entries.ToArray()
 }
 
-# For the checks that read the working tree (hudson-asleep, online-play): each entry is there, a folder holds a code file, a single file is one
+# For the checks that read the working tree (hudson-asleep, online-play): each entry is there, a folder holds a code file, a single file is one.
+# Every walk of a folder here has -Force: without it Get-ChildItem leaves out the hidden files (the Hidden mark on Windows, a name that starts with a dot on Linux), and a check that
+# skipped a code file in silence would be a blind spot.
 function Test-GameFoldersOnDisk([string]$repository, [string[]]$entries, [string]$check)
 {
     foreach ($entry in $entries)
@@ -132,7 +134,7 @@ function Test-GameFoldersOnDisk([string]$repository, [string[]]$entries, [string
 
         if (Test-Path -LiteralPath $path -PathType Container)
         {
-            $codeFiles = @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })
+            $codeFiles = @(Get-ChildItem -LiteralPath $path -Recurse -File -Force | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })
 
             if ($codeFiles.Count -eq 0)
             {
@@ -141,7 +143,7 @@ function Test-GameFoldersOnDisk([string]$repository, [string[]]$entries, [string
         }
         elseif (Test-Path -LiteralPath $path -PathType Leaf)
         {
-            if ((Get-Item -LiteralPath $path).Extension -notmatch '^\.(c|cc|cpp|cxx|h|hpp|inl)$')
+            if ((Get-Item -LiteralPath $path -Force).Extension -notmatch '^\.(c|cc|cpp|cxx|h|hpp|inl)$')
             {
                 Stop-Check "$gameFoldersFile names the single file '$entry' for $check, and it isn't a code file"
             }
@@ -164,11 +166,11 @@ function Get-GameCodeFiles([string]$repository, [string[]]$entries)
 
         if (Test-Path -LiteralPath $path -PathType Container)
         {
-            foreach ($file in @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })) { $found.Add($file) }
+            foreach ($file in @(Get-ChildItem -LiteralPath $path -Recurse -File -Force | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })) { $found.Add($file) }
         }
         else
         {
-            $found.Add((Get-Item -LiteralPath $path))
+            $found.Add((Get-Item -LiteralPath $path -Force))
         }
     }
 
