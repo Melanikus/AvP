@@ -1,17 +1,22 @@
 // shader_include.h: which files a shader compiled from the game's shaders folder may #include, and how much it may read in all. Written
 // 2026-12-18 for the AvP port (the review of AvP #477).
 // Modified 2026-12-18 for the AvP port (the second review of AvP #477):
-//   a device's name is found with spaces before its ending ("NUL .fxh") and with a raised 1, 2 or 3 after COM or LPT; a name is at most
-//   kMostShaderIncludeNameBytes long; the log shows every byte past the plain letters as '?', and says how long a cut name was;
-//   ShaderCompile_ShownMessage cleans D3DX's own message the same way; ShaderIncludeBlocks keeps each block handed to D3DX until it comes back
+//   a device's name is found with spaces before its ending ("NUL .fxh"); a name is at most kMostShaderIncludeNameBytes long; the log
+//   shows every byte past the plain letters as '?', and says how long a cut name was; ShaderCompile_ShownMessage cleans D3DX's own message
+//   the same way; ShaderIncludeBlocks keeps each block handed to D3DX until it comes back
+// Modified 2026-12-18 for the AvP port (the review of that change on PR #482): a name with a byte above 127 is refused. Windows reads such
+//   bytes in the code page the computer is set to, so COM or LPT with a raised 1, 2 or 3 (a device) can be written in bytes a rule can't
+//   know in advance (0xB9 in Western European Windows, 0xA9 0xF6 in Korean, 0xC2 0xB9 in UTF-8). With every such byte refused, a device's
+//   name is refused by name in every code page, before anything is opened.
 //
 // WHY. A shader file that isn't the one the game was built with (a mod's, say) is compiled from its text (d3_func.cpp, CompileTheShader).
 // Before, D3DX read it, and every file it #included, by name: no size was asked, and an #include could name any file the computer can open
 // ("../../x", "C:/x", "\\server\x"). A shader that comes with a mod is hostile input (Tao 3). Now the shader and each file it includes are read
 // through d3_func.cpp's ReadShaderBytes (a plain file on a disk, its size asked of the open file, at most 4 MB), and an include is first held
 // to these rules:
-//   - its name is a plain name inside the shaders folder: not empty, not longer than kMostShaderIncludeNameBytes, not starting with / or \
-//     (the top of a disk, or a server), no ':' (a drive, or a file's second stream), no control character, and no part (between slashes)
+//   - its name is a plain name inside the shaders folder: not empty, not longer than kMostShaderIncludeNameBytes, not starting with a slash
+//     or a backslash (the top of a disk, or a server), no ':' (a drive, or a file's second stream), no control character, no byte above 127
+//     (outside plain ASCII: what it means depends on the computer's code page), and no part (between slashes)
 //     that is empty, ends in a dot or a space ("..", and what Windows would read as ".."), or is a device's name (CON, NUL, COM1 and the
 //     like);
 //   - at most kMostShaderIncludesOpen included files open at once: an include inside an include inside an include... (a file that includes
@@ -57,10 +62,11 @@ static const size_t kMostShaderMessageBytes = 8192;
 // - An empty part: two slashes together, or one at the end.
 // - A part ending in a dot or a space. Windows takes those off a name, so ".. " or "..." could be read as "..", which climbs out of the folder;
 //   "." and ".." end in a dot too.
-// - A device's name (CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9, CONIN$, CONOUT$, and COM or LPT with a raised 1, 2 or 3: the bytes
-//   0xB9, 0xB2, 0xB3 in Windows' Western European letters, code page 1252), with or without an ending, and with or without spaces before
-//   the ending ("NUL .fxh"): Windows opens the device in any folder (Windows 10 and older take those spaces off first). ReadShaderBytes would
-//   refuse one, as it isn't a file on a disk, but only after opening it, and opening a device can do something.
+// - A device's name (CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9, CONIN$, CONOUT$), with or without an ending, and with or without spaces
+//   before the ending ("NUL .fxh"): Windows opens the device in any folder (Windows 10 and older take those spaces off first). ReadShaderBytes
+//   would refuse one, as it isn't a file on a disk, but only after opening it, and opening a device can do something. COM and LPT with a
+//   raised 1, 2 or 3 are devices too; a raised digit is a byte above 127 in every code page, and ShaderInclude_WhyRefused refuses such a byte
+//   before it looks at the part it is in.
 inline const char *ShaderInclude_WhyPartRefused(const char *part, size_t length)
 {
 	if (length == 0)
@@ -103,10 +109,7 @@ inline const char *ShaderInclude_WhyPartRefused(const char *part, size_t length)
 		}
 	}
 
-	unsigned char const digit = (unsigned char)upper[3];
-	bool const deviceDigit = (digit >= '0' && digit <= '9') || digit == 0xB9 || digit == 0xB2 || digit == 0xB3;   // or a raised 1, 2 or 3
-
-	if (stem == 4 && (strncmp(upper, "COM", 3) == 0 || strncmp(upper, "LPT", 3) == 0) && deviceDigit)
+	if (stem == 4 && (strncmp(upper, "COM", 3) == 0 || strncmp(upper, "LPT", 3) == 0) && upper[3] >= '0' && upper[3] <= '9')
 	{
 		return "it is a device's name, which Windows opens in any folder";
 	}
@@ -159,6 +162,11 @@ inline const char *ShaderInclude_WhyRefused(const char *name)
 		if (c < 32 || c == 127)
 		{
 			return "its name holds a control character";
+		}
+
+		if (c > 127)
+		{
+			return "its name holds a byte above 127 (outside plain ASCII), which the computer's code page could read as a device's name";
 		}
 	}
 }
@@ -349,7 +357,7 @@ public:
 
 			if (!block)
 			{
-				reader.Close();   // counted as open, but D3DX never gets it
+				reader.Close();   // counted as open, but D3DX never gets it (its bytes stay counted in the bytes in all: only stricter)
 				return kOutOfMemory;
 			}
 

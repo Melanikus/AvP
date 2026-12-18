@@ -210,6 +210,14 @@ namespace
 			return false;
 		}
 
+		// The file is closed however this returns: bytes->assign throws when memory runs out, and ShaderIncludeBlocks takes that as an answer
+		// the game goes on from (changed 2026-12-18 for the AvP port, the review on PR #482: the handle was left open on that path)
+		struct ClosedAtTheEnd
+		{
+			HANDLE handle;
+			~ClosedAtTheEnd() { CloseHandle(handle); }
+		} const held = { file };
+
 		LARGE_INTEGER size = {};
 		bool read = GetFileType(file) == FILE_TYPE_DISK && GetFileSizeEx(file, &size) && size.QuadPart >= 0 && (unsigned long long)size.QuadPart <= kMostShaderFileBytes;
 
@@ -220,7 +228,6 @@ namespace
 			read = bytes->empty() || (ReadFile(file, &(*bytes)[0], (DWORD)bytes->size(), &got, NULL) && got == bytes->size());
 		}
 
-		CloseHandle(file);
 		return read;
 	}
 

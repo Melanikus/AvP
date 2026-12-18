@@ -1,7 +1,7 @@
 // The test for what a shader compiled from the game's shaders folder may #include (avpx/renderer/direct3d9/shader_include.h). Written 2026-12-18 for the AvP
 // port (the review of AvP #477).
 // Modified 2026-12-18 for the AvP port (the second review of AvP #477): part 4 drives ShaderIncludeBlocks through D3DX itself; part 1 tries
-// device names with spaces before their ending and raised digits, the longest name and the log's shown names; part 2 prints each check's
+// device names with spaces before their ending, every byte above 127, the longest name and the log's shown names; part 2 prints each check's
 // own reason.
 //
 // THE BUG. A shader file that isn't the one the game was built with (a mod's, say) was compiled by D3DX from the file itself, and D3DX read
@@ -74,7 +74,7 @@ static void TestTheNames()
 	printf("1. which names may be included\n");
 
 	const char *const opened[] = { "lightShapes.fxh", "sub/x.fxh", "sub\\x.fxh", "a.b.c", "CONSOLE.fxh", "COM10.fxh", "comA.fxh", "nul_x.fxh",
-		"COM\xb4.fxh", " NULL.fxh", "PRN x.fxh" };
+		" NULL.fxh", "PRN x.fxh" };
 
 	for (const char *name : opened)
 	{
@@ -122,9 +122,19 @@ static void TestTheNames()
 		{ "sub/AUX .txt", "device" },
 		{ "AUX  .x", "device" },
 		{ "conin$ .x", "device" },
-		{ "COM\xb9", "device" },
-		{ "lpt\xb2.fxh", "device" },
-		{ "LPT\xb3 .fxh", "device" },
+		// a byte above 127: a raised 1, 2 or 3 after COM or LPT in the code pages that have one (Western European, Korean, UTF-8), an
+		// acute accent (0xB4, no device in any), and a plain letter in UTF-8 (an e with an accent): each refused before its part is looked
+		// at, whatever the code page
+		{ "COM\xb9", "above 127" },
+		{ "lpt\xb2.fxh", "above 127" },
+		{ "LPT\xb3 .fxh", "above 127" },
+		{ "COM\xb4.fxh", "above 127" },
+		{ "COM\xA9\xF6.fxh", "above 127" },
+		{ "LPT\xA9\xF8.fxh", "above 127" },
+		{ "sub/COM\xA9\xF7 .fxh", "above 127" },
+		{ "COM\xC2\xB9.fxh", "above 127" },
+		{ "LPT\xC2\xB2", "above 127" },
+		{ "caf\xC3\xA9.fxh", "above 127" },
 		{ "x\ty.fxh", "control character" },
 		{ "x\x7f.fxh", "control character" },
 	};
@@ -136,6 +146,40 @@ static void TestTheNames()
 	}
 
 	Check(ShaderInclude_WhyRefused(0) != 0, "nor is a name that isn't there");
+
+	// The game's own shaders: every #include "<name>" in avpx/shaders/hlsl is let in (the test runs from the top of the repository)
+	size_t includesFound = 0;
+	std::string includesRefused;
+	std::error_code error;
+
+	for (std::filesystem::directory_iterator at("avpx/shaders/hlsl", error), end; !error && at != end; at.increment(error))
+	{
+		std::ifstream file(at->path(), std::ios::binary);
+		std::string line;
+
+		while (std::getline(file, line))
+		{
+			const size_t hash = line.find_first_not_of(" \t");
+
+			if (hash == std::string::npos || line.compare(hash, 1, "#") != 0 || line.find("include", hash) != line.find_first_not_of(" \t", hash + 1))
+			{
+				continue;
+			}
+
+			const size_t open = line.find('"');
+			const size_t close = open == std::string::npos ? std::string::npos : line.find('"', open + 1);
+
+			if (close != std::string::npos)
+			{
+				const std::string name = line.substr(open + 1, close - open - 1);
+				includesFound++;
+				includesRefused += ShaderInclude_WhyRefused(name.c_str()) ? " " + name : std::string();
+			}
+		}
+	}
+
+	Check(!error && includesFound > 40 && includesRefused.empty(), "every #include of the game's own shaders is let in (" + std::to_string(includesFound) +
+		" found" + (includesRefused.empty() ? std::string() : "; refused:" + includesRefused) + ")");
 
 	// The longest name, and one byte past it: the reason names the most. A device's name at the start doesn't change which is found.
 	std::string const longest(kMostShaderIncludeNameBytes, 'a');
@@ -296,12 +340,16 @@ static void TestTheRenderer()
 
 	const std::string compile = Stretch(source, "HRESULT CompileTheShader(", "\n\t}\n");
 	const std::string include = Stretch(source, "class FileInclude : public ID3DXInclude", "\n\t};\n");
+	const std::string read = Stretch(source, "bool ReadShaderBytes(const char *name, std::vector<char> *bytes)", "\n\t}\n");
 
 	Check(Count(compile, "ReadShaderBytes(fileName.c_str(), &text)") == 1 && Count(compile, "FileInclude include(ReadShaderBytes, text.size());") == 1 &&
 		Count(compile, "&include, entry, profile") == 2, "CompileTheShader reads a shader that isn't built in through ReadShaderBytes, and compiles it with FileInclude");
 	Check(Count(include, "ShaderIncludeBlocks blocks;") == 1 && Count(include, "blocks.Open(fileName, data, bytes, &why)") == 1 &&
 		Count(include, "blocks.Close(data);") == 1 && Count(include, "delete") == 0 && Count(include, "catch (const std::bad_alloc &)") == 1,
 		"FileInclude hands D3DX ShaderIncludeBlocks' blocks, gives each back through it, frees nothing itself, and lets no exception through");
+	Check(Count(read, "~ClosedAtTheEnd() { CloseHandle(handle); }") == 1 && Count(read, "} const held = { file };") == 1 &&
+		Count(read, "CloseHandle(") == 1, "ReadShaderBytes closes its file however it returns (a guard's destructor), also when memory runs out "
+		"in bytes->assign, and never closes it a second time");
 	Check(Count(source, "D3DXCompileShaderFromFile(") == 0 && Count(source, "D3DXCreateTextureFromFileEx(") == 0,
 		"no D3DX call in d3_func.cpp reads a file by its name");
 	Check(Count(source, "LogErrorString(ShaderCompile_ShownMessage((const char *)pErrors->GetBufferPointer(), pErrors->GetBufferSize()));") == 2 &&
