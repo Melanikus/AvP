@@ -103,7 +103,7 @@ build_one() {
 			avpx/platform/windows/platform_*_win32.cpp)
 				posix="avpx/platform/linux/${word#avpx/platform/windows/}"; posix="${posix%_win32.cpp}_posix.cpp"
 				if [ -f "$tree/$posix" ]; then sources+=("$posix"); else verdict "NOT BUILT it builds $word, which has no Linux body ($posix) yet"; return; fi ;;
-			avpx/platform/windows/di_func.cpp|avpx/renderer/direct3d9/d3_enumerate.cpp|avpx/renderer/direct3d9/d3_func.cpp|avpx/renderer/direct3d9/shader_built_in.cpp) verdict "NOT BUILT it builds $word, the Windows side, with no Linux body yet"; return ;;
+			avpx/platform/windows/*|avpx/renderer/direct3d9/*) verdict "NOT BUILT it builds $word, the Windows side, with no Linux body yet"; return ;;
 			*.cpp|*.c) sources+=("$word") ;;
 			vcpkg_installed/*.lib) verdict "NOT BUILT it links $word, a library built from source that isn't built for Linux yet"; return ;;
 			*/*.lib) verdict "NOT BUILT it links $word, unknown to this script"; return ;;
