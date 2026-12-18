@@ -186,7 +186,10 @@ namespace
 	size_t const kMostShaderFileBytes = 4 * 1024 * 1024;
 
 	// The bytes of <name>, a shader or a file one includes, as the compile would read them: the source's text when one is set, else the file
-	// shaders/<name>, read whole if it's a plain file on a disk no bigger than kMostShaderFileBytes. False when there are none to be had.
+	// shaders/<name>, read whole if it's a plain file inside the shaders folder, with one name, no bigger than kMostShaderFileBytes. False
+	// when there are none to be had. The file is opened by plain_write.h's PlainRead_Open, which judges what is open, never the name: a
+	// link or a junction inside the shaders folder that leads out of it, or a second name (a hard link) of a file elsewhere, is refused, and
+	// the log says why. (Changed 2026-12-18 for the AvP port, the second review of AvP #477: a plain CreateFile followed them to any file.)
 	bool ReadShaderBytes(const char *name, std::vector<char> *bytes)
 	{
 		if (shaderTextSource)
@@ -203,10 +206,16 @@ namespace
 			return true;
 		}
 
-		HANDLE const file = CreateFileA((shaderPath + name).c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+		std::string why;
+		HANDLE const file = PlainRead_Open(shaderPath.substr(0, shaderPath.size() - 1), name, &why);   // the folder: shaderPath without its /
 
 		if (file == INVALID_HANDLE_VALUE)
 		{
+			if (!why.empty())
+			{
+				LogErrorString("A shader file isn't read: " + shaderPath + ShaderInclude_ShownName(name) + ": " + why, __LINE__, kThisFile);
+			}
+
 			return false;
 		}
 
@@ -231,8 +240,8 @@ namespace
 		return read;
 	}
 
-	// #include "x.fxh" in a shader compiled from the shaders folder: each file read through ReadShaderBytes (a plain file on a disk, its size
-	// asked of the open file, at most kMostShaderFileBytes) and held first to shader_include.h's rules (a plain name inside the folder, at most
+	// #include "x.fxh" in a shader compiled from the shaders folder: each file read through ReadShaderBytes (a plain file inside the folder, with
+	// one name, its size asked of the open file, at most kMostShaderFileBytes) and held first to shader_include.h's rules (a plain name inside the folder, at most
 	// so many open at once, at most so many bytes in all). A refused include fails the compile, and the log says which file and why. D3DX
 	// reads nothing from the disk itself. (Added 2026-12-18 for the AvP port: D3DX's own reading opened any name an #include gave.)
 	// The blocks D3DX is handed are shader_include.h's ShaderIncludeBlocks: each is freed once, when D3DX gives it back or when this goes, and
@@ -389,7 +398,7 @@ namespace
 
 			if (!ReadShaderBytes(fileName.c_str(), &text))
 			{
-				LogErrorString("The shader file '" + actualPath + "' isn't compiled: it can't be read as a plain file on a disk of at most " +
+				LogErrorString("The shader file '" + actualPath + "' isn't compiled: it can't be read as a plain file inside the shaders folder, with one name, of at most " +
 					std::to_string(kMostShaderFileBytes) + " bytes", __LINE__, kThisFile);
 				return E_FAIL;
 			}

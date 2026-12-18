@@ -1,5 +1,6 @@
-// plain_write_posix.h: the POSIX body of PlainWrite_Open (plain_write.h says what a plain write is and why). Written 2026-12-15 for the AvP port
-// (proof of concept). Windows has its own body in plain_write.h, and nothing here is built there.
+// plain_write_posix.h: the POSIX bodies of PlainWrite_Open and PlainRead_Open (plain_write.h says what each is for and why). Written 2026-12-15
+// for the AvP port (proof of concept). Windows has its own bodies in plain_write.h, and nothing here is built there. Modified 2026-12-18 for the
+// AvP port: PlainRead_Open's body added, at the end, for the OpenGL renderer's shaders folder.
 //
 // The same four guarantees, in POSIX's own words:
 //   1. The folder the file goes in is opened as itself (O_DIRECTORY | O_NOFOLLOW, so a link in its place is refused) and held while the file is opened.
@@ -137,7 +138,100 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 		return INVALID_HANDLE_VALUE;
 	}
 
-	return Posix_HandleOfDescriptor(file);
+	// The HANDLE that holds the descriptor. When there is no memory for it, the descriptor is closed, never left open with nothing to close it
+	// (changed 2026-12-18 for the AvP port: it was left open). A file made or emptied above stays so, as on Windows when a later step fails.
+	HANDLE const handle = Posix_HandleOfDescriptor(file);
+
+	if (handle == INVALID_HANDLE_VALUE)
+	{
+		close(file);
+		whyNot = "there is no memory to hold the open file";
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+	}
+
+	return handle;
+}
+
+// PlainRead_Open (plain_write.h: a READ only of a plain file inside one folder, with one name), in POSIX's own words:
+//   1. The folder is opened as itself (O_DIRECTORY) and held while the file is opened by its name in it (openat), so the file is in that
+//      folder. The folder itself is followed as it is, as on Windows: if it is a link, that is where the player put it.
+//   2. The file is opened with O_NOFOLLOW, so a link at its name is refused wherever it leads (on Windows a link that stays inside the folder
+//      is let through; here none is), and with O_NONBLOCK, so that a pipe or a device at its name can't keep the game waiting in the open
+//      (for a plain file, the only kind kept, it changes nothing).
+//   3. What is open is judged: a plain file (not a folder, a pipe or a device) with one name (not a second name, a hard link, of a file
+//      somewhere else).
+// A name is one file's name in the folder itself: a name with a / in it, "." or ".." is refused (no caller names a file below the folder).
+// Gives back the open file as the HANDLE of avpx/platform/linux/include/windows.h, or INVALID_HANDLE_VALUE with why set and the last error set;
+// why is left empty when nothing is at the name or the folder isn't there, as on Windows, so that a caller can tell a file that isn't there
+// from one refused. why is never null. Nothing is read here: the caller reads through the handle, and bounds how much.
+// tests/linux/plain_read_test.cpp tries each case. (Added 2026-12-18 for the AvP port.)
+inline HANDLE PlainRead_Open(const std::string &folder, const std::string &name, std::string *why)
+{
+	why->clear();
+
+	if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos)
+	{
+		*why = "its name isn't the name of a file in the folder itself";
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	// 1. the folder, held while the file is opened in it
+	int const held = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+	if (held < 0)
+	{
+		int const error = errno;
+
+		if (error != ENOENT)
+		{
+			*why = PlainWrite_Error("its folder can't be opened as a folder", (DWORD)error);
+		}
+
+		SetLastError(error == ENOENT ? ERROR_PATH_NOT_FOUND : ERROR_ACCESS_DENIED);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	// 2. the file, by its name in that folder, never through a link, and never waited on
+	int const file = openat(held, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	int const error = errno;
+
+	close(held);
+
+	if (file < 0)
+	{
+		if (error != ENOENT)
+		{
+			*why = PlainWrite_Error(error == ELOOP ? "the name is a link" : "it can't be opened", (DWORD)error);
+		}
+
+		SetLastError(error == ENOENT ? ERROR_FILE_NOT_FOUND : ERROR_ACCESS_DENIED);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	// 3. what is open: a plain file with one name
+	struct stat what;
+	char const *const whyNot = fstat(file, &what) != 0 ? "what is open can't be asked what it is" : S_ISDIR(what.st_mode) ? "the name is a folder" :
+		!S_ISREG(what.st_mode) ? "the name is not a plain file" : what.st_nlink != 1 ? "the file has more than one name" : NULL;
+
+	if (whyNot)
+	{
+		close(file);
+		*why = whyNot;
+		SetLastError(ERROR_ACCESS_DENIED);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	HANDLE const handle = Posix_HandleOfDescriptor(file);
+
+	if (handle == INVALID_HANDLE_VALUE)
+	{
+		close(file);
+		*why = "there is no memory to hold the open file";
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+	}
+
+	return handle;
 }
 
 #endif
