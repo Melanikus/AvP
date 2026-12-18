@@ -109,8 +109,8 @@
 			"changes": [
 				{
 					"file": "3dc/mathline.cpp",
-					"from": "return (((__int64)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;",
-					"to": "return ((((__int64)a * b) + 32768) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"
+					"from": "return (((int64_t)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;",
+					"to": "return ((((int64_t)a * b) + 32768) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"
 				}
 			]
 		},
