@@ -301,7 +301,7 @@ void SetLastError(DWORD error)
 	lastError = error;
 }
 
-HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD flags, HANDLE)
+HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD flags, HANDLE)
 {
 	std::string spelled;
 	int open_flags = O_CLOEXEC;
@@ -363,12 +363,12 @@ HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWOR
 	return made;
 }
 
-HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
+HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
 {
-	return CreateFileA(Narrow(path).c_str(), access, share, security, disposition, flags, templateFile);
+	return PosixShim_CreateFileA(Narrow(path).c_str(), access, share, security, disposition, flags, templateFile);
 }
 
-BOOL ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
+BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
 {
 	FileHandle *handle = FileOf(file);
 	DWORD done = 0;
@@ -421,7 +421,7 @@ BOOL ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
 	return TRUE;
 }
 
-BOOL WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED)
+BOOL PosixShim_WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED)
 {
 	FileHandle *handle = FileOf(file);
 	DWORD done = 0;
@@ -719,7 +719,7 @@ BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID inf
 	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
 }
 
-BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
+BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 {
 	std::string source;
 	std::string target;
@@ -750,12 +750,12 @@ BOOL MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 	return TRUE;
 }
 
-BOOL MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
+BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
 {
-	return MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
+	return PosixShim_MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
 }
 
-BOOL DeleteFileA(LPCSTR path)
+BOOL PosixShim_DeleteFileA(LPCSTR path)
 {
 	std::string spelled;
 
@@ -773,9 +773,9 @@ BOOL DeleteFileA(LPCSTR path)
 	return TRUE;
 }
 
-BOOL DeleteFileW(LPCWSTR path)
+BOOL PosixShim_DeleteFileW(LPCWSTR path)
 {
-	return DeleteFileA(Narrow(path).c_str());
+	return PosixShim_DeleteFileA(Narrow(path).c_str());
 }
 
 BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
@@ -1087,9 +1087,9 @@ HWND GetForegroundWindow(void)
 	return NULL;
 }
 
-BOOL MoveFileA(LPCSTR from, LPCSTR to)
+BOOL PosixShim_MoveFileA(LPCSTR from, LPCSTR to)
 {
-	return MoveFileExA(from, to, 0);
+	return PosixShim_MoveFileExA(from, to, 0);
 }
 
 BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size)
