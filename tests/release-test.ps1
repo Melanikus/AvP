@@ -3821,6 +3821,7 @@ Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
 Write-GameFoldersFile
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-hudson-asleep.ps1 passes when it should'
 Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') 'bool HudsonRunIsOn = true;'
+Write-GameFoldersFile   # the list names the folders the files are in, now that there is a file in avpx
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
 
 Clear-Work
@@ -3828,6 +3829,7 @@ Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
 Write-GameFoldersFile
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-online-play.ps1 passes when it should'
 Write-File (Join-Path $work 'avpx/renderer/shared/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
+Write-GameFoldersFile   # the list names the folders the files are in, now that there is a file in avpx
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
 
 Remove-Item -Force -LiteralPath $stepFile
