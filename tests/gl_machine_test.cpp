@@ -81,6 +81,13 @@ int main()
 	}
 	_putenv_s("AVP_GL_TEST_PRETEND_VERSION", "");
 
+	// what a test ends with: the knob never turns a gate green
+	Check(gl_machine::ExitCode(0) == 0 && gl_machine::ExitCode(1) == 1 && gl_machine::ExitCode(7) == 1, "with the knob unset a test ends 0 when no check failed, and 1 when one did");
+	_putenv_s("AVP_GL_TEST_PRETEND_VERSION", "1.1.0");
+	Check(gl_machine::ExitCode(0) == 1 && gl_machine::ExitCode(1) == 1, "with the knob set it ends 1 whatever happened: the knob can never turn a gate green");
+	_putenv_s("AVP_GL_TEST_PRETEND_VERSION", "");
+	Check(gl_machine::ExitCode(0) == 0, "and unset again, 0 again");
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

@@ -124,7 +124,7 @@ int main()
 		{
 			gl_machine::SayNotRun(machine);
 			printf("%d checks, %d failed\n", checksRun, checksFailed);
-			return checksFailed == 0 ? 0 : 1;
+			return gl_machine::ExitCode(checksFailed);
 		}
 	}
 

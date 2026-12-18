@@ -13,7 +13,8 @@
 //
 // A STAND-IN FOR SHOWING THE WAY ON A MACHINE THAT HAS OpenGL 3 (a test-only knob, read nowhere else): with AVP_GL_TEST_PRETEND_VERSION set to a version text, the game's
 // context is let go as if it had been refused, and the machine's own version is that text. "1.1.0" takes the NOT RUN way; "4.5.0" is a refusal on a machine that says it
-// has more than 3.0, and the test fails.
+// has more than 3.0, and the test fails. THE KNOB NEVER TURNS A GATE GREEN: while it is set every test ends NON-ZERO (ExitCode below), after the NOT RUN line too, so a job that
+// ever sets it goes red. It shows the words and the way out, nothing else.
 #pragma once
 
 #include <windows.h>
@@ -186,5 +187,16 @@ namespace gl_machine
 	inline void SayNotRun(std::string const &words)
 	{
 		printf("%s\n", NotRunLine(words).c_str());
+
+		if (!Pretend().empty())
+		{
+			printf("AVP_GL_TEST_PRETEND_VERSION is set: this is a demonstration of the way out, so the test ends with failure\n");
+		}
+	}
+
+	// What a test returns: 0 when no check failed, 1 when one did, and 1 ALWAYS while the stand-in knob is set (it must never be able to turn a gate green)
+	inline int ExitCode(int checksFailed)
+	{
+		return (checksFailed != 0 || !Pretend().empty()) ? 1 : 0;
 	}
 }
