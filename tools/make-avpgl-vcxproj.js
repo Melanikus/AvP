@@ -12,7 +12,7 @@
 //
 // WHAT IT TAKES FROM AvP.vcxproj, line for line: every setting and every program it links, except
 //   - USE_D3D9 is not defined and USE_NULL_RENDERER is (the game's pictures, buffers and shaders are named by render_null_handles.h, not Direct3D's own),
-//   - d3d9.lib and d3dx9.lib are not linked,
+//   - d3d9.lib and d3dx9.lib are not linked, and opengl32.lib is (AvP.vcxproj links none: the Direct3D 9 program carries no OpenGL),
 //   - the files of AVP_SOURCES_RENDERER_D3D are left out, and those of AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL are put in (each in its place in
 //     the alphabet),
 //   - the output goes to Win32\<configuration>GL\ and the program is AvPxGL.exe, so the two programs never write over each other,
@@ -109,6 +109,8 @@ if (dependencyLines.length !== 2) {
 	throw new Error('expected two AdditionalDependencies lines, found ' + dependencyLines.length);
 }
 swapEvery('d3d9.lib;', '', 2);
+// the Direct3D 9 program carries no OpenGL (AvP.vcxproj does not link opengl32.lib), and the OpenGL program does: it takes the library in again, after shlwapi.lib
+swapEvery('shlwapi.lib;', 'shlwapi.lib;opengl32.lib;', 2);
 swapOnce('d3dx9d.lib;', '');
 swapOnce('d3dx9.lib;', '');
 

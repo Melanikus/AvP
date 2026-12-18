@@ -734,9 +734,14 @@ int Game_Main(char *lpCmdLine)
 		// and the window shows what OpenGL gives it. Added 2026-12-15 for the AvP port.
 		if (devSwitch("-rendergl"))
 		{
+#ifdef USE_D3D9
+			// the Direct3D 9 program carries no OpenGL (platform_gl_win32.cpp says why): OpenGL is the other program, AvPxGL.exe, and this run goes on drawing with Direct3D
+			LogString("OpenGL: -rendergl is ignored: this is the Direct3D 9 program and carries no OpenGL; AvPxGL.exe is the one that draws with it");
+#else
 			PlatformGL_Ask();
 			Headless = true;
 			LogString("OpenGL: the game's window gets an OpenGL context in place of the Direct3D device (-rendergl)");
+#endif
 		}
 		if (devSwitch("-renderdropcheck"))
 		{

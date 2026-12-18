@@ -9,6 +9,83 @@
 // (wglCreateContextAttribsARB, wglext.h in the same folder), the core 3.3 context is made on the same window, and the ordinary one is let go. A driver that won't give a
 // core 3.3 context is refused: nothing is left made, and the log says so; there is no older context to fall back on.
 
+#ifdef USE_D3D9
+
+// THE DIRECT3D 9 PROGRAM (AvPx.exe) HAS NO OPENGL IN IT (added 2026-12-18 for the AvP port). A player's AvPx.exe may load only the system libraries that
+// tools/check-package-imports.ps1 lists, and opengl32.dll is not one of them: it is the OpenGL program's (AvPxGL.exe, AvPGL.vcxproj), which is built without USE_D3D9
+// and gets the real body below. Here the names platform_gl.h gives are answered with "there is no OpenGL window", and no OpenGL or WGL function is called, so nothing of
+// opengl32.dll is imported (AvPx.exe imported it from the day this file was first built into it, 2026-12-15, until this change). The launch word -rendergl is told so in
+// winmain.cpp and does nothing.
+#include "platform_gl.h"
+
+bool PlatformGL_MakeContext(void)
+{
+	return false;
+}
+
+const char *PlatformGL_Describe(void)
+{
+	return "";
+}
+
+const char *PlatformGL_WhyNot(void)
+{
+	return "this is the Direct3D 9 program, which carries no OpenGL; OpenGL is AvPxGL.exe";
+}
+
+bool PlatformGL_Asked(void)
+{
+	return false;
+}
+
+void PlatformGL_Ask(void)
+{
+}
+
+bool PlatformGL_IsReady(void)
+{
+	return false;
+}
+
+bool PlatformGL_Size(int *, int *)
+{
+	return false;
+}
+
+bool PlatformGL_DesktopSize(int *, int *)
+{
+	return false;
+}
+
+bool PlatformGL_SwapBuffers(void)
+{
+	return false;
+}
+
+void *PlatformGL_ProcAddress(const char *)
+{
+	return 0;
+}
+
+void PlatformGL_ClearAndSwap(void)
+{
+}
+
+void PlatformGL_RendererSwaps(bool)
+{
+}
+
+bool PlatformGL_TheRendererSwaps(void)
+{
+	return false;
+}
+
+void PlatformGL_FreeContext()
+{
+}
+
+#else
+
 #define GL_GLEXT_PROTOTYPES 1
 #include "platform_gl.h"
 #include "os_header.h"
@@ -394,3 +471,5 @@ void PlatformGL_FreeContext()
 		LogString("OpenGL: the context and the window's device context are let go");
 	}
 }
+
+#endif
