@@ -370,6 +370,25 @@ void AvPxParent_Forget()
 	children.clear();
 }
 
+void AvPxParent_LetGoOfObjects()
+{
+	for (Link &one : links)
+	{
+		// what the level's record gave stays; everything a bind worked out goes back to how AvPxParent_Add left it
+		Link asRead;
+
+		memcpy(asRead.childId, one.childId, SB_NAME_LENGTH);
+		memcpy(asRead.parentId, one.parentId, SB_NAME_LENGTH);
+		asRead.named = one.named;
+		asRead.offset = one.offset;
+		asRead.turn = one.turn;
+		asRead.none = one.none;
+		one = asRead;
+	}
+
+	children.clear();
+}
+
 bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, bool noParent, std::string const &named)
 {
 	if ((int)links.size() >= kAvPxParentMost)
@@ -663,6 +682,54 @@ void AvPxParent_BehavioursEnd()
 		// it goes back to where the follow pass put it, which is where the dynamics and the walls see it until it is moved again
 		dyn->Position = one.putPlace;
 		dyn->OrientMat = one.putTurn;
+	}
+}
+
+namespace
+{
+	// The track a small track object moves along: a track object's own, or a switch's (KindOf has said it has one)
+	TRACK_CONTROLLER *OwnTrackOf(STRATEGYBLOCK const *sb)
+	{
+		if (sb->I_SBtype == I_BehaviourTrackObject && sb->SBdataptr)
+		{
+			return ((TRACK_OBJECT_BEHAV_BLOCK const *)sb->SBdataptr)->to_track;
+		}
+
+		return SwitchTrackOf(sb);
+	}
+}
+
+void AvPxParent_AfterLoad()
+{
+	// parent first (SortLinksParentFirst): a parent that rides something is put before what rides it
+	for (Link &one : links)
+	{
+		if (!one.child)
+		{
+			continue;
+		}
+
+		if (one.ownMotion)
+		{
+			// The save's track block moved it along its own track (track.cpp LoadTrackPosition) as if nothing carried it, so its own place is
+			// worked out again from there. It is given its own turn from the level's start first, which a track with no rotation never changes
+			TRACK_CONTROLLER *const track = OwnTrackOf(one.child);
+			DYNAMICSBLOCK *const dyn = one.child->DynPtr;
+
+			dyn->Position = one.ownPlace;
+			dyn->OrientMat = one.ownTurn;
+
+			if (track && track->sections && track->sbptr == one.child)
+			{
+				Update_Track_Position_Only(track);
+			}
+
+			one.ownPlace = dyn->Position;
+			one.ownTurn = dyn->OrientMat;
+			one.movedByDynamics = false;
+		}
+
+		Place(one);
 	}
 }
 

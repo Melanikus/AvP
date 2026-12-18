@@ -237,6 +237,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "weapon_revolver.h"
 #include "static_scene.h"
 #include "hudson_strategies.h"
+#include "avpx_parent.h"   // AvPxParent_IsChild: which objects follow a track object, for Hudson_TrackSoundPlaced
 #include "level_events.h"
 #include "coop_reach.h"
 #include "hudson_nav.h"
@@ -6812,6 +6813,78 @@ static void FollowTheNamedThing()
 	LogString(line);
 }
 
+// A CARRIED OBJECT'S TRACK SOUND (added 2026-12-18 for the AvP port, AvP #468): where its track put the sound, beside where the object is drawn
+// (its display block, which the follow pass puts where its parent carries it, avpx_parent.cpp), once a second at most. A run plays no sound
+// (winmain.cpp switches it off), but the track still works out the place it would give it, and that place is what this says. An object far
+// from him has no display block, and then only the sound's place is said
+void Hudson_TrackSoundPlaced(STRATEGYBLOCK const *sb, VECTORCH const *place)
+{
+	static DWORD lastSaid = 0;
+
+	if (!HudsonRunIsOn || !sb || !place || !AvPxParent_IsChild(sb))
+	{
+		return;
+	}
+
+	DWORD const now = Platform_TickCount();
+
+	if (lastSaid != 0 && now - lastSaid < 1000)
+	{
+		return;
+	}
+
+	lastSaid = now;
+
+	char line[400] = { 0 };
+
+	if (sb->SBdptr)
+	{
+		VECTORCH const drawn = sb->SBdptr->ObWorld;
+		double const dx = (double)place->vx - drawn.vx;
+		double const dy = (double)place->vy - drawn.vy;
+		double const dz = (double)place->vz - drawn.vz;
+
+		_snprintf(line, sizeof(line) - 1, "track sound: %s: its track puts its sound at %d %d %d, and it is drawn at %d %d %d, %.0f mm apart",
+			HudsonStrategies_Title(sb).c_str(), place->vx, place->vy, place->vz, drawn.vx, drawn.vy, drawn.vz, sqrt(dx * dx + dy * dy + dz * dz));
+	}
+	else
+	{
+		_snprintf(line, sizeof(line) - 1, "track sound: %s: its track puts its sound at %d %d %d; it isn't drawn now (far from him)", HudsonStrategies_Title(sb).c_str(),
+			place->vx, place->vy, place->vz);
+	}
+
+	LogString(line);
+}
+
+// restartat= (added 2026-12-18 for the AvP port, AvP #468): that many seconds in, once in the run, the level starts again the way the in-game
+// menu's Restart Level starts it (menus.cpp, AVPMENU_ELEMENT_RESTARTGAME: AvP.RestartLevel is set, and the main loop, winmain.cpp, calls
+// RestartLevel once the frame is over). Dying asks for the same restart (pmove.cpp), so this is the restart with nobody dead. Single player
+// only: the plan refuses it with net= (hudson_plan.cpp)
+static void RestartIfItIsTime()
+{
+	static DWORD started = 0;
+	static bool askedAlready = false;
+
+	if (plan.restartAtSeconds == 0 || askedAlready)
+	{
+		return;
+	}
+
+	DWORD const now = Platform_TickCount();
+
+	if (started == 0)
+	{
+		started = now;
+	}
+
+	if (now - started >= (DWORD)plan.restartAtSeconds * 1000)
+	{
+		askedAlready = true;
+		LogString("hudson: the level starts again now, as the in-game menu's Restart Level starts it (restartat=)");
+		AvP.RestartLevel = 1;
+	}
+}
+
 static void DieIfItIsTime()
 {
 	static DWORD started = 0;
@@ -7571,6 +7644,7 @@ void Hudson_EndOfFrame()
 	SayWhereHeIsAgainIfItIsTime();
 	SaveIfItIsTime();
 	LoadIfItIsTime();
+	RestartIfItIsTime();
 
 	// After dying, in single player or in the mode that plays like it: the same lines, for comparing with the first
 	if (levelStartedAgain)

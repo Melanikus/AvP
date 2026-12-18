@@ -277,7 +277,8 @@ param(
     [string]$JoinOn = '',         # with -FindGames: press only a game that server listed, by its servers.cfg name
     [switch]$ShippedServers,      # with -Relay: the copy keeps the build's own servers.cfg, every line it ships, in place of one -ServersLine
     [string]$ServersSha = '',     # with -ShippedServers: the SHA-256 that servers.cfg must have (the build's own file's), or the run doesn't start
-    [int]$PortNumber = 0          # with -Net host: the port it hosts on (the settings' [Networking] PortNumber), 1024 to 65535, so two hosts can play on one PC. Left out: 23513
+    [int]$PortNumber = 0,         # with -Net host: the port it hosts on (the settings' [Networking] PortNumber), 1024 to 65535, so two hosts can play on one PC. Left out: 23513
+    [int]$RestartAt = 0           # restartat=: this many seconds in (1 to 3600), once in the run, the level starts again as the in-game menu's Restart Level starts it (single player only; AvP #468)
 )
 $ErrorActionPreference = 'Stop'
 
@@ -604,6 +605,7 @@ if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
+if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }

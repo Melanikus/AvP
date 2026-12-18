@@ -186,6 +186,8 @@ const char *const kHudsonRefusedMeetsNotYes = "meets= can only be yes";
 const char *const kHudsonRefusedMeetsAgainNotANumber = "meetsagain= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedMeetsAgainWithoutMeets = "meetsagain= needs meets=yes, whose first reading it is the second of";
 const char *const kHudsonRefusedDieAtNotANumber = "dieat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedRestartAtNotANumber = "restartat= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedRestartAtInANetGame = "restartat= is single player's Restart Level, so it can't go with net=";
 const char *const kHudsonRefusedSayAtNotANumber = "say= isn't a number of seconds from 1 to 600";
 const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line to the other player, so it needs net=host";
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
@@ -878,6 +880,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->loadAtSeconds) || plan->loadAtSeconds < 1 || plan->loadAtSeconds > 3600)
 		{
 			return kHudsonRefusedLoadAtWithoutSave;
+		}
+	}
+	else if (WordIs(place, nameLength, "restartat"))
+	{
+		// restartat=: this many seconds in, the level starts again as the in-game menu's Restart Level starts it (hudson.cpp, RestartIfItIsTime;
+		// added 2026-12-18 for the AvP port, AvP #468)
+		if (plan->restartAtSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->restartAtSeconds) || plan->restartAtSeconds < 1 || plan->restartAtSeconds > 3600)
+		{
+			return kHudsonRefusedRestartAtNotANumber;
 		}
 	}
 	else if (WordIs(place, nameLength, "crouchat"))
@@ -3118,7 +3134,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 	else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
+		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
 		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
@@ -3620,6 +3636,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->loadAtSeconds != 0 && (plan->saveAtSeconds == 0 || plan->loadAtSeconds <= plan->saveAtSeconds))
 	{
 		return kHudsonRefusedLoadAtWithoutSave;
+	}
+
+	// restartat= is the in-game menu's Restart Level, which only single player has
+	if (plan->restartAtSeconds != 0 && plan->netMode != kHudsonNetNone)
+	{
+		return kHudsonRefusedRestartAtInANetGame;
 	}
 
 	// class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost: AvP.Network = I_Host), so

@@ -229,6 +229,11 @@ bool Hudson_PressesAKeyAfterHeDied();
 
 // The level has just started again, as it does after dying.
 void Hudson_TheLevelStartedAgain();
+
+// A track has just given one of its sounds the place it plays from (track.cpp, TrackSoundPlace). For an object that follows a track object
+// (Set Parent), a run's log says that place beside where the object is drawn, once a second (added 2026-12-18 for the AvP port, AvP #468).
+// Outside a run it does nothing
+void Hudson_TrackSoundPlaced(STRATEGYBLOCK const *sb, VECTORCH const *place);
 // net=: is this run one of two games on this machine, and is it the host? See hudson_plan.h.
 bool Hudson_NetIsOn();
 bool Hudson_NetIsHost();

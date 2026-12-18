@@ -54,9 +54,22 @@ void AvPxParent_Forget();
 // and turn the child's own in the level. False when kAvPxParentMost are kept already
 bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH const &place, MATRIXCH const &turn, bool noParent, std::string const &named);
 
-// At the level's start, once its strategy blocks are made and named (game.cpp, after AssignAllSBNames): each link's two strategy blocks found,
-// its kind checked, and the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
+// At the level's start, once its strategy blocks are made and named (game.cpp, after AssignAllSBNames), and again each time the level starts
+// again (win95/system.cpp RestartLevel: a load, a death, the menu's Restart Level): each link's two strategy blocks found, its kind checked, and
+// the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
 void AvPxParent_BindAtLevelStart();
+
+// A RESTART KEEPS THE LINKS (added 2026-12-18 for the AvP port, AvP #468): as every strategy block is let go of (strategy_def.cpp
+// DestroyAllStrategyBlocks: a restart, a load, and a level's end), the links let go of their objects and keep what the level's record gave, so
+// RestartLevel can bind them again to the objects it makes. Before, the links themselves were let go of there, and after a load, a death or
+// the menu's Restart Level nothing followed its parent any more. AvPxParent_Forget still lets the links go, at the next level's read
+void AvPxParent_LetGoOfObjects();
+
+// After a save is loaded (savegame.cpp LoadSavedGame, once every block is back and the ones the save destroyed are gone; added 2026-12-18 for
+// the AvP port, AvP #468). The level was started again and its links bound to where everything stands at the start; the save then put each
+// parent back where it was on its track, and each small track object's own track back where it was. So each small track object's own place
+// and turn are taken again from its own track, and every child is put where its parent stands now
+void AvPxParent_AfterLoad();
 
 // Each frame, after ObjectDynamics: every child put at its offset from its parent, the links in the order of their chains (a parent's own
 // link before the links of what rides it)

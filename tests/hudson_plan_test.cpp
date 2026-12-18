@@ -260,6 +260,11 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=derelict frames=5 custommap=My_map save=5 loadat=5", kHudsonRefusedLoadAtWithoutSave);
 	Refused("-hudson level=derelict frames=5 loadat=9", kHudsonRefusedLoadAtWithoutSave);
+	Refused("-hudson level=a frames=1 restartat=0", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=3601", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=x", kHudsonRefusedRestartAtNotANumber);
+	Refused("-hudson level=a frames=1 restartat=5 restartat=5", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host restartat=5", kHudsonRefusedRestartAtInANetGame);
 	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
@@ -537,6 +542,13 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=medium", &plan) == 0 && plan.difficulty == 1, "medium is 1");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 difficulty=hard", &plan) == 0 && plan.difficulty == 2, "hard is 2");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 dieat=12", &plan) == 0 && plan.dieAtSeconds == 12, "dieat= is read");
+		// restartat= (added 2026-12-18 for the AvP port, AvP #468): the level started again as the in-game menu's Restart Level starts it
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.restartAtSeconds == 0, "a run starts no level again unless asked");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=9", &plan) == 0 && plan.restartAtSeconds == 9, "restartat= is read");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=1", &plan) == 0 && plan.restartAtSeconds == 1, "restartat= from 1 second");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=3600", &plan) == 0 && plan.restartAtSeconds == 3600, "restartat= to an hour");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 restartat=20", &plan) == 0 && plan.loadAtSeconds == 9 && plan.restartAtSeconds == 20,
+			"restartat= goes with save= and loadat=");
 		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
