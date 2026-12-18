@@ -72,7 +72,7 @@ static void Check(const char *name, bool held)
 
 static std::string root = ".";
 
-static std::string ReadFile(const std::string &path)
+static std::string ReadShaderText(const std::string &path)
 {
 	FILE *f = fopen(path.c_str(), "rb");
 	std::string text;
@@ -96,7 +96,7 @@ static std::string ReadFile(const std::string &path)
 // A file of shaders/glsl/ with the files its #include lines name put in their places, one level, as the loader does it. "" if a file is missing.
 static std::string FileWithIncludes(const std::string &name)
 {
-	std::string const body = ReadFile(root + "/shaders/glsl/" + name);
+	std::string const body = ReadShaderText(root + "/shaders/glsl/" + name);
 	std::string out;
 	size_t at = 0;
 
@@ -126,7 +126,7 @@ static std::string FileWithIncludes(const std::string &name)
 		if (line.compare(0, 10, "#include \"") == 0)
 		{
 			size_t const close = line.find('"', 10);
-			std::string const taken = ReadFile(root + "/shaders/glsl/" + line.substr(10, close - 10) + ".glsl");
+			std::string const taken = ReadShaderText(root + "/shaders/glsl/" + line.substr(10, close - 10) + ".glsl");
 
 			if (taken.empty())
 			{
