@@ -20,6 +20,9 @@
 /*
  * Modified 2026-11-03 by Melanikus for the AvP port:
  *   SM-P11: short reads return 0 instead of stack garbage; add Is_Failed()
+ *
+ * Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+ *   SM-P20: Open refuses a file of more than 2147483647 bytes
  */
 
 #include "FileStream.h"
@@ -39,6 +42,19 @@ bool FileStream::Open(const std::string &fileName)
 	if (!file.is_open())
 	{
 		// log error
+		return false;
+	}
+
+	// SM-P20: a file of more than 2147483647 bytes isn't read at all, and neither is one whose size can't be told. A place in the file is
+	// kept in 32 bits here (Seek and GetPosition take an int32_t), so past that a place would turn negative; and the game reads no file
+	// that big (its 3dc/input_file_size.h). The film player says in the game's log that the file couldn't be opened, by its name.
+	file.seekg(0, std::ios::end);
+	std::streamoff const size = file.tellg();
+	file.seekg(0, std::ios::beg);
+
+	if (size < 0 || size > 2147483647)
+	{
+		file.close();
 		return false;
 	}
 

@@ -28,6 +28,8 @@
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   FF_FileIsThere asks whether a file is there and writes nothing, for a file that's allowed not to be
 //   a packed file that says it runs past the end of its archive is left out
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   a packed file's name is held to kLongestPackedName letters, and a name asked for that is longer can't be packed
 
 #include "FastFile.h"
 #include "FileStream.h"
@@ -51,6 +53,11 @@ static const std::string directoryName = "fastfile/";
 // the size of the main fast file header, consisting of DWORDS (signature, version, nFiles, nHeaderBytes, nDataBytes)
 const int kMainHeaderSize = 20;
 
+// The longest name a packed file may have: a path that fits Windows' MAX_PATH (260 with its ending zero). The game's own 2,831 packed files
+// have names of 68 letters at most (Tex47.FFL, measured 2026-12-18). A name comes from the archive, which can come from anywhere: with no
+// limit, a name with no end grows until memory runs out, and on the 64-bit build, past 2 GB, it reaches MurmurHash3_x86_32, whose length is an int.
+static const size_t kLongestPackedName = 259;
+
 // total number of files found within all fast files
 static uint32_t fileCount = 0;
 
@@ -73,9 +80,14 @@ static FastFileHandle* FF_Search(const std::string &fileName, bool sayIfNotThere
 	std::string lowercaseFileName = fileName;
 	std::transform(lowercaseFileName.begin(), lowercaseFileName.end(), lowercaseFileName.begin(), tolower);
 
+	// a name longer than any packed file's can't be one, and its length then always fits MurmurHash3_x86_32's int
+	if (lowercaseFileName.length() > kLongestPackedName) {
+		return NULL;
+	}
+
 	// hash the file name
 	uint32_t hash;
-	MurmurHash3_x86_32(lowercaseFileName.c_str(), lowercaseFileName.length(), 0, &hash);
+	MurmurHash3_x86_32(lowercaseFileName.c_str(), static_cast<int>(lowercaseFileName.length()), 0, &hash);
 
 	// mod with table size
 	hash = hash % hashTableSize;
@@ -204,9 +216,16 @@ static bool FF_Open(const std::string &fastFileName, int32_t fastFileIndex)
 		uint32_t dataOffset = file.GetUint32LE();
 		uint32_t fileLength = file.GetUint32LE(); // size of the file data
 
-		// read in the file name until we hit the null terminator
-		while (file.PeekByte() != '\0')	{
+		// read in the file name until we hit the null terminator, or it is longer than any packed file's may be
+		while (file.PeekByte() != '\0' && requestedFile.size() <= kLongestPackedName)	{
 			requestedFile += file.GetByte();
+		}
+
+		// Where a name runs on, the list can't be read any further: where the next file starts isn't known. The files before it stay.
+		if (requestedFile.size() > kLongestPackedName)
+		{
+			Con_PrintError(fastFileName + " lists a file whose name is longer than " + std::to_string(kLongestPackedName) + " letters, so the rest of its list is left out");
+			break;
 		}
 
 		// skip string null terminator
@@ -250,7 +269,7 @@ static bool FF_Open(const std::string &fastFileName, int32_t fastFileIndex)
 
 		// hash the file name
 		uint32_t hash;
-		MurmurHash3_x86_32(requestedFile.c_str(), requestedFile.length(), 0, &hash);
+		MurmurHash3_x86_32(requestedFile.c_str(), static_cast<int>(requestedFile.length()), 0, &hash);
 
 		// mod with table size
 		hash = hash % hashTableSize;

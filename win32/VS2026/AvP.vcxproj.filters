@@ -1994,6 +1994,9 @@
     <ClInclude Include="..\shader_built_in.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\shader_include.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\shader_model.h">
       <Filter>Header Files</Filter>
     </ClInclude>

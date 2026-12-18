@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-18 for the AvP port:
+//   StopGameOutOfMemory can be called from outside this file (mem3dc.h), for the save's buffer (save_buffer.h), which works out the size
+//   it needs and stops the game this same way when that is more than a save may hold
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   before any memory is freed, a sound still holding an address in it forgets it. See sound_address.h.
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -35,8 +38,9 @@ void DeallocMem(void *__ptr);
 	The computer had no memory left to give. Hundreds of places in the game ask for memory through AllocMem, and most
 	of them use the answer without checking it. Handing back "no memory" would make them write to the wrong place, or
 	crash somewhere that has nothing to do with the real problem. So the game stops here, in one place, and says why.
+	It never comes back.
 */
-static void StopGameOutOfMemory(size_t size)
+void StopGameOutOfMemory(size_t size)
 {
 	static int alreadyStopping = 0;
 

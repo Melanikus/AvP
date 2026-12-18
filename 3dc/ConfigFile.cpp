@@ -26,6 +26,8 @@
 //   when the settings file is read, the spaces in each setting's name are taken out by a simple loop
 //   (it works the same as before);
 //   a setting with nothing after its = sign is read as empty, instead of crashing the game at start-up
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   a settings file of more than 2147483647 bytes isn't read (input_file_size.h)
 
 #include <string>
 #include "plain_write.h"   // a file is written only through plain_write.h, never through a link (card 6, Tao 1)
@@ -37,6 +39,7 @@
 #include "logstring.h"
 #include "utilities.h"
 #include "ConfigFile.h"
+#include "FileStream.h"
 
 static bool Config_CreateDefault();
 
@@ -76,6 +79,17 @@ bool Config_Load()
 			}
 			file.seekg(0, std::ios::beg);
 		}
+	}
+
+	// The player's own file, but read as any other (input_file_size.h): its size is asked of the file just opened, and one too big to be
+	// the game's isn't read at all. The game then keeps the settings it starts with.
+	file.seekg(0, std::ios::end);
+	std::streamoff const size = file.tellg();
+	file.seekg(0, std::ios::beg);
+
+	if (!InputFile_SizeIsReadable(filePath.c_str(), size >= 0, size >= 0 ? (uint64_t)size : 0))
+	{
+		return false;
 	}
 
 	// go through the cfg file line by line

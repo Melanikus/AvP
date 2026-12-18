@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   File_Chunk::write_file writes only a level the loader reads back: no bigger than kLevelFileMostBytes, unpacked and packed alike
 // Modified 2026-12-12 for the AvP port:
 //   a file refused as it's opened or read says why in the level's log (SayWhyTheFileCantBeRead), and so does every refusal
 //   once its chunks are read (RefuseTheLevelFor, chunk.hpp): they said nothing
@@ -557,6 +559,13 @@ BOOL File_Chunk::write_file (const char * fname)
 
 	prepare_for_output();
 
+	// A level is written only if every build would load it back. The loader (this file's other constructor) refuses a level file, and what a
+	// packed one unpacks to, bigger than kLevelFileMostBytes (level_file_sum.h, 32 MB), so a level bigger than that isn't written at all: the
+	// old one, which can be read, stays in its place. The size is compared as a 64-bit number, before anything is cast. The most is far
+	// below an int's, so every size the chunks write in their 4 bytes (CHUNK_FILL_START), and the level's size the packer takes as an int, fit
+	// too. (Changed 2026-12-18 for the AvP port: it was held only to an int's most, so a level of 32 MB to 2 GB was written and never loaded.)
+	if (!LevelFile_SizeIsUsable(static_cast<long long>(size_chunk()))) return FALSE;
+
 	// The whole level in one block, which starts as zeros (Chunk::make_data_block_from_chunk), then packed
 	unsigned char* uncompressedData = (unsigned char*) make_data_block_from_chunk();
 	if(!uncompressedData) return FALSE;
@@ -564,6 +573,15 @@ BOOL File_Chunk::write_file (const char * fname)
 	HuffmanPackage *outPackage = HuffmanCompression(uncompressedData,chunk_size);
 	delete[] uncompressedData;
 	if(!outPackage) return FALSE;
+
+	// The packed file is held to the same most: the loader asks its size first, before it unpacks anything. Data that hardly packs (every
+	// byte value about as common as any other) comes out a little bigger packed than it was, so a level just under the most can make a file
+	// just over it, and that isn't written either.
+	if (!LevelFile_SizeIsUsable(static_cast<long long>(sizeof(HuffmanPackage)) + outPackage->CompressedDataSize))
+	{
+		free (outPackage);
+		return FALSE;
+	}
 
 	// The package's header, then its packed data, which comes right after the header in the same block
 	bool const saved = SaveFile_WriteSafely(fname, outPackage, sizeof(HuffmanPackage), outPackage + 1, (DWORD)outPackage->CompressedDataSize);

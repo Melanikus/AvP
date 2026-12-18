@@ -13,9 +13,10 @@
 // For each .vsh and .psh in the shaders folder, in name order, it:
 //   1. compiles the text with D3DX's own D3DXCompileShader, with the same entry, profile and flags as the game (vs_main or ps_main;
 //      win32/shader_model.h for the profile; no flags), and notes each file the shader includes;
-//   2. compiles the same file with D3DXCompileShaderFromFile, the very call the game makes when it compiles a shader itself, and
-//      stops the build if the two codes differ in a single byte. So the code built in is, by construction and by test, the code the
-//      game would have compiled at its start;
+//   2. compiles the same file with D3DXCompileShaderFromFile, D3DX reading the file and its includes itself (the game's own call until
+//      2026-12-18), and stops the build if the two codes differ in a single byte. So the code built in is, by construction and by test,
+//      the code the game would have compiled at its start. (Since 2026-12-18 the game compiles a shader itself as step 1 does: win32/
+//      d3_func.cpp's CompileTheShader reads the file and each file it includes, and hands D3DXCompileShader the bytes.)
 //   3. writes the code, and the SHA-256 of each file the shader was made from, into the header, which win32/shader_built_in.cpp
 //      compiles into the game.
 // It stops the build (exit 1, and says why) when a shader doesn't compile, when the two codes differ, or when a file can't be read.
@@ -238,7 +239,7 @@ namespace
 		baked->code.assign(bytes, bytes + code->GetBufferSize());
 		code->Release();
 
-		// Step 2: the game's own call, on the file itself
+		// Step 2: D3DX's own reading, on the file itself (the game's own call until 2026-12-18)
 		ID3DXBuffer *gameCode = NULL;
 		ID3DXBuffer *gameMessages = NULL;
 		HRESULT const fromFile = compileFile(path.c_str(), NULL, NULL, entry, baked->profile.c_str(), 0, &gameCode, &gameMessages, NULL);
@@ -258,7 +259,7 @@ namespace
 
 		if (!same)
 		{
-			fprintf(stderr, "shader_bake: %s: D3DXCompileShader's code isn't the same as D3DXCompileShaderFromFile's (the game's own call), so it isn't built in\n", name.c_str());
+			fprintf(stderr, "shader_bake: %s: D3DXCompileShader's code isn't the same as D3DXCompileShaderFromFile's (D3DX's own reading), so it isn't built in\n", name.c_str());
 			return false;
 		}
 
@@ -423,7 +424,7 @@ int main(int argc, char **)
 		codeBytes += shader.code.size();
 	}
 
-	printf("shader_bake: %zu shaders built in (%zu bytes of code); each one's code is the same, byte for byte, as D3DXCompileShaderFromFile's, the game's own call\n",
+	printf("shader_bake: %zu shaders built in (%zu bytes of code); each one's code is the same, byte for byte, as D3DXCompileShaderFromFile's, D3DX's own reading\n",
 		shaders.size(), codeBytes);
 	return 0;
 }

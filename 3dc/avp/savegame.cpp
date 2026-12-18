@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-18 for the AvP port:
+//   the buffer a save is built in grows by save_buffer.h, worked out in size_t and held to a most, where before its growth was worked out
+//   in int, and a block size big enough wrapped it round and the block was written past the buffer's end
 // Modified 2026-12-06 for the AvP port:
 //   a save file's size is a 64-bit number, held to the sizes a save may be before any memory is set aside for it, every byte of it has
 //   to be read, and what its packed part says it unpacks to is held the same way (save_file_read.h); where before a file of 4 GB or
@@ -26,6 +29,7 @@
 #include "3dc.h"
 #include "save_file_write.h"
 #include "save_file_read.h"
+#include "save_buffer.h"
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -77,15 +81,8 @@ extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr);
 
 extern bool unlimitedSaves;
 
-static struct
-{
-	char* BufferStart;
-	char* BufferPos;
-	int BufferSize;
-	int BufferSpaceLeft;
-	int BufferSpaceUsed;
-
-} SaveInfo = {0,0,0,0,0};
+// The buffer a save is built in (save_buffer.h)
+static SaveBuffer SaveInfo = {0,0,0,0,0};
 
 static struct
 {
@@ -328,35 +325,11 @@ int GetIndexFromAIModulePointer(struct aimodule* module)
 		return -1;
 }
 
+// Room in the save's buffer for a block of size bytes, which the caller writes whole (save_buffer.h says how it grows, and why it can't
+// hand back less room than asked for)
 void* GetPointerForSaveBlock(unsigned int size)
 {
-	void* retPointer;
-	
-	//see if we need to enlarge the buffer to allow for this block
-	if(size > SaveInfo.BufferSpaceLeft)
-	{
-		//need more space
-		int spaceNeeded = SaveInfo.BufferSpaceUsed + size;
-		//buffer incremented in lots of 100000 bytes (more or less)
-		int newBufferSize = ((spaceNeeded /100000)+1)*100000;
-
-		//allocate the memory
-		SaveInfo.BufferStart = (char*) ReallocMem(SaveInfo.BufferStart,newBufferSize);
-
-		//correct the position etc.
-		SaveInfo.BufferPos = SaveInfo.BufferStart + SaveInfo.BufferSpaceUsed;
-		SaveInfo.BufferSpaceLeft += (newBufferSize - SaveInfo.BufferSize);
-		SaveInfo.BufferSize = newBufferSize;
-	}
-
-	//get the pointer to the next part of the save buffer
-	retPointer = (void*)SaveInfo.BufferPos;
-
-	SaveInfo.BufferSpaceUsed += size;
-	SaveInfo.BufferSpaceLeft -= size;
-	SaveInfo.BufferPos += size;
-
-	return retPointer;
+	return SaveBuffer_Take(SaveInfo, size);
 }
 
 static void InitSaveGame()

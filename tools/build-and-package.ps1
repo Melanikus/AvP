@@ -17,16 +17,25 @@ own machine they'll look like unknown programs going online.
 
 -UseVcpkgAt is for trying this on your own machine with a vcpkg you already have, such as the one inside Visual Studio. It skips the
 first two of those, not the third. The checks don't use it: they always fetch the pinned one.
+
+-Platform is the Windows the game is built for: x86 (32-bit, every release so far, and what this builds when it isn't given) or x64
+(64-bit, AvP issue #471; added 2026-12-18 for the AvP port). It chooses vcpkg's triplet (x86-windows or x64-windows), the solution's
+platform (Win32 or x64) and Microsoft's runtime folder (x86 or x64); everything else is the same.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$OutFolder,
-    [string]$UseVcpkgAt = ''
+    [string]$UseVcpkgAt = '',
+    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repository = Split-Path -Parent $PSScriptRoot
 Set-Location $repository
+
+# The platform's names in each tool: vcpkg's triplet, and MSBuild's platform, which calls x86 Win32 (it is also the name of the output folder)
+$triplet = "$Platform-windows"
+$msbuildPlatform = if ($Platform -ceq 'x86') { 'Win32' } else { 'x64' }
 
 # --- THE ONE COMPILER (win32/msvc-pin.props says why: alpha.3 shipped what a newer runner compiler made, never what had been scanned). On GitHub's
 # runner it is installed here, from Microsoft's own installer (tools/install-msvc-pin.ps1); on anyone else's machine it is only checked, and the
@@ -83,7 +92,7 @@ Set-Content -Encoding Ascii -Path '3dc\build_commit.h' -Value "#define AVP_BUILD
 # --- The libraries, with vcpkg run here and not from inside the build. MSBuild reads everything vcpkg prints, and fails the build if a line
 # looks like an error, even when vcpkg recovers. On the first run on a runner, one download mirror failed, vcpkg got the file from another and
 # finished with success, and the build still stopped. vcpkg's own answer is the one that counts.
-& (Join-Path $vcpkgRoot 'vcpkg.exe') install --triplet x86-windows --x-install-root="$(Join-Path $repository 'vcpkg_installed')" --x-wait-for-lock --disable-metrics
+& (Join-Path $vcpkgRoot 'vcpkg.exe') install --triplet $triplet --x-install-root="$(Join-Path $repository 'vcpkg_installed')" --x-wait-for-lock --disable-metrics
 if ($LASTEXITCODE -ne 0) { throw 'The libraries did not build' }
 
 # --- The game. The libraries are already there, in the folder the project looks in, so the project doesn't need to install them again.
@@ -105,12 +114,12 @@ $version = if ($env:VERSION -and ($env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0
     "#define AVP_RELEASE_COMMIT `"$commit`""
 ) | Out-File -Encoding ascii '3dc\build_version.h'
 
-& $msbuild win32\VS2026\AvP.sln /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false
+& $msbuild win32\VS2026\AvP.sln /nologo /v:minimal /m /p:Configuration=Release /p:Platform=$msbuildPlatform /p:VcpkgManifestInstall=false
 if ($LASTEXITCODE -ne 0) { throw 'The game did not build' }
 
 # --- The package: only what the game needs, plus a hash of every file so anyone can check their copy
 New-Item -ItemType Directory -Force $OutFolder | Out-Null
-$release = 'win32\VS2026\Win32\Release'
+$release = "win32\VS2026\$msbuildPlatform\Release"
 
 # The package is laid out as the game folder is, so a tester unzips it over theirs. The game goes in bin as AvPx.exe, BESIDE Steam's own
 # bin\AvP_Classic.exe, which it never replaces (the owner, 2026-11-29: "From this release of AvPx onwards our exe is AvPx.exe, we don't
@@ -132,12 +141,12 @@ $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.
 $dumpbin = Get-Item -LiteralPath (Join-Path (Get-MsvcPinFolder $visualStudio $msvcPin) 'bin\Hostx64\x86\dumpbin.exe') -ErrorAction SilentlyContinue
 if (-not $dumpbin) { throw "dumpbin was not found in MSVC $msvcPin" }
 
-# Where Visual Studio keeps them: VC\Redist\MSVC\<version>\x86\Microsoft.VC<toolset>.CRT, at THE ONE COMPILER's version (msvc-pin.props): the
+# Where Visual Studio keeps them: VC\Redist\MSVC\<version>\<x86 or x64>\Microsoft.VC<toolset>.CRT, at THE ONE COMPILER's version (msvc-pin.props): the
 # runtime that goes with the compiler that built the game, not the newest one this machine has (Microsoft.VCRedistVersion.default.txt names
 # that, which on GitHub's runner was 14.52's). tools/check-package-imports.ps1 finds it the same way, in the same lines.
 $redistVersion = $msvcPin
-$runtimeFolders = @(Get-ChildItem -Directory -LiteralPath (Join-Path $visualStudio "VC\Redist\MSVC\$redistVersion\x86") -Filter 'Microsoft.VC*.CRT')
-if ($runtimeFolders.Count -ne 1) { throw "Visual Studio's redistributable folder for $redistVersion doesn't have exactly one Microsoft.VC*.CRT folder for x86" }
+$runtimeFolders = @(Get-ChildItem -Directory -LiteralPath (Join-Path $visualStudio "VC\Redist\MSVC\$redistVersion\$Platform") -Filter 'Microsoft.VC*.CRT')
+if ($runtimeFolders.Count -ne 1) { throw "Visual Studio's redistributable folder for $redistVersion doesn't have exactly one Microsoft.VC*.CRT folder for $Platform" }
 $runtimeFolder = $runtimeFolders[0].FullName
 
 do {
@@ -202,7 +211,7 @@ Copy-Item PLAYTEST.md, License.txt $OutFolder
 # source is. The libraries ask for this: a copy of a program has to come with their notices. The build stops if something in bin
 # isn't known here, or if a licence copied here isn't named for anything in bin, so neither a new library nor a moved one can go out
 # without its licence. (LICENCE-NOTICES-1, the user's ruling, 2026-11-08: fixed before the first release.)
-$installed = 'vcpkg_installed\x86-windows\share'
+$installed = "vcpkg_installed\$triplet\share"
 $licences = [ordered]@{
     'ENet.txt'          = "$installed\enet\copyright"
     'SipHash.txt'       = 'vcpkg-overlay-ports\enet\siphash\LICENSE_CC0'
@@ -251,7 +260,7 @@ $openalSourceFolder = Join-Path $licenceFolder 'sources\openal-soft'
 New-Item -ItemType Directory -Force (Join-Path $openalSourceFolder 'port') | Out-Null
 Copy-Item -LiteralPath $openalArchives[0].FullName -Destination (Join-Path $openalSourceFolder $openalArchive)
 Copy-Item -Path (Join-Path $openalPortFolder '*') -Destination (Join-Path $openalSourceFolder 'port') -Recurse
-Copy-Item -LiteralPath 'vcpkg-overlay-triplets\x86-windows.cmake' -Destination (Join-Path $openalSourceFolder 'port\triplet-x86-windows.cmake')
+Copy-Item -LiteralPath "vcpkg-overlay-triplets\$triplet.cmake" -Destination (Join-Path $openalSourceFolder "port\triplet-$triplet.cmake")
 
 # (Removed 2026-12-01 by Melanikus (Dietrich) for the AvP port, AvP issue #343: libsmackerenc's source in licences/sources/libsmackerenc, and
 # with it the encoder's DLL, its licence and its line below. 03d16d8c put them here on 2026-11-18 for Open Inteng's package to take, but Open
@@ -355,7 +364,7 @@ if (-not (Test-Path (Join-Path $programFolder 'AvPx.exe'))) { throw 'the game wa
 if (-not (Test-Path (Join-Path $programFolder 'D3DCompiler_43.dll'))) { throw 'D3DCompiler_43.dll is not in the package''s bin' }
 
 # The program and its libraries are all in bin, so that's the folder whose links are read
-& (Join-Path $PSScriptRoot 'check-package-imports.ps1') -Package $programFolder
+& (Join-Path $PSScriptRoot 'check-package-imports.ps1') -Package $programFolder -Platform $Platform
 
 "$env:GITHUB_REF_NAME $(git rev-parse HEAD)" | Out-File -Encoding ascii (Join-Path $OutFolder 'BUILD.txt')
 

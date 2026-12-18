@@ -50,7 +50,8 @@ struct CompilerBuffer : public IUnknown
 	virtual DWORD STDMETHODCALLTYPE GetBufferSize() = 0;
 };
 
-// The game's call, D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built
+// D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built. It reads the file and its includes
+// itself, and makes the same code as the game's own compile (tools/shader_bake checks that for every shader as the game is built)
 typedef HRESULT (WINAPI *CompileFromFile)(char const *file, void const *macros, void *includes, char const *function, char const *profile,
 	DWORD flags, CompilerBuffer **code, CompilerBuffer **messages, IUnknown **constants);
 
@@ -262,7 +263,7 @@ int main()
 		return 1;
 	}
 
-	// The shader as the game compiles it (R_CreatePixelShader: D3DXCompileShaderFromFile, no flags) for shader model 2, the lowest the game draws it with
+	// The shader compiled to the same code as the game compiles it (R_CreatePixelShader: no flags) for shader model 2, the lowest the game draws it with
 	CompilerBuffer *code = nullptr, *messages = nullptr;
 	HRESULT const compiled = compile("shaders/shoulderLamp.psh", NULL, NULL, "ps_main", "ps_2_0", 0, &code, &messages, NULL);
 	IDirect3DPixelShader9 *shader = nullptr;

@@ -15,7 +15,8 @@
 //   - d3d9.lib and d3dx9.lib are not linked, and opengl32.lib is (AvP.vcxproj links none: the Direct3D 9 program carries no OpenGL),
 //   - the files of AVP_SOURCES_RENDERER_D3D are left out, and those of AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL are put in (each in its place in
 //     the alphabet),
-//   - the output goes to Win32\<configuration>GL\ and the program is AvPxGL.exe, so the two programs never write over each other,
+//   - the output goes to <platform>\<configuration>GL\ (Win32\ReleaseGL\, x64\ReleaseGL\) and the program is AvPxGL.exe, so the two programs never write
+//     over each other,
 //   - the steps that compile Direct3D's shaders and copy the shader compiler are not in it,
 //   - every group of settings that is not one of the configurations' own is not in it, with its comment: AvP.vcxproj has one, the group a build made by
 //     hand asks for to play online, which tools/check-online-play.ps1 (rule O) lets only AvP.vcxproj have. So this program is never made to play online.
@@ -101,7 +102,8 @@ swapOnce('<ProjectGuid>{4BE3644E-61B5-4F5E-ACE0-F8A0844AB003}</ProjectGuid>', '<
 swapOnce('<RootNamespace>AvP</RootNamespace>', '<RootNamespace>AvPGL</RootNamespace>');
 swapEvery('$(ProjectDir)$(Platform)\\$(Configuration)\\', '$(ProjectDir)$(Platform)\\$(Configuration)GL\\', 4);
 swapOnce('<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Debug|Win32\'">debug_AvPx</TargetName>', '<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Debug|Win32\'">debug_AvPxGL</TargetName>');
-swapOnce('<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Release|Win32\'">AvPx</TargetName>', '<TargetName Condition="\'$(Configuration)|$(Platform)\'==\'Release|Win32\'">AvPxGL</TargetName>');
+// the Release settings are one group for Win32 and x64 (Condition '$(Configuration)'=='Release', since 2026-12-18)
+swapOnce('<TargetName Condition="\'$(Configuration)\'==\'Release\'">AvPx</TargetName>', '<TargetName Condition="\'$(Configuration)\'==\'Release\'">AvPxGL</TargetName>');
 
 // no Direct3D 9 in the game's own code; the names come from render_null_handles.h
 swapEvery('USE_D3D9;', 'USE_NULL_RENDERER;', 2);
@@ -196,7 +198,8 @@ for (const listPath of lists.AVP_SOURCES_RENDERER_START.concat(lists.AVP_SOURCES
 // ---- only the configurations' own groups of settings: a group with any other condition is left out, with the comment right above it (see the top)
 {
 	const lines = text.split('\n');
-	const configurationGroup = '  <ItemDefinitionGroup Condition="\'$(Configuration)|$(Platform)\'==';
+	// a configuration's own group starts its condition with the configuration: '$(Configuration)|$(Platform)'==... (Debug) or '$(Configuration)'==... (Release)
+	const configurationGroup = '  <ItemDefinitionGroup Condition="\'$(Configuration)';
 	let leftOut = 0;
 
 	for (let at = 0; at < lines.length; at++) {

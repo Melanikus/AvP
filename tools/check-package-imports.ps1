@@ -19,7 +19,10 @@ works, and this only checks that it's there and signed. tests/try-package.ps1 sh
 #>
 # -Package is the folder the program and its libraries are in: the package's bin, where the game is AvPx.exe (beside Steam's own AvP_Classic.exe, never over it)
 param(
-    [Parameter(Mandatory = $true)][string]$Package
+    [Parameter(Mandatory = $true)][string]$Package,
+    # The Windows the package is for, whose runtime folder its runtime DLLs are compared with: x86 or x64 (tools/build-and-package.ps1's -Platform;
+    # added 2026-12-18 for the AvP port)
+    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,12 +99,12 @@ $msvcPin = Get-MsvcPinVersion (Split-Path -Parent $PSScriptRoot)
 $dumpbin = Get-Item -LiteralPath (Join-Path (Get-MsvcPinFolder $visualStudio $msvcPin) 'bin\Hostx64\x86\dumpbin.exe') -ErrorAction SilentlyContinue
 if (-not $dumpbin) { throw "dumpbin was not found in MSVC $msvcPin" }
 
-# Where Visual Studio keeps the runtime DLLs it lets a program carry: VC\Redist\MSVC\<version>\x86\Microsoft.VC<toolset>.CRT, at THE ONE
+# Where Visual Studio keeps the runtime DLLs it lets a program carry: VC\Redist\MSVC\<version>\<x86 or x64>\Microsoft.VC<toolset>.CRT, at THE ONE
 # COMPILER's version: the runtime that goes with the compiler that built the game (Microsoft.VCRedistVersion.default.txt names the newest this
 # machine has, which on GitHub's runner was 14.52's). tools/build-and-package.ps1 finds it the same way, in the same lines.
 $redistVersion = $msvcPin
-$runtimeFolders = @(Get-ChildItem -Directory -LiteralPath (Join-Path $visualStudio "VC\Redist\MSVC\$redistVersion\x86") -Filter 'Microsoft.VC*.CRT')
-if ($runtimeFolders.Count -ne 1) { throw "Visual Studio's redistributable folder for $redistVersion doesn't have exactly one Microsoft.VC*.CRT folder for x86" }
+$runtimeFolders = @(Get-ChildItem -Directory -LiteralPath (Join-Path $visualStudio "VC\Redist\MSVC\$redistVersion\$Platform") -Filter 'Microsoft.VC*.CRT')
+if ($runtimeFolders.Count -ne 1) { throw "Visual Studio's redistributable folder for $redistVersion doesn't have exactly one Microsoft.VC*.CRT folder for $Platform" }
 $runtimeFolder = $runtimeFolders[0].FullName
 
 $files = @(Get-ChildItem $Package -File | Where-Object { $_.Extension -in '.exe', '.dll' })

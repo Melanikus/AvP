@@ -553,7 +553,9 @@ typedef struct light_fx_save_block
 	signed long time_to_next_flicker_state;
 
 }LIGHT_FX_SAVE_BLOCK;
-static_assert(sizeof(LIGHT_FX_SAVE_BLOCK) == (sizeof(void *) == 4 ? 40 : 56), "LIGHT_FX_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// The three sizes: a 32-bit build 40 bytes; a 64-bit Windows build 40, where a long stays 4 bytes; a 64-bit Linux build 56, where a
+// long is 8 (the Windows one added 2026-12-18 for the AvP port, measured with the pinned compiler, MSVC 14.51.36231)
+static_assert(sizeof(LIGHT_FX_SAVE_BLOCK) == (sizeof(void *) == 4 ? 40 : sizeof(long) == 4 ? 40 : 56), "LIGHT_FX_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

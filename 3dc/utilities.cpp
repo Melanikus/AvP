@@ -38,7 +38,11 @@
 // Modified 2026-11-05 by Melanikus for the AvP port:
 //   took out avp_GetCommandLineArgs, which nothing called, and which read a command line from the settings file
 //   what went wrong finding the save folder is kept for the log to say, because the log asks for that folder first
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   avp_open_userfile, avp_fopen and avp_CreateFile don't give back a file opened to read that holds more than 2147483647 bytes
+//   (input_file_size.h)
 #include "utilities.h"
+#include "FileStream.h"
 #include "hudson.h"
 #include "plain_write.h"
 #include "spelled_path.h"
@@ -82,6 +86,20 @@ static bool PlayersFolder(char *into, size_t size)
 #else
 	return Posix_PlayersFolder(into, size);
 #endif
+}
+
+// A file avp_open_userfile or avp_fopen has just opened to read, given back only when it may be read (input_file_size.h): one too big for the
+// game's reading is closed again, as if it couldn't be opened (errno EFBIG), and the log says why by its name. NULL stays NULL.
+static FILE *OpenedIfReadable(FILE *file, const std::string &name)
+{
+	if (file && !InputFile_SizeIsReadable(name.c_str(), file))
+	{
+		fclose(file);
+		errno = EFBIG;
+		return NULL;
+	}
+
+	return file;
 }
 
 namespace Util {
@@ -291,7 +309,7 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 		return NULL;
 	}
 
-	return fopen(spelled.c_str(), mode);
+	return OpenedIfReadable(fopen(spelled.c_str(), mode), spelled);
 #endif
 }
 
@@ -328,7 +346,7 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 		return NULL;
 	}
 
-	return fopen(spelled.c_str(), mode);
+	return OpenedIfReadable(fopen(spelled.c_str(), mode), spelled);
 #endif
 }
 
@@ -379,7 +397,18 @@ HANDLE avp_CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMo
 		return PlainWrite_Open(lpFileName, dwDesiredAccess, dwShareMode, dwCreationDisposition, dwFlagsAndAttributes, NULL);
 	}
 
-	return CreateFile(lpFileName, dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+	HANDLE const file = CreateFile(lpFileName, dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+
+	// A file too big for the game's reading isn't read at all (input_file_size.h): asked of the file just opened, and then closed again
+	// as if it couldn't be opened, with the log saying why
+	if (file != INVALID_HANDLE_VALUE && !InputFile_SizeIsReadable(lpFileName, file))
+	{
+		CloseHandle(file);
+		SetLastError(ERROR_FILE_TOO_LARGE);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	return file;
 #endif
 }
 
