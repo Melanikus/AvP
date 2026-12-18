@@ -66,6 +66,7 @@
 #include "utilities.h"
 #include "custom_maps.h"
 #include "level_switch.h"
+#include "avpx_parent.h"   // AvPxParent_AfterLoad: Set Parent's children put where the save left their parents (added 2026-12-18 for the AvP port, AvP #468)
 
 extern void NewOnScreenMessage(char *messagePtr);
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
@@ -1103,6 +1104,10 @@ void LoadSavedGame()
 	EndLoadGame();
 
 	RemoveDestroyedStrategyBlocks();
+
+	// AvPx's Set Parent (avpx_parent.h): each child put where the save left its parent, and a small track object's own place taken again from its
+	// own track as the save left it (added 2026-12-18 for the AvP port, AvP #468)
+	AvPxParent_AfterLoad();
 
 	//make sure all the containing modules are set properly
 	{

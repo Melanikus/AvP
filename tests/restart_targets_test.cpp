@@ -81,6 +81,20 @@ int main()
 	std::string const restart = Between(system, "void RestartLevel()\n{", "\n}\n");
 	Check(Has(restart, "\tReInitHUD();\n"), "SOURCE: and the restart does call that");
 
+	// Set Parent's links (added 2026-12-18 for the AvP port, AvP #468): letting go of every object keeps the links the level gave, a restart binds
+	// them to the objects it makes, and a load puts each child where the save left its parent. Before, the links went with the objects, and
+	// after a load, a death or the menu's Restart Level nothing followed its parent
+	std::string const strategies = ReadSourceFile("3dc/avp/strategy_def.cpp");
+	std::string const save = ReadSourceFile("3dc/avp/savegame.cpp");
+	Check(!strategies.empty() && !save.empty(), "SOURCE: the strategy and save files can be read");
+	std::string const destroyAll = Between(strategies, "void DestroyAllStrategyBlocks(void)\n{", "\n}\n");
+	Check(Has(destroyAll, "\tAvPxParent_LetGoOfObjects();\n") && !Has(destroyAll, "AvPxParent_Forget();"),
+		"SOURCE: letting go of every object lets Set Parent's links go of their objects only, and keeps the links");
+	Check(ComesBefore(restart, "\tAssignAllSBNames();\n", "\tAvPxParent_BindAtLevelStart();\n"), "SOURCE: a restart binds the links again, once the new objects have their names");
+	std::string const load = Between(save, "void LoadSavedGame()\n{", "\n}\n");
+	Check(ComesBefore(load, "\tRemoveDestroyedStrategyBlocks();\n", "\tAvPxParent_AfterLoad();\n"),
+		"SOURCE: a load puts each child where the save left its parent, once the objects the save destroyed are gone");
+
 	// A disc lets go of a target with no name, before asking anything else about it
 	std::string const homing = Between(disc, "textprint(\"Disc homing on target.\\n\");", "/* Target no longer valid - unset. */");
 	Check(Has(homing, "if (!NAME_ISNULL(bbPtr->Target_SBname) && NAME_ISEQUAL(bbPtr->Target_SBname,bbPtr->Target->SBname)) {"),
