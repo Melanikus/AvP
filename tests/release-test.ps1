@@ -221,6 +221,16 @@ Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/README.md' = "`tLonely(1);`n
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "a code file of any judged ending (.inl) is a user, with a README.md beside it. It said: $($result.Text)"
 
+# The lines of a /* */ comment are not code. Prose such as "A package passes all five (its code is complete" was read as a function named five: found on the real tree, where a line of
+# a markdown file in the game's folders ("four or five polygons meet") had been vouching for it as a user, until only code files could.
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n" }
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "prose in a block comment is not a function. It said: $($result.Text)"
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n" }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:5)' 'a function after a block comment is still found, at its own line'
+Make-GameWithFiles @{ '3dc/new.cpp' = "/* A one line comment, five (not a function) */`nvoid Lonely(int x)`n{`n}`n" }
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:2)' 'and a one line block comment before a function changes nothing'
+
 $usedRows = @(
     @{ What = 'a function the game calls'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') } },
     @{ What = 'one a return uses'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'return Lonely(1);') } },
