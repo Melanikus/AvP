@@ -21,11 +21,18 @@ first two of those, not the third. The checks don't use it: they always fetch th
 -Platform is the Windows the game is built for: x86 (32-bit, every release so far, and what this builds when it isn't given) or x64
 (64-bit, AvP issue #471; added 2026-12-18 for the AvP port). It chooses vcpkg's triplet (x86-windows or x64-windows), the solution's
 platform (Win32 or x64) and Microsoft's runtime folder (x86 or x64); everything else is the same.
+
+-LibrariesOnly builds vcpkg's libraries and nothing of the game (added 2026-12-18 for the AvP port): the test build (build.yml) keeps the 64-bit
+game's libraries so, for a machine that can't build them (RELEASING.md, "Building on a machine without vcpkg"), and every pull request's Game build
+runs the same line. They go into -OutFolder, which is then vcpkg's install folder (they land in <-OutFolder>\<triplet>), and not into the
+repository's vcpkg_installed, so nothing this does can touch the libraries a game build in the same run was made with. A list of every file's
+hash, SHA256SUMS.txt, is written beside them.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$OutFolder,
     [string]$UseVcpkgAt = '',
-    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86'
+    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86',
+    [switch]$LibrariesOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,8 +99,29 @@ Set-Content -Encoding Ascii -Path 'avpx\engine\core\build_commit.h' -Value "#def
 # --- The libraries, with vcpkg run here and not from inside the build. MSBuild reads everything vcpkg prints, and fails the build if a line
 # looks like an error, even when vcpkg recovers. On the first run on a runner, one download mirror failed, vcpkg got the file from another and
 # finished with success, and the build still stopped. vcpkg's own answer is the one that counts.
-& (Join-Path $vcpkgRoot 'vcpkg.exe') install --triplet $triplet --x-install-root="$(Join-Path $repository 'vcpkg_installed')" --x-wait-for-lock --disable-metrics
+# With -LibrariesOnly they go into -OutFolder instead of vcpkg_installed, where the game's project looks for them (the top of this file says why).
+$installRoot = if ($LibrariesOnly) { $OutFolder } else { Join-Path $repository 'vcpkg_installed' }
+& (Join-Path $vcpkgRoot 'vcpkg.exe') install --triplet $triplet --x-install-root="$installRoot" --x-wait-for-lock --disable-metrics
 if ($LASTEXITCODE -ne 0) { throw 'The libraries did not build' }
+
+# --- -LibrariesOnly stops here, with the libraries in <-OutFolder>\<triplet> and the list of every file's hash beside them, SHA256SUMS.txt,
+# made as the test build makes the 32-bit libraries' list (build.yml), so a copy downloaded later can be checked file by file.
+if ($LibrariesOnly)
+{
+    $libraries = Join-Path $installRoot $triplet
+    if (-not (Test-Path -LiteralPath $libraries -PathType Container)) { throw "vcpkg said the libraries were built, and $libraries isn't there" }
+    $libraries = (Resolve-Path -LiteralPath $libraries).Path
+    $list = Join-Path $libraries 'SHA256SUMS.txt'
+    # The hashes are worked out first and written after: writing the list while the folder is being read would make it hash its own half-written file
+    $hashes = @(Get-ChildItem -LiteralPath $libraries -Recurse -File | Where-Object { $_.FullName -ne $list } | Sort-Object FullName | ForEach-Object {
+        '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower(), $_.FullName.Substring($libraries.Length + 1).Replace('\', '/')
+    })
+    if ($hashes.Count -eq 0) { throw "$libraries holds no files" }
+    $hashes | Out-File -Encoding ascii -LiteralPath $list
+    Get-Content -LiteralPath $list
+    'The list itself: ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $list).Hash.ToLower()
+    exit 0
+}
 
 # --- The game. The libraries are already there, in the folder the project looks in, so the project doesn't need to install them again.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

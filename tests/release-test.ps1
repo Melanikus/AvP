@@ -3335,7 +3335,7 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('Online play is only the sa
 # taken out of it needs no change to this test (2026-12-01, Bishop's order: Dietrich's #343 takes smackerenc_dynamic out of AvP.sln, and whichever
 # of the two merges second must still pass). The rows below break only AvP, binkdec_dynamic, smackerdec_dynamic and the shader_bake AvP builds,
 # which all of them keep.
-$deterministicFiles = @('projects/windows/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake')
+$deterministicFiles = @('projects/windows/AvP.sln', 'vcpkg-configuration.json', 'vcpkg-overlay-triplets/x86-windows.cmake', 'vcpkg-overlay-triplets/x64-windows.cmake')
 $repositoryFull = [System.IO.Path]::GetFullPath($repository).TrimEnd('\', '/')
 
 foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $repository 'projects/windows/AvP.sln')))
@@ -3428,6 +3428,7 @@ $avpProject = 'projects/windows/AvP.vcxproj'
 $tripletFile = 'vcpkg-overlay-triplets/x86-windows.cmake'
 $shaderBakeProject = 'tools/shader_bake/shader_bake.vcxproj'
 $tripletLine = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB% /Brepro")'
+$x64TripletFile = 'vcpkg-overlay-triplets/x64-windows.cmake'
 $deterministicRows = @(
     @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /experimental'; Reason = 'AvP: the Release compile has no /Brepro'; What = 'the game compiled without /Brepro is refused' },
     @{ File = $avpProject; From = '/we4834 /Brepro /experimental'; To = '/we4834 /brepro /experimental'; Reason = 'AvP: the Release compile has no /Brepro'; What = 'and with /Brepro spelled another way' },
@@ -3464,7 +3465,12 @@ $deterministicRows = @(
     @{ File = $tripletFile; From = $tripletLine; To = '# no linker flags'; Reason = 'sets VCPKG_LINKER_FLAGS 0 times'; What = 'and not set at all' },
     @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nset(VCPKG_LINKER_FLAGS_RELEASE `"/OPT:REF`")"; Reason = "the triplet's VCPKG_LINKER_FLAGS_RELEASE has no /Brepro"; What = 'and release flags of its own without it' },
     @{ File = $tripletFile; From = $tripletLine; To = "$tripletLine`r`nstring(APPEND VCPKG_LINKER_FLAGS `" /INCREMENTAL`")"; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags added a way this can''t read' },
-    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "${OTHER_FLAGS} /Brepro")'; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags taken from somewhere else' }
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "${OTHER_FLAGS} /Brepro")'; Reason = "changes the linker's flags in a way this can't read"; What = 'and flags taken from somewhere else' },
+    # Both triplets, each held to /PDBALTPATH:%_PDB% too, and a refusal names the triplet (added 2026-12-18 for the AvP port: x64-windows builds the 64-bit game's libraries)
+    @{ File = $tripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/Brepro")'; Reason = "x86-windows: the triplet's VCPKG_LINKER_FLAGS has no /PDBALTPATH:%_PDB%"; What = 'vcpkg''s libraries linked without /PDBALTPATH:%_PDB% are refused' },
+    @{ File = $x64TripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/PDBALTPATH:%_PDB%")'; Reason = "x64-windows: the triplet's VCPKG_LINKER_FLAGS has no /Brepro"; What = 'the 64-bit libraries linked without /Brepro are refused' },
+    @{ File = $x64TripletFile; From = $tripletLine; To = 'set(VCPKG_LINKER_FLAGS "/Brepro")'; Reason = "x64-windows: the triplet's VCPKG_LINKER_FLAGS has no /PDBALTPATH:%_PDB%"; What = 'and without /PDBALTPATH:%_PDB%' },
+    @{ File = $x64TripletFile; From = $tripletLine; To = '# no linker flags'; Reason = 'x64-windows: the triplet sets VCPKG_LINKER_FLAGS 0 times'; What = 'and with no linker flags at all, as vcpkg''s own x64-windows has' }
 )
 
 foreach ($row in $deterministicRows)
@@ -4302,12 +4308,26 @@ Check (-not $attestJob.Contains('actions/checkout') -and -not $attestJob.Contain
 Check ($testBuildJob.Contains('name: avp-${{ github.ref_name }}') -and $attestJob.Contains("name: avp-`${{ github.ref_name }}`n          path: package`n")) 'it gets the very package the build kept'
 Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: package/SHA256SUMS.txt' "the package's list is checked before it is recorded"
 Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: libraries/SHA256SUMS.txt' "and so is the libraries' list"
-Check ($attestJob.Contains("foreach (`$folder in 'package', 'libraries') {")) 'the check is made on both'
+Check-Order $attestJob "name: Refuse a package or libraries that don't match their list" 'subject-path: libraries-x64/SHA256SUMS.txt' "and so is the 64-bit libraries' list"
+Check ($attestJob.Contains("foreach (`$folder in 'package', 'libraries', 'libraries-x64') {")) 'the check is made on all three'
 Check ($attestJob.Contains('foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {')) 'and it looks at hidden files too, so none gets through unlisted'
 Check ($attestJob.Contains("is there and isn't listed") -and $attestJob.Contains("is listed and isn't there") -and $attestJob.Contains("isn't what the list says")) 'every file must be on the list, every one on it must be there, and each must be the same'
 $testBuildAttests = @([regex]::Matches($attestJob, 'uses: actions/attest-build-provenance@([0-9a-f]{40}) ') | ForEach-Object { $_.Groups[1].Value })
 $releaseAttest = [regex]::Match($publishJob, 'uses: actions/attest-build-provenance@([0-9a-f]{40}) ').Groups[1].Value
-Check ($testBuildAttests.Count -eq 2 -and $releaseAttest.Length -eq 40 -and @($testBuildAttests | Where-Object { $_ -cne $releaseAttest }).Count -eq 0) 'both are recorded by the action release.yml uses, pinned to the same commit'
+Check ($testBuildAttests.Count -eq 3 -and $releaseAttest.Length -eq 40 -and @($testBuildAttests | Where-Object { $_ -cne $releaseAttest }).Count -eq 0) 'all three are recorded by the action release.yml uses, pinned to the same commit'
+
+# The 64-bit game's libraries (added 2026-12-18 for the AvP port, AvP issue #471): the test build's own job builds them with the same script, by the very
+# line every pull request's Game build runs too (its own job there, which keeps nothing), and keeps them only after it has refused anything that is not
+# scanned code on avpx_main
+$x64LibrariesLine = 'run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"'
+Check ($testBuildJob.Contains($x64LibrariesLine)) 'the test build builds the 64-bit libraries with the same script'
+Check-Order $testBuildJob "throw 'Builds come only from avpx_main'" 'name: libraries-x64' 'and keeps them only after it has refused anything but scanned code on avpx_main'
+Check ($testBuildJob.Contains("path: `${{ runner.temp }}/libraries-x64/x64-windows`n") -and $attestJob.Contains("name: libraries-x64`n          path: libraries-x64`n")) 'it keeps the folder vcpkg put them in, and the next job gets that very artifact'
+$gameBuildWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
+$gameBuildWithoutComments = (($gameBuildWorkflow -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+$gameBuildX64 = [regex]::Match($gameBuildWithoutComments, "(?ms)^  build-the-64-bit-libraries:\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value
+Check ($gameBuildWithoutComments -match '(?m)^  pull_request:\n' -and $gameBuildX64.Contains($x64LibrariesLine)) 'every pull request''s Game build runs that very line'
+Check ($gameBuildX64.Length -gt 0 -and -not $gameBuildX64.Contains('upload-artifact')) 'and keeps nothing of it'
 
 # tools/install-build.ps1, which the owner uses to install a test build, asks GitHub to vouch for the list before it believes it
 $installScript = (Get-Content -Raw (Join-Path $repository 'tools/install-build.ps1')) -replace "`r", ''
