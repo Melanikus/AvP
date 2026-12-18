@@ -9,6 +9,16 @@
 // again from wherever its parent is now: turned with it as the game's particle generator is with a parent object (bh_particle_generator.cpp),
 // and in the room its new place is in, so it is drawn from the next room once the parent has carried it out of its first one.
 //
+// WHAT FOLLOWS (2026-12-17, AvP #468, asked for as "all placeable objects", then narrowed): a PROP (any placed object: the game makes each an inanimate
+// object with a dynamics block), a TRACK OBJECT that keeps moving along its own track (one that carries riders too: it is carried, and carries what stands on
+// it), and a SWITCH THAT MOVES ON ITS OWN TRACK (its own track writes its place and turn, as a track object's does; it stays usable while carried, for the
+// player's use key reads its display block). Their own place and turn are kept apart from the carried ones: avpx_parent_track.h says how, and
+// AvPxParent_BehavioursBegin and AvPxParent_BehavioursEnd round the behaviours. The kinds that NEVER follow, named in the log: doors, lifts, platform lifts,
+// modules, consoles, teleports and generators (asked for), and fans, hierarchies, enemies and autoguns, trigger volumes, messages, a switch with no track
+// of its own and one set off by a walk-in box (added, and confirmed). CHAINS are allowed (a carried track object may carry riders of its own): the links are
+// worked parent first, a loop and a chain of more than AvPxRules::kParentMostDepth links are left out by the loader (avpx_data_rules.h ParentChainsWhy).
+// The rest of this heading is the first version's (2026-12-08):
+//
 // WHAT FOLLOWS (2026-12-08): a video screen (it keeps playing), a
 // pick-up (its gravity off and its velocity held at 0, so it stays where it is bolted, and never one of the track's riders: dynamics.cpp asks
 // AvPxParent_IsChild), a placed sound (a playing sound moves with it) and a PLACED LIGHT (a PLOBJLIT object: its light's place is its display
@@ -48,8 +58,15 @@ bool AvPxParent_Add(char const childId[8], char const parentId[8], VECTORCH cons
 // its kind checked, and the child put at its offset from its parent. A link that can't follow is dropped, in the log's words
 void AvPxParent_BindAtLevelStart();
 
-// Each frame, after ObjectDynamics: every child put at its offset from its parent
+// Each frame, after ObjectDynamics: every child put at its offset from its parent, the links in the order of their chains (a parent's own
+// link before the links of what rides it)
 void AvPxParent_Follow();
+
+// Each frame, round ObjectBehaviours (game.cpp): a small track object that rides (avpx_parent_track.h) is given back its own place and turn, as
+// its own track last wrote them, before the behaviours run, and after them what its track wrote is kept as its own and the child goes back to
+// where the follow pass last put it. Nothing else is moved by them
+void AvPxParent_BehavioursBegin();
+void AvPxParent_BehavioursEnd();
 
 // A strategy block about to be let go of (strategy_def.cpp DestroyActiveStrategyBlock): every link it is in is dropped
 void AvPxParent_Gone(STRATEGYBLOCK const *sb);

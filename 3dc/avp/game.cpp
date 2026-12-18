@@ -406,7 +406,9 @@ void UpdateGame(void)
 		DoSquad();
 	}
 
+	AvPxParent_BehavioursBegin();
 	ObjectBehaviours();
+	AvPxParent_BehavioursEnd();
 
 	/* KJL 10:32:55 09/24/96 - update player */
 	MaintainPlayer();
