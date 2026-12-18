@@ -89,8 +89,8 @@ int main()
 {
 	puts("The level editor's views for the live plot, by reading the renderer:");
 
-	std::string const header = ReadSource("3dc/renderer.h");
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const header = ReadSource("avpx/renderer/shared/renderer.h");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	Check(header.size() > 10000 && render.size() > 100000, "renderer.h and d3d_render.cpp were found and read, from the top of the repository");
 
 	// the four calls
@@ -169,14 +169,14 @@ int main()
 	int gameFiles = 0, named = 0;
 	std::string namedWhere;
 
-	for (const char *const folder : { "3dc", "win32" })
+	for (const char *const folder : { "avpx", "projects" })
 	{
 		for (const std::filesystem::directory_entry &entry : std::filesystem::recursive_directory_iterator(folder))
 		{
 			std::string const path = entry.path().generic_string();
 			std::string const kind = entry.path().extension().string();
 
-			if (!entry.is_regular_file() || (kind != ".cpp" && kind != ".c" && kind != ".h" && kind != ".hpp") || path == "3dc/d3d_render.cpp" || path == "3dc/renderer.h")
+			if (!entry.is_regular_file() || (kind != ".cpp" && kind != ".c" && kind != ".h" && kind != ".hpp") || path == "avpx/renderer/shared/d3d_render.cpp" || path == "avpx/renderer/shared/renderer.h")
 			{
 				continue;
 			}

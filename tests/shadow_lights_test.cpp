@@ -189,10 +189,10 @@ static void CheckTheReachOfALight()
 
 static void CheckTheLimits()
 {
-	std::string const limits = ReadSourceFile("3dc/d3d_render.h");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const switches = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
+	std::string const limits = ReadSourceFile("avpx/renderer/shared/d3d_render.h");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const switches = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 
 	Check(Has(limits, "kToyMostSteadyLights = 20,"), "20 steady lights can cast shadows");
 	Check(Has(limits, "kToyMostBriefLights = 12,"), "and 12 brief ones");
@@ -210,9 +210,9 @@ static void CheckTheLimits()
 
 static void CheckTheTotalsPasses()
 {
-	std::string const shader = ReadSourceFile("shaders/lightTotal.psh");
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightTotal.psh");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const total = Between(lights, "float PixelLights_DrawTotal(", "HRESULT PixelLights_AddShareToMask(");
 
 	Check(Has(shader, "float4 ThisLight  : register(c1);") && Has(shader, "float4 ThisWeight : register(c2);"), "the total's shader is given one light");
@@ -243,9 +243,9 @@ static void CheckTheTotalsPasses()
 // from the card's answer to the things that ask. A run with -shadownofloatblend tries the same road on a real card.
 static void CheckTheCardThatCantAdd()
 {
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const switches = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const switches = ReadSourceFile("avpx/game/main/winmain.cpp");
 	std::string const best = Between(lights, "static D3DFORMAT BestTotalFormat(", "bool PixelLights_Ready(");
 	std::string const ready = Between(lights, "bool PixelLights_Ready(", "static void SetScreenConstant(");
 	std::string const mask = Between(render, "static D3DFORMAT ToyBestMaskFormat(", "static bool ToyMakeTargets(");
@@ -272,8 +272,8 @@ static void CheckTheCardThatCantAdd()
 
 static void CheckTheLog()
 {
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const consider = Between(shapes, "static void ToyConsiderLight(", "// Up to 20 steady lights");
 	std::string const say = Between(shapes, "void ShadowLights_SayCounts(", "// Gives the shadow pass this frame's list");
 	std::string const note = Between(shapes, "void ShadowLights_NoteFrame(", "// Two lines for each report");
@@ -312,8 +312,8 @@ static void CheckTheLog()
 // The word only reads the source here: what it does on a card needs a run. The words it takes are tried in tests/view_switches_test.cpp, as SHADOWAMBIENT's.
 static void CheckTheEvenGapWord()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
 	std::string const word = Between(render, "void ShadowEvenGapCommand(char *words)", "void ReliefDepthCommand(char *words)");
 
 	Check(Has(commands, "ConsoleCommand::Make(\"SHADOWEVENGAP\""), "the console has the word");

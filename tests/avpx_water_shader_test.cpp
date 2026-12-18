@@ -1,8 +1,8 @@
-// AvPx's water shader, shaders/water.vsh, RUN corner by corner on a device: not its sums on the processor (avpx_water_card_test does those), but what the card
+// AvPx's water shader, avpx/shaders/hlsl/water.vsh, RUN corner by corner on a device: not its sums on the processor (avpx_water_card_test does those), but what the card
 // itself puts out. Written 2026-12-01 by Melanikus (Vasquez) for the AvP port, for the owner's water in the level editor: "We don't want deformable water, just
 // animated smoothly", and the surface not moved by the map (Bishop's order of 12-01).
 //
-// HOW: the shader is compiled to the same code as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0: R_CreateVertexShader in win32/d3_func.cpp), and run
+// HOW: the shader is compiled to the same code as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0: R_CreateVertexShader in avpx/renderer/direct3d9/d3_func.cpp), and run
 // by the device's own software vertex processing (IDirect3DDevice9::ProcessVertices), which writes each corner's output where it can be read back. The view and the
 // projection are set so a corner's output says its height straight away: x and z are scaled into the screen, y by 1/1024, and the viewport is 1024 pixels tall,
 // so a corner at the surface's height lands on row 512 and one H units above it on row 512 + H / 2. Its picture place and its see-through come out as they are.
@@ -167,7 +167,7 @@ static float RippleDistance(Ripple const &ripple, int c)
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);   // each line out at once, so a run that stops says how far it got
-	puts("AvPx's water shader (shaders/water.vsh), run on a device corner by corner");
+	puts("AvPx's water shader (avpx/shaders/hlsl/water.vsh), run on a device corner by corner");
 
 	HMODULE const compilerLibrary = LoadFromBuild(CompilerLibrary);
 	HMODULE const d3dx = LoadFromBuild(D3DXLibrary);
@@ -201,11 +201,11 @@ int main()
 	}
 
 	CompilerBuffer *code = nullptr, *messages = nullptr;
-	HRESULT const compiled = compile("shaders/water.vsh", NULL, NULL, "vs_main", "vs_2_0", 0, &code, &messages, NULL);
+	HRESULT const compiled = compile("avpx/shaders/hlsl/water.vsh", NULL, NULL, "vs_main", "vs_2_0", 0, &code, &messages, NULL);
 	IDirect3DVertexShader9 *shader = nullptr;
 
 	Check(SUCCEEDED(compiled) && code && SUCCEEDED(device->CreateVertexShader((DWORD const *)code->GetBufferPointer(), &shader)) && shader,
-		"shaders/water.vsh compiles as the game compiles it (vs_2_0) and the device takes it");
+		"avpx/shaders/hlsl/water.vsh compiles as the game compiles it (vs_2_0) and the device takes it");
 
 	if (messages)
 	{

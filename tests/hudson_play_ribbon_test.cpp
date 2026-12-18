@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/hudson_play_ribbon.h: where a band and a block put their corners, that a hop leaves a gap, and that nothing can go past the limit on corners.
+// avpx/testing/hudson/hudson_play_ribbon.h: where a band and a block put their corners, that a hop leaves a gap, and that nothing can go past the limit on corners.
 //
 // WHAT IT DOESN'T TEST
 //

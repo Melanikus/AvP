@@ -43,7 +43,7 @@ function Invoke-Tool([string]$program, [string]$arguments, [string]$folder, [str
 
 # 32-bit, with the settings the game's own code expects: /J makes a plain char unsigned, as it is in the game
 $saysTo = Join-Path $out 'build.txt'
-$exitCode = Invoke-Tool 'cl.exe' "/nologo /std:c++17 /EHsc /MD /J /W3 /O2 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /I3dc /Itools/rimpng tools/rimpng/rimpng.cpp 3dc/RimLoader.cpp 3dc/FileStream.cpp /Fe:`"$out\rimpng.exe`" /Fo:`"$out\\`"" $repository $saysTo
+$exitCode = Invoke-Tool 'cl.exe' "/nologo /std:c++17 /EHsc /MD /J /W3 /O2 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /Iavpx/engine/files /Iavpx/game/weather-water /Iavpx/platform/shared /Itools/rimpng tools/rimpng/rimpng.cpp avpx/engine/files/RimLoader.cpp avpx/engine/files/FileStream.cpp /Fe:`"$out\rimpng.exe`" /Fo:`"$out\\`"" $repository $saysTo
 Get-Content -LiteralPath $saysTo, "$saysTo.errors" -ErrorAction SilentlyContinue
 if ($exitCode -ne 0) { throw 'The compiler said no' }
 

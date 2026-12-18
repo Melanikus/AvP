@@ -1,4 +1,4 @@
-// The test for SET PARENT's TRACK CHILD (3dc/avp/avpx_parent_track.h). Written 2026-12-17 for the AvP port (AvP #468).
+// The test for SET PARENT's TRACK CHILD (avpx/game/level-objects/avpx_parent_track.h). Written 2026-12-17 for the AvP port (AvP #468).
 //
 // WHAT IT PINS. A small track object that follows a carrying track object still moves along its own track. Its own place and turn W (what its
 // own track writes) are where it stands while the carrier is at the start of its own track; as the carrier moves, W is carried with it as a

@@ -8,10 +8,10 @@
 
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
-#include "avp/win95/frontend/level_lists.h"
-#include "avp/player_spots.h"
-#include "avp/win95/shared_roll.h"
-#include "avp/level_events.h"
+#include "level_lists.h"
+#include "player_spots.h"
+#include "shared_roll.h"
+#include "level_events.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,12 +195,12 @@ static void TestTheSharedRoll()
 
 static void TestTheWiring()
 {
-	std::string const mpConfig = ReadSource("3dc/avp/win95/frontend/mp_config.cpp");
-	std::string const envInfo = ReadSource("3dc/avp/win95/frontend/env_info.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const pldnet = ReadSource("3dc/avp/win95/pldnet.cpp");
-	std::string const inventory = ReadSource("3dc/avp/inventory.cpp");
-	std::string const pvisible = ReadSource("3dc/avp/pvisible.cpp");
+	std::string const mpConfig = ReadSource("avpx/game/menus/mp_config.cpp");
+	std::string const envInfo = ReadSource("avpx/game/levels/env_info.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const pldnet = ReadSource("avpx/engine/network/pldnet.cpp");
+	std::string const inventory = ReadSource("avpx/game/player/inventory.cpp");
+	std::string const pvisible = ReadSource("avpx/game/level-objects/pvisible.cpp");
 
 	// the lists
 	Check(Has(mpConfig, "NumMultiplayerLevels = LevelList_FirstCustom(MAX_NO_OF_MULTIPLAYER_EPISODES) + NumCustomLevels;"), "the deathmatch list has room for them");
@@ -242,11 +242,11 @@ static void TestTheWiring()
 	Check(Has(menus, "WhileAFilmPlays = KeepTheNetworkGoing;"), "by this");
 	Check(Has(menus, "static bool KeepTheNetworkGoing(void)\n{\n\tNet_ServiceNetwork();\n\treturn Hudson_FilmGoesOn();\n}"), "which only looks after the connection, because reading messages could act on a level that isn't loaded");
 	// Its answer is Hudson's, which only says whether a run's film goes on (filmskip=): it touches no message, and outside a run it's always yes, so a player's film plays to its end or a key
-	std::string const filmGoesOn = Between(ReadSource("3dc/avp/hudson.cpp"), "bool Hudson_FilmGoesOn()\n{", "void Hudson_FilmEnded()");
+	std::string const filmGoesOn = Between(ReadSource("avpx/testing/hudson/hudson.cpp"), "bool Hudson_FilmGoesOn()\n{", "void Hudson_FilmEnded()");
 	Check(filmGoesOn.find("bool Hudson_FilmGoesOn()\n{\n\tif (!HudsonRunIsOn)\n\t{\n\t\treturn true;\n\t}") == 0, "and outside a Hudson run that answer is yes before anything else");
 	Check(!Has(filmGoesOn, "Net_") && !Has(filmGoesOn, "Message"), "and it reads no message");
-	Check(Has(ReadSource("3dc/FmvCutscenes.cpp"), "if (WhileAFilmPlays && !WhileAFilmPlays()) {\n\t\t\ttoldToStop = true;"), "which is called while it plays, and can stop it");
-	Check(Has(ReadSource("3dc/FmvCutscenes.cpp"), "if ((GotAnyKey && DebouncedGotAnyKey) || toldToStop)"), "as a key would");
+	Check(Has(ReadSource("avpx/engine/film/FmvCutscenes.cpp"), "if (WhileAFilmPlays && !WhileAFilmPlays()) {\n\t\t\ttoldToStop = true;"), "which is called while it plays, and can stop it");
+	Check(Has(ReadSource("avpx/engine/film/FmvCutscenes.cpp"), "if ((GotAnyKey && DebouncedGotAnyKey) || toldToStop)"), "as a key would");
 
 	// what a player meets
 	Check(Has(inventory, "A game that plays as single player does has single player's kit instead.\n\t\t\tif(!SameAsSinglePlayer())"), "single player's kit");
@@ -254,12 +254,12 @@ static void TestTheWiring()
 	Check(Has(inventory, "return !SameAsSinglePlayer() && weaponID == WEAPON_SONICCANNON;"), "the sniper rifle can be picked up");
 	Check(Has(inventory, "if (!SameAsSinglePlayer() && ammoID == AMMO_SNIPER)"), "and its ammunition");
 	Check(Has(inventory, "if (!SameAsSinglePlayer() && netGameData.allowStaff)"), "the host's staff setting doesn't count");
-	Check(Has(ReadSource("3dc/avp/inventory.h"), "(netGameData.pistolInfiniteAmmo && !SameAsSinglePlayer())"), "nor unlimited pistol ammunition");
+	Check(Has(ReadSource("avpx/game/player/inventory.h"), "(netGameData.pistolInfiniteAmmo && !SameAsSinglePlayer())"), "nor unlimited pistol ammunition");
 	Check(Has(pvisible, "if(!SameAsSinglePlayer())\n\t\t{\n\t\t\t//if in a network game , see if this is an allowable weapon"), "the level's guns are all there");
 	Check(Has(pvisible, "if(netGameData.timeForRespawn>0 && !SameAsSinglePlayer())"), "and don't come back");
-	Check(Has(ReadSource("3dc/avp/win95/projload.cpp"), "if(!SameAsSinglePlayer())\n\t{\n\t\tStartingEquipment.predator_pistol=netGameData.allowPistol;"), "the level's own starting equipment");
-	Check(Times(ReadSource("3dc/avp/dynamics.cpp"), "(!netGameData.fallingDamage && !SameAsSinglePlayer())") == 2, "falling hurts");
-	Check(Times(ReadSource("3dc/avp/bh_light.cpp"), "netGameData.preDestroyLights && !SameAsSinglePlayer()") == 2, "and the lights are on");
+	Check(Has(ReadSource("avpx/game/levels/projload.cpp"), "if(!SameAsSinglePlayer())\n\t{\n\t\tStartingEquipment.predator_pistol=netGameData.allowPistol;"), "the level's own starting equipment");
+	Check(Times(ReadSource("avpx/engine/world/dynamics.cpp"), "(!netGameData.fallingDamage && !SameAsSinglePlayer())") == 2, "falling hurts");
+	Check(Times(ReadSource("avpx/game/level-objects/bh_light.cpp"), "netGameData.preDestroyLights && !SameAsSinglePlayer()") == 2, "and the lights are on");
 
 	// limits and the screen
 	Check(Has(pldnet, "if (netGameData.timeLimit > 0 && !SameAsSinglePlayer())\n\t\t\t{\n\t\t\t\tif (((netGameData.GameTimeElapsed"), "no time limit");
@@ -284,7 +284,7 @@ static void TestTheWiring()
 	Check(Has(pldnet, "if (Magnitude(&apart) < kFarFromTheStart)"), "someone joining late goes to a teammate only if they've gone on ahead");
 
 	// dying
-	std::string const pmove = ReadSource("3dc/avp/pmove.cpp");
+	std::string const pmove = ReadSource("avpx/game/player/pmove.cpp");
 	std::string const whileOut = Between(pldnet, "void Coop_WhileOut(bool asksToChangeWhoHeWatches)", "bool SameAsSinglePlayer(void)");
 	std::string const everyoneDead = Between(pldnet, "bool Coop_EveryoneIsDead(void)", "static const int kSecondsToWaitWithOthersWatching");
 
@@ -302,11 +302,11 @@ static void TestTheWiring()
 	Check(Has(pldnet, "(!playerStatusPtr->IsAlive && !MultiplayerObservedPlayer && !SameAsSinglePlayer()))"), "and no score table for a dead player");
 	Check(Has(pldnet, "if (netGameData.pointsForRespawn == 0 || SameAsSinglePlayer()) {"), "nothing comes back on points either");
 	Check(Has(pldnet, "if (netGameData.coopCampaign != kCampaignNone)\n\t{\n\t\tLogString(\"campaign: the level is starting again\");\n\t\tLevelEvents_LevelStartsAgain();"), "starting again forgets what was reported of the level");
-	Check(Has(ReadSource("3dc/avp/hud.cpp"), "if (AvP.Network == I_No_Network || Coop_EveryoneIsDead())"), "everyone out gets single player's screen");
-	Check(Has(ReadSource("3dc/avp/game_statistics.cpp"), "AvP.Network == I_Peer ? TEXTSTRING_MULTIPLAYER_WAITFORRESTARTGAME : TEXTSTRING_MULTIPLAYER_PRESSKEYTORESTARTGAME"), "with a word to wait, for those who aren't the host");
+	Check(Has(ReadSource("avpx/game/hud/hud.cpp"), "if (AvP.Network == I_No_Network || Coop_EveryoneIsDead())"), "everyone out gets single player's screen");
+	Check(Has(ReadSource("avpx/game/player/game_statistics.cpp"), "AvP.Network == I_Peer ? TEXTSTRING_MULTIPLAYER_WAITFORRESTARTGAME : TEXTSTRING_MULTIPLAYER_PRESSKEYTORESTARTGAME"), "with a word to wait, for those who aren't the host");
 
 	// places that have to agree
-	std::string const objectSetup = ReadSource("3dc/avp/win95/object_setup.cpp");
+	std::string const objectSetup = ReadSource("avpx/game/levels/object_setup.cpp");
 
 	Check(Has(objectSetup, "SharedRoll(netGameData.coopRollNumber, group, 0, 0) : FastRandom() & 0xffff;"), "a group of objects agrees in a campaign");
 	Check(Has(objectSetup, "dieroll=SharedRoll(netGameData.coopRollNumber, bbd->alt_vector[0].vx, bbd->alt_vector[0].vy, bbd->alt_vector[0].vz);"), "and so does one by itself");
@@ -320,7 +320,7 @@ static void TestTheWiring()
 	Check(Has(pldnet, "case (NetMT_RespawnPickups):\n\t\t\t{\n\t\t\t\tif (!SameAsSinglePlayer() && (netGameData.myGameState == NGS_Playing ||"), "and a message can't bring back every pick-up");
 
 	// difficulty
-	std::string const menuData = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
+	std::string const menuData = ReadSource("avpx/game/menus/menu_data.cpp");
 
 	Check(Times(menuData, "{AVPMENU_ELEMENT_TEXTSLIDER,\t{TEXTSTRING_DIFFICULTY_LEVEL},\t{2},\t{&netGameData.coopDifficulty},") == 3, "the host's page, skirmish's and the co-op campaign page have the row");
 	Check(Times(menuData, "{AVPMENU_ELEMENT_DUMMYTEXTSLIDER,\t{TEXTSTRING_DIFFICULTY_LEVEL},\t{2},\t{&netGameData.coopDifficulty},") == 2, "and a joiner's two pages show it");
@@ -337,9 +337,9 @@ static void TestTheWiring()
 	Check(Has(pldnet, "!netGameData.playerData[i].playerAlive)"), "and a living one");
 
 	// the version
-	std::string const networking = ReadSource("3dc/networking.h");
+	std::string const networking = ReadSource("avpx/engine/network/networking.h");
 	// A dead player leaves no gun: anything within 1.6 m of a player is picked up at once, and the next player is 1.5 m away
-	std::string const ghost = ReadSource("3dc/avp/win95/pldghost.cpp");
+	std::string const ghost = ReadSource("avpx/engine/network/pldghost.cpp");
 	std::string const droppedGun = Between(pldnet, "static void ProcessNetMsg_CreateWeapon(", "CreateMultiplayerWeaponPickup(&messagePtr->location");
 
 	Check(Has(ghost, "if (!SameAsSinglePlayer())\n\t\t\t   \t{\n\n\t\t\t   \t\tVECTORCH location=Player->ObStrategyBlock->DynPtr->Position;"), "a dead player leaves no gun in a game that plays as single player");
@@ -365,11 +365,11 @@ static void TestTheWiring()
 	Check(Has(pldnet, "if (SameAsSinglePlayer() && Platform_Milliseconds() - lastObjectSynch >= kMillisecondsBetweenObjectSynchs)"), "a game that plays as single player says them oftener");
 	Check(Has(pldnet, "kMillisecondsBetweenObjectSynchs = 100;"), "10 times a second");
 	Check(Has(pldnet, "if (AvP.Network == I_Host && Platform_Milliseconds() - lastDescription >= 1000) {"), "a host's loading screen says the description once a second, not every frame");
-	Check(Has(ReadSource("3dc/avp/targeting.cpp"), "if ((AvP.Network!=I_No_Network)\n\t   &&(AvP.PlayerType == I_Predator)"), "only a Predator sends sights");
+	Check(Has(ReadSource("avpx/game/weapons/targeting.cpp"), "if ((AvP.Network!=I_No_Network)\n\t   &&(AvP.PlayerType == I_Predator)"), "only a Predator sends sights");
 	Check(Has(menus, "netGameData.myStartFlag = 1;\n\n\t\t\t\t// The host has to hear this, or it never says this player has joined. The only other send is on the species page, before this was set.\n\t\t\t\tAddNetMsg_PlayerDescription();"), "a joiner tells the host it has started");
 
 	// What the first runs with two machines showed
-	std::string const winmain = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const winmain = ReadSource("avpx/game/main/winmain.cpp");
 	std::string const levelEnd = Between(pldnet, "void Coop_LevelEndReached(void)", "static void ProcessNetMsg_CoopNextLevel");
 
 	Check(Has(pldnet, "static void NetSendMessagesNow(void)\n{\n\tnetGameData.sendTimer = 0;\n\tNetSendMessages();"), "something urgent doesn't wait for the turn of the clock");
@@ -392,7 +392,7 @@ static void TestTheWiring()
 	// A joiner has to use the host's settings, or the machines take different pick-ups off a level as it loads, and the sync then points at the wrong objects. So every gun's "allowed" and every marine class's limit in
 	// the game's settings has to be in the game description, and go each way. This reads the settings for itself, so that the next gun to be added can't be left out without this saying so.
 	{
-		std::string const header = ReadSource("3dc/avp/win95/pldnet.h");
+		std::string const header = ReadSource("avpx/engine/network/pldnet.h");
 		std::string const settings = Between(header, "typedef struct netgame_gamedata", "} NETGAME_GAMEDATA;");
 		std::string const description = Between(header, "typedef struct AVP_MS_LAYOUT netmessage_gamedescription", "} NETMESSAGE_GAMEDESCRIPTION;");
 		static const char *const kLines[2][2] = { { "\tBOOL ", "allow" }, { "\tint ", "maxMarine" } };
@@ -419,7 +419,7 @@ static void TestTheWiring()
 		Check(found >= 29, "the settings were really read: 16 guns and 13 limits, or more");
 	}
 
-	std::string const versionCheck = ReadSource("3dc/avp/win95/net_version_check.h");
+	std::string const versionCheck = ReadSource("avpx/engine/network/net_version_check.h");
 
 	Check(Has(pldnet, "#include \"net_version_check.h\""), "the build checks the version against the sizes");
 	Check(Has(versionCheck, "static_assert(kMultiplayerVersion == kVersionTheseSizesBelongTo,"), "the version has to be the one the sizes were written down for");

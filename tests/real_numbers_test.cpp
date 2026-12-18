@@ -1,4 +1,4 @@
-// The test for 3dc/real_numbers.h, the bit tests that tell a real number from NaN and from endless. Written 2026-11-14 by Melanikus for the
+// The test for avpx/engine/maths/real_numbers.h, the bit tests that tell a real number from NaN and from endless. Written 2026-11-14 by Melanikus for the
 // AvP port.
 //
 // WHAT IT TESTS

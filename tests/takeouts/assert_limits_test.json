@@ -1,7 +1,7 @@
 {
 	"copy": [
-		"3dc",
-		"win32",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -9,7 +9,7 @@
 			"name": "GAME: a new assert on a limit, which nobody has read",
 			"changes": [
 				{
-					"file": "3dc/avp/decal.cpp",
+					"file": "avpx/game/effects/decal.cpp",
 					"from": "LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);",
 					"to": "LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);\n\tLOCALASSERT(newThing < MAX_NEW_THINGS);"
 				}
@@ -19,7 +19,7 @@
 			"name": "GAME: a new one in a header",
 			"changes": [
 				{
-					"file": "3dc/avp/dynblock.h",
+					"file": "avpx/engine/world/dynblock.h",
 					"from": "extern DYNAMICSBLOCK* AllocateDynamicsBlock(",
 					"to": "assert(w < MAX_W);\nextern DYNAMICSBLOCK* AllocateDynamicsBlock("
 				}
@@ -29,7 +29,7 @@
 			"name": "GAME: a known assert is changed",
 			"changes": [
 				{
-					"file": "3dc/avp/decal.cpp",
+					"file": "avpx/game/effects/decal.cpp",
 					"from": "LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);",
 					"to": "LOCALASSERT(sectionDataPtr->NumberOfDecals < MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);"
 				}
@@ -39,7 +39,7 @@
 			"name": "GAME: a known assert is taken out, and its row stays",
 			"changes": [
 				{
-					"file": "3dc/avp/decal.cpp",
+					"file": "avpx/game/effects/decal.cpp",
 					"from": "LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);",
 					"to": ""
 				}
@@ -50,7 +50,7 @@
 			"changes": [
 				{
 					"file": "tests/assert_limits_allowed.txt",
-					"from": "3dc/avp/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION); | real checks further down this function keep the count and the next place in range, and nothing from outside sets them\n",
+					"from": "avpx/game/effects/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION); | real checks further down this function keep the count and the next place in range, and nothing from outside sets them\n",
 					"to": ""
 				}
 			]
@@ -70,8 +70,8 @@
 			"changes": [
 				{
 					"file": "tests/assert_limits_allowed.txt",
-					"from": "3dc/avp/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);",
-					"to": "3dc/avp/decal.cpp | LOCALASSERT(nothing < MAX_NOTHING); | no reason at all\n3dc/avp/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);"
+					"from": "avpx/game/effects/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);",
+					"to": "avpx/game/effects/decal.cpp | LOCALASSERT(nothing < MAX_NOTHING); | no reason at all\navpx/game/effects/decal.cpp | LOCALASSERT(sectionDataPtr->NumberOfDecals <= MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION);"
 				}
 			]
 		},
@@ -90,7 +90,7 @@
 			"changes": [
 				{
 					"file": "tests/assert_limits_test.cpp",
-					"from": "\tReadFolder(top, \"win32\", rows, &filesRead);\n",
+					"from": "\tReadFolder(top, \"avpx\", rows, &filesRead);\n\tReadFolder(top, \"projects\", rows, &filesRead);\n",
 					"to": ""
 				}
 			]

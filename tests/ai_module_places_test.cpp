@@ -85,7 +85,7 @@ int main()
 
 	puts("A module's place in the AI, in projload.cpp:");
 
-	std::string const loader = ReadSource("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSource("avpx/game/levels/projload.cpp");
 	Check(!loader.empty(), "projload.cpp is there to read");
 
 	// The check itself: place 0 is kept empty, so a real place is 1 or more, and less than the array's size

@@ -1,7 +1,7 @@
 // A stand-in for the DirectX helper library's header, for the custom maps test only. Written 2026-11-07 by Melanikus for the AvP port.
 // Credit: Melanikus and Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten).
 //
-// custom_maps.cpp asks for pictures through TextureManager.h, whose graphics header (win32/d3_func.h) includes the real d3dx9.h. That
+// custom_maps.cpp asks for pictures through TextureManager.h, whose graphics header (avpx/renderer/direct3d9/d3_func.h) includes the real d3dx9.h. That
 // comes from a package the tests don't install, and nothing the test runs uses it. The header only needs these names to exist,
 // because it declares structures that mention them, so that's all this file provides.
 

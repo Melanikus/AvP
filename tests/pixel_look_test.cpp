@@ -115,12 +115,12 @@ static void CheckTheNumbers()
 
 static void CheckTheSource()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const pixels = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const one = ReadSourceFile("shaders/lightOne.psh");
-	std::string const total = ReadSourceFile("shaders/lightTotal.psh");
-	std::string const share = ReadSourceFile("shaders/lightShare.psh");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const pixels = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const one = ReadSourceFile("avpx/shaders/hlsl/lightOne.psh");
+	std::string const total = ReadSourceFile("avpx/shaders/hlsl/lightTotal.psh");
+	std::string const share = ReadSourceFile("avpx/shaders/hlsl/lightShare.psh");
 	std::string const word = Between(render, "static void PixelLookCommand(", "\n}");
 
 	Check(Has(commands, "\"PIXELGLOW\"") && Has(commands, "PixelGlowCommand"), "the console has PIXELGLOW");

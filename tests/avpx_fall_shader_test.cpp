@@ -1,4 +1,4 @@
-// AvPx's waterfall shader, shaders/waterfall.vsh, RUN corner by corner on a device: what the card itself puts out for a waterfall's sheet, against
+// AvPx's waterfall shader, avpx/shaders/hlsl/waterfall.vsh, RUN corner by corner on a device: what the card itself puts out for a waterfall's sheet, against
 // what the sheet means, worked out on the processor (avpx_water_card.h SheetGridFor and SheetPicture, water_sheet_corner.h SheetCorner). Written
 // 2026-12-01 by Melanikus (Dietrich) for the AvP port: the owner's three pictures of a waterfall with squares missing, and his order that alpha.0
 // waits until "the waterfall is fixed and drawn on the GPU", its sheets on the card like the water (Frost draws them; this is its test).
@@ -23,7 +23,7 @@
 // - its picture place is SheetPicture's, within one unit's worth of the picture (the same cut), and its colour is the fall's, see-through and all;
 // - each corner past the sheet stands exactly on the sheet's last column or row, so of the grid's 450 triangles exactly 2 x cols x rows have area
 //   (the sheet's own, every one of them: the missing squares of the owner's pictures) and the rest have none.
-// Needs a device: the test's own hidden window. With none, or with no shaders/waterfall.vsh, it fails, and says so.
+// Needs a device: the test's own hidden window. With none, or with no avpx/shaders/hlsl/waterfall.vsh, it fails, and says so.
 
 #include <windows.h>
 #include <unknwn.h>
@@ -203,7 +203,7 @@ static double TwiceTheArea(ReadSheet const &sheet, Fall const &fall, int a, int 
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);   // each line out at once, so a run that stops says how far it got
-	puts("AvPx's waterfall shader (shaders/waterfall.vsh), run on a device corner by corner");
+	puts("AvPx's waterfall shader (avpx/shaders/hlsl/waterfall.vsh), run on a device corner by corner");
 
 	HMODULE const compilerLibrary = LoadFromBuild(CompilerLibrary);
 	HMODULE const d3dx = LoadFromBuild(D3DXLibrary);
@@ -237,11 +237,11 @@ int main()
 	}
 
 	CompilerBuffer *code = nullptr, *messages = nullptr;
-	HRESULT const compiled = compile("shaders/waterfall.vsh", NULL, NULL, "vs_main", "vs_2_0", 0, &code, &messages, NULL);
+	HRESULT const compiled = compile("avpx/shaders/hlsl/waterfall.vsh", NULL, NULL, "vs_main", "vs_2_0", 0, &code, &messages, NULL);
 	IDirect3DVertexShader9 *shader = nullptr;
 
 	Check(SUCCEEDED(compiled) && code && SUCCEEDED(device->CreateVertexShader((DWORD const *)code->GetBufferPointer(), &shader)) && shader,
-		"shaders/waterfall.vsh compiles as the game compiles it (vs_2_0) and the device takes it");
+		"avpx/shaders/hlsl/waterfall.vsh compiles as the game compiles it (vs_2_0) and the device takes it");
 
 	if (messages)
 	{

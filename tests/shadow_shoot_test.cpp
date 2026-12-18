@@ -1,10 +1,10 @@
-// The test for 3dc/shadow_shoot_sums.h, the sums behind the shoot tool. Written 2026-11-04 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/shadow_shoot_sums.h, the sums behind the shoot tool. Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
 // That a ray through a triangle finds it, at the right depth, counted the right way round. That a ray landing exactly on an edge or corner that triangles share counts just once, because
 // counting twice or not at all would make the tool report a mismatch that isn't there. That a whole prism adds up to one only for a place inside it. That the depth levels, the half floats,
-// the names of a prism's parts, the corner sum from shaders/volumeCut.vsh, the tally and the list of stopped polygons all do what they say.
+// the names of a prism's parts, the corner sum from avpx/shaders/hlsl/volumeCut.vsh, the tally and the list of stopped polygons all do what they say.
 //
 // HOW IT RUNS
 //

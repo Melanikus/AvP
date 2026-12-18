@@ -1,4 +1,4 @@
-// The test of a font's cell sizes, in 3dc/font_cells.h. Written 2026-11-05 by Melanikus for the AvP port.
+// The test of a font's cell sizes, in avpx/engine/text/font_cells.h. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -63,7 +63,7 @@ int main()
 
 	printf("What the game does with that:\n");
 
-	std::string const fonts = ReadSourceFile("3dc/Fonts.cpp");
+	std::string const fonts = ReadSourceFile("avpx/engine/text/Fonts.cpp");
 	size_t const load = fonts.find("bool Font_Load(");
 	size_t const size = (load == std::string::npos) ? load : fonts.find("if (kFontDATsize != fileLength)", load);
 	size_t const reads = (load == std::string::npos) ? load : fonts.find("file.GetUint32LE()", load);
@@ -74,7 +74,7 @@ int main()
 	Check(size != std::string::npos && reads != std::string::npos && size < reads, "a .dat of the wrong size is refused before it's read");
 	Check(dimensions != std::string::npos && fit != std::string::npos && good != std::string::npos && dimensions < fit && fit < good, "the cells are checked against the picture's real size before the font counts as good");
 
-	std::string const console = ReadSourceFile("3dc/console.cpp");
+	std::string const console = ReadSourceFile("avpx/game/hud/console.cpp");
 	size_t const start = console.rfind("void Con_Init()");
 	size_t const returns = (start == std::string::npos) ? start : console.find("return;", start);
 	size_t const asks = (start == std::string::npos) ? start : console.find("Font_Load(", start);

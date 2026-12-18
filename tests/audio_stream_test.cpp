@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// A sound stream (3dc/avp/win95/openal_stream.cpp) is sound that comes in pieces while it plays: a level's music, or a film's sound. Two
+// A sound stream (avpx/engine/sound/openal_stream.cpp) is sound that comes in pieces while it plays: a level's music, or a film's sound. Two
 // threads use one at once. Its user writes each piece into a free buffer and hands it to OpenAL to play; the stream's own thread takes
 // back each buffer OpenAL has played, so it's free again. Both change the list of free buffers. Before, its length was read in five
 // places without the lock that guards it, while the other thread changed it, and C++ makes no promise about what that does.
@@ -843,7 +843,7 @@ static void TestTheCode()
 {
 	puts("5. the code, read");
 
-	std::string const code = ReadSourceFile("3dc/avp/win95/openal_stream.cpp");
+	std::string const code = ReadSourceFile("avpx/engine/sound/openal_stream.cpp");
 	Check(!code.empty(), "openal_stream.cpp can be read");
 
 	int inTheThree = 0;
@@ -864,7 +864,7 @@ static void TestTheCode()
 
 	Check(inTheThree > 0 && CountOf(code, "_freeBufferQueue") == inTheThree, "and nothing else in the stream's code looks at the list at all");
 
-	std::string const header = ReadSourceFile("3dc/AudioStreaming.h");
+	std::string const header = ReadSourceFile("avpx/engine/sound/AudioStreaming.h");
 	Check(header.find("std::atomic<bool> _isPlaying;") != std::string::npos && header.find("std::atomic<bool> _isPaused;") != std::string::npos,
 		"whether a stream is playing, and whether it's paused, can be read by both threads at once");
 	Check(header.find("std::atomic<uint64_t> _totalBytesPlayed;") != std::string::npos, "and so can how much it has played");
@@ -875,7 +875,7 @@ static void TestTheCode()
 
 	// THE SOUND SYSTEM'S LIST OF SOURCES (openal_audio.cpp, which this test doesn't build: it needs the whole game). Each playing sound and
 	// each stream holds a pointer into it, so it must never move; and each end of the sound system must empty it, once every stream has let go
-	std::string const sound = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
+	std::string const sound = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
 	Check(sound.find("static sndSource sourceList[kMostSources];") != std::string::npos && sound.find("std::vector<sndSource>") == std::string::npos,
 		"openal_audio.cpp's list of sources is a fixed array, which never moves, not a vector that moves when it grows");
 	Check(sound.find("sourceList.push_back") == std::string::npos && sound.find("while (sourceCount < kMostSources)") != std::string::npos,

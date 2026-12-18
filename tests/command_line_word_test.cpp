@@ -1,4 +1,4 @@
-// The test for 3dc/command_line_word.h, which reads the switches on the command line as whole words. Written 2026-11-04 by Melanikus for
+// The test for avpx/engine/text/command_line_word.h, which reads the switches on the command line as whole words. Written 2026-11-04 by Melanikus for
 // the AvP port.
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   finding a switch, the word after a switch, and the -l switch (LEVEL-SWITCH-1, SWITCH-WORDS-1)

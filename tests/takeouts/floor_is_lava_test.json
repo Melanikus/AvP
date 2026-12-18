@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "nothing typed after it no longer switches it",
 			"changes": [
 				{
-					"file": "3dc/avp/floor_is_lava.h",
+					"file": "avpx/game/alien-paths/floor_is_lava.h",
 					"from": "*on = *on ? 0 : 1;",
 					"to": "*on = 1;"
 				}
@@ -18,7 +19,7 @@
 			"name": "OFF turns it on",
 			"changes": [
 				{
-					"file": "3dc/avp/floor_is_lava.h",
+					"file": "avpx/game/alien-paths/floor_is_lava.h",
 					"from": "\t\t*on = 0;\n\t}\n\telse if (SwitchWords_Are(start, length, \"1\")",
 					"to": "\t\t*on = 1;\n\t}\n\telse if (SwitchWords_Are(start, length, \"1\")"
 				}
@@ -28,7 +29,7 @@
 			"name": "words it doesn't know are taken as ON",
 			"changes": [
 				{
-					"file": "3dc/avp/floor_is_lava.h",
+					"file": "avpx/game/alien-paths/floor_is_lava.h",
 					"from": "\telse\n\t{\n\t\treturn false;\n\t}",
 					"to": "\telse\n\t{\n\t\t*on = 1;\n\t}"
 				}
@@ -38,7 +39,7 @@
 			"name": "the spaces round the words aren't left out",
 			"changes": [
 				{
-					"file": "3dc/avp/floor_is_lava.h",
+					"file": "avpx/game/alien-paths/floor_is_lava.h",
 					"from": "\t\tSwitchWords_Trim(words, &start, &length);",
 					"to": "\t\tstart = words;\n\t\tfor (length = 0; words[length]; length++) {}"
 				}
@@ -48,7 +49,7 @@
 			"name": "the lines say the opposite of what it is",
 			"changes": [
 				{
-					"file": "3dc/avp/floor_is_lava.h",
+					"file": "avpx/game/alien-paths/floor_is_lava.h",
 					"from": "return on ? \"FLOORISLAVA ON",
 					"to": "return !on ? \"FLOORISLAVA ON"
 				}
@@ -58,7 +59,7 @@
 			"name": "SOURCE: the command takes any words without the rule",
 			"changes": [
 				{
-					"file": "3dc/avp/game_commands.cpp",
+					"file": "avpx/game/hud/game_commands.cpp",
 					"from": "bool const took = FloorIsLava_FromWords(words, &FloorIsLavaAsked);",
 					"to": "bool const took = true; FloorIsLavaAsked = 1;"
 				}
@@ -68,7 +69,7 @@
 			"name": "SOURCE: in a level, the screen doesn't say it counts from the next level",
 			"changes": [
 				{
-					"file": "3dc/avp/game_commands.cpp",
+					"file": "avpx/game/hud/game_commands.cpp",
 					"from": "_snprintf(fromNext, sizeof(fromNext) - 1, \"%s\", kFloorIsLavaFromTheNextLevel);",
 					"to": "fromNext[0] = 0;"
 				}
@@ -78,7 +79,7 @@
 			"name": "SOURCE: the command is a cheat",
 			"changes": [
 				{
-					"file": "3dc/avp/game_commands.cpp",
+					"file": "avpx/game/hud/game_commands.cpp",
 					"from": "\t\tFloorIsLavaCommand\n\t);",
 					"to": "\t\tFloorIsLavaCommand,\n\t\ttrue\n\t);"
 				}
@@ -88,7 +89,7 @@
 			"name": "SOURCE: a level's start doesn't take what was asked",
 			"changes": [
 				{
-					"file": "3dc/avp/alien_ways.cpp",
+					"file": "avpx/game/alien-paths/alien_ways.cpp",
 					"from": "\tAlienWaysSwitchedOn = FloorIsLavaAsked ? 1 : 0;\n",
 					"to": ""
 				}
@@ -98,7 +99,7 @@
 			"name": "SOURCE: what's asked starts off after the flip",
 			"changes": [
 				{
-					"file": "3dc/avp/alien_ways.cpp",
+					"file": "avpx/game/alien-paths/alien_ways.cpp",
 					"from": "int FloorIsLavaAsked = 1;",
 					"to": "int FloorIsLavaAsked = 0;"
 				}
@@ -108,7 +109,7 @@
 			"name": "SOURCE: the aliens search the polygon map unless something asks for the grid",
 			"changes": [
 				{
-					"file": "3dc/avp/alien_ways.cpp",
+					"file": "avpx/game/alien-paths/alien_ways.cpp",
 					"from": "int AlienWaysGridSwitchedOn = 1;",
 					"to": "int AlienWaysGridSwitchedOn = 0;"
 				}
@@ -118,7 +119,7 @@
 			"name": "SOURCE: a command-line switch changes what's asked again",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/winmain.cpp",
+					"file": "avpx/game/main/winmain.cpp",
 					"from": "\t\tif (devSwitch(\"-alienwaysview\"))\n\t\t{\n",
 					"to": "\t\tif (devSwitch(\"-alienwaysview\"))\n\t\t{\n\t\t\tFloorIsLavaAsked = 0;\n"
 				}
@@ -128,7 +129,7 @@
 			"name": "SOURCE: Hudson's floorislava=off does nothing",
 			"changes": [
 				{
-					"file": "3dc/avp/hudson.cpp",
+					"file": "avpx/testing/hudson/hudson.cpp",
 					"from": "\t\tFloorIsLava_FromWords(\"OFF\", &FloorIsLavaAsked);\n",
 					"to": ""
 				}
@@ -138,7 +139,7 @@
 			"name": "SOURCE: a network game's joiner isn't told only the host's counts",
 			"changes": [
 				{
-					"file": "3dc/avp/game_commands.cpp",
+					"file": "avpx/game/hud/game_commands.cpp",
 					"from": "\t\t\tNewOnScreenMessage(hostOnly);\n",
 					"to": ""
 				}

@@ -1,6 +1,6 @@
 #Requires -Version 4.0
 <#
-Makes the route file a Hudson run follows, from one level's route list. 3dc/avp/hudson_nav_plan.h says what the file looks like. The game checks every line again when it reads it, so a file this script got wrong
+Makes the route file a Hudson run follows, from one level's route list. avpx/testing/hudson/hudson_nav_plan.h says what the file looks like. The game checks every line again when it reads it, so a file this script got wrong
 is refused there, and not believed.
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\make-route.ps1 -From routes\derelict.json -To C:\Games\AvP-test\hudson-routes\derelict.txt

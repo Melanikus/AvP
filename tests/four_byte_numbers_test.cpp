@@ -231,9 +231,9 @@ int main()
 	}
 
 	// the three readers' own source
-	ReadsFourBytes("3dc/win95/chunk_object.cpp", "Object_Track_Sound_Chunk::Object_Track_Sound_Chunk");
-	ReadsFourBytes("3dc/win95/chunk_fragments.cpp", "Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk");
-	ReadsFourBytes("3dc/avp/win95/strategy_chunk.cpp", "LightingStrategy::LightingStrategy");
+	ReadsFourBytes("avpx/engine/files/chunk_object.cpp", "Object_Track_Sound_Chunk::Object_Track_Sound_Chunk");
+	ReadsFourBytes("avpx/engine/files/chunk_fragments.cpp", "Fragment_Type_Sound_Chunk::Fragment_Type_Sound_Chunk");
+	ReadsFourBytes("avpx/engine/files/strategy_chunk.cpp", "LightingStrategy::LightingStrategy");
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;

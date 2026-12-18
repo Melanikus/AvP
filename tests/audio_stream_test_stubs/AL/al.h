@@ -1,6 +1,6 @@
 // Stand-in for OpenAL's header, for tests/audio_stream_test.cpp. Written 2026-11-08 by Melanikus for the AvP port.
 //
-// Only what the sound stream's code (3dc/avp/win95/openal_stream.cpp and openal_shared.h) uses. The numbers are OpenAL's own. The
+// Only what the sound stream's code (avpx/engine/sound/openal_stream.cpp and openal_shared.h) uses. The numbers are OpenAL's own. The
 // functions are stand-ins in the test: a pretend sound source that plays every buffer the moment it's queued.
 #ifndef _audio_stream_test_al_h
 #define _audio_stream_test_al_h 1

@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "a box past +-2^24 is cut into cells",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (box[k] < -kAvPxRoofFarthest || box[k] > kAvPxRoofFarthest)",
 					"to": "if (box[k] < -kAvPxRoofFarthest - 2 || box[k] > kAvPxRoofFarthest + 2)"
 				}
@@ -18,7 +19,7 @@
 			"name": "a polygon of 9 corners is read",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (p.corners < 3 || p.corners > kAlienWaysMostCorners)",
 					"to": "if (p.corners < 3 || p.corners > kAlienWaysMostCorners + 1)"
 				}
@@ -28,7 +29,7 @@
 			"name": "a slab's face down taken over its face up when listed first",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (at > out->stop[k] || (at == out->stop[k] && !(up && facing[k] < 0)))",
 					"to": "if (at >= out->stop[k])"
 				}
@@ -38,7 +39,7 @@
 			"name": "a wall stops a drop",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (!up && !down)\n\t\t{\n\t\t\tcontinue;   // a wall stops no falling drop",
 					"to": "if (false)\n\t\t{\n\t\t\tcontinue;   // a wall stops no falling drop"
 				}
@@ -48,7 +49,7 @@
 			"name": "under 1 m to fall is open",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (facing[k] >= 0 && (long long)out->stop[k] - box[1] >= kAvPxRoofLeastFall)",
 					"to": "if (facing[k] >= 0 && (long long)out->stop[k] - box[1] >= 0)"
 				}
@@ -58,7 +59,7 @@
 			"name": "a covered cell is open",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (facing[k] >= 0 && (long long)out->stop[k] - box[1] >= kAvPxRoofLeastFall)",
 					"to": "if ((long long)out->stop[k] - box[1] >= kAvPxRoofLeastFall)"
 				}
@@ -68,7 +69,7 @@
 			"name": "a module's cells never grow",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "\t\tside *= 2;",
 					"to": "\t\tbreak;"
 				}
@@ -78,7 +79,7 @@
 			"name": "every module's cap is not kept",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "if (made.cellsX <= 0 || cellsAll + cells > mostCellsAll)",
 					"to": "if (made.cellsX <= 0)"
 				}
@@ -88,7 +89,7 @@
 			"name": "a module past every module's cap stops the ones after it",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "\t\t// past every module's cap, this one keeps the box rule; a later, smaller one may still fit\n\t\tif (made.cellsX <= 0 || cellsAll + cells > mostCellsAll)\n\t\t{\n\t\t\tcontinue;",
 					"to": "\t\t// past every module's cap, this one keeps the box rule; a later, smaller one may still fit\n\t\tif (made.cellsX <= 0 || cellsAll + cells > mostCellsAll)\n\t\t{\n\t\t\tbreak;"
 				}
@@ -98,7 +99,7 @@
 			"name": "raised is measured from the lowest open stop, not the box's bottom",
 			"changes": [
 				{
-					"file": "3dc/avp/avpx_rain_roofs.cpp",
+					"file": "avpx/game/weather-water/avpx_rain_roofs.cpp",
 					"from": "(long long)box[4] - map.stop[(size_t)k] > kAvPxRoofLeastFall",
 					"to": "(long long)box[4] - map.stop[(size_t)k] > kAvPxRoofLeastFall + 10000"
 				}

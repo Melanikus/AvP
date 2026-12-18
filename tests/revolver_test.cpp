@@ -1,4 +1,4 @@
-// A test of the revolver's cylinder and where a scope's picture goes: the sums in 3dc/avp/revolver.h and 3dc/avp/weapon_scope.h. Written 2026-11-06 by Melanikus for the AvP port.
+// A test of the revolver's cylinder and where a scope's picture goes: the sums in avpx/game/weapons/revolver.h and avpx/game/weapons/weapon_scope.h. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //

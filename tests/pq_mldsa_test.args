@@ -1,6 +1,6 @@
 /std:c++17 /EHsc /MD /J /W3 /sdl /FC /we4834 /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WIN32_WINNT=0x0602
-/I3dc /Ivcpkg_installed/x86-windows/include /Ivcpkg_installed/x86-windows/share/mldsa-native
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support /Ivcpkg_installed/x86-windows/include /Ivcpkg_installed/x86-windows/share/mldsa-native
 tests/pq_mldsa_test.cpp
-3dc/pq_signature_check.cpp
+avpx/engine/network/pq_signature_check.cpp
 vcpkg_installed/x86-windows/lib/mldsa_native.lib

@@ -1,6 +1,6 @@
 #Requires -Version 4.0
 <#
-Runs the game once with nobody at the keyboard, and says how it went. 3dc/avp/hudson.cpp explains what a run is. This script makes the checks that have to come first, so that nobody has to remember them.
+Runs the game once with nobody at the keyboard, and says how it went. avpx/testing/hudson/hudson.cpp explains what a run is. This script makes the checks that have to come first, so that nobody has to remember them.
 
   powershell -ExecutionPolicy Bypass -File tools\hudson\run-hudson.ps1 -GameFolder C:\Games\AvP-test -Level derelict -Frames 300
 
@@ -132,8 +132,8 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
-    [string]$RenderSwitches = '', # the game's own render seam switches (3dc/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
-    [string]$SimSwitches = '',    # the sim checksum's switches (3dc/avp/sim_checksum.h): -simchecksum=N, -simnudge=F
+    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
+    [string]$SimSwitches = '',    # the sim checksum's switches (avpx/testing/support/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
     [switch]$HoldFire,     # in a watched fight he never fires, so that the alien reaches him
@@ -148,8 +148,8 @@ param(
     [switch]$AlienWays,    # lets the alien ways' developer switches below through. The ways themselves are on in every run since the flip (2026-11-11)
     [switch]$FloorIsLavaOff, # the run plays 1999's aliens: floorislava=off, the console's FLOORISLAVA OFF, for the other side of a film
     [string]$AlienOn = '',   # floor or ceiling: with -Lanes, where the alien is made (alienon=); ceiling hangs it from the ceiling at -AlienAt, for a run of the lane alone (added 2026-11-19 by Melanikus (Frost))
-    [switch]$LanesWatch,     # lanes=watch, the lane probe on the level as he plays it (3dc/avp/hudson_lanes.h): the player stands still at -StandAt, nothing kept still, no alien made; every near alien a line a frame in hudson-lanes.txt (added 2026-11-20 by Melanikus (Frost))
-    [switch]$Lanes,          # lanes=yes, the lane probe (3dc/avp/hudson_lanes.h): the player stands still at -StandAt, one alien is made at -AlienAt, 1999's aliens; hudson-lanes.txt is kept with the run (added 2026-11-19 by Melanikus (Frost))
+    [switch]$LanesWatch,     # lanes=watch, the lane probe on the level as he plays it (avpx/testing/hudson/hudson_lanes.h): the player stands still at -StandAt, nothing kept still, no alien made; every near alien a line a frame in hudson-lanes.txt (added 2026-11-20 by Melanikus (Frost))
+    [switch]$Lanes,          # lanes=yes, the lane probe (avpx/testing/hudson/hudson_lanes.h): the player stands still at -StandAt, one alien is made at -AlienAt, 1999's aliens; hudson-lanes.txt is kept with the run (added 2026-11-19 by Melanikus (Frost))
     [string]$AlienWaysSwitches = '', # more of the game's own -alienways... developer switches, like -alienwaysgrid or -alienwaysgrid=1, as the build names them. Only -alienways switches, letters and an optional =number. Needs -AlienWays
     [int]$AlienWaysWatch = -1, # the game's -alienwayswatch=N, 0 to 63: the alien with the guide's place N gets a log line every frame, where that's in the build. Needs -AlienWays
     [int]$AlienWaysAim = -1, # the game's -alienwaysaim=N, 0 to 10000 mm: how far along its way an alien aims, where that's in the build. Left out, the build's own. Needs -AlienWays
@@ -529,14 +529,14 @@ switch ($Static)
 # The game's own switches for trying out shadows, such as -shadowlights=8. Only those, because anything else could change what a run is without its result saying so. run.txt has them.
 if ($ShadowSwitches -and $ShadowSwitches -notmatch '^-shadow[a-z]+(=\d+)?( -shadow[a-z]+(=\d+)?)*$') { Stop-Here "-ShadowSwitches only takes the game's -shadow switches, and $ShadowSwitches isn't" }
 $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
-# The render seam's switches (3dc/render_seam.h), such as -rendercompare=120. Only those, for the same reason
+# The render seam's switches (avpx/renderer/shared/render_seam.h), such as -rendercompare=120. Only those, for the same reason
 # (added 2026-12-03 for the AvP port)
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
-# (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, 3dc/pulsar_lens.h)
+# (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, avpx/game/weather-water/pulsar_lens.h)
 if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
-# The sim checksum's switches (3dc/avp/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
+# The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
 if ($SimSwitches) { $tryingOut += " $SimSwitches" }
 # The ways are on in every run since the flip (2026-11-11), and the game has no -alienways any more: -AlienWays only lets these through
@@ -832,7 +832,7 @@ foreach ($name in @('avp_log.txt', 'hudson-result.txt'))
 $windowNotes = Join-Path $saves 'hudson-window.txt'
 if (Test-Path -LiteralPath $windowNotes) { Copy-Item -LiteralPath $windowNotes -Destination $kept }
 
-# lanes=yes: the lane probe's line a frame and its verdict (3dc/avp/hudson_lanes.cpp, kLanesFileName). Added 2026-11-19 by Melanikus (Frost)
+# lanes=yes: the lane probe's line a frame and its verdict (avpx/testing/hudson/hudson_lanes.cpp, kLanesFileName). Added 2026-11-19 by Melanikus (Frost)
 $laneNotes = Join-Path $saves 'hudson-lanes.txt'
 if (Test-Path -LiteralPath $laneNotes) { Copy-Item -LiteralPath $laneNotes -Destination $kept }
 

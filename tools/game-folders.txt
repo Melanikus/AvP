@@ -1,0 +1,26 @@
+# The folders that hold the game's own code, for the checks in tools/ that read the game by folder.
+#
+# One line each: a folder (or one single file), a tab, then the names of the checks that read it, with one space
+# between the names. A check reads a folder with everything under it. A line that starts with # is a note.
+#
+# THIS IS THE ONE PLACE TO CHANGE when a folder of the game's code is added, renamed or moved. A check passes on
+# what it does not read, so a folder that is not here is not checked at all: a new folder of code goes in here in
+# the same change that adds it.
+#
+# The checks, each by the name it looks for in the lines below:
+#   hudson-asleep is tools/check-hudson-asleep.ps1
+#   online-play is tools/check-online-play.ps1
+#   new-functions is tools/check-new-functions.ps1
+#
+# Made by the folder move from each check's own old list, so that each reads exactly the files it read before.
+# Where a single file is listed for a check, that check read the file before the move and not the rest of its folder.
+avpx/engine	hudson-asleep new-functions online-play
+avpx/game	hudson-asleep new-functions online-play
+avpx/platform	new-functions
+avpx/platform/linux/plain_write_posix.h	hudson-asleep online-play
+avpx/platform/linux/platform_name_finder.h	hudson-asleep online-play
+avpx/platform/shared	hudson-asleep online-play
+avpx/platform/windows	hudson-asleep online-play
+avpx/renderer	hudson-asleep new-functions online-play
+avpx/testing	hudson-asleep new-functions online-play
+projects	hudson-asleep new-functions online-play

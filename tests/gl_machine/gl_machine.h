@@ -1,6 +1,6 @@
 // gl_machine.h: what the tests of the Windows OpenGL window do on a machine that has no OpenGL 3. Written 2026-12-18 for the AvP port.
 //
-// WHY. The game's OpenGL renderer needs a core profile 3.3 context (win32/platform_gl_win32.cpp: "the game draws with nothing older"). A machine with no graphics card, as
+// WHY. The game's OpenGL renderer needs a core profile 3.3 context (avpx/platform/windows/platform_gl_win32.cpp: "the game draws with nothing older"). A machine with no graphics card, as
 // GitHub's Windows runners are, gives Windows' own software OpenGL, which is version 1.1: the context is refused, and three tests (gl_picture_test, render_gl_textures_test,
 // gl_readback_test), which draw into a real context, can only fail. A failure there says nothing about the game: the machine cannot run them. Linux runs the game's GL
 // tests under Mesa; on Windows these three say "NOT RUN" and the release checks refuse a release whose proof machine did not run them (tools/check-gl-tests.ps1).

@@ -1,8 +1,8 @@
 // The Linux build's list of files must be the Windows build's list of files. Written 2026-12-15 by Melanikus for the AvP port (the Linux build).
 //
-// win32/VS2026/AvP.vcxproj lists the game's compile units, and cmake/avp_sources.cmake sorts the same units into three lists for the Linux build: the ones
+// projects/windows/AvP.vcxproj lists the game's compile units, and cmake/avp_sources.cmake sorts the same units into three lists for the Linux build: the ones
 // built there, the ones that wait for the platform interface (they include a Windows-only header), and the ones that wait for the renderer, and a fourth
-// list of the files only Linux has (posix/), which the project doesn't name. Two lists of the same files drift: a file added to the project and not to the other is a file the Linux build silently lacks, and nobody finds it until the game
+// list of the files only Linux has (avpx/platform/linux/), which the project doesn't name. Two lists of the same files drift: a file added to the project and not to the other is a file the Linux build silently lacks, and nobody finds it until the game
 // won't link there. A rule nothing enforces isn't a rule, so this test reads both files and holds them together:
 //
 // - every compile unit of the project is in exactly one of the first three lists, and every file in those lists is a compile unit of the project,
@@ -10,7 +10,7 @@
 // - no file is in two lists, and no file is in a list twice,
 // - every file in the lists is there on disk,
 // - each list is in alphabetical order, so a change to it is a line in a diff and not a reshuffle,
-// - win32/VS2026/AvPGL.vcxproj, the Windows program that draws with OpenGL (made by tools/make-avpgl-vcxproj.js), has as compile units exactly the files of
+// - projects/windows/AvPGL.vcxproj, the Windows program that draws with OpenGL (made by tools/make-avpgl-vcxproj.js), has as compile units exactly the files of
 //   AVP_SOURCES_PORTABLE, AVP_SOURCES_WINDOWS_ONLY, AVP_SOURCES_RENDERER_START and AVP_SOURCES_RENDERER_GL: so it falls behind neither the lists nor AvP.vcxproj.
 //
 // HOW IT RUNS
@@ -56,11 +56,11 @@ static std::string TextOf(std::filesystem::path const &path)
 	return all.str();
 }
 
-// The compile units of the project, as paths from the top of the repository with forward slashes. The project is in win32/VS2026, and its paths start
+// The compile units of the project, as paths from the top of the repository with forward slashes. The project is in projects/windows, and its paths start
 // from there.
 static std::vector<std::string> ProjectUnits(char const *projectFile = "AvP.vcxproj")
 {
-	std::string const project = TextOf(Top() / "win32" / "VS2026" / projectFile);
+	std::string const project = TextOf(Top() / "projects" / "windows" / projectFile);
 	std::string const marker = "<ClCompile Include=\"";
 	std::vector<std::string> units;
 
@@ -76,7 +76,7 @@ static std::vector<std::string> ProjectUnits(char const *projectFile = "AvP.vcxp
 
 		std::string relative = project.substr(start, end - start);
 		std::replace(relative.begin(), relative.end(), '\\', '/');
-		std::filesystem::path const fromTop = (std::filesystem::path("win32") / "VS2026" / relative).lexically_normal();
+		std::filesystem::path const fromTop = (std::filesystem::path("projects") / "windows" / relative).lexically_normal();
 		units.push_back(fromTop.generic_string());
 	}
 
@@ -320,14 +320,14 @@ int main()
 		Check(direct3d.empty(), "and none of AVP_SOURCES_RENDERER_D3D, the files that talk to Direct3D 9, is one of them" + (direct3d.empty() ? std::string() : ":" + direct3d));
 
 		std::set<std::string> oneMore = expected;
-		oneMore.insert("3dc/a_file_the_lists_do_not_have.cpp");
+		oneMore.insert("avpx/renderer/shared/a_file_the_lists_do_not_have.cpp");
 		Check(oneMore != glSet, "(control) a project with a unit the lists do not have would be told apart from the lists");
 	}
 
 	// The test itself must be able to fail: a made-up project that has one more unit than a list is told apart
 	std::set<std::string> madeUp = unitSet;
-	madeUp.insert("3dc/a_file_the_lists_do_not_have.cpp");
-	Check(madeUp.count("3dc/a_file_the_lists_do_not_have.cpp") == 1 && timesListed.find("3dc/a_file_the_lists_do_not_have.cpp") == timesListed.end(),
+	madeUp.insert("avpx/renderer/shared/a_file_the_lists_do_not_have.cpp");
+	Check(madeUp.count("avpx/renderer/shared/a_file_the_lists_do_not_have.cpp") == 1 && timesListed.find("avpx/renderer/shared/a_file_the_lists_do_not_have.cpp") == timesListed.end(),
 		"(control) a unit that is in the project and in no list would be found by the check above");
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

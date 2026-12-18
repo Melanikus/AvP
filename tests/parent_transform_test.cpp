@@ -1,4 +1,4 @@
-// The test for SET PARENT's stored place and turn (3dc/avp/avpx_parent.h; avpx_data_rules.h ParentRecordWhy). Written 2026-12-08 for the AvP
+// The test for SET PARENT's stored place and turn (avpx/game/level-objects/avpx_parent.h; avpx_data_rules.h ParentRecordWhy). Written 2026-12-08 for the AvP
 // port.
 //
 // WHAT IT PINS. A link stores the child's place and turn in its parent's own frame, as the parent stands at its track's start, and the game

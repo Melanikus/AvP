@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// Every message from another machine is first walked by NetCheckParts (3dc/net_checks.h), against the table in 3dc/avp/win95/pldnet.cpp
+// Every message from another machine is first walked by NetCheckParts (avpx/engine/network/net_checks.h), against the table in avpx/engine/network/pldnet.cpp
 // (kNetPartRules): each part's kind is known, it fits, and only the host sends what only a host may. Then the reader for that kind
 // (ProcessNetMsg_..., pldnet.cpp) reads its fields. A field that can hold a value the game can't use must be refused there, by name
 // (Net_NoteRefused), never by an assert that stops a test build, and never by going on with it. AvP-docs/director/gate5-readers.md lists
@@ -404,12 +404,12 @@ static void TestTheGuardsWithNoTest(const std::string &pldnet)
 {
 	puts("the guards that had no test:");
 
-	std::string const header = ReadSourceFile("3dc/avp/win95/pldnet.h");
-	std::string const particle = ReadSourceFile("3dc/avp/particle.cpp");
-	std::string const scream = ReadSourceFile("3dc/avp/scream.cpp");
-	std::string const sound = ReadSourceFile("3dc/avp/psnd.cpp");
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
-	std::string const levelEvents = ReadSourceFile("3dc/avp/level_events.h");
+	std::string const header = ReadSourceFile("avpx/engine/network/pldnet.h");
+	std::string const particle = ReadSourceFile("avpx/game/effects/particle.cpp");
+	std::string const scream = ReadSourceFile("avpx/engine/sound/scream.cpp");
+	std::string const sound = ReadSourceFile("avpx/engine/sound/psnd.cpp");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
+	std::string const levelEvents = ReadSourceFile("avpx/engine/network/level_events.h");
 
 	// Explosions: only the four kinds that go on the network; a flechette burst needs its seed; a plasma one acts on its two kinds only
 	std::string const explosion = Body(pldnet, "static void ProcessNetMsg_MakeExplosion(NETMESSAGE_MAKEEXPLOSION *messagePtr)");
@@ -502,7 +502,7 @@ static void TestTheGuardsWithNoTest(const std::string &pldnet)
 
 int main()
 {
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 
 	TestTheChatLine(pldnet);
 	TestThePlayerState(pldnet);

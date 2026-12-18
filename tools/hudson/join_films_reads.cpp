@@ -1,6 +1,6 @@
 // What join-films believes about its command line and about a film: see join_films_reads.h. Like the rest of tools/hudson, this
 // never goes in the game.
-// Written 2026-11-09 by Melanikus for the AvP port, moved unchanged from 3dc/avp/hudson_plan.cpp (written there 2026-11-07), with
+// Written 2026-11-09 by Melanikus for the AvP port, moved unchanged from avpx/testing/hudson/hudson_plan.cpp (written there 2026-11-07), with
 // the names changed to say where they now live.
 
 #include <limits.h>

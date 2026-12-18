@@ -66,19 +66,19 @@ $beforeReleaseChecks = @('Build the vcpkg libraries')
 # What Shadows & Shaders is made of: the shadows, the per-pixel lighting, the relief mapping and the rendering menu. A file being here
 # isn't enough for code, because a file can be left behind and not built, so each .cpp has to be in the game's project too.
 $shadowsAndShaders = @(
-    '3dc/shadow_volumes.cpp',
-    '3dc/surface_normals.cpp',
-    '3dc/surface_pictures.cpp',
-    '3dc/texture_relief.cpp',
-    '3dc/view_settings.cpp',
-    '3dc/view_switches.h',
-    'shaders/volume.vsh',
-    'shaders/surface.vsh',
-    'shaders/surface.psh',
-    'shaders/lightOne.psh',
-    'shaders/reliefMain.vsh',
-    'shaders/reliefMain.psh',
-    'shaders/reliefMarch.fxh'
+    'avpx/renderer/shared/shadow_volumes.cpp',
+    'avpx/renderer/shared/surface_normals.cpp',
+    'avpx/renderer/direct3d9/surface_pictures.cpp',
+    'avpx/renderer/shared/texture_relief.cpp',
+    'avpx/game/menus/view_settings.cpp',
+    'avpx/renderer/shared/view_switches.h',
+    'avpx/shaders/hlsl/volume.vsh',
+    'avpx/shaders/hlsl/surface.vsh',
+    'avpx/shaders/hlsl/surface.psh',
+    'avpx/shaders/hlsl/lightOne.psh',
+    'avpx/shaders/hlsl/reliefMain.vsh',
+    'avpx/shaders/hlsl/reliefMain.psh',
+    'avpx/shaders/hlsl/reliefMarch.fxh'
 )
 
 function Stop-Release([string]$why)
@@ -99,7 +99,7 @@ if ($ExistingTags -and -not $WithoutGitHub)
 # Each number is 0, or digits that don't start with 0, so that one version can't be written two ways (1.0.0 and 01.0.0) and have its
 # betas counted twice. The three numbers have at most 6 digits each, and an alpha's or a beta's number at most 4. These three forms are
 # written the same, letter for letter, in release.yml and tools/build-and-package.ps1, and tests/release-test.ps1 checks they still are.
-# 3dc/beta_build.h reads an alpha and a beta the same way in C++, for the game.
+# avpx/engine/core/beta_build.h reads an alpha and a beta the same way in C++, for the game.
 $isAlpha = $Version -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-alpha\.(0|[1-9][0-9]{0,3})\z'
 $isBeta = $Version -cmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})-beta\.(0|[1-9][0-9]{0,3})\z'
 
@@ -309,7 +309,7 @@ if ($pending.Count -gt 0)
 }
 
 # --- Shadows & Shaders
-$projectFile = Join-Path $Repository 'win32/VS2026/AvP.vcxproj'
+$projectFile = Join-Path $Repository 'projects/windows/AvP.vcxproj'
 $project = if (Test-Path -LiteralPath $projectFile) { Get-Content -LiteralPath $projectFile -Raw } else { '' }
 
 foreach ($file in $shadowsAndShaders)

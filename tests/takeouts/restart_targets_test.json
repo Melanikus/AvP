@@ -1,6 +1,7 @@
 {
 	"copy": [
-		"3dc",
+		"avpx",
+		"projects",
 		"tests"
 	],
 	"rows": [
@@ -8,7 +9,7 @@
 			"name": "SOURCE: restarting keeps the sight's locked target",
 			"changes": [
 				{
-					"file": "3dc/avp/hud.cpp",
+					"file": "avpx/game/hud/hud.cpp",
 					"from": "\tSmartTarget_Object = NULL;\n\tOld_SmartTarget_Object = NULL;\n\n\t/* KJL 14:21:54 17/11/98 - Predator */",
 					"to": "\tOld_SmartTarget_Object = NULL;\n\n\t/* KJL 14:21:54 17/11/98 - Predator */"
 				}
@@ -18,7 +19,7 @@
 			"name": "SOURCE: restarting keeps the sight's last target",
 			"changes": [
 				{
-					"file": "3dc/avp/hud.cpp",
+					"file": "avpx/game/hud/hud.cpp",
 					"from": "\tSmartTarget_Object = NULL;\n\tOld_SmartTarget_Object = NULL;\n\n\t/* KJL 14:21:54 17/11/98 - Predator */",
 					"to": "\tSmartTarget_Object = NULL;\n\n\t/* KJL 14:21:54 17/11/98 - Predator */"
 				}
@@ -28,7 +29,7 @@
 			"name": "SOURCE: the restart doesn't set the HUD up again",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/system.cpp",
+					"file": "avpx/game/levels/system.cpp",
 					"from": "\tReInitHUD();",
 					"to": "\t// ReInitHUD();"
 				}
@@ -38,7 +39,7 @@
 			"name": "SOURCE: a disc keeps a target with no name",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_weapon.cpp",
+					"file": "avpx/game/weapons/bh_weapon.cpp",
 					"from": "if (!NAME_ISNULL(bbPtr->Target_SBname) && NAME_ISEQUAL(bbPtr->Target_SBname,bbPtr->Target->SBname)) {",
 					"to": "if (NAME_ISEQUAL(bbPtr->Target_SBname,bbPtr->Target->SBname)) {"
 				}

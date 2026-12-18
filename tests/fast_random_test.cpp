@@ -116,16 +116,16 @@ static void TestTheMain()
 
 static void TestJoiningTheGame()
 {
-	std::string const maths = ReadSourceFile("3dc/maths.cpp");
-	std::string const fresh = ReadSourceFile("3dc/fast_random.cpp");
-	std::string const header = ReadSourceFile("3dc/fast_random.h");
+	std::string const maths = ReadSourceFile("avpx/engine/maths/maths.cpp");
+	std::string const fresh = ReadSourceFile("avpx/engine/maths/fast_random.cpp");
+	std::string const header = ReadSourceFile("avpx/engine/maths/fast_random.h");
 
 	Check(!maths.empty() && !fresh.empty() && !header.empty(), "the game's files are there to read");
 	Check(Has(maths, "void SetFastRandom(void)\n{\n\tFastRandom_StartFrom(Platform_Milliseconds());\n}"), "the game starts the random numbers from the clock, through the fresh code");
 	Check(!Has(maths, "DEG_3") && !Has(maths, "front_ptr") && !Has(maths, "Most Excellent") && !Has(maths, "int FastRandom(void)"), "and the old code, with its 31 numbers nothing read, is gone from maths.cpp");
-	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "\tSetFastRandom();\n"), "WinMain starts them");
+	Check(Has(ReadSourceFile("avpx/game/main/winmain.cpp"), "\tSetFastRandom();\n"), "WinMain starts them");
 	Check(Has(header, "Credit: the method is the University of") && Has(header, "Jamie Lokier") && Has(fresh, "Credit: the method is"), "the fresh files credit Berkeley's method and Jamie Lokier's earlier version");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\fast_random.cpp") && Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\fast_random.cpp"), "the game builds the fresh code");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "avpx\\engine\\maths\\fast_random.cpp") && Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\engine\\maths\\fast_random.cpp"), "the game builds the fresh code");
 }
 
 // The two rings as they stand, for the sim's checksum (fast_random.h, FastRandom_StateBytes): the same start gives the same bytes, reading

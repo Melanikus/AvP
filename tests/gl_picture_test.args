@@ -1,9 +1,9 @@
 /std:c++17 /EHsc /MD /J /W3 /sdl /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
 /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WIN32_WINNT=0x0602 /D_SECURE_SCL=0 /D_HAS_ITERATOR_DEBUGGING=0
-/I3dc /Iwin32 /Idependencies/khronos-opengl/include /Itests/gl_machine
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support /Idependencies/khronos-opengl/include /Itests/gl_machine
 tests/gl_picture_test.cpp
-3dc/gl_picture.cpp
-win32/platform_gl_win32.cpp
+avpx/renderer/opengl/gl_picture.cpp
+avpx/platform/windows/platform_gl_win32.cpp
 tests/gl_win32_config_stubs/config_stand_in.cpp
 opengl32.lib
 user32.lib

@@ -1,4 +1,4 @@
-// pulsar_lens_test: THE SUMS OF A PULSAR'S OWN LENS (3dc/pulsar_lens.h). Written 2026-12-08 for the AvP port as pulsar_stand_in_test, which also tried the two launch words
+// pulsar_lens_test: THE SUMS OF A PULSAR'S OWN LENS (avpx/game/weather-water/pulsar_lens.h). Written 2026-12-08 for the AvP port as pulsar_stand_in_test, which also tried the two launch words
 // that named the pulsar (retired 2026-12-17: a launch line's words are no longer read, so there is nothing to try; the record's own pulsar is star_system_test's).
 //
 // THE SUMS: a pulsar going round a hole on a flat circle reaches, at the most, its circle's radius behind the hole along a line in the circle's

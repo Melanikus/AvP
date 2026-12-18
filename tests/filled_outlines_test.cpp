@@ -73,7 +73,7 @@ static void TestTheSwitchAndThePass()
 {
 	puts("The switch, at 0 as before:");
 
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	Check(Count(render, "int DrawFilledOutlines = 0;") == 1, "the switch is defined once, in d3d_render.cpp, and is 0 unless something turns it on");
 
 	// The pass is called once, and only inside the test of the switch
@@ -81,7 +81,7 @@ static void TestTheSwitchAndThePass()
 	Check(Count(render, hook) == 1 && Count(render, "\tDrawOutlinesOverTheSolids();") == 1,
 		"the outline pass runs only inside a test of the switch, so at 0 only that test is new");
 
-	std::string const scene = ReadSource("3dc/static_scene.cpp");
+	std::string const scene = ReadSource("avpx/renderer/direct3d9/static_scene.cpp");
 	char const *const before = "if (CurrentVisionMode != VISION_MODE_NORMAL || MirroringActive || DrawFullBright || WireFrameMode || !StaticScene_ViewAllows())";
 	char const *const after = "if (CurrentVisionMode != VISION_MODE_NORMAL || MirroringActive || DrawFullBright || WireFrameMode || DrawFilledOutlines || EditorUntextured || !StaticScene_ViewAllows())";   // EditorUntextured: R_SetEditorUntextured (5ebd6ab4)
 	Check(Count(scene, after) == 1 && Count(scene, before) == 0, "the static scene's route is refused as before, and also while the switch is on");
@@ -113,7 +113,7 @@ static void TestTheSwitchAndThePass()
 
 	Check(Count(render, "int DrawFilledOutlinesColour = 0xFFFFFF;") == 1, "the colour is defined once, white unless the editor asks, as Filled polyline has always been");
 	Check(Count(render, "int DrawFilledOutlinesLit = 0;") == 1, "the light switch is defined once, off unless the editor asks");
-	std::string const header = ReadSource("3dc/d3d_render.h");
+	std::string const header = ReadSource("avpx/renderer/shared/d3d_render.h");
 	Check(Count(header, "extern int DrawFilledOutlinesColour;") == 1 && Count(header, "extern int DrawFilledOutlinesLit;") == 1,
 		"both are named in d3d_render.h, for the editor to set");
 
@@ -153,7 +153,7 @@ static void TestNothingSetsIt(const std::string &name, const std::string &defini
 	bool neverSet = true;
 	std::error_code missing;
 
-	for (const char *top : { "3dc", "win32" })
+	for (const char *top : { "avpx", "projects" })
 	{
 		for (std::filesystem::recursive_directory_iterator walk(top, missing), end; !missing && walk != end; walk.increment(missing))
 		{

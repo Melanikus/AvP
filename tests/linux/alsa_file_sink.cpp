@@ -12,7 +12,7 @@
 // pipe is still read, and the rest is thrown away, so nothing ever fills the disk, whatever plays.
 //
 // ALSA opens the pipe and closes it again more than once in a start (the game asks whether the device opens before it hands OpenAL Soft the device:
-// posix/platform_sound_posix.cpp), so the end of one writer isn't the end: the pipe is opened again, and the sound of the next writer follows the sound of
+// avpx/platform/linux/platform_sound_posix.cpp), so the end of one writer isn't the end: the pipe is opened again, and the sound of the next writer follows the sound of
 // the last in the file. The program stops when it is told to (SIGTERM or SIGINT), after it has written what it kept.
 
 #include <errno.h>

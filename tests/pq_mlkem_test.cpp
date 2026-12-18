@@ -1,4 +1,4 @@
-// Tests of the game's post-quantum key exchange, ML-KEM-1024: 3dc/pq_key_exchange.cpp, and the library under it, mlkem-native, as
+// Tests of the game's post-quantum key exchange, ML-KEM-1024: avpx/engine/network/pq_key_exchange.cpp, and the library under it, mlkem-native, as
 // vcpkg builds it for the game (vcpkg-overlay-ports/mlkem-native). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // The library's upstream checks its code with proofs, but those are for 64-bit builds by other compilers, not for this one: 32-bit,

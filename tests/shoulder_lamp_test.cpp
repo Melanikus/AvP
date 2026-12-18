@@ -458,8 +458,8 @@ static void TestLampFollow()
 	SettleTheLamp(0.0, 0.0);
 
 	// the game
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const command = Between(render, "void LampFollowCommand(char *words)", "\n}");
 
 	Check(Has(commands, "\"LAMPFOLLOW\",") && Has(commands, "LampFollowCommand\n\t);"), "the console knows the word");
@@ -566,9 +566,9 @@ static void TestTheSpot()
 	Check(ShoulderLamp_PutSpotBack() && ShoulderLamp_Intensity() == kShoulderLampIntensity, "and so does how strong it is alone");
 
 	// the game, which only a run can really try
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const shader = ReadSourceFile("shaders/shoulderLamp.psh");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/shoulderLamp.psh");
 	std::string const sizeCommand = Between(render, "void LampSpotSizeCommand(char *words)", "\n}");
 	std::string const intensityCommand = Between(render, "void LampIntensityCommand(char *words)", "\n}");
 	std::string const followCommand = Between(render, "void LampFollowCommand(char *words)", "\n}");
@@ -662,8 +662,8 @@ static void TestTheLook()
 	ShoulderLamp_TurnOff();
 
 	// The game, which only a run can really try
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const lookCommand = Between(render, "void LampLookCommand(char *words)", "\n}");
 	std::string const drawing = Between(render, "static void DrawShoulderLamp()\n{", "\n}\n");
 	Check(Has(commands, "\"LAMPLOOK\",") && Has(commands, "LampLookCommand\n\t);") && ComesBefore(commands, "\"LAMPLOOK\",", "bool IsACheat = true;"),
@@ -686,7 +686,7 @@ static void TestTheLook()
 
 static void TestNetworkKeepsTheSpot()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const drawing = Between(render, "static void DrawShoulderLamp()\n{", "template <class T> static void ToyRelease");
 	std::string const shadowsDrawing = Between(render, "static void ToyShadows_Draw()\n{", "// F8 saves the next frames");
 
@@ -697,17 +697,17 @@ static void TestNetworkKeepsTheSpot()
 
 static void TestJoiningTheGame()
 {
-	std::string const inputHeader = ReadSourceFile("3dc/avp/win95/user_io.h");
-	std::string const input = ReadSourceFile("3dc/avp/win95/user_io.cpp");
-	std::string const profile = ReadSourceFile("3dc/avp/win95/frontend/user_profile.cpp");
-	std::string const menu = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const language = ReadSourceFile("3dc/avp/language.cpp");
-	std::string const words = ReadSourceFile("3dc/avp/langenum.h");
-	std::string const player = ReadSourceFile("3dc/avp/player.cpp");
-	std::string const hud = ReadSourceFile("3dc/avp/hud.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const device = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
+	std::string const inputHeader = ReadSourceFile("avpx/game/player/user_io.h");
+	std::string const input = ReadSourceFile("avpx/game/player/user_io.cpp");
+	std::string const profile = ReadSourceFile("avpx/game/menus/user_profile.cpp");
+	std::string const menu = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const language = ReadSourceFile("avpx/engine/text/language.cpp");
+	std::string const words = ReadSourceFile("avpx/engine/text/langenum.h");
+	std::string const player = ReadSourceFile("avpx/game/player/player.cpp");
+	std::string const hud = ReadSourceFile("avpx/game/hud/hud.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const device = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
 
 	// The byte, and what's kept the file the same
 	Check(Has(inputHeader, "unsigned char Predator_Say;        // Predator\n\t\tunsigned char Marine_ShoulderLamp;"), "the key shares a byte with one the marine doesn't use, so a profile stays the same size");
@@ -738,9 +738,9 @@ static void TestJoiningTheGame()
 	Check(Has(settling, "ShoulderLamp_KeyFromProfile(secondary->Marine_Reload, KEY_ESCAPE, KEY_VOID, false, KEY_VOID)"), "and nothing on the second list");
 	Check(Has(settling, "ShoulderLamp_KeyFromProfile(primary->Marine_ShoulderLamp, KEY_ESCAPE, KEY_G, lampDefaultIsTaken, KEY_VOID)"), "the first key becomes G");
 	Check(Has(settling, "ShoulderLamp_KeyFromProfile(secondary->Marine_ShoulderLamp, KEY_ESCAPE, KEY_VOID, false, KEY_VOID)"), "and the second becomes no key");
-	Check(Has(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "!(key == KEY_ESCAPE) &&"), "the menu refuses Escape, which is why it can only mean a profile that's never heard of the lamp");
-	Check(Has(ReadSourceFile("3dc/win95/platform.h"), "enum KEY_ID\n{\n\tKEY_ESCAPE,"), "and Escape is key 0, which is what's in that byte in an old profile");
-	Check(Has(ReadSourceFile("3dc/win95/platform.h"), "KEY_VOID=255,") && Has(ReadSourceFile("3dc/win95/platform.h"), "MAX_NUMBER_OF_INPUT_KEYS,"), "and the key arrays have a place for all 256 values a byte can hold, so no value in a file can read past them");
+	Check(Has(ReadSourceFile("avpx/game/menus/menus.cpp"), "!(key == KEY_ESCAPE) &&"), "the menu refuses Escape, which is why it can only mean a profile that's never heard of the lamp");
+	Check(Has(ReadSourceFile("avpx/platform/shared/platform.h"), "enum KEY_ID\n{\n\tKEY_ESCAPE,"), "and Escape is key 0, which is what's in that byte in an old profile");
+	Check(Has(ReadSourceFile("avpx/platform/shared/platform.h"), "KEY_VOID=255,") && Has(ReadSourceFile("avpx/platform/shared/platform.h"), "MAX_NUMBER_OF_INPUT_KEYS,"), "and the key arrays have a place for all 256 values a byte can hold, so no value in a file can read past them");
 
 	// Its place on the page
 	Check(Has(menu, "(j == NUMBER_OF_MARINE_INPUTS - 2) ? TEXTSTRING_MARINE_KEY_SHOULDER_LAMP : TEXTSTRING_MARINE_KEY_FORWARD+j"), "the page gives it its own name");
@@ -776,8 +776,8 @@ static void TestJoiningTheGame()
 		"and it gives back the textures it borrows");
 
 	// The user's ruling: it follows where he's looking, on a robot arm, and doesn't wiggle
-	std::string const painted = ReadSourceFile("shaders/shoulderLamp.psh");
-	std::string const shapesOfLight = ReadSourceFile("shaders/lightShapes.fxh");
+	std::string const painted = ReadSourceFile("avpx/shaders/hlsl/shoulderLamp.psh");
+	std::string const shapesOfLight = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 
 	Check(Has(painted, "float2 aim = Middle.xy;") && Has(painted, "float4 Middle : register(c4);")
 		&& Has(drawing, "ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);\n\tmiddle[2] = onSurfacesOnly ? 0.0f : 1.0f;\n\tdevice->SetPixelShaderConstantF(4, middle, 1);"),
@@ -797,8 +797,8 @@ static void TestJoiningTheGame()
 	Check(Has(render, "ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,\n\t\t(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()"),
 		"and the painted lamp is told where, as a place on the screen, and where its cone starts (modified 2026-11-14 by Melanikus (Dietrich), R-LAMP-1)");
 	Check(Has(shapes, "out[kToyLightAim] = ShoulderLamp_AimAcross();\n\t\t\t\tout[kToyLightAim + 1] = ShoulderLamp_AimDown();"), "and so is the real one, in its place on the light list");
-	Check(Has(ReadSourceFile("3dc/pixel_lights.cpp"), "device->SetPixelShaderConstantF(25, &light[kToyLightAim], 1);") && Has(ReadSourceFile("3dc/pixel_lights.cpp"), "if (perPixel && light[kLightLook] == kLookCone)\n\t\t{\n\t\t\tSetLampAimConstant(device, light);") && Has(ReadSourceFile("3dc/pixel_lights.cpp"), "SetLampAimConstant(device, light);\n\n\tReadPicture"), "and each lamp's own aim goes to both shaders, as each is drawn");
-	Check(!Has(painted, "kSway") && !Has(shapesOfLight, "Sway") && !Has(ReadSourceFile("3dc/shoulder_lamp.h"), "Sway") && !Has(render, "ShoulderLamp_Sway"), "and the wiggle has gone altogether");
+	Check(Has(ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp"), "device->SetPixelShaderConstantF(25, &light[kToyLightAim], 1);") && Has(ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp"), "if (perPixel && light[kLightLook] == kLookCone)\n\t\t{\n\t\t\tSetLampAimConstant(device, light);") && Has(ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp"), "SetLampAimConstant(device, light);\n\n\tReadPicture"), "and each lamp's own aim goes to both shaders, as each is drawn");
+	Check(!Has(painted, "kSway") && !Has(shapesOfLight, "Sway") && !Has(ReadSourceFile("avpx/game/player/shoulder_lamp.h"), "Sway") && !Has(render, "ShoulderLamp_Sway"), "and the wiggle has gone altogether");
 	Check(Has(painted, "kSizeAtFarEnd * kMiddleSize"), "and the middle layer is a part of the whole size, so a smaller spot keeps its shape");
 
 	// The user's ruling: only the spot lights anything, or looking through the cone is night vision
@@ -823,7 +823,7 @@ static void TestJoiningTheGame()
 	// drawn. Asking whether it was asked for said no to every list drawn early, so with the lamp on in the classic look their walls
 	// were never lit (added 2026-12-08 for the AvP port)
 	std::string const mayBeDrawn = Between(render, "static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device)\n{", "// Puts the walls of a list drawn early");
-	std::string const gameFrame = Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "case I_GM_Playing:", "ThisFramesRenderingHasFinished();");
+	std::string const gameFrame = Between(ReadSourceFile("avpx/game/main/winmain.cpp"), "case I_GM_Playing:", "ThisFramesRenderingHasFinished();");
 
 	Check(ComesBefore(gameFrame, "AvpShowViews();", "MaintainHUD();"), "a game frame draws the world's lists before the HUD asks for the lamp");
 	Check(ComesBefore(gameFrame, "ThisFramesRenderingHasBegun();", "UpdateGame();") && ComesBefore(gameFrame, "UpdateGame();", "AvpShowViews();"),
@@ -1181,9 +1181,9 @@ static void TestTheLampsLook()
 		"each number alone counts as a change, so a network game puts back every one of them");
 
 	// THE SHADERS. The real light's cone, from the game.
-	std::string const shapes = ReadSourceFile("shaders/lightShapes.fxh");
-	std::string const painted = ReadSourceFile("shaders/shoulderLamp.psh");
-	std::string const glint = ReadSourceFile("shaders/lightLampShine.psh");
+	std::string const shapes = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
+	std::string const painted = ReadSourceFile("avpx/shaders/hlsl/shoulderLamp.psh");
+	std::string const glint = ReadSourceFile("avpx/shaders/hlsl/lightLampShine.psh");
 
 	Check(Has(shapes, "float4 LampCone : register(c26);") && Has(shapes, "float4 LampFall : register(c27);"), "SOURCE: the light shaders read the lamp's look from c26 and c27");
 	Check(!Has(shapes, "kLampStrength") && !Has(shapes, "kLampHalfDistance") && !Has(shapes, "kLampFullInside") && !Has(shapes, "kLampNothingOutside") && !Has(shapes, "kLampSpillStrength"),
@@ -1201,10 +1201,10 @@ static void TestTheLampsLook()
 
 	if (tests != std::string::npos)
 	{
-		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(path.substr(0, tests) + "shaders"))
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(path.substr(0, tests) + "avpx/shaders/hlsl"))
 		{
 			std::string const name = entry.path().filename().string();
-			std::string const text = ReadSourceFile(("shaders/" + name).c_str());
+			std::string const text = ReadSourceFile(("avpx/shaders/hlsl/" + name).c_str());
 
 			shaders++;
 			c26 += CountOf(text, "register(c26)");
@@ -1214,7 +1214,7 @@ static void TestTheLampsLook()
 
 	Check(shaders > 0 && c26 == 1 && c27 == 1, "SOURCE: of every shader, only lightShapes.fxh names c26 or c27");
 
-	std::string const pixelLights = ReadSourceFile("3dc/pixel_lights.cpp");
+	std::string const pixelLights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
 
 	Check(CountOf(pixelLights, "SetPixelShaderConstantF(26, look, 2);") == 1 && CountOf(pixelLights, "SetPixelShaderConstantF(26") == 1 && CountOf(pixelLights, "SetPixelShaderConstantF(27") == 0,
 		"SOURCE: the game fills them in one place");
@@ -1222,8 +1222,8 @@ static void TestTheLampsLook()
 		&& Has(pixelLights, "SetActive(d3d.lightShareEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);")
 		&& Has(pixelLights, "SetActive(echoPass ? d3d.lightOneEchoEffect : d3d.lightOneEffect);\n\tSetScreenConstant(device);\n\tSetLampLookConstants(device);"),
 		"SOURCE: for each of the three light shaders that draws a lamp's cone, as it's made ready");
-	Check(!Has(ReadSourceFile("3dc/d3d_render.cpp"), "SetPixelShaderConstantF(26") && !Has(ReadSourceFile("3dc/d3d_render.cpp"), "SetPixelShaderConstantF(27")
-		&& !Has(ReadSourceFile("3dc/surface_pictures.cpp"), "SetPixelShaderConstantF(26"), "SOURCE: and nowhere else");
+	Check(!Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "SetPixelShaderConstantF(26") && !Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "SetPixelShaderConstantF(27")
+		&& !Has(ReadSourceFile("avpx/renderer/direct3d9/surface_pictures.cpp"), "SetPixelShaderConstantF(26"), "SOURCE: and nowhere else");
 
 	// The painted lamp
 	Check(!Has(painted, "kShoulder =") && !Has(painted, "kShoulder *") && Has(painted, "float2 start = Swing.zw;"), "SOURCE: the painted cone starts where the game says, with no fixed place left");
@@ -1231,13 +1231,13 @@ static void TestTheLampsLook()
 		"SOURCE: the cone's line comes from the game, with one over its length squared, so the full shader doesn't divide at all");
 	Check(!Has(painted, "static const float2 kAim") && !Has(painted, "static const float kFollowing") && Has(painted, "float2 aim = Middle.xy;"),
 		"SOURCE: and the shader keeps no copy of the aim: the game sends the spot's middle, from the same aim as the line, so the cone ends at the spot (modified 2026-12-08 for the AvP port)");
-	Check(Has(Between(ReadSourceFile("3dc/d3d_render.cpp"), "static void DrawShoulderLamp()\n{", "template <class T> static void ToyRelease"), "ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);\n\tdevice->SetPixelShaderConstantF(3, beam, 1);"),
+	Check(Has(Between(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "static void DrawShoulderLamp()\n{", "template <class T> static void ToyRelease"), "ShoulderLamp_PaintedBeam(aim[0], aim[1], wide, beam);\n\tdevice->SetPixelShaderConstantF(3, beam, 1);"),
 		"SOURCE: and the drawing sends it, from the same aim and shoulder it sends in Swing");
 	Check(!Has(painted, "kHalfDistance") && Has(painted, "float howFar = tex2D(SurfaceDistance, In.Place).r * Spot.w;"), "SOURCE: the spot's fall is the game's, by a multiplication, and 0 is none");
 	Check(!Has(glint, "kLampHalfDistance") && Has(glint, "float  away    = howFar * Spot.w;"), "SOURCE: and the glint falls away as its spot does");
 
 	// The drawing
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const drawing = Between(render, "static void DrawShoulderLamp()\n{", "template <class T> static void ToyRelease");
 	std::string const glinting = Between(render, "static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot)\n{", "\n}\n");
 
@@ -1246,8 +1246,8 @@ static void TestTheLampsLook()
 
 	// The commands: the console knows each, with the player's settings, a network game refuses a number, the words go through the strict reader, and the limits
 	// each one says are the limits there are
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const declared = ReadSourceFile("3dc/view_switches.h");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const declared = ReadSourceFile("avpx/renderer/shared/view_switches.h");
 	std::string const opening = Between(render, "static bool LampLookWords(char *words, const char *name, char const **start, size_t *length)\n{", "\n}");
 
 	Check(Has(opening, "return !LampStaysAsBuiltHere(why, *length);") && Has(opening, "\"%s IS OFF IN A NETWORK GAME: THE LAMP STAYS AS BUILT\", name"), "SOURCE: every one of them refuses a number in a network game, and says why");

@@ -1,4 +1,4 @@
-// The test of the proximity wake for NPCs placed asleep (3dc/avp/near_wake.h). Written 2026-11-08 by Melanikus for the AvP port (#130).
+// The test of the proximity wake for NPCs placed asleep (avpx/game/level-objects/near_wake.h). Written 2026-11-08 by Melanikus for the AvP port (#130).
 //
 // WHAT IT TESTS
 //
@@ -248,7 +248,7 @@ static void TestTheGameUsesIt()
 {
 	puts("Where the game uses it, by reading its files:");
 
-	std::string const wake = ReadSourceFile("3dc/avp/near_wake.cpp");
+	std::string const wake = ReadSourceFile("avpx/game/level-objects/near_wake.cpp");
 	Check(Has(Between(wake, "bool NearWake_ThisMachineRunsNpcs(void)", "\n}\n"), "return AvP.Network == I_No_Network || AvP.NetworkAIServer;"),
 		"only single player, or a network game's host when it runs the NPCs, looks for sleepers");
 	Check(Has(Between(wake, "static bool Gone(STRATEGYBLOCK const *block)", "\n}\n"), "return !block || block->SBflags.destroyed_but_preserved || !block->SBdataptr;"),
@@ -314,10 +314,10 @@ static void TestTheGameUsesIt()
 		&& Has(say, "if (++linesThisLevel == kNearWakeMostLines)\n\t{\n\t\tLogString(NearWake_LinesStop());"), "a level gets so many lines, then one that says that's all");
 	Check(Has(Between(wake, "void NearWake_LevelEnds(void)", "\n}\n"), "linesThisLevel = 0;") && Has(Between(wake, "void NearWake_LevelEnds(void)", "\n}\n"), "saidABoxWakesTooMany = false;"),
 		"and the next level starts again");
-	Check(Has(Between(ReadSourceFile("3dc/avp/strategy_def.cpp"), "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName("), "NearWake_LevelEnds();"),
+	Check(Has(Between(ReadSourceFile("avpx/engine/world/strategy_def.cpp"), "void DestroyAllStrategyBlocks(void)", "void AssignNewSBName("), "NearWake_LevelEnds();"),
 		"whenever every block is destroyed, at a level's end and at a restart");
 
-	char const *const files[] = { "3dc/avp/bh_binary_switch.cpp", "3dc/avp/bh_link_switch.cpp" };
+	char const *const files[] = { "avpx/game/level-objects/bh_binary_switch.cpp", "avpx/game/level-objects/bh_link_switch.cpp" };
 	char const *const behaviours[] = { "void BinarySwitchBehaveFun(STRATEGYBLOCK* sbptr)", "void LinkSwitchBehaveFun(STRATEGYBLOCK* sbptr)" };
 	char const *const flags[] = { "if(bs_bhv->switch_flags & SwitchFlag_UseTriggerVolume)", "if(ls_bhv->switch_flags & SwitchFlag_UseTriggerVolume)" };
 	char const *const finds[] = { "NearWake_FindSleepers(sbptr, &bs_bhv->trigger_volume_min, &bs_bhv->trigger_volume_max, &sleepers);",

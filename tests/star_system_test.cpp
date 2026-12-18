@@ -1,4 +1,4 @@
-// star_system_test.cpp: tries the reader of 3dc/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3), and
+// star_system_test.cpp: tries the reader of avpx/game/weather-water/star_system.h, a level's star system (its record AVPXSYST), on hostile bytes (Tao 3), and
 // its sums on known answers. Written 2026-12-08 for the AvP port.
 //
 // THE SUMS (TestTheSums): a circle is where layout 1's circle was; a known ellipse is at its closest point, its farthest, and 90 degrees

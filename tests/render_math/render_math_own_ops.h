@@ -1,4 +1,4 @@
-// render_math_own_ops.h: runs one case of one operation through OUR maths (3dc/render_math.h, built without Direct3D). Written 2026-12-15 for the AvP port.
+// render_math_own_ops.h: runs one case of one operation through OUR maths (avpx/renderer/shared/render_math.h, built without Direct3D). Written 2026-12-15 for the AvP port.
 //
 // A case is a row of floats in and a row of floats out (render_math_cases.h), so the same row can go through D3DX in another file and be compared. The own
 // types are copied to and from the rows byte for byte: that is the test of the layout too (a struct that did not hold its numbers in the order of D3DX's would

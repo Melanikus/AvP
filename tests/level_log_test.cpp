@@ -480,7 +480,7 @@ static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading:\n");
 
-	std::string const system = ReadWholeFile("3dc/avp/win95/system.cpp");
+	std::string const system = ReadWholeFile("avpx/game/levels/system.cpp");
 	// The loading is LoadTheLevel, which both TryLoadRifFile (the editor's) and LoadRifFile (the game's) call with their own way of reading the file (650d4e2d)
 	std::string const loading = system.substr(system.find("static bool LoadTheLevel(") == std::string::npos ? system.size() : system.find("static bool LoadTheLevel("));
 
@@ -509,7 +509,7 @@ static void TestTheGameUsesIt()
 	Check(ComesBefore(loading, "copy_rif_data(", "LevelLog_Finish(GameDataDirName, Env_List[AvP.CurrentEnv]->main, file_and_path, false);"), "and one that loads, once all of it is in");
 
 	// The log's writer hands every line on once the player is left out of it (log_files.h), so the level's log never has them either
-	std::string const log = ReadWholeFile("3dc/logString.cpp");
+	std::string const log = ReadWholeFile("avpx/engine/files/logString.cpp");
 	Check(ComesBefore(log, "std::string const written = LogFiles_LeaveOutThePlayer(line, privateThings);", "LevelLog_NoteLine(written, mustGoIn);") && ComesBefore(log, "LevelLog_NoteLine(written, mustGoIn);", "waiting += written;"), "every line the game logs is handed on, with the player already left out");
 	Check(ComesBefore(log, "void WriteErrorToLog(const std::string &logLine)", "writer->Add(logLine, true);"), "and every error, as an error");
 	Check(!Has(log, "LevelLog_NoteLine(logLine") && !Has(log, "LevelLog_NoteLine(line"), "and nothing hands on a line as it came");
@@ -536,7 +536,7 @@ static void TestTheGameUsesIt()
 		}
 	}
 	Check(between == "{return;}", "and a line that doesn't go in goes no further: only a return stands between the two");
-	std::string const copying = ReadWholeFile("3dc/avp/win95/projload.cpp");
+	std::string const copying = ReadWholeFile("avpx/game/levels/projload.cpp");
 	Check(ComesBefore(copying, "BOOL copy_rif_data (RIFFHANDLE h, int flags, int progress_start, int progress_interval)", "FileLogCapHeld const capped(std::string(\"copying \")") &&
 	      ComesBefore(copying, "FileLogCapHeld const capped(std::string(\"copying \")", "return(copy_rif_data_as_hierarchy (h,flags,progress_start,progress_interval));"),
 	      "copying a file holds the cap from the copy's first step, a model file's copy too");

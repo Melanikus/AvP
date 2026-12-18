@@ -1,4 +1,4 @@
-// The test of what the log says about an alien the alien ways guide finds stuck, or lets go (3dc/avp/alien_ways_stuck.h). Written 2026-11-08
+// The test of what the log says about an alien the alien ways guide finds stuck, or lets go (avpx/game/alien-paths/alien_ways_stuck.h). Written 2026-11-08
 // by Melanikus for the AvP port (#109).
 //
 // WHAT IT TESTS
@@ -87,7 +87,7 @@ static std::string Between(const std::string &text, const char *start, const cha
 // The names in bh_alien.h's AlienBhState, in order, without their ABS_
 static std::vector<std::string> GameStateNames()
 {
-	std::string const list = Between(ReadSource("3dc/avp/bh_alien.h"), "typedef enum AlienBhState", "}ALIEN_BHSTATE;");
+	std::string const list = Between(ReadSource("avpx/game/creatures/bh_alien.h"), "typedef enum AlienBhState", "}ALIEN_BHSTATE;");
 	std::vector<std::string> names;
 
 	for (size_t at = list.find("ABS_"); at != std::string::npos; at = list.find("ABS_", at + 4))
@@ -266,7 +266,7 @@ static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading alien_ways.cpp:\n");
 
-	std::string const ways = ReadSource("3dc/avp/alien_ways.cpp");
+	std::string const ways = ReadSource("avpx/game/alien-paths/alien_ways.cpp");
 	Check(!ways.empty(), "alien_ways.cpp can be read");
 
 	std::string const tell = Between(ways, "static void TellHowASearchWent(const AlienWaysReport &line)", "void AlienWays_LevelStart()");

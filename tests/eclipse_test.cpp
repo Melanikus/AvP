@@ -1,7 +1,7 @@
-// eclipse_test.cpp: THE ECLIPSE'S SUMS (3dc/eclipse_sums.h), tried with no game running. Written 2026-12-08 for the AvP port (star system
+// eclipse_test.cpp: THE ECLIPSE'S SUMS (avpx/game/weather-water/eclipse_sums.h), tried with no game running. Written 2026-12-08 for the AvP port (star system
 // slice 4: a body in front of a star system's sun, asked for that day with pictures of real eclipses). Each row says what it asks.
 //
-// WHAT THIS CAN'T TEST: how an eclipse looks. The body's pass (shaders/lightSkyBody.psh) and the frame it reads (3dc/pixel_lights.cpp)
+// WHAT THIS CAN'T TEST: how an eclipse looks. The body's pass (avpx/shaders/hlsl/lightSkyBody.psh) and the frame it reads (avpx/renderer/direct3d9/pixel_lights.cpp)
 // are proved by films measured in pixels (the eclipse proof's runs, AvP-docs); shader_test compiles the shader and counts its slots.
 
 #include <math.h>

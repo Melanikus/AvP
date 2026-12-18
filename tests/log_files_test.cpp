@@ -660,7 +660,7 @@ static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading:\n");
 
-	std::string const log = ReadSource("3dc/logString.cpp");
+	std::string const log = ReadSource("avpx/engine/files/logString.cpp");
 	Check(ComesBefore(log, "void Empty()", "LogFiles_MoveAlong(filePath);") && ComesBefore(log, "LogFiles_MoveAlong(filePath);", "LogFiles_Empty(filePath);"), "starting the log moves the old ones along, then empties a fresh one");
 	Check(Has(log, "file = LogFiles_OpenToAdd(filePath);"), "the log's lines are only added to a plain file");
 	Check(!Has(log, "CREATE_ALWAYS") && !Has(log, "CreateFileA("), "and nothing in the log opens its file any other way");
@@ -683,11 +683,11 @@ static void TestTheGameUsesIt()
 
 	Check(writes == 2, "the log's file is written in two places only, and both are covered");
 
-	std::string const start = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const start = ReadSource("avpx/game/main/winmain.cpp");
 	Check(ComesBefore(start, "ClearLog();", "LogString(BuildIdentity_Lines());"), "the log starts with which build it is");
 
 	std::string const build = ReadSource("tools/build-and-package.ps1");
-	Check(ComesBefore(build, "Out-File -Encoding ascii '3dc\\build_version.h'", "& $msbuild win32\\VS2026\\AvP.sln"), "the build writes the version file before it builds the game");
+	Check(ComesBefore(build, "Out-File -Encoding ascii 'avpx\\engine\\core\\build_version.h'", "& $msbuild projects\\windows\\AvP.sln"), "the build writes the version file before it builds the game");
 	Check(Has(build, "-cmatch '^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\z'"), "and only a version of three numbers goes in it, so the log never takes it for an address");
 	Check(Has(build, "-or $env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})-beta\\.(0|[1-9][0-9]{0,3})\\z'"),
 		"or a beta, those and -beta. and its number, as the release lets through");
@@ -700,7 +700,7 @@ static void TestTheGameUsesIt()
 
 	if (!ignored.empty())
 	{
-		Check(Has(ignored, "3dc/build_version.h"), "and the version file is never committed");
+		Check(Has(ignored, "avpx/engine/core/build_version.h"), "and the version file is never committed");
 	}
 }
 

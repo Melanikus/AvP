@@ -1,7 +1,7 @@
-// make-avpgl-vcxproj.js: makes win32/VS2026/AvPGL.vcxproj, the Windows program that draws with OpenGL, from AvP.vcxproj and cmake/avp_sources.cmake.
+// make-avpgl-vcxproj.js: makes projects/windows/AvPGL.vcxproj, the Windows program that draws with OpenGL, from AvP.vcxproj and cmake/avp_sources.cmake.
 // Written 2026-12-15 for the AvP port (the proof of "Windows with OpenGL").
 //
-//   node tools/make-avpgl-vcxproj.js            writes win32/VS2026/AvPGL.vcxproj
+//   node tools/make-avpgl-vcxproj.js            writes projects/windows/AvPGL.vcxproj
 //   node tools/make-avpgl-vcxproj.js --check    writes nothing; says whether the file in the repository is what this would write (exit 1 if not)
 //
 // WHY A SECOND PROJECT. AvP.vcxproj builds the game with Direct3D 9. The same game also builds on Linux with OpenGL, from the lists in
@@ -27,9 +27,9 @@ const fs = require('fs');
 const path = require('path');
 
 const repo = path.resolve(__dirname, '..');
-const sourceProject = path.join(repo, 'win32', 'VS2026', 'AvP.vcxproj');
+const sourceProject = path.join(repo, 'projects', 'windows', 'AvP.vcxproj');
 const listsFile = path.join(repo, 'cmake', 'avp_sources.cmake');
-const outputProject = path.join(repo, 'win32', 'VS2026', 'AvPGL.vcxproj');
+const outputProject = path.join(repo, 'projects', 'windows', 'AvPGL.vcxproj');
 
 const checking = process.argv.includes('--check');
 for (const argument of process.argv.slice(2)) {
@@ -52,10 +52,10 @@ function readLists() {
 	return lists;
 }
 
-// A path of the lists as the project writes it: from win32/VS2026
+// A path of the lists as the project writes it: from projects/windows
 function projectPath(listPath) {
-	if (listPath.startsWith('win32/')) {
-		return '..\\' + listPath.slice('win32/'.length).replace(/\//g, '\\');
+	if (listPath.startsWith('projects/')) {
+		return '..\\' + listPath.slice('projects/'.length).replace(/\//g, '\\');
 	}
 
 	return '..\\..\\' + listPath.replace(/\//g, '\\');
@@ -160,6 +160,16 @@ function addCompileItem(path) {
 		}
 	});
 
+	// A folder the Direct3D project has no file of (the OpenGL renderer's own folder): its files go behind the last compile unit that comes before them in
+	// the alphabet, wherever that one's folder is
+	if (same.length === 0) {
+		lines.forEach((line, index) => {
+			const found = /^\s*<ClCompile Include="([^"]+)" \/>/.exec(line);
+			if (found && lowerCaseOrder(found[1], path) < 0) {
+				same.push({ index, path: found[1] });
+			}
+		});
+	}
 	if (same.length === 0) {
 		throw new Error('no ClCompile of the folder ' + folder + ' to put ' + path + ' beside');
 	}
@@ -180,7 +190,7 @@ for (const listPath of lists.AVP_SOURCES_RENDERER_START.concat(lists.AVP_SOURCES
 
 // ---- the shaders of Direct3D: the files listed for the editor, and the steps that compile them and copy the shader compiler
 {
-	const noneStart = text.indexOf('  <ItemGroup>\n    <None Include="..\\..\\shaders\\decal.psh" />');
+	const noneStart = text.indexOf('  <ItemGroup>\n    <None Include="..\\..\\avpx\\shaders\\hlsl\\decal.psh" />');
 	if (noneStart < 0) {
 		throw new Error('the ItemGroup of the shader files was not found');
 	}
@@ -257,11 +267,11 @@ if (checking) {
 	const plain = (s) => s.replace(/\r\n/g, '\n');
 
 	if (plain(now) === plain(written)) {
-		console.log('win32/VS2026/AvPGL.vcxproj is what the tool makes');
+		console.log('projects/windows/AvPGL.vcxproj is what the tool makes');
 		process.exit(0);
 	}
 
-	console.log('win32/VS2026/AvPGL.vcxproj is NOT what the tool makes: run node tools/make-avpgl-vcxproj.js');
+	console.log('projects/windows/AvPGL.vcxproj is NOT what the tool makes: run node tools/make-avpgl-vcxproj.js');
 	process.exit(1);
 }
 

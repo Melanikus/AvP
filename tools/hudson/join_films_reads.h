@@ -1,9 +1,9 @@
 // What join-films believes about its command line and about a film, which both come from outside it. They're apart from
 // join-films.cpp so that tests/hudson_plan_test.cpp can try each one. Like the rest of tools/hudson, this never goes in the game.
-// Written 2026-11-09 by Melanikus for the AvP port, moved from 3dc/avp/hudson_plan.cpp, where they were until the release's check
+// Written 2026-11-09 by Melanikus for the AvP port, moved from avpx/testing/hudson/hudson_plan.cpp, where they were until the release's check
 // (tools/check-new-functions.ps1) found that nothing in the game calls them.
 //
-// join-films is built from join-films.cpp and join_films_reads.cpp, with 3dc/avp as a folder to search, for hudson_plan.h.
+// join-films is built from join-films.cpp and join_films_reads.cpp, with avpx/testing/hudson as a folder to search, for hudson_plan.h.
 
 #pragma once
 

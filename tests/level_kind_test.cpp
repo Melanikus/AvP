@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/level_kind.h reads a level file as hostile input and says what it's made for. This test builds small level files in memory,
+// avpx/game/levels/level_kind.h reads a level file as hostile input and says what it's made for. This test builds small level files in memory,
 // good ones and broken ones, and checks the answer. A broken one must be refused, and for exactly the reason it's broken: a check
 // that's missing behind another check wouldn't show otherwise.
 //

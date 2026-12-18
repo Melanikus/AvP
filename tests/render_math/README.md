@@ -2,7 +2,7 @@
 
 Written 2026-12-15 for the AvP port (the Linux build).
 
-`3dc/render_math.h` and `3dc/render_math.cpp` are the maths the renderer takes from D3DX (a matrix, a vector and a plane, and twelve functions), written as our
+`avpx/renderer/shared/render_math.h` and `avpx/renderer/shared/render_math.cpp` are the maths the renderer takes from D3DX (a matrix, a vector and a plane, and twelve functions), written as our
 own so that the game builds where D3DX does not exist. `tests/render_math_test.cpp` is the test, and it runs everywhere (Windows and Linux, from the top of the
 repository, like every test in `tests/`). Half of it checks what each function means (the identity, the order of a product, where a point lands), and half
 compares our answers with D3DX's, bit for bit. This folder holds what that second half needs.

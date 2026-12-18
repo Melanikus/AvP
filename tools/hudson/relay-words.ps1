@@ -1,6 +1,6 @@
 # The words that point a Hudson run at a relay server, checked the same way by run-net-pair.ps1 and run-hudson.ps1, which both read this
 # file. Written 2026-11-09 by Melanikus (Third) for the AvP port.
-# Modified 2026-11-10 by Melanikus for the AvP port (#175): the game finds its server only in servers.cfg, beside bin\ (3dc/servers_cfg.h),
+# Modified 2026-11-10 by Melanikus for the AvP port (#175): the game finds its server only in servers.cfg, beside bin\ (avpx/engine/network/servers_cfg.h),
 # so a run is given that file's one line, and the -dev settings the run used to write (RelayServer, RelayListPort, RelayListPin,
 # RelayServerName and RelayKey) are gone, with -RelayListPort, -RelayListPin, -RelayServerName, -RelayKey and -LocalRelayPin. The line's
 # fingerprint proves the list's key and the relay's keys at once, so nothing else is needed to trust the server.

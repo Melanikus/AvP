@@ -1,4 +1,4 @@
-// The test of the aliens' claims on the alien ways map, in 3dc/avp/alien_ways_claims.h (issue #138, lanes step 2). Written 2026-11-08 by
+// The test of the aliens' claims on the alien ways map, in avpx/game/alien-paths/alien_ways_claims.h (issue #138, lanes step 2). Written 2026-11-08 by
 // Melanikus for the AvP port.
 //
 // It makes a small map of its own: polygons 0 to 9 in a row, each touching the ones either side, and 10 to 14 another row branching off

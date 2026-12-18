@@ -109,12 +109,12 @@ static void TestThePlayersModule()
 {
 	puts("The player's module at a level's end (pheromone.cpp CleanUpPheromoneSystem):");
 
-	std::string const cleanUp = Between(ReadSourceFile("3dc/avp/pheromone.cpp"), "void CleanUpPheromoneSystem(void)", "\n}\n");
+	std::string const cleanUp = Between(ReadSourceFile("avpx/game/alien-paths/pheromone.cpp"), "void CleanUpPheromoneSystem(void)", "\n}\n");
 
 	Check(Has(cleanUp, "\n\tplayerPherModule = (MODULE *)0;"),
 		"it is set to none: kept, it pointed at a module the level's end frees, and a loading screen's frame read it");
 
-	std::string const destroy = Between(ReadSourceFile("3dc/avp/win95/system.cpp"), "int Destroy_CurrentEnvironment(void)", "\n}\n");
+	std::string const destroy = Between(ReadSourceFile("avpx/game/levels/system.cpp"), "int Destroy_CurrentEnvironment(void)", "\n}\n");
 
 	Check(ComesBefore(destroy, "CleanUpPheromoneSystem();", "DeallocateModules();"), "and that is before the level's modules are freed");
 }
@@ -124,7 +124,7 @@ static void TestAvPxsTables()
 {
 	puts("AvPx's own tables of the level at its end (system.cpp Destroy_CurrentEnvironment, projload.cpp AvPxData_ForgetLevel):");
 
-	std::string const system = ReadSourceFile("3dc/avp/win95/system.cpp");
+	std::string const system = ReadSourceFile("avpx/game/levels/system.cpp");
 	std::string const destroy = Between(system, "int Destroy_CurrentEnvironment(void)", "\n}\n");
 
 	Check(CountOf(destroy, "AvPxData_ForgetLevel();") == 1, "a level's end forgets them, once");
@@ -135,11 +135,11 @@ static void TestAvPxsTables()
 		"before the level's objects, pictures, modules and file go: the tables name its modules and its pictures");
 	Check(Has(system, "#include \"avpx_data.h\""), "system.cpp knows the function from avpx_data.h");
 
-	std::string const header = ReadSourceFile("3dc/avp/avpx_data.h");
+	std::string const header = ReadSourceFile("avpx/game/levels/avpx_data.h");
 
 	Check(Has(header, "\nvoid AvPxData_ForgetLevel();\n"), "avpx_data.h declares it");
 
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 	std::string const forget = Between(loader, "void AvPxData_ForgetLevel()", "\n}\n");
 
 	Check(Has(forget, "AvPxWaterSurfaceCount = 0;") && Has(forget, "AvPxWaterSurfaces[i].modules.clear();"),
@@ -165,14 +165,14 @@ static void TestTheModuleListsLength()
 {
 	puts("The module list's length at a level's end (projload.cpp DeallocateModules):");
 
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 	std::string const deallocate = Between(loader, "void DeallocateModules()", "\n}\n");
 
 	Check(ComesBefore(deallocate, "MainScene.sm_marray=0;", "\n\tModuleArraySize = 0;"),
 		"the list's length is set to 0 with the list: kept, the whole-list search read through a list of 0 with no level");
 	Check(Has(loader, "\nextern int ModuleArraySize;"), "projload.cpp knows the length from view.cpp");
 
-	std::string const search = Between(ReadSourceFile("3dc/avp/pvisible.cpp"), "MODULE* ModuleFromPosition(VECTORCH *position, MODULE* startingModule)", "\n}\n");
+	std::string const search = Between(ReadSourceFile("avpx/game/level-objects/pvisible.cpp"), "MODULE* ModuleFromPosition(VECTORCH *position, MODULE* startingModule)", "\n}\n");
 
 	Check(ComesBefore(search, "moduleCounter = ModuleArraySize;", "while (moduleCounter>0)"),
 		"and the whole-list search walks only as many places as the length says, so a length of 0 reads none");
@@ -185,12 +185,12 @@ static void TestTheMarks()
 {
 	puts("What was on screen at a level's end (projload.cpp AvPxData_ForgetLevel, d3d_render.cpp AvPxWater_ForgetMarks):");
 
-	std::string const forget = Between(ReadSourceFile("3dc/avp/win95/projload.cpp"), "void AvPxData_ForgetLevel()", "\n}\n");
+	std::string const forget = Between(ReadSourceFile("avpx/game/levels/projload.cpp"), "void AvPxData_ForgetLevel()", "\n}\n");
 
 	Check(Has(forget, "\n\tAvPxWater_ForgetMarks();"), "the level's end forgets which water surfaces were on screen");
 	Check(Has(forget, "\n\tAvPxFall_ForgetSpray();"), "and the waterfalls' marks, spray and ripples, as a read does");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const marks = Between(render, "void AvPxWater_ForgetMarks()", "\n}\n");
 
 	Check(Has(marks, "for (int s = 0; s < kAvPxWaterMostSurfaces; s++)") && Has(marks, "waterOnScreen[s] = false;") && Has(marks, "waterModulesOnScreen[s].clear();"),
@@ -199,7 +199,7 @@ static void TestTheMarks()
 	std::string const falls = Between(render, "void AvPxFall_ForgetSpray()", "\n}\n");
 
 	Check(Has(falls, "fallOnScreen[i] = false;"), "the waterfalls' forgetting clears their marks");
-	Check(Has(ReadSourceFile("3dc/avp/avpx_data.h"), "\nvoid AvPxWater_ForgetMarks();\n"), "avpx_data.h declares the water's");
+	Check(Has(ReadSourceFile("avpx/game/levels/avpx_data.h"), "\nvoid AvPxWater_ForgetMarks();\n"), "avpx_data.h declares the water's");
 }
 
 // WHY THE FORGETTING IS ENOUGH: the frames between the two levels look at the counts before anything the tables point at
@@ -207,7 +207,7 @@ static void TestWhatTheFramesRead()
 {
 	puts("What a loading screen's frame reads of them (underwater_view.cpp Underwater_Draw):");
 
-	std::string const draw = Between(ReadSourceFile("3dc/underwater_view.cpp"), "void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)",
+	std::string const draw = Between(ReadSourceFile("avpx/game/weather-water/underwater_view.cpp"), "void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)",
 		"\n}\n");
 
 	Check(ComesBefore(draw, "if (!Player || AvPxWaterSurfaceCount <= 0)", "ModuleFromPosition(&eyePoint, playerPherModule)"),

@@ -1,4 +1,4 @@
-// The test of the player's yeses kept between runs (3dc/servers_yes_store.cpp), of the game identities made fresh for each game, and
+// The test of the player's yeses kept between runs (avpx/engine/network/servers_yes_store.cpp), of the game identities made fresh for each game, and
 // that no identity is kept. Written 2026-11-09 for the AvP port, as the test of the kept identity (#21). Modified 2026-12-03 for the AvP
 // port, version 118: no identity is kept any more, so its tests went with it (REMOVED-CODE.md), and this tries the yeses' file. It
 // was net_identity_store_test until the store took the yeses' name.
@@ -155,7 +155,7 @@ static void TestTheSource()
 {
 	puts("What the store must never do, by reading it");
 
-	std::string const store = ReadSource("3dc/servers_yes_store.cpp");
+	std::string const store = ReadSource("avpx/engine/network/servers_yes_store.cpp");
 	Check(store.size() > 3000, "the store's source was found and read");
 	Check(store.find("MoveFileExW(fresh.c_str(), path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)") != std::string::npos,
 		"a new file is put in place in one step, never written over the old one");
@@ -263,7 +263,7 @@ static void TestWhoseFile()
 	// Windows protects a new file's list of who may use it when the file is made with a list of its own, whether the game asks for that or
 	// not, so the check above can't tell that it asked. It must still ask: a file made some other way later (written over in place, its list
 	// set after) would take the folder's list. So it's read as written.
-	std::string const writer = SourceSlice(ReadSource("3dc/servers_yes_store.cpp"), "bool WriteWholeFile(const wchar_t *path,", "\n\t}\n",
+	std::string const writer = SourceSlice(ReadSource("avpx/engine/network/servers_yes_store.cpp"), "bool WriteWholeFile(const wchar_t *path,", "\n\t}\n",
 		kSliceEndAfterTheStart, FailedSlice);
 	Check(writer.find("!SetSecurityDescriptorControl(&descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED))") != std::string::npos,
 		"SOURCE: the file is made with its list marked protected, so nothing from the folder is ever added to it");
@@ -306,7 +306,7 @@ static void TestTheFileNames()
 {
 	puts("What the kept file's name is chosen by");
 
-	std::string const utilities = CodeOnly(ReadSource("3dc/utilities.cpp"));
+	std::string const utilities = CodeOnly(ReadSource("avpx/engine/files/utilities.cpp"));
 	Check(utilities.find("bool SaveFolder_IsTheSecondCopy()\n{\n\treturn saveFolderIsTheSecondCopy;\n}") != std::string::npos,
 		"the game itself says whether it's the second copy (utilities.cpp), so the store links");
 	Check(utilities.find("bool SaveFolder_IsAHudsonRun()\n{\n\treturn HudsonRunIsOn;\n}") != std::string::npos,
@@ -436,7 +436,7 @@ static void TestTheGameIdentities()
 	Check(wiped, "and a freed one keeps nothing of itself: no id, no fingerprint, no key");
 	NetIdentity_Free(&second);
 
-	std::string const net = ReadSource("3dc/networking.cpp");
+	std::string const net = ReadSource("avpx/engine/network/networking.cpp");
 	std::string const code = CodeOnly(net);
 	Check(code.size() > 50000, "networking.cpp was found and read");
 	Check(code.find("static NetIdentity hostGameIdentity;") != std::string::npos && code.find("static NetIdentity joinGameIdentity;") != std::string::npos,
@@ -510,15 +510,15 @@ static void TestNoIdentityIsKept()
 {
 	puts("No identity is kept (version 118)");
 
-	std::string const net = CodeOnly(ReadSource("3dc/networking.cpp"));
+	std::string const net = CodeOnly(ReadSource("avpx/engine/network/networking.cpp"));
 	Check(net.size() > 50000 && net.find("runIdentity") == std::string::npos && net.find("RelayIdentityReady") == std::string::npos &&
 		net.find("NetIdentityStore_") == std::string::npos && net.find("net_identity_run.h") == std::string::npos,
 		"networking.cpp makes, keeps and reads no lasting identity");
 	Check(net.find("Net_KeptIdentityResult") == std::string::npos && net.find("Net_OurIdentity") == std::string::npos &&
 		net.find("Net_MakeNewIdentity") == std::string::npos, "and offers the pages none, nor a way to make a new one");
 
-	std::string const header = ReadSource("3dc/servers_yes_store.h");
-	std::string const store = CodeOnly(ReadSource("3dc/servers_yes_store.cpp"));
+	std::string const header = ReadSource("avpx/engine/network/servers_yes_store.h");
+	std::string const store = CodeOnly(ReadSource("avpx/engine/network/servers_yes_store.cpp"));
 	Check(header.size() > 1000 && store.size() > 3000 && header.find("NetIdentityStoreResult") == std::string::npos &&
 		header.find("NetIdentityStore_LoadFrom") == std::string::npos && header.find("NetIdentityStore_KeepTo") == std::string::npos &&
 		header.find("NetIdentityStore_MakeAndKeep") == std::string::npos && header.find("NetIdentityStore_FileName") == std::string::npos &&
@@ -527,18 +527,18 @@ static void TestNoIdentityIsKept()
 	Check(store.find("CryptProtectData") == std::string::npos && store.find("CryptUnprotectData") == std::string::npos &&
 		store.find("identity-v2") == std::string::npos, "so nothing is sealed, and no identity's file is named");
 
-	std::string const identity = ReadSource("3dc/net_identity.h");
+	std::string const identity = ReadSource("avpx/engine/network/net_identity.h");
 	Check(identity.size() > 3000 && identity.find("NetIdentity_FromKept") == std::string::npos &&
 		identity.find("NetIdentity_ExportP384Private") == std::string::npos,
 		"no identity is made from kept halves, and no private half is handed out to be kept");
 
 	Check(!SourceIsThere("3dc/net_identity_run.h") && !SourceIsThere("3dc/net_identity_file.h") &&
 		!SourceIsThere("tests/net_identity_file_test.cpp"), "the pages' way to the identity, the identity file's layout and its test are gone");
-	std::string const project = ReadSource("win32/VS2026/AvP.vcxproj") + ReadSource("win32/VS2026/AvP.vcxproj.filters");
+	std::string const project = ReadSource("projects/windows/AvP.vcxproj") + ReadSource("projects/windows/AvP.vcxproj.filters");
 	Check(project.size() > 10000 && project.find("net_identity_run.h") == std::string::npos && project.find("net_identity_file.h") == std::string::npos,
 		"and the game's project names neither");
 	// The positive control: the same look finds files that are there, so a "gone" above isn't a look that sees nothing
-	Check(SourceIsThere("3dc/servers_yes_store.h") && SourceIsThere("3dc/net_identity.h"), "while the yeses' store and the game's identities are found");
+	Check(SourceIsThere("avpx/engine/network/servers_yes_store.h") && SourceIsThere("avpx/engine/network/net_identity.h"), "while the yeses' store and the game's identities are found");
 	Check(!SourceIsThere("3dc/net_identity_store.h") && !SourceIsThere("3dc/net_identity_store.cpp"), "and the store has the yeses' name: net_identity_store is gone");
 }
 

@@ -1,19 +1,19 @@
 /std:c++17 /EHsc /MD /J /W3 /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
 /DUSE_D3D9 /D_WINDOWS /DUSE_OPENAL /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WIN32_WINNT=0x0602 /D_SECURE_SCL=0 /D_HAS_ITERATOR_DEBUGGING=0
-/I3dc /I3dc/video /I3dc/avp /I3dc/avp/support /I3dc/avp/win95 /I3dc/avp/win95/frontend /I3dc/avp/win95/gadgets /I3dc/include /I3dc/win95 /Iwin32
+/Iavpx/engine/core /Iavpx/engine/files /Iavpx/engine/film /Iavpx/engine/maths /Iavpx/engine/network /Iavpx/engine/sound /Iavpx/engine/text /Iavpx/engine/world /Iavpx/game/alien-paths /Iavpx/game/hud /Iavpx/game/level-objects /Iavpx/game/levels /Iavpx/game/main /Iavpx/game/menus /Iavpx/game/player /Iavpx/game/weather-water /Iavpx/platform/linux /Iavpx/platform/shared /Iavpx/platform/windows /Iavpx/renderer/direct3d9 /Iavpx/renderer/opengl /Iavpx/renderer/shared /Iavpx/testing/support /Iavpx/engine/memory /Iavpx/game/creatures /Iavpx/game/effects /Iavpx/game/weapons /Iavpx/testing/hudson
 tests/chunk_memory_test.cpp
-3dc/avp/win95/avp_chunk.cpp
-3dc/avp/win95/strategy_chunk.cpp
-3dc/win95/animation_objects.cpp
-3dc/win95/chunk.cpp
-3dc/win95/chunk_object.cpp
-3dc/win95/chunk_shape.cpp
-3dc/win95/chunk_type.cpp
-3dc/win95/hierarchy_chunk.cpp
-3dc/win95/huffman.cpp
-3dc/win95/list_tem.cpp
-3dc/win95/md5.c
-3dc/win95/mishchnk.cpp 3dc/win95/our_mem.cpp
-win32/platform_time_win32.cpp
+avpx/engine/files/avp_chunk.cpp
+avpx/engine/files/strategy_chunk.cpp
+avpx/engine/files/animation_objects.cpp
+avpx/engine/files/chunk.cpp
+avpx/engine/files/chunk_object.cpp
+avpx/engine/files/chunk_shape.cpp
+avpx/engine/files/chunk_type.cpp
+avpx/engine/files/hierarchy_chunk.cpp
+avpx/engine/files/huffman.cpp
+avpx/engine/core/list_tem.cpp
+avpx/engine/files/md5.c
+avpx/engine/files/mishchnk.cpp avpx/engine/memory/our_mem.cpp
+avpx/platform/windows/platform_time_win32.cpp
 user32.lib
 winmm.lib

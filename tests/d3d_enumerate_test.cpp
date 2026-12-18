@@ -1,4 +1,4 @@
-// The test of the game's list of video adapters, modes and formats (win32/d3_enumerate.cpp, D3D-ENUM-1). Written 2026-11-14 by
+// The test of the game's list of video adapters, modes and formats (avpx/renderer/direct3d9/d3_enumerate.cpp, D3D-ENUM-1). Written 2026-11-14 by
 // Melanikus (Dietrich) for the AvP port.
 //
 // WHAT IT'S FOR: the list used to be filled with no bound. A PC with more than 5 video adapters wrote past the game's 5; a screen with
@@ -433,7 +433,7 @@ static void TestVideoModePlace()
 	Check(D3D_PreviousVideoMode(0, MAX_D3D_DISPLAY_MODES) == MAX_D3D_DISPLAY_MODES - 1, "a full list's end is its last mode");
 
 	// Read, not run: the game's own functions read the list only at a place on it
-	std::string const device = ReadSource("win32/d3_func.cpp");
+	std::string const device = ReadSource("avpx/renderer/direct3d9/d3_func.cpp");
 	std::string const describe = SourceSlice(device, "std::string& R_GetVideoModeDescription()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const change = SourceSlice(device, "void R_SetCurrentVideoMode()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	std::string const next = SourceSlice(device, "void R_NextVideoMode()", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
@@ -457,7 +457,7 @@ static void TestChosenAdapterFirst()
 {
 	puts("The chosen adapter, first:");
 
-	std::string const device = ReadSource("win32/d3_func.cpp");
+	std::string const device = ReadSource("avpx/renderer/direct3d9/d3_func.cpp");
 	std::string::size_type const stored = device.find("d3d.CurrentDriver = defaultDevice;");
 	std::string::size_type const search = device.find("for (uint32_t i = 0; i < d3d.Driver[d3d.CurrentDriver].NumModes; i++)");
 	std::string::size_type const depth = device.find("d3d.lpD3D->CheckDeviceFormat( d3d.CurrentDriver,");

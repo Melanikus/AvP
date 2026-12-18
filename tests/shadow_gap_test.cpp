@@ -1,4 +1,4 @@
-// The test for 3dc/shadow_gap.h, which says how far behind a polygon its shadow starts. Written 2026-11-04 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/shadow_gap.h, which says how far behind a polygon its shadow starts. Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //

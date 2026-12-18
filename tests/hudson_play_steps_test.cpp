@@ -2,7 +2,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/hudson_play_steps.h: reading a level's list of steps, which comes from outside the code, and the sums for steering and for getting stuck. Every refusal of a
+// avpx/testing/hudson/hudson_play_steps.h: reading a level's list of steps, which comes from outside the code, and the sums for steering and for getting stuck. Every refusal of a
 // bad file is checked by its exact reason, so a later check can't hide a missing one. It also reads the real list of each of the 32 levels.
 //
 // WHAT IT DOESN'T TEST
@@ -498,7 +498,7 @@ static void TestFightsThatCantStopHim()
 	// threat he can't hurt is left alone
 	std::string play;
 
-	Check(ReadWholeFile("3dc/avp/hudson_play.cpp", &play), "3dc/avp/hudson_play.cpp is there");
+	Check(ReadWholeFile("avpx/testing/hudson/hudson_play.cpp", &play), "avpx/testing/hudson/hudson_play.cpp is there");
 	Check(play.find("if (lastThreat && !HudsonPlay_IsTheSameFight(true, now - lastSawItAt))") != std::string::npos, "the fight only ends after a while out of sight");
 	Check(play.find("if (!HudsonPlay_IsTheSameFight(threat == lastThreat, now - lastSawItAt))") != std::string::npos, "and only a new fight resets its clock");
 	Check(play.find("if (HudsonPlay_CantHurtIt(now - fightingItSince, healthAtStart, threat->SBDamageBlock.Health))") != std::string::npos, "a threat he can't hurt is judged by its health since the fight began");
@@ -548,7 +548,7 @@ static void TestAimAndHold()
 
 	std::string play;
 
-	Check(ReadWholeFile("3dc/avp/hudson_play.cpp", &play), "3dc/avp/hudson_play.cpp is there");
+	Check(ReadWholeFile("avpx/testing/hudson/hudson_play.cpp", &play), "avpx/testing/hudson/hudson_play.cpp is there");
 	Check(play.find("if (HoldingHisGround(status, dyn, aim, now))") != std::string::npos, "his walk asks whether he holds before it steers");
 	Check(play.find("AimAtTheNearest(status);") != std::string::npos, "and his view goes to the nearest each frame, before a flare's turn");
 	Check(play.find("if (step.kind == kHudsonPlayMoveTo)") != std::string::npos, "a teleport step moves him, as a logged cheat, and goes on");

@@ -1,4 +1,4 @@
-// A test of how long the hive and its generators wait (3dc/avp/hive_waits.h). Written 2026-11-27 by Melanikus (Drake) for the AvP port.
+// A test of how long the hive and its generators wait (avpx/game/level-objects/hive_waits.h). Written 2026-11-27 by Melanikus (Drake) for the AvP port.
 //
 // WHAT IT TESTS
 //

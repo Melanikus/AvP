@@ -117,7 +117,7 @@ static void TestTheAmmoNumber()
 {
 	puts("Ammunition to pick up, and its number (inventory.cpp AbleToPickupAmmo):");
 
-	std::string const inventory = ReadSourceFile("3dc/avp/inventory.cpp");
+	std::string const inventory = ReadSourceFile("avpx/game/player/inventory.cpp");
 	std::string const pickup = Between(inventory, "static int AbleToPickupAmmo(int ammoNumber)\n{", "\n}\n");
 	std::string const refused = "if (ammoNumber < 0 || ammoNumber >= MAX_NO_OF_AMMO_TEMPLATES)\n\t{\n\t\treturn 0;\n\t}";
 	std::string const madeAmmo = "AMMO_ID const ammoID = static_cast<AMMO_ID>(ammoNumber);";

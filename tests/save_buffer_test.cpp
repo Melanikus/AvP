@@ -1,4 +1,4 @@
-// The test for the buffer a saved game is built in (3dc/avp/save_buffer.h). Written 2026-12-18 for the AvP port.
+// The test for the buffer a saved game is built in (avpx/game/levels/save_buffer.h). Written 2026-12-18 for the AvP port.
 //
 // THE BUG. Each part of the game that saves something asks GetPointerForSaveBlock (savegame.cpp) for room for its block, and writes its
 // whole block where the pointer it gets says, without looking any further. The buffer's growth was worked out in int: a block size that,
@@ -224,8 +224,8 @@ static std::string ReadSource(const char *path)
 static void TestTheSaveUsesIt()
 {
 	printf("7. savegame.cpp grows its buffer only through SaveBuffer_Take\n");
-	const std::string source = ReadSource("3dc/avp/savegame.cpp");
-	Check(!source.empty(), "3dc/avp/savegame.cpp is read (the test runs from the top of the repository)");
+	const std::string source = ReadSource("avpx/game/levels/savegame.cpp");
+	Check(!source.empty(), "avpx/game/levels/savegame.cpp is read (the test runs from the top of the repository)");
 
 	const size_t function = source.find("void* GetPointerForSaveBlock(unsigned int size)\r\n{");
 	const size_t functionLf = source.find("void* GetPointerForSaveBlock(unsigned int size)\n{");

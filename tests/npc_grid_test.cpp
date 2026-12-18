@@ -1,4 +1,4 @@
-// The test for 3dc/avp/npc_grid.h: the grid on every surface of a level that every kind of NPC finds its way on (issue #145, step 1).
+// The test for avpx/game/alien-paths/npc_grid.h: the grid on every surface of a level that every kind of NPC finds its way on (issue #145, step 1).
 // Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game. Every world here is

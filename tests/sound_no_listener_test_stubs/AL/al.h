@@ -1,6 +1,6 @@
 // Stand-in for OpenAL's header, for tests/sound_no_listener_test.cpp. Written 2026-11-25 by Melanikus (Vasquez) for the AvP port.
 //
-// Only what the game's sound code (3dc/avp/win95/openal_audio.cpp, openal_shared.h and psndplat.h) uses. The numbers are OpenAL's own
+// Only what the game's sound code (avpx/engine/sound/openal_audio.cpp, openal_shared.h and psndplat.h) uses. The numbers are OpenAL's own
 // (OpenAL Soft's include/AL/al.h, which is in the public domain). The functions are stand-ins in the test: a pretend sound card that
 // hands out sources and buffers and remembers whether each source is playing. No sound is played.
 #ifndef _sound_no_listener_test_al_h

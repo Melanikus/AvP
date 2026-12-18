@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/decal_offset.h turns a level file's 16.16 offset into pixels and back, and refuses one that isn't a picture of
+// avpx/game/effects/decal_offset.h turns a level file's 16.16 offset into pixels and back, and refuses one that isn't a picture of
 // the decal's kind. It holds nothing but plain numbers, so this test tries it with good and bad values: every offset
 // the stock levels use, zero, negatives, parts of a pixel, and the largest numbers a file can hold.
 //
@@ -181,7 +181,7 @@ static void TestTheLoaderAndTheWriter()
 {
 	puts("The level loader and the debug decal save, in projload.cpp:");
 
-	std::string const projload = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const projload = ReadSourceFile("avpx/game/levels/projload.cpp");
 	std::string const loader = Between(projload, "void setup_preplaced_decals(File_Chunk* fc,Environment_Data_Chunk* edc)\n{", "\nint get_object_index_from_module_index(");
 	std::string const writer = Between(projload, "static void Fill_Decal_Data(AVP_Decal* decals, List<Object_Chunk*>& ob_list)\n{", "\nstatic AVP_Decal_Chunk* Make_Decal_Chunk(");
 
@@ -208,11 +208,11 @@ static void TestWhatAnOffsetMeans()
 {
 	puts("What the game does with an offset elsewhere:");
 
-	std::string const kshape = ReadSourceFile("3dc/kshape.cpp");
+	std::string const kshape = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 	Check(Has(kshape, "VerticesBuffer[0].U = decalDescPtr->StartU + decalPtr->UOffset;") && Has(kshape, "VerticesBuffer[1].U = decalDescPtr->EndU + decalPtr->UOffset;"),
 		"a decal's offset is added to its kind's box in pixels, which is why the loader turns it into pixels");
 
-	std::string const paintball = ReadSourceFile("3dc/avp/paintball.cpp");
+	std::string const paintball = ReadSourceFile("avpx/game/effects/paintball.cpp");
 	Check(Has(paintball, "CurrentDecal.UOffset = PaintBallMode.CurrentDecalSubclass*decalDescPtr->UOffsetForSubclass;"),
 		"the game makes an offset itself as a picture's number times its kind's step");
 	Check(Has(paintball, "if (PaintBallMode.CurrentDecalSubclass>decalDescPtr->MaxSubclassNumber)"),

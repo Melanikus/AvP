@@ -1,4 +1,4 @@
-// The test for 3dc/surface_tangent.cpp, which works out which way a polygon's texture runs across it.
+// The test for avpx/renderer/shared/surface_tangent.cpp, which works out which way a polygon's texture runs across it.
 // Written 2026-11-04 by Melanikus for the AvP port.
 //
 // It lays textures on made-up polygons and checks the answer against what was laid. tests/build.ps1 compiles this with the real surface_tangent.cpp,

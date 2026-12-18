@@ -1,4 +1,4 @@
-// The test of a flagged track object's rules, 3dc/avp/track_carry.h. Written 2026-12-02 by Melanikus (Dietrich) for the AvP port.
+// The test of a flagged track object's rules, avpx/game/level-objects/track_carry.h. Written 2026-12-02 by Melanikus (Dietrich) for the AvP port.
 //
 // WHAT IT TESTS
 //

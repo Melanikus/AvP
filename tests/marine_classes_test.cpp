@@ -1,10 +1,10 @@
-// Tests the marine classes M5 adds to multiplayer: the numbers and choices in 3dc/avp/marine_classes.h, and that the game is
+// Tests the marine classes M5 adds to multiplayer: the numbers and choices in avpx/game/player/marine_classes.h, and that the game is
 // wired to them. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // Nothing here needs the game or its data. It reads the source for the wiring. That the menus look right, and that a class
 // really starts with these guns, takes a run: gun= with class=, which starts a skirmish.
 
-#include "avp/marine_classes.h"
+#include "marine_classes.h"
 
 #include <stdio.h>
 
@@ -114,15 +114,15 @@ static void TestSettingsFile()
 
 static void TestWiring()
 {
-	const std::string net = ReadSource("3dc/avp/win95/pldnet.cpp");
-	const std::string netHeader = ReadSource("3dc/avp/win95/pldnet.h");
-	const std::string menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	const std::string menuData = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
-	const std::string config = ReadSource("3dc/avp/win95/frontend/mp_config.cpp");
-	const std::string inventory = ReadSource("3dc/avp/inventory.cpp");
-	const std::string visible = ReadSource("3dc/avp/pvisible.cpp");
-	const std::string text = ReadSource("3dc/avp/language.cpp");
-	const std::string cheat = ReadSource("3dc/avp/win95/cheat.cpp");
+	const std::string net = ReadSource("avpx/engine/network/pldnet.cpp");
+	const std::string netHeader = ReadSource("avpx/engine/network/pldnet.h");
+	const std::string menus = ReadSource("avpx/game/menus/menus.cpp");
+	const std::string menuData = ReadSource("avpx/game/menus/menu_data.cpp");
+	const std::string config = ReadSource("avpx/game/menus/mp_config.cpp");
+	const std::string inventory = ReadSource("avpx/game/player/inventory.cpp");
+	const std::string visible = ReadSource("avpx/game/level-objects/pvisible.cpp");
+	const std::string text = ReadSource("avpx/engine/text/language.cpp");
+	const std::string cheat = ReadSource("avpx/game/player/cheat.cpp");
 
 	Check(Has(menus, "netGameData.myCharacterSubType = (NETGAME_SPECIALISTCHARACTERTYPE)ClassSlider_ToClass(MP_Species);"), "the menu turns the class slider into a class with ClassSlider_ToClass, the sum checked above");
 	Check(!Has(menus, "(MP_Species-2)"), "and keeps no copy of that sum of its own");
@@ -183,8 +183,8 @@ static void TestWiring()
 
 	Check(Has(cheat, "if (!SameAsSinglePlayer() && wdPtr->WeaponIDNumber==WEAPON_SONICCANNON) continue;"), "the test command leaves the sniper out of a network game");
 
-	const std::string ghost = ReadSource("3dc/avp/win95/pldghost.cpp");
-	const std::string setup = ReadSource("3dc/avp/win95/npcsetup.cpp");
+	const std::string ghost = ReadSource("avpx/engine/network/pldghost.cpp");
+	const std::string setup = ReadSource("avpx/game/levels/npcsetup.cpp");
 
 	Check(Count(ghost, "root_section = MarineWithNewGun(\"Marine with Shotgun\");") == 2, "a marine with the shotgun has its model, alive and dead");
 	Check(Count(ghost, "root_section = MarineWithNewGun(\"Sniper Marine\");") == 2, "and with the sniper rifle, in a mirror");

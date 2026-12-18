@@ -1,15 +1,15 @@
 {
 	"copy": [
-		"3dc",
-		"tests",
-		"win32"
+		"avpx",
+		"projects",
+		"tests"
 	],
 	"rows": [
 		{
 			"name": "the count of free buffers reads the list without the lock",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tpthread_mutex_lock(&_bufferMutex);\n\tuint32_t const count = static_cast<uint32_t>(_freeBufferQueue.size());\n\tpthread_mutex_unlock(&_bufferMutex);\n",
 					"to": "\tuint32_t const count = static_cast<uint32_t>(_freeBufferQueue.size());\n"
 				}
@@ -19,7 +19,7 @@
 			"name": "GetNumFreeBuffers reads the list itself, without the lock, as it did before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "uint32_t AudioStream::GetNumFreeBuffers()\n{\n\treturn CountFreeBuffers();\n}",
 					"to": "uint32_t AudioStream::GetNumFreeBuffers()\n{\n\treturn static_cast<uint32_t>(_freeBufferQueue.size());\n}"
 				}
@@ -29,7 +29,7 @@
 			"name": "WriteData looks at the list before taking the lock, as it did before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tif (TakeFreeBuffer(&buffer)) {",
 					"to": "\tif (_freeBufferQueue.size() && TakeFreeBuffer(&buffer)) {"
 				}
@@ -39,7 +39,7 @@
 			"name": "a buffer OpenAL couldn't hand back is counted as free, as it was before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\t\tif (AlCheckError() == AL_NO_ERROR)\n\t\t{",
 					"to": "\t\tAlCheckError();\n\t\t{"
 				}
@@ -49,7 +49,7 @@
 			"name": "a buffer given back is lost, so the stream's user waits for ever",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\t_freeBufferQueue.push_back(buffer);\n",
 					"to": ""
 				}
@@ -59,7 +59,7 @@
 			"name": "SetVolume doesn't keep the volume, as it didn't before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\t_volume = volume;\n",
 					"to": ""
 				}
@@ -69,7 +69,7 @@
 			"name": "how much was played is worked out for a stream that didn't start, as before (this one crashes, dividing by 0)",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tif (_bytesPerSample == 0 || _nChannels == 0) {\n\t\treturn 0;\n\t}\n",
 					"to": ""
 				}
@@ -79,7 +79,7 @@
 			"name": "whether a stream is playing is a plain value again, which two threads can't safely read and write at once",
 			"changes": [
 				{
-					"file": "3dc/AudioStreaming.h",
+					"file": "avpx/engine/sound/AudioStreaming.h",
 					"from": "\t\tstd::atomic<bool> _isPlaying;",
 					"to": "\t\tbool _isPlaying;"
 				}
@@ -89,7 +89,7 @@
 			"name": "a stream that ran dry is not played again when its next piece comes, as before (the owner, 2026-11-30: his film went on, silent)",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\t\t\talSourcePlay(source);\n\t\t\tfound.playedAgain = true;\n",
 					"to": "\t\t\tfound.playedAgain = true;\n"
 				}
@@ -99,7 +99,7 @@
 			"name": "a stream that ran dry is played again with the pieces it already played still on its queue, so they are heard twice",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "for (uint32_t taken = 1; taken < found.queued; taken++)",
 					"to": "for (uint32_t taken = 1; taken < 1; taken++)"
 				}
@@ -109,7 +109,7 @@
 			"name": "the sound system's list of sources is a vector again, which moves what it holds when it grows",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_audio.cpp",
+					"file": "avpx/engine/sound/openal_audio.cpp",
 					"from": "static sndSource sourceList[kMostSources];",
 					"to": "std::vector<sndSource> sourceList;"
 				}
@@ -119,7 +119,7 @@
 			"name": "the sound system ends without the streams letting go of their sources, as before",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_audio.cpp",
+					"file": "avpx/engine/sound/openal_audio.cpp",
 					"from": "\t// and every sound stream still alive lets go of its source, so nothing holds one once they're gone\n\tAudioStream_LetGoOfSources();\n",
 					"to": ""
 				}
@@ -129,7 +129,7 @@
 			"name": "a stream that let go of its source when the sound system ended goes on using it",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\t\talGetError();\n\t\t_source = NULL;\n",
 					"to": "\t\talGetError();\n"
 				}
@@ -139,7 +139,7 @@
 			"name": "a stream whose first piece finds a source another sound played counts it as running dry",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/openal_stream.cpp",
+					"file": "avpx/engine/sound/openal_stream.cpp",
 					"from": "\tif (state == AL_STOPPED && playedBefore)\n",
 					"to": "\tif (state == AL_STOPPED)\n"
 				}

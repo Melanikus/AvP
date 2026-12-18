@@ -1,4 +1,4 @@
-// The test of the time text a menu shows for a profile and a saved game (3dc/avp/win95/frontend/profile_checks.h, ProfileChecks_FormatTimeFields). Written 2026-12-15 for the AvP port.
+// The test of the time text a menu shows for a profile and a saved game (avpx/game/menus/profile_checks.h, ProfileChecks_FormatTimeFields). Written 2026-12-15 for the AvP port.
 //
 // WHAT IT'S FOR: the profile list, the profile page and the save slots show when a profile was last used or a game saved, as text. The time comes straight from a file in the player's own
 // folder, so any number in it can be anything. On Windows the system writes the text (GetDateFormat, GetTimeFormat: tests/profile_test.cpp tries that). On Linux the menu once drew a box

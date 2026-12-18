@@ -41,8 +41,8 @@ cd "$out/$fp"
 
 # The tool is built WITHOUT USE_D3D9, so that render_math.h gives it the plain structs; d3dx_ops.cpp reads D3DX's own headers.
 "$vc/bin/Hostx64/x86/cl.exe" /nologo /std:c++17 /EHsc /MD /J /W3 /O2 /arch:SSE2 "/fp:$fp" /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE \
-	"/I$(w "$tree/3dc")" "/I$(w "$tree/tests/render_math")" "/I$(w "$libs/include/dxsdk-d3dx")" \
-	"$(w "$tree/tests/render_math/d3dx_golden_tool.cpp")" "$(w "$tree/tests/render_math/d3dx_ops.cpp")" "$(w "$tree/3dc/render_math.cpp")" \
+	"/I$(w "$tree/avpx/engine/core")" "/I$(w "$tree/avpx/engine/files")" "/I$(w "$tree/avpx/engine/film")" "/I$(w "$tree/avpx/engine/maths")" "/I$(w "$tree/avpx/engine/network")" "/I$(w "$tree/avpx/engine/sound")" "/I$(w "$tree/avpx/engine/text")" "/I$(w "$tree/avpx/engine/world")" "/I$(w "$tree/avpx/game/alien-paths")" "/I$(w "$tree/avpx/game/hud")" "/I$(w "$tree/avpx/game/level-objects")" "/I$(w "$tree/avpx/game/levels")" "/I$(w "$tree/avpx/game/main")" "/I$(w "$tree/avpx/game/menus")" "/I$(w "$tree/avpx/game/player")" "/I$(w "$tree/avpx/game/weather-water")" "/I$(w "$tree/avpx/platform/linux")" "/I$(w "$tree/avpx/platform/shared")" "/I$(w "$tree/avpx/platform/windows")" "/I$(w "$tree/avpx/renderer/direct3d9")" "/I$(w "$tree/avpx/renderer/opengl")" "/I$(w "$tree/avpx/renderer/shared")" "/I$(w "$tree/avpx/testing/support")" "/I$(w "$tree/tests/render_math")" "/I$(w "$libs/include/dxsdk-d3dx")" \
+	"$(w "$tree/tests/render_math/d3dx_golden_tool.cpp")" "$(w "$tree/tests/render_math/d3dx_ops.cpp")" "$(w "$tree/avpx/renderer/shared/render_math.cpp")" \
 	/Fe:d3dx_golden_tool.exe /link d3dx9.lib d3d9.lib
 
 echo "built: $out/$fp/d3dx_golden_tool.exe"

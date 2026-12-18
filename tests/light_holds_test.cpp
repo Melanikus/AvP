@@ -124,10 +124,10 @@ static void TestEveryPlaceUsesThem()
 {
 	printf("Where the lighting uses them, by reading:\n");
 
-	std::string const kshape = ReadSource("3dc/kshape.cpp");
-	std::string const pixels = ReadSource("3dc/pixel_lights.cpp");
-	std::string const view = ReadSource("3dc/avp/view.cpp");
-	std::string const lighting = ReadSource("3dc/avp/lighting.cpp");
+	std::string const kshape = ReadSource("avpx/renderer/shared/kshape.cpp");
+	std::string const pixels = ReadSource("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const view = ReadSource("avpx/renderer/shared/view.cpp");
+	std::string const lighting = ReadSource("avpx/game/effects/lighting.cpp");
 
 	Check(!kshape.empty() && !pixels.empty() && !view.empty() && !lighting.empty(), "the four files that light things are read");
 

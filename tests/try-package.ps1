@@ -173,7 +173,7 @@ Expect-Refused (Run-Imports) "msvcp140.dll isn't the copy in Visual Studio's red
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-# THE ONE COMPILER's runtime (win32/msvc-pin.props), the copy the package carries (tools/build-and-package.ps1), not the newest this machine has
+# THE ONE COMPILER's runtime (projects/windows/msvc-pin.props), the copy the package carries (tools/build-and-package.ps1), not the newest this machine has
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
 $runtimeFolder = Get-ChildItem -Directory (Join-Path $visualStudio "VC\Redist\MSVC\$msvcPin\x86\Microsoft.VC*.CRT") | Select-Object -Last 1

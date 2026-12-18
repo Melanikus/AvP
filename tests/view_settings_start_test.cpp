@@ -1,4 +1,4 @@
-// The test for 3dc/view_settings_start.h: what a new settings file starts with, and what a file from an earlier build gets, once. Written 2026-11-08
+// The test for avpx/game/menus/view_settings_start.h: what a new settings file starts with, and what a file from an earlier build gets, once. Written 2026-11-08
 // by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no graphics card, and runs none of the
@@ -184,7 +184,7 @@ static bool Has(std::string const &text, char const *words)
 static void TheGame()
 {
 	printf("What the game does with it (view_settings.cpp, read as text)\n");
-	std::string const settings = ReadSourceFile("3dc/view_settings.cpp");
+	std::string const settings = ReadSourceFile("avpx/game/menus/view_settings.cpp");
 	std::string const loading = Between(settings, "void ViewSettings_Load()", "void ViewSettings_MenuFrame()");
 
 	Check(!loading.empty(), "ViewSettings_Load is there to read");

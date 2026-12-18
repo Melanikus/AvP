@@ -3,7 +3,7 @@
 // WHAT IT TESTS
 //
 // R_CreateTexture asks Direct3D's helper about a texture of the size a picture or film claims, and the helper can answer with a smaller one. Writing the claimed size into that goes past the
-// end of the texture's memory. The check is in 3dc/texture_size_check.h, and this runs it on real sizes. The rest needs a graphics card, so this reads the game's source as text, to see the
+// end of the texture's memory. The check is in avpx/renderer/direct3d9/texture_size_check.h, and this runs it on real sizes. The rest needs a graphics card, so this reads the game's source as text, to see the
 // check is where it has to be: after the helper has answered, and before the texture is made.
 //
 // What the helper really answers was measured on 2026-11-04, on one graphics card with a limit of 16384 and the game's own d3dx9_43, by a small
@@ -143,7 +143,7 @@ int main()
 	Check(TextureSize_BitsPerPixel(D3DFMT_DXT1) == 0 && TextureSize_BitsPerPixel(D3DFMT_UNKNOWN) == 0, "and anything not listed counts as too small");
 
 	printf("Reading the game's own code:\n");
-	std::string const device = ReadSourceFile("win32/d3_func.cpp");
+	std::string const device = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
 	std::string const creator = FunctionBody(device, "bool R_CreateTexture(uint32_t width");
 	Check(creator.size() > 100, "R_CreateTexture was found");
 
@@ -154,14 +154,14 @@ int main()
 	// Each of these has its size in the code, not from a file, and R_CreateTexture is the only one with a size from outside. A new one has to be looked at, so this counts them.
 	// The two 1 x 1 pictures are made by a function of their own since 2026-12-03 (one_pixel_picture.cpp: a card that refuses one never locks it), so they're counted there.
 	Check(CountOf(device, "lpD3DDevice->CreateTexture(") == 4, "and it's still one of 4 places in this file that make a texture: the menu font's at 512 x 512, a square hand-made map, which checks for itself what it got, the level editor's plain picture of 1 x 1 (R_SetPlainPicture, which gives up if it isn't made and only fills it in if it can be locked), and this");
-	Check(CountOf(ReadSourceFile("3dc/one_pixel_picture.cpp"), "device->CreateTexture(1, 1,") == 1, "and one more, the two pictures of 1 x 1, made by MakeOnePixelPicture");
+	Check(CountOf(ReadSourceFile("avpx/renderer/direct3d9/one_pixel_picture.cpp"), "device->CreateTexture(1, 1,") == 1, "and one more, the two pictures of 1 x 1, made by MakeOnePixelPicture");
 
-	std::string const manager = ReadSourceFile("3dc/TextureManager.cpp");
+	std::string const manager = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
 	std::string const fromRim = FunctionBody(manager, "static texID_t CreateFromRIM(");   // the body Tex_CreateFromRIM and Tex_CreateFromRIMAt share (2026-12-14)
 	char const *const fromRimOrder[] = { "R_CreateTexture(width, height, bitsPerPixel, usage, newTexture)", "return MISSING_TEXTURE", "R_LockTexture(", "R_ReleaseTexture(newTexture)", "return MISSING_TEXTURE", ".Decode(dest, pitch)" };
 	Check(InOrder(fromRim, fromRimOrder, 6), "a picture stops if there's no texture, and lets go of the texture if it can't get at its memory, before anything is written");
 
-	Check(StopsWhenItHasNoTexture(ReadSourceFile("3dc/video/BinkPlayback.cpp")), "a Bink film stops if there's no texture");
+	Check(StopsWhenItHasNoTexture(ReadSourceFile("avpx/engine/film/BinkPlayback.cpp")), "a Bink film stops if there's no texture");
 
 	if (checksFailed)
 	{

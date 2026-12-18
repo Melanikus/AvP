@@ -231,7 +231,7 @@ static bool IsCompiled(const std::string &file, const std::string &piece, const 
 // that names it at all (where /D and PreprocessorDefinitions live). Empty when nowhere, which is what IsCompiled takes it to be.
 static std::string WhereTheViewTransformIsDefined()
 {
-	for (const char *folder : { "3dc", "win32" })
+	for (const char *folder : { "avpx", "projects" })
 	{
 		std::error_code error;
 
@@ -306,9 +306,9 @@ static int WideMulNarrowDiv(int a, int b, int c)
 static void TheSource()
 {
 	printf("The game's sums (read, not run: they need the whole game)\n");
-	std::string const targeting = ReadSourceFile("3dc/avp/targeting.cpp");
-	std::string const kshape = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const targeting = ReadSourceFile("avpx/game/weapons/targeting.cpp");
+	std::string const kshape = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	Check(targeting.size() > 10000 && kshape.size() > 100000 && render.size() > 100000, "the three sources were found and read");
 
 	std::string const where = WhereTheViewTransformIsDefined();

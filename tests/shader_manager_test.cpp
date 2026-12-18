@@ -1,4 +1,4 @@
-// The test of the shader lists' setters (3dc/ShaderManager.cpp) against an id that isn't on their list. Written 2026-12-03
+// The test of the shader lists' setters (avpx/renderer/shared/ShaderManager.cpp) against an id that isn't on their list. Written 2026-12-03
 // for the AvP port.
 //
 // WHAT IT TESTS. An effect or a shader that never compiled has the id kNullShaderID (-1). The setters (EffectManager's SetActive,

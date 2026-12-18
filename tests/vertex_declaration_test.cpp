@@ -1,4 +1,4 @@
-// The test of letting go of a vertex declaration (3dc/VertexDeclaration.cpp) that the card never made. Written 2026-12-03
+// The test of letting go of a vertex declaration (avpx/renderer/shared/VertexDeclaration.cpp) that the card never made. Written 2026-12-03
 // for the AvP port.
 //
 // WHAT IT TESTS. A VertexDeclaration asks the card for its declaration in Create; a card that refuses leaves it null. Its Release (which its

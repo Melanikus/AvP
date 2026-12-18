@@ -1,4 +1,4 @@
-// avpx_water_card_test.cpp: THE SUMS AvPx's WATER ON THE CARD MAKES ON THE PROCESSOR (3dc/avp/avpx_water_card.h; Frost, 2026-11-29, C3 of
+// avpx_water_card_test.cpp: THE SUMS AvPx's WATER ON THE CARD MAKES ON THE PROCESSOR (avpx/game/weather-water/avpx_water_card.h; Frost, 2026-11-29, C3 of
 // AvP-docs/director/avpx-beta3-proper-code.md). Each sum AvPxWater_DrawOnCard hands water.vsh is tried at its edges: a tile at the surface's
 // far edge, the picture's origin with and without a repeat, a turn of a negative number, and the ripples a tile takes, at their boundaries
 // and past the 200 the card takes; and the rings' summed lift at a corner, held as stock held it (THE RINGS' CUT, added 2026-12-05), each ring

@@ -207,11 +207,11 @@ static void TestTheGameWritesTheseCasts()
 	};
 
 	Cast const casts[] = {
-		{ "3dc/avp/win95/object_setup.cpp", "tdio->typeId = (INANIMATEOBJECT_TYPE)ss->Type;" },
-		{ "3dc/avp/win95/object_setup.cpp", "tdio->typeId = (INANIMATEOBJECT_TYPE)asc->Strategy->Type;" },
-		{ "3dc/avp/win95/pldghost.cpp", "ghostData->IOType=(INANIMATEOBJECT_TYPE)IOType;" },
-		{ "3dc/avp/win95/pldghost.cpp", "ghostData->IOType = static_cast<enum inanimateobject_type>(ghostData->subtype);" },
-		{ "3dc/avp/win95/npc_ghosts.cpp", "ghostData->IOType = (INANIMATEOBJECT_TYPE)ghostData->subtype;" },
+		{ "avpx/game/levels/object_setup.cpp", "tdio->typeId = (INANIMATEOBJECT_TYPE)ss->Type;" },
+		{ "avpx/game/levels/object_setup.cpp", "tdio->typeId = (INANIMATEOBJECT_TYPE)asc->Strategy->Type;" },
+		{ "avpx/engine/network/pldghost.cpp", "ghostData->IOType=(INANIMATEOBJECT_TYPE)IOType;" },
+		{ "avpx/engine/network/pldghost.cpp", "ghostData->IOType = static_cast<enum inanimateobject_type>(ghostData->subtype);" },
+		{ "avpx/engine/network/npc_ghosts.cpp", "ghostData->IOType = (INANIMATEOBJECT_TYPE)ghostData->subtype;" },
 	};
 
 	for (Cast const &cast : casts)
@@ -220,7 +220,7 @@ static void TestTheGameWritesTheseCasts()
 	}
 
 	// The message's byte, on its way to the cast: CreateNetGhost takes it as an unsigned char
-	std::string const ghost = SourceSlice(ReadSourceFile("3dc/avp/win95/pldghost.cpp"), "STRATEGYBLOCK *CreateNetGhost(", ")",
+	std::string const ghost = SourceSlice(ReadSourceFile("avpx/engine/network/pldghost.cpp"), "STRATEGYBLOCK *CreateNetGhost(", ")",
 		kSliceEndAfterTheStart, [](const std::string &why) { Check(false, why.c_str()); });
 
 	Check(ghost.find("unsigned char IOType") != std::string::npos, "CreateNetGhost takes the type as a byte, unsigned char IOType");

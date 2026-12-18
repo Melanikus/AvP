@@ -1,4 +1,4 @@
-// The test of where a test copy's window goes with -dev -windowed (3dc/window_slot.cpp). Written 2026-11-09 by Melanikus for the AvP port.
+// The test of where a test copy's window goes with -dev -windowed (avpx/platform/shared/window_slot.cpp). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // WHAT IT'S FOR: two copies of the game side by side on one PC, a host and a joiner. Each window has to fit in its own half of the screen,
 // frame and all, so the two never overlap. Its picture has to be one of the screen's own modes, or the game falls back to 800 by 600 and the
@@ -177,21 +177,21 @@ static void TestTheGameUsesIt()
 {
 	puts("Where the game uses it, by reading");
 
-	std::string const winmain = ReadSource("3dc/avp/win95/winmain.cpp");
+	std::string const winmain = ReadSource("avpx/game/main/winmain.cpp");
 	std::string const windowed = SourceSlice(winmain, "\tif (CommandLineHasWord(command_line, \"-windowed\"))", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(!windowed.empty() && windowed.find("if (CommandLineHasWord(command_line, \"-dev\"))") < windowed.find("WindowSlot_TurnOn(secondCopy);"),
 		"-windowed does anything only with -dev");
 	Check(windowed.find("CommandLineFindSwitch") == std::string::npos && windowed.find("CommandLineValue") == std::string::npos,
 		"and takes nothing from the command line but the word itself");
 
-	std::string const device = ReadSource("win32/d3_func.cpp");
+	std::string const device = ReadSource("avpx/renderer/direct3d9/d3_func.cpp");
 	Check(device.find("WindowSlot_ForThisScreen(") != std::string::npos && device.find("WindowSlot_ForThisScreen(") < device.find("// check that the resolution and colour depth the user wants is supported"),
 		"the picture size is chosen before the game checks it's one of the screen's modes");
 	Check(device.find("Config_SetInt(\"[VideoMode]\", \"Width\" , currentWidth);") != std::string::npos &&
 		SourceSlice(device, "\tif (windowed)\n\t{\n\t\tint modeWidths", "\n\t}\n", kSliceEndAfterTheStart, FailedSlice).find("Config_Set") == std::string::npos,
 		"and the player's settings aren't written with it");
 
-	std::string const window = ReadSource("3dc/avp/win95/win_proj.cpp");
+	std::string const window = ReadSource("avpx/platform/windows/win_proj.cpp");
 	std::string const sizing = SourceSlice(window, "void ChangeWindowsSize(uint32_t width, uint32_t height)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(sizing.find("WindowSlot_Last(&slot)") != std::string::npos && sizing.find("WindowMode == WindowModeSubWindow") != std::string::npos,
 		"the window goes in its half each time the game sizes it, and only in a window");

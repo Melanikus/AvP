@@ -1,4 +1,4 @@
-// The test for 3dc/view_switches.h, the decisions behind the LIGHTING and SHADOWS commands. Written 2026-11-05 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/view_switches.h, the decisions behind the LIGHTING and SHADOWS commands. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no graphics card, and runs none of the game: the
 // decisions are all in the header. The last rows read the game's source files, to check they use those decisions the way the header says they do.
@@ -505,7 +505,7 @@ static int CountOf(std::string const &text, std::string const &words)
 
 static void TheRealGame()
 {
-	std::string const controls = ReadSourceFile("3dc/avp/win95/user_io.cpp");
+	std::string const controls = ReadSourceFile("avpx/game/player/user_io.cpp");
 
 	char const *const tables[] = { "DefaultMarineInputPrimaryConfig", "DefaultPredatorInputPrimaryConfig", "DefaultAlienInputPrimaryConfig", "DefaultMarineInputSecondaryConfig", "DefaultPredatorInputSecondaryConfig", "DefaultAlienInputSecondaryConfig" };
 
@@ -518,7 +518,7 @@ static void TheRealGame()
 	Check(!NamesKey(controls, "KEY_L"), "no default control uses L, for any species");
 	Check(!NamesKey(controls, "KEY_H"), "no default control uses H, for any species");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const applying = Between(render, "static void ViewSwitches_ApplyAsked()\n{", "static void ToyShadows_Draw()");
 	std::string const keys = Between(applying, "if (PlayerKeysCanAct())", "bool const hasStencil");
 
@@ -534,7 +534,7 @@ static void TheRealGame()
 	std::string const keepingOut = Between(render, "static void KeepDeveloperToolsOutOfNetworkGames()", "static void ToyShadows_Draw()");
 
 	// A player shouldn't be able to reach a route nobody has proved, or change how a network game looks to them.
-	std::string const switches = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const switches = ReadSourceFile("avpx/game/main/winmain.cpp");
 	char const *const devToggles[] = { "-shadowevengap", "-staticsurface", "-staticscene", "-staticnolivelights", "-staticcompare", "-staticcomparedrop", "-keptprismson", "-shadowdepthgap", "-keptsnapfar", "-keptsnap", "-shadowtest", "-shadowflicker", "-shadowshoot", "-shadowreport", "-shadownofloatblend" };
 	char const *const devNumbers[] = { "-shadowbiassteps=", "-shadowdark=", "-shadowsoft=", "-shadowpositions=", "-shadownearlights=", "-shadowlampsize=", "-shadowflaresize=", "-shadowmodelgap=", "-shadowflarereach=", "-shadowflare=", "-shadowworld=", "-shadowlights=", "-shadowbrief=", "-shadowcasters=" };
 
@@ -616,7 +616,7 @@ static void TheRealGame()
 	Check(Has(applying, "if (!ViewAddsLightsPerPixel())\n\t{\n\t\tToyShadowsLightsByPixel = 0;"), "and a change hands them back in time for the very next frame");
 
 	// These three only show the lines are there. Whether they look right on a card needs a run.
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 
 	Check(Has(render, "if (light[7] != 0.0f && fabsf(centreFacing) < kToyFlareTouching)"), "the floor under a resting flare doesn't block it, whichever way it's lit");
 	Check(Has(shapes, "toyChosenLights[placeOf[i] * kToyLightFloats + 7] != 0.0f"), "only lamps are picked to be drawn from several positions");
@@ -641,7 +641,7 @@ static void TheRealGame()
 	Check(CountOf(reliefSwitches, "if (ReliefToolsCanAct(") == 3, "and all three ask");
 	Check(Has(reliefSwitches, "ReliefDepth_Clamped((float)atof(words))"), "and the depth typed goes through the clamp");
 
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 	Check(Has(loader, "if (DevMode || Lighting_UsesMaps(LightingNow))\n\t{\n\t\ttextureRelief.Build(textureID);"), "a level loaded with a lighting that draws no maps reads no map");
 	Check(CountOf(loader, "textureRelief.Build(") == 1, "and that's the only way in");
 
@@ -654,14 +654,14 @@ static void TheRealGame()
 	Check(room > 0, "the tag's room is a number this test can read, or a name it can follow to one");
 	Check(lines > 0 && lines <= room, "the tag has room for every line it can write, even if all of them come at once");
 
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
 	std::string const ungated = Between(commands, "void CreateGameSpecificConsoleCommands(void)", "bool IsACheat");
 
 	Check(Has(ungated, "\"LIGHTING\"") && Has(ungated, "LightingCommand"), "LIGHTING is made ahead of everything that needs a cheat or -debug");
 	Check(Has(ungated, "\"SHADOWS\"") && Has(ungated, "ShadowsCommand"), "and so is SHADOWS");
 	Check(!Has(ungated, "DebuggingCommandsActive"), "and nothing there holds them back");
 
-	std::string const launch = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const launch = ReadSourceFile("avpx/game/main/winmain.cpp");
 	std::string const reliefOff = Between(launch, "\"-reliefoff\"", "}");
 	std::string const shadowsOff = Between(launch, "\"-shadowsoff\"", "}");
 
@@ -679,7 +679,7 @@ static void TheRealGame()
 
 	Check(Has(saying, "if (AvP.MainLoopRunning)\n\t{\n\t\tNewOnScreenMessage(message);"), "no message goes to a HUD that isn't there, in the main menus");
 
-	std::string const settings = ReadSourceFile("3dc/view_settings.cpp");
+	std::string const settings = ReadSourceFile("avpx/game/menus/view_settings.cpp");
 	std::string const loading = Between(settings, "void ViewSettings_Load()", "void ViewSettings_MenuFrame()");
 
 	Check(Has(loading, "Lighting_FromSavedWord(rendering.c_str(), &choice)"), "the saved choice goes through the strict reader");
@@ -702,8 +702,8 @@ static void TheRealGame()
 	Check(Has(settings, "Config_Save();"), "the menu saves");
 
 	// the text
-	std::string const language = ReadSourceFile("3dc/avp/language.cpp");
-	std::string const names = ReadSourceFile("3dc/avp/langenum.h");
+	std::string const language = ReadSourceFile("avpx/engine/text/language.cpp");
+	std::string const names = ReadSourceFile("avpx/engine/text/langenum.h");
 
 	Check(Has(language, "for (int i = 1; i < TEXTSTRING_RENDERING_TITLE; i++)"), "only what's in a stock language file is read from it, so a stock file doesn't count as short");
 	Check(Has(language, "TextStringPtr[i] = OurTextStrings[i - TEXTSTRING_RENDERING_TITLE];"), "and the rest comes from the code");
@@ -718,9 +718,9 @@ static void TheRealGame()
 	Check(kLightingGouraud == 0 && kLightingPerPixel == 1 && kLightingNormals == 2 && kLightingRelief == 3, "and those are numbered from 0, as the menu's line is");
 
 	// the menus: each table is read by position, and a new page has to be in both
-	std::string const menuData = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const menuNames = ReadSourceFile("3dc/avp/win95/frontend/menus.h");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menuData = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const menuNames = ReadSourceFile("avpx/game/menus/menus.h");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 
 	Check(menuNames.find("AVPMENU_INGAMEVIDEOMODE,") < menuNames.find("AVPMENU_RENDERING,") && menuNames.find("AVPMENU_RENDERING,") < menuNames.find("AVPMENU_INGAMERENDERING"), "the two new pages come last among the page names");
 	Check(menuData.find("// AVPMENU_INGAMEVIDEOMODE") < menuData.find("// AVPMENU_RENDERING") && menuData.find("// AVPMENU_RENDERING") < menuData.find("// AVPMENU_INGAMERENDERING"), "and in the same order in the table");
@@ -729,9 +729,9 @@ static void TheRealGame()
 	Check(Has(menuData, "{3},\t{&MenuRendering},\t\t{TEXTSTRING_RENDERING_GOURAUD}"), "the rendering line has four choices, starting at the first name");
 	Check(CountOf(menus, "ViewSettings_MenuFrame();") == 2, "both kinds of menu notice a change");
 
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
 
-	Check(Has(project, "3dc\\view_settings.cpp"), "and the game builds the file that does it");
+	Check(Has(project, "avpx\\game\\menus\\view_settings.cpp"), "and the game builds the file that does it");
 
 	// the page tells the truth
 	Check(Has(menuFrame, "lastRendering = MenuRendering = ViewSwitches_DrawnForTheMenu();"), "the page shows what's really being drawn");
@@ -779,15 +779,15 @@ static void TheRealGame()
 	Check(Has(shadowsOff, "ToyShadowsMode = 0;") && Has(shadowsOff, "ShadowVolumesOn = 0;") && Has(shadowsOff, "LightingNow = kLightingGouraud;"), "-shadowsoff starts with everything off");
 
 	// A new page is only as good as the line that gets people to it, and the file has to be in the filters too, or Visual Studio won't show it.
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\view_settings.cpp"), "and the project's list of files shows it");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\game\\menus\\view_settings.cpp"), "and the project's list of files shows it");
 }
 
 // SHADOWS 0: nothing is collected for casting, no prism is built or drawn, and the lights carry on. These rows only show that the lines are there, because the renderer
 // doesn't link into a test. What they do on a card needs a run. The world's dim has no row on purpose: whether it stays with the volumes off is still a question for the user.
 static void TheVolumesSwitch()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 	std::string const applying = Between(render, "static void ViewSwitches_ApplyAsked()\n{", "static void ToyShadows_Draw()");
 
 	// the commands reach the switches, once each
@@ -846,7 +846,7 @@ static void TheVolumesSwitch()
 	Check(Has(drawsHeights, "SurfaceNormals_UseList();\n\tSurfaceNormals_UseTangents();\n\n\tmainList->Draw(RenderList::kSolid, d3d.surfaceReliefDecl);\n\n\tSurfaceNormals_StopUsingTangents();\n\tSurfaceNormals_StopUsingList();"), "the two lists are attached for that one draw, and taken off straight after");
 	Check(Has(render, "ShadowReportIsDue()) && LightingNow != kLightingRelief;") && Has(render, "UNDERWATER_CHEATMODE || LightingNow == kLightingRelief)"), "and the fixed buffer stays out of this mode");
 
-	std::string const lists = ReadSourceFile("3dc/RenderList.cpp");
+	std::string const lists = ReadSourceFile("avpx/renderer/shared/RenderList.cpp");
 	std::string const drawn = Between(lists, "void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)", "// ");
 
 	Check(Has(lists, "if (declarationWithHeights)\n\t{\n\t\tdeclarationWithHeights->Set();"), "with heights the list uses the other declaration");
@@ -855,14 +855,14 @@ static void TheVolumesSwitch()
 	Check(CountOf(lists, "R_ForgetTexture(2);") == 2, "and what's remembered about that stage is forgotten before and after");
 	Check(Has(applying, "SayReasonOnce(&saidReliefIsNormals,"), "and the log says why, once");
 
-	std::string const reliefMain = ReadSourceFile("shaders/reliefMain.psh");
-	std::string const reliefMainVertex = ReadSourceFile("shaders/reliefMain.vsh");
+	std::string const reliefMain = ReadSourceFile("avpx/shaders/hlsl/reliefMain.psh");
+	std::string const reliefMainVertex = ReadSourceFile("avpx/shaders/hlsl/reliefMain.vsh");
 
 	Check(Has(reliefMain, "return tex2Dgrad(Tex0, hit.place, hit.dx, hit.dy) * In.Diffuse + In.Specular;"), "Relief's main draw lights a pixel as pixel.psh does, so it shows under baked light");
 	Check(Has(reliefMainVertex, "(In.Normal.w < 0.5f) ? float4(0.0f, 0.0f, 0.0f, 0.0f) : In.Tangent"), "and a polygon nobody wrote down stays where it is");
 
 	// the old shaders aren't touched
-	Check(!Has(ReadSourceFile("shaders/pixel.psh"), "Normal") && !Has(ReadSourceFile("shaders/vertex.vsh"), "Tangent"), "the game's own main shaders know nothing of any of this");
+	Check(!Has(ReadSourceFile("avpx/shaders/hlsl/pixel.psh"), "Normal") && !Has(ReadSourceFile("avpx/shaders/hlsl/vertex.vsh"), "Tangent"), "the game's own main shaders know nothing of any of this");
 
 	std::string const inThisView = Between(render, "bool ToyShadows_VolumesInThisView()", "}");
 
@@ -903,11 +903,11 @@ static void TheVolumesSwitch()
 // The rule in light_choice.h, as the game really uses it. These only read the source, so what they say on a graphics card needs a run of the game.
 static void TheMapLightsInTheGame()
 {
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const launch = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const launch = ReadSourceFile("avpx/game/main/winmain.cpp");
 
 	// Which kind of light is which
 	// A light's kind comes from two real fields, and both start out in the level file: has_corona, which InitPlacedLight sets from the polygon flag iflag_light_corona, and LFlag_AbsPos, which
@@ -985,8 +985,8 @@ static void PuttingTheTuningBack()
 // Also (added 2026-12-06 for the AvP port): PULSAR reads its number with sun_light.h's reader, and a running day is held to the shortest.
 static void TheSunsWords()
 {
-	std::string const launch = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const launch = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	// from -renderair= to the block after -rendersunday=. It ended at -rendersunat= until 2026-12-07, when that word moved with the sun's
 	// other four to sun_launch_words.h (for the AvP port)
 	std::string const sunWords = Between(launch, "// the air of the world from the start, -renderair=", "// the bright line on the water's edge at the eye from the start");
@@ -1030,7 +1030,7 @@ static void TheSunsWords()
 	// own: its own read only one or two digits. And a running day keeps its seconds through SunSums::HeldDaySeconds, which sun_sums_test
 	// pins too (added 2026-12-06 for the AvP port)
 	std::string const pulsar = Between(render, "void PulsarCommand(char *words)", "\n}\n");
-	std::string const runDay = Between(ReadSourceFile("3dc/sun_light.cpp"), "void SunLight_RunDay(float secondsADay, int latitude, int startMinutes)", "\n}\n");
+	std::string const runDay = Between(ReadSourceFile("avpx/game/weather-water/sun_light.cpp"), "void SunLight_RunDay(float secondsADay, int latitude, int startMinutes)", "\n}\n");
 
 	Check(Has(pulsar, "int const turns = SunSums::PulsarTurnsFromWords(start, length);") && CountOf(pulsar, "'0'") == 0,
 		"SOURCE: PULSAR reads its number with SunSums::PulsarTurnsFromWords, and with no digit reader of its own");
@@ -1107,12 +1107,12 @@ static std::vector<std::string> RowNames(std::string const &table)
 // a rename, would do nothing, without a word.
 static void TheAirsNames()
 {
-	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.h");
 	std::vector<std::string> const names = RowNames(Between(sun, "static const Air airs[kAirs] =", "return airs["));
 	std::vector<std::string> const cargoes = RowNames(Between(sun, "static const CargoEffects cargoes[] =", "};"));
-	std::string const refusal = Between(ReadSourceFile("3dc/d3d_render.cpp"), "\tSaySwitch(\"AIR TAKES", "\n}\n");
-	std::string const help = Between(ReadSourceFile("3dc/avp/game_commands.cpp"), "\t\t\"AIR\",\n", "AirCommand");
-	std::string const launch = Lowered(Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "// the air of the world from the start, -renderair=",
+	std::string const refusal = Between(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "\tSaySwitch(\"AIR TAKES", "\n}\n");
+	std::string const help = Between(ReadSourceFile("avpx/game/hud/game_commands.cpp"), "\t\t\"AIR\",\n", "AirCommand");
+	std::string const launch = Lowered(Between(ReadSourceFile("avpx/game/main/winmain.cpp"), "// the air of the world from the start, -renderair=",
 		"// a pulsar for a sun from the start, -renderpulsar="));
 	std::string::size_type place = 0;
 	std::string noAir;
@@ -1217,12 +1217,12 @@ static void WordsForTheLattice()
 
 	Check(SwitchWords_LatticeAsk(nullptr, &number) == kLatticeRefused && number == untouched, "LATTICE with no words at all (a null): refused");
 
-	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.h");
 
 	Check(kLatticeMostHundredths == 300 && Has(sun, "float const kThickestLattice = 3.0f;"), "SOURCE: the most it takes, 300, is sun_light.h's thickest lattice, 3");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
 	std::string const word = Between(render, "void LatticeCommand(char *words)", "\n}\n");
 	char const *const refusal = "LATTICE TAKES HOW THICK IT IS IN HUNDREDTHS, 0 TO 300, LIKE 100; OR OFF; OR MIRROR, OR MIRROR OFF";
 
@@ -1246,7 +1246,7 @@ static void WordsForTheLattice()
 	// ThicknessNow: its three ways out, in that order, and no other. A new way out fails here, so the words are looked at again (the
 	// cargo's way came in on 2026-12-06 while this tie checked only the last line, and the words went stale without a red). The cargo is the
 	// one of the air in use (AirInUse: the air of the world the map stands on when it stands on one, or the level's own), so OFF's words hold
-	std::string const sunCode = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const sunCode = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	std::string const rule = Between(sunCode, "static float ThicknessNow()", "\n}\n");
 	std::string::size_type const asked = rule.find("return latticeThick;");
 	std::string::size_type const cargo = rule.find("return SunSums::HeldThickness(bears);");
@@ -1308,12 +1308,12 @@ static void WordsForTheDots()
 
 	Check(!SwitchWords_DotsAsk(nullptr, &number) && number == untouched, "DOTS with no words at all (a null): refused");
 
-	std::string const sun = ReadSourceFile("3dc/sun_light.h");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.h");
 
 	Check(kDotsMost == 100 && Has(sun, "int const kLargestDots = 100;"), "SOURCE: the most it takes, 100, is sun_light.h's largest dots");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
 	std::string const word = Between(render, "void DotsCommand(char *words)", "\n}\n");
 	char const *const refusal = "DOTS TAKES HOW BIG THE DOTS ARE, 0 (BLUE) TO 100 (RED), LIKE 50; OR OFF";
 
@@ -1331,8 +1331,8 @@ static void WordsForTheDots()
 // declares has to be in both: "now.<field> =" in ChoicesNow, and "= choices.<field>;" in PutChoices.
 static void TheSkyKeptWhole()
 {
-	std::string const fields = Between(ReadSourceFile("3dc/sun_light.h"), "struct SkyChoices\n\t{\n", "\n\t};");
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const fields = Between(ReadSourceFile("avpx/game/weather-water/sun_light.h"), "struct SkyChoices\n\t{\n", "\n\t};");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	std::string const out = Between(sun, "static SunSums::SkyChoices ChoicesNow()\n{", "\n}\n");
 	std::string const back = Between(sun, "static void PutChoices(SunSums::SkyChoices const &choices)\n{", "\n}\n");
 	std::string names;          // every field's name, each followed by a space

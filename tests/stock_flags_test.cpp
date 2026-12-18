@@ -1,4 +1,4 @@
-// The test for 3dc/avp/stock_flags.h and stock_flags.cpp, THE OWNER'S STOCK SWITCH (2026-11-20, through Bishop: "we need any new behavior we added
+// The test for avpx/game/alien-paths/stock_flags.h and stock_flags.cpp, THE OWNER'S STOCK SWITCH (2026-11-20, through Bishop: "we need any new behavior we added
 // behind a flag in AVPX or these tests mean nothing"). Written 2026-11-20 by Melanikus (Vasquez) for the AvP port.
 //
 // WHAT IT TESTS
@@ -138,19 +138,19 @@ static void TestTheGamesFiles()
 {
 	puts("the game's files");
 
-	std::string const flags = StockFlagsGameFile("3dc/avp/stock_flags.cpp");
+	std::string const flags = StockFlagsGameFile("avpx/game/alien-paths/stock_flags.cpp");
 	Check(TimesIn(flags, "FloorIsLava_FromWords(\"OFF\", &FloorIsLavaAsked);") == 1 && TimesIn(flags, "NewDynamicCollisions_FromWords(\"OFF\", &NewDynamicCollisionsOn);") == 1,
 		"the switch types the two console commands' own OFF, each once");
 
-	std::string const farlocs = StockFlagsGameFile("3dc/avp/pfarlocs.cpp");
+	std::string const farlocs = StockFlagsGameFile("avpx/game/alien-paths/pfarlocs.cpp");
 	Check(TimesIn(farlocs, "if(FarLocsFourthCornerOn && polygonData.NumberOfVertices == 4)") == 2 && TimesIn(farlocs, "polygonData.NumberOfVertices == 4") == 2,
 		"FARLOCS4THCORNER guards both 4th-corner heights in pfarlocs.cpp, and nothing else asks for a 4th corner there");
 
-	std::string const pheromone = StockFlagsGameFile("3dc/avp/pheromone.cpp");
+	std::string const pheromone = StockFlagsGameFile("avpx/game/alien-paths/pheromone.cpp");
 	Check(TimesIn(pheromone, "if (!PheromoneDoorOn)") == 1 && TimesIn(pheromone, "PheromoneDoorOn") == 1,
 		"PHEROMONEDOOR chooses 1999's door test in pheromone.cpp, once");
 
-	char const *const switches[2] = { "3dc/avp/bh_binary_switch.cpp", "3dc/avp/bh_link_switch.cpp" };
+	char const *const switches[2] = { "avpx/game/level-objects/bh_binary_switch.cpp", "avpx/game/level-objects/bh_link_switch.cpp" };
 
 	for (char const *const name : switches)
 	{
@@ -159,7 +159,7 @@ static void TestTheGamesFiles()
 			std::string("NEARWAKE guards the near wake in ") + name + ", and nothing else wakes a sleeper there");
 	}
 
-	std::string const hudson = StockFlagsGameFile("3dc/avp/hudson.cpp");
+	std::string const hudson = StockFlagsGameFile("avpx/testing/hudson/hudson.cpp");
 	// Since the debug views (d2ec60f1) the run sets them between the two, and its log line gives their words beside the flags' (Frost 2026-11-21, merging this test
 	// into frost-saymarks for PR #275): the switch is still turned before the line, and the line is still written by every run
 	size_t const stockAt = hudson.find("\tif (plan.stock)\n\t{\n\t\tStockFlags_AllStock();\n\t}\n");

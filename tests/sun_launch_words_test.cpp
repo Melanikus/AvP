@@ -1,4 +1,4 @@
-// The test for 3dc/sun_launch_words.h, which reads the sun's five launch words: -rendersun, -rendersuntime=, -rendersunat=,
+// The test for avpx/game/weather-water/sun_launch_words.h, which reads the sun's five launch words: -rendersun, -rendersuntime=, -rendersunat=,
 // -rendersuncolour= and -rendersunshare=. Written 2026-12-07 for the AvP port.
 //
 // WHY IT WAS WRITTEN: in a black hole run of 2026-12-06 the launch line said -rendersun -rendersunat=90,8 -rendersuncolour=255237222

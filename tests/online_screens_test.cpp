@@ -1,4 +1,4 @@
-// The test of the online-play screens' sums and words (3dc/avp/win95/frontend/online_screens.cpp). Written 2026-11-09 by Melanikus for the
+// The test of the online-play screens' sums and words (avpx/game/menus/online_screens.cpp). Written 2026-11-09 by Melanikus for the
 // AvP port.
 //
 // WHAT IT'S FOR: the games page shows names that come from other people's computers, so they're hostile (AVP Tao 3). This checks that a name
@@ -712,8 +712,8 @@ static void TestWhereTheyAreDrawn()
 {
 	puts("Where the game draws them, by reading");
 
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	Check(page.size() > 20000 && render.size() > 100000, "the page and the renderer were found and read, from the top of the repository");
 
 	// The relay's line in play is at the top right, and so is the -dev tag. The owner saw the tag drawn over the line (the first footage),
@@ -824,8 +824,8 @@ static void TestTheCheckCode()
 	Check(memcmp(small, "Check c", 7) == 0 && small[7] == '\0', "a line with too little room is cut, and always ended");
 
 	// Where the screens show it: the network's half (networking.h, Fifth's) and the drawing need the game, so the source is read
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	Check(!page.empty() && !menus.empty(), "the screens' sources were found and read");
 
 	std::string const joiner = Between(page, "static void DrawTheCheckCode(void)", "\n}\n");
@@ -954,8 +954,8 @@ static void TestTheHelpLines()
 		"the joining page and the host's rows have room for both texts at two lines each");
 
 	// And the game draws them that way, by reading its source
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	std::string const joinerDraws = Between(page, "static void DrawTheCheckCode(void)", "\n}\n");
 	Check(Has(joinerDraws, "OnlinePage_DrawCheckCodeHelp(OnlineScreens_Words(kOnlineWordsCheckCodeMeans), OnlineScreens_Words(kOnlineWordsCheckCodeSkipped),\n\t\t\tkWordsTop + 50, kOnlineHelpPageBottom);") &&
 		!Has(joinerDraws, "kWordsTop + 70") && !Has(joinerDraws, "kWordsTop + 80"),
@@ -984,8 +984,8 @@ static void TestTheJoinsFrames()
 {
 	puts("The join's own frames");
 
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	std::string const drawing = Between(page, "void OnlinePage_DrawJoining(const char *region)", "\n}\n");
 	std::string const over = Between(page, "void OnlinePage_JoinWaitOver(void)", "\n}\n");
 
@@ -1006,9 +1006,9 @@ static void TestTheJoinsFrames()
 static void TestTheHomeRefusals()
 {
 	puts("a join refused for not going through the relay, said on the games page (by reading the source)");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const page = ReadSource("3dc/avp/win95/frontend/online_screens_page.cpp");
-	std::string const names = ReadSource("3dc/avp/language.cpp");   // the game's own words (added 2026-11-11)
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/online_screens_page.cpp");
+	std::string const names = ReadSource("avpx/engine/text/language.cpp");   // the game's own words (added 2026-11-11)
 	Check(menus.size() > 1000 && page.size() > 1000 && names.size() > 1000, "the menus', the page's and the words' sources were found and read");
 
 	std::string const joining = SourceSlice(menus, "NetResult const joined = Net_ConnectToSession(s, MP_PlayerName);", "\n\t\t\tbreak;\n", kSliceEndAfterTheStart, FailedSlice);

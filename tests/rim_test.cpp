@@ -68,7 +68,7 @@ const std::string &FF_GetFastFileName(int32_t)
 	return containerName;
 }
 
-// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// FileStream says in the game's log why a file too big to read isn't read (avpx/engine/files/input_file_size.h). Every file this test opens is small,
 // so it never says anything there; this stand-in for the game's log writes nowhere.
 void LogString(const std::string &)
 {
@@ -792,8 +792,8 @@ static void CheckLongFiles()
 
 	Check(allSayDifferentThings, "every reason has words of its own for the log");
 
-	std::string const textures = ReadSourceFile("3dc/TextureManager.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menu_gfx.cpp");
+	std::string const textures = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menu_gfx.cpp");
 	Check(textures.find("if (newRim.Problem() != kRimNoFile") != std::string::npos, "a picture that's there and refused says why in the game, not one that isn't there");
 	Check(menus.find("if (!introFontRIM.Decode(srcBuffer, width*4))") != std::string::npos, "and the menu font doesn't use rows it didn't read");
 }
@@ -946,7 +946,7 @@ static void CheckLevelAllowance()
 	uint64_t const everyPictureTheGameHas = (uint64_t)74 * 1024 * 1024;
 	Check(kMostRimBytesPerLevel >= everyPictureTheGameHas * 3, "the limit is over three times every picture the game has");
 
-	std::string const system = ReadSourceFile("3dc/avp/win95/system.cpp");
+	std::string const system = ReadSourceFile("avpx/game/levels/system.cpp");
 	// Every level comes through LoadTheLevel, with the loader it is given: the game's LoadRifFile with avp_load_rif, the editor's TryLoadRifFile with avp_try_load_rif
 	size_t const load = system.find("static bool LoadTheLevel(RIFFHANDLE (*load)(const char *))");
 	size_t const start = (load == std::string::npos) ? load : system.find("RimLoader_NewLevel();", load);
@@ -954,7 +954,7 @@ static void CheckLevelAllowance()
 	size_t const game = system.find("if (!LoadTheLevel(avp_load_rif))");
 	Check(start != std::string::npos && env != std::string::npos && start < env && game != std::string::npos, "the game starts each level's allowance before it loads the level");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menu_gfx.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menu_gfx.cpp");
 	size_t const menusLoad = menus.find("extern void LoadAllAvPMenuGfx(void)");
 	size_t const menusAllowance = (menusLoad == std::string::npos) ? menusLoad : menus.find("RimLoader_NewLevel();", menusLoad);
 	size_t const menusFirst = (menusLoad == std::string::npos) ? menusLoad : menus.find("LoadAllMenuTextures();", menusLoad);
@@ -971,7 +971,7 @@ static void CheckLevelAllowance()
 	size_t const fontGone = (fontRelease == std::string::npos) ? fontRelease : menus.find("IntroFont_Light.textureID = MISSING_TEXTURE;", fontRelease);
 	Check(fontGone != std::string::npos && fontGone - fontRelease < 60, "and forgets it when it's released");
 
-	std::string const textures = ReadSourceFile("3dc/TextureManager.cpp");
+	std::string const textures = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
 	Check(textures.find("newRim.Problem() != kRimLevelHasTooMany || RimLoader_SayLevelIsFull()") != std::string::npos, "a level past its limit says so once in the log");
 
 	RimLoader_NewLevel();
@@ -1098,7 +1098,7 @@ static void CheckToolAllowance()
 
 	Check(thirteenMore && OpenOnly(TestFilePath()) == kRimLevelHasTooMany, "so the new level's limit holds: 13 more fit, the 14th is refused");
 
-	std::string const header = ReadSourceFile("3dc/RimLoader.h");
+	std::string const header = ReadSourceFile("avpx/engine/files/RimLoader.h");
 	Check(header.find("must not call it: that would start the level's allowance over") != std::string::npos, "RimLoader_NewLevel's words tell a tool inside an open level not to call it");
 
 	RimLoader_NewLevel();
@@ -1339,8 +1339,8 @@ static void CheckFontSum()
 	// As wide as a card allows, and one pixel tall. Each letter's row is multiplied by the width, so this would read 14.6 MB past the end of the picture.
 	Check(!FontChecks_LettersFit(16384, 1, 255, 15, 15), "16384 x 1 is refused, because width alone doesn't make up for height");
 
-	std::string const loader = ReadSourceFile("3dc/RimLoader.cpp");
-	std::string const textures = ReadSourceFile("3dc/TextureManager.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/RimLoader.cpp");
+	std::string const textures = ReadSourceFile("avpx/renderer/shared/TextureManager.cpp");
 
 	// What's left of a picture isn't read once its data has run out. Those reads would only give zeros, so a picture alone can't show this, only the time it takes.
 	Check(loader.find("y < header.height && !ranOut") != std::string::npos, "no more rows are read once the data has run out");
@@ -1348,7 +1348,7 @@ static void CheckFontSum()
 	// The game's side of a picture that can't be finished
 	Check(textures.find("if (!decoded)") != std::string::npos && textures.find("R_ReleaseTexture(newTexture);", textures.find("if (!decoded)")) != std::string::npos, "the game doesn't keep a picture that couldn't be finished");
 
-	std::string const menu = ReadSourceFile("3dc/avp/win95/frontend/menu_gfx.cpp");
+	std::string const menu = ReadSourceFile("avpx/game/menus/menu_gfx.cpp");
 	size_t const function = menu.rfind("void CalculateWidthsOfAAFont()");
 	size_t const check = (function == std::string::npos) ? function : menu.find("FontChecks_LettersFit(textureWidth, textureHeight, nChars, HUD_FONT_WIDTH, HUD_FONT_HEIGHT)", function);
 	size_t const lock = (function == std::string::npos) ? function : menu.find("Tex_Lock(AAFontImageNumber", function);

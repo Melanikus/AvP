@@ -119,7 +119,7 @@ static void TestTheMenusUseIt()
 {
 	printf("Where the menus use it, by reading:\n");
 
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	std::string const field = Between(menus, "\t\tcase AVPMENU_ELEMENT_DUMMYTEXTFIELD:\n\t\tcase AVPMENU_ELEMENT_TEXTFIELD:\n\t\t{\n\t\t\t// field where user can enter text themselves", "\t\tcase AVPMENU_ELEMENT_TEXTFIELD_SMALLWRAPPED:");
 
 	size_t draws = 0;
@@ -138,7 +138,7 @@ static void TestTheMenusUseIt()
 	std::string const help = Between(menus, "static void RenderHelpString()", "static void RenderConfigurationDescriptionString()");
 	Check(Has(help, "if (elementPtr->TextPtr == IPAddressString)") && Has(help, "GetTextString(elementPtr->HelpString), kAddressBoxHelp);"), "its help line says how to see it");
 
-	std::string const data = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
+	std::string const data = ReadSource("avpx/game/menus/menu_data.cpp");
 	Check(Has(data, "{AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_MULTIPLAYER_ADDRESS},\t{MAX_IPADDRESS_LENGTH},\t{(int*)IPAddressString},"), "and the box on the join page is the one that holds IPAddressString");
 
 	// Tab can't be typed into a box: the queue of typed characters drops anything below a space, and Tab is 9

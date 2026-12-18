@@ -1,4 +1,4 @@
-// The test for 3dc/level_file_name.h, the check every file name from a level passes before it's opened. Written 2026-11-05 by Melanikus for the AvP port.
+// The test for avpx/engine/files/level_file_name.h, the check every file name from a level passes before it's opened. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -233,7 +233,7 @@ static int CountOf(const std::string &text, const char *words)
 
 static void TestTheRealGame()
 {
-	std::string const levelLoad = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const levelLoad = ReadSourceFile("avpx/game/levels/projload.cpp");
 	std::string const texture = Between(levelLoad, "texID_t load_rif_bitmap(char const * fname, BMPN_Flags flags)", "ingameTextureList.push_back(textureID);");
 
 	Check(ComesBefore(texture, "LevelFileName_WhyRefused(fname)", "Tex_CreateFromRIM"), "a texture's name is checked before it's opened");
@@ -242,7 +242,7 @@ static void TestTheRealGame()
 	Check(Has(texture, "LevelFileName_ForTheLog(fname, safeName, sizeof(safeName));"), "and the log has a safe copy of it");
 	Check(CountOf(levelLoad, "Tex_CreateFromRIM(") == 1, "and that's the only place the level loader opens a texture");
 
-	std::string const sounds = ReadSourceFile("3dc/avp/win95/jsndsup.cpp");
+	std::string const sounds = ReadSourceFile("avpx/engine/sound/jsndsup.cpp");
 	std::string const sound = Between(sounds, "LOADED_SOUND const * GetSound(char const *fname)", "int perm_snum");
 
 	Check(ComesBefore(sound, "LevelFileName_WhyRefused(fname)", "strrchr"), "a sound's name is checked before anything else looks at it");
@@ -250,10 +250,10 @@ static void TestTheRealGame()
 	Check(Has(sound, "LevelFileName_ForTheLog(fname, safeName, sizeof(safeName));"), "and the log has a safe copy of it");
 	Check(CountOf(sounds, "FindAndLoadWavFile(") == 1, "and GetSound is the only way to a sound's file");
 
-	std::string const npc = ReadSourceFile("3dc/avp/win95/npcsetup.cpp");
+	std::string const npc = ReadSourceFile("avpx/game/levels/npcsetup.cpp");
 
 	Check(!Has(npc, "RIF_Child_Chunk") && !Has(npc, "rcc->"), "a name in a level's RIFCHILD chunk has no way to a file");
-	Check(Has(ReadSourceFile("3dc/avp/win95/projload.cpp"), "if(phdc->hierarchy_index<0 || phdc->hierarchy_index>=NumPlacedHierarchy) continue;"), "and a placed hierarchy is only a number, into the game's own short list");
+	Check(Has(ReadSourceFile("avpx/game/levels/projload.cpp"), "if(phdc->hierarchy_index<0 || phdc->hierarchy_index>=NumPlacedHierarchy) continue;"), "and a placed hierarchy is only a number, into the game's own short list");
 
 	// Added 2026-11-14 by Melanikus for the AvP port: a name a level can leave out has to be there before the loader compares it. A set of
 	// random textures keeps its name as one a chunk can do without (environment_chunk.cpp, CHUNK_EXTRACT_STRING), so it can have none.
@@ -263,7 +263,7 @@ static void TestTheRealGame()
 
 	// An outside shape and a skin can have no name chunk, and then their names are none (chunk_shape.cpp, get_shape_name), so the list of
 	// named shapes only takes one that has a name
-	std::string const shapes = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const shapes = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 	Check(Has(shapes, "\t\tif (shape_name)\n\t\t{\n\t\t\trif_name = shape_name;\n\t\t\tmsl_shapes.add_entry(new ShapeInMSL(mainshapelist[list_pos], rif_name, list_pos));")
 		&& !Has(shapes, "rif_name = seflc->get_shape_name();"), "an outside shape with no name isn't put on the list of named shapes");
 	Check(Has(shapes, "\t\t\t\tif (shpname)\n\t\t\t\t{\n\t\t\t\t\tmsl_shapes.add_entry(new ShapeInMSL(mainshapelist[list_pos], shpname, list_pos));")
@@ -271,7 +271,7 @@ static void TestTheRealGame()
 
 	// Added 2026-11-14 by Melanikus for the AvP port: a name from the level file goes to the log only as a safe copy, as a refused one does
 	// (LevelFileName_ForTheLog), as it can hold anything
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
 	Check(Has(setup, "LevelFileName_ForTheLog(wav_name, safeName, sizeof(safeName));\n\t\t\tLogErrorString(std::string(\"sound file path too long: \") + safeName);")
 		&& !Has(setup, "+ wav_name);"), "a placed sound's path that's too long goes to the log as a safe copy of its name");
 	Check(Has(levelLoad, "LevelFileName_ForTheLog(isc->wav_name, safeName, sizeof(safeName));\n\t\t\t\t\tLogErrorString(std::string(\"sound file path too long: \") + safeName);")

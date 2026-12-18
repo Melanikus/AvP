@@ -1,4 +1,4 @@
-// The test for 3dc/avp/new_dynamic_collisions.h, NEWDYNAMICCOLLISIONS (issue #180), and for the places in the game that use it.
+// The test for avpx/engine/world/new_dynamic_collisions.h, NEWDYNAMICCOLLISIONS (issue #180), and for the places in the game that use it.
 //
 // WHAT IT TESTS
 //
@@ -283,11 +283,11 @@ static void TestTheGamesFiles()
 {
 	printf("The game's own files:\n");
 
-	std::string const dynamics = ReadSourceFile("3dc/avp/dynamics.cpp");
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const io = ReadSourceFile("3dc/win95/io.cpp");
-	std::string const mathline = ReadSourceFile("3dc/mathline.cpp");
+	std::string const dynamics = ReadSourceFile("avpx/engine/world/dynamics.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const io = ReadSourceFile("avpx/engine/core/io.cpp");
+	std::string const mathline = ReadSourceFile("avpx/engine/maths/mathline.cpp");
 
 	Check(!dynamics.empty() && !commands.empty() && !winmain.empty() && !io.empty() && !mathline.empty(), "the files are found");
 

@@ -8,7 +8,7 @@
 // Nothing used to stop a cut at nine, so a polygon that grew past that was written over whatever was next in memory. In this build only the trail behind a thrown disc goes through
 // clipping, and its position and turn can come from another player over the network.
 //
-// This file includes the game's own 3dc/frustum.cpp, so these are the real clippers. The two lists are placed right in front of two long "watches": areas of memory filled with a
+// This file includes the game's own avpx/renderer/shared/frustum.cpp, so these are the real clippers. The two lists are placed right in front of two long "watches": areas of memory filled with a
 // known pattern. A write past the end of a list lands in its watch, where the test sees it, instead of damaging the test. Then it does three things:
 //  - Runs about a million made-up polygons through the five cuts, in the order the trail uses, and checks no list ever goes past nine and nothing past a list changes.
 //  - Runs the same polygons through a copy of how clipping worked before it had a limit, with lists long enough for anything. Where that never went past nine, the real clippers must
@@ -40,7 +40,7 @@
 
 static int checksFailed = 0;
 
-// Where this test's report goes. The game's divide (DIV_FIXED, 3dc/mathline.cpp) prints a line each time it's asked to divide by zero, and with the first corner assumed to be inside
+// Where this test's report goes. The game's divide (DIV_FIXED, avpx/engine/maths/mathline.cpp) prints a line each time it's asked to divide by zero, and with the first corner assumed to be inside
 // that happens tens of thousands of times here. It gives back zero and carries on, so that's harmless, but those lines would bury the report. So RunTheClipChecks() sends ordinary printing nowhere.
 static FILE *report = 0;
 

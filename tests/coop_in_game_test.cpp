@@ -3,7 +3,7 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/coop_in_game.h: who's alive, who the loading screen is waiting for, and why a game ended. The list of who's being waited for comes from
+// avpx/game/hud/coop_in_game.h: who's alive, who the loading screen is waiting for, and why a game ended. The list of who's being waited for comes from
 // another machine, so it's tried with lies: places with nobody in them, the player's own place, and a name with no end.
 //
 // HOW IT RUNS
@@ -187,12 +187,12 @@ static void TestTheGameUsesIt(void)
 {
 	puts("The game's own files:");
 
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-	std::string const pages = ReadSourceFile("3dc/avp/win95/frontend/coop_menu.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const data = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const loading = ReadSourceFile("3dc/avp/win95/progress_bar.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+	std::string const pages = ReadSourceFile("avpx/game/menus/coop_menu.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const data = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const loading = ReadSourceFile("avpx/game/menus/progress_bar.cpp");
 
 	Check(Has(pldnet, "static_assert(kCoopMostPlayers == NET_MAXPLAYERS,"), "the list has a bit for every player, or the game doesn't build");
 	Check(Has(pldnet, "netGameData.coopWaitingFor = CoopWaiting_Places(placeHasPlayer, coopPlaceIsReady, NET_MAXPLAYERS, PlayerIdInPlayerList(AvPNetID), coopThisPlayerPressed);"), "the host works out who's being waited for, its own key included");

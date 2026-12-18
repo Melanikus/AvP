@@ -1,4 +1,4 @@
-// The test for what a shader compiled from the game's shaders folder may #include (win32/shader_include.h). Written 2026-12-18 for the AvP
+// The test for what a shader compiled from the game's shaders folder may #include (avpx/renderer/direct3d9/shader_include.h). Written 2026-12-18 for the AvP
 // port (the review of AvP #477).
 //
 // THE BUG. A shader file that isn't the one the game was built with (a mod's, say) was compiled by D3DX from the file itself, and D3DX read
@@ -13,7 +13,7 @@
 //      kMostShaderIncludesOpen included files are open at once, and one more is refused until one is closed; the shader and its includes
 //      together hold at most kMostShaderBytesInAll bytes, and one byte more is refused; a file that can't be read is refused; the log's line
 //      names the file, a control character in it as '?';
-//   3. by reading win32/d3_func.cpp: a shader that isn't built in is read through ReadShaderBytes and compiled from its bytes with FileInclude,
+//   3. by reading avpx/renderer/direct3d9/d3_func.cpp: a shader that isn't built in is read through ReadShaderBytes and compiled from its bytes with FileInclude,
 //      which reads through ShaderIncludeReader, and no D3DX call reads a shader file by its name.
 //
 // HOW IT RUNS
@@ -236,8 +236,8 @@ static void TestTheRenderer()
 {
 	printf("3. the Direct3D 9 renderer reads a shader and its includes only this way\n");
 
-	const std::string source = ReadSource("win32/d3_func.cpp");
-	Check(source.size() > 10000, "win32/d3_func.cpp is read (the test runs from the top of the repository)");
+	const std::string source = ReadSource("avpx/renderer/direct3d9/d3_func.cpp");
+	Check(source.size() > 10000, "avpx/renderer/direct3d9/d3_func.cpp is read (the test runs from the top of the repository)");
 
 	const std::string compile = Stretch(source, "HRESULT CompileTheShader(", "\n\t}\n");
 	const std::string include = Stretch(source, "class FileInclude : public ID3DXInclude", "\n\t};\n");

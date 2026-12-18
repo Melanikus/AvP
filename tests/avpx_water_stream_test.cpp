@@ -1,4 +1,4 @@
-// avpx_water_stream_test: the water's per-corner stream (3dc/avp/avpx_water_stream.h): a corner's four numbers, which tiles get a buffer of their own
+// avpx_water_stream_test: the water's per-corner stream (avpx/game/weather-water/avpx_water_stream.h): a corner's four numbers, which tiles get a buffer of their own
 // and which share one, the caps, and the corners a buffer holds, on made-up worlds whose answers are worked out by hand. Written 2026-12-05 for the
 // AvP port.
 //

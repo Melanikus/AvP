@@ -1,4 +1,4 @@
-// Tests for the marine's shotgun. The first part tries the sums in 3dc/avp/shotgun.h, which know nothing about the game. The second part reads the game's source, for the things that only mean something where they join the game: its table rows, its firing and its loading. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests for the marine's shotgun. The first part tries the sums in avpx/game/weapons/shotgun.h, which know nothing about the game. The second part reads the game's source, for the things that only mean something where they join the game: its table rows, its firing and its loading. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // WHAT IT DOESN'T TEST: nothing here fires a shot in the game, or draws the gun. That takes a run with the model file in a test copy.
 
@@ -191,8 +191,8 @@ static std::string Between(const std::string &text, const char *from, const char
 
 static void TestJoiningTheGame()
 {
-	std::string const table = ReadSourceFile("3dc/avp/equipment.cpp");
-	std::string const gun = ReadSourceFile("3dc/avp/weapon_shotgun.cpp");
+	std::string const table = ReadSourceFile("avpx/game/weapons/equipment.cpp");
+	std::string const gun = ReadSourceFile("avpx/game/weapons/weapon_shotgun.cpp");
 	std::string const row = Between(table, "* \tWEAPON_AUTOSHOTGUN   *", "* \tWEAPON_SMARTGUN   *");
 	std::string const ammo = Between(table, "/* AMMO_PLAYER_SHOTGUN */", "/* AMMO_SNIPER */");
 	std::string const firing = Between(gun, "int FireShotgun(PLAYER_WEAPON_DATA *weaponPtr)\n{", "\n}\n");
@@ -258,7 +258,7 @@ static void TestJoiningTheGame()
 	Check(Has(row, "Shotgun_StockMoves, /* kShotgunState_StockOpening */") && Has(row, "Shotgun_StockMoves, /* kShotgunState_StockClosing */") && Has(row, "Shotgun_StockMoves, /* kShotgunState_ClosingToPutAway */"), "whenever the stock is opening or closing");
 
 	// The reload key has to start the reload where a state's function can see it has only just begun
-	std::string const weapons = ReadSourceFile("3dc/avp/weapons.cpp");
+	std::string const weapons = ReadSourceFile("avpx/game/weapons/weapons.cpp");
 	std::string::size_type const started = weapons.find("Weapon_StartReloadFromTheKey(playerStatusPtr);");
 	std::string::size_type const timers = weapons.find("weaponPtr->StateTimeOutCounter-=MUL_FIXED(timeOutRate,NormalFrameTime);");
 	std::string::size_type const functions = weapons.find("\tStateDependentMovement(playerStatusPtr,weaponPtr);");
@@ -267,14 +267,14 @@ static void TestJoiningTheGame()
 	Check(Has(Between(weapons, "void Weapon_ReloadKeyPressed(void *playerStatus)\n{", "\n}\n"), "ReloadKeyIsWaiting = true;"), "and the key itself only asks");
 
 	// Filling the gun with spares that are single shells takes what it holds, not one
-	std::string const inventory = ReadSourceFile("3dc/avp/inventory.cpp");
+	std::string const inventory = ReadSourceFile("avpx/game/player/inventory.cpp");
 
 	Check(Has(inventory, "if (twPtr->Hooks && twPtr->Hooks->SparesAreSingleRounds) {"), "filling up a gun asks how its spares are counted");
 	Check(Has(inventory, "wdPtr->PrimaryRoundsRemaining = taken << ONE_FIXED_SHIFT;\n\t\t\t\twdPtr->PrimaryMagazinesRemaining -= taken;"), "and takes as many as it gives");
 	Check(Has(inventory, "if (wdPtr->WeaponIDNumber == NULL_WEAPON) {\n\t\t\tcontinue;"), "an empty slot isn't looked up in the table");
 
 	// The credit
-	Check(Has(ReadSourceFile("3dc/avp/shotgun.h"), "MelPyth M5 by Mupp") && Has(gun, "MelPyth M5 by Mupp"), "where it came from is said");
+	Check(Has(ReadSourceFile("avpx/game/weapons/shotgun.h"), "MelPyth M5 by Mupp") && Has(gun, "MelPyth M5 by Mupp"), "where it came from is said");
 }
 
 int main()

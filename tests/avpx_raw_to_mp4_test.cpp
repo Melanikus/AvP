@@ -1,7 +1,7 @@
 // The converter from the Linux game's raw film to an MP4, and its test, in one program. Written 2026-12-15 for the AvP port.
 //
-// THE CONVERTER. The Linux game films itself into a raw file of our own (3dc/avp/hudson_film_raw.h), because it takes no library to make an MP4. This reads
-// that file and hands each picture to the game's OWN film writer (3dc/avp/hudson_video_writer.cpp, Media Foundation, which knows nothing about the game), so the
+// THE CONVERTER. The Linux game films itself into a raw file of our own (avpx/testing/hudson/hudson_film_raw.h), because it takes no library to make an MP4. This reads
+// that file and hands each picture to the game's OWN film writer (avpx/testing/hudson/hudson_video_writer.cpp, Media Foundation, which knows nothing about the game), so the
 // MP4 is made exactly as a Windows run's film is:
 //
 //   avpx_raw_to_mp4_test <film.avpxraw>      makes <film>.mp4 beside it; the raw file is left, and can be deleted once the MP4 plays

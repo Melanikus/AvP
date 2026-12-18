@@ -1,4 +1,4 @@
-// Tests for the sim's checksum (3dc/avp/sim_checksum.h): its sum is FNV-1a as published, its numbers go in the same way on any compiler,
+// Tests for the sim's checksum (avpx/testing/support/sim_checksum.h): its sum is FNV-1a as published, its numbers go in the same way on any compiler,
 // each part and the count change "all", the log line is exact, and the game calls it once a frame right after the frame's rules, reads
 // the world without changing it (no random number drawn, nothing written but the control's 1 mm), and only with -dev. The world itself is
 // read by sim_checksum.cpp, which needs the whole game: two runs of a level compared line by line, and the control caught, are its proof.
@@ -170,8 +170,8 @@ static void TestTheLine()
 // 4. The game: once a frame, right after its rules; the world read, never changed but by the control; -dev only
 static void TestTheWiring()
 {
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const reader = ReadSourceFile("3dc/avp/sim_checksum.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const reader = ReadSourceFile("avpx/testing/support/sim_checksum.cpp");
 	Check(winmain.size() > 10000 && reader.size() > 1000, "the game's files are there to read");
 
 	size_t const rules = winmain.find("\t\t\t\t\t\t\tUpdateGame();\n");
@@ -195,10 +195,10 @@ static void TestTheWiring()
 		CountOf(reader, "NudgeOne()") == 2, "the control moves something only on its own frame, from the one place that asks");
 	Check(Has(reader, "if (SimChecksum_Every <= 0)\n\t{\n\t\treturn;\n\t}"), "without -simchecksum it does nothing at all");
 
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
-	std::string const filters = ReadSourceFile("win32/VS2026/AvP.vcxproj.filters");
-	Check(Has(project, "3dc\\avp\\sim_checksum.cpp") && Has(project, "3dc\\avp\\sim_checksum.h") && Has(filters, "3dc\\avp\\sim_checksum.cpp") &&
-		Has(filters, "3dc\\avp\\sim_checksum.h"), "the game's project builds it");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
+	std::string const filters = ReadSourceFile("projects/windows/AvP.vcxproj.filters");
+	Check(Has(project, "avpx\\testing\\support\\sim_checksum.cpp") && Has(project, "avpx\\testing\\support\\sim_checksum.h") && Has(filters, "avpx\\testing\\support\\sim_checksum.cpp") &&
+		Has(filters, "avpx\\testing\\support\\sim_checksum.h"), "the game's project builds it");
 }
 
 int main()

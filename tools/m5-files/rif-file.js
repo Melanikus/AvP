@@ -6,12 +6,12 @@
 // Reading and writing the game's model files (.rif), shared by rif-pick.js and rif-drop-picture.js. It only reads files it's
 // given and makes new bytes; the tools that use it decide what to write, and where.
 //
-// How a model file is laid out (read from the game's own readers in 3dc/win95, such as mishchnk.cpp and hierarchy_chunk.cpp):
+// How a model file is laid out (read from the game's own readers in avpx/engine/files, such as mishchnk.cpp and hierarchy_chunk.cpp):
 //   The file is a row of "chunks". Each chunk starts with 8 letters saying what it is, then a 4-byte size that counts those
 //   12 bytes too, then its contents. Some chunks hold a row of other chunks inside them.
 //   The whole file is one chunk, REBINFF2, holding everything else. The game's own files are usually packed small first
 //   (they start REBCRIF1 instead), and this unpacks those. The tools always write the unpacked kind: the game reads both
-//   (File_Chunk in 3dc/win95/mishchnk.cpp).
+//   (File_Chunk in avpx/engine/files/mishchnk.cpp).
 
 'use strict';
 
@@ -33,7 +33,7 @@ function setToolName(name) {
 // ---- Unpacking a packed file ----
 // A packed file starts with a heading: the letters REBCRIF1, then 4 bytes we don't need, the unpacked size, how many codes
 // there are of each length (11 lengths), and 256 bytes saying which byte value each code stands for. The packed bits follow.
-// This is the game's own way of unpacking (3dc/win95/huffman.cpp), with every place it reads or writes checked first.
+// This is the game's own way of unpacking (avpx/engine/files/huffman.cpp), with every place it reads or writes checked first.
 const kMostCodeLength = 11;
 const kHeadingSize = 8 + 4 + 4 + 4 * kMostCodeLength + 256;
 
@@ -119,7 +119,7 @@ function isChunkName(bytes, at) {
 
 // The chunks in a row, from start to end. The row has to fill that space exactly, with no bytes over.
 // anyName lets a chunk have any 8 bytes for its name, as the game itself does: it keeps a chunk with a name it doesn't know as
-// plain bytes (Miscellaneous_Chunk, Chunk_With_Children::DynCreate in 3dc/win95/chunk.cpp). The game's own Sulaco.RIF has one
+// plain bytes (Miscellaneous_Chunk, Chunk_With_Children::DynCreate in avpx/engine/files/chunk.cpp). The game's own Sulaco.RIF has one
 // named "(" and seven zeros, between two of its things. Only its size is checked then. Left out, the name has to look like one.
 function chunksIn(bytes, start, end, where, anyName = false) {
   const list = [];

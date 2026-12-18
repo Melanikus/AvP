@@ -1,5 +1,5 @@
 // What the input-size tests share (input_file_size_test, bink_file_size_test, smacker_file_size_test): their checks, and the big files they
-// open. Written 2026-12-18 for the AvP port (Windows x64, AvP #471). 3dc/input_file_size.h says what the tests are about.
+// open. Written 2026-12-18 for the AvP port (Windows x64, AvP #471). avpx/engine/files/input_file_size.h says what the tests are about.
 //
 // THE FILES. Each test makes three files in the folder it runs in, named after the test so tests run side by side never share one: one of
 // 2147483647 bytes (the most the game reads), one of 2147483648 (one more), and one of 4 GB and 100 bytes, which a 32-bit size reads as 100.

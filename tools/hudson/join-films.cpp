@@ -1,7 +1,7 @@
 // Joins the two films of a pair run into one wide film, the host on the left and the joiner on the right, each half 1920x1080, lined up to the same moment. And takes a picture from any moment of a film.
 // Written 2026-11-07 by Melanikus for the AvP port. A test tool, like the rest of Hudson: it never goes in the game.
 // Modified 2026-11-09 by Melanikus for the AvP port:
-//   its checks are in join_films_reads.cpp, moved out of the game's hudson_plan.cpp. Built from both, with 3dc/avp as a folder to search
+//   its checks are in join_films_reads.cpp, moved out of the game's hudson_plan.cpp. Built from both, with avpx/testing/hudson as a folder to search
 // Modified 2026-11-07 by Melanikus for the AvP port:
 //   it reads a picture whatever kind of buffer it comes in, checks its rows fit in that buffer first, and says which step failed and why
 //   --skip-left lines up two films that have no clock, and the last line says how many pictures of each were used

@@ -1,4 +1,4 @@
-// Tests of handshake B of protocol version 2 (3dc/net_handshake_b.h) and a player's identity (3dc/net_identity.h), the game's side.
+// Tests of handshake B of protocol version 2 (avpx/engine/network/net_handshake_b.h) and a player's identity (avpx/engine/network/net_identity.h), the game's side.
 // Written 2026-11-09 by Melanikus for the AvP port.
 //
 // WHAT'S CHECKED, and against what. The relay's repository has a reference handshake B written apart from this one, in Java
@@ -18,13 +18,13 @@
 //      - another region, port or host id in the prologue (8);
 //      - one bit changed in every byte of B1 to B5;
 //   6. two handshakes with fresh keys and real randomness, from the game's own NetIdentity_Make: they agree, and differ from each other;
-//   7. sealed game datagrams (3dc/net_sealed_game.h, CRYPTO.md section 9) with the file's handshake B keys: each one exactly what the test
+//   7. sealed game datagrams (avpx/engine/network/net_sealed_game.h, CRYPTO.md section 9) with the file's handshake B keys: each one exactly what the test
 //      seals by hand from section 9's layout; both directions, and never one's own back; the smallest and the largest; epoch 1 from
 //      counter 2^20; the replay window's edges; one bit changed in every byte; the 65,536th failed tag ending the session; 24 hours;
 //      20,000 junk datagrams;
 //   7b. the relay's own sealed game datagrams (the file's sealedGame, from the relay's Java; modified 2026-11-09 by Melanikus for the AvP
 //      port): each is exactly what the test seals by hand, the other side opens it, and a new side seals the same at counters 0 and 1;
-//   8. a joiner and a host (3dc/net_peer_v2.h) over a pretend wire that loses what each test says: the whole join, then game datagrams
+//   8. a joiner and a host (avpx/engine/network/net_peer_v2.h) over a pretend wire that loses what each test says: the whole join, then game datagrams
 //      both ways; the joiner's sends at exactly 0, 0.5, 1.5 and 3.5 s and its giving up at 7.5 s; B2, B4 and B5 lost once each, and the
 //      host's answers sent again byte for byte; a joiner that expected another host; another handshake's datagrams, a cookie that isn't
 //      0 and sealed datagrams before the keys, all dropped without harm; the host giving up on a joiner that goes quiet.

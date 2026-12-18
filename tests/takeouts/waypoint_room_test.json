@@ -1,15 +1,15 @@
 {
 	"copy": [
-		"3dc",
-		"tests",
-		"win32"
+		"avpx",
+		"projects",
+		"tests"
 	],
 	"rows": [
 		{
 			"name": "a corner at a scale is rounded, not cut off after the point",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "*scaled = (int32_t)exact;",
 					"to": "*scaled = (int32_t)(exact + 0.5);"
 				}
@@ -19,7 +19,7 @@
 			"name": "the lowest isn't taken as how far it is from the centre",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "uint32_t const lowFromCentre = (uint32_t)low - (uint32_t)middle;",
 					"to": "uint32_t const lowFromCentre = (uint32_t)low;"
 				}
@@ -29,7 +29,7 @@
 			"name": "1 isn't taken off the highest",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "uint32_t const highFromCentre = (uint32_t)high - (uint32_t)middle - 1u;",
 					"to": "uint32_t const highFromCentre = (uint32_t)high - (uint32_t)middle;"
 				}
@@ -39,7 +39,7 @@
 			"name": "a quarter of the lowest loses its sign",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "int32_t const lowQuarters = (int32_t)(lowFromCentre * 3u) >> 2;",
 					"to": "int32_t const lowQuarters = (int32_t)((lowFromCentre * 3u) >> 2);"
 				}
@@ -49,7 +49,7 @@
 			"name": "the highest is taken whole, not three quarters of it",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "int32_t const highQuarters = (int32_t)(highFromCentre * 3u) >> 2;",
 					"to": "int32_t const highQuarters = (int32_t)highFromCentre;"
 				}
@@ -59,7 +59,7 @@
 			"name": "infinity and 'not a number' count as numbers the sums can use",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "return ((bits >> 52) & 0x7FF) != 0x7FF;",
 					"to": "return true;"
 				}
@@ -69,7 +69,7 @@
 			"name": "a corner too big for the game's whole numbers is kept",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "\telse if (exact > kWaypointCornerMost)\n\t{\n\t\texact = kWaypointCornerMost;\n\t}\n\telse if (exact < -kWaypointCornerMost)\n\t{\n\t\texact = -kWaypointCornerMost;\n\t}\n",
 					"to": ""
 				}
@@ -79,7 +79,7 @@
 			"name": "a room under 1 is divided by",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "return room >= 1 ? random % room : 0;",
 					"to": "return room != 0 ? random % room : 0;"
 				}
@@ -89,7 +89,7 @@
 			"name": "a room of 0 is divided by",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "return room >= 1 ? random % room : 0;",
 					"to": "return room >= 0 ? random % room : 0;"
 				}
@@ -99,7 +99,7 @@
 			"name": "the place on x is taken by dividing by the room, as it was",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_waypoint.cpp",
+					"file": "avpx/game/alien-paths/bh_waypoint.cpp",
 					"from": "output->vx=minx+WaypointPlaceInRoom(FastRandom(),rangex);",
 					"to": "output->vx=minx+(FastRandom()%rangex);"
 				}
@@ -109,7 +109,7 @@
 			"name": "the place on z is taken by dividing by the room, as it was",
 			"changes": [
 				{
-					"file": "3dc/avp/bh_waypoint.cpp",
+					"file": "avpx/game/alien-paths/bh_waypoint.cpp",
 					"from": "output->vz=minz+WaypointPlaceInRoom(FastRandom(),rangez);",
 					"to": "output->vz=minz+(FastRandom()%rangez);"
 				}
@@ -119,7 +119,7 @@
 			"name": "the level setup takes 2 off the highest on y",
 			"changes": [
 				{
-					"file": "3dc/avp/win95/projload.cpp",
+					"file": "avpx/game/levels/projload.cpp",
 					"from": "wv->max_extents.vy--;",
 					"to": "wv->max_extents.vy-=2;"
 				}
@@ -129,7 +129,7 @@
 			"name": "GlobalScale becomes 2",
 			"changes": [
 				{
-					"file": "3dc/avp/equates.h",
+					"file": "avpx/engine/core/equates.h",
 					"from": "#define GlobalScale 1\n",
 					"to": "#define GlobalScale 2\n"
 				}
@@ -139,7 +139,7 @@
 			"name": "the level setup doesn't hold a corner's y",
 			"changes": [
 				{
-					"file": "3dc/win95/level_scale.h",
+					"file": "avpx/engine/files/level_scale.h",
 					"from": "held.y = (decltype(held.y))ScaledHeld(vector.y * scale, (double)most, what);",
 					"to": "held.y = (decltype(held.y))(vector.y * scale);"
 				}
@@ -149,7 +149,7 @@
 			"name": "an endless corner is refused, not held by its sign",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "exact = (bits >> 63) ? -(double)kWaypointCornerMost : (double)kWaypointCornerMost;",
 					"to": "return false;"
 				}
@@ -159,7 +159,7 @@
 			"name": "'not a number' is held by its sign, not refused",
 			"changes": [
 				{
-					"file": "3dc/waypoint_room.h",
+					"file": "avpx/game/alien-paths/waypoint_room.h",
 					"from": "\t\tif (bits & 0x000FFFFFFFFFFFFFull)\n\t\t{\n\t\t\treturn false;\n\t\t}\n",
 					"to": ""
 				}
@@ -169,7 +169,7 @@
 			"name": "the waypoint bound isn't checked against the setup's as the game builds",
 			"changes": [
 				{
-					"file": "3dc/win95/chunk_waypoint.cpp",
+					"file": "avpx/engine/files/chunk_waypoint.cpp",
 					"from": "static_assert(kWaypointCornerMost == kScaledPlaceMost, \"waypoint_room.h's corner bound has to be level_scale.h's place bound\");\n",
 					"to": ""
 				}

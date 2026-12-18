@@ -1,4 +1,4 @@
-// The test of 3dc/render_frustum.cpp: the six planes of the view, and which points are inside them. Written 2026-12-15 for the AvP port (the Linux build).
+// The test of avpx/renderer/shared/render_frustum.cpp: the six planes of the view, and which points are inside them. Written 2026-12-15 for the AvP port (the Linux build).
 //
 // WHAT IT'S FOR. The renderer culls with these planes, so a plane that points the wrong way, or is the wrong plane, hides things that are on the screen or draws
 // things that are not. The planes are made from the two matrices by sums of their columns, and a sum with a wrong sign or a wrong column makes a plane that looks

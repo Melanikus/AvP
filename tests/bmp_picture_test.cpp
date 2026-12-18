@@ -1,4 +1,4 @@
-// The .BMP reader for the level editor's Prefer .BMP over .RIM (3dc/bmp_picture.h), and where the level's loader uses it. Written 2026-11-18 by Melanikus
+// The .BMP reader for the level editor's Prefer .BMP over .RIM (avpx/engine/files/bmp_picture.h), and where the level's loader uses it. Written 2026-11-18 by Melanikus
 // (Frost) for the AvP port.
 //
 // WHY: a picture beside a level comes from anyone, so bmp_picture.h reads it itself instead of handing it to D3DX, and must refuse what it doesn't take
@@ -9,7 +9,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
-#include "../3dc/bmp_picture.h"
+#include "bmp_picture.h"
 
 static int checksFailed = 0;
 
@@ -179,8 +179,8 @@ static std::string Slice(std::string const &text, char const *from, char const *
 static void TestWhereItIsUsed()
 {
 	puts("Where the level's loader uses it, by reading:");
-	std::string const load = ReadSource("3dc/avp/win95/projload.cpp");
-	std::string const textures = ReadSource("3dc/TextureManager.cpp");
+	std::string const load = ReadSource("avpx/game/levels/projload.cpp");
+	std::string const textures = ReadSource("avpx/renderer/shared/TextureManager.cpp");
 	Check(load.size() > 10000 && textures.size() > 10000, "projload.cpp and TextureManager.cpp were found and read, from the top of the repository");
 
 	std::string const loader = Slice(load, "texID_t load_rif_bitmap(char const * fname, BMPN_Flags flags)\n{", "\n}\n");

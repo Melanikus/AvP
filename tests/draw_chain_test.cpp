@@ -1,4 +1,4 @@
-// The test of R_DrawScreenToChain (3dc/d3d_render.cpp, R-DRAW-CHAIN-1). Written 2026-11-14 by Melanikus (Apone) for the AvP port.
+// The test of R_DrawScreenToChain (avpx/renderer/shared/d3d_render.cpp, R-DRAW-CHAIN-1). Written 2026-11-14 by Melanikus (Apone) for the AvP port.
 //
 // WHAT IT'S FOR: the map editor, AVP_OpenInteng, draws its panels with the game's own text and menu drawing into a swap chain of its
 // own, between the game's frames. The game never calls this; the editor does. Whatever it changes on the game's device and in the
@@ -83,7 +83,7 @@ static void TestTheFunction()
 {
 	puts("R_DrawScreenToChain, read:");
 
-	std::string const source = ReadSource("3dc/d3d_render.cpp");
+	std::string const source = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 	std::string const function = SourceSlice(source, "bool R_DrawScreenToChain(", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 
 	// What refuses to draw
@@ -138,7 +138,7 @@ static void TestTheChainsOwnPixels()
 {
 	puts("WPos2DC and HPos2DC while the chain is filled, read:");
 
-	std::string const source = ReadSource("3dc/d3d_render.cpp");
+	std::string const source = ReadSource("avpx/renderer/shared/d3d_render.cpp");
 
 	// The switch starts off, so the game itself, which never draws into a chain, always gets the menus' grid as before
 	Check(Has(source, "static bool drawingToChain = false;"), "the switch starts off");

@@ -715,7 +715,7 @@ static void TestTheText()
 {
 	puts("3. The game's own text:");
 
-	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 	std::string const apply = FunctionText(loader, "void ApplyFragTypeToShape(SHAPEHEADER *shp, const char *name)\n{");
 	std::string const setup = FunctionText(loader, "void SetupFragmentType(Fragment_Type_Chunk *ftc)\n{");
 	std::string const letGo = FunctionText(loader, "void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)\n{");
@@ -872,7 +872,7 @@ static void TestTheNamesText()
 {
 	puts("6. The game's own text, for the named shapes:");
 
-	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 	std::string const getByName = FunctionText(loader, "ShapeInMSL const *ShapeInMSL::GetByName(char const *nam)\n{");
 	std::string const add = FunctionText(loader, "void ShapeInMSL::AddToHashTables()\n{");
 	std::string const takeOut = FunctionText(loader, "void ShapeInMSL::RemoveFromHashTables()\n{");

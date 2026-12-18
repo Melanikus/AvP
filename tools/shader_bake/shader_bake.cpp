@@ -4,20 +4,20 @@
 // in 5 timed runs: 3.5 to 5.2 s of a 4.9 to 7.5 s start to the menus; built in, the shaders took 0.01 to 0.05 s). Compiling them
 // once, while the game is built, and keeping the compiled code inside AvPx.exe takes that away. The text files stay in the shaders
 // folder, and they still win: the game uses a built-in shader only when every file it was made from is still the same, byte for byte
-// (win32/d3_func.cpp, TakeTheBuiltInShader). A shader someone changed is compiled from its text, as it always was.
+// (avpx/renderer/direct3d9/d3_func.cpp, TakeTheBuiltInShader). A shader someone changed is compiled from its text, as it always was.
 //
-// HOW: the game's build (win32/VS2026/AvP.vcxproj, target BakeShaders) runs it with no arguments. It works from its own folder, which its project
+// HOW: the game's build (projects/windows/AvP.vcxproj, target BakeShaders) runs it with no arguments. It works from its own folder, which its project
 // gives it (tools\shader_bake\<platform>\<configuration>\): D3DX9_43.dll and D3DCompiler_43.dll beside it, which the build copies there first;
 // the repository's shaders folder, four folders up; and the header it writes beside it, which the build then copies into its own folder. No path
 // comes from outside the program, so nothing handed to it can point it at another DLL or another file.
 // For each .vsh and .psh in the shaders folder, in name order, it:
 //   1. compiles the text with D3DX's own D3DXCompileShader, with the same entry, profile and flags as the game (vs_main or ps_main;
-//      win32/shader_model.h for the profile; no flags), and notes each file the shader includes;
+//      avpx/renderer/direct3d9/shader_model.h for the profile; no flags), and notes each file the shader includes;
 //   2. compiles the same file with D3DXCompileShaderFromFile, D3DX reading the file and its includes itself (the game's own call until
 //      2026-12-18), and stops the build if the two codes differ in a single byte. So the code built in is, by construction and by test,
-//      the code the game would have compiled at its start. (Since 2026-12-18 the game compiles a shader itself as step 1 does: win32/
+//      the code the game would have compiled at its start. (Since 2026-12-18 the game compiles a shader itself as step 1 does: avpx/renderer/direct3d9/
 //      d3_func.cpp's CompileTheShader reads the file and each file it includes, and hands D3DXCompileShader the bytes.)
-//   3. writes the code, and the SHA-256 of each file the shader was made from, into the header, which win32/shader_built_in.cpp
+//   3. writes the code, and the SHA-256 of each file the shader was made from, into the header, which avpx/renderer/direct3d9/shader_built_in.cpp
 //      compiles into the game.
 // It stops the build (exit 1, and says why) when a shader doesn't compile, when the two codes differ, or when a file can't be read.
 //
@@ -284,7 +284,7 @@ namespace
 	std::string Header(std::vector<Baked> const &shaders)
 	{
 		std::string out = "// Written by tools/shader_bake while the game was built: the game's shaders, compiled. Not in the repository; every build writes\n"
-			"// it again from the shaders folder. win32/shader_built_in.cpp compiles it into the game.\n\n";
+			"// it again from the shaders folder. avpx/renderer/direct3d9/shader_built_in.cpp compiles it into the game.\n\n";
 		char number[16];
 
 		for (size_t i = 0; i < shaders.size(); i++)
@@ -362,7 +362,7 @@ int main(int argc, char **)
 		return 1;
 	}
 
-	std::string const folder = own + "..\\..\\..\\..\\shaders";
+	std::string const folder = own + "..\\..\\..\\..\\avpx\\shaders\\hlsl";
 	std::string const header = own + "shader_built_in_data.h";
 
 	// The full path, and the folder's own copy of D3DCompiler_43.dll for D3DX (LOAD_WITH_ALTERED_SEARCH_PATH: its own folder first)

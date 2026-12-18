@@ -1,5 +1,5 @@
 'use strict';
-// echo_click.js: makes sound/echo_click.wav, the Alien's click in her echo mode (3dc/echo_sense.h), from plain sums: no recording, nothing
+// echo_click.js: makes sound/echo_click.wav, the Alien's click in her echo mode (avpx/game/player/echo_sense.h), from plain sums: no recording, nothing
 // from anywhere else, the same file every time. Written 2026-12-03 for the AvP port.
 //   node tools/echo_click.js
 // It writes package-files/sound/echo_click.wav in this repository, found from where this script is, and takes no folder from outside, so

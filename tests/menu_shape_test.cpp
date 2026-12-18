@@ -1,4 +1,4 @@
-// The test of how the menus are drawn on a wide screen (3dc/menu_shape.h). Written 2026-11-10 by Melanikus for the AvP port, at the owner's
+// The test of how the menus are drawn on a wide screen (avpx/game/menus/menu_shape.h). Written 2026-11-10 by Melanikus for the AvP port, at the owner's
 // word: "True shape, starfield full width", then "Yes, make it the default".
 //
 // WHAT IT TESTS
@@ -136,8 +136,8 @@ static void TestTheGameUsesIt()
 {
 	puts("2. the game uses it (by reading its source)");
 
-	std::string const render = ReadSource("3dc/d3d_render.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const render = ReadSource("avpx/renderer/shared/d3d_render.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	Check(render.size() > 10000 && menus.size() > 10000, "d3d_render.cpp and menus.cpp were found and read");
 
 	std::string const share = SourceSlice(render, "static float MenuWidthShare(void)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);

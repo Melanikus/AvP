@@ -1,8 +1,8 @@
 <#
-install-msvc-pin.ps1: makes sure THE ONE COMPILER is on this machine (win32/msvc-pin.props says why: alpha.3 shipped what a newer runner
+install-msvc-pin.ps1: makes sure THE ONE COMPILER is on this machine (projects/windows/msvc-pin.props says why: alpha.3 shipped what a newer runner
 compiler made, never what had been scanned). Written 2026-11-21 by Melanikus (Frost) for the AvP port, Bishop for the owner.
 
-It reads the pinned version (AvpxMsvcVersion, as 14.51.36231) from win32/msvc-pin.props. If that MSVC is installed in this machine's
+It reads the pinned version (AvpxMsvcVersion, as 14.51.36231) from projects/windows/msvc-pin.props. If that MSVC is installed in this machine's
 Visual Studio (VC\Tools\MSVC\<version>\bin\Hostx64\x86\cl.exe), it says so and does nothing. Else it installs it the way Microsoft
 documents, with the Visual Studio Installer this machine already has, from Microsoft's own servers, and nothing else:
   1. The installer is checked first: its Authenticode signature must be valid and Microsoft Corporation's, or nothing is run.
@@ -112,7 +112,7 @@ if ($ListOnly) { Stop-Here "MSVC $version is not installed (-ListOnly: nothing i
 if ($components.Count -ne 1) { Stop-Here "the catalog offers $($components.Count) components for MSVC $toolset (x86/x64); one is needed" }
 # The component installs the build its tools package is (the catalog says it before anything is installed): any other build would put another
 # compiler in the pinned folder (2026-11-22: VS 18.12's catalog served 14.51.36263 into the folder 14.51.36231). On GitHub, where what ships is
-# built, nothing is installed then; on a machine of ours it is installed with a warning (win32/msvc-pin.props: "enforce on CI, warn locally")
+# built, nothing is installed then; on a machine of ours it is installed with a warning (projects/windows/msvc-pin.props: "enforce on CI, warn locally")
 if ($toolPackages.Count -ne 1 -or $toolPackages[0].version -cne "$toolset.$build")
 {
     $other = "the catalog's tools package for MSVC $toolset is $(@($toolPackages | ForEach-Object { $_.version }) -join ', '), not $toolset.${build}"

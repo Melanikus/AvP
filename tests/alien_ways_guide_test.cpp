@@ -1,4 +1,4 @@
-// The test for 3dc/avp/alien_ways_guide.h: which aliens follow a way across the alien ways map, what each one's way is, and when an alien stops
+// The test for avpx/game/alien-paths/alien_ways_guide.h: which aliens follow a way across the alien ways map, what each one's way is, and when an alien stops
 // being guided, so the game gives it its usual gravity back ("floor is lava", issue #109). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game: the aliens are
@@ -2487,9 +2487,9 @@ static bool ComesBefore(std::string const &text, char const *first, char const *
 static void SourceOfTheGame()
 {
 	printf("The game's side, read from its files\n");
-	std::string const near = ReadSourceFile("3dc/avp/bh_near.cpp");
-	std::string const ways = ReadSourceFile("3dc/avp/alien_ways.cpp");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj");
+	std::string const near = ReadSourceFile("avpx/game/creatures/bh_near.cpp");
+	std::string const ways = ReadSourceFile("avpx/game/alien-paths/alien_ways.cpp");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj");
 	Check(!near.empty() && !ways.empty() && !project.empty(), "SOURCE: the game's files can be read");
 
 	// Added 2026-11-11 by Melanikus (Third) for the AvP port (#109, the owner's asks): the view keeps each alien's last way, dimmed, and a
@@ -2583,7 +2583,7 @@ static void SourceOfTheGame()
 		&& Has(ways, "\t\tif (!sliding || StateOf(alien) != ABS_Approach)\n\t\t{\n\t\t\tEndSlide(alien);"),
 		"SOURCE: a slide that goes on into Hunt or Wander is over, and its walls and gravity are back, on any frame its way steers it");
 	// S1 and S6, the guide's half: the gap from where the box touches, and never across a THROUGH join on the grid
-	std::string const guideCode = ReadSourceFile("3dc/avp/alien_ways_guide.cpp");
+	std::string const guideCode = ReadSourceFile("avpx/game/alien-paths/alien_ways_guide.cpp");
 	// The THROUGH half is named whole, the line that has it looked at on the grid with it, as with that line made false it slid across any
 	// join. Modified 2026-11-12 by Melanikus (Third) for the AvP port (#109): the take-out row "SOURCE: a slide goes across a join onto a
 	// hidden face" wasn't noticed, as only its JoinOf line was named.
@@ -2700,11 +2700,11 @@ static void SourceOfTheGame()
 
 	// Doors (#118): each frame the map is told which doors won't let an alien through, before the searches carry on, each door read from its own
 	// module's block once that's checked to be its kind
-	std::string const level = ReadSourceFile("3dc/avp/alien_ways_level.cpp");
+	std::string const level = ReadSourceFile("avpx/game/alien-paths/alien_ways_level.cpp");
 
 	// The guide's own step check goes by AlienWays_StepMade, which StepsMade tries: the ways in this file's corridor carry no facings, so
 	// only the source can show it's the one used
-	std::string const guideSource = ReadSourceFile("3dc/avp/alien_ways_guide.cpp");
+	std::string const guideSource = ReadSourceFile("avpx/game/alien-paths/alien_ways_guide.cpp");
 	Check(Has(Between(guideSource, "static bool OnTheKindNeeded(", "bool AlienWays_StepMade("), "\treturn AlienWays_StepMade(points[heading - 1], points[heading], down);"),
 		"SOURCE: the guide counts a step as made by AlienWays_StepMade");
 
@@ -2779,7 +2779,7 @@ static void SourceOfTheGame()
 			&& Has(starts, "\tEndSlide(alien);           // the level's walls and its gravity back, sliding or not\n")
 			&& Has(starts, "\t\tw->pouncedMs = clockMs;\n") && Has(starts, "\" pounces at its target %.1f m away"),
 			"SOURCE: its start ends a slide, walls and gravity back, lets the guide go, starts its cool-down, and the log says so");
-		std::string const bhAlien = ReadSourceFile("3dc/avp/bh_alien.h");
+		std::string const bhAlien = ReadSourceFile("avpx/game/creatures/bh_alien.h");
 		size_t const minRange = bhAlien.find("#define ALIEN_POUNCE_MINRANGE");
 		Check(minRange != std::string::npos && bhAlien.substr(minRange, bhAlien.find('\n', minRange) - minRange).find("(3000)") != std::string::npos,
 			"SOURCE: the pounce's nearest is 1999's own ALIEN_POUNCE_MINRANGE, 3 m");
@@ -2853,7 +2853,7 @@ static void SourceOfTheGame()
 	Check(Has(frame, "\t\tmissedFrames++;\n\t\tmissedByState[state]++;"), "SOURCE: one still in a state that asks is counted by its state");
 	Check(Has(frame, "\t\tif (missedFrames > 0)\n") && Has(frame, "aliens kept on their ways went "), "SOURCE: and the count goes in the log once a second");
 
-	Check(Has(project, "<ClCompile Include=\"..\\..\\3dc\\avp\\alien_ways_guide.cpp\" />"), "SOURCE: the game's project builds the guide");
+	Check(Has(project, "<ClCompile Include=\"..\\..\\avpx\\game\\alien-paths\\alien_ways_guide.cpp\" />"), "SOURCE: the game's project builds the guide");
 }
 
 // THE FLOOR AT EXACTLY 1.5 (the owner, 2026-11-29: "Exactly 1.5x"; Frost's 3c644a9e). Added 2026-11-29 by Melanikus (Dietrich). The price

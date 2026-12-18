@@ -1,9 +1,9 @@
-// Tests how a map asks for a pickup of a new gun, in 3dc/avp/weapon_pickups.h, and that the game is wired to it.
+// Tests how a map asks for a pickup of a new gun, in avpx/game/weapons/weapon_pickups.h, and that the game is wired to it.
 // Written 2026-11-06 by Melanikus for the AvP port.
 //
 // No map has these pickups yet, so what a player sees when he walks over one needs a real map and a real run.
 
-#include "avp/weapon_pickups.h"
+#include "weapon_pickups.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -85,8 +85,8 @@ static bool Has(const std::string &text, const char *what)
 // The sums mean nothing if the game doesn't use them, so read the game's own source.
 static void TestWiring()
 {
-	const std::string setup = ReadSource("3dc/avp/win95/object_setup.cpp");
-	const std::string inventory = ReadSource("3dc/avp/inventory.cpp");
+	const std::string setup = ReadSource("avpx/game/levels/object_setup.cpp");
+	const std::string inventory = ReadSource("avpx/game/player/inventory.cpp");
 
 	Check(Has(setup, "PlacedPickup_FromName(ob->object_data.o_name)"), "the map's object name is read");
 	Check(Has(setup, "if (tdio->typeId == IOT_DataTape)"), "only for objects of the data tape type");

@@ -1,4 +1,4 @@
-// gl_targets_probe.cpp: tries 3dc/render_gl_targets.cpp on a REAL OpenGL 3.3 core window (X11, never shown). Written 2026-12-15 for the AvP port (the OpenGL build's pictures).
+// gl_targets_probe.cpp: tries avpx/renderer/opengl/render_gl_targets.cpp on a REAL OpenGL 3.3 core window (X11, never shown). Written 2026-12-15 for the AvP port (the OpenGL build's pictures).
 //
 // WHAT IT TRIES, each by drawing and reading the pixels back:
 //   a target of one picture     made, bound (the framebuffer, the viewport and RenderGL_SetHalfPixelFor say so), cleared to a colour with the colour write mask OFF (it is cleared all the same, and the mask is

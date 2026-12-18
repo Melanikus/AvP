@@ -1,4 +1,4 @@
-// The test for the wet glint, the highlight that shaders/lightShapes.fxh works out in ShineHere. Written 2026-11-06 by Melanikus for the AvP port.
+// The test for the wet glint, the highlight that avpx/shaders/hlsl/lightShapes.fxh works out in ShineHere. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It uses no graphics card. A shader can't be run without one, so this has the same sum written out in C++,
 // checks that the shader still says it, and tries it with numbers. The last rows read the game's source, to check the glint is used the way its comments say. What it looks like on a card, only a run can show.
@@ -104,7 +104,7 @@ static float AtLeast(float value, float least)
 	return (value > least) ? value : least;
 }
 
-// ShineHere in shaders/lightShapes.fxh, as it's written there
+// ShineHere in avpx/shaders/hlsl/lightShapes.fxh, as it's written there
 static float Shine(Three toLight, Three position, Three normal, float shininess)
 {
 	Three const toLightNow = Over(toLight, AtLeast(Length(toLight), 1.0f));
@@ -234,11 +234,11 @@ static void TheSum()
 
 static void TheShaders()
 {
-	std::string const shapes = ReadSourceFile("shaders/lightShapes.fxh");
+	std::string const shapes = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 	std::string const shine = Between(shapes, "float ShineHere(float3 toLight, float3 position, float3 normal)", "// How much light one light gives this spot");
 	std::string const lightShape = Between(shapes, "float LightShape(float4 light, float shape, float3 position, float3 normal)", "\n}\n");
-	std::string const one = ReadSourceFile("shaders/lightOne.psh");
-	std::string const lampShine = ReadSourceFile("shaders/lightLampShine.psh");
+	std::string const one = ReadSourceFile("avpx/shaders/hlsl/lightOne.psh");
+	std::string const lampShine = ReadSourceFile("avpx/shaders/hlsl/lightLampShine.psh");
 
 	// If the shader's sum changes, the sum above has to change with it
 	Check(Has(shine, "float3 toLightNow = toLight / max(length(toLight), 1.0f);"), "the shader still has the direction to the light that's tried above");
@@ -260,8 +260,8 @@ static void TheShaders()
 
 	// The shadows depend on this
 	Check(!lightShape.empty() && !Has(lightShape, "ShineHere") && !Has(lightShape, "kShine"), "the glint isn't part of how much light a light gives");
-	Check(!Has(ReadSourceFile("shaders/lightTotal.psh"), "ShineHere"), "so it can't be in the total, which the shadows divide by");
-	Check(!Has(ReadSourceFile("shaders/lightShare.psh"), "ShineHere"), "or in a light's share");
+	Check(!Has(ReadSourceFile("avpx/shaders/hlsl/lightTotal.psh"), "ShineHere"), "so it can't be in the total, which the shadows divide by");
+	Check(!Has(ReadSourceFile("avpx/shaders/hlsl/lightShare.psh"), "ShineHere"), "or in a light's share");
 
 	// The lights
 	Check(Has(one, "float  open     = saturate(1.0f - BlockedHere(place.xy, distance));\n\n    share *= open;"), "what a shadow takes away is worked out once, and takes from the share");
@@ -277,9 +277,9 @@ static void TheShaders()
 
 static void TheRealGame()
 {
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const cards = ReadSourceFile("win32/d3_func.cpp") + ReadSourceFile("3dc/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const cards = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp") + ReadSourceFile("avpx/renderer/shared/render_start.cpp");   // the effects are made in render_start.cpp, which d3_func.cpp's start calls
 	std::string const lamp = Between(render, "static void DrawShoulderLamp()\n{", "ChangeZWriteEnable(ZWRITE_ENABLED);");
 	std::string const glint = Between(render, "static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot)\n{", "\n}\n");
 	std::string const adding = Between(lights, "void PixelLights_AddLampGlint(", "\n}\n");

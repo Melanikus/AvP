@@ -149,9 +149,9 @@ static void TestTheGamesFiles()
 {
 	puts("The game's own files:");
 
-	std::string const functions = ReadSourceFile("3dc/win95/plspecfn.cpp");
-	std::string const weapons = ReadSourceFile("3dc/avp/weapons.cpp");
-	std::string const maths = ReadSourceFile("3dc/maths.cpp");
+	std::string const functions = ReadSourceFile("avpx/engine/maths/plspecfn.cpp");
+	std::string const weapons = ReadSourceFile("avpx/game/weapons/weapons.cpp");
+	std::string const maths = ReadSourceFile("avpx/engine/maths/maths.cpp");
 	std::string const fromDirection = Between(weapons, "void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr)\n{", "CrossProduct(directionPtr, &XVector, &YVector);");
 	std::string const fromZ = Between(maths, "void MatrixFromZVector(VECTORCH *v, MATRIXCH *m)\n{", "MakeNormal(&zero, &XVector, v, &YVector);");
 

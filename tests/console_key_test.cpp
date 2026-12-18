@@ -1,4 +1,4 @@
-// The test of the console's key: the key under Esc on every keyboard layout (3dc/win95/console_key.h). Written 2026-11-09 by Melanikus for
+// The test of the console's key: the key under Esc on every keyboard layout (avpx/platform/windows/console_key.h). Written 2026-11-09 by Melanikus for
 // the AvP port.
 //
 // WHAT IT TESTS
@@ -141,8 +141,8 @@ static void TestHowTheGameUsesIt()
 {
 	puts("2. how the game uses it (read in the source: it needs a window and its messages)");
 
-	std::string const window = ReadSource("3dc/avp/win95/win_proj.cpp");
-	std::string const input = ReadSource("win32/di_func.cpp");
+	std::string const window = ReadSource("avpx/platform/windows/win_proj.cpp");
+	std::string const input = ReadSource("avpx/platform/windows/di_func.cpp");
 	Check(!window.empty() && !input.empty(), "both sources were found and read");
 
 	// Pressed: to the console alone, before the layout's name for it is given to the game

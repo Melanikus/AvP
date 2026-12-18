@@ -1,4 +1,4 @@
-// The test for 3dc/arctan_index.h: ArcTan's place in its table, at the edges of what an int holds. Written 2026-11-08 by Melanikus for the
+// The test for avpx/engine/maths/arctan_index.h: ArcTan's place in its table, at the edges of what an int holds. Written 2026-11-08 by Melanikus for the
 // AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
 
 #include <limits.h>
@@ -95,7 +95,7 @@ int main()
 	Check(ArcTan_TableIndex(5, 5) == 0 && ArcTan_TableIndex(6, 5) == 0 && ArcTan_TableIndex(-1, 5) == 0, "sides of one size, the wrong way round, or a negative size give 0");
 
 	printf("ArcTan uses it\n");
-	std::string const maths = ReadSourceFile("3dc/maths.cpp");
+	std::string const maths = ReadSourceFile("avpx/engine/maths/maths.cpp");
 	Check(Has(maths, "abs_height_x = ArcTan_Size(height_x);") && Has(maths, "abs_width_z = ArcTan_Size(width_z);"), "ArcTan takes its sides' sizes from here");
 	Check(Has(maths, "angle = ArcTan_TableIndex(abs_width_z, abs_height_x);"), "and its place in the table");
 	Check(Has(maths, "long long abs_height_x, abs_width_z, temp;"), "and keeps the sizes in 64 bits while it swaps them");

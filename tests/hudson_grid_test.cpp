@@ -1,4 +1,4 @@
-// The test for 3dc/avp/hudson_grid.cpp. Written 2026-11-05 by Melanikus for the AvP port.
+// The test for avpx/testing/hudson/hudson_grid.cpp. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // It builds small made-up worlds out of polygons and asks the grid about them. There's no game and no graphics card. The numbers are the marine's: a square 450 mm either way from
 // his middle, 1950 tall, stepping up to 450. Each world uses walls that land on a column's edge the same way every time, so that a test isn't passing by luck of where the columns fall.

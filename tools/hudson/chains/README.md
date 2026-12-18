@@ -29,7 +29,7 @@ Hangar has no `end` line. It has no mission step, because it ends through its qu
 
 ## The room lists
 
-Each level also has a `<level>.rooms`. The walking test uses it to check, before a step counts, that a route exists from where the players have been to the step's room, through doors open at that moment on that machine. `3dc/avp/coop_reach.h` does that, and its comments say how. It belongs in the same folder as the level's `.txt` file when a run reads them.
+Each level also has a `<level>.rooms`. The walking test uses it to check, before a step counts, that a route exists from where the players have been to the step's room, through doors open at that moment on that machine. `avpx/testing/support/coop_reach.h` does that, and its comments say how. It belongs in the same folder as the level's `.txt` file when a run reads them.
 
 **The words for what this shows are "a route exists through open doors", and never "a player walked here".** It only knows which rooms join. A ledge, a jump, a door shutting too fast or a gap too narrow are for a real walk.
 

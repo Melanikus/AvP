@@ -1,4 +1,4 @@
-// The test for 3dc/avp/hudson_plan.cpp, which reads what a Hudson run has been asked to do from the command line. Written 2026-11-04 by Melanikus for the AvP port.
+// The test for avpx/testing/hudson/hudson_plan.cpp, which reads what a Hudson run has been asked to do from the command line. Written 2026-11-04 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -1513,9 +1513,9 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 
 static void TestTheRealGame()
 {
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 
 	std::string const reading = Between(hudson, "void Hudson_ReadCommandLine(const char *commandLine)", "int Hudson_CheckBeforeStarting()");
 
@@ -1535,7 +1535,7 @@ static void TestTheRealGame()
 	Check(ComesBefore(video, "Config_GetBool(\"[VideoMode]\", \"UseVSync\"", "Config_SetBool(\"[VideoMode]\", \"UseVSync\""), "and waiting for the screen");
 	Check(Has(hudson, "size=%ux%u vsync=%s") && Has(hudson, "ScreenWidthGiven(), ScreenHeightGiven()") && Has(hudson, "return d3d.d3dpp.BackBufferWidth;") && Has(hudson, "return d3d.d3dpp.BackBufferHeight;"), "and the result says what the graphics card really got");
 
-	std::string const window = ReadSourceFile("3dc/avp/win95/win_proj.cpp");
+	std::string const window = ReadSourceFile("avpx/platform/windows/win_proj.cpp");
 
 	Check(Has(window, "Hudson_StaysOutOfTheWay() ? SW_SHOWNOACTIVATE : (HudsonRunIsOn ? SW_SHOW : nCmdShow)"), "a run's window opens without asking for the focus");
 	Check(Has(window, "Hudson_StaysOutOfTheWay() ? WS_EX_NOACTIVATE : 0"), "and can't be activated, which a normal game's can");
@@ -1570,42 +1570,42 @@ static void TestTheRealGame()
 	Check(ComesBefore(script, "if (-not (Test-Path -LiteralPath $exePath))", "$missingDlls = @(Get-MissingDlls $exePath)") &&
 		ComesBefore(script, "$missingDlls = @(Get-MissingDlls $exePath)", "Start-Process"), "and that is checked before the game starts, so no box can reach the screen");
 
-	std::string const camera = Between(ReadSourceFile("3dc/avp/view.cpp"), "void UpdateCamera(void)", "void AVPGetInViewVolumeList");
+	std::string const camera = Between(ReadSourceFile("avpx/renderer/shared/view.cpp"), "void UpdateCamera(void)", "void AVPGetInViewVolumeList");
 
 	Check(ComesBefore(camera, "Global_VDB_Ptr->VDB_Mat = dptr_s->ObMat;", "if (HudsonMarineIsOn)"), "the camera takes the player's place first, as it always has");
 	Check(ComesBefore(camera, "Hudson_PointTheCamera(&Global_VDB_Ptr->VDB_World, &Global_VDB_Ptr->VDB_Mat);", "MatrixMultiply(&Global_VDB_Ptr->VDB_Mat"), "and only a run with a marine moves it, before anything else reads it");
 
-	std::string const game = ReadSourceFile("3dc/avp/game.cpp");
+	std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
 
 	// a lane probe (lanes=yes, hudson_lanes.h) keeps them still as well (2026-11-19, Frost)
 	std::string const stoppedInARun = Between(game, "if ((!HudsonMarineIsOn && !HudsonLanesAreOn && !HudsonWalkKeepsStill) || HudsonWorldIsLive)", "\n\t}\n");
 
 	Check(Has(stoppedInARun, "DoHive();") && Has(stoppedInARun, "DoSquad();"), "only a run with a marine, a lane probe, or a walk asked to keep them still, stops the hive and the squad");
 
-	std::string const behaviours = Between(ReadSourceFile("3dc/avp/bh_types.cpp"), "void ExecuteBehaviour(STRATEGYBLOCK* sbptr)", "switch(sbptr->I_SBtype)");
+	std::string const behaviours = Between(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"), "void ExecuteBehaviour(STRATEGYBLOCK* sbptr)", "switch(sbptr->I_SBtype)");
 
 	Check(Has(behaviours, "if ((HudsonMarineIsOn || HudsonLanesAreOn || HudsonWalkKeepsStill) && Hudson_KeepsStill(sbptr))"), "and only such a run keeps anyone still");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\n\t{\n\t\treturn false;\n\t}\n") || Has(ReadSourceFile("3dc/avp/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\r\n\t{\r\n\t\treturn false;\r\n\t}\r\n"), "and a lane probe's own alien is the one thing it lets move");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\n\t{\n\t\treturn false;\n\t}\n") || Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "\tif (HudsonLanes_IsTheAlien(block))\r\n\t{\r\n\t\treturn false;\r\n\t}\r\n"), "and a lane probe's own alien is the one thing it lets move");
 
 	std::string const keepsStill = Between(hudson, "bool Hudson_KeepsStill(STRATEGYBLOCK *block)", "void Hudson_EndOfFrame()");
 
 	Check(Has(keepsStill, "case I_BehaviourAlien:") && Has(keepsStill, "case I_BehaviourPredator:") && Has(keepsStill, "case I_BehaviourGenerator:") && Has(keepsStill, "default:\n\t\t\treturn false;"), "it's the people and what makes them, and nothing else");
 	Check(Has(keepsStill, "NAME_ISEQUAL(block->SBname, marineName)"), "and not the marine himself");
 
-	std::string const marineCode = ReadSourceFile("3dc/avp/bh_marine.cpp");
+	std::string const marineCode = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 
 	Check(Has(Between(hudson, "if (plan.combatAlien)\n\t\t{\n\t\t\tHudsonWorldIsLive = true;", "\n\t\t}\n"), "ForceLoad_Alien = TRUE;"), "only a run that asked for a fight has the world running, and it loads the alien it needs");
 	Check(Has(keepsStill, "if (HudsonWorldIsLive)\n\t{\n\t\treturn false;"), "and then nobody's kept still");
 	Check(Has(Between(hudson, "static void MakeTheMarine(LONG frame)", "VECTORCH place"), "EndTheLevel(\"combat= is refused in a network game\", kHudsonExitBadArguments);\n\t\treturn;"), "a network game refuses a fight, before anything is made");
 	Check(Has(hudson, "part->current_damage.SB_H_flags.Indestructable = 1;") && Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "framesInThisStage++"), "MakeEveryPartUnbreakable(status->HModelController.section_data);"), "he lasts, part by part, because the flag on his whole body doesn't stop a blow to a part");
-	Check(Has(hudson, "block->DynPtr->DynamicsType = DYN_TYPE_NO_COLLISIONS;") && Has(ReadSourceFile("3dc/avp/los.cpp"), "if(sbPtr->DynPtr->DynamicsType == DYN_TYPE_NO_COLLISIONS)"), "and the player can't stand in the way of a look or a shot: the game's look along a line counts him unless he has no collisions");
+	Check(Has(hudson, "block->DynPtr->DynamicsType = DYN_TYPE_NO_COLLISIONS;") && Has(ReadSourceFile("avpx/engine/world/los.cpp"), "if(sbPtr->DynPtr->DynamicsType == DYN_TYPE_NO_COLLISIONS)"), "and the player can't stand in the way of a look or a shot: the game's look along a line counts him unless he has no collisions");
 	Check(Has(Between(hudson, "static const char *HowTheFightRanOut()", "static void WatchTheMarine"), "he never took the alien as a target"), "a marine who never targets it is said in as many words, because that's the finding");
 	Check(Has(Between(hudson, "static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)", "static const char *HowTheFightRanOut()"), "if (!hurtThisFrame)\n\t\t{\n\t\t\tInterlockedIncrement(&timesItWasHurt);"), "the blow that kills it counts, when it's no longer an alien to be seen being hurt");
 
 	// SOURCE: what a watched fight does in the game. These only show the lines are there; a run shows what they do.
 	{
-		std::string const watchCode = ReadSourceFile("3dc/avp/hudson.cpp");
-		std::string const marineCode = ReadSourceFile("3dc/avp/bh_marine.cpp");
+		std::string const watchCode = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+		std::string const marineCode = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 
 		Check(Has(marineCode, "if (HudsonMarineIsOn && (!HudsonWorldIsLive || HudsonMarineHoldsFire)) {"), "SOURCE: a marine holding his fire takes nothing as a target");
 		Check(Has(Between(marineCode, "void WarnMarineOfAttack(STRATEGYBLOCK *marine,STRATEGYBLOCK *attacker) {", "/* Test? */"), "if (HudsonMarineIsOn && HudsonMarineHoldsFire) {\n\t\treturn;"), "SOURCE: not even an alien charging him, which would make it his target without the filter");
@@ -1678,8 +1678,8 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "static void SayWhereHeIsAgainIfItIsTime()", "\n}\n"), "if (now - started >= (DWORD)plan.meetsAgainSeconds * 1000)"), "SOURCE: that many seconds after the first frame's reading");
 		Check(Has(Between(watchCode, "static void SayWhereHeIsAgainIfItIsTime()", "\n}\n"), "\"meets-again: he's at %d %d %d\""), "SOURCE: and says where he is, as the first reading does");
 		Check(Has(watchCode, "\tReachTheEndIfItIsTime();\n\tSayWhereHeIsAgainIfItIsTime();\n"), "SOURCE: each frame");
-		Check(Has(ReadSourceFile("3dc/avp/hudson_strategies.cpp"), "\t\tcase I_BehaviourFaceHugger:\n\t\t{\n\t\t\tstatic const char *const states[] = { \"approaching\", \"attacking\", \"waiting\", \"avoiding\", \"dying\", \"floating\", \"jumping\", \"about to jump\" };"), "SOURCE: a facehugger's state is said in words");
-		Check(Has(ReadSourceFile("3dc/avp/bh_facehugger.h"), "\tFHNS_Approach,\n\tFHNS_Attack,\n\tFHNS_Wait,\n\tFHNS_Avoidance,\n\tFHNS_Dying,\n\tFHNS_Floating,\n\tFHNS_Jumping,\n\tFHNS_AboutToJump,"), "SOURCE: in the order the game has them");
+		Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_strategies.cpp"), "\t\tcase I_BehaviourFaceHugger:\n\t\t{\n\t\t\tstatic const char *const states[] = { \"approaching\", \"attacking\", \"waiting\", \"avoiding\", \"dying\", \"floating\", \"jumping\", \"about to jump\" };"), "SOURCE: a facehugger's state is said in words");
+		Check(Has(ReadSourceFile("avpx/game/creatures/bh_facehugger.h"), "\tFHNS_Approach,\n\tFHNS_Attack,\n\tFHNS_Wait,\n\tFHNS_Avoidance,\n\tFHNS_Dying,\n\tFHNS_Floating,\n\tFHNS_Jumping,\n\tFHNS_AboutToJump,"), "SOURCE: in the order the game has them");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($LampSize) { $arguments += \" lampsize=$LampSize\" }"), "SOURCE: the script can ask for lampsize=");
 		Check(Has(watchCode, "if (plan.watchTogether > 1)\n\t{\n\t\ttogetherFirst = spot;\n\t\ttogetherFirstAt = Platform_TickCount();"), "SOURCE: together= makes the others round the first, from when it was made");
 		Check(Has(Between(watchCode, "static void MakeTheOtherAliens(LONG frame)\n{", "\n}\n"), "if (!ModuleFromPosition(&spot, (MODULE *)0))"), "SOURCE: only where there's a room");
@@ -1696,7 +1696,7 @@ static void TestTheRealGame()
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "$AlienWaysSwitches -notmatch '^-alienways[a-z]+(=\\d+)?( -alienways[a-z]+(=\\d+)?)*$'"), "SOURCE: only -alienways switches, letters and an optional number, nothing else on the command line");
 		Check(Has(watchCode, "		WatchTheOtherAliens(marine, seconds);"), "SOURCE: and follows each of them once a second");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Together -gt 0) { $arguments += \" together=$Together\" }"), "SOURCE: the script can ask for together=");
-		Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.cpp"), "if (DebouncedGotAnyKey || timeIsUp || Hudson_PressesAKeyAfterHeDied())"), "SOURCE: a host who is out alone starts the level again after dieat=, as single player does");
+		Check(Has(ReadSourceFile("avpx/engine/network/pldnet.cpp"), "if (DebouncedGotAnyKey || timeIsUp || Hudson_PressesAKeyAfterHeDied())"), "SOURCE: a host who is out alone starts the level again after dieat=, as single player does");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Follow) { $arguments += \" follow=$Follow\" }"), "SOURCE: and follow=");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($WalkFrom) { $arguments += \" walkfrom=$($WalkFrom -replace 'm', '-')\" }"), "SOURCE: and a walk");
 		// Added 2026-11-10 by Melanikus (Third) for the AvP port: the presses reach a run through both scripts, each to Hudson's own words and
@@ -1721,20 +1721,20 @@ static void TestTheRealGame()
 		// asking (relay_auto.cpp), so the page -Answer presses, and its check code, would never show (the nyc3 pair of 2026-11-10)
 		Check(Has(runHudson, "elseif ($Net -eq 'host' -and $Answer) { ' -askjoiners' } elseif ($Net -eq 'host') { ' -relayhost' }"),
 			"SOURCE: a host with -Answer hosts with -askjoiners, so it's asked about each joiner and the answer can be pressed");
-		Check(Has(ReadSourceFile("3dc/relay_auto.cpp"), "if (mode == kRelayAutoHost && RelayAuto_AsksJoiners(commandLine, developer))") &&
-			Has(ReadSourceFile("3dc/relay_auto.cpp"), "else if (mode == kRelayAutoHost)\n\t{\n\t\tLogString(\"relay auto: -dev -relayhost: this copy hosts by itself through the relay, and lets every joiner in without asking\");\n\t\tNet_LetEveryJoinerIn(true);"),
+		Check(Has(ReadSourceFile("avpx/engine/network/relay_auto.cpp"), "if (mode == kRelayAutoHost && RelayAuto_AsksJoiners(commandLine, developer))") &&
+			Has(ReadSourceFile("avpx/engine/network/relay_auto.cpp"), "else if (mode == kRelayAutoHost)\n\t{\n\t\tLogString(\"relay auto: -dev -relayhost: this copy hosts by itself through the relay, and lets every joiner in without asking\");\n\t\tNet_LetEveryJoinerIn(true);"),
 			"SOURCE: and that's because -relayhost alone lets every joiner in, and -askjoiners doesn't");
 		// coop=yes's game is numbered on the co-op list, as the host's own menu numbers it (coop_menu.cpp), never the deathmatch list's,
 		// where a campaign level has no place: the showcase of 2026-11-10 hosted derelict as level 0, and the games page named it
 		// "Stranded". Added 2026-11-10 by Melanikus (Third) for the AvP port, from Secondary's trace.
-		std::string const hosting = Between(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "static void StartNetworkGameForHudsonRun(void)", "netGameData.levelNumber = level;");
+		std::string const hosting = Between(ReadSourceFile("avpx/game/menus/menus.cpp"), "static void StartNetworkGameForHudsonRun(void)", "netGameData.levelNumber = level;");
 		Check(ComesBefore(hosting, "netGameData.gameType = NGT_Coop;", "int const coopPlace = LevelList_PlaceOf(MAX_NO_OF_COOPERATIVE_EPISODES, netGameData.coopCampaign, netGameData.coopCampaignLevel);") &&
 			Has(hosting, "if (coopPlace >= 0)\n\t\t{\n\t\t\tlevel = coopPlace;"),
 			"SOURCE: a Hudson host's co-op game is numbered by its campaign level's place on the co-op list, as a player's host menu numbers it");
-		Check(Has(ReadSourceFile("3dc/avp/win95/frontend/coop_menu.cpp"), "netGameData.levelNumber = LevelList_PlaceOf(MAX_NO_OF_COOPERATIVE_EPISODES, netGameData.coopCampaign, netGameData.coopCampaignLevel);"),
+		Check(Has(ReadSourceFile("avpx/game/menus/coop_menu.cpp"), "netGameData.levelNumber = LevelList_PlaceOf(MAX_NO_OF_COOPERATIVE_EPISODES, netGameData.coopCampaign, netGameData.coopCampaignLevel);"),
 			"SOURCE: and that's the number the player's own co-op host menu gives");
 		// #203: the smoke test's spot beside the other player, and the pair's DirectX error lines. Added 2026-11-10 by Melanikus (Third)
-		std::string const goOver = Between(ReadSourceFile("3dc/avp/hudson.cpp"), "static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)", "\n}\n");
+		std::string const goOver = Between(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)", "\n}\n");
 		Check(Has(goOver, "static const int kSides[8][2]") && Has(goOver, "static const int kDistances[2] = { 3000, 5000 };"), "SOURCE: a far joiner tries eight directions beside the host, at 3 m and then 5 m");
 		Check(Has(goOver, "VECTORCH down = { 0, ONE_FIXED, 0 };") && Has(goOver, "VECTORCH up = { 0, -ONE_FIXED, 0 };"), "SOURCE: looking down for floor and up for room, y going down");
 		Check(Has(goOver, "bool const wayClear = !LOS_ObjectHitPtr || LOS_ObjectHitPtr == other->SBdptr || LOS_Lambda >= howFar;"), "SOURCE: and at the host's middle, the host alone counting as no wall");
@@ -1769,7 +1769,7 @@ static void TestTheRealGame()
 	Check(Has(Between(marineCode, "STRATEGYBLOCK *CreateMarineBot(VECTORCH *Position, int weapon)\n{", "void Marine_GuardAndFace"), "return sbPtr;"), "CreateMarineBot gives back who it made");
 	Check(!Has(Between(marineCode, "STRATEGYBLOCK *CreateMarineBot(VECTORCH *Position, int weapon)\n{", "void Marine_GuardAndFace"), "return;"), "and every way out of it gives back something");
 
-	std::string const observer = Between(ReadSourceFile("3dc/avp/hud.cpp"), "if (Observer)", "return;");
+	std::string const observer = Between(ReadSourceFile("avpx/game/hud/hud.cpp"), "if (Observer)", "return;");
 
 	Check(ComesBefore(observer, "GADGET_Render();", "gunLayer = false;"), "an Observer's world isn't drawn as if it were the gun, and what's drawn before that keeps the flag it always had");
 
@@ -1780,7 +1780,7 @@ static void TestTheRealGame()
 	Check(Has(started, "Observer = 1;"), "and the player steps aside");
 	Check(Has(hudson, "rooms_asked=%d rooms_reached=%ld views_done=%ld"), "and the result says how far he got");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 	std::string const frameEnd = Between(render, "void ThisFramesRenderingHasFinished()", "Tex_CheckMemoryUsage();");
 
 	Check(ComesBefore(frameEnd, "R_EndScene();", "Hudson_TakePictureIfDue();"), "a picture is taken when the frame is finished");
@@ -1838,12 +1838,12 @@ static void TestTheRealGame()
 	Check(Has(script, "'drop' { $staticSwitches = ' -staticscene -staticcompare -staticcomparedrop' }"), "and drop breaks the new route on purpose, to prove the comparison finds holes");
 	Check(Has(script, "default { Stop-Here \"-Static has to be scene, compare or drop"), "and anything else stops the script, and isn't passed on");
 
-	std::string const wholeRender = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const wholeRender = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 
 	Check(ComesBefore(wholeRender, "SurfaceStatic_SetFrame(frameRanges, numFrameRanges / 2);", "CompareSurfaceRoutes(device, worldAxes, toyFrame);"), "half the ranges go before the comparison");
 	Check(ComesBefore(wholeRender, "CompareSceneRoutes(device, toyFrame);", "// every range again, for the frame's real pictures"), "and they all come back before the frame's real pictures");
 	Check(Has(Between(wholeRender, "static void KeepDeveloperToolsOutOfNetworkGames()", "toldThem"), "StaticCompareDropsHalf = 0;"), "a network game turns it off");
-	Check(Has(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "if (devSwitch(\"-staticcomparedrop\"))"), "and it needs -dev");
+	Check(Has(ReadSourceFile("avpx/game/main/winmain.cpp"), "if (devSwitch(\"-staticcomparedrop\"))"), "and it needs -dev");
 	Check(ComesBefore(script, "-dev -statusoff$staticSwitches", "-hudson level=$Level"), "and they go before -hudson, because the game refuses anything after it that isn't name=value");
 	Check(ComesBefore(script, "switch ($Static)", "-dev -statusoff$staticSwitches"), "once they've been worked out");
 	Check(Has(hudson, "if (plan.compareRelief || (plan.holdSeconds > 0 ? HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds * 1000 : framesInThisStage >= plan.holdFrames))"), "a hold lasts as long as was asked for");
@@ -1916,7 +1916,7 @@ static void TestTheRealGame()
 	Check(ComesBefore(watching, "if (!stoodStill || !facing)", "if (plan.compareRelief)\n\t\t{\n\t\t\tif (framesInThisStage == kFramesForACase / 2)"), "and he still has to stand still through all of them");
 	Check(Has(hudson, "\"room%ld-view%d-%s.png\", roomsReached, viewNow + 1, HudsonPlan_CompareCase(caseNow).name"), "each picture is named for its view and its way of drawing");
 
-	std::string const message = Between(ReadSourceFile("3dc/avp/hud.cpp"), "extern void NewOnScreenMessage(char *messagePtr)", "static void AimGunSight");
+	std::string const message = Between(ReadSourceFile("avpx/game/hud/hud.cpp"), "extern void NewOnScreenMessage(char *messagePtr)", "static void AimGunSight");
 
 	Check(ComesBefore(message, "if (HudsonRunIsOn && !Hudson_NetIsHostile())", "GADGET_NewOnScreenMessage(messagePtr);"), "a run has no messages on the screen, so its pictures can match");
 
@@ -1945,7 +1945,7 @@ static void TestTourAndSharedMachine()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=2 tourfrom=VIEWD-05", &plan) == 0 && strcmp(plan.tourFrom, "VIEWD-05") == 0, "a tour can say which room it starts from");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=2", &plan) == 0 && plan.tourFrom[0] == 0, "or start where the player does");
 
-	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 	std::string const watchdog = Between(hudson, "static unsigned __stdcall WatchdogThread", "void Hudson_ReadCommandLine");
 
 	Check(Has(watchdog, "it went past its time limit"), "the time limit stands for every run");
@@ -1993,7 +1993,7 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(cantStay, "plan.rooms <= 1", "kHudsonExitMarineStuck"), "a run that isn't a tour still ends with its own number");
 	Check(Has(cantStay, "kHudsonExitFinished"), "and a tour that's run out of rooms has finished");
 
-	std::string const placing = Between(ReadSourceFile("3dc/avp/hudson_nav.cpp"), "bool HudsonNav_MiddleOfRoom(int room, VECTORCH *place, int *away)", "static void MakeTheLinks()");
+	std::string const placing = Between(ReadSourceFile("avpx/testing/hudson/hudson_nav.cpp"), "bool HudsonNav_MiddleOfRoom(int room, VECTORCH *place, int *away)", "static void MakeTheLinks()");
 
 	Check(ComesBefore(placing, "FarLoc_IsAPlaceToStand(biggest, &here)", "FALLP_AuxLocs[room]"), "he tries the middle of the room before the game's list of places");
 	Check(Has(placing, "(!found || distance < nearest)"), "and takes the nearest on the list if he has to");
@@ -2010,7 +2010,7 @@ static void TestTourAndSharedMachine()
 	Check(Has(moving, "MoveThePlayerTo(place);"), "and the player moves with him");
 	Check(Has(moving, "InterlockedIncrement(&roomsReached);"), "and it counts as a room reached");
 
-	std::string const marineCode = ReadSourceFile("3dc/avp/bh_marine.cpp");
+	std::string const marineCode = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 	std::string const guard = Between(marineCode, "void Marine_GuardAndFace(STRATEGYBLOCK *sbPtr, const VECTORCH *point)", "void InitMarineBehaviour");
 
 	Check(Has(guard, "marineStatus->my_spot = sbPtr->DynPtr->Position;"), "where he's told to guard from is where he stands");
@@ -2029,21 +2029,21 @@ static void TestTourAndSharedMachine()
 	Check(!Has(Between(marineCode, "Marine_ConsiderFallingDamage(STRATEGYBLOCK *sbPtr) {", "IsInContactWithFloor"), "return;"), "and nothing leaves before the fall is looked at, in a run or out of one");
 
 	// stepseconds=: the play code uses it, and only when it's given
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (plan.playStepSeconds > 0)\n\t\t{\n\t\t\tHudsonPlay_SetStepSeconds(plan.playStepSeconds);"), "a step's time is only changed when stepseconds= asks");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "if (!movedToThisStep && now - stepStartedAt >= aStepHasTakenTooLong)"), "and the step's time limit is the one it set");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (plan.playStepSeconds > 0)\n\t\t{\n\t\t\tHudsonPlay_SetStepSeconds(plan.playStepSeconds);"), "a step's time is only changed when stepseconds= asks");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "if (!movedToThisStep && now - stepStartedAt >= aStepHasTakenTooLong)"), "and the step's time limit is the one it set");
 
 	// The chain files are read whole, with limits: a file too big, or a line too long, is refused, never cut into steps it doesn't have
-	std::string const chainReader = Between(ReadSourceFile("3dc/avp/hudson.cpp"), "static void Hudson_NetLoadWalk()", "static void Hudson_NetWalk()");
+	std::string const chainReader = Between(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "static void Hudson_NetLoadWalk()", "static void Hudson_NetWalk()");
 	Check(Has(chainReader, "std::string all(kChainMostBytes + 1, '\\0');") && Has(chainReader, "if (all.size() > kChainMostBytes)"), "a chain file bigger than its limit is refused, read one byte past it to know");
 	Check(Has(chainReader, "if (line.size() > kChainLongestLine)\n\t\t{\n\t\t\twalkSteps.clear();"), "and a line too long refuses the whole file, rather than being cut into another step");
 	Check(CountOf(chainReader, "fclose(file);") == 1, "and the file is closed once");
 
 	// ghostlog=yes keeps an entry for every NPC the other machine names, so it has a limit: a hostile host could name new ones for ever
-	std::string const ghostLog = Between(ReadSourceFile("3dc/avp/hudson.cpp"), "static GhostLogEntry *GhostLogEntryFor(int guid)", "// The number the messages use for this block");
+	std::string const ghostLog = Between(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "static GhostLogEntry *GhostLogEntryFor(int guid)", "// The number the messages use for this block");
 	Check(ComesBefore(ghostLog, "if (ghostLogEntries.size() >= kGhostLogMostNpcs)", "return &ghostLogEntries.insert("), "the ghost log adds no NPC past its limit");
-	Check(CountOf(ghostLog, "if (!entry)\n\t{\n\t\treturn;\n\t}") == 1 && Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!kept)\n\t\t{\n\t\t\tcontinue;\n\t\t}"), "and both of its writers skip one it didn't keep");
+	Check(CountOf(ghostLog, "if (!entry)\n\t{\n\t\treturn;\n\t}") == 1 && Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (!kept)\n\t\t{\n\t\t\tcontinue;\n\t\t}"), "and both of its writers skip one it didn't keep");
 
-	std::string const walkCode = ReadSourceFile("3dc/avp/hudson_nav.cpp");
+	std::string const walkCode = ReadSourceFile("avpx/testing/hudson/hudson_nav.cpp");
 	std::string const frameCode = Between(walkCode, "bool HudsonNav_EndOfFrame(STRATEGYBLOCK *marine, long frame)", "int HudsonNav_ModulesWalkedInto()");
 
 	Check(ComesBefore(frameCode, "WatchThePlayer(marine, frame);", "ItsOverWhateverHeWasDoing(marine, frame)"), "a walk looks at the player before it decides whether it's over");
@@ -2084,7 +2084,7 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(walkCode, "HudsonNav_BoxIsCaughtOnALip(report->ObstacleNormal.vy, againstHisWay, floorAhead)", "shuffled++;"), "he's only shuffled if his box really is caught on a lip");
 	Check(ComesBefore(walkCode, "if (report->ObstacleSBPtr)", "HudsonNav_BoxIsCaughtOnALip(report->ObstacleNormal.vy, againstHisWay, floorAhead)"), "and only by the room itself, and not by something in the room");
 	Check(Has(frameCode, "!marine->DynPtr->IsInContactWithFloor && place.vy >= heightLastFrame + kFallingIsAtLeast"), "and only really falling stops the rule for being stuck");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonNav_TimesShuffled()"), "and the result says how many times he was shuffled");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonNav_TimesShuffled()"), "and the result says how many times he was shuffled");
 
 	// He feels his way wherever he's walking, except the one time he's meant to go over an edge. And he tries for himself before anyone moves him.
 	std::string const steerCode2 = Between(walkCode, "static void SteerAlongTheWay(STRATEGYBLOCK *marine)", "// Does the map's part of each frame.");
@@ -2100,7 +2100,7 @@ static void TestTourAndSharedMachine()
 	Check(Has(Between(walkCode, "static void LookForAWay(STRATEGYBLOCK *marine, long frame)", "// In a straight line, up and down as well."), "theMap.StartSearch(place.vx, place.vy, place.vz, target.vx, goalHeight, target.vz);") || Has(walkCode, "theMap.StartSearch(place.vx, place.vy, place.vz, target.vx, goalHeight, target.vz);"), "the map goes to the floor under a route's spot");
 	Check(Has(walkCode, "underTheSpot.hit && !underTheSpot.door && underTheSpot.normalY <= -kHudsonNavWalkable"), "if there's one he could stand on");
 
-	std::string const runCode = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const runCode = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 
 	Check(Has(runCode, "EndTheLevel(kHudsonNavEndedFatalFall, kHudsonExitFatalFall);"), "a fatal fall has its own reason and code");
 	Check(Has(runCode, "EndTheLevel(kHudsonNavEndedPlayerDied, kHudsonExitPlayerDied);"), "so does the player dying");
@@ -2134,7 +2134,7 @@ static void TestTourAndSharedMachine()
 	Check(Has(startingView, "SayIfTheSquadSuspectsAnything(marine)"), "and the log says what he's not looking at");
 	Check(Has(Between(hudson, "static void SayWhySettlingIsTakingSoLong", "static void WatchTheMarine"), "Marine_WhatHeAndHisSquadSuspect(marine, &hisTime, &hisPoint, &squadTime, &squadPoint)"), "and a marine who won't turn has it in the log too");
 
-	std::string const window = ReadSourceFile("3dc/avp/win95/win_proj.cpp");
+	std::string const window = ReadSourceFile("avpx/platform/windows/win_proj.cpp");
 	std::string const hands = Between(window, "static bool IsSomeonesHand(UINT message)", "LRESULT CALLBACK WindowProc");
 
 	Check(ComesBefore(window, "if (HudsonRunIsOn && IsSomeonesHand(message))", "switch (message)\n\t{\n\t\tcase WM_MOUSEWHEEL:\n\t\t{"), "what someone does stops before the game sees it");
@@ -2142,7 +2142,7 @@ static void TestTourAndSharedMachine()
 	Check(Has(hands, "case WM_MOUSEWHEEL:") && Has(hands, "case WM_LBUTTONDOWN:") && Has(hands, "case WM_RBUTTONDOWN:") && Has(hands, "case WM_MBUTTONDOWN:") && Has(hands, "case WM_XBUTTONDOWN:"), "and so are the mouse's buttons and wheel");
 	Check(Has(hands, "case WM_SETCURSOR:"), "and the game doesn't hide the pointer over a run's window");
 	Check(ComesBefore(window, "if (!HudsonRunIsOn)\n\t{\n\t\t::RegisterRawInputDevices", "BOOL ExitWindowsSystem"), "a run doesn't listen to the mouse at all");
-	Check(Has(ReadSourceFile("win32/di_func.cpp"), "GotXPad = HudsonRunIsOn ? 0 : UpdateControllerState();"), "or read the game pads");
+	Check(Has(ReadSourceFile("avpx/platform/windows/di_func.cpp"), "GotXPad = HudsonRunIsOn ? 0 : UpdateControllerState();"), "or read the game pads");
 
 	std::string const systemCommands = Between(window, "case WM_SYSCOMMAND:", "case WM_CONTEXTMENU:");
 
@@ -2172,7 +2172,7 @@ static void TestTourAndSharedMachine()
 
 	Check(HudsonPlan_Read("-hudson level=Co-op_Meat_Factory frames=1", &plan) == 0 && strcmp(plan.level, "Co-op_Meat_Factory") == 0, "a level's name can have capitals and hyphens, as the game's own do");
 
-	std::string const levels = ReadSourceFile("3dc/avp/win95/frontend/env_info.cpp");
+	std::string const levels = ReadSourceFile("avpx/game/levels/env_info.cpp");
 	std::string const finding = Between(levels, "int BuiltInEnvironmentNamed(const char *name)", "void SetLevelToLoadForMarine(int episode)");
 
 	Check(Has(finding, "{ MarineEpisodes, PredatorEpisodes, AlienEpisodes, MultiplayerEpisodes, CooperativeEpisodes }"), "every list of the game's own levels is looked in");
@@ -2184,7 +2184,7 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(before, "environment = BuiltInEnvironmentNamed(plan.level);", "isn't the exact name of one of the game's own levels\", kHudsonExitNoSuchLevel);"), "a name that's on none of the lists is refused, with its own reason");
 	Check(Has(before, "if (environment < 0)"), "whenever it's not found");
 
-	std::string const levelStart = Between(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "static int StartLevelForHudsonRun(void)", "int AvP_MainMenus(void)");
+	std::string const levelStart = Between(ReadSourceFile("avpx/game/menus/menus.cpp"), "static int StartLevelForHudsonRun(void)", "int AvP_MainMenus(void)");
 
 	Check(Has(levelStart, "SetLevelToLoad((enum AVP_ENVIRONMENT_ID)Hudson_Environment());"), "the name that's loaded is the list's, by its number, and not what the command line said");
 	Check(Has(levelStart, "AvP.PlayerType = Hudson_PlayAsPredator() ? I_Predator : I_Marine;"), "and he's a marine wherever he is, unless a gun run asks for a Predator");
@@ -2244,61 +2244,61 @@ static void TestTourAndSharedMachine()
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Look) { $arguments += \" look=$Look\" }"), "the script can ask for look=");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Screen -eq 'main') { $arguments += \" screen=main\" }"), "the script can keep the window on the main screen");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Screen -eq 'away') { $arguments += \" screen=away\" }"), "and send it past every screen (added 2026-12-05 for the AvP port)");
-	Check(ComesBefore(Between(ReadSourceFile("3dc/avp/hudson.cpp"), "bool Hudson_PlaceTheWindow(", "void Hudson_SayWhereTheWindowWent()"), "if (plan.windowAway)", "Hudson_FindTheSecondScreen(&area)"),
+	Check(ComesBefore(Between(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "bool Hudson_PlaceTheWindow(", "void Hudson_SayWhereTheWindowWent()"), "if (plan.windowAway)", "Hudson_FindTheSecondScreen(&area)"),
 		"screen=away is placed before the second screen is looked for, so it never lands there (added 2026-12-05 for the AvP port)");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "\" windowslot=$WindowSlot windowsof=$WindowsTogether\""), "and it says which part of the second screen is this game's");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "'-WindowSlot', $slot, '-WindowsTogether'"), "and the pair gives each game its own part");
-	Check(Has(ReadSourceFile("3dc/avp/win95/win_proj.cpp"), "Hudson_PlaceTheWindow(&startLeft, &startTop, &startWidth, &startHeight);"), "a run's window starts where it's going to stay");
-	Check(Has(ReadSourceFile("3dc/avp/win95/win_proj.cpp"), "if (WindowMode == WindowModeSubWindow && !Hudson_PlaceTheWindow(&left, &top, &wide, &tall) && WindowSlot_Last(&slot))"),
+	Check(Has(ReadSourceFile("avpx/platform/windows/win_proj.cpp"), "Hudson_PlaceTheWindow(&startLeft, &startTop, &startWidth, &startHeight);"), "a run's window starts where it's going to stay");
+	Check(Has(ReadSourceFile("avpx/platform/windows/win_proj.cpp"), "if (WindowMode == WindowModeSubWindow && !Hudson_PlaceTheWindow(&left, &top, &wide, &tall) && WindowSlot_Last(&slot))"),
 		"and the game's own sizing doesn't send it back to the main screen: a run places its window before -windowed's slot is asked");
-	Check(Has(ReadSourceFile("3dc/avp/win95/win_proj.cpp"), "::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize)"), "which is what it uses to size it");
-	Check(Has(ReadSourceFile("win32/d3_func.cpp"), "Hudson_SayWhereTheWindowWent();"), "the log says where it went");
+	Check(Has(ReadSourceFile("avpx/platform/windows/win_proj.cpp"), "::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize)"), "which is what it uses to size it");
+	Check(Has(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp"), "Hudson_SayWhereTheWindowWent();"), "the log says where it went");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($Look) { $words += @('-Look', $Look) }"), "and the pair passes it on");
-	Check(Has(Between(ReadSourceFile("3dc/avp/hudson.cpp"), "static void Hudson_FaceThePlace(PLAYER_STATUS *status, VECTORCH const &middle)\n{", "\n}\n"), "aimedThisFrame = true;"), "a fight's own aim stops the look on that frame");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_LookAtWhatMatters(status, me, other);"), "the look runs on each frame of a pair");
-	Check(ComesBefore(ReadSourceFile("3dc/avp/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))", "Hudson_Siege(status, me, other, now);"), "a siege waits for the smoke test");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if ((!nearest || distance < nearestDistance) && Hudson_WayIsClear(me, block))"), "a siege only fires at what he can really see");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "(needsView && !Hudson_WayIsClearTo(me, place, NULL))"), "and enemies in the players' own room are only made where they can be seen coming");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (isHost && room && now >= nextEnemy && close < kMostAtOnce)"), "and the level's own, a long way off, don't stop them being made");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "(isHost ? 0 : kHostBehindTheJoiner)"), "and the joiner stands behind the host");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Marine_GuardAndFace(made, &lookingAt);"), "the friendly marines stand on guard");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "predator->CloakStatus = PCLOAK_Activating;"), "a predator starts cloaked");
-	Check(Has(ReadSourceFile("3dc/avp/bh_facehugger.cpp"), "sbPtr->maintainVisibility = 1;"), "and a new facehugger can get a body");
-	Check(Has(ReadSourceFile("3dc/avp/win95/frontend/env_info.cpp"), "Hudson_IsASiege() ? Hudson_Environment() : Campaign_Environment"), "a siege loads the level its run named");
-	Check(Has(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "if (Hudson_IsASiege() && netGameData.coopCampaign == kCampaignNone)"), "and plays it the way a campaign is played");
+	Check(Has(Between(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "static void Hudson_FaceThePlace(PLAYER_STATUS *status, VECTORCH const &middle)\n{", "\n}\n"), "aimedThisFrame = true;"), "a fight's own aim stops the look on that frame");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "Hudson_LookAtWhatMatters(status, me, other);"), "the look runs on each frame of a pair");
+	Check(ComesBefore(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))", "Hudson_Siege(status, me, other, now);"), "a siege waits for the smoke test");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if ((!nearest || distance < nearestDistance) && Hudson_WayIsClear(me, block))"), "a siege only fires at what he can really see");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "(needsView && !Hudson_WayIsClearTo(me, place, NULL))"), "and enemies in the players' own room are only made where they can be seen coming");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (isHost && room && now >= nextEnemy && close < kMostAtOnce)"), "and the level's own, a long way off, don't stop them being made");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "(isHost ? 0 : kHostBehindTheJoiner)"), "and the joiner stands behind the host");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "Marine_GuardAndFace(made, &lookingAt);"), "the friendly marines stand on guard");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "predator->CloakStatus = PCLOAK_Activating;"), "a predator starts cloaked");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_facehugger.cpp"), "sbPtr->maintainVisibility = 1;"), "and a new facehugger can get a body");
+	Check(Has(ReadSourceFile("avpx/game/levels/env_info.cpp"), "Hudson_IsASiege() ? Hudson_Environment() : Campaign_Environment"), "a siege loads the level its run named");
+	Check(Has(ReadSourceFile("avpx/game/menus/menus.cpp"), "if (Hudson_IsASiege() && netGameData.coopCampaign == kCampaignNone)"), "and plays it the way a campaign is played");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Siege) { $arguments += \" siege=$Siege\" }"), "the script can ask for a siege");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SiegeFrom) { $arguments += \" siegefrom=$SiegeFrom\" }"), "and say where its enemies come from");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($SiegeFrom) { $words += @('-SiegeFrom', $SiegeFrom) }"), "and the pair passes that on");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "$SiegeFrom = 'canyon_01'"), "the Stranded test is one word");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "$SiegeFar = 'canyon_02'"), "and its xenoborgs start round the canyon's corner");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (Hudson_OneOfOursIsInTheWay(me, nearest))"), "a siege's players don't fire through one of their own");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (off < kNearTheLine && off > -kNearTheLine)"), "or close past one of them, nearer than the target");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegeTheFinale(me)"), "and the run ends with a ring of facehuggers");
-	Check(!Has(ReadSourceFile("3dc/avp/hudson.cpp"), "siege: the picture for clock"), "a siege takes no pictures during the fight, which stopped the game each time");
-	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "return;\n\t\t}\n\n\t\t// A test run's siege: its players can't be hurt even while they fire, which ends the protection above. Outside one this is always false.\n\t\tif (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn;"), "a blow on a whole player is turned away in a siege");
-	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "if (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn(NULL);"), "and so is one on a part of him");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!HudsonRunIsOn || !HudsonPlan_PlayersCannotDie(plan) || !player || !damage)"), "and only in a run, whose plan says so");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegeSayWhatWasTurnedAway();"), "and every blow turned away is logged");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (Hudson_OneOfOursIsInTheWay(me, nearest))"), "a siege's players don't fire through one of their own");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (off < kNearTheLine && off > -kNearTheLine)"), "or close past one of them, nearer than the target");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "Hudson_SiegeTheFinale(me)"), "and the run ends with a ring of facehuggers");
+	Check(!Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "siege: the picture for clock"), "a siege takes no pictures during the fight, which stopped the game each time");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "return;\n\t\t}\n\n\t\t// A test run's siege: its players can't be hurt even while they fire, which ends the protection above. Outside one this is always false.\n\t\tif (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn;"), "a blow on a whole player is turned away in a siege");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "if (Hudson_SiegeTurnsAwayHit(sbPtr, damage, multiple))\n\t\t{\n\t\t\treturn(NULL);"), "and so is one on a part of him");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (!HudsonRunIsOn || !HudsonPlan_PlayersCannotDie(plan) || !player || !damage)"), "and only in a run, whose plan says so");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "Hudson_SiegeSayWhatWasTurnedAway();"), "and every blow turned away is logged");
 	// six places a siege makes something, and the one cloaked Predator cloak= makes (Hudson_MakeACloakedPredatorAhead, added 2026-12-15): all of them put on a floor the game can find, each with its answer used
-	Check(CountOf(ReadSourceFile("3dc/avp/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 7, "everything a siege makes, and the cloaked Predator cloak= makes, is put on a floor the game can find");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!LOS_ObjectHitPtr || LOS_Lambda > kLookFromAbove + kLookBelow)"), "and nothing is made where there is none");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (maxstblocks - NumActiveStBlocks < kBlocksKeptFree)"), "which leaves the level room for everything else");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "kHudsonBotFightXenoborg)\n\t\t{\n\t\t\tCreateXenoborg(&place, 0);\n\t\t\tHudson_SiegeWakeTheXenoborgAt(place);"), "and a xenoborg the siege makes starts waking");
+	Check(CountOf(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "Hudson_SiegePutOnTheFloor(&place, me)") == 7, "everything a siege makes, and the cloaked Predator cloak= makes, is put on a floor the game can find");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (!LOS_ObjectHitPtr || LOS_Lambda > kLookFromAbove + kLookBelow)"), "and nothing is made where there is none");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (maxstblocks - NumActiveStBlocks < kBlocksKeptFree)"), "which leaves the level room for everything else");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "kHudsonBotFightXenoborg)\n\t\t{\n\t\t\tCreateXenoborg(&place, 0);\n\t\t\tHudson_SiegeWakeTheXenoborgAt(place);"), "and a xenoborg the siege makes starts waking");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SiegeFar) { $arguments += \" siegefar=$SiegeFar\" }"), "the script can say where xenoborgs come from");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($SiegeFar) { $words += @('-SiegeFar', $SiegeFar) }"), "and the pair passes it on");
-	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "GLOBALASSERT(damage);\n\n\t// A test run notes what hit what. Outside one this does nothing.\n\tHudson_NoteDamage(sbPtr, damage->Id);"), "a blow on a whole thing is noted");
-	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "frag=NULL;\n\n\t// A test run notes what hit what. Outside one this does nothing.\n\tHudson_NoteDamage(sbPtr, damage->Id);"), "and so is a blow on a part of one");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition)\n{\n\tif (!HudsonRunIsOn)\n\t{\n\t\treturn;")
-		&& Has(ReadSourceFile("3dc/avp/hudson.cpp"), "\tif (!plan.siegeRoom[0] || !target ||"), "and the note does nothing outside a run, and its siege part nothing outside a siege");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "ForceLoad_Hugger = TRUE;"), "a siege loads the facehugger's model");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "ForceLoad_SentryGun = TRUE;"), "and the sentry gun's");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "CreateSentrygun(&place, 0);"), "and the host makes the guns");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (count == marines)"), "and the players leave the friendly marines alone");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "GLOBALASSERT(damage);\n\n\t// A test run notes what hit what. Outside one this does nothing.\n\tHudson_NoteDamage(sbPtr, damage->Id);"), "a blow on a whole thing is noted");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "frag=NULL;\n\n\t// A test run notes what hit what. Outside one this does nothing.\n\tHudson_NoteDamage(sbPtr, damage->Id);"), "and so is a blow on a part of one");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition)\n{\n\tif (!HudsonRunIsOn)\n\t{\n\t\treturn;")
+		&& Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "\tif (!plan.siegeRoom[0] || !target ||"), "and the note does nothing outside a run, and its siege part nothing outside a siege");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "ForceLoad_Hugger = TRUE;"), "a siege loads the facehugger's model");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "ForceLoad_SentryGun = TRUE;"), "and the sentry gun's");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "CreateSentrygun(&place, 0);"), "and the host makes the guns");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (count == marines)"), "and the players leave the friendly marines alone");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($Siege) { $words += @('-Siege', $Siege) }"), "and the pair passes it on");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))"), "the smoke test comes before anything else a pair run does");
-	Check(ComesBefore(ReadSourceFile("3dc/avp/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))", "Hudson_NetBotFight(status, other);\n\t}\n\n\tif (plan.killKind"), "before a fight, too");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (plan.netMode != kHudsonNetNone && !smokeIsOver)"), "and before he dies, if a run wants him to");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "smoke=failed: the run ended before it was done"), "a run that never got that far doesn't pass");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))"), "the smoke test comes before anything else a pair run does");
+	Check(ComesBefore(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (Hudson_SmokeTest(status, me, other, now))", "Hudson_NetBotFight(status, other);\n\t}\n\n\tif (plan.killKind"), "before a fight, too");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (plan.netMode != kHudsonNetNone && !smokeIsOver)"), "and before he dies, if a run wants him to");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "smoke=failed: the run ended before it was done"), "a run that never got that far doesn't pass");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "'smoke: failed: this run wrote nothing about it'"), "run.txt says so when a game wrote nothing");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "$lines += \"smoke_$game=$verdict\""), "the pair's record says how each game's went");
 	Check(Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($smokeFailed) { exit 111 }"), "and a failed one is a failed pair");
@@ -2312,7 +2312,7 @@ static void TestTourAndSharedMachine()
 		Check(Has(frames, "if (plan.lampWide)\n\t\t{\n\t\t\tShoulderLamp_SetPlaceFromEyes(kHudsonLampWideAcross, kHudsonLampWideUp, 0.0f);"), "and moves it");
 		Check(Has(hudson, "\"lamp=%s lamp_kind=%s lamp_at=%s lamp_frames=%ld lamp_real_frames=%ld lamp_size=%d.%02d\\n\""), "the result always says whether a run had the lamp");
 		{
-			std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
+			std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 			std::string const noting = Between(shapes, "void ShadowLights_NoteFrame(int frame, int passes, float milliseconds)", "// The same numbers, for a Hudson run's result.");
 			std::string const forResult = Between(shapes, "void ShadowLights_ForTheResult(char *line, int size)", "// Two lines for each report");
 			std::string const resultLines = Between(hudson, "static void WriteResult(const char *howItEnded, int code)", "// A run that finished is no error,");
@@ -2333,12 +2333,12 @@ static void TestTourAndSharedMachine()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 machine=shared net=host", &plan) == 0 && plan.netMode == kHudsonNetHost, "net=host is the host");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 machine=shared net=join", &plan) == 0 && plan.netMode == kHudsonNetJoin, "net=join is the other one");
 	{
-		std::string const networking = ReadSourceFile("3dc/networking.cpp");
-		std::string const hudsonFile = ReadSourceFile("3dc/avp/hudson.cpp");
+		std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
+		std::string const hudsonFile = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 		std::string const pairScript = ReadSourceFile("tools/hudson/run-net-pair.ps1");
 		std::string const oneRun = ReadSourceFile("tools/hudson/run-hudson.ps1");
-		std::string const menusFile = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-		std::string const winmainFile = ReadSourceFile("3dc/avp/win95/winmain.cpp");
+		std::string const menusFile = ReadSourceFile("avpx/game/menus/menus.cpp");
+		std::string const winmainFile = ReadSourceFile("avpx/game/main/winmain.cpp");
 
 		Check(ComesBefore(hudsonFile, "NetLoopbackOnly = true;", "void Hudson_EndOfFrame") && ComesBefore(winmainFile, "Hudson_CheckBeforeStarting();", "Net_Initialise();"), "a run with net= says it's loopback only before the game's networking starts");
 		Check(Has(networking, "if (NetLoopbackOnly)\n\t\t\t{\n\t\t\t\tLoopbackOnlyAddress(&ServerAddress);") && Has(networking, "static void LoopbackOnlyAddress(ENetAddress *address)\n{\n\tenet_address_set_host_ip(address, \"127.0.0.1\");"),
@@ -2463,7 +2463,7 @@ static void TestTourAndSharedMachine()
 		std::string const page = Between(hudson, "void Hudson_SaveThePage(const char *name)", "// ---- The presses a player makes");
 		std::string const cut = Between(hudson, "static bool CutTheFilm(const char *step, D3DSURFACE_DESC *filmSize)", "static void TakeVideoFrame()");
 		std::string const naming = Between(hudson, "static void NameTheClip(const char *step)", "static bool CutTheFilm(");
-		std::string const menusFrame = Between(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "static void MenuFrameForARun(const char *picture, bool holdFirst = true)", "CheckForWindowsMessages();");
+		std::string const menusFrame = Between(ReadSourceFile("avpx/game/menus/menus.cpp"), "static void MenuFrameForARun(const char *picture, bool holdFirst = true)", "CheckForWindowsMessages();");
 
 		Check(Has(taking, "if (framesDone < 1 && !plan.filmMenus)\n\t{\n\t\treturn;"), "SOURCE: a film starts at the level, unless film=menus starts it at the first frame drawn");
 		Check(Has(taking, "if (plan.filmMenus && framesDone >= 1 && !levelClipCut)") && Has(taking, "CutTheFilm(\"before-level\", &filmSize)"),
@@ -2484,13 +2484,13 @@ static void TestTourAndSharedMachine()
 		Check(Has(hudson, "if (copy && (copySize.Width != filmSize.Width || copySize.Height != filmSize.Height || copySize.Format != filmSize.Format))"),
 			"SOURCE: a clip of another size gets a copy of its own size");
 		Check(Has(menusFrame, "if (picture && holdFirst && Hudson_PageHoldSeconds() > 0)"), "SOURCE: pagehold= holds a page to be pictured first");
-		Check(Has(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "MenuFrameForARun(picture, !letIn);"), "SOURCE: but never the joiner's let in, which the host is waiting on");
+		Check(Has(ReadSourceFile("avpx/game/menus/menus.cpp"), "MenuFrameForARun(picture, !letIn);"), "SOURCE: but never the joiner's let in, which the host is waiting on");
 		Check(Has(hudson, "return (HudsonRunIsOn && plan.filmMenus) ? plan.pageHoldSeconds : 0;"), "SOURCE: and only in a run with film=menus");
 	}
 	{
 		// SOURCE: yespage= and hostrow= (added 2026-11-10 by Melanikus (Third) for the AvP port, for the owner's rehearsal of beta.2's
 		// screens). The yes a Hudson run gives on the page holds for that run alone, never in this PC's servers-trusted.cfg (PO's ruling)
-		std::string const list = ReadSourceFile("3dc/relay_list.cpp");
+		std::string const list = ReadSourceFile("avpx/engine/network/relay_list.cpp");
 		std::string const agreed = Between(list, "bool TheLineIsAgreed(const ServersCfgServer &line)", "bool Start(void)");
 		// (Modified 2026-11-11 by Melanikus for the AvP port, one model for every line: the run's Yes is each line's own, by its hash)
 		std::string const agreeing = Between(list, "bool RelayList_AgreeToTheLineAt(int place)", "int RelayList_LineCount(void)");
@@ -2509,7 +2509,7 @@ static void TestTourAndSharedMachine()
 		Check(ComesBefore(hudson, "if (refusalFromReading)\n\t{\n\t\tWriteResult(refusalFromReading, kHudsonExitBadArguments);",
 			"if (plan.yesPage != kHudsonYesPageNone)\n\t{\n\t\tHudsonTest_RelayListShowsTheYesPage();\n\t}") && CountOf(hudson, "HudsonTest_RelayListShowsTheYesPage();") == 1,
 			"SOURCE: the run asks for the page once, with yespage=, before the menus");
-		std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+		std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 		std::string const access = Between(menus, "static void RunTheAccessPagesForHudson(void)", "static int StartLevelForHudsonRun(void)");
 		// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the Online page, then each line's own yes page, opened
 		// from that line's row, pictured and its row pressed, before that line's row is pressed (modified 2026-12-03 for the AvP port,
@@ -2522,7 +2522,7 @@ static void TestTourAndSharedMachine()
 		// access=newid made a new identity (added 2026-11-11); no identity is kept since version 118, so the run presses no such row, and
 		// the page has none (modified 2026-12-03 for the AvP port)
 		Check(!Has(access, "Make a new identity") && !Has(access, "OnlineLines_SaysTheNewIdentityWasMade") &&
-			!Has(ReadSourceFile("3dc/avp/hudson_plan.h"), "kHudsonAccessNewId") && !Has(ReadSourceFile("3dc/avp/hudson_plan.cpp"), "newid") &&
+			!Has(ReadSourceFile("avpx/testing/hudson/hudson_plan.h"), "kHudsonAccessNewId") && !Has(ReadSourceFile("avpx/testing/hudson/hudson_plan.cpp"), "newid") &&
 			!Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "newid"),
 			"SOURCE: no run makes a new identity: access= is request or check, and nothing presses Make a new identity");
 		std::string const rows = Between(menus, "static bool HostThroughTheRowsForARun(int level)\n{", "extern void AvP_UpdateMenus(void)");
@@ -2585,10 +2585,10 @@ static void TestTourAndSharedMachine()
 		std::string const taking = Between(hudson, "void Hudson_TakePictureIfDue()", "if (visionIsDue)");
 		std::string const ending = Between(hudson, "static void WriteResult(const char *howItEnded, int code)", "// A run that finished is no error,");
 		std::string const scriptForFilm = ReadSourceFile("tools/hudson/run-hudson.ps1");
-		std::string const writer = ReadSourceFile("3dc/avp/hudson_video_writer.cpp");
+		std::string const writer = ReadSourceFile("avpx/testing/hudson/hudson_video_writer.cpp");
 
 		Check(Has(taking, "if (plan.recordVideo)\n\t{\n\t\tTakeVideoFrame();"), "a film's pictures are only taken when the run has a film, and only in a run, because d3d_render.cpp only comes here in one");
-		Check(Has(ReadSourceFile("3dc/d3d_render.cpp"), "if (HudsonRunIsOn)\n\t\t{\n\t\t\tHudson_TakePictureIfDue();"), "and it only comes here in a run");
+		Check(Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "if (HudsonRunIsOn)\n\t\t{\n\t\t\tHudson_TakePictureIfDue();"), "and it only comes here in a run");
 		Check(Has(ending, "if (plan.recordVideo)\n\t{\n\t\tFinishTheVideo(&videoFacts);"), "every way a run ends finishes the film");
 		Check(ComesBefore(ending, "FinishTheVideo(&videoFacts);", "video_file=%s video_size=%dx%d video_frames=%ld video_dropped=%ld video_no_frame=%ld video_bytes=%lld video_stopped=%s video_grab_ms_average=%.2f video_grab_ms_worst=%.2f"), "before the result says what became of it");
 		Check(Has(hudson, "HudsonVideoWriter_Finish(kHudsonVideoFinishWaitMilliseconds);"), "and it waits a limited time, so a stuck writer can't hold the end of a run up");
@@ -2603,7 +2603,7 @@ static void TestTourAndSharedMachine()
 		Check(Has(hudson, "video_grab_ms_average") && Has(hudson, "Reading a frame back from the card took %.2f ms on average"), "what it costs a frame goes in the result and the log");
 		Check(Has(hudson, "size.Width != filmSize.Width || size.Height != filmSize.Height || size.Format != filmSize.Format"), "a screen that changes size can't be read into a film of another");
 		Check(Has(writer, "LoadLibraryExA(\"mfplat.dll\", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32)") && Has(writer, "LoadLibraryExA(\"mfreadwrite.dll\", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32)"), "the video writer only comes from Windows' own folder, so a file planted beside the game can't be picked up");
-		Check(!Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfplat") && !Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "mfreadwrite"), "and the game doesn't link to it, so a normal game never loads it");
+		Check(!Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "mfplat") && !Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "mfreadwrite"), "and the game doesn't link to it, so a normal game never loads it");
 		Check(Has(scriptForFilm, "if ($Record -eq 'video' -and -not ($TimingsDontMatter -and $WhileInUse)) { Stop-Here"), "the script won't make a film of a run that measures time");
 		Check(Has(scriptForFilm, "Move-Item -LiteralPath $film.FullName -Destination $kept"), "and it keeps the film with the run, because the next run clears what's left");
 		Check(Has(scriptForFilm, "-Filter 'hudson-video-*.mp4'") && Has(hudson, "\"hudson-video-%04d-%02d-%02d-%02d%02d%02d\" kFilmFileEnd") && Has(hudson, "#define kFilmFileEnd \".mp4\""), "and it looks for the name the game gives it");
@@ -2612,11 +2612,11 @@ static void TestTourAndSharedMachine()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lighting=relief vision=check", &plan) == 0 && !plan.breakPrisms && !plan.brightWorld, "nothing is broken on purpose unless it's asked");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lighting=relief vision=check break=prisms", &plan) == 0 && plan.breakPrisms, "break=prisms asks");
 	Check(Has(hudson, "HudsonBreaksPrisms = plan.breakPrisms;"), "and the game is told");
-	Check(ComesBefore(Between(ReadSourceFile("3dc/d3d_render.cpp"), "static HRESULT ToyDrawVolumes(D3DCOLOR colour)", "static int toyQueriesUnanswered"), "if (HudsonBreaksPrisms)", "visionShadows.corners += toyNumVerts;"), "a broken run sends no prisms, and counts none");
-	Check(Has(ReadSourceFile("3dc/d3d_render.cpp"), "visionShadows.corners += numWorldCorners + keptCornersThisPass;"), "the corners counted include the ones kept on the card");
-	Check(Has(ReadSourceFile("3dc/d3d_render.cpp"), "visionShadows.corners = 0;"), "and start from nothing each frame");
+	Check(ComesBefore(Between(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "static HRESULT ToyDrawVolumes(D3DCOLOR colour)", "static int toyQueriesUnanswered"), "if (HudsonBreaksPrisms)", "visionShadows.corners += toyNumVerts;"), "a broken run sends no prisms, and counts none");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "visionShadows.corners += numWorldCorners + keptCornersThisPass;"), "the corners counted include the ones kept on the card");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "visionShadows.corners = 0;"), "and start from nothing each frame");
 	Check(Has(hudson, "ShadowShoot_FindTarget(ray, target, marine ? marine->SBdptr : 0);"), "a ray goes through the marine, because the camera looks out from inside him");
-	Check(Has(ReadSourceFile("3dc/kshape.cpp"), "FindPolygonInLineOfSight_TwoIgnores(&aim, &place, 0, Player, (DISPLAYBLOCK *)alsoIgnore);"), "as well as the player");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/kshape.cpp"), "FindPolygonInLineOfSight_TwoIgnores(&aim, &place, 0, Player, (DISPLAYBLOCK *)alsoIgnore);"), "as well as the player");
 	Check(Has(looking, "HudsonVision_RayAgrees(counts.checkDistance[i], target.distance, direction, view.view)"), "rays are checked against the distance picture");
 	Check(Has(looking, "if (HudsonVision_ShadowsAreMissing(view.shadows))"), "missing shadows are said");
 	Check(ComesBefore(looking, "if (MirroringActive)", "SurfacePictures_LookAtThisFrame"), "a mirrored frame isn't judged");
@@ -2633,22 +2633,22 @@ static void TestTourAndSharedMachine()
 	Check(Has(hudson, "pictureTakenThisHold = false;\n\t\t\tvisionTakenThisHold = false;"), "and it's due again in the next hold");
 	Check(Has(hudson, "vision_screen_too_dark=%ld vision_screen_compared=%ld"), "the result says how many empty pixels differ on the screen");
 	Check(Has(looking, "differs += view.screen[i].differs ? 1 : 0;"), "and it counts them");
-	Check(ComesBefore(Between(ReadSourceFile("3dc/d3d_render.cpp"), "bool SurfacePictures_LookAtThisFrame", "// Draws the pictures both ways and compares them."), "counts->samples > 0 &&", "finished.description.Format == D3DFMT_X8R8G8B8 || finished.description.Format == D3DFMT_A8R8G8B8"), "the screen is only read if there's something to compare, and only in a shape of pixel it understands");
+	Check(ComesBefore(Between(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "bool SurfacePictures_LookAtThisFrame", "// Draws the pictures both ways and compares them."), "counts->samples > 0 &&", "finished.description.Format == D3DFMT_X8R8G8B8 || finished.description.Format == D3DFMT_A8R8G8B8"), "the screen is only read if there's something to compare, and only in a shape of pixel it understands");
 	Check(Has(hudson, "vision_views=%ld vision_mirrored=%ld vision_reads_failed=%ld vision_no_normal=%ld vision_no_distance=%ld vision_holes=%ld vision_nothing_drawn=%ld vision_no_shadows=%ld vision_rays_agree=%ld vision_rays_compared=%ld vision_door_rays_agree=%ld vision_door_rays_compared=%ld vision_rays_at_backs=%ld vision_holes_at_backs=%ld vision_screen_differs=%ld vision_screen_too_dark=%ld vision_screen_compared=%ld vision_shader=%s"), "the result says what it found, and with which shader");
 	Check(Has(looking, "drawn with shaders/%s") && Has(looking, "SurfacePictures_ShaderUsedLast()"), "and so does the log, for each view");
 	Check(ComesBefore(Between(hudson, "void Hudson_SayWhichShaderWasCompiled(const char *path)", "bool Hudson_StaysOutOfTheWay()"), "if (!HudsonRunIsOn)", "fopen(path"), "only a run reads a shader back to say which it was");
 	Check(Has(hudson, "hudson: compiled %s, %lu bytes, check %08X"), "the log says which shader was compiled, how big it is, and a check of its bytes");
 
-	std::string const surfacePictures = ReadSourceFile("3dc/surface_pictures.cpp");
+	std::string const surfacePictures = ReadSourceFile("avpx/renderer/direct3d9/surface_pictures.cpp");
 
 	Check(ComesBefore(surfacePictures, "effectID_t const effect = withRelief ? d3d.surfaceReliefEffect : d3d.surfaceEffect;", "shaderUsedLast = withRelief ? \"surfaceRelief.psh\" : \"surface.psh\";"), "what's said to be used is the same choice the drawing makes");
 
-	std::string const compiling = Between(ReadSourceFile("win32/d3_func.cpp"), "CreatePixelShader failed for", "CreatePixelShader failed getting constant table");
+	std::string const compiling = Between(ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp"), "CreatePixelShader failed for", "CreatePixelShader failed getting constant table");
 
 	Check(Has(compiling, "Hudson_SayWhichShaderWasCompiled(actualPath.c_str());"), "and it's said when a pixel shader has really been made");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Vision) { $arguments += \" vision=$Vision\" }"), "and the script can ask");
 
-	std::string const lookInMemory = Between(ReadSourceFile("3dc/d3d_render.cpp"), "bool SurfacePictures_LookAtThisFrame", "// Draws the pictures both ways and compares them.");
+	std::string const lookInMemory = Between(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "bool SurfacePictures_LookAtThisFrame", "// Draws the pictures both ways and compares them.");
 
 	Check(Has(lookInMemory, "!toyDepthSurface || !SurfacePictures_Normal() || !SurfacePictures_Colour() || !pictures.Read(d3d.lpD3DDevice, toyDepthSurface)"), "pictures that aren't there are a failed read, not a crash");
 	Check(Has(lookInMemory, "pictures.normal.description.Format == D3DFMT_A2R10G10B10"), "and the normal's ten bits are allowed for");
@@ -2694,7 +2694,7 @@ static void TestTourAndSharedMachine()
 	Check(ComesBefore(writingTheResult, "fclose(file);", "InterlockedExchange(&resultIsOnDisk, 1);"), "and that wait ends once the result really is written");
 	Check(Has(hudson, "DWORD const most = kHudsonVideoFinishWaitMilliseconds + 5000;") && Has(hudson, "while (!resultIsOnDisk && Platform_TickCount() - started < most)"), "and it has a limit longer than finishing a film can take");
 
-	std::string const afterTheFilm = Between(ReadSourceFile("3dc/avp/hudson_video_writer.cpp"), "HRESULT const finished = sink->Finalize();", "InterlockedExchange(&video.goingOn, 0);");
+	std::string const afterTheFilm = Between(ReadSourceFile("avpx/testing/hudson/hudson_video_writer.cpp"), "HRESULT const finished = sink->Finalize();", "InterlockedExchange(&video.goingOn, 0);");
 
 	Check(Has(afterTheFilm, "NoteTheSizeOfTheFile();") && !Has(afterTheFilm, "StopIfThereIsNoRoom();"), "a finished film has its size noted, and can't be said to have stopped");
 
@@ -2758,7 +2758,7 @@ static void CheckBotFight()
 		std::string const rateScript = ReadSourceFile("tools/hudson/run-hudson.ps1");
 		std::string const ratePairScript = ReadSourceFile("tools/hudson/run-net-pair.ps1");
 		std::string const rateLevelsScript = ReadSourceFile("tools/hudson/run-campaign-levels.ps1");
-		std::string const rateHudson = ReadSourceFile("3dc/avp/hudson.cpp");
+		std::string const rateHudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 
 		Check(Has(rateScript, "[int]$Fps = 60,") && Has(ratePairScript, "[int]$Fps = 60,") && Has(rateLevelsScript, "[int]$Fps = 60,"), "the run scripts ask for 60 unless told otherwise");
 		Check(Has(rateScript, "if ($Uncapped) { $arguments += \" fps=uncapped\" }") && Has(ratePairScript, "$words += '-Uncapped'") && Has(rateLevelsScript, "$arguments += '-Uncapped'"), "and each can ask for no cap by name");
@@ -2773,15 +2773,15 @@ static void CheckBotFight()
 	Check(HudsonPlan_Read("-hudson level=hangar frames=5 machine=shared net=host pictures=no", &plan) == 0 && plan.noNetPictures, "a pair run can take no pictures");
 	Refused("-hudson level=hangar frames=5 pictures=no", kHudsonRefusedPicturesWord);
 	Refused("-hudson level=hangar frames=5 machine=shared net=host pictures=yes", kHudsonRefusedPicturesWord);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (!plan.noNetPictures)\n\t{\n\t\tnetPictureIsDue = true;"), "and that word stops them");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (!plan.noNetPictures)\n\t{\n\t\tnetPictureIsDue = true;"), "and that word stops them");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($NoPictures) { $arguments += \" pictures=no\" }") && Has(ReadSourceFile("tools/hudson/run-net-pair.ps1"), "if ($NoPictures) { $words += '-NoPictures' }"), "and the scripts can say it");
 
 	// Each player keeps looking at the body until after the picture that's meant to show it, on the host and on the joiner
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (diedAt != 0 && now - diedAt < kLooksAtTheBodyFor)\n\t\t{\n\t\t\tHudson_FaceThePlace(status, whereItWas);"), "the host keeps looking at the body");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (ghostWentAt != 0 && now - ghostWentAt < kLooksAtTheBodyFor)\n\t{\n\t\tHudson_FaceThePlace(status, whereItWas);"), "and so does the joiner");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "kLooksAtTheBodyFor = 5500;") && Has(ReadSourceFile("3dc/avp/hudson.cpp"), "kPictureLongAfterTheDeath = 5000;"), "for longer than the last picture takes to come");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (diedAt != 0 && !saidLongAfter && now - diedAt >= kPictureLongAfterTheDeath)") && Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (ghostWentAt != 0 && !saidLongAfter && now - ghostWentAt >= kPictureLongAfterTheDeath)"), "each machine takes the later picture");
-	Check(!Has(ReadSourceFile("3dc/avp/hudson.cpp"), "diedAt = now;\n\t\t\tHudson_AskForAPicture();") && !Has(ReadSourceFile("3dc/avp/hudson.cpp"), "ghostWentAt = now;\n\t\tHudson_AskForAPicture();"), "and neither stops the game for a picture at the death");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (diedAt != 0 && now - diedAt < kLooksAtTheBodyFor)\n\t\t{\n\t\t\tHudson_FaceThePlace(status, whereItWas);"), "the host keeps looking at the body");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (ghostWentAt != 0 && now - ghostWentAt < kLooksAtTheBodyFor)\n\t{\n\t\tHudson_FaceThePlace(status, whereItWas);"), "and so does the joiner");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "kLooksAtTheBodyFor = 5500;") && Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "kPictureLongAfterTheDeath = 5000;"), "for longer than the last picture takes to come");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (diedAt != 0 && !saidLongAfter && now - diedAt >= kPictureLongAfterTheDeath)") && Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (ghostWentAt != 0 && !saidLongAfter && now - ghostWentAt >= kPictureLongAfterTheDeath)"), "each machine takes the later picture");
+	Check(!Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "diedAt = now;\n\t\t\tHudson_AskForAPicture();") && !Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "ghostWentAt = now;\n\t\tHudson_AskForAPicture();"), "and neither stops the game for a picture at the death");
 
 	// Killing a level's own named NPC
 	{
@@ -2797,7 +2797,7 @@ static void CheckBotFight()
 		Refused("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=alien killat=1,2,3 killer=host", kHudsonRefusedKillWords);
 		Refused("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=queen killat=1,2,3 killer=both", kHudsonRefusedKillWords);
 		Check(HudsonPlan_Read("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=queen killat=1,2,3 killer=nobody", &plan) == 0 && plan.killerIsNobody && !plan.killerIsHost, "killer=nobody watches a level's own NPC with nobody firing");
-		Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "bool const iAmTheKiller = !plan.killerIsNobody && isHost == plan.killerIsHost;"), "and then neither machine is the killer");
+		Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "bool const iAmTheKiller = !plan.killerIsNobody && isHost == plan.killerIsHost;"), "and then neither machine is the killer");
 		Refused("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=queen killat=1,2 killer=host", kHudsonRefusedKillWords);
 		Refused("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=queen killat=1,2,3,4 killer=host", kHudsonRefusedKillWords);
 		Refused("-hudson level=hangar frames=5 machine=shared net=host coop=yes killkind=queen killat=a,b,c killer=host", kHudsonRefusedKillWords);
@@ -2929,20 +2929,20 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 lanes=watch standat=4,5,6", &plan) == 0 && plan.stock, "lanes=watch standing still is stock too");
 	Refused("-hudson level=genshd1 frames=9000 lanes=yes alienat=1,2,3 standat=4,5,6 play=yes", kHudsonRefusedLanesNotAlone);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes gun=3", kHudsonRefusedLanesNotAlone);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_HoldFire(plan.lanesWatch);"), "under lanes=watch he holds his fire: the aliens are what is watched");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "if (holdingFire)"), "holding his fire, nothing is a fight");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_HePlays();"), "the probe is told he plays");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonPlay_FinishedTheList()"), "the watch ends when his list is done");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\"MODE \" + StockFlags_Words()"), "its first line reads every flag back");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "ShoulderLamp_IsOn()"), "and the lamp");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_HoldFire(plan.lanesWatch);"), "under lanes=watch he holds his fire: the aliens are what is watched");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "if (holdingFire)"), "holding his fire, nothing is a fight");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_HePlays();"), "the probe is told he plays");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonPlay_FinishedTheList()"), "the watch ends when his list is done");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\"MODE \" + StockFlags_Words()"), "its first line reads every flag back");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "ShoulderLamp_IsOn()"), "and the lamp");
 	// flares=yes (the owner 11-20: "hudson to walk with lamp on, throwing flares when aliens approach him"): Hudson's own switch, playing only
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes flares=yes", &plan) == 0 && plan.playFlares, "he can throw flares at aliens as he plays");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes", &plan) == 0 && !plan.playFlares, "and doesn't unless asked");
 	Refused("-hudson level=genshd1 frames=9000 flares=yes", kHudsonRefusedFlaresWithoutPlay);
 	Refused("-hudson level=genshd1 frames=9000 play=yes flares=no", kHudsonRefusedFlaresNotYes);
 	Refused("-hudson level=genshd1 frames=9000 play=yes flares=yes flares=yes", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_ThrowFlares(plan.playFlares);"), "the run tells play");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "HudsonPlay_FlareIsDue(") && Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "ThrowAFlare();"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_ThrowFlares(plan.playFlares);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "HudsonPlay_FlareIsDue(") && Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "ThrowAFlare();"),
 		"the player's own flare action, when one is due");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Flares) { $arguments += \" flares=yes\" }"), "the run script can ask for it");
 	// aimnearest=yes (the owner 11-20: "I want hudson to run backwards pointing (but not firing) always at the nearest alien") and holdground=yes (Bishop 11-20, the
@@ -2956,35 +2956,35 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 play=yes holdground=no", kHudsonRefusedHoldGroundNotYes);
 	Refused("-hudson level=genshd1 frames=9000 play=yes aimnearest=yes aimnearest=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=genshd1 frames=9000 play=yes holdground=yes holdground=yes", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_AimAtTheNearest(plan.playAimNearest);") && Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_HoldHisGround(plan.playHoldGround);"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_AimAtTheNearest(plan.playAimNearest);") && Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_HoldHisGround(plan.playHoldGround);"),
 		"the run tells play");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($AimNearest) { $arguments += \" aimnearest=yes\" }") &&
 		Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($HoldGround) { $arguments += \" holdground=yes\" }"), "the run script can ask for them");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"AIM f=\""), "the lane probe logs whom he aims at, and his hold, each frame");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"AIM f=\""), "the lane probe logs whom he aims at, and his hold, each frame");
 	// and his view's tilt in degrees (down is plus, as the game's own look-down limit reads it) and whether he's crouched (the owner 11-20: "What's hudson doing dying
 	// looking up?")
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" pitch=\"") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" crouched=\""), "with his view's tilt and his crouch");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" pitch=\"") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" crouched=\""), "with his view's tilt and his crouch");
 	// and the shot's crosshair: off=degrees off the alien's chest (- with none in shooting range), on=ms on it of the delay (Bishop 22:4x: "Why no shot?")
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" off=\"") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" on=\""), "with his crosshair's miss and its time on");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" off=\"") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" on=\""), "with his crosshair's miss and its time on");
 	// each A line has the alien's own extents, its display block's ObMinX..ObMaxX, Y and Z of the current pose, relative to its place, as NPCContainsPoint reads them
 	// (bh_waypoint.cpp 392; Bishop 23:3x: Drake's candidate 4 rests on a body model, 450 half-width and about 1,030 off the face, that the game should confirm)
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" ext=\" + ExtentWords(alien)"), "an A line has the alien's extents");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" ext=\" + ExtentWords(alien)"), "an A line has the alien's extents");
 	// and an A line tells no search this frame (in=? tgtin=? npcboxes=? tgtboxes=?) from a search that found it in no box (in=- npcboxes=0) (Bishop 00:5x: Dietrich
 	// withdrew a rule built on in=- npcboxes=0, when 881 of its 897 frames had had no search at all)
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Keep(w->in, sizeof(w->in), \"?\");") &&
-		Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" npcboxes=\" + (w->searched ? std::to_string(w->npcBoxes) : std::string(\"?\"))"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Keep(w->in, sizeof(w->in), \"?\");") &&
+		Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" npcboxes=\" + (w->searched ? std::to_string(w->npcBoxes) : std::string(\"?\"))"),
 		"no search this frame reads ?, a search in no box -");
 	// HUNT'S WAY (Bishop 04:0x, Dietrich's read of SHED04's Hunt freeze: with Hudson in SHED06's pit, the marine scent can't reach SHED04, so Hunt takes SHED04 itself
 	// as its target, "arrives" and returns with no move every frame, bh_near.cpp's AlienNearState_Hunt, FarNPC_GetTargetAIModuleForGlobalHunt: stock, not a waypoint
 	// stall): an A line in Hunt says hunt=arrived (the scent's module is its own), hunt=target (it goes for a module), or hunt=wander (no module by the scent)
-	Check(Has(ReadSourceFile("3dc/avp/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntArrived);") &&
-		Has(ReadSourceFile("3dc/avp/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntTarget);") &&
-		Has(ReadSourceFile("3dc/avp/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntWander);"), "Hunt tells the probe which way it went");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" hunt=\" + HuntWords("), "and an A line says it");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntArrived);") &&
+		Has(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntTarget);") &&
+		Has(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "HudsonLanes_HuntWent(sbPtr, kHudsonHuntWander);"), "Hunt tells the probe which way it went");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" hunt=\" + HuntWords("), "and an A line says it");
 	// facehuggers (the owner 22:51): a LATCH line when one gets onto his face (a death in the real game, whatever his health), a hit by it, a refill it caused, and a
 	// SHOT line naming the kind
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"LATCH f=\"") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\"facehugger (on his face)\"") &&
-		Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\" cause=facehugger\"") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "std::string(\"facehugger\")"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"LATCH f=\"") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\"facehugger (on his face)\"") &&
+		Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\" cause=facehugger\"") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "std::string(\"facehugger\")"),
 		"the lane probe names a facehugger's latch, hits, refills and the bursts at one");
 	// supplygate=ceiling (the owner 21:13: "if we don't have 1 alien crawling ceiling let's not spawn a second"): the supply's next alien only once the last one made
 	// has been on a ceiling (its on=ceiling frames, the reading the scorecard counts), or is dead; a SUPPLY GATE line each time it holds or opens
@@ -2993,8 +2993,8 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supplygate=ceiling", kHudsonRefusedSupplyGateWithoutSupply);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=4 supplyat=around supplygate=floor", kHudsonRefusedSupplyGateNotCeiling);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=4 supplyat=around supplygate=ceiling supplygate=ceiling", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_SupplyGate(plan.supplyGate);"), "the run tells the probe");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"SUPPLY GATE f=\"") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "lastMade->ceilingFrames > 0"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_SupplyGate(plan.supplyGate);"), "the run tells the probe");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"SUPPLY GATE f=\"") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "lastMade->ceilingFrames > 0"),
 		"which makes the next one only once the last one made has been on a ceiling, and says so");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyGate) { $arguments += \" supplygate=ceiling\" }"), "the run script can ask for it");
 	// shootwithin=MM shootdelay=MS (the owner 21:27: "I want hudson to start shooting only if he's less than 4m away with a delay of 500ms"): he fires at the nearest alien
@@ -3008,8 +3008,8 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes shootdelay=500", kHudsonRefusedShootDelayWithoutWithin);
 	Refused("-hudson level=genshd1 frames=9000 shootwithin=4000", kHudsonRefusedShootWithinWithoutPlay);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes shootwithin=4000 shootwithin=4000", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_ShootWithin(plan.shootWithin, plan.shootDelay);"), "the run tells play");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"SHOT f=\""), "the lane probe writes a SHOT line a burst");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_ShootWithin(plan.shootWithin, plan.shootDelay);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"SHOT f=\""), "the lane probe writes a SHOT line a burst");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($ShootWithin -gt 0) { $arguments += \" shootwithin=$ShootWithin shootdelay=$ShootDelay\" }"), "the run script can ask for it");
 	// crouchanywhere=yes (Frost 11-20: shft21's crouch-only walkway, and no duct marked with Airduct off): his grid has a place wherever a crouched marine fits
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes crouchanywhere=yes", &plan) == 0 && plan.playCrouchAnywhere, "his way can go wherever he fits crouched");
@@ -3017,8 +3017,8 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 crouchanywhere=yes", kHudsonRefusedCrouchAnywhereWithoutPlay);
 	Refused("-hudson level=genshd1 frames=9000 play=yes crouchanywhere=no", kHudsonRefusedCrouchAnywhereNotYes);
 	Refused("-hudson level=genshd1 frames=9000 play=yes crouchanywhere=yes crouchanywhere=yes", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_CrouchAnywhere(plan.playCrouchAnywhere);"), "the run tells play");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "HudsonNav_TheGridToSearch().SetCrouchAnywhere(crouchingAnywhere);"), "which tells his grid before it's built");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_CrouchAnywhere(plan.playCrouchAnywhere);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "HudsonNav_TheGridToSearch().SetCrouchAnywhere(crouchingAnywhere);"), "which tells his grid before it's built");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($CrouchAnywhere) { $arguments += \" crouchanywhere=yes\" }"), "the run script can ask for it");
 	// watchmost=S (Bishop 11-20, the owner: "have him run the level, identify genshd's triggers, go hit them all"): the full-level run plays as long as the level takes,
 	// so the watch's 3 minutes of play can be asked longer: 60 to 7200 s of game time
@@ -3028,19 +3028,19 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes watchmost=7201", kHudsonRefusedWatchMostOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 play=yes watchmost=600", kHudsonRefusedWatchMostWithoutWatch);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes watchmost=600 watchmost=600", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_PlayMost(plan.watchMost);"), "the run tells the probe");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "gameTime >= playMost ?"), "which ends his play there, not at 3 minutes");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_PlayMost(plan.watchMost);"), "the run tells the probe");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "gameTime >= playMost ?"), "which ends his play there, not at 3 minutes");
 	// and with watchmost= the probe doesn't end the run on 15 s of no headway (the first full run ended at 26 s, stood below liftcar01): his own step limit
 	// (stepseconds=) moves him on, a logged cheat, so the probe waits longer than it
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "long long const noHeadway = playMost == 180LL * 65536 ? kPlayNoHeadway : kPlayNoHeadwayFull;"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "long long const noHeadway = playMost == 180LL * 65536 ? kPlayNoHeadway : kPlayNoHeadwayFull;"),
 		"a full run's no-headway end waits past his own step limit");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($WatchMost -gt 0) { $arguments += \" watchmost=$WatchMost\" }"), "the run script can ask for it");
 	// THE LEVEL'S OWN NPCs in a watch run (Bishop 11-20, the snowplow: the level's own "alieninoffice", a placed alien in Wait, was kept still and shoved down Object07
 	// in every supply run; Drake: no trigger wakes it, its own near state does): they act as stock; only the generators stay still, so the supply is the only one made
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (HudsonLanes_Watching() && block->I_SBtype != I_BehaviourGenerator)"), "in a watch run, only the level's generators are kept still");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "bool HudsonLanes_Watching()"), "the probe says whether it watches");
-	Check(!Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), " made; the level's own NPCs, generators and hive kept still") &&
-		!Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "the console's own); the level's own NPCs, generators and hive kept still"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (HudsonLanes_Watching() && block->I_SBtype != I_BehaviourGenerator)"), "in a watch run, only the level's generators are kept still");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "bool HudsonLanes_Watching()"), "the probe says whether it watches");
+	Check(!Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), " made; the level's own NPCs, generators and hive kept still") &&
+		!Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "the console's own); the level's own NPCs, generators and hive kept still"),
 		"and its SUPPLY lines no longer say the level's NPCs are (lanes=yes, the one-alien probe, still keeps them all)");
 	// dieroll=N (Bishop 11-20: "on every A/B and every full run", Drake: alieninoffice has 3 places, one rolled per run): the game's own QUANTUM_ROLL console variable,
 	// QuantumObjectDieRollOveride, set before the level loads, so every alternate-location group takes place N mod its count and two runs have the same layout
@@ -3049,11 +3049,11 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 play=yes dieroll=65536", kHudsonRefusedDieRollOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 play=yes dieroll=two", kHudsonRefusedDieRollOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 play=yes dieroll=1 dieroll=1", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "QuantumObjectDieRollOveride = plan.dieRoll;"), "the run sets the game's own roll before the level loads");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\"; quantum roll \""), "and the probe's MODE line reads it back");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "QuantumObjectDieRollOveride = plan.dieRoll;"), "the run sets the game's own roll before the level loads");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\"; quantum roll \""), "and the probe's MODE line reads it back");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($DieRoll -ge 0) { $arguments += \" dieroll=$DieRoll\" }"), "the run script can ask for it");
 	// normals=yes, wireframe=yes (Bishop 11-20 for the owner: "when testing with hudson, can we turn on some wireframe or debug mode that allows me to see the aliens in
-	// the dark?", "Showing normals would be enough/look cool"): the debug views, render only, off unless asked (3dc/debug_view.h; Drake). They change how a pixel looks,
+	// the dark?", "Showing normals would be enough/look cool"): the debug views, render only, off unless asked (avpx/renderer/shared/debug_view.h; Drake). They change how a pixel looks,
 	// never what the game decides, so a stock run stays one: each is a renderer flag set before any level and read back in the run's first lines beside the stock flags
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes normals=yes", &plan) == 0 && plan.viewNormals && !plan.viewWireframe, "a run can ask for the normals view");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 wireframe=yes", &plan) == 0 && plan.viewWireframe && !plan.viewNormals, "or the wireframe, with or without play");
@@ -3061,15 +3061,15 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 normals=no", kHudsonRefusedNormalsNotYes);
 	Refused("-hudson level=genshd1 frames=9000 wireframe=on", kHudsonRefusedWireframeNotYes);
 	Refused("-hudson level=genshd1 frames=9000 normals=yes normals=yes", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "DebugView_Set(plan.viewNormals, plan.viewNormalColours, plan.viewWireframe);"), "the run sets the views before any level");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "DebugView_Set(plan.viewNormals, plan.viewNormalColours, plan.viewWireframe);"), "the run sets the views before any level");
 	// the owner's correction 11-20: "When I said normal mode I meant display normals like we did on debugging shaders, not the ugly normal maps view": normals=yes is the
 	// NORMAL LINES view (normal_lines.h, J with -dev: each polygon's normals stood up as lines over the lit scene), and the colours are their own word
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (plan.viewNormals)\n\t{\n\t\tNormalLinesOn = 1;"), "normals=yes switches the NORMAL LINES view on");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (plan.viewNormals)\n\t{\n\t\tNormalLinesOn = 1;"), "normals=yes switches the NORMAL LINES view on");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 normalcolours=yes", &plan) == 0 && plan.viewNormalColours && !plan.viewNormals, "normalcolours=yes is the colours, alone");
 	Refused("-hudson level=genshd1 frames=9000 normalcolours=no", kHudsonRefusedNormalColoursNotYes);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "StockFlags_Words() + \"; \" + DebugView_Words()"), "the run's first log line reads them back beside the stock flags");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "\"MODE \" + StockFlags_Words() + \"; \" + DebugView_Words()"), "and the lane probe's MODE line");
-	Check(Has(ReadSourceFile("3dc/d3d_render.cpp"), "DebugView_NormalColours() && d3d.debugNormalsEffect != kNullEffectID ? d3d.debugNormalsEffect : d3d.mainEffect"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "StockFlags_Words() + \"; \" + DebugView_Words()"), "the run's first log line reads them back beside the stock flags");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "\"MODE \" + StockFlags_Words() + \"; \" + DebugView_Words()"), "and the lane probe's MODE line");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "DebugView_NormalColours() && d3d.debugNormalsEffect != kNullEffectID ? d3d.debugNormalsEffect : d3d.mainEffect"),
 		"the main list is drawn with the normals view's shaders only when asked, and they loaded");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Normals) { $arguments += \" normals=yes\" }") &&
 		Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Wireframe) { $arguments += \" wireframe=yes\" }") &&
@@ -3088,20 +3088,20 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=9 supplyat=1,2,3", kHudsonRefusedSupplyOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=4 supplyat=1,2,3 supplyevery=0", kHudsonRefusedSupplyOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=4 supply=4 supplyat=1,2,3", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanesAreOn = !plan.lanesWatch || plan.supply > 0;"), "with a supply the level's own are kept still, the supply's aliens move");
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_Supply(plan.supply, plan.supplyAtX, plan.supplyAtY, plan.supplyAtZ, plan.supplyEvery, plan.supplyAround);"), "the probe is told the supply");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanesAreOn = !plan.lanesWatch || plan.supply > 0;"), "with a supply the level's own are kept still, the supply's aliens move");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_Supply(plan.supply, plan.supplyAtX, plan.supplyAtY, plan.supplyAtZ, plan.supplyEvery, plan.supplyAround);"), "the probe is told the supply");
 	// supplyat=around (Bishop 11-20, the owner's second stretch: "while you guys spawn aliens around him"): made around Hudson as he moves, in a room he can't see 15 to
 	// 25 m from him, one every supplyevery= seconds while fewer than supply= are alive
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes supply=3 supplyat=around supplyevery=8", &plan) == 0 && plan.supply == 3 && plan.supplyAround &&
 		plan.supplyEvery == 8, "aliens around him: up to 3 alive, one every 8 s");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes supply=3 supplyat=1,2,3", &plan) == 0 && !plan.supplyAround, "a place is a place");
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=3 supplyat=Around", kHudsonRefusedPlaceNotThreeNumbers);
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "ModuleCurrVisArray"), "a room he can't see: the game's own list of the rooms in his view");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonNav_MiddleOfRoom("), "the middle of a room, where a marine can stand (the game's own test)");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "ModuleCurrVisArray"), "a room he can't see: the game's own list of the rooms in his view");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonNav_MiddleOfRoom("), "the middle of a room, where a marine can stand (the game's own test)");
 	// on his level, by his route ahead (hudson_supply.h; the first around run made them a storey up), and a far-away one frees its slot
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonSupply_Pick(") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonSupply_HoldsASlot("),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonSupply_Pick(") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonSupply_HoldsASlot("),
 		"the room is chosen by hudson_supply.h's rule, and a slot freed by it");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonPlay_PlaceAhead("), "the places he walks to next come from his list");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonPlay_PlaceAhead("), "the places he walks to next come from his list");
 	// supplyin= (the owner 11-20: "We need the extra alien spawners on those corridors"): made only in the named rooms of his route, out of his sight, on his level
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes supply=6 supplyin=pipes05,Object03,OPEN?11 supplyevery=5", &plan) == 0 && plan.supply == 6 &&
 		std::string(plan.supplyIn) == "pipes05,Object03,OPEN?11" && plan.supplyEvery == 5, "aliens in the named rooms: up to 6, one every 5 s");
@@ -3109,23 +3109,23 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supplyin=pipes05", kHudsonRefusedSupplyNeedsPlace);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=6 supplyin=pipes05;del", kHudsonRefusedSupplyInName);
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=6 supplyin=", kHudsonRefusedSupplyInName);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_SupplyIn(plan.supplyIn);"), "the probe is told the rooms");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonSupply_PickIn("), "and picks among them by hudson_supply.h's rule");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_SupplyIn(plan.supplyIn);"), "the probe is told the rooms");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonSupply_PickIn("), "and picks among them by hudson_supply.h's rule");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyIn) { $arguments += \" supplyin=$SupplyIn\" }"), "the run script can ask for it");
 	// supplyat=ahead (Bishop 22:3x, the moving full-run supply): in rooms on his way 15 to 40 m ahead along it; supplyopensky=<rooms>: where the gate times out at 30 s
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes supply=4 supplyat=ahead supplygate=ceiling supplyopensky=yard19,OPEN?11", &plan) == 0 &&
 		plan.supplyAhead && !plan.supplyAround && std::string(plan.supplyOpenSky) == "yard19,OPEN?11", "aliens ahead on his way, the gate timing out in the open-sky rooms");
 	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes supply=4 supplyat=ahead supplyopensky=yard19;del", kHudsonRefusedSupplyInName);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonLanes_SupplyAhead(plan.supplyAhead, plan.supplyOpenSky);"), "the probe is told");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonSupply_PickAhead(") && Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "HudsonSupply_GateTimesOut("),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonLanes_SupplyAhead(plan.supplyAhead, plan.supplyOpenSky);"), "the probe is told");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonSupply_PickAhead(") && Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "HudsonSupply_GateTimesOut("),
 		"and picks by hudson_supply.h's rule, the gate timing out by it");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyOpenSky) { $arguments += \" supplyopensky=$SupplyOpenSky\" }"), "the run script can ask for it");
 	// play's own flares in the run's result (the result's flares_thrown is flare='s, the holds' flares: it read 0 on runs that threw 16)
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "play_flares=%d"), "the run's result counts the flares he threw at aliens");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"SUPPLY \""), "and says it, a SUPPLY line");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "play_flares=%d"), "the run's result counts the flares he threw at aliens");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"SUPPLY \""), "and says it, a SUPPLY line");
 	// every hit on Hudson and every refill, a line each (the owner 11-20: "more ceiling crawling aliens him faster"; "hudson's getting more and more hurt")
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"HIT f=\""), "each frame his health or armour goes down is a HIT line, with the alien nearest him");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "Write(\"REFILL f=\""), "and each time his health is filled up again, a REFILL line");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"HIT f=\""), "each frame his health or armour goes down is a HIT line, with the alien nearest him");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "Write(\"REFILL f=\""), "and each time his health is filled up again, a REFILL line");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Supply -gt 0) { $arguments += \" supply=$Supply\" }"), "the run script can ask for it");
 	// doorwalls=yes (Frost 11-20, Bishop for the owner: "He's choosing a closed door again, not shooting the galss"): a shut door is a wall on his grid till it opens,
 	// and a prop he breaks gets him a new grid, built on its own thread; off unless asked
@@ -3134,25 +3134,25 @@ static void CheckLanesWord()
 	Refused("-hudson level=genshd1 frames=9000 doorwalls=yes", kHudsonRefusedDoorWallsWithoutPlay);
 	Refused("-hudson level=genshd1 frames=9000 play=yes doorwalls=no", kHudsonRefusedDoorWallsNotYes);
 	Refused("-hudson level=genshd1 frames=9000 play=yes doorwalls=yes doorwalls=yes", kHudsonRefusedAskedTwice);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_DoorWalls(plan.playDoorWalls);"), "the run tells play");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "LookAtTheDoors(now);") && Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "HudsonNav_TheGridToSearch().SetShut(boxes);"),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_DoorWalls(plan.playDoorWalls);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "LookAtTheDoors(now);") && Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "HudsonNav_TheGridToSearch().SetShut(boxes);"),
 		"which looks at the doors and shuts them on his grid");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "HudsonNav_StartANewGrid(") && Has(ReadSourceFile("3dc/avp/hudson_nav.cpp"), "bool HudsonNav_TookTheNewGrid("),
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "HudsonNav_StartANewGrid(") && Has(ReadSourceFile("avpx/testing/hudson/hudson_nav.cpp"), "bool HudsonNav_TookTheNewGrid("),
 		"and gets a new grid after a prop breaks, swapped in when it's built");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_grid_level.cpp"), "object->SBflags.please_destroy_me"), "which leaves out a prop the game is about to take away");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_grid_level.cpp"), "object->SBflags.please_destroy_me"), "which leaves out a prop the game is about to take away");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($DoorWalls) { $arguments += \" doorwalls=yes\" }"), "the run script can ask for it");
 	// ribbon=off (Bishop 11-20, the films for the public): his route isn't drawn on the floor
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes ribbon=off", &plan) == 0 && plan.playRibbonOff, "his ribbon can be left off a film");
 	Refused("-hudson level=genshd1 frames=9000 play=yes ribbon=on", kHudsonRefusedRibbonNotOff);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_RibbonOff(plan.playRibbonOff);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_RibbonOff(plan.playRibbonOff);"), "the run tells play");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($RibbonOff) { $arguments += \" ribbon=off\" }"), "the run script can ask for it");
 	// status=on (Bishop 11-20, the owner: "He got stuck now and I have no feedback why"): one line on the screen, his step, its kind and target, and what he's doing
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes status=on", &plan) == 0 && plan.playStatus, "his play can say what he's doing on the screen");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes", &plan) == 0 && !plan.playStatus, "and doesn't unless asked");
 	Refused("-hudson level=genshd1 frames=9000 play=yes status=off", kHudsonRefusedStatusNotOn);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_ShowStatus(plan.playStatus);"), "the run tells play");
-	Check(Has(ReadSourceFile("3dc/d3d_render.cpp"), "HudsonPlay_StatusLine()"), "the renderer draws his line");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "char const *HudsonPlay_StatusLine()"), "which his play writes");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_ShowStatus(plan.playStatus);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "HudsonPlay_StatusLine()"), "the renderer draws his line");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "char const *HudsonPlay_StatusLine()"), "which his play writes");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($Status) { $arguments += \" status=on\" }"), "the run script can ask for it");
 	// rearguard=MM (the owner 22:24 and 22:27: "keep moving", "sprint to the end and just look back (and turn fast, 3x faster ...) if an alien comes within 5 meters
 	// and shoot him in 300ms", "run backwards ... following his plotted course focusing the closest wall crawling item? Focus on the ceiling ones")
@@ -3160,7 +3160,7 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes", &plan) == 0 && plan.rearGuard == 0, "and doesn't unless asked");
 	Refused("-hudson level=genshd1 frames=9000 play=yes rearguard=999", kHudsonRefusedRearGuardOutOfRange);
 	Refused("-hudson level=genshd1 frames=9000 rearguard=5000", kHudsonRefusedRearGuardWithoutPlay);
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "HudsonPlay_RearGuard(plan.rearGuard);"), "the run tells play");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "HudsonPlay_RearGuard(plan.rearGuard);"), "the run tells play");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($RearGuard -gt 0) { $arguments += \" rearguard=$RearGuard\" }"), "the run script can ask for it");
 	// filmclock=off (Bishop 11-20, the films for the public: the machine's clock stamped in the corner of a playing Hudson's film, for join-films, isn't wanted in a
 	// solo film): no stamp; a siege's or a net pair's film keeps it unless asked
@@ -3168,25 +3168,25 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 play=yes", &plan) == 0 && !plan.filmClockOff, "and is in it unless asked");
 	Refused("-hudson level=genshd1 frames=9000 play=yes filmclock=on", kHudsonRefusedFilmClockNotOff);
 	// A pair's films are clocked too since 2026-12-03 (clockFilm), and the frame number goes under the clock
-	Check(Has(ReadSourceFile("3dc/avp/hudson.cpp"), "bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;") &&
-		Has(ReadSourceFile("3dc/avp/hudson.cpp"), "if (clockFilm && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "bool const clockFilm = plan.siegeRoom[0] || plan.play || plan.netMode != kHudsonNetNone;") &&
+		Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "if (clockFilm && !plan.filmClockOff &&"), "the film writer leaves the stamp out");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($FilmClockOff) { $arguments += \" filmclock=off\" }"), "the run script can ask for it");
 	Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SupplyAt) { $arguments += \" supplyat=$($SupplyAt -replace 'm', '-')\" }"),
 		"and supplyat= only when it's said (an empty one ended a supplyin= batch with exit 21), a minus written m as -StandAt's (a word starting with - would read as a parameter's name)");
 
 	// his laps of the stretch for at most 3 minutes (Bishop 11-20, with Drake's test generator)
-	Check(Has(ReadSourceFile("3dc/avp/hudson_lanes.cpp"), "long long playMost = 180LL * 65536;"), "he plays for at most 3 minutes of game time, unless watchmost= says longer");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_lanes.cpp"), "long long playMost = 180LL * 65536;"), "he plays for at most 3 minutes of game time, unless watchmost= says longer");
 	// his list is goto lines (hudson_play_steps.h): the first v3 run (11-20 16:08) went past every "walk" step unwalked, as no switch had its name
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "if (!target && step.kind != kHudsonPlayGoTo)"), "a goto needs no object of its name: he walks there");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "case kHudsonPlayGoTo:"), "and the step is done when he gets there");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "if (!target && step.kind != kHudsonPlayGoTo)"), "a goto needs no object of its name: he walks there");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "case kHudsonPlayGoTo:"), "and the step is done when he gets there");
 	// he crouches by the measured ceiling, not by a room's airduct flag (the owner 11-20: "he's crouching like aliens"; "hudson doesn't need to follow that flag")
-	Check(!Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "MODULEFLAG_AIRDUCT"), "playing, he never reads a room's airduct flag");
-	Check(Has(ReadSourceFile("3dc/avp/hudson_play.cpp"), "OnlyCrouchedFits("), "he crouches where only a crouched marine fits, measured on his grid");
-	Check(Has(ReadSourceFile("3dc/avp/bh_marine.cpp"), "MODULEFLAG_AIRDUCT"), "the game's own marines still crawl by the flag (bh_marine.cpp unchanged)");
+	Check(!Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "MODULEFLAG_AIRDUCT"), "playing, he never reads a room's airduct flag");
+	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson_play.cpp"), "OnlyCrouchedFits("), "he crouches where only a crouched marine fits, measured on his grid");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_marine.cpp"), "MODULEFLAG_AIRDUCT"), "the game's own marines still crawl by the flag (bh_marine.cpp unchanged)");
 
 	// what each alien read, told to the probe by the alien's own code at the moment it read it (one alien's route is gone by the frame's end when several search)
-	Check(Has(ReadSourceFile("3dc/avp/bh_near.cpp"), "HudsonLanes_AlienBefore(sbPtr);") && Has(ReadSourceFile("3dc/avp/bh_near.cpp"), "HudsonLanes_AlienAfter(sbPtr);"), "the near alien tells the probe before and after its state runs");
-	Check(Has(ReadSourceFile("3dc/avp/bh_ais.cpp"), "HudsonLanes_Searched(sbPtr, targetPosition, velocityDirection, found);"), "and each waypoint search what it found");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "HudsonLanes_AlienBefore(sbPtr);") && Has(ReadSourceFile("avpx/game/creatures/bh_near.cpp"), "HudsonLanes_AlienAfter(sbPtr);"), "the near alien tells the probe before and after its state runs");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "HudsonLanes_Searched(sbPtr, targetPosition, velocityDirection, found);"), "and each waypoint search what it found");
 }
 
 // stock=yes: every flag of stock_flags.h off before any level, 1999's aliens for the lane probe (the owner 2026-11-20, through Bishop: "we need any new
@@ -3279,8 +3279,8 @@ static void TestFilmJoining()
 static void TestTheGridInTheGame()
 {
 	// Only the game can show this works. These read the source for the lines it depends on.
-	std::string const navCode = ReadSourceFile("3dc/avp/hudson_nav.cpp");
-	std::string const gridLevel = ReadSourceFile("3dc/avp/hudson_grid_level.cpp");
+	std::string const navCode = ReadSourceFile("avpx/testing/hudson/hudson_nav.cpp");
+	std::string const gridLevel = ReadSourceFile("avpx/testing/hudson/hudson_grid_level.cpp");
 
 	Check(navCode.find("uintptr_t const thread = _beginthreadex(NULL, 0, GridThread, NULL, 0, NULL);") != std::string::npos, "the grid is built on a thread of its own, off the frame path");
 	Check(navCode.find("if (navUsesTheGrid)\n\t{\n\t\tStartBuildingTheGrid();") != std::string::npos, "and only if the run asked for it, so a normal game pays nothing");
@@ -3300,8 +3300,8 @@ static void TestTheGridInTheGame()
 // game can show it works; these read the source for the lines it depends on.
 static void TestEachAliensOwnBlows()
 {
-	std::string const nearCode = ReadSourceFile("3dc/avp/bh_near.cpp");
-	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const nearCode = ReadSourceFile("avpx/game/creatures/bh_near.cpp");
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 	std::string const strikes = Between(hudson, "void Hudson_AlienStrikes(const STRATEGYBLOCK *alien)\n{", "\n}\n");
 	std::string const noted = Between(hudson, "void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition)\n{", "\n}\n");
 	std::string const played = Between(hudson, "void Hudson_PlayInput(void *playerStatus)\n{", "static bool started = false;");

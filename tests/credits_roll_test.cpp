@@ -135,8 +135,8 @@ static void TestTheGamesFiles()
 {
 	puts("The game's own files:");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const input = ReadSourceFile("win32/di_func.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const input = ReadSourceFile("avpx/platform/windows/di_func.cpp");
 	std::string const credits = Between(menus, "void DoCredits(void)\n{", "BOOL RollCreditsText(int position, char *textPtr)");
 	std::string const reading = Between(input, "void DirectReadKeyboard(void)\n{", "\tReadJoysticks();");
 	std::string const f8 = Between(input, "\tif (IngameKeyboardInput[VK_F8])\n", "\tif (IngameKeyboardInput[VK_F9])\n");

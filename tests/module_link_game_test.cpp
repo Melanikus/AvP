@@ -5,7 +5,7 @@
 //
 // The level editor's Module Linking > Misc > Link with AVP lets a level's module links be tried in the game while it runs. The editor writes
 // avp_rifs/module.aaa, and a Debug build of the game, once Shift and F7 have been pressed, reads it every frame and puts its links in place
-// (LoadModuleData, 3dc/avp/win95/module_link_game.cpp). Whoever wrote it, module.aaa comes from outside the game, so nothing in it may be
+// (LoadModuleData, avpx/game/levels/module_link_game.cpp). Whoever wrote it, module.aaa comes from outside the game, so nothing in it may be
 // trusted. These checks give the game module.aaa files, right and wrong, and look at what it does with each:
 // - a right file links the module it names to the modules it names, and changes nothing else. Its first link branches to the second.
 //   Each new link's flags, direction and angle are 0, as the level loader makes them. A second right file branches from its first link
@@ -533,7 +533,7 @@ static bool HasHashLine(std::string const &text)
 // an if(KeepMainRifFile) whose one line makes the list from AllocateMem.
 static void LoaderListsAreOwnMemory()
 {
-	std::string const loader = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/levels/projload.cpp");
 	char const *const fromPool = "MainScene.sm_module[i].m_vmptr = (VMODULE *)PoolAllocateMem(";
 	std::string const ownFirst = Squeezed("if(KeepMainRifFile) { MainScene.sm_module[i].m_vmptr = (VMODULE *)AllocateMem(");
 	std::string const ownLast = Squeezed("); } else {");

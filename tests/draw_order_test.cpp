@@ -149,9 +149,9 @@ static void TestTheGameUsesIt()
 {
 	puts("Where the game moves the stars, by reading:");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const particles = ReadSourceFile("3dc/avp/particle.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const particles = ReadSourceFile("avpx/game/effects/particle.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 	Check(render.size() > 100000 && particles.size() > 50000 && shapes.size() > 50000, "the renderer, the particles and the shapes were found and read, from the top of the repository");
 
 	Check(Has(render, "\nconst float zNear = 64.0f;\nconst float zFar  = 1000000.0f;\n"), "the camera's nearest and farthest are the ones this test uses");
@@ -187,10 +187,10 @@ static void TestTheCoronas()
 {
 	puts("Where the game draws the coronas, by reading:");
 
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
-	std::string const particles = ReadSourceFile("3dc/avp/particle.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const setup = ReadSourceFile("win32/d3_func.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+	std::string const particles = ReadSourceFile("avpx/game/effects/particle.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const setup = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
 	Check(render.size() > 100000 && setup.size() > 50000, "the renderer and the graphics card's setup were found and read");
 
 	// What a corona is: a light flare, which 1999 drew in front of the level. A corona is a flat square on the screen, and the screen's
@@ -199,7 +199,7 @@ static void TestTheCoronas()
 	Check(Has(flare, "//IsDrawnInFront:1;\n\t\t1,\n\t\t//IsDrawnAtBack:1;\n\t\t0,"), "the light flare is marked drawn in front, as 1999 drew it");
 	std::string const lightFlare = SourceSlice(shapes, "void RenderLightFlare(VECTORCH *positionPtr, uint32_t colour)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(lightFlare, "particle.ParticleID = PARTICLE_LIGHTFLARE;") && Has(lightFlare, "AddCorona(&particle, &tempVector);"), "and a light's flare is drawn as a corona");
-	Check(Has(ReadSourceFile("3dc/render_start.cpp"), "R_MatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);"), "the screen's projection runs its depth from 1, at the very front, to 10");
+	Check(Has(ReadSourceFile("avpx/renderer/shared/render_start.cpp"), "R_MatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);"), "the screen's projection runs its depth from 1, at the very front, to 10");
 
 	// Its own list, on the screen list's buffers, made, opened and let go of with the others
 	Check(Has(render, "\tcoronaList   = new RenderList(\"coronaList\",   50,  &d3d.orthoVB, &d3d.orthoIB, &d3d.orthoDecl);\n"),

@@ -1,4 +1,4 @@
-// The test for 3dc/second_sun.h: which star is a star system's second sun, how much of the sun's light each star but the sun gives the
+// The test for avpx/game/weather-water/second_sun.h: which star is a star system's second sun, how much of the sun's light each star but the sun gives the
 // map, and the three launch words that turn that light off, its shadows off, or make it stronger for a test run. Written 2026-12-08 for
 // the AvP port.
 //
@@ -298,10 +298,10 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 
 static void GameSide()
 {
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
-	std::string const shader = ReadSourceFile("shaders/lightSkyBody.psh");
-	std::string const card = ReadSourceFile("win32/d3_func.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightSkyBody.psh");
+	std::string const card = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
 
 	Check(!lights.empty() && !sun.empty() && !shader.empty() && !card.empty(), "the four sources are read");
 

@@ -1,4 +1,4 @@
-// The test for a planet's or a moon's picture: 3dc/planet_picture_file.h, what the file has to be, and 3dc/planet_picture.cpp, which reads it
+// The test for a planet's or a moon's picture: avpx/game/weather-water/planet_picture_file.h, what the file has to be, and avpx/game/weather-water/planet_picture.cpp, which reads it
 // into a texture. Written 2026-12-08 for the AvP port.
 //
 // WHAT IT TESTS
@@ -941,25 +941,25 @@ static void CheckTheGame()
 {
 	printf("The game's own parts:\n");
 
-	std::string const loader = ReadSourceFile("3dc/planet_picture.cpp");
+	std::string const loader = ReadSourceFile("avpx/game/weather-water/planet_picture.cpp");
 	size_t const sizeAsked = loader.find("PlanetPicture_CheckSize(fileBytes)");
 	size_t const read = loader.find("file.ReadBytes(bytes.get()");
 	Check(sizeAsked != std::string::npos && read != std::string::npos && sizeAsked < read, "a file's size is asked before a byte of it is read: a file too long and one read whole say the same words, so only the order can show it");
 
-	std::string const card = ReadSourceFile("win32/d3_func.cpp");
+	std::string const card = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
 	size_t const dxt5 = card.find("bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t levels, Texture &texture)");
 	Check(dxt5 != std::string::npos && card.find("CreateWithCopies(width, height, levels, D3DFMT_DXT5, 8, texture);", dxt5) != std::string::npos, "the card makes it as DXT5, as wide and as high as the file");
 	Check(card.find("width > caps.MaxTextureWidth || height > caps.MaxTextureHeight") != std::string::npos && card.find("made->GetLevelCount() != levels") != std::string::npos
 		&& card.find("description.Width != width || description.Height != height") != std::string::npos,
 		"the card is asked first, and what it made is looked at after: its copies, its width and its height");
 
-	std::string const level = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const level = ReadSourceFile("avpx/game/levels/projload.cpp");
 	size_t const releaseLevel = level.find("void release_rif_bitmaps()");
 	size_t const planets = (releaseLevel == std::string::npos) ? releaseLevel : level.find("planetPictures.ReleaseAll();", releaseLevel);
 	Check(planets != std::string::npos && planets < level.find("}", releaseLevel), "a level's end lets go of its planet pictures, with its other pictures");
 
 	// our sky's clouds are read in the same order as the planets' pictures (THE SECOND FOLDER): the game's folder's copy, else the editor's own
-	std::string const hud = ReadSourceFile("3dc/avp/win95/d3d_hud.cpp");
+	std::string const hud = ReadSourceFile("avpx/game/hud/d3d_hud.cpp");
 	Check(hud.find("AvPxPictures_Where(kSkyCloudsFile)") != std::string::npos && hud.find("Tex_CreateFromRIM(kSkyCloudsFile)") == std::string::npos,
 		"our sky's clouds are read in the same order, the game's folder's copy first, and never by their name alone");
 	// and the words a refused copy gets name it by our own name: the editor's copy's whole path holds the Windows user's own folder names, and players
@@ -967,8 +967,8 @@ static void CheckTheGame()
 	Check(hud.find("Tex_CreateFromRIMAt(clouds.path, kSkyCloudsFile, ") != std::string::npos && hud.find("Tex_CreateFromRIM(clouds.path") == std::string::npos,
 		"the clouds are opened by their path but named, and said, by our own name: a refused copy's words never hold the editor's folder");
 
-	// THE DRAWING (the star system's bodies on the sky: 3dc/sun_light.cpp, 3dc/pixel_lights.cpp, shaders/lightSkyBody.psh)
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	// THE DRAWING (the star system's bodies on the sky: avpx/game/weather-water/sun_light.cpp, avpx/renderer/direct3d9/pixel_lights.cpp, avpx/shaders/hlsl/lightSkyBody.psh)
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	size_t const draw = sun.find("static void DrawTheSystemsBodies(");
 	size_t const drawEnd = (draw == std::string::npos) ? draw : sun.find("\n}", draw);
 	size_t const asked = (draw == std::string::npos) ? draw : sun.find("StarPictureNearest::PictureOf(body, wears);", draw);
@@ -988,7 +988,7 @@ static void CheckTheGame()
 	size_t const handed = (draw == std::string::npos) ? draw : sun.find("wraps[count] = wrap;", draw);
 	Check(worn != std::string::npos && handed != std::string::npos && asked < worn && worn < handed && handed < drawEnd, "the picture it gets is the body's wrap, handed to the sky's pass");
 
-	std::string const lights = ReadSourceFile("3dc/pixel_lights.cpp");
+	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
 	size_t const pass = lights.find("void PixelLights_AddSkyBodies(");
 	size_t const passEnd = (pass == std::string::npos) ? pass : lights.find("\n}", pass);
 	size_t const bound = (pass == std::string::npos) ? pass : lights.find("device->SetTexture(sampler, (sampler == kSamplerBodyWrap) ? wraps[body] : clouds[body]);", pass);
@@ -996,8 +996,8 @@ static void CheckTheGame()
 	Check(lights.find("int const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;", pass) < passEnd && bound < passEnd && forgot < passEnd,
 		"the sky's pass puts each body's wrap on s3, and tells the game's own texture setter it did");
 
-	std::string const shader = ReadSourceFile("shaders/lightSkyBody.psh");
-	std::string const look = ReadSourceFile("shaders/skyBodyLook.fxh");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightSkyBody.psh");
+	std::string const look = ReadSourceFile("avpx/shaders/hlsl/skyBodyLook.fxh");
 	Check(shader.find("sampler2D BodyWrap  : register(s3);") != std::string::npos && shader.find("light = BodyWears(light, onDisc, fromMiddle, inside, 1.0f, 1.0f, WrapMiddle, WrapEast, BodyWrap,") != std::string::npos
 		&& look.find("float3 picture = tex2Dgrad(bodyWrap, at, stepX, stepY).rgb * shade;") != std::string::npos,
 		"the shader reads it on s3, wrapped round the ball by longitude and latitude, as the editor's balls do (BodyWears)");

@@ -1,14 +1,14 @@
-// The test of a relay's keys and their fingerprint (3dc/net_relay_keys.h). Written 2026-11-09 by Melanikus for the AvP port.
+// The test of a relay's keys and their fingerprint (avpx/engine/network/net_relay_keys.h). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS:
 // - the fingerprint of the relay keys in the relay's own test vectors (tests/vectors/crypto-v2.json, handshakeA.relayStatic) is all 48
 //   bytes of SHA-384 over the words and the keys, and its first 16 are the vector the relay server's test was first held to;
 // - one bit changed anywhere in the keys gives another fingerprint (modified 2026-11-10 by Melanikus for the AvP port, #175: the check that
 //   held keys to the -dev setting RelayKey, and the setting's reader, are gone; the server's servers.cfg line proves the keys now);
-// - (added 2026-11-10 by Melanikus for the AvP port, #175) a server's servers.cfg fingerprint (3dc/net_server_fingerprint.h): nyc3's known
+// - (added 2026-11-10 by Melanikus for the AvP port, #175) a server's servers.cfg fingerprint (avpx/engine/network/net_server_fingerprint.h): nyc3's known
 //   answer, the same list key with the vectors' relay, and that a change to any byte of the list's key, the relay's keys or the line's
 //   number is refused;
-// - (the same) the list's key taken from a real certificate (3dc/net_server_key.h), byte for byte as another implementation reads it,
+// - (the same) the list's key taken from a real certificate (avpx/platform/windows/net_server_key.h), byte for byte as another implementation reads it,
 //   and PO's three cases: out of date with the right key is the line's server, in date with another key isn't, the right key under
 //   another name is.
 // It uses Windows' own SHA-384 and SHA-256 (CNG) and its certificate code (crypt32), so it's built and run on GitHub only, as the other

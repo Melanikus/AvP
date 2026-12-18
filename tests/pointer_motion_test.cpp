@@ -1,4 +1,4 @@
-// The test of how far the Linux game's mouse moved (posix/pointer_motion.h). Written 2026-12-15 for the AvP port.
+// The test of how far the Linux game's mouse moved (avpx/platform/linux/pointer_motion.h). Written 2026-12-15 for the AvP port.
 //
 // WHAT IT'S FOR: X11 says where the pointer is, not how far it moved, and the game keeps the pointer in the middle of its window by asking X11 to move it back. This
 // tries every case that goes wrong with that, with positions no X server gives, and no X server: the plain movement; the pointer's own move back (which is a motion

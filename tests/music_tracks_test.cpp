@@ -1,4 +1,4 @@
-// The test of the level music's three rules, 3dc/music_tracks.h. Written 2026-12-01 by Melanikus (Dietrich) for the AvP port.
+// The test of the level music's three rules, avpx/engine/sound/music_tracks.h. Written 2026-12-01 by Melanikus (Dietrich) for the AvP port.
 //
 // WHAT IT TESTS
 //

@@ -1,11 +1,11 @@
-// Tests for three things in 3dc/networking.cpp: what the game has open on the network, what it does with a message it has nobody to send to, and who gets into a game and what they can say once they're in. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests for three things in avpx/engine/network/networking.cpp: what the game has open on the network, what it does with a message it has nobody to send to, and who gets into a game and what they can say once they're in. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // This runs the real file. Only ENet and the rest of the game are stand-ins, in tests/net_start_test_stubs, and they open nothing: they count what was asked for, and the clock is the test's.
 //
 // WHY THESE THREE: only a client has a server to send to, so anything else asking to send has to be told no. A game that isn't doing anything on a network has no reason to have anything open on one. And anyone who can reach a host can connect and send anything at all, so it believes nothing about who sent what except which connection it came on.
 // Modified 2026-11-07 by Melanikus for the AvP port:
-//   every ENet host the game makes has the game's limits and one channel (3dc/net_host.cpp), and a message too short for a header is refused before it's copied
-//   leaving closes each connection after what's waiting, while the ENet host is still there (3dc/net_close.h), and a client says in the log when the host's connection closes
+//   every ENet host the game makes has the game's limits and one channel (avpx/engine/network/net_host.cpp), and a message too short for a header is refused before it's copied
+//   leaving closes each connection after what's waiting, while the ENet host is still there (avpx/engine/network/net_close.h), and a client says in the log when the host's connection closes
 
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
@@ -1297,10 +1297,10 @@ static void TestHostingThroughTheRelay()
 	hostLineGiven = -2;
 	EndTheGame();
 
-	Check(!Has(ReadSourceFile("3dc/networking.cpp"), "enet_address_set_host("),
+	Check(!Has(ReadSourceFile("avpx/engine/network/networking.cpp"), "enet_address_set_host("),
 		"SOURCE: the game's own thread never looks a relay's name up: the list hands its address over (Fourth's cold read, finding 1)");
 
-	Check(!Has(ReadSourceFile("3dc/networking.cpp"), "+ relayRegion"), "SOURCE: no line the game writes holds the list's region: the words are the game's own (Fourth's cold read, finding 3)");
+	Check(!Has(ReadSourceFile("avpx/engine/network/networking.cpp"), "+ relayRegion"), "SOURCE: no line the game writes holds the list's region: the words are the game's own (Fourth's cold read, finding 3)");
 }
 
 // Words into one of a listing's fields, cut to its room, and always ended with a 0, whatever is handed in
@@ -1930,7 +1930,7 @@ static void TestARunsOneRelayBeyondThisMachine()
 static void TestTheStartLimitIsAsked()
 {
 	printf("A host asks before it starts a handshake (protocol version 2)\n");
-	std::string const source = ReadSourceFile("3dc/networking.cpp");
+	std::string const source = ReadSourceFile("avpx/engine/network/networking.cpp");
 	size_t const sideAt = source.find("static NetPeerHostSide *RelayEndToEndSide(");
 	size_t const sideEnd = sideAt == std::string::npos ? std::string::npos : source.find("\n}\n", sideAt);
 	std::string const side = sideEnd == std::string::npos ? std::string() : source.substr(sideAt, sideEnd - sideAt);
@@ -1954,7 +1954,7 @@ static void TestTheJoinersRoundTrip()
 {
 	printf("The joiner's round trip to its relay\n");
 	Check(Net_JoinerMsToRelay("virginia") == -1 && Net_JoinerMsToRelay(NULL) == -1, "before any join, there's no round trip: the games page shows \"?\"");
-	std::string const networking = ReadSourceFile("3dc/networking.cpp");
+	std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
 	std::string const ms = Between(networking, "int Net_JoinerMsToRelay(const char *region)\n{", "\n}\n");
 	Check(Has(ms, "relayV2Ms == 0 ||") && Has(ms, "relayV2Ms > static_cast<uint32_t>(kRelayMostHostMs) ||")
 		&& Has(ms, "strncmp(region, relayV2Region, sizeof(relayV2Region)) != 0") && Has(ms, "return static_cast<int>(relayV2Ms);"),
@@ -2132,14 +2132,14 @@ static void TestAGameGoesOnBehindAnotherWindow()
 	EndTheGame();
 	Check(!Net_GameGoesOnWhileInactive(), "until its game is over");
 
-	std::string const messages = ReadSourceFile("3dc/win95/win_func.cpp");
+	std::string const messages = ReadSourceFile("avpx/platform/windows/win_func.cpp");
 	Check(Has(messages, "if (!bActive && !Net_GameGoesOnWhileInactive())") && Has(messages, "while (!bActive && bRunning && !Net_GameGoesOnWhileInactive());"),
 		"SOURCE: Windows' messages hold the game while its window isn't in front only when there's no network game");
-	std::string const window = ReadSourceFile("3dc/avp/win95/win_proj.cpp");
+	std::string const window = ReadSourceFile("avpx/platform/windows/win_proj.cpp");
 	Check(Has(window, "if (raw->header.dwType == RIM_TYPEMOUSE && bActive)"), "SOURCE: the mouse, which Windows gives the game even then, doesn't move the player");
 	Check(Has(window, "if (dwSize > sizeof(lpb) || ::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER)) == (UINT)-1)"),
 		"SOURCE: and the mouse's report is read only when it fits its room");
-	std::string const input = ReadSourceFile("win32/di_func.cpp");
+	std::string const input = ReadSourceFile("avpx/platform/windows/di_func.cpp");
 	Check(Has(input, "\tif (bActive)\n\t{\n\t\tReadJoysticks();\n\t}"), "SOURCE: nor does a gamepad, which is read whatever window is in front");
 	Check(Has(window, "\t\t\tIngameKeyboardInput_ClearBuffer();\n\t\t\treturn 0;"), "SOURCE: and every key and button held is let go as the window stops being in front");
 }
@@ -2404,7 +2404,7 @@ static void TestTheRequestToJoin()
 		char code[kNetRelayCheckCodeBytes];
 		memset(code, 'X', sizeof(code));
 		Check(!Net_JoinRequestCheckCode(who, code) && code[0] == 0, "a joiner on this network has no check code to show: it had no handshake");
-		std::string const source = ReadSourceFile("3dc/networking.cpp");
+		std::string const source = ReadSourceFile("avpx/engine/network/networking.cpp");
 		Check(Has(source, "|| !PeerIsThroughRelay(asking))\n\t{\n\t\treturn false;") &&
 			Has(source, "NetPeerHostSide *const side = RelayEndToEndSide(asking->address.port, false, enet_time_get());\n\treturn side && side->Ready() && CopyCheckCode(side->CheckCode(), out);"),
 			"SOURCE: the host shows a code only for the waiting joiner through the relay, from its own handshake, once that's done");
@@ -2681,7 +2681,7 @@ static void TestNoAddressOnScreen()
 
 	Check(saidWhichConnection, "the host's screen says a player is joining, and as which connection");
 	Check(!showedTheAddress, "and never their address or port");
-	Check(!Has(ReadSourceFile("3dc/networking.cpp"), "enet_address_get_host_ip("), "and the network code never turns an address into text at all");
+	Check(!Has(ReadSourceFile("avpx/engine/network/networking.cpp"), "enet_address_get_host_ip("), "and the network code never turns an address into text at all");
 
 	peers[3].address.host = 0;
 	peers[3].address.port = 0;
@@ -3265,8 +3265,8 @@ static void TestPlayerIDs()
 // The game's table of what a message can hold has to agree with the code that reads messages, and that code is too tied to the rest of the game to run here. So this reads both, and compares them for every kind there is.
 static void TestTheTableOfMessageParts()
 {
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
-	std::string const header = ReadSourceFile("3dc/avp/win95/pldnet.h");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
+	std::string const header = ReadSourceFile("avpx/engine/network/pldnet.h");
 	std::string const table = Between(pldnet, "static constexpr NetPartRule kNetPartRules[] =", "static constexpr bool NetPartRulesAreInOrder()");
 	std::string const reading = Between(pldnet, "static void ProcessGameMessage(NetID senderId, uint8_t *msgP, size_t msgSize)\n{", "/* if we have read the message correctly");
 	std::string const kinds = Between(header, "typedef enum netmessagetype", "} NETMESSAGETYPE;");
@@ -3355,7 +3355,7 @@ static void TestTheTableOfMessageParts()
 	Check(CountOf(table, "{ NetMT_") == 65, "and there's nothing else in it");
 
 	// What a message can make. The kind and the weapon are its own numbers, and a shape this level didn't load comes back as -1.
-	std::string const makeGhost = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
+	std::string const makeGhost = ReadSourceFile("avpx/engine/network/pldghost.cpp");
 
 	Check(Has(makeGhost, "// The kind came in a message, so it could be anything. This list is everything a ghost can be.\n\t\t\t\tsbPtr->shapeIndex = -1;"), "a ghost of an unknown kind has no shape");
 	Check(Has(makeGhost, "// The number came in a message, so it could be anything\n\t\t\t\t\t\t\tsbPtr->shapeIndex = -1;"), "and so does a dropped weapon of an unknown kind");
@@ -3363,7 +3363,7 @@ static void TestTheTableOfMessageParts()
 	Check(CountOf(Between(makeGhost, "STRATEGYBLOCK *CreateNetGhost(", "int UseExtrapolation=1;"), "if (!root_section)") == 3, "a level without a disc's model can't crash on one");
 
 	// The check of a host's level is one function, and it's the one the menu asks
-	Check(Has(ReadSourceFile("3dc/avp/win95/frontend/menus.cpp"), "if (!Net_HostsLevelIsOnItsList())"), "the menu asks whether a host's level is on its list");
+	Check(Has(ReadSourceFile("avpx/game/menus/menus.cpp"), "if (!Net_HostsLevelIsOnItsList())"), "the menu asks whether a host's level is on its list");
 
 	// What goes on the screen
 	Check(Has(pldnet, "NetMakeNameUnique(netGameData.playerData[freePlayerIndex].name, NET_PLAYERNAMELENGTH,"), "a new player's name has to be free");
@@ -3376,17 +3376,17 @@ static void TestTheTableOfMessageParts()
 	Check(CountOf(pldnet, "if (sbPtr && !IsAnAlienGhost(sbPtr))") == 3, "the three alien messages only go to an alien's ghost");
 	Check(Has(pldnet, "if (sbPtr && !IsAPlayersGhost(sbPtr))"), "and the short player state only to a player's");
 	Check(CountOf(pldnet, "if (!NetDamageMultipleIsGood(multiple))") == 3, "all three damage messages check how many times over a hit counts");
-	Check(Has(ReadSourceFile("3dc/avp/weapons.cpp"), "while (Integer > 0) {"), "and the loop can't run away anyway");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "while (Integer > 0) {"), "and the loop can't run away anyway");
 	Check(Has(pldnet, "if (NetNumberFitsTable(killerType, 3))"), "the computer's aliens don't score past the three species");
 	Check(Has(pldnet, "NetThisSecondHasRoom(Platform_Milliseconds(), &newGhostsSecond[sender], &newGhostsUsed[sender], kMostNewGhostsEachSecond)"), "only so many new ghosts a second, for each player");
 	Check(Has(pldnet, "NetThisSecondHasRoom(Platform_Milliseconds(), &droppedGunsSecond[sender], &droppedGunsUsed[sender], kMostDroppedGunsEachSecond)"), "and dropped guns");
-	Check(Has(ReadSourceFile("3dc/avp/pvisible.cpp"), "sbPtr = CreateActiveStrategyBlock();\n\n\tif(!sbPtr) return 0;\n\n\tInitialiseSBValues(sbPtr);"), "running out of blocks is checked before one is used");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/pvisible.cpp"), "sbPtr = CreateActiveStrategyBlock();\n\n\tif(!sbPtr) return 0;\n\n\tInitialiseSBValues(sbPtr);"), "running out of blocks is checked before one is used");
 	Check(Has(makeGhost, "if (lightPtr)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tlightPtr->LightBright"), "a flare with no light is fine");
 	Check(Has(makeGhost, "// A kind of alien this level didn't load has no model, and the kind came in a message\n\tif (!root_section)"), "a kind of alien that isn't loaded makes no model");
 	Check(CountOf(pldnet, "if (PlayerIdInPlayerList(AvPNetID) == NET_IDNOTINPLAYERLIST) {\n\t\tNet_NoteRefused") >= 2, "a game left off the host's list doesn't write before the list");
 
 	// The build itself stops if a message or a level list changes while the version doesn't
-	std::string const versionCheck = ReadSourceFile("3dc/avp/win95/net_version_check.h");
+	std::string const versionCheck = ReadSourceFile("avpx/engine/network/net_version_check.h");
 
 	Check(Has(pldnet, "#include \"net_version_check.h\""), "the build checks the version against the sizes");
 	Check(Has(versionCheck, "static_assert(kMultiplayerVersion == kVersionTheseSizesBelongTo,"), "the version has to be the one the sizes were written down for");
@@ -3413,7 +3413,7 @@ static void TestTheTableOfMessageParts()
 
 	// Autoguns on the network: only the campaign mode, which plays as single player does, has them. A level's own stay there, run by the host, and in
 	// any other network game they're taken away as it starts, and a player can't place one. So an autogun message from any other game is refused by name.
-	std::string const agun = ReadSourceFile("3dc/avp/bh_agun.cpp");
+	std::string const agun = ReadSourceFile("avpx/game/creatures/bh_agun.cpp");
 	std::string const autogunHandler = Between(pldnet, "static void ProcessNetMsg_PlayerAutoGunState(NETMESSAGE_AGUNSTATE *messagePtr, NetID senderId)\n{", "static void ProcessNetMsg_MakeDecal(");
 
 	Check(Has(Between(agun, "void AutoGunBehaveInit(", "sbPtr->shapeIndex = toolsData->shapenum;"), "if(!SameAsSinglePlayer())\n\t{\n\t\tRemoveBehaviourStrategy(sbPtr);"), "a level's own autoguns are taken away as a network game starts, unless it plays as single player");
@@ -3423,8 +3423,8 @@ static void TestTheTableOfMessageParts()
 
 	// THE GUARD. A merge of main into the co-op branch once dropped all of the autogun's network code without git marking a conflict, so every part of it
 	// is checked to be here: its sending, its handler and that handler's declaration, its ghost's flash and sound, and what the handler uses of them.
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/pldghost.cpp");
-	std::string const ghostsHeader = ReadSourceFile("3dc/avp/win95/pldghost.h");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
+	std::string const ghostsHeader = ReadSourceFile("avpx/engine/network/pldghost.h");
 
 	Check(Has(pldnet, "void AddNetMsg_PlayerAutoGunState(STRATEGYBLOCK *sbPtr)\n{"), "GUARD: the autogun's sending is there");
 	Check(Has(pldnet, "static void ProcessNetMsg_PlayerAutoGunState(NETMESSAGE_AGUNSTATE *msgPtr, NetID senderId);") && !autogunHandler.empty(), "GUARD: and its handler, declared and written");
@@ -3432,7 +3432,7 @@ static void TestTheTableOfMessageParts()
 		&& Has(ghosts, "static void CalculatePosnForGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr,VECTORCH *position, EULER *orientation)\n{"), "GUARD: and its ghost's flash and sound");
 	Check(Has(ghostsHeader, "extern void HandleGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr, int firing);") && Has(ghostsHeader, "extern void HandleGhostAutoGunSound(STRATEGYBLOCK *sbPtr, int firing);"), "GUARD: declared where the handler can see them");
 	Check(Has(autogunHandler, "HandleGhostAutoGunMuzzleFlash(sbPtr, (int)messagePtr->IAmFiring);") && Has(autogunHandler, "HandleGhostAutoGunSound(sbPtr, (int)messagePtr->IAmFiring);"), "GUARD: and the handler uses them");
-	Check(Has(pldnet, "#include \"bh_agun.h\"") && Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "extern void AddNetMsg_PlayerAutoGunState(STRATEGYBLOCK *sbPtr);"), "GUARD: and what they need: the autogun's own header, and its sending declared for the rest of the game");
+	Check(Has(pldnet, "#include \"bh_agun.h\"") && Has(ReadSourceFile("avpx/engine/network/pldnet.h"), "extern void AddNetMsg_PlayerAutoGunState(STRATEGYBLOCK *sbPtr);"), "GUARD: and what they need: the autogun's own header, and its sending declared for the rest of the game");
 
 	// Who may say what. These are the ones whoever hears them just believes.
 	std::vector<std::string> const onlyTheHost = { "NetMT_CoopGo", "NetMT_CoopNextLevel", "NetMT_LevelEvent", "NetMT_PlayerAutoGunState", "NetMT_AlienAIState", "NetMT_AlienAISequenceChange", "NetMT_AlienAIKilled", "NetMT_SpotAlienSound", "NetMT_FarAlienPosition", "NetMT_GameDescription", "NetMT_StartGame", "NetMT_AllGameScores", "NetMT_PlayerScores", "NetMT_InanimateObjectDestroyed", "NetMT_PlatformLiftState", "NetMT_RestartNetworkGame", "NetMT_FragmentalObjectsStatus", "NetMT_LastManStanding_Restart", "NetMT_LastManStanding_RestartInfo", "NetMT_LastManStanding_RestartCountDown", "NetMT_LastManStanding_LastMan", "NetMT_PredatorTag_NewPredator", "NetMT_EndGame", "NetMT_RespawnPickups", "NetMT_ScoreChange", "NetMT_StrategySynch", "NetMT_SpeciesScores",
@@ -3464,7 +3464,7 @@ static void TestTheTableOfMessageParts()
 	Check(Has(pldnet, "messagePtr->ModuleIndex != -1 && "), "but one on no module, which the game that made it gives as -1, is let in");
 	Check(Has(pldnet, "if (!FALLP_AuxLocs || !NetNumberFitsTable((int)messagePtr->targetModuleIndex, ModuleArraySize)) {\n\t\t\tNet_NoteRefused(\"a far alien message named a module with no far places\");\n\t\t\treturn;"), "an alien's far place is checked against the list of far places, which has one entry for each module, not each AI module");
 	{
-		std::string const frustum = ReadSourceFile("3dc/frustum.cpp");
+		std::string const frustum = ReadSourceFile("avpx/renderer/shared/frustum.cpp");
 		Check(Has(frustum, "int QuadWithinFrustum(void)") && !Has(frustum, "int DecalWithinFrustum("), "the unused decal cull, which read a decal's module number as a place in a list, is gone");
 	}
 	Check(Has(pldnet, "(messagePtr->IOType == IOT_Ammo && !NetNumberFitsTable(messagePtr->subtype, MAX_NO_OF_AMMO_TEMPLATES))"), "an object that can be picked up as ammunition has to be ammunition there is");
@@ -3474,7 +3474,7 @@ static void TestTheTableOfMessageParts()
 	Check(Has(pldnet, "if (!NetNumberFitsTable(messagePtr->characterType, NGCT_AI_Alien))\n\t\t{\n\t\t\treturn;"), "a player describing themselves has to be a kind there is");
 	Check(Has(pldnet, "if (!NetNumberFitsTable(messagePtr->characterType, NGCT_AI_Alien) || !NetNumberFitsTable(messagePtr->nextCharacterType, NGCT_AI_Alien))\n\t{\n\t\treturn;"), "and so does one saying where they are, now and next");
 	Check(Has(pldnet, "NetNumberFitsTable(messagePtr->players[i].characterType, NGCT_AI_Alien) ? (NETGAME_CHARACTERTYPE)messagePtr->players[i].characterType : NGCT_Marine;"), "and in the game's description, one that isn't becomes a marine");
-	Check(Has(ReadSourceFile("3dc/avp/bh_ais.cpp"), "if (!retval) {\n\t\tretval=FirstDeath;\n\t}\n\n\treturn(retval);"), "a death code nobody knows still gives a death, because everyone who asks reads what they get");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "if (!retval) {\n\t\tretval=FirstDeath;\n\t}\n\n\treturn(retval);"), "a death code nobody knows still gives a death, because everyone who asks reads what they get");
 	Check(Has(pldnet, "static uint8_t msg[kMostMessageBytes];"), "the buffer a message is read into has room for the most a message can be");
 	Check(CountOf(pldnet, "NetNumberFitsTable(") >= 3 && Has(pldnet, "!messageProfile && messageHeader->ammo_id != AMMO_FLECHETTE_POSTMAX && !NetNumberFitsTable(messageHeader->ammo_id, MAX_NO_OF_AMMO_TEMPLATES)"), "a damage message naming ammunition that isn't in the table is ignored");
 	Check(CountOf(pldnet, "if (!NetNumberFitsTable(damage.Id, MAX_NO_OF_AMMO_TEMPLATES))") == 2, "in the other two damage messages as well");
@@ -3482,7 +3482,7 @@ static void TestTheTableOfMessageParts()
 	Check(Has(pldnet, "if (size < kMessageHeaderSize)\n\t{\n\t\tNet_NoteRefused("), "and one too short to have a header is refused");
 	Check(Has(pldnet, "return NetChatPartLength(part, bytesLeft);"), "a chat line has to end inside the message");
 	Check(Has(reading, "// Net_GameMessageIsGood has refused a message with a part it doesn't know, so this can't happen. If it ever did, nothing after it could be read.\n\t\t\t\treturn;"), "and a part nobody knows stops the reading");
-	Check(Has(ReadSourceFile("3dc/avp/game_commands.cpp"), "if (AvP.Network != I_Host) return;\n\n\tint seed=FastRandom();\n\tAddNetMsg_RestartNetworkGame(seed);"), "only a host can restart a network game, so a client can't be told something it can't do");
+	Check(Has(ReadSourceFile("avpx/game/hud/game_commands.cpp"), "if (AvP.Network != I_Host) return;\n\n\tint seed=FastRandom();\n\tAddNetMsg_RestartNetworkGame(seed);"), "only a host can restart a network game, so a client can't be told something it can't do");
 }
 
 static void TestTheMessageCheck()
@@ -3543,9 +3543,9 @@ static void TestTheMessageCheck()
 
 static void TestTheGameUsesThis()
 {
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const networking = ReadSourceFile("3dc/networking.cpp");
-	std::string const pldnet = ReadSourceFile("3dc/avp/win95/pldnet.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
+	std::string const pldnet = ReadSourceFile("avpx/engine/network/pldnet.cpp");
 	std::string const starting = Between(networking, "NetResult Net_Initialise()", "void Net_Deinitialise()");
 
 	Check(!Has(menus, "Net_StopSearchingForSessions") && !Has(networking, "Net_UpdateSessionList") && !Has(networking, "broadcastSocket"),
@@ -3582,10 +3582,10 @@ static void TestTheGameUsesThis()
 
 	Check(Has(pldnet, "NetCopyPlayerName(messagePtr->players[i].name, netGameData.playerData[i].name, NET_PLAYERNAMELENGTH);"), "the host's description of the game has each player's name");
 	Check(Has(pldnet, "NetCopyPlayerName(netGameData.playerData[i].name, messagePtr->players[i].name, NET_PLAYERNAMELENGTH);"), "and that's where a client gets it, with an end");
-	Check(Has(ReadSourceFile("3dc/avp/win95/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
+	Check(Has(ReadSourceFile("avpx/engine/network/pldnet.h"), "unsigned char startFlag;\n\tchar name[NET_PLAYERNAMELENGTH];\n} GAMEDESCRIPTION_PLAYERDATA;"), "there's room for it in the message");
 	// (116 since #175 PR 3a, 850a5cd5, which left this line at 114: modified 2026-11-10; 117 since the open servers' PASSWORD, modified
 	// 2026-12-02; 118 since no approval and no kept identity, modified 2026-12-03)
-	Check(Has(ReadSourceFile("3dc/networking.h"), "const int kMultiplayerVersion = 118;"), "and an older game can tell this one isn't what it speaks");
+	Check(Has(ReadSourceFile("avpx/engine/network/networking.h"), "const int kMultiplayerVersion = 118;"), "and an older game can tell this one isn't what it speaks");
 
 	// The log lines a tester's log needs from pldnet.cpp. A message left out for want of room says so from every place it can be left out.
 	Check(Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tNoteSendBufferFull(numBytesReqd);") && !Has(pldnet, "if (numBytesReqd > numBytesLeft)\n\t\t{\n\t\t\tLOCALASSERT(1 == 0);"), "SOURCE: a message left out of a full frame is in the log, from every room check");
@@ -4040,7 +4040,7 @@ static void TestTheRelayChannel()
 
 	// And in the code, every way out of a join that fails once it has begun with the relay, those two and the three before them: each forgets
 	// and wipes, and lets the host go. Each is a block of its own, so what's looked at is from the brace that opens it to its return.
-	std::string const joinCode = Between(ReadSourceFile("3dc/networking.cpp"), "NetResult Net_ConnectToSession(int sessionNumber, char *playerName)\n{", "\n}\n");
+	std::string const joinCode = Between(ReadSourceFile("avpx/engine/network/networking.cpp"), "NetResult Net_ConnectToSession(int sessionNumber, char *playerName)\n{", "\n}\n");
 	size_t const throughFrom = joinCode.find("if (SessionData[sessionNumber].throughRelay)");
 	int failurePaths = 0;
 	int failuresThatForget = 0;
@@ -4075,7 +4075,7 @@ static void TestTheRelayChannel()
 	// What can't be seen from outside, read in the code: the relay's plain messages are never read anywhere the game reads
 	// the relay (the intercept, a joiner's handshake with the relay, and B's join), and only what the channel opened reaches net_relay.h's
 	// machines
-	std::string const networking = ReadSourceFile("3dc/networking.cpp");
+	std::string const networking = ReadSourceFile("avpx/engine/network/networking.cpp");
 	// Modified 2026-11-09 by Melanikus for the AvP port (Secondary's finding 2.1): and after the channel has ended, until the game ends
 	std::string const sorting = Between(networking, "if (channelOn || relayV2Used)", "return RelayEndToEndHeard(on, now);\n\t}");
 	Check(!sorting.empty() && !Has(sorting, "RelayControlDatagram(") && Has(sorting, "if (channelOn)\n\t\t\t{\n\t\t\t\tRelayV2Hear(on->receivedAddress.port"),
@@ -4109,7 +4109,7 @@ static void TestTheRelayChannel()
 		&& Has(endToEndHearing, "relayEndToEndOpened++;\n\ton->receivedData = relayOpened;")
 		&& Has(endToEndSealing, "int const sent = enet_socket_send(from->socket, address, &buffer, 1);\n\trelayEndToEndSealed += sent < 0 ? 0 : 1;"),
 		"SOURCE: the host logs once when a joiner's handshake B is done, and every datagram sealed out or opened in is counted for the end-of-game line");
-	std::string const relayMachines = ReadSourceFile("3dc/net_relay.h");
+	std::string const relayMachines = ReadSourceFile("avpx/engine/network/net_relay.h");
 	Check(Has(forgetting, "relayHost.Reset();\n\trelayJoiner.Reset();")
 		&& Has(relayMachines, "\t\tmemset(hellos, 0, sizeof(hellos));\n\t\tsendCount = 0;\n\t\tmemset(sends, 0, sizeof(sends));")
 		&& Has(relayMachines, "\t\tstartedAt = askedAt = portAt = helloAt = 0;\n\t\tsendCount = 0;\n\t\tmemset(sends, 0, sizeof(sends));"),

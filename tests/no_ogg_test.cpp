@@ -10,7 +10,7 @@
 // WHAT IT TESTS
 //
 // It reads the game's own source, every .cpp, .c, .h, .hpp and .inl under 3dc and win32, and the source files the game's project compiles
-// (win32/VS2026/AvP.vcxproj's and .filters' ClCompile and ClInclude lines). None may say "vorbis" or "theora" in any capitals, or "ogg" as a word of
+// (projects/windows/AvP.vcxproj's and .filters' ClCompile and ClInclude lines). None may say "vorbis" or "theora" in any capitals, or "ogg" as a word of
 // its own (so "toggle" and "logged" are fine): no include, no call, no file, not even a comment, so nothing is left that would bring them back. Each
 // one it finds is named with its file and line. The libraries the project links (its AdditionalDependencies) are the build's side, in another change.
 //
@@ -139,7 +139,7 @@ int main()
 
 	printf("The game's source (3dc and win32):\n");
 
-	for (char const *folder : { "3dc", "win32" })
+	for (char const *folder : { "avpx", "projects" })
 	{
 		std::error_code error;
 		std::filesystem::recursive_directory_iterator walk(std::filesystem::path(top + folder), error);
@@ -163,9 +163,9 @@ int main()
 
 	Check(sourceFiles > 500, "it read the game's source files, " + std::to_string(sourceFiles) + " of them (more than 500, so it read the real tree)");
 
-	printf("The files the game's project builds (win32/VS2026/AvP.vcxproj and its .filters):\n");
+	printf("The files the game's project builds (projects/windows/AvP.vcxproj and its .filters):\n");
 
-	for (char const *project : { "win32/VS2026/AvP.vcxproj", "win32/VS2026/AvP.vcxproj.filters" })
+	for (char const *project : { "projects/windows/AvP.vcxproj", "projects/windows/AvP.vcxproj.filters" })
 	{
 		std::string const text = NoOggFileText(top + project);
 
@@ -185,9 +185,9 @@ int main()
 	// buffer of the file's own size with no limit and no check of the read, and a long number overflowed sscanf). The Bink level music (alpha.1)
 	// reads it again, only through music_tracks.h's rules, which tests/music_tracks_test holds to their limits.
 	printf("The level's music list, read only by its rules:\n");
-	std::string const music = NoOggFileText(top + "3dc/MusicPlayer.cpp");
+	std::string const music = NoOggFileText(top + "avpx/engine/sound/MusicPlayer.cpp");
 
-	Check(music.find("Music_Init") != std::string::npos, "3dc/MusicPlayer.cpp was read");
+	Check(music.find("Music_Init") != std::string::npos, "avpx/engine/sound/MusicPlayer.cpp was read");
 	Check(music.find("MusicTracks_ReadList(") != std::string::npos && music.find("kMusicTracksMostListBytes") != std::string::npos &&
 		music.find("sscanf") == std::string::npos, "it reads CD Tracks.txt through MusicTracks_ReadList, no bigger than its limit, and never with sscanf");
 

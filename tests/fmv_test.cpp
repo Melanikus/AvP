@@ -1439,7 +1439,7 @@ static void CheckTheRealCode()
 	// UpdateFMVTexture (d3d_render.cpp, which needs the graphics card) copies a frame only through FMVTexture_CopyFrame, with what the card made, and has no
 	// copy of its own (Bishop's FMV index card)
 	{
-		std::string const update = FunctionStartingWith(ReadSourceFile("3dc/d3d_render.cpp"), "void UpdateFMVTexture(");
+		std::string const update = FunctionStartingWith(ReadSourceFile("avpx/renderer/shared/d3d_render.cpp"), "void UpdateFMVTexture(");
 		Check(update.find("FMVTexture_CopyFrame(") != std::string::npos && update.find("bitsPerPixel") != std::string::npos && update.find("realWidth") != std::string::npos &&
 			update.find("realHeight") != std::string::npos && update.find("memcpy") == std::string::npos, "UpdateFMVTexture copies a frame only through FMVTexture_CopyFrame, "
 			"with the bits a texel and the size the card made, and has no copy of its own");
@@ -1447,7 +1447,7 @@ static void CheckTheRealCode()
 
 	// A Hudson run never looks for film screens (winmain.cpp), so a level's films can't play in one: its log says so (Dietrich's first measure
 	// run of the owner's Stranded, 2026-11-30, found no screen for that reason)
-	Check(ReadSourceFile("3dc/avp/win95/winmain.cpp").find("film screens: not looked for in a Hudson run") != std::string::npos, "a Hudson run's log says it doesn't look for film screens");
+	Check(ReadSourceFile("avpx/game/main/winmain.cpp").find("film screens: not looked for in a Hudson run") != std::string::npos, "a Hudson run's log says it doesn't look for film screens");
 
 	std::string const decoder = ReadSourceFile("dependencies/libsmackerdec/src/SmackerDecoder.cpp");
 	std::string const tracks = FunctionStartingWith(decoder, "uint32_t Smacker_GetNumAudioTracks(");
@@ -1457,8 +1457,8 @@ static void CheckTheRealCode()
 	Check(made.find("audioTracks[i].sampleRate = 0") != std::string::npos && made.find("audioTracks[i].bufferSize = 0") != std::string::npos, "a track a film doesn't have holds zeros, not whatever was in that memory");
 	Check(decoder.find("std::vector<class SmackerDecoder*> classInstances") == std::string::npos, "the list of decoders can't move under another film's thread");
 
-	std::string const sound = ReadSourceFile("3dc/avp/win95/openal_audio.cpp");
-	std::string const streams = ReadSourceFile("3dc/avp/win95/openal_stream.cpp");
+	std::string const sound = ReadSourceFile("avpx/engine/sound/openal_audio.cpp");
+	std::string const streams = ReadSourceFile("avpx/engine/sound/openal_stream.cpp");
 	std::string const stop = FunctionStartingWith(streams, "int32_t AudioStream::Stop()");
 	Check(stop.find("if (_source)") != std::string::npos, "stopping a stream that couldn't start reads nothing");
 
@@ -1471,10 +1471,10 @@ static void CheckTheRealCode()
 	std::string const environment = FunctionStartingWith(sound, "void PlatSetEnviroment(");
 	Check(environment.find("env_index >= (unsigned int)kMaxReverbPresets") != std::string::npos, "and a room echo number is checked against the list");
 
-	std::string const bink = FunctionStartingWith(ReadSourceFile("3dc/video/BinkPlayback.cpp"), "BinkPlayback::~BinkPlayback()");
+	std::string const bink = FunctionStartingWith(ReadSourceFile("avpx/engine/film/BinkPlayback.cpp"), "BinkPlayback::~BinkPlayback()");
 	Check(bink.find("_audioStream->Stop()") != std::string::npos && bink.find("_audioStream->Stop()") < bink.find("pthread_join"), "and the other film player stops its sound before waiting for its threads too");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 
 	std::string const binkDecoder = ReadSourceFile("dependencies/libbinkdec/src/BinkDecoder.cpp");
 	Check(binkDecoder.find("static class BinkDecoder *classInstances[kMostOpenDecoders];") != std::string::npos && binkDecoder.find("classInstances.push_back") == std::string::npos, "and the Bink decoders are on a list that can't move under a playing film");
@@ -1483,8 +1483,8 @@ static void CheckTheRealCode()
 	std::string const binkOpen = FunctionStartingWith(binkDecoder, "BinkHandle Bink_Open(");
 	Check(binkOpen.find("Open(fileName)") < binkOpen.find("classInstances[place] = newDecoder") && binkOpen.find("classInstances[place] = newDecoder") != std::string::npos, "and a decoder only goes on the list once it's ready");
 
-	std::string const binkPlayer = ReadSourceFile("3dc/video/BinkPlayback.cpp");
-	std::string const smackerPlayer = ReadSourceFile("3dc/video/SmackerPlayback.cpp");
+	std::string const binkPlayer = ReadSourceFile("avpx/engine/film/BinkPlayback.cpp");
+	std::string const smackerPlayer = ReadSourceFile("avpx/engine/film/SmackerPlayback.cpp");
 
 	// The threads themselves don't run here, because they need the real decoders and a sound card, so these only show the lines are there.
 	Check(binkPlayer.find("Platform_Sleep(timetoSleep);") != std::string::npos, "Bink's sound thread sleeps between its turns, as Smacker's does");

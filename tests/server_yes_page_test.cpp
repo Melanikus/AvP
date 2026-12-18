@@ -112,10 +112,10 @@ static void TestTheLines()
 static void TestTheWiring()
 {
 	printf("3. how the page is put together, read in the code\n");
-	std::string const data = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const page = ReadSource("3dc/avp/win95/frontend/server_yes_page.cpp");
-	std::string const words = ReadSource("3dc/avp/language.cpp");
+	std::string const data = ReadSource("avpx/game/menus/menu_data.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/server_yes_page.cpp");
+	std::string const words = ReadSource("avpx/engine/text/language.cpp");
 	Check(data.size() > 1000 && menus.size() > 1000 && page.size() > 1000 && words.size() > 1000, "the page's, the menus' and the words' sources were found and read");
 
 	std::string const rows = SourceSlice(data, "static AVPMENU_ELEMENT AvPMenu_ServerYes[]=", "};", kSliceEndAfterTheStart, FailedSlice);
@@ -168,11 +168,11 @@ static void TestTheWiring()
 static void TestTheOneWayIn()
 {
 	printf("4. the one way in: a line's own row on the Online page\n");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const page = ReadSource("3dc/avp/win95/frontend/server_yes_page.cpp");
-	std::string const online = ReadSource("3dc/avp/win95/frontend/online_page.cpp");
-	std::string const rules = ReadSource("3dc/avp/win95/frontend/server_yes_rules.h");
-	std::string const list = ReadSource("3dc/relay_list.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/server_yes_page.cpp");
+	std::string const online = ReadSource("avpx/game/menus/online_page.cpp");
+	std::string const rules = ReadSource("avpx/game/menus/server_yes_rules.h");
+	std::string const list = ReadSource("avpx/engine/network/relay_list.cpp");
 	Check(menus.size() > 1000 && page.size() > 1000 && online.size() > 1000 && rules.size() > 100 && list.size() > 1000,
 		"the menus', the page's, the Online page's, the rules' and the list's sources were found and read");
 
@@ -190,7 +190,7 @@ static void TestTheOneWayIn()
 		"\n\t\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	size_t const goes = pressing.find("const AVPMENU_ID page = static_cast<AVPMENU_ID>(elementPtr->MenuToGoTo);");
 	Check(goes != std::string::npos && goes < pressing.find("SetupNewMenu(page);") && CountOf(pressing, "SetupNewMenu(") == 2 &&
-		CountOf(pressing, "SetupNewMenu(AVPMENU_HOST_ON);") == 1 && !Has(SourceSlice(ReadSource("3dc/avp/win95/frontend/host_page.cpp"),
+		CountOf(pressing, "SetupNewMenu(AVPMENU_HOST_ON);") == 1 && !Has(SourceSlice(ReadSource("avpx/game/menus/host_page.cpp"),
 		"bool HostPage_PressedRow(int row)\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice), "ServerYesPage_") &&
 		!Has(menus, "ServerYesPage_WayIn") && !Has(page, "ServerYesPage_WayIn") && !Has(page, "ServerYesPage_Needed") && !Has(rules, "ServerYes_WayAsks"),
 		"a pressed row goes to its page, and no row asks for a yes on the way: the ways online are gone");
@@ -240,7 +240,7 @@ static void TestTheOneWayIn()
 	Check(Has(lineRow, "OnlinePageSays const says = OnlineLines_Says(now.state);") &&
 		Has(lineRow, "const char *const why = says == kOnlinePageSaysNoAnswer ? now.why : NULL;"),
 		"each Online page row says its line's state alone, with the find's own why for a line that didn't answer");
-	std::string const language = ReadSource("3dc/avp/language.cpp");
+	std::string const language = ReadSource("avpx/engine/text/language.cpp");
 	Check(Has(language, "\t\"Answered: \",\n\t\" games\",\n") &&
 		Has(language, "\t\"Not asked: only the first \",\n\t\" servers you said yes to are asked\",\n") &&
 		!Has(language, "\"Approved: ") && !Has(language, "\"Refused: this server") && !Has(language, "\"Waiting for its "),
@@ -256,12 +256,12 @@ static void TestTheOneWayIn()
 static void TestEveryHostIsOnline()
 {
 	printf("5. no Host row: every game is hosted online, through the server\n");
-	std::string const data = ReadSource("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const header = ReadSource("3dc/avp/win95/frontend/menu_data.h");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const coop = ReadSource("3dc/avp/win95/frontend/coop_menu.cpp");
-	std::string const words = ReadSource("3dc/avp/language.cpp");
-	std::string const names = ReadSource("3dc/avp/langenum.h");
+	std::string const data = ReadSource("avpx/game/menus/menu_data.cpp");
+	std::string const header = ReadSource("avpx/game/menus/menu_data.h");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const coop = ReadSource("avpx/game/menus/coop_menu.cpp");
+	std::string const words = ReadSource("avpx/engine/text/language.cpp");
+	std::string const names = ReadSource("avpx/engine/text/langenum.h");
 	Check(data.size() > 1000 && header.size() > 100 && menus.size() > 1000 && coop.size() > 1000 && words.size() > 1000 && names.size() > 1000,
 		"the rows', the menus', the co-op page's and the words' sources were found and read");
 
@@ -271,9 +271,9 @@ static void TestEveryHostIsOnline()
 
 	// Added 2026-11-12 by Melanikus for the AvP port: and nothing keeps its choice either. A multiplayer setup, the player's profile and the
 	// settings file are the three places the game saves what a player chose; none holds the Host row's.
-	std::string const setups = ReadSource("3dc/avp/win95/frontend/mp_config.cpp");
-	std::string const profiles = ReadSource("3dc/avp/win95/frontend/user_profile.cpp");
-	std::string const settings = ReadSource("3dc/ConfigFile.cpp");
+	std::string const setups = ReadSource("avpx/game/menus/mp_config.cpp");
+	std::string const profiles = ReadSource("avpx/game/menus/user_profile.cpp");
+	std::string const settings = ReadSource("avpx/engine/files/ConfigFile.cpp");
 	Check(setups.size() > 1000 && profiles.size() > 1000 && settings.size() > 1000, "the three saving files' sources were found and read");
 	Check(!Has(setups, "MP_HostWhere") && !Has(profiles, "MP_HostWhere") && !Has(settings, "MP_HostWhere"),
 		"and no multiplayer setup, profile or settings file keeps the Host row's choice");
@@ -332,8 +332,8 @@ static void TestTheHostsWait()
 	HostWait_FailedLine("a", "b", NULL, 10);
 	Check(true, "nowhere to write is no harm");
 
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
-	std::string const words = ReadSource("3dc/avp/language.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
+	std::string const words = ReadSource("avpx/engine/text/language.cpp");
 	Check(menus.size() > 1000 && words.size() > 1000, "the menus' and the words' sources were found and read");
 
 	std::string const begins = SourceSlice(menus, "static bool AHostWaits(HostWaitFor what)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
@@ -446,8 +446,8 @@ static void TestTheLayout()
 		ServerYes_BoxLeft(0) == kServerYesLeft, "words wrapped narrower than the edges are centred between them");
 
 	// How the page uses them, read in the code
-	std::string const page = ReadSource("3dc/avp/win95/frontend/server_yes_page.cpp");
-	std::string const menus = ReadSource("3dc/avp/win95/frontend/menus.cpp");
+	std::string const page = ReadSource("avpx/game/menus/server_yes_page.cpp");
+	std::string const menus = ReadSource("avpx/game/menus/menus.cpp");
 	std::string const drawing = SourceSlice(page, "void ServerYesPage_Draw(int rowsTop)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(drawing, "int const ownerWidth = OnlinePage_BalancedWidth(owner, widest);") &&
 		Has(drawing, "ServerYesLayout const at = ServerYes_Layout(SmallFontString_WrappedLines(owner, ownerWidth), rowsTop);"),

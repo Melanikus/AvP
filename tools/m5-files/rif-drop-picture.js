@@ -27,7 +27,7 @@
 //             again. If a taken polygon is joined with one that stays, this stops, because that one would change too
 //   SHPPCINF  a list of changes, each naming a polygon by its place      counted again; one naming a taken polygon stops this
 // And in the picture lists (BMPLSTST, BMPNAMES): the picture's entry comes out. Each entry carries its own number, which the
-// polygons use, so the others keep theirs (Chunk_With_BMPs in 3dc/win95/bitmap_names.cpp).
+// polygons use, so the others keep theirs (Chunk_With_BMPs in avpx/engine/files/bitmap_names.cpp).
 // A shape holding any other kind of chunk stops this, in case that one counts polygons too.
 
 'use strict';

@@ -1,4 +1,4 @@
-// The test for 3dc/lamp_volume.h: the shape of another marine's lamp beam, as Gouraud draws it. Written 2026-11-07 by Melanikus for the AvP port.
+// The test for avpx/renderer/shared/lamp_volume.h: the shape of another marine's lamp beam, as Gouraud draws it. Written 2026-11-07 by Melanikus for the AvP port.
 //
 // The beam is made from rays that stop at the first wall each meets, joined into one closed shape. These checks try the rays, the meeting of a
 // ray with a wall, the quick check that leaves most walls out, and the finished shape: that it's closed, that every corner number is one it has,
@@ -506,8 +506,8 @@ static void TestTheWallsNearABeam()
 
 static void TestTheGamesSide()
 {
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const render = ReadSourceFile("3dc/d3d_render.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 
 	// The user's rule for the view that draws as the original did: with no lamp shown, nothing changes
 	Check(Has(shapes, "if (numLampBeams == 0 || !dptr->ObMyModule || gunLayer || DrawingAReflection || ToyShadowsInMirror"), "SOURCE: with no beam this frame, no walls are kept, and only the level's own walls ever are");
@@ -523,7 +523,7 @@ static void TestTheGamesSide()
 	Check(Has(render, "\tsavedCardSettings->Apply();\n#else\n\tRenderEffects_DrawLampBeams();   // added 2026-12-15 for the AvP port\n#endif   // USE_D3D9\n}\n\n// The mask is added to many times"), "SOURCE: and every card setting it changed is put back");
 
 	// With any renderer but Direct3D 9 the same beams are drawn by render_effects.cpp, in the same place of the frame, and it says the same things
-	std::string const effects = ReadSourceFile("3dc/render_effects.cpp");
+	std::string const effects = ReadSourceFile("avpx/renderer/shared/render_effects.cpp");
 
 	Check(Has(effects, "ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);\n\t\t\tChangeZWriteEnable(ZWRITE_DISABLED);"), "SOURCE: with any other renderer a beam is added onto the picture and writes no depth too");
 	Check(Has(effects, "SettingsPutBack const putBack;\n\tbool effectIsSet = false;") && Has(effects, "ChangeTranslucencyMode(mixing);\n\t\t\tChangeZWriteEnable(depthWrites);"), "SOURCE: and the two settings it changed are put back");
@@ -568,7 +568,7 @@ static void TestTheGamesSide()
 
 	// The real light's spot, which the pool's rim fades like. Its cone comes from the game now (R-LAMP-1), so the beam is held to the light's cone as
 	// built, from the same header the game sends the light from. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port.)
-	std::string const shader = ReadSourceFile("shaders/lightShapes.fxh");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 
 	Check(kLampVolumeFullInside == (float)kShoulderLampConeInside, "the pool has all its light inside the same cone as the real light as built");
 	Check(kLampVolumeConeCos == (float)kShoulderLampConeOutside, "and none outside the same edge");

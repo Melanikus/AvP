@@ -1,4 +1,4 @@
-// ship_record_test.cpp: tries the reader of 3dc/ship_record.h, a ship in a level's sky (its record AVPXSHIP), on hostile bytes (Tao 3),
+// ship_record_test.cpp: tries the reader of avpx/game/weather-water/ship_record.h, a ship in a level's sky (its record AVPXSHIP), on hostile bytes (Tao 3),
 // and its sums on known answers. Written 2026-12-14 for the AvP port.
 //
 // Tried: a good ship written and read back unchanged; then rows of HOSTILE records, each one rule broken, each left out with its reason;

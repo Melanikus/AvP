@@ -1,4 +1,4 @@
-// Tests for what a reload does with the rounds left in a stock gun, in 3dc/avp/weapon_reload.h. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests for what a reload does with the rounds left in a stock gun, in avpx/game/weapons/weapon_reload.h. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // WHAT IT DOESN'T TEST: nothing here presses the key in the game. A gun=1 run does that.
 

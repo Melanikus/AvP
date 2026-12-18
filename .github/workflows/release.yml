@@ -114,7 +114,7 @@ jobs:
       - name: Build the game and make its package
         shell: pwsh
         env:
-          # So the game's log says which release it is (tools/build-and-package.ps1 writes it into 3dc/build_version.h)
+          # So the game's log says which release it is (tools/build-and-package.ps1 writes it into avpx/engine/core/build_version.h)
           VERSION: ${{ inputs.version }}
         run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package"
 
@@ -130,8 +130,8 @@ jobs:
         with:
           name: release-symbols
           path: |
-            win32/VS2026/Win32/Release/*.pdb
-            win32/VS2026/Win32/Release/*.map
+            projects/windows/Win32/Release/*.pdb
+            projects/windows/Win32/Release/*.map
           retention-days: 90
           if-no-files-found: error
 

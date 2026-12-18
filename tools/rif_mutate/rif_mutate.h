@@ -27,7 +27,7 @@
 // NAMES: "<the seed's name>-<chunk>-<what>", at most 39 letters, as a custom map's name may be (custom_map_name.h, which checks every one),
 // so each copy can be played as a map: Frost's -dev -riftest harness plays each one by its name.
 //
-// NOTHING HERE KNOWS ABOUT THE GAME but a level file's layout and the game's Huffman code (3dc/win95/huffman.cpp). A copy is made one at a
+// NOTHING HERE KNOWS ABOUT THE GAME but a level file's layout and the game's Huffman code (avpx/engine/files/huffman.cpp). A copy is made one at a
 // time, by its number, so a list of thousands costs one copy's memory.
 //
 // HOW MUCH THIS CAN TAKE. A level given to it can be anything too: every size it reads is checked against what's there, and a level it can't

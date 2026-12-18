@@ -63,8 +63,8 @@ jobs:
         with:
           name: symbols
           path: |
-            win32/VS2026/Win32/Release/*.pdb
-            win32/VS2026/Win32/Release/*.map
+            projects/windows/Win32/Release/*.pdb
+            projects/windows/Win32/Release/*.map
           if-no-files-found: error
 
       - name: Keep the build

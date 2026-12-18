@@ -1,4 +1,4 @@
-// The test of pulling a grid way straight (3dc/avp/npc_grid_smooth.h, #145). Written 2026-11-08 by Melanikus for the AvP port.
+// The test of pulling a grid way straight (avpx/game/alien-paths/npc_grid_smooth.h, #145). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS, on made-up sheets of cells:
 // - the line test: open lines, a blocked cell under a line, a line exactly through a corner beside a blocked cell, steep lines, one cell,

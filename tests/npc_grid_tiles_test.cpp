@@ -1,4 +1,4 @@
-// The test for 3dc/avp/npc_grid_tiles.h, the tiles: the two-layer search over npc_grid's cells. Written 2026-11-26 by Melanikus (Frost) for
+// The test for avpx/game/alien-paths/npc_grid_tiles.h, the tiles: the two-layer search over npc_grid's cells. Written 2026-11-26 by Melanikus (Frost) for
 // the AvP port. It runs on made-up grids (TestGrid, below) with npc_grid's few public answers, so no level is needed:
 //   - every way it finds is a real way, move by move by npc_grid's rules, and costs what it says;
 //   - it finds a way exactly when there is one (the exact search over every cell, by the same moves, says), on worlds with walls, gaps,

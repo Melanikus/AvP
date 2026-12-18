@@ -1,4 +1,4 @@
-// Tests for how the marine's 14 weapon slots fit with older saves, in 3dc/avp/weapon_slots.h. Written 2026-11-06 by Melanikus for the AvP port.
+// Tests for how the marine's 14 weapon slots fit with older saves, in avpx/game/weapons/weapon_slots.h. Written 2026-11-06 by Melanikus for the AvP port.
 //
 // WHAT IT DOESN'T TEST: nothing here loads a real save in the game. That takes a run.
 
@@ -296,7 +296,7 @@ static void TestFallBackList()
 {
 	std::string const here = __FILE__;
 	std::string const top = here.substr(0, here.find_last_of("/\\"));
-	std::ifstream file(top + "/../3dc/avp/weapons.cpp", std::ios::binary);
+	std::ifstream file(top + "/../avpx/game/weapons/weapons.cpp", std::ios::binary);
 	std::stringstream words;
 	words << file.rdbuf();
 

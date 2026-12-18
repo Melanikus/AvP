@@ -718,7 +718,7 @@ static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading:\n");
 
-	std::string const system = ReadWholeFile("3dc/avp/win95/system.cpp");
+	std::string const system = ReadWholeFile("avpx/game/levels/system.cpp");
 	// every level comes through LoadTheLevel with the loader it is given: the game's LoadRifFile with avp_load_rif, the editor's TryLoadRifFile with avp_try_load_rif
 	std::string const loading = Between(system, "static bool LoadTheLevel(RIFFHANDLE (*load)(const char *))", "textureRelief.LogWhatIsHeld();");
 	char const *const line = "LogString(LevelFileSum_Line(file_and_path, avp_rif_file_sum(env_rif)));";
@@ -728,11 +728,11 @@ static void TestTheGameUsesIt()
 		"a level that loads says which file it was, by the path it was loaded from, before it's copied into the game");
 	Check(Count(system, "LevelFileSum_Line(") == 1, "once for each level");
 
-	std::string const handleSum = Between(ReadWholeFile("3dc/avp/win95/projload.cpp"), "LevelFileSum avp_rif_file_sum(RIFFHANDLE h)", "RIFFHANDLE avp_load_rif_non_env(");
+	std::string const handleSum = Between(ReadWholeFile("avpx/game/levels/projload.cpp"), "LevelFileSum avp_rif_file_sum(RIFFHANDLE h)", "RIFFHANDLE avp_load_rif_non_env(");
 	Check(Has(handleSum, "if (h == INVALID_RIFFHANDLE || !h->fc)") && Has(handleSum, "return h->fc->file_sum;"),
 		"the sum a level's handle gives is that of the file its loader read");
 
-	std::string const loader = Between(ReadWholeFile("3dc/win95/mishchnk.cpp"), "File_Chunk::File_Chunk(const char * file_name)", "File_Chunk::File_Chunk()");
+	std::string const loader = Between(ReadWholeFile("avpx/engine/files/mishchnk.cpp"), "File_Chunk::File_Chunk(const char * file_name)", "File_Chunk::File_Chunk()");
 	Check(Has(loader, "long long const bytes_on_disk = GetFileSizeEx(rif_file, &size_on_disk) ? size_on_disk.QuadPart : -1;") &&
 		Has(loader, "if (!LevelFile_SizeIsUsable(bytes_on_disk))") && Has(loader, "file_size = (DWORD)bytes_on_disk;") && !Has(loader, "GetFileSize("),
 		"the loader reads the file's size as a 64-bit number, and checks it before using it");
@@ -742,7 +742,7 @@ static void TestTheGameUsesIt()
 	Check(Count(loader, "Sha256_Add(&sha256_so_far, ") == 4 && Has(loader, "Sha256_Finish(&sha256_so_far, file_sum.sha256);"),
 		"and to the SHA-256, which is finished with the MD5");
 
-	std::string const loaders = ReadWholeFile("3dc/win95/chunk_load.cpp");
+	std::string const loaders = ReadWholeFile("avpx/engine/files/chunk_load.cpp");
 	// the level's: load_rif reads through try_load_rif (the editor's, which shows nothing on a refusal), and only that one makes the file's chunk
 	std::string const levelLoad = Between(loaders, "RIFFHANDLE load_rif(const char *fname)", "RIFFHANDLE load_rif_non_env(");
 
@@ -751,7 +751,7 @@ static void TestTheGameUsesIt()
 		Count(Between(loaders, "RIFFHANDLE load_rif_non_env(const char *fname)", "void undo_rif_load("), "new File_Chunk(fname);") == 1,
 		"a level's loader and a model's both read their file through that loader, so a model with no level environment is refused too");
 
-	std::string const customMaps = ReadWholeFile("3dc/avp/win95/frontend/custom_maps.cpp");
+	std::string const customMaps = ReadWholeFile("avpx/game/levels/custom_maps.cpp");
 	Check(Has(customMaps, "static const long long kCustomMapMostFileBytes = kLevelFileMostBytes;"),
 		"the custom maps list never lists a file larger than the loader reads");
 }

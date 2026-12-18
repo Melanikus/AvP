@@ -16,8 +16,8 @@ out="${TMPDIR:-/tmp}/avp-gl-hostile-$$"
 mkdir -p "$out/mut"
 
 inc=""
-for d in 3dc 3dc/video 3dc/avp 3dc/avp/support 3dc/avp/win95 3dc/avp/win95/frontend 3dc/avp/win95/gadgets 3dc/include 3dc/win95 win32 \
-	dependencies/libbinkdec/include dependencies/libsmackerdec/include dependencies/khronos-opengl/include posix/include posix; do
+for d in avpx/engine/core avpx/engine/files avpx/engine/film avpx/engine/maths avpx/engine/network avpx/engine/sound avpx/engine/text avpx/engine/world avpx/game/alien-paths avpx/game/hud avpx/game/level-objects avpx/game/levels avpx/game/main avpx/game/menus avpx/game/player avpx/game/weather-water avpx/platform/linux avpx/platform/shared avpx/renderer/opengl avpx/renderer/shared avpx/testing/support avpx/engine/memory avpx/game/creatures avpx/game/effects avpx/game/weapons avpx/testing/hudson \
+	dependencies/libbinkdec/include dependencies/libsmackerdec/include dependencies/khronos-opengl/include avpx/platform/linux/include; do
 	inc="$inc -I$root/$d"
 done
 [ -n "$third" ] && inc="$inc -I$third"
@@ -37,20 +37,20 @@ build_mask() { # <folder holding render_gl_shadow_mask.cpp and .h> <program>
 	g++ $flags -I"$1" $inc "$root/tests/linux/gl_shadow_mask_test.cpp" "$1/render_gl_shadow_mask.cpp" -o "$2" 2>"$out/build.txt"
 }
 build_surface() { # <folder holding render_gl_surface_pictures.cpp> <program>
-	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/3dc/render_math.cpp" -o "$2" 2>"$out/build.txt"
+	g++ $flags $inc "$root/tests/linux/gl_surface_pictures_test.cpp" "$1/render_gl_surface_pictures.cpp" "$root/avpx/renderer/shared/render_math.cpp" -o "$2" 2>"$out/build.txt"
 }
 
 status=0
 
 if [ -z "$mode" ]; then
 	echo "== gl_shadow_mask_test"
-	build_mask "$root/3dc" "$out/mask" || { echo "gl_shadow_mask_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	build_mask "$root/avpx/renderer/opengl" "$out/mask" || { echo "gl_shadow_mask_test did not build"; head -20 "$out/build.txt"; exit 1; }
 	"$out/mask" || status=1
 	echo "== gl_shadow_mask_test (a card that lacks a function)"
 	"$out/mask" missing || status=1
 
 	echo "== gl_surface_pictures_test"
-	build_surface "$root/3dc" "$out/surface" || { echo "gl_surface_pictures_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	build_surface "$root/avpx/renderer/opengl" "$out/surface" || { echo "gl_surface_pictures_test did not build"; head -20 "$out/build.txt"; exit 1; }
 	"$out/surface" || status=1
 
 	rm -rf "$out"
@@ -67,8 +67,8 @@ mutate() {
 	# ONLY=<regex of names> runs just those mutations (to try a changed one without the whole run)
 	[ -n "${ONLY:-}" ] && ! echo "$name" | grep -qE "$ONLY" && return
 	rm -rf "$out/mut"; mkdir -p "$out/mut"
-	cp "$root/3dc/render_gl_shadow_mask.cpp" "$root/3dc/render_gl_shadow_mask.h" "$root/3dc/render_gl_surface_pictures.cpp" "$out/mut/"
-	tr -d '\r' < "$root/3dc/$file" > "$out/mut/$file.orig"
+	cp "$root/avpx/renderer/opengl/render_gl_shadow_mask.cpp" "$root/avpx/renderer/opengl/render_gl_shadow_mask.h" "$root/avpx/renderer/opengl/render_gl_surface_pictures.cpp" "$out/mut/"
+	tr -d '\r' < "$root/avpx/renderer/opengl/$file" > "$out/mut/$file.orig"
 	sed "$expr" "$out/mut/$file.orig" > "$out/mut/$file"
 	if cmp -s "$out/mut/$file" "$out/mut/$file.orig"; then
 		echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"

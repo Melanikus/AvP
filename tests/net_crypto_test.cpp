@@ -1,5 +1,5 @@
-// The test of protocol version 2's cryptography on the game's side: the classical half on Windows' CNG (3dc/net_crypto_cng.cpp), the
-// post-quantum stand-in (3dc/net_pq_none.cpp), and the Noise state built on them (3dc/net_noise.h). Written 2026-11-09 by Melanikus for
+// The test of protocol version 2's cryptography on the game's side: the classical half on Windows' CNG (avpx/platform/windows/net_crypto_cng.cpp), the
+// post-quantum stand-in (avpx/engine/network/net_pq_none.cpp), and the Noise state built on them (avpx/engine/network/net_noise.h). Written 2026-11-09 by Melanikus for
 // the AvP port.
 //
 // WHAT IT TESTS

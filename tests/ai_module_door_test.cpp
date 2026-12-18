@@ -1,4 +1,4 @@
-// The test of which module makes an AI module a door, and whether the aliens' scent goes through it (3dc/avp/ai_module_door.h). Written
+// The test of which module makes an AI module a door, and whether the aliens' scent goes through it (avpx/game/alien-paths/ai_module_door.h). Written
 // 2026-11-08 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
@@ -193,12 +193,12 @@ static void TestTheGameUsesIt()
 {
 	puts("Where the game uses it, by reading its files:");
 
-	std::string const far = ReadSourceFile("3dc/avp/pfarlocs.cpp");
+	std::string const far = ReadSourceFile("avpx/game/alien-paths/pfarlocs.cpp");
 	Check(Has(far, "static_assert(MDT_NotADoor == kAIModuleNotADoor && MDT_ProxDoor == kAIModuleProxDoor && MDT_LiftDoor == kAIModuleLiftDoor && MDT_SecurityDoor == kAIModuleSecurityDoor,"),
 		"the kinds are the game's, in its order");
 	Check(Has(Between(far, "int AIModuleDoorKindOf(MODULE *module)", "\n}\n"), "return static_cast<int>(ModuleIsADoor(module));"), "a module's kind is the game's own test of it");
 
-	std::string const scent = ReadSourceFile("3dc/avp/pheromone.cpp");
+	std::string const scent = ReadSourceFile("avpx/game/alien-paths/pheromone.cpp");
 	std::string const admits = Between(scent, "int AIModuleAdmitsPheromones(AIMODULE *targetModule)", "\n}\n");
 	Check(Has(admits, "return AIModuleDoor_LetsScentThrough(targetModule->m_module_ptrs, AIModuleDoorKindOf, ProxDoorIsLocked, DoorIsOpen) ? 1 : 0;")
 		&& !Has(admits, "*(targetModule->m_module_ptrs)"), "the scent test asks only the door, and never reads the list's first module itself");

@@ -3,12 +3,12 @@
 //
 // WHAT IT TESTS
 //
-// 3dc/avp/save_checks.cpp holds the checks that apply in many places. This test hands them made-up numbers, good and bad, and looks at what
+// avpx/game/levels/save_checks.cpp holds the checks that apply in many places. This test hands them made-up numbers, good and bad, and looks at what
 // comes back. It reads no save file: there are none in this repository.
 //
 // HOW IT RUNS
 //
-// tests/build.ps1 compiles this file and 3dc/avp/save_checks.cpp, with the settings in tests/save_checks_test.args. The program prints a line
+// tests/build.ps1 compiles this file and avpx/game/levels/save_checks.cpp, with the settings in tests/save_checks_test.args. The program prints a line
 // for each check, and gives back a non-zero result if any check failed.
 
 #include <limits.h>
@@ -824,8 +824,8 @@ static int CountOf(std::string const &text, char const *words)
 // The loaders bring most of the game with them, so these read them as text. That shows each one asks. What happens in a real load needs a real save, and Hudson's saveat= and loadat= are for that.
 static void TestTheLoadersAsk()
 {
-	std::string const avp = "3dc/avp/";
-	char const *const usingDynamics[] = { "bh_agun", "bh_alien", "bh_corpse", "bh_debris", "bh_facehugger", "bh_marine", "bh_platform_lift", "bh_predator", "bh_queen", "bh_weapon", "bh_xeno", "bonusabilities", "player", "pvisible", "weapon_m79" };
+	std::string const avp = "";
+	char const *const usingDynamics[] = { "avpx/game/creatures/bh_agun", "avpx/game/creatures/bh_alien", "avpx/game/creatures/bh_corpse", "avpx/game/level-objects/bh_debris", "avpx/game/creatures/bh_facehugger", "avpx/game/creatures/bh_marine", "avpx/game/level-objects/bh_platform_lift", "avpx/game/creatures/bh_predator", "avpx/game/creatures/bh_queen", "avpx/game/weapons/bh_weapon", "avpx/game/creatures/bh_xeno", "avpx/game/player/bonusabilities", "avpx/game/player/player", "avpx/game/level-objects/pvisible", "avpx/game/weapons/weapon_m79" };
 
 	for (char const *const name : usingDynamics)
 	{
@@ -835,21 +835,21 @@ static void TestTheLoadersAsk()
 		Check(!Has(text, "*sbPtr->DynPtr = block->dynamics"), (std::string("and nothing copies one straight over in ") + name).c_str());
 	}
 
-	Check(CountOf(ReadSourceFile("3dc/avp/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
-	Check(CountOf(ReadSourceFile("3dc/avp/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
+	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
+	Check(CountOf(ReadSourceFile("avpx/game/level-objects/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
 
 	// THE WALLS AND GRAVITY A SAVE CAN HOLD (save_checks.h; added 2026-11-11 by Melanikus (Third) for the AvP port, #109, SAVE-HOSTILE-1):
 	// each loader says what its kind's own code turns off. Only the queen can be saved with the level's walls off.
 	struct Holds { const char *name; const char *says; int count; };
 	Holds const holds[] = {
-		{ "bh_agun", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "bh_alien", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
-		{ "bh_corpse", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "bh_debris", ", &block->dynamics, kSaveHoldsNeitherOff);", 2 },
-		{ "bh_facehugger", ", &block->dynamics, kSaveHoldsGravityOff);", 1 }, { "bh_marine", ", &block->dynamics, kSaveHoldsGravityOff);", 1 },
-		{ "bh_platform_lift", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "bh_predator", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
-		{ "bh_queen", ", &block->dynamics, kSaveHoldsWallsAndGravityOff);", 1 }, { "bh_weapon", ", &block->dynamics, kSaveHoldsGravityOff);", 13 },
-		{ "bh_xeno", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "bonusabilities", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
-		{ "player", ", &block->dynamics, kSaveHoldsGravityOff);", 1 }, { "pvisible", ", &block->dynamics, kSaveHoldsGravityOff);", 1 },
-		{ "weapon_m79", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 } };
+		{ "avpx/game/creatures/bh_agun", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "avpx/game/creatures/bh_alien", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
+		{ "avpx/game/creatures/bh_corpse", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "avpx/game/level-objects/bh_debris", ", &block->dynamics, kSaveHoldsNeitherOff);", 2 },
+		{ "avpx/game/creatures/bh_facehugger", ", &block->dynamics, kSaveHoldsGravityOff);", 1 }, { "avpx/game/creatures/bh_marine", ", &block->dynamics, kSaveHoldsGravityOff);", 1 },
+		{ "avpx/game/level-objects/bh_platform_lift", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "avpx/game/creatures/bh_predator", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
+		{ "avpx/game/creatures/bh_queen", ", &block->dynamics, kSaveHoldsWallsAndGravityOff);", 1 }, { "avpx/game/weapons/bh_weapon", ", &block->dynamics, kSaveHoldsGravityOff);", 13 },
+		{ "avpx/game/creatures/bh_xeno", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 }, { "avpx/game/player/bonusabilities", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 },
+		{ "avpx/game/player/player", ", &block->dynamics, kSaveHoldsGravityOff);", 1 }, { "avpx/game/level-objects/pvisible", ", &block->dynamics, kSaveHoldsGravityOff);", 1 },
+		{ "avpx/game/weapons/weapon_m79", ", &block->dynamics, kSaveHoldsNeitherOff);", 1 } };
 	int loaders = 0;
 
 	for (Holds const &h : holds)
@@ -869,7 +869,7 @@ static void TestTheLoadersAsk()
 	size_t filesRead = 0;
 	std::string plainCopies;
 
-	for (char const *const top : { "3dc", "win32" })
+	for (char const *const top : { "avpx", "projects" })
 	{
 		std::filesystem::path const folder = std::filesystem::path(here.substr(0, testsAt)) / top;
 		std::error_code missing;
@@ -899,40 +899,40 @@ static void TestTheLoadersAsk()
 	Check(filesRead > 300 && plainCopies.empty(), ("no file of the game's own code copies a saved dynamics block straight over (" +
 		std::to_string(filesRead) + " files read" + (plainCopies.empty() ? std::string() : ";" + plainCopies) + ")").c_str());
 
-	Check(CountOf(ReadSourceFile("3dc/avp/save_checks.h"), "kSaveHoldsWallsAndGravityOff") == 2 && CountOf(ReadSourceFile("3dc/avp/bh_queen.cpp"), "kSaveHoldsWallsAndGravityOff") == 1,
+	Check(CountOf(ReadSourceFile("avpx/game/levels/save_checks.h"), "kSaveHoldsWallsAndGravityOff") == 2 && CountOf(ReadSourceFile("avpx/game/creatures/bh_queen.cpp"), "kSaveHoldsWallsAndGravityOff") == 1,
 		"only the queen's loader keeps a save's walls off");
 
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
 	Check(Has(menus, "if (!Save_SlotNumbersAreValid(block.Species, block.Episode, block.Difficulty))"), "a save slot's numbers are asked about when the menu lists it");
 
-	std::string const player = ReadSourceFile("3dc/avp/player.cpp");
+	std::string const player = ReadSourceFile("avpx/game/player/player.cpp");
 	Check(Has(player, "if(!Save_WeaponSlotIsValid(slot))"), "the player's weapon slot is asked about");
 	Check(Has(player, "if(Save_WeaponStateIsValid(block->WeaponSlot[i].CurrentState))"), "and each weapon's state");
 	Check(Has(player, "if(!Save_SwapFitsWeaponState(selectedWeapon->CurrentState,playerStatusPtr->SwapToWeaponSlot))"), "and whether it can go with the slot to swap to");
 	Check(Has(player, "if(Save_VisionModeIsValid(block->CurrentVisionMode))"), "and the vision mode");
 	Check(Has(player, "if(Save_AmmoIsValid(block->GrenadeLauncherData.SelectedAmmo))"), "and the grenade");
 
-	Check(Has(ReadSourceFile("3dc/avp/bh_ais.cpp"), "*path = PathArray ? Save_PlaceInListOrNone(*path, PathArraySize) : -1;"), "a saved path has to be a real path");
-	Check(Has(ReadSourceFile("3dc/avp/bh_ais.cpp"), "*stepnumber = (*path >= 0) ? Save_PlaceInListOrNone(*stepnumber, PathArray[*path].path_length) : -1;"), "and a real step on it");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "*path = PathArray ? Save_PlaceInListOrNone(*path, PathArraySize) : -1;"), "a saved path has to be a real path");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_ais.cpp"), "*stepnumber = (*path >= 0) ? Save_PlaceInListOrNone(*stepnumber, PathArray[*path].path_length) : -1;"), "and a real step on it");
 
 	// What keeps bh_ais.cpp's asserts on a path and a step out of reach of a save, or of a level (tests/assert_limits_allowed.txt)
-	std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
-	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+	std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
+	std::string const predator = ReadSourceFile("avpx/game/creatures/bh_predator.cpp");
 	Check(Has(marine, "\tNPC_CheckSavedPath(&marineStatusPointer->path, &marineStatusPointer->stepnumber);") && Has(predator, "\tNPC_CheckSavedPath(&predatorStatusPointer->path, &predatorStatusPointer->stepnumber);"), "a marine's and a predator's saved path and step both go through that check");
 	Check(CountOf(marine, "if ((marineStatusPointer->stepnumber<0)||(marineStatusPointer->path<0)) {") == 2 && CountOf(predator, "if ((predatorStatusPointer->stepnumber<0)||(predatorStatusPointer->path<0)) {") == 2, "and each of the four places that walks a path goes off wandering first when there's no path or step");
-	Check(Has(ReadSourceFile("3dc/avp/win95/projload.cpp"), "if(path_index<0 || path_index>=PathArraySize)\n\t{\n\t\treturn -1; //path doesn't exist"), "a level's path that isn't there gets no step");
+	Check(Has(ReadSourceFile("avpx/game/levels/projload.cpp"), "if(path_index<0 || path_index>=PathArraySize)\n\t{\n\t\treturn -1; //path doesn't exist"), "a level's path that isn't there gets no step");
 	Check(Has(marine, "if(!PathCanBeFollowed(new_path)) return;"), "and a switch's path is asked about before a marine follows it");
-	Check(Has(ReadSourceFile("3dc/avp/bh_corpse.cpp"), "Save_PlaceInListOrNone(block->hltable_index, numberOfTables)"), "a corpse's table has to be real");
-	Check(Has(ReadSourceFile("3dc/avp/decal.cpp"), "if(Save_PlaceInListOrNone(saved_decal->ModuleIndex, ModuleArraySize) < 0)"), "a decal's module has to be real");
-	Check(Has(ReadSourceFile("3dc/avp/bh_queen.cpp"), "Save_PlaceInListOrNone(block->CurrentQueenObject, NumQueenObjects)"), "and what the Queen holds");
-	Check(Has(ReadSourceFile("3dc/avp/bh_generator.cpp"), "if(Save_NumberIsInRange(block->GenerationRate, 1, (60 * ONE_FIXED * 100) / 4))"), "a generator's rate has to be one it could reach");
-	Check(Has(ReadSourceFile("3dc/avp/bh_generator.cpp"), "if(Save_NumberIsInRange(block->generatorNPCsPerMinute, GENSPERMINUTE_MIN, GENSPERMINUTE_MAX))"), "and its NPCs a minute");
-	Check(Has(ReadSourceFile("3dc/avp/bh_predator.cpp"), "if(Save_NumberIsInRange(block->personalNumber, 0, PRED_MAXIDENTITY))"), "a predator's number has to pick one of its settings");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_corpse.cpp"), "Save_PlaceInListOrNone(block->hltable_index, numberOfTables)"), "a corpse's table has to be real");
+	Check(Has(ReadSourceFile("avpx/game/effects/decal.cpp"), "if(Save_PlaceInListOrNone(saved_decal->ModuleIndex, ModuleArraySize) < 0)"), "a decal's module has to be real");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_queen.cpp"), "Save_PlaceInListOrNone(block->CurrentQueenObject, NumQueenObjects)"), "and what the Queen holds");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_generator.cpp"), "if(Save_NumberIsInRange(block->GenerationRate, 1, (60 * ONE_FIXED * 100) / 4))"), "a generator's rate has to be one it could reach");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_generator.cpp"), "if(Save_NumberIsInRange(block->generatorNPCsPerMinute, GENSPERMINUTE_MIN, GENSPERMINUTE_MAX))"), "and its NPCs a minute");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_predator.cpp"), "if(Save_NumberIsInRange(block->personalNumber, 0, PRED_MAXIDENTITY))"), "a predator's number has to pick one of its settings");
 
 	// Added 2026-11-14 by Melanikus for the AvP port: a saved fan's speed, and a saved track's timer and speed, have to be ones the game could reach
-	Check(Has(ReadSourceFile("3dc/avp/bh_fan.cpp"), "if(Save_NumberIsInRange(block->speed_mult, 0, ONE_FIXED))"), "a fan's speed has to be from nothing to full");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_fan.cpp"), "if(Save_NumberIsInRange(block->speed_mult, 0, ONE_FIXED))"), "a fan's speed has to be from nothing to full");
 	{
-		std::string const fan = ReadSourceFile("3dc/avp/bh_fan.cpp");
+		std::string const fan = ReadSourceFile("avpx/game/level-objects/bh_fan.cpp");
 		std::string::size_type const loader = fan.find("void LoadStrategy_Fan(");
 		std::string::size_type const worked = fan.find("\tf_bhv->wind_speed=MUL_FIXED(f_bhv->speed_mult,f_bhv->fan_wind_strength);\n\n\t//load the track position");
 
@@ -940,7 +940,7 @@ static void TestTheLoadersAsk()
 			"and its wind is worked out from that speed, never taken from the save");
 	}
 	{
-		std::string const track = ReadSourceFile("3dc/avp/track.cpp");
+		std::string const track = ReadSourceFile("avpx/game/level-objects/track.cpp");
 		std::string::size_type const section = track.find("tc->current_section = Save_PlaceInListOrNone(block->current_section, tc->num_sections);");
 		std::string::size_type const timer = track.find("if (Save_NumberIsInRange(block->timer, 0, longest_timer))");
 
@@ -949,25 +949,25 @@ static void TestTheLoadersAsk()
 		Check(section != std::string::npos && section < timer, "and its section is settled before the timer is measured against it");
 		Check(Has(track, "if (Save_NumberIsInRange(block->speed_mult, 0, ONE_FIXED))"), "and its speed has to be from nothing to full");
 	}
-	Check(Has(ReadSourceFile("3dc/avp/bh_binary_switch.cpp"), "if(bs_bhv->bs_tac && Save_TextureSequenceIsValid(bs_bhv->bs_tac->tac_txarray, block->txanim_sequence))"), "a switch's sequence has to be its own");
-	Check(Has(ReadSourceFile("3dc/avp/bh_link_switch.cpp"), "if(ls_bhv->ls_tac && Save_TextureSequenceIsValid(ls_bhv->ls_tac->tac_txarray, block->txanim_sequence))"), "and a linked switch's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_light.cpp"), "if (Save_TextureSequenceIsValid(tac->tac_txarray, sequence))"), "and a light's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_weapon.cpp"), "behav->Target = Save_TargetWithAPlace(behav->Target);"),
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_binary_switch.cpp"), "if(bs_bhv->bs_tac && Save_TextureSequenceIsValid(bs_bhv->bs_tac->tac_txarray, block->txanim_sequence))"), "a switch's sequence has to be its own");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_link_switch.cpp"), "if(ls_bhv->ls_tac && Save_TextureSequenceIsValid(ls_bhv->ls_tac->tac_txarray, block->txanim_sequence))"), "and a linked switch's");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_light.cpp"), "if (Save_TextureSequenceIsValid(tac->tac_txarray, sequence))"), "and a light's");
+	Check(Has(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "behav->Target = Save_TargetWithAPlace(behav->Target);"),
 		"a saved disc's target has to have a place in the world to home on");
-	Check(Has(ReadSourceFile("3dc/avp/bh_alien.cpp"), "alienStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(alienStatusPointer->Target_SBname));"),
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_alien.cpp"), "alienStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(alienStatusPointer->Target_SBname));"),
 		"and an alien's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_marine.cpp"), "marineStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(marineStatusPointer->Target_SBname));"),
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_marine.cpp"), "marineStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(marineStatusPointer->Target_SBname));"),
 		"and a marine's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_predator.cpp"), "predatorStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(predatorStatusPointer->Target_SBname));"),
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_predator.cpp"), "predatorStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(predatorStatusPointer->Target_SBname));"),
 		"and a predator's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_xeno.cpp"), "xenoStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(xenoStatusPointer->Target_SBname));"),
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_xeno.cpp"), "xenoStatusPointer->Target = Save_TargetWithAPlace(FindSBWithName(xenoStatusPointer->Target_SBname));"),
 		"and a xenoborg's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_lift_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "a lift door's frame has to be real");
-	Check(Has(ReadSourceFile("3dc/avp/bh_switch_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a switch door's");
-	Check(Has(ReadSourceFile("3dc/avp/bh_types.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a proximity door's");
-	Check(CountOf(ReadSourceFile("3dc/avp/psnd.cpp"), "if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;") == 2, "a saved sound's name has to end inside its block, in both places a sound is loaded");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_lift_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "a lift door's frame has to be real");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_switch_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a switch door's");
+	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a proximity door's");
+	Check(CountOf(ReadSourceFile("avpx/engine/sound/psnd.cpp"), "if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;") == 2, "a saved sound's name has to end inside its block, in both places a sound is loaded");
 
-	std::string const savegame = ReadSourceFile("3dc/avp/savegame.cpp");
+	std::string const savegame = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	Check(Has(savegame, "Save_StartCountingRefusals();"), "each load starts counting afresh");
 	Check(Has(savegame, "Save_DescribeRefusals(refusals, sizeof(refusals));"), "and says what it refused");
 	Check(Has(savegame, "if(sbPtr && sbPtr != Player->ObStrategyBlock)"), "a save can't take the player's block away");
@@ -978,7 +978,7 @@ static void TestTheLoadersAsk()
 // it's read as text.
 static void TestAnEmptySlot()
 {
-	std::string const saves = ReadSourceFile("3dc/avp/savegame.cpp");
+	std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	size_t const start = saves.find("void LoadSavedGame()\n{");
 	size_t const end = start == std::string::npos ? std::string::npos : saves.find("\n}\n", start);
 	std::string const loading = end == std::string::npos ? std::string() : saves.substr(start, end - start);
@@ -1023,25 +1023,25 @@ static void TestTheLoadersHoldPlaces()
 {
 	struct Held { const char *file; const char *hold; const char *field; };
 	Held const held[] = {
-		{ "bh_agun", "HOLDPLACE_LOAD", "targetTrackPos" },
-		{ "bh_marine", "HOLDPLACE_LOAD", "my_spot" }, { "bh_marine", "HOLDPLACE_LOAD", "my_facing_point" }, { "bh_marine", "HOLDPLACE_LOAD", "suspect_point" },
-		{ "bh_marine", "HOLDPLACE_LOAD", "weaponTarget" }, { "bh_marine", "HOLDPLACE_LOAD", "squad_suspect_point" },
-		{ "bh_particle_generator", "HOLDPLACE_LOAD", "position" }, { "bh_particle_generator", "HOLDTURN_LOAD", "orientation" },
-		{ "bh_particle_generator", "HOLDDISTANCE_LOAD", "relative_position" }, { "bh_particle_generator", "HOLDTURN_LOAD", "relative_orientation" },
-		{ "bh_predator", "HOLDPLACE_LOAD", "weaponTarget" },
-		{ "bh_queen", "HOLDPLACE_LOAD", "fixed_foot_oldpos" }, { "bh_queen", "HOLDPLACE_LOAD", "TargetPos" }, { "bh_queen", "HOLDSPEED_LOAD", "LastVelocity" },
-		{ "bh_queen", "HOLDDISTANCE_LOAD", "TargetDirection" }, { "bh_queen", "HOLDDISTANCE_LOAD", "VectToTarget" }, { "bh_queen", "HOLDPLACE_LOAD", "ClimbStartPosition" },
-		{ "bh_weapon", "HOLDTURN_LOAD", "Orient" }, { "bh_weapon", "HOLDPLACE_LOAD", "Position" },
-		{ "bh_xeno", "HOLDPLACE_LOAD", "my_spot_therin" }, { "bh_xeno", "HOLDDISTANCE_LOAD", "my_orientdir_therin" }, { "bh_xeno", "HOLDPLACE_LOAD", "targetTrackPos" },
-		{ "bonusabilities", "HOLDPLACE_LOAD", "Position" }, { "bonusabilities", "HOLDTURN_LOAD", "Orientation" },
-		{ "hmodel", "HOLDPLACE_LOAD", "Computed_Position" }, { "hmodel", "HOLDDISTANCE_LOAD", "Offset" }, { "hmodel", "HOLDPLACE_LOAD", "World_Offset" },
-		{ "hmodel", "HOLDPLACE_LOAD", "Last_World_Offset" }, { "hmodel", "HOLDTURN_LOAD", "RelSecMat" }, { "hmodel", "HOLDTURN_LOAD", "SecMat" },
-		{ "hmodel", "HOLDDISTANCE_LOAD", "stored_offset" }, { "hmodel", "HOLDDISTANCE_LOAD", "target_offset" }, { "hmodel", "HOLDDISTANCE_LOAD", "delta_offset" },
-		{ "hmodel", "HOLDQUAT_LOAD", "stored_quat" }, { "hmodel", "HOLDQUAT_LOAD", "target_quat" } };
+		{ "avpx/game/creatures/bh_agun", "HOLDPLACE_LOAD", "targetTrackPos" },
+		{ "avpx/game/creatures/bh_marine", "HOLDPLACE_LOAD", "my_spot" }, { "avpx/game/creatures/bh_marine", "HOLDPLACE_LOAD", "my_facing_point" }, { "avpx/game/creatures/bh_marine", "HOLDPLACE_LOAD", "suspect_point" },
+		{ "avpx/game/creatures/bh_marine", "HOLDPLACE_LOAD", "weaponTarget" }, { "avpx/game/creatures/bh_marine", "HOLDPLACE_LOAD", "squad_suspect_point" },
+		{ "avpx/game/level-objects/bh_particle_generator", "HOLDPLACE_LOAD", "position" }, { "avpx/game/level-objects/bh_particle_generator", "HOLDTURN_LOAD", "orientation" },
+		{ "avpx/game/level-objects/bh_particle_generator", "HOLDDISTANCE_LOAD", "relative_position" }, { "avpx/game/level-objects/bh_particle_generator", "HOLDTURN_LOAD", "relative_orientation" },
+		{ "avpx/game/creatures/bh_predator", "HOLDPLACE_LOAD", "weaponTarget" },
+		{ "avpx/game/creatures/bh_queen", "HOLDPLACE_LOAD", "fixed_foot_oldpos" }, { "avpx/game/creatures/bh_queen", "HOLDPLACE_LOAD", "TargetPos" }, { "avpx/game/creatures/bh_queen", "HOLDSPEED_LOAD", "LastVelocity" },
+		{ "avpx/game/creatures/bh_queen", "HOLDDISTANCE_LOAD", "TargetDirection" }, { "avpx/game/creatures/bh_queen", "HOLDDISTANCE_LOAD", "VectToTarget" }, { "avpx/game/creatures/bh_queen", "HOLDPLACE_LOAD", "ClimbStartPosition" },
+		{ "avpx/game/weapons/bh_weapon", "HOLDTURN_LOAD", "Orient" }, { "avpx/game/weapons/bh_weapon", "HOLDPLACE_LOAD", "Position" },
+		{ "avpx/game/creatures/bh_xeno", "HOLDPLACE_LOAD", "my_spot_therin" }, { "avpx/game/creatures/bh_xeno", "HOLDDISTANCE_LOAD", "my_orientdir_therin" }, { "avpx/game/creatures/bh_xeno", "HOLDPLACE_LOAD", "targetTrackPos" },
+		{ "avpx/game/player/bonusabilities", "HOLDPLACE_LOAD", "Position" }, { "avpx/game/player/bonusabilities", "HOLDTURN_LOAD", "Orientation" },
+		{ "avpx/engine/world/hmodel", "HOLDPLACE_LOAD", "Computed_Position" }, { "avpx/engine/world/hmodel", "HOLDDISTANCE_LOAD", "Offset" }, { "avpx/engine/world/hmodel", "HOLDPLACE_LOAD", "World_Offset" },
+		{ "avpx/engine/world/hmodel", "HOLDPLACE_LOAD", "Last_World_Offset" }, { "avpx/engine/world/hmodel", "HOLDTURN_LOAD", "RelSecMat" }, { "avpx/engine/world/hmodel", "HOLDTURN_LOAD", "SecMat" },
+		{ "avpx/engine/world/hmodel", "HOLDDISTANCE_LOAD", "stored_offset" }, { "avpx/engine/world/hmodel", "HOLDDISTANCE_LOAD", "target_offset" }, { "avpx/engine/world/hmodel", "HOLDDISTANCE_LOAD", "delta_offset" },
+		{ "avpx/engine/world/hmodel", "HOLDQUAT_LOAD", "stored_quat" }, { "avpx/engine/world/hmodel", "HOLDQUAT_LOAD", "target_quat" } };
 
 	for (Held const &h : held)
 	{
-		std::string const text = ReadSourceFile((std::string("3dc/avp/") + h.file + ".cpp").c_str());
+		std::string const text = ReadSourceFile((std::string("") + h.file + ".cpp").c_str());
 		std::string const holds = std::string(h.hold) + "(" + h.field + ")";
 		std::string const copies = std::string("COPYELEMENT_LOAD(") + h.field + ")";
 
@@ -1051,76 +1051,76 @@ static void TestTheLoadersHoldPlaces()
 	// Taken from a save into the game's own globals, by name
 	struct Direct { const char *file; const char *call; };
 	Direct const direct[] = {
-		{ "bh_queen", "Save_HoldPlace(&UpperAirlockDoorStart, &block->UpperAirlockDoorStart);" },
-		{ "bh_queen", "Save_HoldPlace(&LowerAirlockDoorStart, &block->LowerAirlockDoorStart);" },
-		{ "player", "Save_HoldPlace(&PlayersWeapon.ObWorld, &block->Weapon_World);" },
-		{ "player", "Save_HoldAngles(&PlayersWeapon.ObEuler, &block->Weapon_Euler);" },
-		{ "player", "Save_HoldTurn(&PlayersWeapon.ObMat, &block->Weapon_Matrix);" },
-		{ "weapons", "Save_HoldAngles(&Minigun_MaxHeadJolt, &block->Minigun_MaxHeadJolt);" },
-		{ "weapons", "Save_HoldAngles(&Minigun_HeadJolt, &block->Minigun_HeadJolt);" },
-		{ "weapons", "Save_HoldDistance(&PlayersWeaponCameraOffset, &block->PlayersWeaponCameraOffset);" },
-		{ "weapons", "Save_HoldDistance(&PlayerGunBarrelOffset, &block->PlayerGunBarrelOffset);" } };
+		{ "avpx/game/creatures/bh_queen", "Save_HoldPlace(&UpperAirlockDoorStart, &block->UpperAirlockDoorStart);" },
+		{ "avpx/game/creatures/bh_queen", "Save_HoldPlace(&LowerAirlockDoorStart, &block->LowerAirlockDoorStart);" },
+		{ "avpx/game/player/player", "Save_HoldPlace(&PlayersWeapon.ObWorld, &block->Weapon_World);" },
+		{ "avpx/game/player/player", "Save_HoldAngles(&PlayersWeapon.ObEuler, &block->Weapon_Euler);" },
+		{ "avpx/game/player/player", "Save_HoldTurn(&PlayersWeapon.ObMat, &block->Weapon_Matrix);" },
+		{ "avpx/game/weapons/weapons", "Save_HoldAngles(&Minigun_MaxHeadJolt, &block->Minigun_MaxHeadJolt);" },
+		{ "avpx/game/weapons/weapons", "Save_HoldAngles(&Minigun_HeadJolt, &block->Minigun_HeadJolt);" },
+		{ "avpx/game/weapons/weapons", "Save_HoldDistance(&PlayersWeaponCameraOffset, &block->PlayersWeaponCameraOffset);" },
+		{ "avpx/game/weapons/weapons", "Save_HoldDistance(&PlayerGunBarrelOffset, &block->PlayerGunBarrelOffset);" } };
 
 	for (Direct const &d : direct)
 	{
-		Check(Has(ReadSourceFile((std::string("3dc/avp/") + d.file + ".cpp").c_str()), d.call), (std::string(d.file) + ": " + d.call).c_str());
+		Check(Has(ReadSourceFile((std::string("") + d.file + ".cpp").c_str()), d.call), (std::string(d.file) + ": " + d.call).c_str());
 	}
 
 	// Vasquez's review of e3740be2 and the sweep again, every save block member holding a place at any depth: the wanderers' last place, the
 	// xenoborg's beams, the predator's laser sight and the player's weapon slots
-	for (char const *const npc : { "bh_alien", "bh_marine", "bh_predator", "bh_queen", "bh_xeno" })
+	for (char const *const npc : { "avpx/game/creatures/bh_alien", "avpx/game/creatures/bh_marine", "avpx/game/creatures/bh_predator", "avpx/game/creatures/bh_queen", "avpx/game/creatures/bh_xeno" })
 	{
-		std::string const text = ReadSourceFile((std::string("3dc/avp/") + npc + ".cpp").c_str());
+		std::string const text = ReadSourceFile((std::string("") + npc + ".cpp").c_str());
 
 		Check(Has(text, "HOLDPLACE_LOAD(wanderData.worldPosition)") && Has(text, "COPYELEMENT_LOAD(wanderData.currentModule)") && !Has(text, "COPYELEMENT_LOAD(wanderData)"),
 			(std::string(npc) + "'s loader holds the wanderer's saved place to the level").c_str());
 	}
 
-	std::string const xeno = ReadSourceFile("3dc/avp/bh_xeno.cpp");
+	std::string const xeno = ReadSourceFile("avpx/game/creatures/bh_xeno.cpp");
 
 	Check(Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->LeftMainBeam, &SAVELOAD_BLOCK->LeftMainBeam);") && Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->RightMainBeam, &SAVELOAD_BLOCK->RightMainBeam);")
 		&& Has(xeno, "HoldBeam(&SAVELOAD_BEHAV->TargetingLaser[i], &SAVELOAD_BLOCK->TargetingLaser[i]);") && !Has(xeno, "COPYELEMENT_LOAD(LeftMainBeam)")
 		&& !Has(xeno, "COPYELEMENT_LOAD(RightMainBeam)") && !Has(xeno, "COPYELEMENT_LOAD(TargetingLaser[i])"), "the xenoborg's 5 beams hold both their ends to the level");
 
-	std::string const predator = ReadSourceFile("3dc/avp/bh_predator.cpp");
+	std::string const predator = ReadSourceFile("avpx/game/creatures/bh_predator.cpp");
 
 	Check(Has(predator, "HoldLaserSight(&SAVELOAD_BEHAV->Pred_Laser_Sight, &SAVELOAD_BLOCK->Pred_Laser_Sight);") && !Has(predator, "COPYELEMENT_LOAD(Pred_Laser_Sight)"),
 		"the predator's laser sight holds its dots, their directions and its light to the level");
 
-	std::string const player = ReadSourceFile("3dc/avp/player.cpp");
+	std::string const player = ReadSourceFile("avpx/game/player/player.cpp");
 
 	Check(Has(player, "Save_HoldDistance(&playerStatusPtr->WeaponSlot[i].PositionOffset, &block->WeaponSlot[i].PositionOffset);")
 		&& Has(player, "Save_HoldAngles(&playerStatusPtr->WeaponSlot[i].DirectionOffset, &block->WeaponSlot[i].DirectionOffset);")
 		&& !Has(player, "PositionOffset = block->WeaponSlot[i].PositionOffset;") && !Has(player, "DirectionOffset = block->WeaponSlot[i].DirectionOffset;"),
 		"each weapon slot holds its saved offset and its turn");
 
-	Check(!Has(ReadSourceFile("3dc/avp/player.cpp"), "PlayersWeapon.ObWorld = block->Weapon_World;"), "and the player's weapon isn't copied over plainly");
-	Check(!Has(ReadSourceFile("3dc/avp/weapons.cpp"), "PlayerGunBarrelOffset = block->PlayerGunBarrelOffset;"), "nor the gun's barrel");
-	Check(!Has(ReadSourceFile("3dc/avp/bh_queen.cpp"), "UpperAirlockDoorStart = block->UpperAirlockDoorStart;"), "nor the queen's airlock");
+	Check(!Has(ReadSourceFile("avpx/game/player/player.cpp"), "PlayersWeapon.ObWorld = block->Weapon_World;"), "and the player's weapon isn't copied over plainly");
+	Check(!Has(ReadSourceFile("avpx/game/weapons/weapons.cpp"), "PlayerGunBarrelOffset = block->PlayerGunBarrelOffset;"), "nor the gun's barrel");
+	Check(!Has(ReadSourceFile("avpx/game/creatures/bh_queen.cpp"), "UpperAirlockDoorStart = block->UpperAirlockDoorStart;"), "nor the queen's airlock");
 
 	// An object MADE from a saved place (a thrown weapon, an alien, a marine) is made only when that place and its turn are real
-	Check(CountOf(ReadSourceFile("3dc/avp/bh_weapon.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;") == 9,
+	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;") == 9,
 		"each of the 9 thrown weapons made from a saved place asks first");
-	Check(Has(ReadSourceFile("3dc/avp/weapon_m79.cpp"), "Save_DynamicsHasARealPlace(&block->dynamics)"), "the M79 grenade too");
-	Check(Has(ReadSourceFile("3dc/avp/bh_alien.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "an alien too");
-	Check(Has(ReadSourceFile("3dc/avp/bh_marine.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "a marine too");
+	Check(Has(ReadSourceFile("avpx/game/weapons/weapon_m79.cpp"), "Save_DynamicsHasARealPlace(&block->dynamics)"), "the M79 grenade too");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_alien.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "an alien too");
+	Check(Has(ReadSourceFile("avpx/game/creatures/bh_marine.cpp"), "if(!Save_DynamicsHasARealPlace(&block->dynamics)) return;"), "a marine too");
 
 	// The saved lists of things in the world: a block with any place, distance or speed past the level's reach is left out whole
 	struct Listed { const char *file; const char *loader; };
-	Listed const listed[] = { { "decal", "void Load_Decals(" }, { "particle", "void Load_Particles(" }, { "particle", "void Load_VolumetricExplosions(" },
-		{ "particle", "void Load_PheromoneTrails(" }, { "lighting", "void Load_LightElements(" }, { "psnd", "void Load_SoundState(" },
-		{ "psnd", "void Load_SoundState_NoRef(" },
-		{ "hmodel", "static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)\n" } };
+	Listed const listed[] = { { "avpx/game/effects/decal", "void Load_Decals(" }, { "avpx/game/effects/particle", "void Load_Particles(" }, { "avpx/game/effects/particle", "void Load_VolumetricExplosions(" },
+		{ "avpx/game/effects/particle", "void Load_PheromoneTrails(" }, { "avpx/game/effects/lighting", "void Load_LightElements(" }, { "avpx/engine/sound/psnd", "void Load_SoundState(" },
+		{ "avpx/engine/sound/psnd", "void Load_SoundState_NoRef(" },
+		{ "avpx/engine/world/hmodel", "static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)\n" } };
 
 	for (Listed const &l : listed)
 	{
-		std::string const body = FunctionText(ReadSourceFile((std::string("3dc/avp/") + l.file + ".cpp").c_str()), l.loader);
+		std::string const body = FunctionText(ReadSourceFile((std::string("") + l.file + ".cpp").c_str()), l.loader);
 
 		Check(Has(body, "IsInTheLevel(") || Has(body, "IsReal("), (std::string(l.file) + ": " + l.loader + " holds each saved place to the level").c_str());
 	}
 
 	// THE LIFT: its car comes back on its own track
-	std::string const liftLoader = FunctionText(ReadSourceFile("3dc/avp/bh_platform_lift.cpp"), "void LoadStrategy_PlatformLift(");
+	std::string const liftLoader = FunctionText(ReadSourceFile("avpx/game/level-objects/bh_platform_lift.cpp"), "void LoadStrategy_PlatformLift(");
 
 	Check(Has(liftLoader, "Save_LiftCarIsOnItsTrack("), "a platform lift's car comes back on its own track, or where the level put it");
 

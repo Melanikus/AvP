@@ -1,4 +1,4 @@
-// Tests of 3dc/net_pq_native.cpp, the real post-quantum half of protocol version 2: that it does what net_pq.h promises, through
+// Tests of avpx/engine/network/net_pq_native.cpp, the real post-quantum half of protocol version 2: that it does what net_pq.h promises, through
 // Secondary's wrapper (pq_key_exchange.cpp, pq_signature_check.cpp) and the libraries under it. Written 2026-11-09 by Melanikus for the
 // AvP port.
 //

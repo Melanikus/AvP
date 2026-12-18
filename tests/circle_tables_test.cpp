@@ -1,4 +1,4 @@
-// The test for 3dc/win95/circle_tables.h and 3dc/win95/frame_time.h, and for two places in the game that use them.
+// The test for avpx/engine/maths/circle_tables.h and avpx/engine/core/frame_time.h, and for two places in the game that use them.
 //
 // WHAT IT TESTS
 //
@@ -103,11 +103,11 @@ static int MulFixedAsTheGameDoes(int a, int b)
 // reads as no turn.
 static void TestTheXenoborgsTurn()
 {
-	std::string const ais = ReadSourceFile("3dc/avp/bh_ais.cpp");
-	std::string const aisHeader = ReadSourceFile("3dc/avp/bh_ais.h");
-	std::string const xeno = ReadSourceFile("3dc/avp/bh_xeno.cpp");
-	std::string const xenoHeader = ReadSourceFile("3dc/avp/bh_xeno.h");
-	std::string const maths = ReadSourceFile("3dc/mathline.cpp");
+	std::string const ais = ReadSourceFile("avpx/game/creatures/bh_ais.cpp");
+	std::string const aisHeader = ReadSourceFile("avpx/game/creatures/bh_ais.h");
+	std::string const xeno = ReadSourceFile("avpx/game/creatures/bh_xeno.cpp");
+	std::string const xenoHeader = ReadSourceFile("avpx/game/creatures/bh_xeno.h");
+	std::string const maths = ReadSourceFile("avpx/engine/maths/mathline.cpp");
 
 	Check(!ais.empty() && !aisHeader.empty() && !xeno.empty() && !xenoHeader.empty() && !maths.empty(), "SOURCE: the xenoborg's files could be read");
 	Check(Has(xeno, "NPCOrientateToVector(sbPtr, &orientationDirn,(NPC_TURNRATE>>XENO_FOOT_TURN_RATE),NULL);"), "SOURCE: a xenoborg turns to face what it attacks at its foot turn rate");
@@ -138,9 +138,9 @@ static void TestTheFrameTime()
 
 static void TestTheRealGame()
 {
-	std::string const platform = ReadSourceFile("3dc/win95/platform.h");
-	std::string const frames = ReadSourceFile("3dc/win95/io.cpp");
-	std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
+	std::string const platform = ReadSourceFile("avpx/platform/shared/platform.h");
+	std::string const frames = ReadSourceFile("avpx/engine/core/io.cpp");
+	std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
 
 	Check(!platform.empty() && !frames.empty() && !marine.empty(), "SOURCE: the game's files could be read");
 	Check(Has(platform, "#include \"circle_tables.h\""), "SOURCE: the game's reads of the tables come from the header tested here");

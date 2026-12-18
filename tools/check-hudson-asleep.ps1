@@ -10,7 +10,7 @@ bot", with its tests started by -dev words, and runnable from the Steam copy. So
 true is what the old check was for: a player's game must never run any of it. This check replaces the old one, in the same places
 (every pull request's Unit tests, and a release), and proves that instead.
 
-HOW IT KNOWS. Hudson's code is any file with "hudson" in its path. Everything else in 3dc and win32 is the game's. A run is on only
+HOW IT KNOWS. Hudson's code is any file with "hudson" in its path. Everything else in the game's folders is the game's (tools/game-folders.txt names them, on the lines that say hudson-asleep). A run is on only
 when HudsonRunIsOn is true, so this checks:
 1. HudsonRunIsOn starts false, and only one line anywhere makes it true: the one in Hudson_ReadCommandLine.
 2. Hudson_ReadCommandLine does nothing unless the command line asks for a run, and ends the game before that line if the copy is
@@ -87,15 +87,19 @@ $watchOnly = @{
 # Objects of Hudson's built before WinMain whose constructors are Hudson's code, and why each is safe. A new one only comes in here once a
 # person has read its constructor.
 $builtBeforeTheGame = @{
-    '3dc/avp/hudson_nav.cpp theMap'  = 'HudsonNavGraph() only calls Clear(), which sets its numbers back and empties its lists';
-    '3dc/avp/hudson_nav.cpp theGrid' = 'HudsonGrid() only keeps its limits and calls Clear(), which sets its numbers back and empties its lists';
+    'avpx/testing/hudson/hudson_nav.cpp theMap'  = 'HudsonNavGraph() only calls Clear(), which sets its numbers back and empties its lists';
+    'avpx/testing/hudson/hudson_nav.cpp theGrid' = 'HudsonGrid() only keeps its limits and calls Clear(), which sets its numbers back and empties its lists';
     # doorwalls=yes (Frost 2026-11-20): the grid built beside the one in use; the same HudsonGrid() as theGrid, read again 2026-11-21 (hudson_grid.cpp 160-163)
-    '3dc/avp/hudson_nav.cpp nextGrid' = 'the same HudsonGrid() as theGrid: it only keeps its limits and calls Clear(), which sets its numbers back and empties its lists'
+    'avpx/testing/hudson/hudson_nav.cpp nextGrid' = 'the same HudsonGrid() as theGrid: it only keeps its limits and calls Clear(), which sets its numbers back and empties its lists'
 }
 
 # ---- Reading the code
 
-$gameFolders = @('3dc', 'win32')
+# The game's folders are written in one place, tools/game-folders.txt, beside this script: a folder (or one file) a line, a tab, then
+# the names of the checks that read it. This check reads the lines that name it, hudson-asleep. With no such line it would read
+# nothing and pass, so that is refused.
+$gameFolders = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'game-folders.txt') | Where-Object { $_ -notmatch '^\s*(#|$)' -and ((($_ -split "`t")[1]) -split ' ') -contains 'hudson-asleep' } | ForEach-Object { ($_ -split "`t")[0] })
+if ($gameFolders.Count -eq 0) { Stop-Check 'tools/game-folders.txt has no line for hudson-asleep, so this check would read nothing' }
 $sourceFiles = @()
 
 foreach ($folder in $gameFolders)
@@ -633,7 +637,7 @@ foreach ($name in @($named.Keys | Sort-Object))
 }
 
 # The vision sums run without a check (rule 4's list), which is safe only while their file has nothing of the game's in it
-$visionFile = '3dc/avp/hudson_vision.cpp'
+$visionFile = 'avpx/testing/hudson/hudson_vision.cpp'
 
 if ($code.ContainsKey($visionFile))
 {

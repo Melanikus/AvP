@@ -1,4 +1,4 @@
-// The test of a 1-pixel picture (3dc/one_pixel_picture.cpp) on a card that won't make it. Written 2026-12-03 for the AvP
+// The test of a 1-pixel picture (avpx/renderer/direct3d9/one_pixel_picture.cpp) on a card that won't make it. Written 2026-12-03 for the AvP
 // port.
 //
 // WHAT IT TESTS. InitialiseDirect3D makes two 1-pixel pictures (missing, white). It asked the card for each, logged a refusal, and then locked

@@ -170,9 +170,9 @@ static void NoneOf(std::string const &code, char const *file, char const *const 
 // AudioStream's two functions the game never calls, and the count of samples written that only one of them read (the beta.0 train)
 static void AudioStreamDeadCode()
 {
-	std::string const stream = Code("3dc/avp/win95/openal_stream.cpp", "uint64_t AudioStream::GetBytesFed()");
+	std::string const stream = Code("avpx/engine/sound/openal_stream.cpp", "uint64_t AudioStream::GetBytesFed()");
 	NONE_OF(stream, "openal_stream.cpp", "GetNumSamplesWritten", "GetWritableBufferSize", "_totalSamplesWritten");
-	std::string const streaming = Code("3dc/AudioStreaming.h", "uint64_t GetBytesFed();");
+	std::string const streaming = Code("avpx/engine/sound/AudioStreaming.h", "uint64_t GetBytesFed();");
 	NONE_OF(streaming, "AudioStreaming.h", "GetNumSamplesWritten", "GetWritableBufferSize", "_totalSamplesWritten");
 }
 
@@ -188,45 +188,45 @@ static void LevelReadersDeadCode()
 {
 	printf("dead_code_test: the level readers' dead code stays out\n");
 
-	std::string const avpChunk = Code("3dc/avp/win95/avp_chunk.cpp", "RIF_IMPLEMENT_DYNCREATE(\"AVPGENNM\",AVP_Generator_Extra_Name_Chunk)");
+	std::string const avpChunk = Code("avpx/engine/files/avp_chunk.cpp", "RIF_IMPLEMENT_DYNCREATE(\"AVPGENNM\",AVP_Generator_Extra_Name_Chunk)");
 	NONE_OF(avpChunk, "avp_chunk.cpp", "get_generator_chunk");
-	std::string const avpChunkHeader = Code("3dc/avp/win95/avp_chunk.hpp", "class AVP_Generator_Extra_Data_Chunk");
+	std::string const avpChunkHeader = Code("avpx/engine/files/avp_chunk.hpp", "class AVP_Generator_Extra_Data_Chunk");
 	NONE_OF(avpChunkHeader, "avp_chunk.hpp", "get_generator_chunk");
 
-	std::string const sound = Code("3dc/win95/chunk_sound.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SOUNDEXD\",Sound_Object_Extra_Data_Chunk)");
+	std::string const sound = Code("avpx/engine/files/chunk_sound.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SOUNDEXD\",Sound_Object_Extra_Data_Chunk)");
 	NONE_OF(sound, "chunk_sound.cpp", "get_sound_chunk");
-	std::string const soundHeader = Code("3dc/win95/chunk_sound.hpp", "class Sound_Object_Extra_Data_Chunk : public Chunk_With_Children");
+	std::string const soundHeader = Code("avpx/engine/files/chunk_sound.hpp", "class Sound_Object_Extra_Data_Chunk : public Chunk_With_Children");
 	NONE_OF(soundHeader, "chunk_sound.hpp", "get_sound_chunk");
 
-	std::string const palette = Code("3dc/win95/chunk_palette.cpp", "RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST(\"ENVPALET\",Environment_Palette_Chunk,8)");
+	std::string const palette = Code("avpx/engine/files/chunk_palette.cpp", "RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST(\"ENVPALET\",Environment_Palette_Chunk,8)");
 	NONE_OF(palette, "chunk_palette.cpp", "Palette_Outdated", "IsFixedPalette", "RIF_Child_Chunk::GetMD5");
-	std::string const paletteHeader = Code("3dc/win95/chunk_palette.hpp", "class RIF_Child_Chunk");
+	std::string const paletteHeader = Code("avpx/engine/files/chunk_palette.hpp", "class RIF_Child_Chunk");
 	NONE_OF(paletteHeader, "chunk_palette.hpp", "GetMD5Val", "RemoveMD5Val", "GetMD5Chunk");
-	std::string const bitmapHeader = Code("3dc/win95/bitmap_names.hpp", "class Chunk_With_BMPs");
+	std::string const bitmapHeader = Code("avpx/engine/files/bitmap_names.hpp", "class Chunk_With_BMPs");
 	NONE_OF(bitmapHeader, "bitmap_names.hpp", "Palette_Outdated", "IsFixedPalette");
 
-	std::string const sprites = Code("3dc/win95/chunk_sprites.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SPRIHEAD\",Sprite_Header_Chunk)");
+	std::string const sprites = Code("avpx/engine/files/chunk_sprites.cpp", "RIF_IMPLEMENT_DYNCREATE(\"SPRIHEAD\",Sprite_Header_Chunk)");
 	NONE_OF(sprites, "chunk_sprites.cpp", "Sprite_Header_Chunk::Sprite_Header_Chunk(const char");
-	std::string const spritesHeader = Code("3dc/win95/chunk_sprites.hpp", "class Sprite_Header_Chunk : public Chunk_With_Children");
+	std::string const spritesHeader = Code("avpx/engine/files/chunk_sprites.hpp", "class Sprite_Header_Chunk : public Chunk_With_Children");
 	NONE_OF(spritesHeader, "chunk_sprites.hpp", "Sprite_Header_Chunk(const char");
 
-	std::string const files = Code("3dc/win95/mishchnk.cpp", "Environment_Data_Chunk * File_Chunk::get_env_data()");
+	std::string const files = Code("avpx/engine/files/mishchnk.cpp", "Environment_Data_Chunk * File_Chunk::get_env_data()");
 	NONE_OF(files, "mishchnk.cpp", "RIF_File_Chunk", "SUBRIFFL");
-	std::string const filesHeader = Code("3dc/win95/mishchnk.hpp", "class File_Chunk");
+	std::string const filesHeader = Code("avpx/engine/files/mishchnk.hpp", "class File_Chunk");
 	NONE_OF(filesHeader, "mishchnk.hpp", "RIF_File_Chunk");
-	NONE_OF(Code("3dc/win95/chunk.hpp", "class Chunk_With_Children"), "chunk.hpp", "RIF_File_Chunk");
-	NONE_OF(Code("3dc/win95/chunk_object.hpp", "class Object_Chunk"), "chunk_object.hpp", "RIF_File_Chunk");
-	NONE_OF(Code("3dc/win95/chunk_shape.hpp", "class Shape_Chunk"), "chunk_shape.hpp", "RIF_File_Chunk");
-	NONE_OF(Code("3dc/win95/environment_chunk.hpp", "class Environment_Data_Chunk"), "environment_chunk.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("avpx/engine/files/chunk.hpp", "class Chunk_With_Children"), "chunk.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("avpx/engine/files/chunk_object.hpp", "class Object_Chunk"), "chunk_object.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("avpx/engine/files/chunk_shape.hpp", "class Shape_Chunk"), "chunk_shape.hpp", "RIF_File_Chunk");
+	NONE_OF(Code("avpx/engine/files/environment_chunk.hpp", "class Environment_Data_Chunk"), "environment_chunk.hpp", "RIF_File_Chunk");
 
-	std::string const animation = Code("3dc/win95/animation_chunk.cpp", "bool TEXANIM::ImagesAreKnown(");
+	std::string const animation = Code("avpx/engine/files/animation_chunk.cpp", "bool TEXANIM::ImagesAreKnown(");
 	NONE_OF(animation, "animation_chunk.cpp", "CopyAnimData", "TEXANIM(TEXANIM", "FrameList(TEXANIM* p,FrameList*");
-	std::string const animationHeader = Code("3dc/win95/animation_chunk.hpp", "struct TEXANIM");
+	std::string const animationHeader = Code("avpx/engine/files/animation_chunk.hpp", "struct TEXANIM");
 	NONE_OF(animationHeader, "animation_chunk.hpp", "CopyAnimData", "TEXANIM(TEXANIM", "FrameList(TEXANIM* p,FrameList*");
 
-	std::string const text = Code("3dc/win95/avp_string.cpp", "String::~String()");
+	std::string const text = Code("avpx/engine/text/avp_string.cpp", "String::~String()");
 	NONE_OF(text, "avp_string.cpp", "size_t start", "maxlen");
-	std::string const textHeader = Code("3dc/win95/avp_string.hpp", "class String");
+	std::string const textHeader = Code("avpx/engine/text/avp_string.hpp", "class String");
 	NONE_OF(textHeader, "avp_string.hpp", "operator () (size_t, size_t)", "_BIGSIZET");
 }
 
@@ -237,70 +237,70 @@ int main()
 	printf("dead_code_test: code that could never run stays out (#135)\n");
 
 	// The xenoborg morph room
-	Check(!FileIsThere("3dc/avp/bh_spcl.cpp") && !FileIsThere("3dc/avp/bh_spcl.h") && FileIsThere("3dc/avp/bh_types.cpp"),
+	Check(!FileIsThere("avpx/game/level-objects/bh_spcl.cpp") && !FileIsThere("avpx/game/level-objects/bh_spcl.h") && FileIsThere("avpx/game/level-objects/bh_types.cpp"),
 		"the morph room's files, bh_spcl.cpp and bh_spcl.h, are gone (and the folder is the right one: bh_types.cpp is there)");
-	std::string const project = ReadSourceFile("win32/VS2026/AvP.vcxproj"), filters = ReadSourceFile("win32/VS2026/AvP.vcxproj.filters");
+	std::string const project = ReadSourceFile("projects/windows/AvP.vcxproj"), filters = ReadSourceFile("projects/windows/AvP.vcxproj.filters");
 	Check(Has(project, "bh_types.cpp") && Has(filters, "bh_types.cpp"), "the project files were read");
 	Check(!Has(project, "bh_spcl") && !Has(filters, "bh_spcl"), "neither project file lists the morph room's files");
 
-	std::string const types = Code("3dc/avp/bh_types.cpp", "void AssignAllSBNames()");
+	std::string const types = Code("avpx/game/level-objects/bh_types.cpp", "void AssignAllSBNames()");
 	NONE_OF(types, "bh_types.cpp", "bh_spcl.h", "XenoMorphRoom", "XENO_MORPH_ROOM", "I_BehaviourXenoborgMorphRoom", "door_lock_target", "lockable_door",
 		"has_lock_target", "RequestEnvChangeViaLift", "SBNeededForNextEnv", "curr_stn->env");
 
 	// The morph room's fade to black: bh_spcl.cpp held it, and hud.cpp set it to 0 and nothing else read it. A name a taken-out file
 	// held is only gone once nothing names it, or the game won't link (GitHub's Build the game found this one)
-	std::string const hud = Code("3dc/avp/hud.cpp", "void InitMarineHUD(void)");
+	std::string const hud = Code("avpx/game/hud/hud.cpp", "void InitMarineHUD(void)");
 	NONE_OF(hud, "hud.cpp", "RequestFadeToBlackLevel");
 
-	std::string const setup = Code("3dc/avp/win95/object_setup.cpp", "static void add_prox_door");
+	std::string const setup = Code("avpx/game/levels/object_setup.cpp", "static void add_prox_door");
 	NONE_OF(setup, "object_setup.cpp", "bh_spcl.h", "XENO_MORPH_ROOM", "xmrtt", "Xenoborg_Morph_Thingy", "has_lock_target", "ltt->environment", "ltt->orient");
 
 	// The morph room's kind keeps its number, and nothing handles it
-	std::string const kinds = Code("3dc/avp/strategy_def.h", "I_BehaviourLightFX,");
+	std::string const kinds = Code("avpx/engine/world/strategy_def.h", "I_BehaviourLightFX,");
 	std::string::size_type const test = kinds.find("I_BehaviourTest,"), room = kinds.find("I_BehaviourXenoborgMorphRoom,"), light = kinds.find("I_BehaviourLightFX,");
 	Check(test != std::string::npos && room != std::string::npos && light != std::string::npos && test < room && room < light &&
 		kinds.find_first_not_of(" \t\n", test + 16) == room && kinds.find_first_not_of(" \t\n", room + 29) == light,
 		"the morph room's kind stays in the list, right after I_BehaviourTest and before I_BehaviourLightFX, so no kind's number moves");
 
 	// The proximity door's lock by another door
-	std::string const typesHeader = Code("3dc/avp/bh_types.h", "} PROXDOOR_BEHAV_BLOCK;");
+	std::string const typesHeader = Code("avpx/game/level-objects/bh_types.h", "} PROXDOOR_BEHAV_BLOCK;");
 	NONE_OF(typesHeader, "bh_types.h", "door_lock_target", "lockable_door", "has_lock_target");
 
 	// A lift's change of environment, and everything only it used
-	std::string const lift = Code("3dc/avp/bh_lift.cpp", "void LiftBehaveFun(STRATEGYBLOCK* sbptr)");
+	std::string const lift = Code("avpx/game/level-objects/bh_lift.cpp", "void LiftBehaveFun(STRATEGYBLOCK* sbptr)");
 	NONE_OF(lift, "bh_lift.cpp", "CleanUpLiftControl", "TeleportFloorSwitches", "EC_Lift_Ctrl", "Old_Pos_Module", "RequestEnvChange", "->env",
 		"lift_tt->environment", "->orient", "IntegrateNewEnvironment", "ChangeEnvironmentToEnv", "PreservedSB", "PreserveStBlocksInModule",
 		"UpdateWeaponShape", "#if 0");
 
-	std::string const liftHeader = Code("3dc/avp/bh_lift.h", "} LIFT_TOOLS_TEMPLATE;");
+	std::string const liftHeader = Code("avpx/game/level-objects/bh_lift.h", "} LIFT_TOOLS_TEMPLATE;");
 	NONE_OF(liftHeader, "bh_lift.h", "CleanUpLiftControl", "RequestEnvChange", "I_AVP_ENVIRONMENTS env", "int environment", "int orient");
 
-	std::string const game = Code("3dc/avp/game.cpp", "ObjectDynamics();");
+	std::string const game = Code("avpx/game/main/game.cpp", "ObjectDynamics();");
 	NONE_OF(game, "game.cpp", "RequestEnvChangeViaLift", "CleanUpLiftControl");
 
-	std::string const system = Code("3dc/avp/win95/system.cpp", "void LoadRifFile()");
+	std::string const system = Code("avpx/game/levels/system.cpp", "void LoadRifFile()");
 	NONE_OF(system, "system.cpp", "ChangeEnvironmentToEnv", "IntegrateNewEnvironment");
 
-	std::string const gamedef = Code("3dc/avp/gamedef.h", "extern int Destroy_CurrentEnvironment();");
+	std::string const gamedef = Code("avpx/game/main/gamedef.h", "extern int Destroy_CurrentEnvironment();");
 	NONE_OF(gamedef, "gamedef.h", "ChangeEnvironmentToEnv");
 
-	std::string const strategy = Code("3dc/avp/strategy_def.cpp", "void DestroyAnyStrategyBlock(STRATEGYBLOCK *sbptr)");
+	std::string const strategy = Code("avpx/engine/world/strategy_def.cpp", "void DestroyAnyStrategyBlock(STRATEGYBLOCK *sbptr)");
 	NONE_OF(strategy, "strategy_def.cpp", "PreservedSB", "PreserveStBlocksInModule", "SBNeededForNextEnv", "SB_Preserved", "MAX_PRESERVED_SB");
 	NONE_OF(kinds, "strategy_def.h", "PreservedSB", "PreserveStBlocksInModule", "SBNeededForNextEnv", "MAX_PRESERVED_SB");
 
-	std::string const weapons = Code("3dc/avp/weapons.cpp", "void GetHierarchicalWeapon(");
-	std::string const weaponsHeader = Code("3dc/avp/weapons.h", "extern void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr);");
+	std::string const weapons = Code("avpx/game/weapons/weapons.cpp", "void GetHierarchicalWeapon(");
+	std::string const weaponsHeader = Code("avpx/game/weapons/weapons.h", "extern void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr);");
 	NONE_OF(weapons, "weapons.cpp", "UpdateWeaponShape");
 	NONE_OF(weaponsHeader, "weapons.h", "UpdateWeaponShape");
 
 	// GetMeThisStrategyBlock and the yard doors only it read
-	std::string const flow = Code("3dc/avp/gameflow.cpp", "BOOL GameFlowOn = 1;");
-	std::string const flowHeader = Code("3dc/avp/gameflow.h", "GOT_LASTGAMEOBJECT,");
+	std::string const flow = Code("avpx/game/main/gameflow.cpp", "BOOL GameFlowOn = 1;");
+	std::string const flowHeader = Code("avpx/game/main/gameflow.h", "GOT_LASTGAMEOBJECT,");
 	NONE_OF(flow, "gameflow.cpp", "GetMeThisStrategyBlock", "GameStratblockList", "GT_YARD_DOOR");
 	NONE_OF(flowHeader, "gameflow.h", "GetMeThisStrategyBlock", "GAMETARGETOBJECTS", "GAME_STRATBLOCK_LIST_ENTRY", "GT_YARD_DOOR");
 
 	// The link switch's code under #if 0
-	std::string const links = Code("3dc/avp/bh_link_switch.cpp", "static BOOL check_link_switch_states");
+	std::string const links = Code("avpx/game/level-objects/bh_link_switch.cpp", "static BOOL check_link_switch_states");
 	NONE_OF(links, "bh_link_switch.cpp", "set_link_switch_states_off", "#if 0");
 
 	if (checksFailed)

@@ -5,7 +5,7 @@
 // WHAT IT'S FOR. A step that moves the drawing (the render seam, a new route to the card, later OpenGL instead of Direct3D 9) should leave the
 // picture as it was. A run with -dev -renderscreenat=N (or -renderscreenevery=N) saves the finished screen of frame N as
 // render-screen-f<N>-<route>.png in the "pictures" folder of its save folder, where <route> is "old" for the game's own way and "seam" for
-// -rendernew. This tool takes two such sets and, for each frame both have, says what the game's own compare (3dc/render_compare.cpp) says of
+// -rendernew. This tool takes two such sets and, for each frame both have, says what the game's own compare (avpx/renderer/direct3d9/render_compare.cpp) says of
 // its lists, in the same words and the same way:
 //   - how many pixels differ, out of how many; two pixels differ if any of red, green or blue differs (the fourth byte means nothing);
 //   - the largest difference, in any one colour, out of 255;

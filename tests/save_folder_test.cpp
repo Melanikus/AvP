@@ -179,7 +179,7 @@ static void TestMakingIt()
 
 static void TestTheGamesCode()
 {
-	std::string const code = ReadSourceFile("3dc/utilities.cpp");
+	std::string const code = ReadSourceFile("avpx/engine/files/utilities.cpp");
 	std::string const finding = Between(code, "char *GetSaveFolderPath()", "FILE *avp_open_userfile");
 
 	Check(!finding.empty(), "GetSaveFolderPath is where it's expected to be");
@@ -199,12 +199,12 @@ static void TestTheGamesCode()
 	Check(Has(useIt, "if (saveFolder[0] != 0 || noSaveFolder)") && Has(useIt, "return false;"), "the second copy asked for too late changes nothing");
 
 	// Its two names are fixed in save_folder.h: nothing from the command line, or from anywhere else, becomes part of the path
-	std::string const names = ReadSourceFile("3dc/save_folder.h");
+	std::string const names = ReadSourceFile("avpx/engine/files/save_folder.h");
 	Check(Has(names, "kSaveFolderSecondCopyName = \"Aliens versus Predator (second copy)\";") &&
 		Has(names, "path += std::string(\"/\") + (secondCopy ? kSaveFolderSecondCopyName : kSaveFolderGameName);"), "the second copy's folder has a fixed name");
 
 	// winmain.cpp: decided first of all, before the log, which is in that folder, is opened; and only with -dev
-	std::string const start = Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "int WINAPI WinMain(", "char *command_line = lpCmdLine;");
+	std::string const start = Between(ReadSourceFile("avpx/game/main/winmain.cpp"), "int WINAPI WinMain(", "char *command_line = lpCmdLine;");
 	Check(ComesBefore(start, "SaveFolder_UseTheSecondCopy()", "ClearLog();"), "the second copy is decided before the log is opened");
 	Check(Has(start, "bool const secondCopy = secondCopyAsked && CommandLineHasWord(lpCmdLine, \"-dev\") && SaveFolder_UseTheSecondCopy();"),
 		"and only with -dev");
@@ -212,7 +212,7 @@ static void TestTheGamesCode()
 
 static void TestWhatTheyAreTold()
 {
-	std::string const log = ReadSourceFile("3dc/logString.cpp");
+	std::string const log = ReadSourceFile("avpx/engine/files/logString.cpp");
 	std::string const clearing = Between(log, "void ClearLog()\n{\n\tif (LogWriter *writer = TheLogWriter())", "void WriteToLog");
 
 	Check(ComesBefore(clearing, "writer->Empty();", "GetSaveFolderProblem()"), "the log says what went wrong with the save folder after it's been emptied, because that wipes anything before it");
@@ -221,15 +221,15 @@ static void TestWhatTheyAreTold()
 	Check(!clearing.empty(), "the function that empties the log is where it's expected to be");
 	Check(Has(log, "filePath = GetSaveFolderPath();"), "the log uses the save folder as it comes, because it's never null");
 
-	std::string const startingOn = Between(ReadSourceFile("3dc/avp/win95/winmain.cpp"), "SetWindowTitle();", "LogString(");
+	std::string const startingOn = Between(ReadSourceFile("avpx/game/main/winmain.cpp"), "SetWindowTitle();", "LogString(");
 
 	Check(Has(startingOn, "ClearLog();"), "the game empties the log first thing, so that's when it's said");
 
-	std::string const asking = Between(ReadSourceFile("3dc/utilities.cpp"), "char const *GetSaveFolderProblem()", "char *GetSaveFolderPath()");
+	std::string const asking = Between(ReadSourceFile("avpx/engine/files/utilities.cpp"), "char const *GetSaveFolderProblem()", "char *GetSaveFolderPath()");
 
 	Check(Has(asking, "noSaveFolder ? saveFolderProblem : NULL"), "there's only something to say if it went wrong");
 
-	std::string const saving = Between(ReadSourceFile("3dc/avp/savegame.cpp"), "void SaveGame()", "static void EndLoadGame()");
+	std::string const saving = Between(ReadSourceFile("avpx/game/levels/savegame.cpp"), "void SaveGame()", "static void EndLoadGame()");
 	std::string const cantWrite = Between(saving, "if (!saved)", "TEXTSTRING_SAVEGAME_GAMESAVED");
 
 	Check(!cantWrite.empty(), "the save game's check is where it's expected to be");
@@ -237,7 +237,7 @@ static void TestWhatTheyAreTold()
 	Check(Has(saving, "packagePtr && SaveFile_WriteSafely(filename, SaveInfo.BufferStart, headerLength, packagePtr, packagePtr->CompressedDataSize + sizeof(HuffmanPackage));"), "it goes through the safe way, with both parts, and only if it could compress them");
 	Check(Has(saving, "DeallocateMem(packagePtr);"), "and lets go of the compressed copy");
 	// Compressing never gives back nothing for want of memory: AllocMem stops the game with a message instead, so it can't write through nothing
-	Check(Has(ReadSourceFile("3dc/win95/huffman.cpp"), "outpackage = (HuffmanPackage*)AllocMem(sizeof(HuffmanPackage) + mostBytes);"), "compressing takes its memory from AllocMem, which stops the game rather than give back nothing");
+	Check(Has(ReadSourceFile("avpx/engine/files/huffman.cpp"), "outpackage = (HuffmanPackage*)AllocMem(sizeof(HuffmanPackage) + mostBytes);"), "compressing takes its memory from AllocMem, which stops the game rather than give back nothing");
 	Check(Has(cantWrite, "NewOnScreenMessage(\"GAME NOT SAVED: ITS FILE CANNOT BE WRITTEN\");"), "a save that can't be written tells the player");
 	Check(ComesBefore(cantWrite, "NewOnScreenMessage", "return;"), "before it gives up");
 	Check(Has(cantWrite, "if (!unlimitedSaves)") && Has(cantWrite, "NumberOfSavesLeft++;"), "and they get back the save it took off them");
@@ -406,7 +406,7 @@ static void TestWritingASave()
 	Check(!SaveFile_WriteSafely(NULL, "abc", 3, "de", 2), "and so is one with no name");
 	Check(!SaveFile_WriteSafely("", "abc", 3, "de", 2), "or an empty name");
 
-	std::string const code = ReadSourceFile("3dc/save_file_write.h");
+	std::string const code = ReadSourceFile("avpx/game/levels/save_file_write.h");
 
 	Check(Has(code, "&& written == size;"), "Windows writing less than it was asked to counts as failing");
 	Check(Has(code, "::FlushFileBuffers(file) != 0;"), "and so does the disk refusing it when it's flushed");

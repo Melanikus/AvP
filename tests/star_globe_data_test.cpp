@@ -1,5 +1,5 @@
-// star_globe_data_test.cpp: tries the numbers the star globe is drawn from (3dc/star_globe_data.h), which Direct3D 9 and OpenGL draw the same globe from, and the bounds of the volume
-// the card layer makes of its noise (3dc/render_gl_volume.h). Written 2026-12-15 for the AvP port.
+// star_globe_data_test.cpp: tries the numbers the star globe is drawn from (avpx/game/weather-water/star_globe_data.h), which Direct3D 9 and OpenGL draw the same globe from, and the bounds of the volume
+// the card layer makes of its noise (avpx/renderer/opengl/render_gl_volume.h). Written 2026-12-15 for the AvP port.
 //
 // The noise is made from a fixed seed and the texels' own places: the same bytes every time, exactly kNoiseBytes of them, the first ones as an independent copy of the mix of bits says.
 // The kinds' colours are the game's table's, in range. Where in the noise a system's clouds are comes from the system's number's bits, each part under the noise's size. The globe's

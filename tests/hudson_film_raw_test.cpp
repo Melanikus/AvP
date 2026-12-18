@@ -1,10 +1,10 @@
 // The test of the raw film the Linux game films itself into: its file, and the writer that makes it. Written 2026-12-15 for the AvP port.
 //
-// WHAT IT'S FOR: a film of the Linux game is a raw file (3dc/avp/hudson_film_raw.h) that a program on Windows turns into an MP4. If the file is wrong the film is wrong,
+// WHAT IT'S FOR: a film of the Linux game is a raw file (avpx/testing/hudson/hudson_film_raw.h) that a program on Windows turns into an MP4. If the file is wrong the film is wrong,
 // and a file from outside (the converter is given any file at all) must never make the converter read past what it was given. This tries:
 // - the header: what is written is what is read, and every number that is outside what the film writer takes, a magic that isn't ours, a kind of pixel that
 //   isn't RGB and a rate that isn't 30 are each refused, with a reason;
-// - ON LINUX, the writer (posix/hudson_film_raw_posix.cpp, included here whole, since the Windows project has no use for it): a film of pictures with known pixels is
+// - ON LINUX, the writer (avpx/platform/linux/hudson_film_raw_posix.cpp, included here whole, since the Windows project has no use for it): a film of pictures with known pixels is
 //   written and read back, each byte as it should be (the game's blue, green, red come out red, green, blue), the count of pictures is in the header and agrees
 //   with the file's length, a moment the game drew nothing for is held (the picture before it is written again) and counted, a size that can't be filmed and a
 //   file that is there already are refused, and a file that reaches the most it may hold stops there and can still be read.
@@ -24,7 +24,7 @@
 void LogString(const std::string &) {}
 void LogErrorString(const std::string &) {}
 void LogErrorString(const std::string &, int, const char *) {}
-#include "../posix/hudson_film_raw_posix.cpp"
+#include "hudson_film_raw_posix.cpp"
 #include <chrono>
 #include <thread>
 #include <unistd.h>

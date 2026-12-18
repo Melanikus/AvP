@@ -1,12 +1,12 @@
 // The test of reading back the frame OpenGL has drawn, for a film. Written 2026-12-15 for the AvP port.
 //
-// WHAT IT'S FOR: the Linux game films itself by reading each frame from the window's back buffer with glReadPixels (3dc/platform_gl_readback.cpp) and handing it
+// WHAT IT'S FOR: the Linux game films itself by reading each frame from the window's back buffer with glReadPixels (avpx/renderer/opengl/platform_gl_readback.cpp) and handing it
 // to the film writer as the writer wants it: blue, green, red, one byte, the top row first. OpenGL's rows run from the bottom and its pixels are red, green, blue,
 // so a read that isn't turned over, or whose colours aren't swapped, makes a film that is upside down or the wrong colours. This draws a window's back buffer in
 // known colours (red at the top, blue at the bottom, a green box in a corner) on a window that is never shown, reads it, and checks every one of those places. It
 // also checks that a read of the wrong size, with no context and with nowhere to put it is refused and writes nothing.
 //
-// It needs OpenGL 1.1 only (the window's own context, made by win32/platform_gl_win32.cpp, the same call the game's window makes) and no game files.
+// It needs OpenGL 1.1 only (the window's own context, made by avpx/platform/windows/platform_gl_win32.cpp, the same call the game's window makes) and no game files.
 #include <windows.h>
 #include <GL/gl.h>
 

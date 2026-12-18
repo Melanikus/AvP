@@ -1,4 +1,4 @@
-// gl_shadow_mask_test.cpp: tries 3dc/render_gl_shadow_mask.cpp against the things a broken or hostile machine hands it. Written 2026-12-15 for the AvP port (the hostile-input tests of the OpenGL
+// gl_shadow_mask_test.cpp: tries avpx/renderer/opengl/render_gl_shadow_mask.cpp against the things a broken or hostile machine hands it. Written 2026-12-15 for the AvP port (the hostile-input tests of the OpenGL
 // shadow mask).
 //
 // NO WINDOW, NO CARD, NO X SERVER. The window's size (PlatformGL_Size), the card's pictures (GLTarget_Create..., Bind, Release ...) and the three OpenGL calls the file makes (the scissor test) are FAKES

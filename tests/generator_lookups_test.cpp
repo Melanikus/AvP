@@ -732,8 +732,8 @@ static void TestTheGameMakesOne()
 {
 	puts("5. The game makes one:");
 
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
-	std::string const npcs = ReadSourceFile("3dc/avp/win95/npcsetup.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
+	std::string const npcs = ReadSourceFile("avpx/game/levels/npcsetup.cpp");
 
 	Check(setup.find("\t\t\tGenerator_Lookups const lookups(soc);\n\t\t\tList<Chunk *> cl;\n\t\t\tsoc->lookup_child(\"AVPGENER\",cl);\n") !=
 		std::string::npos, "object_setup.cpp: setup_generators makes one before its loop over the generators");

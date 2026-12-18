@@ -328,7 +328,7 @@ static void TestTheGameUsesIt()
 {
 	puts("3. The game uses it, by reading object_setup.cpp:");
 
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
 	Check(Has(setup, "#include \"placed_npc_names.h\""), "object_setup.cpp reads the header");
 	Check(Has(setup, "static List <BehaviourBlockData*> Behav_List;\nstatic PlacedNpcNames placedNpcNames;"),
 	      "the set is kept beside the level's list");
@@ -365,7 +365,7 @@ static void TestTheGameUsesIt()
 	      "  and what a thing in it is called, and what it is, are written only as it joins");
 
 	puts("   and by reading bh_types.cpp, bh_binary_switch.cpp and bh_link_switch.cpp:");
-	std::string const types = ReadSourceFile("3dc/avp/bh_types.cpp");
+	std::string const types = ReadSourceFile("avpx/game/level-objects/bh_types.cpp");
 	std::string const say = SourceSlice(types, "static void SayLinkMissing(", "\n}\n", kSliceEndFromOneOn, FailBecause);
 	std::string const atLoad = SourceSlice(types, "static STRATEGYBLOCK *FindLinkTarget(", "\n}\n", kSliceEndFromOneOn, FailBecause);
 	std::string const onPress = SourceSlice(types, "void LinkMisses_SwitchWentOnOrOff(", "\n}\n", kSliceEndFromOneOn, FailBecause);
@@ -373,8 +373,8 @@ static void TestTheGameUsesIt()
 	Check(Has(atLoad, "SayLinkMissing(&linkMissesAtLoad, false,") && Has(onPress, "SayLinkMissing(&linkMissesOnRequest, true,"),
 	      "  as the level starts, and as a switch goes on or off");
 
-	std::string const binary = ReadSourceFile("3dc/avp/bh_binary_switch.cpp");
-	std::string const link = ReadSourceFile("3dc/avp/bh_link_switch.cpp");
+	std::string const binary = ReadSourceFile("avpx/game/level-objects/bh_binary_switch.cpp");
+	std::string const link = ReadSourceFile("avpx/game/level-objects/bh_link_switch.cpp");
 	Check(Count(binary, "LinkMisses_SwitchWentOnOrOff(") == 1 && Count(link, "LinkMisses_SwitchWentOnOrOff(") == 1,
 	      "  and both kinds of switch go that way, once each");
 }

@@ -2,7 +2,7 @@
 //
 //   sound_driver_probe [game words ...]
 //
-// Does what the game's start does before its first sound (posix/platform_sound_posix.cpp, PlatformSound_ChooseDriver, with the words given as the game's one line), then opens
+// Does what the game's start does before its first sound (avpx/platform/linux/platform_sound_posix.cpp, PlatformSound_ChooseDriver, with the words given as the game's one line), then opens
 // OpenAL Soft's default device the way the game does, and says on one line what it chose and what it got:
 //
 //   chose <ALSOFT_DRIVERS after the choice, or "-" if unset>; device <the device's name, or "none">

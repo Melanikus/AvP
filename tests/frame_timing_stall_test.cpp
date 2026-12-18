@@ -1,4 +1,4 @@
-// The test of how slow a frame has to be to go in the stall list (3dc/frame_timing.cpp). Written 2026-12-14 by Melanikus for the AvP port.
+// The test of how slow a frame has to be to go in the stall list (avpx/renderer/shared/frame_timing.cpp). Written 2026-12-14 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS. A frame of 33 ms or more goes in the stall list, which is written to the log. The level editor's frames are often slower
 // than that with nothing wrong: most of the log of a long editing session was those lines. So it asks for a higher bound
@@ -9,8 +9,8 @@
 // HOW IT RUNS. tests/build.ps1 compiles it with frame_timing.cpp. No card is used: the frames are only "shown", with a wait for their
 // length. The two calls into the log are stood in, and every line is kept to be counted. Modified 2026-12-15 for the AvP port: the
 // headless switch frame_timing.cpp reads (render_tripwire.h) is stood in too, off, as in a game with a screen. Modified 2026-12-15 for the AvP
-// port: frame_timing.cpp reads the clock through platform_time.h, so the test builds with its Windows body (win32/platform_time_win32.cpp,
-// and winmm.lib for its timeGetTime; tests/build-linux.sh takes posix/platform_time_posix.cpp in its place), and waits with Platform_Sleep.
+// port: frame_timing.cpp reads the clock through platform_time.h, so the test builds with its Windows body (avpx/platform/windows/platform_time_win32.cpp,
+// and winmm.lib for its timeGetTime; tests/build-linux.sh takes avpx/platform/linux/platform_time_posix.cpp in its place), and waits with Platform_Sleep.
 
 #include "frame_timing.h"
 #include "platform_time.h"

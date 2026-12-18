@@ -222,12 +222,12 @@ static void TestTheGameWritesTheseCasts()
 	};
 
 	Cast const casts[] = {
-		{ "3dc/avp/bh_binary_switch.cpp", "bs_bhv->bs_mode = (BSWITCH_MODE)bs_tt->mode;" },
-		{ "3dc/avp/bh_link_switch.cpp", "ls_bhv->ls_mode = (LSWITCH_MODE)ls_tt->mode;" },
-		{ "3dc/avp/bh_light_fx.cpp", "lfxbb->type = static_cast<LIGHT_FX_TYPE>(lfxtt->light_data.type);" },
-		{ "3dc/avp/bh_light_fx.cpp", "lfxbb->current_state = static_cast<LIGHT_FX_STATE>(lfxtt->light_data.init_state);" },
-		{ "3dc/avp/win95/object_setup.cpp", "pltd->type=(LIGHT_TYPE)lchunk->light.light_type;" },
-		{ "3dc/avp/win95/object_setup.cpp", "pltd->on_off_type=(LIGHT_ON_OFF_TYPE)lchunk->light.on_off_type;" },
+		{ "avpx/game/level-objects/bh_binary_switch.cpp", "bs_bhv->bs_mode = (BSWITCH_MODE)bs_tt->mode;" },
+		{ "avpx/game/level-objects/bh_link_switch.cpp", "ls_bhv->ls_mode = (LSWITCH_MODE)ls_tt->mode;" },
+		{ "avpx/game/level-objects/bh_light_fx.cpp", "lfxbb->type = static_cast<LIGHT_FX_TYPE>(lfxtt->light_data.type);" },
+		{ "avpx/game/level-objects/bh_light_fx.cpp", "lfxbb->current_state = static_cast<LIGHT_FX_STATE>(lfxtt->light_data.init_state);" },
+		{ "avpx/game/levels/object_setup.cpp", "pltd->type=(LIGHT_TYPE)lchunk->light.light_type;" },
+		{ "avpx/game/levels/object_setup.cpp", "pltd->on_off_type=(LIGHT_ON_OFF_TYPE)lchunk->light.on_off_type;" },
 	};
 
 	for (Cast const &cast : casts)
@@ -238,9 +238,9 @@ static void TestTheGameWritesTheseCasts()
 	// What each cast starts from: the tools data's mode is an int, and a light effect's numbers are unsigned longs
 	Check(std::is_same<decltype(BIN_SWITCH_TOOLS_TEMPLATE::mode), int>::value && std::is_same<decltype(LINK_SWITCH_TOOLS_TEMPLATE::mode), int>::value,
 		"a switch's and a link switch's tools data hold the mode as an int");
-	Check(ReadSourceFile("3dc/avp/ltfx_exp.h").find("unsigned long type;\n\tunsigned long init_state;") != std::string::npos,
+	Check(ReadSourceFile("avpx/game/level-objects/ltfx_exp.h").find("unsigned long type;\n\tunsigned long init_state;") != std::string::npos,
 		"a light effect's type and starting state are unsigned longs (ltfx_exp.h)");
-	Check(ReadSourceFile("3dc/win95/chunk_light.hpp").find("int light_type;\n\tint on_off_type;") != std::string::npos,
+	Check(ReadSourceFile("avpx/engine/files/chunk_light.hpp").find("int light_type;\n\tint on_off_type;") != std::string::npos,
 		"a placed light's light type and on/off type are ints (chunk_light.hpp)");
 }
 

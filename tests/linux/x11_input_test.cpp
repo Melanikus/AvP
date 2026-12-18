@@ -1,4 +1,4 @@
-// x11_input_test.cpp: tries posix/platform_input_x11.cpp, the game's keyboard and mouse on Linux, without a window. Written 2026-12-15 for the AvP port.
+// x11_input_test.cpp: tries avpx/platform/linux/platform_input_x11.cpp, the game's keyboard and mouse on Linux, without a window. Written 2026-12-15 for the AvP port.
 //
 //   bash tests/linux/run-x11-tests.sh        (Linux, 32-bit gcc: it builds this and x11_window_probe.cpp and runs both)
 //
@@ -42,7 +42,7 @@ int DIV_FIXED(int a, int b)
 	return (int)(((long long)a << 16) / b);
 }
 
-// io.cpp's flag: any key is down this frame. The keyboard read sets it (win32/di_func.cpp does on Windows), and the intro screens (intro.cpp) and the intro film (PlayFMV) skip on it. It was never set on
+// io.cpp's flag: any key is down this frame. The keyboard read sets it (avpx/platform/windows/di_func.cpp does on Windows), and the intro screens (intro.cpp) and the intro film (PlayFMV) skip on it. It was never set on
 // Linux until 2026-12-15, and nothing here looked: a person at a shown window could press nothing in the intro. The checks below are the ones that would have said so.
 bool GotAnyKey = false;
 

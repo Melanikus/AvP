@@ -160,8 +160,8 @@ if (-not (Get-Content -LiteralPath (Join-Path $Package 'BUILD.txt') -Raw).Contai
 }
 
 # Every shader in this commit, byte for byte. A count of none is a refusal, or a wrong folder would pass.
-$shaderFolder = Join-Path $Repository 'shaders'
-$shaders = @(if (Test-Path -LiteralPath $shaderFolder) { Get-ChildItem -LiteralPath $shaderFolder -File })
+$shaderFolder = Join-Path $Repository 'avpx/shaders/hlsl'
+$shaders = @(if (Test-Path -LiteralPath $shaderFolder) { Get-ChildItem -LiteralPath $shaderFolder -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } })
 
 if ($shaders.Count -eq 0)
 {
@@ -255,11 +255,11 @@ foreach ($item in @(Get-ChildItem -LiteralPath $gameFolder -Recurse -Force))
 
 # THE PICTURES THE GAME ASKS FOR (added 2026-12-14 for the AvP port). The list above says what goes in, but not that it is everything the
 # game reads, so a picture left off the list with its file would still pass. Here the game's own code says: every name in kShippedNames
-# (3dc/star_picture_nearest.h) has to be on the list as graphics/AvPx/planets/<name>.dds, every such picture on the list has to be one of
-# those names, and the sky's clouds, kSkyCloudsFile (3dc/avp/win95/d3d_hud.h), has to be on the list too. The list's own check above has
+# (avpx/game/weather-water/star_picture_nearest.h) has to be on the list as graphics/AvPx/planets/<name>.dds, every such picture on the list has to be one of
+# those names, and the sky's clouds, kSkyCloudsFile (avpx/game/hud/d3d_hud.h), has to be on the list too. The list's own check above has
 # then already found each one in the package, byte for byte. A commit whose game has no star system yet has no kShippedNames, and then
 # nothing is asked of it, which is said below. A header that is there but can't be read as a plain list of names is a refusal, never a pass.
-$shippedHeader = Join-Path $Repository '3dc/star_picture_nearest.h'
+$shippedHeader = Join-Path $Repository 'avpx/game/weather-water/star_picture_nearest.h'
 $listedPictures = @($listedGameFiles.Keys | Where-Object { $_ -like 'graphics/avpx/planets/*' })
 
 if (Test-Path -LiteralPath $shippedHeader -PathType Leaf)
@@ -279,14 +279,14 @@ if (Test-Path -LiteralPath $shippedHeader -PathType Leaf)
 
         if ($code -ceq '' -or $code -ceq '{') { continue }
         if ($code -ceq '};') { $inList = $false; break }
-        if ($code -cnotmatch '^"([a-z0-9-]{1,31})",?$') { Stop-Release "3dc/star_picture_nearest.h's kShippedNames has a line this check can't read: $code" }
+        if ($code -cnotmatch '^"([a-z0-9-]{1,31})",?$') { Stop-Release "avpx/game/weather-water/star_picture_nearest.h's kShippedNames has a line this check can't read: $code" }
 
         $shippedNames += $Matches[1]
     }
 
     if ($inList -or $shippedNames.Count -eq 0)
     {
-        Stop-Release "3dc/star_picture_nearest.h's kShippedNames couldn't be read: no names, or no end"
+        Stop-Release "avpx/game/weather-water/star_picture_nearest.h's kShippedNames couldn't be read: no names, or no end"
     }
 
     foreach ($shipped in $shippedNames)
@@ -309,16 +309,16 @@ if (Test-Path -LiteralPath $shippedHeader -PathType Leaf)
 }
 else
 {
-    Write-Host "The game's pictures: this commit has no 3dc/star_picture_nearest.h (no star system yet), so no planet picture is asked for; $($listedPictures.Count) are listed"
+    Write-Host "The game's pictures: this commit has no avpx/game/weather-water/star_picture_nearest.h (no star system yet), so no planet picture is asked for; $($listedPictures.Count) are listed"
 }
 
-$hudHeader = Join-Path $Repository '3dc/avp/win95/d3d_hud.h'
+$hudHeader = Join-Path $Repository 'avpx/game/hud/d3d_hud.h'
 $cloudsLine = @(if (Test-Path -LiteralPath $hudHeader -PathType Leaf) { Get-Content -LiteralPath $hudHeader | Where-Object { $_ -cmatch '\bkSkyCloudsFile\[\]' } })
 $cloudsName = '\bkSkyCloudsFile\[\]\s*=\s*"(graphics/AvPx/sky/[A-Za-z0-9_-]+\.rim)";'
 
 if ($cloudsLine.Count -gt 1 -or ($cloudsLine.Count -eq 1 -and $cloudsLine[0] -cnotmatch $cloudsName))
 {
-    Stop-Release "3dc/avp/win95/d3d_hud.h's kSkyCloudsFile couldn't be read as one file name"
+    Stop-Release "avpx/game/hud/d3d_hud.h's kSkyCloudsFile couldn't be read as one file name"
 }
 
 if ($cloudsLine.Count -eq 1)

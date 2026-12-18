@@ -326,15 +326,15 @@ static void TestTheAlienBar()
 // The game's files, read as text: everything that draws the HUD takes its size from HUD_FollowTheScreen
 static void TestJoiningTheGame()
 {
-	std::string const hud3d = ReadSourceFile("3dc/avp/win95/d3d_hud.cpp");
-	std::string const hud3dHeader = ReadSourceFile("3dc/avp/win95/d3d_hud.h");
-	std::string const game = ReadSourceFile("3dc/avp/game.cpp");
-	std::string const hud = ReadSourceFile("3dc/avp/hud.cpp");
-	std::string const menuData = ReadSourceFile("3dc/avp/win95/frontend/menu_data.cpp");
-	std::string const menus = ReadSourceFile("3dc/avp/win95/frontend/menus.cpp");
-	std::string const langenum = ReadSourceFile("3dc/avp/langenum.h");
-	std::string const language = ReadSourceFile("3dc/avp/language.cpp");
-	std::string const settings = ReadSourceFile("3dc/view_settings.cpp");
+	std::string const hud3d = ReadSourceFile("avpx/game/hud/d3d_hud.cpp");
+	std::string const hud3dHeader = ReadSourceFile("avpx/game/hud/d3d_hud.h");
+	std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
+	std::string const hud = ReadSourceFile("avpx/game/hud/hud.cpp");
+	std::string const menuData = ReadSourceFile("avpx/game/menus/menu_data.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const langenum = ReadSourceFile("avpx/engine/text/langenum.h");
+	std::string const language = ReadSourceFile("avpx/engine/text/language.cpp");
+	std::string const settings = ReadSourceFile("avpx/game/menus/view_settings.cpp");
 
 	Check(!hud3d.empty() && !game.empty() && !hud.empty() && !menuData.empty() && !menus.empty() && !langenum.empty() && !language.empty() && !settings.empty(), "the game's files are there to read");
 
@@ -406,8 +406,8 @@ static void TestJoiningTheGame()
 	Check(Has(menuFrame, "hudSize = HUDSize_AtSliderPlace(MenuHUDSize);"), "the slider's place is turned into a size through the rules, too");
 
 	// The game builds the rules
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj"), "3dc\\hud_scale.cpp"), "the game builds these rules");
-	Check(Has(ReadSourceFile("win32/VS2026/AvP.vcxproj.filters"), "3dc\\hud_scale.cpp"), "and the project's list of files shows them");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj"), "avpx\\game\\hud\\hud_scale.cpp"), "the game builds these rules");
+	Check(Has(ReadSourceFile("projects/windows/AvP.vcxproj.filters"), "avpx\\game\\hud\\hud_scale.cpp"), "and the project's list of files shows them");
 }
 
 int main()

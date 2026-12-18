@@ -1,4 +1,4 @@
-// The pulsar's look, shaders/pulsarLook.fxh, RUN on a device at the one place where its beams' sums could divide nothing by nothing:
+// The pulsar's look, avpx/shaders/hlsl/pulsarLook.fxh, RUN on a device at the one place where its beams' sums could divide nothing by nothing:
 // looking straight at the star's middle, with no beams. Written 2026-12-11 for the AvP port (a review of the game release found it).
 //
 // WHY IT COULD HAPPEN. PulsarLook is given the beams' size, 0 for none. A pulsar's record (layout 3 of a star system) can say its beams are
@@ -19,7 +19,7 @@
 // to the same rules for these, so the last check can pass on one card with the beams' sums unguarded and fail on another.
 //
 // Needs a device: the test's own hidden window, and a picture of floating-point numbers to draw into. With none, or with no
-// shaders/pulsarLook.fxh, it fails, and says so. Run it from the top of the repository, after building the game (the compiler library comes
+// avpx/shaders/hlsl/pulsarLook.fxh, it fails, and says so. Run it from the top of the repository, after building the game (the compiler library comes
 // from its vcpkg folder).
 
 #include <windows.h>
@@ -165,10 +165,10 @@ static std::string Said(float const rgb[3])
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);   // each line out at once, so a run that stops says how far it got
-	puts("The pulsar's look (shaders/pulsarLook.fxh), run on a device straight at the star's middle, with and without its beams");
+	puts("The pulsar's look (avpx/shaders/hlsl/pulsarLook.fxh), run on a device straight at the star's middle, with and without its beams");
 
 	// pulsarLook.fxh's own text, as the game's shaders include it
-	std::ifstream file("shaders/pulsarLook.fxh", std::ios::binary);
+	std::ifstream file("avpx/shaders/hlsl/pulsarLook.fxh", std::ios::binary);
 	std::string const look((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	HMODULE const compilerLibrary = LoadFromBuild(CompilerLibrary);
 	HMODULE const d3dx = LoadFromBuild(D3DXLibrary);
@@ -176,7 +176,7 @@ int main()
 
 	if (look.empty() || !compilerLibrary || !compile)
 	{
-		printf("  FAILED  no shaders/pulsarLook.fxh, or couldn't load %s from %s: build the game first, and run this from the top of the repository\n",
+		printf("  FAILED  no avpx/shaders/hlsl/pulsarLook.fxh, or couldn't load %s from %s: build the game first, and run this from the top of the repository\n",
 			D3DXLibrary, LibraryFolder);
 		printf("%d checks, %d failed\n", checks + 1, checksFailed + 1);
 		return 1;
@@ -240,7 +240,7 @@ int main()
 		"the control's pixel shader compiles (shader model 3, no flags) and the device takes it");
 	Check(SUCCEEDED(vertexMade) && vertexCode && SUCCEEDED(device->CreateVertexShader((DWORD const *)vertexCode->GetBufferPointer(), &vertexShader)) && vertexShader &&
 		SUCCEEDED(pixelMade) && pixelCode && SUCCEEDED(device->CreatePixelShader((DWORD const *)pixelCode->GetBufferPointer(), &pixelShader)) && pixelShader,
-		"shaders/pulsarLook.fxh compiles in a shader model 3 pixel shader (no flags, as the game compiles) and the device takes it");
+		"avpx/shaders/hlsl/pulsarLook.fxh compiles in a shader model 3 pixel shader (no flags, as the game compiles) and the device takes it");
 
 	// What it draws into: one float for each of red, green, blue and alpha, so a number that isn't one stays what it is; and a copy the
 	// processor can read

@@ -21,4 +21,4 @@ the game's own pictures. Last run on 2026-11-05: all 1,028 the same.
 
 Most of the game's pictures are inside its fastfiles, so they have to be copied out first, and `rimpng extract` in `tools/rimpng` does that.
 
-To compare with an older loader, check that version of `3dc/RimLoader.cpp` and `3dc/RimLoader.h` out, build again, and run it again.
+To compare with an older loader, check that version of `avpx/engine/files/RimLoader.cpp` and `avpx/engine/files/RimLoader.h` out, build again, and run it again.

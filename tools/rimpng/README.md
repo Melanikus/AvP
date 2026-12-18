@@ -97,6 +97,6 @@ If the game doesn't use a planet's picture, `avp_log.txt` says why, in a line th
 
 ## How far this has been tested
 
-The checks on a file are the game's own, in `3dc/relief_map_file.h`, and `tests/relief_map_file_test.cpp` and `tests/texture_relief_test.cpp` try to break them. Whether a map looks right on a wall is something only the game can show.
+The checks on a file are the game's own, in `avpx/engine/files/relief_map_file.h`, and `tests/relief_map_file_test.cpp` and `tests/texture_relief_test.cpp` try to break them. Whether a map looks right on a wall is something only the game can show.
 
-A planet's picture has its checks in `3dc/planet_picture_file.h`, and `tests/planet_picture_test.cpp` tries to break them and the game's reader. The PNG reader has `tests/png_read_test.cpp`: a file for every reason it refuses one, and thousands of damaged ones.
+A planet's picture has its checks in `avpx/game/weather-water/planet_picture_file.h`, and `tests/planet_picture_test.cpp` tries to break them and the game's reader. The PNG reader has `tests/png_read_test.cpp`: a file for every reason it refuses one, and thousands of damaged ones.

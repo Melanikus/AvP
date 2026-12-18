@@ -1,4 +1,4 @@
-// The test of 3dc/avp/level_numbers.h: sums the game does with numbers from a level file, worked out with nothing left undefined.
+// The test of avpx/game/levels/level_numbers.h: sums the game does with numbers from a level file, worked out with nothing left undefined.
 // Written 2026-12-06 for the AvP port.
 //
 // THE PROBLEM. A level file is hostile input, and four of the game's lines did sums with its numbers that C++ leaves undefined for a
@@ -243,20 +243,20 @@ static void TestTheGamesLines()
 {
 	printf("4. The game's lines use these rules:\n");
 
-	std::string const track = ReadSourceFile("3dc/avp/bh_track.cpp");
+	std::string const track = ReadSourceFile("avpx/game/level-objects/bh_track.cpp");
 	Check(Has(track, "\tsbptr->SBDamageBlock.Health = LevelNumbers_TrackHealth(sbptr->SBDamageBlock.Health, to_tt->integrity);\n") &&
 		!Has(track, "Health*=to_tt->integrity"), "bh_track.cpp: a track's health, times its integrity, is LevelNumbers_TrackHealth's");
 
-	std::string const setup = ReadSourceFile("3dc/avp/win95/object_setup.cpp");
+	std::string const setup = ReadSourceFile("avpx/game/levels/object_setup.cpp");
 	Check(Has(setup, "\t\tph_seq->time = LevelNumbers_SequenceTime(phsc->time, ONE_FIXED);\n") && !Has(setup, "(float)phsc->time"),
 		"object_setup.cpp: a placed hierarchy sequence's time is LevelNumbers_SequenceTime's, with the game's ONE_FIXED");
 
-	std::string const model = ReadSourceFile("3dc/avp/hmodel.cpp");
+	std::string const model = ReadSourceFile("avpx/engine/world/hmodel.cpp");
 	Check(Has(model, "int GetSequenceID(int sequence_type, int sub_sequence)\n{\n"
 		"\treturn LevelNumbers_SequenceID(sequence_type, sub_sequence);\n}\n"),
 		"hmodel.cpp: GetSequenceID gives LevelNumbers_SequenceID's name");
 
-	std::string const load = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const load = ReadSourceFile("avpx/game/levels/projload.cpp");
 	Check(Has(load, "\t\tint time = LevelNumbers_SequenceTime(seqi()->get_sequence_time(), ONE_FIXED);\n") &&
 		!Has(load, "get_sequence_time()*ONE_FIXED"),
 		"projload.cpp: a hierarchy's own sequence time is LevelNumbers_SequenceTime's, with the game's ONE_FIXED");

@@ -1,5 +1,5 @@
-// Tests of protocol version 2's shared parts, the ones both handshakes and both sealed channels use: 3dc/net_v2_fragments.h (the 1,200-byte
-// handshake datagrams and the cookie round), 3dc/net_v2_replay.h (the replay window) and 3dc/net_v2_direction.h (one direction's keys by
+// Tests of protocol version 2's shared parts, the ones both handshakes and both sealed channels use: avpx/engine/network/net_v2_fragments.h (the 1,200-byte
+// handshake datagrams and the cookie round), avpx/engine/network/net_v2_replay.h (the replay window) and avpx/engine/network/net_v2_direction.h (one direction's keys by
 // epoch, and its nonces). Written 2026-11-09 by Melanikus for the AvP port.
 //
 // Against the relay's own bytes first: tests/vectors/crypto-v2.json, made by the relay's Java (tests/vectors/README.md). Its handshake A

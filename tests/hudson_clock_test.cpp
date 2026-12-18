@@ -1,4 +1,4 @@
-// Tests for the clock a Hudson run's timed steps count on (3dc/avp/hudson_clock.h, and how hudson.cpp uses it). Written 2026-12-15 for the AvP port.
+// Tests for the clock a Hudson run's timed steps count on (avpx/testing/hudson/hudson_clock.h, and how hudson.cpp uses it). Written 2026-12-15 for the AvP port.
 //
 // The sum itself: the wall clock as it was without -renderfixedtime, frames of 16 ms with it, never 0, never going back. And the use: every timed step of hudson.cpp (a gun= run's
 // seconds, the crouch's, the mirror pictures, and each hold's length under holdseconds=) reads HudsonRunClock, and none of them still reads the wall clock directly, because one
@@ -103,7 +103,7 @@ static void TestTheUse()
 {
 	puts("How hudson.cpp uses it:");
 
-	std::string const hudson = ReadSourceFile("3dc/avp/hudson.cpp");
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
 
 	Check(hudson.find("static DWORD HudsonRunClock()") != std::string::npos, "hudson.cpp has HudsonRunClock, which is HudsonClock::Now");
 	Check(hudson.find("HudsonClock::Now(RenderSeam_FixedTime, GlobalFrameCounter,") != std::string::npos, "and gives it the fixed-time switch and the game's frame count");

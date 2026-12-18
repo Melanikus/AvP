@@ -333,7 +333,7 @@ static void TestTheGameUsesIt()
 {
 	puts("3. The game uses it, by reading projload.cpp:");
 
-	std::string const load = ReadSourceFile("3dc/avp/win95/projload.cpp");
+	std::string const load = ReadSourceFile("avpx/game/levels/projload.cpp");
 	Check(Has(load, "#include \"ai_module_neighbours.h\""), "projload.cpp reads the header");
 
 	std::string const modules = SourceSlice(load, "AIModuleNeighbours neighbours(AIModuleArraySize);", "//Deal with waypoints",

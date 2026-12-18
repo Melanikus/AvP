@@ -106,9 +106,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # THE ONE COMPILER (win32/msvc-pin.props), from Microsoft's own installer, before vcpkg builds the libraries a test links with it (its
+      # THE ONE COMPILER (projects/windows/msvc-pin.props), from Microsoft's own installer, before vcpkg builds the libraries a test links with it (its
       # triplet asks for it) and before run.ps1 builds the test
-      - name: Install the one compiler (MSVC, as win32/msvc-pin.props pins it)
+      - name: Install the one compiler (MSVC, as projects/windows/msvc-pin.props pins it)
         shell: pwsh
         run: ./tools/install-msvc-pin.ps1
 

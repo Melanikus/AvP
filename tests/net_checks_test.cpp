@@ -28,7 +28,7 @@
 #include "3dc.h"
 #include "equipment.h"
 #include "net_checks.h"
-#include "avp/sound_address.h"
+#include "sound_address.h"
 
 // The field the number travels in, in all three damage messages (pldnet.h).
 struct AmmunitionField
@@ -144,8 +144,8 @@ static void TestLiftSync()
 	Check(NetLiftHostHeightNow(0, true, -10000, 5000, 634 + 33) == -3335, "where adding up frame times left it 2.2 m short");
 
 	// The game's own lines: the age is taken by the clock, from when the host's message came, and the car's step in a frame stays in game time
-	std::string const lift = ReadSourceFile("3dc/avp/bh_platform_lift.cpp");
-	std::string const liftHeader = ReadSourceFile("3dc/avp/bh_platform_lift.h");
+	std::string const lift = ReadSourceFile("avpx/game/level-objects/bh_platform_lift.cpp");
+	std::string const liftHeader = ReadSourceFile("avpx/game/level-objects/bh_platform_lift.h");
 
 	Check(!lift.empty() && !liftHeader.empty(), "SOURCE: the lift's files can be read");
 	Check(Has(lift, "\tlift->syncHeardAt = Platform_Milliseconds();\n\tlift->syncHeard = TRUE;"), "SOURCE: a host's message about a car notes the clock when it came");
@@ -387,7 +387,7 @@ static void TestLiftCallReach()
 
 	// The game's own lines: the rule is asked in both places, the shape's whole radius is gone, and the host's player calls a car
 	// in the mode as single player does, while single player's own call is as it was
-	std::string const lift = ReadSourceFile("3dc/avp/bh_platform_lift.cpp");
+	std::string const lift = ReadSourceFile("avpx/game/level-objects/bh_platform_lift.cpp");
 
 	Check(!lift.empty(), "SOURCE: the lift's file can be read");
 	Check(Has(lift, "/* remote player */\n\t\t\t\tLOCALASSERT(sbPtr->DynPtr);\n\t\t\t\tif(WaitingAtTheFarEnd(&(sbPtr->DynPtr->Position),&(otherTerminal),nearEndHeight,footprint)) return 1;"),

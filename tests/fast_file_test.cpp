@@ -1,4 +1,4 @@
-// The test for asking whether a file is there, in 3dc/FastFile.cpp. Written 2026-11-05 by Melanikus for the AvP port.
+// The test for asking whether a file is there, in avpx/engine/files/FastFile.cpp. Written 2026-11-05 by Melanikus for the AvP port.
 //
 // WHAT IT TESTS
 //
@@ -28,7 +28,7 @@
 #include "console.h"
 #include "wav_chunks.h"
 
-// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// FileStream says in the game's log why a file too big to read isn't read (avpx/engine/files/input_file_size.h). Every file this test opens is small,
 // so it never says anything there; this stand-in for the game's log writes nowhere.
 void LogString(const std::string &)
 {

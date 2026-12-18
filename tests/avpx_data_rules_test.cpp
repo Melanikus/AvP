@@ -1,6 +1,6 @@
 // avpx_data_rules_test.cpp: AvPx's AVPXDATA READERS ON HOSTILE RECORDS (Bishop's Tao 3 card, 2026-11-29: "a DETERMINISTIC unit test of AvPx's AVPXDATA readers
 // (TakeWater, TakeRain and the fall reader) on hostile records"). Written 2026-11-29 by Melanikus (Dietrich), REVIEW Frost. Every record here is made byte by byte
-// and handed to 3dc/avp/avpx_data_rules.h, the readers' own checks (moved out of projload.cpp word for word for this), and each answer is compared with the exact
+// and handed to avpx/game/levels/avpx_data_rules.h, the readers' own checks (moved out of projload.cpp word for word for this), and each answer is compared with the exact
 // words the game's log gives. A level is hostile input (Tao 3): every rule is tried at its edge and past it, with the int's own extremes too.
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.

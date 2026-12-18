@@ -1,4 +1,4 @@
-// The test of the layout stamp in a saved game (3dc/avp/save_layout.h). Written 2026-12-15 by Melanikus for the AvP port (the Linux build: a save
+// The test of the layout stamp in a saved game (avpx/game/levels/save_layout.h). Written 2026-12-15 by Melanikus for the AvP port (the Linux build: a save
 // from a build that doesn't match is refused whole, with a plain message).
 //
 // WHAT IT TESTS
@@ -235,8 +235,8 @@ static void TestTheGame()
 {
 	puts("4. where the game writes the stamp and holds a load to it (by reading the source)");
 
-	std::string const savegame = ReadSource("3dc/avp/savegame.cpp");
-	std::string const header = ReadSource("3dc/avp/savegame.h");
+	std::string const savegame = ReadSource("avpx/game/levels/savegame.cpp");
+	std::string const header = ReadSource("avpx/game/levels/savegame.h");
 	Check(savegame.size() > 20000 && !header.empty(), "savegame.cpp and savegame.h were found and read");
 
 	// The block's number is the last, so every block an older save holds keeps its number

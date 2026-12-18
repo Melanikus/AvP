@@ -8,7 +8,7 @@
 //
 // HOW THIS TESTS A SHADER WITHOUT A GRAPHICS CARD: shaders are nearly C, so the lines of LightShape are written once
 // below, and used twice. They're compiled here as C++, and run. And they're looked for, in order, in the text of
-// shaders/lightShapes.fxh. So if the shader's sum changes, the text check fails until these lines match it, and then
+// avpx/shaders/hlsl/lightShapes.fxh. So if the shader's sum changes, the text check fails until these lines match it, and then
 // the numbers are testing what the shader really says.
 //
 // WHAT THIS CAN'T SHOW: that a real card works out ddx and ddy the same, or what it all looks like. That needs the game.
@@ -119,7 +119,7 @@ static float3 ddy(float3 of)
 	return thePixelDown;
 }
 
-// ---- THE SUM. These lines are the body of LightShape in shaders/lightShapes.fxh, in the same order, with the same words
+// ---- THE SUM. These lines are the body of LightShape in avpx/shaders/hlsl/lightShapes.fxh, in the same order, with the same words
 
 #define THE_SUM(LINE) \
 	LINE(float3 toLight = light.xyz - position;) \
@@ -440,7 +440,7 @@ static void TestTheShaderSaysTheSame()
 {
 	puts("the shader's own text");
 
-	std::string const shader = ReadSourceFile("shaders/lightShapes.fxh");
+	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 	std::string::size_type const start = shader.find("float LightShape(");
 	Check(start != std::string::npos, "the shader has LightShape");
 

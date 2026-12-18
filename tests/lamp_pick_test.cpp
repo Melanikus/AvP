@@ -1,4 +1,4 @@
-// The test for 3dc/lamp_pick.h: which other marines' lamps are shown, and how each fades. Written 2026-11-07 by Melanikus for the AvP port.
+// The test for avpx/game/player/lamp_pick.h: which other marines' lamps are shown, and how each fades. Written 2026-11-07 by Melanikus for the AvP port.
 //
 // The lamps come from other machines too, so a hostile one can say any number are on, as often as it likes. These are the rules that keep
 // that cheap and steady: only the nearest few are shown, one already shown isn't pushed out by another about as near, and a lamp switched
@@ -229,10 +229,10 @@ static bool Has(const std::string &text, const char *words)
 
 static void TestTheGamesSide()
 {
-	std::string const lamps = ReadSourceFile("3dc/avp/other_lamps.cpp");
-	std::string const shapes = ReadSourceFile("3dc/kshape.cpp");
-	std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
-	std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
+	std::string const lamps = ReadSourceFile("avpx/game/player/other_lamps.cpp");
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+	std::string const marine = ReadSourceFile("avpx/game/creatures/bh_marine.cpp");
+	std::string const ghosts = ReadSourceFile("avpx/engine/network/npc_ghosts.cpp");
 
 	Check(!lamps.empty(), "SOURCE: other_lamps.cpp can be read");
 	Check(Has(lamps, "bool const allowed = Global_VDB_Ptr && (AvP.Network == I_No_Network || SameAsSinglePlayer());"), "SOURCE: lamps are only gathered in single player and the mode that plays as it");

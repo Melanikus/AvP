@@ -193,14 +193,14 @@ static void TestTheGamesFiles()
 {
 	puts("The game's own files:");
 
-	std::string const commands = ReadSourceFile("3dc/avp/game_commands.cpp");
-	std::string const variables = ReadSourceFile("3dc/avp/gamevars.cpp");
-	std::string const cheats = ReadSourceFile("3dc/avp/win95/cheat_codes.cpp");
-	std::string const identity = ReadSourceFile("3dc/build_identity.cpp");
-	std::string const winmain = ReadSourceFile("3dc/avp/win95/winmain.cpp");
-	std::string const aliens = ReadSourceFile("3dc/avp/bh_alien.cpp");
-	std::string const variableCode = ReadSourceFile("3dc/avp/win95/gadgets/console_variable.cpp");
-	std::string const commandCode = ReadSourceFile("3dc/avp/win95/gadgets/console_command.cpp");
+	std::string const commands = ReadSourceFile("avpx/game/hud/game_commands.cpp");
+	std::string const variables = ReadSourceFile("avpx/game/hud/gamevars.cpp");
+	std::string const cheats = ReadSourceFile("avpx/game/hud/cheat_codes.cpp");
+	std::string const identity = ReadSourceFile("avpx/engine/core/build_identity.cpp");
+	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
+	std::string const aliens = ReadSourceFile("avpx/game/creatures/bh_alien.cpp");
+	std::string const variableCode = ReadSourceFile("avpx/game/hud/console_variable.cpp");
+	std::string const commandCode = ReadSourceFile("avpx/game/hud/console_command.cpp");
 	char const *const guard = "\tif (DebuggingCommandsActive || BuildIdentity_IsABeta())\n";
 
 	Check(!commands.empty() && !variables.empty() && !cheats.empty() && !identity.empty() && !winmain.empty() && !aliens.empty()

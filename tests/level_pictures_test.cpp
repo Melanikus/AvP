@@ -1069,7 +1069,7 @@ static void TestASubShapesAnimation()
 	// What holds the animation is handed on as what it is, a chunk with children, and never cast to a whole shape, which a sub-shape
 	// isn't. C++ leaves what such a cast does undefined, even where it seems to work, as it did here: only the children were asked for,
 	// and they're in the same place in both. So the run above can't tell the two apart, and the game's own text is checked instead.
-	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 	std::string const copy = Between(loader, "BOOL copy_to_shapeheader(", "BOOL tex_merge_polys(");
 	Check(Has(loader, "void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_Data_Chunk *smdc)\n{") &&
 		Has(copy, "\t\tSetupAnimatingShape(shape, shphd, smdc);\n") && !Has(loader, "SetupAnimatingShape((Shape_Chunk *)"),
@@ -1130,7 +1130,7 @@ static void TestALongShapeName()
 
 	// The names are kept sorted now, so nothing adds a name's letters up, signed or not. On this compiler a signed sum running over starts
 	// again from 0 as an unsigned one does, so the run above couldn't tell the two apart, and the game's own text is checked.
-	std::string const loader = ReadSourceFile("3dc/win95/chunk_load.cpp");
+	std::string const loader = ReadSourceFile("avpx/engine/files/chunk_load.cpp");
 	Check(!Has(loader, "HashNameFunc") && Has(loader, "by_name.lower_bound(nam)"),
 		"the game finds a shape's name in its sorted set, and adds up none of its letters");
 }

@@ -1,4 +1,4 @@
-// avpx_rain_doors_test.cpp: AvPx's RAIN AND THE LEVEL'S DOORS, the pure rules (3dc/avp/avpx_rain_doors.h; Dietrich, 2026-11-30; the owner,
+// avpx_rain_doors_test.cpp: AvPx's RAIN AND THE LEVEL'S DOORS, the pure rules (avpx/game/weather-water/avpx_rain_doors.h; Dietrich, 2026-11-30; the owner,
 // on Stranded's bunker: "I want it to pass if it's open"). Every number is worked out by hand, and the door is Stranded's own: the module "base", its
 // morph of one frame pair (mph_maxframes 65,536), its iris's 60 moving corners of 120.
 // Tried: how shut a door is at its ends, half way, past its ends and with frames that can't be real; the slot a door number takes; which corners

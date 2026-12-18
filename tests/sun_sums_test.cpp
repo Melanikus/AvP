@@ -1,4 +1,4 @@
-// The sun's sums (3dc/sun_light.h): the pulsar's flashing held under the rate that can give people seizures, its jets with one beam
+// The sun's sums (avpx/game/weather-water/sun_light.h): the pulsar's flashing held under the rate that can give people seizures, its jets with one beam
 // toward this world a turn, the sun's tables read only inside their ends, the show of suns pairing each star bare and from under a
 // lattice, each kind of star's real size in the sky and its size from under a lattice, and every number the sums give for the sky and
 // the light in its range, at every height of the sun from straight under the ground to straight overhead. Written 2026-12-06 for the
@@ -26,10 +26,10 @@
 // for more turns than the limit. A safety limit is tested like a security rule: it must stay true long after the people who set it
 // have gone.
 //
-// WHAT THIS CAN'T TEST. That SunLight_SetPulsar (3dc/sun_light.cpp), which the console's PULSAR, the launch word -renderpulsar= and the
+// WHAT THIS CAN'T TEST. That SunLight_SetPulsar (avpx/game/weather-water/sun_light.cpp), which the console's PULSAR, the launch word -renderpulsar= and the
 // show of suns go through, holds the turns with ClampPulsarTurns: that file draws with the graphics card and reads the level, so a test
 // can't build it on its own. ClampPulsarTurns itself is pinned here, and both words also refuse more than kMostPulsarTurns themselves
-// before they ask (3dc/d3d_render.cpp PulsarCommand, through PulsarTurnsFromWords, pinned here too, and 3dc/avp/win95/winmain.cpp).
+// before they ask (avpx/renderer/shared/d3d_render.cpp PulsarCommand, through PulsarTurnsFromWords, pinned here too, and avpx/game/main/winmain.cpp).
 // What the screen looks like needs the game.
 
 #include <float.h>
@@ -515,7 +515,7 @@ static void TestTheShowPairsEachStar()
 }
 
 // HOW BIG A STAR LOOKS (sun_light.h). The sun's disc in the sky reaches kDiscInsideDegrees to kDiscOutsideDegrees (1.5 to 1.8) times
-// the star's width from its middle (shaders/lightSun.psh), as cosines of those angles. A width of 0 would make the two the same, and
+// the star's width from its middle (avpx/shaders/hlsl/lightSun.psh), as cosines of those angles. A width of 0 would make the two the same, and
 // the disc a division by 0; past 50 the disc would cover more than half the sky, and past 100 all of it (the angles go round). The
 // real kinds of star are inside 4: the widest, a red dwarf, is 3.7.
 // A star narrower than kSmallestDisc is drawn at that, and one narrower than kPinpointUnder gets a halo: so the smallest disc is over
@@ -2883,7 +2883,7 @@ static std::string ReadSourceFile(char const *name)
 
 static void TestTheSkyReadsTheAirInUse()
 {
-	std::string const sun = ReadSourceFile("3dc/sun_light.cpp");
+	std::string const sun = ReadSourceFile("avpx/game/weather-water/sun_light.cpp");
 	std::string::size_type const setAir = sun.find("void SunLight_SetAir(int which)");
 	std::string::size_type const setAirEnds = (setAir == std::string::npos) ? std::string::npos : sun.find("\n}", setAir);
 	std::string const setAirBody = (setAirEnds == std::string::npos) ? std::string() : sun.substr(setAir, setAirEnds - setAir);
@@ -2891,7 +2891,7 @@ static void TestTheSkyReadsTheAirInUse()
 	std::string::size_type const setSystemEnds = (setSystem == std::string::npos) ? std::string::npos : sun.find("\n}", setSystem);
 	std::string const setSystemBody = (setSystemEnds == std::string::npos) ? std::string() : sun.substr(setSystem, setSystemEnds - setSystem);
 
-	Check(!sun.empty(), "3dc/sun_light.cpp is read");
+	Check(!sun.empty(), "avpx/game/weather-water/sun_light.cpp is read");
 	Check(sun.find("AirOf(airNow)") == std::string::npos && sun.find("AirOf(AirInUse())") != std::string::npos,
 		"every look of the sky at the air is at the air in use, none at the level's own straight");
 	Check(sun.find("return (homeAir >= 0 && !showRuns) ? homeAir : airNow;") != std::string::npos,

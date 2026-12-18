@@ -1,4 +1,4 @@
-// More made-up worlds for 3dc/avp/alien_ways_map.h, the map of the surfaces an alien can cling to and the search across it that can make the
+// More made-up worlds for avpx/game/alien-paths/alien_ways_map.h, the map of the surfaces an alien can cling to and the search across it that can make the
 // floor dear ("floor is lava", issue #109). Written 2026-11-08 by Melanikus for the AvP port.
 //
 // tests/alien_ways_map_test.cpp checks the map itself on a corridor: every limit, every refusal, every kind. This test asks one thing of each

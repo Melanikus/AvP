@@ -3,7 +3,7 @@
 // The game compiles its shaders from text files each time it starts, with Microsoft's D3DX library. tests/compile-shaders.ps1 checks
 // them with Microsoft's newest compiler, but D3DX uses a much older one, and the two don't always agree, so a shader could pass
 // that check and still fail in the game. This test uses the very same library, the same call and the same settings as
-// R_CreateVertexShader and R_CreatePixelShader in win32/d3_func.cpp. Any message from the compiler counts as a failure, warnings
+// R_CreateVertexShader and R_CreatePixelShader in avpx/renderer/direct3d9/d3_func.cpp. Any message from the compiler counts as a failure, warnings
 // included. Nothing here needs a graphics card: this only turns text into shader code, and throws the code away.
 //
 // The library isn't linked in, because vcpkg fetches it, and the tests can be built without vcpkg: CodeQL does. So this loads it once
@@ -38,7 +38,7 @@ struct CompilerBuffer : public IUnknown
 };
 
 // D3DXCompileShaderFromFile, which reads the file and its includes itself, written out by hand because its header only exists after the game
-// has been built. It makes the same code as the game's own compile (win32/d3_func.cpp, CompileTheShader): tools/shader_bake checks that for
+// has been built. It makes the same code as the game's own compile (avpx/renderer/direct3d9/d3_func.cpp, CompileTheShader): tools/shader_bake checks that for
 // every shader as the game is built.
 typedef HRESULT (WINAPI *CompileFromFile)(char const *file, void const *macros, void *includes, char const *function, char const *profile,
 	DWORD flags, CompilerBuffer **code, CompilerBuffer **messages, IUnknown **constants);
@@ -190,7 +190,7 @@ int main()
 	int shaders = 0;
 	int failed = 0;
 
-	for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator("shaders"))
+	for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator("avpx/shaders/hlsl"))
 	{
 		std::filesystem::path const extension = entry.path().extension();
 

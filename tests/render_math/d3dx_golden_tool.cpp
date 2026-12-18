@@ -1,4 +1,4 @@
-// d3dx_golden_tool.cpp: runs the render_math tests' inputs through D3DX and through our own maths (3dc/render_math.cpp), side by side. Written 2026-12-15 for the
+// d3dx_golden_tool.cpp: runs the render_math tests' inputs through D3DX and through our own maths (avpx/renderer/shared/render_math.cpp), side by side. Written 2026-12-15 for the
 // AvP port. Windows only (D3DX is). Build it with tests/render_math/build-d3dx-tool.sh.
 //
 //   d3dx_golden_tool.exe                       says, for each operation, how far apart D3DX's answers and ours are (in floats between them)
