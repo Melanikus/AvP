@@ -10,7 +10,8 @@
 #endif
 
 // One call of a table of OpenGL functions, wrapped: it wipes the memory, then makes the real call. Tag is a type that belongs to the one place the wrapper is
-// made (so two wrappers of functions with the same arguments are two), and the function is told by its type.
+// made (so two wrappers of functions with the same arguments are two), and the function is told by its type. (Modified 2026-12-18 for the AvP port: the wrapper
+// was named Call, the name of the online list's one call of a server, which tools/check-online-play.ps1 (rule K) follows by its name and so needs to be the only one.)
 template<typename Tag, typename Function> struct RenderGLBindWatch;
 
 template<typename Tag, typename Result, typename... Arguments>
@@ -24,7 +25,7 @@ struct RenderGLBindWatch<Tag, Result (APIENTRY *)(Arguments...)>
 		return real;
 	}
 
-	static Result APIENTRY Call(Arguments... arguments)
+	static Result APIENTRY ForgetThenCall(Arguments... arguments)
 	{
 		RenderGL_ForgetTheBinds();
 		return Real()(arguments...);
@@ -39,6 +40,6 @@ struct RenderGLBindWatch<Tag, Result (APIENTRY *)(Arguments...)>
 		if (table.name) \
 		{ \
 			RenderGLBindWatch<Place, Function>::Real() = table.name; \
-			table.name = &RenderGLBindWatch<Place, Function>::Call; \
+			table.name = &RenderGLBindWatch<Place, Function>::ForgetThenCall; \
 		} \
 	}
