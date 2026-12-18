@@ -6,12 +6,12 @@
 // (GlobalFrameCounter), the file has the same name, and the log says the same line, so a Direct3D run and an OpenGL run asked for the same frame give two pictures of it side
 // by side, which a picture taken at so many seconds can't (each program is at its own frame by then).
 //
-// THE SAVING is not written again here: Hudson's own save of the screen (hudson.cpp SaveTheScreen) already reads the frame back, makes the PNG and writes it as a new file, and
-// is given a path.
+// THE SAVING is the game's own (screen_save_gl.h): it reads the frame back, makes the PNG and writes it as a new file, and is given a path. Hudson saves its pictures with it
+// too. (Modified 2026-12-18 for the AvP port: this called Hudson's save, so a developer's tool ran Hudson's code with no run, which tools/check-hudson-asleep.ps1 refuses.)
 
 #include "3dc.h"
 #include "render_seam.h"
-#include "hudson.h"
+#include "screen_save_gl.h"   // ScreenSaveGL_ToFile
 #include "logstring.h"
 #include "utilities.h"   // GetSaveFolderPath
 
@@ -40,7 +40,13 @@ void RenderSeam_ScreenBeforeItsShown()
 
 	CreateDirectoryA(where.c_str(), NULL);
 
-	bool const saved = Hudson_SaveScreenTo(where + name);
+	std::string why;
+	bool const saved = ScreenSaveGL_ToFile(where + name, &why);
+
+	if (!saved && !why.empty())
+	{
+		LogErrorString("render screen: " + why);
+	}
 
 	LogString(std::string("render screen: ") + (saved ? "saved " : "couldn't save ") + name);
 }
