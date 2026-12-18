@@ -22,14 +22,22 @@
 // After each, the file at the level's name is either the new level (TRUE) or the old one, byte for byte (FALSE), and the folder holds nothing else.
 // A chunk of the test's own, with a one-letter name, has the 2 bytes of rounding the test reads back.
 //
+// A third rule, for the level's size: a level is written only when every build would load it back. The loader refuses a level file, and what
+// a packed one unpacks to, past kLevelFileMostBytes (level_file_sum.h), so the writer holds both to the same. The test writes a level of exactly
+// the most (written, and the game's own loader reads it back), one of a byte more (not written: the old level stays), and one of exactly the
+// most made of bytes that hardly pack, whose packed file comes out bigger than the most (not written either). A chunk of the test's own sets
+// the level's size; the biggest file it writes is a few MB, and it holds about 100 MB of memory while it runs.
+//
 // HOW IT RUNS
 //
 // tests/build.ps1 compiles it with the settings in tests/level_write_test.args, the game's own, and with the game's real chunk code. It prints a
 // line for each check and ends "N checks, M failed", with a non-zero result if any failed.
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -38,6 +46,7 @@
 #include "chunk.hpp"
 #include "mishchnk.hpp"
 #include "huffman.hpp"
+#include "level_file_sum.h"
 
 // The game's memory code stops the game through these if the computer runs out of memory. Here that stops the test.
 void avp_MessageBox(const char *message, int)
@@ -111,6 +120,72 @@ public:
 		*(int *)(data_start + 8) = (int)chunk_size;
 		data_start[12] = 'A';
 		data_start[13] = 0;
+	}
+};
+
+// How many of the two chunks below have been let go. WriteSized holds each in a unique_ptr made after their parent (a File_Chunk), so each is
+// deleted first and takes itself off the parent's list (~Chunk, chunk.cpp); it counts that each went exactly once
+static int sizedLevelChunksLetGo = 0;
+
+// A chunk whose size the test sets, to make a level of any size: its 12 bytes of header, then bytes that are either all 0, which pack to
+// almost nothing, or each made by a fixed sum (xorshift32 from a fixed start, so every run makes the same ones), which hardly pack at all: the
+// packed file then comes out a little bigger than the level
+class SizedChunk : public Chunk
+{
+public:
+	SizedChunk(Chunk_With_Children *parent, bool hardToPack) : Chunk(parent, "SIZEDCHK"), bytes(12), hardToPack(hardToPack) {}
+
+	~SizedChunk() override
+	{
+		sizedLevelChunksLetGo++;
+	}
+
+	size_t size_chunk() override
+	{
+		return chunk_size = bytes;
+	}
+
+	void fill_data_block(char *data_start) override
+	{
+		strncpy(data_start, identifier, 8);
+		*(int *)(data_start + 8) = (int)chunk_size;
+
+		uint32_t x = 2463534242u;
+
+		for (size_t i = 12; hardToPack && i < chunk_size; i++)
+		{
+			x ^= x << 13;
+			x ^= x >> 17;
+			x ^= x << 5;
+			data_start[i] = (char)(x >> 24);
+		}
+	}
+
+	size_t bytes;
+	bool const hardToPack;
+};
+
+// A level environment (REBENVDT) with nothing in it: just its 12 bytes of header. The loader refuses a file without one (File_Chunk's
+// constructor in mishchnk.cpp: every level and model holds one), so a level the test means the loader to read back has one.
+class EmptyEnvironmentChunk : public Chunk
+{
+public:
+	explicit EmptyEnvironmentChunk(Chunk_With_Children *parent) : Chunk(parent, "REBENVDT") {}
+
+	~EmptyEnvironmentChunk() override
+	{
+		sizedLevelChunksLetGo++;
+	}
+
+	size_t size_chunk() override
+	{
+		return chunk_size = 12;
+	}
+
+	void fill_data_block(char *data_start) override
+	{
+		strncpy(data_start, identifier, 8);
+		*(int *)(data_start + 8) = (int)chunk_size;
 	}
 };
 
@@ -340,6 +415,67 @@ static void WriteOver(const char *what, bool mustReplace, bool mustKeep, Hold ho
 	TakeAway(folder);
 }
 
+// Writes a level of levelBytes bytes over the old one, and checks the rule the loader sets (level_file_sum.h): a level is written only when
+// every build would load it back, that is when both it and its packed file are no bigger than kLevelFileMostBytes. TRUE means the new level is
+// in place and the game's own loader (File_Chunk's) reads it back with no error; FALSE means the old one is, byte for byte. Either way nothing
+// else is left in the folder.
+static void WriteSized(const char *what, long long levelBytes, bool hardToPack, bool mustWrite)
+{
+	std::string const folder = TestFolder();
+	std::string const path = folder + "/level.rif";
+
+	TakeAway(folder);
+	::CreateDirectoryA(folder.c_str(), NULL);
+	bool const madeOld = WriteWholeFile(path, oldLevel);
+
+	BOOL written;
+	size_t made;
+	int const letGoBefore = sizedLevelChunksLetGo;
+	{
+		File_Chunk file;
+		// Held here, after the file: each is deleted first, at the "}", and takes itself off the file's list as it goes (Chunk::~Chunk), so the
+		// file never deletes it a second time
+		std::unique_ptr<EmptyEnvironmentChunk> const environment(new EmptyEnvironmentChunk(&file));
+		std::unique_ptr<SizedChunk> const sized(new SizedChunk(&file, hardToPack));
+		size_t const rest = file.size_chunk() - sized->bytes;   // the level's bytes outside the sized chunk
+		sized->bytes = (size_t)levelBytes - rest;
+		made = file.size_chunk();
+		written = file.write_file(path.c_str());
+	}
+
+	Check(sizedLevelChunksLetGo - letGoBefore == 2, "the two chunks made for the file were let go, each exactly once (both their destructors ran, once each)");
+
+	std::string const now = ReadWholeFile(path);
+	bool const kept = now == oldLevel;
+	std::string const unpacked = kept ? std::string() : Unpacked(now);
+	int loadError = -1;
+
+	if (!kept && !now.empty())
+	{
+		File_Chunk loaded(path.c_str());
+		loadError = loaded.error_code;
+	}
+
+	bool const replaced = !kept && (long long)unpacked.size() == levelBytes && loadError == 0;
+	char line[512];
+	snprintf(line, sizeof line, "%s (%lld bytes): write_file says %s, and the level's file is %s (%zu bytes; it unpacks to %zu, the loader's error code %d)",
+		what, levelBytes, written ? "TRUE" : "FALSE", replaced ? "the new level, which the game loads" : kept ? "the old level, as it was" : "something else",
+		now.size(), unpacked.size(), loadError);
+	Check(madeOld && (long long)made == levelBytes && (mustWrite ? (written && replaced) : (!written && kept)), line);
+
+	std::vector<std::string> const names = NamesIn(folder);
+	std::string left;
+
+	for (std::string const &name : names)
+	{
+		left += (left.empty() ? "" : ", ") + name;
+	}
+
+	snprintf(line, sizeof line, "and the folder holds nothing but level.rif (it holds: %s)", left.c_str());
+	Check(OnlyTheLevelIn(folder), line);
+	TakeAway(folder);
+}
+
 static HANDLE held = INVALID_HANDLE_VALUE;
 
 static void LetGo(const std::string &, const std::string &)
@@ -384,6 +520,12 @@ int main()
 			::RemoveDirectoryA((folder + "\\~temp~level.rif").c_str());
 			::RemoveDirectoryA((folder + "\\level.rif.new").c_str());
 		});
+
+	// The sizes the loader takes: a level of exactly the most is written, one of a byte more isn't; nor is one of exactly the most whose packed
+	// file comes out bigger than the most, as the loader refuses that file by its size before it unpacks it
+	WriteSized("a level of exactly the most a level may be", kLevelFileMostBytes, false, true);
+	WriteSized("a level one byte over the most", kLevelFileMostBytes + 1, false, false);
+	WriteSized("a level of exactly the most that packs to a file bigger than the most", kLevelFileMostBytes, true, false);
 
 	printf("%d checks, %d failed\n", checksMade, checksFailed);
 

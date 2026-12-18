@@ -77,6 +77,9 @@
 #include "texture_relief.h"
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
+#include <algorithm>   // std::copy, in FileInclude
+#include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
+#include "FileStream.h"   // a picture file read by name (R_CreateTextureFromFile; added 2026-12-18 for the AvP port)
 #include "sha256_stream.h"
 #include "FmvCutscenes.h"
 #include "chunk_load.hpp" // c++ header which ignores class definitions/member functions if __cplusplus is not defined ?
@@ -222,6 +225,50 @@ namespace
 		return read;
 	}
 
+	// #include "x.fxh" in a shader compiled from the shaders folder: each file read through ReadShaderBytes (a plain file on a disk, its size
+	// asked of the open file, at most kMostShaderFileBytes) and held first to shader_include.h's rules (a plain name inside the folder, at most
+	// so many open at once, at most so many bytes in all). A refused include fails the compile, and the log says which file and why. D3DX
+	// reads nothing from the disk itself. (Added 2026-12-18 for the AvP port: D3DX's own reading opened any name an #include gave.)
+	class FileInclude : public ID3DXInclude
+	{
+	public:
+		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : reader(read, shaderBytes) {}
+
+		STDMETHOD(Open)(D3DXINCLUDE_TYPE, LPCSTR fileName, LPCVOID, LPCVOID *data, UINT *bytes)
+		{
+			std::vector<char> read;
+			std::string why;
+
+			if (!data || !bytes)
+			{
+				return E_FAIL;
+			}
+
+			if (!reader.Open(fileName, &read, &why))
+			{
+				LogErrorString(why, __LINE__, kThisFile);
+				return E_FAIL;
+			}
+
+			// A block of its own for D3DX, given back in Close. Its size is at most kMostShaderBytesInAll, so it fits a UINT.
+			char *const copy = new char[read.size() + 1]();
+			std::copy(read.begin(), read.end(), copy);
+			*data = copy;
+			*bytes = (UINT)read.size();
+			return S_OK;
+		}
+
+		STDMETHOD(Close)(LPCVOID data)
+		{
+			delete[] (const char *)data;
+			reader.Close();
+			return S_OK;
+		}
+
+	private:
+		ShaderIncludeReader reader;
+	};
+
 	// The shader <fileName>'s code, taken from the game itself (shader_built_in.h) and not compiled, when the game was built with it for this
 	// profile and every file it was made from is still the same, by SHA-256: its own file and each one it includes. The code is then exactly
 	// what compiling those files gives (tools/shader_bake proves that, byte for byte, every time the game is built). False, with nothing made,
@@ -324,7 +371,22 @@ namespace
 		}
 		else
 		{
-			compiled = D3DXCompileShaderFromFile(actualPath.c_str(), NULL, NULL, entry, profile, 0, code, errors, NULL);
+			// A shader file that isn't the one the game was built with (a mod's, say): its bytes read through ReadShaderBytes, and each file it
+			// includes through FileInclude, so no file past kMostShaderFileBytes, no include outside the shaders folder, and no more than
+			// kMostShaderBytesInAll in all is read. (Changed 2026-12-18 for the AvP port: D3DXCompileShaderFromFile read the file, and each it
+			// included, by name, with no size asked.)
+			std::vector<char> text;
+
+			if (!ReadShaderBytes(fileName.c_str(), &text))
+			{
+				LogErrorString("The shader file '" + actualPath + "' isn't compiled: it can't be read as a plain file on a disk of at most " +
+					std::to_string(kMostShaderFileBytes) + " bytes", __LINE__, kThisFile);
+				return E_FAIL;
+			}
+
+			FileInclude include(ReadShaderBytes, text.size());
+
+			compiled = D3DXCompileShader(text.empty() ? "" : &text[0], (UINT)text.size(), NULL, &include, entry, profile, 0, code, errors, NULL);
 		}
 
 		if (FAILED(compiled) || !constants)
@@ -1798,7 +1860,7 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 	if (FAILED(LastError))
 	{
-		LogErrorString("D3DXCompileShaderFromFile failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString("Compiling the shader failed for '" + actualPath + "'", __LINE__, kThisFile);
 		LogErrorString("DX Error- " + DxErrorToString(LastError));
 
 		if (pErrors)
@@ -1896,7 +1958,7 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 
 	if (FAILED(LastError))
 	{
-		LogErrorString("D3DXCompileShaderFromFile failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString("Compiling the shader failed for '" + actualPath + "'", __LINE__, kThisFile);
 		LogErrorString("DX Error- " + DxErrorToString(LastError));
 
 		if (pErrors)
@@ -2238,6 +2300,15 @@ bool R_UnlockTextureCopy(Texture &texture, uint32_t level)
 	return true;
 }
 
+// The most bytes a picture file read by name may hold: a 4096 x 4096 picture at 32 bits (64 MiB, bmp_picture.h's most too), and room for a
+// picture file's heading, notes and footer
+static const uint32_t kPictureFileMostBytes = 64u * 1024u * 1024u + 64u * 1024u;
+
+// A picture from a file, by its name: today the console's font, console_font.tga (Font_Load, 3dc/Fonts.cpp). The file is read through
+// FileStream, which asks its size of the open file before anything is read (input_file_size.h), and only a file no bigger than
+// kPictureFileMostBytes is read at all. D3DX then makes the picture from those bytes, with the same settings as before. Only a file of that name
+// itself is used, as before, never one inside a fast file. (Changed 2026-12-18 for the AvP port: D3DXCreateTextureFromFileEx read the file by
+// its name, with no size asked.)
 bool R_CreateTextureFromFile(const std::string &fileName, Texture &texture)
 {
 	D3DXIMAGE_INFO imageInfo;
@@ -2245,8 +2316,34 @@ bool R_CreateTextureFromFile(const std::string &fileName, Texture &texture)
 	// ensure this will be NULL unless we successfully create it
 	texture.texture = NULL;
 
-	LastError = D3DXCreateTextureFromFileEx(d3d.lpD3DDevice,
-		fileName.c_str(),
+	FileStream file;
+
+	if (!file.Open(fileName, FileStream::FileRead, FileStream::SkipFastFileCheck) || !file.IsGood())
+	{
+		LogErrorString("The picture file '" + fileName + "' couldn't be opened", __LINE__, kThisFile);
+		return false;
+	}
+
+	uint32_t const size = file.GetFileSize();
+
+	if (size == 0 || size == INVALID_FILE_SIZE || size > kPictureFileMostBytes)
+	{
+		LogErrorString("The picture file '" + fileName + "' isn't read: it holds " + std::to_string(size) + " bytes, and a picture file may hold 1 to " +
+			std::to_string(kPictureFileMostBytes), __LINE__, kThisFile);
+		return false;
+	}
+
+	std::vector<uint8_t> bytes(size);
+
+	if (file.ReadBytes(&bytes[0], size) != size || file.RanOutOfData())
+	{
+		LogErrorString("The picture file '" + fileName + "' couldn't be read whole", __LINE__, kThisFile);
+		return false;
+	}
+
+	LastError = D3DXCreateTextureFromFileInMemoryEx(d3d.lpD3DDevice,
+		&bytes[0],
+		size,
 		D3DX_DEFAULT,			// width
 		D3DX_DEFAULT,			// height
 		1,						// mip levels

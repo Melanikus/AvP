@@ -33,12 +33,23 @@
 //   itself, as FileWrite does, never a fast file archive in its place.
 // Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
 //   ReadBytes counts its reads (ReadsMade)
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   WriteBytes says it wrote only when every byte was written, and ReadBytes and WriteBytes refuse more bytes at once than Windows'
+//   ReadFile and WriteFile can be asked for (a DWORD: on the 64-bit build a size_t can be bigger, and it would be cut short without a word)
+//   Open doesn't read a file of more than 2147483647 bytes, and says so in the log (InputFile_SizeIsReadable, input_file_size.h)
 
 #include "FileStream.h"
 #include "FastFile.h"
+#include "input_file_size.h"
+#include "logstring.h"
 #include "plain_write.h"
 #include "utilities.h"
+#include <sys/stat.h>
 #include <algorithm>
+#include <limits>
+
+// The most bytes one ReadFile or WriteFile can be asked for: its size is a DWORD, 32 bits on every build (the posix stand-ins pin it so too)
+static const size_t kMostBytesAtOnce = (std::numeric_limits<DWORD>::max)();
 
 template <class T>
 T swapBytes(T a) {
@@ -121,6 +132,14 @@ bool FileStream::Open(const std::string &fileName, eAccess accessType, eFastFile
 
 	// open the .ffl archive containing the file we want to access
 	if (!OpenActual(realFileName, accessType)) {
+		fileHandle = 0;
+		return false;
+	}
+
+	// A file too big for the game's reading isn't read at all (input_file_size.h). It's asked of the file just opened: for a file inside
+	// a fast file, the archive itself, whose places are counted in 32 bits.
+	if (!InputFile_SizeIsReadable(realFileName.c_str(), fileHandle)) {
+		::CloseHandle(fileHandle);
 		fileHandle = 0;
 		return false;
 	}
@@ -257,11 +276,17 @@ bool FileStream::WriteBytes(const uint8_t *buffer, size_t nBytes)
 {
 	DWORD nBytesWritten = 0;
 
-	if (::WriteFile(fileHandle, static_cast<LPCVOID>(buffer), nBytes, &nBytesWritten, NULL) == 0) {
+	// WriteFile takes a DWORD: a bigger size would be cut short, and only part of it written
+	if (nBytes > kMostBytesAtOnce) {
 		return false;
 	}
 
-	return true;
+	if (::WriteFile(fileHandle, static_cast<LPCVOID>(buffer), static_cast<DWORD>(nBytes), &nBytesWritten, NULL) == 0) {
+		return false;
+	}
+
+	// A write that took fewer bytes than it was given (a full disk) is not a write
+	return nBytesWritten == nBytes;
 }
 
 DWORD FileStream::ReadBytes(uint8_t *buffer, size_t nBytes)
@@ -279,7 +304,13 @@ DWORD FileStream::ReadBytes(uint8_t *buffer, size_t nBytes)
 		nBytes = (std::min)(nBytes, (size_t)memberBytesLeft);
 	}
 
-	if (::ReadFile(fileHandle, static_cast<LPVOID>(buffer), nBytes, &nBytesRead, NULL) == 0) {
+	// ReadFile takes a DWORD: a bigger size would be cut short. It is refused as running out, as a read that came up short is.
+	if (nBytes > kMostBytesAtOnce) {
+		ranOutOfData = true;
+		return 0;
+	}
+
+	if (::ReadFile(fileHandle, static_cast<LPVOID>(buffer), static_cast<DWORD>(nBytes), &nBytesRead, NULL) == 0) {
 		ranOutOfData = true;
 		return 0;
 	}
@@ -323,8 +354,47 @@ uint32_t FileStream::GetFileSize()
 		return fileSize;
 	}
 	else {
+		// ::GetFileSize gives only the low 32 bits of a size. That is all of it: Open reads no file of more than 2147483647 bytes.
 		return ::GetFileSize(fileHandle, NULL);
 	}
+}
+
+// The three ways of asking whether a file opened to be read may be read (FileStream.h; input_file_size.h says why). This one says no in
+// the game's log, by the file's name.
+bool InputFile_SizeIsReadable(const char *name, bool sizeKnown, uint64_t bytes)
+{
+	std::string const why = InputFile_WhyNotReadable(name, sizeKnown, bytes);
+
+	if (why.empty())
+	{
+		return true;
+	}
+
+	LogString(why);
+	return false;
+}
+
+// A file opened by CreateFile: its size as a 64-bit number, asked of the handle
+bool InputFile_SizeIsReadable(const char *name, HANDLE file)
+{
+	LARGE_INTEGER size;
+	bool const known = ::GetFileSizeEx(file, &size) != 0 && size.QuadPart >= 0;
+
+	return InputFile_SizeIsReadable(name, known, known ? (uint64_t)size.QuadPart : 0);
+}
+
+// A file opened by fopen: its size as a 64-bit number, asked of the file the FILE reads
+bool InputFile_SizeIsReadable(const char *name, FILE *file)
+{
+#ifdef _WIN32
+	struct _stat64 about;
+	bool const known = _fstat64(_fileno(file), &about) == 0 && about.st_size >= 0;
+#else
+	struct stat about;
+	bool const known = fstat(fileno(file), &about) == 0 && about.st_size >= 0;
+#endif
+
+	return InputFile_SizeIsReadable(name, known, known ? (uint64_t)about.st_size : 0);
 }
 
 // Which file it has open (FileStreamIdentity, FileStream.h): asked of the very handle it reads, never of a name, so a name that now leads elsewhere can't

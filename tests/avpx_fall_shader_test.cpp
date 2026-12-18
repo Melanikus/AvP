@@ -13,7 +13,7 @@
 //   c9  the picture: x, y the picture's place at corner (0, 0) (SheetPicture's, worked out on the processor), z 1 / its size across, w 1 / down;
 //   c10 the colour:  (1, 1, 1, fall.alpha / 255).
 //
-// HOW: the shader is compiled as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0) and run by the device's own software vertex
+// HOW: the shader is compiled to the same code as the game compiles it (D3DXCompileShaderFromFile, "vs_main", vs_2_0) and run by the device's own software vertex
 // processing (ProcessVertices), which writes each corner's output where it can be read back (as tests/avpx_water_shader_test.cpp does). The view is
 // set so one of the world's three axes goes across the screen and nothing else moves: the corner's x on the screen says where it is on that axis,
 // to a hundredth of a unit, so three runs read its place in the world. Its picture place and colour come out as they are.
@@ -51,7 +51,8 @@ struct CompilerBuffer : public IUnknown
 	virtual DWORD STDMETHODCALLTYPE GetBufferSize() = 0;
 };
 
-// The game's call, D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built
+// D3DXCompileShaderFromFile, written out by hand because its header only exists after the game has been built. It reads the file and its includes
+// itself, and makes the same code as the game's own compile (tools/shader_bake checks that for every shader as the game is built)
 typedef HRESULT (WINAPI *CompileFromFile)(char const *file, void const *macros, void *includes, char const *function, char const *profile,
 	DWORD flags, CompilerBuffer **code, CompilerBuffer **messages, IUnknown **constants);
 

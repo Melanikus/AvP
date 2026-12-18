@@ -28,11 +28,21 @@
 #include "console.h"
 #include "wav_chunks.h"
 
+// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// so it never says anything there; this stand-in for the game's log writes nowhere.
+void LogString(const std::string &)
+{
+}
+
 static const char *const kFolder = "fast_file_test_files";
 static const char *const kPackedFile = "graphics/envrnmts/derelict/hive01.rim";
 static const char *const kLooseFile = "loose_map_Normal.rim";
 static const char *const kSoundWithNoData = "sounds/no_data.wav";    // comes right before the next one, whose data chunk it must not find
 static const char *const kSoundWithData = "sounds/has_data.wav";
+// A second fast file, whose second name runs on past the longest a packed file may have (259 letters; added 2026-12-18 for the AvP port)
+static const char *const kBeforeTheLongName = "graphics/before_the_long_name.rim";
+static const char *const kAfterTheLongName = "graphics/after_the_long_name.rim";
+static const std::string kTheLongName = std::string(300, 'a') + ".rim";
 
 static int checksFailed = 0;
 static int errorsWritten = 0;
@@ -95,17 +105,10 @@ static std::string WavChunk(const char *chunkName, const std::string &chunkBytes
 }
 
 // A fast file: the signature, its version, how many files, how long the list is, how much data, then the list, then the data. The files are one after another, so each one's end is the start of the next.
-static void WriteTinyFastFile(const char *name)
+struct Packed { std::string name; std::string bytes; };
+
+static void WriteFastFile(const char *name, const std::vector<Packed> &files)
 {
-	struct Packed { const char *name; std::string bytes; };
-
-	std::vector<Packed> const files =
-	{
-		{ kPackedFile, "data" },
-		{ kSoundWithNoData, WavChunk("LIST", "abcd") },
-		{ kSoundWithData, WavChunk("data", "abcd") }
-	};
-
 	std::string list, data;
 
 	for (size_t i = 0; i < files.size(); i++)
@@ -113,7 +116,7 @@ static void WriteTinyFastFile(const char *name)
 		AddNumber(list, (uint32_t)data.size());                // where its data starts
 		AddNumber(list, (uint32_t)files[i].bytes.size());      // how long its data is
 		list += files[i].name;
-		list.append(((strlen(files[i].name) + 4) & ~3) - strlen(files[i].name), '\0');
+		list.append(((files[i].name.size() + 4) & ~3) - files[i].name.size(), '\0');
 		data += files[i].bytes;
 	}
 
@@ -136,6 +139,16 @@ static void WriteTinyFastFile(const char *name)
 
 	fwrite(bytes.data(), 1, bytes.size(), file);
 	fclose(file);
+}
+
+static void WriteTinyFastFile(const char *name)
+{
+	WriteFastFile(name, { { kPackedFile, "data" }, { kSoundWithNoData, WavChunk("LIST", "abcd") }, { kSoundWithData, WavChunk("data", "abcd") } });
+}
+
+static void WriteFastFileWithALongName(const char *name)
+{
+	WriteFastFile(name, { { kBeforeTheLongName, "abcd" }, { kTheLongName, "efgh" }, { kAfterTheLongName, "ijkl" } });
 }
 
 static void WriteLooseFile()
@@ -172,6 +185,7 @@ static void GoToTheTestsOwnFolder()
 static void TakeAwayTheTestsFiles()
 {
 	remove("fastfile/test.ffl");
+	remove("fastfile/long_name.ffl");
 	remove(kLooseFile);
 	_rmdir("fastfile");
 	_chdir("..");
@@ -288,11 +302,20 @@ int main()
 
 	GoToTheTestsOwnFolder();
 	WriteTinyFastFile("fastfile/test.ffl");
+	WriteFastFileWithALongName("fastfile/long_name.ffl");
 	WriteLooseFile();
 
 	TestBeforeTheFastFilesAreRead();
 
-	Check(FF_Init(), "the test's own fast file is read");
+	Check(FF_Init(), "the test's own fast files are read");
+
+	// A name comes from the archive, which can come from anywhere. One that runs on is where its list stops being read (added 2026-12-18 for the AvP port)
+	Check(errorsWritten == 1 && strstr(lastError.c_str(), "longer than 259 letters") != 0, "a fast file that lists a name longer than any packed file's may be says so, once");
+	Check(FF_FileIsThere(kBeforeTheLongName), "the file it lists before that name is there");
+	Check(!FF_FileIsThere(kAfterTheLongName), "the one after it isn't: where it starts can't be known");
+	Check(!FF_FileIsThere(kTheLongName), "and a name that long, asked for, is never a packed file");
+	errorsWritten = 0;
+	lastError.clear();
 
 	TestAskingQuietly();
 	TestRunningOutInsideAFastFile();

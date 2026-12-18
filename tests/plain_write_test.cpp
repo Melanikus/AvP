@@ -47,6 +47,12 @@ const std::string & FF_GetFastFileName(int32_t)
 	return noName;
 }
 
+// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// so it never says anything there; this stand-in for the game's log writes nowhere.
+void LogString(const std::string &)
+{
+}
+
 static int checksFailed = 0;
 
 static void Check(bool passed, const char *what)

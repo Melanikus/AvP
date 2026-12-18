@@ -23,6 +23,12 @@
 #include "utilities.h"
 #include "console.h"
 
+// FileStream says in the game's log why a file too big to read isn't read (3dc/input_file_size.h). Every file this test opens is small,
+// so it never says anything there; this stand-in for the game's log writes nowhere.
+void LogString(const std::string &)
+{
+}
+
 static const char *const kFolder = "fast_file_list_test_files";
 
 static int checksFailed = 0;

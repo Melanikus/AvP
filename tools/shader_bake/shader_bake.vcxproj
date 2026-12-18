@@ -12,6 +12,11 @@
       <Configuration>Release</Configuration>
       <Platform>Win32</Platform>
     </ProjectConfiguration>
+    <!-- 64-bit Windows (added 2026-12-18 for the AvP port): Release only, with the same settings as Win32 but for the few lines marked for one platform -->
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="shader_bake.cpp" />
@@ -29,7 +34,7 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
     <UseDebugLibraries>false</UseDebugLibraries>
@@ -45,7 +50,8 @@
     <IntDir>$(MSBuildProjectDirectory)\$(Platform)\$(Configuration)\obj\</IntDir>
     <!-- The game's D3DX headers, from vcpkg, as the game finds them (AvP.vcxproj): the types only, as D3DX is loaded while it runs -->
     <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'!=''">$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx</BakeD3dxIncludes>
-    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'==''">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x86-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
+    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'=='' and '$(Platform)'=='Win32'">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x86-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
+    <BakeD3dxIncludes Condition="'$(VcpkgInstalledDir)'=='' and '$(Platform)'=='x64'">$(MSBuildProjectDirectory)\..\..\vcpkg_installed\x64-windows\include\dxsdk-d3dx</BakeD3dxIncludes>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -64,12 +70,28 @@
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
     </ClCompile>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <!-- The same bytes every time, as the game's own projects (AvP.vcxproj says why; added 2026-12-18 for the AvP port): /Brepro
+           writes no time or random number into the objects, and /pathmap (which needs /experimental:deterministic) names the
+           repository's folder AvP wherever it is checked out. Measured 2026-12-18 without them: two builds of the same commit gave two
+           shader_bake.exe that differed in 30 bytes, every one a time stamp, the .pdb's GUID or folder, or a name made from the folder;
+           with them (and /Z7, below), two builds in two folders gave the very same shader_bake.exe. -->
+      <AdditionalOptions>/Brepro /experimental:deterministic /pathmap:$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))\=\AvP\ %(AdditionalOptions)</AdditionalOptions>
+      <!-- /Z7: the debug information goes into each object, and the linker makes the one .pdb from them, so the compiler writes no .pdb
+           of its own. With /Zi it would, and /pathmap renames that file's path too, so the compiler can't write it: measured 2026-12-18,
+           error C1090 on "AvP\tools\shader_bake\Win32\Release\obj\vc145.pdb", with that .pdb named by its full path and by a short one.
+           The game and its two libraries compile with /GL, and none of them met it. -->
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
     </ClCompile>
+    <Link>
+      <!-- /PDBALTPATH records only the .pdb's name, not the folder it was built in; /Brepro takes the time stamp and the .pdb's GUID
+           from the program's contents, not the clock -->
+      <AdditionalOptions>/PDBALTPATH:%_PDB% /Brepro %(AdditionalOptions)</AdditionalOptions>
+    </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
