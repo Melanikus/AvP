@@ -12,8 +12,9 @@ RAD Game Tools' proprietary `binkw32.dll` / `smackw32.dll`.
 - **Based on FFmpeg** (https://ffmpeg.org/): the Bink decoder by Kostya Shishkov, the Smacker decoder by Konstantin
   Shishkov, and FFmpeg's FFT / DCT / MDCT / RDFT code. The FFT / DCT files differ from FFmpeg n0.9 only by
   portability edits (allocation, disabled SIMD init, include paths, float literals), as their own headers note.
-- **Origin:** Barry Duncan's AvP page, http://homepage.eircom.net/~duncandsl/avp/ (now reached through the Wayback
-  Machine). Archives downloaded 2026-11-03:
+- **Origin:** Barry Duncan's AvP page. That page is gone, so there is no link here; its address was
+  `homepage.eircom.net/~duncandsl/avp/`, kept only as the record of where these files came from. The archives were
+  downloaded on 2026-11-03 from the Wayback Machine's copy of that page:
   - `libbinkdec.7z` sha256 `CC5C2476C264B92E961338CF0BC7166A853A7DD91808F543CF0432173A236E48`
   - `libsmackerdec.7z` sha256 `D4609BE8367DE174FCC59AA35F53EEFAF80E6B2235B846B71AF99D674EAA801D`
 - **What is here:** the source, headers, `.def` export lists, the VS2010 projects and `COPYING`, unchanged from the
