@@ -1,4 +1,4 @@
-# engine/core: small things everything else uses
+# avpx/engine/core: small things everything else uses
 
 These are the pieces nearly every other file leans on: the header that brings in the engine's main names, the frame clock,
 general containers (a list and a hash table), objects that count who is using them, and the code that says which build is
@@ -29,5 +29,5 @@ running and stops the game when one of its checks on itself fails.
   `LOCALASSERT` lines on or off. What happens when an assert fires is in `avpx/engine/files/dxlog.cpp`.
 - `build_identity.cpp` reads the version from `build_version.h`, a file the build script `tools/build-and-package.ps1` writes
   and the repository does not hold. A build made any other way says in its log that its version is not known.
-- `system.h` is not the header of any `system.cpp`; it is a list of constants.
+- `system.h` is a list of constants. It is not the header of `avpx/game/levels/system.cpp`, which only shares its name.
 - `avpx/engine/core/heap_tem.hpp` is an ordered-heap template that no file includes today.

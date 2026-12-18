@@ -13,12 +13,15 @@ Only when the game is started with both words `-dev` and `-hudson` on its comman
 
 - The test for the two words is `HudsonPlan_IsAskedFor` in `avpx/testing/hudson/hudson_plan.cpp`.
 - `Hudson_ReadCommandLine` in `avpx/testing/hudson/hudson.cpp` runs at the very start of the game. If both
-  words are there, it sets `HudsonRunIsOn` to true. That is the only line that does.
+  words are there and the folder is allowed (see below), it sets `HudsonRunIsOn` to true. That is the only
+  line that does.
 - In a normal game `HudsonRunIsOn` is false from start to end. The functions of Hudson's that the game calls
-  start by checking it, and do nothing when it is false.
+  start by checking it, and do nothing when it is false. The few that are excepted are listed, each with its
+  reason, in `tools/check-hudson-asleep.ps1`.
 - `-hudson` without `-dev` does nothing; the log says why.
 - A run is refused, with exit code 23 and nothing written, when the game's program is in a folder with
-  "steamapps" in its path, unless the run also says `steam=yes` (`HudsonPlan_FolderIsAllowed`).
+  "steamapps" in its path, unless the run also says `steam=yes` and nothing else on its command line is wrong
+  (`HudsonPlan_FolderIsAllowed`).
 - There is one second, smaller switch: `-dev -saymarks` sets `SayMarksAreOn`. Then a person plays as usual and
   only the alien watcher runs, to write notes. See `avpx/testing/hudson/hudson_saymarks.h`.
 
@@ -30,11 +33,11 @@ Each `.cpp` file has a `.h` file of the same name. The `.h` file's top comment s
 | --- | --- |
 | `avpx/testing/hudson/hudson.cpp` | The centre. Decides whether this is a run, starts the level, does the run's work each frame, takes pictures, stops a run that is stuck or out of time, and writes the result. `hudson.h` lists every function the game calls and every exit code. |
 | `avpx/testing/hudson/hudson_plan.cpp` | Reads the words after `-hudson` (`level=`, `frames=`, and many more) into a plan. Anything not exactly right stops the run before it starts and says which word was wrong. `hudson_plan.h` explains each word, with examples. |
-| `avpx/testing/hudson/hudson_nav.cpp` | Walking through a level by himself: room after room, or along a route file (walk here, press this switch). |
-| `avpx/testing/hudson/hudson_nav_plan.cpp`, `hudson_nav_graph.cpp`, `hudson_nav_feel.cpp` | The thinking behind the walking, with no game code in it: reading a route file, a map of spots he can stand on, and feeling the next metre ahead for walls. |
-| `avpx/testing/hudson/hudson_nav_save.cpp` | Saves a run's map, its planned ways and the trail he walked as plain text. The game never reads these back. |
+| `avpx/testing/hudson/hudson_nav.cpp` | Walking through a level by itself: room after room (`nav=`), or along a route file (`route=`: walk here, press this switch). |
+| `avpx/testing/hudson/hudson_nav_plan.cpp`, `hudson_nav_graph.cpp`, `hudson_nav_feel.cpp` | The thinking behind the walking, with no game code in it: reading a route file, a map of spots it can stand on, and feeling the next metre ahead for walls. |
+| `avpx/testing/hudson/hudson_nav_save.cpp` | Saves a run's map, its planned ways and the trail it walked as plain text. The game never reads these back. |
 | `avpx/testing/hudson/hudson_grid.cpp`, `hudson_grid_level.cpp` | A 3D grid of a whole level, in columns 300 mm square, for finding a way through it. `hudson_grid_level.cpp` is the one part that reads the real level. |
-| `avpx/testing/hudson/hudson_play.cpp`, `hudson_play_steps.h`, `hudson_play_ribbon.h` | Playing a level on foot (`play=yes`), as the real player, through the same fields the keyboard fills in. The steps file is checked in `hudson_play_steps.h`; `hudson_play_ribbon.h` makes the bands drawn on the floor that show his way. |
+| `avpx/testing/hudson/hudson_play.cpp`, `hudson_play_steps.h`, `hudson_play_ribbon.h` | Playing a level on foot (`play=yes`), as the real player, through the same fields the keyboard fills in. The steps file is checked in `hudson_play_steps.h`; `hudson_play_ribbon.h` makes the bands drawn on the floor that show its way. |
 | `avpx/testing/hudson/hudson_strategies.cpp` | Lists and looks at a level's "strategies": the game's word for things that do something, such as doors, switches and lifts. |
 | `avpx/testing/hudson/hudson_lanes.cpp`, `hudson_supply.h` | The lane probe (`lanes=yes`): watches one alien come for a player who stands still, and writes a line for every frame. `hudson_supply.h` chooses where its next alien is made. |
 | `avpx/testing/hudson/hudson_saymarks.cpp` | SAY marks (`-dev -saymarks`): the lane probe watching a game a person plays, and writing a mark when they ask. |

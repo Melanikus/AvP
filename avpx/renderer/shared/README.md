@@ -28,7 +28,7 @@ There are 106 files here. These are the ones to know first:
 
 - **`renderer.h` picks the renderer's names at its very end.** With `USE_D3D9` it includes `avpx/renderer/direct3d9/d3d9_handles.h`; with `USE_NULL_RENDERER` it includes `render_null_handles.h`. The folder `avpx/renderer` has a README that says which program defines which.
 - **Six files here are built by every renderer except Direct3D 9**, because a Direct3D 9 build gets the same things from its own code:
-  - `render_null.cpp` (the start-up answers that OpenGL and the draw-nothing renderer share, in spite of its name),
+  - `render_null.cpp` (a few small answers that OpenGL and the draw-nothing renderer share, in spite of its name: the numbers of the two pictures every renderer has, the screen's width, an empty list of built-in shaders),
   - `render_null_sky.cpp` and `render_held.cpp` (plain "nothing here" answers for features whose drawing exists only for Direct3D 9, such as the level's walls drawn from a fixed buffer and the shadow debug tools),
   - `render_no_d3d.cpp` (stand-ins for a few names from files that need Direct3D 9),
   - `render_frustum.cpp` (the six planes that bound the view),

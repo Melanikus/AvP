@@ -22,7 +22,7 @@ All of the game's own code is under `avpx/`, in five folders. Start with these.
 | `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
 | `avpx/shaders/` | The shader programs the renderers run on the graphics card. | `avpx/shaders/hlsl/` for Direct3D 9, `avpx/shaders/glsl/` for OpenGL |
 
-[`avpx/README.md`](avpx/README.md) describes every folder inside `avpx/`. In short:
+Every folder under `avpx/` has its own README, and [`avpx/README.md`](avpx/README.md) describes them all. In short:
 
 - **`avpx/game/`**
   - `main`: where the game starts, its main loop, starting a level, each frame.

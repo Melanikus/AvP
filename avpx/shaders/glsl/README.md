@@ -53,7 +53,8 @@ A `.glslh` file is a shared piece of GLSL, as `.fxh` is in HLSL. When a card-lay
 - An `#include` line must be nothing but `#include "name"`, and a file taken in may not take in another.
 - A shader with no file here is "held": the effect is left out, the log says which file is missing, and the game goes on.
   The same happens to a file that is not plain text, is over 256 KB, or does not compile.
-- `lightWater.psh.glsl` and `lightWaterSun.psh.glsl` are two lines each: everything is in `avpx/shaders/glsl/avpx/lightWater.glslh`.
+- `lightWater.psh.glsl` and `lightWaterSun.psh.glsl` hold only a few `#include` lines: the body of both is
+  `avpx/shaders/glsl/avpx/lightWater.glslh`. Only the card layer can make them, because only its reader looks in the sub-folder.
 - `avpx/shaders/hlsl/underwater.psh` (the plain look under the water) has no file here: the OpenGL renderer always draws the
   fuller look, `underwaterTone.psh.glsl`.
 - Two tests draw with these files on a real OpenGL window and check the pixels: `tests/linux/gl_hud_shader_probe.cpp` and

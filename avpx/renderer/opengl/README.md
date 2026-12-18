@@ -5,7 +5,7 @@ Two programs compile it: `avp_gl` on Linux (`CMakeLists.txt`, the list `AVP_SOUR
 
 | File | What it does |
 | --- | --- |
-| `avpx/renderer/opengl/render_gl.cpp` | **The renderer itself.** Its start (`InitialiseDirect3D`), each frame's end (`FlipBuffers`), its buffers, shaders and draws: the `R_` calls of `avpx/renderer/shared/renderer.h` answered with OpenGL. Start here; its top comment explains the whole design. |
+| `avpx/renderer/opengl/render_gl.cpp` | **The renderer itself.** Its start (`InitialiseDirect3D`), each frame's end (`FlipBuffers`), its buffers, shaders and draws: the `R_` calls of `avpx/renderer/shared/renderer.h` answered with OpenGL. Start here; its top comment explains the design. |
 | `avpx/renderer/opengl/render_gl_textures.cpp` | The `R_` calls about pictures (make, lock, unlock, set for drawing). |
 | `avpx/renderer/opengl/gl_picture.cpp` | What the renderer keeps for one picture: the bytes the game wrote, and the OpenGL texture they are sent to. It knows nothing of the game's types, so a test can try it alone. |
 | `avpx/renderer/opengl/render_gl_states.cpp` | The game's card settings: how a polygon mixes with what is drawn, depth writes, lines or filled polygons, smooth or blocky pictures. |
@@ -31,3 +31,4 @@ Two programs compile it: `avp_gl` on Linux (`CMakeLists.txt`, the list `AVP_SOUR
 - **A file that binds something must say so.** If a new file binds a program, buffer or picture, or lets go of a bound one, it calls `RenderGL_ForgetTheBinds` (`render_gl_binds.h`), or the renderer's memory of what is bound goes wrong.
 - **The window is not made here.** `avpx/platform/shared/platform_gl.h` names what the renderer needs from a window, and each system answers it in `avpx/platform`. The files using OpenGL 3.3 take OpenGL's names from the Khronos header in `dependencies/khronos-opengl`.
 - Several small headers hold plain arithmetic that tests can try with no card: `render_gl_screen.h`, `render_gl_strips.h`, `render_gl_volume.h`.
+- **Some top comments are older than the files beside them.** The top of `render_gl.cpp` still says that the shadows, the water and the light passes are "held" (not drawn yet), and `avpx/renderer/shared/render_held.cpp` says the same of the shadows, the surface pictures and the per-pixel lights. Yet `render_gl_shadows.cpp`, `render_gl_water.cpp`, `render_gl_surface_pictures.cpp` and `render_gl_screen_passes.cpp` are here, each saying it draws its part with OpenGL. Go by the files and the build's list, not by such a line.

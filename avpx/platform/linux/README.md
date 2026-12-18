@@ -10,7 +10,7 @@ The questions are in `avpx/platform/shared/`.
 
 ## The files in this folder
 
-Linux has two programs. `avp_gl` has a window and draws with OpenGL. `avp_headless` has no window at all and is used for tests.
+Linux has two programs. `avp_gl` has a window and draws with OpenGL. `avp_headless` has no window at all.
 Every file in this table is in `avpx/platform/linux/`.
 
 | Files | What they do |
@@ -25,7 +25,7 @@ Every file in this table is in `avpx/platform/linux/`.
 | `platform_window_x11_game.cpp`, `platform_input_x11.cpp` | `avp_gl` only. The game's side of that window: closing, being in front, the mouse's movement, and the keys and mouse buttons. |
 | `platform_x11.h`, `pointer_motion.h` | `avp_gl` only. The plain events the three X11 files pass each other, and the sums that turn the pointer's positions into mouse movement. |
 | `platform_window_posix.cpp`, `platform_input_headless.cpp` | `avp_headless` only. The same names as the X11 files, each answering "there is no window" or "no key is down". |
-| `platform_crypto_none.cpp`, `platform_enet_none.cpp`, `platform_relay_none.cpp` | The network's names for a game with no network: cryptography, the network library (ENet) and the list of online games. Every call refuses. |
+| `platform_crypto_none.cpp`, `platform_enet_none.cpp`, `platform_relay_none.cpp` | The network's names for a game with no network: cryptography, the network library (ENet) and the list of online games. Each call that would do something refuses. |
 | `not_on_this_system_posix.cpp` | A few more names that belong to things Linux does not have yet, such as the menu's text for game pad buttons. |
 | `hudson_film_raw_posix.cpp` | Records a test run's pictures to a raw film file. It is the Linux twin of `avpx/testing/hudson/hudson_video_writer.cpp`. |
 | `platform_start_posix.cpp` | An older start of the program. No build uses it; `main_posix.cpp` does this job now. |

@@ -29,16 +29,18 @@ Each sub-folder has a README of its own with a table of its most important files
   `avpx/game/level-objects/bh_types.cpp` is the one place that starts each kind and runs it every frame.
 - **Files named `avpx_...` were not in the 1999 game.** They hold later additions (water, rain, things that ride on moving
   platforms). A level asks for them in a block of the level file called AVPXDATA, described in `avpx/game/levels/avpx_data.h`.
-- **Many headers hold only rules and sums.** A header whose top comment says it has "nothing of the game's" in it can be built
-  alone, so a small test program in `tests/` can try every case. For example, `avpx/game/weapons/revolver.h` is tried by
-  `tests/revolver_test.cpp`. The `.cpp` file beside such a header joins the rule to the game.
+- **Many headers hold only rules and sums.** A header whose top comment says it holds plain sums or rules, with nothing from
+  the rest of the game in them, can be built alone, so a small test program in `tests/` can try every case. For example,
+  `avpx/game/weapons/revolver.h` is tried by `tests/revolver_test.cpp`, and `avpx/game/weapons/weapon_revolver.cpp` is the
+  file that joins its sums to the game.
 - **Files from outside are never believed.** A level file, a saved game, a player's profile, a typed console line and the
   command line can all hold anything, so each number is checked before it is used. The checks are in files such as
   `avpx/game/levels/save_checks.cpp`, `avpx/game/levels/avpx_data_rules.cpp` and `avpx/game/levels/level_numbers.h`. Do not take
   a check out to make a file load.
 - **Old and new comments sit side by side.** The comments from 1999 are short and often carry only initials and a date. The
   newer ones are long and say what a file is for and why; read those first.
-- **A few files talk to one renderer.** Parts of `avpx/game/weather-water/sun_light.cpp`, `sun_casters.cpp` and
-  `underwater_view.cpp` are marked `USE_D3D9` and are built only with the Direct3D 9 renderer.
+- **A few files talk to one renderer.** Parts of `avpx/game/weather-water/sun_light.cpp`,
+  `avpx/game/weather-water/sun_casters.cpp` and `avpx/game/weather-water/underwater_view.cpp` are marked `USE_D3D9` and are
+  built only with the Direct3D 9 renderer. `avpx/game/main/winmain.cpp` has one such mark too, round a command-line switch.
 - **Three files are used by nothing in the game.** No file includes `avpx/game/hud/command.hpp` or
   `avpx/game/level-objects/dbdefs.h`, and only a test includes `avpx/game/alien-paths/npc_grid_tiles.h`.

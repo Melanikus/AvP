@@ -27,7 +27,8 @@ Of the game's programs, only the Windows one built with the switch `USE_D3D9` (`
 - **Not all Direct3D 9 code is in this folder.** `avpx/renderer/shared/d3d_render.cpp`, the frame's drawing path, has many parts under `#ifdef USE_D3D9` that call the device directly.
 - **`render_tripwire_device.h` is made by a tool, not by hand.** Its first lines say so, and which tool: run the tool again, never edit the file.
 - **`shader_built_in.cpp` includes a file that is not in the repository.** `shader_built_in_data.h` is written into the build's own folder each time the game is built, from the shader files.
-- The small headers each hold one piece kept apart so that a test can try it on its own: `light_total_picture.h` (which kind of picture can hold the lights' total), `texture_size_check.h` (refuse a texture smaller than what will be written into it), `plain_write_picture.h` (save a Direct3D picture to a file safely), `one_pixel_picture.h` (the two 1-pixel pictures every renderer has).
+- Three small headers each hold one piece kept apart so that a test can try it on its own: `light_total_picture.h` (which kind of picture can hold the lights' total), `texture_size_check.h` (refuse a texture smaller than what will be written into it) and `one_pixel_picture.h` (a 1-pixel picture of one colour; the renderer makes two at its start, "missing" and "white").
+- `plain_write_picture.h` saves a Direct3D picture as a file without ever writing through a link. It is a header of its own so that `avpx/engine/files/plain_write.h` needs no Direct3D.
 - `xbox_defines.h` holds one definition and no other file in `avpx` includes it.
 - The OpenGL renderer has a twin for several files here. For example `star_globe.cpp` and `avpx/renderer/opengl/render_gl_star_globe.cpp` give the game the same two calls.
 - The shaders this renderer compiles are the HLSL files in `avpx/shaders/hlsl`.

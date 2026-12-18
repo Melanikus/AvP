@@ -25,7 +25,7 @@ window procedure, `WindowProc`.
 
 - The program's start, `WinMain`, is not here. It is in `avpx/game/main/winmain.cpp`, which calls the same `Game_Main` that
   every system calls.
-- Keys come from Windows' messages (in `win_proj.cpp`), not from DirectInput, though `di_func.cpp` keeps its 1999 name and much
+- Keys come from Windows' messages (in `win_proj.cpp`), not from DirectInput, though `di_func.cpp` keeps its old name and much
   switched-off DirectInput code. The mouse's movement comes from Windows' raw input, and the game pad is read with XInput.
 - `platform_gl_win32.cpp` holds two bodies. The Direct3D 9 program gets one that only says "there is no OpenGL window", so that
   program never loads Windows' OpenGL library. The OpenGL program gets the real one. The real one asks for OpenGL 3.3 core
@@ -34,5 +34,5 @@ window procedure, `WindowProc`.
   other system. `win_func.cpp` is in the Linux build's list too, where it adds nothing.
 - `console_key.h` uses nothing of the game, so it has a test of its own (`tests/console_key_test.cpp`).
 - `net_crypto_cng.cpp` checks every answer Windows gives and wipes every buffer that held a key before letting it go. Its top
-  comment names two surprises in how CNG orders bytes; read it before changing anything there.
+  comment names two things to know about how CNG lays out a secret's and a key's bytes; read it before changing anything there.
 - The Linux build never compiles this folder's Windows-only files. What Linux uses in their place is in `avpx/platform/linux/`.
