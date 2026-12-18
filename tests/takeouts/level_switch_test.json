@@ -184,7 +184,7 @@
 			"changes": [
 				{
 					"file": "3dc/avp/win95/winmain.cpp",
-					"from": "strcpy_s(LevelName, sizeof(LevelName), named);",
+					"from": "snprintf(LevelName, sizeof(LevelName), \"%s\", named);",
 					"to": ""
 				}
 			]
