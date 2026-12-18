@@ -734,8 +734,49 @@ static void TestDyingPartWay()
 	DeleteFileA(path.c_str());
 }
 
+// What the copy that dies part way says when its command line gives it a path that is too long to use: not 7, which is how it stops when it dies on purpose
+static const int kExitWhenThePathIsTooLong = 8;
+
+// The copy takes the film's path from its command line, so it checks the path before it uses it. Here it is given one of 300 characters (MAX_PATH is 260), and has to refuse it itself.
+static void TestACommandLinePathThatIsTooLong()
+{
+	std::string const path = BesideThisProgram((std::string(300, 'x') + ".mp4").c_str());
+	char self[MAX_PATH] = { 0 };
+
+	GetModuleFileNameA(NULL, self, MAX_PATH);
+
+	std::string line = std::string("\"") + self + "\" die \"" + path + "\"";
+	STARTUPINFOA startup;
+	PROCESS_INFORMATION process;
+	DWORD exitCode = 0;
+
+	memset(&startup, 0, sizeof(startup));
+	startup.cb = sizeof(startup);
+
+	if (!CreateProcessA(self, &line[0], NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process))
+	{
+		Check(false, "a copy of this program should start, to be given a path that is too long");
+		return;
+	}
+
+	WaitForSingleObject(process.hProcess, 60000);
+	GetExitCodeProcess(process.hProcess, &exitCode);
+	CloseHandle(process.hProcess);
+	CloseHandle(process.hThread);
+
+	Check(exitCode == (DWORD)kExitWhenThePathIsTooLong, "the copy refused a path of 300 characters itself, before the film writer was asked: " + std::to_string(exitCode));
+}
+
 static int MakeAFilmAndDie(const char *path)
 {
+	// The path is this program's own command line, so it is checked before it is used. HudsonVideoWriter_Start refuses a path of MAX_PATH (260) characters or more
+	// (hudson_video_writer.cpp, where it turns the path into wide characters); the test says so first, in its own words, and does not start a film it could not make.
+	if (!path || strlen(path) >= MAX_PATH)
+	{
+		printf("FAILED  the film's path is %u characters long, and the writer takes fewer than %d\n", path ? (unsigned)strlen(path) : 0u, (int)MAX_PATH);
+		return kExitWhenThePathIsTooLong;
+	}
+
 	std::vector<uint8_t> const picture = MakePicture(kFilmWidth, kFilmHeight);
 
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -940,6 +981,7 @@ int main(int count, char **words)
 		TestNoSecondFilmAtOnce();
 		TestRowsTooShort();
 		TestDyingPartWay();
+		TestACommandLinePathThatIsTooLong();
 		TestNotStarting();
 
 		if (SUCCEEDED(com))

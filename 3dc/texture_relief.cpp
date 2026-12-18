@@ -30,7 +30,9 @@
 #include "relief_map_file.h"
 #include "FileStream.h"
 #include "FastFile.h"
+#ifdef USE_D3D9   // Direct3D 9's own file, read only by a Direct3D 9 build (guarded 2026-12-18 for the AvP port)
 #include "d3_func.h"
+#endif
 #include "logstring.h"
 
 TextureRelief textureRelief;
