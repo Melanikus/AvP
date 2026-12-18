@@ -12,7 +12,7 @@ commercial purposes, and comes with Rebellion's credit and licence: see `License
 
 ## Where the code is
 
-All of the game's own code is under `avpx/`. Four folders there hold the game; start with these.
+All of the game's own code is under `avpx/`, in five folders. Start with these.
 
 | Folder | What is in it | A good place to start reading |
 |---|---|---|
@@ -20,6 +20,7 @@ All of the game's own code is under `avpx/`. Four folders there hold the game; s
 | `avpx/engine/` | What the game stands on, and what any game of this kind would need. | `avpx/engine/files/chunk.cpp` (how a level file is read and written), `avpx/engine/world/module.cpp` (the rooms a level is made of) |
 | `avpx/renderer/` | Drawing. | `avpx/renderer/shared/renderer.h` (the calls every renderer answers) |
 | `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
+| `avpx/shaders/` | The shader programs the renderers run on the graphics card. | `avpx/shaders/hlsl/` for Direct3D 9, `avpx/shaders/glsl/` for OpenGL |
 
 Inside them:
 
@@ -29,16 +30,17 @@ Inside them:
   (the game's videos), `text`, `network`.
 - **`avpx/renderer/`**: `shared` (used by every renderer), `direct3d9`, `opengl`, `none` (draws nothing, for tests).
 - **`avpx/platform/`**: `shared`, `windows`, `linux`.
+- **`avpx/shaders/`**: `hlsl` (Direct3D 9), `glsl` (OpenGL).
 
 The rule between them: `avpx/game/` may use `avpx/engine/`, `avpx/renderer/` and `avpx/platform/`. Code that is only for one system or one way of drawing
 lives in that system's or renderer's folder, never in `avpx/game/`.
 
-The fifth folder under `avpx/` is `avpx/testing/` (below). The other folders, at the top of the repository:
+A sixth folder under `avpx/` is `avpx/testing/`: game code that exists for testing. The test player (`hudson/`) is a part of the game that plays it by itself, so a run can be repeated and compared; `support/` holds the testers' helpers.
+
+The other folders, at the top of the repository:
 
 | Folder | What is in it |
 |---|---|
-| `shaders/` | The shader programs the renderers use: `hlsl/` for Direct3D 9, `glsl/` for OpenGL. |
-| `avpx/testing/` | The test player (`hudson/`), a program that plays the game by itself so a run can be repeated and compared, and the testers' helpers (`support/`). |
 | `tests/` | The unit tests and what they need. |
 | `tools/` | The scripts that build, package and check the game. |
 | `projects/` | The Visual Studio project files (`windows/`). Linux is built with CMake, from `CMakeLists.txt` and `cmake/`. |
