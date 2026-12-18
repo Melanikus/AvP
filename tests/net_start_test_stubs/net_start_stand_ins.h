@@ -89,8 +89,7 @@ inline void NetStartTestOutputDebugString(const char *)
 #define timeGetTime NetStartTestTimeGetTime
 
 // console.h
-typedef void (*funcPointer)(void);
-void Con_AddCommand(char *commandName, funcPointer function);
+
 void Con_PrintError(const std::string &errorString);
 void Con_PrintMessage(const std::string &messageString);
 void Con_PrintDebugMessage(const std::string &messageString);

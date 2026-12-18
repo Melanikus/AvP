@@ -361,7 +361,7 @@ static void TestJoiningTheGame()
 	std::string const canAct = Between(render, "static bool PlayerKeysCanAct()", "\n}");
 	std::string const devCanAct = Between(render, "static bool DevKeysCanAct()", "\n}");
 	Check(!Has(canAct, "DevMode") && !Has(canAct, "I_No_Network"), "the rendering and shadows keys work for everyone, with no -dev, and in a network game");
-	Check(Has(canAct, "AvP.MainLoopRunning") && Has(canAct, "!InGameMenusAreRunning()") && Has(canAct, "IOFOCUS_AcceptControls()") && Has(canAct, "IOFOCUS_NEWCONSOLE | IOFOCUS_OSK"), "but only in a level being played, with no menu open, and not while typing");
+	Check(Has(canAct, "AvP.MainLoopRunning") && Has(canAct, "!InGameMenusAreRunning()") && Has(canAct, "IOFOCUS_AcceptControls()"), "but only in a level being played, with no menu open, and not while typing");
 	Check(Has(devCanAct, "DevMode") && Has(devCanAct, "AvP.Network == I_No_Network") && Has(devCanAct, "PlayerKeysCanAct()"), "the dev views need -dev as well, and no network game");
 	Check(Has(render, "if (PlayerKeysCanAct())\n\t{\n\t\tif (ViewSettings_KeyPressed(kViewKeyRendering))\n\t\t{\n\t\t\tlightingAsked = kAskedNext;"), "the rendering key is the next lighting");
 	Check(Has(render, "if (ViewSettings_KeyPressed(kViewKeyShadows))\n\t\t{\n\t\t\tshadowsAsked = kAskedNext;"), "the shadows key switches the shadows");

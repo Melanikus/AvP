@@ -7,7 +7,8 @@
 //
 // KEYBOARD INPUT is the game's array of keys that are down this frame; DebouncedKeyboardInput has a key only in the frame it went down. Both are made in
 // DirectReadKeyboard, once a frame, from what the events said since, as di_func.cpp does it (the frame before's keys kept for the difference, F8 not
-// counting as "any key", shift and Esc together toggling the console).
+// counting as "any key"). Left Shift and Esc together are Esc, as on Windows (changed 2026-12-18 for the AvP port: they switched on a console that was
+// never shown, and the menus and the player's controls then took no keys).
 //
 // THE KEYS BY PLACE. A key is found by where it is on the keyboard, the Linux key number (X11's code minus 8), and not by what its layout calls it: the way
 // DirectInput's scan codes named keys in 1999, so a key is the same key on every layout. The table below is for a keyboard as a US one is labelled, and it
@@ -22,7 +23,6 @@
 #include "3dc.h"
 #include "os_header.h"
 
-#include "console.h"
 #include "inline.h"
 #include "input.h"
 #include "io.h"
@@ -344,14 +344,6 @@ void DirectReadKeyboard(void)
 	}
 
 	DebouncedGotAnyKey = GotAnyKey && !lastGotAnyKey;
-
-	// Shift and Esc together open and close the console (di_func.cpp)
-	if (KeyboardInput[KEY_LEFTSHIFT] && DebouncedKeyboardInput[KEY_ESCAPE])
-	{
-		Con_Toggle();
-		DebouncedKeyboardInput[KEY_ESCAPE] = 0;
-		KeyboardInput[KEY_LEFTSHIFT] = 0;
-	}
 }
 
 // Reads the mouse, once a frame: how far it moved since the last read, as a speed in the game's fixed numbers (di_func.cpp, the path without DirectInput)

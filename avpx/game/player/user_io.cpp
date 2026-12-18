@@ -7,6 +7,8 @@
 //   the marine's shoulder lamp key, G by default
 // Modified 2026-11-06 by Melanikus for the AvP port:
 //   the marine has a reload key, R by default
+// Modified 2026-12-18 for the AvP port:
+//   the player's controls no longer stop for a second console that was never shown (console.cpp says what is left of it)
 /*------------------------------- Patrick 21/10/96 ------------------------------
   Source for reading player inputs.
   Note that whilst ReadUserInput() reads raw input data, the functions in this
@@ -1136,7 +1138,7 @@ void ReadPlayerGameInput(STRATEGYBLOCK* sbPtr)
 		}
 	}
 
-	if (IOFOCUS_AcceptControls() && !InGameMenusAreRunning() && (!(IOFOCUS_Get() & IOFOCUS_NEWCONSOLE)))
+	if (IOFOCUS_AcceptControls() && !InGameMenusAreRunning())
 	{
 		/* now do forward,backward,left,right,up and down
 		   IMPORTANT:  The request flag and the movement

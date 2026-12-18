@@ -62,6 +62,9 @@
 // Modified 2026-12-09 for the AvP port:
 //   R_ForgetTexture leaves a stage's record at "not known" (kTextureNotKnown, an id no picture has), where it left NO_TEXTURE, the white
 //   picture's own id: a forgotten stage then asked for the white picture was never given it, and kept what other code had put there
+// Modified 2026-12-18 for the AvP port:
+//   the console commands r_togglewireframe, r_setfov, r_texlist and fcull are gone with the console they were typed into, which was never
+//   shown, and so are ToggleWireframe, SetFov and ToggleFrustumCull, which only they ran
 #include "d3_func.h"
 #include "render_start.h"   // what every renderer makes when it starts: the declarations, the effects and the buffers (moved out of this file 2026-12-15 for the AvP port)
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
@@ -441,7 +444,6 @@ bool CreateVolatileResources();
 bool ReleaseVolatileResources();
 bool SetRenderStateDefaults();
 extern bool bRunning;
-void ToggleWireframe();
 
 const int kMaxTextureStages = 8;
 std::vector<texID_t> setTextureArray;
@@ -1360,20 +1362,6 @@ void ColourFillBackBuffer(int FillColour)
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, FillColour, 1.0f, 0);
 }
 
-// console command : set a new field of view value
-void SetFov()
-{
-	if (Con_GetNumArguments() == 0)
-	{
-		Con_PrintMessage("usage: r_setfov 75");
-		return;
-	}
-
-	d3d.fieldOfView = Util::StringToInt(Con_GetArgument(0));
-
-	SetTransforms();
-}
-
 void CheckWireFrameMode(int shouldBeOn)
 {
 	if (shouldBeOn) {
@@ -1420,20 +1408,6 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 void R_ClearZBuffer()
 {
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0,0,0), 1.0f, 0);
-}
-
-extern bool frustumCull;
-
-void ToggleFrustumCull()
-{
-	frustumCull = !frustumCull;
-
-	if (frustumCull) {
-		Con_PrintMessage("Frustum culling is now ON");
-	}
-	else {
-		Con_PrintMessage("Frustum culling is now OFF");
-	}
 }
 
 void PrintD3DMatrix(const char* name, D3DXMATRIX &mat)
@@ -3299,11 +3273,6 @@ bool InitialiseDirect3D()
 
 	// (SetTransforms is the first thing render_start.cpp's start-up does, below)
 
-	Con_AddCommand("r_togglewireframe", ToggleWireframe);
-	Con_AddCommand("r_setfov", SetFov);
-	Con_AddCommand("r_texlist", Tex_ListTextures);
-	Con_AddCommand("fcull", ToggleFrustumCull);
-
 	// the vertex declarations, the two pictures, the effect manager and every effect: render_start.cpp, the same for every renderer (modified 2026-12-15 for the AvP port: it was here, in this order)
 	// A run with no screen has no shader to load, and draws nothing (-renderheadless)
 	if (!RenderStart_MakeDeclarationsAndEffects(MakeTheTwoPictures, !Headless))
@@ -3780,16 +3749,6 @@ bool R_SetPlainPicture(uint32_t colour)
 
 	d3d.lpD3DDevice->SetTexture(0, editorPlainTexture);
 	return true;
-}
-
-void ToggleWireframe()
-{
-	if (CurrentRenderStates.WireFrameModeIsOn) {
-		CheckWireFrameMode(0);
-	}
-	else {
-		CheckWireFrameMode(1);
-	}
 }
 
 bool SetRenderStateDefaults()

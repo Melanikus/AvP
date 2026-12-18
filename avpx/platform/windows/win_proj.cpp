@@ -13,6 +13,8 @@
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   with -dev -windowed, a test copy's window goes in its own half of the screen (window_slot.h), not the top left corner
 //   the key under Esc is the console's on every keyboard layout, found by its scan code, as 1999's DIK_GRAVE was (console_key.h)
+// Modified 2026-12-18 for the AvP port:
+//   a typed letter no longer goes to a second console that was never shown (console.cpp says what is left of it)
 
 #ifdef _WIN32
 /****
@@ -23,8 +25,6 @@ Project specific (or potentially project specific) windows functionality
 
 // To link code to main C functions
 
-#include "console.h"
-#include "iofocus.h"
 #include "logstring.h"
 
 extern unsigned char KeyboardInput[256];
@@ -205,15 +205,6 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 			// (reentrant_queue.cpp), which is what that key types on a UK keyboard; on others it's ' or ^ or another. The menus' own text
 			// boxes still take it, where it's only a letter. Modified 2026-11-09 by Melanikus for the AvP port.
 			bool const fromTheConsoleKey = ConsoleKey_IsTheKeyUnderEsc((uint32_t)lParam);
-
-			if (IOFOCUS_Get() & IOFOCUS_NEWCONSOLE)
-			{
-				if (!fromTheConsoleKey)
-				{
-					Con_AddTypedChar((char)wParam);
-				}
-				break;
-			}
 
 			if (!fromTheConsoleKey)
 			{

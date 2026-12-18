@@ -748,21 +748,6 @@ bool Tex_GetRealSize(texID_t textureID, uint32_t *width, uint32_t *height)
 	return true;
 }
 
-void Tex_ListTextures()
-{
-	std::stringstream ss;
-
-	for (size_t i = 0; i < textureList.size(); ++i)
-	{
-		if (textureList[i].isValid)
-		{
-			ss.str("");
-			ss << "ID: " << i << " Name: " << textureList[i].name << std::endl;
-			OutputDebugString(ss.str().c_str());
-		}
-	}
-}
-
 void Tex_CheckMemoryUsage()
 {
 	return;

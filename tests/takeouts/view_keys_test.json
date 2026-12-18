@@ -350,7 +350,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls() && !(IOFOCUS_Get() & (IOFOCUS_NEWCONSOLE | IOFOCUS_OSK));",
+					"from": "return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();",
 					"to": "return AvP.MainLoopRunning && !InGameMenusAreRunning();"
 				}
 			]

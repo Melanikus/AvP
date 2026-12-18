@@ -3,6 +3,9 @@
 //   a game pad doesn't reach a Hudson run
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   the console's key is the key under Esc on every keyboard layout, by its place, as 1999's was (console_key.h)
+// Modified 2026-12-18 for the AvP port:
+//   Left Shift + Esc is Esc, as Esc alone is: it switched on a second console that was never shown, and the menus and the player's controls
+//   then took no keys until it was pressed again (console.cpp says what is left of that console)
 // Interface  functions (written in C++) for
 // Direct3D immediate mode system
 
@@ -22,7 +25,6 @@
 #include "gameplat.h"
 #include "user_io.h"
 #include "reentrant_queue.h"
-#include "console.h"
 #include "OnScreenKeyboard.h"
 #include "iofocus.h"
 #include "showcmds.h"
@@ -933,13 +935,6 @@ void DirectReadKeyboard(void)
 		{
 			DebouncedKeyboardInput[KEY_ESCAPE] = TRUE;
 		}
-	}
-
-	if ((KeyboardInput[KEY_LEFTSHIFT]) && (DebouncedKeyboardInput[KEY_ESCAPE]))
-	{
-		Con_Toggle();
-		DebouncedKeyboardInput[KEY_ESCAPE] = 0;
-		KeyboardInput[KEY_LEFTSHIFT] = 0;
 	}
 }
 
