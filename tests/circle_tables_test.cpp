@@ -113,7 +113,7 @@ static void TestTheXenoborgsTurn()
 	Check(Has(xeno, "NPCOrientateToVector(sbPtr, &orientationDirn,(NPC_TURNRATE>>XENO_FOOT_TURN_RATE),NULL);"), "SOURCE: a xenoborg turns to face what it attacks at its foot turn rate");
 	Check(Has(aisHeader, "#define NPC_TURNRATE\t\t\t\t(4096)") && Has(xenoHeader, "#define XENO_FOOT_TURN_RATE\t\t\t(5)"), "SOURCE: which is 4096 >> 5, 128 steps a second");
 	Check(Has(ais, "maxTurnThisFrame = MUL_FIXED(NormalFrameTime,turnspeed);") && Has(ais, "turnThisFrame = (4096-maxTurnThisFrame);"), "SOURCE: its turn this frame is that times the frame, and a turn left asks for 4096 take away it");
-	Check(Has(maths, "return (((__int64)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"), "SOURCE: and MUL_FIXED drops what's left over, as the copy above does");
+	Check(Has(maths, "return (((int64_t)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"), "SOURCE: and MUL_FIXED drops what's left over, as the copy above does");
 
 	int const footTurn = 4096 >> 5;
 	int const frameAt129 = 65536 / 129;

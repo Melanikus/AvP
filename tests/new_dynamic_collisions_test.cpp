@@ -326,7 +326,7 @@ static void TestTheGamesFiles()
 	Check(onlyTheseSetIt && !Has(lowered, "-newdynamic") && !Has(lowered, "newdynamiccollisions\""), "nothing on the command line changes it");
 
 	Check(Has(io, "NormalFrameTime = DIV_FIXED(fcnt,TimerFrame);"), "io.cpp's clock still turns whole milliseconds into the frame's length");
-	Check(Has(mathline, "__int64 cc = (aa << ONE_FIXED_SHIFT) / bb;") && Has(mathline, "return (((__int64)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"),
+	Check(Has(mathline, "int64_t cc = (aa << ONE_FIXED_SHIFT) / bb;") && Has(mathline, "return (((int64_t)a * b) >> ONE_FIXED_SHIFT) & 0xFFFFFFFF;"),
 		"DIV_FIXED and MUL_FIXED still round down, as this test's own sums do");
 }
 
