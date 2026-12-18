@@ -294,10 +294,12 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 		finalPath = savePath + sFileName;
 	}
 
-	// a writing mode ("w", "a", or any with "+") only through PlainWrite_FOpen: never through a link (plain_write.h says why)
+	// a writing mode ("w", "a", or any with "+") only through PlainWrite_FOpen: never through a link (plain_write.h says why). A mode with
+	// "+" reads the file as well, so its size is asked as for a read (changed 2026-12-18 for the AvP port: it wasn't asked)
 	if (PlainWrite_ModeWrites(mode))
 	{
-		return PlainWrite_FOpen(finalPath, mode);
+		FILE *const file = PlainWrite_FOpen(finalPath, mode);
+		return strchr(mode, '+') ? OpenedIfReadable(file, finalPath) : file;
 	}
 
 	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)
@@ -331,10 +333,12 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 
 	finalPath += fileName;
 
-	// a writing mode ("w", "a", or any with "+") only through PlainWrite_FOpen: never through a link (plain_write.h says why)
+	// a writing mode ("w", "a", or any with "+") only through PlainWrite_FOpen: never through a link (plain_write.h says why). A mode with
+	// "+" reads the file as well, so its size is asked as for a read (changed 2026-12-18 for the AvP port: it wasn't asked)
 	if (PlainWrite_ModeWrites(mode))
 	{
-		return PlainWrite_FOpen(finalPath, mode);
+		FILE *const file = PlainWrite_FOpen(finalPath, mode);
+		return strchr(mode, '+') ? OpenedIfReadable(file, finalPath) : file;
 	}
 
 	// the path as the disk spells it; a name the disk holds twice in different capitals is refused, and nothing is opened (spelled_path.h)

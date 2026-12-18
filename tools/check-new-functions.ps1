@@ -35,7 +35,7 @@ What it can't see, because it reads the text and compiles nothing:
 #>
 param(
     [string]$Repository = '',
-    [string]$Since = '38d2c5a8a0dfd8a61221bb5a518f29f47c63ae15',
+    [string]$Since = '38d2c5a8a0dfd8a61221bb5a518f29f47c63ae15',   # the commit from before the folder move: tools/moved-files.tsv names the files by their paths at it, so when this moves to a commit after the move the list goes
     [string]$Editor = ''
 )
 

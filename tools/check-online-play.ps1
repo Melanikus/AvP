@@ -339,6 +339,23 @@ $nameLookup = [regex]'\b(getaddrinfo|GetAddrInfo(W|Ex[AW]?)?|gethostbyname|WSAAs
 
 $anyWeb = @($code.Keys | Where-Object { $webCall.IsMatch($code[$_]) -or $nameLookup.IsMatch($code[$_]) })
 
+# CODE THE LIST DOES NOT NAME. A web call or a name lookup in a code file of a folder that tools/game-folders.txt does not name for this check is read by no one, and the check would say
+# "none of the game's network code is in this commit" and pass (found 2026-12-18, when a row wrote its list before its file). So what the list leaves out is looked at once more for those two
+# things, and refused. Folders that are not the game's own (tests, tools, dependencies, the library overlays, the documents) are left out, as in Find-CodeFilesAnywhere.
+$leftOut = Find-CodeFilesAnywhere $Repository '.'
+
+foreach ($left in $leftOut)
+{
+    if (Test-InGameEntries $left $gameFolders) { continue }
+
+    $leftCode = $commentOrString.Replace(([System.IO.File]::ReadAllText((Join-Path $Repository $left)) -replace "`r", ''), $blankAll)
+
+    if ($webCall.IsMatch($leftCode) -or $nameLookup.IsMatch($leftCode))
+    {
+        Stop-Check "$left has a web call or a name lookup, and $gameFoldersFile does not name its folder for online-play, so this check read none of it"
+    }
+}
+
 if ($anyWeb.Count -eq 0 -and -not $code.ContainsKey($netFile) -and -not $code.ContainsKey($listFile))
 {
     # "None of it is here" is only true if it is not somewhere this check did not look: a list of folders, or the two file names above, that no longer match the code read nothing, and say this

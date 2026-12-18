@@ -9,7 +9,8 @@
 // WHERE IT IS ASKED. The game opens a file to read through four doors: avp_fopen, avp_open_userfile and avp_CreateFile (utilities.cpp),
 // and FileStream::Open (FileStream.cpp). Each asks InputFile_SizeIsReadable (FileStream.h) about the file it has just opened, before any
 // of it is read, and closes it again when the answer is no, as if it couldn't be opened. The size is asked of the open file itself, never
-// of its name, so a file put in its place in between can't slip past. A file opened to be written isn't asked: it is the game's own output.
+// of its name, so a file put in its place in between can't slip past. A file opened only to be written isn't asked: it is the game's own
+// output. One opened with "+" reads as well, so it is asked (avp_fopen and avp_open_userfile, since 2026-12-18).
 //
 // THE OTHER WAYS IN (each read of a file that doesn't go through those doors, as of 2026-12-18, and why its size is safe):
 //   - the film decoders (dependencies/libbinkdec and libsmackerdec, FileStream::Open, a standard stream): each refuses a file of more than
@@ -23,13 +24,22 @@
 //   - build_identity.cpp and level_log.cpp (a file's sum), and plain_write.h's PlainWrite_CopyFile: read in 64 KB pieces, counted in a
 //     64-bit number, so any size is safe;
 //   - hudson.cpp (a test run's check of a save): reads one block of a fixed size; level_log.h: reads only its own first line back;
-//   - log_files.h, mark_files.h, logString.cpp and the smacker encoder: open only to write, append, or ask a file's attributes;
+//   - log_files.h, mark_files.h and logString.cpp: open only to write, append, or ask a file's attributes;
+//   - the smacker encoder (dependencies/libsmackerenc: the game doesn't use it, tests/smacker_encoder_test builds its source): its own
+//     temporary file, made new and taken away when it is closed, read back only where it wrote it, and the film it writes;
 //     winmain.cpp's freopen opens the debug console (CONOUT$) to write to it;
 //   - posix (the Linux build): /proc/self/status a line at a time into 256 bytes, /dev/urandom a fixed count; os_compat_posix.cpp's
-//     CreateFile is the Linux body of the doors themselves.
+//     CreateFile is the Linux body of the doors themselves (its windows.h only names it), and plain_write_posix.h's openat the Linux
+//     body of PlainWrite_Open;
+//   - plain_write.h's PlainWrite_FOpen opens to write; with a mode holding + it reads too, and avp_fopen and avp_open_userfile ask that
+//     file's size (no other code of the game asks such a mode, 2026-12-18);
+//   - hudson_video_writer.cpp and render_tripwire.cpp load Windows' own libraries by fixed names, from its own folder only, and
+//     platform_sound_posix.cpp libasound by a fixed name: the system's loader reads them, and the game reads none of their bytes.
 // A new reader goes through a door, or is added here with its own bound. tests/input_file_size_test.cpp holds the same list as data (its
-// kReaders: each file of 3dc, win32 and posix that opens a file without a door, and how many times), reads all that source, and fails on
-// a reader that isn't on it.
+// kReaders: each file of the game's code, the folders tools/game-folders.txt names for it, that opens a file without a door, and how many
+// times), reads all that source, and fails on a reader that isn't on it. What it can't see, its head says: a name made while the game runs
+// or pasted together by the preprocessor (##), a file opened some other way than by a name on its lists, and code outside the folders it
+// reads (the game's own, and the libraries' source folders under dependencies/).
 //
 // WHAT IT ANSWERS. A file of 0 to 2147483647 bytes can be read. One that holds more, or whose size can't be told (the system won't
 // say), can't, and the game's log says so by the file's name, each time it is opened.

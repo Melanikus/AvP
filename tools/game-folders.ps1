@@ -155,6 +155,17 @@ function Test-GameFoldersOnDisk([string]$repository, [string[]]$entries, [string
     }
 }
 
+# Whether a path is one of the entries, or is inside one of them (an entry's name and a slash, so that 'avpx/game' is not 'avpx/game2')
+function Test-InGameEntries([string]$path, [string[]]$entries)
+{
+    foreach ($entry in $entries)
+    {
+        if ($path -ceq $entry -or $path.StartsWith($entry + '/', [System.StringComparison]::Ordinal)) { return $true }
+    }
+
+    return $false
+}
+
 # The code files of the entries, for the checks that read the working tree: a folder with everything under it, or the single file
 function Get-GameCodeFiles([string]$repository, [string[]]$entries)
 {
