@@ -616,8 +616,9 @@ static void TestChatLines()
 	line[3] = 0;
 	Check(NetChatPartLength(line, sizeof(line)) == 4, "a chat line is as long as its first zero");
 
+	// Modified 2026-12-04 for the AvP port: an empty line is refused, as no game sends one (gate 5, G1)
 	line[1] = 0;
-	Check(NetChatPartLength(line, sizeof(line)) == 2, "an empty one has the byte saying who it's for, and the zero");
+	Check(NetChatPartLength(line, sizeof(line)) == 0, "an empty one, only the byte saying who it's for and the zero, isn't a line: no game sends it");
 
 	line[1] = 'x';
 	line[3] = 'x';
@@ -635,8 +636,61 @@ static void TestChatLines()
 	line[kNetMostChatLetters + 2] = 0;
 	Check(NetChatPartLength(line, sizeof(line)) == 0, "and one letter more doesn't fit");
 
+	// The numbers themselves, as a game sends a line (AddNetMsg_ChatBroadcast: at most 253 letters) and the reader takes it (it refuses 254).
+	// Modified 2026-12-04 for the AvP port (gate 5, G1)
+	memset(line, 'x', sizeof(line));
+	line[254] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 255, "a line of 253 letters, the longest a game sends, fits");
+	line[254] = 'x';
+	line[255] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 0, "and one of 254 letters doesn't: the reader would refuse it");
+	line[2] = 0;
+	Check(NetChatPartLength(line, sizeof(line)) == 3, "and a line of 1 letter, the shortest, fits");
+
 	line[0] = 0;
 	Check(NetChatPartLength(line, 1) == 0, "and a line that stops after the first byte has no zero to find");
+}
+
+// How far a player looks up or down, a 12-bit number: a quarter turn either way, 0 to 1024 and 3072 to 4095, is all a game sends and all a
+// ghost's gun can be posed from (ExtractTimerFromElevation). Added 2026-12-04 for the AvP port (gate 5, G2)
+static void TestElevations()
+{
+	puts("how far a player looks up or down");
+
+	Check(NetElevationIsGood(0) && NetElevationIsGood(1024), "straight ahead, and a quarter turn one way, are good");
+	Check(NetElevationIsGood(3072) && NetElevationIsGood(4095), "and so is a quarter turn the other way, up to the last number before a whole turn");
+	Check(!NetElevationIsGood(1025) && !NetElevationIsGood(2048) && !NetElevationIsGood(3071), "anything between, which no game sends, isn't");
+	Check(!NetElevationIsGood(-1) && !NetElevationIsGood(4096), "nor is anything outside a whole turn");
+
+	Check(NetElevationMadeGood(0) == 0 && NetElevationMadeGood(1024) == 1024 && NetElevationMadeGood(3072) == 3072 && NetElevationMadeGood(4095) == 4095,
+		"a good one is sent as it is");
+	Check(NetElevationMadeGood(1025) == 1024 && NetElevationMadeGood(2048) == 1024, "one past a quarter turn is sent as that quarter turn");
+	Check(NetElevationMadeGood(2049) == 3072 && NetElevationMadeGood(3071) == 3072, "on its own side");
+	Check(NetElevationMadeGood(4096) == 0 && NetElevationMadeGood(-1) == 4095, "and a number outside a whole turn goes round first, as the 12 bits would");
+
+	for (int elevation = -8192; elevation <= 8192; elevation++)
+	{
+		if (!NetElevationIsGood(NetElevationMadeGood(elevation)))
+		{
+			printf("    the elevation %d came out of NetElevationMadeGood and is not good\n", elevation);
+			Check(false, "a made-good elevation is always good");
+			return;
+		}
+	}
+
+	Check(true, "every number from -8192 to 8192, made good, is good");
+}
+
+// How much of a body a gibbing message blows apart, where 65536 is all of it: a game sends -65536 to 65536, and the reader turns a minus
+// number round, which the lowest number an int holds can't be. Added 2026-12-04 for the AvP port (gate 5, G8)
+static void TestGibbFactors()
+{
+	puts("how much of a body a gibbing message blows apart");
+
+	Check(NetGibbFactorIsGood(0) && NetGibbFactorIsGood(65536) && NetGibbFactorIsGood(-65536), "none, all of it, and all of it the other way are good");
+	Check(NetGibbFactorIsGood(65536 / 2) && NetGibbFactorIsGood(-(65536 / 4)), "and so is what a game sends between");
+	Check(!NetGibbFactorIsGood(65537) && !NetGibbFactorIsGood(-65537), "one past all of it either way isn't");
+	Check(!NetGibbFactorIsGood(2147483647) && !NetGibbFactorIsGood(-2147483647 - 1), "nor the highest and lowest numbers an int holds, which no game sends");
 }
 
 static void TestNames()
@@ -906,6 +960,8 @@ int main()
 	TestTroubleAllLevel();
 	TestMessageParts();
 	TestChatLines();
+	TestElevations();
+	TestGibbFactors();
 	TestNames();
 
 	if (checksFailed)

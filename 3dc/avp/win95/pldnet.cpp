@@ -2832,7 +2832,8 @@ void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, so no game's message is refused for it (NetElevationMadeGood). Modified 2026-12-04 for the AvP port (gate 5, G2)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 
 		switch (AvP.PlayerType)
 		{
@@ -3156,7 +3157,8 @@ void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr, BOOL sendOrient)
 	/* KJL 17:04:22 26/01/98 - elevation (for weapon, etc.) */
 	{
 		PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
-		messagePtr->Elevation = playerStatusPtr->ViewPanX;
+		// made good, as in the full message (gate 5, G2; modified 2026-12-04 for the AvP port)
+		messagePtr->Elevation = NetElevationMadeGood(playerStatusPtr->ViewPanX);
 	}
 	/* my current weapon id, and whether I am firing it... */
 	{
@@ -6411,6 +6413,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	VECTORCH position;
 	position.vx = messagePtr->xPos;
 	position.vy = messagePtr->yPos;
@@ -6569,14 +6579,14 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 				MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 				/* Now, more disc. */
 
-				if (messagePtr->IHaveADisk)
+				// Only a Predator carries a disk. Another machine saying a marine or an alien has one is shown nothing, where it used to stop a test
+				// build. Modified 2026-12-04 for the AvP port (gate 5, G3).
+				NETGHOSTDATABLOCK *ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
+
+				if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 				{
-					NETGHOSTDATABLOCK *ghostData;
 					SECTION_DATA *disc;
 					// Find the thrower's ghost, and add his disc...
-					ghostData = (NETGHOSTDATABLOCK *)sbPtr->SBdataptr;
-					GLOBALASSERT(ghostData);
-					GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 					disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 					if (disc) {
 						disc->flags &= ~section_data_notreal;
@@ -6734,6 +6744,14 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 		return;
 	}
 
+	// How far he looks up or down poses his ghost's gun, and the observer's own view. A number no game sends (NetElevationIsGood) means the
+	// message isn't trusted for anything else in it. Modified 2026-12-04 for the AvP port (gate 5, G2).
+	if (!NetElevationIsGood(messagePtr->Elevation))
+	{
+		Net_NoteRefused("a player's message said he looks further up or down than anyone can, so none of it was used");
+		return;
+	}
+
 	// record whether the player is in the land of the living
 	netGameData.playerData[playerIndex].playerAlive = messagePtr->IAmAlive;
 	netGameData.playerData[playerIndex].playerHasLives = messagePtr->IHaveLifeLeft;
@@ -6788,11 +6806,11 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 			MaintainGhostFireStatus(sbPtr, (int)messagePtr->IAmOnFire);
 			/* Now, more disc. */
 
-			if (messagePtr->IHaveADisk)
+			// Only a Predator carries a disk: anyone else is shown nothing (gate 5, G3; modified 2026-12-04 for the AvP port)
+			if (messagePtr->IHaveADisk && ghostData && ghostData->type == I_BehaviourPredatorPlayer)
 			{
 				SECTION_DATA *disc;
 				// Find the thrower's ghost, and add his disc...
-				GLOBALASSERT(ghostData->type == I_BehaviourPredatorPlayer);
 				disc = GetThisSectionData(ghostData->HModelController.section_data, "disk");
 
 				if (disc) {
@@ -7564,7 +7582,9 @@ static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_R
 			RemovePickedUpObject(sbPtr);
 		}
 		else {
-			GLOBALASSERT(0);
+			// Only a pickup is ever asked for. The number names anything of ours: -1 is this machine's own player (FindObjectFromNetIndex), and
+			// our rockets and grenades have numbers too. Refused by name, where it used to stop a test build. Modified 2026-12-04 for the AvP port (gate 5, G4).
+			Net_NoteRefused("a request to take away something of ours named something that isn't a pickup");
 		}
 	}
 }
@@ -8018,8 +8038,10 @@ static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, 
 		stringLength++;
 	}
 
+	// No game sends a line with no letters, or one this long (AddNetMsg_ChatBroadcast), and the message's check (NetChatPartLength) refuses both
+	// before this reader runs. Should one get here all the same, it's refused by name, not by stopping the game. Modified 2026-12-04 for the AvP port.
 	if (stringLength == 1 || stringLength >= 255) {
-		LOCALASSERT(0);
+		Net_NoteRefused("a chat line with no letters, or with more than a game sends");
 		return ptr;
 	}
 
@@ -8403,6 +8425,14 @@ static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetI
 		return;
 	}
 
+	// An animation with no length has nothing to play, and the ghost's animation divides by it: no host sends one. The NPCs' own rule
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G5).
+	if (!NpcSequenceLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -8494,6 +8524,14 @@ static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The length is -1, "keep the length it has", or more than nothing: 0 is divided by, and any other number below nothing would run the
+	// animation backwards with no end (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G6 and G7).
+	if (!NpcSequenceChangeLength_IsGood(messagePtr->sequence_length))
+	{
+		Net_NoteRefused("an alien message with an animation length that can't be right");
 		return;
 	}
 
@@ -9314,6 +9352,14 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 		return;
 	}
 
+	// How much of the body to blow apart, where 65536 is all of it. A minus number is turned round below, and the lowest number an int holds
+	// can't be: no game sends one outside -65536 to 65536 (NetGibbFactorIsGood). Modified 2026-12-04 for the AvP port (gate 5, G8).
+	if (!NetGibbFactorIsGood(messagePtr->gibbFactor))
+	{
+		Net_NoteRefused("a gibbing message said how much of a body to blow apart with a number no game sends");
+		return;
+	}
+
 	// get the object id from the message
 	objectId = (int)messagePtr->Guid;
 	sbPtr = FindGhost(senderId, objectId);
@@ -9331,6 +9377,12 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 
 		// only interested in gibbing corpses
 		if (ghostData->type != I_BehaviourNetCorpse) {
+			return;
+		}
+
+		// A corpse always has a body: a ghost with none is taken away when it's made, and a corpse keeps the body it had. This doesn't rest on
+		// that, because both kinds of gibbing below walk the body's parts. Modified 2026-12-04 for the AvP port (gate 5, H1).
+		if (!ghostData->HModelController.section_data) {
 			return;
 		}
 
@@ -9353,6 +9405,14 @@ static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, 
 
 	// only do this if we're playing
 	if (netGameData.myGameState != NGS_Playing) {
+		return;
+	}
+
+	// The pitch is added to the sound's own (scream.cpp), so a number from nowhere could overflow there. The same rule as an NPC's sound
+	// (npc_kinds.h). Modified 2026-12-04 for the AvP port (gate 5, G9).
+	if (!NpcSoundPitch_IsGood(messagePtr->pitch))
+	{
+		Net_NoteRefused("an alien's sound had a pitch that can't be right");
 		return;
 	}
 

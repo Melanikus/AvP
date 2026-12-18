@@ -95,6 +95,14 @@ int main()
 	Check(NpcSequenceLength_IsGood(1), "the shortest is good");
 	Check(!NpcSequenceLength_IsGood(0), "none at all isn't");
 
+	// A change of an alien's sequence says its length as a signed number, where -1 means "keep the length it has". Added 2026-12-04 for the AvP
+	// port (gate 5, G6 and G7)
+	puts("the length in a change of sequence");
+	Check(NpcSequenceChangeLength_IsGood(-1), "-1, keep the length, is good");
+	Check(NpcSequenceChangeLength_IsGood(1) && NpcSequenceChangeLength_IsGood(32767), "and so is any length from the shortest to the longest");
+	Check(!NpcSequenceChangeLength_IsGood(0), "none at all isn't");
+	Check(!NpcSequenceChangeLength_IsGood(-2) && !NpcSequenceChangeLength_IsGood(-32768), "nor any other number below nothing: the animation would run backwards for ever");
+
 	{
 		std::string const ghosts = ReadSourceFile("3dc/avp/win95/npc_ghosts.cpp");
 		std::string const marine = ReadSourceFile("3dc/avp/bh_marine.cpp");
