@@ -29,6 +29,57 @@
 #include <vector>
 #include "source_slice.h"
 
+// THE STAND-INS, CHECKED WHILE THIS FILE IS COMPILED (added 2026-12-18 for the AvP port, before the folder move). net_start_stand_ins.h sends
+// each header of the game that this test leaves out to its stand-in by name (#pragma include_alias), wherever the game's own file is, and
+// each stand-in sets a mark. The names that only networking.cpp asks for are asked for here too, so that all of them are checked: a name is
+// sent to the same stand-in in every file this test compiles, so what this file gets for it is what networking.cpp gets. A missing mark
+// means the game's own file was taken, and the build stops here, naming it. A file that asks for one of these headers by another name, which
+// no alias catches, is found by tests/build.ps1: it reads the compiler's own list of the files each file of this test opened, and fails on a
+// header with a stand-in's name that isn't the stand-in.
+#include "3dc.h"
+#include "ConfigFile.h"
+#include "console.h"
+#include "logstring.h"
+#include "menus.h"
+#include "mp_config.h"
+
+#if !defined(NET_START_STAND_IN_FOR_3DC_H)
+#error "3dc.h is the game's own here, not net_start_stand_in_for/3dc.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_CONFIGFILE_H)
+#error "ConfigFile.h is the game's own here, not net_start_stand_in_for/ConfigFile.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_CONSOLE_H)
+#error "console.h is the game's own here, not net_start_stand_in_for/console.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_ENET_ENET_H)
+#error "enet/enet.h is the library's own here, not net_start_stand_in_for/enet/enet.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_EQUIPMENT_H)
+#error "equipment.h is the game's own here, not net_start_stand_in_for/equipment.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_LOGSTRING_H)
+#error "logstring.h is the game's own here, not net_start_stand_in_for/logstring.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_MENUS_H)
+#error "menus.h is the game's own here, not net_start_stand_in_for/menus.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_MODULE_H)
+#error "module.h is the game's own here, not net_start_stand_in_for/module.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_MP_CONFIG_H)
+#error "mp_config.h is the game's own here, not net_start_stand_in_for/mp_config.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_NET_RELAY_V2_H)
+#error "net_relay_v2.h is the game's own here, not net_start_stand_in_for/net_relay_v2.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_PLDNET_H)
+#error "pldnet.h is the game's own here, not net_start_stand_in_for/pldnet.h (net_start_stand_ins.h says why)"
+#endif
+#if !defined(NET_START_STAND_IN_FOR_STRATEGY_DEF_H)
+#error "strategy_def.h is the game's own here, not net_start_stand_in_for/strategy_def.h (net_start_stand_ins.h says why)"
+#endif
+
 // menus.cpp says this for itself, and it isn't in networking.h
 
 // What anyone looking for a game is told about this one
