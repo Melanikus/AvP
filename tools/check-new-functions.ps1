@@ -6,7 +6,8 @@ Why: dead code goes (AvP Tao #2). A function nothing calls has never really been
 easy to leave one behind, when its caller is taken out, or when it was only written for a tool that doesn't ship.
 
 What counts as used: its name as a whole word on any other line of the game's own code (the folders that tools/game-folders.txt names on the lines that say new-functions), unless that line only declares
-it or only mentions it in a comment or a string. Tests don't count, because a test of something the game never does proves nothing.
+it or only mentions it in a comment or a string. Only code files (.c .cc .cpp .h .hpp .inl) count: a README.md or any other document in those
+folders is no user, however much one of its lines looks like a call. Tests don't count, because a test of something the game never does proves nothing.
 
 CHANGED 2026-12-18: posix (avpx/platform/linux since the folders were moved) is the game's own code now. It is the Linux game's folder (the operating-system layer, the X11 window and the Linux
 sound and film code), and the Linux game ships. Until then only 3dc and win32 were read, so a function that only the Linux game calls was
@@ -186,6 +187,10 @@ function Get-Functions([string[]]$lines)
 
 $commentLine = [regex]'^(//|/\*|\*(\s|/|$))'
 
+# The files the check judges, and the only files that can USE a function: a README.md or any other document in the game's folders is not a user, however much one of
+# its lines looks like a call. (git grep gives every text file there.)
+$codeFileEnding = [regex]'(?i)\.(c|cc|cpp|h|hpp|inl)\z'
+
 # Whether one of git grep's lines ("HEAD:path:line:text") uses the function, by the rules at the top. The line the function starts on
 # ($path, $lineNumber) is skipped; for the editor's code there's none to skip, so $path is ''.
 function Test-AnyLineUses([string[]]$hits, [string]$name, [string]$path, [int]$lineNumber)
@@ -197,6 +202,11 @@ function Test-AnyLineUses([string[]]$hits, [string]$name, [string]$path, [int]$l
     {
         $parts = [regex]::Match($hit, '^[^:]+:([^:]+):(\d+):(.*)$')
         $text = $parts.Groups[3].Value.Trim()
+
+        if (-not $codeFileEnding.IsMatch($parts.Groups[1].Value))
+        {
+            continue
+        }
 
         if (($parts.Groups[1].Value -ceq $path -and [int]$parts.Groups[2].Value -eq $lineNumber) -or $commentLine.IsMatch($text))
         {
@@ -319,7 +329,6 @@ function Test-InFolders([string]$path, [string[]]$folders)
     }
     return $false
 }
-$codeFileEnding = [regex]'(?i)\.(c|cc|cpp|h|hpp|inl)\z'
 $movedFrom = New-Object 'System.Collections.Generic.Dictionary[string,string]'   # new path -> old path
 $movedAt = New-Object 'System.Collections.Generic.Dictionary[string,int]'        # old path -> its line
 $moveNumber = New-Object 'System.Collections.Generic.Dictionary[string,int]'     # new path -> its line
