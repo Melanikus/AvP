@@ -394,7 +394,7 @@ static void TestTheWiring()
 	{
 		std::string const header = ReadSource("3dc/avp/win95/pldnet.h");
 		std::string const settings = Between(header, "typedef struct netgame_gamedata", "} NETGAME_GAMEDATA;");
-		std::string const description = Between(header, "typedef struct netmessage_gamedescription", "} NETMESSAGE_GAMEDESCRIPTION;");
+		std::string const description = Between(header, "typedef struct AVP_MS_LAYOUT netmessage_gamedescription", "} NETMESSAGE_GAMEDESCRIPTION;");
 		static const char *const kLines[2][2] = { { "\tBOOL ", "allow" }, { "\tint ", "maxMarine" } };
 		int found = 0;
 
