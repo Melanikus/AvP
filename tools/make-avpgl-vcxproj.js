@@ -206,7 +206,12 @@ if (checking) {
 		now = '';
 	}
 
-	if (now === written) {
+	// the same text, whatever the line ends of this checkout are: a Windows checkout with core.autocrlf has Windows line ends in the file, a Linux checkout or one with
+	// core.autocrlf off has plain ones, and the file is the same file (git keeps plain ones; the tool writes Windows ones). So a check that wanted the Windows ones failed on
+	// every other checkout whatever the file held
+	const plain = (s) => s.replace(/\r\n/g, '\n');
+
+	if (plain(now) === plain(written)) {
 		console.log('win32/VS2026/AvPGL.vcxproj is what the tool makes');
 		process.exit(0);
 	}
