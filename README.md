@@ -7,9 +7,6 @@ The game people play today is the Windows program with Direct3D 9. A Windows Ope
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
-> **This branch is a preview of the new folder layout.** The files are in their new folders, but nothing that names the old folders
-> was updated yet, so this branch does not build. `README-PREVIEW.md` says more.
-
 ## Where the code is
 
 All of the game's own code is under `avpx/`, in five folders. Start with these.
@@ -74,6 +71,13 @@ The other folders, at the top of the repository:
 | `projects/` | The Visual Studio project files (`windows/`). Linux is built with CMake, from `CMakeLists.txt` and `cmake/`. |
 | `dependencies/` | The libraries kept here as source. |
 | `docs/` | The build guide and how online play works. |
+
+Until 2026-12-18 the code was in its old folders: `3dc/`, `win32/`, `posix/` and `shaders/`. A script moved every file to the
+folders above and rewrote every path the move broke. It made the commit `a8e0c04034` (the first of pull request #482) from
+`2edd574c29`, driven by a table of 1129 rows (old path, new path) whose sha256 is
+`946bd334463f38865eb4f20b2dfdb0870e6b547dca383d581c6d007fb8738b17`. The script and its table are kept outside this repository.
+To see where a file went, run `git diff -M --name-status 2edd574c29 a8e0c04034`: git pairs 1126 of the 1129 files, and the three
+Visual Studio project files, which changed the most, show as removed and added.
 
 ## Reading and changing the code
 
