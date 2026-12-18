@@ -183,7 +183,7 @@ static std::vector<uint8_t> MakePicture(int width, int height, int number)
 	return picture;
 }
 
-static std::vector<uint8_t> ReadFile(const std::string &path)
+static std::vector<uint8_t> ReadTestBytes(const std::string &path)
 {
 	std::vector<uint8_t> bytes;
 	FILE *const file = fopen(path.c_str(), "rb");
@@ -261,7 +261,7 @@ static void TestTheWriter()
 	Check(facts.written == 21 && facts.dropped == 0, "21 pictures were written and none dropped");
 	Check(facts.noPicture == 4, "the 4 moments the game drew nothing for are counted");
 
-	std::vector<uint8_t> const file = ReadFile(path);
+	std::vector<uint8_t> const file = ReadTestBytes(path);
 	size_t const each = (size_t)HudsonFilmRaw_PictureBytes(width, height);
 
 	Check(file.size() == kHudsonFilmRawHeaderBytes + 25 * each, "the file is the header and 25 pictures: the 21 and the 4 held");
@@ -302,7 +302,7 @@ static void TestTheWriter()
 		HudsonVideoFacts again;
 
 		HudsonVideoWriter_GetFacts(&again);
-		Check(again.stopped[0] != 0 && again.why[0] != 0 && ReadFile(path) == file, "it says why, and the file is as it was");
+		Check(again.stopped[0] != 0 && again.why[0] != 0 && ReadTestBytes(path) == file, "it says why, and the file is as it was");
 	}
 
 	unlink(path.c_str());
@@ -312,7 +312,7 @@ static void TestTheWriter()
 	Check(!HudsonVideoWriter_Start(path.c_str(), 64, 0, 0, kHudsonVideoMostBytes), "and no height");
 	Check(!HudsonVideoWriter_Start(path.c_str(), 5000, 48, 0, kHudsonVideoMostBytes), "and a width past the most");
 	Check(!HudsonVideoWriter_Start("", width, height, 0, kHudsonVideoMostBytes), "and a film with no path");
-	Check(ReadFile(path).empty(), "none of them made a file");
+	Check(ReadTestBytes(path).empty(), "none of them made a file");
 
 	// a file that reaches the most it may hold stops there, and is still a film
 	{
@@ -335,7 +335,7 @@ static void TestTheWriter()
 		HudsonVideoWriter_GetFacts(&full);
 		Check(strcmp(full.stopped, "file_full") == 0, std::string("it stops because the file is full: ") + full.stopped);
 
-		std::vector<uint8_t> const stopped = ReadFile(path);
+		std::vector<uint8_t> const stopped = ReadTestBytes(path);
 		HudsonFilmRawHeader stoppedHeader;
 		uint32_t stoppedPictures = 0;
 		bool const headerGood = stopped.size() >= kHudsonFilmRawHeaderBytes && HudsonFilmRaw_WhyNotHeader(&stopped[0], &stoppedHeader) == 0;
@@ -394,9 +394,9 @@ static void TestTheWriterInParts()
 	Check(facts.written == 30 && facts.dropped == 0, "all 30 pictures were written");
 
 	{
-		std::vector<uint8_t> const a = ReadFile(path);
-		std::vector<uint8_t> const b = ReadFile(second);
-		std::vector<uint8_t> const c = ReadFile(third);
+		std::vector<uint8_t> const a = ReadTestBytes(path);
+		std::vector<uint8_t> const b = ReadTestBytes(second);
+		std::vector<uint8_t> const c = ReadTestBytes(third);
 		HudsonFilmRawHeader ha, hb, hc;
 		bool const headers = a.size() >= kHudsonFilmRawHeaderBytes && b.size() >= kHudsonFilmRawHeaderBytes && c.size() >= kHudsonFilmRawHeaderBytes &&
 			HudsonFilmRaw_WhyNotHeader(&a[0], &ha) == 0 && HudsonFilmRaw_WhyNotHeader(&b[0], &hb) == 0 && HudsonFilmRaw_WhyNotHeader(&c[0], &hc) == 0;
