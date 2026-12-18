@@ -139,10 +139,25 @@ function Get-Functions([string[]]$lines)
 {
     $found = New-Object 'System.Collections.Generic.Dictionary[string,int]'
     $depth = 0
+    $inComment = $false
 
     for ($n = 0; $n -lt $lines.Count; $n++)
     {
         $line = $lines[$n]
+
+        # The lines of a /* */ comment are not code (prose such as "passes all five (" in huffman.cpp was read as a function named five, and a line of a markdown file
+        # in the game's folders counted as its user). A comment that opens and closes on one line is no problem: the line's own words are looked at as always.
+        if ($inComment)
+        {
+            if ($line.Contains('*/')) { $inComment = $false }
+            continue
+        }
+
+        if ($line.TrimStart().StartsWith('/*') -and -not $line.Contains('*/'))
+        {
+            $inComment = $true
+            continue
+        }
 
         if ($depth -eq 0 -and $line.Contains('(') -and $startsWithAWord.IsMatch($line) -and -not $neverAFunction.IsMatch($line) -and -not $line.Split('(')[0].Contains('='))
         {
