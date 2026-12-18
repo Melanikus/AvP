@@ -122,6 +122,10 @@ public:
 	}
 };
 
+// How many of the two chunks below have been let go: their parent (a File_Chunk) deletes them with its other children (~Chunk_With_Children,
+// chunk.cpp), and WriteSized counts that it did
+static int sizedLevelChunksLetGo = 0;
+
 // A chunk whose size the test sets, to make a level of any size: its 12 bytes of header, then bytes that are either all 0, which pack to
 // almost nothing, or each made by a fixed sum (xorshift32 from a fixed start, so every run makes the same ones), which hardly pack at all: the
 // packed file then comes out a little bigger than the level
@@ -129,6 +133,11 @@ class SizedChunk : public Chunk
 {
 public:
 	SizedChunk(Chunk_With_Children *parent, bool hardToPack) : Chunk(parent, "SIZEDCHK"), bytes(12), hardToPack(hardToPack) {}
+
+	~SizedChunk() override
+	{
+		sizedLevelChunksLetGo++;
+	}
 
 	size_t size_chunk() override
 	{
@@ -161,6 +170,11 @@ class EmptyEnvironmentChunk : public Chunk
 {
 public:
 	explicit EmptyEnvironmentChunk(Chunk_With_Children *parent) : Chunk(parent, "REBENVDT") {}
+
+	~EmptyEnvironmentChunk() override
+	{
+		sizedLevelChunksLetGo++;
+	}
 
 	size_t size_chunk() override
 	{
@@ -415,15 +429,18 @@ static void WriteSized(const char *what, long long levelBytes, bool hardToPack, 
 
 	BOOL written;
 	size_t made;
+	int const letGoBefore = sizedLevelChunksLetGo;
 	{
 		File_Chunk file;
-		new EmptyEnvironmentChunk(&file);   // the file chunk deletes it, and the sized chunk, with its other children
+		new EmptyEnvironmentChunk(&file);   // the file chunk deletes it, and the sized chunk, with its other children, as it goes at the "}"
 		SizedChunk *sized = new SizedChunk(&file, hardToPack);
 		size_t const rest = file.size_chunk() - sized->bytes;   // the level's bytes outside the sized chunk
 		sized->bytes = (size_t)levelBytes - rest;
 		made = file.size_chunk();
 		written = file.write_file(path.c_str());
 	}
+
+	Check(sizedLevelChunksLetGo - letGoBefore == 2, "the file chunk let go of the two chunks made for it (both their destructors ran)");
 
 	std::string const now = ReadWholeFile(path);
 	bool const kept = now == oldLevel;

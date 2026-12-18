@@ -113,7 +113,7 @@ static int readsAsked = 0;
 static bool ReadTestFile(const char *name, std::vector<char> *bytes)
 {
 	readsAsked++;
-	std::map<std::string, std::vector<char>>::const_iterator const found = files.find(name);
+	const auto found = files.find(name);
 
 	if (found == files.end())
 	{
