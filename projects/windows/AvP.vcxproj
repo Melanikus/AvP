@@ -1017,7 +1017,7 @@
   </Target>
   <!-- The shaders, compiled into the game while it's built (added 2026-12-12 for the AvP port; tools/shader_bake/shader_bake.cpp says why
        and how). First the program that does it is built, with this build's configuration, in its own folder. Then it compiles every
-       shader of the shaders folder with the D3DX the game ships, and writes shader_built_in_data.h into this build's folder for
+       shader of avpx/shaders/hlsl with the D3DX the game ships, and writes shader_built_in_data.h into this build's folder for
        avpx/renderer/direct3d9/shader_built_in.cpp. It runs again only when a shader or the program has changed. A shader that doesn't compile, or whose
        code isn't byte for byte what D3DX's own reading of the file (D3DXCompileShaderFromFile) gives, stops the build. -->
   <PropertyGroup>
@@ -1031,9 +1031,9 @@
     <MSBuild Projects="..\..\tools\shader_bake\shader_bake.vcxproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=$(Platform);BakeD3dxIncludes=$(VcpkgInstalledDir)$(VcpkgTriplet)\include\dxsdk-d3dx" />
   </Target>
   <Target Name="BakeShaders" AfterTargets="BuildShaderBake" BeforeTargets="ClCompile" Inputs="@(BakeShaderSource);$(ShaderBakeProgram);$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DX9_43.dll;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" Outputs="$(IntDir)shader_built_in_data.h">
-    <!-- The program takes no arguments, so no path reaches it from outside: it finds D3DX beside itself and the shaders four folders up, and writes
-         the header beside itself (shader_bake.cpp, HOW). So the D3DX the game ships is copied beside it first, and the header is copied into this
-         build's folder after. -->
+    <!-- The program takes no arguments, so no path reaches it from outside: it finds D3DX beside itself and the shaders four folders up, in
+         avpx\shaders\hlsl, and writes the header beside itself (shader_bake.cpp, HOW). So the D3DX the game ships is copied beside it first,
+         and the header is copied into this build's folder after. -->
     <Copy SourceFiles="$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DX9_43.dll;$(VcpkgInstalledDir)$(VcpkgTriplet)\bin\D3DCompiler_43.dll" DestinationFolder="$(ShaderBakeFolder)" SkipUnchangedFiles="true" />
     <Exec Command="&quot;$(ShaderBakeProgram)&quot;" />
     <Copy SourceFiles="$(ShaderBakeFolder)shader_built_in_data.h" DestinationFolder="$(IntDir)" />
