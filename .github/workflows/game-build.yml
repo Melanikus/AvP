@@ -6,6 +6,12 @@
 #
 # Nothing is kept: the build isn't uploaded, because anyone can download what a public repository builds, and nothing is released until
 # it's safe. A test build is a separate step that only the owner starts: see build.yml, which uses the same script as this.
+#
+# THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
+# Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
+# They only BUILD: nothing here runs a program, and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own
+# check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
+# the pinned sources and the headers of the libraries we patch, and use no network of their own except the operating system's packages.
 name: Game build
 
 on:
@@ -61,6 +67,36 @@ jobs:
             win32/VS2026/Win32/Release/*.map
           if-no-files-found: error
 
+      # What the Linux builds need and the Windows build has just fetched and built: the three pinned archives vcpkg downloaded (OpenAL Soft, fmt and fmt's patch;
+      # cmake/openal_soft.cmake checks each one's SHA-512 against the portfiles again), and the headers of the three libraries we patch, as they are after our patches
+      # (ENet, ML-DSA, ML-KEM). Headers and source archives only: nothing compiled. They are kept for one day, for the Linux jobs of this run.
+      - name: Gather the pinned sources and headers the Linux builds use
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'pinned-sources'
+          New-Item -ItemType Directory -Force (Join-Path $stage 'downloads') | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $stage 'include') | Out-Null
+          $downloads = Join-Path $env:RUNNER_TEMP 'vcpkg\downloads'
+          foreach ($pattern in 'kcat-openal-soft-*.tar.gz', 'fmtlib-fmt-*.tar.gz', 'fmt-backport-*.patch') {
+            $found = @(Get-ChildItem -LiteralPath $downloads -File -Filter $pattern)
+            if ($found.Count -ne 1) { throw "vcpkg's downloads folder $downloads holds $($found.Count) files named $pattern, and the Linux builds need exactly one" }
+            Copy-Item -LiteralPath $found[0].FullName -Destination (Join-Path $stage 'downloads')
+          }
+          foreach ($name in 'enet', 'mldsa-native', 'mlkem-native') {
+            $from = Join-Path $env:GITHUB_WORKSPACE "vcpkg_installed\x86-windows\include\$name"
+            if (-not (Test-Path -LiteralPath $from -PathType Container)) { throw "$from isn't there: the Linux builds include <$name/...>" }
+            Copy-Item -Recurse -LiteralPath $from -Destination (Join-Path $stage "include\$name")
+          }
+          Get-ChildItem -Recurse -File $stage | ForEach-Object { '{0}  {1} bytes' -f $_.FullName.Substring($stage.Length + 1), $_.Length }
+
+      - name: Keep the pinned sources and headers for the Linux builds
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinned-sources
+          path: ${{ runner.temp }}/pinned-sources
+          retention-days: 1
+          if-no-files-found: error
+
       # It works whether or not this machine has its own copies, because the test tells Windows not to look at them: see tests/package_test.cpp.
       - name: Try the package, and show its checks refuse a package with something wrong
         shell: pwsh
@@ -69,3 +105,135 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./tests/try-package.ps1 -Package "$env:RUNNER_TEMP\package\bin" -TestProgram "$env:RUNNER_TEMP\avp-tests\package_test.exe"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  # The OpenGL program's project file is made by a tool from AvP.vcxproj and the lists the Linux build uses (tools/make-avpgl-vcxproj.js, which says why),
+  # and has to be what the tool makes: a project that fell behind the lists would leave a file out of the Windows OpenGL program with nothing to say so.
+  check-the-opengl-project:
+    name: The OpenGL project is what its tool makes
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the checks
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check win32/VS2026/AvPGL.vcxproj
+        run: node tools/make-avpgl-vcxproj.js --check
+
+  # The Windows program that draws with OpenGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
+  # builds. The libraries come from the same script the job above runs, which builds them from source (vcpkg), so this job repeats that and is as slow. The
+  # OpenGL program has no package of its own yet: what a package of it holds, and the checks of that package, are decided with the beta's zips.
+  build-the-windows-opengl-program:
+    name: Build the Windows OpenGL program
+    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The libraries and the one compiler, and the Direct3D program, by the same script as above (it is the way the libraries get built here). Its package isn't used.
+      - name: Build the libraries and the Direct3D program
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package"
+
+      - name: Build the OpenGL program
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild was not found' }
+          & $msbuild win32\VS2026\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false
+          if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
+
+      # What the program is, said by what it imports: the OpenGL program must import OPENGL32.dll and no Direct3D library, and the Direct3D one must import no OpenGL
+      # (that one is checked by the package step of the job above, tools/check-package-imports.ps1)
+      - name: Check what the OpenGL program imports
+        shell: pwsh
+        run: |
+          $exe = 'win32\VS2026\Win32\ReleaseGL\AvPxGL.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x86\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $output = & $dumpbin[0].FullName /nologo /dependents $exe
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin could not read the program' }
+          $names = @($output | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLowerInvariant() })
+          "AvPxGL.exe imports: $($names -join ', ')"
+          if ($names -notcontains 'opengl32.dll') { throw 'The OpenGL program does not import OPENGL32.dll, so it is not the program that draws with OpenGL' }
+          $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
+          if ($direct3d.Count -ne 0) { throw "The OpenGL program imports Direct3D: $($direct3d -join ', ')" }
+
+  # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
+  # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It only builds and links: nothing is run. OpenAL Soft is built by the same CMake file
+  # from the pinned archive of the Windows build (cmake/openal_soft.cmake), so these jobs wait for the Windows job above, which fetched it.
+  build-on-linux:
+    name: Build on Linux, ${{ matrix.word }}-bit
+    needs: build-the-game
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes what is built
+    timeout-minutes: 90     # the runner has few cores: OpenAL Soft and the game are about 400 files to compile
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - word: 32
+            sixty_four: 'OFF'
+          - word: 64
+            sixty_four: 'ON'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the pinned sources and headers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pinned-sources
+          path: pinned-sources
+
+      # What the runner's image has already is used (gcc 13, CMake, Ninja); these are what it lacks. The 32-bit program needs the 32-bit C library and X11 and GL
+      # headers, from the i386 packages, and g++'s 32-bit support. The versions that were installed are written in the log.
+      - name: Install the libraries the build needs
+        env:
+          WORD: ${{ matrix.word }}
+        run: |
+          set -euo pipefail
+          packages="libx11-dev libgl-dev"
+          if [ "$WORD" = "32" ]; then
+            sudo dpkg --add-architecture i386
+            packages="$packages g++-multilib libx11-dev:i386 libgl-dev:i386"
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $packages
+          dpkg-query -W -f='${Package}:${Architecture} ${Version}\n' $packages
+          cmake --version | head -n 1
+          ninja --version
+          g++ --version | head -n 1
+
+      - name: Configure
+        env:
+          SIXTY_FOUR: ${{ matrix.sixty_four }}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DAVP_64BIT="$SIXTY_FOUR" -DAVP_DOWNLOADS="$PWD/pinned-sources/downloads" -DAVP_THIRD_PARTY_INCLUDE="$PWD/pinned-sources/include"
+
+      - name: Build avp_gl and avp_headless
+        run: ninja -C build -k 0 avp_gl avp_headless
+
+      # What the two programs are, so a build that made the wrong word size or left out a library says so here
+      - name: Say what was built
+        env:
+          WORD: ${{ matrix.word }}
+        run: |
+          set -euo pipefail
+          for program in avp_gl avp_headless; do
+            readelf -h "build/$program" | grep -E "Class|Machine"
+            readelf -d "build/$program" | grep NEEDED
+            readelf -h "build/$program" | grep -q "Class: *ELF$WORD"
+          done
+          readelf -d build/avp_gl | grep -q "libGL.so"
+          readelf -d build/avp_gl | grep -q "libX11.so"
