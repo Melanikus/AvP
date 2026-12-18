@@ -9,8 +9,8 @@
 #
 # THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
 # Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
-# They only BUILD: nothing here runs a program, and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own
-# check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
+# They BUILD, and the Linux jobs also run the OpenGL and X11 tests of tests/linux on Mesa's software OpenGL and a virtual screen; nothing runs the game itself,
+# and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
 # the pinned sources and the headers of the libraries we patch, and use no network of their own except the operating system's packages.
 name: Game build
 
@@ -168,7 +168,7 @@ jobs:
           if ($direct3d.Count -ne 0) { throw "The OpenGL program imports Direct3D: $($direct3d -join ', ')" }
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
-  # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It only builds and links: nothing is run. OpenAL Soft is built by the same CMake file
+  # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file
   # from the pinned archive of the Windows build (cmake/openal_soft.cmake), so these jobs wait for the Windows job above, which fetched it.
   build-on-linux:
     name: Build on Linux, ${{ matrix.word }}-bit
@@ -238,3 +238,29 @@ jobs:
           done
           readelf -d build/avp_gl | grep -q "libGL.so"
           readelf -d build/avp_gl | grep -q "libX11.so"
+
+      # THE OPENGL AND X11 TESTS OF tests/linux, on Mesa's software OpenGL (llvmpipe: the CPU draws what the card would) on a virtual screen (Xvfb), in both word sizes
+      # (AVP_WORD). GitHub's machines have no graphics card, so this is the only place OpenGL is run in CI. The tests need no game data and open their windows unmapped.
+      # tests/linux/run-sound-tests.sh is not run here: it plays the real game's films, which CI doesn't have.
+      - name: Install Mesa's software OpenGL and a virtual screen
+        env:
+          WORD: ${{ matrix.word }}
+        run: |
+          set -euo pipefail
+          packages="xvfb libgl1-mesa-dri mesa-utils"
+          if [ "$WORD" = "32" ]; then
+            packages="$packages libgl1-mesa-dri:i386 libglx-mesa0:i386"
+          fi
+          sudo apt-get install -y --no-install-recommends $packages
+          dpkg-query -W -f='${Package}:${Architecture} ${Version}\n' $packages
+
+      - name: Run the OpenGL and X11 tests of tests/linux
+        env:
+          AVP_WORD: ${{ matrix.word }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          third="$PWD/pinned-sources/include"
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -c 'glxinfo -B 2>&1 | grep -E "OpenGL (renderer|version)" || true'
+          xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-gl-hostile-tests.sh "$third"
+          xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-x11-tests.sh "$third"
