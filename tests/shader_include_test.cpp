@@ -18,8 +18,9 @@
 //      together hold at most kMostShaderBytesInAll bytes, and one byte more is refused; a file that can't be read is refused; the log's line
 //      names the file, a control character in it as '?';
 //   3. by reading avpx/renderer/direct3d9/d3_func.cpp: a shader that isn't built in is read through ReadShaderBytes and compiled from its
-//      bytes with FileInclude, which hands D3DX ShaderIncludeBlocks' blocks, and no D3DX call reads a shader file by its name; D3DX's message
-//      is cleaned before the log has it;
+//      bytes with FileInclude, which hands D3DX ShaderIncludeBlocks' blocks, and no D3DX call reads a shader file by its name; ReadShaderBytes
+//      opens a file only through plain_write.h's PlainRead_Open (tests/plain_write_test.cpp tries it), so nothing outside the shaders folder
+//      is read through a link in it; D3DX's message is cleaned before the log has it;
 //   4. ShaderIncludeBlocks, driven by Microsoft's D3DX itself, with an include handler that does what d3_func.cpp's FileInclude does: a
 //      shader with includes inside includes compiles to the very same code as D3DX's own reading of the same files on a disk; every block
 //      handed to D3DX comes back exactly once, none is left, and none D3DX didn't get is freed, also when an include is refused, when one
@@ -350,6 +351,9 @@ static void TestTheRenderer()
 	Check(Count(read, "~ClosedAtTheEnd() { CloseHandle(handle); }") == 1 && Count(read, "} const held = { file };") == 1 &&
 		Count(read, "CloseHandle(") == 1, "ReadShaderBytes closes its file however it returns (a guard's destructor), also when memory runs out "
 		"in bytes->assign, and never closes it a second time");
+	Check(Count(read, "PlainRead_Open(shaderPath.substr(0, shaderPath.size() - 1), name, &why)") == 1 && Count(read, "CreateFile") == 0 &&
+		Count(read, "ReadFile(file,") == 1, "ReadShaderBytes opens a shader file only through PlainRead_Open, which refuses a link, a junction or a second "
+		"name that leads out of the shaders folder, and reads through the handle it gives back, never by a plain CreateFile");
 	Check(Count(source, "D3DXCompileShaderFromFile(") == 0 && Count(source, "D3DXCreateTextureFromFileEx(") == 0,
 		"no D3DX call in d3_func.cpp reads a file by its name");
 	Check(Count(source, "LogErrorString(ShaderCompile_ShownMessage((const char *)pErrors->GetBufferPointer(), pErrors->GetBufferSize()));") == 2 &&

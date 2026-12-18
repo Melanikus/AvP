@@ -49,6 +49,7 @@
 #include "TextureManager.h"
 #include "vdb.h"                // ScreenDescriptorBlock: the screen's size, which the game reads
 #include "ConfigFile.h"
+#include "plain_write.h"         // PlainRead_Open: a shader file is read only when it is a plain file inside the shaders folder, with one name
 #include "console.h"
 #include "logstring.h"
 #include "frame_timing.h"
@@ -67,7 +68,6 @@
 #include <stdint.h>
 #include <string.h>
 #include <algorithm>
-#include <fstream>
 #include <new>
 #include <string>
 #include <vector>
@@ -1360,26 +1360,51 @@ namespace
 		}
 		else
 		{
+			// The file is opened through plain_write.h's PlainRead_Open, which judges what is open, never the name: a link or a junction in the
+			// shaders folder that leads out of it, or a second name (a hard link) of a file somewhere else, is refused (on Linux every link at
+			// the name is, and a pipe or a device, without waiting in the open). Its size is asked of the open file, and at most
+			// kMostShaderFileBytes are read. (Changed 2026-12-18 for the AvP port, as d3_func.cpp's ReadShaderBytes: a plain ifstream followed
+			// a link to any file.)
 			std::string const path = kShaderFolder + glslName;
-			std::ifstream file(path.c_str(), std::ifstream::in | std::ifstream::binary);
+			std::string const folder(kShaderFolder, strlen(kShaderFolder) - 1);   // the folder: kShaderFolder without its /
+			std::string refused;
+			HANDLE const file = PlainRead_Open(folder, glslName, &refused);
 
-			if (!file.good())
+			if (file == INVALID_HANDLE_VALUE)
 			{
-				why = "there is no file " + path;
+				why = refused.empty() ? "there is no file " + path : path + " isn't read: " + refused;
 				return false;
 			}
 
-			std::vector<char> bytes(kMostShaderFileBytes + 1);
-			file.read(bytes.data(), (std::streamsize)bytes.size());
-			size_t const got = (size_t)file.gcount();
+			// the file is closed however this returns, also when memory runs out in text.assign
+			struct ClosedAtTheEnd
+			{
+				HANDLE handle;
+				~ClosedAtTheEnd() { CloseHandle(handle); }
+			} const held = { file };
 
-			if (got > kMostShaderFileBytes)
+			LARGE_INTEGER size = {};
+
+			if (!GetFileSizeEx(file, &size) || size.QuadPart < 0)
+			{
+				why = path + " isn't read: its size can't be asked";
+				return false;
+			}
+
+			if ((unsigned long long)size.QuadPart > kMostShaderFileBytes)
 			{
 				why = path + " is bigger than a shader can be (" + std::to_string(kMostShaderFileBytes) + " bytes)";
 				return false;
 			}
 
-			text.assign(bytes.data(), got);
+			text.assign((size_t)size.QuadPart, '\0');
+			DWORD got = 0;
+
+			if (!text.empty() && (!ReadFile(file, &text[0], (DWORD)text.size(), &got, NULL) || got != text.size()))
+			{
+				why = path + " can't be read whole";
+				return false;
+			}
 		}
 
 		if (text.find('\0') != std::string::npos)
@@ -1771,8 +1796,18 @@ namespace
 			return false;
 		}
 
-		std::ifstream file((std::string(kShaderFolder) + "avpx/" + glslName).c_str(), std::ifstream::in | std::ifstream::binary);
-		return file.good();
+		// opened through PlainRead_Open too, and nothing read (changed 2026-12-18 for the AvP port: a plain ifstream followed a link, and on
+		// Linux waited in the open of a pipe)
+		std::string refused;
+		HANDLE const file = PlainRead_Open(std::string(kShaderFolder) + "avpx", glslName, &refused);
+
+		if (file == INVALID_HANDLE_VALUE)
+		{
+			return false;
+		}
+
+		CloseHandle(file);
+		return true;
 	}
 
 	// Makes a shader of one kind (GL_VERTEX_SHADER or GL_FRAGMENT_SHADER) from the game's file name, into thing. False when there is no file for

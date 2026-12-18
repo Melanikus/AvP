@@ -40,6 +40,12 @@
 //
 // PlainWrite_FOpen does the same for the C library's FILE, so that fopen's "w", "a" and "+" modes go through it too.
 //
+// PlainRead_Open holds a READ to the same rules, inside one folder: the file read must be a plain file inside that folder, with one name,
+// so that no link, junction or second name inside the folder leads the read to a file somewhere else (added 2026-12-18 for the AvP port,
+// the second review of AvP #477, for the game's shaders folder). Both renderers read their shader files through it (d3_func.cpp's
+// ReadShaderBytes, render_gl.cpp's ReadTheText); its Linux body is in avpx/platform/linux/plain_write_posix.h, and refuses every link at
+// the file's name, and a pipe or a device, without waiting in the open.
+//
 // tests/plain_write_test.cpp tries both, and FileStream's write, on plain files, folders and a device, and on GitHub's machines (where
 // making links is allowed: antivirus programs watch for it) on symbolic links, hard links and junctions.
 #ifndef PLAIN_WRITE_H
@@ -201,6 +207,125 @@ inline bool PlainWrite_SameFolder(HANDLE folder, HANDLE file, std::string *why =
 	}
 
 	return true;
+}
+
+// Does the open file lie inside the open folder: in it, or in a folder below it? The folder's final path and a \ must begin the file's final
+// path, in any capitals as NTFS compares names. Both are asked of the handles, never of names, and asked again as they were opened where
+// Windows can't give them as they are on the disk, as PlainWrite_SameFolder does. why (when it isn't): words that Windows couldn't say where
+// they are, with its error, or that the file lies outside the folder. (Added 2026-12-18 for the AvP port, for PlainRead_Open.)
+inline bool PlainWrite_InsideFolder(HANDLE folder, HANDLE file, std::string *why = NULL)
+{
+	std::string ignored;
+	std::string &whyNot = why ? *why : ignored;
+	std::wstring folderPath, filePath;
+
+	if (!PlainWrite_FinalPath(folder, &folderPath) || !PlainWrite_FinalPath(file, &filePath))
+	{
+		DWORD const how = FILE_NAME_OPENED | VOLUME_NAME_DOS;
+
+		if (!PlainWrite_FinalPath(folder, &folderPath, how) || !PlainWrite_FinalPath(file, &filePath, how))
+		{
+			whyNot = PlainWrite_Error("Windows can't say where the file or its folder is, so it can't be shown to be inside the folder", ::GetLastError());
+			return false;
+		}
+	}
+
+	// the top of a disk is "\\?\C:\": its last \ goes, so that "\\?\C:" and a \ begin every file on it, as for any other folder
+	while (folderPath.size() > 1 && folderPath.back() == L'\\')
+	{
+		folderPath.pop_back();
+	}
+
+	// the folder's whole path, then a \, then at least one letter of a name: so C:\a\bc\x is never taken to be inside C:\a\b
+	if (filePath.size() <= folderPath.size() + 1 || filePath[folderPath.size()] != L'\\' ||
+		::CompareStringOrdinal(filePath.c_str(), (int)folderPath.size(), folderPath.c_str(), (int)folderPath.size(), TRUE) != CSTR_EQUAL)
+	{
+		whyNot = "it lies outside the folder (where it really is, after every link and junction, isn't inside it)";
+		return false;
+	}
+
+	return true;
+}
+
+// Opens folder/name to READ it, only when it is a plain file inside folder with one name (the top of this file, PlainRead_Open):
+//   1. The folder is opened and held while the file is opened, without FILE_SHARE_DELETE, so that it can't be renamed, or swapped for a
+//      junction, meanwhile. The folder itself is followed as it is: if it is a junction, that is where the player put it, as for a write
+//      (WHAT IS GUARDED, above).
+//   2. The file is opened by its name in that folder, to read (GENERIC_READ, shared only for reading), following whatever Windows follows.
+//   3. What is open is judged, never the name: a file on a disk, not a folder, with exactly one name (PlainWrite_FileWhy), and its final
+//      path inside the held folder's (PlainWrite_InsideFolder). So a symbolic link inside the folder that leads out of it, a junction in it
+//      to another folder, and a second name (a hard link) of a file elsewhere are each refused, and nothing is read from them.
+// Nothing is read here: the caller reads through the handle given back, and bounds how much (ReadShaderBytes and render_gl.cpp's ReadTheText
+// ask its size first).
+// Gives back the open file, or INVALID_HANDLE_VALUE with why set (words for the log) and Windows' last error set. why is left empty when
+// nothing is at the name, or the folder isn't there (Windows' ERROR_FILE_NOT_FOUND or ERROR_PATH_NOT_FOUND), so that a caller can tell a
+// file that isn't there from one refused. why is never null.
+inline HANDLE PlainRead_Open(const std::string &folder, const std::string &name, std::string *why)
+{
+	why->clear();
+	HANDLE const held = ::CreateFileA(folder.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+		FILE_FLAG_BACKUP_SEMANTICS, NULL);
+
+	if (held == INVALID_HANDLE_VALUE)
+	{
+		DWORD const error = ::GetLastError();
+
+		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+		{
+			*why = PlainWrite_Error("its folder can't be opened", error);
+		}
+
+		::SetLastError(error);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	BY_HANDLE_FILE_INFORMATION aboutFolder = {};
+
+	if (!::GetFileInformationByHandle(held, &aboutFolder) || (aboutFolder.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+	{
+		::CloseHandle(held);
+		*why = "what should be its folder isn't a folder";
+		::SetLastError(ERROR_DIRECTORY);
+		return INVALID_HANDLE_VALUE;
+	}
+
+	HANDLE file = ::CreateFileA((folder + "/" + name).c_str(), GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	DWORD error = ::GetLastError();
+
+	if (file == INVALID_HANDLE_VALUE)
+	{
+		if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+		{
+			*why = PlainWrite_Error("it can't be opened", error);
+		}
+	}
+	else
+	{
+		BY_HANDLE_FILE_INFORMATION what = {};
+		std::string whyNot = PlainWrite_FileWhy(file, &what);
+
+		if (whyNot.empty())
+		{
+			PlainWrite_InsideFolder(held, file, &whyNot);
+		}
+
+		if (!whyNot.empty())
+		{
+			::CloseHandle(file);
+			file = INVALID_HANDLE_VALUE;
+			*why = whyNot;
+			error = ERROR_ACCESS_DENIED;
+		}
+	}
+
+	::CloseHandle(held);
+
+	if (file == INVALID_HANDLE_VALUE)
+	{
+		::SetLastError(error);
+	}
+
+	return file;
 }
 
 // Opens path to write it, as the top of this file says. access, share and flags are CreateFile's (flags: its attributes and FILE_FLAG_s

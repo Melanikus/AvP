@@ -11,6 +11,11 @@
 // a folder that isn't there, and on a device's name (NUL), which a plain CreateFile opens as the device: writes vanish there, and the
 // game thinks it saved. Then, by reading the source, that every way the game writes a file goes through it.
 //
+// It tries PlainRead_Open too (added 2026-12-18 for the AvP port, the second review of AvP #477), the same rules for a read inside one folder,
+// which the game's shaders are read with: a file in the folder, or in one below it, is read; a file outside it, one in a folder beside it whose
+// name starts the same, a folder's name and a device's name are refused; and, where links are made, a second name of a file outside, and a
+// symbolic link and a junction that lead out of the folder, are refused, while a link and a junction that stay inside it are read.
+//
 // The links themselves (a hard link, a symbolic link to a file and to nothing, a junction for the folder) are only made on GitHub's
 // machines, where GITHUB_ACTIONS is set, because making links is what antivirus programs watch for. Anywhere else the test says they
 // were skipped.
@@ -315,6 +320,77 @@ static void TestSameFolder(const std::string &base)
 	::RemoveDirectoryA(b.c_str());
 }
 
+// ---- PlainRead_Open: a read only inside its folder (added 2026-12-18 for the AvP port, the second review of AvP #477) --------------------
+
+// What a read through PlainRead_Open(folder, name) gives: the file's first bytes, or "(refused: <why>)", or "(not there)" when it gives back
+// no file and no words
+static std::string PlainRead(const std::string &folder, const std::string &name)
+{
+	std::string why;
+	HANDLE const file = PlainRead_Open(folder, name, &why);
+
+	if (file == INVALID_HANDLE_VALUE)
+	{
+		return why.empty() ? "(not there)" : "(refused: " + why + ")";
+	}
+
+	char bytes[256];
+	DWORD got = 0;
+	bool const read = ::ReadFile(file, bytes, sizeof(bytes), &got, NULL) != 0;
+	::CloseHandle(file);
+	return read ? std::string(bytes, got) : "(not read)";
+}
+
+static bool Refused(const std::string &read)
+{
+	return read.compare(0, 9, "(refused:") == 0;
+}
+
+static void TestPlainRead(const std::string &base)
+{
+	puts("PlainRead_Open: a file is read only when it is a plain file inside its folder");
+
+	// a folder (the game's shaders, say), a folder below it, a folder beside it whose name starts the same, and a file outside
+	std::string const folder = base + "\\shaders", below = folder + "\\sub", beside = base + "\\shaders2", outside = base + "\\outside.fxh";
+	::CreateDirectoryA(folder.c_str(), NULL);
+	::CreateDirectoryA(below.c_str(), NULL);
+	::CreateDirectoryA(beside.c_str(), NULL);
+	WriteWholeFile(folder + "\\one.fxh", "in the folder");
+	WriteWholeFile(below + "\\two.fxh", "one below");
+	WriteWholeFile(beside + "\\three.fxh", "beside it");
+	WriteWholeFile(outside, "outside");
+
+	Check(PlainRead(folder, "one.fxh") == "in the folder", "a file in the folder is read");
+	Check(PlainRead(folder, "sub/two.fxh") == "one below", "and one in a folder below it");
+	Check(PlainRead(base + "\\SHADERS", "ONE.fxh") == "in the folder", "the folder and the file named in other capitals are the same ones");
+
+	// Windows opens these names (".." is read as the folder above), so only the check of what was opened refuses them
+	Check(ReadWholeFile(folder + "\\..\\outside.fxh") == "outside", "(a plain open of ../outside.fxh from the folder reads the file outside)");
+	std::string const up = PlainRead(folder, "../outside.fxh");
+	Check(Refused(up) && up.find("outside the folder") != std::string::npos, ("a file outside the folder is refused: " + up).c_str());
+	std::string const sideways = PlainRead(folder, "../shaders2/three.fxh");
+	Check(Refused(sideways) && sideways.find("outside the folder") != std::string::npos,
+		("a file in the folder beside it, whose name starts the same (shaders, shaders2), is refused: " + sideways).c_str());
+
+	Check(PlainRead(folder, "none.fxh") == "(not there)", "a file that isn't there is not there, with no words for the log");
+	Check(PlainRead(base + "\\no folder", "one.fxh") == "(not there)", "and so is a file in a folder that isn't there");
+	std::string const folderNamed = PlainRead(folder, "sub");
+	Check(Refused(folderNamed), ("a folder's name is refused: " + folderNamed).c_str());
+	std::string const device = PlainRead(folder, "NUL");
+	Check(Refused(device) && device.find("on a disk") != std::string::npos, ("a device's name (NUL) is refused: " + device).c_str());
+	std::string const fileAsFolder = PlainRead(outside, "one.fxh");
+	Check(Refused(fileAsFolder) || fileAsFolder == "(not there)", ("a file given as the folder is no folder: " + fileAsFolder).c_str());
+	Check(ReadWholeFile(outside) == "outside", "and nothing was changed outside");
+
+	::DeleteFileA((folder + "\\one.fxh").c_str());
+	::DeleteFileA((below + "\\two.fxh").c_str());
+	::DeleteFileA((beside + "\\three.fxh").c_str());
+	::DeleteFileA(outside.c_str());
+	::RemoveDirectoryA(below.c_str());
+	::RemoveDirectoryA(folder.c_str());
+	::RemoveDirectoryA(beside.c_str());
+}
+
 // ---- A whole file at once, and a copy (Frost's review of #294: the D3DX pictures, the level backup) ----------------------------------------
 
 static void TestWholeFileAndCopy(const std::string &base)
@@ -583,6 +659,87 @@ static void TestLinks(const std::string &base)
 	::DeleteFileA(other.c_str());
 	::DeleteFileA(target.c_str());
 	::DeleteFileA(nothing.c_str());
+}
+
+// PlainRead_Open with links (made only on GitHub's machines, as above): each leads from inside the folder to a file outside it, and is first
+// shown to lead there, so a refusal is the check's and not a link that was never made
+static void TestPlainReadLinks(const std::string &base)
+{
+	puts("PlainRead_Open with links (made only on GitHub's machines)");
+
+	if (!getenv("GITHUB_ACTIONS"))
+	{
+		puts("  (links not tried here: they only run on GitHub's machines, where GITHUB_ACTIONS is set)");
+		return;
+	}
+
+	std::string const folder = base + "\\read folder", inner = folder + "\\sub", away = base + "\\away";
+	::CreateDirectoryA(folder.c_str(), NULL);
+	::CreateDirectoryA(inner.c_str(), NULL);
+	::CreateDirectoryA(away.c_str(), NULL);
+	WriteWholeFile(folder + "\\plain.fxh", "plain");
+	WriteWholeFile(inner + "\\below.fxh", "below");
+	WriteWholeFile(away + "\\secret.fxh", "from outside");
+
+	// a second name, inside the folder, of a file outside it
+	std::string const second = folder + "\\second.fxh";
+
+	if (::CreateHardLinkA(second.c_str(), (away + "\\secret.fxh").c_str(), NULL))
+	{
+		Check(ReadWholeFile(second) == "from outside", "(the second name reads the file outside)");
+		std::string const read = PlainRead(folder, "second.fxh");
+		Check(Refused(read) && read.find("names of the same file") != std::string::npos, ("a second name (a hard link) of a file outside is refused: " + read).c_str());
+		::DeleteFileA(second.c_str());
+	}
+	else
+	{
+		Check(false, "a second name for a file can be made on GitHub's machine, so that a read of it can be tried");
+	}
+
+	// symbolic links (a WHOLE path as the target, as above): one leading out of the folder, and one that stays inside it
+	std::string const out = folder + "\\out.fxh", stays = folder + "\\stays.fxh";
+
+	if (::CreateSymbolicLinkA(out.c_str(), WholePath(away + "\\secret.fxh").c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) &&
+		::CreateSymbolicLinkA(stays.c_str(), WholePath(folder + "\\plain.fxh").c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+	{
+		Check(ReadWholeFile(out) == "from outside", "(the symbolic link leads out of the folder)");
+		std::string const read = PlainRead(folder, "out.fxh");
+		Check(Refused(read) && read.find("outside the folder") != std::string::npos, ("a symbolic link leading out of the folder is refused: " + read).c_str());
+		Check(PlainRead(folder, "stays.fxh") == "plain", "a symbolic link to a file inside the folder is read: what it leads to is inside");
+	}
+	else
+	{
+		Check(false, "symbolic links can be made on GitHub's machine, so that reads through them can be tried");
+	}
+
+	::DeleteFileA(out.c_str());
+	::DeleteFileA(stays.c_str());
+
+	// junctions: one in the folder leading to a folder outside, one leading to a folder inside, and the folder itself one (the player's)
+	std::string const link = folder + "\\link", within = folder + "\\within", whole = base + "\\whole junction";
+
+	if (MakeJunction(link, away) && MakeJunction(within, inner) && MakeJunction(whole, folder))
+	{
+		Check(ReadWholeFile(link + "\\secret.fxh") == "from outside", "(the junction leads out of the folder)");
+		std::string const read = PlainRead(folder, "link/secret.fxh");
+		Check(Refused(read) && read.find("outside the folder") != std::string::npos, ("a file through a junction leading out of the folder is refused: " + read).c_str());
+		Check(PlainRead(folder, "within/below.fxh") == "below", "a file through a junction to a folder inside it is read");
+		Check(PlainRead(whole, "plain.fxh") == "plain", "and when the folder itself is a junction, its files are read (where the player put it)");
+	}
+	else
+	{
+		Check(false, "junctions can be made on GitHub's machine, so that reads through them can be tried");
+	}
+
+	::RemoveDirectoryA(link.c_str());   // each takes the junction itself away, never what it leads to
+	::RemoveDirectoryA(within.c_str());
+	::RemoveDirectoryA(whole.c_str());
+	::DeleteFileA((folder + "\\plain.fxh").c_str());
+	::DeleteFileA((inner + "\\below.fxh").c_str());
+	::DeleteFileA((away + "\\secret.fxh").c_str());
+	::RemoveDirectoryA(inner.c_str());
+	::RemoveDirectoryA(folder.c_str());
+	::RemoveDirectoryA(away.c_str());
 }
 
 // ---- By reading: every way the game writes goes through it ------------------------------------------------------------------------
@@ -1081,10 +1238,12 @@ int main()
 	TestOpenRefusals(base);
 	TestFOpen(base);
 	TestSameFolder(base);
+	TestPlainRead(base);
 	TestWholeFileAndCopy(base);
 	TestExclusiveMode(base);
 	TestFileStream(base);
 	TestLinks(base);
+	TestPlainReadLinks(base);
 	TestTheSweepItself();
 	TestTheSweepsWork();
 	TestTheGameUsesIt();

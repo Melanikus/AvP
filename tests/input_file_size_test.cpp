@@ -550,13 +550,12 @@ static const Reader kReaders[] = {
 	{ "avpx/engine/files/level_log.h",                   { 0, 1, 0, 0, 0, 0, 0 }, "reads only its own first line back" },
 	{ "avpx/engine/files/log_files.h",                   { 0, 3, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
 	{ "avpx/testing/support/mark_files.h",                  { 0, 1, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
-	{ "avpx/engine/files/plain_write.h",                 { 2, 5, 0, 0, 0, 0, 0 }, "PlainWrite_FOpen's FILE (_fdopen, fdopen) and PlainWrite_Open write (with a mode holding + they read too: the doors ask that size, part 5, and no other code asks one); PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
-	{ "avpx/platform/linux/plain_write_posix.h",           { 0, 0, 0, 0, 3, 0, 0 }, "the Linux body of PlainWrite_Open: the folder's handle (O_DIRECTORY), then openat in it, to write (to read too only for a mode with +, as plain_write.h's row says)" },
-	{ "avpx/renderer/opengl/render_gl.cpp",                 { 0, 0, 6, 0, 0, 0, 0 }, "the shaders, at most its kMostShaderFileBytes (256 KB); its other stream only sees whether a file is there" },
+	{ "avpx/engine/files/plain_write.h",                 { 2, 7, 0, 0, 0, 0, 0 }, "PlainWrite_FOpen's FILE (_fdopen, fdopen) and PlainWrite_Open write (with a mode holding + they read too: the doors ask that size, part 5, and no other code asks one); PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number; PlainRead_Open opens a folder only to hold it, and hands its file back unread: the caller bounds the read (ReadShaderBytes, at most kMostShaderFileBytes)" },
+	{ "avpx/platform/linux/plain_write_posix.h",           { 0, 0, 0, 0, 5, 0, 0 }, "the Linux body of PlainWrite_Open: the folder's handle (O_DIRECTORY), then openat in it, to write (to read too only for a mode with +, as plain_write.h's row says); and of PlainRead_Open: the folder's handle, then openat in it (O_NOFOLLOW, O_NONBLOCK), its file handed back unread: the caller bounds the read (render_gl.cpp's ReadTheText asks its size)" },
 	{ "avpx/engine/network/servers_cfg_file.cpp",          { 0, 1, 0, 0, 0, 0, 0 }, "reads at most kServersCfgMostBytes + 1 bytes" },
 	{ "avpx/engine/network/servers_yes_store.cpp",         { 0, 2, 0, 0, 0, 0, 0 }, "reads at most the room its caller gives; the other makes a new file (CREATE_NEW) to write" },
 	{ "avpx/engine/files/utilities.cpp",                 { 4, 2, 0, 0, 0, 0, 0 }, "avp_fopen, avp_open_userfile and avp_CreateFile, the doors themselves (part 5)" },
-	{ "avpx/renderer/direct3d9/d3_func.cpp",                 { 0, 1, 6, 0, 0, 0, 0 }, "ReadShaderBytes: a plain file on a disk, its size asked of the open file, at most kMostShaderFileBytes (4 MB); its two streams only see whether a file is there" },
+	{ "avpx/renderer/direct3d9/d3_func.cpp",                 { 0, 0, 6, 0, 0, 0, 0 }, "ReadShaderBytes opens through plain_write.h's PlainRead_Open, then asks the open file its size and reads at most kMostShaderFileBytes (4 MB); its two streams only see whether a file is there" },
 	{ "avpx/platform/linux/include/windows_small_poc.h", { 1, 0, 0, 0, 0, 0, 0 }, "/dev/urandom, a fixed count of bytes" },
 	{ "avpx/platform/linux/os_compat_posix.cpp",         { 1, 3, 0, 0, 1, 0, 0 }, "/proc/self/status a line at a time into 256 bytes; PosixShim_CreateFileA and W, and their open, are the Linux body of the doors" },
 	{ "avpx/platform/linux/include/windows.h", { 0, 8, 0, 0, 0, 0, 0 }, "the #defines that make CreateFile, CreateFileA and CreateFileW the Linux shim's (os_compat_posix.cpp's PosixShim_CreateFileA and W), and their declarations: no open of its own" },
@@ -1080,12 +1079,16 @@ static void TestEveryOtherReader()
 		Count(d3d, "fileOpenTest.close();") == 2, "avpx/renderer/direct3d9/d3_func.cpp's two other streams (fileOpenTest) are only opened, asked "
 		"whether they are good, and closed: they read nothing, as its row says");
 
+	// render_gl.cpp has no row: it opens a shader file only through plain_write.h's PlainRead_Open (whose row counts its opens) and reads
+	// through the handle given back, which the list doesn't count, so its bound is checked here
 	const std::string gl = Squeezed(CodeOnlyOf("avpx/renderer/opengl/render_gl.cpp"));
-	const size_t cardLayer = gl.find("bool TheCardLayerHasIt(const std::string &glslName) {");
-	const size_t cardLayerEnd = cardLayer == std::string::npos ? std::string::npos : gl.find("return file.good(); }", cardLayer);
-	Check(Count(gl, "TheCardLayerHasIt(const std::string &glslName) {") == 1 && cardLayerEnd != std::string::npos &&
-		CountWord(gl.substr(cardLayer, cardLayerEnd - cardLayer), "file") == 1 && Count(gl.substr(cardLayer, cardLayerEnd - cardLayer), "std::ifstream file(") == 1,
-		"avpx/renderer/opengl/render_gl.cpp's other stream (TheCardLayerHasIt) is only opened and asked whether it is good: it reads nothing, as its row says");
+	// (CodeOnly makes each number and each "..." one space, so the words checked hold neither)
+	Check(Count(gl, "PlainRead_Open(") == 2 && Count(gl, "HANDLE const file = PlainRead_Open(folder, glslName, &refused);") == 1 &&
+		Count(gl, "HANDLE const file = PlainRead_Open(std::string(kShaderFolder) +") == 1 && Count(gl, "glslName, &refused);") == 2 &&
+		Count(gl, "if ((unsigned long long)size.QuadPart > kMostShaderFileBytes)") == 1 && Count(gl, "ReadFile(") == 1 &&
+		Count(gl, "(DWORD)text.size(), &got, NULL)") == 1,
+		"avpx/renderer/opengl/render_gl.cpp opens a shader file only through PlainRead_Open: ReadTheText asks the open file its size, refuses one bigger "
+		"than kMostShaderFileBytes (256 KB) and reads that size through the handle; TheCardLayerHasIt reads nothing");
 
 	for (const char *writer : { "avpx/engine/files/log_files.h", "avpx/testing/support/mark_files.h" })
 	{
