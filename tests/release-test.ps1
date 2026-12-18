@@ -3064,8 +3064,8 @@ function Make-GoodPackage
     foreach ($name in 'License.txt', 'PLAYTEST.md') { Write-File (Join-Path $package $name) $name }
     foreach ($name in $packagePrograms) { Write-File (Join-Path $package "bin/$name") "bin/$name" }
     Write-File (Join-Path $package 'BUILD.txt') "avpx_main $commit"
-    Write-File (Join-Path $package 'avpx/shaders/hlsl/reliefMain.psh') 'shader one'
-    Write-File (Join-Path $package 'avpx/shaders/hlsl/volume.vsh') 'shader two'
+    Write-File (Join-Path $package 'shaders/reliefMain.psh') 'shader one'
+    Write-File (Join-Path $package 'shaders/volume.vsh') 'shader two'
     Write-File (Join-Path $packageRepository 'avpx/shaders/hlsl/reliefMain.psh') 'shader one'
     Write-File (Join-Path $packageRepository 'avpx/shaders/hlsl/volume.vsh') 'shader two'
     # One of our game files, in a folder, as the game folder wants it, with the commit's list naming it
@@ -3241,17 +3241,17 @@ Remove-Item -LiteralPath (Join-Path $package 'SHA256SUMS.txt')
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'SHA256SUMS.txt is not in the package' 'a package with no list of hashes is refused'
 
 Make-GoodPackage
-Remove-Item -LiteralPath (Join-Path $package 'avpx/shaders/hlsl/reliefMain.psh')
+Remove-Item -LiteralPath (Join-Path $package 'shaders/reliefMain.psh')
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'the shader reliefMain.psh is not in the package' 'a missing shader is refused'
 
 Make-GoodPackage
-Write-File (Join-Path $package 'avpx/shaders/hlsl/reliefMain.psh') 'some other shader'
+Write-File (Join-Path $package 'shaders/reliefMain.psh') 'some other shader'
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) "the shader reliefMain.psh in the package isn't the one in this commit" 'a different shader is refused'
 
 Make-GoodPackage
-Remove-Item -Recurse -LiteralPath (Join-Path $packageRepository 'shaders')
+Remove-Item -Recurse -LiteralPath (Join-Path $packageRepository 'avpx/shaders/hlsl')
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'this commit has no shaders' 'no shaders to compare with is refused'
 
 Make-GoodPackage
@@ -3321,7 +3321,7 @@ foreach ($badPicture in 'graphics/AvPx/planets/Moon.dds', ('graphics/AvPx/planet
     Expect-Refused 'check-release-package.ps1' (Package-Arguments) "package-files/SHA256SUMS.txt has a line that isn't a hash and a file in the game folder: $pictureHash  $badPicture" "a picture's name the game doesn't allow is refused by the list's rule: $badPicture"
 }
 
-foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  avpx/shaders/hlsl/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe', ('0' * 64) + '  sound/other.wav', ('0' * 64) + '  sound/Echo_Click.wav', ('0' * 64) + '  graphics/echo_click.wav'))
+foreach ($badLine in @(('0' * 64) + '  ../outside.rif', ('0' * 64) + '  C:/elsewhere.rif', 'not-a-hash  avp_huds/Ours.rif', ('0' * 64) + '  avp_huds/a[1].rif', ('0' * 64) + '  /root.rif', ('0' * 64) + '  PLAYTEST.md', ('0' * 64) + '  shaders/reliefMain.psh', ('0' * 64) + '  avp_huds/run.bat', ('0' * 64) + '  bin/AvPx.exe', ('0' * 64) + '  sound/other.wav', ('0' * 64) + '  sound/Echo_Click.wav', ('0' * 64) + '  graphics/echo_click.wav'))
 {
     Make-GoodPackage
     Write-File (Join-Path $packageRepository 'package-files/SHA256SUMS.txt') $badLine
@@ -3338,7 +3338,7 @@ Write-File (Join-Path $package 'other.exe') 'a program'
 Write-Sums
 Expect-Refused 'check-release-package.ps1' (Package-Arguments) 'other.exe is in the package' 'a second program is refused'
 
-foreach ($stray in 'evil.dll', 'bin/run.bat', 'bin/more/extra.dll', 'avpx/shaders/hlsl/start.cmd')
+foreach ($stray in 'evil.dll', 'bin/run.bat', 'bin/more/extra.dll', 'shaders/start.cmd')
 {
     Make-GoodPackage
     Write-File (Join-Path $package $stray) 'something Windows runs'
