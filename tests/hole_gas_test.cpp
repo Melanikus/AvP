@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -215,7 +216,12 @@ static std::string ReadSourceFile(char const *name)
 	std::stringstream all;
 
 	all << file.rdbuf();
-	return all.str();
+
+	// A Windows checkout ends each line with \r\n and a Linux one with \n: the \r is dropped, so a line this test copies is the same
+	// text on both
+	std::string text = all.str();
+	text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+	return text;
 }
 
 // The number after "static const float <name>" and its "=", or NAN if the line isn't there
@@ -684,7 +690,7 @@ static void TestThePulsarHasItsOwnShaderAndCoversNothing()
 	std::string const pulsar = ReadSourceFile("avpx/shaders/hlsl/lightSkyPulsar.psh");
 	char const *const sunLines[] = {
 		"return IsSkyPulsar(sky.body) ? 0.0 : DrawnWidthOf(sky);",
-		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\r\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
+		"drawnSky[which].width = CoverWidthOf(systemSky[which]);\n\t\tsystemDrawnHalf[which] = drawnSky[which].width / 2.0;",
 		"double const half = systemDrawnHalf[which];",
 		"candidates[which] = { apart, CoverWidthOf(sky), sky.distanceKm };",
 		"bool const coversWhole = coverBody >= 0 && sunAtHere >= 0 && CoverWidthOf(systemSky[coverBody]) >=" };
@@ -714,8 +720,8 @@ static void TestThePulsarIsStillCovered()
 	std::string const lights = ReadSourceFile("avpx/renderer/direct3d9/pixel_lights.cpp");
 
 	Check(!sun.empty() && !lights.empty(), "sun_light.cpp and pixel_lights.cpp are read");
-	Check(sun.find("double const asCoverer = drawnSky[which].width;\r\n\r\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\r\n"
-			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\r\n"
+	Check(sun.find("double const asCoverer = drawnSky[which].width;\n\n\t\tdrawnSky[which].width = DrawnWidthOf(systemSky[which]);\n"
+			"\t\tsystemCovered[which] = (which == sunEntry) ? systemSunCovered : StarSystem::SunCovered(drawnSky, systemSkyCount, which);\n"
 			"\t\tdrawnSky[which].width = asCoverer;") != std::string::npos,
 		"each star's own cover is measured at its drawn width, the pulsar's too, and it is 0 wide again for every other star's");
 	Check(lights.find("LogString(\"sky bodies: the pulsar's shader (lightSkyPulsar.psh) couldn't be made, so the pulsar isn't drawn (said once)\");")
