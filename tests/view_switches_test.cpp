@@ -588,7 +588,7 @@ static void TheRealGame()
 	Check(!Has(playerCanAct, "DevMode") && !Has(playerCanAct, "I_No_Network"), "which is neither of those two");
 	Check(Has(playerCanAct, "AvP.MainLoopRunning"), "but a level being played, so a letter typed into a main menu doesn't press them");
 	Check(Has(playerCanAct, "!InGameMenusAreRunning()"), "and no menu open in that level");
-	Check(Has(playerCanAct, "IOFOCUS_AcceptControls() && !(IOFOCUS_Get() & IOFOCUS_OSK)"), "and do nothing while typing");
+	Check(Has(playerCanAct, "IOFOCUS_AcceptControls()"), "and do nothing while typing");
 	Check(Has(keys, "if (PlayerKeysCanAct())"), "the rendering and shadows keys ask that, so they work for everyone");
 	Check(Has(render, "if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))"), "and the dev views' key asks for -dev as well");
 	Check(Has(render, "Not while typing, like J.\n\tif (DevKeysCanAct())"), "and so do F7, F8 and the shoot tool's keys");

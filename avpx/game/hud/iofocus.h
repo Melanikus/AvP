@@ -4,6 +4,11 @@
 
 	Created 21/11/97 by DHM: is input focus set to normal controls,
 	or to typing?
+
+	Modified 2026-12-18 for the AvP port:
+	  IOFOCUS_Set, IOFOCUS_Get and the focus they kept (IOFOCUS_GAME, IOFOCUS_OLDCONSOLE, IOFOCUS_OSK) are gone: only the
+	  second console, which was never shown, set it, and that console is gone, so the focus never changed. The 1999
+	  console's typing switch (IOFOCUS_AcceptControls, IOFOCUS_AcceptTyping, IOFOCUS_Toggle) stays
 */
 
 #ifndef _iofocus
@@ -36,15 +41,6 @@
 
 		#define IOFOCUS_Toggle() ((void) 0)
 	#endif /* UseGadgets */
-
-	// bjd
-	#define IOFOCUS_GAME		0x0001
-	#define	IOFOCUS_OLDCONSOLE	0x0004
-	#define	IOFOCUS_OSK			0x0008
-
-	void IOFOCUS_Set(int focus);
-	int IOFOCUS_Get();
-
 
 /* End of the header ****************************************************/
 #endif

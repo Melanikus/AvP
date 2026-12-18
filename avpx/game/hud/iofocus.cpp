@@ -5,6 +5,8 @@
  *    AUTHOR: David Malcolm
  *
  *    HISTORY:  Created 21/11/97
+ *              Modified 2026-12-18 for the AvP port: IOFOCUS_Get, IOFOCUS_Set and the focus they kept are gone (only
+ *              the second console, which was never shown, set it, and that console is gone)
  *
  *******************************************************************/
 
@@ -37,7 +39,6 @@ extern int InGameMenusAreRunning(void);
 
 /* Internal globals ************************************************/
 static bool iofocus_AcceptTyping = false;
-static int ioFocus = IOFOCUS_GAME;
 
 /* Exported function definitions ***********************************/
 bool IOFOCUS_AcceptControls(void)
@@ -48,16 +49,6 @@ bool IOFOCUS_AcceptControls(void)
 bool IOFOCUS_AcceptTyping(void)
 {
 	return iofocus_AcceptTyping;
-}
-
-int IOFOCUS_Get()
-{
-	return ioFocus;
-}
-
-void IOFOCUS_Set(int focus)
-{
-	ioFocus = focus;
 }
 
 void IOFOCUS_Toggle(void)

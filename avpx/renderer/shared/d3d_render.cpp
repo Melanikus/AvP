@@ -1,4 +1,7 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-18 for the AvP port:
+//   the second console, which was never shown, is gone: the frame's end no longer draws it, and the player's keys no longer ask for
+//   an input focus that nothing set (only that console set it; the on-screen keyboard is switched off)
 // Modified 2026-12-15 for the AvP port:
 //   builds on Linux too: the renderer's record (d3d) and the corners' structs are render_common.h's, the D3DX maths on the main path is
 //   render_math.h's (R_Vec3TransformCoord and the rest), and what talks to Direct3D 9 itself is only built with it (USE_D3D9): a
@@ -13766,7 +13769,7 @@ extern int InGameMenusAreRunning(void);
 
 static bool PlayerKeysCanAct()
 {
-	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls() && !(IOFOCUS_Get() & IOFOCUS_OSK);
+	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
 // And a developer's key? Only with -dev as well, and not in a network game.
