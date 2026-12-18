@@ -197,6 +197,32 @@ Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/game.cpp' = (Game-With 'Lone
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Text.Contains('The game uses all 1 functions')) "the one new function is counted, so a pass means something was looked at. It said: $($result.Text)"
 
+# --- Files that moved (the folder move of 2026-12): tools/moved-files.tsv says where each moved file was at the fixed commit, so a function that only moved
+# with its file is not a new function. Without the list every function of every moved file is new, and the release's first job refuses the whole game.
+function Make-MovedGame([bool]$withList, [string]$moreInTheMovedFile)
+{
+    Clear-Work
+    & git -C $work init -q
+    Write-File (Join-Path $work '3dc/game.cpp') (Game-With '')
+    Write-File (Join-Path $work '3dc/old.cpp') "void Old(int x)`n{`n}`n"
+    Commit-Work
+    $script:firstCommit = & git -C $work rev-parse HEAD
+    & git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+    Write-File (Join-Path $work '3dc/moved_old.cpp') ("void Old(int x)`n{`n}`n" + $moreInTheMovedFile)
+
+    if ($withList) { Write-File (Join-Path $work 'tools/moved-files.tsv') "old`tnew`n3dc/old.cpp`t3dc/moved_old.cpp`n" }
+
+    Commit-Work
+}
+
+Make-MovedGame $true ''
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a function that only moved with its file, named in tools/moved-files.tsv, is not new. It said: $($result.Text)"
+Make-MovedGame $false ''
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Old (3dc/moved_old.cpp:1)' 'the same move with no list: its functions are new, and refused'
+Make-MovedGame $true "`nvoid Fresh()`n{`n}`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Fresh (3dc/moved_old.cpp:5)' 'a function added to a moved file is new, and refused'
+
 # --- The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"): a function only the editor's own code calls is used, under the same
 # rules as the game's. Each row is the game with Lonely added and nothing in it calling it, beside a made-up editor, a git repository of its own with
 # the row's files in one commit, as release.yml's checkout of the editor's code is.

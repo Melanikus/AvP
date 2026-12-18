@@ -275,9 +275,31 @@ if ($LASTEXITCODE -ne 0)
     Stop-Check "commit $Since isn't here, so nothing can be compared with it"
 }
 
+# FILES THAT MOVED (the folder move of 2026-12): tools/moved-files.tsv, one line "old path, a tab, new path" for each file the move renamed, is read from this
+# commit when it is there. The tree at $Since has each such file under its OLD path, so a function that only moved with its file is not a new function:
+# without this list every function of every moved file would be new, and the release's first job would refuse the whole game.
+$movedFrom = @{}
+
+# (ls-tree, not cat-file -e: git's message about a missing file is an error to Windows PowerShell 5.1 under -ErrorAction Stop, and an empty list is an answer)
+if ((Ask-Git @('ls-tree', '--name-only', 'HEAD', '--', 'tools/moved-files.tsv')).Count -gt 0)
+{
+    foreach ($line in (Ask-Git @('show', 'HEAD:tools/moved-files.tsv')))
+    {
+        $columns = $line.TrimEnd("`r") -split "`t"
+
+        if ($columns.Count -ge 2 -and $columns[0] -ne 'old' -and $columns[0] -ne '' -and $columns[1] -ne '')
+        {
+            $movedFrom[$columns[1]] = $columns[0]
+        }
+    }
+}
+
+# The folders the files were in at $Since: today's game folders, and the first part of every old path in the list
+$oldFolders = @($gameFolders) + @($movedFrom.Values | ForEach-Object { ($_ -split '/')[0] }) | Sort-Object -Unique
+
 $wasThere = New-Object 'System.Collections.Generic.HashSet[string]'
 
-foreach ($path in (Ask-Git (@('ls-tree', '-r', '--name-only', $Since, '--') + $gameFolders)))
+foreach ($path in (Ask-Git (@('ls-tree', '-r', '--name-only', $Since, '--') + $oldFolders)))
 {
     [void]$wasThere.Add($path)
 }
@@ -288,7 +310,8 @@ $notUsed = New-Object 'System.Collections.Generic.List[string]'
 
 foreach ($path in $changed)
 {
-    $before = if ($wasThere.Contains($path)) { Get-Functions (Ask-Git @('show', "${Since}:$path")) } else { $null }
+    $source = if ($movedFrom.ContainsKey($path)) { $movedFrom[$path] } else { $path }
+    $before = if ($wasThere.Contains($source)) { Get-Functions (Ask-Git @('show', "${Since}:$source")) } else { $null }
     $after = Get-Functions (Ask-Git @('show', "HEAD:$path"))
 
     foreach ($function in $after.GetEnumerator())
