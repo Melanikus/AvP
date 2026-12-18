@@ -13,17 +13,19 @@
 #   hudson-asleep is tools/check-hudson-asleep.ps1
 #   online-play is tools/check-online-play.ps1
 #   new-functions is tools/check-new-functions.ps1
+#   input-file-size is tests/input_file_size_test.cpp, part 6 (every way the game's code opens a file by its name is on that test's list, with its bound)
 #
 # Made by the folder move from each check's own old list, so that each reads exactly the files it read before.
 # Where a single file is listed for a check, that check read the file before the move and not the rest of its folder.
 # avpx/platform (the Linux game's folder with the Windows layer) is read by new-functions only; hudson-asleep and online-play read its shared and windows folders and the two single files, as before the
 # move: reading the rest of linux is owed to both, and comes with the change that makes them read it.
-avpx/engine	hudson-asleep new-functions online-play
-avpx/game	hudson-asleep new-functions online-play
-avpx/platform	new-functions
+# input-file-size reads the five folders under avpx whole: the same code files the test read before the move.
+avpx/engine	hudson-asleep input-file-size new-functions online-play
+avpx/game	hudson-asleep input-file-size new-functions online-play
+avpx/platform	input-file-size new-functions
 avpx/platform/linux/plain_write_posix.h	hudson-asleep online-play
 avpx/platform/linux/platform_name_finder.h	hudson-asleep online-play
 avpx/platform/shared	hudson-asleep online-play
 avpx/platform/windows	hudson-asleep online-play
-avpx/renderer	hudson-asleep new-functions online-play
-avpx/testing	hudson-asleep new-functions online-play
+avpx/renderer	hudson-asleep input-file-size new-functions online-play
+avpx/testing	hudson-asleep input-file-size new-functions online-play

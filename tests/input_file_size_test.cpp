@@ -18,10 +18,10 @@
 // and, by reading the source, because utilities.cpp and ConfigFile.cpp need the whole game to run:
 //   5. avp_fopen and avp_open_userfile hand the FILE they opened to read to OpenedIfReadable, which asks; avp_CreateFile asks of the handle
 //      it opened to read; Config_Load asks of the stream it opened, and reads nothing when the answer is no;
-//   6. every other way of opening a file, in all the game's source (3dc, win32 and posix): each fopen (and its kin), CreateFile, standard
-//      file stream, POSIX open and D3DX function that reads a file by its name is in a file on the list below (kReaders), as many times as
-//      the list says, with why its size is safe. A new one fails the test, by the file's name, until it goes through a door or is listed
-//      with its own bound (input_file_size.h, THE OTHER WAYS IN).
+//   6. every other way of opening a file, in all the game's source (the folders tools/game-folders.txt names for this test): each fopen
+//      (and its kin), CreateFile, standard file stream, POSIX open and D3DX function that reads a file by its name is in a file on the list
+//      below (kReaders), as many times as the list says, with why its size is safe. A new one fails the test, by the file's name, until it
+//      goes through a door or is listed with its own bound (input_file_size.h, THE OTHER WAYS IN).
 //
 // HOW IT RUNS
 //
@@ -32,6 +32,9 @@
 // check 2 and the archive in check 3 are let through; and with utilities.cpp and ConfigFile.cpp as they were, check 5 fails. With
 // avpx/renderer/direct3d9/d3_func.cpp as it was before 2026-12-18's change (the console's font and a changed shader read by D3DX, by name), check 6 fails and
 // names it.
+//
+// Modified 2026-12-18 for the AvP port, for the folder move: part 6 no longer names the game's folders itself. It reads the lines of
+// tools/game-folders.txt that name it, input-file-size, the one list of where the game's code is, which the move wrote for every check.
 
 #include "FileStream.h"
 #include "FastFile.h"
@@ -226,6 +229,109 @@ static void TestHandleAndFile(const BigFiles &files)
 	}
 }
 
+// ---- Where the game's code is (added 2026-12-18 for the AvP port, for the folder move)
+//
+// Part 6 reads the game's code where tools/game-folders.txt says it is: the lines that name this test, input-file-size. The folder move
+// wrote that file for every check that reads the game by folder, so this test's reading moves with theirs. The file's own first lines say
+// how a line is written: a folder (or one single file), a tab, then the names of the checks that read it, with one space between them. The
+// file is input to this test, so a line is read only when it is plainly that, and its path plainly a path inside the repository: parts of
+// letters, digits, _ . and -, each starting with a letter, a digit or _, split by single /. Any other line is refused, and named in the
+// test's failure, and nothing it names is ever opened.
+
+struct GameFolders
+{
+	std::vector<std::string> entries;   // the folders and single files of this test, as the file names them
+	std::string refused;                // each line refused, with its number
+	int refusedLines = 0;
+};
+
+static bool IsPlainPath(const std::string &path)
+{
+	bool partStarts = true;
+
+	for (char c : path)
+	{
+		const bool letterDigitOrLine = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+
+		if (c == '/' && !partStarts)
+		{
+			partStarts = true;
+		}
+		else if (letterDigitOrLine || (!partStarts && (c == '.' || c == '-')))
+		{
+			partStarts = false;
+		}
+		else
+		{
+			return false;
+		}
+	}
+
+	return !path.empty() && !partStarts;
+}
+
+static GameFolders GameFoldersOfThisTest(const std::string &list)
+{
+	GameFolders folders;
+	std::istringstream lines(list);
+	std::string line;
+	int number = 0;
+
+	while (std::getline(lines, line))
+	{
+		number++;
+
+		if (line.empty() || line[0] == '#')
+		{
+			continue;
+		}
+
+		// The columns, split at each tab, and the names in the second, split at each space
+		std::vector<std::string> columns(1);
+
+		for (char c : line)
+		{
+			if (c == '\t')
+			{
+				columns.emplace_back();
+			}
+			else
+			{
+				columns.back() += c;
+			}
+		}
+
+		if (columns.size() != 2 || !IsPlainPath(columns[0]))
+		{
+			folders.refused += "\n    line " + std::to_string(number) + ": " + line;
+			folders.refusedLines++;
+			continue;
+		}
+
+		bool mine = false;
+		std::string name;
+
+		for (char c : columns[1] + " ")
+		{
+			if (c != ' ')
+			{
+				name += c;
+				continue;
+			}
+
+			mine = mine || name == "input-file-size";
+			name.clear();
+		}
+
+		if (mine)
+		{
+			folders.entries.push_back(columns[0]);
+		}
+	}
+
+	return folders;
+}
+
 // ---- 5. The doors that need the whole game, read as source
 
 static std::string ReadSource(const char *name)
@@ -324,7 +430,7 @@ static std::string CountsText(const ReaderCounts &c)
 		(c.rawStrings ? ", " + std::to_string(c.rawStrings) + " raw string" : std::string());
 }
 
-// THE LIST: every file of 3dc, win32 and posix that opens a file without a door, as of 2026-12-18, how many times, and why the size of
+// THE LIST: every file of the game's code (tools/game-folders.txt) that opens a file without a door, as of 2026-12-18, how many times, and why the size of
 // what it reads is safe (input_file_size.h says the same in words). A file joins it only with its own bound.
 struct Reader
 {
@@ -598,47 +704,105 @@ static void TestEveryOtherReader()
 	const ReaderCounts raw = CountReadersIn("const char *s = R\"(fopen()\";\n");
 	Check(raw.rawStrings == 1, "and an R\"(...)\" string is seen, so a file that holds one fails until the check is taught them");
 
+	// The reading of tools/game-folders.txt, on a text whose answer is known: of these lines only avpx/engine and avpx/platform/linux/game.cpp
+	// are this test's, a name that only looks like its own isn't, and each line that isn't plainly "a path, a tab, the names" is refused and
+	// named, never read
+	const GameFolders knownList = GameFoldersOfThisTest(
+		"# a note, and an empty line\n"
+		"\n"
+		"avpx/engine\thudson-asleep input-file-size\n"
+		"avpx/platform/windows\tnew-functions\n"
+		"avpx/platform/linux/game.cpp\tinput-file-size\n"
+		"notes\tinput-file-sizes\n"
+		"../outside\tinput-file-size\n"
+		"/root\tinput-file-size\n"
+		"C:/drive\tinput-file-size\n"
+		"avpx//engine\tinput-file-size\n"
+		".hidden\tinput-file-size\n"
+		"avpx\\engine\tinput-file-size\n"
+		"avpx/engine input-file-size\n"
+		"avpx/engine\tinput-file-size\tmore\n");
+	Check(knownList.entries == std::vector<std::string>{ "avpx/engine", "avpx/platform/linux/game.cpp" },
+		"the lines of a known list for this test are read: avpx/engine and avpx/platform/linux/game.cpp, and no other");
+	Check(knownList.refusedLines == 8, "and its 8 lines that aren't plain are refused, each named (" + std::to_string(knownList.refusedLines) + "):" + knownList.refused);
+
+	// The game's code, where tools/game-folders.txt says it is (the test runs from the top of the repository)
+	const GameFolders listed = GameFoldersOfThisTest(ReadSource("tools/game-folders.txt"));
+	Check(listed.refusedLines == 0, "every line of tools/game-folders.txt is plainly a path, a tab and the names of the checks that read it" +
+		(listed.refused.empty() ? std::string() : ", but these aren't, and nothing they name is read:" + listed.refused));
+	Check(!listed.entries.empty(), "and it names the game's code for this test, input-file-size");
+
+	std::string twice;
+
+	for (const std::string &outer : listed.entries)
+	{
+		for (const std::string &inner : listed.entries)
+		{
+			if (&inner != &outer && (inner == outer || inner.rfind(outer + "/", 0) == 0))
+			{
+				twice += " " + inner;
+			}
+		}
+	}
+
+	Check(twice.empty(), "and none of it twice, or inside another of its own" + (twice.empty() ? std::string() : " (twice:" + twice + ")"));
+
 	std::map<std::string, ReaderCounts> found;
 	size_t filesRead = 0;
 
-	for (const char *folder : { "avpx/engine", "avpx/game", "avpx/platform", "avpx/renderer", "avpx/testing" })
+	// Reads one file of the game's code, if it is one (by its ending), and keeps its count of ways to open a file. Gives back whether it was code.
+	const auto readOne = [&](const std::filesystem::path &file)
 	{
-		std::error_code error;
+		std::string extension = file.extension().string();
 
-		for (std::filesystem::recursive_directory_iterator at(folder, error), end; !error && at != end; at.increment(error))
+		for (char &letter : extension)
 		{
-			if (!at->is_regular_file())
+			if (letter >= 'A' && letter <= 'Z')
 			{
-				continue;
-			}
-
-			std::string extension = at->path().extension().string();
-
-			for (char &letter : extension)
-			{
-				if (letter >= 'A' && letter <= 'Z')
-				{
-					letter = (char)(letter - 'A' + 'a');
-				}
-			}
-
-			if (extension != ".c" && extension != ".cc" && extension != ".cpp" && extension != ".cxx" && extension != ".h" && extension != ".hpp" &&
-				extension != ".inl")
-			{
-				continue;
-			}
-
-			const std::string name = at->path().generic_string();
-			const ReaderCounts counts = CountReadersIn(ReadSource(name.c_str()));
-			filesRead++;
-
-			if (counts.fopens || counts.createFiles || counts.streams || counts.d3dxFiles || counts.opens || counts.rawStrings)
-			{
-				found[name] = counts;
+				letter = (char)(letter - 'A' + 'a');
 			}
 		}
 
-		Check(!error, std::string("the folder ") + folder + " is read whole" + (error ? ": " + error.message() : std::string()));
+		if (extension != ".c" && extension != ".cc" && extension != ".cpp" && extension != ".cxx" && extension != ".h" && extension != ".hpp" &&
+			extension != ".inl")
+		{
+			return false;
+		}
+
+		const std::string name = file.generic_string();
+		const ReaderCounts counts = CountReadersIn(ReadSource(name.c_str()));
+		filesRead++;
+
+		if (counts.fopens || counts.createFiles || counts.streams || counts.d3dxFiles || counts.opens || counts.rawStrings)
+		{
+			found[name] = counts;
+		}
+
+		return true;
+	};
+
+	for (const std::string &entry : listed.entries)
+	{
+		std::error_code error;
+
+		// A line names a folder, read with everything under it, or one single file of code
+		if (std::filesystem::is_regular_file(entry, error))
+		{
+			Check(readOne(entry), "the file " + entry + " is code, and is read");
+			continue;
+		}
+
+		Check(std::filesystem::is_directory(entry, error), "the folder " + entry + " is there" + (error ? ": " + error.message() : std::string()));
+
+		for (std::filesystem::recursive_directory_iterator at(entry, error), end; !error && at != end; at.increment(error))
+		{
+			if (at->is_regular_file())
+			{
+				readOne(at->path());
+			}
+		}
+
+		Check(!error, "the folder " + entry + " is read whole" + (error ? ": " + error.message() : std::string()));
 	}
 
 	Check(filesRead > 900, "the game's source is read (" + std::to_string(filesRead) + " files; the test runs from the top of the repository)");
