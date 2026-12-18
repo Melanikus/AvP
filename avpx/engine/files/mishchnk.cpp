@@ -1,6 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
-//   File_Chunk::write_file writes only a level the loader reads back: no bigger than kLevelFileMostBytes, unpacked and packed alike
+//   File_Chunk::write_file writes only a level of a size the loader reads back: no bigger than kLevelFileMostBytes, unpacked and packed
+//   alike (the loader's other limits, such as how many chunks a level may have, aren't asked)
 // Modified 2026-12-12 for the AvP port:
 //   a file refused as it's opened or read says why in the level's log (SayWhyTheFileCantBeRead), and so does every refusal
 //   once its chunks are read (RefuseTheLevelFor, chunk.hpp): they said nothing
@@ -559,7 +560,9 @@ BOOL File_Chunk::write_file (const char * fname)
 
 	prepare_for_output();
 
-	// A level is written only if every build would load it back. The loader (this file's other constructor) refuses a level file, and what a
+	// A level is written only if its SIZE is one every build loads back. (Only its size: the loader's other limits, such as the most chunks in
+	// a level, MostChunksInALevel in chunk.hpp, aren't asked here; only an editor session that made over half a million chunks would reach
+	// that one.) The loader (this file's other constructor) refuses a level file, and what a
 	// packed one unpacks to, bigger than kLevelFileMostBytes (level_file_sum.h, 32 MB), so a level bigger than that isn't written at all: the
 	// old one, which can be read, stays in its place. The size is compared as a 64-bit number, before anything is cast. The most is far
 	// below an int's, so every size the chunks write in their 4 bytes (CHUNK_FILL_START), and the level's size the packer takes as an int, fit

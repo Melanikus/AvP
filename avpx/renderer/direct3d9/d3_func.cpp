@@ -77,7 +77,6 @@
 #include "texture_relief.h"
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
-#include <algorithm>   // std::copy, in FileInclude
 #include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
 #include "FileStream.h"   // a picture file read by name (R_CreateTextureFromFile; added 2026-12-18 for the AvP port)
 #include "sha256_stream.h"
@@ -182,8 +181,8 @@ namespace
 		}
 	};
 
-	// The biggest shader file the game reads to check it against its built-in copy. The biggest it has is about 40 KB; a file past this isn't
-	// the one the game was built with, so its shader is compiled from its text, as D3DX reads it.
+	// The biggest shader file the game reads, to check it against its built-in copy or to compile it from its text. The biggest it has is
+	// about 40 KB. A file past this isn't read at all, so its shader isn't compiled, and the log says so.
 	size_t const kMostShaderFileBytes = 4 * 1024 * 1024;
 
 	// The bytes of <name>, a shader or a file one includes, as the compile would read them: the source's text when one is set, else the file
@@ -229,44 +228,48 @@ namespace
 	// asked of the open file, at most kMostShaderFileBytes) and held first to shader_include.h's rules (a plain name inside the folder, at most
 	// so many open at once, at most so many bytes in all). A refused include fails the compile, and the log says which file and why. D3DX
 	// reads nothing from the disk itself. (Added 2026-12-18 for the AvP port: D3DX's own reading opened any name an #include gave.)
+	// The blocks D3DX is handed are shader_include.h's ShaderIncludeBlocks: each is freed once, when D3DX gives it back or when this goes, and
+	// no exception goes back through D3DX's code. (Changed 2026-12-18 for the AvP port, the second review of AvP #477: Close freed whatever
+	// address it was handed, and running out of memory threw through D3DX.)
 	class FileInclude : public ID3DXInclude
 	{
 	public:
-		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : reader(read, shaderBytes) {}
+		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : blocks(read, shaderBytes) {}
 
 		STDMETHOD(Open)(D3DXINCLUDE_TYPE, LPCSTR fileName, LPCVOID, LPCVOID *data, UINT *bytes)
 		{
-			std::vector<char> read;
-			std::string why;
-
-			if (!data || !bytes)
+			try
 			{
-				return E_FAIL;
-			}
+				std::string why;
+				ShaderIncludeBlocks::Answer const answer = blocks.Open(fileName, data, bytes, &why);
 
-			if (!reader.Open(fileName, &read, &why))
-			{
+				if (answer == ShaderIncludeBlocks::kServed)
+				{
+					return S_OK;
+				}
+
+				if (answer == ShaderIncludeBlocks::kOutOfMemory)
+				{
+					why = "A shader include isn't read: there's no memory left for it";
+				}
+
 				LogErrorString(why, __LINE__, kThisFile);
-				return E_FAIL;
+				return answer == ShaderIncludeBlocks::kOutOfMemory ? E_OUTOFMEMORY : E_FAIL;
 			}
-
-			// A block of its own for D3DX, given back in Close. Its size is at most kMostShaderBytesInAll, so it fits a UINT.
-			char *const copy = new char[read.size() + 1]();
-			std::copy(read.begin(), read.end(), copy);
-			*data = copy;
-			*bytes = (UINT)read.size();
-			return S_OK;
+			catch (const std::bad_alloc &)
+			{
+				return E_OUTOFMEMORY;   // the log's line couldn't be made: no line, rather than an exception through D3DX
+			}
 		}
 
 		STDMETHOD(Close)(LPCVOID data)
 		{
-			delete[] (const char *)data;
-			reader.Close();
+			blocks.Close(data);   // freed only if it is a block handed out here and not yet given back
 			return S_OK;
 		}
 
 	private:
-		ShaderIncludeReader reader;
+		ShaderIncludeBlocks blocks;
 	};
 
 	// The shader <fileName>'s code, taken from the game itself (shader_built_in.h) and not compiled, when the game was built with it for this
@@ -1865,9 +1868,10 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 		if (pErrors)
 		{
-			// shader didn't compile for some reason
+			// shader didn't compile for some reason. D3DX's message quotes the shader's text, so it is cleaned first (shader_include.h,
+			// ShaderCompile_ShownMessage; changed 2026-12-18 for the AvP port: it was logged as it came)
 			LogErrorString("Shader compile errors found for '" + actualPath + "'", __LINE__, kThisFile);
-			LogErrorString(std::string((const char*)pErrors->GetBufferPointer()));
+			LogErrorString(ShaderCompile_ShownMessage((const char *)pErrors->GetBufferPointer(), pErrors->GetBufferSize()));
 
 			pErrors->Release();
 		}
@@ -1963,9 +1967,10 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 
 		if (pErrors)
 		{
-			// shader didn't compile for some reason
+			// shader didn't compile for some reason. D3DX's message quotes the shader's text, so it is cleaned first (shader_include.h,
+			// ShaderCompile_ShownMessage; changed 2026-12-18 for the AvP port: it was logged as it came)
 			LogErrorString("Shader compile errors found for '" + actualPath + "'", __LINE__, kThisFile);
-			LogErrorString(std::string((const char*)pErrors->GetBufferPointer()));
+			LogErrorString(ShaderCompile_ShownMessage((const char *)pErrors->GetBufferPointer(), pErrors->GetBufferSize()));
 
 			pErrors->Release();
 		}
