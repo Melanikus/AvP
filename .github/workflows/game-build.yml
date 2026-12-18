@@ -12,6 +12,10 @@
 # They BUILD, and the Linux jobs also run the OpenGL and X11 tests of tests/linux on Mesa's software OpenGL and a virtual screen; nothing runs the game itself,
 # and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
 # the pinned sources and the headers of the libraries we patch, and use no network of their own except the operating system's packages.
+#
+# THE 64-BIT LIBRARIES (added 2026-12-18 for the AvP port, AvP issue #471): vcpkg's libraries for the 64-bit game (x64-windows) are built here too, by the
+# very line build.yml's test build keeps them with, so a pull request that stops them building fails here, before a test build needs them. Here they are
+# only built and listed, never kept. Their own job, so the required check takes no longer; not required yet, like the builds above.
 name: Game build
 
 on:
@@ -166,6 +170,22 @@ jobs:
           if ($names -notcontains 'opengl32.dll') { throw 'The OpenGL program does not import OPENGL32.dll, so it is not the program that draws with OpenGL' }
           $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
           if ($direct3d.Count -ne 0) { throw "The OpenGL program imports Direct3D: $($direct3d -join ', ')" }
+
+  # The 64-bit game's libraries, by the line build.yml's test build runs (the top of this file says why). Nothing is kept.
+  build-the-64-bit-libraries:
+    name: Build the 64-bit libraries
+    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
+    # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the 64-bit libraries
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
   # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file

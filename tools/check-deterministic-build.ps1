@@ -21,8 +21,9 @@ WHAT IT ASKS, of each project the game's solution (projects/windows/AvP.sln) bui
 The same is asked of each project one of those builds itself, through an MSBuild task (added 2026-12-18 for the AvP port: AvP.vcxproj builds
 tools/shader_bake/shader_bake.vcxproj so, and runs it to bake the shaders into the game), but for the solution's part: instead, the task must
 hand it the build's own Configuration and Platform, each once, and name it by a plain path inside the repository.
-And of the libraries vcpkg builds for it (x86-windows): vcpkg-configuration.json uses our triplets folder, and our x86-windows triplet links with
-/Brepro (VCPKG_LINKER_FLAGS).
+And of the libraries vcpkg builds for it: vcpkg-configuration.json uses our triplets folder, and each of our two triplets links with /Brepro and
+/PDBALTPATH:%_PDB% (VCPKG_LINKER_FLAGS; /PDBALTPATH:%_PDB% keeps the folder a library was built in out of it): x86-windows, the 32-bit game's
+libraries, and x64-windows, the 64-bit game's and vcpkg's own build-time tools' (both triplets, and /PDBALTPATH, added 2026-12-18 for the AvP port).
 The switches must be written exactly so: the compiler doesn't promise to read another spelling the same way.
 
 WHAT IT CAN'T SEE: a switch added or taken away some other way, such as by a .props file a project imports, a Directory.Build file, or MSBuild's
@@ -349,7 +350,7 @@ foreach ($project in $builtByProjects)
     Check-Project $project.Path $project.Name
 }
 
-# ---- vcpkg's libraries: our triplets folder is the one vcpkg uses, and our x86-windows triplet links with /Brepro
+# ---- vcpkg's libraries: our triplets folder is the one vcpkg uses, and each of our two triplets links with /Brepro and /PDBALTPATH:%_PDB%
 $configurationPath = Inside-Repository (Join-Path $root 'vcpkg-configuration.json') 'vcpkg-configuration.json'
 
 try
@@ -368,54 +369,67 @@ if (-not ($overlays -ccontains './vcpkg-overlay-triplets'))
     Refuse "vcpkg-configuration.json's overlay-triplets doesn't name ./vcpkg-overlay-triplets, so vcpkg wouldn't use our triplet: $($overlays -join ', ')"
 }
 
-$triplet = Inside-Repository (Join-Path $root 'vcpkg-overlay-triplets/x86-windows.cmake') 'the triplet vcpkg-overlay-triplets/x86-windows.cmake'
-$linkerSets = 0
-
-foreach ($line in [System.IO.File]::ReadAllLines($triplet))
+# x86-windows builds the 32-bit game's libraries, and x64-windows the 64-bit game's and vcpkg's own build-time tools (it is vcpkg's host triplet
+# too). Each refusal starts with the triplet's name. (The loop, and /PDBALTPATH:%_PDB%, added 2026-12-18 for the AvP port.)
+foreach ($tripletName in 'x86-windows', 'x64-windows')
 {
-    # what a line says, without its comment: CMake's comments start at a # that isn't inside quotes
-    $said = ''
-    $quoted = $false
+    $triplet = Inside-Repository (Join-Path $root "vcpkg-overlay-triplets/$tripletName.cmake") "the triplet vcpkg-overlay-triplets/$tripletName.cmake"
+    $linkerSets = 0
 
-    foreach ($letter in $line.ToCharArray())
+    foreach ($line in [System.IO.File]::ReadAllLines($triplet))
     {
-        if ($letter -eq '"') { $quoted = -not $quoted }
-        if ($letter -eq '#' -and -not $quoted) { break }
-        $said += $letter
+        # what a line says, without its comment: CMake's comments start at a # that isn't inside quotes
+        $said = ''
+        $quoted = $false
+
+        foreach ($letter in $line.ToCharArray())
+        {
+            if ($letter -eq '"') { $quoted = -not $quoted }
+            if ($letter -eq '#' -and -not $quoted) { break }
+            $said += $letter
+        }
+
+        if (-not $said.Contains('VCPKG_LINKER_FLAGS'))
+        {
+            continue
+        }
+
+        $match = [regex]::Match($said.Trim(), '^set\(\s*(VCPKG_LINKER_FLAGS(_RELEASE|_DEBUG)?)\s+"([^"$]*)"\s*\)$')
+
+        if (-not $match.Success)
+        {
+            Refuse "${tripletName}: the triplet changes the linker's flags in a way this can't read: $($line.Trim())"
+        }
+
+        if ($match.Groups[2].Value -ceq '_DEBUG')
+        {
+            continue
+        }
+
+        $words = @($match.Groups[3].Value -split '\s+')
+
+        if (-not ($words -ccontains '/Brepro'))
+        {
+            Refuse "${tripletName}: the triplet's $($match.Groups[1].Value) has no /Brepro: $($line.Trim())"
+        }
+
+        if ($match.Groups[1].Value -ceq 'VCPKG_LINKER_FLAGS')
+        {
+            # The flags every library is linked with, release and debug alike, so this one names the .pdb only by its name
+            if (-not ($words -ccontains '/PDBALTPATH:%_PDB%'))
+            {
+                Refuse "${tripletName}: the triplet's VCPKG_LINKER_FLAGS has no /PDBALTPATH:%_PDB%: $($line.Trim())"
+            }
+
+            $linkerSets++
+        }
     }
 
-    if (-not $said.Contains('VCPKG_LINKER_FLAGS'))
+    if ($linkerSets -ne 1)
     {
-        continue
-    }
-
-    $match = [regex]::Match($said.Trim(), '^set\(\s*(VCPKG_LINKER_FLAGS(_RELEASE|_DEBUG)?)\s+"([^"$]*)"\s*\)$')
-
-    if (-not $match.Success)
-    {
-        Refuse "the triplet changes the linker's flags in a way this can't read: $($line.Trim())"
-    }
-
-    if ($match.Groups[2].Value -ceq '_DEBUG')
-    {
-        continue
-    }
-
-    if (-not (@($match.Groups[3].Value -split '\s+') -ccontains '/Brepro'))
-    {
-        Refuse "the triplet's $($match.Groups[1].Value) has no /Brepro: $($line.Trim())"
-    }
-
-    if ($match.Groups[1].Value -ceq 'VCPKG_LINKER_FLAGS')
-    {
-        $linkerSets++
+        Refuse "${tripletName}: the triplet sets VCPKG_LINKER_FLAGS $linkerSets times, where it must be exactly once (with /Brepro and /PDBALTPATH:%_PDB%)"
     }
 }
 
-if ($linkerSets -ne 1)
-{
-    Refuse "the triplet sets VCPKG_LINKER_FLAGS $linkerSets times, where it must be exactly once (with /Brepro)"
-}
-
-Write-Host "check-deterministic-build: $($projects.Count + $builtByProjects.Count) projects ($(((@($projects) + @($builtByProjects)) | ForEach-Object { $_.Name }) -join ', ')) and vcpkg's x86-windows libraries build the same bytes every time (/Brepro, /experimental:deterministic, /pathmap)"
+Write-Host "check-deterministic-build: $($projects.Count + $builtByProjects.Count) projects ($(((@($projects) + @($builtByProjects)) | ForEach-Object { $_.Name }) -join ', ')) and vcpkg's x86-windows and x64-windows libraries build the same bytes every time (/Brepro, /experimental:deterministic, /pathmap)"
 exit 0

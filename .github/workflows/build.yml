@@ -9,7 +9,9 @@
 # The build is kept as a workflow artifact with its SHA-256 hashes, and a record of how it was built, so that GitHub can vouch for a copy
 # downloaded later (gh attestation verify). It is NOT a GitHub release: release.yml makes those. To install one of these, see PLAYTEST.md.
 # The libraries it was built with are kept too, for a week, with their hashes and a record of how they were built, for a machine that
-# can't build them (RELEASING.md, "Building on a machine without vcpkg").
+# can't build them (RELEASING.md, "Building on a machine without vcpkg"). So are the 64-bit game's libraries (x64-windows, AvP issue #471;
+# added 2026-12-18 for the AvP port), as the artifact libraries-x64, built and recorded by two jobs of their own, so that a 64-bit build that
+# fails can never stop the package and the 32-bit libraries from being recorded.
 name: Build
 
 on:
@@ -105,11 +107,50 @@ jobs:
           DIGEST: ${{ steps.libraries.outputs.artifact-digest }}
         run: "\"The artifact's own SHA-256, of the zip GitHub keeps: $env:DIGEST\""
 
+  # The 64-bit game's libraries (x64-windows; added 2026-12-18 for the AvP port, AvP issue #471), for a developer's machine that can't build them,
+  # kept as the 32-bit ones are and only from here, for the same reasons. A job of its own, which the attest job below doesn't wait for: a 64-bit
+  # build that fails leaves the package and the 32-bit libraries recorded all the same. It starts only once the build above has passed, so only
+  # after that job has refused anything that is not scanned code on avpx_main, which is why it needs no token and no check of its own. The same
+  # script builds them with -LibrariesOnly, into a folder of their own, and writes their list of hashes beside them. Every pull request's Game build
+  # runs this very line (game-build.yml), so this can't be the first time it runs either. Like the build above it can record nothing: attest-x64
+  # below checks the list and records its provenance.
+  build-x64:
+    name: Build the 64-bit libraries
+    needs: build
+    # As the build above, for the libraries alone
+    timeout-minutes: 120
+    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the 64-bit libraries
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
+
+      - name: Keep the 64-bit libraries
+        id: libraries_x64
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libraries-x64
+          path: ${{ runner.temp }}/libraries-x64/x64-windows
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Say the 64-bit libraries' artifact hash
+        shell: pwsh
+        env:
+          DIGEST: ${{ steps.libraries_x64.outputs.artifact-digest }}
+        run: "\"The artifact's own SHA-256, of the zip GitHub keeps: $env:DIGEST\""
+
   # The provenance of the package and of the libraries, recorded by a job that builds nothing and runs nothing from the repository or from
   # vcpkg, as release.yml's last job does. It holds the right to prove which workflow this is, so nothing that compiles anything ever does.
   # Each is recorded through its list of hashes, SHA256SUMS.txt, and only once this job has checked that the list is true. So whoever has
   # a copy can ask GitHub whether its list came from this workflow (gh attestation verify), and then check every file against the list.
   # Added 2026-11-09 by Melanikus for the AvP port: the package too, so the owner's test build can be checked as a release can.
+  # The 64-bit libraries are recorded by attest-x64 below, so this job never waits for them (changed 2026-12-18 for the AvP port).
   attest:
     name: Record how the package and the libraries were built
     needs: build
@@ -173,3 +214,59 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: libraries/SHA256SUMS.txt
+
+  # The provenance of the 64-bit libraries (added 2026-12-18 for the AvP port, AvP issue #471), recorded as the job above records the 32-bit ones:
+  # by a job that builds nothing and runs nothing from the repository or from vcpkg, once it has checked that their list is true. Its check is the
+  # attest job's own, word for word, for this one folder (release-test holds the two the same).
+  attest-x64:
+    name: Record how the 64-bit libraries were built
+    needs: build-x64
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes this
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write       # to prove to the attestation service which workflow this is
+      attestations: write   # to record how the 64-bit libraries were built
+    steps:
+      - name: Get the 64-bit libraries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libraries-x64
+          path: libraries-x64
+
+      # A list is only worth recording if it's true: every file it names is there with that hash, and nothing else is
+      - name: Refuse 64-bit libraries that don't match their list
+        shell: pwsh
+        run: |
+          foreach ($folder in 'libraries-x64') {
+            $root = (Resolve-Path -LiteralPath $folder).Path
+            $list = Join-Path $root 'SHA256SUMS.txt'
+            # Names compared exactly, capitals and all, as the Linux runner's files are
+            $listed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($line in Get-Content -LiteralPath $list) {
+              $hash, $name = $line -split '  ', 2
+              # The list was written by the build-x64 job, which ran the libraries' own build scripts, so it is read as hostile: each line
+              # is a hash and a name inside the folder, with / between folders, and nothing that could lead outside it
+              if ($hash -cnotmatch '\A[0-9a-f]{64}\z' -or [string]::IsNullOrEmpty($name)) { throw "A line of the $folder's list isn't a hash and a name: $line" }
+              if ([System.IO.Path]::IsPathRooted($name) -or $name.Contains(':') -or $name.Contains('\') -or @($name.Split('/') | Where-Object { $_ -in '', '.', '..' }).Count -gt 0) {
+                throw "The $folder's list names something outside it: $name"
+              }
+              if ($listed.Contains($name)) { throw "$folder/$name is listed twice" }
+              $file = Join-Path $root $name
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$folder/$name is listed and isn't there" }
+              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower() -cne $hash) { throw "$folder/$name isn't what the list says" }
+              [void]$listed.Add($name)
+            }
+            # -Force, because on Linux a name starting with a dot is hidden, and a hidden file left out here would be a file nobody listed
+            foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+              $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+              if ($name -cne 'SHA256SUMS.txt' -and -not $listed.Contains($name)) { throw "$folder/$name is there and isn't listed" }
+            }
+            if ($listed.Count -eq 0) { throw "The $folder's list names no files, so there is nothing to vouch for" }
+            "The $($folder): all $($listed.Count) files match. The list itself: " + (Get-FileHash -Algorithm SHA256 -LiteralPath $list).Hash.ToLower()
+          }
+
+      - name: Record how the 64-bit libraries were built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: libraries-x64/SHA256SUMS.txt

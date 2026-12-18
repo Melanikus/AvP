@@ -123,6 +123,11 @@ can't do that, so it takes the libraries GitHub built, once, and checks them bef
 5. It's never committed. Fetch it again when `vcpkg.json`'s baseline, an overlay port or the triplet changes, because then it's no longer
    what the game is built against.
 
+The 64-bit game's libraries (x64-windows, AvP issue #471; added 2026-12-18 for the AvP port) come the same way, from the same run, as the
+artifact **libraries-x64**. Its log lines are "Build the 64-bit libraries" (every file's hash, and "The list itself"), "Say the 64-bit
+libraries' artifact hash" and "Record how the 64-bit libraries were built". Download it with `-n libraries-x64 -D
+<folder>\vcpkg_installed\x64-windows`, check it as in step 3, and build the x64 platform with the same `VcpkgInstalledDir`.
+
 ## How someone checks a copy they downloaded
 
 - `SHA256SUMS` beside the zip has the zip's hash, and `SHA256SUMS.txt` inside the zip has the hash of every file in it.
