@@ -12,33 +12,33 @@ commercial purposes, and comes with Rebellion's credit and licence: see `License
 
 ## Where the code is
 
-Four folders hold the game. Start with these.
+All of the game's own code is under `avpx/`. Four folders there hold the game; start with these.
 
 | Folder | What is in it | A good place to start reading |
 |---|---|---|
-| `game/` | The game itself: what the player sees and does. | `game/main/winmain.cpp` (the game's start and its main loop), `game/main/game.cpp` (starting a level, and what happens each frame) |
-| `engine/` | What the game stands on, and what any game of this kind would need. | `engine/files/chunk.cpp` (how a level file is read and written), `engine/world/module.cpp` (the rooms a level is made of) |
-| `renderer/` | Drawing. | `renderer/shared/renderer.h` (the calls every renderer answers) |
-| `platform/` | The operating system: windows, files, keys, time. | `platform/shared/platform.h` (what the game may ask of the system) |
+| `avpx/game/` | The game itself: what the player sees and does. | `avpx/game/main/winmain.cpp` (the game's start and its main loop), `avpx/game/main/game.cpp` (starting a level, and what happens each frame) |
+| `avpx/engine/` | What the game stands on, and what any game of this kind would need. | `avpx/engine/files/chunk.cpp` (how a level file is read and written), `avpx/engine/world/module.cpp` (the rooms a level is made of) |
+| `avpx/renderer/` | Drawing. | `avpx/renderer/shared/renderer.h` (the calls every renderer answers) |
+| `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
 
 Inside them:
 
-- **`game/`**: `main` (start, main loop, level flow), `player`, `creatures`, `alien-paths` (how the aliens find their way), `weapons`,
+- **`avpx/game/`**: `main` (start, main loop, level flow), `player`, `creatures`, `alien-paths` (how the aliens find their way), `weapons`,
   `level-objects` (doors, lifts, switches, things that break), `levels` (loading, saving), `hud`, `menus`, `effects`, `weather-water`.
-- **`engine/`**: `core`, `files` (level, shape and picture files), `maths`, `memory`, `world` (rooms and what is in them), `sound`, `film`
+- **`avpx/engine/`**: `core`, `files` (level, shape and picture files), `maths`, `memory`, `world` (rooms and what is in them), `sound`, `film`
   (the game's videos), `text`, `network`.
-- **`renderer/`**: `shared` (used by every renderer), `direct3d9`, `opengl`, `none` (draws nothing, for tests).
-- **`platform/`**: `shared`, `windows`, `linux`.
+- **`avpx/renderer/`**: `shared` (used by every renderer), `direct3d9`, `opengl`, `none` (draws nothing, for tests).
+- **`avpx/platform/`**: `shared`, `windows`, `linux`.
 
-The rule between them: `game/` may use `engine/`, `renderer/` and `platform/`. Code that is only for one system or one way of drawing
-lives in that system's or renderer's folder, never in `game/`.
+The rule between them: `avpx/game/` may use `avpx/engine/`, `avpx/renderer/` and `avpx/platform/`. Code that is only for one system or one way of drawing
+lives in that system's or renderer's folder, never in `avpx/game/`.
 
-The other folders:
+The fifth folder under `avpx/` is `avpx/testing/` (below). The other folders, at the top of the repository:
 
 | Folder | What is in it |
 |---|---|
-| `shaders/` | The shader programs the renderers use. |
-| `testing/` | The test player (`hudson/`), a program that plays the game by itself so a run can be repeated and compared, and the testers' helpers (`support/`). |
+| `shaders/` | The shader programs the renderers use: `hlsl/` for Direct3D 9, `glsl/` for OpenGL. |
+| `avpx/testing/` | The test player (`hudson/`), a program that plays the game by itself so a run can be repeated and compared, and the testers' helpers (`support/`). |
 | `tests/` | The unit tests and what they need. |
 | `tools/` | The scripts that build, package and check the game. |
 | `projects/` | The Visual Studio project files (`windows/`). Linux is built with CMake, from `CMakeLists.txt` and `cmake/`. |
@@ -47,9 +47,9 @@ The other folders:
 
 ## Reading and changing the code
 
-- **To find where something is done**, start from the folder that names it: a weapon is in `game/weapons/`, a door in
-  `game/level-objects/`, how a level file is read in `engine/files/`. File names are the 1999 names; they did not change.
-- **Every kind of thing in a level** (an alien, a door, a light) has a "behaviour". `game/level-objects/bh_types.cpp` lists them all
+- **To find where something is done**, start from the folder that names it: a weapon is in `avpx/game/weapons/`, a door in
+  `avpx/game/level-objects/`, how a level file is read in `avpx/engine/files/`. File names are the 1999 names; they did not change.
+- **Every kind of thing in a level** (an alien, a door, a light) has a "behaviour". `avpx/game/level-objects/bh_types.cpp` lists them all
   and the code that starts and runs each one.
 - **Comments say why, in plain words.** If something is not explained, that is a fault in the code: say so.
 - **Everything that comes from outside is checked before it is used**: a level, a save, a settings file, a message from the network.
