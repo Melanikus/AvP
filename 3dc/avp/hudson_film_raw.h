@@ -1,4 +1,5 @@
-// hudson_film_raw.h: the raw frame file the Linux game films itself into, and what reads it back. Written 2026-12-15 for the AvP port.
+// hudson_film_raw.h: the raw frame file the Linux game films itself into. Written 2026-12-15 for the AvP port. What reads it back, and checks it, is in
+// tests/hudson_film_raw_read.h (moved there 2026-12-18: the game only writes a film, and the converter and the tests read it).
 //
 // WHY A FILE OF OUR OWN. On Windows a Hudson run films itself with Media Foundation (hudson_video_writer.cpp) into an MP4. Linux has no such writer in the
 // system and the game takes no library for one ("No dependencies other than opengl, we write our own stuff"), so a Linux run writes the pictures as they are
@@ -14,8 +15,8 @@
 // hudson_video.h names, and says how big the file came out. frameCount is written when the film ends; it is 0 in a file the game died before ending, and then
 // the whole pictures that are there are the film.
 //
-// A FILE IS FROM OUTSIDE. What the header says is checked before any of the pictures is read: the magic, every size (1 to 16384), the rate, the flags, a
-// count no larger than an hour of film, and that the length of the file agrees with the count and with the size of a picture.
+// A FILE IS FROM OUTSIDE. What reads it checks what the header says before any of the pictures is read (tests/hudson_film_raw_read.h): the magic, every size
+// (1 to 16384), the rate, the flags, a count no larger than an hour of film, and that the length of the file agrees with the count and with the size of a picture.
 
 #ifndef HUDSON_FILM_RAW_H
 #define HUDSON_FILM_RAW_H
@@ -46,11 +47,6 @@ inline void HudsonFilmRaw_Put32(uint8_t *at, uint32_t value)
 	at[1] = (uint8_t)((value >> 8) & 0xFF);
 	at[2] = (uint8_t)((value >> 16) & 0xFF);
 	at[3] = (uint8_t)((value >> 24) & 0xFF);
-}
-
-inline uint32_t HudsonFilmRaw_Get32(const uint8_t *at)
-{
-	return (uint32_t)at[0] | ((uint32_t)at[1] << 8) | ((uint32_t)at[2] << 16) | ((uint32_t)at[3] << 24);
 }
 
 inline void HudsonFilmRaw_PutHeader(uint8_t *out, const HudsonFilmRawHeader &header)
@@ -88,86 +84,6 @@ inline std::string HudsonFilmRaw_PartPath(const std::string &firstPath, int part
 	}
 
 	return firstPath.substr(0, firstPath.size() - endLength) + "-part" + std::to_string(part) + kEnd;
-}
-
-// Why a header can't be used, or 0 if it can (and it is read into *header). The 32 bytes are all there: the caller read that many.
-inline const char *HudsonFilmRaw_WhyNotHeader(const uint8_t *in, HudsonFilmRawHeader *header)
-{
-	if (memcmp(in, "AVPXRAW1", 8) != 0)
-	{
-		return "the file doesn't begin with AVPXRAW1, so it isn't one of the game's raw films";
-	}
-
-	uint32_t const width = HudsonFilmRaw_Get32(in + 8);
-	uint32_t const height = HudsonFilmRaw_Get32(in + 12);
-
-	if (width < 1 || height < 1 || width > kHudsonFilmRawMostSide || height > kHudsonFilmRawMostSide)
-	{
-		return "the picture's size is outside 1 to 16384 a side";
-	}
-
-	uint32_t const perSecond = HudsonFilmRaw_Get32(in + 16);
-
-	if (perSecond < 1 || perSecond > kHudsonFilmRawMostPerSecond)
-	{
-		return "the film's rate is outside 1 to 120 pictures a second";
-	}
-
-	uint32_t const pictures = HudsonFilmRaw_Get32(in + 20);
-
-	// no more than an hour of film
-	if (pictures > perSecond * 3600)
-	{
-		return "the file says it holds more pictures than an hour of film";
-	}
-
-	uint32_t const flags = HudsonFilmRaw_Get32(in + 24);
-
-	if ((flags & ~(kHudsonFilmRawFlagBottomUp | kHudsonFilmRawFlagContinues)) != 0)
-	{
-		return "the file's flags say something this reader doesn't know";
-	}
-
-	if (HudsonFilmRaw_Get32(in + 28) != 0)
-	{
-		return "the file says something this reader doesn't know";
-	}
-
-	header->width = width;
-	header->height = height;
-	header->perSecond = perSecond;
-	header->pictures = pictures;
-	header->flags = flags;
-	return 0;
-}
-
-// Whether the length of the file agrees with the header, and how many pictures it holds: the whole ones that are there. A file the game ended properly says
-// how many it holds, and the length has to be the header and exactly that many; one it didn't (a count of 0) is the whole pictures that are there. Gives
-// back why it doesn't agree, or 0.
-inline const char *HudsonFilmRaw_WhyNotLength(const HudsonFilmRawHeader &header, uint64_t fileBytes, uint32_t *pictures)
-{
-	if (fileBytes < kHudsonFilmRawHeaderBytes)
-	{
-		return "the file is shorter than its header";
-	}
-
-	uint64_t const each = HudsonFilmRaw_PictureBytes(header.width, header.height);
-	uint64_t const there = (fileBytes - kHudsonFilmRawHeaderBytes) / each;
-
-	if (header.pictures != 0)
-	{
-		if (there * each != fileBytes - kHudsonFilmRawHeaderBytes || there != header.pictures)
-		{
-			return "the length of the file doesn't agree with the number of pictures it says it holds";
-		}
-	}
-	else if (there > (uint64_t)header.perSecond * 3600)
-	{
-		return "the file holds more than an hour of film";
-	}
-
-	*pictures = (uint32_t)there;
-	return 0;
 }
 
 #endif

@@ -28,6 +28,7 @@
 // bottom up (the flag glReadPixels' order gives) has to come out the same. A raw file that is cut short, one with a count that is wrong, one that isn't ours and
 // a size the writer can't take are each refused, with a reason, and no MP4 is made for them.
 #include "hudson_film_raw.h"
+#include "hudson_film_raw_read.h"
 #include "hudson_video.h"
 #include "png_write.h"
 #include "film_decode/plain_file_here.h"
