@@ -19,9 +19,18 @@
 //   5. avp_fopen and avp_open_userfile hand the FILE they opened to read to OpenedIfReadable, which asks; avp_CreateFile asks of the handle
 //      it opened to read; Config_Load asks of the stream it opened, and reads nothing when the answer is no;
 //   6. every other way of opening a file, in all the game's source (the folders tools/game-folders.txt names for this test): each fopen
-//      (and its kin), CreateFile, standard file stream, POSIX open and D3DX function that reads a file by its name is in a file on the list
-//      below (kReaders), as many times as the list says, with why its size is safe. A new one fails the test, by the file's name, until it
-//      goes through a door or is listed with its own bound (input_file_size.h, THE OTHER WAYS IN).
+//      (and its kin), CreateFile (and its kin), standard file stream, POSIX or C library open, D3DX function that reads a file by its name,
+//      and other loader handed a file's name (LoadLibrary, dlopen and the like) is in a file on the list below (kReaders), as many times as
+//      the list says, with why its size is safe. A new one fails the test, by the file's name, until it goes through a door or is listed
+//      with its own bound (input_file_size.h, THE OTHER WAYS IN). A name is counted wherever the code writes it, called or not (a #define
+//      or a pointer to it opens a file too), and in a string that holds just that name (one fetched with GetProcAddress or dlsym). The code
+//      is read as the compiler reads it: a line that ends in a backslash goes on to the next, and a comment stands between two words as a
+//      space. Every file of those folders is read, whatever its ending, but for the few kinds that aren't code (kNotCode); one that isn't
+//      plain text (a zero byte, or UTF-16's mark) fails, as its names can't be read. The rows that say a file only writes, or only sees
+//      whether a file is there, have that checked too, in the code's own words.
+//      WHAT IT DOESN'T SEE: a name made while the game runs, or pasted together by the preprocessor (##); a file opened some other way than
+//      by a name on its lists (a handle reopened or handed over, ReadFile or MapViewOfFile on a handle from elsewhere); and the code of
+//      the libraries outside these folders (dependencies/, which input_file_size.h's THE OTHER WAYS IN names with their own bounds).
 //
 // HOW IT RUNS
 //
@@ -35,6 +44,11 @@
 //
 // Modified 2026-12-18 for the AvP port, for the folder move: part 6 no longer names the game's folders itself. It reads the lines of
 // tools/game-folders.txt that name it, input-file-size, the one list of where the game's code is, which the move wrote for every check.
+//
+// Modified 2026-12-18 for the AvP port, the review of PR #477's fixes: part 6 counts more of each kind (fopen64, _open, openat,
+// basic_ifstream, OpenFile and their like) and a new kind, the other loaders handed a name; a name wherever it is written, and in a string
+// of its own; the code read as the compiler reads it; every file read, whatever its ending; and the words of the rows that say a file only
+// writes, or only looks, checked.
 
 #include "FileStream.h"
 #include "FastFile.h"
@@ -409,24 +423,98 @@ static void TestTheOtherDoors()
 // How many times one file of the game's source names each way of opening a file that isn't a door
 struct ReaderCounts
 {
-	int fopens;        // fopen, _wfopen, fopen_s, _wfopen_s, _fsopen, _wfsopen, freopen, _wfreopen, freopen_s or _wfreopen_s, called
-	int createFiles;   // CreateFile, CreateFileA, CreateFileW or CreateFile2, called
-	int streams;       // ifstream, wifstream, fstream or wfstream, named at all (a type, or its ::in and ::binary)
-	int d3dxFiles;     // a D3DX function that reads a file by its name (D3DX...FromFile..., not ...InMemory...), called
-	int opens;         // open, called on its own: POSIX's, not a stream's .open or ->open
+	int fopens;        // fopen and its kin (kFopens, below)
+	int createFiles;   // CreateFile and its kin (kCreateFiles)
+	int streams;       // a standard stream that may read a file (kStreams): a type, or its ::in and ::binary
+	int d3dxFiles;     // a D3DX function that reads a file by its name (D3DX...FromFile..., not ...InMemory...)
+	int opens;         // open called on its own (POSIX's, not a stream's .open or ->open), and its kin (kOpens)
+	int loaders;       // another loader handed a file's name (kLoaders, GetPrivateProfile..., D3DXLoad...FromX...)
 	int rawStrings;    // R"(...)" strings, which this check can't read past: a file that holds one fails until the check is taught them
 };
+
+// The names of each kind. Each is counted wherever the code writes it, called or not, and in a string that holds just that name. open
+// itself, a common word, is counted only when it is called on its own, and never in a string (a relay's list has an "open" field).
+static const char *const kFopens[] = { "fopen", "_wfopen", "fopen_s", "_wfopen_s", "_fsopen", "_wfsopen", "freopen", "_wfreopen", "freopen_s",
+	"_wfreopen_s", "fopen64", "freopen64", "_tfopen", "_tfopen_s", "_tfsopen", "_tfreopen", "_tfreopen_s", "fdopen", "_fdopen", "_wfdopen", "_tfdopen" };
+static const char *const kCreateFiles[] = { "CreateFile", "CreateFileA", "CreateFileW", "CreateFile2", "CreateFile3", "CreateFileTransacted",
+	"CreateFileTransactedA", "CreateFileTransactedW", "OpenFile", "_lopen", "_lcreat", "NtCreateFile", "NtOpenFile", "ZwCreateFile", "ZwOpenFile",
+	"PosixShim_CreateFileA", "PosixShim_CreateFileW" };
+static const char *const kStreams[] = { "ifstream", "wifstream", "fstream", "wfstream", "basic_ifstream", "basic_fstream", "filebuf", "wfilebuf",
+	"basic_filebuf" };
+static const char *const kOpens[] = { "_open", "_wopen", "_sopen", "_wsopen", "_sopen_s", "_wsopen_s", "_topen", "_tsopen", "_tsopen_s", "open64",
+	"openat", "openat64" };
+static const char *const kLoaders[] = { "LoadLibrary", "LoadLibraryA", "LoadLibraryW", "LoadLibraryEx", "LoadLibraryExA", "LoadLibraryExW",
+	"LoadPackagedLibrary", "LoadImage", "LoadImageA", "LoadImageW", "dlopen", "D3DCompileFromFile", "D3DReadFileToBlob", "D3DXF_FILELOAD_FROMFILE",
+	"mmioOpen", "mmioOpenA", "mmioOpenW", "AddFontResource", "AddFontResourceA", "AddFontResourceW", "AddFontResourceEx", "AddFontResourceExA",
+	"AddFontResourceExW", "SHCreateStreamOnFile", "SHCreateStreamOnFileA", "SHCreateStreamOnFileW", "SHCreateStreamOnFileEx", "URLDownloadToFile",
+	"URLDownloadToFileA", "URLDownloadToFileW" };
+
+// Which count a name belongs to, or NULL when it names none of these ways (open itself is CountReaders' own: see above)
+static int *CountOf(ReaderCounts *counts, const std::string &name)
+{
+	for (const char *kin : kFopens)
+	{
+		if (name == kin)
+		{
+			return &counts->fopens;
+		}
+	}
+
+	for (const char *kin : kCreateFiles)
+	{
+		if (name == kin)
+		{
+			return &counts->createFiles;
+		}
+	}
+
+	for (const char *kin : kStreams)
+	{
+		if (name == kin)
+		{
+			return &counts->streams;
+		}
+	}
+
+	for (const char *kin : kOpens)
+	{
+		if (name == kin)
+		{
+			return &counts->opens;
+		}
+	}
+
+	for (const char *kin : kLoaders)
+	{
+		if (name == kin)
+		{
+			return &counts->loaders;
+		}
+	}
+
+	if (name.compare(0, 4, "D3DX") == 0 && name.find("FromFile") != std::string::npos && name.find("InMemory") == std::string::npos)
+	{
+		return &counts->d3dxFiles;
+	}
+
+	if (name.compare(0, 17, "GetPrivateProfile") == 0 || (name.compare(0, 8, "D3DXLoad") == 0 && name.find("FromX") != std::string::npos))
+	{
+		return &counts->loaders;
+	}
+
+	return NULL;
+}
 
 static bool SameCounts(const ReaderCounts &a, const ReaderCounts &b)
 {
 	return a.fopens == b.fopens && a.createFiles == b.createFiles && a.streams == b.streams && a.d3dxFiles == b.d3dxFiles && a.opens == b.opens &&
-		a.rawStrings == b.rawStrings;
+		a.loaders == b.loaders && a.rawStrings == b.rawStrings;
 }
 
 static std::string CountsText(const ReaderCounts &c)
 {
 	return std::to_string(c.fopens) + " fopen, " + std::to_string(c.createFiles) + " CreateFile, " + std::to_string(c.streams) + " stream, " +
-		std::to_string(c.d3dxFiles) + " D3DX by name, " + std::to_string(c.opens) + " open" +
+		std::to_string(c.d3dxFiles) + " D3DX by name, " + std::to_string(c.opens) + " open, " + std::to_string(c.loaders) + " other loader" +
 		(c.rawStrings ? ", " + std::to_string(c.rawStrings) + " raw string" : std::string());
 }
 
@@ -440,24 +528,28 @@ struct Reader
 };
 
 static const Reader kReaders[] = {
-	{ "avpx/engine/files/ConfigFile.cpp",                { 0, 0, 1, 0, 0, 0 }, "the settings file: Config_Load asks InputFile_SizeIsReadable of the stream it opened (part 5)" },
-	{ "avpx/engine/files/FileStream.cpp",                { 0, 2, 0, 0, 0, 0 }, "FileStream::Open, a door itself (parts 2 and 3)" },
-	{ "avpx/testing/hudson/hudson.cpp",                { 0, 1, 0, 0, 0, 0 }, "a test run's check of a save: reads one block of a fixed size" },
-	{ "avpx/game/main/winmain.cpp",         { 1, 0, 0, 0, 0, 0 }, "freopen of CONOUT$, the debug console, to write to it" },
-	{ "avpx/engine/core/build_identity.cpp",            { 0, 1, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
-	{ "avpx/engine/files/level_log.cpp",                 { 0, 1, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
-	{ "avpx/engine/files/level_log.h",                   { 0, 1, 0, 0, 0, 0 }, "reads only its own first line back" },
-	{ "avpx/engine/files/log_files.h",                   { 0, 3, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
-	{ "avpx/testing/support/mark_files.h",                  { 0, 1, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
-	{ "avpx/engine/files/plain_write.h",                 { 0, 5, 0, 0, 0, 0 }, "writes; PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
-	{ "avpx/platform/linux/plain_write_posix.h",           { 0, 0, 0, 0, 1, 0 }, "a folder's handle (O_DIRECTORY), to write in it: reads nothing" },
-	{ "avpx/renderer/opengl/render_gl.cpp",                 { 0, 0, 6, 0, 0, 0 }, "the shaders, at most its kMostShaderFileBytes (256 KB); its other stream only sees whether a file is there" },
-	{ "avpx/engine/network/servers_cfg_file.cpp",          { 0, 1, 0, 0, 0, 0 }, "reads at most kServersCfgMostBytes + 1 bytes" },
-	{ "avpx/engine/network/servers_yes_store.cpp",         { 0, 2, 0, 0, 0, 0 }, "reads at most the room its caller gives; the other makes a new file (CREATE_NEW) to write" },
-	{ "avpx/engine/files/utilities.cpp",                 { 4, 2, 0, 0, 0, 0 }, "avp_fopen, avp_open_userfile and avp_CreateFile, the doors themselves (part 5)" },
-	{ "avpx/renderer/direct3d9/d3_func.cpp",                 { 0, 1, 6, 0, 0, 0 }, "ReadShaderBytes: a plain file on a disk, its size asked of the open file, at most kMostShaderFileBytes (4 MB); its two streams only see whether a file is there" },
-	{ "avpx/platform/linux/include/windows_small_poc.h", { 1, 0, 0, 0, 0, 0 }, "/dev/urandom, a fixed count of bytes" },
-	{ "avpx/platform/linux/os_compat_posix.cpp",         { 1, 0, 0, 0, 1, 0 }, "/proc/self/status a line at a time into 256 bytes; open is the Linux body of the doors" },
+	{ "avpx/engine/files/ConfigFile.cpp",                { 0, 0, 1, 0, 0, 0, 0 }, "the settings file: Config_Load asks InputFile_SizeIsReadable of the stream it opened (part 5)" },
+	{ "avpx/engine/files/FileStream.cpp",                { 0, 2, 0, 0, 0, 0, 0 }, "FileStream::Open, a door itself (parts 2 and 3)" },
+	{ "avpx/testing/hudson/hudson.cpp",                { 0, 1, 0, 0, 0, 0, 0 }, "a test run's check of a save: reads one block of a fixed size" },
+	{ "avpx/game/main/winmain.cpp",         { 1, 0, 0, 0, 0, 0, 0 }, "freopen of CONOUT$, the debug console, to write to it" },
+	{ "avpx/engine/core/build_identity.cpp",            { 0, 1, 0, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
+	{ "avpx/engine/files/level_log.cpp",                 { 0, 1, 0, 0, 0, 0, 0 }, "a file's sum: read in 64 KB pieces, counted in a 64-bit number" },
+	{ "avpx/engine/files/level_log.h",                   { 0, 1, 0, 0, 0, 0, 0 }, "reads only its own first line back" },
+	{ "avpx/engine/files/log_files.h",                   { 0, 3, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
+	{ "avpx/testing/support/mark_files.h",                  { 0, 1, 0, 0, 0, 0, 0 }, "opens only to write, append, or ask a file's attributes" },
+	{ "avpx/engine/files/plain_write.h",                 { 2, 5, 0, 0, 0, 0, 0 }, "PlainWrite_FOpen's FILE (_fdopen, fdopen) and PlainWrite_Open write (a mode with + would read too: no code of the game asks one); PlainWrite_CopyFile reads in 64 KB pieces, counted in a 64-bit number" },
+	{ "avpx/platform/linux/plain_write_posix.h",           { 0, 0, 0, 0, 3, 0, 0 }, "the Linux body of PlainWrite_Open: the folder's handle (O_DIRECTORY), then openat in it, to write (to read too only for a mode with +, as plain_write.h's row says)" },
+	{ "avpx/renderer/opengl/render_gl.cpp",                 { 0, 0, 6, 0, 0, 0, 0 }, "the shaders, at most its kMostShaderFileBytes (256 KB); its other stream only sees whether a file is there" },
+	{ "avpx/engine/network/servers_cfg_file.cpp",          { 0, 1, 0, 0, 0, 0, 0 }, "reads at most kServersCfgMostBytes + 1 bytes" },
+	{ "avpx/engine/network/servers_yes_store.cpp",         { 0, 2, 0, 0, 0, 0, 0 }, "reads at most the room its caller gives; the other makes a new file (CREATE_NEW) to write" },
+	{ "avpx/engine/files/utilities.cpp",                 { 4, 2, 0, 0, 0, 0, 0 }, "avp_fopen, avp_open_userfile and avp_CreateFile, the doors themselves (part 5)" },
+	{ "avpx/renderer/direct3d9/d3_func.cpp",                 { 0, 1, 6, 0, 0, 0, 0 }, "ReadShaderBytes: a plain file on a disk, its size asked of the open file, at most kMostShaderFileBytes (4 MB); its two streams only see whether a file is there" },
+	{ "avpx/platform/linux/include/windows_small_poc.h", { 1, 0, 0, 0, 0, 0, 0 }, "/dev/urandom, a fixed count of bytes" },
+	{ "avpx/platform/linux/os_compat_posix.cpp",         { 1, 3, 0, 0, 1, 0, 0 }, "/proc/self/status a line at a time into 256 bytes; PosixShim_CreateFileA and W, and their open, are the Linux body of the doors" },
+	{ "avpx/platform/linux/include/windows.h", { 0, 8, 0, 0, 0, 0, 0 }, "the #defines that make CreateFile, CreateFileA and CreateFileW the Linux shim's (os_compat_posix.cpp's PosixShim_CreateFileA and W), and their declarations: no open of its own" },
+	{ "avpx/platform/linux/platform_sound_posix.cpp", { 0, 0, 0, 0, 0, 1, 0 }, "dlopen of libasound.so.2, a fixed name: the system's loader reads it, the game reads none of its bytes" },
+	{ "avpx/testing/hudson/hudson_video_writer.cpp", { 0, 0, 0, 0, 0, 2, 0 }, "LoadLibraryExA of mfplat.dll and mfreadwrite.dll, fixed names, from Windows' own folder only: the system's loader reads them, the game reads none of their bytes" },
+	{ "avpx/renderer/direct3d9/render_tripwire.cpp", { 0, 0, 0, 0, 0, 1, 0 }, "LoadLibraryExA of dbghelp.dll, a fixed name, from Windows' own folder only: the system's loader reads it, the game reads none of its bytes" },
 };
 
 static bool IsLetter(unsigned char c)
@@ -470,10 +562,29 @@ static bool IsLetterOrDigit(unsigned char c)
 	return IsLetter(c) || (c >= '0' && c <= '9');
 }
 
-// The source with what isn't code taken out: comments, "..." and '...', numbers, and #include lines. Each becomes a space, and the lines
-// are kept, so a word inside them is never taken for a call. *rawStrings counts the R"(...)" strings, which this can't read past.
-static std::string CodeOnly(const std::string &source, int *rawStrings)
+// The source as the compiler reads it, with what isn't code taken out. First a line that ends in a backslash is joined to the next, as the
+// compiler joins them before anything else ("fo\" and "pen(" on two lines are fopen( to it, and a // comment that ends in a backslash goes
+// on over the next line). Then comments, "..." and '...', numbers, and #include lines each become one space, so a word inside them is never
+// taken for a call, and two words a comment stood between stay two words; the other lines are kept. The text of each "..." string is put
+// in *strings, when it is given (a reader fetched by its name, GetProcAddress(library, "fopen"), is counted from it). *rawStrings counts
+// the R"(...)" strings, which this can't read past.
+static std::string CodeOnly(const std::string &written, int *rawStrings, std::vector<std::string> *strings)
 {
+	std::string source;
+	source.reserve(written.size());
+
+	for (size_t at = 0; at < written.size(); at++)
+	{
+		if (written[at] == '\\' && at + 1 < written.size() && written[at + 1] == '\n')
+		{
+			at++;   // the backslash and the line's end are taken out (ReadSource has taken out every '\r')
+		}
+		else
+		{
+			source += written[at];
+		}
+	}
+
 	std::string code;
 	size_t i = 0;
 	const size_t n = source.size();
@@ -527,9 +638,13 @@ static std::string CodeOnly(const std::string &source, int *rawStrings)
 			{
 				i++;
 			}
+
+			code += ' ';
 		}
 		else if (c == '/' && i + 1 < n && source[i + 1] == '*')
 		{
+			code += ' ';
+
 			for (i += 2; i < n && !(source[i] == '*' && i + 1 < n && source[i + 1] == '/'); i++)
 			{
 				if (source[i] == '\n')
@@ -560,16 +675,25 @@ static std::string CodeOnly(const std::string &source, int *rawStrings)
 			}
 
 			code += ' ';
+			std::string text;
 
 			for (i++; i < n && source[i] != (char)c && source[i] != '\n'; i++)
 			{
-				if (source[i] == '\\')
+				text += source[i];
+
+				if (source[i] == '\\' && i + 1 < n)
 				{
 					i++;
+					text += source[i];
 				}
 			}
 
 			i++;
+
+			if (c == '"' && strings)
+			{
+				strings->push_back(text);
+			}
 		}
 		else if (c >= '0' && c <= '9' && !IsLetterOrDigit(before))
 		{
@@ -591,14 +715,23 @@ static std::string CodeOnly(const std::string &source, int *rawStrings)
 	return code;
 }
 
-// How many times the code (CodeOnly's) names each way of opening a file that isn't a door
-static ReaderCounts CountReaders(const std::string &code, int rawStrings)
+// How many times the code (CodeOnly's) names each way of opening a file that isn't a door, and how many of its strings hold just one of
+// those names
+static ReaderCounts CountReaders(const std::string &code, int rawStrings, const std::vector<std::string> &strings)
 {
-	static const char *const fopens[] = { "fopen", "_wfopen", "fopen_s", "_wfopen_s", "_fsopen", "_wfsopen", "freopen", "_wfreopen", "freopen_s", "_wfreopen_s" };
-	static const char *const createFiles[] = { "CreateFile", "CreateFileA", "CreateFileW", "CreateFile2" };
-	static const char *const streams[] = { "ifstream", "wifstream", "fstream", "wfstream" };
+	ReaderCounts counts = { 0, 0, 0, 0, 0, 0, rawStrings };
 
-	ReaderCounts counts = { 0, 0, 0, 0, 0, rawStrings };
+	// a string that holds just one of the names: a reader fetched by its name (GetProcAddress, dlsym)
+	for (const std::string &text : strings)
+	{
+		int *const count = CountOf(&counts, text);
+
+		if (count)
+		{
+			(*count)++;
+		}
+	}
+
 	const size_t n = code.size();
 
 	for (size_t i = 0; i < n; )
@@ -635,43 +768,13 @@ static ReaderCounts CountReaders(const std::string &code, int rawStrings)
 		}
 
 		const bool member = back > 0 && (code[back - 1] == '.' || (code[back - 1] == '>' && back > 1 && code[back - 2] == '-'));
+		int *const count = CountOf(&counts, word);
 
-		bool counted = false;
-
-		for (const char *name : fopens)
+		if (count)
 		{
-			if (called && word == name)
-			{
-				counts.fopens++;
-				counted = true;
-			}
+			(*count)++;
 		}
-
-		for (const char *name : createFiles)
-		{
-			if (!counted && called && word == name)
-			{
-				counts.createFiles++;
-				counted = true;
-			}
-		}
-
-		for (const char *name : streams)
-		{
-			if (!counted && word == name)
-			{
-				counts.streams++;
-				counted = true;
-			}
-		}
-
-		if (!counted && called && word.compare(0, 4, "D3DX") == 0 && word.find("FromFile") != std::string::npos && word.find("InMemory") == std::string::npos)
-		{
-			counts.d3dxFiles++;
-			counted = true;
-		}
-
-		if (!counted && called && word == "open" && !member)
+		else if (called && word == "open" && !member)
 		{
 			counts.opens++;
 		}
@@ -683,8 +786,100 @@ static ReaderCounts CountReaders(const std::string &code, int rawStrings)
 static ReaderCounts CountReadersIn(const std::string &source)
 {
 	int rawStrings = 0;
-	const std::string code = CodeOnly(source, &rawStrings);
-	return CountReaders(code, rawStrings);
+	std::vector<std::string> strings;
+	const std::string code = CodeOnly(source, &rawStrings, &strings);
+	return CountReaders(code, rawStrings, strings);
+}
+
+// The code of one file of the repository (CodeOnly's), its strings left out
+static std::string CodeOnlyOf(const char *name)
+{
+	int rawStrings = 0;
+	return CodeOnly(ReadSource(name), &rawStrings, NULL);
+}
+
+// The text with each run of spaces, tabs and line ends made one space
+static std::string Squeezed(const std::string &text)
+{
+	std::string squeezed;
+
+	for (char c : text)
+	{
+		if (c != ' ' && c != '\t' && c != '\n')
+		{
+			squeezed += c;
+		}
+		else if (squeezed.empty() || squeezed.back() != ' ')
+		{
+			squeezed += ' ';
+		}
+	}
+
+	return squeezed;
+}
+
+// How many times a word stands on its own in a text (not as a part of a longer word)
+static size_t CountWord(const std::string &text, const std::string &word)
+{
+	size_t found = 0;
+
+	for (size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+	{
+		const bool startsWord = at == 0 || !IsLetterOrDigit((unsigned char)text[at - 1]);
+		const bool endsWord = at + word.size() >= text.size() || !IsLetterOrDigit((unsigned char)text[at + word.size()]);
+
+		if (startsWord && endsWord)
+		{
+			found++;
+		}
+	}
+
+	return found;
+}
+
+// The endings of the files in the game's folders that aren't code, which part 6 doesn't read (a project's files, a resource script, an
+// icon, words). Every other file is read, whatever its ending: a .inc or a .hxx can be #included as well as a .h.
+static const char *const kNotCode[] = { ".vcxproj", ".filters", ".sln", ".props", ".rc", ".ico", ".md" };
+
+static bool IsReadAsCode(const std::filesystem::path &file)
+{
+	std::string extension = file.extension().string();
+
+	for (char &letter : extension)
+	{
+		if (letter >= 'A' && letter <= 'Z')
+		{
+			letter = (char)(letter - 'A' + 'a');
+		}
+	}
+
+	for (const char *notCode : kNotCode)
+	{
+		if (extension == notCode)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// Why a file the compiler could read can't be read here for its names, or NULL when it can: UTF-16's mark at its start, or a zero byte
+// (UTF-16 or UTF-32 text puts one after every plain letter, so no name would be found)
+static const char *WhyNotPlainText(const std::string &source)
+{
+	if (source.size() >= 2 && (((unsigned char)source[0] == 0xFF && (unsigned char)source[1] == 0xFE) ||
+		((unsigned char)source[0] == 0xFE && (unsigned char)source[1] == 0xFF)))
+	{
+		return "it starts with UTF-16's mark";
+	}
+
+	if (source.find('\0') != std::string::npos)
+	{
+		return "it holds a zero byte";
+	}
+
+	return NULL;
 }
 
 static void TestEveryOtherReader()
@@ -699,10 +894,33 @@ static void TestEveryOtherReader()
 		"HANDLE h = CreateFileW\n(name); std::ifstream in(name); in.open(name); p->open(name);\n"
 		"D3DXCreateTextureFromFileExA(device, name); D3DXCreateTextureFromFileInMemoryEx(device, bytes);\n"
 		"int fd = open(name, 0); int n = 1'000; int fopenCount = 0;\n");
-	Check(known.fopens == 1 && known.createFiles == 1 && known.streams == 1 && known.d3dxFiles == 1 && known.opens == 1 && known.rawStrings == 0,
-		"the count of a known text: 1 of each, as it should be (" + CountsText(known) + ")");
+	Check(known.fopens == 1 && known.createFiles == 1 && known.streams == 1 && known.d3dxFiles == 1 && known.opens == 1 && known.loaders == 0 &&
+		known.rawStrings == 0, "the count of a known text: 1 of each, as it should be (" + CountsText(known) + ")");
 	const ReaderCounts raw = CountReadersIn("const char *s = R\"(fopen()\";\n");
 	Check(raw.rawStrings == 1, "and an R\"(...)\" string is seen, so a file that holds one fails until the check is taught them");
+
+	// And on a known text with the other shapes: a name not called (a #define, a pointer), split over two lines by a backslash, or with a
+	// comment just before it; a string that holds just a name (fetched by GetProcAddress), and one that only holds it among other words,
+	// which isn't counted; the kin; a // comment that ends in a backslash, so its next line is comment too; open, not called, isn't counted
+	const ReaderCounts more = CountReadersIn(
+		"#define OPEN_TO_READ fopen\n"
+		"FILE *(*opener)(const char *, const char *) = &fopen; FILE *g = fo\\\npen(name, \"rb\"); // goes on \\\nHANDLE k = CreateFileW(name);\n"
+		"FARPROC p = GetProcAddress(d3dx, \"D3DXCompileShaderFromFileA\"); const char *said = \"fopen failed\"; bool open = false;\n"
+		"auto create = CreateFileA; int fd = 0; fd = /* the file */_open(name, 0); return/* it */openat(held, name, 0);\n"
+		"std::basic_ifstream<char> in(name); std::filebuf buffer; buffer.open(name, std::ios::in);\n"
+		"HMODULE m = LoadLibraryExA(name, NULL, 0); void *l = dlopen(name, 0); GetPrivateProfileStringA(a, b, c, d, e, name);\n"
+		"D3DXLoadMeshFromXA(name, 0, device, 0, 0, 0, 0, &mesh);\n");
+	Check(more.fopens == 3 && more.createFiles == 1 && more.streams == 2 && more.d3dxFiles == 1 && more.opens == 2 && more.loaders == 4 &&
+		more.rawStrings == 0, "and of a known text with the other shapes: 3 fopen, 1 CreateFile, 2 stream, 1 D3DX by name, 2 open, 4 other loader (" +
+		CountsText(more) + ")");
+
+	// Which files are read, on known answers: every ending but those that aren't code; and a file that holds a zero byte, or starts with
+	// UTF-16's mark, can't be read for its names, while one with UTF-8's mark, or an empty one, can
+	Check(IsReadAsCode("a/b.cpp") && IsReadAsCode("a/b.inc") && IsReadAsCode("a/b.HXX") && IsReadAsCode("a/readers") && !IsReadAsCode("a/b.md") &&
+		!IsReadAsCode("a/AvP.ICO"), "every file is read as code, whatever its ending (.inc, .HXX, none), but those that aren't code (.md, .ICO)");
+	Check(WhyNotPlainText(std::string("f\0o\0p\0e\0n\0(\0", 12)) != NULL && WhyNotPlainText("\xFF\xFE" "f") != NULL && WhyNotPlainText("\xFE\xFF") != NULL &&
+		WhyNotPlainText("\xEF\xBB\xBF" "FILE *f = fopen(name, \"rb\");") == NULL && WhyNotPlainText("") == NULL,
+		"a file that holds a zero byte, or starts with UTF-16's mark, isn't plain text; one with UTF-8's mark, or an empty one, is");
 
 	// The reading of tools/game-folders.txt, on a text whose answer is known: of these lines only avpx/engine and avpx/platform/linux/game.cpp
 	// are this test's, a name that only looks like its own isn't, and each line that isn't plainly "a path, a tab, the names" is refused and
@@ -749,31 +967,30 @@ static void TestEveryOtherReader()
 
 	std::map<std::string, ReaderCounts> found;
 	size_t filesRead = 0;
+	std::string notPlain;   // the files read that aren't plain text, each with why
 
-	// Reads one file of the game's code, if it is one (by its ending), and keeps its count of ways to open a file. Gives back whether it was code.
+	// Reads one file of the game's code, if it is one (IsReadAsCode), and keeps its count of ways to open a file. Gives back whether it was read.
 	const auto readOne = [&](const std::filesystem::path &file)
 	{
-		std::string extension = file.extension().string();
-
-		for (char &letter : extension)
-		{
-			if (letter >= 'A' && letter <= 'Z')
-			{
-				letter = (char)(letter - 'A' + 'a');
-			}
-		}
-
-		if (extension != ".c" && extension != ".cc" && extension != ".cpp" && extension != ".cxx" && extension != ".h" && extension != ".hpp" &&
-			extension != ".inl")
+		if (!IsReadAsCode(file))
 		{
 			return false;
 		}
 
 		const std::string name = file.generic_string();
-		const ReaderCounts counts = CountReadersIn(ReadSource(name.c_str()));
+		const std::string source = ReadSource(name.c_str());
 		filesRead++;
+		const char *const why = WhyNotPlainText(source);
 
-		if (counts.fopens || counts.createFiles || counts.streams || counts.d3dxFiles || counts.opens || counts.rawStrings)
+		if (why)
+		{
+			notPlain += "\n    " + name + ": " + why;
+			return true;
+		}
+
+		const ReaderCounts counts = CountReadersIn(source);
+
+		if (counts.fopens || counts.createFiles || counts.streams || counts.d3dxFiles || counts.opens || counts.loaders || counts.rawStrings)
 		{
 			found[name] = counts;
 		}
@@ -806,11 +1023,13 @@ static void TestEveryOtherReader()
 	}
 
 	Check(filesRead > 900, "the game's source is read (" + std::to_string(filesRead) + " files; the test runs from the top of the repository)");
+	Check(notPlain.empty(), "and every file of it is plain text, so its names can be read" + (notPlain.empty() ? std::string() :
+		", but these aren't:" + notPlain));
 
 	for (const Reader &reader : kReaders)
 	{
 		const std::map<std::string, ReaderCounts>::const_iterator at = found.find(reader.file);
-		const ReaderCounts none = { 0, 0, 0, 0, 0, 0 };
+		const ReaderCounts none = { 0, 0, 0, 0, 0, 0, 0 };
 		const ReaderCounts &counts = at == found.end() ? none : at->second;
 		Check(SameCounts(counts, reader.counts), std::string(reader.file) + ": " + CountsText(counts) + ", as the list says (" + CountsText(reader.counts) + "): " +
 			reader.why);
@@ -835,6 +1054,42 @@ static void TestEveryOtherReader()
 
 	Check(unlisted.empty(), "no file off the list opens a file without a door" + (unlisted.empty() ? std::string() :
 		", but these do; each goes through a door, or onto the list with its own bound:" + unlisted));
+
+	// The rows whose reason is that a file only writes, or only sees whether a file is there. The list counts how many times a file names
+	// a way to open one, not what it does with what it opened, so these reasons are checked here, in the code's own words (CodeOnly's,
+	// each run of spaces made one)
+	const std::string d3d = Squeezed(CodeOnlyOf("avpx/renderer/direct3d9/d3_func.cpp"));
+	Check(CountWord(d3d, "fileOpenTest") == 6 && Count(d3d, "std::ifstream fileOpenTest(") == 2 && Count(d3d, "if (!fileOpenTest.good())") == 2 &&
+		Count(d3d, "fileOpenTest.close();") == 2, "avpx/renderer/direct3d9/d3_func.cpp's two other streams (fileOpenTest) are only opened, asked "
+		"whether they are good, and closed: they read nothing, as its row says");
+
+	const std::string gl = Squeezed(CodeOnlyOf("avpx/renderer/opengl/render_gl.cpp"));
+	const size_t cardLayer = gl.find("bool TheCardLayerHasIt(const std::string &glslName) {");
+	const size_t cardLayerEnd = cardLayer == std::string::npos ? std::string::npos : gl.find("return file.good(); }", cardLayer);
+	Check(Count(gl, "TheCardLayerHasIt(const std::string &glslName) {") == 1 && cardLayerEnd != std::string::npos &&
+		CountWord(gl.substr(cardLayer, cardLayerEnd - cardLayer), "file") == 1 && Count(gl.substr(cardLayer, cardLayerEnd - cardLayer), "std::ifstream file(") == 1,
+		"avpx/renderer/opengl/render_gl.cpp's other stream (TheCardLayerHasIt) is only opened and asked whether it is good: it reads nothing, as its row says");
+
+	for (const char *writer : { "avpx/engine/files/log_files.h", "avpx/testing/support/mark_files.h" })
+	{
+		const std::string code = CodeOnlyOf(writer);
+		std::string asks;
+
+		for (const char *reading : { "GENERIC_READ", "GENERIC_ALL", "FILE_READ_DATA", "FILE_GENERIC_READ", "FILE_ALL_ACCESS", "MAXIMUM_ALLOWED" })
+		{
+			if (CountWord(code, reading) != 0)
+			{
+				asks += std::string(" ") + reading;
+			}
+		}
+
+		Check(!code.empty() && asks.empty(), std::string(writer) + " is read, and never asks to read a file (no GENERIC_READ or the like), as its row says" +
+			(asks.empty() ? std::string() : ", but it asks:" + asks));
+	}
+
+	Check(CountWord(CodeOnlyOf("avpx/game/main/winmain.cpp"), "freopen") == 1 &&
+		Count(ReadSource("avpx/game/main/winmain.cpp"), "freopen(\"CONOUT$\", \"wb\", stdout)") == 1,
+		"avpx/game/main/winmain.cpp's one freopen opens the debug console (CONOUT$) to write (\"wb\"), as its row says");
 }
 
 int main()
