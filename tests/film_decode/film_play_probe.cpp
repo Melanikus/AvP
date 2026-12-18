@@ -142,12 +142,17 @@ void Con_PrintMessage(const std::string &)
 
 void LogString(const std::string &text)
 {
-	printf("  (log: %s)\n", text.c_str());
+	// the text is written by its length (a std::string knows it), the fixed words as they are: nothing here reads to a zero
+	fputs("  (log: ", stdout);
+	fwrite(text.data(), 1, text.size(), stdout);
+	fputs(")\n", stdout);
 }
 
 void LogErrorString(const std::string &text)
 {
-	printf("  (log error: %s)\n", text.c_str());
+	fputs("  (log error: ", stdout);
+	fwrite(text.data(), 1, text.size(), stdout);
+	fputs(")\n", stdout);
 }
 
 // Whether a film's name ends in this ending: the name is walked from its last letter back, and a name too short for the ending runs out first. No arithmetic is done on the name's length.
