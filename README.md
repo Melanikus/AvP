@@ -7,9 +7,6 @@ The game people play today is the Windows program with Direct3D 9. A Windows Ope
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
-> **This branch is a preview of the new folder layout.** The files are in their new folders, but nothing that names the old folders
-> was updated yet, so this branch does not build. `README-PREVIEW.md` says more.
-
 ## Where the code is
 
 All of the game's own code is under `avpx/`, in five folders. Start with these.
