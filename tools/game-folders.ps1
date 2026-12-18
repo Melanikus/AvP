@@ -1,7 +1,7 @@
 <#
 Reads tools/game-folders.txt, the one file that says where the game's own code is, for the three checks that read that code as text:
 check-hudson-asleep.ps1, check-online-play.ps1 and check-new-functions.ps1. They run this with a dot, ". ./game-folders.ps1", before they read a
-single file, and each asks for its own entries (the names of the checks, as the file spells them: hudson-asleep, online-play, new-functions).
+single file, and each asks for its own entries (the names of the checks, as the file spells them: hudson-asleep, online-play, new-functions; a test that uses the same folders, input-file-size, has its name here too).
 
 The file has one line for each folder (or single file) of the game's code: its path, a tab, and the names of the checks that read it, with one space between
 the names. A check reads a folder with everything under it. Lines that start with # are notes. The folder move writes the file from the move table, as the
@@ -19,7 +19,8 @@ It needs the check's own Stop-Check, which prints "REFUSED: <why>" and ends the 
 #>
 
 $gameFoldersFile = 'tools/game-folders.txt'
-$gameFoldersChecks = @('hudson-asleep', 'online-play', 'new-functions')
+# input-file-size is the name the test of the limits on the size of a file the game reads (tests/input_file_size_test.cpp) puts on the lines of the folders it uses; the three checks above do nothing with that name
+$gameFoldersChecks = @('hudson-asleep', 'online-play', 'new-functions', 'input-file-size')
 $gameFoldersPlainPath = [regex]'\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z'
 
 # The entries (folders and single files) of one check, from the bytes of the file. $check is hudson-asleep, online-play or new-functions.
