@@ -20,17 +20,64 @@
 //                            and "." and ".."
 //   shaders/missing.glsl     nothing there: not given, and why left empty, so a file that isn't there is told from one refused
 //   a folder not there       not given, why left empty; and a folder that is a plain file: refused, with why
+// NO MEMORY TO HOLD THE OPEN FILE (added 2026-12-18 for the AvP port), for PlainRead_Open and for PlainWrite_Open (plain_write_posix.h's other
+// body): os_compat_posix.cpp's Posix_HandleOfDescriptor makes the HANDLE with new(std::nothrow), which this test makes fail for one call each.
+// Neither is given, the why says so, and the count of the test's open descriptors (/proc/self/fd) is what it was: the descriptor was closed.
 // Prints "N ok, M failed".
 
 #include "plain_write.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <new>
 #include <string>
+
+// While this is true, every new(std::nothrow) fails, as when no memory is left (the no-memory case in the head). Otherwise it is the standard
+// library's own: the plain new, with a failure given back as no memory.
+static bool noMemory = false;
+
+void *operator new(std::size_t size, const std::nothrow_t &) noexcept
+{
+	if (noMemory)
+	{
+		return NULL;
+	}
+
+	try
+	{
+		return ::operator new(size);
+	}
+	catch (...)
+	{
+		return NULL;
+	}
+}
+
+// How many descriptors the test has open: the entries of /proc/self/fd (the folder's own one, ".", and ".." each time too, so two counts compare)
+static int OpenDescriptors()
+{
+	DIR *const folder = opendir("/proc/self/fd");
+
+	if (!folder)
+	{
+		return -1;
+	}
+
+	int count = 0;
+
+	while (readdir(folder))
+	{
+		count++;
+	}
+
+	closedir(folder);
+	return count;
+}
 
 static int passed = 0;
 static int failed = 0;
@@ -146,6 +193,30 @@ int main()
 		Check("a folder that isn't there: not given, and no why (" + got + ")", got == "not there" && GetLastError() == ERROR_PATH_NOT_FOUND);
 		got = Read(top + "/outside.glsl", "plain.glsl");
 		Check("a folder that is a plain file is refused, with why (" + got + ")", StartsWith(got, "refused:its folder can't be opened as a folder"));
+
+		// NO MEMORY TO HOLD THE OPEN FILE: each is tried once as usual first, so that anything made on a first call is there before the count
+		std::string why;
+		HANDLE file = PlainWrite_Open(top + "/written.txt", GENERIC_WRITE, 0, CREATE_ALWAYS, 0, &why);
+		Check("PlainWrite_Open makes a file (" + why + ")", file != INVALID_HANDLE_VALUE);
+		CloseHandle(file);
+		int before = OpenDescriptors();
+		noMemory = true;
+		file = PlainWrite_Open(top + "/written.txt", GENERIC_WRITE, 0, CREATE_ALWAYS, 0, &why);
+		noMemory = false;
+		Check("PlainWrite_Open with no memory to hold the open file: not given, and said (" + why + ")",
+			file == INVALID_HANDLE_VALUE && why == "there is no memory to hold the open file" && GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+		Check("and its descriptor is closed (" + std::to_string(before) + " open before, " + std::to_string(OpenDescriptors()) + " after)",
+			before > 0 && OpenDescriptors() == before);
+
+		got = Read(shaders, "plain.glsl");
+		before = OpenDescriptors();
+		noMemory = true;
+		file = PlainRead_Open(shaders, "plain.glsl", &why);
+		noMemory = false;
+		Check("PlainRead_Open with no memory to hold the open file: not given, and said (" + why + ")",
+			file == INVALID_HANDLE_VALUE && why == "there is no memory to hold the open file" && GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+		Check("and its descriptor is closed (" + std::to_string(before) + " open before, " + std::to_string(OpenDescriptors()) + " after)",
+			before > 0 && OpenDescriptors() == before);
 	}
 
 	for (const char *name : { "plain.glsl", "empty.glsl", "link-out.glsl", "link-in.glsl", "dangling.glsl", "second.glsl", "pipe.glsl", "up" })
@@ -156,6 +227,7 @@ int main()
 	rmdir((shaders + "/folder.glsl").c_str());
 	rmdir(shaders.c_str());
 	unlink((top + "/outside.glsl").c_str());
+	unlink((top + "/written.txt").c_str());
 	Check("the folder made is taken away", rmdir(top.c_str()) == 0);
 
 	printf("%d ok, %d failed\n", passed, failed);

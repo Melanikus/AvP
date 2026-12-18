@@ -138,7 +138,18 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 		return INVALID_HANDLE_VALUE;
 	}
 
-	return Posix_HandleOfDescriptor(file);
+	// The HANDLE that holds the descriptor. When there is no memory for it, the descriptor is closed, never left open with nothing to close it
+	// (changed 2026-12-18 for the AvP port: it was left open). A file made or emptied above stays so, as on Windows when a later step fails.
+	HANDLE const handle = Posix_HandleOfDescriptor(file);
+
+	if (handle == INVALID_HANDLE_VALUE)
+	{
+		close(file);
+		whyNot = "there is no memory to hold the open file";
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+	}
+
+	return handle;
 }
 
 // PlainRead_Open (plain_write.h: a READ only of a plain file inside one folder, with one name), in POSIX's own words:

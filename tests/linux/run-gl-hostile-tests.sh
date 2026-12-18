@@ -195,6 +195,9 @@ mutate_read "a folder is let through"                         "$R s/S_ISDIR(what
 mutate_read "a name with a / is let through"                  "$R s/ || name.find('\\/') != std::string::npos//"
 mutate_read "a name . or .. is let through"                   "$R s/ || name == \".\" || name == \"..\"//"
 mutate_read "a file that isn't there is said as refused"      "$R s/^\t\tif (error != ENOENT)$/\t\tif (true)/"
+# no memory to hold the open file: the descriptor is left open (both bodies; added 2026-12-18)
+mutate_read "PlainRead_Open leaves its descriptor open with no memory"  "$R { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
+mutate_read "PlainWrite_Open leaves its descriptor open with no memory" "/^inline HANDLE PlainWrite_Open(/,/^}/ { /handle == INVALID_HANDLE_VALUE/,/return handle;/ s/^\t\tclose(file);$/\t\t;/ }"
 
 echo "$reds red, $survivors survived or were not made"
 rm -rf "$out"
