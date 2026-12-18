@@ -32,7 +32,9 @@ inline bool ScreenSaveGL_ToFile(std::string const &path, std::string *why)
 
 	why->clear();
 
-	if (!PlatformGL_IsReady() || !PlatformGL_Size(&width, &height) || width < 1 || height < 1)
+	// A side past what a PNG of ours may have (png_write.h) is refused before any memory is taken for it, as the screenshot does (render_gl_screen.cpp)
+	if (!PlatformGL_IsReady() || !PlatformGL_Size(&width, &height) || width < 1 || height < 1 || width > (int)kPngWriteMostSide ||
+		height > (int)kPngWriteMostSide)
 	{
 		return false;
 	}
