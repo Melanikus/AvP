@@ -39,9 +39,11 @@ jobs:
         run: ./tools/install-msvc-pin.ps1
 
       # Hudson is the team's test bot. Since 2026-11-09 it's in the game (the owner: "Hudson goes into avpx_main"), and this proves a player's
-      # game can never run any of it: every way in does nothing unless -dev and -hudson asked for a run. The required Unit tests check needs
-      # this job, so a way in left awake fails the pull request that brings it. Until 2026-11-09 this was check-no-hudson.ps1.
-      - name: Refuse any way a player's game could run Hudson
+      # game runs none of it unless a run was asked for: every way in does nothing unless -dev and -hudson asked for a run. It doesn't forbid
+      # anyone, a player too, from asking for one. The required Unit tests check needs this job, so a way in left awake fails the pull
+      # request that brings it. Until 2026-11-09 this was check-no-hudson.ps1. (Renamed 2026-12-18: it said "Refuse any way a player's
+      # game could run Hudson", which read as if a player may not ask.)
+      - name: Hudson runs only when asked for
         shell: pwsh
         run: ./tools/check-hudson-asleep.ps1
 
@@ -586,7 +588,7 @@ jobs:
           fetch-depth: 0   # the check compares with an older commit
           persist-credentials: false
 
-      - name: Refuse any way a player's game could run Hudson
+      - name: Hudson runs only when asked for
         shell: pwsh
         run: ./tools/check-hudson-asleep.ps1
 
