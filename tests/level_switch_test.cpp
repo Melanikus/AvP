@@ -209,8 +209,8 @@ static void SourceOfTheGame()
 	Check(Has(winmain, "const LevelSwitchAnswer answer = LevelSwitch_Read(command_line, networkGame, loadingASave, named, sizeof(named));"), "SOURCE: and asked with those, into a name of its own");
 
 	std::string const used = Between(winmain, "if (answer == kLevelSwitchUseIt)", "else if (answer != kLevelSwitchNotAsked)");
-	Check(Has(used, "strcpy_s(LevelName, sizeof(LevelName), named);"), "SOURCE: the name goes into LevelName only when it's to be used");
-	Check(TimesIn(winmain, "strcpy_s(LevelName") == 1 && !Has(winmain, "sscanf(instr, \"-n"), "SOURCE: and winmain.cpp puts no other name there");
+	Check(Has(used, "snprintf(LevelName, sizeof(LevelName), \"%s\", named);"), "SOURCE: the name goes into LevelName only when it's to be used");
+	Check(TimesIn(winmain, "snprintf(LevelName") + TimesIn(winmain, "strcpy_s(LevelName") == 1 && !Has(winmain, "sscanf(instr, \"-n"), "SOURCE: and winmain.cpp puts no other name there");
 	Check(Has(winmain, "LogString(std::string(\"level: -n is ignored: \") + LevelSwitch_Why(answer)"), "SOURCE: a refusal is said in the log, with its reason");
 	Check(ComesBefore(winmain, "while (AvP_MainMenus() && bRunning)", "LevelSwitch_Read(") && ComesBefore(winmain, "LevelSwitch_Read(", "LoadRifFile();"),
 		"SOURCE: it's asked for every level, after the menus have chosen and before the level is loaded");
