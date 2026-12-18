@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   File_Chunk::write_file refuses a level too big for the format's sizes (an int each) before it makes the level's block
 // Modified 2026-12-12 for the AvP port:
 //   a file refused as it's opened or read says why in the level's log (SayWhyTheFileCantBeRead), and so does every refusal
 //   once its chunks are read (RefuseTheLevelFor, chunk.hpp): they said nothing
@@ -49,6 +51,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   a file's objects join their shapes' lists without a walk of the list for each one
 
+#include <limits.h>   // INT_MAX, the biggest size a chunk can say it has (added 2026-12-18 for the AvP port)
 #include <algorithm>  // std::stable_sort and std::lower_bound, for Objects_By_Name (added 2026-12-06 for the AvP port)
 #include <stdio.h>    // snprintf, for a refused shape's line in the level's log (added 2026-12-12 for the AvP port)
 #include <exception>  // std::uncaught_exceptions, for a load that ends with a throw (added 2026-12-12 for the AvP port)
@@ -556,6 +559,11 @@ BOOL File_Chunk::write_file (const char * fname)
 	strcpy (filename, fname);
 
 	prepare_for_output();
+
+	// The format keeps every chunk's size in 4 bytes, as an int (CHUNK_FILL_START), and the packer takes the level's size as an int too. A
+	// level bigger than that would be written with its sizes cut short, so it isn't written at all. Every chunk is inside the level and smaller
+	// than it, so with this every size the chunks write fits. Only the 64-bit build can hold so much (a size_t is 8 bytes there).
+	if (size_chunk() > static_cast<size_t>(INT_MAX)) return FALSE;
 
 	// The whole level in one block, which starts as zeros (Chunk::make_data_block_from_chunk), then packed
 	unsigned char* uncompressedData = (unsigned char*) make_data_block_from_chunk();
