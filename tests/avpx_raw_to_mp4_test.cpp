@@ -460,7 +460,7 @@ static std::vector<uint8_t> MakeRawFilm(uint32_t width, uint32_t height, uint32_
 	return file;
 }
 
-static bool WriteFile(const std::string &path, const std::vector<uint8_t> &bytes)
+static bool WriteTestBytes(const std::string &path, const std::vector<uint8_t> &bytes)
 {
 	FILE *const out = fopen(path.c_str(), "wb");
 
@@ -676,7 +676,7 @@ static void TestAFilm(const char *what, bool bottomUp)
 	DeleteFileA(raw.c_str());
 	DeleteFileA(mp4.c_str());
 
-	Check(WriteFile(raw, MakeRawFilm(128, 96, 60, bottomUp, 60)), "a raw film of 60 pictures, 128 x 96, is made");
+	Check(WriteTestBytes(raw, MakeRawFilm(128, 96, 60, bottomUp, 60)), "a raw film of 60 pictures, 128 x 96, is made");
 
 	std::string why;
 	uint32_t given = 0;
@@ -734,7 +734,7 @@ static void TestParts()
 		HudsonFilmRaw_Put32(&a[24], kHudsonFilmRawFlagContinues);
 		HudsonFilmRaw_Put32(&b[24], kHudsonFilmRawFlagContinues);
 
-		Check(WriteFile(first, a) && WriteFile(second, b) && WriteFile(third, c), std::string("three parts of 20, 25 and 15 pictures are made") + (deleteThem ? " (to be removed once taken)" : " (to be left)"));
+		Check(WriteTestBytes(first, a) && WriteTestBytes(second, b) && WriteTestBytes(third, c), std::string("three parts of 20, 25 and 15 pictures are made") + (deleteThem ? " (to be removed once taken)" : " (to be left)"));
 		Check(ConvertRawToMp4(first, mp4, &why, &given, false, deleteThem), "they are converted into one MP4" + (why.empty() ? std::string() : ": " + why));
 		Check(given == 60, "all 60 pictures of the three parts went to the film writer: " + std::to_string(given));
 
@@ -753,7 +753,7 @@ static void TestParts()
 	std::vector<uint8_t> lonely = MakeRawFilm(128, 96, 10, false, 10);
 
 	HudsonFilmRaw_Put32(&lonely[24], kHudsonFilmRawFlagContinues);
-	Check(WriteFile(first, lonely), "a film that says it goes on, with no next part, is made");
+	Check(WriteTestBytes(first, lonely), "a film that says it goes on, with no next part, is made");
 	Check(!ConvertRawToMp4(first, mp4, &why, &given) && why.find("not there") != std::string::npos, "it is refused, with the reason: " + why);
 
 	DeleteFileA(first.c_str());
@@ -836,7 +836,7 @@ static void TestRefusals()
 	{
 		DeleteFileA(raw.c_str());
 		DeleteFileA(mp4.c_str());
-		WriteFile(raw, cases[at].bytes);
+		WriteTestBytes(raw, cases[at].bytes);
 		why.clear();
 
 		bool const refused = !ConvertRawToMp4(raw, mp4, &why, &given) && !why.empty();
