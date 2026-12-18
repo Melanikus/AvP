@@ -1,0 +1,46 @@
+# avpx/game/weather-water: the sun, the sky, rain and water
+
+This folder holds what a level can have above and around its walls: a sun that lights it and casts shadows, a sky with stars,
+planets and moons, rain that stops under a roof, water surfaces, and the look of the screen when the eye is under water. Every
+file here is dated 2026, and a level asks for each thing with a record of its own. Only the rule in `water_rings.h` is the 1999
+game's own.
+
+| File | What it does |
+|---|---|
+| `avpx/game/weather-water/sun_light.h` | The sun: one light for the whole level whose rays all run the same way. Its long comment explains the light, the shadow picture and the sums. Read this first. |
+| `avpx/game/weather-water/sun_light.cpp` | Makes the sun's shadow picture, passes the sun's light over the screen each frame, and works out where the sky's bodies and the aurora go. The largest file here. |
+| `avpx/game/weather-water/sun_casters.cpp` | Builds the list of what casts the sun's shadows: every wall of the level that stands still. |
+| `avpx/game/weather-water/sun_settings.h` | Everything a level can choose about its sun (the AVPXSUNS record), read with every value checked. |
+| `avpx/game/weather-water/star_system.h` | A level's star system (the AVPXSYST record): its stars, planets and moons, and the sums that put each one on the level's sky. |
+| `avpx/game/weather-water/level_sky.h` | Puts a level's own sun settings on as the level loads, and says which of them the command line overrides. |
+| `avpx/game/weather-water/planet_picture.cpp` | Loads the picture a planet or a moon wears. `planet_picture_file.h` checks the picture file first. |
+| `avpx/game/weather-water/avpx_rain_roofs.h` | Where rain can fall: a "roof map" made for each raining room as the level starts, so rain stops under a roof. |
+| `avpx/game/weather-water/avpx_rain_world.h` | Where each single rain drop starts, drifts and stops in the world. |
+| `avpx/game/weather-water/avpx_water_edges.h` | Where a water surface meets the level: where walls cut it, where it is calm, and which rooms it lies in. |
+| `avpx/game/weather-water/avpx_water_card.h` | The sums the processor does for each tile of water and for waterfalls before the graphics card draws them. |
+| `avpx/game/weather-water/underwater_view.h` | The look of the screen when the eye is in the water: a tint, a little movement, and fading with distance. |
+| `avpx/game/weather-water/water_rings.h` | The rule for when something moving through a water surface makes rings on it. |
+
+## Good to know
+
+- **Words used here.** "The card" in these comments is the graphics card. A "record" is a named block of bytes inside a
+  level file's AVPXDATA chunk (`avpx/game/levels/avpx_data.h`): AVPXWATR for water, AVPXRAIN for rain, AVPXSUNS for the sun,
+  AVPXSYST for the star system, AVPXSHIP for a ship in the sky.
+- **Records are hostile input.** A level file can be made by anyone, so each record's sizes and values are checked before
+  use, and a record that fails is left out while the level still plays. Keep that when adding a field.
+- **Rule and level are split.** A file such as `avpx_rain_roofs.cpp` or `avpx_water_edges.cpp` holds a rule with no game
+  state, and the file beside it ending `_level.cpp` reads the loaded level and calls the rule. That is what lets tests such
+  as `tests/avpx_rain_roofs_test.cpp` and `tests/avpx_water_edges_test.cpp` check the rule on worlds worked out by hand.
+- **Headers of sums only.** `eclipse_sums.h` (one body in front of a sun), `second_sun.h` (more than one star),
+  `aurora_sums.h` (the aurora), `pulsar_lens.h`, `hole_gas.h` (the gas round a black hole), `ship_record.h` (a ship on its
+  orbit) and `star_picture_nearest.h` have nothing of the game or the renderer in them.
+- **Parts are for one renderer.** In `sun_light.cpp`, `sun_casters.cpp` and `underwater_view.cpp`, the code marked
+  `USE_D3D9` is built only with the Direct3D 9 renderer. `star_globe_data.cpp` holds the star globe's numbers for both
+  renderers, and the OpenGL side of the underwater view is `avpx/renderer/opengl/render_gl_underwater.cpp`.
+- **The drawing itself is in shader programs.** These files work out numbers; the programs in `avpx/shaders/` that the
+  comments name (for example `avpx/shaders/hlsl/rain.vsh` and `avpx/shaders/hlsl/underwater.psh`) do the drawing on the
+  graphics card.
+- **Rain and doors.** `avpx_rain_doors.cpp` lets rain pass through a door that is open. The rain and water code reads the
+  level's polygons through the list made in `avpx/game/alien-paths/alien_ways_level.cpp`.
+- **For test runs.** `sun_launch_words.h` reads the command-line words that put a sun up before the first level loads.
+- **The 1999 rain and ripples are not here.** They are in `avpx/game/effects/particle.cpp`.
