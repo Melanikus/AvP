@@ -5,7 +5,8 @@
 // A font's .dat file says how large its letters' cells are, and finding a letter divides by them. This checks the sum that says whether they can be used, and reads the game's source to see that
 // it's asked. Font_Load needs a graphics card, so that part can't be run here.
 //
-// Nothing in the game loads a font today: Con_Init, the only thing that asks for one, returns before it does. So this guards the day that changes, not anything a player can reach now.
+// Nothing in the game loads a font today: the only thing that asked for one, the second console's Con_Init, returned before it did, and is gone since 2026-12-18
+// with that console. So this guards the day that changes, not anything a player can reach now.
 //
 // HOW IT RUNS
 //
@@ -75,10 +76,8 @@ int main()
 	Check(dimensions != std::string::npos && fit != std::string::npos && good != std::string::npos && dimensions < fit && fit < good, "the cells are checked against the picture's real size before the font counts as good");
 
 	std::string const console = ReadSourceFile("avpx/game/hud/console.cpp");
-	size_t const start = console.rfind("void Con_Init()");
-	size_t const returns = (start == std::string::npos) ? start : console.find("return;", start);
-	size_t const asks = (start == std::string::npos) ? start : console.find("Font_Load(", start);
-	Check(start != std::string::npos && returns != std::string::npos && asks != std::string::npos && returns < asks, "nothing loads a font today, as this test's heading says. If this fails, a font can be loaded now: read Font_Load again");
+	Check(console.find("Con_PrintMessage(") != std::string::npos && console.find("Font_Load(") == std::string::npos && console.find("Con_Init") == std::string::npos,
+		"nothing loads a font today, as this test's heading says: the console that asked for one is gone. If this fails, a font can be loaded now: read Font_Load again");
 
 	if (checksFailed)
 	{

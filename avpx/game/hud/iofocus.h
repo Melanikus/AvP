@@ -39,7 +39,6 @@
 
 	// bjd
 	#define IOFOCUS_GAME		0x0001
-	#define	IOFOCUS_NEWCONSOLE	0x0002
 	#define	IOFOCUS_OLDCONSOLE	0x0004
 	#define	IOFOCUS_OSK			0x0008
 

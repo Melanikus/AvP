@@ -70,6 +70,9 @@
 // Modified 2026-11-10 by Melanikus for the AvP port (#175):
 //   the relay is the one its server's servers.cfg line names, and its keys come proved by that line (relay_list.h), so the -dev setting
 //   RelayKey and its checks here are gone
+// Modified 2026-12-18 for the AvP port:
+//   the "connect" and "disconnect" console commands are gone with the console they were typed into, which was never shown; so is
+//   Net_ConnectToAddress, the "connect" command's empty body
 
 #include "3dc.h"
 #include "enet/enet.h"
@@ -2235,10 +2238,6 @@ NetResult Net_Initialise()
 
 	// Nothing is opened on the network here, because this runs every time the game starts, and most games are never on a network.
 
-	// register console commands
-	Con_AddCommand("connect", Net_ConnectToAddress);
-	Con_AddCommand("disconnect", Net_Disconnect);
-
 	net_IsInitialised = true;
 
 	Con_PrintMessage("Initialised ENet networking succesfully");
@@ -2516,7 +2515,7 @@ void Net_Disconnect()
 
 	relayJoinedThrough = false;   // the line in play saying which relay the game went through goes with the game too
 
-	// This also runs from the console's disconnect command, in a game that isn't on any network
+	// This also runs in a game that isn't on any network
 	if (host)
 	{
 		// What's still waiting goes first, and then each connection closes with the other end told. That closing is how the others hear
@@ -2611,11 +2610,6 @@ uint32_t Net_JoinGame()
 
 	// enumerate sessions
 	return NumberOfSessionsFound;
-}
-
-// called from the console
-void Net_ConnectToAddress()
-{
 }
 
 int Net_InitLobbiedGame()

@@ -28,6 +28,8 @@
 //   heldForReset: a texture released only so the device can be reset keeps its slot, apart from a free one (tests/texture_manager_test.cpp)
 // Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
 //   Tex_GetNamesAndIDs: every texture there is with its own number, so the video screens draw into the texture they named (Bishop's FMV index card)
+// Modified 2026-12-18 for the AvP port:
+//   Tex_ListTextures is gone with the console command that ran it, r_texlist (the console was never shown)
 
 #ifndef _TextureManager_h_
 #define _TextureManager_h_
@@ -126,7 +128,6 @@ void Tex_DeInit();
 void Tex_ReleaseDynamicTextures();
 void Tex_ReloadDynamicTextures();
 void Tex_CheckMemoryUsage();
-void Tex_ListTextures();
 
 #endif
 

@@ -24,9 +24,7 @@
 
 #include "ConfigFile.h"
 
-#include "console.h"
 #include "hudson.h"
-#include "iofocus.h"
 #include "logstring.h"
 #include "networking.h"
 #include "platform_gl.h"
@@ -165,12 +163,6 @@ namespace
 		// win_proj.cpp leaves it out. Its place is the Linux key number 41, and X11's code is 8 more.
 		if (keyCode == 41 + 8)
 		{
-			return;
-		}
-
-		if (IOFOCUS_Get() & IOFOCUS_NEWCONSOLE)
-		{
-			Con_AddTypedChar((char)letter);
 			return;
 		}
 

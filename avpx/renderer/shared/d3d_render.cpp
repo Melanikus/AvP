@@ -6955,8 +6955,6 @@ void ThisFramesRenderingHasFinished()
 {
 	Osk_Draw();
 
-	Con_Draw();
-
 	if (!frameIsOpen)
 	{
 		// Nothing can be drawn, but these two lists of what was collected this frame still have to be emptied, or they'd grow for as long as this lasts.
@@ -13768,7 +13766,7 @@ extern int InGameMenusAreRunning(void);
 
 static bool PlayerKeysCanAct()
 {
-	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls() && !(IOFOCUS_Get() & (IOFOCUS_NEWCONSOLE | IOFOCUS_OSK));
+	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls() && !(IOFOCUS_Get() & IOFOCUS_OSK);
 }
 
 // And a developer's key? Only with -dev as well, and not in a network game.

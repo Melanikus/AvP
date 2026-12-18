@@ -22,7 +22,6 @@
 #include "inline.h"
 #include "input.h"
 #include "io.h"
-#include "iofocus.h"
 #include "platform.h"
 #include "platform_gl.h"
 #include "platform_x11.h"
@@ -46,11 +45,6 @@ bool HudsonRunIsOn = false;
 bool GotAnyKey = false;   // io.cpp's flag, set by the keyboard read (the intro screens and the intro film skip on it)
 unsigned char KeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 int NormalFrameTime = 65536;
-static int consoleToggles = 0;
-void Con_Toggle()
-{
-	consoleToggles++;
-}
 
 // the game's log: the window file says the input counts into it (X11Window_EventCounts), and a test has no log
 std::vector<std::string> loggedLines;
@@ -66,9 +60,6 @@ int DIV_FIXED(int a, int b)
 
 static char typedInMenu[64];
 static int typedInMenuCount = 0;
-static char typedInConsole[64];
-static int typedInConsoleCount = 0;
-static int ioFocus = 0;
 
 void KeyboardEntryQueue_Add(char c)
 {
@@ -79,19 +70,6 @@ void KeyboardEntryQueue_Add(char c)
 	}
 }
 
-void Con_AddTypedChar(char c)
-{
-	if (typedInConsoleCount < (int)sizeof(typedInConsole) - 1)
-	{
-		typedInConsole[typedInConsoleCount++] = c;
-		typedInConsole[typedInConsoleCount] = 0;
-	}
-}
-
-int IOFOCUS_Get()
-{
-	return ioFocus;
-}
 
 // The settings file: the size the player chose (the window reads it before the renderer has set the game's own size). Not given = the game's own defaults, 800 x 600.
 static bool settingsGiven = true;
@@ -430,7 +408,7 @@ int main()
 	Check("a key sent to the window: KeyboardInput[KEY_A]", KeyboardInput[KEY_A] == TRUE);
 	Check("it is debounced the frame it went down", DebouncedKeyboardInput[KEY_A] == 1);
 	Check("a key sent to the window reaches the game's GotAnyKey (what the intro screens and the intro film skip on)", GotAnyKey && DebouncedGotAnyKey);
-	Check("the letter it types reached the menus' text box: 'a'", strcmp(typedInMenu, "a") == 0 && typedInConsoleCount == 0, typedInMenuCount);
+	Check("the letter it types reached the menus' text box: 'a'", strcmp(typedInMenu, "a") == 0, typedInMenuCount);
 	Frame();
 	Check("held: still down, no longer debounced", KeyboardInput[KEY_A] == TRUE && DebouncedKeyboardInput[KEY_A] == 0);
 	Probe_Key(30 + 8, false);
@@ -438,18 +416,18 @@ int main()
 	Frame();
 	Check("let go: not down", KeyboardInput[KEY_A] == FALSE);
 
-	// typed letters go to the console when it has the input
-	typedInMenuCount = 0;
-	typedInMenu[0] = 0;
-	typedInConsoleCount = 0;
-	typedInConsole[0] = 0;
-	ioFocus = IOFOCUS_NEWCONSOLE;
-	Probe_Key(31 + 8, true);   // S
-	Probe_Key(31 + 8, false);
+	// Left Shift held and Esc, sent to the window: the game gets Esc, as from Esc alone (changed 2026-12-18 for the AvP port: they switched on a
+	// console that was never shown, and the menus and the player's controls then took no keys)
+	IngameKeyboardInput_ClearBuffer();
+	Probe_Key(42 + 8, true);   // Left Shift
+	Probe_Key(1 + 8, true);    // Esc
 	Settle();
 	Frame();
-	ioFocus = 0;
-	Check("with the console on, the letter goes to the console: 's'", strcmp(typedInConsole, "s") == 0 && typedInMenuCount == 0, typedInConsoleCount, typedInMenuCount);
+	Check("Left Shift + Esc sent to the window: Esc debounced, as from Esc alone, and Left Shift still held", DebouncedKeyboardInput[KEY_ESCAPE] == 1 && KeyboardInput[KEY_LEFTSHIFT] == TRUE);
+	Probe_Key(1 + 8, false);
+	Probe_Key(42 + 8, false);
+	Settle();
+	Frame();
 
 	// the key under Esc is the console's key and types nothing
 	typedInMenuCount = 0;

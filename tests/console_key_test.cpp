@@ -160,8 +160,8 @@ static void TestHowTheGameUsesIt()
 	std::string const typed = SourceSlice(window, "case WM_CHAR:\n\t\t{", "\n\t\t}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(typed, "bool const fromTheConsoleKey = ConsoleKey_IsTheKeyUnderEsc((uint32_t)lParam);") &&
 		Has(typed, "if (!fromTheConsoleKey)\n\t\t\t{\n\t\t\t\tRE_ENTRANT_QUEUE_WinProc_AddMessage_WM_CHAR((char)wParam);") &&
-		Has(typed, "if (!fromTheConsoleKey)\n\t\t\t\t{\n\t\t\t\t\tCon_AddTypedChar((char)wParam);"),
-		"what that key types isn't put in the console or the message line");
+		!Has(typed, "Con_AddTypedChar"),
+		"what that key types isn't put in the console or the message line (and nothing typed goes to the second console, which is gone)");
 	Check(Has(typed, "}\n\n\t\t\tKeyboardEntryQueue_Add((char)wParam);"), "but the menus' text boxes still get it, as a letter");
 
 	// KEY_GRAVE, the console's own key, comes from that alone
