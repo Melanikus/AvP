@@ -59,6 +59,7 @@ function Expect-Refused([string]$name, [string[]]$arguments, [string]$reason, [s
 
 function Clear-Work
 {
+    $script:ownGameFolders = $false
     if (Test-Path -LiteralPath $work) { Remove-Item -Recurse -Force -LiteralPath $work }
     New-Item -ItemType Directory -Force $work | Out-Null
 }
@@ -76,11 +77,48 @@ function Write-Bytes([string]$path, [byte[]]$bytes)
     [System.IO.File]::WriteAllBytes($path, $bytes)
 }
 
+# --- tools/game-folders.txt of a made-up repository. The three checks that read the game's code as text (check-hudson-asleep, check-online-play, check-new-functions)
+# take their folders from that file and REFUSE without it, so every made-up repository for them has one. By default it lists the folders of 3dc, win32 and posix that hold a
+# code file here, as the real file lists them today (posix for check-new-functions only: the other two do not read it yet), and a small file in 3dc is added when none does,
+# so that "none of it is here" is still a repository with a game in it. A row of the folder move gives its own folders with -ForAll (read by all three), and then nothing writes
+# the list again.
+$script:ownGameFolders = $false
+
+function Test-FolderHoldsCode([string]$folder)
+{
+    $path = Join-Path $work $folder
+    return ((Test-Path -LiteralPath $path -PathType Container) -and @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' }).Count -gt 0)
+}
+
+function Write-GameFoldersFile([string[]]$ForAll = @())
+{
+    $lines = @('# the game''s folders, for a made-up repository')
+
+    if ($ForAll.Count -gt 0)
+    {
+        $script:ownGameFolders = $true
+        foreach ($folder in $ForAll) { $lines += "$folder`thudson-asleep online-play new-functions" }
+    }
+    else
+    {
+        $there = @('3dc', 'win32', 'posix' | Where-Object { Test-FolderHoldsCode $_ })
+
+        if ($there.Count -eq 0)
+        {
+            Write-File (Join-Path $work '3dc/filler.cpp') "int Filler()`n{`n`treturn 0;`n}`n"
+            $there = @('3dc')
+        }
+
+        foreach ($folder in ($there | Sort-Object { $_ })) { $lines += "$folder`t$(if ($folder -ceq 'posix') { 'new-functions' } else { 'hudson-asleep online-play new-functions' })" }
+    }
+
+    Write-Bytes (Join-Path $work 'tools/game-folders.txt') ([System.Text.Encoding]::ASCII.GetBytes(($lines -join "`n") + "`n"))
+}
+
 # --- As GitHub really runs a step. It starts PowerShell with a file holding the step's words, then one more line of its own, which exits with whatever the last
 # program left behind. So a script that only ends, with a refused program before it, reads as a failure, and the other way round. Running them with -File, as
 # everything above does, hides that. This one has a program fail first, so only a script that says what it means can pass.
 $stepFile = Join-Path $temporary 'avp-release-step.ps1'
-
 function Run-AsAStep([string]$name, [string[]]$arguments)
 {
     $words = @($arguments | ForEach-Object { if ($_.StartsWith('-')) { $_ } else { "'$_'" } }) -join ' '
@@ -111,6 +149,8 @@ function Game-With([string]$line)
 
 function Commit-Work
 {
+    if (-not $script:ownGameFolders) { Write-GameFoldersFile }
+
     & git @gitQuietly add -A
     & git @gitQuietly commit -q --allow-empty -m 'a change'
 }
@@ -294,35 +334,41 @@ Write-File (Join-Path $work '3dc/stays.cpp') "void Stay()`n{`n}`n`nvoid Helper()
 Finish-MovedRepo $goodList
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Helper (3dc/stays.cpp:5)' 'a file that did not move is still compared at its own path'
 
-# THE REAL MOVE'S CASE: the old folder is no longer a game folder, the new one is (the game's folders are a parameter, so the test can say so)
+# THE REAL MOVE'S CASE: the old folder is no longer a game folder, the new one is. tools/game-folders.txt says which, in the same commit as the move.
 Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
 New-Item -ItemType Directory -Force (Join-Path $work 'engine') | Out-Null
 & git @gitQuietly mv 3dc/old.cpp engine/moved_old.cpp
+Write-GameFoldersFile
 Finish-MovedRepo "old`tnew`n3dc/old.cpp`tengine/moved_old.cpp`n"
-$afterTheMove = (New-Functions-Arguments) + @('-GameFolders', 'engine')
-$result = Run-Script 'check-new-functions.ps1' $afterTheMove
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'engine/moved_old.cpp', which is not in the game's folders" 'with the game folders as they were, the new folder is refused: nobody would read it'
+Write-GameFoldersFile -ForAll @('3dc', 'engine')
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved out of 3dc into a folder that is a game folder only now is a move. It said: $($result.Text)"
-Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'engine/moved_old.cpp', which is not in the game's folders" 'the same list with the game folders as they were is refused: nobody would read the new folder'
 Write-File (Join-Path $work 'engine/moved_old.cpp') "void Old(int x)`n{`n}`n`nvoid Fresh()`n{`n}`n"
 Commit-Work
-Expect-Refused 'check-new-functions.ps1' $afterTheMove 'uses these new functions: Fresh (engine/moved_old.cpp:5)' 'and a function added to it there is refused'
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Fresh (engine/moved_old.cpp:5)' 'and a function added to it there is refused'
 
 # a game folder may be a path of several folders (the real move puts the game's code under avpx), and 'avpx/engine' is not 'avpx/engine2'
-Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
-& git @gitQuietly mv 3dc/old.cpp 3dc/moved_old.cpp
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n"; 'avpx/engine2/other.cpp' = "void Other(int x)`n{`n}`n" }
 New-Item -ItemType Directory -Force (Join-Path $work 'avpx/engine') | Out-Null
-& git @gitQuietly mv 3dc/moved_old.cpp avpx/engine/moved_old.cpp
+& git @gitQuietly mv 3dc/old.cpp avpx/engine/moved_old.cpp
+Write-GameFoldersFile -ForAll @('3dc', 'avpx/engine2')
 Finish-MovedRepo "old`tnew`n3dc/old.cpp`tavpx/engine/moved_old.cpp`n"
-$underAvpx = (New-Functions-Arguments) + @('-GameFolders', 'avpx/engine,avpx/game')
-$result = Run-Script 'check-new-functions.ps1' $underAvpx
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names the new path 'avpx/engine/moved_old.cpp', which is not in the game's folders" "a folder that only starts with the same letters ('avpx/engine2') is not the game folder"
+Write-GameFoldersFile -ForAll @('3dc', 'avpx/engine')
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
 Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a file moved into avpx/engine, a folder named by its path, is a move. It said: $($result.Text)"
-Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-GameFolders', 'avpx/engine2')) "names the new path 'avpx/engine/moved_old.cpp', which is not in the game's folders" 'a folder that only starts with the same letters is not the game folder'
 
-# the game's folders are also a git pathspec, so anything but a plain path of folders is refused
-foreach ($folders in @(':(exclude)3dc', '3dc/../win32', '*', '3dc/*.cpp', '/3dc', '3dc\win32', '.3dc', ',,'))
-{
-    Expect-Refused 'check-new-functions.ps1' ((New-Functions-Arguments) + @('-GameFolders', $folders)) "isn't a plain path of folders" "the game folders '$folders' are refused"
-}
+# a list that still names the folders the code has left REFUSES: reading no code at all would pass
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/old.cpp' = "void Old(int x)`n{`n}`n" }
+New-Item -ItemType Directory -Force (Join-Path $work 'engine') | Out-Null
+& git @gitQuietly mv 3dc/game.cpp engine/game.cpp
+& git @gitQuietly mv 3dc/old.cpp engine/moved_old.cpp
+Write-GameFoldersFile -ForAll @('3dc')
+Finish-MovedRepo "old`tnew`n3dc/old.cpp`tengine/moved_old.cpp`n"
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) "names '3dc' for new-functions, and it isn't in this commit" 'a list that still names the folder the code has left refuses, it does not read nothing and pass'
 
 # THE REVIEW'S CASES (PR #479): each line has to prove it is a move. The borrowing rows are refused for their own reasons, and without the list the same
 # function is refused as new.
@@ -414,6 +460,119 @@ foreach ($case in $badLists)
     Make-MovedGame $case.List ''
     Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/moved-files.tsv is refused, not skipped"
 }
+
+# --- tools/game-folders.txt: the folders (and single files) of the game's code, for the three checks that read it as text. The file is INPUT to them, and a list that can't
+# be believed REFUSES the check: one that names the old folders after the code has moved reads nothing, and a check that reads nothing passes (a trial of the move on
+# 2026-12-18 showed check-hudson-asleep.ps1 saying "None of Hudson is in this commit" and going green). Each way the list can be wrong is refused for its own reason, by each check.
+$gfBytes = { param([string]$text) [System.Text.Encoding]::ASCII.GetBytes($text) }
+$allThree = 'hudson-asleep online-play new-functions'
+
+$listCases = @(
+    @{ What = 'no list at all'; Bytes = $null; Reason = "tools/game-folders.txt isn't in this commit" },
+    @{ What = 'an empty list'; Bytes = [byte[]]@(); Reason = 'tools/game-folders.txt is empty' },
+    @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes("3dc`tnew-functions`n")); Reason = 'tools/game-folders.txt byte 1 is 0xFF' },
+    @{ What = 'a list in UTF-8 with a byte-order mark'; Bytes = ([byte[]](0xEF, 0xBB, 0xBF) + (& $gfBytes "3dc`tnew-functions`n")); Reason = 'tools/game-folders.txt byte 1 is 0xEF' },
+    @{ What = 'a list with Windows line ends'; Bytes = (& $gfBytes "3dc`tnew-functions`r`n"); Reason = 'is 0x0D, not plain ASCII' },
+    @{ What = 'a list that does not end with a line feed'; Bytes = (& $gfBytes "3dc`tnew-functions"); Reason = 'does not end with a line feed' },
+    @{ What = 'a list with a letter from outside plain ASCII'; Bytes = ((& $gfBytes "# a note ") + [byte[]](0xC3, 0xA3) + (& $gfBytes "`n3dc`tnew-functions`n")); Reason = 'is 0xC3, not plain ASCII' },
+    @{ What = 'a line with no tab'; Bytes = (& $gfBytes "3dc new-functions`n"); Reason = "tools/game-folders.txt line 1 isn't 'a folder or a file, a tab, the names of the checks that read it'" },
+    @{ What = 'a line with three columns'; Bytes = (& $gfBytes "3dc`tnew-functions`tmore`n"); Reason = "tools/game-folders.txt line 1 isn't 'a folder or a file, a tab, the names of the checks that read it'" },
+    @{ What = 'a check that does not exist'; Bytes = (& $gfBytes "3dc`tnew-function`n"); Reason = "names the check 'new-function'" },
+    @{ What = 'a check named by its short old name'; Bytes = (& $gfBytes "3dc`thudson`n"); Reason = "names the check 'hudson'" },
+    @{ What = 'a check named twice on one line'; Bytes = (& $gfBytes "3dc`tnew-functions new-functions`n"); Reason = "names the check 'new-functions' twice" },
+    @{ What = 'two spaces between the names'; Bytes = (& $gfBytes "3dc`tonline-play  new-functions`n"); Reason = "names the check '' (one space between the names)" },
+    @{ What = 'nothing for this check'; Bytes = (& $gfBytes "3dc`thudson-asleep online-play`n"); Reason = 'names nothing for new-functions' },
+    @{ What = 'a list of nothing but notes'; Bytes = (& $gfBytes "# only a note`n"); Reason = 'names nothing for new-functions' },
+    @{ What = 'a path named twice'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc`tonline-play`n"); Reason = 'a second time' },
+    @{ What = 'a path named twice in other capitals'; Bytes = (& $gfBytes "3dc`tnew-functions`n3DC`tonline-play`n"); Reason = 'a second time' },
+    @{ What = 'a folder inside another'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc/avp`tnew-functions`n"); Reason = "names '3dc/avp' for new-functions, which is inside '3dc'" },
+    @{ What = 'a single file inside a folder that is named'; Bytes = (& $gfBytes "3dc`tnew-functions`n3dc/game.cpp`tnew-functions`n"); Reason = "names '3dc/game.cpp' for new-functions, which is inside '3dc'" },
+    @{ What = 'an entry that is not there'; Bytes = (& $gfBytes "3dc`tnew-functions`nnowhere`tnew-functions`n"); Reason = "names 'nowhere' for new-functions, and it isn't in this commit" },
+    @{ What = 'a folder that holds no code file'; Bytes = (& $gfBytes "3dc`tnew-functions`nnotes`tnew-functions`n"); Reason = "names 'notes' for new-functions, and it holds no code file" },
+    @{ What = 'a single file that is not code'; Bytes = (& $gfBytes "3dc`tnew-functions`nnotes/README.md`tnew-functions`n"); Reason = "names 'notes/README.md' for new-functions, and it holds no code file" },
+    @{ What = 'a path from the root of the drive'; Bytes = (& $gfBytes "/3dc`tnew-functions`n"); Reason = "names '/3dc', which isn't a plain path" },
+    @{ What = 'a path with a wildcard'; Bytes = (& $gfBytes "3dc/*.cpp`tnew-functions`n"); Reason = "names '3dc/*.cpp', which isn't a plain path" },
+    @{ What = 'a path that is a git pathspec'; Bytes = (& $gfBytes ":(exclude)3dc`tnew-functions`n"); Reason = "names ':(exclude)3dc', which isn't a plain path" },
+    @{ What = 'a path that climbs out with ..'; Bytes = (& $gfBytes "3dc/../notes`tnew-functions`n"); Reason = "names '3dc/../notes', which isn't a plain path" },
+    @{ What = 'a path with a backslash'; Bytes = (& $gfBytes "3dc\avp`tnew-functions`n"); Reason = "names '3dc\avp', which isn't a plain path" },
+    @{ What = 'a path that starts with a dot'; Bytes = (& $gfBytes ".3dc`tnew-functions`n"); Reason = "names '.3dc', which isn't a plain path" }
+)
+
+foreach ($case in $listCases)
+{
+    Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/avp/inner.cpp' = "void Inner()`n{`n}`n"; 'notes/README.md' = "notes`n" }
+    $script:ownGameFolders = $true
+    if ($null -eq $case.Bytes) { Remove-Item -LiteralPath (Join-Path $work 'tools/game-folders.txt') } else { Write-Bytes (Join-Path $work 'tools/game-folders.txt') $case.Bytes }
+    Commit-Work
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) $case.Reason "$($case.What) in tools/game-folders.txt is refused by the new-function check"
+}
+
+# a list with notes, blank lines and every check's own entries is read, and a SINGLE FILE entry reads that file and not the rest of its folder
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); 'win32/more.cpp' = "void More()`n{`n}`n" }
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "# a note`n`n3dc`thudson-asleep online-play new-functions`nwin32`tnew-functions`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a list with a note and a blank line is read, and each check gets only its own entries. It said: $($result.Text)"
+
+Start-MovedRepo @{ '3dc/game.cpp' = (Game-With ''); '3dc/avp/inner.cpp' = "void Inner()`n{`n}`n" }
+Write-File (Join-Path $work '3dc/avp/extra.cpp') "void Extra()`n{`n}`n"
+$script:ownGameFolders = $true
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc/game.cpp`tnew-functions`n3dc/avp/inner.cpp`tnew-functions`n")
+Commit-Work
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "a single file entry reads that file and not the rest of its folder (the new Extra in another file is not read). It said: $($result.Text)"
+Write-Bytes (Join-Path $work 'tools/game-folders.txt') (& $gfBytes "3dc`tnew-functions`n")
+Commit-Work
+Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'uses these new functions: Extra (3dc/avp/extra.cpp:1)' 'and the same file read through its folder is refused'
+
+# the same list is refused by the other two checks, which read the working tree and not git, each for its own name in it
+foreach ($gate in @(@{ Script = 'check-hudson-asleep.ps1'; Name = 'hudson-asleep' }, @{ Script = 'check-online-play.ps1'; Name = 'online-play' }))
+{
+    $gfCases = @(
+        @{ What = 'no list at all'; Bytes = $null; Reason = "tools/game-folders.txt isn't in this commit" },
+        @{ What = 'a list in UTF-16 with its byte-order mark'; Bytes = ([System.Text.Encoding]::Unicode.GetPreamble() + [System.Text.Encoding]::Unicode.GetBytes("3dc`t$($gate.Name)`n")); Reason = 'tools/game-folders.txt byte 1 is 0xFF' },
+        @{ What = 'a list with Windows line ends'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`r`n"); Reason = 'is 0x0D, not plain ASCII' },
+        @{ What = 'nothing for this check'; Bytes = (& $gfBytes "3dc`tnew-functions`n"); Reason = "names nothing for $($gate.Name)" },
+        @{ What = 'an entry that is not there'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnowhere`t$($gate.Name)`n"); Reason = "names 'nowhere' for $($gate.Name), and it isn't there" },
+        @{ What = 'a folder that holds no code file'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnotes`t$($gate.Name)`n"); Reason = "names the folder 'notes' for $($gate.Name), and it holds no code file" },
+        @{ What = 'a single file that is not code'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`nnotes/README.md`t$($gate.Name)`n"); Reason = "names the single file 'notes/README.md' for $($gate.Name), and it isn't a code file" },
+        @{ What = 'a path with a wildcard'; Bytes = (& $gfBytes "3dc/*.cpp`t$($gate.Name)`n"); Reason = "names '3dc/*.cpp', which isn't a plain path" },
+        @{ What = 'a folder inside another'; Bytes = (& $gfBytes "3dc`t$($gate.Name)`n3dc/avp`t$($gate.Name)`n"); Reason = "which is inside '3dc'" }
+    )
+
+    foreach ($case in $gfCases)
+    {
+        Clear-Work
+        Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+        Write-File (Join-Path $work '3dc/avp/inner.cpp') "void Inner()`n{`n}`n"
+        Write-File (Join-Path $work 'notes/README.md') "notes`n"
+        if ($null -ne $case.Bytes) { Write-Bytes (Join-Path $work 'tools/game-folders.txt') $case.Bytes }
+        Expect-Refused $gate.Script @('-Repository', $work) $case.Reason "$($case.What) in tools/game-folders.txt is refused by $($gate.Script)"
+    }
+}
+
+# THE TRAP of 2026-12-18: the code has moved, the list still names the old folders (which are still there, with other code in them), and the check, reading none of
+# Hudson's or none of the network's, says "none of it is here" and passes. It refuses, because the repository has the code, in a folder the list doesn't name.
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') "bool HudsonRunIsOn = false;`n"
+Write-GameFoldersFile
+Expect-Refused 'check-hudson-asleep.ps1' @('-Repository', $work) 'this check read no file of Hudson''s, but the repository has code with hudson in its path (avpx/testing/hudson/hudson.cpp and 0 more)' 'a list that does not name the folder Hudson is in does not pass by reading none of it'
+Write-File (Join-Path $work 'avpx/testing/hudson/README.md') "Hudson's tests`n"
+Remove-Item -LiteralPath (Join-Path $work 'avpx/testing/hudson/hudson.cpp')
+$result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
+Check ($result.Code -eq 0 -and $result.Text.Contains("None of Hudson is in this commit, so a player's game can't run it.")) "a README.md in a hudson folder is no Hudson file: with no code of Hudson's anywhere, it is still let through. It said: $($result.Text)"
+
+Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-File (Join-Path $work 'avpx/engine/network/networking.cpp') "void Net()`n{`n}`n"
+Write-GameFoldersFile
+Expect-Refused 'check-online-play.ps1' @('-Repository', $work) 'this check read no network code, but the repository has avpx/engine/network/networking.cpp' 'a list that does not name the folder the network code is in does not pass by reading none of it'
+
+# Two of the three checks read tools/game-folders.txt from the working tree, and only plain line feeds pass: git has to keep it so on every machine, whatever the machine's own
+# setting (a Windows runner that writes Windows line ends would make both refuse).
+Check ((Get-Content -Raw -LiteralPath (Join-Path $repository '.gitattributes')) -match '(?m)^/tools/game-folders\.txt text eol=lf\r?$') 'git keeps tools/game-folders.txt with plain line ends on every machine'
 
 # --- The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"): a function only the editor's own code calls is used, under the same
 # rules as the game's. Each row is the game with Lonely added and nothing in it calling it, beside a made-up editor, a git repository of its own with
@@ -866,6 +1025,7 @@ function Make-HudsonRepository([hashtable]$files)
     foreach ($name in $hudsonGood.Keys) { $all[$name] = $hudsonGood[$name] }
     foreach ($name in $files.Keys) { $all[$name] = $files[$name] }
     foreach ($name in $all.Keys) { Write-File (Join-Path $work $name) $all[$name] }
+    Write-GameFoldersFile
 }
 
 # One more way in, defined in Hudson's file and named by the game
@@ -3042,6 +3202,7 @@ foreach ($case in $onlineCases)
 
     # <CR> is the one carriage return a case needs, written so that git can't change it
     foreach ($name in $all.Keys) { Write-File (Join-Path $work $name) ($all[$name] -replace '<CR>', "`r") }
+    Write-GameFoldersFile
 
     if ($case.ContainsKey('Passes'))
     {
@@ -3620,11 +3781,15 @@ Write-Sums
 Check ((Run-AsAStep 'check-release-package.ps1' @('-Package', $package, '-Commit', $commit, '-Repository', $packageRepository)) -eq 1) 'and it fails when it should'
 
 Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-GameFoldersFile
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-hudson-asleep.ps1 passes when it should'
 Write-File (Join-Path $work 'avpx/testing/hudson/hudson.cpp') 'bool HudsonRunIsOn = true;'
 Check ((Run-AsAStep 'check-hudson-asleep.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
 
 Clear-Work
+Write-File (Join-Path $work '3dc/game.cpp') "int main()`n{`n`treturn 0;`n}`n"
+Write-GameFoldersFile
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 0) 'as a step, check-online-play.ps1 passes when it should'
 Write-File (Join-Path $work 'avpx/renderer/shared/net.cpp') 'void Look() { getaddrinfo(n, 0, 0, 0); }'
 Check ((Run-AsAStep 'check-online-play.ps1' @('-Repository', $work)) -eq 1) 'and it fails when it should'
