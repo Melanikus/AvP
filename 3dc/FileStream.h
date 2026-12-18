@@ -29,6 +29,8 @@
 // Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
 //   adds ReadsMade, how many reads the stream has asked Windows for (rim_test counts the reads a picture takes)
 //   adds Identity, which file the stream has open (the placement picker's picture cache keys by it)
+// Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
+//   adds InputFile_SizeIsReadable, which the game's ways of opening a file to read ask before any of it is read (input_file_size.h)
 
 #ifndef _FileStream_h_
 #define _FileStream_h_
@@ -47,6 +49,7 @@
 
 #include "os_header.h"
 
+#include <stdio.h>
 #include <string>
 #include <vector>
 #include <stdint.h>
@@ -179,5 +182,12 @@ class FileStream
 
 bool DoesFileExist(const std::string &fileName);
 bool FindFiles(const std::string &fileName, std::vector<std::string> &filesFound);
+
+// WHETHER A FILE OPENED TO BE READ MAY BE READ (added 2026-12-18 for the AvP port; input_file_size.h says why, and where it is asked).
+// False, with the file's name in the game's log, when it holds more than 2147483647 bytes or the system won't say how big it is. The
+// first two ask the file that is open, never its name; the third takes a size the caller has asked of its own open file.
+bool InputFile_SizeIsReadable(const char *name, HANDLE file);
+bool InputFile_SizeIsReadable(const char *name, FILE *file);
+bool InputFile_SizeIsReadable(const char *name, bool sizeKnown, uint64_t bytes);
 
 #endif
