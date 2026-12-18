@@ -36,8 +36,7 @@ What it can't see, because it reads the text and compiles nothing:
 param(
     [string]$Repository = '',
     [string]$Since = '38d2c5a8a0dfd8a61221bb5a518f29f47c63ae15',
-    [string]$Editor = '',
-    [string[]]$GameFolders = @('3dc', 'win32', 'posix')   # the game's own code; the move of 2026-12 changes this list in the same commit as the move
+    [string]$Editor = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,13 +47,8 @@ if (-not $Repository)
     $Repository = Split-Path -Parent $PSScriptRoot
 }
 
-# The game's own code (the Linux game's folder was added 2026-12-18: see the top). dependencies isn't here: those are other people's
-# libraries, and they keep functions we don't happen to call.
-# The game's folders are written in one place, tools/game-folders.txt, beside this script: a folder (or one file) a line, a tab, then
-# the names of the checks that read it. This check reads the lines that name it, new-functions. With no such line it would read
-# nothing and pass, so that is refused.
-$gameFolders = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'game-folders.txt') | Where-Object { $_ -notmatch '^\s*(#|$)' -and ((($_ -split "`t")[1]) -split ' ') -contains 'new-functions' } | ForEach-Object { ($_ -split "`t")[0] })
-if ($gameFolders.Count -eq 0) { throw 'tools/game-folders.txt has no line for new-functions, so this check would read nothing' }
+# The game's own code is $GameFolders, the folders tools/game-folders.txt names for this check in this commit (read below; posix, the Linux game's folder, added
+# 2026-12-18: see the top). dependencies isn't here: those are other people's libraries, and they keep functions we don't happen to call.
 
 # The editor's own code: only src. Its tests don't count, and its avpx folder is this game again. Written as a list even with one name in
 # it: @ on a single word would hand git its letters, s, r and c, each as a folder of its own, and the search would find nothing.
@@ -307,25 +301,12 @@ if ($LASTEXITCODE -ne 0)
 # what is obeyed is what a reader of the pull request sees: only letters, digits, _ . - / a tab and a line feed are allowed, and the last byte is a line feed.
 $oldGameFolders = @('3dc', 'win32', 'posix')   # the game's folders at $Since, fixed in this script
 
-# A game folder is a plain path of folders (the move of 2026-12 may put the game's code under one folder or under several). It is also a git pathspec, so
-# nothing else may get through: no wildcard, no ':(...)', no '..'.
-# powershell -File hands over 'a,b' as ONE text, where a script run from a file in a shell sees two names: both are read the same
-$GameFolders = @($GameFolders | ForEach-Object { $_ -split ',' })
-if (@($GameFolders).Count -eq 0) { Stop-Check "the list of the game's folders is empty: this would read no code at all" }
-foreach ($folder in $GameFolders)
-{
-    if ($folder -cnotmatch '\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z')
-    {
-        Stop-Check "the game's folder '$folder' isn't a plain path of folders (letters, digits, _ . - between /)"
-    }
-}
-
-# Whether a path is inside one of the folders (the folder's name and a slash, so that 'game' is not 'game2')
+# Whether a path is one of the entries or inside one of them (the folder's name and a slash, so that 'game' is not 'game2')
 function Test-InFolders([string]$path, [string[]]$folders)
 {
     foreach ($folder in $folders)
     {
-        if ($path.StartsWith($folder + '/', [System.StringComparison]::Ordinal)) { return $true }
+        if ($path -ceq $folder -or $path.StartsWith($folder + '/', [System.StringComparison]::Ordinal)) { return $true }
     }
     return $false
 }
@@ -355,8 +336,35 @@ function Get-BlobBytes([string]$name)
     return ,$memory.ToArray()
 }
 
-# (ls-tree, not cat-file -e: git's message about a missing file is an error to Windows PowerShell 5.1 under -ErrorAction Stop when the call is hidden, and an
-# empty list is an answer)
+# The game's folders for this check, from tools/game-folders.txt of this commit (it is also a git pathspec, so tools/game-folders.ps1 lets nothing but a plain path
+# of folders through: no wildcard, no ':(...)', no '..'). A list that is missing, or names a folder that is not there or holds no code file, REFUSES the check:
+# reading no code at all would pass it. (ls-tree, not cat-file -e: git's message about a missing file is an error to Windows PowerShell 5.1 under -ErrorAction Stop
+# when the call is hidden, and an empty list is an answer)
+. (Join-Path $PSScriptRoot 'game-folders.ps1')
+
+if ((Ask-Git @('ls-tree', '--name-only', 'HEAD', '--', $gameFoldersFile)).Count -eq 0)
+{
+    Stop-Check "$gameFoldersFile isn't in this commit: nothing says where the game's code is, so this check would read none of it"
+}
+
+$GameFolders = Get-GameFoldersOf (Get-BlobBytes $gameFoldersFile) 'new-functions'
+
+foreach ($folder in $GameFolders)
+{
+    # a folder gives every file under it, a single file gives itself
+    $thereNow = Ask-Git @('ls-tree', '-r', '--name-only', 'HEAD', '--', $folder)
+
+    if ($thereNow.Count -eq 0)
+    {
+        Stop-Check "$gameFoldersFile names '$folder' for new-functions, and it isn't in this commit: a list that no longer matches the code would read none of it"
+    }
+
+    if (@($thereNow | Where-Object { $codeFileEnding.IsMatch($_) }).Count -eq 0)
+    {
+        Stop-Check "$gameFoldersFile names '$folder' for new-functions, and it holds no code file: a list that no longer matches the code would read none of it"
+    }
+}
+
 if ((Ask-Git @('ls-tree', '--name-only', 'HEAD', '--', 'tools/moved-files.tsv')).Count -gt 0)
 {
     $bytes = Get-BlobBytes 'tools/moved-files.tsv'

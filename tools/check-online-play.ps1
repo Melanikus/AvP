@@ -99,22 +99,18 @@ $onlineFile = '^(avpx/engine/network/(?!(net_version_check\.h)$)(networking\.(cp
 
 # ---- Reading the code
 
-$sourceFiles = @()
+# The game's folders are in tools/game-folders.txt, and a list that no longer matches the code REFUSES this check: reading no code at all would pass it.
+. (Join-Path $PSScriptRoot 'game-folders.ps1')
+$listPath = Join-Path $Repository $gameFoldersFile
 
-# The game's folders are written in one place, tools/game-folders.txt, beside this script: a folder (or one file) a line, a tab, then
-# the names of the checks that read it. This check reads the lines that name it, online-play. With no such line it would read
-# nothing and pass, so that is refused.
-$gameFolders = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'game-folders.txt') | Where-Object { $_ -notmatch '^\s*(#|$)' -and ((($_ -split "`t")[1]) -split ' ') -contains 'online-play' } | ForEach-Object { ($_ -split "`t")[0] })
-if ($gameFolders.Count -eq 0) { Stop-Check 'tools/game-folders.txt has no line for online-play, so this check would read nothing' }
-foreach ($folder in $gameFolders)
+if (-not (Test-Path -LiteralPath $listPath -PathType Leaf))
 {
-    $path = Join-Path $Repository $folder
-
-    if (Test-Path -LiteralPath $path)
-    {
-        $sourceFiles += @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })
-    }
+    Stop-Check "$gameFoldersFile isn't in this commit: nothing says where the game's code is, so this check would read none of it"
 }
+
+$gameFolders = Get-GameFoldersOf ([System.IO.File]::ReadAllBytes($listPath)) 'online-play'
+Test-GameFoldersOnDisk $Repository $gameFolders 'online-play'
+$sourceFiles = Get-GameCodeFiles $Repository $gameFolders
 
 # One pass finds every comment, string and character in the order they come, so that a // inside a string isn't taken for a comment, and
 # a quote inside a comment isn't taken for a string. Each is kept the same size, with its line ends, so places and line numbers stay true.
@@ -345,6 +341,13 @@ $anyWeb = @($code.Keys | Where-Object { $webCall.IsMatch($code[$_]) -or $nameLoo
 
 if ($anyWeb.Count -eq 0 -and -not $code.ContainsKey($netFile) -and -not $code.ContainsKey($listFile))
 {
+    # "None of it is here" is only true if it is not somewhere this check did not look: a list of folders, or the two file names above, that no longer match the code read nothing, and say this
+    $elsewhere = Find-CodeFilesAnywhere $Repository ('(^|/)(' + [regex]::Escape((Split-Path -Leaf $netFile)) + '|' + [regex]::Escape((Split-Path -Leaf $listFile)) + ')$')
+
+    if ($elsewhere.Count -gt 0)
+    {
+        Stop-Check "this check read no network code, but the repository has $($elsewhere -join ', '): $gameFoldersFile or the names of the network files above do not match where the code is"
+    }
     Write-Host "None of the game's network code is in this commit, so a player's game can't play online at all."
     exit 0
 }

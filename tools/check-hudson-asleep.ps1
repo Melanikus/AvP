@@ -10,7 +10,7 @@ bot", with its tests started by -dev words, and runnable from the Steam copy. So
 true is what the old check was for: a player's game must never run any of it. This check replaces the old one, in the same places
 (every pull request's Unit tests, and a release), and proves that instead.
 
-HOW IT KNOWS. Hudson's code is any file with "hudson" in its path. Everything else in the game's folders is the game's (tools/game-folders.txt names them, on the lines that say hudson-asleep). A run is on only
+HOW IT KNOWS. Hudson's code is any code file with "hudson" in its path, in the folders and files tools/game-folders.txt names for this check (hudson-asleep). Everything else in them is the game's. A run is on only
 when HudsonRunIsOn is true, so this checks:
 1. HudsonRunIsOn starts false, and only one line anywhere makes it true: the one in Hudson_ReadCommandLine.
 2. Hudson_ReadCommandLine does nothing unless the command line asks for a run, and ends the game before that line if the copy is
@@ -95,22 +95,18 @@ $builtBeforeTheGame = @{
 
 # ---- Reading the code
 
-# The game's folders are written in one place, tools/game-folders.txt, beside this script: a folder (or one file) a line, a tab, then
-# the names of the checks that read it. This check reads the lines that name it, hudson-asleep. With no such line it would read
-# nothing and pass, so that is refused.
-$gameFolders = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'game-folders.txt') | Where-Object { $_ -notmatch '^\s*(#|$)' -and ((($_ -split "`t")[1]) -split ' ') -contains 'hudson-asleep' } | ForEach-Object { ($_ -split "`t")[0] })
-if ($gameFolders.Count -eq 0) { Stop-Check 'tools/game-folders.txt has no line for hudson-asleep, so this check would read nothing' }
-$sourceFiles = @()
+# The game's folders are in tools/game-folders.txt, and a list that no longer matches the code REFUSES this check: reading no code at all would pass it.
+. (Join-Path $PSScriptRoot 'game-folders.ps1')
+$listPath = Join-Path $Repository $gameFoldersFile
 
-foreach ($folder in $gameFolders)
+if (-not (Test-Path -LiteralPath $listPath -PathType Leaf))
 {
-    $path = Join-Path $Repository $folder
-
-    if (Test-Path -LiteralPath $path)
-    {
-        $sourceFiles += @(Get-ChildItem -LiteralPath $path -Recurse -File | Where-Object { $_.Extension -match '^\.(c|cc|cpp|cxx|h|hpp|inl)$' })
-    }
+    Stop-Check "$gameFoldersFile isn't in this commit: nothing says where the game's code is, so this check would read none of it"
 }
+
+$gameFolders = Get-GameFoldersOf ([System.IO.File]::ReadAllBytes($listPath)) 'hudson-asleep'
+Test-GameFoldersOnDisk $Repository $gameFolders 'hudson-asleep'
+$sourceFiles = Get-GameCodeFiles $Repository $gameFolders
 
 # One pass finds every comment, string and character in the order they come, so that a // inside a string isn't taken for a comment, and
 # a quote inside a comment isn't taken for a string. Each is kept as spaces the same size, with its line ends, so line numbers stay true.
@@ -308,6 +304,13 @@ $anyHudsonFile = @($hudsonFile.Keys | Where-Object { $hudsonFile[$_] }).Count -g
 
 if (-not $anyHudsonFile -and $named.Count -eq 0)
 {
+    # "None of it is here" is only true if it is not somewhere this check did not look: a list of folders that no longer matches the code reads nothing, and says this
+    $elsewhere = Find-CodeFilesAnywhere $Repository 'hudson'
+
+    if ($elsewhere.Count -gt 0)
+    {
+        Stop-Check "this check read no file of Hudson's, but the repository has code with hudson in its path ($($elsewhere[0]) and $($elsewhere.Count - 1) more): $gameFoldersFile does not name the folders it is in"
+    }
     Write-Host "None of Hudson is in this commit, so a player's game can't run it."
     exit 0
 }
