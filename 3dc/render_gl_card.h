@@ -62,11 +62,8 @@ namespace RenderGLCard
 
 		// A number or numbers by name. count is how many in an array (1 for one). A name the shader does not have is quietly left out, as D3DX leaves out what a shader does
 		// not use.
-		void SetFloat(const char *name, float value);
 		void SetInt(const char *name, int value);
 		void SetFloat4s(const char *name, const float *values, int count);
-		void SetFloat1s(const char *name, const float *values, int count);
-		void SetMatrix4(const char *name, const float *sixteen);
 
 	private:
 		int Place(const char *name);

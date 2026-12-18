@@ -2703,16 +2703,6 @@ bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t co
 	return KeepTheRegisters(true, first, values, count);
 }
 
-bool RenderGL_SetVertexIntRegisters(uint32_t first, const int *values, uint32_t count)
-{
-	return KeepTheIntRegisters(false, first, values, count);
-}
-
-bool RenderGL_SetPixelIntRegisters(uint32_t first, const int *values, uint32_t count)
-{
-	return KeepTheIntRegisters(true, first, values, count);
-}
-
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped)
 {
 	if (stage >= kMostStages)

@@ -10,6 +10,7 @@
 //   file that is there already are refused, and a file that reaches the most it may hold stops there and can still be read.
 // It makes its files in the folder it runs in, new ones only, and takes them away.
 #include "hudson_film_raw.h"
+#include "hudson_film_raw_read.h"
 #include "hudson_video.h"
 
 #include <stdio.h>
