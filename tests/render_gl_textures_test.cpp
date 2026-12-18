@@ -21,6 +21,7 @@
 #include "renderStates.h"
 #include "menu_gfx.hpp"
 #include "platform_gl.h"
+#include "gl_machine.h"   // NOT RUN on a machine with no OpenGL 3
 #include "render_gl_textures.h"
 
 #include <GL/gl.h>
@@ -111,7 +112,23 @@ int main()
 
 	hWndMain = CreateWindowExA(0, "STATIC", "render_gl_textures_test", WS_POPUP, 0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
 
-	Check(hWndMain && PlatformGL_MakeContext(), "an OpenGL context on a window that is never shown");
+	// A machine whose own OpenGL is below 3.0 (GitHub's Windows runners have no graphics card) cannot give the game's core 3.3 context, and every check here draws into one: the test
+	// says so in one line and does not fail: ONLY when the context was refused AND the machine's own OpenGL says it is below 3.0 (tests/gl_machine/gl_machine.h). Anything else
+	// that fails still fails, and on a machine that gives the context every check runs.
+	bool const made = hWndMain && gl_machine::MakeContext();
+
+	{
+		std::string machine;
+
+		if (!made && gl_machine::MachineHasNoOpenGL3(hWndMain, &machine))
+		{
+			gl_machine::SayNotRun(machine);
+			printf("%d checks, %d failed\n", checksRun, checksFailed);
+			return checksFailed == 0 ? 0 : 1;
+		}
+	}
+
+	Check(made, "an OpenGL context on a window that is never shown");
 	Check(TheContextIsCore(), "and it is a core profile context");
 
 	if (!PlatformGL_IsReady())

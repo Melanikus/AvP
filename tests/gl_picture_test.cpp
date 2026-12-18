@@ -13,6 +13,7 @@
 
 #include "gl_picture.h"
 #include "platform_gl.h"
+#include "gl_machine.h"   // NOT RUN on a machine with no OpenGL 3
 
 #include <stdio.h>
 #include <string>
@@ -75,7 +76,7 @@ struct TestContext
 	TestContext() : ready(false)
 	{
 		hWndMain = CreateWindowExA(0, "STATIC", "gl_picture_test", WS_POPUP, 0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
-		ready = hWndMain != NULL && PlatformGL_MakeContext();
+		ready = hWndMain != NULL && gl_machine::MakeContext();
 	}
 
 	~TestContext()
@@ -110,6 +111,20 @@ int main()
 	printf("The OpenGL renderer's pictures\n");
 
 	TestContext context;
+
+	// A machine whose own OpenGL is below 3.0 (GitHub's Windows runners have no graphics card) cannot give the game's core 3.3 context, and every check here draws into one: the test
+	// says so in one line and does not fail: ONLY when the context was refused AND the machine's own OpenGL says it is below 3.0 (tests/gl_machine/gl_machine.h). Anything else
+	// that fails still fails, and on a machine that gives the context every check runs.
+	{
+		std::string machine;
+
+		if (!context.ready && gl_machine::MachineHasNoOpenGL3(hWndMain, &machine))
+		{
+			gl_machine::SayNotRun(machine);
+			printf("%d checks, %d failed\n", checksRun, checksFailed);
+			return checksFailed == 0 ? 0 : 1;
+		}
+	}
 
 	Check(context.ready, "an OpenGL context on a window that is never shown");
 

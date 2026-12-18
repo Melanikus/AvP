@@ -1,0 +1,7 @@
+/std:c++17 /EHsc /MD /J /W3 /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
+/DNDEBUG /D_CRT_SECURE_NO_DEPRECATE
+/I3dc /Itests/gl_machine /Idependencies/khronos-opengl/include
+tests/gl_machine_test.cpp
+opengl32.lib
+user32.lib
+gdi32.lib

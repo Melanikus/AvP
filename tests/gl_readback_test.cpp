@@ -12,6 +12,7 @@
 
 #include "platform_gl.h"
 #include "platform_gl_readback.h"
+#include "gl_machine.h"   // NOT RUN on a machine with no OpenGL 3
 
 #include <stdio.h>
 #include <string>
@@ -73,71 +74,82 @@ int main()
 	hWndMain = CreateWindowExA(0, "STATIC", "gl_readback_test", WS_POPUP, 0, 0, width, height, NULL, NULL, GetModuleHandleA(NULL), NULL);
 
 	Check(hWndMain != NULL, "a window that is never shown");
-	Check(PlatformGL_MakeContext(), "the game's call makes an OpenGL context on it");
-	Check(TheContextIsCore(), "and it is a core profile context");
-	Check(std::string(PlatformGL_Describe()).find("OpenGL 3.") == 0 && std::string(PlatformGL_Describe()).find(" core: ") != std::string::npos && PlatformGL_WhyNot()[0] == 0, "it describes itself in a line for the log (OpenGL 3.x core: the card), and has no complaint");
-
-	int windowWidth = 0;
-	int windowHeight = 0;
-
-	Check(PlatformGL_Size(&windowWidth, &windowHeight) && windowWidth == width && windowHeight == height, "and says the window is 128 x 96");
-
+	// A machine whose own OpenGL is below 3.0 (GitHub's Windows runners have no graphics card) cannot give the game's core 3.3 context. The checks that need one are not run, and the
+	// test says so in one line and does not fail: ONLY when the context was refused AND the machine's own OpenGL says it is below 3.0 (tests/gl_machine/gl_machine.h). Anything else
+	// that fails still fails, and on a machine that gives the context every check runs.
+	bool const made = gl_machine::MakeContext();
+	std::string machine;
+	bool const noOpenGL3 = !made && gl_machine::MachineHasNoOpenGL3(hWndMain, &machine);
 	int desktopWidth = -7;
 	int desktopHeight = -7;
-
-	Check(PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == GetSystemMetrics(SM_CXSCREEN) && desktopHeight == GetSystemMetrics(SM_CYSCREEN), "the desktop size is the main screen's, " + std::to_string(desktopWidth) + " x " + std::to_string(desktopHeight));
-	Check(desktopWidth >= 1 && desktopWidth <= 16384 && desktopHeight >= 1 && desktopHeight <= 16384, "and it is a size a screen can have (1 to 16384 a side)");
-
 	int onlyWidth = -7;
+
+	if (!noOpenGL3)
+	{
+		Check(made, "the game's call makes an OpenGL context on it");
+		Check(TheContextIsCore(), "and it is a core profile context");
+		Check(std::string(PlatformGL_Describe()).find("OpenGL 3.") == 0 && std::string(PlatformGL_Describe()).find(" core: ") != std::string::npos && PlatformGL_WhyNot()[0] == 0, "it describes itself in a line for the log (OpenGL 3.x core: the card), and has no complaint");
+
+		int windowWidth = 0;
+		int windowHeight = 0;
+
+		Check(PlatformGL_Size(&windowWidth, &windowHeight) && windowWidth == width && windowHeight == height, "and says the window is 128 x 96");
+
+		Check(PlatformGL_DesktopSize(&desktopWidth, &desktopHeight) && desktopWidth == GetSystemMetrics(SM_CXSCREEN) && desktopHeight == GetSystemMetrics(SM_CYSCREEN), "the desktop size is the main screen's, " + std::to_string(desktopWidth) + " x " + std::to_string(desktopHeight));
+		Check(desktopWidth >= 1 && desktopWidth <= 16384 && desktopHeight >= 1 && desktopHeight <= 16384, "and it is a size a screen can have (1 to 16384 a side)");
+	}
 
 	Check(!PlatformGL_DesktopSize(&onlyWidth, 0) && !PlatformGL_DesktopSize(0, &onlyWidth) && onlyWidth == -7, "with nowhere to put one of the two numbers, it is refused and writes nothing");
 
-	std::vector<uint8_t> frame((size_t)width * height * 4, 0xEE);
-
-	// red at the top (OpenGL's y runs up), blue at the bottom, a green box in the top right
-	glEnable(GL_SCISSOR_TEST);
-	glScissor(0, height / 2, width, height / 2);
-	glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-	glScissor(0, 0, width, height / 2);
-	glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-	glScissor(width - 20, height - 20, 16, 16);
-	glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-	glDisable(GL_SCISSOR_TEST);
-
-	Check(PlatformGL_ReadFrame(width, height, &frame[0]), "the frame is read");
-
-	// the game's order: blue, green, red, one byte (255), the top row first
-	auto pixel = [&](int x, int y) { return &frame[((size_t)y * width + x) * 4]; };
-
-	Check(pixel(10, 10)[0] == 0 && pixel(10, 10)[1] == 0 && pixel(10, 10)[2] == 255, "the top left is red (blue 0, green 0, red 255): the top row is first");
-	Check(pixel(10, height - 10)[0] == 255 && pixel(10, height - 10)[1] == 0 && pixel(10, height - 10)[2] == 0, "the bottom left is blue (blue 255, green 0, red 0)");
-	Check(pixel(width - 12, 12)[0] == 0 && pixel(width - 12, 12)[1] == 255 && pixel(width - 12, 12)[2] == 0, "the green box is in the top right, where it was drawn");
-	Check(pixel(width - 12, height - 12)[0] == 255 && pixel(width - 12, height - 12)[2] == 0, "and not in the bottom right");
-
-	bool alphaIsFull = true;
-	bool halvesAreRight = true;
-
-	for (int y = 0; y < height; y++)
+	if (!noOpenGL3)
 	{
-		for (int x = 0; x < width; x++)
+		std::vector<uint8_t> frame((size_t)width * height * 4, 0xEE);
+
+		// red at the top (OpenGL's y runs up), blue at the bottom, a green box in the top right
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(0, height / 2, width, height / 2);
+		glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glScissor(0, 0, width, height / 2);
+		glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glScissor(width - 20, height - 20, 16, 16);
+		glClearColor(0.0f, 1.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glDisable(GL_SCISSOR_TEST);
+
+		Check(PlatformGL_ReadFrame(width, height, &frame[0]), "the frame is read");
+
+		// the game's order: blue, green, red, one byte (255), the top row first
+		auto pixel = [&](int x, int y) { return &frame[((size_t)y * width + x) * 4]; };
+
+		Check(pixel(10, 10)[0] == 0 && pixel(10, 10)[1] == 0 && pixel(10, 10)[2] == 255, "the top left is red (blue 0, green 0, red 255): the top row is first");
+		Check(pixel(10, height - 10)[0] == 255 && pixel(10, height - 10)[1] == 0 && pixel(10, height - 10)[2] == 0, "the bottom left is blue (blue 255, green 0, red 0)");
+		Check(pixel(width - 12, 12)[0] == 0 && pixel(width - 12, 12)[1] == 255 && pixel(width - 12, 12)[2] == 0, "the green box is in the top right, where it was drawn");
+		Check(pixel(width - 12, height - 12)[0] == 255 && pixel(width - 12, height - 12)[2] == 0, "and not in the bottom right");
+
+		bool alphaIsFull = true;
+		bool halvesAreRight = true;
+
+		for (int y = 0; y < height; y++)
 		{
-			const uint8_t *const at = pixel(x, y);
-			bool const box = x >= width - 20 && x < width - 4 && y >= 4 && y < 20;
-
-			alphaIsFull = alphaIsFull && at[3] == 255;
-
-			if (!box)
+			for (int x = 0; x < width; x++)
 			{
-				halvesAreRight = halvesAreRight && (y < height / 2 ? (at[0] == 0 && at[1] == 0 && at[2] == 255) : (at[0] == 255 && at[1] == 0 && at[2] == 0));
+				const uint8_t *const at = pixel(x, y);
+				bool const box = x >= width - 20 && x < width - 4 && y >= 4 && y < 20;
+
+				alphaIsFull = alphaIsFull && at[3] == 255;
+
+				if (!box)
+				{
+					halvesAreRight = halvesAreRight && (y < height / 2 ? (at[0] == 0 && at[1] == 0 && at[2] == 255) : (at[0] == 255 && at[1] == 0 && at[2] == 0));
+				}
 			}
 		}
-	}
 
-	Check(alphaIsFull, "the unused byte is 255 in all 12288 pixels");
-	Check(halvesAreRight, "and every pixel outside the box is red in the top half and blue in the bottom half (12288 pixels)");
+		Check(alphaIsFull, "the unused byte is 255 in all 12288 pixels");
+		Check(halvesAreRight, "and every pixel outside the box is red in the top half and blue in the bottom half (12288 pixels)");
+	}
 
 	// what a read refuses
 	std::vector<uint8_t> untouched((size_t)width * height * 4, 0xEE);
@@ -166,6 +178,11 @@ int main()
 	if (hWndMain)
 	{
 		DestroyWindow(hWndMain);
+	}
+
+	if (noOpenGL3)
+	{
+		gl_machine::SayNotRun(machine);
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
