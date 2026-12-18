@@ -248,6 +248,9 @@ inline bool PlainWrite_InsideFolder(HANDLE folder, HANDLE file, std::string *why
 }
 
 // Opens folder/name to READ it, only when it is a plain file inside folder with one name (the top of this file, PlainRead_Open):
+//   0. The name is one file's name in the folder itself, as on Linux (the same words): not empty, not "." or "..", and with no /, \ or : in it, so that
+//      no name leads below the folder, up out of it, to a drive or into a file's other stream (no caller names a file below the folder). Nothing is opened for
+//      a name that isn't. (Added 2026-12-18 for the AvP port, the review of the shader reads: Windows had no such rule, and Linux has.)
 //   1. The folder is opened and held while the file is opened, without FILE_SHARE_DELETE, so that it can't be renamed, or swapped for a
 //      junction, meanwhile. The folder itself is followed as it is: if it is a junction, that is where the player put it, as for a write
 //      (WHAT IS GUARDED, above).
@@ -263,6 +266,14 @@ inline bool PlainWrite_InsideFolder(HANDLE folder, HANDLE file, std::string *why
 inline HANDLE PlainRead_Open(const std::string &folder, const std::string &name, std::string *why)
 {
 	why->clear();
+
+	if (name.empty() || name == "." || name == ".." || name.find_first_of("/\\:") != std::string::npos)
+	{
+		*why = "its name isn't the name of a file in the folder itself";
+		::SetLastError(ERROR_INVALID_PARAMETER);
+		return INVALID_HANDLE_VALUE;
+	}
+
 	HANDLE const held = ::CreateFileA(folder.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
 		FILE_FLAG_BACKUP_SEMANTICS, NULL);
 

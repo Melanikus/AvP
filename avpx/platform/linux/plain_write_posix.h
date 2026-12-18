@@ -105,7 +105,11 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 			return INVALID_HANDLE_VALUE;
 		}
 
-		file = openat(held, name.c_str(), how | O_NOFOLLOW | O_CLOEXEC);
+		// O_NONBLOCK: if the plain file looked at above is taken away and a pipe is put at its name in between, an open to write would wait for ever for a
+		// reader (an open to read, for a writer). With it the open of a pipe with no reader fails at once, and one that succeeds is refused just below
+		// (S_ISREG); for the plain file this is, it changes nothing. O_NOCTTY: never a terminal, if a terminal's device is what is there (changed 2026-12-18 for
+		// the AvP port, the review of the shader reads: a pipe swapped in between the look and the open waited for ever).
+		file = openat(held, name.c_str(), how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
 
 		struct stat now;
 
@@ -156,8 +160,8 @@ inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share
 //   1. The folder is opened as itself (O_DIRECTORY) and held while the file is opened by its name in it (openat), so the file is in that
 //      folder. The folder itself is followed as it is, as on Windows: if it is a link, that is where the player put it.
 //   2. The file is opened with O_NOFOLLOW, so a link at its name is refused wherever it leads (on Windows a link that stays inside the folder
-//      is let through; here none is), and with O_NONBLOCK, so that a pipe or a device at its name can't keep the game waiting in the open
-//      (for a plain file, the only kind kept, it changes nothing).
+//      is let through; here none is), with O_NONBLOCK, so that a pipe or a device at its name can't keep the game waiting in the open
+//      (for a plain file, the only kind kept, it changes nothing), and with O_NOCTTY, so that a terminal's device can't become the game's.
 //   3. What is open is judged: a plain file (not a folder, a pipe or a device) with one name (not a second name, a hard link, of a file
 //      somewhere else).
 // A name is one file's name in the folder itself: a name with a / in it, "." or ".." is refused (no caller names a file below the folder).
@@ -193,7 +197,7 @@ inline HANDLE PlainRead_Open(const std::string &folder, const std::string &name,
 	}
 
 	// 2. the file, by its name in that folder, never through a link, and never waited on
-	int const file = openat(held, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	int const file = openat(held, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
 	int const error = errno;
 
 	close(held);
