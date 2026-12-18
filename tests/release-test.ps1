@@ -223,9 +223,9 @@ Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functi
 
 # The lines of a /* */ comment are not code. Prose such as "A package passes all five (its code is complete" was read as a function named five: found on the real tree, where a line of
 # a markdown file in the game's folders ("four or five polygons meet") had been vouching for it as a user, until only code files could.
-Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n" }
+Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n"; '3dc/game.cpp' = (Game-With 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
-Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 0 functions')) "prose in a block comment is not a function. It said: $($result.Text)"
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "prose in a block comment is not a function (only Lonely is new, and the game calls it). It said: $($result.Text)"
 Make-GameWithFiles @{ '3dc/new.cpp' = "/*`n`tA package passes all five (its code is complete).`n*/`n`nvoid Lonely(int x)`n{`n}`n" }
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:5)' 'a function after a block comment is still found, at its own line'
 Make-GameWithFiles @{ '3dc/new.cpp' = "/* A one line comment, five (not a function) */`nvoid Lonely(int x)`n{`n}`n" }
@@ -1195,6 +1195,7 @@ foreach ($case in $sayCases)
 
 # No Hudson at all, as in a commit from before it came in, is let through
 Make-GoodRepository
+Write-GameFoldersFile
 $result = Run-Script 'check-hudson-asleep.ps1' @('-Repository', $work)
 Check ($result.Code -eq 0 -and $result.Text.Contains("None of Hudson is in this commit, so a player's game can't run it.")) "no Hudson at all is let through. It said: $($result.Text)"
 
