@@ -108,7 +108,9 @@
 #include "tables.h"
 #include "renderer.h"
 #include "RenderList.h"
+#ifdef USE_D3D9   // Direct3D 9's own file, read only by a Direct3D 9 build (guarded 2026-12-18 for the AvP port)
 #include "d3_func.h"   // the stars' buffers (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
+#endif
 #include "d3d_render.h"
 #include "los.h"
 #include "shadow_shoot.h"
