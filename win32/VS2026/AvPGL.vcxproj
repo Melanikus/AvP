@@ -567,8 +567,8 @@
     <ClCompile Include="..\..\3dc\pixel_look.cpp" />
     <ClCompile Include="..\..\3dc\planet_picture.cpp" />
     <ClCompile Include="..\..\3dc\shadow_reach.cpp" />
-    <ClCompile Include="..\..\3dc\star_globe_data.cpp" />
     <ClCompile Include="..\..\3dc\static_level.cpp" />
+    <ClCompile Include="..\..\3dc\star_globe_data.cpp" />
     <ClCompile Include="..\..\3dc\sun_casters.cpp" />
     <ClCompile Include="..\..\3dc\sun_light.cpp" />
     <ClCompile Include="..\..\3dc\frame_timing.cpp" />
