@@ -169,6 +169,18 @@ foreach ($row in $notUsedRows)
 Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = "$lonely`nvoid AlsoLonely()`n{`n}`n" }
 Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'Lonely (avpx/renderer/shared/new.cpp:1), AlsoLonely (avpx/renderer/shared/new.cpp:5)' 'every unused one is named, not only the first'
 
+# A document in the game's folders is no user of a function, however much its line looks like a call: the folders of the move hold a README.md each, and any text file
+# there could be written to look like one. Only code files count, the endings the check judges.
+foreach ($document in @('3dc/README.md', 'win32/notes.txt', 'posix/README.md', '3dc/AvP.rc', '3dc/readme.md'))
+{
+    Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; $document = "`tLonely(1);`n" }
+    Expect-Refused 'check-new-functions.ps1' (New-Functions-Arguments) 'nothing in the game uses these new functions: Lonely (3dc/new.cpp:1)' "a line that looks like a call in $document is no use"
+}
+
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely; '3dc/README.md' = "`tLonely(1);`n"; '3dc/user.inl' = "`tLonely(1);`n" }
+$result = Run-Script 'check-new-functions.ps1' (New-Functions-Arguments)
+Check ($result.Code -eq 0 -and $result.Text.Contains('The game uses all 1 functions')) "a code file of any judged ending (.inl) is a user, with a README.md beside it. It said: $($result.Text)"
+
 $usedRows = @(
     @{ What = 'a function the game calls'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'Lonely(1);') } },
     @{ What = 'one a return uses'; Files = @{ 'avpx/renderer/shared/new.cpp' = $lonely; 'avpx/renderer/shared/game.cpp' = (Game-With 'return Lonely(1);') } },
@@ -434,6 +446,10 @@ Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
 Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (With-Editor)
 Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's own code calls passes, and the editor's commit is said. It said: $($result.Text)"
+
+Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'src/README.md' = "`tLonely(1);`n"; 'src/host/pane.cpp' = ($pane -f 'Other();') }
+Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "a line that looks like a call in the editor's README.md is no use"
 
 $editorNotUsedRows = @(
     @{ What = "one only the editor's tests call"; Files = @{ 'tests/pane_test.cpp' = "int main()`n{`n`tLonely(1);`n}`n" } },
