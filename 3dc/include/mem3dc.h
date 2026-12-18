@@ -1,4 +1,6 @@
 /* mem3dc.h */
+// Modified 2026-12-18 for the AvP port:
+//   StopGameOutOfMemory is declared here, for the save's buffer (save_buffer.h)
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   added ReallocMem, AllocArrayMem and StopGameIfNewFails, which stop the game with a message when there is no
 //   memory left
@@ -66,6 +68,8 @@ extern void DeallocMem(void *__ptr);
 extern void *ReallocMem(void *__ptr, size_t __size);
 extern void *AllocArrayMem(size_t __count, size_t __size);
 extern void StopGameIfNewFails(void);
+/* Stops the game with a message, for size bytes it can't have; never comes back (our_mem.cpp) */
+extern void StopGameOutOfMemory(size_t size);
 
 /* mem.c public functions */
 #if COPY_FILENAME
