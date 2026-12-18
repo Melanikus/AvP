@@ -26,34 +26,22 @@
 #define AVP_RELEASE_COMMIT "not known"
 #endif
 
-// The program file's size and MD5, read in pieces. MD5 is only a fingerprint here, to tell builds apart, not a security check. Only the
-// numbers go in the log: the program's folder holds the player's Windows user name, so it's never written.
-static std::string Fingerprint()
+// A file's size and MD5, read in pieces of a fixed size (build_identity.h says what it gives back). MD5 is only a fingerprint here, to tell builds apart, not a security check.
+BuildFingerprint BuildIdentity_FileFingerprint(wchar_t const *path, unsigned long long *size, char hex[33])
 {
-	wchar_t path[MAX_PATH];
-	DWORD const length = ::GetModuleFileNameW(NULL, path, MAX_PATH);
-
-	if (length == 0 || length >= MAX_PATH)
-	{
-		return "build: this program's file couldn't be found, so it has no fingerprint";
-	}
+	*size = 0;
 
 	HANDLE const file = ::CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 
 	if (file == INVALID_HANDLE_VALUE)
 	{
-		return "build: this program's file couldn't be read, so it has no fingerprint";
+		return BuildFingerprint::NotOpened;
 	}
-
-	int64_t started, finished, ticksPerSecond;
-	ticksPerSecond = Platform_TicksPerSecond();
-	started = Platform_Ticks();
 
 	struct MD5Context md5;
 	MD5Init(&md5);
 
 	static unsigned char piece[65536];
-	unsigned long long size = 0;
 	DWORD read = 0;
 	bool readAll = true;
 
@@ -71,32 +59,63 @@ static std::string Fingerprint()
 		}
 
 		MD5Update(&md5, piece, read);
-		size += read;
+		*size += read;
 	}
 
 	::CloseHandle(file);
 
+	if (!readAll)
+	{
+		return BuildFingerprint::NotAllRead;
+	}
+
 	unsigned char digest[16];
 	MD5Final(digest, &md5);
+
+	for (int i = 0; i < 16; i++)
+	{
+		_snprintf(hex + i * 2, 3, "%02x", digest[i]);
+	}
+
+	hex[32] = '\0';
+	return BuildFingerprint::Done;
+}
+
+// The program file's size and MD5. Only the numbers go in the log: the program's folder holds the player's Windows user name, so it's never written.
+static std::string Fingerprint()
+{
+	wchar_t path[MAX_PATH];
+	DWORD const length = ::GetModuleFileNameW(NULL, path, MAX_PATH);
+
+	if (length == 0 || length >= MAX_PATH)
+	{
+		return "build: this program's file couldn't be found, so it has no fingerprint";
+	}
+
+	int64_t started, finished, ticksPerSecond;
+	ticksPerSecond = Platform_TicksPerSecond();
+	started = Platform_Ticks();
+
+	unsigned long long size = 0;
+	char hex[33];
+	BuildFingerprint const result = BuildIdentity_FileFingerprint(path, &size, hex);
+
 	finished = Platform_Ticks();
+
+	if (result == BuildFingerprint::NotOpened)
+	{
+		return "build: this program's file couldn't be read, so it has no fingerprint";
+	}
 
 	double const milliseconds = (double)(finished - started) * 1000.0 / (double)ticksPerSecond;
 	char line[200];
 
-	if (!readAll)
+	if (result == BuildFingerprint::NotAllRead)
 	{
 		_snprintf(line, sizeof(line) - 1, "build: this program's file couldn't all be read, after %llu bytes", size);
 	}
 	else
 	{
-		char hex[33];
-
-		for (int i = 0; i < 16; i++)
-		{
-			_snprintf(hex + i * 2, 3, "%02x", digest[i]);
-		}
-
-		hex[32] = '\0';
 		_snprintf(line, sizeof(line) - 1, "build: this program is %llu bytes, MD5 %s (worked out in %.1f ms)", size, hex, milliseconds);
 	}
 

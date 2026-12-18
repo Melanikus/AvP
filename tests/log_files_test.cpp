@@ -8,13 +8,12 @@
 // - the old logs' names, and moving the logs along, for real, on files made here and taken away afterwards: seven starts keep the five
 //   newest, a folder in a log's place stops the moving and is left alone, and only a plain file is emptied or written to;
 // - the crash lines' wording and their cap, on addresses in this program;
-// - the lines at the top of the log, with the program file's fingerprint checked against one worked out here;
+// - the lines at the top of the log, with the program file's fingerprint checked against the function that works it out, which is itself tried on files of known sizes and sums made here;
 // - by reading, that the game uses all of it where it should, and that the build writes the version file.
 // Links (a second name for a file, a symbolic link) are only made on GitHub's machines, where GITHUB_ACTIONS is set, because making
 // them is what antivirus programs watch for. Run it from the top of the repository, because that's where the source it reads is found from.
 #include "log_files.h"
 #include "build_identity.h"
-#include "md5.h"
 
 #include <stdlib.h>
 #include <fstream>
@@ -324,6 +323,83 @@ static void TestCrashLines()
 	Check(guardsKept && strlen(cramped) < 64, "a cramped space is never written past, and the words still end");
 }
 
+// ---- A file's size and fingerprint --------------------------------------------------------------------------------------------------
+
+// Files of known sizes, made here from a fixed pattern (byte i is (i * 31 + 7) and 255), each with its MD5 worked out outside this program (added 2026-12-18 for the AvP port): the sizes
+// are around the 64-byte block the sum works in and the 65,536-byte piece a file is read in, so the end of a piece and the end of a block are each tried. BuildIdentity_FileFingerprint has
+// to give back the same size and sum for every one.
+static void TestFileFingerprint()
+{
+	printf("A file's size and fingerprint:\n");
+
+	struct Known
+	{
+		unsigned size;
+		const char *md5;
+	};
+
+	static const Known known[] =
+	{
+	{ 0u, "d41d8cd98f00b204e9800998ecf8427e" },
+	{ 1u, "89e74e640b8c46257a29de0616794d5d" },
+	{ 55u, "c9e512626618c9980ef21a96597af94c" },
+	{ 56u, "ecde7caa08e9f5657c863df107cac60a" },
+	{ 63u, "2f0301069e1c40af7f6c8f843b1b13f2" },
+	{ 64u, "b6bf87c24b1bc334e2541387a92b981b" },
+	{ 65u, "f168246f08b6134d66bd2a10343fa9f1" },
+	{ 65535u, "457c4b265a54d8d085df00039cbc4b02" },
+	{ 65536u, "f19c01fa0371e3c9070b45a85c696c48" },
+	{ 65537u, "4a350bec80793ccdb466fb6d631ff062" },
+	{ 131072u, "c333c7a1bf9a19d9ace0f6ee9e5ff86d" },
+	{ 196607u, "1ee6986bf8e783b307cd5fab4d01820f" },
+	{ 200003u, "34e8ef7b830bdb39833868ad874e008a" },
+	};
+
+	std::string const folder = TestFolder();
+	::CreateDirectoryA(folder.c_str(), NULL);
+	std::string const file = folder + "\\fingerprint.bin";
+	wchar_t wide[MAX_PATH] = { 0 };
+	bool allRight = ::MultiByteToWideChar(CP_ACP, 0, file.c_str(), -1, wide, MAX_PATH) > 0;
+
+	for (size_t k = 0; k < sizeof(known) / sizeof(known[0]) && allRight; k++)
+	{
+		FILE *const made = fopen(file.c_str(), "wb");
+
+		if (!made)
+		{
+			allRight = false;
+			break;
+		}
+
+		for (unsigned i = 0; i < known[k].size; i++)
+		{
+			fputc((int)((i * 31u + 7u) & 255u), made);
+		}
+
+		fclose(made);
+
+		unsigned long long size = 0;
+		char hex[33] = { 0 };
+		bool const right = BuildIdentity_FileFingerprint(wide, &size, hex) == BuildFingerprint::Done && size == known[k].size && strcmp(hex, known[k].md5) == 0;
+
+		if (!right)
+		{
+			printf("    %u bytes: it gave %llu bytes and MD5 %s, and it should be %s\n", known[k].size, size, hex, known[k].md5);
+			allRight = false;
+		}
+	}
+
+	Check(allRight, "the size and sum of files of 0 to 200,003 bytes are right, either side of every 64-byte block and 65,536-byte piece");
+
+	::DeleteFileA(file.c_str());
+	::RemoveDirectoryA(folder.c_str());
+
+	unsigned long long none = 7;
+	char hex[33] = { 0 };
+
+	Check(BuildIdentity_FileFingerprint(L"log_files_test_no_such_file.bin", &none, hex) == BuildFingerprint::NotOpened && none == 0, "a file that isn't there is said not to open, and its size is 0");
+}
+
 // ---- The build at the top of the log ------------------------------------------------------------------------------------------------
 
 static void TestBuildLines()
@@ -340,40 +416,16 @@ static void TestBuildLines()
 	bool const pathIsWhole = pathLength > 0 && pathLength < MAX_PATH;
 	Check(pathIsWhole, "this program's own path can be read whole");
 
-	// The program read in pieces of a fixed size, as build_identity.cpp reads it, so no more than one piece is ever handed on at once
-	struct MD5Context md5;
-	MD5Init(&md5);
+	// The program's size and sum as BuildIdentity_FileFingerprint gives them for this program's own file. That function is tried on files of known sizes and sums in TestFileFingerprint
+	// (so this test reads no file of its own to work them out): what the line says is checked to be what the function says for the same file
+	wchar_t widePath[MAX_PATH] = { 0 };
+	DWORD const wideLength = ::GetModuleFileNameW(NULL, widePath, MAX_PATH);
 	unsigned long long programSize = 0;
-	FILE *const program = pathIsWhole ? fopen(path, "rb") : NULL;
-	Check(program != NULL, "and the program can be opened");
+	char hex[33] = { 0 };
+	Check(wideLength > 0 && wideLength < MAX_PATH && BuildIdentity_FileFingerprint(widePath, &programSize, hex) == BuildFingerprint::Done, "and the program can be read");
 
-	if (program)
-	{
-		static unsigned char piece[65536];
-		size_t got = 0;
-
-		while ((got = fread(piece, 1, sizeof(piece), program)) > 0)
-		{
-			// fread never gives more than it was asked for, but the bound is said here too, so nothing reading this has to know that
-			size_t const take = got < sizeof(piece) ? got : sizeof(piece);
-			MD5Update(&md5, (md5byte const *)piece, (unsigned)take);
-			programSize += take;
-		}
-
-		fclose(program);
-	}
-
-	unsigned char digest[16];
-	MD5Final(digest, &md5);
 	char expected[100];
-	char hex[33];
 
-	for (int i = 0; i < 16; i++)
-	{
-		_snprintf(hex + i * 2, 3, "%02x", digest[i]);
-	}
-
-	hex[32] = '\0';
 	_snprintf(expected, sizeof(expected) - 1, "\nbuild: this program is %u bytes, MD5 %s (worked out in ", (unsigned)programSize, hex);
 	expected[sizeof(expected) - 1] = '\0';
 	Check(Has(lines, expected), "the second line has this program's size and fingerprint, and they're right");
@@ -659,6 +711,7 @@ int main()
 	TestNames();
 	TestMovingAlong();
 	TestCrashLines();
+	TestFileFingerprint();
 	TestBuildLines();
 	TestLeavingOutThePlayer();
 	TestGatheringOnThisMachine();

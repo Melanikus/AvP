@@ -17,6 +17,18 @@ std::string BuildIdentity_Lines();
 // The last of those lines alone
 std::string BuildIdentity_Windows();
 
+// The size and MD5 of a file, read in pieces of a fixed size: what the second of those lines says about the program itself (added 2026-12-18 for the AvP port, so a test can try it
+// on files of known sizes and sums). Done: *size is the file's size in bytes and hex its MD5 as 32 lowercase hex digits and an end. NotOpened: the file couldn't be opened. NotAllRead:
+// it was opened and couldn't all be read; *size is how many bytes were read. hex is only written when it is Done.
+enum class BuildFingerprint
+{
+	Done,
+	NotOpened,
+	NotAllRead
+};
+
+BuildFingerprint BuildIdentity_FileFingerprint(wchar_t const *path, unsigned long long *size, char hex[33]);
+
 // Whether this build is a beta, or an alpha, which counts as one (both are test releases): see beta_build.h. In a beta or an alpha the
 // console's debug and cheat commands are there, and using them doesn't count as cheating.
 bool BuildIdentity_IsABeta();
