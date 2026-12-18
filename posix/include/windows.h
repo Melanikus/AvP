@@ -407,7 +407,6 @@ extern void InitializeCriticalSection(LPCRITICAL_SECTION section);
 extern void DeleteCriticalSection(LPCRITICAL_SECTION section);
 extern void EnterCriticalSection(LPCRITICAL_SECTION section);
 extern void LeaveCriticalSection(LPCRITICAL_SECTION section);
-extern BOOL TryEnterCriticalSection(LPCRITICAL_SECTION section);
 extern HANDLE CreateEventA(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCSTR name);
 extern HANDLE CreateEventW(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCWSTR name);
 #define CreateEvent CreateEventA
@@ -422,7 +421,6 @@ static inline LONG InterlockedIncrement(volatile LONG *value) { return __atomic_
 static inline LONG InterlockedDecrement(volatile LONG *value) { return __atomic_sub_fetch(value, 1, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedExchange(volatile LONG *value, LONG with) { return __atomic_exchange_n(value, with, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { return __atomic_fetch_add(value, add, __ATOMIC_SEQ_CST); }
-static inline LONG InterlockedCompareExchange(volatile LONG *value, LONG with, LONG compare) { __atomic_compare_exchange_n(value, &compare, with, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return compare; }
 
 // The small calls of Windows start-up and of the text conversions the file layer and the game folder need
 #define CP_ACP 0

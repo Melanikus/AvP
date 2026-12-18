@@ -1335,11 +1335,6 @@ void LeaveCriticalSection(LPCRITICAL_SECTION section)
 	static_cast<std::recursive_mutex *>(section->room[0])->unlock();
 }
 
-BOOL TryEnterCriticalSection(LPCRITICAL_SECTION section)
-{
-	return static_cast<std::recursive_mutex *>(section->room[0])->try_lock() ? TRUE : FALSE;
-}
-
 HANDLE CreateEventA(LPSECURITY_ATTRIBUTES, BOOL manualReset, BOOL initiallySet, LPCSTR)
 {
 	EventHandle *made = new(std::nothrow) EventHandle();
