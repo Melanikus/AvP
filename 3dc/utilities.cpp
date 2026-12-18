@@ -88,6 +88,20 @@ static bool PlayersFolder(char *into, size_t size)
 #endif
 }
 
+// A file avp_open_userfile or avp_fopen has just opened to read, given back only when it may be read (input_file_size.h): one too big for the
+// game's reading is closed again, as if it couldn't be opened (errno EFBIG), and the log says why by its name. NULL stays NULL.
+static FILE *OpenedIfReadable(FILE *file, const std::string &name)
+{
+	if (file && !InputFile_SizeIsReadable(name.c_str(), file))
+	{
+		fclose(file);
+		errno = EFBIG;
+		return NULL;
+	}
+
+	return file;
+}
+
 namespace Util {
 
 void ChangeSlashes(std::string &theString)
@@ -243,20 +257,6 @@ char *GetSaveFolderPath()
 
 	return saveFolder;
 #endif
-}
-
-// A file avp_open_userfile or avp_fopen has just opened to read, given back only when it may be read (input_file_size.h): one too big for the
-// game's reading is closed again, as if it couldn't be opened (errno EFBIG), and the log says why by its name. NULL stays NULL.
-static FILE *OpenedIfReadable(FILE *file, const std::string &name)
-{
-	if (file && !InputFile_SizeIsReadable(name.c_str(), file))
-	{
-		fclose(file);
-		errno = EFBIG;
-		return NULL;
-	}
-
-	return file;
 }
 
 /* 
