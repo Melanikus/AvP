@@ -1266,7 +1266,10 @@ namespace
 
 	const char *const kPixelHelpers =
 		"#version 330 core\n"
-		"// Given by the game's loader (render_gl.cpp): Direct3D's alpha test as the game sets it, a pixel with no alpha at all is not drawn\n"
+		"// Given by the game's loader (render_gl.cpp): the size in pixels of the surface being drawn on (SurfaceSize: gl_FragCoord counts rows from the bottom of it, Direct3D's VPOS from the top,\n"
+		"// and a pass turns the one into the other with the surface's own height, never one worked out from its constants: in the level editor's box those hold the box's size and its place)\n"
+		"uniform vec2 SurfaceSize;\n"
+		"// and Direct3D's alpha test as the game sets it, a pixel with no alpha at all is not drawn\n"
 		"vec4 AlphaTested(vec4 colour)\n"
 		"{\n"
 		"\tif (colour.a <= 0.0)\n"
@@ -2019,7 +2022,8 @@ namespace
 		uint32_t vertexRegistersSent;      // the registers' version when they were last sent
 		uint32_t pixelRegistersSent;
 		GLint halfPixelPlace;              // where HalfPixel is in the program (-1: its vertex shader never calls FromDirect3D)
-		uint32_t halfPixelSent;            // the half pixel's version when it was last sent
+		GLint surfaceSizePlace;            // where SurfaceSize is in the program (-1: its pixel shader never reads it)
+		uint32_t halfPixelSent;            // the half pixel's (and the surface size's) version when it was last sent
 	};
 
 	std::vector<Program> programs;
@@ -2027,6 +2031,7 @@ namespace
 	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
 	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
 	float halfPixel[2] = { 0.0f, 0.0f };
+	float surfaceSize[2] = { 0.0f, 0.0f };   // the same surface's width and height in pixels (SurfaceSize, said in kPixelHelpers), sent with it
 	uint32_t halfPixelVersion = 1;
 
 	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
@@ -2085,6 +2090,7 @@ namespace
 		made.vertexRegistersSent = vertexRegistersVersion - 1;
 		made.pixelRegistersSent = pixelRegistersVersion - 1;
 		made.halfPixelPlace = -1;
+		made.surfaceSizePlace = -1;
 		made.halfPixelSent = halfPixelVersion - 1;
 
 		if (made.program)
@@ -2112,6 +2118,7 @@ namespace
 				made.vertexPlaces = PlacesOf(made.program, *setVertexShader);
 				made.pixelPlaces = PlacesOf(made.program, *setPixelShader);
 				made.halfPixelPlace = gl.GetUniformLocation(made.program, "HalfPixel");
+				made.surfaceSizePlace = gl.GetUniformLocation(made.program, "SurfaceSize");
 
 				// each stage's picture: TexN reads stage N
 				BindProgramNow(made.program);
@@ -2317,6 +2324,11 @@ namespace
 			if (program.halfPixelPlace >= 0)
 			{
 				gl.Uniform2fv(program.halfPixelPlace, 1, halfPixel);
+			}
+
+			if (program.surfaceSizePlace >= 0)
+			{
+				gl.Uniform2fv(program.surfaceSizePlace, 1, surfaceSize);
 			}
 
 			program.halfPixelSent = halfPixelVersion;
@@ -2837,10 +2849,12 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
 	float const down = -2.0f * shift / (float)height;
 
-	if (across != halfPixel[0] || down != halfPixel[1])
+	if (across != halfPixel[0] || down != halfPixel[1] || (float)width != surfaceSize[0] || (float)height != surfaceSize[1])
 	{
 		halfPixel[0] = across;
 		halfPixel[1] = down;
+		surfaceSize[0] = (float)width;
+		surfaceSize[1] = (float)height;
 		halfPixelVersion++;
 	}
 }
