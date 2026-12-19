@@ -181,6 +181,60 @@ void CheckWireFrameMode(int shouldBeOn)
 	}
 }
 
+// THE LEVEL EDITOR'S TINT PASS (renderer.h: R_BeginEditorTintPass / R_EndEditorTintPass; added 2026-12-19 for the AvP port). Direct3D 9 sets the pass's states in a state block and puts the whole
+// card back after it (d3d_render.cpp, DrawTheSelectedInGreen); OpenGL has no block, so each thing the pass changes is set through the record's own functions (they note the change, so the next
+// draw's record is true) and put back through them. What the record doesn't hold, the polygon offset, is switched on and off here. The offset is Direct3D's depth bias of -0.00002: in a 24-bit
+// depth buffer one step is 1 / 2^24, so 0.00002 is about 336 steps, and OpenGL's offset is in steps (negative: nearer), so a tinted polygon wins against the polygon it covers.
+namespace
+{
+	enum TRANSLUCENCY_TYPE tintPassTranslucency = TRANSLUCENCY_OFF;
+	enum ZWRITE_ENABLE tintPassZWrite = ZWRITE_ENABLED;
+	unsigned int tintPassWireFrame = 0;
+	bool tintPassOn = false;
+}
+
+void R_BeginEditorTintPass(bool lines)
+{
+	if (!PlatformGL_IsReady() || tintPassOn)
+	{
+		return;
+	}
+
+	tintPassOn = true;
+	tintPassTranslucency = CurrentRenderStates.TranslucencyMode;
+	tintPassZWrite = CurrentRenderStates.ZWriteEnable;
+	tintPassWireFrame = CurrentRenderStates.WireFrameModeIsOn;
+
+	ChangeTranslucencyMode(lines ? TRANSLUCENCY_OFF : TRANSLUCENCY_NORMAL);   // Direct3D: no mixing for lines, the tint's alpha over what is there for a solid
+	ChangeZWriteEnable(ZWRITE_DISABLED);   // tested against the depth, never written to it
+	CheckWireFrameMode(lines ? 1 : 0);
+
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glPolygonOffset(0.0f, -336.0f);
+}
+
+void R_EndEditorTintPass()
+{
+	if (!tintPassOn)
+	{
+		return;
+	}
+
+	tintPassOn = false;
+
+	if (PlatformGL_IsReady())
+	{
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glDisable(GL_POLYGON_OFFSET_LINE);
+		glPolygonOffset(0.0f, 0.0f);
+	}
+
+	ChangeTranslucencyMode(tintPassTranslucency);
+	ChangeZWriteEnable(tintPassZWrite);
+	CheckWireFrameMode((int)tintPassWireFrame);
+}
+
 // Only the record: the renderer sets each stage's sampler from it when it draws (see the top of this file)
 void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired)
 {

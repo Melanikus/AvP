@@ -193,6 +193,7 @@ struct RenderCommon
 
 	// shader IDs
 	effectID_t				mainEffect;
+	effectID_t				tintEffect;   // the level editor's tint pass on OpenGL (tint.psh); kNullEffectID where there is none (Direct3D 9 draws the pass with the fixed pipeline)
 	effectID_t				debugNormalsEffect;   // the normals view (avpx/renderer/shared/debug_view.h), kNullEffectID when its shaders aren't there
 	effectID_t				shadowBlurEffect;
 	effectID_t				decalEffect;

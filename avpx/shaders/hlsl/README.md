@@ -1,6 +1,6 @@
 # HLSL shaders (Direct3D 9)
 
-The game's shaders in HLSL, the shader language of Direct3D 9: 80 shader files, all plain text. A file ending `.vsh` is a vertex shader (where a
+The game's shaders in HLSL, the shader language of Direct3D 9: 81 shader files, all plain text. A file ending `.vsh` is a vertex shader (where a
 corner goes on the screen), `.psh` is a pixel shader (what colour a pixel gets), and `.fxh` is a shared piece that other files take in
 with `#include`. These files are also where each effect is explained: the GLSL files in `avpx/shaders/glsl/` point back to them.
 
@@ -11,6 +11,7 @@ There are no sub-folders. A file's name starts with what it is for, so the files
 | `vertex.vsh`, `pixel.psh` | The level, its objects and the weapon: the game's main pair. Start here. |
 | `orthoVertex.vsh`, `orthoPixel.psh`, `tallText.*` | Things drawn flat on the screen, and the large font's moving cloud. |
 | `rhw.*` | Corners that are already places on the screen; the shader passes them on unchanged. |
+| `tint.psh` | The level editor's tint pass (the selected object drawn in green over the level): the tint alone, or times the corner's colour. Direct3D 9 draws this pass with its fixed pipeline and never loads it; OpenGL does (`render_start.cpp`). |
 | `decal.*`, `particle.*` | Decals (marks laid over a surface) and particles. |
 | `fmvVertex.vsh`, `fmvPixel.psh` | The films: the pixel shader turns the film's colour format (YUV) into screen colours. |
 | `surface*.vsh`, `surface*.psh` | The "surface pictures": for each pixel, how far away it is, which way it faces and its colour. The light shaders read them. |

@@ -8,7 +8,7 @@ maths and the reasons; the GLSL file says the same sums in OpenGL's language.
 |---|---|---|
 | `avpx/shaders/glsl/avpx/` | 8 files for the effects the OpenGL renderer draws in its own second way: water, lit water, rain, waterfalls, the look under the water and the star globe. See below. | `avpx/shaders/glsl/avpx/water.vsh.glsl` |
 
-The 69 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
+The 70 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
 to read first:
 
 | File | What it is |

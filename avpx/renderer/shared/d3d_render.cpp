@@ -9787,6 +9787,25 @@ static void DrawTheSelectedInGreen()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same pass through the renderer's own seam (renderer.h R_BeginEditorTintPass) and the tint shader (tint.psh: the tint, times the corner's colour for a filled untextured polygon)
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;   // a folder with no tint shader: nothing is drawn, as the log said at the start
+	}
+
+	bool const lines = WireFrameMode != 0 && !editorMixed;
+
+	R_BeginEditorTintPass(lines);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+
+	extern int RenderListTintedDrawn;
+	extern bool RenderListTintLines;
+
+	RenderListTintedDrawn = 0;
+	RenderListTintLines = lines;
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false, true);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 

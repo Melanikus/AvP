@@ -3500,12 +3500,21 @@ void R_StraightTakePictureOff(uint32_t stage)
 	RenderGL_TakeStagePictureOff(stage);
 }
 
-void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
+// THE LEVEL EDITOR'S TINT (added 2026-12-19 for the AvP port). Direct3D sets its texture factor (a colour and an alpha, 0xAARRGGBB) and draws the pass with the fixed pipeline; here the pass's
+// pixel shader, tint.psh, reads the colour from its register c200 and a flag from c201 (the registers no other shader of the game reads: the file has 224). Filled, the untextured polygon is the
+// tint times the corner's colour; not filled, the tint alone, as the lines have it.
+void R_StraightSetTint(uint32_t colour)   // Direct3D: the texture factor, the colour of the editor's tint pass
 {
+	float const tint[4] = { (float)((colour >> 16) & 255u) / 255.0f, (float)((colour >> 8) & 255u) / 255.0f, (float)(colour & 255u) / 255.0f, (float)((colour >> 24) & 255u) / 255.0f };
+
+	RenderGL_SetPixelRegisters(200, tint, 1);
 }
 
-void R_StraightTintFilled(bool)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone
+void R_StraightTintFilled(bool filled)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone
 {
+	float const flag[4] = { filled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+	RenderGL_SetPixelRegisters(201, flag, 1);
 }
 
 void R_StraightDrawLines(bool lines)   // Direct3D: polygons as lines, or filled

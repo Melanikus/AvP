@@ -189,6 +189,11 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.effectSystem = new EffectManager;
 
 	d3d.mainEffect  = d3d.effectSystem->Add("main", "vertex.vsh", "pixel.psh", d3d.mainDecl);
+#ifdef USE_D3D9
+	d3d.tintEffect = kNullEffectID;   // Direct3D 9 draws the editor's tint pass with the fixed pipeline (d3d_render.cpp)
+#else
+	d3d.tintEffect = d3d.effectSystem->Add("tint", "vertex.vsh", "tint.psh", d3d.mainDecl);   // the level editor's tint pass: the main vertex shader, and a pixel shader that writes the tint; a folder without it draws no tint, and the log says so
+#endif
 	// the normals view's pair (avpx/renderer/shared/debug_view.h, Drake 11-20): the main list's declaration; a folder without them only goes without the view
 	d3d.debugNormalsEffect = d3d.effectSystem->Add("debugNormals", "debugNormals.vsh", "debugNormals.psh", d3d.mainDecl);
 	d3d.orthoEffect = d3d.effectSystem->Add("ortho", "orthoVertex.vsh", "orthoPixel.psh", d3d.orthoDecl);
