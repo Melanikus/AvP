@@ -353,6 +353,18 @@ bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 	return false;
 }
 
+void R_EditorGroupPixelsCollect(void (*)(int, int))
+{
+}
+
+void R_EditorGroupPixelsBegin(int)
+{
+}
+
+void R_EditorGroupPixelsEnd()
+{
+}
+
 void R_StraightDrawLines(bool)
 {
 }

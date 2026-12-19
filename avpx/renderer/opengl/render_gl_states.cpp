@@ -28,6 +28,7 @@
 
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 #include "3dc.h"
 #include "renderStates.h"
@@ -279,6 +280,121 @@ void R_EndEditorFlatPass()
 
 	ChangeTranslucencyMode(flatPassTranslucency);
 	ChangeZWriteEnable(flatPassZWrite);
+}
+
+// THE EDITOR'S TRIANGLE GROUPS' OCCLUSION QUERIES (renderer.h: R_EditorGroupPixels*; added 2026-12-19 for the AvP port). The level editor draws the name of a placed object only when the object's icon was
+// seen: a group of its triangles is drawn inside a query that counts the pixels that passed the depth test, and the answer comes a frame late (R_EditorTriangleGroupPixels). Direct3D 9 does this in
+// d3d_render.cpp. OpenGL's queries are version 1.5, so (as the other files here) the five functions are looked up through the window the first time, and with any missing there is no answer, as there is none
+// on a renderer that has no queries: the editor then draws no name, as for an icon that was not seen.
+namespace
+{
+	typedef void (APIENTRY *GenQueriesFunction)(GLsizei count, GLuint *ids);
+	typedef void (APIENTRY *DeleteQueriesFunction)(GLsizei count, const GLuint *ids);
+	typedef void (APIENTRY *BeginQueryFunction)(GLenum target, GLuint id);
+	typedef void (APIENTRY *EndQueryFunction)(GLenum target);
+	typedef void (APIENTRY *GetQueryObjectuivFunction)(GLuint id, GLenum what, GLuint *result);
+
+	GenQueriesFunction genQueries = nullptr;
+	DeleteQueriesFunction deleteQueries = nullptr;
+	BeginQueryFunction beginQuery = nullptr;
+	EndQueryFunction endQuery = nullptr;
+	GetQueryObjectuivFunction getQueryObjectuiv = nullptr;
+	bool queryFunctionsLookedFor = false;
+	bool queryFunctionsFound = false;
+
+	// OpenGL's numbers (1.5), written here because this file takes the system's own gl.h, which does not hold them everywhere
+	GLenum const kSamplesPassed = 0x8914;
+	GLenum const kQueryResult = 0x8866;
+	GLenum const kQueryResultAvailable = 0x8867;
+
+	struct GroupQuery
+	{
+		int group;
+		GLuint id;
+	};
+
+	std::vector<GroupQuery> groupQueries;   // this frame's, answered at the next Collect
+	bool queryOpen = false;
+
+	bool LookForTheQueryFunctions()
+	{
+		if (!queryFunctionsLookedFor)
+		{
+			queryFunctionsLookedFor = true;
+			genQueries = reinterpret_cast<GenQueriesFunction>(PlatformGL_ProcAddress("glGenQueries"));
+			deleteQueries = reinterpret_cast<DeleteQueriesFunction>(PlatformGL_ProcAddress("glDeleteQueries"));
+			beginQuery = reinterpret_cast<BeginQueryFunction>(PlatformGL_ProcAddress("glBeginQuery"));
+			endQuery = reinterpret_cast<EndQueryFunction>(PlatformGL_ProcAddress("glEndQuery"));
+			getQueryObjectuiv = reinterpret_cast<GetQueryObjectuivFunction>(PlatformGL_ProcAddress("glGetQueryObjectuiv"));
+			queryFunctionsFound = genQueries && deleteQueries && beginQuery && endQuery && getQueryObjectuiv;
+		}
+
+		return queryFunctionsFound && PlatformGL_IsReady();
+	}
+}
+
+void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels))
+{
+	if (!LookForTheQueryFunctions())
+	{
+		groupQueries.clear();
+		return;
+	}
+
+	for (GroupQuery const &one : groupQueries)
+	{
+		GLuint available = 0;
+
+		getQueryObjectuiv(one.id, kQueryResultAvailable, &available);
+
+		if (available)
+		{
+			GLuint pixels = 0;
+
+			getQueryObjectuiv(one.id, kQueryResult, &pixels);
+
+			if (answer)
+			{
+				answer(one.group, (int)pixels);
+			}
+		}
+
+		deleteQueries(1, &one.id);
+	}
+
+	groupQueries.clear();
+}
+
+void R_EditorGroupPixelsBegin(int group)
+{
+	if (!LookForTheQueryFunctions() || queryOpen)
+	{
+		return;
+	}
+
+	GLuint id = 0;
+
+	genQueries(1, &id);
+
+	if (id == 0)
+	{
+		return;
+	}
+
+	beginQuery(kSamplesPassed, id);
+	queryOpen = true;
+	GroupQuery const made = { group, id };
+	groupQueries.push_back(made);
+}
+
+void R_EditorGroupPixelsEnd()
+{
+	if (queryOpen && LookForTheQueryFunctions())
+	{
+		endQuery(kSamplesPassed);
+	}
+
+	queryOpen = false;
 }
 
 // Only the record: the renderer sets each stage's sampler from it when it draws (see the top of this file)

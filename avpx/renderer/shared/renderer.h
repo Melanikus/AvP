@@ -222,6 +222,11 @@ void R_EndEditorFlatPass      ();
 // A list of triangles from the game's own memory, with the layout given: count corners (a whole number of triangles), stride bytes apart (Direct3D 9's DrawPrimitiveUP with a list), drawn with the
 // effect that is set. False when nothing was drawn. The level editor's flat triangles are drawn so on OpenGL; the renderer that draws nothing draws none.
 bool R_DrawListFromMemory     (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
+// THE EDITOR'S TRIANGLE GROUPS' OCCLUSION QUERIES on a renderer that isn't Direct3D 9 (R_EditorTriangleGroupPixels says what they answer): Collect gives each answer that has come back from the frame
+// before to the callback (group, pixels that passed the depth test) and lets those queries go; Begin and End round the draw of one group's triangles make the query for the next frame's Collect.
+void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels));
+void R_EditorGroupPixelsBegin (int group);
+void R_EditorGroupPixelsEnd   ();
 // The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
 // changes. False when the card won't make it; then nothing is set.
 bool R_SetPlainPicture        (uint32_t colour);

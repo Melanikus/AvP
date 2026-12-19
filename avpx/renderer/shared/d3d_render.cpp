@@ -14155,6 +14155,14 @@ static void DrawEditorWorldTriangles()
 	DrawEditorTrianglesOf(editorWorldTriangles, true);
 }
 
+#ifndef USE_D3D9
+// what a group's query said (R_EditorGroupPixelsCollect), kept where R_EditorTriangleGroupPixels reads it
+static void AnswerAnEditorGroup(int group, int pixels)
+{
+	editorGroupPixels[group] = pixels;
+}
+#endif
+
 // (added 2026-12-08 for the AvP port, for the level editor's ground inset: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
 static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups)
 {
@@ -14301,9 +14309,14 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 	asItWas->Apply();
 	asItWas->Release();
-#else   // not Direct3D 9 (OpenGL): the triangles with no picture, through the renderer's seam. The runs with a picture (a ship's hull on Sky Map) and the occlusion groups are Direct3D 9's for now.
+#else   // not Direct3D 9 (OpenGL): the triangles with no picture, through the renderer's seam. The runs with a picture (a ship's hull on Sky Map) are Direct3D 9's for now.
 	static std::vector<D3DLVERTEX> vertices;
 	vertices.clear();
+
+	if (countGroups)
+	{
+		R_EditorGroupPixelsCollect(AnswerAnEditorGroup);   // the answers of the frame before
+	}
 
 	for (size_t i = 0; i < triangles.size(); i++)
 	{
@@ -14354,11 +14367,23 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			ChangeZWriteEnable(group == kEditorSolidGroup ? ZWRITE_ENABLED : ZWRITE_DISABLED);
 			ChangeTranslucencyMode(group == kEditorSeeThroughGroup ? TRANSLUCENCY_NORMAL : TRANSLUCENCY_OFF);
 
+			bool const counted = countGroups && group >= 0;   // a group of 0 or more is drawn inside a query of its own (only slot 0's, as Direct3D 9's)
+
+			if (counted)
+			{
+				R_EditorGroupPixelsBegin(group);
+			}
+
 			for (size_t triangle = first; triangle < last; triangle += kMostTrianglesInOneDraw)
 			{
 				size_t const left = last - triangle;
 
 				R_DrawListFromMemory(*d3d.mainDecl, &vertices[triangle * 3], (uint32_t)((left < kMostTrianglesInOneDraw ? left : kMostTrianglesInOneDraw) * 3), sizeof(D3DLVERTEX));
+			}
+
+			if (counted)
+			{
+				R_EditorGroupPixelsEnd();
 			}
 		}
 
