@@ -3501,20 +3501,20 @@ void R_StraightTakePictureOff(uint32_t stage)
 }
 
 // THE LEVEL EDITOR'S TINT (added 2026-12-19 for the AvP port). Direct3D sets its texture factor (a colour and an alpha, 0xAARRGGBB) and draws the pass with the fixed pipeline; here the pass's
-// pixel shader, tint.psh, reads the colour from its register c200 and a flag from c201 (the registers no other shader of the game reads: the file has 224). Filled, the untextured polygon is the
+// pixel shader, tint.psh, reads the colour from its register c22 and a flag from c23 (two no other shader of the game reads, under 32 because the editor's bake compiles every pixel shader as ps_2_0; c200 is lightShapes.fxh's ViewOnPicture, which the light passes set once and read with several shaders). Filled, the untextured polygon is the
 // tint times the corner's colour; not filled, the tint alone, as the lines have it.
 void R_StraightSetTint(uint32_t colour)   // Direct3D: the texture factor, the colour of the editor's tint pass
 {
 	float const tint[4] = { (float)((colour >> 16) & 255u) / 255.0f, (float)((colour >> 8) & 255u) / 255.0f, (float)(colour & 255u) / 255.0f, (float)((colour >> 24) & 255u) / 255.0f };
 
-	RenderGL_SetPixelRegisters(200, tint, 1);
+	RenderGL_SetPixelRegisters(22, tint, 1);
 }
 
 void R_StraightTintLit(bool lit)   // the tint times the corner's colour, or the tint alone: the shader's flag, the fill left as it is
 {
 	float const flag[4] = { lit ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 
-	RenderGL_SetPixelRegisters(201, flag, 1);
+	RenderGL_SetPixelRegisters(23, flag, 1);
 }
 
 void R_StraightTintFilled(bool filled)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone (and its fill mode: solid, or lines again)

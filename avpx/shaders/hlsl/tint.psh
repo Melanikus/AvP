@@ -15,9 +15,10 @@ struct PS_OUTPUT
 };
 
 
-// Global variables. The registers are the ones no other shader of the game reads (a pixel shader has 224): the colour and the flag are set by R_StraightSetTint and R_StraightTintFilled.
-float4 Tint   : register(c200);   // the tint: red, green, blue and the see-through part (alpha)
-float4 Filled : register(c201);   // x above one half: an untextured polygon filled, the tint times the corner's colour; otherwise the tint alone (the lines)
+// Global variables. The registers are two that no other shader of the game reads, and under 32 so that the editor's bake (which compiles every pixel shader as ps_2_0, c0 to c31) takes the file: c22 and c23
+// (c0 to c21 and c25 to c34 are the others'; c200 is lightShapes.fxh's). The colour and the flag are set by R_StraightSetTint and R_StraightTintFilled.
+float4 Tint   : register(c22);   // the tint: red, green, blue and the see-through part (alpha)
+float4 Filled : register(c23);   // x above one half: an untextured polygon filled, the tint times the corner's colour; otherwise the tint alone (the lines)
 
 
 // Name: The level editor's tint pass (the selected object drawn in green over the level)
