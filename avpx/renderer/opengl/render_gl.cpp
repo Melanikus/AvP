@@ -3510,11 +3510,17 @@ void R_StraightSetTint(uint32_t colour)   // Direct3D: the texture factor, the c
 	RenderGL_SetPixelRegisters(200, tint, 1);
 }
 
-void R_StraightTintFilled(bool filled)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone
+void R_StraightTintLit(bool lit)   // the tint times the corner's colour, or the tint alone: the shader's flag, the fill left as it is
 {
-	float const flag[4] = { filled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+	float const flag[4] = { lit ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
 
 	RenderGL_SetPixelRegisters(201, flag, 1);
+}
+
+void R_StraightTintFilled(bool filled)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone (and its fill mode: solid, or lines again)
+{
+	R_StraightTintLit(filled);
+	R_StraightDrawLines(!filled);   // as Direct3D's body does: an untextured polygon of a lines pass is filled (No Textures), and back to lines after
 }
 
 void R_StraightDrawLines(bool lines)   // Direct3D: polygons as lines, or filled

@@ -328,6 +328,10 @@ void R_StraightTintFilled(bool)
 {
 }
 
+void R_StraightTintLit(bool)
+{
+}
+
 void R_BeginEditorTintPass(bool, float)
 {
 }

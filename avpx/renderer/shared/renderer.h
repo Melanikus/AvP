@@ -208,6 +208,7 @@ void R_StraightTakePictureOff (uint32_t stage);                                 
 void R_StraightSetTint        (uint32_t colour);   // the colour the level editor's tint pass draws its items in, with its see-through part
 void R_StraightTintFilled     (bool filled);       // the tint pass's untextured polygon filled with its tint times its light; false: back to the pass's plain lines
 void R_StraightDrawLines      (bool lines);        // polygons drawn as lines, or filled
+void R_StraightTintLit        (bool lit);          // OpenGL only (the tint shader's flag alone, the fill left as it is): the tint times the corner's colour, or the tint alone; the editor's outline pass asks it
 // THE LEVEL EDITOR'S TINT PASS on a renderer that isn't Direct3D 9 (d3d_render.cpp's DrawTheSelectedInGreen: Direct3D 9 sets these itself with a state block). Begin sets what the pass needs
 // (lines: no mixing and the polygons as lines; else the tint mixed by its own alpha and the polygons filled; the depth tested and not written; both sides drawn; a hair nearer than the
 // polygon it marks) and notes what was set; End puts the card, and the record of it, back as it was. The renderer that draws nothing does neither.

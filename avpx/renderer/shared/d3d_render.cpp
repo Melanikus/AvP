@@ -10540,7 +10540,7 @@ static void DrawOutlinesOverTheSolids()
 	d3d.effectSystem->SetActive(d3d.tintEffect);
 	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
 	R_StraightSetTint(0xFF000000u | ((uint32_t)DrawFilledOutlinesColour & 0x00FFFFFFu));
-	R_StraightTintFilled(DrawFilledOutlinesLit != 0);
+	R_StraightTintLit(DrawFilledOutlinesLit != 0);   // the flag alone: an outline is lines, never filled
 	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false);
 	R_EndEditorTintPass();
 #endif   // USE_D3D9
