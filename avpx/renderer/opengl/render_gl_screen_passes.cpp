@@ -65,7 +65,6 @@
 	X(PFNGLDEPTHMASKPROC, DepthMask) \
 	X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate) \
 	X(PFNGLSCISSORPROC, Scissor) \
-	X(PFNGLVIEWPORTPROC, Viewport) \
 	X(PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate) \
 	X(PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate) \
 	X(PFNGLGETERRORPROC, GetError) \
@@ -346,7 +345,6 @@ namespace
 		GLboolean depthWrites;
 		GLboolean colourWrites[4];
 		GLint scissor[4];
-		GLint viewport[4];   // the window's box when the level editor draws its 3D view into one (R_StraightBoxViewport); binding the screen again makes it the whole window
 		GLint stencilFunc[2], stencilRef[2], stencilReadMask[2];    // [0] front faces, [1] back faces
 		GLint stencilFail[2], stencilDepthFail[2], stencilPass[2];
 	};
@@ -405,7 +403,6 @@ bool RenderSeam_KeepTheCard()
 	gl.GetBooleanv(GL_DEPTH_WRITEMASK, &k.depthWrites);
 	gl.GetBooleanv(GL_COLOR_WRITEMASK, k.colourWrites);
 	gl.GetIntegerv(GL_SCISSOR_BOX, k.scissor);
-	gl.GetIntegerv(GL_VIEWPORT, k.viewport);
 	gl.GetIntegerv(GL_STENCIL_FUNC, &k.stencilFunc[0]);
 	gl.GetIntegerv(GL_STENCIL_REF, &k.stencilRef[0]);
 	gl.GetIntegerv(GL_STENCIL_VALUE_MASK, &k.stencilReadMask[0]);
@@ -438,12 +435,7 @@ void RenderSeam_PutBackTheCard()
 	if (k.target == 0 || !GLTarget_Bind(k.target))
 	{
 		GLTarget_BindScreen();
-
-		if (k.viewport[2] > 0 && k.viewport[3] > 0)
-		{
-			gl.Viewport(k.viewport[0], k.viewport[1], k.viewport[2], k.viewport[3]);
-			RenderGL_SetHalfPixelFor(k.viewport[2], k.viewport[3]);
-		}
+		RenderGL_ApplyTheScreenViewport();
 	}
 
 	Turn(GL_BLEND, k.blend);

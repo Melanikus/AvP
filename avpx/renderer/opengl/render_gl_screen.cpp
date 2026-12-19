@@ -47,6 +47,13 @@ extern void ChangeWindowsSize(uint32_t width, uint32_t height);
 // box's y counts from the top, so the box is turned over by the window's height. The half pixel (render_gl_surface.h) is for the surface drawn on: the box's size while the box
 // is the viewport, as a smaller viewport has smaller pixels' halves in clip space. Only OpenGL 1.0's names (glViewport, glScissor, glClear) are used.
 
+namespace
+{
+	// the box the editor last asked for, for RenderGL_ApplyTheScreenViewport
+	bool boxOn = false;
+	int boxPlace[4] = { 0, 0, 0, 0 };
+}
+
 void R_StraightBoxViewport(int x, int y, int width, int height)
 {
 	if (!PlatformGL_IsReady() || width < 1 || height < 1)
@@ -54,8 +61,30 @@ void R_StraightBoxViewport(int x, int y, int width, int height)
 		return;
 	}
 
+	boxOn = true;
+	boxPlace[0] = x;
+	boxPlace[1] = y;
+	boxPlace[2] = width;
+	boxPlace[3] = height;
 	glViewport(x, (int)ScreenDescriptorBlock.SDB_Height - (y + height), width, height);
 	RenderGL_SetHalfPixelFor(width, height);
+}
+
+void RenderGL_ApplyTheScreenViewport()
+{
+	if (!PlatformGL_IsReady())
+	{
+		return;
+	}
+
+	if (boxOn)
+	{
+		R_StraightBoxViewport(boxPlace[0], boxPlace[1], boxPlace[2], boxPlace[3]);
+	}
+	else
+	{
+		R_StraightWholeViewport();
+	}
 }
 
 void R_StraightWholeViewport()
@@ -65,6 +94,7 @@ void R_StraightWholeViewport()
 		return;
 	}
 
+	boxOn = false;
 	glViewport(0, 0, (GLsizei)ScreenDescriptorBlock.SDB_Width, (GLsizei)ScreenDescriptorBlock.SDB_Height);
 	RenderGL_SetHalfPixelFor((int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
 }

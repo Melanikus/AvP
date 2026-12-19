@@ -28,6 +28,7 @@
 #include "render_common.h"
 #include "render_math.h"
 #include "render_gl_passes.h"
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 #include "render_tripwire.h"   // Headless
 #include "platform_gl.h"
 #include "RenderList.h"
@@ -218,6 +219,7 @@ namespace
 		gl.DepthFunc((GLenum)saved.depthFunction);
 		gl.PolygonOffset(saved.offsetFactor, saved.offsetUnits);
 		gl.Viewport(saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3]);
+		RenderGL_SetHalfPixelFor(saved.viewport[2], saved.viewport[3]);   // (the level editor's box has its own half pixel)
 	}
 
 	// A step of the depth buffer, for the bias: the 24-bit depth buffer the window and the targets have counts its depth in steps of 1 / 2^24

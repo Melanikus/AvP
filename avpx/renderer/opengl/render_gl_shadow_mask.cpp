@@ -9,6 +9,7 @@
 
 #include "3dc.h"
 #include "render_gl_shadow_mask.h"
+#include "render_gl_surface.h"   // RenderGL_ApplyTheScreenViewport
 #include "render_tripwire.h"   // Headless
 #include "platform_gl.h"
 #include "logstring.h"
@@ -148,6 +149,7 @@ bool GLShadowMask_DrawInto(bool mask)
 	if (!mask)
 	{
 		GLTarget_BindScreen();
+		RenderGL_ApplyTheScreenViewport();   // the level editor's box, if the view is drawn in one
 		return true;
 	}
 
