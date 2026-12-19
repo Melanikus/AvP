@@ -18,4 +18,7 @@ unsigned int RenderGL_PictureName(texID_t picture);
 unsigned int RenderGL_StagePictureName(uint32_t stage);
 bool RenderGL_StageIsClamped(uint32_t stage);
 
+// The level editor's plain picture (R_SetPlainPicture) given back: the renderer's end calls it with the OpenGL context still there
+void RenderGL_ReleasePlainPicture();
+
 #endif

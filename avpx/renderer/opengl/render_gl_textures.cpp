@@ -31,6 +31,7 @@
 #include "platform_gl.h"
 #include "render_gl_textures.h"
 #include "render_gl_binds.h"   // RenderGL_ForgetTheBinds: stage 0 is bound here behind the renderer's back
+#include "render_gl_passes.h"  // RenderGL_SetStagePicture, RenderGL_TakeStagePictureOff: the level editor's plain picture is a picture set on stage 0 itself
 
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F   // what Windows' OpenGL 1.1 header doesn't name: a core profile context has no GL_CLAMP
@@ -126,6 +127,13 @@ namespace
 		return true;
 	}
 
+	// THE LEVEL EDITOR'S PLAIN PICTURE (R_SetPlainPicture): one pixel of one colour, made the first time it is asked for and written again when its colour changes. It is
+	// put on stage 0 as a picture the renderer holds itself (RenderGL_SetStagePicture), so the next picture the game sets on stage 0 takes it off (BindOnStage), as a
+	// Direct3D SetTexture takes the plain texture off.
+	GLPicture *plainPicture = 0;
+	uint32_t plainColour = 0;
+	bool plainIsOnStageZero = false;
+
 	// OpenGL's own wrap word for the game's
 	GLint WrapWord(TEXTURE_ADDRESS_MODE mode)
 	{
@@ -136,6 +144,12 @@ namespace
 	void BindOnStage(uint32_t stage, texID_t number)
 	{
 		setTexture[stage] = number;
+
+		if (stage == 0 && plainIsOnStageZero)
+		{
+			plainIsOnStageZero = false;
+			RenderGL_TakeStagePictureOff(0);   // the game's picture is read on stage 0 again
+		}
 
 		if (stage != 0 || !PlatformGL_IsReady())
 		{
@@ -601,4 +615,76 @@ void DeRedTexture(Texture &texture)
 	}
 
 	R_UnlockTexture(texture);
+}
+
+// The level editor's plain picture: one pixel of colour (0xAARRGGBB), on stage 0 until the game sets a picture there. False, and nothing set, when OpenGL has no
+// context or can't make it, as renderer.h says for a card that won't.
+bool R_SetPlainPicture(uint32_t colour)
+{
+	if (!PlatformGL_IsReady())
+	{
+		return false;
+	}
+
+	if (!plainPicture)
+	{
+		std::string why;
+
+		plainPicture = GLPicture_Make(1, 1, 32, 1, false, &why);
+
+		if (!plainPicture)
+		{
+			Con_PrintError("The level editor's plain picture can't be made: " + why);
+			return false;
+		}
+
+		plainColour = colour + 1;   // (a colour that isn't the one asked for, so it is written below)
+	}
+
+	if (plainColour != colour)
+	{
+		uint8_t *data = NULL;
+		uint32_t pitch = 0;
+
+		if (!GLPicture_Lock(plainPicture, 0, &data, &pitch))
+		{
+			return false;
+		}
+
+		data[BO_BLUE] = (uint8_t)(colour & 0xFFu);
+		data[BO_GREEN] = (uint8_t)((colour >> 8) & 0xFFu);
+		data[BO_RED] = (uint8_t)((colour >> 16) & 0xFFu);
+		data[BO_ALPHA] = (uint8_t)((colour >> 24) & 0xFFu);
+
+		if (!GLPicture_Unlock(plainPicture, 0, true))
+		{
+			return false;
+		}
+
+		plainColour = colour;
+	}
+
+	if (!RenderGL_SetStagePicture(0, GLPicture_Name(plainPicture), false, false))
+	{
+		return false;
+	}
+
+	plainIsOnStageZero = true;
+	return true;
+}
+
+// The plain picture given back, with the context still there (ReleaseDirect3D)
+void RenderGL_ReleasePlainPicture()
+{
+	if (plainIsOnStageZero)
+	{
+		plainIsOnStageZero = false;
+		RenderGL_TakeStagePictureOff(0);
+	}
+
+	if (plainPicture)
+	{
+		GLPicture_Free(plainPicture);
+		plainPicture = 0;
+	}
 }

@@ -3412,6 +3412,7 @@ void ReleaseDirect3D()
 
 	LogString("The OpenGL renderer refused " + std::to_string(RenderGL_RefusedDraws()) + " draws in this run: " + why);
 
+	RenderGL_ReleasePlainPicture();   // the level editor's plain picture, while the context is still there
 	Tex_DeInit();
 	FrameTiming_Release();   // the card's clock's places (CardClock_Release), as Direct3D 9's end gives back its queries (added 2026-12-15 for the AvP port)
 
@@ -3507,13 +3508,14 @@ void R_StraightTintFilled(bool)   // Direct3D: filled, the picture times the cor
 {
 }
 
-void R_StraightDrawLines(bool)   // Direct3D: polygons as lines, or filled
+void R_StraightDrawLines(bool lines)   // Direct3D: polygons as lines, or filled
 {
+	// Set at once, as Direct3D's fill mode is; the callers put it back themselves (RenderList.cpp), so the game's record of the fill (CurrentRenderStates.WireFrameModeIsOn) stays
+	// what it was. Both sides of a polygon at once: the only way OpenGL 3.3 core gives (render_gl_states.cpp says the same).
+	if (CanCallOpenGL())
+	{
+		gl.PolygonMode(GL_FRONT_AND_BACK, lines ? GL_LINE : GL_FILL);
+	}
 }
 
-// The level editor's plain picture of one colour. None is made yet, so nothing is set and the answer is no, as renderer.h says for a card that
-// won't make it.
-bool R_SetPlainPicture(uint32_t)
-{
-	return false;
-}
+// (R_SetPlainPicture, the level editor's plain picture of one colour, is render_gl_textures.cpp's: it is a picture.)
