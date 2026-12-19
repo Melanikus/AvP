@@ -171,7 +171,10 @@ namespace
 
 			if (id == 0)
 			{
+				// the window, through the level editor's box when its view is drawn in one: Direct3D 9 keeps its viewport across the passes that draw on the window, so a pass
+				// that covers the viewport covers the box
 				GLTarget_BindScreen();
+				RenderGL_ApplyTheScreenViewport();
 			}
 			else if (!GLTarget_Bind(id))
 			{
@@ -723,6 +726,7 @@ bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height)
 		if (drawnOn == 0 || !GLTarget_Bind(drawnOn))
 		{
 			GLTarget_BindScreen();
+			RenderGL_ApplyTheScreenViewport();
 		}
 
 		return false;
@@ -748,6 +752,7 @@ void *RenderSeam_BodyPictureEnd()
 	if (bodyPictureDrawnOnBefore == 0 || !GLTarget_Bind(bodyPictureDrawnOnBefore))
 	{
 		GLTarget_BindScreen();
+		RenderGL_ApplyTheScreenViewport();
 	}
 
 	return (void *)(uintptr_t)GLTarget_Colour(bodyPicture, 0);

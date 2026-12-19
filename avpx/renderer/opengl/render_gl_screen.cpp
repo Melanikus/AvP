@@ -67,7 +67,7 @@ void R_StraightBoxViewport(int x, int y, int width, int height)
 	boxPlace[2] = width;
 	boxPlace[3] = height;
 	glViewport(x, (int)ScreenDescriptorBlock.SDB_Height - (y + height), width, height);
-	RenderGL_SetHalfPixelFor(width, height);
+	RenderGL_SetHalfPixelFor(width, height, (int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
 }
 
 void RenderGL_ApplyTheScreenViewport()
@@ -77,13 +77,10 @@ void RenderGL_ApplyTheScreenViewport()
 		return;
 	}
 
+	// with no box the window's own bind (GLTarget_BindScreen) has set the whole window, and the game's drawing is as it was
 	if (boxOn)
 	{
 		R_StraightBoxViewport(boxPlace[0], boxPlace[1], boxPlace[2], boxPlace[3]);
-	}
-	else
-	{
-		R_StraightWholeViewport();
 	}
 }
 

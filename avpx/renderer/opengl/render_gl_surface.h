@@ -7,11 +7,12 @@
 #ifndef RENDER_GL_SURFACE_H
 #define RENDER_GL_SURFACE_H
 
-// width and height in pixels; a size under 1 in either way changes nothing
-void RenderGL_SetHalfPixelFor(int width, int height);
+// width and height in pixels of the surface drawn on, or of the part of it the viewport is (the level editor's box: then surfaceWidth and surfaceHeight say the whole surface, whose
+// rows gl_FragCoord counts from the bottom of, and a pixel shader's SurfaceSize is). A size under 1 in either way changes nothing
+void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth = 0, int surfaceHeight = 0);
 
 // The window is drawn on again after something drew on a picture of its own (binding the window makes its viewport the whole window): the viewport the level editor's box last asked for
-// (R_StraightBoxViewport; the whole window after R_StraightWholeViewport) and the half pixel of its size
+// (R_StraightBoxViewport) and the half pixel of its size; nothing when the whole window is the view
 void RenderGL_ApplyTheScreenViewport();
 
 // For a file that makes programs of its own (render_gl_card.cpp, AvPx's rain, waterfalls and water) and wants the same FromDirect3D as every vertex shader of the loader:

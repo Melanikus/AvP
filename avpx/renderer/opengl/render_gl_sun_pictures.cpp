@@ -318,7 +318,10 @@ namespace
 		gl.PolygonOffset(saved.offsetFactor, saved.offsetUnits);
 		gl.ClearDepth((GLdouble)saved.depthClear);
 		gl.Viewport(saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3]);
-		RenderGL_SetHalfPixelFor(saved.viewport[2], saved.viewport[3]);   // (the level editor's box has its own half pixel)
+		if (saved.target == 0)
+		{
+			RenderGL_ApplyTheScreenViewport();   // (the level editor's box has its own half pixel)
+		}
 	}
 
 	// One picture's target made, of this side, with a depth of its own: 0, and the log says so, when the card won't make it

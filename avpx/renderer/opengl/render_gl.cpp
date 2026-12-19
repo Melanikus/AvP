@@ -2811,11 +2811,18 @@ void RenderGL_TakeEveryStagePictureOff()
 // R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
 // say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
 // 1 in either way changes nothing.
-void RenderGL_SetHalfPixelFor(int width, int height)
+void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth, int surfaceHeight)
 {
 	if (width < 1 || height < 1)
 	{
 		return;
+	}
+
+	// the whole surface, when the viewport is a part of it (the level editor's box); else the viewport is the surface
+	if (surfaceWidth < 1 || surfaceHeight < 1)
+	{
+		surfaceWidth = width;
+		surfaceHeight = height;
 	}
 
 	// A HAIR LESS THAN HALF A PIXEL, two steps of the card's own grid less (GL_SUBPIXEL_BITS: the card places every corner on a grid of 1 over 2 to that
@@ -2849,12 +2856,12 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
 	float const down = -2.0f * shift / (float)height;
 
-	if (across != halfPixel[0] || down != halfPixel[1] || (float)width != surfaceSize[0] || (float)height != surfaceSize[1])
+	if (across != halfPixel[0] || down != halfPixel[1] || (float)surfaceWidth != surfaceSize[0] || (float)surfaceHeight != surfaceSize[1])
 	{
 		halfPixel[0] = across;
 		halfPixel[1] = down;
-		surfaceSize[0] = (float)width;
-		surfaceSize[1] = (float)height;
+		surfaceSize[0] = (float)surfaceWidth;
+		surfaceSize[1] = (float)surfaceHeight;
 		halfPixelVersion++;
 	}
 }
