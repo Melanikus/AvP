@@ -432,6 +432,7 @@ set(AVP_SOURCES_RENDERER_GL
 	avpx/renderer/opengl/render_gl.cpp
 	avpx/renderer/opengl/render_gl_card.cpp
 	avpx/renderer/opengl/render_gl_compare.cpp
+	avpx/renderer/opengl/render_gl_editor_sky_map.cpp
 	avpx/renderer/opengl/render_gl_fall.cpp
 	avpx/renderer/opengl/render_gl_rain.cpp
 	avpx/renderer/opengl/render_gl_screen.cpp

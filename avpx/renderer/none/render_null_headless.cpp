@@ -46,6 +46,7 @@
 #include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
 #include "render_gl_underwater.h"   // the look under the water's OpenGL side, which this renderer answers with nothing
 #include "star_globe.h"   // the star globe, which this renderer draws nothing of
+#include "editor_sky_map.h"   // the level editor's Sky Map, which this renderer draws nothing of
 
 #include <new>
 #include <stdint.h>
@@ -792,6 +793,30 @@ bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int, bool)
 }
 
 void StarGlobe_LetGo()
+{
+}
+
+// The level editor's Sky Map (editor_sky_map.h; Direct3D 9's is direct3d9/editor_sky_map.cpp, OpenGL's render_gl_editor_sky_map.cpp): this renderer draws nothing, so the editor's balls and
+// star globe are not kept, a ball's picture is refused, and R_EditorSkyMapDrawable says false, which sky_map_balls.cpp asks at every frame (it then draws no balls and says so)
+void R_SetEditorStarGlobe(bool, unsigned int)
+{
+}
+
+void R_SetEditorBalls(const EditorBall *, int)
+{
+}
+
+bool R_SetEditorBallWrap(int, const unsigned char *, size_t)
+{
+	return false;
+}
+
+bool R_EditorSkyMapDrawable(void)
+{
+	return false;
+}
+
+void EditorSkyMap_Draw(int)
 {
 }
 

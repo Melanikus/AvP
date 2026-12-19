@@ -9,7 +9,8 @@
 // - No AlphaTested: the editor draws its balls with Direct3D's alpha test OFF (3dc/editor_sky_map.cpp, D3DRS_ALPHATESTENABLE FALSE), and a star's glow has an alpha of 0 on purpose (it only
 //   adds light), so the colour goes out as it is.
 
-#include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here
+// lightShapes.fxh: skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here (a line with that word in it says nothing else: render_gl.cpp, THE RULES FOR A GLSL FILE)
+#include "lightShapes.fxh"
 #include "skyBody.fxh"
 #include "skyBodyLook.fxh"
 
