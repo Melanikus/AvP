@@ -14226,6 +14226,7 @@ struct EditorPicture
 	std::vector<unsigned int> argb;
 	int width = 0;
 	int height = 0;
+	unsigned int version = 0;   // counted up each time the numbers change: a renderer that keeps its own copy on the card makes it again when this moves
 	IDirect3DTexture9 *onCard = nullptr;
 };
 
@@ -14265,6 +14266,7 @@ bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int hei
 	picture.argb.assign(argb, argb + count);
 	picture.width = none ? 0 : width;
 	picture.height = none ? 0 : height;
+	picture.version++;
 	return true;
 }
 
@@ -14483,7 +14485,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 	asItWas->Apply();
 	asItWas->Release();
-#else   // not Direct3D 9 (OpenGL): the triangles with no picture, through the renderer's seam. The runs with a picture (a ship's hull on Sky Map) are Direct3D 9's for now.
+#else   // not Direct3D 9 (OpenGL): the triangles through the renderer's seam; a run with a picture has it laid on stage 0 (R_SetEditorPictureOnStage), the colour of each pixel the picture's times the corner's, as Direct3D 9's draw of it
 	static std::vector<D3DLVERTEX> vertices;
 	vertices.clear();
 
@@ -14496,6 +14498,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	{
 		EditorWorldTriangle const &triangle = triangles[i];
 		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
+		float const onPicture[3][2] = { { triangle.u0, triangle.v0 }, { triangle.u1, triangle.v1 }, { triangle.u2, triangle.v2 } };
 
 		for (int corner = 0; corner < 3; corner++)
 		{
@@ -14507,6 +14510,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			made.y = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
 			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
 			made.color = triangle.group == kEditorSeeThroughGroup ? triangle.colour : (triangle.colour | 0xFF000000u);   // a see-through one keeps its alpha
+			made.u = (triangle.picture >= 0) ? onPicture[corner][0] : 0.0f;
+			made.v = (triangle.picture >= 0) ? onPicture[corner][1] : 0.0f;
 			vertices.push_back(made);
 		}
 	}
@@ -14535,8 +14540,23 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 			last++;
 		}
 
-		if (triangles[first].picture < 0)   // (a run with a picture is not drawn here yet)
 		{
+			// a run's picture, or none (the white picture: the triangle's own colour); a picture the card won't make is drawn in the triangle's own colour as well
+			bool onStage = false;
+			int const wantedPicture = triangles[first].picture;
+
+			if (wantedPicture >= 0 && wantedPicture < kEditorMostPictures && editorPictures[wantedPicture].width > 0)
+			{
+				EditorPicture const &held = editorPictures[wantedPicture];
+
+				onStage = R_SetEditorPictureOnStage(wantedPicture, held.version, held.argb.data(), held.width, held.height);
+			}
+
+			if (!onStage)
+			{
+				R_SetTexture(0, NO_TEXTURE);
+			}
+
 			// a solid model's own run writes its depth; a see-through model's run is blended by its own alpha; every other run is drawn opaque and writes none (as above)
 			ChangeZWriteEnable(group == kEditorSolidGroup ? ZWRITE_ENABLED : ZWRITE_DISABLED);
 			ChangeTranslucencyMode(group == kEditorSeeThroughGroup ? TRANSLUCENCY_NORMAL : TRANSLUCENCY_OFF);

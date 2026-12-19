@@ -405,6 +405,12 @@ bool R_SetPlainPicture(uint32_t)
 	return false;
 }
 
+// The level editor's pictures on stage 0: the card makes none (renderer.h)
+bool R_SetEditorPictureOnStage(int, unsigned int, const unsigned int *, int, int)
+{
+	return false;
+}
+
 // ---- THE SCREEN AS A WHOLE (render_gl_screen.cpp is the OpenGL renderer's) ----
 
 void ColourFillBackBuffer(int)

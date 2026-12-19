@@ -359,6 +359,10 @@ void R_SetEditorSkyBehind(bool on);
 int const kEditorMostPictures = 64;
 int const kEditorPictureMostSide = 2048;
 bool R_SetEditorPicture		(int number, const unsigned int *argb, int width, int height);
+// An editor picture (the numbers R_SetEditorPicture was given, with the version that call's count of changes has reached) laid on stage 0 for a renderer that isn't Direct3D 9: the card's copy is made the
+// first time it is asked for and again when the version moves, its sides stretched to the card's powers of two when they are not, read smoothly and repeated past its edges, as Direct3D 9's draw of a run with
+// a picture has it. The next picture the game sets on stage 0 takes it off. False, and nothing set, when the card makes none (the triangles are then drawn in their own colour); the renderer that draws nothing answers false.
+bool R_SetEditorPictureOnStage	(int number, unsigned int version, const unsigned int *argb, int width, int height);
 // How many pixels of the triangle group with this number were drawn (passed the depth test) in the last frame whose answer has come back: 0 is "hidden" (by the level, or off the screen), -1 is "not known (yet)".
 // One frame late. Editor only: the game never sets a group, so it never asks.
 int R_EditorTriangleGroupPixels(int group);

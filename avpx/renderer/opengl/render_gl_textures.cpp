@@ -617,6 +617,91 @@ void DeRedTexture(Texture &texture)
 	R_UnlockTexture(texture);
 }
 
+// THE LEVEL EDITOR'S OWN PICTURES (R_SetEditorPictureOnStage): the card's copy of each picture the editor handed over as numbers (0xAARRGGBB, top row first), kept by its number with the version it
+// was made from, made again when the version moves. Each is put on stage 0 as a picture the renderer holds itself (the same mark as the plain picture's), so the game's next picture on stage 0 takes it off.
+namespace
+{
+	struct EditorCardPicture
+	{
+		GLPicture *picture = 0;
+		unsigned int version = 0;
+	};
+
+	EditorCardPicture editorOnCard[kEditorMostPictures];
+}
+
+bool R_SetEditorPictureOnStage(int number, unsigned int version, const unsigned int *argb, int width, int height)
+{
+	if (!PlatformGL_IsReady() || number < 0 || number >= kEditorMostPictures || !argb || width <= 0 || height <= 0)
+	{
+		return false;
+	}
+
+	EditorCardPicture &card = editorOnCard[number];
+
+	if (!card.picture || card.version != version)
+	{
+		GLPicture_Free(card.picture);
+		card.picture = 0;
+
+		std::string why;
+		card.picture = GLPicture_Make((uint32_t)width, (uint32_t)height, 32, 1, false, &why);
+
+		if (!card.picture)
+		{
+			Con_PrintError("The level editor's picture " + std::to_string(number) + " can't be made: " + why);
+			return false;
+		}
+
+		uint8_t *data = NULL;
+		uint32_t pitch = 0;
+
+		if (!GLPicture_Lock(card.picture, 0, &data, &pitch))
+		{
+			GLPicture_Free(card.picture);
+			card.picture = 0;
+			return false;
+		}
+
+		// the card's sides are powers of two: each of its pixels reads the picture's pixel it falls on (the picture is stretched over the whole texture)
+		uint32_t const realWidth = GLPicture_RealWidth(card.picture);
+		uint32_t const realHeight = GLPicture_RealHeight(card.picture);
+
+		for (uint32_t y = 0; y < realHeight; y++)
+		{
+			size_t const from = (size_t)((uint64_t)y * (uint64_t)height / realHeight) * (size_t)width;
+
+			for (uint32_t x = 0; x < realWidth; x++)
+			{
+				unsigned int const colour = argb[from + (size_t)((uint64_t)x * (uint64_t)width / realWidth)];
+				uint8_t *const pixel = data + (size_t)y * pitch + (size_t)x * sizeof(uint32_t);
+
+				pixel[BO_BLUE] = (uint8_t)(colour & 0xFFu);
+				pixel[BO_GREEN] = (uint8_t)((colour >> 8) & 0xFFu);
+				pixel[BO_RED] = (uint8_t)((colour >> 16) & 0xFFu);
+				pixel[BO_ALPHA] = (uint8_t)((colour >> 24) & 0xFFu);
+			}
+		}
+
+		if (!GLPicture_Unlock(card.picture, 0, true))
+		{
+			GLPicture_Free(card.picture);
+			card.picture = 0;
+			return false;
+		}
+
+		card.version = version;
+	}
+
+	if (!RenderGL_SetStagePicture(0, GLPicture_Name(card.picture), true, false))
+	{
+		return false;
+	}
+
+	plainIsOnStageZero = true;
+	return true;
+}
+
 // The level editor's plain picture: one pixel of colour (0xAARRGGBB), on stage 0 until the game sets a picture there. False, and nothing set, when OpenGL has no
 // context or can't make it, as renderer.h says for a card that won't.
 bool R_SetPlainPicture(uint32_t colour)
@@ -686,5 +771,11 @@ void RenderGL_ReleasePlainPicture()
 	{
 		GLPicture_Free(plainPicture);
 		plainPicture = 0;
+	}
+
+	for (EditorCardPicture &card : editorOnCard)   // and the editor's own pictures' copies
+	{
+		GLPicture_Free(card.picture);
+		card.picture = 0;
 	}
 }
