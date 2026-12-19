@@ -2033,6 +2033,10 @@ namespace
 	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
 	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
 	float halfPixel[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // .xy for a place on the screen as it is, .zw for a place in perspective (kVertexHelpers)
+	// LINES KEEP THE HAIR (measured: the editor's Waypoint lines came out 1,012 pixels from Direct3D 9's with the hair, 3,391 with exactly half): a line is picked pixel by pixel by the card's own rule
+	// for where it leaves a pixel, and the hair sits right with Direct3D 9's. So a draw of lines, or of polygons drawn as lines (the wire views), is given the hair for a place in perspective too
+	bool halfPixelLines = false;   // the numbers last sent are the lines' (the hair in all four)
+	bool drawingLines = false;     // the draw in hand is GL_LINES (DrawPrimitivesFromMemory)
 	float surfaceSize[2] = { 0.0f, 0.0f };   // the same surface's width and height in pixels (SurfaceSize, said in kPixelHelpers), sent with it
 	uint32_t halfPixelVersion = 1;
 
@@ -2297,6 +2301,14 @@ namespace
 	{
 		BindProgramNow(program.program);
 
+		bool const lines = drawingLines || CurrentRenderStates.WireFrameModeIsOn != 0;
+
+		if (lines != halfPixelLines)
+		{
+			halfPixelLines = lines;
+			halfPixelVersion++;
+		}
+
 		if (program.vertexSent != program.vertex->changes)
 		{
 			SendTheConstants(*program.vertex, program.vertexPlaces);
@@ -2325,7 +2337,14 @@ namespace
 		{
 			if (program.halfPixelPlace >= 0)
 			{
-				gl.Uniform4fv(program.halfPixelPlace, 1, halfPixel);
+				float sent[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					sent[i] = halfPixelLines ? halfPixel[i & 1] : halfPixel[i];
+				}
+
+				gl.Uniform4fv(program.halfPixelPlace, 1, sent);
 			}
 
 			if (program.surfaceSizePlace >= 0)
@@ -3272,7 +3291,9 @@ static bool DrawPrimitivesFromMemory(VertexDeclaration &decl, const void *corner
 	}
 
 	// not counted as a draw, as the strips aren't: Direct3D draws its prisms with DrawPrimitiveUP (d3d_render.cpp)
+	drawingLines = (mode == GL_LINES);
 	UseTheProgram(*program);
+	drawingLines = false;
 	gl.DrawArrays(mode, (GLint)(place / stride), (GLsizei)count);
 	return true;
 }
