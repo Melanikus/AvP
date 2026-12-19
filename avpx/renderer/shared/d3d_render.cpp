@@ -9767,6 +9767,22 @@ static void DrawTheTexturedAsPlainLines()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL; added 2026-12-19 for the AvP port): the same pass through the renderer's own seam, as the Filled polyline outlines are drawn (DrawOutlinesOverTheSolids): lines, not mixed,
+	// depth tested and not written, a hair nearer than the polygon, in the tint shader (tint.psh) with the colour alone and no light; only the items that have a picture of their own
+	extern unsigned int EditorFillUntexturedLineColour;
+
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	R_BeginEditorTintPass(true, -0.00001f);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightSetTint(0xFF000000u | (EditorFillUntexturedLineColour & 0x00FFFFFFu));
+	R_StraightTintLit(false);   // the colour alone: the line is plain and unlit
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false, false, true);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 
