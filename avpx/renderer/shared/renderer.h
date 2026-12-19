@@ -227,6 +227,16 @@ bool R_DrawListFromMemory     (class VertexDeclaration &decl, const void *corner
 void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels));
 void R_EditorGroupPixelsBegin (int group);
 void R_EditorGroupPixelsEnd   ();
+
+// The same for lines (the level editor's world lines, Direct3D 9's D3DPT_LINELIST): count corners, a whole number of lines (two each), stride bytes apart, drawn with the effect that is set, one
+// pixel wide: OpenGL 3.3 core has no wide line, and the editor draws its thick ones as five thin copies. False when nothing was drawn; the renderer that draws nothing answers false.
+bool R_DrawLinesFromMemory    (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
+// The level editor's view in a BOX of its window (R_SetEditorMainViewport; its split screen and the Sky Map's ground inset), on a card whose viewport is the renderer's to set: Direct3D 9 sets and puts
+// back its own viewport object and does not call these. Box makes the card's viewport the box (x, y from the window's top left, in pixels) for the world's drawings, Whole puts the whole window back.
+// ClearBox clears a box of the window to a colour (0xAARRGGBB), and its depth as well when asked, whatever was drawn there; the box is cut to the window.
+void R_StraightBoxViewport    (int x, int y, int width, int height);
+void R_StraightWholeViewport  ();
+void R_StraightClearBox       (int x, int y, int width, int height, unsigned int colour, bool depthToo);
 // The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
 // changes. False when the card won't make it; then nothing is set.
 bool R_SetPlainPicture        (uint32_t colour);

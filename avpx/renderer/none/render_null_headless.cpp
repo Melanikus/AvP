@@ -348,6 +348,11 @@ void R_EndEditorFlatPass()
 {
 }
 
+bool R_DrawLinesFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
+{
+	return false;
+}
+
 bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;
@@ -366,6 +371,18 @@ void R_EditorGroupPixelsEnd()
 }
 
 void R_StraightDrawLines(bool)
+{
+}
+
+void R_StraightBoxViewport(int, int, int, int)
+{
+}
+
+void R_StraightWholeViewport()
+{
+}
+
+void R_StraightClearBox(int, int, int, int, unsigned int, bool)
 {
 }
 
