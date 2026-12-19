@@ -14583,6 +14583,87 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same lines through the renderer's seam. The ends are put in the level's own places once (and again when the editor gives other lines), the card turns each by the
+	// same one matrix, and the lines are drawn five times, the thickening's four moved copies after them, as Direct3D 9's draw does. A line primitive has no polygon offset, so the depth bias is
+	// put into the matrix: a clip z pulled by bias times its w is a depth pulled by bias.
+	size_t const count = slot.lines.size();
+
+	if (count == 0)
+	{
+		return;
+	}
+
+	static std::vector<D3DLVERTEX> slotVertices[kEditorLineSlots];
+	static size_t slotCounts[kEditorLineSlots] = {};
+	size_t const slotNumber = (size_t)(&slot - editorLineSlots);
+	std::vector<D3DLVERTEX> &vertices = slotVertices[slotNumber];
+
+	if (slot.changed || slotCounts[slotNumber] != count)
+	{
+		vertices.assign(count * 2, D3DLVERTEX());
+
+		for (size_t i = 0; i < count; i++)
+		{
+			EditorWorldLine const &line = slot.lines[i];
+			int const at[2][3] = { { line.x0, line.y0, line.z0 }, { line.x1, line.y1, line.z1 } };
+
+			for (int end = 0; end < 2; end++)
+			{
+				D3DLVERTEX &made = vertices[i * 2 + end];
+
+				made.x = (float)at[end][0];
+				made.y = (float)at[end][1];
+				made.z = (float)at[end][2];
+				made.color = line.colour;
+				made.specular = RGBA_MAKE(0, 0, 0, 0);
+				made.u = 0.0f;
+				made.v = 0.0f;
+			}
+		}
+
+		slotCounts[slotNumber] = count;
+		slot.changed = false;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: the corner's own colour comes through, as Direct3D 9's stage set to the diffuse colour has it
+	R_BeginEditorFlatPass(0.0f);   // notes the mixing and the depth writes, and puts them back at the end
+	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+	ChangeZWriteEnable(ZWRITE_DISABLED);   // compared with the level's depth, so a wall hides a line behind it, and not written into it
+
+	// the view as a matrix for a row (x y z 1) times it, as the game's own sums give it on the CPU: view x = ViewMatrix[0..3], view y = -(ViewMatrix[4..7]), view z = ViewMatrix[8..11]
+	R_MATRIX view(ViewMatrix[0], -ViewMatrix[4], ViewMatrix[8], 0.0f,
+		ViewMatrix[1], -ViewMatrix[5], ViewMatrix[9], 0.0f,
+		ViewMatrix[2], -ViewMatrix[6], ViewMatrix[10], 0.0f,
+		ViewMatrix[3], -ViewMatrix[7], ViewMatrix[11], 1.0f);
+
+	// the lines, then the four moved copies (AlienWaysView_Thicken's right, left, up and down, in its order)
+	static const float kMoves[5][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+	static const size_t kMostLinesInOneDraw = 16000;   // 32 bytes a corner: under the stream's 1 MB a piece
+
+	for (int m = 0; m < 5; m++)
+	{
+		// the view's x and y plus aside times its z: a row times this is the moved end
+		R_MATRIX shift(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, kMoves[m][0] * kAlienWaysViewAside, kMoves[m][1] * kAlienWaysViewAside, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+		R_MATRIX viewProjection = view * shift * d3d.matProjection;
+
+		for (int row = 0; row < 4; row++)
+		{
+			viewProjection.m[row][2] += ShadowSurfaceBias * viewProjection.m[row][3];   // the depth bias, in the clip z
+		}
+
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &viewProjection);
+
+		for (size_t first = 0; first < count; first += kMostLinesInOneDraw)
+		{
+			size_t const left = count - first;
+
+			R_DrawLinesFromMemory(*d3d.mainDecl, &vertices[first * 2], (uint32_t)((left < kMostLinesInOneDraw ? left : kMostLinesInOneDraw) * 2), sizeof(D3DLVERTEX));
+		}
+	}
+
+	R_EndEditorFlatPass();
 #endif   // USE_D3D9
 }
 

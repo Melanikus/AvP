@@ -3207,12 +3207,13 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 // A list of triangles from the game's own memory, with the layout given: count corners, a whole number of triangles, stride bytes apart
 // (Direct3D's DrawPrimitiveUP with a list). The shadows' prisms are drawn so (render_gl_shadows.cpp), each piece written into THE PRISMS'
 // STREAM (THE STREAMS FROM MEMORY, above). Added 2026-12-15 for the AvP port.
-bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+// The same for primitives of mode with cornersEach corners to each (3 triangles, 2 lines): one draw of the stream's piece
+static bool DrawPrimitivesFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride, GLenum mode, uint32_t cornersEach)
 {
 	uint64_t const bytes = (uint64_t)count * stride;
 	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
 
-	if (!decl.declaration || !corners || count == 0 || count % 3 != 0 || stride == 0 || bytes > kMostListBytes)
+	if (!decl.declaration || !corners || count == 0 || count % cornersEach != 0 || stride == 0 || bytes > kMostListBytes)
 	{
 		refused[kNoBuffers]++;
 		return false;
@@ -3239,8 +3240,19 @@ bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, u
 
 	// not counted as a draw, as the strips aren't: Direct3D draws its prisms with DrawPrimitiveUP (d3d_render.cpp)
 	UseTheProgram(*program);
-	gl.DrawArrays(GL_TRIANGLES, (GLint)(place / stride), (GLsizei)count);
+	gl.DrawArrays(mode, (GLint)(place / stride), (GLsizei)count);
 	return true;
+}
+
+bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return DrawPrimitivesFromMemory(decl, corners, count, stride, GL_TRIANGLES, 3);
+}
+
+// renderer.h's R_DrawLinesFromMemory: a list of lines, two corners each (Direct3D's DrawPrimitiveUP with D3DPT_LINELIST), for the level editor's world lines
+bool R_DrawLinesFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return DrawPrimitivesFromMemory(decl, corners, count, stride, GL_LINES, 2);
 }
 
 // renderer.h's R_DrawListFromMemory: the shadows' list draw, for the level editor's flat triangles as well

@@ -348,6 +348,11 @@ void R_EndEditorFlatPass()
 {
 }
 
+bool R_DrawLinesFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
+{
+	return false;
+}
+
 bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;
