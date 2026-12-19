@@ -3243,6 +3243,12 @@ bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, u
 	return true;
 }
 
+// renderer.h's R_DrawListFromMemory: the shadows' list draw, for the level editor's flat triangles as well
+bool R_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return RenderGL_DrawListFromMemory(decl, corners, count, stride);
+}
+
 // ---- STARTING, EACH FRAME, STOPPING (renderer.h, platform.h) ----
 
 // The start. The window and its OpenGL 3.3 core context are made already (platform_window_x11_game.cpp): this finds OpenGL's functions, gives the

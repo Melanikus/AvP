@@ -340,6 +340,19 @@ void R_EndEditorTintPass()
 {
 }
 
+void R_BeginEditorFlatPass(float)
+{
+}
+
+void R_EndEditorFlatPass()
+{
+}
+
+bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
+{
+	return false;
+}
+
 void R_StraightDrawLines(bool)
 {
 }

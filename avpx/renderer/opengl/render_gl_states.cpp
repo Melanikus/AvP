@@ -235,6 +235,52 @@ void R_EndEditorTintPass()
 	CheckWireFrameMode((int)tintPassWireFrame);
 }
 
+// THE LEVEL EDITOR'S FLAT DRAWS (renderer.h: R_BeginEditorFlatPass / R_EndEditorFlatPass; added 2026-12-19 for the AvP port): the triangles of the light markers and the stability flags, drawn in the frame's
+// last drawing. Their caller changes mixing and depth writes run by run through the record's own functions, so what the record said before is noted here and put back after; the depth bias is a
+// polygon offset (a step of a 24-bit depth buffer is 1 / 2^24 of the range 0 to 1, as the tint pass has it).
+namespace
+{
+	enum TRANSLUCENCY_TYPE flatPassTranslucency = TRANSLUCENCY_OFF;
+	enum ZWRITE_ENABLE flatPassZWrite = ZWRITE_ENABLED;
+	bool flatPassOn = false;
+}
+
+void R_BeginEditorFlatPass(float depthBias)
+{
+	if (!PlatformGL_IsReady() || flatPassOn)
+	{
+		return;
+	}
+
+	flatPassOn = true;
+	flatPassTranslucency = CurrentRenderStates.TranslucencyMode;
+	flatPassZWrite = CurrentRenderStates.ZWriteEnable;
+
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glPolygonOffset(0.0f, depthBias * 16777216.0f);
+}
+
+void R_EndEditorFlatPass()
+{
+	if (!flatPassOn)
+	{
+		return;
+	}
+
+	flatPassOn = false;
+
+	if (PlatformGL_IsReady())
+	{
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glDisable(GL_POLYGON_OFFSET_LINE);
+		glPolygonOffset(0.0f, 0.0f);
+	}
+
+	ChangeTranslucencyMode(flatPassTranslucency);
+	ChangeZWriteEnable(flatPassZWrite);
+}
+
 // Only the record: the renderer sets each stage's sampler from it when it draws (see the top of this file)
 void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired)
 {

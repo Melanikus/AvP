@@ -14301,6 +14301,71 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the triangles with no picture, through the renderer's seam. The runs with a picture (a ship's hull on Sky Map) and the occlusion groups are Direct3D 9's for now.
+	static std::vector<D3DLVERTEX> vertices;
+	vertices.clear();
+
+	for (size_t i = 0; i < triangles.size(); i++)
+	{
+		EditorWorldTriangle const &triangle = triangles[i];
+		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
+
+		for (int corner = 0; corner < 3; corner++)
+		{
+			float const x = (float)at[corner][0], y = (float)at[corner][1], z = (float)at[corner][2];
+			D3DLVERTEX made = {};
+
+			// the camera's view by the game's ViewMatrix, then up turned over, as the game's own polygons are (the same sums as Direct3D 9's draw above)
+			made.x = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
+			made.y = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
+			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
+			made.color = triangle.group == kEditorSeeThroughGroup ? triangle.colour : (triangle.colour | 0xFF000000u);   // a see-through one keeps its alpha
+			vertices.push_back(made);
+		}
+	}
+
+	if (vertices.empty())
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: the main pixel shader's colour is then the corner's own, as Direct3D 9's stage set to the diffuse colour has it
+	R_BeginEditorFlatPass(ShadowSurfaceBias);
+
+	static const size_t kMostTrianglesInOneDraw = 16000;
+	size_t const total = vertices.size() / 3;
+
+	for (size_t first = 0; first < total; )
+	{
+		int const group = triangles[first].group;
+		size_t last = first + 1;
+
+		while (last < total && triangles[last].group == group && triangles[last].picture == triangles[first].picture)
+		{
+			last++;
+		}
+
+		if (triangles[first].picture < 0)   // (a run with a picture is not drawn here yet)
+		{
+			// a solid model's own run writes its depth; a see-through model's run is blended by its own alpha; every other run is drawn opaque and writes none (as above)
+			ChangeZWriteEnable(group == kEditorSolidGroup ? ZWRITE_ENABLED : ZWRITE_DISABLED);
+			ChangeTranslucencyMode(group == kEditorSeeThroughGroup ? TRANSLUCENCY_NORMAL : TRANSLUCENCY_OFF);
+
+			for (size_t triangle = first; triangle < last; triangle += kMostTrianglesInOneDraw)
+			{
+				size_t const left = last - triangle;
+
+				R_DrawListFromMemory(*d3d.mainDecl, &vertices[triangle * 3], (uint32_t)((left < kMostTrianglesInOneDraw ? left : kMostTrianglesInOneDraw) * 3), sizeof(D3DLVERTEX));
+			}
+		}
+
+		first = last;
+	}
+
+	R_EndEditorFlatPass();
 #endif   // USE_D3D9
 }
 

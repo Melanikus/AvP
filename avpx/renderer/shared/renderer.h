@@ -214,6 +214,14 @@ void R_StraightTintLit        (bool lit);          // OpenGL only (the tint shad
 // polygon it marks) and notes what was set; End puts the card, and the record of it, back as it was. The renderer that draws nothing does neither.
 void R_BeginEditorTintPass    (bool lines, float depthBias = -0.00002f);   // depthBias: Direct3D's DEPTHBIAS, in the depth range 0 to 1 (the Filled polyline outlines ask for their own)
 void R_EndEditorTintPass      ();
+// THE LEVEL EDITOR'S FLAT DRAWS on a renderer that isn't Direct3D 9 (d3d_render.cpp's DrawEditorTrianglesOf, and the lines beside it: Direct3D 9 keeps its state in a state block). Begin notes the record
+// of mixing and of depth writes (the caller changes them run by run through ChangeTranslucencyMode and ChangeZWriteEnable) and sets Direct3D's depth bias (its DEPTHBIAS, in the depth range 0 to 1,
+// negative: nearer) as a polygon offset; End puts the record and the card back. The depth test, both sides drawn and the fill are left as the card has them, as Direct3D's pass leaves them.
+void R_BeginEditorFlatPass    (float depthBias);
+void R_EndEditorFlatPass      ();
+// A list of triangles from the game's own memory, with the layout given: count corners (a whole number of triangles), stride bytes apart (Direct3D 9's DrawPrimitiveUP with a list), drawn with the
+// effect that is set. False when nothing was drawn. The level editor's flat triangles are drawn so on OpenGL; the renderer that draws nothing draws none.
+bool R_DrawListFromMemory     (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
 // The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
 // changes. False when the card won't make it; then nothing is set.
 bool R_SetPlainPicture        (uint32_t colour);
