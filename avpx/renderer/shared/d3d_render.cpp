@@ -10529,6 +10529,20 @@ static void DrawOutlinesOverTheSolids()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same pass through the renderer's own seam (R_BeginEditorTintPass: lines, not mixed, depth tested and not written, the outlines' own bias) and the
+	// tint shader (tint.psh: the colour alone, or, with DrawFilledOutlinesLit, the colour times each corner's light), which the tint pass shares; a folder without it draws no outlines
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	R_BeginEditorTintPass(true, DrawFilledOutlinesDepthBias);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightSetTint(0xFF000000u | ((uint32_t)DrawFilledOutlinesColour & 0x00FFFFFFu));
+	R_StraightTintFilled(DrawFilledOutlinesLit != 0);
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 

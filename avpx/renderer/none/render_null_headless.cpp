@@ -328,7 +328,7 @@ void R_StraightTintFilled(bool)
 {
 }
 
-void R_BeginEditorTintPass(bool)
+void R_BeginEditorTintPass(bool, float)
 {
 }
 

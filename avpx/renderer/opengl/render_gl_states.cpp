@@ -193,7 +193,7 @@ namespace
 	bool tintPassOn = false;
 }
 
-void R_BeginEditorTintPass(bool lines)
+void R_BeginEditorTintPass(bool lines, float depthBias)
 {
 	if (!PlatformGL_IsReady() || tintPassOn)
 	{
@@ -211,7 +211,7 @@ void R_BeginEditorTintPass(bool lines)
 
 	glEnable(GL_POLYGON_OFFSET_FILL);
 	glEnable(GL_POLYGON_OFFSET_LINE);
-	glPolygonOffset(0.0f, -336.0f);
+	glPolygonOffset(0.0f, depthBias * 16777216.0f);   // (the range 0 to 1 in the steps of a 24-bit buffer: 2 to the 24th of them; the default bias is the -336 above)
 }
 
 void R_EndEditorTintPass()

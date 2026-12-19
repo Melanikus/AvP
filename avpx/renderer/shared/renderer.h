@@ -211,7 +211,7 @@ void R_StraightDrawLines      (bool lines);        // polygons drawn as lines, o
 // THE LEVEL EDITOR'S TINT PASS on a renderer that isn't Direct3D 9 (d3d_render.cpp's DrawTheSelectedInGreen: Direct3D 9 sets these itself with a state block). Begin sets what the pass needs
 // (lines: no mixing and the polygons as lines; else the tint mixed by its own alpha and the polygons filled; the depth tested and not written; both sides drawn; a hair nearer than the
 // polygon it marks) and notes what was set; End puts the card, and the record of it, back as it was. The renderer that draws nothing does neither.
-void R_BeginEditorTintPass    (bool lines);
+void R_BeginEditorTintPass    (bool lines, float depthBias = -0.00002f);   // depthBias: Direct3D's DEPTHBIAS, in the depth range 0 to 1 (the Filled polyline outlines ask for their own)
 void R_EndEditorTintPass      ();
 // The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
 // changes. False when the card won't make it; then nothing is set.
