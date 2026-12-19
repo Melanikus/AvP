@@ -97,7 +97,7 @@ static const int kHeight = 96;
 static std::vector<int> hookSizes;
 
 // RenderGL_SetHalfPixelFor (render_gl_surface.h) is what a bind tells the size to; here it writes the sizes down
-void RenderGL_SetHalfPixelFor(int width, int height)
+void RenderGL_SetHalfPixelFor(int width, int height, int, int)
 {
 	hookSizes.push_back(width);
 	hookSizes.push_back(height);

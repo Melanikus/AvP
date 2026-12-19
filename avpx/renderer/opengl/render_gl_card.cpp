@@ -480,10 +480,10 @@ namespace RenderGLCard
 
 		if (half >= 0)
 		{
-			float shift[2] = { 0.0f, 0.0f };
+			float shift[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 			RenderGL_HalfPixel(shift);
-			gl.Uniform2fv(half, 1, shift);
+			gl.Uniform4fv(half, 1, shift);
 		}
 
 		// each picture's place: TexN reads unit N (the loader's rule: render_gl.cpp, THE RULES FOR A GLSL FILE). A name the shader does not have is quietly left out

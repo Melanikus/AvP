@@ -23,6 +23,6 @@ bool RenderGL_ScreenViewportSize(int *width, int *height);
 // the GLSL text they all begin with (the version line, HalfPixel, FromDirect3D, "#line 1"), so there is one copy of it, and the shift HalfPixel is given for the surface
 // being drawn on now: x = 1 over its width, y = minus 1 over its height. Both only after the renderer has started
 const char *RenderGL_VertexHelpers();
-void RenderGL_HalfPixel(float *twoNumbers);
+void RenderGL_HalfPixel(float *fourNumbers);
 
 #endif

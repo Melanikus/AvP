@@ -1256,11 +1256,13 @@ namespace
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
 		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w, and moved by half a pixel\n"
-		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle)\n"
-		"uniform vec2 HalfPixel;\n"
+		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle. .xy is the shift of a place on the screen as it is,\n"
+		"// w of 1, the HUD and the pages; .zw the shift of a place seen in perspective, any other w: RenderGL_SetHalfPixelFor says why the two are told apart)\n"
+		"uniform vec4 HalfPixel;\n"
 		"vec4 FromDirect3D(vec4 place)\n"
 		"{\n"
-		"\treturn vec4(place.x + HalfPixel.x * place.w, place.y + HalfPixel.y * place.w, 2.0 * place.z - place.w, place.w);\n"
+		"\tvec2 shift = (abs(place.w - 1.0) < 0.0001) ? HalfPixel.xy : HalfPixel.zw;\n"
+		"\treturn vec4(place.x + shift.x * place.w, place.y + shift.y * place.w, 2.0 * place.z - place.w, place.w);\n"
 		"}\n"
 		"#line 1\n";
 
@@ -2030,7 +2032,7 @@ namespace
 
 	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
 	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
-	float halfPixel[2] = { 0.0f, 0.0f };
+	float halfPixel[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // .xy for a place on the screen as it is, .zw for a place in perspective (kVertexHelpers)
 	float surfaceSize[2] = { 0.0f, 0.0f };   // the same surface's width and height in pixels (SurfaceSize, said in kPixelHelpers), sent with it
 	uint32_t halfPixelVersion = 1;
 
@@ -2323,7 +2325,7 @@ namespace
 		{
 			if (program.halfPixelPlace >= 0)
 			{
-				gl.Uniform2fv(program.halfPixelPlace, 1, halfPixel);
+				gl.Uniform4fv(program.halfPixelPlace, 1, halfPixel);
 			}
 
 			if (program.surfaceSizePlace >= 0)
@@ -2856,10 +2858,18 @@ void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth, int surfa
 	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
 	float const down = -2.0f * shift / (float)height;
 
-	if (across != halfPixel[0] || down != halfPixel[1] || (float)surfaceWidth != surfaceSize[0] || (float)surfaceHeight != surfaceSize[1])
+	// WHAT IS SEEN IN PERSPECTIVE gets exactly half on the screen-sized surface too (added 2026-12-19, measured): the hair above matched the HUD and the pages, whose edges sit on pixel centres, but it moves
+	// every texel of a floor seen at a grazing angle, where a texel is many pixels long, by a tenth of a texel or more; in the level editor's Texture Map frame, against Direct3D 9's, 15,948 pixels
+	// differed by more than 2 steps with the hair on the world and 12,921 with exactly half on everything. So the world has half, and what is on the screen as it is keeps the hair
+	float const acrossWorld = 2.0f * 0.5f / (float)width;
+	float const downWorld = -2.0f * 0.5f / (float)height;
+
+	if (across != halfPixel[0] || down != halfPixel[1] || acrossWorld != halfPixel[2] || downWorld != halfPixel[3] || (float)surfaceWidth != surfaceSize[0] || (float)surfaceHeight != surfaceSize[1])
 	{
 		halfPixel[0] = across;
 		halfPixel[1] = down;
+		halfPixel[2] = acrossWorld;
+		halfPixel[3] = downWorld;
 		surfaceSize[0] = (float)surfaceWidth;
 		surfaceSize[1] = (float)surfaceHeight;
 		halfPixelVersion++;
@@ -2871,10 +2881,12 @@ const char *RenderGL_VertexHelpers()
 	return kVertexHelpers;
 }
 
-void RenderGL_HalfPixel(float *twoNumbers)
+void RenderGL_HalfPixel(float *fourNumbers)
 {
-	twoNumbers[0] = halfPixel[0];
-	twoNumbers[1] = halfPixel[1];
+	for (int i = 0; i < 4; i++)
+	{
+		fourNumbers[i] = halfPixel[i];
+	}
 }
 
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
