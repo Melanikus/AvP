@@ -39,6 +39,7 @@
 #include "logstring.h"
 #include "platform_gl.h"
 #include "render_gl_passes.h"   // the registers, and the stages a pass sets itself
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor: the surface drawn on, for the half pixel
 #include "render_gl_targets.h"
 #include "render_gl_textures.h"   // RenderGL_PictureName: a game picture's texture
 #include "render_screen_passes.h"
@@ -64,6 +65,7 @@
 	X(PFNGLDEPTHMASKPROC, DepthMask) \
 	X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate) \
 	X(PFNGLSCISSORPROC, Scissor) \
+	X(PFNGLVIEWPORTPROC, Viewport) \
 	X(PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate) \
 	X(PFNGLSTENCILOPSEPARATEPROC, StencilOpSeparate) \
 	X(PFNGLGETERRORPROC, GetError) \
@@ -344,6 +346,7 @@ namespace
 		GLboolean depthWrites;
 		GLboolean colourWrites[4];
 		GLint scissor[4];
+		GLint viewport[4];   // the window's box when the level editor draws its 3D view into one (R_StraightBoxViewport); binding the screen again makes it the whole window
 		GLint stencilFunc[2], stencilRef[2], stencilReadMask[2];    // [0] front faces, [1] back faces
 		GLint stencilFail[2], stencilDepthFail[2], stencilPass[2];
 	};
@@ -402,6 +405,7 @@ bool RenderSeam_KeepTheCard()
 	gl.GetBooleanv(GL_DEPTH_WRITEMASK, &k.depthWrites);
 	gl.GetBooleanv(GL_COLOR_WRITEMASK, k.colourWrites);
 	gl.GetIntegerv(GL_SCISSOR_BOX, k.scissor);
+	gl.GetIntegerv(GL_VIEWPORT, k.viewport);
 	gl.GetIntegerv(GL_STENCIL_FUNC, &k.stencilFunc[0]);
 	gl.GetIntegerv(GL_STENCIL_REF, &k.stencilRef[0]);
 	gl.GetIntegerv(GL_STENCIL_VALUE_MASK, &k.stencilReadMask[0]);
@@ -429,10 +433,17 @@ void RenderSeam_PutBackTheCard()
 
 	k.kept = false;
 
-	// the target first: binding one sets the viewport to its whole size, which is what it was drawn with (render_gl_targets.h)
+	// the target first: binding one sets the viewport to its whole size, which is what it was drawn with (render_gl_targets.h). Direct3D 9 keeps the viewport in its state block, so on the
+	// window it is put back as it was: the level editor's box (R_StraightBoxViewport) is the viewport the rest of the frame's drawings are made through, and its half pixel the box's own
 	if (k.target == 0 || !GLTarget_Bind(k.target))
 	{
 		GLTarget_BindScreen();
+
+		if (k.viewport[2] > 0 && k.viewport[3] > 0)
+		{
+			gl.Viewport(k.viewport[0], k.viewport[1], k.viewport[2], k.viewport[3]);
+			RenderGL_SetHalfPixelFor(k.viewport[2], k.viewport[3]);
+		}
 	}
 
 	Turn(GL_BLEND, k.blend);
