@@ -349,6 +349,18 @@ void R_EndEditorFlatPass()
 {
 }
 
+void R_BeginEditorOrthoPass(int, int, int, int)
+{
+}
+
+void R_EditorOrthoScissor(int, int, int, int)
+{
+}
+
+void R_EndEditorOrthoPass()
+{
+}
+
 bool R_DrawLinesFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;

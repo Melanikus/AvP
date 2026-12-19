@@ -35,6 +35,7 @@
 #include "user_profile.h"   // TRIPTASTIC_CHEATMODE, MOTIONBLUR_CHEATMODE: the cheat modes that blend even solid polygons
 #include "logstring.h"
 #include "platform_gl.h"
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor
 
 // The record of the card's settings that the whole game reads (d3_func.cpp has Direct3D 9's)
 RENDERSTATES CurrentRenderStates;
@@ -234,6 +235,107 @@ void R_EndEditorTintPass()
 	ChangeTranslucencyMode(tintPassTranslucency);
 	ChangeZWriteEnable(tintPassZWrite);
 	CheckWireFrameMode((int)tintPassWireFrame);
+}
+
+// THE LEVEL EDITOR'S THREE ORTHOGRAPHIC VIEWS (renderer.h: R_BeginEditorOrthoPass / R_EditorOrthoScissor / R_EndEditorOrthoPass; added 2026-12-19 for the AvP port): the views are drawn flat, in screen
+// places, each through its own quarter of the box, over the level and under the weapon and the panels. Direct3D 9 keeps its state in a state block; here what the views change is noted at the start and
+// put back at the end: the viewport (and its half pixel), the depth test, the culling, the scissor, and the record's mixing and depth writes. The editor's own box (R_StraightBoxViewport) is not
+// touched, only the viewport on the card, so the frame's main view comes back through the box as it was.
+namespace
+{
+	bool orthoPassOn = false;
+	int orthoWindowWidth = 0;
+	int orthoWindowHeight = 0;
+	GLint orthoViewportWas[4] = { 0, 0, 0, 0 };
+	GLint orthoScissorWas[4] = { 0, 0, 0, 0 };
+	bool orthoDepthTestWas = false;
+	bool orthoCullWas = false;
+	bool orthoScissorTestWas = false;
+	enum TRANSLUCENCY_TYPE orthoTranslucencyWas = TRANSLUCENCY_OFF;
+	enum ZWRITE_ENABLE orthoZWriteWas = ZWRITE_ENABLED;
+}
+
+void R_BeginEditorOrthoPass(int boxLeft, int boxTop, int boxWidth, int boxHeight)
+{
+	if (!PlatformGL_IsReady() || orthoPassOn || boxLeft < 0 || boxTop < 0 || boxWidth < 1 || boxHeight < 1 || !PlatformGL_Size(&orthoWindowWidth, &orthoWindowHeight) || orthoWindowWidth < 1 || orthoWindowHeight < 1)
+	{
+		return;
+	}
+
+	orthoPassOn = true;
+	orthoTranslucencyWas = CurrentRenderStates.TranslucencyMode;
+	orthoZWriteWas = CurrentRenderStates.ZWriteEnable;
+	orthoDepthTestWas = glIsEnabled(GL_DEPTH_TEST) != GL_FALSE;
+	orthoCullWas = glIsEnabled(GL_CULL_FACE) != GL_FALSE;
+	orthoScissorTestWas = glIsEnabled(GL_SCISSOR_TEST) != GL_FALSE;
+	glGetIntegerv(GL_VIEWPORT, orthoViewportWas);
+	glGetIntegerv(GL_SCISSOR_BOX, orthoScissorWas);
+
+	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_SCISSOR_TEST);
+	glViewport(boxLeft, orthoWindowHeight - (boxTop + boxHeight), boxWidth, boxHeight);
+	RenderGL_SetHalfPixelFor(boxWidth, boxHeight, orthoWindowWidth, orthoWindowHeight);
+}
+
+void R_EditorOrthoScissor(int x, int y, int width, int height)
+{
+	if (!orthoPassOn || width < 1 || height < 1)
+	{
+		return;
+	}
+
+	glScissor(x, orthoWindowHeight - (y + height), width, height);
+}
+
+void R_EndEditorOrthoPass()
+{
+	if (!orthoPassOn)
+	{
+		return;
+	}
+
+	orthoPassOn = false;
+
+	if (PlatformGL_IsReady())
+	{
+		glScissor(orthoScissorWas[0], orthoScissorWas[1], orthoScissorWas[2], orthoScissorWas[3]);
+
+		if (orthoScissorTestWas)
+		{
+			glEnable(GL_SCISSOR_TEST);
+		}
+		else
+		{
+			glDisable(GL_SCISSOR_TEST);
+		}
+
+		if (orthoDepthTestWas)
+		{
+			glEnable(GL_DEPTH_TEST);
+		}
+		else
+		{
+			glDisable(GL_DEPTH_TEST);
+		}
+
+		if (orthoCullWas)
+		{
+			glEnable(GL_CULL_FACE);
+		}
+		else
+		{
+			glDisable(GL_CULL_FACE);
+		}
+
+		glViewport(orthoViewportWas[0], orthoViewportWas[1], orthoViewportWas[2], orthoViewportWas[3]);
+		RenderGL_SetHalfPixelFor(orthoViewportWas[2], orthoViewportWas[3], orthoWindowWidth, orthoWindowHeight);
+	}
+
+	ChangeTranslucencyMode(orthoTranslucencyWas);
+	ChangeZWriteEnable(orthoZWriteWas);
 }
 
 // THE LEVEL EDITOR'S FLAT DRAWS (renderer.h: R_BeginEditorFlatPass / R_EndEditorFlatPass; added 2026-12-19 for the AvP port): the triangles of the light markers and the stability flags, drawn in the frame's

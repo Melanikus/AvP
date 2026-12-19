@@ -219,6 +219,12 @@ void R_EndEditorTintPass      ();
 // negative: nearer) as a polygon offset; End puts the record and the card back. The depth test, both sides drawn and the fill are left as the card has them, as Direct3D's pass leaves them.
 void R_BeginEditorFlatPass    (float depthBias);
 void R_EndEditorFlatPass      ();
+// THE LEVEL EDITOR'S THREE ORTHOGRAPHIC VIEWS (point and track editing: DrawEditorOrthoViews) on a renderer that isn't Direct3D 9, which keeps its state in a state block. Begin notes the card (the
+// viewport, the depth test, the culling, the scissor, the mixing and the depth writes) and sets what the views need: the viewport is the box of the window the 640 by 480 screen is laid over (x, y from the
+// window's top left, in pixels), no depth test or depth writes, no mixing, both sides drawn, the scissor test on. Scissor cuts the drawing to a box of the window (the same measures); End puts the card back.
+void R_BeginEditorOrthoPass   (int boxLeft, int boxTop, int boxWidth, int boxHeight);
+void R_EditorOrthoScissor     (int x, int y, int width, int height);
+void R_EndEditorOrthoPass     ();
 // A list of triangles from the game's own memory, with the layout given: count corners (a whole number of triangles), stride bytes apart (Direct3D 9's DrawPrimitiveUP with a list), drawn with the
 // effect that is set. False when nothing was drawn. The level editor's flat triangles are drawn so on OpenGL; the renderer that draws nothing draws none.
 bool R_DrawListFromMemory     (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);

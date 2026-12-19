@@ -10498,6 +10498,140 @@ static void DrawEditorOrthoViews()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // any other renderer (added 2026-12-19 for the AvP port; the level editor's Point Editing and Track Editing views): the same three views, drawn flat in screen places through the card layer's
+	// own calls. Each quarter is cut out by the scissor and painted black, then the editor's lines (the track) are drawn through the view's matrix, then the cursor's marker, as above. The level's own
+	// lines in the views (editorOrtho.showLevel) are Direct3D 9's alone: the editor never asks for them (level_view.cpp LevelView_ThreeViews: inteng's 3-view screen shows only the track)
+	if (editorOrtho.boxWidth < 64 || editorOrtho.boxHeight < 48 || !d3d.effectSystem || !d3d.mainDecl)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: each corner's own colour comes through, as the texture factor does in Direct3D 9's
+	R_BeginEditorOrthoPass(editorOrtho.boxLeft, editorOrtho.boxTop, editorOrtho.boxWidth, editorOrtho.boxHeight);
+
+	// the three quarters of the 640 by 480 screen: top left, top right, bottom left
+	int const quarterLeft[3] = { 0, 320, 0 };
+	int const quarterTop[3] = { 0, 0, 240 };
+
+	// the matrix that takes a place on the 640 by 480 screen as it is (row vectors: x' = x * m11 + ... + m41, as the card layer's other matrices)
+	R_MATRIX screenMatrix;
+
+	memset(&screenMatrix, 0, sizeof(screenMatrix));
+	screenMatrix.m[0][0] = 2.0f / 640.0f;
+	screenMatrix.m[1][1] = -2.0f / 480.0f;
+	screenMatrix.m[3][0] = -1.0f;
+	screenMatrix.m[3][1] = 1.0f;
+	screenMatrix.m[3][2] = 0.5f;
+	screenMatrix.m[3][3] = 1.0f;
+
+	// the lines the editor gave (the track), each in its colour, in the world's own places
+	std::vector<D3DLVERTEX> trackEnds(editorOrthoLines.size() * 2);
+
+	for (size_t l = 0; l < editorOrthoLines.size(); l++)
+	{
+		EditorOrthoLine const &line = editorOrthoLines[l];
+
+		memset(&trackEnds[l * 2], 0, 2 * sizeof(D3DLVERTEX));
+		trackEnds[l * 2].x = (float)line.x0; trackEnds[l * 2].y = (float)line.y0; trackEnds[l * 2].z = (float)line.z0; trackEnds[l * 2].color = line.colour;
+		trackEnds[l * 2 + 1].x = (float)line.x1; trackEnds[l * 2 + 1].y = (float)line.y1; trackEnds[l * 2 + 1].z = (float)line.z1; trackEnds[l * 2 + 1].color = line.colour;
+	}
+
+	for (int view = 0; view < 3; view++)
+	{
+		// this quarter of the box, in the window's pixels
+		int const scissorLeft = editorOrtho.boxLeft + quarterLeft[view] * editorOrtho.boxWidth / 640;
+		int const scissorTop = editorOrtho.boxTop + quarterTop[view] * editorOrtho.boxHeight / 480;
+		int const scissorRight = editorOrtho.boxLeft + (quarterLeft[view] + 320) * editorOrtho.boxWidth / 640;
+		int const scissorBottom = editorOrtho.boxTop + (quarterTop[view] + 240) * editorOrtho.boxHeight / 480;
+
+		R_EditorOrthoScissor(scissorLeft, scissorTop, scissorRight - scissorLeft, scissorBottom - scissorTop);
+
+		// the ground: black, over the level, as two triangles in screen places
+		float const left = (float)quarterLeft[view], top = (float)quarterTop[view], right = left + 320.0f, bottom = top + 240.0f;
+		float const corners[6][2] = { { left, top }, { right, top }, { left, bottom }, { right, top }, { right, bottom }, { left, bottom } };
+		D3DLVERTEX ground[6];
+
+		memset(ground, 0, sizeof(ground));
+
+		for (int i = 0; i < 6; i++)
+		{
+			ground[i].x = corners[i][0];
+			ground[i].y = corners[i][1];
+			ground[i].z = 0.0f;
+			ground[i].color = 0xFF000000u;
+		}
+
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &screenMatrix);
+		R_DrawListFromMemory(*d3d.mainDecl, ground, 6, sizeof(D3DLVERTEX));
+
+		// this view's matrix: a world place to the clip space through inteng's 640 by 480 screen (the same sums as Direct3D 9's OrthoMatrix, above)
+		EditorOrthoView const &v = editorOrtho.views[view];
+		double const sx = v.scaleX ? 1.0 / v.scaleX : 0.0;
+		double const sy = v.scaleY ? 1.0 / v.scaleY : 0.0;
+		double across[4] = { 0, 0, 0, 0 };   // the screen's x as a sum of x, y, z and a constant
+		double down[4] = { 0, 0, 0, 0 };
+
+		if (view == 0)
+		{
+			across[0] = sx;  across[3] = v.originX - v.worldX * sx;
+			down[1] = sy;    down[3] = v.originY - v.worldY * sy;
+		}
+		else if (view == 1)
+		{
+			across[2] = -sx; across[3] = v.originX + v.worldZ * sx;
+			down[1] = sy;    down[3] = v.originY - v.worldY * sy;
+		}
+		else
+		{
+			across[0] = sx;  across[3] = v.originX - v.worldX * sx;
+			down[2] = -sy;   down[3] = v.originY + v.worldZ * sy;
+		}
+
+		R_MATRIX matrix;
+
+		memset(&matrix, 0, sizeof(matrix));
+
+		for (int axis = 0; axis < 3; axis++)
+		{
+			matrix.m[axis][0] = (float)(across[axis] * 2.0 / 640.0);
+			matrix.m[axis][1] = (float)(-down[axis] * 2.0 / 480.0);
+		}
+
+		matrix.m[3][0] = (float)(across[3] * 2.0 / 640.0 - 1.0);
+		matrix.m[3][1] = (float)(1.0 - down[3] * 2.0 / 480.0);
+		matrix.m[3][2] = 0.5f;
+		matrix.m[3][3] = 1.0f;
+
+		if (!trackEnds.empty())
+		{
+			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &matrix);
+			R_DrawLinesFromMemory(*d3d.mainDecl, trackEnds.data(), (uint32_t)trackEnds.size(), sizeof(D3DLVERTEX));
+		}
+
+		// The marker at the 3D cursor: a hollow yellow square of inteng's 9 by 9 picture's size, (px - 4, py - 4) to (px + 5, py + 5) (ours, as above)
+		if (editorOrtho.crossShown[view])
+		{
+			float const left9 = (float)editorOrtho.crossX[view] - 4.0f, top9 = (float)editorOrtho.crossY[view] - 4.0f, right9 = left9 + 9.0f, bottom9 = top9 + 9.0f;
+			float const ends[8][2] = { { left9, top9 }, { right9, top9 }, { right9, top9 }, { right9, bottom9 }, { right9, bottom9 }, { left9, bottom9 }, { left9, bottom9 }, { left9, top9 } };
+			D3DLVERTEX marker[8];
+
+			memset(marker, 0, sizeof(marker));
+
+			for (int i = 0; i < 8; i++)
+			{
+				marker[i].x = ends[i][0];
+				marker[i].y = ends[i][1];
+				marker[i].color = 0xFFFFFF00u;
+			}
+
+			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &screenMatrix);
+			R_DrawLinesFromMemory(*d3d.mainDecl, marker, 8, sizeof(D3DLVERTEX));
+		}
+	}
+
+	R_EndEditorOrthoPass();
 #endif   // USE_D3D9
 }
 
