@@ -14546,6 +14546,9 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	static const size_t kMostTrianglesInOneDraw = 16000;
 	size_t const total = vertices.size() / 3;
 
+	// whether an editor picture is on stage 0 now: the stage reads it until it is taken off (R_SetEditorPictureOnStage), and the white picture's own R_SetTexture is left out when the record says it is set
+	bool pictureHeld = false;
+
 	for (size_t first = 0; first < total; )
 	{
 		int const group = triangles[first].group;
@@ -14568,8 +14571,18 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 				onStage = R_SetEditorPictureOnStage(wantedPicture, held.version, held.argb.data(), held.width, held.height);
 			}
 
-			if (!onStage)
+			if (onStage)
 			{
+				pictureHeld = true;
+			}
+			else
+			{
+				if (pictureHeld)
+				{
+					R_StraightTakePictureOff(0);   // the stage's record is emptied with it, so the white picture is set again below
+					pictureHeld = false;
+				}
+
 				R_SetTexture(0, NO_TEXTURE);
 			}
 
@@ -14598,6 +14611,13 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 		}
 
 		first = last;
+	}
+
+	// the last run's picture off the stage, or the lines and every other draw of the frame after it would read it (the Sky Map's lines came out darker than Direct3D 9's with a ship in the frame)
+	if (pictureHeld)
+	{
+		R_StraightTakePictureOff(0);
+		R_SetTexture(0, NO_TEXTURE);
 	}
 
 	R_EndEditorFlatPass();
