@@ -18,6 +18,7 @@
 #include "logstring.h"
 #include "platform_gl.h"
 #include "render_gl_card.h"
+#include "render_gl_surface.h"   // RenderGL_ScreenViewportSize
 #include "star_globe.h"
 #include "star_globe_data.h"
 
@@ -95,10 +96,18 @@ bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int seed, bool colourOnly)
 		return false;
 	}
 
+	// how big a pixel is on the sky is worked out from the view's height: the level editor's box when the globe is drawn through one (Direct3D 9's asks the card's viewport), else the window's
+	int viewWidth = 0, viewHeight = 0;
+
+	if (!RenderGL_ScreenViewportSize(&viewWidth, &viewHeight))
+	{
+		viewHeight = height;
+	}
+
 	// the globe's faces and the numbers for its shader, the same ones Direct3D 9's globe is drawn from
 	StarGlobeData::Drawing made;
 
-	if (!StarGlobeData::Make(seed, ViewMatrix, d3d.matProjection._11, d3d.matProjection._22, d3d.matProjection._33, d3d.matProjection._43, (unsigned int)height, &made) || made.corners.size() < 9)
+	if (!StarGlobeData::Make(seed, ViewMatrix, d3d.matProjection._11, d3d.matProjection._22, d3d.matProjection._33, d3d.matProjection._43, (unsigned int)viewHeight, &made) || made.corners.size() < 9)
 	{
 		return false;
 	}

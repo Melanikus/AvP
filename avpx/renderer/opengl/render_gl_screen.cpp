@@ -84,6 +84,27 @@ void RenderGL_ApplyTheScreenViewport()
 	}
 }
 
+bool RenderGL_ScreenViewportSize(int *width, int *height)
+{
+	if (!PlatformGL_IsReady() || !width || !height)
+	{
+		return false;
+	}
+
+	if (boxOn)
+	{
+		*width = boxPlace[2];
+		*height = boxPlace[3];
+	}
+	else
+	{
+		*width = (int)ScreenDescriptorBlock.SDB_Width;
+		*height = (int)ScreenDescriptorBlock.SDB_Height;
+	}
+
+	return *width > 0 && *height > 0;
+}
+
 void R_StraightWholeViewport()
 {
 	if (!PlatformGL_IsReady())

@@ -15,6 +15,10 @@ void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth = 0, int s
 // (R_StraightBoxViewport) and the half pixel of its size; nothing when the whole window is the view
 void RenderGL_ApplyTheScreenViewport();
 
+// The size in pixels of the part of the window the view is drawn through: the level editor's box (R_StraightBoxViewport) while one is the view, else the whole window. False when OpenGL can't be
+// called or no size is known. (Direct3D 9's draws ask the card's viewport for it.)
+bool RenderGL_ScreenViewportSize(int *width, int *height);
+
 // For a file that makes programs of its own (render_gl_card.cpp, AvPx's rain, waterfalls and water) and wants the same FromDirect3D as every vertex shader of the loader:
 // the GLSL text they all begin with (the version line, HalfPixel, FromDirect3D, "#line 1"), so there is one copy of it, and the shift HalfPixel is given for the surface
 // being drawn on now: x = 1 over its width, y = minus 1 over its height. Both only after the renderer has started
