@@ -1084,7 +1084,13 @@ static bool ExecuteBuffer()
 		d3d.lpD3DDevice->SetViewport(&box);
 	}
 #else
-	bool const inABox = false;   // only Direct3D 9 draws the level editor's view in a box of its window, for now
+	// a card whose viewport is the renderer's to set: the box is the viewport for the world's drawings (R_StraightBoxViewport), and the whole window's comes back below
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
+
+	if (inABox)
+	{
+		R_StraightBoxViewport(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3]);
+	}
 #endif   // USE_D3D9
 
 	if (mainList->GetSize())
@@ -1421,6 +1427,11 @@ static bool ExecuteBuffer()
 	if (inABox)
 	{
 		d3d.lpD3DDevice->SetViewport(&wholeViewport);
+	}
+#else
+	if (inABox)
+	{
+		R_StraightWholeViewport();
 	}
 #endif   // USE_D3D9
 
@@ -6483,7 +6494,14 @@ static void FillTheBackdrop(int colour)
 		ColourFillBackBuffer(colour);
 	}
 #else
-	// Without Direct3D 9 nothing paints the backdrop or draws in a box of the window: the whole window is filled with the colour
+	// Without Direct3D 9 nothing paints the sky's gradient; the colour is all the backdrop has. A view drawn after the main one (the level editor's ground inset) fills only its box, as
+	// above, or it would wipe the view drawn before it; the first view fills the whole window
+	if ((backdropClearedThisFrame || editorLaterViewThisFrame) && editorMainBoxOn)
+	{
+		R_StraightClearBox(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3], (unsigned int)colour, false);
+		return;
+	}
+
 	backdropClearedThisFrame = true;
 	ColourFillBackBuffer(colour);
 #endif   // USE_D3D9
@@ -6537,11 +6555,24 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 
 	return drawn;
 #else
-	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home. SunLight_NebulaNow says whether one is, and gives the system's own number.
-	// The level editor's views of a level with no star system (noSystem) are the editor's, and the editor draws with Direct3D 9 only
+	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home (SunLight_NebulaNow says whether one is, and gives the system's own number),
+	// or, for the level editor's views of a level with no star system (noSystem), Sky Map's globe for one with no name, in the editor's box when its 3D view is drawn into one
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
 	unsigned int globeSeed = 0;
 
-	return !noSystem && SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true);
+	if (inABox)
+	{
+		R_StraightBoxViewport(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3]);
+	}
+
+	bool const drawn = noSystem ? StarGlobe_Draw(NULL, StarSystem::GlobeSeedOf(StarSystem::System{}), true) : (SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true));
+
+	if (inABox)
+	{
+		R_StraightWholeViewport();
+	}
+
+	return drawn;
 #endif   // USE_D3D9
 }
 
@@ -10273,6 +10304,15 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 	{
 		EmptyThePictures(device, whole);
 	}
+#else
+	// the same on a card whose clears the renderer makes (R_StraightClearBox cuts the box to the window): colour and depth, and the view drawn next is a later one
+	if (!frameIsOpen || width <= 0 || height <= 0)
+	{
+		return;
+	}
+
+	editorLaterViewThisFrame = true;
+	R_StraightClearBox(x, y, width, height, colour, true);
 #endif   // USE_D3D9
 }
 

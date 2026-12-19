@@ -357,6 +357,18 @@ void R_StraightDrawLines(bool)
 {
 }
 
+void R_StraightBoxViewport(int, int, int, int)
+{
+}
+
+void R_StraightWholeViewport()
+{
+}
+
+void R_StraightClearBox(int, int, int, int, unsigned int, bool)
+{
+}
+
 // The level editor's plain picture: the card makes none, so nothing is set, and the answer is no (renderer.h)
 bool R_SetPlainPicture(uint32_t)
 {
