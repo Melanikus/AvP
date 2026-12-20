@@ -7,6 +7,18 @@ OpenGL), and is designed to be easily brought to new platforms and renderers.
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
+**Note:** I went a bit wild here: this build has all the AvPx features I wished I could have added while working with Barry on the 3D
+pipeline in the 2010s. AvPx draws between 30 and 50 passes per frame for its stencil shadows (Carmack's reverse) and its shaders, and
+brings a lot of new code for the sky, custom water and more. The settings switch the game back to its stock AvP look at any moment.
+
+My work with Astro_Muppet/Python is in this build too: the shotgun, revolver, M79 grenade launcher, sniper rifle and Predator spear.
+
+AvPx also changes alien and NPC behaviour a great deal, including a 3D A* grid pathfinder that lets aliens "auto-crawl" along walls.
+All of it can be turned on and off.
+
+Apart from the new weapons and the aliens' crawling, the gameplay is unchanged, and console commands or options turn everything back
+to stock AvP's look and behaviour.
+
 ## Where the code is
 
 All of the game's own code is under `avpx/`, in six folders. Start with these.
