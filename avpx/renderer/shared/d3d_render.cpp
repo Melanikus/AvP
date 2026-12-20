@@ -9862,10 +9862,11 @@ static void DrawTheSelectedInGreen()
 // the game's own shaders, as the list draws a solid polygon), which covers the lights and the sun on a marked block. Then, for both looks, the marks go over it as the
 // tint pass draws them: each in its colour, half see-through. Both are compared with the depth already there, a hair nearer so a polygon wins against itself, and
 // write none. A state block puts the card back, so the game's record of its settings stays true. Then the keeper empties for the next frame.
+// Both renderers draw it (OpenGL since 2026-12-20: before, its body was empty and the marks of a lit look were dropped on Linux).
 // DEBT: in look 2 a marked see-through polygon gets its mark but isn't drawn again (drawn twice it would show twice as much), so any light on it stays.
 static void DrawTheKeptMarks()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own body; OpenGL has its own, at the #else below
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9963,6 +9964,76 @@ static void DrawTheKeptMarks()
 
 	asItWas->Apply();
 	asItWas->Release();
+	editorKeptMarks.Forget();
+#else   // not Direct3D 9 (OpenGL): the same two draws through the renderer's own seam, step for step as the Direct3D body above has them
+	// The marks are kept on OpenGL as on Direct3D 9 (D3D_ZBufferedGouraudTexturedPolygon_Output and D3D_ZBufferedGouraudPolygon_Output are one file for both), and the tint pass leaves a kept
+	// item out (RenderList::DrawOpaqueAgain, onlyTinted), so with nothing here the editor's marks were dropped altogether under a lit look: no green on a block with a strategy.
+	if (editorKeptMarks.Empty() || d3d.tintEffect == kNullEffectID)
+	{
+		editorKeptMarks.Forget();   // (a folder with no tint shader draws no marks, as the log said at the start)
+		return;
+	}
+
+	std::vector<D3DLVERTEX> const &corners = editorKeptMarks.Corners();
+	std::vector<EditorKeptMarkRun> const &runs = editorKeptMarks.Runs();
+
+	// one run's triangles, cut so that no list is over the OpenGL renderer's cap (render_list_cap.h: a list over it is refused whole): 12,483 triangles of 28-byte corners
+	auto drawTheRun = [&](const EditorKeptMarkRun &run) {
+		size_t const most = RenderList_MostTriangles(sizeof(D3DLVERTEX));
+
+		for (uint32_t done = 0; done + 3 <= run.count;)
+		{
+			size_t const left = (run.count - done) / 3;
+			size_t const triangles = left < most ? left : most;
+
+			R_DrawListFromMemory(*d3d.mainDecl, &corners[run.first + done], (uint32_t)(triangles * 3), sizeof(D3DLVERTEX));
+			done += (uint32_t)(triangles * 3);
+		}
+	};
+
+	if (editorTintLook == 2)
+	{
+		// Look 2: each solid kept polygon first again as the unlit view draws it (its own texture and the full-bright corners kept with it, through the game's own shaders; the alpha test is the
+		// game's, on from the start), a hair nearer than the polygon it covers (-0.00001), nothing written to the depth: this covers the lights and the sun on a marked block
+		R_BeginEditorFlatPass(-0.00001f);   // notes the record of mixing and depth writes, and sets the offset; R_EndEditorFlatPass puts both back
+		d3d.effectSystem->SetActive(d3d.mainEffect);
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+		ChangeZWriteEnable(ZWRITE_DISABLED);
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+
+		for (const EditorKeptMarkRun &run : runs)
+		{
+			if (run.look.translucency != TRANSLUCENCY_OFF)
+			{
+				continue;   // (DEBT, as Direct3D's: a marked see-through polygon gets its mark and is not drawn again)
+			}
+
+			R_StraightSetPicture(0, (texID_t)run.look.texture, (enum TEXTURE_ADDRESS_MODE)run.look.addressing);
+			R_StraightSetFiltering(0, (enum FILTERING_MODE_ID)run.look.filtering);
+			drawTheRun(run);
+		}
+
+		R_ForgetTexture(0);   // a picture was set past the record: the next R_SetTexture on the stage gives its own again
+		R_EndEditorFlatPass();
+	}
+
+	// The marks, as the green pass draws a solid's: the colour alone (the tint shader's flag off: the tint, not the tint times the corner), half see-through (alpha 0x80), tested against the depth a
+	// hair nearer (-0.00002, the pass's own) and written to none; R_BeginEditorTintPass sets that and R_EndEditorTintPass puts the card and the record back
+	R_BeginEditorTintPass(false, -0.00002f);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightTintLit(false);
+
+	extern int RenderListTintedDrawn;
+
+	for (const EditorKeptMarkRun &run : runs)
+	{
+		R_StraightSetTint((run.look.markColour & 0x00FFFFFFu) | 0x80000000u);
+		drawTheRun(run);
+		RenderListTintedDrawn++;   // the editor's report counts the marks drawn here too (R_EditorSelectedItemsDrawn)
+	}
+
+	R_EndEditorTintPass();
 	editorKeptMarks.Forget();
 #endif   // USE_D3D9
 }
