@@ -124,6 +124,7 @@ static const char *const kSaveFolderGivenNotWhole = "the folder isn't a whole pa
 static const char *const kSaveFolderGivenWholeDrive = "the folder is a whole drive";
 static const char *const kSaveFolderGivenStream = "the folder's path has a colon after its drive letter, which names a hidden stream, not a folder";
 static const char *const kSaveFolderGivenGoesUp = "the folder's path has a \"..\" part";
+static const char *const kSaveFolderGivenControl = "the folder's path has a control character in it (a new-line, a tab, an escape ...), which never belongs in a folder's name";
 static const char *const kSaveFolderGivenPartEnding = "a part of the folder's path ends in a dot or a space";
 static const char *const kSaveFolderGivenTwoSlashes = "the folder's path ends in more than one slash";
 static const char *const kSaveFolderGivenTooLong = "the folder's path is too long to leave room for the game's file names";
@@ -140,6 +141,7 @@ static const char *const kSaveFolderGivenLink = "that's a link, or another repar
 //   (Added 2026-12-19 for the Linux editor.)
 // - not a whole drive ("C:\"; on Linux the top of the disk, "/"), with no colon after the drive letter (Windows only: Linux has no hidden
 //   streams), no ".." part, and no part ending in a dot or a space;
+// - without a control character (a new-line, a tab, an escape ...) anywhere in it;
 // - ending in at most one slash, which is given back as '\';
 // - short enough that the game's longest file name still fits after it (kSaveFolderLongestName), within MAX_PATH;
 // - a plain folder that's there: not a file, and not a link or any other reparse point. That's asked of the folder's own name, never of
@@ -185,6 +187,18 @@ inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t
 		return kSaveFolderGivenTooLong;
 	}
 	std::string path(folder, length);
+
+	// A control character anywhere in it (a new-line, a tab, an escape, a delete): a path with one is refused. Linux allows such names, and every word the game or the editor says about the
+	// folder (its log, a status line, a message) would carry the character into a line of its own. (Added 2026-12-20: tests/linux/save_folders_linux_test.cpp.)
+	for (size_t i = 0; i < path.length(); i++)
+	{
+		unsigned char const letter = (unsigned char)path[i];
+
+		if (letter < 0x20 || letter == 0x7f)
+		{
+			return kSaveFolderGivenControl;
+		}
+	}
 
 #ifdef _WIN32
 	if (path.find(':', 2) != std::string::npos)
