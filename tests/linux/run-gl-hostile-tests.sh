@@ -45,6 +45,13 @@ build_read() { # <folder holding plain_write_posix.h: searched first, so that a 
 	g++ $flags -I"$1" -DPLAIN_WRITE_POSIX_H_PATH="\"$1/plain_write_posix.h\"" $inc "$root/tests/linux/plain_read_test.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" -o "$2" 2>"$out/build.txt"
 }
 
+# build_flush <folder holding logString.cpp: the real one, or a mutated copy> <program>  (added 2026-12-20: the log's crash flush thread, LogStartCrashFlush; the real logString.cpp and utilities.cpp with the small
+# platform files they stand on; the test says what it stands in for. It needs no X server.)
+build_flush() {
+	g++ $flags $inc "$root/tests/linux/log_crash_flush_test.cpp" "$1/logString.cpp" "$root/avpx/engine/files/utilities.cpp" "$root/avpx/platform/linux/os_compat_posix.cpp" \
+		"$root/avpx/platform/linux/platform_text_posix.cpp" "$root/avpx/platform/linux/platform_time_posix.cpp" -lpthread -o "$2" 2>"$out/build.txt"
+}
+
 status=0
 
 if [ -z "$mode" ]; then
@@ -62,6 +69,11 @@ if [ -z "$mode" ]; then
 	build_read "$root/avpx/platform/linux" "$out/read" || { echo "plain_read_test did not build"; head -20 "$out/build.txt"; exit 1; }
 	# 60 seconds at most: an open that waits on the test's pipe would wait for ever (timeout's own code, 124, is a failure here); run from $out, where it makes its folder
 	(cd "$out" && timeout 60 ./read) || status=1
+
+	echo "== log_crash_flush_test"
+	build_flush "$root/avpx/engine/files" "$out/flush" || { echo "log_crash_flush_test did not build"; head -20 "$out/build.txt"; exit 1; }
+	# it makes its own folder in the folder it is run from; 120 seconds at most (a thread that never answers would wait for ever)
+	(cd "$out" && timeout 120 ./flush) || status=1
 
 	rm -rf "$out"
 	exit $status
@@ -215,6 +227,38 @@ mutate_read "PlainWrite_Open's O_NONBLOCK is 0 for an open to read only, its lin
 mutate_read "PlainWrite_Open's O_NONBLOCK is named only in a comment after its line" "/^inline HANDLE PlainWrite_Open(/,/^}/ s#how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#how | O_NOFOLLOW | O_NOCTTY | O_CLOEXEC); // O_NONBLOCK#"
 mutate_read "PlainWrite_Open's O_NOCTTY is named only in a comment after its line"   "/^inline HANDLE PlainWrite_Open(/,/^}/ s#how | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#how | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); // O_NOCTTY#"
 mutate_read "PlainRead_Open's O_NOCTTY is named only in a comment after its line"    "$R s#O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);#O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); // O_NOCTTY#"
+
+# one <name> <sed expression>, on a copy of avpx/engine/files/logString.cpp tried by log_crash_flush_test (added 2026-12-20), with a time limit
+mutate_flush() {
+	local name=$1 expr=$2
+	[ -n "${ONLY:-}" ] && ! echo "$name" | grep -qE "$ONLY" && return
+	rm -rf "$out/mut"; mkdir -p "$out/mut"
+	tr -d '\r' < "$root/avpx/engine/files/logString.cpp" > "$out/mut/logString.cpp.orig"
+	sed "$expr" "$out/mut/logString.cpp.orig" > "$out/mut/logString.cpp"
+	if cmp -s "$out/mut/logString.cpp" "$out/mut/logString.cpp.orig"; then
+		echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"
+		survivors=$((survivors + 1))
+		return
+	fi
+
+	if ! build_flush "$out/mut" "$out/mut/p"; then echo "  RED (does not build)   $name"; reds=$((reds + 1)); return; fi
+	local result code
+	result=$(cd "$out/mut" && timeout 120 ./p 2>&1); code=$?
+	if [ $code -ne 0 ]; then
+		echo "  RED   $name   ($(echo "$result" | grep -c FAILED) checks failed, exit $code)"
+		reds=$((reds + 1))
+	else
+		echo "  SURVIVED   $name"
+		survivors=$((survivors + 1))
+	fi
+}
+
+echo "== mutations of logString.cpp's crash flush thread"
+mutate_flush "the thread does not write what is waiting before it answers"  's/^\t\t\tlogWriter->WriteWaitingIfFree();$/\t\t\t;/'
+mutate_flush "the thread never answers"                                     's/ssize_t const wrote = write(answerWrite, "k", 1);/ssize_t const wrote = 0;/'
+mutate_flush "a second start is allowed"                                    's/if (started || !wakeDescriptor/if (!wakeDescriptor/'
+mutate_flush "the wake end can make the handler wait"                       's/^\tfcntl(wake\[1\], F_SETFL, O_NONBLOCK);.*$/\t;/'
+mutate_flush "the thread ends after its first wake"                         's/ssize_t const wrote = write(answerWrite, "k", 1);/ssize_t const wrote = write(answerWrite, "k", 1); return;/'
 
 echo "$reds red, $survivors survived or were not made"
 rm -rf "$out"

@@ -136,6 +136,10 @@ void X11Input_Counts(unsigned long *keysDown, unsigned long *keysLeftOut, unsign
 // own again (the one its parent has). Done only when the state changes, so it may be asked every frame. False when there is no window or the server refused it; it works on a window that is not on a screen too.
 bool X11Window_SetBusyPointer(bool busy);
 
+// How many times the window's pointer was really changed on the server since the program started (a repeated request is no change and is not counted): what a test can read, as the picture the server draws
+// for the pointer cannot be read back from a window that is not on a screen
+unsigned long X11Window_PointerChanges(void);
+
 // The person's double-click time in milliseconds, from the X server's resource database ("multiClickTime": the name X programs use for it, set in .Xresources as *multiClickTime: 400), or 0 when none is
 // set, when it is not a plain whole number of at most 6 digits, or when there is no window. A number from outside: the caller holds it to the range it can use.
 int X11Window_MultiClickMilliseconds(void);

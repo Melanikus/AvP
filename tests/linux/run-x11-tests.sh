@@ -4,10 +4,13 @@
 #
 #   bash tests/linux/run-x11-tests.sh [folder of the third-party headers: AL/, enet/, fmt/ ...]
 #
+# "mutations" as the first word runs the pointer probe against the window file with one line broken at a time (each must be RED).
 # x11_input_test needs no X server (the keyboard and the mouse, from events made by the test). x11_window_probe needs one (DISPLAY): it opens its window
 # UNMAPPED, so nothing is shown on any screen, and sends its own events to it from a second connection. Each prints "N ok, M failed"; this script says
 # the exit code of each and ends with 1 if either failed.
 set -u
+mode=""
+[ "${1:-}" = "mutations" ] && { mode=mutations; shift; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 third="${1:-}"
 out="${TMPDIR:-/tmp}/avp-x11-tests-$$"
@@ -32,6 +35,31 @@ flags="-std=gnu++17 $wordflag -msse2 -mfpmath=sse -funsigned-char -ffp-contract=
 
 status=0
 
+# THE MUTATIONS (added 2026-12-20, "mutations" as the first word, as run-gl-hostile-tests.sh has them): the real window file with one line broken, which the pointer probe must catch (RED), and exit 1 when one survives
+if [ "$mode" = mutations ]; then
+	survivors=0
+	mkdir -p "$out/mut"
+	probe_mutation() { # <name> <sed expression>
+		local name=$1 expr=$2
+		tr -d '\r' < "$root/avpx/platform/linux/platform_window_x11.cpp" > "$out/mut/platform_window_x11.cpp.orig"
+		sed "$expr" "$out/mut/platform_window_x11.cpp.orig" > "$out/mut/platform_window_x11.cpp"
+		if cmp -s "$out/mut/platform_window_x11.cpp" "$out/mut/platform_window_x11.cpp.orig"; then echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"; survivors=$((survivors + 1)); return; fi
+		if ! g++ $flags $inc "$root/tests/linux/x11_pointer_probe.cpp" "$out/mut/platform_window_x11.cpp" -lX11 -lGL -o "$out/mut/p" 2>"$out/mut/build.txt"; then echo "  RED (does not build)   $name"; return; fi
+		local result code
+		result=$(timeout 60 "$out/mut/p" 2>&1); code=$?
+		if [ $code -ne 0 ]; then echo "  RED   $name   ($(echo "$result" | grep -c FAILED) checks failed, exit $code)"; else echo "  SURVIVED   $name"; survivors=$((survivors + 1)); fi
+	}
+	echo "== mutations of platform_window_x11.cpp's pointer and double-click time"
+	probe_mutation "the busy pointer is never given"                  's/^\t\tXDefineCursor(state.display, state.window, busyCursor);.*$/\t\t;/'
+	probe_mutation "asked again, it is done again (refused as no change)" 's/if (busy == busyShown \&\& state.window == busyShownOn)/if (false)/'
+	probe_mutation "a number of seven digits is taken"                's/++digits > 6/++digits > 60/'
+	probe_mutation "a number with letters in it is taken"             's/if (\*c < .0. || \*c > .9. || ++digits > 6)/if (++digits > 6)/'
+	probe_mutation "the busy pointer is given with no window"         's/if (!state.open || state.display == NULL || state.window == 0)$/if (false)/'
+	rm -rf "$out"
+	[ $survivors -eq 0 ] || exit 1
+	exit 0
+fi
+
 echo "== x11_input_test"
 g++ $flags $inc "$root/tests/linux/x11_input_test.cpp" "$root/avpx/platform/linux/platform_input_x11.cpp" -o "$out/x11_input_test" || { echo "x11_input_test did not build"; exit 1; }
 "$out/x11_input_test" || status=1
@@ -40,6 +68,10 @@ echo "== x11_window_probe"
 g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/platform/linux/platform_window_x11_game.cpp" \
 	"$root/avpx/platform/linux/platform_input_x11.cpp" "$root/tests/linux/x11_probe_helpers.cpp" -lX11 -lGL -o "$out/x11_window_probe" || { echo "x11_window_probe did not build"; exit 1; }
 "$out/x11_window_probe" || status=1
+
+echo "== x11_pointer_probe"
+g++ $flags $inc "$root/tests/linux/x11_pointer_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" -lX11 -lGL -o "$out/x11_pointer_probe" || { echo "x11_pointer_probe did not build"; exit 1; }
+"$out/x11_pointer_probe" || status=1
 
 echo "== gl_screen_probe"
 g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/avpx/renderer/opengl/render_gl_screen.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/renderer/opengl/platform_gl_readback.cpp" \

@@ -40,11 +40,14 @@ int main()
 		return 1;
 	}
 
-	Check(X11Window_SetBusyPointer(true), "the busy pointer is given");
-	Check(X11Window_SetBusyPointer(true), "asked for again: nothing to do, still true");
-	Check(X11Window_SetBusyPointer(false), "taken away");
-	Check(X11Window_SetBusyPointer(false), "taken away again: nothing to do, still true");
-	Check(X11Window_SetBusyPointer(true) && X11Window_SetBusyPointer(false), "given again, taken away again");
+	// the server is told once for each change and never for a repeat: counted by the window's own counter (what the server draws cannot be read back from a window that is not shown)
+	unsigned long const before = X11Window_PointerChanges();
+
+	Check(X11Window_SetBusyPointer(true) && X11Window_PointerChanges() == before + 1, "the busy pointer is given (the server was told once)");
+	Check(X11Window_SetBusyPointer(true) && X11Window_PointerChanges() == before + 1, "asked for again: nothing to do, still true, the server not told again");
+	Check(X11Window_SetBusyPointer(false) && X11Window_PointerChanges() == before + 2, "taken away (the server was told once more)");
+	Check(X11Window_SetBusyPointer(false) && X11Window_PointerChanges() == before + 2, "taken away again: nothing to do, still true, the server not told again");
+	Check(X11Window_SetBusyPointer(true) && X11Window_SetBusyPointer(false) && X11Window_PointerChanges() == before + 4, "given again, taken away again (two more)");
 
 	int const click = X11Window_MultiClickMilliseconds();
 

@@ -1243,6 +1243,7 @@ namespace
 	Display *busyCursorOn = NULL;
 	bool busyShown = false;
 	Window busyShownOn = 0;
+	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges)
 }
 
 bool X11Window_SetBusyPointer(bool busy)
@@ -1272,17 +1273,22 @@ bool X11Window_SetBusyPointer(bool busy)
 			return false;
 		}
 
-		XDefineCursor(state.display, state.window, busyCursor);
+		XDefineCursor(state.display, state.window, busyCursor); pointerChanges++;   // counted where it is done, one line with the call
 	}
 	else
 	{
-		XUndefineCursor(state.display, state.window);
+		XUndefineCursor(state.display, state.window); pointerChanges++;
 	}
 
 	XFlush(state.display);
 	busyShown = busy;
 	busyShownOn = state.window;
 	return true;
+}
+
+unsigned long X11Window_PointerChanges(void)
+{
+	return pointerChanges;
 }
 
 int X11Window_MultiClickMilliseconds(void)
