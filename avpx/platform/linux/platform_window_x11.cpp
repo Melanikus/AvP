@@ -26,10 +26,12 @@
 // key number plus 8. The input file turns them into the game's keys by place (as DirectInput's scan codes did in 1999). A server with other rules gives other
 // numbers, and keys that go to the wrong game key; nothing is read out of range because of it.
 
+#include "platform_drop_uri.h"
 #include "platform_gl.h"
 #include "platform_x11.h"
 
 #include <X11/XKBlib.h>
+#include <X11/Xatom.h>
 #include <X11/cursorfont.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -60,6 +62,7 @@ namespace
 		bool shown = false;
 		bool rendererSwaps = false;
 		bool exitHandlerSet = false;
+		bool acceptDrops = false;   // X11Window_AcceptDrops: files dropped on the window are taken (the editor asks; the game never does)
 		std::atomic<int> errors{ 0 };   // counted by OnXError, which a worker's connection may call too (PlatformGL_OpenWorkerContext)
 		unsigned long swaps = 0;
 		int depthBits = 0;     // what the framebuffer configuration the window was made with really has: the log says them (a stencil of 8 is what the shadows need)
@@ -69,6 +72,29 @@ namespace
 	};
 
 	WindowState state;
+
+	// ---- Files dropped on the window: X11's drag and drop protocol (XDND, version 5), taken only after X11Window_AcceptDrops(true)
+	// The way it goes: the program dragged from sends XdndEnter (what it offers), XdndPosition (the pointer moves) and XdndDrop (let go); the window answers each position
+	// with XdndStatus (yes, a copy of files), asks for the list at the drop (XConvertSelection of "text/uri-list"), and when the list has come (SelectionNotify) says XdndFinished.
+	// EVERY STEP IS HOSTILE INPUT (Tao 3): any program on the X server can send these messages and answer the request. Only one drag is followed at a time, from the window
+	// its XdndEnter named, and its XdndPosition and XdndDrop are taken only from that window; the list is asked for once per drop and waited for at most kDropSecondsToWait; it is read
+	// at most kDropMostListBytes long (a longer one, or one sent in pieces, INCR, is refused); and what is read is checked line by line (platform_drop_uri.h).
+	struct DndState
+	{
+		Atom aware = 0, enter = 0, position = 0, status = 0, leave = 0, drop = 0, finished = 0, selection = 0, actionCopy = 0, typeList = 0, uriList = 0, incr = 0, property = 0;
+		Window source = 0;          // the window the drag is from (its XdndEnter), 0 when no drag is followed
+		int version = 0;            // the protocol's version the drag speaks, 3 to 5
+		bool offersFiles = false;   // the drag offers a list of files (text/uri-list)
+		bool converting = false;    // the list was asked for, and has not come
+		timespec askedAt = {};
+		bool news = false;          // an answer waits for the game's side (X11Window_TakeDrop)
+		std::string text;           // the names, each ended by a new line (an empty one where a name was refused); empty when the whole list was refused
+		std::string why;            // the first refusal's words, empty when there was none
+	};
+
+	DndState dnd;
+	int const kMostTypeAtoms = 256;   // the types read from a drag that offers more than three
+	long const kDropSecondsToWait = 5;
 
 	// What X11 sent, by kind (platform_x11.h, X11EventCounts)
 	X11EventCounts counts;
@@ -261,6 +287,273 @@ namespace
 		return value >= least && value <= most;
 	}
 
+	// One message to the window the drag is from: our window first, then the four numbers the message kind has
+	void SendToSource(Atom kind, long second, long third, long fourth, long fifth)
+	{
+		XEvent reply;
+
+		memset(&reply, 0, sizeof(reply));
+		reply.xclient.type = ClientMessage;
+		reply.xclient.display = state.display;
+		reply.xclient.window = dnd.source;
+		reply.xclient.message_type = kind;
+		reply.xclient.format = 32;
+		reply.xclient.data.l[0] = (long)state.window;
+		reply.xclient.data.l[1] = second;
+		reply.xclient.data.l[2] = third;
+		reply.xclient.data.l[3] = fourth;
+		reply.xclient.data.l[4] = fifth;
+		XSendEvent(state.display, dnd.source, False, NoEventMask, &reply);
+		XFlush(state.display);
+	}
+
+	// Nothing of a drag or of a drop is held any more (the protocol's names are kept)
+	void ForgetDrops(void)
+	{
+		dnd.source = 0;
+		dnd.version = 0;
+		dnd.offersFiles = false;
+		dnd.converting = false;
+		dnd.news = false;
+		dnd.text.clear();
+		dnd.why.clear();
+	}
+
+	// The drag is over for us: the source is told (took the files or not), and nothing of it is followed any more. A news item, if the caller made one, stays.
+	void FinishDrag(bool took)
+	{
+		if (dnd.source != 0 && dnd.version >= 2)
+		{
+			SendToSource(dnd.finished, took ? 1 : 0, took ? (long)dnd.actionCopy : (long)None, 0, 0);
+		}
+
+		dnd.source = 0;
+		dnd.version = 0;
+		dnd.offersFiles = false;
+		dnd.converting = false;
+	}
+
+	// A drag that took too long to give its list is let go
+	void DropGaveUpWaiting(void)
+	{
+		if (!dnd.converting)
+		{
+			return;
+		}
+
+		timespec now = {};
+
+		clock_gettime(CLOCK_MONOTONIC, &now);
+
+		if (now.tv_sec - dnd.askedAt.tv_sec > kDropSecondsToWait)
+		{
+			dnd.news = true;
+			dnd.text.clear();
+			dnd.why = "the program the file was dragged from did not give its name";
+			FinishDrag(false);
+		}
+	}
+
+	void OnDndEnter(const XClientMessageEvent &message)
+	{
+		if (dnd.converting)
+		{
+			return;   // a list is being fetched: the next drag waits for it (or for the time limit)
+		}
+
+		dnd.source = 0;
+		dnd.version = 0;
+		dnd.offersFiles = false;
+
+		Window const source = (Window)message.data.l[0];
+		int const version = (int)((message.data.l[1] >> 24) & 0xff);
+
+		if (source == 0 || version < 3)
+		{
+			return;
+		}
+
+		bool offers = false;
+
+		if ((message.data.l[1] & 1) != 0)
+		{
+			// more than three types: the whole list is a property of the source's window, read at most kMostTypeAtoms long
+			Atom type = None;
+			int format = 0;
+			unsigned long count = 0, after = 0;
+			unsigned char *data = NULL;
+
+			if (XGetWindowProperty(state.display, source, dnd.typeList, 0, kMostTypeAtoms, False, XA_ATOM, &type, &format, &count, &after, &data) == Success && data != NULL &&
+				type == XA_ATOM && format == 32)
+			{
+				for (unsigned long i = 0; i < count && i < (unsigned long)kMostTypeAtoms; i++)
+				{
+					offers = offers || (Atom)((long *)data)[i] == dnd.uriList;
+				}
+			}
+
+			if (data != NULL)
+			{
+				XFree(data);
+			}
+		}
+		else
+		{
+			for (int i = 2; i <= 4; i++)
+			{
+				offers = offers || (Atom)message.data.l[i] == dnd.uriList;
+			}
+		}
+
+		dnd.source = source;
+		dnd.version = version > 5 ? 5 : version;
+		dnd.offersFiles = offers;
+	}
+
+	void OnDndPosition(const XClientMessageEvent &message)
+	{
+		if (dnd.source == 0 || (Window)message.data.l[0] != dnd.source)
+		{
+			return;
+		}
+
+		bool const accept = dnd.offersFiles && !dnd.news && !dnd.converting;
+
+		SendToSource(dnd.status, accept ? 1 : 0, 0, 0, accept ? (long)dnd.actionCopy : (long)None);
+	}
+
+	void OnDndDrop(const XClientMessageEvent &message)
+	{
+		if (dnd.source == 0 || (Window)message.data.l[0] != dnd.source)
+		{
+			return;
+		}
+
+		if (!dnd.offersFiles || dnd.news || dnd.converting)
+		{
+			FinishDrag(false);   // no files in it, or the last drop has not been taken yet
+			return;
+		}
+
+		XConvertSelection(state.display, dnd.selection, dnd.uriList, dnd.property, state.window, (Time)message.data.l[2]);
+		XFlush(state.display);
+		clock_gettime(CLOCK_MONOTONIC, &dnd.askedAt);
+		dnd.converting = true;
+	}
+
+	// WHAT THE ANSWER IS, LOOKED AT WITHOUT TAKING IT (a read of no length that deletes nothing). False, with the words in *why, when it is not a list of files to read: a list sent in pieces (INCR) is
+	// LEFT ON THE WINDOW, because the ICCCM's signal that starts such a transfer is the requestor deleting the property, and a refusal must not start what it refuses; anything else that is not
+	// a text/uri-list of the size allowed is taken off the window without being read
+	bool PeekedAsAList(std::string *why)
+	{
+		Atom type = None;
+		int format = 0;
+		unsigned long count = 0, after = 0;
+		unsigned char *data = NULL;
+
+		if (XGetWindowProperty(state.display, state.window, dnd.property, 0, 0, False, AnyPropertyType, &type, &format, &count, &after, &data) != Success)
+		{
+			*why = "the dropped name could not be read";
+			return false;
+		}
+
+		if (data != NULL)
+		{
+			XFree(data);
+		}
+
+		if (type == dnd.incr)
+		{
+			*why = "the program the file was dragged from gives its name in pieces, which the editor does not take";
+			return false;
+		}
+
+		if (type != dnd.uriList || format != 8)
+		{
+			XDeleteProperty(state.display, state.window, dnd.property);
+			*why = "the dropped name is not a list of files";
+			return false;
+		}
+
+		if (after > kDropMostListBytes)
+		{
+			XDeleteProperty(state.display, state.window, dnd.property);
+			*why = "a dropped list that is too long";
+			return false;
+		}
+
+		return true;
+	}
+
+	void OnSelectionNotify(const XSelectionEvent &answer)
+	{
+		if (!dnd.converting || answer.requestor != state.window || answer.selection != dnd.selection)
+		{
+			return;
+		}
+
+		dnd.text.clear();
+		dnd.why.clear();
+
+		Atom type = None;
+		int format = 0;
+		unsigned long count = 0, after = 0;
+		unsigned char *data = NULL;
+		bool taken = false;
+
+		if (answer.property == None || answer.property != dnd.property || answer.target != dnd.uriList)
+		{
+			dnd.why = "the program the file was dragged from would not give its name";
+		}
+		else if (!PeekedAsAList(&dnd.why))
+		{
+			// (the words are in dnd.why: nothing was read, and a list sent in pieces was left alone, below)
+		}
+		else if (XGetWindowProperty(state.display, state.window, dnd.property, 0, (long)(kDropMostListBytes / 4 + 1), True, AnyPropertyType, &type, &format, &count, &after, &data) != Success)
+		{
+			dnd.why = "the dropped name could not be read";
+		}
+		else if (type != dnd.uriList || format != 8 || data == NULL)
+		{
+			dnd.why = "the dropped name is not a list of files";
+		}
+		else if (after != 0 || count > kDropMostListBytes)
+		{
+			dnd.why = "a dropped list that is too long";
+		}
+		else
+		{
+			std::vector<std::string> names;
+
+			if (DropUri_Parse((const char *)data, (size_t)count, &names, &dnd.why) && !names.empty())
+			{
+				for (size_t i = 0; i < names.size(); i++)
+				{
+					dnd.text += names[i];
+					dnd.text += '\n';
+					taken = taken || !names[i].empty();   // the source is told "taken" only when a name came through (the words of the others are given all the same)
+				}
+			}
+			else if (dnd.why.empty())
+			{
+				dnd.why = "nothing in the dropped list";
+			}
+		}
+
+		if (data != NULL)
+		{
+			XFree(data);
+		}
+
+		if (after != 0)
+		{
+			XDeleteProperty(state.display, state.window, dnd.property);   // (a read that is not the whole one leaves it)
+		}
+
+		dnd.news = true;
+		FinishDrag(taken);
+	}
+
 	// What X11 sent, as events for the game's side. Everything that comes in is checked here.
 	void Translate(XEvent &event)
 	{
@@ -359,6 +652,35 @@ namespace
 				if (event.xclient.message_type == state.protocols && event.xclient.format == 32 && (Atom)event.xclient.data.l[0] == state.closeMessage)
 				{
 					Push(kX11CloseAsked, 0, 0, 0, false);
+				}
+				else if (state.acceptDrops && event.xclient.format == 32)
+				{
+					if (event.xclient.message_type == dnd.enter)
+					{
+						OnDndEnter(event.xclient);
+					}
+					else if (event.xclient.message_type == dnd.position)
+					{
+						OnDndPosition(event.xclient);
+					}
+					else if (event.xclient.message_type == dnd.drop)
+					{
+						OnDndDrop(event.xclient);
+					}
+					else if (event.xclient.message_type == dnd.leave && dnd.source != 0 && (Window)event.xclient.data.l[0] == dnd.source && !dnd.converting)
+					{
+						dnd.source = 0;
+						dnd.version = 0;
+						dnd.offersFiles = false;
+					}
+				}
+
+				break;
+
+			case SelectionNotify:
+				if (state.acceptDrops)
+				{
+					OnSelectionNotify(event.xselection);
 				}
 
 				break;
@@ -465,6 +787,7 @@ void X11Window_Close(void)
 	state.window = 0;
 	state.colormap = 0;
 	state.context = NULL;
+	dnd = DndState();
 	state.open = false;
 	state.shown = false;
 	state.swaps = 0;
@@ -622,6 +945,28 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	state.closeMessage = XInternAtom(state.display, "WM_DELETE_WINDOW", False);
 	XSetWMProtocols(state.display, state.window, &state.closeMessage, 1);
 
+	// The drag and drop protocol's names, and (when the caller asked for it) the window says it takes files
+	dnd.aware = XInternAtom(state.display, "XdndAware", False);
+	dnd.enter = XInternAtom(state.display, "XdndEnter", False);
+	dnd.position = XInternAtom(state.display, "XdndPosition", False);
+	dnd.status = XInternAtom(state.display, "XdndStatus", False);
+	dnd.leave = XInternAtom(state.display, "XdndLeave", False);
+	dnd.drop = XInternAtom(state.display, "XdndDrop", False);
+	dnd.finished = XInternAtom(state.display, "XdndFinished", False);
+	dnd.selection = XInternAtom(state.display, "XdndSelection", False);
+	dnd.actionCopy = XInternAtom(state.display, "XdndActionCopy", False);
+	dnd.typeList = XInternAtom(state.display, "XdndTypeList", False);
+	dnd.uriList = XInternAtom(state.display, "text/uri-list", False);
+	dnd.incr = XInternAtom(state.display, "INCR", False);
+	dnd.property = XInternAtom(state.display, "AVPX_DROPPED_FILES", False);
+
+	if (state.acceptDrops)
+	{
+		long const version = 5;
+
+		XChangeProperty(state.display, state.window, dnd.aware, XA_ATOM, 32, PropModeReplace, (const unsigned char *)&version, 1);
+	}
+
 	// A key held down sends its key-down once, not a key-up and a key-down for each repeat (the typed letters still repeat: they come from the key-downs)
 	Bool supported = False;
 	XkbSetDetectableAutoRepeat(state.display, True, &supported);
@@ -740,12 +1085,70 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	return true;
 }
 
+void X11Window_AcceptDrops(bool accept)
+{
+	state.acceptDrops = accept;
+
+	if (!state.open)
+	{
+		return;   // (the window says so when it is opened)
+	}
+
+	if (accept)
+	{
+		long const version = 5;
+
+		XChangeProperty(state.display, state.window, dnd.aware, XA_ATOM, 32, PropModeReplace, (const unsigned char *)&version, 1);
+	}
+	else
+	{
+		XDeleteProperty(state.display, state.window, dnd.aware);
+		ForgetDrops();
+	}
+
+	XFlush(state.display);
+}
+
+bool X11Window_TakeDrop(char *text, size_t room, size_t *bytes, char *why, size_t whyRoom)
+{
+	if (bytes != NULL)
+	{
+		*bytes = 0;
+	}
+
+	if (!dnd.news || text == NULL || room == 0 || bytes == NULL)
+	{
+		return false;
+	}
+
+	bool const fits = dnd.text.size() + 1 <= room;
+
+	if (fits)
+	{
+		memcpy(text, dnd.text.data(), dnd.text.size());
+		*bytes = dnd.text.size();
+		text[dnd.text.size()] = 0;
+	}
+
+	if (why != NULL && whyRoom > 0)
+	{
+		CopyDriverText(why, whyRoom, fits ? dnd.why.c_str() : "a dropped list that does not fit the room given for it");
+	}
+
+	dnd.news = false;
+	dnd.text.clear();
+	dnd.why.clear();
+	return true;
+}
+
 bool X11Window_NextEvent(X11Event *event)
 {
 	if (event == NULL)
 	{
 		return false;
 	}
+
+	DropGaveUpWaiting();
 
 	if (countWaiting == 0)
 	{
