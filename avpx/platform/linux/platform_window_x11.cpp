@@ -30,6 +30,7 @@
 #include "platform_x11.h"
 
 #include <X11/XKBlib.h>
+#include <X11/cursorfont.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <GL/gl.h>
@@ -1231,4 +1232,89 @@ bool X11Pointer_WarpToCentre(int *x, int *y)
 	}
 
 	return true;
+}
+
+// ---- THE WINDOW'S POINTER PICTURE AND THE DESKTOP'S DOUBLE-CLICK TIME (added 2026-12-20 for the AvP port, for the Linux editor: platform_x11.h says what they are for) ----
+
+namespace
+{
+	// X11's "watch" pointer, made once for the connection it was made on (a window opened again is a new connection)
+	Cursor busyCursor = 0;
+	Display *busyCursorOn = NULL;
+	bool busyShown = false;
+	Window busyShownOn = 0;
+}
+
+bool X11Window_SetBusyPointer(bool busy)
+{
+	if (!state.open || state.display == NULL || state.window == 0)
+	{
+		busyShown = false;
+		return false;
+	}
+
+	// Asked every frame, done when it changes (and again for a window that is a new one)
+	if (busy == busyShown && state.window == busyShownOn)
+	{
+		return true;
+	}
+
+	if (busy)
+	{
+		if (busyCursor == 0 || busyCursorOn != state.display)
+		{
+			busyCursor = XCreateFontCursor(state.display, XC_watch);
+			busyCursorOn = state.display;
+		}
+
+		if (busyCursor == 0)
+		{
+			return false;
+		}
+
+		XDefineCursor(state.display, state.window, busyCursor);
+	}
+	else
+	{
+		XUndefineCursor(state.display, state.window);
+	}
+
+	XFlush(state.display);
+	busyShown = busy;
+	busyShownOn = state.window;
+	return true;
+}
+
+int X11Window_MultiClickMilliseconds(void)
+{
+	if (!state.open || state.display == NULL)
+	{
+		return 0;
+	}
+
+	return X11Window_ParseMultiClick(XGetDefault(state.display, "openinteng", "multiClickTime"));
+}
+
+int X11Window_ParseMultiClick(const char *text)
+{
+	// the resource database is the server's (anyone who can set a property on the root window can put anything in it): only a short plain number is taken
+	if (text == NULL || text[0] == '\0')
+	{
+		return 0;
+	}
+
+	int value = 0;
+	int digits = 0;
+
+	for (const char *c = text; *c != '\0'; c++)
+	{
+		if (*c < '0' || *c > '9' || ++digits > 6)
+		{
+			return 0;
+		}
+
+		value = value * 10 + (*c - '0');
+	}
+
+	return value;
 }
