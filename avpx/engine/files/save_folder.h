@@ -147,6 +147,9 @@ static const char *const kSaveFolderGivenLink = "that's a link, or another repar
 // - a plain folder that's there: not a file, and not a link or any other reparse point. That's asked of the folder's own name, never of
 //   what a link points to (GetFileAttributesA doesn't follow the last part of a path), and without its last slash, which would make
 //   Windows go through a link to the folder behind it.
+// THE FOLDERS ABOVE THE LAST PART ARE NOT JUDGED FOR LINKS, ON PURPOSE (our rule, made 2026-12-20 after an objection in review, so that the next reader sees it was decided, not forgotten):
+// /home, Documents, a Steam library or a moved Documents folder are links on many machines, and refusing them would stop the editor for the people it is for. The last part is judged, and what the
+// editor itself creates below the save folder is created without following links (plain_write.h).
 inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t outSize)
 {
 	if (out && outSize)

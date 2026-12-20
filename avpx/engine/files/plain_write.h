@@ -39,6 +39,9 @@
 // save folder can't move there: players look for their saves in Documents.)
 //
 // PlainWrite_FOpen does the same for the C library's FILE, so that fopen's "w", "a" and "+" modes go through it too.
+// IT WRITES IN PLACE, ON PURPOSE (our rule, made 2026-12-20, on a proposal in review): the file is opened and written where it stands, not written beside and renamed into place (a FILE can't be
+// renamed when it is closed), so a program that ends while it writes leaves a short file under the name. The three writers that use it for output are our own test outputs (the frames list, the pictures, a
+// copy of a level for a tour), and the next run writes over a short one; a file a player keeps (a saved level, a settings file) is put in place by PutInPlace (the editor's put_in_place.h), never by this.
 //
 // PlainRead_Open holds a READ to the same rules, inside one folder: the file read must be a plain file inside that folder, with one name,
 // so that no link, junction or second name inside the folder leads the read to a file somewhere else (added 2026-12-18 for the AvP port,
