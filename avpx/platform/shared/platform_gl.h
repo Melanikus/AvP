@@ -56,4 +56,23 @@ bool PlatformGL_Asked(void);
 void PlatformGL_Ask(void);
 void PlatformGL_FreeContext(void);
 
+// A CONTEXT OF ITS OWN, FOR A THREAD THAT IS NOT THE GAME'S (Linux only; added 2026-12-20 for the editor's AutoLink). These three are the exception to "only the
+// game's main thread" above. A GL context can be current on one thread at a time, and the window's is the main thread's, so a worker that draws pictures while the
+// main thread goes on drawing the view needs a context of its own. (On Windows the editor's AutoLink worker has a Direct3D 9 device of its own instead, so none of
+// this is built there.)
+// PlatformGL_OpenWorkerContext is called ON the worker. It opens a connection of its own to the X server and makes an OpenGL 3.3 core context there, on a 1 x 1
+// surface that is never on any screen (a pbuffer: no window is made). The context shares nothing with the window's, and is made current on the calling thread.
+// The worker draws into framebuffer objects of its own. It gives NULL when it cannot, with the reason in why (at most whyRoom bytes, with the end).
+// PlatformGL_CloseWorkerContext, on the same thread, lets it all go (given NULL, it does nothing).
+// PlatformGL_WorkerProcAddress gives a GL function's address for that context. It gives NULL for a name that is not a letter, digit or _ word.
+#if !defined(_WIN32)
+#include <stddef.h>
+
+struct PlatformGLWorkerContext;
+
+struct PlatformGLWorkerContext *PlatformGL_OpenWorkerContext(char *why, size_t whyRoom);
+void PlatformGL_CloseWorkerContext(struct PlatformGLWorkerContext *context);
+void *PlatformGL_WorkerProcAddress(const char *name);
+#endif
+
 #endif
