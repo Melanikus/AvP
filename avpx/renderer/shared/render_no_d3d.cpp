@@ -4,6 +4,7 @@
 // in cmake/avp_sources.cmake). The game calls a few of their names from files that are built; each is answered here, and says in its comment what it stands in
 // for. Nothing here pretends a card, a picture or a snapshot exists. When one of those files is built without Direct3D, its stand-in goes from this file.
 
+
 // ---- the snapshot a level keeps of its static scene (winmain.cpp, avpx/renderer/direct3d9/d3_func.cpp): 0 is "none kept", which is what a run that has not made one reads
 int KeptSnap = 0;
 
@@ -16,10 +17,4 @@ void Mark_ReadKey()
 bool Mark_ThisPage(const char *)
 {
 	return false;
-}
-
-// ---- avpx/renderer/direct3d9/editor_sky_map.cpp (the level editor's sky map, drawn on the card): the game never sets the editor's balls or star globe (editor_sky_map.h), and with
-// nothing set the real function draws nothing, so this one, which draws nothing, answers the same
-void EditorSkyMap_Draw(int)
-{
 }

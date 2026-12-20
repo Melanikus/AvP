@@ -39,6 +39,11 @@
 // save folder can't move there: players look for their saves in Documents.)
 //
 // PlainWrite_FOpen does the same for the C library's FILE, so that fopen's "w", "a" and "+" modes go through it too.
+// IT WRITES IN PLACE (what is true today, and a rule we keep for now: decided 2026-12-20): the file is opened and written where it stands, not written beside and renamed into place (a FILE can't be
+// renamed when it is closed), so a program that ends while it writes leaves a SHORT FILE under the name. This is the writing open of: the game's own config (ConfigFile.cpp, the two writers), every
+// writing mode of avp_open_userfile and avp_fopen (utilities.cpp: a player's profile data, config files, screenshots), the film recorder (hudson_film_raw_posix.cpp), shadow_debug.cpp and the Hudson test
+// code. So a player's config and profile ARE written in place, as the game always did them, now safe against links. A file the EDITOR keeps for its user (a saved level, its settings file) is put in place by
+// PutInPlace (the editor's put_in_place.h): written beside and moved over, never by this. Writing the game's config and profile that way too is a card of its own.
 //
 // PlainRead_Open holds a READ to the same rules, inside one folder: the file read must be a plain file inside that folder, with one name,
 // so that no link, junction or second name inside the folder leads the read to a file somewhere else (added 2026-12-18 for the AvP port,

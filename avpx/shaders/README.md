@@ -6,8 +6,8 @@ as plain text files, once for each of the two graphics systems the game can use.
 
 | Folder | What is in it | A good file to start with |
 |---|---|---|
-| `avpx/shaders/hlsl/` | 80 shader files in HLSL, the shader language of Direct3D 9. Their comments explain each effect. | `avpx/shaders/hlsl/vertex.vsh` and `avpx/shaders/hlsl/pixel.psh`, the pair that draws the level |
-| `avpx/shaders/glsl/` | The same shaders in GLSL, the shader language of OpenGL: 69 shader files, and 8 more in its sub-folder `avpx`. | `avpx/shaders/glsl/vertex.vsh.glsl`, the same vertex shader in GLSL |
+| `avpx/shaders/hlsl/` | 81 shader files in HLSL, the shader language of Direct3D 9. Their comments explain each effect. | `avpx/shaders/hlsl/vertex.vsh` and `avpx/shaders/hlsl/pixel.psh`, the pair that draws the level |
+| `avpx/shaders/glsl/` | The same shaders in GLSL, the shader language of OpenGL: 70 shader files, and 8 more in its sub-folder `avpx`. | `avpx/shaders/glsl/vertex.vsh.glsl`, the same vertex shader in GLSL |
 
 ## The file endings
 

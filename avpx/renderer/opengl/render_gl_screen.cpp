@@ -21,6 +21,7 @@
 
 #include "3dc.h"
 #include "vdb.h"               // ScreenDescriptorBlock: the screen's size, which the game reads
+#include "render_gl_surface.h"   // RenderGL_SetHalfPixelFor: the size of the surface drawn on
 #include "renderer.h"
 #include "ConfigFile.h"
 #include "console.h"
@@ -40,6 +41,147 @@
 
 // The game's own call to size the window (the window file answers it)
 extern void ChangeWindowsSize(uint32_t width, uint32_t height);
+
+// ---- THE LEVEL EDITOR'S BOXES (renderer.h: R_StraightBoxViewport, R_StraightWholeViewport, R_StraightClearBox) ----
+// Direct3D 9 sets its viewport object to the box the editor draws its 3D view in, and puts the whole window's back; the card's own rows start at the BOTTOM in OpenGL, and the
+// box's y counts from the top, so the box is turned over by the window's height. The half pixel (render_gl_surface.h) is for the surface drawn on: the box's size while the box
+// is the viewport, as a smaller viewport has smaller pixels' halves in clip space. Only OpenGL 1.0's names (glViewport, glScissor, glClear) are used.
+
+namespace
+{
+	// the box the editor last asked for, for RenderGL_ApplyTheScreenViewport
+	bool boxOn = false;
+	int boxPlace[4] = { 0, 0, 0, 0 };
+}
+
+void R_StraightBoxViewport(int x, int y, int width, int height)
+{
+	if (!PlatformGL_IsReady() || width < 1 || height < 1)
+	{
+		return;
+	}
+
+	boxOn = true;
+	boxPlace[0] = x;
+	boxPlace[1] = y;
+	boxPlace[2] = width;
+	boxPlace[3] = height;
+	glViewport(x, (int)ScreenDescriptorBlock.SDB_Height - (y + height), width, height);
+	RenderGL_SetHalfPixelFor(width, height, (int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
+}
+
+void RenderGL_ApplyTheScreenViewport()
+{
+	if (!PlatformGL_IsReady())
+	{
+		return;
+	}
+
+	// with no box the window's own bind (GLTarget_BindScreen) has set the whole window, and the game's drawing is as it was
+	if (boxOn)
+	{
+		R_StraightBoxViewport(boxPlace[0], boxPlace[1], boxPlace[2], boxPlace[3]);
+	}
+}
+
+bool RenderGL_ScreenViewportSize(int *width, int *height)
+{
+	if (!PlatformGL_IsReady() || !width || !height)
+	{
+		return false;
+	}
+
+	if (boxOn)
+	{
+		*width = boxPlace[2];
+		*height = boxPlace[3];
+	}
+	else
+	{
+		*width = (int)ScreenDescriptorBlock.SDB_Width;
+		*height = (int)ScreenDescriptorBlock.SDB_Height;
+	}
+
+	return *width > 0 && *height > 0;
+}
+
+void R_StraightWholeViewport()
+{
+	if (!PlatformGL_IsReady())
+	{
+		return;
+	}
+
+	boxOn = false;
+	glViewport(0, 0, (GLsizei)ScreenDescriptorBlock.SDB_Width, (GLsizei)ScreenDescriptorBlock.SDB_Height);
+	RenderGL_SetHalfPixelFor((int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
+}
+
+void R_StraightClearBox(int x, int y, int width, int height, unsigned int colour, bool depthToo)
+{
+	if (!PlatformGL_IsReady())
+	{
+		return;
+	}
+
+	// the box cut to the window, in 64 bits so a box far off cannot wrap round
+	long long const windowWidth = (long long)ScreenDescriptorBlock.SDB_Width;
+	long long const windowHeight = (long long)ScreenDescriptorBlock.SDB_Height;
+	long long const left = x > 0 ? (long long)x : 0;
+	long long const top = y > 0 ? (long long)y : 0;
+	long long const right = (long long)x + width < windowWidth ? (long long)x + width : windowWidth;
+	long long const bottom = (long long)y + height < windowHeight ? (long long)y + height : windowHeight;
+
+	if (right <= left || bottom <= top)
+	{
+		return;
+	}
+
+	float rgba[4];
+
+	RenderGLScreen_ColourOfFill((int)colour, rgba);
+
+	// what a pass before this one left is put back after it: the clear colours, the writes, the scissor
+	GLfloat clearBefore[4] = { 0, 0, 0, 0 };
+	GLboolean maskBefore[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+	GLboolean depthWriteBefore = GL_TRUE;
+	GLdouble depthClearBefore = 1.0;
+	GLint scissorBefore[4] = { 0, 0, 0, 0 };
+	GLboolean const scissorWas = glIsEnabled(GL_SCISSOR_TEST);
+
+	glGetFloatv(GL_COLOR_CLEAR_VALUE, clearBefore);
+	glGetBooleanv(GL_COLOR_WRITEMASK, maskBefore);
+	glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWriteBefore);
+	glGetDoublev(GL_DEPTH_CLEAR_VALUE, &depthClearBefore);
+	glGetIntegerv(GL_SCISSOR_BOX, scissorBefore);
+
+	glEnable(GL_SCISSOR_TEST);
+	glScissor((GLint)left, (GLint)(windowHeight - bottom), (GLsizei)(right - left), (GLsizei)(bottom - top));
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+
+	if (depthToo)
+	{
+		glDepthMask(GL_TRUE);   // depth is only cleared where it may be written, in OpenGL
+		glClearDepth(1.0);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glDepthMask(depthWriteBefore);
+	}
+	else
+	{
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+
+	glClearColor(clearBefore[0], clearBefore[1], clearBefore[2], clearBefore[3]);
+	glClearDepth(depthClearBefore);
+	glColorMask(maskBefore[0], maskBefore[1], maskBefore[2], maskBefore[3]);
+	glScissor(scissorBefore[0], scissorBefore[1], scissorBefore[2], scissorBefore[3]);
+
+	if (!scissorWas)
+	{
+		glDisable(GL_SCISSOR_TEST);
+	}
+}
 
 // ---- THE WHOLE PICTURE ONE COLOUR ----
 

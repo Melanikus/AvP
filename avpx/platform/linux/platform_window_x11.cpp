@@ -39,6 +39,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <atomic>
+#include <new>
+
 namespace
 {
 	struct WindowState
@@ -55,7 +58,7 @@ namespace
 		bool shown = false;
 		bool rendererSwaps = false;
 		bool exitHandlerSet = false;
-		int errors = 0;
+		std::atomic<int> errors{ 0 };   // counted by OnXError, which a worker's connection may call too (PlatformGL_OpenWorkerContext)
 		unsigned long swaps = 0;
 		int depthBits = 0;     // what the framebuffer configuration the window was made with really has: the log says them (a stencil of 8 is what the shadows need)
 		int stencilBits = 0;
@@ -212,9 +215,9 @@ namespace
 	// this kind: Xlib ends the program itself then, and nothing here can stop it.
 	int OnXError(Display *, XErrorEvent *error)
 	{
-		state.errors++;
+		int const count = ++state.errors;
 
-		if (state.errors <= 5)
+		if (count <= 5)
 		{
 			fprintf(stderr, "X11: an error (request %u, code %u) that the game goes on after\n", (unsigned)error->request_code, (unsigned)error->error_code);
 		}
@@ -483,6 +486,9 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	width = width < kX11LeastWindowSide ? kX11LeastWindowSide : (width > kX11MostWindowSide ? kX11MostWindowSide : width);
 	height = height < kX11LeastWindowSide ? kX11LeastWindowSide : (height > kX11MostWindowSide ? kX11MostWindowSide : height);
 
+	// Xlib is told first that more than one thread may call it (the editor's AutoLink worker has a connection of its own: PlatformGL_OpenWorkerContext). It must
+	// come before any other Xlib call; a libX11 of 1.8 or later does it by itself, and a second call does nothing.
+	XInitThreads();
 	state.display = XOpenDisplay(NULL);
 
 	if (state.display == NULL)
@@ -754,25 +760,39 @@ bool PlatformGL_MakeContext(void)
 	return PlatformGL_IsReady() && glXGetCurrentContext() == state.context;
 }
 
+namespace
+{
+	// A GL function's address by its name. The name is letters, digits and underscores, from a renderer that is ours: anything else is no function (NULL).
+	// GLX gives the same address for every context of the driver, so the window's context and a worker's ask the same way.
+	void *FunctionAddress(const char *name)
+	{
+		if (name == NULL || name[0] == 0)
+		{
+			return NULL;
+		}
+
+		for (const char *at = name; *at != 0; at++)
+		{
+			bool const word = (*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || (*at >= '0' && *at <= '9') || *at == '_';
+
+			if (!word)
+			{
+				return NULL;
+			}
+		}
+
+		return reinterpret_cast<void *>(glXGetProcAddressARB(reinterpret_cast<const GLubyte *>(name)));
+	}
+}
+
 void *PlatformGL_ProcAddress(const char *name)
 {
-	if (!PlatformGL_IsReady() || name == NULL || name[0] == 0)
+	if (!PlatformGL_IsReady())
 	{
 		return NULL;
 	}
 
-	// a function's name is letters, digits and underscores, from a renderer that is ours: anything else is no function
-	for (const char *at = name; *at != 0; at++)
-	{
-		bool const word = (*at >= 'a' && *at <= 'z') || (*at >= 'A' && *at <= 'Z') || (*at >= '0' && *at <= '9') || *at == '_';
-
-		if (!word)
-		{
-			return NULL;
-		}
-	}
-
-	return reinterpret_cast<void *>(glXGetProcAddressARB(reinterpret_cast<const GLubyte *>(name)));
+	return FunctionAddress(name);
 }
 
 bool PlatformGL_Size(int *width, int *height)
@@ -913,6 +933,197 @@ void PlatformGL_Ask(void)
 
 void PlatformGL_FreeContext(void)
 {
+}
+
+// ---- A CONTEXT OF ITS OWN FOR A WORKER THREAD (added 2026-12-20 for the editor's AutoLink; platform_gl.h says what it is for) ----
+//
+// The worker has a connection of its own to the X server. An Xlib connection is used by one thread here, so the worker's calls never meet the main thread's on
+// the same connection. Its X errors go to the program's handler (OnXError, set when the window was opened): they are said, and the program goes on.
+
+struct PlatformGLWorkerContext
+{
+	Display *display = NULL;
+	GLXPbuffer surface = 0;
+	GLXContext context = NULL;
+};
+
+namespace
+{
+	void SayWorkerWhy(char *why, size_t whyRoom, const char *words)
+	{
+		if (why != NULL && whyRoom > 0)
+		{
+			snprintf(why, whyRoom, "%s", words);
+		}
+	}
+
+	// A framebuffer configuration for an off-screen surface: true colour, 8 bits to each colour. There is no depth or stencil, because the worker draws into
+	// framebuffer objects that have their own. NULL when the server has none.
+	GLXFBConfig ChooseWorkerConfig(Display *display, int screen)
+	{
+		int const wanted[] =
+		{
+			GLX_DRAWABLE_TYPE, GLX_PBUFFER_BIT,
+			GLX_RENDER_TYPE, GLX_RGBA_BIT,
+			GLX_RED_SIZE, 8,
+			GLX_GREEN_SIZE, 8,
+			GLX_BLUE_SIZE, 8,
+			None
+		};
+		int count = 0;
+		GLXFBConfig *configs = glXChooseFBConfig(display, screen, wanted, &count);
+
+		if (configs == NULL || count <= 0)
+		{
+			if (configs != NULL)
+			{
+				XFree(configs);
+			}
+
+			return NULL;
+		}
+
+		GLXFBConfig const chosen = configs[0];
+
+		XFree(configs);
+		return chosen;
+	}
+}
+
+PlatformGLWorkerContext *PlatformGL_OpenWorkerContext(char *why, size_t whyRoom)
+{
+	SayWorkerWhy(why, whyRoom, "");
+
+	PlatformGLWorkerContext *made = new (std::nothrow) PlatformGLWorkerContext();
+
+	if (made == NULL)
+	{
+		SayWorkerWhy(why, whyRoom, "no memory for a second OpenGL context");
+		return NULL;
+	}
+
+	made->display = XOpenDisplay(NULL);
+
+	if (made->display == NULL)
+	{
+		SayWorkerWhy(why, whyRoom, "no second connection to the X display for a second OpenGL context");
+		PlatformGL_CloseWorkerContext(made);
+		return NULL;
+	}
+
+	int const screen = DefaultScreen(made->display);
+	int glxMajor = 0;
+	int glxMinor = 0;
+
+	// GLX 1.3 is the first with framebuffer configurations and pbuffers; the core context is asked for as the window's is (X11Window_Open)
+	if (!glXQueryVersion(made->display, &glxMajor, &glxMinor) || glxMajor < 1 || (glxMajor == 1 && glxMinor < 3) ||
+		!X11Window_HasExtension(glXQueryExtensionsString(made->display, screen), "GLX_ARB_create_context") ||
+		!X11Window_HasExtension(glXQueryExtensionsString(made->display, screen), "GLX_ARB_create_context_profile"))
+	{
+		SayWorkerWhy(why, whyRoom, "this X server cannot make a second OpenGL 3.3 core context (it needs GLX 1.3 and GLX_ARB_create_context_profile)");
+		PlatformGL_CloseWorkerContext(made);
+		return NULL;
+	}
+
+	CreateContextAttribsFunction const createContext = reinterpret_cast<CreateContextAttribsFunction>(FunctionAddress("glXCreateContextAttribsARB"));
+	GLXFBConfig const config = ChooseWorkerConfig(made->display, screen);
+
+	if (createContext == NULL || config == NULL)
+	{
+		SayWorkerWhy(why, whyRoom, "this X server has no off-screen surface (pbuffer) for a second OpenGL context");
+		PlatformGL_CloseWorkerContext(made);
+		return NULL;
+	}
+
+	int const contextAttributes[] =
+	{
+		kGlxContextMajorVersion, 3,
+		kGlxContextMinorVersion, 3,
+		kGlxContextProfileMask, kGlxContextCoreProfileBit,
+		None
+	};
+
+	// shares nothing (NULL): the worker's programs, buffers and pictures are its own
+	made->context = createContext(made->display, config, NULL, True, contextAttributes);
+	XSync(made->display, False);
+
+	int const surfaceAttributes[] = { GLX_PBUFFER_WIDTH, 1, GLX_PBUFFER_HEIGHT, 1, None };
+
+	if (made->context != NULL)
+	{
+		made->surface = glXCreatePbuffer(made->display, config, surfaceAttributes);
+		XSync(made->display, False);
+	}
+
+	if (made->context == NULL || made->surface == 0 || !glXMakeContextCurrent(made->display, made->surface, made->surface, made->context))
+	{
+		SayWorkerWhy(why, whyRoom, "this X server would not make a second OpenGL 3.3 core context with an off-screen surface, or not make it current on this thread");
+		PlatformGL_CloseWorkerContext(made);
+		return NULL;
+	}
+
+	// What the server gave, checked as the window's is: 3.3 core or later, or it is not used. (A refusal that came as an X error has left nothing current, and
+	// asks of no context answer 0, so it is caught here too.)
+	typedef void (*GetIntegerFunction)(GLenum, GLint *);
+	GetIntegerFunction const getInteger = reinterpret_cast<GetIntegerFunction>(FunctionAddress("glGetIntegerv"));
+	GLint major = 0;
+	GLint minor = 0;
+	GLint profile = 0;
+
+	if (getInteger != NULL && glXGetCurrentContext() == made->context)
+	{
+		getInteger(kGlMajorVersion, &major);
+		getInteger(kGlMinorVersion, &minor);
+		getInteger(kGlContextProfileMask, &profile);
+	}
+
+	if (!X11Window_ContextIsEnough((int)major, (int)minor, (int)profile))
+	{
+		char words[160];
+
+		snprintf(words, sizeof(words), "the second OpenGL context is %d.%d %s, and the worker needs 3.3 core", (int)major, (int)minor, (profile & kGlContextCoreProfileBit) ? "core" : "not core");
+		SayWorkerWhy(why, whyRoom, words);
+		PlatformGL_CloseWorkerContext(made);
+		return NULL;
+	}
+
+	return made;
+}
+
+void PlatformGL_CloseWorkerContext(PlatformGLWorkerContext *context)
+{
+	if (context == NULL)
+	{
+		return;
+	}
+
+	if (context->display != NULL)
+	{
+		// Nothing of it current any more, then the context, the surface and the connection go, in that order
+		if (context->context != NULL && glXGetCurrentContext() == context->context)
+		{
+			glXMakeContextCurrent(context->display, None, None, NULL);
+		}
+
+		if (context->context != NULL)
+		{
+			glXDestroyContext(context->display, context->context);
+		}
+
+		if (context->surface != 0)
+		{
+			glXDestroyPbuffer(context->display, context->surface);
+		}
+
+		XCloseDisplay(context->display);
+	}
+
+	delete context;
+}
+
+void *PlatformGL_WorkerProcAddress(const char *name)
+{
+	return FunctionAddress(name);
 }
 
 // ---- THE POINTER'S GRAB (added 2026-12-15 for the AvP port: the mouse look of the Linux game; platform_x11.h says what it is for) ----

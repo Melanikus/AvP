@@ -46,6 +46,7 @@
 #include "avpx_water_draw.h"   // the water's card side, which this renderer answers with nothing
 #include "render_gl_underwater.h"   // the look under the water's OpenGL side, which this renderer answers with nothing
 #include "star_globe.h"   // the star globe, which this renderer draws nothing of
+#include "editor_sky_map.h"   // the level editor's Sky Map, which this renderer draws nothing of
 
 #include <new>
 #include <stdint.h>
@@ -328,12 +329,84 @@ void R_StraightTintFilled(bool)
 {
 }
 
+void R_StraightTintLit(bool)
+{
+}
+
+void R_BeginEditorTintPass(bool, float)
+{
+}
+
+void R_EndEditorTintPass()
+{
+}
+
+void R_BeginEditorFlatPass(float)
+{
+}
+
+void R_EndEditorFlatPass()
+{
+}
+
+void R_BeginEditorOrthoPass(int, int, int, int)
+{
+}
+
+void R_EditorOrthoScissor(int, int, int, int)
+{
+}
+
+void R_EndEditorOrthoPass()
+{
+}
+
+bool R_DrawLinesFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
+{
+	return false;
+}
+
+bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
+{
+	return false;
+}
+
+void R_EditorGroupPixelsCollect(void (*)(int, int))
+{
+}
+
+void R_EditorGroupPixelsBegin(int)
+{
+}
+
+void R_EditorGroupPixelsEnd()
+{
+}
+
 void R_StraightDrawLines(bool)
+{
+}
+
+void R_StraightBoxViewport(int, int, int, int)
+{
+}
+
+void R_StraightWholeViewport()
+{
+}
+
+void R_StraightClearBox(int, int, int, int, unsigned int, bool)
 {
 }
 
 // The level editor's plain picture: the card makes none, so nothing is set, and the answer is no (renderer.h)
 bool R_SetPlainPicture(uint32_t)
+{
+	return false;
+}
+
+// The level editor's pictures on stage 0: the card makes none (renderer.h)
+bool R_SetEditorPictureOnStage(int, unsigned int, const unsigned int *, int, int)
 {
 	return false;
 }
@@ -738,6 +811,30 @@ bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int, bool)
 }
 
 void StarGlobe_LetGo()
+{
+}
+
+// The level editor's Sky Map (editor_sky_map.h; Direct3D 9's is direct3d9/editor_sky_map.cpp, OpenGL's render_gl_editor_sky_map.cpp): this renderer draws nothing, so the editor's balls and
+// star globe are not kept, a ball's picture is refused, and R_EditorSkyMapDrawable says false, which sky_map_balls.cpp asks at every frame (it then draws no balls and says so)
+void R_SetEditorStarGlobe(bool, unsigned int)
+{
+}
+
+void R_SetEditorBalls(const EditorBall *, int)
+{
+}
+
+bool R_SetEditorBallWrap(int, const unsigned char *, size_t)
+{
+	return false;
+}
+
+bool R_EditorSkyMapDrawable(void)
+{
+	return false;
+}
+
+void EditorSkyMap_Draw(int)
 {
 }
 

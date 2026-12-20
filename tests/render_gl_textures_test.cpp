@@ -73,6 +73,33 @@ void LogString(const std::string &) {}
 // The renderer remembers what it has bound (render_gl_binds.h); this test draws nothing, so it has nothing to forget
 void RenderGL_ForgetTheBinds() {}
 void RenderGL_NoteStageZeroPicture(unsigned int) {}
+// The level editor's plain picture is put on a stage as a picture the renderer holds itself, and taken off again (render_gl_textures.cpp calls these two; render_gl.cpp makes them). This test links
+// no renderer, so they are stood in, and they RECORD their calls: the check at the end of main reads which were made, and in what order
+struct StagePictureCall
+{
+	char what;   // 'S': set on the stage, 'T': taken off it
+	uint32_t stage;
+	unsigned int picture;
+	bool smooth;
+	bool clamped;
+};
+
+static std::vector<StagePictureCall> stagePictureCalls;
+
+bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped)
+{
+	StagePictureCall const call = { 'S', stage, picture, smooth, clamped };
+
+	stagePictureCalls.push_back(call);
+	return true;
+}
+
+void RenderGL_TakeStagePictureOff(uint32_t stage)
+{
+	StagePictureCall const call = { 'T', stage, 0, false, false };
+
+	stagePictureCalls.push_back(call);
+}
 void LogErrorString(const std::string &) {}
 bool FrameTiming_TextureIsNew(uint32_t) { return false; }
 void FrameTiming_NoteNewTexture(const char *, uint32_t) {}
@@ -441,6 +468,32 @@ int main()
 		wrong.height = 33;
 		Check(!R_CreateTallFontTexture(wrong, TextureUsage_Normal, manager[12]) && manager[12].texture == 0, "a font picture that isn't one letter wide is refused");
 		R_ReleaseTexture(texture);
+	}
+
+	// the level editor's plain picture (R_SetPlainPicture): one pixel of one colour, set on stage 0 as a picture the renderer holds itself, and taken off again when the game sets its own picture there
+	{
+		Texture &gamePicture = manager[13];
+
+		gamePicture.name = "a game picture";
+		Check(R_CreateTexture(4, 4, 32, TextureUsage_Normal, gamePicture), "a game picture to set beside the plain one");
+		R_ForgetTexture(0);
+		R_ForgetTexture(1);
+		stagePictureCalls.clear();
+
+		Check(R_SetPlainPicture(0xFF336699u), "the plain picture is made and set");
+		Check(stagePictureCalls.size() == 1 && stagePictureCalls[0].what == 'S' && stagePictureCalls[0].stage == 0 && stagePictureCalls[0].picture != 0 && !stagePictureCalls[0].smooth && !stagePictureCalls[0].clamped, "it was set on stage 0, once, read point sampled and not held at its edges");
+
+		unsigned int const plainName = stagePictureCalls.empty() ? 0 : stagePictureCalls[0].picture;
+
+		Check(R_SetPlainPicture(0xFF996633u) && stagePictureCalls.size() == 2 && stagePictureCalls[1].what == 'S' && stagePictureCalls[1].picture == plainName, "a second colour is written into the same picture and set again, not taken off");
+		Check(R_SetTexture(1, 13) && stagePictureCalls.size() == 2, "a game picture on another stage leaves it alone");
+		Check(R_SetTexture(0, 13) && stagePictureCalls.size() == 3 && stagePictureCalls[2].what == 'T' && stagePictureCalls[2].stage == 0, "the game's picture set on stage 0 takes it off, after it was set (set, set, taken off)");
+
+		stagePictureCalls.clear();
+		RenderGL_ReleasePlainPicture();
+		Check(stagePictureCalls.empty(), "given back after it was taken off, it takes nothing off again");
+		R_UnsetTexture(13);
+		R_ReleaseTexture(gamePicture);
 	}
 
 	PlatformGL_FreeContext();

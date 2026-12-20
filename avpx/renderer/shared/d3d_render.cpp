@@ -136,6 +136,7 @@
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
 #include "logstring.h"
+#include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
 #include "input.h"
 #include "iofocus.h"
 #include "RenderList.h"
@@ -1084,7 +1085,13 @@ static bool ExecuteBuffer()
 		d3d.lpD3DDevice->SetViewport(&box);
 	}
 #else
-	bool const inABox = false;   // only Direct3D 9 draws the level editor's view in a box of its window, for now
+	// a card whose viewport is the renderer's to set: the box is the viewport for the world's drawings (R_StraightBoxViewport), and the whole window's comes back below
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
+
+	if (inABox)
+	{
+		R_StraightBoxViewport(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3]);
+	}
 #endif   // USE_D3D9
 
 	if (mainList->GetSize())
@@ -1421,6 +1428,11 @@ static bool ExecuteBuffer()
 	if (inABox)
 	{
 		d3d.lpD3DDevice->SetViewport(&wholeViewport);
+	}
+#else
+	if (inABox)
+	{
+		R_StraightWholeViewport();
 	}
 #endif   // USE_D3D9
 
@@ -6483,7 +6495,14 @@ static void FillTheBackdrop(int colour)
 		ColourFillBackBuffer(colour);
 	}
 #else
-	// Without Direct3D 9 nothing paints the backdrop or draws in a box of the window: the whole window is filled with the colour
+	// Without Direct3D 9 nothing paints the sky's gradient; the colour is all the backdrop has. A view drawn after the main one (the level editor's ground inset) fills only its box, as
+	// above, or it would wipe the view drawn before it; the first view fills the whole window
+	if ((backdropClearedThisFrame || editorLaterViewThisFrame) && editorMainBoxOn)
+	{
+		R_StraightClearBox(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3], (unsigned int)colour, false);
+		return;
+	}
+
 	backdropClearedThisFrame = true;
 	ColourFillBackBuffer(colour);
 #endif   // USE_D3D9
@@ -6537,11 +6556,24 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 
 	return drawn;
 #else
-	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home. SunLight_NebulaNow says whether one is, and gives the system's own number.
-	// The level editor's views of a level with no star system (noSystem) are the editor's, and the editor draws with Direct3D 9 only
+	// OpenGL's (render_gl_star_globe.cpp, the same globe from the same numbers): where a ship is the system's home (SunLight_NebulaNow says whether one is, and gives the system's own number),
+	// or, for the level editor's views of a level with no star system (noSystem), Sky Map's globe for one with no name, in the editor's box when its 3D view is drawn into one
+	bool const inABox = editorMainBoxOn && editorMainBox[2] > 0 && editorMainBox[3] > 0;
 	unsigned int globeSeed = 0;
 
-	return !noSystem && SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true);
+	if (inABox)
+	{
+		R_StraightBoxViewport(editorMainBox[0], editorMainBox[1], editorMainBox[2], editorMainBox[3]);
+	}
+
+	bool const drawn = noSystem ? StarGlobe_Draw(NULL, StarSystem::GlobeSeedOf(StarSystem::System{}), true) : (SunLight_NebulaNow(&globeSeed) && StarGlobe_Draw(NULL, globeSeed, true));
+
+	if (inABox)
+	{
+		R_StraightWholeViewport();
+	}
+
+	return drawn;
 #endif   // USE_D3D9
 }
 
@@ -9736,6 +9768,22 @@ static void DrawTheTexturedAsPlainLines()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL; added 2026-12-19 for the AvP port): the same pass through the renderer's own seam, as the Filled polyline outlines are drawn (DrawOutlinesOverTheSolids): lines, not mixed,
+	// depth tested and not written, a hair nearer than the polygon, in the tint shader (tint.psh) with the colour alone and no light; only the items that have a picture of their own
+	extern unsigned int EditorFillUntexturedLineColour;
+
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	R_BeginEditorTintPass(true, -0.00001f);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightSetTint(0xFF000000u | (EditorFillUntexturedLineColour & 0x00FFFFFFu));
+	R_StraightTintLit(false);   // the colour alone: the line is plain and unlit
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false, false, true);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 
@@ -9787,6 +9835,25 @@ static void DrawTheSelectedInGreen()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same pass through the renderer's own seam (renderer.h R_BeginEditorTintPass) and the tint shader (tint.psh: the tint, times the corner's colour for a filled untextured polygon)
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;   // a folder with no tint shader: nothing is drawn, as the log said at the start
+	}
+
+	bool const lines = WireFrameMode != 0 && !editorMixed;
+
+	R_BeginEditorTintPass(lines);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+
+	extern int RenderListTintedDrawn;
+	extern bool RenderListTintLines;
+
+	RenderListTintedDrawn = 0;
+	RenderListTintLines = lines;
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false, true);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 
@@ -9795,10 +9862,11 @@ static void DrawTheSelectedInGreen()
 // the game's own shaders, as the list draws a solid polygon), which covers the lights and the sun on a marked block. Then, for both looks, the marks go over it as the
 // tint pass draws them: each in its colour, half see-through. Both are compared with the depth already there, a hair nearer so a polygon wins against itself, and
 // write none. A state block puts the card back, so the game's record of its settings stays true. Then the keeper empties for the next frame.
+// Both renderers draw it (OpenGL since 2026-12-20: before, its body was empty and the marks of a lit look were dropped on Linux).
 // DEBT: in look 2 a marked see-through polygon gets its mark but isn't drawn again (drawn twice it would show twice as much), so any light on it stays.
 static void DrawTheKeptMarks()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9's own body; OpenGL has its own, at the #else below
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	IDirect3DStateBlock9 *asItWas = 0;
 
@@ -9896,6 +9964,87 @@ static void DrawTheKeptMarks()
 
 	asItWas->Apply();
 	asItWas->Release();
+	editorKeptMarks.Forget();
+#else   // not Direct3D 9 (OpenGL): the same two draws through the renderer's own seam, step for step as the Direct3D body above has them
+	// The marks are kept on OpenGL as on Direct3D 9 (D3D_ZBufferedGouraudTexturedPolygon_Output and D3D_ZBufferedGouraudPolygon_Output are one file for both), and the tint pass leaves a kept
+	// item out (RenderList::DrawOpaqueAgain, onlyTinted), so with nothing here the editor's marks were dropped altogether under a lit look: no green on a block with a strategy.
+	if (editorKeptMarks.Empty() || d3d.tintEffect == kNullEffectID)
+	{
+		editorKeptMarks.Forget();   // (a folder with no tint shader draws no marks, as the log said at the start)
+		return;
+	}
+
+	std::vector<D3DLVERTEX> const &corners = editorKeptMarks.Corners();
+	std::vector<EditorKeptMarkRun> const &runs = editorKeptMarks.Runs();
+
+	// one run's triangles, cut so that no list is over the OpenGL renderer's cap (render_list_cap.h: a list over it is refused whole): 12,483 triangles of 28-byte corners
+	auto drawTheRun = [&](const EditorKeptMarkRun &run) {
+		size_t const most = RenderList_MostTriangles(sizeof(D3DLVERTEX));
+
+		for (uint32_t done = 0; done + 3 <= run.count;)
+		{
+			size_t const left = (run.count - done) / 3;
+			size_t const triangles = left < most ? left : most;
+
+			R_DrawListFromMemory(*d3d.mainDecl, &corners[run.first + done], (uint32_t)(triangles * 3), sizeof(D3DLVERTEX));
+			done += (uint32_t)(triangles * 3);
+		}
+	};
+
+	// What this body leans on, said once (the Direct3D 9 body above sets each of these itself): the card is as the frame's last drawing left it, with the depth test on and its function LESSEQUAL, both
+	// sides drawn and the polygons filled. RenderSeam_PutBackTheCard puts back the depth test, the cull, the scissor and the masks but not the depth function or the polygon mode, and no pass before
+	// this one leaves those changed (the tint pass's End puts the record's fill back). A pass added before this one must put them back too.
+	extern RENDERSTATES CurrentRenderStates;   // the record of the card's settings (render_gl_states.cpp keeps it)
+
+	if (editorTintLook == 2)
+	{
+		// Look 2: each solid kept polygon first again as the unlit view draws it (its own texture and the full-bright corners kept with it, through the game's own shaders; the alpha test is the
+		// game's, on from the start), a hair nearer than the polygon it covers (-0.00001), nothing written to the depth: this covers the lights and the sun on a marked block
+		R_BeginEditorFlatPass(-0.00001f);   // notes the record of mixing and depth writes, and sets the offset; R_EndEditorFlatPass puts both back
+		d3d.effectSystem->SetActive(d3d.mainEffect);
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+		ChangeZWriteEnable(ZWRITE_DISABLED);
+		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+
+		// The filtering goes through the record's own function: R_StraightSetFiltering is empty on OpenGL (the sampler is set from the record at every draw), so each run's point or bilinear is kept in the
+		// record for its draw, and the record's value from the entry is put back after the loop
+		const enum FILTERING_MODE_ID filteringOnEntry = CurrentRenderStates.FilteringMode[0];
+
+		for (const EditorKeptMarkRun &run : runs)
+		{
+			if (run.look.translucency != TRANSLUCENCY_OFF)
+			{
+				continue;   // (DEBT, as Direct3D's: a marked see-through polygon gets its mark and is not drawn again)
+			}
+
+			R_StraightSetPicture(0, (texID_t)run.look.texture, (enum TEXTURE_ADDRESS_MODE)run.look.addressing);
+			ChangeFilteringMode(0, (enum FILTERING_MODE_ID)run.look.filtering);
+			drawTheRun(run);
+		}
+
+		ChangeFilteringMode(0, filteringOnEntry);
+		ChangeTextureAddressMode(0, TEXTURE_WRAP);   // the Direct3D 9 body's state block puts the stage's wrap back; the runs' own wraps were set past it
+		R_ForgetTexture(0);   // a picture was set past the record: the next R_SetTexture on the stage gives its own again
+		R_EndEditorFlatPass();
+	}
+
+	// The marks, as the green pass draws a solid's: the colour alone (the tint shader's flag off: the tint, not the tint times the corner), half see-through (alpha 0x80), tested against the depth a
+	// hair nearer (-0.00002, the pass's own) and written to none; R_BeginEditorTintPass sets that and R_EndEditorTintPass puts the card and the record back
+	R_BeginEditorTintPass(false, -0.00002f);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightTintLit(false);
+
+	extern int RenderListTintedDrawn;
+
+	for (const EditorKeptMarkRun &run : runs)
+	{
+		R_StraightSetTint((run.look.markColour & 0x00FFFFFFu) | 0x80000000u);
+		drawTheRun(run);
+		RenderListTintedDrawn++;   // the editor's report counts the marks drawn here too (R_EditorSelectedItemsDrawn)
+	}
+
+	R_EndEditorTintPass();   // the active effect stays the tint shader: whatever draws next sets its own (the see-through list, the rain, the water and the editor's later passes do)
 	editorKeptMarks.Forget();
 #endif   // USE_D3D9
 }
@@ -10254,6 +10403,15 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 	{
 		EmptyThePictures(device, whole);
 	}
+#else
+	// the same on a card whose clears the renderer makes (R_StraightClearBox cuts the box to the window): colour and depth, and the view drawn next is a later one
+	if (!frameIsOpen || width <= 0 || height <= 0)
+	{
+		return;
+	}
+
+	editorLaterViewThisFrame = true;
+	R_StraightClearBox(x, y, width, height, colour, true);
 #endif   // USE_D3D9
 }
 
@@ -10439,6 +10597,148 @@ static void DrawEditorOrthoViews()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // any other renderer (added 2026-12-19 for the AvP port; the level editor's Point Editing and Track Editing views): the same three views, drawn flat in screen places through the card layer's
+	// own calls. Each quarter is cut out by the scissor and painted black, then the editor's lines (the track) are drawn through the view's matrix, then the cursor's marker, as above. The level's own
+	// lines in the views (editorOrtho.showLevel) are Direct3D 9's alone: the editor never asks for them (level_view.cpp LevelView_ThreeViews: inteng's 3-view screen shows only the track)
+	if (editorOrtho.boxWidth < 64 || editorOrtho.boxHeight < 48 || !d3d.effectSystem || !d3d.mainDecl)
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: each corner's own colour comes through, as the texture factor does in Direct3D 9's
+	R_BeginEditorOrthoPass(editorOrtho.boxLeft, editorOrtho.boxTop, editorOrtho.boxWidth, editorOrtho.boxHeight);
+
+	// the three quarters of the 640 by 480 screen: top left, top right, bottom left
+	int const quarterLeft[3] = { 0, 320, 0 };
+	int const quarterTop[3] = { 0, 0, 240 };
+
+	// the matrix that takes a place on the 640 by 480 screen as it is (row vectors: x' = x * m11 + ... + m41, as the card layer's other matrices)
+	R_MATRIX screenMatrix;
+
+	memset(&screenMatrix, 0, sizeof(screenMatrix));
+	screenMatrix.m[0][0] = 2.0f / 640.0f;
+	screenMatrix.m[1][1] = -2.0f / 480.0f;
+	screenMatrix.m[3][0] = -1.0f;
+	screenMatrix.m[3][1] = 1.0f;
+	screenMatrix.m[3][2] = 0.5f;
+	screenMatrix.m[3][3] = 1.0f;
+
+	// the lines the editor gave (the track), each in its colour, in the world's own places
+	std::vector<D3DLVERTEX> trackEnds(editorOrthoLines.size() * 2);
+
+	for (size_t l = 0; l < editorOrthoLines.size(); l++)
+	{
+		EditorOrthoLine const &line = editorOrthoLines[l];
+
+		memset(&trackEnds[l * 2], 0, 2 * sizeof(D3DLVERTEX));
+		trackEnds[l * 2].x = (float)line.x0; trackEnds[l * 2].y = (float)line.y0; trackEnds[l * 2].z = (float)line.z0; trackEnds[l * 2].color = line.colour;
+		trackEnds[l * 2 + 1].x = (float)line.x1; trackEnds[l * 2 + 1].y = (float)line.y1; trackEnds[l * 2 + 1].z = (float)line.z1; trackEnds[l * 2 + 1].color = line.colour;
+	}
+
+	for (int view = 0; view < 3; view++)
+	{
+		// this quarter of the box, in the window's pixels
+		int const scissorLeft = editorOrtho.boxLeft + quarterLeft[view] * editorOrtho.boxWidth / 640;
+		int const scissorTop = editorOrtho.boxTop + quarterTop[view] * editorOrtho.boxHeight / 480;
+		int const scissorRight = editorOrtho.boxLeft + (quarterLeft[view] + 320) * editorOrtho.boxWidth / 640;
+		int const scissorBottom = editorOrtho.boxTop + (quarterTop[view] + 240) * editorOrtho.boxHeight / 480;
+
+		R_EditorOrthoScissor(scissorLeft, scissorTop, scissorRight - scissorLeft, scissorBottom - scissorTop);
+
+		// the ground: black, over the level, as two triangles in screen places
+		float const left = (float)quarterLeft[view], top = (float)quarterTop[view], right = left + 320.0f, bottom = top + 240.0f;
+		float const corners[6][2] = { { left, top }, { right, top }, { left, bottom }, { right, top }, { right, bottom }, { left, bottom } };
+		D3DLVERTEX ground[6];
+
+		memset(ground, 0, sizeof(ground));
+
+		for (int i = 0; i < 6; i++)
+		{
+			ground[i].x = corners[i][0];
+			ground[i].y = corners[i][1];
+			ground[i].z = 0.0f;
+			ground[i].color = 0xFF000000u;
+		}
+
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &screenMatrix);
+		R_DrawListFromMemory(*d3d.mainDecl, ground, 6, sizeof(D3DLVERTEX));
+
+		// this view's matrix: a world place to the clip space through inteng's 640 by 480 screen (the same sums as Direct3D 9's OrthoMatrix, above)
+		EditorOrthoView const &v = editorOrtho.views[view];
+		double const sx = v.scaleX ? 1.0 / v.scaleX : 0.0;
+		double const sy = v.scaleY ? 1.0 / v.scaleY : 0.0;
+		double across[4] = { 0, 0, 0, 0 };   // the screen's x as a sum of x, y, z and a constant
+		double down[4] = { 0, 0, 0, 0 };
+
+		if (view == 0)
+		{
+			across[0] = sx;  across[3] = v.originX - v.worldX * sx;
+			down[1] = sy;    down[3] = v.originY - v.worldY * sy;
+		}
+		else if (view == 1)
+		{
+			across[2] = -sx; across[3] = v.originX + v.worldZ * sx;
+			down[1] = sy;    down[3] = v.originY - v.worldY * sy;
+		}
+		else
+		{
+			across[0] = sx;  across[3] = v.originX - v.worldX * sx;
+			down[2] = -sy;   down[3] = v.originY + v.worldZ * sy;
+		}
+
+		R_MATRIX matrix;
+
+		memset(&matrix, 0, sizeof(matrix));
+
+		for (int axis = 0; axis < 3; axis++)
+		{
+			matrix.m[axis][0] = (float)(across[axis] * 2.0 / 640.0);
+			matrix.m[axis][1] = (float)(-down[axis] * 2.0 / 480.0);
+		}
+
+		matrix.m[3][0] = (float)(across[3] * 2.0 / 640.0 - 1.0);
+		matrix.m[3][1] = (float)(1.0 - down[3] * 2.0 / 480.0);
+		matrix.m[3][2] = 0.5f;
+		matrix.m[3][3] = 1.0f;
+
+		if (!trackEnds.empty())
+		{
+			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &matrix);
+			// cut by bytes (render_list_cap.h): a track with more corners than one list takes was refused whole, and the track vanished from the views
+			size_t const mostCorners = RenderList_MostLineCorners(sizeof(D3DLVERTEX));
+
+			for (size_t from = 0; from < trackEnds.size(); from += mostCorners)
+			{
+				size_t const left = trackEnds.size() - from;
+
+				R_DrawLinesFromMemory(*d3d.mainDecl, &trackEnds[from], (uint32_t)(left < mostCorners ? left : mostCorners), sizeof(D3DLVERTEX));
+			}
+		}
+
+		// The marker at the 3D cursor: a hollow yellow square of inteng's 9 by 9 picture's size, (px - 4, py - 4) to (px + 5, py + 5) (ours, as above)
+		if (editorOrtho.crossShown[view])
+		{
+			float const left9 = (float)editorOrtho.crossX[view] - 4.0f, top9 = (float)editorOrtho.crossY[view] - 4.0f, right9 = left9 + 9.0f, bottom9 = top9 + 9.0f;
+			float const ends[8][2] = { { left9, top9 }, { right9, top9 }, { right9, top9 }, { right9, bottom9 }, { right9, bottom9 }, { left9, bottom9 }, { left9, bottom9 }, { left9, top9 } };
+			D3DLVERTEX marker[8];
+
+			memset(marker, 0, sizeof(marker));
+
+			for (int i = 0; i < 8; i++)
+			{
+				marker[i].x = ends[i][0];
+				marker[i].y = ends[i][1];
+				marker[i].color = 0xFFFFFF00u;
+			}
+
+			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &screenMatrix);
+			R_DrawLinesFromMemory(*d3d.mainDecl, marker, 8, sizeof(D3DLVERTEX));
+		}
+	}
+
+	R_EndEditorOrthoPass();
 #endif   // USE_D3D9
 }
 
@@ -10510,6 +10810,20 @@ static void DrawOutlinesOverTheSolids()
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same pass through the renderer's own seam (R_BeginEditorTintPass: lines, not mixed, depth tested and not written, the outlines' own bias) and the
+	// tint shader (tint.psh: the colour alone, or, with DrawFilledOutlinesLit, the colour times each corner's light), which the tint pass shares; a folder without it draws no outlines
+	if (d3d.tintEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	R_BeginEditorTintPass(true, DrawFilledOutlinesDepthBias);
+	d3d.effectSystem->SetActive(d3d.tintEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.tintEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	R_StraightSetTint(0xFF000000u | ((uint32_t)DrawFilledOutlinesColour & 0x00FFFFFFu));
+	R_StraightTintLit(DrawFilledOutlinesLit != 0);   // the flag alone: an outline is lines, never filled
+	mainList->DrawOpaqueAgain(d3d.mainDecl, false, false, false);
+	R_EndEditorTintPass();
 #endif   // USE_D3D9
 }
 
@@ -14019,6 +14333,7 @@ struct EditorPicture
 	std::vector<unsigned int> argb;
 	int width = 0;
 	int height = 0;
+	unsigned int version = 0;   // counted up each time the numbers change: a renderer that keeps its own copy on the card makes it again when this moves
 	IDirect3DTexture9 *onCard = nullptr;
 };
 
@@ -14058,6 +14373,7 @@ bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int hei
 	picture.argb.assign(argb, argb + count);
 	picture.width = none ? 0 : width;
 	picture.height = none ? 0 : height;
+	picture.version++;
 	return true;
 }
 
@@ -14121,6 +14437,14 @@ static void DrawEditorWorldTriangles()
 {
 	DrawEditorTrianglesOf(editorWorldTriangles, true);
 }
+
+#ifndef USE_D3D9
+// what a group's query said (R_EditorGroupPixelsCollect), kept where R_EditorTriangleGroupPixels reads it
+static void AnswerAnEditorGroup(int group, int pixels)
+{
+	editorGroupPixels[group] = pixels;
+}
+#endif
 
 // (added 2026-12-08 for the AvP port, for the level editor's ground inset: the same for either slot's list; only slot 0's triangles are counted in occlusion groups, R_EditorTriangleGroupPixels)
 static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups)
@@ -14268,6 +14592,127 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the triangles through the renderer's seam; a run with a picture has it laid on stage 0 (R_SetEditorPictureOnStage), the colour of each pixel the picture's times the corner's, as Direct3D 9's draw of it
+	static std::vector<D3DLVERTEX> vertices;
+	vertices.clear();
+
+	if (countGroups)
+	{
+		R_EditorGroupPixelsCollect(AnswerAnEditorGroup);   // the answers of the frame before
+	}
+
+	for (size_t i = 0; i < triangles.size(); i++)
+	{
+		EditorWorldTriangle const &triangle = triangles[i];
+		int const at[3][3] = { { triangle.x0, triangle.y0, triangle.z0 }, { triangle.x1, triangle.y1, triangle.z1 }, { triangle.x2, triangle.y2, triangle.z2 } };
+		float const onPicture[3][2] = { { triangle.u0, triangle.v0 }, { triangle.u1, triangle.v1 }, { triangle.u2, triangle.v2 } };
+
+		for (int corner = 0; corner < 3; corner++)
+		{
+			float const x = (float)at[corner][0], y = (float)at[corner][1], z = (float)at[corner][2];
+			D3DLVERTEX made = {};
+
+			// the camera's view by the game's ViewMatrix, then up turned over, as the game's own polygons are (the same sums as Direct3D 9's draw above)
+			made.x = ViewMatrix[0] * x + ViewMatrix[1] * y + ViewMatrix[2] * z + ViewMatrix[3];
+			made.y = -(ViewMatrix[4] * x + ViewMatrix[5] * y + ViewMatrix[6] * z + ViewMatrix[7]);
+			made.z = ViewMatrix[8] * x + ViewMatrix[9] * y + ViewMatrix[10] * z + ViewMatrix[11];
+			made.color = triangle.group == kEditorSeeThroughGroup ? triangle.colour : (triangle.colour | 0xFF000000u);   // a see-through one keeps its alpha
+			made.u = (triangle.picture >= 0) ? onPicture[corner][0] : 0.0f;
+			made.v = (triangle.picture >= 0) ? onPicture[corner][1] : 0.0f;
+			vertices.push_back(made);
+		}
+	}
+
+	if (vertices.empty())
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: the main pixel shader's colour is then the corner's own, as Direct3D 9's stage set to the diffuse colour has it
+	R_BeginEditorFlatPass(ShadowSurfaceBias);
+
+	// the most triangles in one list the renderer takes: by BYTES (render_list_cap.h), not the 16,000 made for Direct3D 9
+	size_t const kMostTrianglesInOneDraw = RenderList_MostTriangles(sizeof(D3DLVERTEX));
+	size_t const total = vertices.size() / 3;
+
+	// whether an editor picture is on stage 0 now: the stage reads it until it is taken off (R_SetEditorPictureOnStage), and the white picture's own R_SetTexture is left out when the record says it is set
+	bool pictureHeld = false;
+
+	for (size_t first = 0; first < total; )
+	{
+		int const group = triangles[first].group;
+		size_t last = first + 1;
+
+		while (last < total && triangles[last].group == group && triangles[last].picture == triangles[first].picture)
+		{
+			last++;
+		}
+
+		{
+			// a run's picture, or none (the white picture: the triangle's own colour); a picture the card won't make is drawn in the triangle's own colour as well
+			bool onStage = false;
+			int const wantedPicture = triangles[first].picture;
+
+			if (wantedPicture >= 0 && wantedPicture < kEditorMostPictures && editorPictures[wantedPicture].width > 0)
+			{
+				EditorPicture const &held = editorPictures[wantedPicture];
+
+				onStage = R_SetEditorPictureOnStage(wantedPicture, held.version, held.argb.data(), held.width, held.height);
+			}
+
+			if (onStage)
+			{
+				pictureHeld = true;
+			}
+			else
+			{
+				if (pictureHeld)
+				{
+					R_StraightTakePictureOff(0);   // the stage's record is emptied with it, so the white picture is set again below
+					pictureHeld = false;
+				}
+
+				R_SetTexture(0, NO_TEXTURE);
+			}
+
+			// a solid model's own run writes its depth; a see-through model's run is blended by its own alpha; every other run is drawn opaque and writes none (as above)
+			ChangeZWriteEnable(group == kEditorSolidGroup ? ZWRITE_ENABLED : ZWRITE_DISABLED);
+			ChangeTranslucencyMode(group == kEditorSeeThroughGroup ? TRANSLUCENCY_NORMAL : TRANSLUCENCY_OFF);
+
+			bool const counted = countGroups && group >= 0;   // a group of 0 or more is drawn inside a query of its own (only slot 0's, as Direct3D 9's)
+
+			if (counted)
+			{
+				R_EditorGroupPixelsBegin(group);
+			}
+
+			for (size_t triangle = first; triangle < last; triangle += kMostTrianglesInOneDraw)
+			{
+				size_t const left = last - triangle;
+
+				R_DrawListFromMemory(*d3d.mainDecl, &vertices[triangle * 3], (uint32_t)((left < kMostTrianglesInOneDraw ? left : kMostTrianglesInOneDraw) * 3), sizeof(D3DLVERTEX));
+			}
+
+			if (counted)
+			{
+				R_EditorGroupPixelsEnd();
+			}
+		}
+
+		first = last;
+	}
+
+	// the last run's picture off the stage, or the lines and every other draw of the frame after it would read it (the Sky Map's lines came out darker than Direct3D 9's with a ship in the frame)
+	if (pictureHeld)
+	{
+		R_StraightTakePictureOff(0);
+		R_SetTexture(0, NO_TEXTURE);
+	}
+
+	R_EndEditorFlatPass();
 #endif   // USE_D3D9
 }
 
@@ -14445,6 +14890,88 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 
 	asItWas->Apply();
 	asItWas->Release();
+#else   // not Direct3D 9 (OpenGL): the same lines through the renderer's seam. The ends are put in the level's own places once (and again when the editor gives other lines), the card turns each by the
+	// same one matrix, and the lines are drawn five times, the thickening's four moved copies after them, as Direct3D 9's draw does. A line primitive has no polygon offset, so the depth bias is
+	// put into the matrix: a clip z pulled by bias times its w is a depth pulled by bias.
+	size_t const count = slot.lines.size();
+
+	if (count == 0)
+	{
+		return;
+	}
+
+	static std::vector<D3DLVERTEX> slotVertices[kEditorLineSlots];
+	static size_t slotCounts[kEditorLineSlots] = {};
+	size_t const slotNumber = (size_t)(&slot - editorLineSlots);
+	std::vector<D3DLVERTEX> &vertices = slotVertices[slotNumber];
+
+	if (slot.changed || slotCounts[slotNumber] != count)
+	{
+		vertices.assign(count * 2, D3DLVERTEX());
+
+		for (size_t i = 0; i < count; i++)
+		{
+			EditorWorldLine const &line = slot.lines[i];
+			int const at[2][3] = { { line.x0, line.y0, line.z0 }, { line.x1, line.y1, line.z1 } };
+
+			for (int end = 0; end < 2; end++)
+			{
+				D3DLVERTEX &made = vertices[i * 2 + end];
+
+				made.x = (float)at[end][0];
+				made.y = (float)at[end][1];
+				made.z = (float)at[end][2];
+				made.color = line.colour;
+				made.specular = RGBA_MAKE(0, 0, 0, 0);
+				made.u = 0.0f;
+				made.v = 0.0f;
+			}
+		}
+
+		slotCounts[slotNumber] = count;
+		slot.changed = false;
+	}
+
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.mainDecl->Set();
+	R_SetTexture(0, NO_TEXTURE);   // the white picture: the corner's own colour comes through, as Direct3D 9's stage set to the diffuse colour has it
+	R_BeginEditorFlatPass(0.0f);   // notes the mixing and the depth writes, and puts them back at the end
+	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+	ChangeZWriteEnable(ZWRITE_DISABLED);   // compared with the level's depth, so a wall hides a line behind it, and not written into it
+
+	// the view as a matrix for a row (x y z 1) times it, as the game's own sums give it on the CPU: view x = ViewMatrix[0..3], view y = -(ViewMatrix[4..7]), view z = ViewMatrix[8..11]
+	R_MATRIX view(ViewMatrix[0], -ViewMatrix[4], ViewMatrix[8], 0.0f,
+		ViewMatrix[1], -ViewMatrix[5], ViewMatrix[9], 0.0f,
+		ViewMatrix[2], -ViewMatrix[6], ViewMatrix[10], 0.0f,
+		ViewMatrix[3], -ViewMatrix[7], ViewMatrix[11], 1.0f);
+
+	// the lines, then the four moved copies (AlienWaysView_Thicken's right, left, up and down, in its order)
+	static const float kMoves[5][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+	// 16,000 lines of 2 corners of 28 bytes (D3DLVERTEX) are 896,000 bytes, under the 1 MB a list may hold; the cut is the smaller of that and what the cap allows (render_list_cap.h)
+	size_t const kMostLinesInOneDraw = RenderList_MostLineCorners(sizeof(D3DLVERTEX)) / 2 < 16000 ? RenderList_MostLineCorners(sizeof(D3DLVERTEX)) / 2 : 16000;
+
+	for (int m = 0; m < 5; m++)
+	{
+		// the view's x and y plus aside times its z: a row times this is the moved end
+		R_MATRIX shift(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, kMoves[m][0] * kAlienWaysViewAside, kMoves[m][1] * kAlienWaysViewAside, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+		R_MATRIX viewProjection = view * shift * d3d.matProjection;
+
+		for (int row = 0; row < 4; row++)
+		{
+			viewProjection.m[row][2] += ShadowSurfaceBias * viewProjection.m[row][3];   // the depth bias, in the clip z
+		}
+
+		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &viewProjection);
+
+		for (size_t first = 0; first < count; first += kMostLinesInOneDraw)
+		{
+			size_t const left = count - first;
+
+			R_DrawLinesFromMemory(*d3d.mainDecl, &vertices[first * 2], (uint32_t)((left < kMostLinesInOneDraw ? left : kMostLinesInOneDraw) * 2), sizeof(D3DLVERTEX));
+		}
+	}
+
+	R_EndEditorFlatPass();
 #endif   // USE_D3D9
 }
 
@@ -15376,7 +15903,7 @@ static bool TheEditorsSkyIsDue()
 
 static void DrawTheSkyBehindTheEditor()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9 here; any other renderer below, through the renderer's whole-screen passes
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (!TheEditorsSkyIsDue() || !device || !PixelLights_Ready(device) || !ToyMakeTargets(device))
@@ -15463,6 +15990,47 @@ static void DrawTheSkyBehindTheEditor()
 	}
 
 	screen->Release();
+#else   // any other renderer (added 2026-12-20 for the AvP port): the same pass through the renderer's whole-screen passes (sun_light.cpp
+	// SunLight_DrawThroughTheSeam), with the card kept and put back around it, as DrawTheSunLight does above. The two pictures are the ones
+	// Direct3D's side makes here, made by the renderer (render_screen_passes.h RenderSeam_EditorDrawnPictures): the picture of what is drawn
+	// is read as the colours and as the normals, as PixelLights_SkyOnly has the sun's side read it, and the distance is 0 everywhere.
+	if (!TheEditorsSkyIsDue())
+	{
+		return;
+	}
+
+	unsigned int const width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	unsigned int const height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+	void *distance = 0;
+	void *const drawn = RenderSeam_EditorDrawnPictures(width, height, &distance);
+
+	if (!drawn || !distance)
+	{
+		return;   // the renderer's log says why, once
+	}
+
+	LightPassPictures pictures = {};
+
+	pictures.depth = distance;
+	pictures.normals = drawn;
+	pictures.colours = drawn;
+	pictures.width = width;
+	pictures.height = height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		SunLight_DrawThroughTheSeam(RenderSeam_ScreenPasses(), pictures);
+		RenderSeam_PutBackTheCard();
+
+		// said once a run, as the sun's pass says it: a log without it, with a star system up in an editor's view, is a pass that never ran
+		static bool saidDrawn = false;
+
+		if (!saidDrawn)
+		{
+			LogString("editor's sky: the sun and the bodies are drawn behind the level editor's views through the renderer's whole-screen passes (said once)");
+			saidDrawn = true;
+		}
+	}
 #endif   // USE_D3D9
 }
 

@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-20 for the AvP port:
+//   the numbers of a character sound file are copied out of its bytes (bytes_read.h), not read in place after a name of any length
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the character sound files are read only inside their size, and one that is too large or cannot be loaded
 //   is refused; the folder and sound names are copied with size limits, so they can never overflow
@@ -11,6 +13,7 @@
 #include "scream.h"
 #include "dxlog.h"
 #include "menus.h"
+#include "bytes_read.h"
 #include "logstring.h"
 
 extern DISPLAYBLOCK* Player;
@@ -216,9 +219,11 @@ void CharacterSoundEffects::LoadSounds(const char* filename, const char* directo
 
 	char* bufpos = buffer+8;
 
-	num_voice_types = *(int*)bufpos;
+	// every number below lies inside the bytes read: ScreamFileLayoutIsValid above walked exactly these. They are copied out, not read in place: after a name of
+	// any length an int is not on a multiple of 4
+	num_voice_types = ReadFromBytes<int>(bufpos);
 	bufpos+=4;
-	num_voice_cats = *(int*)bufpos;
+	num_voice_cats = ReadFromBytes<int>(bufpos);
 	bufpos+=4;
 	
 	voice_types = (ScreamVoiceType*) AllocateScreamList(num_voice_types, sizeof(ScreamVoiceType));
@@ -236,7 +241,7 @@ void CharacterSoundEffects::LoadSounds(const char* filename, const char* directo
 		{
 			ScreamSoundCategory* cat=&voice_types[i].category[j];
 			cat->last_sound = SID_NOSOUND;
-			cat->num_sounds = *(int*)bufpos;
+			cat->num_sounds = ReadFromBytes<int>(bufpos);
 			bufpos+=4;
 
 			if (cat->num_sounds)
@@ -266,9 +271,9 @@ void CharacterSoundEffects::LoadSounds(const char* filename, const char* directo
 				}
 				bufpos+=nameLength+1;
 
-				sound->pitch=*(int*)bufpos;
+				sound->pitch=ReadFromBytes<int>(bufpos);
 				bufpos+=4;
-				sound->volume=*(int*)bufpos;
+				sound->volume=ReadFromBytes<int>(bufpos);
 				bufpos+=4;
 
 				sound->sound_loaded = nameFits ? GetSound(wavpath) : 0;

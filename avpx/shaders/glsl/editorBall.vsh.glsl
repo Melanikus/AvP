@@ -7,7 +7,7 @@
 
 in vec4 Position;   // the corner's place in the camera's view (a corner of three numbers gets w = 1)
 
-uniform vec4 ProjectionDown[4];   // the game's projection (d3d.matProjection), read down its columns: Direct3D's mul(Position, Projection) is a dot with each of them
+uniform vec4 ProjectionDown[4];   // register(c0): the game's projection (d3d.matProjection), read down its columns: Direct3D's mul(Position, Projection) is a dot with each of them (render_gl_editor_sky_map.cpp sets c0 to c3)
 
 out vec4 vDiffuse;
 out vec4 vSpecular;

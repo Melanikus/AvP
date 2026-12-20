@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-20 for the AvP port:
+//   a lookup-table block's numbers are copied out of its bytes (bytes_read.h), not read in place
 // Modified 2026-12-06 for the AvP port:
 //   RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone (chunk_palette.cpp)
 // Modified 2026-11-03 by Melanikus for the AvP port:
@@ -11,6 +13,7 @@
 #define _included_chunkpal_hpp_
 
 #include <string>
+#include "bytes_read.h"
 #include <vector>
 #include "chunk.hpp"
 #include "bitmap_names.hpp"
@@ -238,11 +241,13 @@ public:
 		}
 
 	// I/O
+	// datablock holds the whole 48 bytes (Size()): the one caller, TLT_Config_Chunk's reader (chunk_palette.cpp), keeps only the blocks that fit. The doubles are copied out
+	// of the file's bytes, which are not always on a multiple of 8
 	TLTConfigBlock(char const * datablock)
-		: input_intensity_start(*(double *)datablock)
-		, output_intensity_start(*(double *)(datablock+8))
-		, input_intensity_end(*(double *)(datablock+16))
-		, output_intensity_end(*(double *)(datablock+24))
+		: input_intensity_start(ReadFromBytes<double>(datablock))
+		, output_intensity_start(ReadFromBytes<double>(datablock+8))
+		, input_intensity_end(ReadFromBytes<double>(datablock+16))
+		, output_intensity_end(ReadFromBytes<double>(datablock+24))
 		{
 			memcpy(spares,datablock+32,16);
 		}

@@ -100,10 +100,20 @@ static void TestTheSwitchAndThePass()
 	Check(applied != std::string::npos && released != std::string::npos && applied < released && released > firstSet,
 		"and puts them all back, then lets the copy go, after it draws");
 
-	// Its only early way out is the refusal before anything is saved or set
-	std::string::size_type const earlyReturn = pass.find("return;");
-	Check(Count(pass, "return") == 1 && earlyReturn != std::string::npos && earlyReturn < firstSet,
-		"its only early way out comes before anything is changed");
+	// Its only early way out is the refusal before anything is saved or set. The function has two bodies, one for each side of "#ifdef USE_D3D9" (Direct3D 9's, and the other renderers' through
+	// the renderer's own seam: R_BeginEditorTintPass), so each is read on its own: one early way out in each, and each before that body changes anything. (Read together they have two,
+	// which is what this check once failed on: it counted the other renderers' refusal, "no tint shader", as a second way out.)
+	std::string::size_type const otherBody = pass.find("#else");
+	std::string const directBody = otherBody == std::string::npos ? pass : pass.substr(0, otherBody);
+	std::string const seamBody = otherBody == std::string::npos ? std::string() : pass.substr(otherBody);
+	std::string::size_type const earlyReturn = directBody.find("return;");
+	std::string::size_type const directFirstSet = directBody.find("SetRenderState(");
+	Check(Count(directBody, "return") == 1 && earlyReturn != std::string::npos && earlyReturn < directFirstSet,
+		"Direct3D 9's body: its only early way out comes before anything is changed");
+	std::string::size_type const seamReturn = seamBody.find("return;");
+	std::string::size_type const seamBegin = seamBody.find("R_BeginEditorTintPass(");
+	Check(Count(seamBody, "return") == 1 && seamReturn != std::string::npos && seamBegin != std::string::npos && seamReturn < seamBegin,
+		"the other renderers' body: its only early way out comes before the pass begins and changes anything");
 	Check(pass.find("DrawOpaqueAgain(") != std::string::npos && pass.find("D3DRS_ZWRITEENABLE, FALSE") != std::string::npos,
 		"it draws only the solid polygons again, and writes no depth");
 

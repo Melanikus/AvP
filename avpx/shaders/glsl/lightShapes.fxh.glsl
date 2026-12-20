@@ -4,8 +4,9 @@
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Where a pixel is. Direct3D's VPOS counts whole pixels from the top left of the picture drawn into. OpenGL's gl_FragCoord counts from
-//   the bottom left, to the pixel's middle. ScreenPlace() turns the one into the other, so every sum below is the HLSL's. Screen.y is one
-//   over the height of the picture drawn into, as the game sends it.
+//   the bottom left, to the pixel's middle. ScreenPlace() turns the one into the other, so every sum below is the HLSL's, with the height of the picture drawn into that the loader
+//   gives (SurfaceSize, render_gl.cpp). Not Screen.y: it is one over that height when the picture is drawn whole, but in the level editor's box the game sends it one over the box's
+//   height plus twice its top, which put every pixel of a view drawn in a box that many rows off.
 // - Reading a picture. The pictures these passes read were drawn by OpenGL, so their first row is at the bottom; the HLSL's places count
 //   from the top. Picture() reads the place the HLSL means. (Our reading of how a picture drawn into a framebuffer lies: to be seen when
 //   the framebuffers are drawn, and changed here alone if it shows wrong.)
@@ -37,7 +38,7 @@ uniform vec4 LampAim;    // register(c25)
 // Direct3D's VPOS for this pixel: see above
 vec2 ScreenPlace()
 {
-	return vec2(gl_FragCoord.x - 0.5, 1.0 / Screen.y - gl_FragCoord.y - 0.5);
+	return vec2(gl_FragCoord.x - 0.5, SurfaceSize.y - gl_FragCoord.y - 0.5);
 }
 
 // A picture read at a place counted from the top, as the HLSL counts: see above

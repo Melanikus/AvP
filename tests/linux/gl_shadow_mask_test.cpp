@@ -251,6 +251,14 @@ void GLTarget_BindScreen(void)
 	bound = 0;
 }
 
+// The level editor's box: after the screen is bound the view's own viewport is put back (render_gl_screen.cpp makes it; the shadow mask calls it). Not linked here, so it is stood in, and COUNTED
+static int viewportCalls = 0;
+
+void RenderGL_ApplyTheScreenViewport()
+{
+	viewportCalls++;
+}
+
 bool GLTarget_CopyWorldDepth(GLTargetId id)
 {
 	copyCalls++;
@@ -455,7 +463,14 @@ int main(int argc, char **argv)
 
 	// ---- the screen's own picture, and the mask's
 	Check("DrawInto(true) binds the mask and says so", GLShadowMask_DrawInto(true) && bound == third, bound, third);
+	int const viewportBefore = viewportCalls;
+
 	Check("DrawInto(false) binds the screen and says so", GLShadowMask_DrawInto(false) && bound == 0, bound);
+	Check("and puts the editor's viewport back, once, after the screen is bound", viewportCalls == viewportBefore + 1, viewportCalls, viewportBefore + 1);
+	int const viewportAfterScreen = viewportCalls;
+
+	GLShadowMask_DrawInto(true);
+	Check("DrawInto(true) binds the mask and leaves the viewport alone", viewportCalls == viewportAfterScreen, viewportCalls, viewportAfterScreen);
 
 	// ---- emptying under a scissor
 	scissorOn = true;

@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-20 for the AvP port:
+//   a shape-file-name chunk's numbers are copied out of its bytes (bytes_read.h), not read in place at a place that is not on a multiple of their size
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing; the
 //   refusals that wrote their own line go through RefuseTheLevel, so they're counted with the file's others
@@ -57,6 +59,7 @@
 //   an outside shape's object names each find their parent's RIFFNAME with one walk of its chunks for all of them (2026-12-06)
 
 #include <stdio.h>
+#include "bytes_read.h"
 #include <math.h>
 #include <algorithm>
 #include <memory>
@@ -2291,9 +2294,11 @@ Shape_External_Filename_Chunk::Shape_External_Filename_Chunk (Chunk_With_Childre
 : Chunk (parent, "SHPEXTFN")
 {
 	char const * const chunk_start = fdata;
-	rescale = *((double *) fdata);
+	// the 8 + 4 bytes are there: this kind is made only from a chunk that holds at least 12 (RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST above).
+	// The double is 12 bytes into the chunk, so it is not on a multiple of 8: it is copied out, not read in place
+	rescale = ReadFromBytes<double>(fdata);
 	fdata += 8;
-	version_no = *((int *) fdata);
+	version_no = ReadFromBytes<int>(fdata);
 	fdata += 4;
 	file_name = CopyNameFromChunk(chunk_start, chunk_bytes, fdata);
 }

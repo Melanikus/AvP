@@ -40,6 +40,7 @@
 #include "3dc.h"
 #include "renderer.h"
 #include "render_common.h"      // d3d: the renderer's record (the field of view, the effects)
+#include "render_list_cap.h"    // kRenderListMostBytes: the most bytes one list may hold (the callers cut by it)
 #include "render_start.h"       // what every renderer makes at its start
 #include "renderStates.h"       // RENDERSTATES: the record of the card's settings
 #include "VertexBuffer.h"
@@ -1256,17 +1257,22 @@ namespace
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
 		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w, and moved by half a pixel\n"
-		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle)\n"
-		"uniform vec2 HalfPixel;\n"
+		"// (HalfPixel, set by the loader for the surface being drawn on: Direct3D 9's pixel has its centre at its corner, OpenGL's at its middle. .xy is the shift of a place on the screen as it is,\n"
+		"// w of 1, the HUD and the pages; .zw the shift of a place seen in perspective, any other w: RenderGL_SetHalfPixelFor says why the two are told apart)\n"
+		"uniform vec4 HalfPixel;\n"
 		"vec4 FromDirect3D(vec4 place)\n"
 		"{\n"
-		"\treturn vec4(place.x + HalfPixel.x * place.w, place.y + HalfPixel.y * place.w, 2.0 * place.z - place.w, place.w);\n"
+		"\tvec2 shift = (abs(place.w - 1.0) < 0.0001) ? HalfPixel.xy : HalfPixel.zw;\n"
+		"\treturn vec4(place.x + shift.x * place.w, place.y + shift.y * place.w, 2.0 * place.z - place.w, place.w);\n"
 		"}\n"
 		"#line 1\n";
 
 	const char *const kPixelHelpers =
 		"#version 330 core\n"
-		"// Given by the game's loader (render_gl.cpp): Direct3D's alpha test as the game sets it, a pixel with no alpha at all is not drawn\n"
+		"// Given by the game's loader (render_gl.cpp): the size in pixels of the surface being drawn on (SurfaceSize: gl_FragCoord counts rows from the bottom of it, Direct3D's VPOS from the top,\n"
+		"// and a pass turns the one into the other with the surface's own height, never one worked out from its constants: in the level editor's box those hold the box's size and its place)\n"
+		"uniform vec2 SurfaceSize;\n"
+		"// and Direct3D's alpha test as the game sets it, a pixel with no alpha at all is not drawn\n"
 		"vec4 AlphaTested(vec4 colour)\n"
 		"{\n"
 		"\tif (colour.a <= 0.0)\n"
@@ -2019,14 +2025,20 @@ namespace
 		uint32_t vertexRegistersSent;      // the registers' version when they were last sent
 		uint32_t pixelRegistersSent;
 		GLint halfPixelPlace;              // where HalfPixel is in the program (-1: its vertex shader never calls FromDirect3D)
-		uint32_t halfPixelSent;            // the half pixel's version when it was last sent
+		GLint surfaceSizePlace;            // where SurfaceSize is in the program (-1: its pixel shader never reads it)
+		uint32_t halfPixelSent;            // the half pixel's (and the surface size's) version when it was last sent
 	};
 
 	std::vector<Program> programs;
 
 	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
 	// numbers change, so a program sends them to the card only when it is behind. Before any surface is said, 0 and 0 move nothing.
-	float halfPixel[2] = { 0.0f, 0.0f };
+	float halfPixel[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // .xy for a place on the screen as it is, .zw for a place in perspective (kVertexHelpers)
+	// LINES KEEP THE HAIR (measured: the editor's Waypoint lines came out 1,012 pixels from Direct3D 9's with the hair, 3,391 with exactly half): a line is picked pixel by pixel by the card's own rule
+	// for where it leaves a pixel, and the hair sits right with Direct3D 9's. So a draw of lines, or of polygons drawn as lines (the wire views), is given the hair for a place in perspective too
+	bool halfPixelLines = false;   // the numbers last sent are the lines' (the hair in all four)
+	bool drawingLines = false;     // the draw in hand is GL_LINES (DrawPrimitivesFromMemory)
+	float surfaceSize[2] = { 0.0f, 0.0f };   // the same surface's width and height in pixels (SurfaceSize, said in kPixelHelpers), sent with it
 	uint32_t halfPixelVersion = 1;
 
 	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
@@ -2085,6 +2097,7 @@ namespace
 		made.vertexRegistersSent = vertexRegistersVersion - 1;
 		made.pixelRegistersSent = pixelRegistersVersion - 1;
 		made.halfPixelPlace = -1;
+		made.surfaceSizePlace = -1;
 		made.halfPixelSent = halfPixelVersion - 1;
 
 		if (made.program)
@@ -2112,6 +2125,7 @@ namespace
 				made.vertexPlaces = PlacesOf(made.program, *setVertexShader);
 				made.pixelPlaces = PlacesOf(made.program, *setPixelShader);
 				made.halfPixelPlace = gl.GetUniformLocation(made.program, "HalfPixel");
+				made.surfaceSizePlace = gl.GetUniformLocation(made.program, "SurfaceSize");
 
 				// each stage's picture: TexN reads stage N
 				BindProgramNow(made.program);
@@ -2288,6 +2302,14 @@ namespace
 	{
 		BindProgramNow(program.program);
 
+		bool const lines = drawingLines || CurrentRenderStates.WireFrameModeIsOn != 0;
+
+		if (lines != halfPixelLines)
+		{
+			halfPixelLines = lines;
+			halfPixelVersion++;
+		}
+
 		if (program.vertexSent != program.vertex->changes)
 		{
 			SendTheConstants(*program.vertex, program.vertexPlaces);
@@ -2316,7 +2338,19 @@ namespace
 		{
 			if (program.halfPixelPlace >= 0)
 			{
-				gl.Uniform2fv(program.halfPixelPlace, 1, halfPixel);
+				float sent[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					sent[i] = halfPixelLines ? halfPixel[i & 1] : halfPixel[i];
+				}
+
+				gl.Uniform4fv(program.halfPixelPlace, 1, sent);
+			}
+
+			if (program.surfaceSizePlace >= 0)
+			{
+				gl.Uniform2fv(program.surfaceSizePlace, 1, surfaceSize);
 			}
 
 			program.halfPixelSent = halfPixelVersion;
@@ -2495,7 +2529,7 @@ namespace
 	};
 
 	const uint64_t kMostStripBytes = 1024 * 1024;
-	const uint64_t kMostListBytes = 1024 * 1024;
+	const uint64_t kMostListBytes = kRenderListMostBytes;   // render_list_cap.h: the editor's callers cut their lists by this number
 	StreamFromMemory strips(2 * kMostStripBytes, 2 * kMostStripBytes);   // a frame's strips (a tall-font letter is 4 corners of 32 bytes); the biggest one fits
 	StreamFromMemory prisms(4 * kMostListBytes, 32 * kMostListBytes);    // a frame's prisms: 4 MB a part at first (about 350,000 corners), 32 MB at most
 
@@ -2799,11 +2833,18 @@ void RenderGL_TakeEveryStagePictureOff()
 // R_BeginScene says it for the window's own surface at the start of every frame. A picture of another size that something draws into (a framebuffer) has to
 // say its own size when it becomes the surface drawn on, and the window's again when the window comes back, or its draws move by the wrong amount. A size under
 // 1 in either way changes nothing.
-void RenderGL_SetHalfPixelFor(int width, int height)
+void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth, int surfaceHeight)
 {
 	if (width < 1 || height < 1)
 	{
 		return;
+	}
+
+	// the whole surface, when the viewport is a part of it (the level editor's box); else the viewport is the surface
+	if (surfaceWidth < 1 || surfaceHeight < 1)
+	{
+		surfaceWidth = width;
+		surfaceHeight = height;
 	}
 
 	// A HAIR LESS THAN HALF A PIXEL, two steps of the card's own grid less (GL_SUBPIXEL_BITS: the card places every corner on a grid of 1 over 2 to that
@@ -2837,10 +2878,20 @@ void RenderGL_SetHalfPixelFor(int width, int height)
 	float const across = 2.0f * shift / (float)width;           // and in the card's -1 to 1 across the surface
 	float const down = -2.0f * shift / (float)height;
 
-	if (across != halfPixel[0] || down != halfPixel[1])
+	// WHAT IS SEEN IN PERSPECTIVE gets exactly half on the screen-sized surface too (added 2026-12-19, measured): the hair above matched the HUD and the pages, whose edges sit on pixel centres, but it moves
+	// every texel of a floor seen at a grazing angle, where a texel is many pixels long, by a tenth of a texel or more; in the level editor's Texture Map frame, against Direct3D 9's, 15,948 pixels
+	// differed by more than 2 steps with the hair on the world and 12,921 with exactly half on everything. So the world has half, and what is on the screen as it is keeps the hair
+	float const acrossWorld = 2.0f * 0.5f / (float)width;
+	float const downWorld = -2.0f * 0.5f / (float)height;
+
+	if (across != halfPixel[0] || down != halfPixel[1] || acrossWorld != halfPixel[2] || downWorld != halfPixel[3] || (float)surfaceWidth != surfaceSize[0] || (float)surfaceHeight != surfaceSize[1])
 	{
 		halfPixel[0] = across;
 		halfPixel[1] = down;
+		halfPixel[2] = acrossWorld;
+		halfPixel[3] = downWorld;
+		surfaceSize[0] = (float)surfaceWidth;
+		surfaceSize[1] = (float)surfaceHeight;
 		halfPixelVersion++;
 	}
 }
@@ -2850,10 +2901,12 @@ const char *RenderGL_VertexHelpers()
 	return kVertexHelpers;
 }
 
-void RenderGL_HalfPixel(float *twoNumbers)
+void RenderGL_HalfPixel(float *fourNumbers)
 {
-	twoNumbers[0] = halfPixel[0];
-	twoNumbers[1] = halfPixel[1];
+	for (int i = 0; i < 4; i++)
+	{
+		fourNumbers[i] = halfPixel[i];
+	}
 }
 
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
@@ -3207,12 +3260,28 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 // A list of triangles from the game's own memory, with the layout given: count corners, a whole number of triangles, stride bytes apart
 // (Direct3D's DrawPrimitiveUP with a list). The shadows' prisms are drawn so (render_gl_shadows.cpp), each piece written into THE PRISMS'
 // STREAM (THE STREAMS FROM MEMORY, above). Added 2026-12-15 for the AvP port.
-bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+// The same for primitives of mode with cornersEach corners to each (3 triangles, 2 lines): one draw of the stream's piece
+static bool DrawPrimitivesFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride, GLenum mode, uint32_t cornersEach)
 {
 	uint64_t const bytes = (uint64_t)count * stride;
 	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
 
-	if (!decl.declaration || !corners || count == 0 || count % 3 != 0 || stride == 0 || bytes > kMostListBytes)
+	// a list over the cap is not drawn, and the log says so ONCE: a silent refusal hid a whole run of the editor's triangles (review finding M1, 2026-12-20)
+	if (bytes > kMostListBytes)
+	{
+		static bool saidSoOnce = false;
+
+		if (!saidSoOnce)
+		{
+			saidSoOnce = true;
+			LogString("The OpenGL renderer refused a list of " + std::to_string(bytes) + " bytes: a list may hold " + std::to_string(kMostListBytes) + " (render_list_cap.h), so it was not drawn. Said once; the run's end line counts every refusal.");
+		}
+
+		refused[kNoBuffers]++;
+		return false;
+	}
+
+	if (!decl.declaration || !corners || count == 0 || count % cornersEach != 0 || stride == 0)
 	{
 		refused[kNoBuffers]++;
 		return false;
@@ -3238,9 +3307,28 @@ bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, u
 	}
 
 	// not counted as a draw, as the strips aren't: Direct3D draws its prisms with DrawPrimitiveUP (d3d_render.cpp)
+	drawingLines = (mode == GL_LINES);
 	UseTheProgram(*program);
-	gl.DrawArrays(GL_TRIANGLES, (GLint)(place / stride), (GLsizei)count);
+	drawingLines = false;
+	gl.DrawArrays(mode, (GLint)(place / stride), (GLsizei)count);
 	return true;
+}
+
+bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return DrawPrimitivesFromMemory(decl, corners, count, stride, GL_TRIANGLES, 3);
+}
+
+// renderer.h's R_DrawLinesFromMemory: a list of lines, two corners each (Direct3D's DrawPrimitiveUP with D3DPT_LINELIST), for the level editor's world lines
+bool R_DrawLinesFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return DrawPrimitivesFromMemory(decl, corners, count, stride, GL_LINES, 2);
+}
+
+// renderer.h's R_DrawListFromMemory: the shadows' list draw, for the level editor's flat triangles as well
+bool R_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
+{
+	return RenderGL_DrawListFromMemory(decl, corners, count, stride);
 }
 
 // ---- STARTING, EACH FRAME, STOPPING (renderer.h, platform.h) ----
@@ -3412,6 +3500,7 @@ void ReleaseDirect3D()
 
 	LogString("The OpenGL renderer refused " + std::to_string(RenderGL_RefusedDraws()) + " draws in this run: " + why);
 
+	RenderGL_ReleasePlainPicture();   // the level editor's plain picture, while the context is still there
 	Tex_DeInit();
 	FrameTiming_Release();   // the card's clock's places (CardClock_Release), as Direct3D 9's end gives back its queries (added 2026-12-15 for the AvP port)
 
@@ -3499,21 +3588,37 @@ void R_StraightTakePictureOff(uint32_t stage)
 	RenderGL_TakeStagePictureOff(stage);
 }
 
-void R_StraightSetTint(uint32_t)   // Direct3D: the texture factor, the colour of the editor's tint pass
+// THE LEVEL EDITOR'S TINT (added 2026-12-19 for the AvP port). Direct3D sets its texture factor (a colour and an alpha, 0xAARRGGBB) and draws the pass with the fixed pipeline; here the pass's
+// pixel shader, tint.psh, reads the colour from its register c22 and a flag from c23 (two no other shader of the game reads, under 32 because the editor's bake compiles every pixel shader as ps_2_0; c200 is lightShapes.fxh's ViewOnPicture, which the light passes set once and read with several shaders). Filled, the untextured polygon is the
+// tint times the corner's colour; not filled, the tint alone, as the lines have it.
+void R_StraightSetTint(uint32_t colour)   // Direct3D: the texture factor, the colour of the editor's tint pass
 {
+	float const tint[4] = { (float)((colour >> 16) & 255u) / 255.0f, (float)((colour >> 8) & 255u) / 255.0f, (float)(colour & 255u) / 255.0f, (float)((colour >> 24) & 255u) / 255.0f };
+
+	RenderGL_SetPixelRegisters(22, tint, 1);
 }
 
-void R_StraightTintFilled(bool)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone
+void R_StraightTintLit(bool lit)   // the tint times the corner's colour, or the tint alone: the shader's flag, the fill left as it is
 {
+	float const flag[4] = { lit ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+	RenderGL_SetPixelRegisters(23, flag, 1);
 }
 
-void R_StraightDrawLines(bool)   // Direct3D: polygons as lines, or filled
+void R_StraightTintFilled(bool filled)   // Direct3D: filled, the picture times the corners' colour; or lines, the picture alone (and its fill mode: solid, or lines again)
 {
+	R_StraightTintLit(filled);
+	R_StraightDrawLines(!filled);   // as Direct3D's body does: an untextured polygon of a lines pass is filled (No Textures), and back to lines after
 }
 
-// The level editor's plain picture of one colour. None is made yet, so nothing is set and the answer is no, as renderer.h says for a card that
-// won't make it.
-bool R_SetPlainPicture(uint32_t)
+void R_StraightDrawLines(bool lines)   // Direct3D: polygons as lines, or filled
 {
-	return false;
+	// Set at once, as Direct3D's fill mode is; the callers put it back themselves (RenderList.cpp), so the game's record of the fill (CurrentRenderStates.WireFrameModeIsOn) stays
+	// what it was. Both sides of a polygon at once: the only way OpenGL 3.3 core gives (render_gl_states.cpp says the same).
+	if (CanCallOpenGL())
+	{
+		gl.PolygonMode(GL_FRONT_AND_BACK, lines ? GL_LINE : GL_FILL);
+	}
 }
+
+// (R_SetPlainPicture, the level editor's plain picture of one colour, is render_gl_textures.cpp's: it is a picture.)

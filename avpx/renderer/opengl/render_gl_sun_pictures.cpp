@@ -33,6 +33,7 @@
 #include "renderer.h"
 #include "render_common.h"        // d3d: the effects and the layouts
 #include "render_gl_passes.h"     // RenderGL_SetVertexRegisters, RenderGL_SetStagePicture
+#include "render_gl_surface.h"    // RenderGL_SetHalfPixelFor
 #include "render_gl_targets.h"
 #include "render_gl_textures.h"   // RenderGL_PictureName
 #include "platform_gl.h"
@@ -317,6 +318,10 @@ namespace
 		gl.PolygonOffset(saved.offsetFactor, saved.offsetUnits);
 		gl.ClearDepth((GLdouble)saved.depthClear);
 		gl.Viewport(saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3]);
+		if (saved.target == 0)
+		{
+			RenderGL_ApplyTheScreenViewport();   // (the level editor's box has its own half pixel)
+		}
 	}
 
 	// One picture's target made, of this side, with a depth of its own: 0, and the log says so, when the card won't make it

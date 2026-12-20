@@ -59,6 +59,16 @@ void RenderSeam_ForgetThePassPictures();
 bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height);
 void *RenderSeam_BodyPictureEnd();
 
+// THE LEVEL EDITOR'S SKY (d3d_render.cpp DrawTheSkyBehindTheEditor; added 2026-12-19 for the AvP port). The editor draws its views with the
+// classic lighting, so the frame has no surface pictures for the sun's pass. In their place this makes two pictures the frame's size, as
+// Direct3D 9's side makes them:
+// - the picture of what is DRAWN, given back: black with alpha 1 wherever the level wrote depth on this frame, black with alpha 0 on the sky.
+//   The sun's pass reads it as the colours and as the normals, so the walls take no light and only the sky gets the sun and the bodies;
+// - a picture of how far each pixel is, in *distance: 0 everywhere, so no air's haze is put on the walls.
+// They are made the first time they are asked for and made again when the frame's size changes; the frame must be that size. 0, and the log
+// says why once, when it isn't, or the pictures can't be made or drawn. RenderSeam_ForgetThePassPictures gives them back with the others.
+void *RenderSeam_EditorDrawnPictures(unsigned int width, unsigned int height, void **distance);
+
 // A PICTURE READ ANOTHER WAY than ScreenPicture's, which is point sampled and held at its edges, from the next rectangle on, until
 // ScreenStopReading takes the stage off (added 2026-12-15 for the AvP port):
 // - RenderSeam_ScreenPictureAs: smooth or point sampled, and repeated or held at its edges across and down (Direct3D's ADDRESSU and ADDRESSV).

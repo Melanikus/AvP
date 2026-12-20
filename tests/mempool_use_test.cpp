@@ -7,10 +7,11 @@
 //
 // WHAT THIS TESTS: mempool.cpp itself, with the game's memory calls as malloc and free: the blocks taken, the bytes handed out, what is left in the block in
 // use, what went outside the 40 blocks (a request over a block, and the blocks all taken), all back to nothing when the level ends, and the words of its
-// log line.
+// log line. Also that every piece starts where any type may live (a multiple of 16 from the block's start) and that what is counted is the rounded size.
 
 #include "mempool.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,9 +57,9 @@ int main()
 
 	PoolAllocateMem(1000);
 	use = Now();
-	Check(use.blocksTaken == 1 && use.bytesHandedOut == 1000 && use.leftInBlock == block - 1000, "the first request takes a block: 1000 bytes out of it");
+	Check(use.blocksTaken == 1 && use.bytesHandedOut == 1008 && use.leftInBlock == block - 1008, "the first request takes a block: 1000 asked, 1008 taken (rounded up to a multiple of 16), and 1008 counted");
 
-	PoolAllocateMem(block - 1000);
+	PoolAllocateMem(block - 1008);
 	use = Now();
 	Check(use.blocksTaken == 1 && use.bytesHandedOut == block && use.leftInBlock == 0, "a request that fills the block exactly stays in it");
 
@@ -95,6 +96,42 @@ int main()
 	ClearMemoryPool();
 	use = Now();
 	Check(use.blocksTaken == 0 && use.bytesHandedOut == 0 && use.leftInBlock == 0 && use.extraBytes == 0, "when the level ends, all of it is back to nothing");
+
+	// EVERY PIECE STARTS ON A MULTIPLE OF 16: a name of any length (a 1-byte one, a 3-byte one) must not move the next piece to an odd place, or a pointer or a number stored in it is misaligned
+	// (undefined behaviour, and a crash on a processor that insists). The blocks come from malloc here (the game's AllocMem there), so the distances are checked, and the first piece's own place
+	// only for the 8 that malloc gives on every system we build for.
+	char *const first = (char *)PoolAllocateMem(1);
+	char *const second = (char *)PoolAllocateMem(8);
+	char *const third = (char *)PoolAllocateMem(3);
+	char *const fourth = (char *)PoolAllocateMem(24);
+	char *const fifth = (char *)PoolAllocateMem(16);
+	Check(((uintptr_t)first % 8) == 0, "the first piece of a level is where malloc put the block (a multiple of 8 at least)");
+	Check(second - first == 16 && third - second == 16 && fourth - third == 16 && fifth - fourth == 32,
+		"pieces of 1, 8, 3, 24 and 16 bytes start 16, 16, 16, 32 apart (each size rounded up to a multiple of 16)");
+	use = Now();
+	Check(use.bytesHandedOut == 16 + 16 + 16 + 32 + 16, "what is counted as handed out is the rounded sizes: 96 for 1 + 8 + 3 + 24 + 16 asked");
+	ClearMemoryPool();
+
+	// THE ROUNDED SIZE is what is compared with what is left: a request that rounds up to exactly the rest stays in the block, and one that rounds past it takes the next block
+	PoolAllocateMem(block - 32);
+	PoolAllocateMem(20);
+	use = Now();
+	Check(use.blocksTaken == 1 && use.leftInBlock == 0, "20 bytes asked with 32 left: rounded to 32, they fill the block exactly and stay in it");
+	PoolAllocateMem(1);
+	use = Now();
+	Check(use.blocksTaken == 2 && use.leftInBlock == block - 16, "with nothing left, even 1 byte takes the next block");
+	ClearMemoryPool();
+
+	PoolAllocateMem(block - 8);
+	use = Now();
+	Check(use.blocksTaken == 1 && use.leftInBlock == 0 && use.extraBytes == 0 && use.bytesHandedOut == block, "a request 8 short of a whole block rounds up to exactly the block: it fits, and no number wraps");
+	ClearMemoryPool();
+
+	// THE REQUEST BIGGER THAN A BLOCK is not rounded: it is given what it asked for, outside the blocks, as before
+	PoolAllocateMem(block + 1);
+	use = Now();
+	Check(use.blocksTaken == 0 && use.extraBytes == block + 1 && use.bytesHandedOut == block + 1, "a request of a block and 1 byte goes outside the blocks at its own size, not rounded");
+	ClearMemoryPool();
 
 	PoolAllocateMem(300 * 1024);
 	use = Now();

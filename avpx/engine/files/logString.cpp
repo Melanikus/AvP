@@ -53,6 +53,12 @@
 #include "log_files.h"
 #include "platform_time.h"
 
+#ifndef _WIN32
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 #include <condition_variable>
 #include <mutex>
 #include <system_error>
@@ -470,6 +476,38 @@ static LONG WINAPI WriteLogBeforeCrash(EXCEPTION_POINTERS *crash)
 }
 #endif
 
+#ifndef _WIN32
+// The Linux crash writer's half that is in this file (the signal handler is the program's own: the editor's, in its crash record). A thread waits for one byte, then writes what the log has waiting
+// (the same try-and-give-up as Windows' filter) and sends one byte back. Its work is the same whoever wakes it.
+static void CrashFlushThread(int wakeRead, int answerWrite)
+{
+	for (;;)
+	{
+		char byte;
+		ssize_t const got = read(wakeRead, &byte, 1);
+
+		if (got < 0 && errno == EINTR)
+		{
+			continue;
+		}
+
+		if (got <= 0)
+		{
+			return;   // the other end is gone
+		}
+
+		if (logWriter)
+		{
+			logWriter->WriteWaitingIfFree();
+		}
+
+		ssize_t const wrote = write(answerWrite, "k", 1);
+
+		(void)wrote;
+	}
+}
+#endif
+
 static void WriteLogAtExit()
 {
 	logWriter->WriteWaiting();
@@ -493,6 +531,52 @@ static LogWriter *TheLogWriter()
 
 	return logWriter;
 }
+
+#ifndef _WIN32
+bool LogStartCrashFlush(int *wakeDescriptor, int *answerDescriptor)
+{
+	static bool started = false;
+
+	if (started || !wakeDescriptor || !answerDescriptor || !TheLogWriter())
+	{
+		return false;
+	}
+
+	int wake[2], answer[2];
+
+	if (pipe2(wake, O_CLOEXEC) != 0)
+	{
+		return false;
+	}
+
+	if (pipe2(answer, O_CLOEXEC | O_NONBLOCK) != 0)
+	{
+		close(wake[0]);
+		close(wake[1]);
+		return false;
+	}
+
+	fcntl(wake[1], F_SETFL, O_NONBLOCK);   // the writing end never waits: a full pipe is a thread that is not reading, and the handler goes on
+
+	try
+	{
+		std::thread(CrashFlushThread, wake[0], answer[1]).detach();
+	}
+	catch (const std::system_error &)
+	{
+		close(wake[0]);
+		close(wake[1]);
+		close(answer[0]);
+		close(answer[1]);
+		return false;
+	}
+
+	started = true;
+	*wakeDescriptor = wake[1];
+	*answerDescriptor = answer[0];
+	return true;
+}
+#endif
 
 void ClearLog()
 {

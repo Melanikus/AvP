@@ -330,6 +330,11 @@ HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIB
 		open_flags |= O_NOFOLLOW;
 	}
 
+	// NEVER WAITED FOR. A pipe named as a level or a settings file, opened for reading, waits until another program opens it for writing, which may never come, and a terminal's name would become the
+	// program's own terminal. So the open is made without waiting (O_NONBLOCK: a pipe with no writer opens at once, and is refused below) and without taking a terminal (O_NOCTTY). Neither flag
+	// changes how a plain file is opened or read. (Fixed 2026-12-20: a save over a pipe hung the editor. tests/linux/put_in_place_linux_test.cpp and level_save_linux_test.cpp, in the editor's repository.)
+	open_flags |= O_NONBLOCK | O_NOCTTY;
+
 	int const fd = open(spelled.c_str(), open_flags, 0644);
 
 	if (fd < 0)
@@ -663,6 +668,10 @@ BOOL GetFileTime(HANDLE file, LPFILETIME created, LPFILETIME accessed, LPFILETIM
 	return TRUE;
 }
 
+// WHAT WINDOWS' CALL DOES, AND THIS NOW DOES: it does not follow the LAST part of the name. A symbolic link is asked about as itself, and says FILE_ATTRIBUTE_REPARSE_POINT (and
+// FILE_ATTRIBUTE_DIRECTORY too when it leads to a folder, as Windows says of a directory link, so a caller that asks "is this a folder?" through a link still gets yes). A link to nothing is
+// there: its name is taken. Before, this asked stat(), which follows the link, so the reparse bit was never set and save_folder.h's "that's a link" refusal never fired on Linux.
+// The parts BEFORE the last are followed, as on Windows: a game folder reached through a link is normal.
 DWORD GetFileAttributesA(LPCSTR path)
 {
 	std::string spelled;
@@ -673,13 +682,26 @@ DWORD GetFileAttributesA(LPCSTR path)
 		return INVALID_FILE_ATTRIBUTES;
 	}
 
-	if (stat(spelled.c_str(), &about) != 0)
+	if (lstat(spelled.c_str(), &about) != 0)
 	{
 		ErrorFromErrno(errno);
 		return INVALID_FILE_ATTRIBUTES;
 	}
 
-	return AttributesOf(about);
+	if (!S_ISLNK(about.st_mode))
+	{
+		return AttributesOf(about);
+	}
+
+	struct stat behind;
+	DWORD attributes = FILE_ATTRIBUTE_REPARSE_POINT;   // alone, not with NORMAL: NORMAL is only for a file with no other attribute
+
+	if (stat(spelled.c_str(), &behind) == 0 && S_ISDIR(behind.st_mode))
+	{
+		attributes |= FILE_ATTRIBUTE_DIRECTORY;
+	}
+
+	return attributes;
 }
 
 DWORD GetFileAttributesW(LPCWSTR path)
@@ -1827,6 +1849,9 @@ HANDLE Posix_HandleOfDescriptor(int descriptor)
 	return made;
 }
 
+// TAKES THE HANDLE AWAY: the descriptor comes out, and the HANDLE is freed, so it must never be used or closed again (the
+// descriptor is now the caller's to close). For a caller that hands the file over to something else, as _open_osfhandle does on
+// Windows (plain_write.h gives it to the C library's FILE). Only to look at the descriptor, use Posix_PeekDescriptor.
 int Posix_DescriptorOfHandle(HANDLE handle)
 {
 	FileHandle *file = FileOf(handle);
@@ -1839,4 +1864,13 @@ int Posix_DescriptorOfHandle(HANDLE handle)
 	}
 
 	return descriptor;
+}
+
+// ONLY LOOKS: the descriptor of an open file's HANDLE, and the HANDLE stays as it was, still the caller's to use and to close.
+// -1 when the HANDLE is not an open file's. For a question asked of an open file (its number, its path, a rename).
+int Posix_PeekDescriptor(HANDLE handle)
+{
+	FileHandle const *file = FileOf(handle);
+
+	return file ? file->fd : -1;
 }

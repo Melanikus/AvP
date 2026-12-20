@@ -208,6 +208,41 @@ void R_StraightTakePictureOff (uint32_t stage);                                 
 void R_StraightSetTint        (uint32_t colour);   // the colour the level editor's tint pass draws its items in, with its see-through part
 void R_StraightTintFilled     (bool filled);       // the tint pass's untextured polygon filled with its tint times its light; false: back to the pass's plain lines
 void R_StraightDrawLines      (bool lines);        // polygons drawn as lines, or filled
+void R_StraightTintLit        (bool lit);          // OpenGL only (the tint shader's flag alone, the fill left as it is): the tint times the corner's colour, or the tint alone; the editor's outline pass asks it
+// THE LEVEL EDITOR'S TINT PASS on a renderer that isn't Direct3D 9 (d3d_render.cpp's DrawTheSelectedInGreen: Direct3D 9 sets these itself with a state block). Begin sets what the pass needs
+// (lines: no mixing and the polygons as lines; else the tint mixed by its own alpha and the polygons filled; the depth tested and not written; both sides drawn; a hair nearer than the
+// polygon it marks) and notes what was set; End puts the card, and the record of it, back as it was. The renderer that draws nothing does neither.
+void R_BeginEditorTintPass    (bool lines, float depthBias = -0.00002f);   // depthBias: Direct3D's DEPTHBIAS, in the depth range 0 to 1 (the Filled polyline outlines ask for their own)
+void R_EndEditorTintPass      ();
+// THE LEVEL EDITOR'S FLAT DRAWS on a renderer that isn't Direct3D 9 (d3d_render.cpp's DrawEditorTrianglesOf, and the lines beside it: Direct3D 9 keeps its state in a state block). Begin notes the record
+// of mixing and of depth writes (the caller changes them run by run through ChangeTranslucencyMode and ChangeZWriteEnable) and sets Direct3D's depth bias (its DEPTHBIAS, in the depth range 0 to 1,
+// negative: nearer) as a polygon offset; End puts the record and the card back. The depth test, both sides drawn and the fill are left as the card has them, as Direct3D's pass leaves them.
+void R_BeginEditorFlatPass    (float depthBias);
+void R_EndEditorFlatPass      ();
+// THE LEVEL EDITOR'S THREE ORTHOGRAPHIC VIEWS (point and track editing: DrawEditorOrthoViews) on a renderer that isn't Direct3D 9, which keeps its state in a state block. Begin notes the card (the
+// viewport, the depth test, the culling, the scissor, the mixing and the depth writes) and sets what the views need: the viewport is the box of the window the 640 by 480 screen is laid over (x, y from the
+// window's top left, in pixels), no depth test or depth writes, no mixing, both sides drawn, the scissor test on. Scissor cuts the drawing to a box of the window (the same measures); End puts the card back.
+void R_BeginEditorOrthoPass   (int boxLeft, int boxTop, int boxWidth, int boxHeight);
+void R_EditorOrthoScissor     (int x, int y, int width, int height);
+void R_EndEditorOrthoPass     ();
+// A list of triangles from the game's own memory, with the layout given: count corners (a whole number of triangles), stride bytes apart (Direct3D 9's DrawPrimitiveUP with a list), drawn with the
+// effect that is set. False when nothing was drawn. The level editor's flat triangles are drawn so on OpenGL; the renderer that draws nothing draws none.
+bool R_DrawListFromMemory     (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
+// THE EDITOR'S TRIANGLE GROUPS' OCCLUSION QUERIES on a renderer that isn't Direct3D 9 (R_EditorTriangleGroupPixels says what they answer): Collect gives each answer that has come back from the frame
+// before to the callback (group, pixels that passed the depth test) and lets those queries go; Begin and End round the draw of one group's triangles make the query for the next frame's Collect.
+void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels));
+void R_EditorGroupPixelsBegin (int group);
+void R_EditorGroupPixelsEnd   ();
+
+// The same for lines (the level editor's world lines, Direct3D 9's D3DPT_LINELIST): count corners, a whole number of lines (two each), stride bytes apart, drawn with the effect that is set, one
+// pixel wide: OpenGL 3.3 core has no wide line, and the editor draws its thick ones as five thin copies. False when nothing was drawn; the renderer that draws nothing answers false.
+bool R_DrawLinesFromMemory    (class VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride);
+// The level editor's view in a BOX of its window (R_SetEditorMainViewport; its split screen and the Sky Map's ground inset), on a card whose viewport is the renderer's to set: Direct3D 9 sets and puts
+// back its own viewport object and does not call these. Box makes the card's viewport the box (x, y from the window's top left, in pixels) for the world's drawings, Whole puts the whole window back.
+// ClearBox clears a box of the window to a colour (0xAARRGGBB), and its depth as well when asked, whatever was drawn there; the box is cut to the window.
+void R_StraightBoxViewport    (int x, int y, int width, int height);
+void R_StraightWholeViewport  ();
+void R_StraightClearBox       (int x, int y, int width, int height, unsigned int colour, bool depthToo);
 // The level editor's Untextured (R_SetEditorUntextured): a picture of 1 by 1 pixel of that colour on stage 0, made again when the colour
 // changes. False when the card won't make it; then nothing is set.
 bool R_SetPlainPicture        (uint32_t colour);
@@ -324,6 +359,10 @@ void R_SetEditorSkyBehind(bool on);
 int const kEditorMostPictures = 64;
 int const kEditorPictureMostSide = 2048;
 bool R_SetEditorPicture		(int number, const unsigned int *argb, int width, int height);
+// An editor picture (the numbers R_SetEditorPicture was given, with the version that call's count of changes has reached) laid on stage 0 for a renderer that isn't Direct3D 9: the card's copy is made the
+// first time it is asked for and again when the version moves, its sides stretched to the card's powers of two when they are not, read smoothly and repeated past its edges, as Direct3D 9's draw of a run with
+// a picture has it. The next picture the game sets on stage 0 takes it off. False, and nothing set, when the card makes none (the triangles are then drawn in their own colour); the renderer that draws nothing answers false.
+bool R_SetEditorPictureOnStage	(int number, unsigned int version, const unsigned int *argb, int width, int height);
 // How many pixels of the triangle group with this number were drawn (passed the depth test) in the last frame whose answer has come back: 0 is "hidden" (by the level, or off the screen), -1 is "not known (yet)".
 // One frame late. Editor only: the game never sets a group, so it never asks.
 int R_EditorTriangleGroupPixels(int group);

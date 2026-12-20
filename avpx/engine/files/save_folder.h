@@ -124,6 +124,7 @@ static const char *const kSaveFolderGivenNotWhole = "the folder isn't a whole pa
 static const char *const kSaveFolderGivenWholeDrive = "the folder is a whole drive";
 static const char *const kSaveFolderGivenStream = "the folder's path has a colon after its drive letter, which names a hidden stream, not a folder";
 static const char *const kSaveFolderGivenGoesUp = "the folder's path has a \"..\" part";
+static const char *const kSaveFolderGivenControl = "the folder's path has a control character in it (a new-line, a tab, an escape ...), which never belongs in a folder's name: the folder is not used, and nothing in it is touched or deleted (files already there stay where they are; rename the folder to use it)";
 static const char *const kSaveFolderGivenPartEnding = "a part of the folder's path ends in a dot or a space";
 static const char *const kSaveFolderGivenTwoSlashes = "the folder's path ends in more than one slash";
 static const char *const kSaveFolderGivenTooLong = "the folder's path is too long to leave room for the game's file names";
@@ -132,16 +133,23 @@ static const char *const kSaveFolderGivenAFile = "that's a file, not a folder";
 static const char *const kSaveFolderGivenLink = "that's a link, or another reparse point, not a plain folder";
 
 // Can the game keep its files in folder? It gives back 0 if it can, and then out (room for outSize letters) holds the folder, ending in
-// exactly one '\', ready for a file's name. Otherwise it gives back why not, and out is empty. The folder must be:
+// exactly one '\' (on Linux one '/'), ready for a file's name. Otherwise it gives back why not, and out is empty. The folder must be:
 // - a whole path from a drive letter, "C:\..." or "C:/...". Refused: a path from the current folder ("settings"), from the top of the
 //   current drive ("\settings"), a drive's own current folder ("C:settings"), another computer's ("\\server\share") and Windows' own
 //   device names ("\\.\", "\\?\").
-// - not a whole drive ("C:\"), with no colon after the drive letter, no ".." part, and no part ending in a dot or a space;
+//   On Linux: a whole path from the top of the disk, "/...". Refused: a path from the current folder ("settings", "./settings").
+//   (Added 2026-12-19 for the Linux editor.)
+// - not a whole drive ("C:\"; on Linux the top of the disk, "/"), with no colon after the drive letter (Windows only: Linux has no hidden
+//   streams), no ".." part, and no part ending in a dot or a space;
+// - without a control character (a new-line, a tab, an escape ...) anywhere in it;
 // - ending in at most one slash, which is given back as '\';
 // - short enough that the game's longest file name still fits after it (kSaveFolderLongestName), within MAX_PATH;
 // - a plain folder that's there: not a file, and not a link or any other reparse point. That's asked of the folder's own name, never of
 //   what a link points to (GetFileAttributesA doesn't follow the last part of a path), and without its last slash, which would make
 //   Windows go through a link to the folder behind it.
+// THE FOLDERS ABOVE THE LAST PART ARE NOT JUDGED FOR LINKS, ON PURPOSE (our rule, made 2026-12-20 after an objection in review, so that the next reader sees it was decided, not forgotten):
+// /home, Documents, a Steam library or a moved Documents folder are links on many machines, and refusing them would stop the editor for the people it is for. The last part is judged, and what the
+// editor itself creates below the save folder is created without following links (plain_write.h).
 inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t outSize)
 {
 	if (out && outSize)
@@ -154,11 +162,26 @@ inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t
 		return kSaveFolderGivenNothing;
 	}
 
+#ifdef _WIN32
 	bool const driveLetter = (folder[0] >= 'A' && folder[0] <= 'Z') || (folder[0] >= 'a' && folder[0] <= 'z');
 	if (!driveLetter || folder[1] != ':' || (folder[2] != '\\' && folder[2] != '/'))
 	{
 		return kSaveFolderGivenNotWhole;
 	}
+
+	size_t const wholeDrive = 2;   // "C:", its slash taken off below
+	size_t const firstPart = 3;    // the first part starts just after the drive's slash
+	char const lastSlash = '\\';
+#else
+	if (folder[0] != '/')
+	{
+		return kSaveFolderGivenNotWhole;
+	}
+
+	size_t const wholeDrive = 0;   // "/", the top of the disk, its slash taken off below
+	size_t const firstPart = 1;    // the first part starts just after it
+	char const lastSlash = '/';
+#endif
 
 	// Its length is found looking no further than MAX_PATH, so a path with no end is never read past that
 	size_t const length = strnlen(folder, MAX_PATH);
@@ -168,29 +191,44 @@ inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t
 	}
 	std::string path(folder, length);
 
+	// A control character anywhere in it (a new-line, a tab, an escape, a delete): a path with one is refused. Linux allows such names, and every word the game or the editor says about the
+	// folder (its log, a status line, a message) would carry the character into a line of its own. (Added 2026-12-20: tests/linux/save_folders_linux_test.cpp.)
+	for (size_t i = 0; i < path.length(); i++)
+	{
+		unsigned char const letter = (unsigned char)path[i];
+
+		if (letter < 0x20 || letter == 0x7f)
+		{
+			return kSaveFolderGivenControl;
+		}
+	}
+
+#ifdef _WIN32
 	if (path.find(':', 2) != std::string::npos)
 	{
 		return kSaveFolderGivenStream;
 	}
+#endif
 
-	// One slash at its end is taken off here, and put back as '\' at the end. A second one is refused.
+	// One slash at its end is taken off here, and put back as lastSlash at the end. A second one is refused. What is left has to be more
+	// than the whole drive (or on Linux the top of the disk), which also means it is never empty when its last letter is read
 	if (path.back() == '\\' || path.back() == '/')
 	{
 		path.pop_back();
+	}
+	if (path.length() <= wholeDrive)
+	{
+		return kSaveFolderGivenWholeDrive;
 	}
 	if (path.back() == '\\' || path.back() == '/')
 	{
 		return kSaveFolderGivenTwoSlashes;
 	}
-	if (path.length() <= 2)
-	{
-		return kSaveFolderGivenWholeDrive;
-	}
 
 	// Each part, between two slashes or at the end, from just after the drive's slash. A ".." part goes up a folder. A part that ends in a
 	// dot or a space is refused too: Windows drops those from the end of a name, so ".. " could become "..", and no folder can be made
 	// with such a name anyway (the game's rule for level file names refuses them as well: level_file_name.h).
-	for (size_t start = 3; start <= path.length(); )
+	for (size_t start = firstPart; start <= path.length(); )
 	{
 		size_t end = path.find_first_of("\\/", start);
 		if (end == std::string::npos)
@@ -230,7 +268,7 @@ inline const char *SaveFolder_WhyNotUsable(const char *folder, char *out, size_t
 	}
 
 	memcpy(out, path.c_str(), path.length());
-	out[path.length()] = '\\';
+	out[path.length()] = lastSlash;
 	out[path.length() + 1] = 0;
 	return 0;
 }

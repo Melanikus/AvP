@@ -2,7 +2,8 @@
 // 2026-12-16 for the AvP port. The HLSL file says what the pass draws and why, with every register of it: change a number there and here together. What differs is what editorBall.psh.glsl
 // says differs: the depth is gl_FragDepth, clip() is discard, and no AlphaTested (the editor draws with Direct3D's alpha test off; the shadow's alpha is the hole's own and the light's is 0).
 
-#include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here
+// lightShapes.fxh: skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here (a line with that word in it says nothing else: render_gl.cpp, THE RULES FOR A GLSL FILE)
+#include "lightShapes.fxh"
 #include "skyBody.fxh"
 #include "holeLook.fxh"
 #include "holeGas.fxh"

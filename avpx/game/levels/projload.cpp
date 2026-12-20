@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-20 for the AvP port:
+//   a sequence's frames are linked by naming the previous frame's member, never the address of a member of the packed KEYFRAME_DATA
 // Modified 2026-12-14 for the AvP port:
 //   a level's ships in the sky (AVPXSHIP, avpx/game/weather-water/ship_record.h) are read, held to the level's limits and to their star system, and kept for the
 //   sky's drawing (AvPxData_Ships)
@@ -1078,7 +1080,9 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 
 			for (int i=0;i<all_seq->num_sequences;i++)
 			{
-				KEYFRAME_DATA ** next_frame_ptr=&seqa_p->first_frame;
+				// the frame before the one being made, so its Next_Frame is set by NAME: KEYFRAME_DATA is packed (hmodel.h), so Next_Frame is not on a multiple of
+				// 8 and the address of it is never taken (a KEYFRAME_DATA ** is read and written as if aligned: undefined behaviour). By its name the compiler makes the safe access
+				KEYFRAME_DATA * previous_frame=0;
 				KEYFRAME_DATA * delta_frame=0;
 
 				Object_Animation_Sequence* seq=&all_seq->sequences[i];
@@ -1125,9 +1129,16 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 
 					kfd->last_frame=0; //if this is in fact the last frame , then this will be changed later
 
-					//set up previous frames next pointer
-					*next_frame_ptr=kfd;
-					next_frame_ptr=&kfd->Next_Frame;
+					//set up previous frames next pointer (by name: see previous_frame above)
+					if (previous_frame)
+					{
+						previous_frame->Next_Frame=kfd;
+					}
+					else
+					{
+						seqa_p->first_frame=kfd;
+					}
+					previous_frame=kfd;
 
 					if(frame->flags & HierarchyFrameFlag_DeltaFrame)
 					{
@@ -1278,7 +1289,9 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 				}
 
 				int num_frames = (int)frame_array.size();
-				KEYFRAME_DATA ** next_frame_ptr=&seqa_p->first_frame;
+				// the frame before the one being made, so its Next_Frame is set by NAME: KEYFRAME_DATA is packed (hmodel.h), so Next_Frame is not on a multiple of
+				// 8 and the address of it is never taken (a KEYFRAME_DATA ** is read and written as if aligned: undefined behaviour). By its name the compiler makes the safe access
+				KEYFRAME_DATA * previous_frame=0;
 				KEYFRAME_DATA * delta_frame=0;
 
 				KEYFRAME_DATA * kfd=0;
@@ -1320,9 +1333,16 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 					}
 					kfd->last_frame=0; //if this is in fact the last frame , then this will be changed later
 
-					//set up previous frames next pointer
-					*next_frame_ptr=kfd;
-					next_frame_ptr=&kfd->Next_Frame;
+					//set up previous frames next pointer (by name: see previous_frame above)
+					if (previous_frame)
+					{
+						previous_frame->Next_Frame=kfd;
+					}
+					else
+					{
+						seqa_p->first_frame=kfd;
+					}
+					previous_frame=kfd;
 
 					if (frame->flags & HierarchyFrameFlag_DeltaFrame)
 					{

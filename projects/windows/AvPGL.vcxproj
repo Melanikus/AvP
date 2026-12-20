@@ -623,6 +623,7 @@
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl.cpp" />
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_card.cpp" />
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_compare.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_editor_sky_map.cpp" />
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_fall.cpp" />
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_rain.cpp" />
     <ClCompile Include="..\..\avpx\renderer\opengl\render_gl_screen.cpp" />
