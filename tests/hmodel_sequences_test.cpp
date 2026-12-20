@@ -12,17 +12,22 @@
 //   - a model that can play (the control: the refusals are not an InitHModelSequence that refuses everything): the controller starts its sequence;
 //   - the pure lookups of hmodel_sequences.h: HModel_FindSequence (none for no section, none for a section without sequences, the number asked for, the first one for a number the file lacks),
 //     HModel_WhyNotStarted, and HModel_WhyItCannotPlay (a section far down that lacks a sequence is found and named; a chain too deep is refused).
+//   - the loader (projload.cpp, which is not built here: its text is read): a section with no animation sequence, and a sequence with no frames, are refused as the model is built.
 // RED BEFORE THE FIX: on the code as it was, the first InitHModelSequence on the empty controller ends the test with the segmentation fault (no line after "empty controller" is printed).
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "3dc.h"
 #include "hmodel.h"
+#include "dynblock.h"
 #include "hmodel_sequences.h"
+#include "strategy_def.h"
 #include "level_numbers.h"
 #include "logstring.h"
 
@@ -56,6 +61,27 @@ int DIV_FIXED(int a, int b)
 
 static KEYFRAME_DATA oneFrame;
 
+// One folder up from this file's, the game's source files (/FC in the .args makes __FILE__ the whole path); empty if one can't be read
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+	all << file.rdbuf();
+	return all.str();
+}
+
+// a hierarchy that can play, to hand to the template calls
+static SEQUENCE ghostSequence[1];
+static SECTION playableRootForGhosts;
+
 // A section with the given number of sequences (each starting at oneFrame, or at nothing), no children
 static SECTION MadeSection(int sequences, SEQUENCE *array, SECTION **children = NULL)
 {
@@ -70,7 +96,11 @@ static SECTION MadeSection(int sequences, SEQUENCE *array, SECTION **children = 
 
 int main()
 {
-	setvbuf(stdout, NULL, _IONBF, 0);   // a crash must not take the lines before it with it
+	setvbuf(stdout, NULL, _IONBF, 0);
+
+	ghostSequence[0].first_frame = &oneFrame;
+	playableRootForGhosts.num_sequences = 1;
+	playableRootForGhosts.sequence_array = ghostSequence;   // a crash must not take the lines before it with it
 
 	// ---- the pure lookups
 	puts("The lookups:");
@@ -165,6 +195,16 @@ int main()
 
 	char const *const deep = HModel_WhyItCannotPlay(&chain[0], &named);
 	Check(deep != NULL && strstr(deep, "too deep") != NULL, "sections nested 70 deep are refused (a bound: nothing from a file can make the walk run away)");
+
+	// ---- the loader: projload.cpp is not built into this test, so its text is read (as sequence_places_test does)
+	puts("The loader refuses what cannot play (projload.cpp, read as text):");
+	std::string const projload = ReadSourceFile("avpx/game/levels/projload.cpp");
+	Check(!projload.empty(), "projload.cpp could be read");
+	std::string::size_type const noFramesAt = projload.find("if (seq->num_frames == 0)");
+	std::string::size_type const noSequencesAt = projload.find("if (currsection->num_sequences <= 0 || currsection->sequence_array == 0)");
+	std::string::size_type const childrenStart = projload.find("currsection->Children = 0;");
+	Check(noFramesAt != std::string::npos && projload.find("return 0;", noFramesAt) < noFramesAt + 400, "a sequence with no frames (the first reader) is refused, as the second reader refuses it");
+	Check(noSequencesAt != std::string::npos && childrenStart != std::string::npos && noSequencesAt < childrenStart && projload.find("return 0;", noSequencesAt) < noSequencesAt + 200, "a section with no animation sequence is refused where the sections are built, before its children are");
 
 	// ---- the control: a model that can play is started
 	puts("The control (a model that can play):");

@@ -1459,6 +1459,13 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 		}
 	}
 
+	// Every section of a model is asked for a sequence whenever one starts (Init_Sequence_Recursion), so a section with none cannot be played: the model is refused here as one whose
+	// sequence has no frames is (build_hierarchy gives back 0, and the caller stops on the model, in words). The root with none was never taken (it is left out above); this is the rest.
+	if (currsection->num_sequences <= 0 || currsection->sequence_array == 0)
+	{
+		return 0;
+	}
+
 	currsection->Children = 0;
 
 	List <Object_Hierarchy_Chunk *> h_children = ohc->list_h_children();
