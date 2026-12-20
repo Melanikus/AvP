@@ -7,17 +7,17 @@ OpenGL), and is designed to be easily brought to new platforms and renderers.
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
-**Note:** I went a bit wild here: this build has all the AvPx features I wished I could have added while working with Barry on the 3D
-pipeline in the 2010s. AvPx draws between 30 and 50 passes per frame for its stencil shadows (Carmack's reverse) and its shaders, and
-brings a lot of new code for the sky, custom water and more. The settings switch the game back to its stock AvP look at any moment.
+**Note:** I went a bit wild here. This build has every AvPx feature I wished I could have added while working with Barry on the 3D
+pipeline in the 2010s. AvPx draws 30 to 50 passes per frame for its stencil shadows (Carmack's reverse) and shaders, and brings a lot
+of new code for the sky, custom water and more. The settings can switch the game back to its stock AvP look at any time.
 
 My work with Astro_Muppet/Python is in this build too: the shotgun, revolver, M79 grenade launcher, sniper rifle and Predator spear.
 
 AvPx also changes alien and NPC behaviour a great deal, including a 3D A* grid pathfinder that lets aliens "auto-crawl" along walls.
-All of it can be turned on and off.
+All of it can be switched on and off.
 
-Apart from the new weapons and the aliens' crawling, the gameplay is unchanged, and console commands or options turn everything back
-to stock AvP's look and behaviour.
+Apart from the new weapons and the aliens' crawling, the gameplay is unchanged, and console commands or options can turn everything
+back to stock AvP's look and behaviour.
 
 ## Where the code is
 
@@ -134,19 +134,18 @@ under "When the Take-outs check fails", says what to do.
 
 ## Thanks
 
-An immense thank you to Barry Duncan and his decoder work, which gave us the first 1:1 game experience with a custom build, and for
-rescuing the game from abandonware in the early 2010s. Forwarding Barry's page credit (now down, kept by the Internet Archive:
-[homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/)) to the rest of
-the team I never met:
+An immense thank you to Barry Duncan for rescuing the game from abandonware in the early 2010s, and for his decoder work, which gave
+us the first custom build with a 1:1 game experience. I'm forwarding the credits from Barry's page (now down, but kept by the Internet
+Archive: [homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/)) to the
+rest of the team, whom I never met:
 
 > "Big thanks to Melanikus (who is techically part of the "team"), blueshogun96, bassquake, Plagman, Visper, Clockface,
 > l11l1VeNoM1l11l, dla and relnev, Aaron R. and anyone at the awesome Vogons forum who suggested bug fixes and everyone else who
 > helped (sorry if I forgot anyone!)"
 
-Thanks to Olde for keeping the community together for so long, continuously making content, and recording AvP's history for so many
-years.
+Thanks to Olde for keeping the community together for so long, and for making content and recording AvP's history for so many years.
 
-Most of all, thanks to Mupp, who had patience with my hyperactive kid self learning 3D Studio, and helped me take my first steps into
-coding, forever changing my life.
+Most of all, thanks to Mupp, who was patient with the hyperactive kid I was while I learned 3D Studio and who helped me take my first
+steps into coding, which changed my life forever.
 
 Finally, thanks to Rebellion for releasing the best AvP game ever made.
