@@ -547,6 +547,14 @@ void GLTarget_BindScreen(void)
 	bound = 0;
 }
 
+// The level editor's box: after a draw puts the card back, the view's own viewport is put back too (render_gl_screen.cpp makes it; the surface pictures call it). Not linked here, so it is stood in, and COUNTED
+static int viewportCalls = 0;
+
+void RenderGL_ApplyTheScreenViewport()
+{
+	viewportCalls++;
+}
+
 bool GLTarget_CopyWorldDepth(GLTargetId id)
 {
 	copyCalls++;
@@ -765,9 +773,11 @@ int main()
 	ShadowSurfaceBias = -0.000001f;   // the game's own default
 	TheCardIsInAnOddState();
 	CardState const beforeDraw = card;
+	int const viewportBefore = viewportCalls;
 
 	NoDrawSeenYet();
 	Check("a whole draw says yes", AskedDraw());
+	Check("a whole draw puts the editor's viewport back, once, after the card's settings", viewportCalls == viewportBefore + 1, viewportCalls, viewportBefore + 1);
 	Check("a whole draw: the list is drawn once, with the surface shader and its layout, with no relief", listDrawn == 1 && lastEffect == 7 && lastDeclaration == d3d.surfaceDecl && !lastWithRelief && !lastWithHeight && !lastBackwards, listDrawn, lastEffect);
 	Check("while the list is drawn: depth tested against the world's (not greater), no depth written", seenWhileDrawn.depthTest && seenWhileDrawn.depthFunction == (GLint)GL_LEQUAL && seenWhileDrawn.depthWrites == GL_FALSE, seenWhileDrawn.depthTest, seenWhileDrawn.depthFunction);
 	Check("while the list is drawn: every colour written, nothing mixed, both sides, no stencil", seenWhileDrawn.colourWrites[0] == GL_TRUE && seenWhileDrawn.colourWrites[1] == GL_TRUE && seenWhileDrawn.colourWrites[2] == GL_TRUE
