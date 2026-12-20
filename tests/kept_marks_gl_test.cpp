@@ -1,4 +1,4 @@
-// The test of DrawTheKeptMarks' OpenGL body, the level editor's marks under AvPx's lighting. Written 2026-12-20 by Melanikus (Hicks)
+// The test of DrawTheKeptMarks' OpenGL body, the level editor's marks under AvPx's lighting. Written 2026-12-20
 // for the AvP port.
 //
 // WHAT IT'S FOR: on Direct3D 9 the level editor's kept marks (the green of a block with a strategy, and look 2's unlit redraw under the lights) are drawn by DrawTheKeptMarks. On OpenGL
