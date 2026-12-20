@@ -135,7 +135,7 @@ under "When the Take-outs check fails", says what to do.
 ## Thanks
 
 An immense thank you to Barry Duncan and his decoder work, which gave us the first 1:1 game experience with a custom build, and for
-rescuing the game from abandonware in the early 2010s. Forwarding Barry's page (now down, kept by the Internet Archive:
+rescuing the game from abandonware in the early 2010s. Forwarding Barry's page credit (now down, kept by the Internet Archive:
 [homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/)) to the rest of
 the team I never met:
 
