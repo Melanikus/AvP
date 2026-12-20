@@ -284,3 +284,4 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" bash -c 'glxinfo -B 2>&1 | grep -E "OpenGL (renderer|version)" || true'
           xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-gl-hostile-tests.sh "$third"
           xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-x11-tests.sh "$third"
+          bash tests/linux/run-utf8-tests.sh "$third"
