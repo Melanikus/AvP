@@ -5085,6 +5085,8 @@ STRATEGYBLOCK *MakeNewCorpse()
 			RemoveBehaviourStrategy(sbPtr);
 			return NULL;
 		}		
+		// The model controller is cleared first: the block comes from malloc, and what Dispel_HModel and the drawing read of a controller that was never given a model must not be what the heap held
+		memset(&corpseData->HModelController, 0, sizeof(corpseData->HModelController));
 		sbPtr->SBdataptr = (void *)corpseData;
 		corpseData->SoundHandle  = SOUND_NOACTIVEINDEX;
 		corpseData->SoundHandle2 = SOUND_NOACTIVEINDEX;

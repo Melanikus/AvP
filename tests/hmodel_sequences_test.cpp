@@ -201,15 +201,21 @@ int main()
 	// ---- a model that is not there at all (NULL root): the five other ways in
 	puts("A model that is not there (a NULL root):");
 	HMODELCONTROLLER gone;
-	memset(&gone, 0, sizeof(gone));
-	gone.Playing = 1;
-	gone.Looped = 1;
+	memset(&gone, 0xA5, sizeof(gone));   // a controller in memory that held something else (a corpse's block comes from malloc), not a zeroed static
 	size_t const goneLogged = logged.size();
 	Create_HModel(&gone, NULL);
 	Check(gone.Root_Section == NULL && gone.section_data == NULL && gone.Playing == 0, "Create_HModel with no root leaves the controller with no model, not playing");
+	Check(gone.Deltas == NULL && gone.keyframe_flags == 0 && gone.FrameStamp == -1 && gone.Tweening == 0 && gone.Looped == 0 && gone.LoopAfterTweening == 0 && gone.DisableSounds == 0 && gone.Seconds_For_Sequence == ONE_FIXED, "and EVERY field of it is set, not only those three (Deltas NULL, flags 0, frame stamps -1: none is what the memory held)");
 	Check(logged.size() == goneLogged + 1 && logged.back().find("Create_HModel") != std::string::npos, "and says so, naming Create_HModel");
 	Create_HModel(&gone, NULL);
 	Check(logged.size() == goneLogged + 1, "the same place asking again adds no line");
+
+	{
+		// what every thing made from a controller ends with: Dispel_HModel frees what Deltas names and the section data; on a controller that was never given a model it must free nothing
+		HMODELCONTROLLER copy = gone;
+		Dispel_HModel(&copy);
+		Check(copy.Deltas == NULL && copy.section_data == NULL, "Dispel_HModel on it frees nothing and comes back (it did free what the heap had left in Deltas)");
+	}
 
 	HMODELCONTROLLER goneBefore = gone;
 	InitHModelTweening(&gone, ONE_FIXED >> 3, 10, 3, ONE_FIXED, 0);
@@ -250,6 +256,9 @@ int main()
 	std::string::size_type const provedAtLf = ghosts.find("ProveHModel_Far(&corpseData->HModelController,sbPtr);\n\tMakeCorpseNear(sbPtr);");
 	std::string::size_type const provedHere = provedAt != std::string::npos ? provedAt : provedAtLf;
 	Check(noModelAt != std::string::npos && provedHere != std::string::npos && noModelAt < provedHere && ghosts.find("return NULL;", noModelAt) < noModelAt + 400, "TEXT PIN: the corpse maker refuses a corpse with no model BEFORE it proves the model and makes the corpse near");
+	std::string::size_type const clearAt = ghosts.find("memset(&corpseData->HModelController, 0, sizeof(corpseData->HModelController));");
+	std::string::size_type const setDataAt = ghosts.find("sbPtr->SBdataptr = (void *)corpseData;");
+	Check(clearAt != std::string::npos && setDataAt != std::string::npos && clearAt < setDataAt, "TEXT PIN: a new corpse's model controller is cleared where its block is made (malloc), before anything can give the corpse up");
 	std::string::size_type const nearAt = corpses.find("void MakeCorpseNear(STRATEGYBLOCK *sbPtr)");
 	std::string::size_type const nearGuard = corpses.find("if (corpseData->HModelController.section_data == NULL)", nearAt);
 	std::string::size_type const nearAlloc = corpses.find("AllocateModuleObject(&tempModule);", nearAt);

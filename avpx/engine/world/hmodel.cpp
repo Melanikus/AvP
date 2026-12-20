@@ -590,9 +590,18 @@ void Create_HModel(HMODELCONTROLLER *controller, SECTION *root)
 	if (root == NULL)
 	{
 		HModel_SayModelIsNotThere("Create_HModel");
-		controller->Root_Section = NULL;
-		controller->section_data = NULL;
-		controller->Playing = 0;
+
+		// A WHOLE empty controller, not three fields of one: its block may be memory that held something else (a corpse's comes from malloc), and Dispel_HModel, which every thing made from it ends with,
+		// frees what Deltas names. So every field is set, as the normal way below sets them; the fields the normal way leaves for InitHModelSequence (Sequence_Type, Sub_Sequence, keyframe_flags) are 0.
+		memset(controller, 0, sizeof(*controller));
+		controller->Seconds_For_Sequence = ONE_FIXED;
+		controller->timer_increment = ONE_FIXED;
+		controller->FrameStamp = -1;
+		controller->View_FrameStamp = -1;
+		controller->After_Tweening_Sequence_Type = -1;
+		controller->After_Tweening_Sub_Sequence = -1;
+		controller->AT_seconds_for_sequence = ONE_FIXED;
+		controller->Tweening = Controller_NoTweening;
 		return;
 	}
 
