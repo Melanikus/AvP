@@ -18,6 +18,9 @@
  */
 
 /*
+ * Modified 2026-12-20 for the AvP port (the Linux editor's video import):
+ *   SM-P30: OpenMemory: the film is read from bytes the caller holds (the Linux editor's video import gives a decoder the file's bytes, never a path); the stream's own memory reader, a bounded seek, no copy
+ *
  * Modified 2026-11-03 by Melanikus for the AvP port:
  *   SM-P11: short reads return 0 instead of stack garbage; add Is_Failed()
  *
@@ -61,13 +64,35 @@ bool FileStream::Open(const std::string &fileName)
 	return true;
 }
 
+bool FileStream::OpenMemory(const uint8_t *bytes, size_t size)
+{
+	Close();
+
+	if (!bytes || size == 0 || size > 2147483647u)
+	{
+		return false;
+	}
+
+	memory.Set(bytes, size);
+	static_cast<std::ios &>(file).rdbuf(&memory);   // the stream reads from the bytes (this also clears its state)
+	usingMemory = true;
+	return true;
+}
+
 bool FileStream::Is_Open()
 {
-	return file.is_open();
+	return usingMemory || file.is_open();
 }
 
 void FileStream::Close()
 {
+	if (usingMemory)
+	{
+		usingMemory = false;
+		static_cast<std::ios &>(file).rdbuf(file.rdbuf());   // the stream's own file buffer again
+		memory.Set(nullptr, 0);
+	}
+
 	file.close();
 }
 

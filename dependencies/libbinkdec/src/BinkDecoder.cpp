@@ -81,7 +81,8 @@ static BinkDecoder *GetDecoder(const BinkHandle &handle)
 	return classInstances[handle.instanceIndex];
 }
 
-BinkHandle Bink_Open(const char* fileName)
+// one place for both opens: a file by its name, or (BK-P30) bytes the caller holds
+static BinkHandle OpenDecoder(const char *fileName, const uint8_t *bytes, size_t size)
 {
 	BinkHandle newHandle;
 	newHandle.isValid = false;
@@ -95,7 +96,7 @@ BinkHandle Bink_Open(const char* fileName)
 	try
 	{
 		newDecoder = new BinkDecoder();
-		if (newDecoder->Open(fileName))
+		if (bytes ? newDecoder->OpenMemory(bytes, size) : newDecoder->Open(fileName))
 		{
 			// find it a place in the list. It only goes in once it's ready, so a thread can't find a decoder that's half made.
 			int place = 0;
@@ -130,6 +131,17 @@ BinkHandle Bink_Open(const char* fileName)
 	newHandle.isValid = true;
 
 	return newHandle;
+}
+
+BinkHandle Bink_Open(const char *fileName)
+{
+	return OpenDecoder(fileName, 0, 0);
+}
+
+// BK-P30: a film that is bytes the caller holds, valid until Bink_Close
+BinkHandle Bink_OpenMemory(const uint8_t *bytes, size_t size)
+{
+	return OpenDecoder(0, bytes, size);
 }
 
 void Bink_Close(BinkHandle &handle)
@@ -325,6 +337,23 @@ bool BinkDecoder::Open(const std::string &fileName)
 		return false;
 	}
 
+	return ReadOpenedFile();
+}
+
+// BK-P30: the film is the bytes the caller holds
+bool BinkDecoder::OpenMemory(const uint8_t *bytes, size_t size)
+{
+	if (!file.OpenMemory(bytes, size))
+	{
+		BinkCommon::LogError("Can't read a film from no bytes, or from more than 2147483647");
+		return false;
+	}
+
+	return ReadOpenedFile();
+}
+
+bool BinkDecoder::ReadOpenedFile()
+{
 	// check the file signature
 	signature = file.ReadUint32BE();
 	if ((signature != kBIKfID) 
