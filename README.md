@@ -3,6 +3,9 @@
 The code of Aliens versus Predator (1999), kept alive: made safe, tested, and written so that someone can pick it up years from now.
 AvPx compiles in several flavours and renderers (for example Windows x86 with Direct3D 9 or OpenGL, and Linux x86 or x64 with
 OpenGL), and is designed to be easily brought to new platforms and renderers.
+This work was paired with, and is pinned as a build in, [AVP_OpenInteng](https://github.com/Melanikus/AVP_OpenInteng): an enhanced
+Open Inteng build with all of stock Inteng's features, multiple helper modes, mouse support and AvPx-only features for map makers. It
+is also AvPx's editor for the sky map, water and weather effects.
 
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
