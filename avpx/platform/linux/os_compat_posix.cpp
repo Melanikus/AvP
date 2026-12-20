@@ -1827,6 +1827,9 @@ HANDLE Posix_HandleOfDescriptor(int descriptor)
 	return made;
 }
 
+// TAKES THE HANDLE AWAY: the descriptor comes out, and the HANDLE is freed, so it must never be used or closed again (the
+// descriptor is now the caller's to close). For a caller that hands the file over to something else, as _open_osfhandle does on
+// Windows (plain_write.h gives it to the C library's FILE). Only to look at the descriptor, use Posix_PeekDescriptor.
 int Posix_DescriptorOfHandle(HANDLE handle)
 {
 	FileHandle *file = FileOf(handle);
@@ -1839,4 +1842,13 @@ int Posix_DescriptorOfHandle(HANDLE handle)
 	}
 
 	return descriptor;
+}
+
+// ONLY LOOKS: the descriptor of an open file's HANDLE, and the HANDLE stays as it was, still the caller's to use and to close.
+// -1 when the HANDLE is not an open file's. For a question asked of an open file (its number, its path, a rename).
+int Posix_PeekDescriptor(HANDLE handle)
+{
+	FileHandle const *file = FileOf(handle);
+
+	return file ? file->fd : -1;
 }

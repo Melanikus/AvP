@@ -457,7 +457,8 @@ extern BOOL SystemParametersInfoA(UINT action, UINT parameter, PVOID value, UINT
 extern bool Posix_PlayersFolder(char *into, size_t room);
 extern bool Posix_SpellPath(const char *path, char *spelled, size_t room);
 extern HANDLE Posix_HandleOfDescriptor(int descriptor);
-extern int Posix_DescriptorOfHandle(HANDLE handle);
+extern int Posix_DescriptorOfHandle(HANDLE handle);   // takes the HANDLE away (it is freed): the descriptor is the caller's now
+extern int Posix_PeekDescriptor(HANDLE handle);       // only looks: the HANDLE stays open and the caller's
 
 // The text and C-library names (_snprintf, _stricmp, strcpy_s, _byteswap_*, ...), the message box, OutputDebugString and the small rest of the
 // process, machine and user calls are in other headers (avpx/platform/linux/platform_text_posix.cpp and what goes with it): none is declared here.
