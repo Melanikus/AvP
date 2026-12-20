@@ -594,5 +594,8 @@ bool FindFiles(const std::string &fileName, std::vector<std::string> &filesFound
 		filesFound.push_back(findData.cFileName);
 	}
 
+	// The search is over: let go of it. Without this, every call left a handle open (Windows) or the search and its names in memory (Linux)
+	::FindClose(searchHandle);
+
 	return true;
 }
