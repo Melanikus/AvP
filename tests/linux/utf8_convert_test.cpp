@@ -10,6 +10,7 @@
 //   *usedDefault says TRUE); an embedded zero is a letter like the rest when the count is given; a buffer too small gives 0 and ERROR_INSUFFICIENT_BUFFER and is not written.
 // The wide letters are 32 bits wide here (one a letter, never a pair): a surrogate in them is always wrong.
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -387,6 +388,13 @@ static void TestBadNamesOpenNothing()
 	// the name with U+FFFD in it, a good letter, is a name like any other (the control: the calls below can succeed)
 	FILE *const made = fopen(replaced.c_str(), "wb");
 
+	if (made == nullptr)
+	{
+		Check(false, "the control file named with U+FFFD could not be made (" + std::string(strerror(errno)) + "), so the rows that need it are not tried");
+		rmdir(folder.c_str());
+		return;
+	}
+
 	fputs("x", made);
 	fclose(made);
 
@@ -438,7 +446,7 @@ static void TestBadNamesOpenNothing()
 
 	mkdir(replacedFolder.c_str(), 0700);
 
-	char before[4096];
+	char before[4096] = "";
 
 	getcwd(before, sizeof(before));
 
@@ -447,7 +455,7 @@ static void TestBadNamesOpenNothing()
 	SetLastError(0);
 
 	BOOL const went = SetCurrentDirectoryW(goTo.data());
-	char after[4096];
+	char after[4096] = "";
 
 	getcwd(after, sizeof(after));
 	Check(went == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && strcmp(before, after) == 0, "SetCurrentDirectoryW with a surrogate in the name: FALSE, the folder is the same");
