@@ -663,6 +663,10 @@ BOOL GetFileTime(HANDLE file, LPFILETIME created, LPFILETIME accessed, LPFILETIM
 	return TRUE;
 }
 
+// WHAT WINDOWS' CALL DOES, AND THIS NOW DOES: it does not follow the LAST part of the name. A symbolic link is asked about as itself, and says FILE_ATTRIBUTE_REPARSE_POINT (and
+// FILE_ATTRIBUTE_DIRECTORY too when it leads to a folder, as Windows says of a directory link, so a caller that asks "is this a folder?" through a link still gets yes). A link to nothing is
+// there: its name is taken. Before, this asked stat(), which follows the link, so the reparse bit was never set and save_folder.h's "that's a link" refusal never fired on Linux.
+// The parts BEFORE the last are followed, as on Windows: a game folder reached through a link is normal.
 DWORD GetFileAttributesA(LPCSTR path)
 {
 	std::string spelled;
@@ -673,13 +677,26 @@ DWORD GetFileAttributesA(LPCSTR path)
 		return INVALID_FILE_ATTRIBUTES;
 	}
 
-	if (stat(spelled.c_str(), &about) != 0)
+	if (lstat(spelled.c_str(), &about) != 0)
 	{
 		ErrorFromErrno(errno);
 		return INVALID_FILE_ATTRIBUTES;
 	}
 
-	return AttributesOf(about);
+	if (!S_ISLNK(about.st_mode))
+	{
+		return AttributesOf(about);
+	}
+
+	struct stat behind;
+	DWORD attributes = FILE_ATTRIBUTE_REPARSE_POINT;   // alone, not with NORMAL: NORMAL is only for a file with no other attribute
+
+	if (stat(spelled.c_str(), &behind) == 0 && S_ISDIR(behind.st_mode))
+	{
+		attributes |= FILE_ATTRIBUTE_DIRECTORY;
+	}
+
+	return attributes;
 }
 
 DWORD GetFileAttributesW(LPCWSTR path)
