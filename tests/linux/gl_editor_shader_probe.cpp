@@ -151,6 +151,7 @@ static const char *kVertexPrefix =
 	"#line 1\n";
 static const char *kPixelPrefix =
 	"#version 330 core\n"
+	"uniform vec2 SurfaceSize;\n"   // the loader's helper declares it (render_gl.cpp, kPixelHelpers): ScreenPlace() in the shaders' shared files turns gl_FragCoord over by the surface's own height
 	"vec4 AlphaTested(vec4 colour) { if (colour.a <= 0.0) discard; return colour; }\n"
 	"#line 1\n";
 

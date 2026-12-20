@@ -47,6 +47,20 @@ void LogString(const std::string &) {}
 void LogErrorString(const std::string &) {}
 void Con_PrintError(const std::string &) {}
 
+// The half pixel of a view: render_gl_screen.cpp tells it the size of the viewport it sets (the level editor's box, or the whole window) and of the surface drawn on. render_gl.cpp makes it and is not
+// linked here, so it is stood in, and the last call is kept for the check of the box below (the defaults of the surface's size, 0 and 0, are render_gl_surface.h's: the viewport is the surface)
+static int halfPixelCalls = 0;
+static int halfPixelLast[4] = { -1, -1, -1, -1 };
+
+void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth, int surfaceHeight)
+{
+	halfPixelCalls++;
+	halfPixelLast[0] = width;
+	halfPixelLast[1] = height;
+	halfPixelLast[2] = surfaceWidth;
+	halfPixelLast[3] = surfaceHeight;
+}
+
 static int configWrites = 0;
 static int configSaves = 0;
 static int settingsWidth = 0;
@@ -339,6 +353,31 @@ int main()
 		// sizes that are not sizes are refused and change nothing
 		Check("a size of 0 x 0 and one of 100000 x 100000 are refused", !R_ChangeResolution(0, 0) && !R_ChangeResolution(100000, 100000) && !R_ChangeResolution(63, 600));
 		Check("and the window and the record are as they were", PlatformGL_Size(&w, &h) && w == cw && h == ch && ScreenDescriptorBlock.SDB_Width == (uint32_t)cw);
+	}
+
+	// ---- the level editor's box (R_StraightBoxViewport / R_StraightWholeViewport): the card's viewport is the box, turned over by the window's height, and the half pixel is told the box's size and the whole surface's
+	{
+		int w = 0, h = 0;
+
+		Check("the window has a size to box in", PlatformGL_Size(&w, &h) && w > 0 && h > 0);
+		ScreenDescriptorBlock.SDB_Width = (uint32_t)w;
+		ScreenDescriptorBlock.SDB_Height = (uint32_t)h;
+
+		int const callsBefore = halfPixelCalls;
+		GLint viewport[4] = { 0, 0, 0, 0 };
+
+		R_StraightBoxViewport(10, 20, 100, 60);
+		glGetIntegerv(GL_VIEWPORT, viewport);
+		Check("a box of 100 x 60 at 10, 20 from the window's top left is the card's viewport, turned over by the window's height", viewport[0] == 10 && viewport[1] == h - 80 && viewport[2] == 100 && viewport[3] == 60);
+		Check("and the half pixel is told the box's size and the whole surface's", halfPixelCalls == callsBefore + 1 && halfPixelLast[0] == 100 && halfPixelLast[1] == 60 && halfPixelLast[2] == w && halfPixelLast[3] == h);
+
+		R_StraightWholeViewport();
+		glGetIntegerv(GL_VIEWPORT, viewport);
+		Check("the whole window's viewport comes back", viewport[0] == 0 && viewport[1] == 0 && viewport[2] == w && viewport[3] == h);
+		Check("and the half pixel is told the window's size alone (the viewport is the surface)", halfPixelCalls == callsBefore + 2 && halfPixelLast[0] == w && halfPixelLast[1] == h && halfPixelLast[2] == 0 && halfPixelLast[3] == 0);
+
+		R_StraightBoxViewport(10, 20, 0, 60);
+		Check("a box with no width is refused and changes nothing", halfPixelCalls == callsBefore + 2);
 	}
 
 	// ---- the card's name
