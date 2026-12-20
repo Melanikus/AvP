@@ -144,6 +144,21 @@ unsigned long X11Window_PointerChanges(void);
 // set, when it is not a plain whole number of at most 6 digits, or when there is no window. A number from outside: the caller holds it to the range it can use.
 int X11Window_MultiClickMilliseconds(void);
 
+// THE DESKTOP'S SETTINGS (XSETTINGS: the property GNOME, KDE's xsettingsd and others keep on the selection holder _XSETTINGS_S<screen>), for the editor's double-click time and drag distance. 0 in a field means
+// the desktop gives none. It comes from another program, so it is input from outside: X11Settings_Parse takes a buffer of any bytes and any size, reads nothing past it, takes at most kX11SettingsMost bytes and
+// kX11SettingsMostCount settings, and gives all zeros (and false) for anything that is not whole and well formed.
+struct X11DesktopSettings
+{
+	int doubleClickMilliseconds;   // Net/DoubleClickTime, 1 to 100000
+	int dragThreshold;             // Net/DndDragThreshold, in pixels, 1 to 1000
+};
+int const kX11SettingsMost = 65536;        // bytes of the property that are read (a longer one is not read at all)
+int const kX11SettingsMostCount = 4096;    // settings in it
+bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11DesktopSettings *out);
+
+// The settings of the desktop this window is on, asked of the server (at most once in two seconds: the answer is kept); all zeros when the window is not open, the desktop keeps none, or what it keeps is refused by the parser
+void X11Window_DesktopSettings(X11DesktopSettings *out);
+
 // The part of that which reads the words (here so that a test can try it with words no server gives): the number in text when it is 1 to 6 plain digits and nothing else, else 0
 int X11Window_ParseMultiClick(const char *text);
 

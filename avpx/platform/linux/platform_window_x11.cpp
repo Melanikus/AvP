@@ -4,10 +4,10 @@
 // events (platform_x11.h), clears the window to one colour and shows it (PlatformGL_ClearAndSwap), and gives the renderer the swap, the size and the address of a GL function (the names of avpx/platform/shared/platform_gl.h, the same on every system).
 // Closing it frees the context, the window, the colour map and the connection to the X server, each once.
 //
-// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the owner's choice, 12-15: "No dependencies other than opengl, we write our own
+// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the holder's choice, 12-15: "No dependencies other than opengl, we write our own
 // stuff to run in the most basic linux interface that can render possible"). The calls are Xlib's and GLX's.
 //
-// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the owner, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
+// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the holder, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
 // (glXCreateContextAttribsARB, found through glXGetProcAddressARB) on a framebuffer configuration (glXChooseFBConfig, GLX 1.3), version 3.3, core profile. If the
 // server cannot give that, the window is not made: the reason is in words (X11Window_Why) with the version the server did give, and there is no fallback to an older
 // OpenGL, so a renderer written for 3.3 never runs on something it does not understand. A server that gives MORE (Mesa's llvmpipe gives 4.5 core) is taken: a core
@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <atomic>
 #include <new>
@@ -1291,6 +1292,194 @@ bool X11Window_SetBusyPointer(bool busy)
 	busyShown = busy;
 	busyShownOn = state.window;
 	return true;
+}
+
+bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11DesktopSettings *out)
+{
+	// What the XSETTINGS specification says (freedesktop's xsettings-spec): byte order (0 least significant first, 1 most), 3 unused, serial, number of settings; each setting: type (0 whole number, 1 text,
+	// 2 colour), 1 unused, name's length (16 bits), the name padded to 4, the setting's serial, then the value (4 bytes, or a length and its text padded to 4, or 4 times 16 bits). Every read is checked against
+	// what is left before it is made, and the one number that is a length is checked against the limits and the bytes left.
+	struct Reader
+	{
+		const unsigned char *bytes;
+		unsigned long size, at;
+		bool msb, bad;
+
+		bool Has(unsigned long n) { if (bad || n > size - at) { bad = true; return false; } return true; }
+		unsigned int U8() { if (!Has(1)) { return 0; } return bytes[at++]; }
+		unsigned int U16() { if (!Has(2)) { return 0; } unsigned int v = msb ? (bytes[at] << 8 | bytes[at + 1]) : (bytes[at + 1] << 8 | bytes[at]); at += 2; return v; }
+		unsigned long U32()
+		{
+			if (!Has(4)) { return 0; }
+			unsigned long v = msb ? ((unsigned long)bytes[at] << 24 | (unsigned long)bytes[at + 1] << 16 | (unsigned long)bytes[at + 2] << 8 | bytes[at + 3])
+				: ((unsigned long)bytes[at + 3] << 24 | (unsigned long)bytes[at + 2] << 16 | (unsigned long)bytes[at + 1] << 8 | bytes[at]);
+			at += 4;
+			return v & 0xffffffffUL;
+		}
+		void Skip(unsigned long n) { if (Has(n)) { at += n; } }
+	};
+
+	X11DesktopSettings got = { 0, 0 };
+
+	if (out != NULL)
+	{
+		out->doubleClickMilliseconds = 0;
+		out->dragThreshold = 0;
+	}
+
+	if (data == NULL || out == NULL || size < 12 || size > (unsigned long)kX11SettingsMost)
+	{
+		return false;
+	}
+
+	Reader r = { data, size, 0, false, false };
+	unsigned int const order = r.U8();
+
+	if (order > 1)
+	{
+		return false;
+	}
+
+	r.msb = order == 1;
+	r.Skip(3);
+	r.U32();   // the serial
+
+	unsigned long const count = r.U32();
+
+	if (r.bad || count > (unsigned long)kX11SettingsMostCount)
+	{
+		return false;
+	}
+
+	for (unsigned long i = 0; i < count && !r.bad; i++)
+	{
+		unsigned int const type = r.U8();
+
+		r.Skip(1);
+
+		unsigned int const nameLength = r.U16();
+		unsigned long const nameAt = r.at;
+
+		r.Skip(nameLength);
+		r.Skip((4 - nameLength % 4) % 4);
+		r.U32();   // this setting's serial
+
+		if (type == 0)
+		{
+			unsigned long const raw = r.U32();
+			long const value = (long)(int)(unsigned int)raw;   // a signed 32-bit number
+			int *into = NULL;
+			long most = 0;
+
+			if (!r.bad && nameLength == 19 && memcmp(data + nameAt, "Net/DoubleClickTime", 19) == 0) { into = &got.doubleClickMilliseconds; most = 100000; }
+			else if (!r.bad && nameLength == 20 && memcmp(data + nameAt, "Net/DndDragThreshold", 20) == 0) { into = &got.dragThreshold; most = 1000; }
+
+			if (into != NULL && value >= 1 && value <= most)
+			{
+				*into = (int)value;
+			}
+		}
+		else if (type == 1)
+		{
+			unsigned long const length = r.U32();
+
+			if (length > (unsigned long)kX11SettingsMost)
+			{
+				r.bad = true;
+			}
+			else
+			{
+				r.Skip(length);
+				r.Skip((4 - length % 4) % 4);
+			}
+		}
+		else if (type == 2)
+		{
+			r.Skip(8);
+		}
+		else
+		{
+			r.bad = true;
+		}
+	}
+
+	if (r.bad)
+	{
+		return false;
+	}
+
+	*out = got;
+	return true;
+}
+
+void X11Window_DesktopSettings(X11DesktopSettings *out)
+{
+	static X11DesktopSettings kept = { 0, 0 };
+	static timespec keptAt = { 0, 0 };
+	static bool keptOnce = false;
+	static Display *keptFor = NULL;
+
+	out->doubleClickMilliseconds = 0;
+	out->dragThreshold = 0;
+
+	if (!state.open || state.display == NULL)
+	{
+		keptOnce = false;
+		return;
+	}
+
+	timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+
+	if (keptOnce && keptFor == state.display && now.tv_sec - keptAt.tv_sec < 2)
+	{
+		*out = kept;
+		return;
+	}
+
+	kept.doubleClickMilliseconds = 0;
+	kept.dragThreshold = 0;
+	keptOnce = true;
+	keptFor = state.display;
+	keptAt = now;
+
+	char selection[40];
+
+	snprintf(selection, sizeof(selection), "_XSETTINGS_S%d", DefaultScreen(state.display));
+
+	Atom const selectionAtom = XInternAtom(state.display, selection, True);
+	Atom const propertyAtom = XInternAtom(state.display, "_XSETTINGS_SETTINGS", True);
+
+	if (selectionAtom == None || propertyAtom == None)
+	{
+		return;
+	}
+
+	Window const holder = XGetSelectionOwner(state.display, selectionAtom);
+
+	if (holder == None)
+	{
+		return;
+	}
+
+	// at most kX11SettingsMost bytes are asked for (in 32-bit units); one byte more and the property is too long: it is not read at all
+	Atom type = None;
+	int format = 0;
+	unsigned long items = 0, after = 0;
+	unsigned char *bytes = NULL;
+
+	if (XGetWindowProperty(state.display, holder, propertyAtom, 0, kX11SettingsMost / 4, False, propertyAtom, &type, &format, &items, &after, &bytes) == Success && bytes != NULL)
+	{
+		if (type == propertyAtom && format == 8 && after == 0 && items <= (unsigned long)kX11SettingsMost)
+		{
+			X11Settings_Parse(bytes, items, &kept);
+		}
+
+		XFree(bytes);
+	}
+
+	*out = kept;
 }
 
 unsigned long X11Window_PointerChanges(void)
