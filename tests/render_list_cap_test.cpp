@@ -175,12 +175,14 @@ int main()
 		Check(Count(gl, "kMostListBytes = kRenderListMostBytes") == 1, "render_gl.cpp's refusal is the same constant as the callers' cut");
 
 		// CONTROL: the same file with the triangle cut put back to the old 16,000 must be caught
+		// the EXACT text of the triangle loop's line, so another caller of the header elsewhere in the file (a later commit may add one) is never the one changed
+		std::string const loopLine = "kMostTrianglesInOneDraw = RenderList_MostTriangles(sizeof(D3DLVERTEX))";
 		std::string mutant = render;
-		size_t const at = mutant.find("RenderList_MostTriangles(sizeof(D3DLVERTEX))");
+		size_t const at = mutant.find(loopLine);
 
 		if (at != std::string::npos)
 		{
-			mutant.replace(at, std::string("RenderList_MostTriangles(sizeof(D3DLVERTEX))").size(), "16000");
+			mutant.replace(at, loopLine.size(), "kMostTrianglesInOneDraw = 16000");
 		}
 
 		std::string mutantWhy;
