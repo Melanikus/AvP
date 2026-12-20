@@ -241,19 +241,26 @@ namespace
 		return good;
 	}
 
-	// Windows' wide characters, held here as UTF-8 bytes (a letter that is none becomes U+FFFD: AppendUtf8)
-	std::string Narrow(LPCWSTR text)
+	// A wide NAME as UTF-8 bytes, for a call that opens, makes, moves, deletes or asks about a file or folder by it (no name is the empty name). FALSE when a letter of it is none (a surrogate, a number
+	// above U+10FFFF): the call must then fail with ERROR_NO_UNICODE_TRANSLATION (set here) and go on with nothing, because the bytes that U+FFFD would make of it are the name of ANOTHER file
+	// (tests/linux/utf8_convert_test.cpp, "the file calls made with a wide name that has a letter that is none")
+	bool Narrow(LPCWSTR text, std::string *made)
 	{
-		std::string made;
+		made->clear();
 
 		for (; text && *text; text++)
 		{
 			size_t added = 0;
 
-			AppendUtf8(&made, (unsigned long)(unsigned int)*text, &added);
+			if (!AppendUtf8(made, (unsigned long)(unsigned int)*text, &added))
+			{
+				made->clear();
+				lastError = ERROR_NO_UNICODE_TRANSLATION;
+				return false;
+			}
 		}
 
-		return made;
+		return true;
 	}
 
 	// ONE LETTER READ FROM UTF-8, STRICTLY (the standard's well-formed forms and nothing else): the letter starting at bytes[at] of `length` bytes. True with the letter in *code and the bytes it took in
@@ -460,7 +467,14 @@ HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIB
 
 HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
 {
-	return PosixShim_CreateFileA(Narrow(path).c_str(), access, share, security, disposition, flags, templateFile);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return INVALID_HANDLE_VALUE;
+	}
+
+	return PosixShim_CreateFileA(name.c_str(), access, share, security, disposition, flags, templateFile);
 }
 
 BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
@@ -796,7 +810,14 @@ DWORD GetFileAttributesA(LPCSTR path)
 
 DWORD GetFileAttributesW(LPCWSTR path)
 {
-	return GetFileAttributesA(Narrow(path).c_str());
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return INVALID_FILE_ATTRIBUTES;
+	}
+
+	return GetFileAttributesA(name.c_str());
 }
 
 BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID information)
@@ -828,7 +849,14 @@ BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID informatio
 
 BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information)
 {
-	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return GetFileAttributesExA(name.c_str(), level, information);
 }
 
 BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
@@ -864,7 +892,14 @@ BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 
 BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
 {
-	return PosixShim_MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
+	std::string fromName, toName;
+
+	if (!Narrow(from, &fromName) || !Narrow(to, &toName))
+	{
+		return FALSE;
+	}
+
+	return PosixShim_MoveFileExA(fromName.c_str(), toName.c_str(), flags);
 }
 
 BOOL PosixShim_DeleteFileA(LPCSTR path)
@@ -887,7 +922,14 @@ BOOL PosixShim_DeleteFileA(LPCSTR path)
 
 BOOL PosixShim_DeleteFileW(LPCWSTR path)
 {
-	return PosixShim_DeleteFileA(Narrow(path).c_str());
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return PosixShim_DeleteFileA(name.c_str());
 }
 
 BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
@@ -918,14 +960,26 @@ BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
 
 BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security)
 {
-	return CreateDirectoryA(Narrow(path).c_str(), security);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return CreateDirectoryA(name.c_str(), security);
 }
 
 BOOL SetCurrentDirectoryW(LPCWSTR path)
 {
-	std::string spelled;
+	std::string spelled, name;
 
-	if (!Spell(Narrow(path).c_str(), &spelled) || chdir(spelled.c_str()) != 0)
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	if (!Spell(name.c_str(), &spelled) || chdir(spelled.c_str()) != 0)
 	{
 		ErrorFromErrno(errno);
 		return FALSE;
@@ -1341,7 +1395,12 @@ DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room)
 BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free)
 {
 	struct statvfs about;
-	std::string const path = folder ? Narrow(folder) : std::string(".");
+	std::string path = ".";
+
+	if (folder && !Narrow(folder, &path))
+	{
+		return FALSE;
+	}
 
 	if (statvfs(path.empty() ? "." : path.c_str(), &about) != 0)
 	{

@@ -66,6 +66,11 @@ mutate "WC_ERR_INVALID_CHARS is ignored"                      's/if (flags \& WC
 mutate "a replaced letter says nothing in *usedDefault"       's/\*usedDefault = TRUE;/;/'
 mutate "a room too small is written to (wide to bytes)"       's/if (pass == 0 \&\& toBytes > 0 \&\& put > (size_t)toBytes)/if (false)/'
 mutate "an embedded zero ends the narrowing"                  's/size_t const count = (fromChars < 0) ? wcslen(from) + 1 : (size_t)fromChars;/size_t const count = (fromChars < 0) ? wcslen(from) + 1 : wcslen(from);/'
+mutate "a bad wide name goes on as the name U+FFFD makes of it (Narrow)" 's/if (!AppendUtf8(made, (unsigned long)(unsigned int)\*text, \&added))/AppendUtf8(made, (unsigned long)(unsigned int)*text, \&added); if (false)/'
+# each of the file calls: the check of its name taken out (the call then goes on with what it has)
+for fn in PosixShim_CreateFileW "DWORD GetFileAttributesW" "BOOL GetFileAttributesExW" PosixShim_MoveFileExW PosixShim_DeleteFileW "BOOL CreateDirectoryW" SetCurrentDirectoryW GetDiskFreeSpaceExW; do
+	mutate "$fn does not check its name" "/$fn(/,/^}/ s/if (!Narrow(\(path\|from\|folder\), \&\(name\|fromName\|path\)))/if (false)/; /$fn(/,/^}/ s/if (folder \&\& !Narrow(folder, \&path))/if (false)/; /$fn(/,/^}/ s/if (!Narrow(from, \&fromName) || !Narrow(to, \&toName))/if (false)/"
+done
 rm -rf "$out"
 echo "survivors: $survivors"
 [ $survivors -eq 0 ] || exit 1

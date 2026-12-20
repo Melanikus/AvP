@@ -9,8 +9,12 @@
 //   WideCharToMultiByte: a surrogate or a number above U+10FFFF is refused with WC_ERR_INVALID_CHARS (0 and ERROR_NO_UNICODE_TRANSLATION), and without it becomes U+FFFD (and a given
 //   *usedDefault says TRUE); an embedded zero is a letter like the rest when the count is given; a buffer too small gives 0 and ERROR_INSUFFICIENT_BUFFER and is not written.
 // The wide letters are 32 bits wide here (one a letter, never a pair): a surrogate in them is always wrong.
+#include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <string>
 #include <vector>
@@ -330,10 +334,140 @@ static void TestWideToBytes()
 	Check(WideCharToMultiByte(CP_UTF8, 0, four.data(), 4, room, -1, nullptr, nullptr) == 0 && GetLastError() == (DWORD)ERROR_INVALID_PARAMETER, "a room of -1: 0 and ERROR_INVALID_PARAMETER");
 }
 
+// ---- the file calls made with a wide name that has a letter that is none (a surrogate): they FAIL, with ERROR_NO_UNICODE_TRANSLATION, and never go on with the name U+FFFD would make of it
+static bool Exists(const std::string &path)
+{
+	struct stat about;
+
+	return lstat(path.c_str(), &about) == 0;
+}
+
+static std::vector<WCHAR> WidePath(const std::string &folder, const char *name, WCHAR badLetter)
+{
+	std::vector<WCHAR> wide;
+
+	for (char c : folder)
+	{
+		wide.push_back((WCHAR)(unsigned char)c);
+	}
+
+	wide.push_back('/');
+
+	for (const char *c = name; *c; c++)
+	{
+		wide.push_back(*c == '?' ? badLetter : (WCHAR)(unsigned char)*c);   // a "?" in the name is the place of the bad letter
+	}
+
+	wide.push_back(0);
+	return wide;
+}
+
+static void TestBadNamesOpenNothing()
+{
+	char pattern[] = "utf8-names-XXXXXX";
+
+	if (mkdtemp(pattern) == nullptr)
+	{
+		Check(false, "a folder to work in could not be made");
+		return;
+	}
+
+	char full[4096];
+
+	if (realpath(pattern, full) == nullptr)
+	{
+		Check(false, "the folder's own name could not be read");
+		return;
+	}
+
+	std::string const folder = full;
+	std::string const replaced = folder + "/a\xEF\xBF\xBD" "b";   // the name a bad letter would turn into if the call went on with U+FFFD
+	WCHAR const surrogate = (WCHAR)0xD800;
+
+	// the name with U+FFFD in it, a good letter, is a name like any other (the control: the calls below can succeed)
+	FILE *const made = fopen(replaced.c_str(), "wb");
+
+	fputs("x", made);
+	fclose(made);
+
+	std::vector<WCHAR> const good = WidePath(folder, "a?b", (WCHAR)0xFFFD);
+	std::vector<WCHAR> const bad = WidePath(folder, "a?b", surrogate);
+
+	Check(GetFileAttributesW(good.data()) != INVALID_FILE_ATTRIBUTES, "the control: a name with a real U+FFFD is found");
+
+	SetLastError(0);
+	Check(GetFileAttributesW(bad.data()) == INVALID_FILE_ATTRIBUTES && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION, "GetFileAttributesW of a name with a surrogate: invalid, ERROR_NO_UNICODE_TRANSLATION, not the U+FFFD file");
+
+	WIN32_FILE_ATTRIBUTE_DATA data;
+
+	memset(&data, 0, sizeof(data));
+	Check(GetFileAttributesExW(good.data(), GetFileExInfoStandard, &data) != FALSE, "the control: GetFileAttributesExW of the real U+FFFD name works");
+	SetLastError(0);
+	Check(GetFileAttributesExW(bad.data(), GetFileExInfoStandard, &data) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION, "GetFileAttributesExW of a name with a surrogate: FALSE, ERROR_NO_UNICODE_TRANSLATION");
+
+	SetLastError(0);
+	HANDLE const opened = CreateFileW(bad.data(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+
+	Check(opened == INVALID_HANDLE_VALUE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION, "CreateFileW of a name with a surrogate: INVALID_HANDLE_VALUE, ERROR_NO_UNICODE_TRANSLATION");
+
+	// ... and it did not truncate the U+FFFD file (CREATE_ALWAYS would have): its byte is still there
+	struct stat about;
+
+	Check(stat(replaced.c_str(), &about) == 0 && about.st_size == 1, "and the U+FFFD file was not opened and cut");
+
+	std::vector<WCHAR> const target = WidePath(folder, "moved", (WCHAR)'m');
+
+	SetLastError(0);
+	Check(MoveFileExW(bad.data(), target.data(), 0) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && Exists(replaced) && !Exists(folder + "/moved"), "MoveFileExW from a name with a surrogate: FALSE, nothing moved");
+
+	std::vector<WCHAR> const other = WidePath(folder, "b?", surrogate);
+
+	SetLastError(0);
+	Check(MoveFileExW(good.data(), other.data(), 0) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && Exists(replaced), "MoveFileExW to a name with a surrogate: FALSE, nothing moved");
+
+	SetLastError(0);
+	Check(DeleteFileW(bad.data()) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && Exists(replaced), "DeleteFileW of a name with a surrogate: FALSE, the U+FFFD file stays");
+
+	std::vector<WCHAR> const newFolder = WidePath(folder, "new?dir", surrogate);
+
+	SetLastError(0);
+	Check(CreateDirectoryW(newFolder.data(), nullptr) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && !Exists(folder + "/new\xEF\xBF\xBD" "dir"), "CreateDirectoryW with a surrogate in the name: FALSE, no folder made");
+
+	// SetCurrentDirectoryW: a folder named with U+FFFD exists; the call with a surrogate must not go into it
+	std::string const replacedFolder = folder + "/d\xEF\xBF\xBD";
+
+	mkdir(replacedFolder.c_str(), 0700);
+
+	char before[4096];
+
+	getcwd(before, sizeof(before));
+
+	std::vector<WCHAR> const goTo = WidePath(folder, "d?", surrogate);
+
+	SetLastError(0);
+
+	BOOL const went = SetCurrentDirectoryW(goTo.data());
+	char after[4096];
+
+	getcwd(after, sizeof(after));
+	Check(went == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION && strcmp(before, after) == 0, "SetCurrentDirectoryW with a surrogate in the name: FALSE, the folder is the same");
+
+	ULARGE_INTEGER freeBytes, totalBytes, available;
+
+	SetLastError(0);
+	Check(GetDiskFreeSpaceExW(goTo.data(), &available, &totalBytes, &freeBytes) == FALSE && GetLastError() == (DWORD)ERROR_NO_UNICODE_TRANSLATION, "GetDiskFreeSpaceExW with a surrogate in the name: FALSE");
+	Check(GetDiskFreeSpaceExW(nullptr, &available, &totalBytes, &freeBytes) != FALSE, "the control: with no name, the folder it runs in is asked");
+
+	unlink(replaced.c_str());
+	rmdir(replacedFolder.c_str());
+	rmdir(folder.c_str());
+}
+
 int main()
 {
 	TestBytesToWide();
 	TestWideToBytes();
+	TestBadNamesOpenNothing();
 	printf("%d ok, %d failed\n", checksRun - checksFailed, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
