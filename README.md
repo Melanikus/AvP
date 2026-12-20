@@ -10,9 +10,15 @@ is also AvPx's editor for the sky map, water and weather effects.
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
-**Note:** I went a bit wild here. This build has every AvPx feature I wished I could have added while working with Barry on the 3D
-pipeline in the 2010s. AvPx draws 30 to 50 passes per frame for its stencil shadows (Carmack's reverse) and shaders, and brings a lot
-of new code for the sky, custom water and more. The settings can switch the game back to its stock AvP look at any time.
+**Note:** I went a bit far in some places.
+
+![The Sulaco orbiting an ice moon in a simulated binary pulsar and black hole system, showing gravitational lensing](images/sulaco-black-hole.png)
+
+*The Sulaco orbiting an ice moon in a simulated binary pulsar–black hole solar system, showing gravitational lensing.*
+
+This build has every AvPx feature I wished I could have added while working with Barry on the 3D pipeline in the 2010s. AvPx draws
+30 to 50 passes per frame for its stencil shadows (Carmack's reverse) and shaders, and brings a lot of new code for the sky, custom
+water and more. The settings can switch the game back to its stock AvP look at any time.
 
 My work with Astro_Muppet/Python is in this build too: the shotgun, revolver, M79 grenade launcher, sniper rifle and Predator spear.
 
