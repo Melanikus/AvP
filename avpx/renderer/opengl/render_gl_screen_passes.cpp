@@ -63,6 +63,7 @@
 	X(PFNGLCLEARCOLORPROC, ClearColor) \
 	X(PFNGLCOLORMASKPROC, ColorMask) \
 	X(PFNGLDEPTHMASKPROC, DepthMask) \
+	X(PFNGLDEPTHFUNCPROC, DepthFunc) \
 	X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate) \
 	X(PFNGLSCISSORPROC, Scissor) \
 	X(PFNGLSTENCILFUNCSEPARATEPROC, StencilFuncSeparate) \
@@ -758,6 +759,178 @@ void *RenderSeam_BodyPictureEnd()
 	return (void *)(uintptr_t)GLTarget_Colour(bodyPicture, 0);
 }
 
+// THE LEVEL EDITOR'S SKY (render_screen_passes.h; added 2026-12-19 for the AvP port), as d3d_render.cpp's DrawTheSkyBehindTheEditor makes its two
+// pictures for Direct3D 9: the picture of what is drawn, a target the frame's size with one colour picture of the frame's own kind and a depth of
+// its own, which the world's depth is copied into (render_gl_targets.h: a picture can't share the window's); and the distance picture, a target
+// with one picture of one float, cleared to 0. Each is made the first time it is needed and made again when the frame's size changes.
+// THE DRAWN PICTURE is made as Direct3D's is: emptied to 0, then one square over the whole picture at the farthest depth, black with alpha 1,
+// drawn with the depth test "greater", so it is kept only where the level wrote something nearer than the farthest depth (the sky is drawn with
+// no depth, so its pixels still hold the farthest). The same test as ShadowMarks_DimWorld's (render_gl_shadows.cpp).
+namespace
+{
+	GLTargetId editorDrawn = 0;
+	GLTargetId editorDistance = 0;
+	int editorWidth = 0;
+	int editorHeight = 0;
+	bool editorToldSize = false;
+	bool editorToldNo = false;
+
+	// One corner of a flat square over the screen, laid out as d3d.rhwDecl says: a place of four numbers, a colour, a place on a picture
+	struct EditorSquareCorner
+	{
+		float x, y, z, w;
+		uint32_t colour;
+		float u, v;
+	};
+
+	// The square: black with alpha 1, at the farthest depth (Direct3D's numbers: 1 is the farthest), through rhw.vsh and rhw.psh, with the
+	// card's settings as the caller set them
+	bool DrawTheDrawnSquare()
+	{
+		if (!d3d.effectSystem || d3d.rhwEffect == kNullEffectID || !d3d.rhwDecl)
+		{
+			return false;
+		}
+
+		uint32_t const black = 0xFF000000u;
+		EditorSquareCorner const square[4] =
+		{
+			{ -1.0f,  1.0f, 1.0f, 1.0f, black, 0.0f, 0.0f },
+			{  1.0f,  1.0f, 1.0f, 1.0f, black, 0.0f, 0.0f },
+			{ -1.0f, -1.0f, 1.0f, 1.0f, black, 0.0f, 0.0f },
+			{  1.0f, -1.0f, 1.0f, 1.0f, black, 0.0f, 0.0f },
+		};
+
+		R_MATRIX same;
+		R_MatrixIdentity(&same);
+
+		d3d.effectSystem->SetActive(d3d.rhwEffect);
+		d3d.effectSystem->SetVertexShaderConstant(d3d.rhwEffect, 0, CONST_MATRIX, &same);   // rhw.vsh's Projection, its one number
+		return R_DrawStripFromMemory(*d3d.rhwDecl, square, 2, sizeof(EditorSquareCorner));
+	}
+
+	// Puts back the target drawn on before: the screen, with its viewport, or a target
+	void DrawOnAgain(GLTargetId drawnOn)
+	{
+		if (drawnOn == 0 || !GLTarget_Bind(drawnOn))
+		{
+			GLTarget_BindScreen();
+			RenderGL_ApplyTheScreenViewport();
+		}
+	}
+}
+
+void *RenderSeam_EditorDrawnPictures(unsigned int width, unsigned int height, void **distance)
+{
+	if (distance)
+	{
+		*distance = 0;
+	}
+
+	if (!distance || !CanCallOpenGL() || width == 0 || height == 0)
+	{
+		return 0;
+	}
+
+	// the frame drawn on now: the screen, or a target the frame is drawn into; the pictures must be its size, as for the frame's copy
+	GLTargetId const drawnOn = GLTarget_Bound();
+	int frameWidth = 0;
+	int frameHeight = 0;
+	bool const known = drawnOn == 0 ? PlatformGL_Size(&frameWidth, &frameHeight) : GLTarget_Size(drawnOn, &frameWidth, &frameHeight);
+
+	if (!known || frameWidth != (int)width || frameHeight != (int)height)
+	{
+		SayOnce(editorToldSize, "editor's sky: the frame isn't the size asked for, so the sun and the bodies aren't drawn behind the level editor's views (said once)");
+		return 0;
+	}
+
+	if ((editorDrawn != 0 || editorDistance != 0) && (editorWidth != frameWidth || editorHeight != frameHeight))
+	{
+		GLTarget_Release(editorDrawn);
+		GLTarget_Release(editorDistance);
+		editorDrawn = 0;
+		editorDistance = 0;
+	}
+
+	if (editorDrawn == 0)
+	{
+		GLTargetSpec spec;
+
+		spec.width = frameWidth;
+		spec.height = frameHeight;
+		spec.colour[0] = kGLTargetRGBA8;     // Direct3D's A8R8G8B8, as its picture of what is drawn
+		spec.depth = kGLTargetD24S8;         // the one the world's depth is copied into
+		editorDrawn = GLTarget_Create(spec);
+	}
+
+	if (editorDistance == 0)
+	{
+		GLTargetSpec spec;
+
+		spec.width = frameWidth;
+		spec.height = frameHeight;
+		spec.colour[0] = kGLTargetR32F;      // the distance picture's kind (GLTarget_CreateDistancePicture)
+		editorDistance = GLTarget_Create(spec);
+	}
+
+	editorWidth = frameWidth;
+	editorHeight = frameHeight;
+
+	// the distance picture: 0 everywhere; the drawn picture: emptied, the world's depth under it
+	if (editorDrawn == 0 || editorDistance == 0 || !GLTarget_ClearColour(editorDistance, 0, 0.0f, 0.0f, 0.0f, 0.0f) ||
+		!GLTarget_ClearColour(editorDrawn, 0, 0.0f, 0.0f, 0.0f, 0.0f) || !GLTarget_CopyWorldDepth(editorDrawn) || !GLTarget_Bind(editorDrawn))
+	{
+		SayOnce(editorToldNo, "editor's sky: the card couldn't make or draw the pictures, so the sun and the bodies aren't drawn behind the level editor's views (said once)");
+		DrawOnAgain(drawnOn);
+		return 0;
+	}
+
+	// the card's settings the square needs, each as it was put back after it
+	GLboolean const blendWas = gl.IsEnabled(GL_BLEND);
+	GLboolean const depthTestWas = gl.IsEnabled(GL_DEPTH_TEST);
+	GLboolean const stencilTestWas = gl.IsEnabled(GL_STENCIL_TEST);
+	GLboolean const cullWas = gl.IsEnabled(GL_CULL_FACE);
+	GLboolean const scissorWas = gl.IsEnabled(GL_SCISSOR_TEST);
+	GLint depthFuncWas = GL_LEQUAL;
+	GLboolean depthWritesWas = GL_TRUE;
+	GLboolean colourWritesWas[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+
+	gl.GetIntegerv(GL_DEPTH_FUNC, &depthFuncWas);
+	gl.GetBooleanv(GL_DEPTH_WRITEMASK, &depthWritesWas);
+	gl.GetBooleanv(GL_COLOR_WRITEMASK, colourWritesWas);
+
+	gl.Disable(GL_BLEND);
+	gl.Disable(GL_STENCIL_TEST);
+	gl.Disable(GL_CULL_FACE);
+	gl.Disable(GL_SCISSOR_TEST);
+	gl.Enable(GL_DEPTH_TEST);
+	gl.DepthFunc(GL_GREATER);
+	gl.DepthMask(GL_FALSE);
+	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+	bool const drawn = DrawTheDrawnSquare();
+
+	gl.ColorMask(colourWritesWas[0], colourWritesWas[1], colourWritesWas[2], colourWritesWas[3]);
+	gl.DepthMask(depthWritesWas);
+	gl.DepthFunc((GLenum)depthFuncWas);
+	(depthTestWas ? gl.Enable : gl.Disable)(GL_DEPTH_TEST);
+	(scissorWas ? gl.Enable : gl.Disable)(GL_SCISSOR_TEST);
+	(cullWas ? gl.Enable : gl.Disable)(GL_CULL_FACE);
+	(stencilTestWas ? gl.Enable : gl.Disable)(GL_STENCIL_TEST);
+	(blendWas ? gl.Enable : gl.Disable)(GL_BLEND);
+	DrawOnAgain(drawnOn);
+
+	if (!drawn)
+	{
+		SayOnce(editorToldNo, "editor's sky: rhw.vsh/rhw.psh couldn't draw the picture of what is drawn, so the sun and the bodies aren't drawn behind the level "
+		                      "editor's views (said once)");
+		return 0;
+	}
+
+	*distance = (void *)(uintptr_t)GLTarget_Colour(editorDistance, 0);
+	return (void *)(uintptr_t)GLTarget_Colour(editorDrawn, 0);
+}
+
 void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown)
 {
 	unsigned int const name = (unsigned int)(uintptr_t)picture;
@@ -825,7 +998,15 @@ void RenderSeam_ForgetThePassPictures()
 		{
 			GLTarget_Release(bodyPicture);
 		}
+
+		GLTarget_Release(editorDrawn);      // (0 does nothing)
+		GLTarget_Release(editorDistance);
 	}
+
+	editorDrawn = 0;
+	editorDistance = 0;
+	editorWidth = 0;
+	editorHeight = 0;
 
 	frameCopy = 0;
 	frameCopyWidth = 0;

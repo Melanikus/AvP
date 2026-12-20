@@ -65,6 +65,17 @@ void *RenderSeam_BodyPictureEnd()
 	return 0;
 }
 
+// nor the level editor's sky (added 2026-12-19 for the AvP port)
+void *RenderSeam_EditorDrawnPictures(unsigned int, unsigned int, void **distance)
+{
+	if (distance)
+	{
+		*distance = 0;
+	}
+
+	return 0;
+}
+
 void RenderSeam_ScreenPictureAs(uint32_t, void *, bool, bool, bool)
 {
 }

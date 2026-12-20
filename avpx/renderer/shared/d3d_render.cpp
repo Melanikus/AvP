@@ -15810,7 +15810,7 @@ static bool TheEditorsSkyIsDue()
 
 static void DrawTheSkyBehindTheEditor()
 {
-#ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
+#ifdef USE_D3D9   // Direct3D 9 here; any other renderer below, through the renderer's whole-screen passes
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
 	if (!TheEditorsSkyIsDue() || !device || !PixelLights_Ready(device) || !ToyMakeTargets(device))
@@ -15897,6 +15897,47 @@ static void DrawTheSkyBehindTheEditor()
 	}
 
 	screen->Release();
+#else   // any other renderer (added 2026-12-20 for the AvP port): the same pass through the renderer's whole-screen passes (sun_light.cpp
+	// SunLight_DrawThroughTheSeam), with the card kept and put back around it, as DrawTheSunLight does above. The two pictures are the ones
+	// Direct3D's side makes here, made by the renderer (render_screen_passes.h RenderSeam_EditorDrawnPictures): the picture of what is drawn
+	// is read as the colours and as the normals, as PixelLights_SkyOnly has the sun's side read it, and the distance is 0 everywhere.
+	if (!TheEditorsSkyIsDue())
+	{
+		return;
+	}
+
+	unsigned int const width = (unsigned int)ScreenDescriptorBlock.SDB_Width;
+	unsigned int const height = (unsigned int)ScreenDescriptorBlock.SDB_Height;
+	void *distance = 0;
+	void *const drawn = RenderSeam_EditorDrawnPictures(width, height, &distance);
+
+	if (!drawn || !distance)
+	{
+		return;   // the renderer's log says why, once
+	}
+
+	LightPassPictures pictures = {};
+
+	pictures.depth = distance;
+	pictures.normals = drawn;
+	pictures.colours = drawn;
+	pictures.width = width;
+	pictures.height = height;
+
+	if (RenderSeam_KeepTheCard())
+	{
+		SunLight_DrawThroughTheSeam(RenderSeam_ScreenPasses(), pictures);
+		RenderSeam_PutBackTheCard();
+
+		// said once a run, as the sun's pass says it: a log without it, with a star system up in an editor's view, is a pass that never ran
+		static bool saidDrawn = false;
+
+		if (!saidDrawn)
+		{
+			LogString("editor's sky: the sun and the bodies are drawn behind the level editor's views through the renderer's whole-screen passes (said once)");
+			saidDrawn = true;
+		}
+	}
 #endif   // USE_D3D9
 }
 
