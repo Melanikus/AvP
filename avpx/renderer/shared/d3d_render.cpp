@@ -136,6 +136,7 @@
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
 #include "logstring.h"
+#include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
 #include "input.h"
 #include "iofocus.h"
 #include "RenderList.h"
@@ -10623,7 +10624,15 @@ static void DrawEditorOrthoViews()
 		if (!trackEnds.empty())
 		{
 			d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &matrix);
-			R_DrawLinesFromMemory(*d3d.mainDecl, trackEnds.data(), (uint32_t)trackEnds.size(), sizeof(D3DLVERTEX));
+			// cut by bytes (render_list_cap.h): a track with more corners than one list takes was refused whole, and the track vanished from the views
+			size_t const mostCorners = RenderList_MostLineCorners(sizeof(D3DLVERTEX));
+
+			for (size_t from = 0; from < trackEnds.size(); from += mostCorners)
+			{
+				size_t const left = trackEnds.size() - from;
+
+				R_DrawLinesFromMemory(*d3d.mainDecl, &trackEnds[from], (uint32_t)(left < mostCorners ? left : mostCorners), sizeof(D3DLVERTEX));
+			}
 		}
 
 		// The marker at the 3D cursor: a hollow yellow square of inteng's 9 by 9 picture's size, (px - 4, py - 4) to (px + 5, py + 5) (ours, as above)
@@ -14543,7 +14552,8 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 	R_SetTexture(0, NO_TEXTURE);   // the white picture: the main pixel shader's colour is then the corner's own, as Direct3D 9's stage set to the diffuse colour has it
 	R_BeginEditorFlatPass(ShadowSurfaceBias);
 
-	static const size_t kMostTrianglesInOneDraw = 16000;
+	// the most triangles in one list the renderer takes: by BYTES (render_list_cap.h), not the 16,000 made for Direct3D 9
+	size_t const kMostTrianglesInOneDraw = RenderList_MostTriangles(sizeof(D3DLVERTEX));
 	size_t const total = vertices.size() / 3;
 
 	// whether an editor picture is on stage 0 now: the stage reads it until it is taken off (R_SetEditorPictureOnStage), and the white picture's own R_SetTexture is left out when the record says it is set
@@ -14855,7 +14865,8 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 
 	// the lines, then the four moved copies (AlienWaysView_Thicken's right, left, up and down, in its order)
 	static const float kMoves[5][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
-	static const size_t kMostLinesInOneDraw = 16000;   // 32 bytes a corner: under the stream's 1 MB a piece
+	static const size_t kMostLinesInOneDraw = 16000;   // 28 bytes a corner (D3DLVERTEX), two to a line: 896,000 bytes, under the 1 MB a list may hold
+	static_assert(kMostLinesInOneDraw * 2 * sizeof(D3DLVERTEX) <= kRenderListMostBytes, "a list of the editor's world lines fits the renderer's cap");
 
 	for (int m = 0; m < 5; m++)
 	{
