@@ -5284,6 +5284,14 @@ STRATEGYBLOCK *MakeNewCorpse()
 			}
 		}
 	}
+	// The model of this corpse was not made when its file has no such hierarchy (Create_HModel said so). A corpse with no model cannot go on, as one loaded from a save file without one is not kept
+	// (LoadStrategy_Corpse): it is not made, the way a corpse whose memory could not be had is not.
+	if (corpseData->HModelController.section_data == NULL)
+	{
+		RemoveBehaviourStrategy(sbPtr);
+		return NULL;
+	}
+
 	/* Now fix timer. */
 	corpseData->timer=CORPSE_EXPIRY_TIME; /* Arbitrarily */
 	corpseData->validityTimer=CORPSE_VALIDITY_TIME;

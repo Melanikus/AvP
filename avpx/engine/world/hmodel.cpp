@@ -2405,6 +2405,13 @@ void ProveHModel(HMODELCONTROLLER *controller, DISPLAYBLOCK *dptr)
 	/* Simply to verify a new hmodel, and remove junk. */
 	GLOBALASSERT(controller);
 	GLOBALASSERT(dptr);
+
+	// a controller with no model (see Create_HModel) has nothing to verify
+	if (controller->Root_Section == NULL || controller->section_data == NULL)
+	{
+		return;
+	}
+
 	Global_HModel_Sptr = dptr->ObStrategyBlock;
 
 	/* Check the object is in a sensible place. */
