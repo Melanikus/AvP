@@ -89,7 +89,7 @@ static SmackerDecoder *GetDecoder(const SmackerHandle &handle)
 }
 
 // one place for both opens: a file by its name, or (SM-P30) bytes the caller holds
-static SmackerHandle OpenDecoder(const char *fileName, const uint8_t *bytes, size_t size)
+static SmackerHandle OpenDecoder(bool fromMemory, const char *fileName, const uint8_t *bytes, size_t size)
 {
 	SmackerHandle newHandle;
 	newHandle.isValid = false;
@@ -101,7 +101,7 @@ static SmackerHandle OpenDecoder(const char *fileName, const uint8_t *bytes, siz
 	try
 	{
 		newDecoder = new SmackerDecoder();
-		if (!(bytes ? newDecoder->OpenMemory(bytes, size) : newDecoder->Open(fileName)))
+		if (!(fromMemory ? newDecoder->OpenMemory(bytes, size) : newDecoder->Open(fileName)))
 		{
 			delete newDecoder;
 			newDecoder = 0;
@@ -140,13 +140,31 @@ static SmackerHandle OpenDecoder(const char *fileName, const uint8_t *bytes, siz
 
 SmackerHandle Smacker_Open(const char *fileName)
 {
-	return OpenDecoder(fileName, 0, 0);
+	// a name is never null here: std::string(nullptr) throws, and nothing in this library may end the program on a bad argument
+	if (!fileName)
+	{
+		SmackerHandle none;
+		none.isValid = false;
+		none.instanceIndex = -1;
+		return none;
+	}
+
+	return OpenDecoder(false, fileName, 0, 0);
 }
 
 // SM-P30: a film that is bytes the caller holds, valid until Smacker_Close
 SmackerHandle Smacker_OpenMemory(const uint8_t *bytes, size_t size)
 {
-	return OpenDecoder(0, bytes, size);
+	// the bytes are refused before anything else is made: no pointer, no length, or more than the game reads in one file (2147483647)
+	if (!bytes || size == 0 || size > 2147483647u)
+	{
+		SmackerHandle none;
+		none.isValid = false;
+		none.instanceIndex = -1;
+		return none;
+	}
+
+	return OpenDecoder(true, 0, bytes, size);
 }
 
 void Smacker_Close(SmackerHandle &handle)
