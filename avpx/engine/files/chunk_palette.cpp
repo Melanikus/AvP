@@ -1,4 +1,6 @@
 // AvP port by Barry Duncan.
+// Modified 2026-12-20 for the AvP port:
+//   the count of lookup-table blocks, which follows a name of any length, is copied out of its bytes (bytes_read.h), not read in place
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
@@ -429,7 +431,8 @@ TLT_Config_Chunk::TLT_Config_Chunk (Chunk_With_Children * parent, const char * s
 	if (sdata_end - sdata < 4) {
 		return;
 	}
-	unsigned int listsize = *(int *)sdata;
+	// the 4 bytes are there (the check above); they follow the lookup table's name, of any length, so they are copied out and not read in place
+	unsigned int listsize = (unsigned int)ReadFromBytes<int>(sdata);
 	sdata += 4;
 
 	// keep only the blocks that fit (TLTConfigBlock::Size() is 48)
