@@ -1,15 +1,15 @@
 # Aliens versus Predator
 
 The code of Aliens versus Predator (1999), kept alive: made safe, tested, and written so that someone can pick it up years from now.
-The game people play today is the Windows program with Direct3D 9. A Windows OpenGL program and Linux programs (OpenGL, 32-bit and
-64-bit) are built and tested by the checks too; those are still a proof of concept.
+AvPx compiles in several flavours and renderers (for example Windows x86 with Direct3D 9 or OpenGL, and Linux x86 or x64 with
+OpenGL), and is designed to be easily brought to new platforms and renderers.
 
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
 ## Where the code is
 
-All of the game's own code is under `avpx/`, in five folders. Start with these.
+All of the game's own code is under `avpx/`, in six folders. Start with these.
 
 | Folder | What is in it | A good place to start reading |
 |---|---|---|
@@ -18,6 +18,7 @@ All of the game's own code is under `avpx/`, in five folders. Start with these.
 | `avpx/renderer/` | Drawing. | `avpx/renderer/shared/renderer.h` (the calls every renderer answers) |
 | `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
 | `avpx/shaders/` | The shader programs the renderers run on the graphics card. | `avpx/shaders/hlsl/` for Direct3D 9, `avpx/shaders/glsl/` for OpenGL |
+| `avpx/testing/` | Code built into the game for testing it, not for playing it. | `avpx/testing/hudson/hudson.cpp` (the test player) |
 
 Every folder under `avpx/` has its own README, and [`avpx/README.md`](avpx/README.md) describes them all. In short:
 
@@ -55,7 +56,7 @@ Every folder under `avpx/` has its own README, and [`avpx/README.md`](avpx/READM
 - **`avpx/shaders/`**
   - `hlsl`: the shader programs for Direct3D 9.
   - `glsl`: the shader programs for OpenGL.
-- **`avpx/testing/`** (the sixth folder: game code that exists for testing)
+- **`avpx/testing/`**
   - `hudson`: the test player, a part of the game that plays it by itself so a run can be repeated and compared.
   - `support`: the testers' helpers.
 
@@ -72,12 +73,9 @@ The other folders, at the top of the repository:
 | `dependencies/` | The libraries kept here as source. |
 | `docs/` | The build guide and how online play works. |
 
-Until 2026-12-18 the code was in its old folders: `3dc/`, `win32/`, `posix/` and `shaders/`. A script moved every file to the
-folders above and rewrote every path the move broke. It made the commit `a8e0c04034` (the first of pull request #482) from
-`2edd574c29`, driven by a table of 1129 rows (old path, new path) whose sha256 is
-`946bd334463f38865eb4f20b2dfdb0870e6b547dca383d581c6d007fb8738b17`. The script and its table are kept outside this repository.
-To see where a file went, run `git diff -M --name-status 2edd574c29 a8e0c04034`: git pairs 1126 of the 1129 files, and the three
-Visual Studio project files, which changed the most, show as removed and added.
+Until 2026-12-18 the code was in its old folders: `3dc/`, `win32/`, `posix/` and `shaders/`. Pull request #482 moved every file
+to the folders above. To see where a file went, run `git diff -M --name-status 2edd574c29 a8e0c04034`: git pairs 1126 of the 1129
+files, and the three Visual Studio project files, which changed the most, show as removed and added.
 
 ## Reading and changing the code
 
