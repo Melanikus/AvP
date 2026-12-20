@@ -535,7 +535,7 @@ static LogWriter *TheLogWriter()
 #ifndef _WIN32
 bool LogStartCrashFlush(int *wakeDescriptor, int *answerDescriptor)
 {
-	static bool started = false;
+	static bool started = false;   // read and set without a lock: called once, from the main thread, at the program's start (logstring.h)
 
 	if (started || !wakeDescriptor || !answerDescriptor || !TheLogWriter())
 	{
