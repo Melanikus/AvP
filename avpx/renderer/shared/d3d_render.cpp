@@ -10008,7 +10008,7 @@ static void DrawTheKeptMarks()
 
 		// The filtering goes through the record's own function: R_StraightSetFiltering is empty on OpenGL (the sampler is set from the record at every draw), so each run's point or bilinear is kept in the
 		// record for its draw, and the record's value from the entry is put back after the loop
-		enum FILTERING_MODE_ID const filteringOnEntry = CurrentRenderStates.FilteringMode[0];
+		const enum FILTERING_MODE_ID filteringOnEntry = CurrentRenderStates.FilteringMode[0];
 
 		for (const EditorKeptMarkRun &run : runs)
 		{
