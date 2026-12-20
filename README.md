@@ -122,8 +122,19 @@ under "When the Take-outs check fails", says what to do.
 
 ## Thanks
 
-AvPx is based on Barry Duncan's Direct3D 9 port of the game. We are immensely thankful to Barry and his team for rescuing the game
-from abandonware status, and for the open-source Smacker and Bink decoders that play the game's videos (the original source had them
-disabled, as they used RAD's proprietary code). The decoders are in `dependencies/` as source, with their notices. Barry's page is
-gone; the Internet Archive keeps a copy:
-[homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/).
+An immense thank you to Barry Duncan and his decoder work, which gave us the first 1:1 game experience with a custom build, and for
+rescuing the game from abandonware in the early 2010s. Forwarding Barry's page (now down, kept by the Internet Archive:
+[homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/)) to the rest of
+the team I never met:
+
+> "Big thanks to Melanikus (who is techically part of the "team"), blueshogun96, bassquake, Plagman, Visper, Clockface,
+> l11l1VeNoM1l11l, dla and relnev, Aaron R. and anyone at the awesome Vogons forum who suggested bug fixes and everyone else who
+> helped (sorry if I forgot anyone!)"
+
+Thanks to Olde for keeping the community together for so long, continuously making content, and recording AvP's history for so many
+years.
+
+Most of all, thanks to Mupp, who had patience with my hyperactive kid self learning 3D Studio, and helped me take my first steps into
+coding, forever changing my life.
+
+Finally, thanks to Rebellion for releasing the best AvP game ever made.
