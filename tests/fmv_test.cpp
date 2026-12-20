@@ -1480,8 +1480,24 @@ static void CheckTheRealCode()
 	Check(binkDecoder.find("static class BinkDecoder *classInstances[kMostOpenDecoders];") != std::string::npos && binkDecoder.find("classInstances.push_back") == std::string::npos, "and the Bink decoders are on a list that can't move under a playing film");
 	std::string const binkLookup = FunctionStartingWith(binkDecoder, "static BinkDecoder *GetDecoder(");
 	Check(binkLookup.find("handle.instanceIndex >= kMostOpenDecoders") != std::string::npos, "and a handle is checked against the end of that list");
-	std::string const binkOpen = FunctionStartingWith(binkDecoder, "BinkHandle Bink_Open(");
-	Check(binkOpen.find("Open(fileName)") < binkOpen.find("classInstances[place] = newDecoder") && binkOpen.find("classInstances[place] = newDecoder") != std::string::npos, "and a decoder only goes on the list once it's ready");
+	// BOTH WAYS IN (a film by its name, and from bytes the caller holds: SM-P30 / BK-P30) go through ONE function, OpenDecoder, and a decoder goes on the list in it only after its open (by name OR from
+	// memory) succeeded; and each exported open goes through that one gate, the name's with false and the memory's with true
+	std::string const binkOpen = FunctionStartingWith(binkDecoder, "static BinkHandle OpenDecoder(");
+	std::string::size_type const binkOnTheList = binkOpen.find("classInstances[place] = newDecoder");
+	std::string::size_type const binkByName = binkOpen.find("newDecoder->Open(fileName)");
+	std::string::size_type const binkFromMemory = binkOpen.find("newDecoder->OpenMemory(bytes, size)");
+	Check(binkOnTheList != std::string::npos && binkByName != std::string::npos && binkFromMemory != std::string::npos && binkByName < binkOnTheList && binkFromMemory < binkOnTheList,
+		"and a decoder only goes on the list once it's ready, whether it was opened by name or from memory");
+	Check(FunctionStartingWith(binkDecoder, "BinkHandle Bink_Open(").find("OpenDecoder(false") != std::string::npos && FunctionStartingWith(binkDecoder, "BinkHandle Bink_OpenMemory(").find("OpenDecoder(true") != std::string::npos,
+		"and both of Bink's exported opens go through that one function");
+	std::string const smackerOpen = FunctionStartingWith(decoder, "static SmackerHandle OpenDecoder(");
+	std::string::size_type const smackerOnTheList = smackerOpen.find("classInstances[place] = newDecoder");
+	std::string::size_type const smackerByName = smackerOpen.find("newDecoder->Open(fileName)");
+	std::string::size_type const smackerFromMemory = smackerOpen.find("newDecoder->OpenMemory(bytes, size)");
+	Check(smackerOnTheList != std::string::npos && smackerByName != std::string::npos && smackerFromMemory != std::string::npos && smackerByName < smackerOnTheList && smackerFromMemory < smackerOnTheList,
+		"and Smacker's decoder only goes on its list once it's ready, by name or from memory");
+	Check(FunctionStartingWith(decoder, "SmackerHandle Smacker_Open(").find("OpenDecoder(false") != std::string::npos && FunctionStartingWith(decoder, "SmackerHandle Smacker_OpenMemory(").find("OpenDecoder(true") != std::string::npos,
+		"and both of Smacker's exported opens go through that one function");
 
 	std::string const binkPlayer = ReadSourceFile("avpx/engine/film/BinkPlayback.cpp");
 	std::string const smackerPlayer = ReadSourceFile("avpx/engine/film/SmackerPlayback.cpp");
