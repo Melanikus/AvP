@@ -40,6 +40,7 @@
 #include "3dc.h"
 #include "renderer.h"
 #include "render_common.h"      // d3d: the renderer's record (the field of view, the effects)
+#include "render_list_cap.h"    // kRenderListMostBytes: the most bytes one list may hold (the callers cut by it)
 #include "render_start.h"       // what every renderer makes at its start
 #include "renderStates.h"       // RENDERSTATES: the record of the card's settings
 #include "VertexBuffer.h"
@@ -2528,7 +2529,7 @@ namespace
 	};
 
 	const uint64_t kMostStripBytes = 1024 * 1024;
-	const uint64_t kMostListBytes = 1024 * 1024;
+	const uint64_t kMostListBytes = kRenderListMostBytes;   // render_list_cap.h: the editor's callers cut their lists by this number
 	StreamFromMemory strips(2 * kMostStripBytes, 2 * kMostStripBytes);   // a frame's strips (a tall-font letter is 4 corners of 32 bytes); the biggest one fits
 	StreamFromMemory prisms(4 * kMostListBytes, 32 * kMostListBytes);    // a frame's prisms: 4 MB a part at first (about 350,000 corners), 32 MB at most
 
@@ -3265,7 +3266,22 @@ static bool DrawPrimitivesFromMemory(VertexDeclaration &decl, const void *corner
 	uint64_t const bytes = (uint64_t)count * stride;
 	Program *const program = CanCallOpenGL() ? TheProgram() : 0;
 
-	if (!decl.declaration || !corners || count == 0 || count % cornersEach != 0 || stride == 0 || bytes > kMostListBytes)
+	// a list over the cap is not drawn, and the log says so ONCE: a silent refusal hid a whole run of the editor's triangles (review finding M1, 2026-12-20)
+	if (bytes > kMostListBytes)
+	{
+		static bool saidSoOnce = false;
+
+		if (!saidSoOnce)
+		{
+			saidSoOnce = true;
+			LogString("The OpenGL renderer refused a list of " + std::to_string(bytes) + " bytes: a list may hold " + std::to_string(kMostListBytes) + " (render_list_cap.h), so it was not drawn. Said once; the run's end line counts every refusal.");
+		}
+
+		refused[kNoBuffers]++;
+		return false;
+	}
+
+	if (!decl.declaration || !corners || count == 0 || count % cornersEach != 0 || stride == 0)
 	{
 		refused[kNoBuffers]++;
 		return false;

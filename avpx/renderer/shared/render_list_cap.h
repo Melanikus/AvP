@@ -15,13 +15,17 @@ size_t const kRenderListMostBytes = 1024 * 1024;
 // The most triangles in one list of corners of cornerBytes each: three corners to a triangle
 inline size_t RenderList_MostTriangles(size_t cornerBytes)
 {
-	(void)cornerBytes;
-	return 16000;   // as it was: a number made for Direct3D 9 (this is what the test shows red)
+	// three corners to a triangle; at least one, so a corner too big for a list never makes a list of none
+	size_t const most = kRenderListMostBytes / (3 * (cornerBytes ? cornerBytes : 1));
+
+	return most ? most : 1;
 }
 
 // The most corners in one list of lines: two corners to a line, so an even number
 inline size_t RenderList_MostLineCorners(size_t cornerBytes)
 {
-	(void)cornerBytes;
-	return (size_t)-1;   // as it was: no cut
+	size_t const corners = kRenderListMostBytes / (cornerBytes ? cornerBytes : 1);
+	size_t const even = corners - corners % 2;
+
+	return even ? even : 2;
 }

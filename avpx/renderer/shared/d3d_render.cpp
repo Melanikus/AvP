@@ -14865,8 +14865,8 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 
 	// the lines, then the four moved copies (AlienWaysView_Thicken's right, left, up and down, in its order)
 	static const float kMoves[5][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
-	static const size_t kMostLinesInOneDraw = 16000;   // 28 bytes a corner (D3DLVERTEX), two to a line: 896,000 bytes, under the 1 MB a list may hold
-	static_assert(kMostLinesInOneDraw * 2 * sizeof(D3DLVERTEX) <= kRenderListMostBytes, "a list of the editor's world lines fits the renderer's cap");
+	// 16,000 lines of 2 corners of 28 bytes (D3DLVERTEX) are 896,000 bytes, under the 1 MB a list may hold; the cut is the smaller of that and what the cap allows (render_list_cap.h)
+	size_t const kMostLinesInOneDraw = RenderList_MostLineCorners(sizeof(D3DLVERTEX)) / 2 < 16000 ? RenderList_MostLineCorners(sizeof(D3DLVERTEX)) / 2 : 16000;
 
 	for (int m = 0; m < 5; m++)
 	{
