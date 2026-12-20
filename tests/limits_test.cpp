@@ -749,20 +749,36 @@ ProcessorStageClock::~ProcessorStageClock()
 {
 }
 
+// What the walks write is what the card is handed: the two calls that hand a polygon on (d3d_render.h). Here they only count, so that "draws nothing" is a number: no polygon was handed on.
+static int polygonsHandedOn = 0;
+
+void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *, RENDERVERTEX *, int)
+{
+	polygonsHandedOn++;
+}
+
+void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *, RENDERVERTEX *, int)
+{
+	polygonsHandedOn++;
+}
+
 void ShapePipeline(SHAPEHEADER *shapePtr);
 void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr);
 void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr);
 
+static SHAPEHEADER SHAPEHEADER_zero;   // all zeros: what a shape that was never given a polygon is
+
 static void CheckShapesWithNothingToDraw()
 {
 	puts("shapes with nothing to draw");
+	polygonsHandedOn = 0;
 
 	SHAPEHEADER none;
 	memset(&none, 0, sizeof(none));
 	ShapePipeline(&none);
 	PredatorThermalVision_ShapePipeline(&none);
 	PredatorSeeAliensVision_ShapePipeline(&none);
-	LimitCheck(true, "a shape with no polygons and no list of them: each of the three walks comes back and draws nothing");
+	LimitCheck(polygonsHandedOn == 0 && memcmp(&none, &SHAPEHEADER_zero, sizeof(none)) == 0, "a shape with no polygons and no list of them: each of the three walks comes back, hands no polygon on (0 counted) and leaves the shape as it was");
 
 	SHAPEHEADER countButNoList;
 	memset(&countButNoList, 0, sizeof(countButNoList));
@@ -770,7 +786,7 @@ static void CheckShapesWithNothingToDraw()
 	ShapePipeline(&countButNoList);
 	PredatorThermalVision_ShapePipeline(&countButNoList);
 	PredatorSeeAliensVision_ShapePipeline(&countButNoList);
-	LimitCheck(true, "a count of polygons with no list behind it: the same");
+	LimitCheck(polygonsHandedOn == 0 && countButNoList.numitems == 5 && countButNoList.items == NULL, "a count of polygons with no list behind it: the same (0 handed on, count and list as they were)");
 
 	int *oneItem[1] = { NULL };
 	SHAPEHEADER negative;
@@ -780,7 +796,7 @@ static void CheckShapesWithNothingToDraw()
 	ShapePipeline(&negative);
 	PredatorThermalVision_ShapePipeline(&negative);
 	PredatorSeeAliensVision_ShapePipeline(&negative);
-	LimitCheck(true, "a negative count of polygons: the same");
+	LimitCheck(polygonsHandedOn == 0 && negative.numitems == -3 && negative.items == oneItem && oneItem[0] == NULL, "a negative count of polygons: the same (0 handed on, the list not touched)");
 }
 
 static void CheckTyping()

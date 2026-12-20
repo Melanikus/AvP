@@ -232,28 +232,28 @@ int main()
 	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "ProveHModel (the near one, which MakeCorpseNear calls) has nothing to verify either, and comes back");
 
 	// ---- the loader: projload.cpp is not built into this test, so its text is read (as sequence_places_test does)
-	puts("The loader refuses what cannot play (projload.cpp, read as text):");
+	puts("The loader refuses what cannot play (projload.cpp: A PIN ON ITS TEXT, NOT A RUN: it fails if the lines are taken out, not if a return moves to another branch):");
 	std::string const projload = ReadSourceFile("avpx/game/levels/projload.cpp");
 	Check(!projload.empty(), "projload.cpp could be read");
 	std::string::size_type const noFramesAt = projload.find("if (seq->num_frames == 0)");
 	std::string::size_type const noSequencesAt = projload.find("if (currsection->num_sequences <= 0 || currsection->sequence_array == 0)");
 	std::string::size_type const childrenStart = projload.find("currsection->Children = 0;");
-	Check(noFramesAt != std::string::npos && projload.find("return 0;", noFramesAt) < noFramesAt + 400, "a sequence with no frames (the first reader) is refused, as the second reader refuses it");
-	Check(noSequencesAt != std::string::npos && childrenStart != std::string::npos && noSequencesAt < childrenStart && projload.find("return 0;", noSequencesAt) < noSequencesAt + 200, "a section with no animation sequence is refused where the sections are built, before its children are");
+	Check(noFramesAt != std::string::npos && projload.find("return 0;", noFramesAt) < noFramesAt + 400, "TEXT PIN: a sequence with no frames (the first reader) is refused, as the second reader refuses it");
+	Check(noSequencesAt != std::string::npos && childrenStart != std::string::npos && noSequencesAt < childrenStart && projload.find("return 0;", noSequencesAt) < noSequencesAt + 200, "TEXT PIN: a section with no animation sequence is refused where the sections are built, before its children are");
 
 	// ---- the corpse: pldghost.cpp and bh_corpse.cpp are not built here, so their text is read
-	puts("A corpse with no model is not made, and not drawn (pldghost.cpp and bh_corpse.cpp, read as text):");
+	puts("A corpse with no model is not made, and not drawn (pldghost.cpp and bh_corpse.cpp: A PIN ON THEIR TEXT, NOT A RUN: it fails if the guards are taken out or moved after what they guard):");
 	std::string const ghosts = ReadSourceFile("avpx/engine/network/pldghost.cpp");
 	std::string const corpses = ReadSourceFile("avpx/game/creatures/bh_corpse.cpp");
 	std::string::size_type const noModelAt = ghosts.find("if (corpseData->HModelController.section_data == NULL)");
 	std::string::size_type const provedAt = ghosts.find("ProveHModel_Far(&corpseData->HModelController,sbPtr);\r\n\tMakeCorpseNear(sbPtr);");
 	std::string::size_type const provedAtLf = ghosts.find("ProveHModel_Far(&corpseData->HModelController,sbPtr);\n\tMakeCorpseNear(sbPtr);");
 	std::string::size_type const provedHere = provedAt != std::string::npos ? provedAt : provedAtLf;
-	Check(noModelAt != std::string::npos && provedHere != std::string::npos && noModelAt < provedHere && ghosts.find("return NULL;", noModelAt) < noModelAt + 400, "the corpse maker refuses a corpse with no model BEFORE it proves the model and makes the corpse near");
+	Check(noModelAt != std::string::npos && provedHere != std::string::npos && noModelAt < provedHere && ghosts.find("return NULL;", noModelAt) < noModelAt + 400, "TEXT PIN: the corpse maker refuses a corpse with no model BEFORE it proves the model and makes the corpse near");
 	std::string::size_type const nearAt = corpses.find("void MakeCorpseNear(STRATEGYBLOCK *sbPtr)");
 	std::string::size_type const nearGuard = corpses.find("if (corpseData->HModelController.section_data == NULL)", nearAt);
 	std::string::size_type const nearAlloc = corpses.find("AllocateModuleObject(&tempModule);", nearAt);
-	Check(nearAt != std::string::npos && nearGuard != std::string::npos && nearAlloc != std::string::npos && nearGuard < nearAlloc, "MakeCorpseNear leaves a corpse with no model far, before it makes a display block for it");
+	Check(nearAt != std::string::npos && nearGuard != std::string::npos && nearAlloc != std::string::npos && nearGuard < nearAlloc, "TEXT PIN: MakeCorpseNear leaves a corpse with no model far, before it makes a display block for it");
 
 	// ---- the control: a model that can play is started
 	puts("The control (a model that can play):");
