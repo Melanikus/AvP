@@ -48,6 +48,7 @@
  *   BK-P4: never copy past the audio buffer; count only the bytes copied
  *   BK-P17: fail CreateAudioTrack when the transform init fails
  *   BK-P20: register a new audio track at once, so nothing leaks when creating it fails
+ *   BK-P31: float_to_int16_one holds the float to the 16-bit range BEFORE it is made an int (a film's float of 2^31 or more was an overflow of the int, and a NaN an undefined cast)
  */
 
 #include "BinkDecoder.h"
@@ -73,7 +74,12 @@ static /*av_always_inline*/ const int16_t av_clip_int16_c(int a)
 }
 
 static /*av_always_inline*/ int float_to_int16_one(const float *src){
-    return av_clip_int16_c((int)(*src));
+    // BK-P31: the float is held to the range first, so the cast and the clip never meet a number the int can't hold; what it gives for every number a 16-bit sample can be (and for a
+    // NaN, which a film's bits can make) is what the cast and clip gave on x86: the number cut short, the range's ends past them, -32768 for a NaN
+    const float value = *src;
+    if (!(value > -32768.0f)) return -32768;
+    if (value > 32767.0f) return 32767;
+    return av_clip_int16_c((int)value);
 }
 
 // from fmtconvert.c
