@@ -12,6 +12,8 @@
 //   - a model that can play (the control: the refusals are not an InitHModelSequence that refuses everything): the controller starts its sequence;
 //   - the pure lookups of hmodel_sequences.h: HModel_FindSequence (none for no section, none for a section without sequences, the number asked for, the first one for a number the file lacks),
 //     HModel_WhyNotStarted, and HModel_WhyItCannotPlay (a section far down that lacks a sequence is found and named; a chain too deep is refused).
+//   - the same for a model that is not there at all (a NULL root, as GetNamedHierarchyFromLibrary gives for a hierarchy its file lacks): Create_HModel, InitHModelSequence (above), InitHModelTweening,
+//     Transmogrify_HModels, TrimToTemplate and ProveHModel_Far each leave an empty controller as it was and say so once for the place that asked;
 //   - the loader (projload.cpp, which is not built here: its text is read): a section with no animation sequence, and a sequence with no frames, are refused as the model is built.
 // RED BEFORE THE FIX: on the code as it was, the first InitHModelSequence on the empty controller ends the test with the segmentation fault (no line after "empty controller" is printed).
 #include <signal.h>
@@ -195,6 +197,35 @@ int main()
 
 	char const *const deep = HModel_WhyItCannotPlay(&chain[0], &named);
 	Check(deep != NULL && strstr(deep, "too deep") != NULL, "sections nested 70 deep are refused (a bound: nothing from a file can make the walk run away)");
+
+	// ---- a model that is not there at all (NULL root): the five other ways in
+	puts("A model that is not there (a NULL root):");
+	HMODELCONTROLLER gone;
+	memset(&gone, 0, sizeof(gone));
+	gone.Playing = 1;
+	gone.Looped = 1;
+	size_t const goneLogged = logged.size();
+	Create_HModel(&gone, NULL);
+	Check(gone.Root_Section == NULL && gone.section_data == NULL && gone.Playing == 0, "Create_HModel with no root leaves the controller with no model, not playing");
+	Check(logged.size() == goneLogged + 1 && logged.back().find("Create_HModel") != std::string::npos, "and says so, naming Create_HModel");
+	Create_HModel(&gone, NULL);
+	Check(logged.size() == goneLogged + 1, "the same place asking again adds no line");
+
+	HMODELCONTROLLER goneBefore = gone;
+	InitHModelTweening(&gone, ONE_FIXED >> 3, 10, 3, ONE_FIXED, 0);
+	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "InitHModelTweening on it changes nothing");
+	Transmogrify_HModels(NULL, &gone, NULL, 0, 0, 0);
+	Transmogrify_HModels(NULL, &gone, &playableRootForGhosts, 1, 0, 0);
+	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "Transmogrify_HModels changes nothing, with no new template and with one (its controller has no model)");
+	TrimToTemplate(NULL, &gone, &playableRootForGhosts, 0);
+	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "TrimToTemplate changes nothing");
+	static STRATEGYBLOCK block;
+	static DYNAMICSBLOCK dynamics;
+	memset(&block, 0, sizeof(block));
+	memset(&dynamics, 0, sizeof(dynamics));
+	block.DynPtr = &dynamics;
+	ProveHModel_Far(&gone, &block);
+	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "ProveHModel_Far has nothing to verify, and comes back");
 
 	// ---- the loader: projload.cpp is not built into this test, so its text is read (as sequence_places_test does)
 	puts("The loader refuses what cannot play (projload.cpp, read as text):");

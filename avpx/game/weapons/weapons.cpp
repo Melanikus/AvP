@@ -8787,7 +8787,21 @@ void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 		SECTION *root_section;
 
 		root_section=GetNamedHierarchyFromLibrary("pred_HUD","wrist display");
-		GLOBALASSERT(root_section);
+
+		// a HUD file without the wrist display (damaged, or another file under that name), or one whose sections have no animation: the wrist console is not drawn, and it is said
+		char const *wristSection = NULL;
+
+		if (!root_section)
+		{
+			SayTheWeaponModelIsRefused("pred_HUD", "wrist display", "the file has no hierarchy of that name");
+			return;
+		}
+
+		if (char const *const why = HModel_WhyItCannotPlay(root_section, &wristSection))
+		{
+			SayTheWeaponModelIsRefused("pred_HUD", "wrist display", why);
+			return;
+		}
 		
 		#if 0
 		Dispel_HModel(&PlayersWeaponHModelController);

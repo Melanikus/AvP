@@ -20,6 +20,7 @@ d  ----------------------------------------------------------------------*/
 //   a ghost whose model has no elevation animation no longer crashes
 //   the disc and gun flash parts are checked before use; a landed disc no longer reads a part after freeing it
 #include "3dc.h"
+#include "hmodel_sequences.h"   // HModel_SayModelIsNotThere
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -4742,6 +4743,13 @@ int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage
 		int crouched;
 
 		root=GetNamedHierarchyFromLibrary("hnpcmarine","Template");
+
+		// no marine template in this level (its file has none): the standard death, whose code is 0
+		if (root == NULL)
+		{
+			HModel_SayModelIsNotThere("Deduce_PlayerMarineDeathSequence");
+			return 0;
+		}
 		
 		facing.Front=0;
 		facing.Back=0;
@@ -4951,6 +4959,13 @@ int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* dama
 		int crouched;
 
 		root=GetNamedHierarchyFromLibrary("hnpcpredator","Template");
+
+		// no predator template in this level (its file has none): the standard death, whose code is 0
+		if (root == NULL)
+		{
+			HModel_SayModelIsNotThere("Deduce_PlayerPredatorDeathSequence");
+			return 0;
+		}
 	
 		facing.Front=0;
 		facing.Back=0;

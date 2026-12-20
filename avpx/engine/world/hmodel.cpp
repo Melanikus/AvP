@@ -193,6 +193,17 @@ int GetSequenceID(int sequence_type, int sub_sequence)
 	return LevelNumbers_SequenceID(sequence_type, sub_sequence);
 }
 
+// A model that a file should have given and did not: said once for each place that asked (the game goes on without the model: a thing built from it is not built)
+void HModel_SayModelIsNotThere(char const *where)
+{
+	static std::set<std::string> said;
+
+	if (said.insert(where).second)
+	{
+		LogErrorString(std::string("A model was asked for by ") + where + " and is not there (the file that should hold it has no such hierarchy): what was to be made from it is not made.");
+	}
+}
+
 // NULL when the section is NULL or has no sequence at all (the callers that can be given a model that is not there check; see hmodel_sequences.h)
 SEQUENCE *GetSequencePointer(int sequence_type, int sub_sequence, SECTION *this_section)
 {
@@ -574,6 +585,17 @@ void Create_HModel(HMODELCONTROLLER *controller, SECTION *root)
 {
 	/* Connects sequence to controller and must generate
 	the list of section_data structures. */
+
+	// a hierarchy its file does not have comes here as NULL (GetNamedHierarchyFromLibrary): the controller is left with no model, as an empty one is, and says so
+	if (root == NULL)
+	{
+		HModel_SayModelIsNotThere("Create_HModel");
+		controller->Root_Section = NULL;
+		controller->section_data = NULL;
+		controller->Playing = 0;
+		return;
+	}
+
 	GLOBALASSERT(root); /* Stop messin' about... */
 	Global_Controller_Ptr = controller;
 	controller->Root_Section = root; /* That's a given. */
@@ -2442,6 +2464,13 @@ void ProveHModel_Far(HMODELCONTROLLER *controller, STRATEGYBLOCK *sbPtr)
 {
 	/* Simply to verify a new hmodel, and remove junk. */
 	GLOBALASSERT(controller);
+
+	// a controller with no model (see Create_HModel) has nothing to verify
+	if (controller->Root_Section == NULL || controller->section_data == NULL)
+	{
+		return;
+	}
+
 	GLOBALASSERT(sbPtr);
 	Global_HModel_Sptr = sbPtr;
 	GLOBALASSERT(sbPtr->DynPtr);
@@ -3155,6 +3184,14 @@ void InitHModelTweening(HMODELCONTROLLER *controller, int seconds_for_tweening,
 	                    int target_sequence_type, int target_subsequence, int target_seconds_for_sequence, int loop)
 {
 	/* Just set it up... */
+
+	// a controller with no model (see Create_HModel) has nothing to tween
+	if (controller == NULL || controller->Root_Section == NULL || controller->section_data == NULL)
+	{
+		HModel_SayModelIsNotThere("InitHModelTweening");
+		return;
+	}
+
 	GLOBALASSERT(target_seconds_for_sequence);
 	controller->Sequence_Type = target_sequence_type;
 	controller->Sub_Sequence = target_subsequence;
@@ -3826,6 +3863,14 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	void Transmogrify_HModels(STRATEGYBLOCK *sbPtr, HMODELCONTROLLER *controller, SECTION *new_template, int frag, int newsections, int regrowsections)
 	{
 		SECTION *old_template;
+
+		// either model missing (the file has no such hierarchy, or this controller was never given one): nothing is converted
+		if (new_template == NULL || controller == NULL || controller->Root_Section == NULL || controller->section_data == NULL)
+		{
+			HModel_SayModelIsNotThere("Transmogrify_HModels");
+			return;
+		}
+
 		/* Convert one HModel to another template... */
 		Global_Controller_Ptr = controller;
 		old_template = controller->Root_Section;
@@ -3925,6 +3970,12 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 
 	void TrimToTemplate(STRATEGYBLOCK *sbPtr, HMODELCONTROLLER *controller, SECTION *new_template, int frag)
 	{
+		if (new_template == NULL || controller == NULL || controller->Root_Section == NULL || controller->section_data == NULL)
+		{
+			HModel_SayModelIsNotThere("TrimToTemplate");
+			return;
+		}
+
 		SECTION *old_template;
 		/* Convert one HModel to another template... */
 		old_template = controller->Root_Section;

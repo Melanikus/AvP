@@ -13,6 +13,9 @@
 
 #include "hmodel.h"
 
+// hmodel.cpp: says once, for each place that asks, that a model its file should have given is not there
+void HModel_SayModelIsNotThere(char const *where);
+
 inline SEQUENCE *HModel_FindSequence(SECTION *section, int sequence_id)
 {
 	if (section == NULL || section->num_sequences <= 0 || section->sequence_array == NULL)
