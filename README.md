@@ -21,7 +21,7 @@ This build has every AvPx feature I wished I could have added while working with
 water and more. The settings can switch the game back to its stock AvP look at any time.
 
 Editing star systems and the map's "home" in the sky, adding water and rain, track objects that carry their riders, and the other
-AvPx-only map features all live in [AVP_OpenInteng](https://github.com/Melanikus/AVP_OpenInteng).
+AvPx-only map features all live in [AVP_OpenInteng](https://github.com/Melanikus/AVP_OpenInteng)'s AvPx mode for map makers.
 
 My work with Astro_Muppet/Python is in this build too: the shotgun, revolver, M79 grenade launcher, sniper rifle and Predator spear.
 
