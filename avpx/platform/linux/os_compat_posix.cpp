@@ -330,6 +330,11 @@ HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIB
 		open_flags |= O_NOFOLLOW;
 	}
 
+	// NEVER WAITED FOR. A pipe named as a level or a settings file, opened for reading, waits until another program opens it for writing, which may never come, and a terminal's name would become the
+	// program's own terminal. So the open is made without waiting (O_NONBLOCK: a pipe with no writer opens at once, and is refused below) and without taking a terminal (O_NOCTTY). Neither flag
+	// changes how a plain file is opened or read. (Fixed 2026-12-20: a save over a pipe hung the editor. tests/linux/put_in_place_linux_test.cpp and level_save_linux_test.cpp, in the editor's repository.)
+	open_flags |= O_NONBLOCK | O_NOCTTY;
+
 	int const fd = open(spelled.c_str(), open_flags, 0644);
 
 	if (fd < 0)
