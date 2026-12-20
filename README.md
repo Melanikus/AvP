@@ -122,5 +122,8 @@ under "When the Take-outs check fails", says what to do.
 
 ## Thanks
 
-We are immensely thankful to Barry Duncan for the open-source Smacker and Bink decoders that play the game's videos. They are in
-`dependencies/` as source, with their notices.
+AvPx is based on Barry Duncan's Direct3D 9 port of the game. We are immensely thankful to Barry and his team for rescuing the game
+from abandonware status, and for the open-source Smacker and Bink decoders that play the game's videos (the original source had them
+disabled, as they used RAD's proprietary code). The decoders are in `dependencies/` as source, with their notices. Barry's page is
+gone; the Internet Archive keeps a copy:
+[homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/).
