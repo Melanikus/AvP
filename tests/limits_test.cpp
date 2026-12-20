@@ -37,6 +37,7 @@
 
 #include "game_statistics.h"
 #include "kshape.h"
+#include "frame_timing.h"
 #include "shpanim.h"
 #include "string_table.hpp"
 #include "text_input.hpp"
@@ -737,6 +738,51 @@ static void CheckWeaponStatistics()
 	PlayerStatusPtr = playerBefore;
 }
 
+// A SHAPE WITH NOTHING TO DRAW. A level file can carry a shape with no points and no polygons (the loader takes it), and an object that uses it is drawn: each of the three walks over a shape's items
+// (do { } while (--numitems)) took the first item before asking whether there was one, so with none it read a polygon out of nothing (a segmentation fault at address 0x8 in PolygonWithinFrustum when a
+// community level was tried) and, had that not stopped it, would have gone round 2^32 times. The stand-ins here are what those walks touch before the loop, in the normal vision.
+ProcessorStageClock::ProcessorStageClock(ProcessorStage stageToCount) : stage(stageToCount), started(0)
+{
+}
+
+ProcessorStageClock::~ProcessorStageClock()
+{
+}
+
+void ShapePipeline(SHAPEHEADER *shapePtr);
+void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr);
+void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr);
+
+static void CheckShapesWithNothingToDraw()
+{
+	puts("shapes with nothing to draw");
+
+	SHAPEHEADER none;
+	memset(&none, 0, sizeof(none));
+	ShapePipeline(&none);
+	PredatorThermalVision_ShapePipeline(&none);
+	PredatorSeeAliensVision_ShapePipeline(&none);
+	LimitCheck(true, "a shape with no polygons and no list of them: each of the three walks comes back and draws nothing");
+
+	SHAPEHEADER countButNoList;
+	memset(&countButNoList, 0, sizeof(countButNoList));
+	countButNoList.numitems = 5;
+	ShapePipeline(&countButNoList);
+	PredatorThermalVision_ShapePipeline(&countButNoList);
+	PredatorSeeAliensVision_ShapePipeline(&countButNoList);
+	LimitCheck(true, "a count of polygons with no list behind it: the same");
+
+	int *oneItem[1] = { NULL };
+	SHAPEHEADER negative;
+	memset(&negative, 0, sizeof(negative));
+	negative.numitems = -3;
+	negative.items = oneItem;
+	ShapePipeline(&negative);
+	PredatorThermalVision_ShapePipeline(&negative);
+	PredatorSeeAliensVision_ShapePipeline(&negative);
+	LimitCheck(true, "a negative count of polygons: the same");
+}
+
 static void CheckTyping()
 {
 	printf("Typing into a line:\n");
@@ -782,6 +828,7 @@ int main()
 	CheckTextTable();
 	CheckTyping();
 	CheckWeaponStatistics();
+	CheckShapesWithNothingToDraw();
 
 	if (checksFailed)
 	{
