@@ -1,0 +1,190 @@
+// A test of the model lookups that must not crash on a model that is not there (avpx/engine/world/hmodel_sequences.h, and InitHModelSequence in hmodel.cpp).
+// Written 2026-12-20 for the AvP port.
+//
+// WHAT WENT WRONG. The player's weapon model comes from a HUD file of the game's (avp_huds/marwep.rif and its kin). A file that is damaged, is another file under that name, or has no hierarchy
+// leaves the weapon's controller empty, and the first weapon state asked InitHModelSequence for a sequence of it: GetSequencePointer read a number out of a section that was not there (address 0x38
+// of nothing) and the game, or the editor drawing a level, ended with a segmentation fault. A release build leaves out the GLOBALASSERT that stood on the way.
+//
+// WHAT THIS RUNS. The game's real InitHModelSequence (hmodel.cpp is built into this test) on models made by hand in memory, no game file read:
+//   - a controller with no model at all (what a HUD file without the hierarchy leaves): refused, the controller is left exactly as it was, and the words (which name the sequence and say the model was
+//     never made) reach the log, once for each kind of sequence however many times it is asked;
+//   - a model whose section has no sequences, and one whose sequence has no frames: the same;
+//   - a model that can play (the control: the refusals are not an InitHModelSequence that refuses everything): the controller starts its sequence;
+//   - the pure lookups of hmodel_sequences.h: HModel_FindSequence (none for no section, none for a section without sequences, the number asked for, the first one for a number the file lacks),
+//     HModel_WhyNotStarted, and HModel_WhyItCannotPlay (a section far down that lacks a sequence is found and named; a chain too deep is refused).
+// RED BEFORE THE FIX: on the code as it was, the first InitHModelSequence on the empty controller ends the test with the segmentation fault (no line after "empty controller" is printed).
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "3dc.h"
+#include "hmodel.h"
+#include "hmodel_sequences.h"
+#include "level_numbers.h"
+#include "logstring.h"
+
+static int checksFailed = 0;
+static int checksRun = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+// the game's log, which the refusal writes its words to: here it keeps them
+static std::vector<std::string> logged;
+
+void LogErrorString(const std::string &errorString)
+{
+	logged.push_back(errorString);
+}
+
+// the one fixed-point call the started sequence makes (the real one is in the game's maths files, which this test does not build): 16.16 numbers
+int DIV_FIXED(int a, int b)
+{
+	return b ? (int)(((long long)a << 16) / b) : 0;
+}
+
+static KEYFRAME_DATA oneFrame;
+
+// A section with the given number of sequences (each starting at oneFrame, or at nothing), no children
+static SECTION MadeSection(int sequences, SEQUENCE *array, SECTION **children = NULL)
+{
+	SECTION section;
+	memset(&section, 0, sizeof(section));
+	section.num_sequences = sequences;
+	section.sequence_array = array;
+	section.Children = children;
+	section.Section_Name = const_cast<char *>("made");
+	return section;
+}
+
+int main()
+{
+	setvbuf(stdout, NULL, _IONBF, 0);   // a crash must not take the lines before it with it
+
+	// ---- the pure lookups
+	puts("The lookups:");
+	SEQUENCE good[2];
+	memset(good, 0, sizeof(good));
+	good[0].sequence_id = 7;
+	good[0].first_frame = &oneFrame;
+	good[1].sequence_id = 9;
+	good[1].first_frame = &oneFrame;
+	SECTION withTwo = MadeSection(2, good);
+	SECTION none = MadeSection(0, NULL);
+	SECTION countButNoArray = MadeSection(3, NULL);
+
+	Check(HModel_FindSequence(NULL, 7) == NULL, "no section: no sequence");
+	Check(HModel_FindSequence(&none, 7) == NULL, "a section with no sequences: none");
+	Check(HModel_FindSequence(&countButNoArray, 7) == NULL, "a count with no array behind it: none");
+	Check(HModel_FindSequence(&withTwo, 9) == &good[1], "the number asked for is found");
+	Check(HModel_FindSequence(&withTwo, 1234) == &good[0], "a number the section lacks gives its first sequence (as the game has always taken it)");
+
+	HMODELCONTROLLER empty;
+	memset(&empty, 0, sizeof(empty));
+	Check(HModel_WhyNotStarted(NULL, &good[0]) != NULL, "no controller: refused in words");
+	Check(HModel_WhyNotStarted(&empty, &good[0]) != NULL && strstr(HModel_WhyNotStarted(&empty, &good[0]), "never made") != NULL, "an empty controller (no model): refused, and the words say the model was never made");
+
+	// ---- the game's own InitHModelSequence on the empty controller: the crash
+	puts("InitHModelSequence on a controller with no model (the empty controller):");
+	empty.Sequence_Type = 55;
+	empty.Playing = 0;
+	empty.Looped = 0;
+	HMODELCONTROLLER const before = empty;
+	InitHModelSequence(&empty, 10, 3, ONE_FIXED >> 3);
+	Check(memcmp(&before, &empty, sizeof(empty)) == 0, "the empty controller is left exactly as it was (and the program is still running)");
+	Check(logged.size() == 1 && logged[0].find("type 10, number 3") != std::string::npos && logged[0].find("never made") != std::string::npos, "one line in the log names the sequence and says why: " + (logged.empty() ? std::string("(none)") : logged[0]));
+	InitHModelSequence(&empty, 10, 3, ONE_FIXED >> 3);
+	InitHModelSequence(&empty, 10, 3, ONE_FIXED);
+	Check(logged.size() == 1, "the same sequence asked twice more adds no line (said once)");
+	InitHModelSequence(&empty, 10, 4, ONE_FIXED);
+	Check(logged.size() == 2, "another sequence of the same model is said again, once");
+
+	// ---- a model whose section has no sequences, one whose sequence has no frames
+	puts("A model with no sequence, a sequence with no frames:");
+	HMODELCONTROLLER noSequences;
+	memset(&noSequences, 0, sizeof(noSequences));
+	noSequences.Root_Section = &none;
+	SECTION_DATA aData;
+	memset(&aData, 0, sizeof(aData));
+	noSequences.section_data = &aData;
+	HMODELCONTROLLER const noSequencesBefore = noSequences;
+	InitHModelSequence(&noSequences, 11, 5, ONE_FIXED);
+	Check(memcmp(&noSequencesBefore, &noSequences, sizeof(noSequences)) == 0 && logged.size() == 3 && logged[2].find("no animation sequences") != std::string::npos, "a section with no sequences: refused, left as it was, said");
+
+	SEQUENCE noFrames[1];
+	memset(noFrames, 0, sizeof(noFrames));
+	noFrames[0].sequence_id = LevelNumbers_SequenceID(12, 6);
+	SECTION withNoFrames = MadeSection(1, noFrames);
+	HMODELCONTROLLER noFramesController;
+	memset(&noFramesController, 0, sizeof(noFramesController));
+	noFramesController.Root_Section = &withNoFrames;
+	noFramesController.section_data = &aData;
+	HMODELCONTROLLER const noFramesBefore = noFramesController;
+	InitHModelSequence(&noFramesController, 12, 6, ONE_FIXED);
+	Check(memcmp(&noFramesBefore, &noFramesController, sizeof(noFramesController)) == 0 && logged.size() == 4 && logged[3].find("no frames") != std::string::npos, "a sequence with no frames: refused, left as it was, said");
+
+	// ---- the whole hierarchy
+	puts("The whole hierarchy (HModel_WhyItCannotPlay):");
+	SEQUENCE leafSequence[1];
+	memset(leafSequence, 0, sizeof(leafSequence));
+	leafSequence[0].first_frame = &oneFrame;
+	SECTION leafGood = MadeSection(1, leafSequence);
+	SECTION leafBad = MadeSection(0, NULL);
+	leafBad.Section_Name = const_cast<char *>("the camera");
+	SECTION *childrenOk[] = { &leafGood, NULL };
+	SECTION *childrenBad[] = { &leafGood, &leafBad, NULL };
+	SECTION rootOk = MadeSection(1, leafSequence, childrenOk);
+	SECTION rootBad = MadeSection(1, leafSequence, childrenBad);
+	char const *named = NULL;
+	Check(HModel_WhyItCannotPlay(&rootOk, &named) == NULL && named == NULL, "a hierarchy whose every section has a sequence with a frame can play");
+	char const *const why = HModel_WhyItCannotPlay(&rootBad, &named);
+	Check(why != NULL && named != NULL && strcmp(named, "the camera") == 0, "a section below the root that has no sequence is found and NAMED (the camera)");
+	Check(HModel_WhyItCannotPlay(NULL, &named) != NULL, "no hierarchy at all: refused");
+
+	std::vector<SECTION> chain(70);
+	std::vector<SECTION *> links(70 * 2);
+
+	for (size_t i = 0; i < chain.size(); i++)
+	{
+		chain[i] = MadeSection(1, leafSequence);
+		links[i * 2] = (i + 1 < chain.size()) ? &chain[i + 1] : NULL;
+		links[i * 2 + 1] = NULL;
+		chain[i].Children = (i + 1 < chain.size()) ? &links[i * 2] : NULL;
+	}
+
+	char const *const deep = HModel_WhyItCannotPlay(&chain[0], &named);
+	Check(deep != NULL && strstr(deep, "too deep") != NULL, "sections nested 70 deep are refused (a bound: nothing from a file can make the walk run away)");
+
+	// ---- the control: a model that can play is started
+	puts("The control (a model that can play):");
+	SEQUENCE playable[1];
+	memset(playable, 0, sizeof(playable));
+	playable[0].sequence_id = LevelNumbers_SequenceID(10, 3);
+	playable[0].first_frame = &oneFrame;
+	playable[0].Time = ONE_FIXED;
+	SECTION playableSection = MadeSection(1, playable);
+	HMODELCONTROLLER ok;
+	memset(&ok, 0, sizeof(ok));
+	ok.Root_Section = &playableSection;
+	SECTION_DATA okData;
+	memset(&okData, 0, sizeof(okData));
+	okData.sempai = &playableSection;
+	ok.section_data = &okData;
+	size_t const loggedBefore = logged.size();
+	InitHModelSequence(&ok, 10, 3, ONE_FIXED);
+	Check(ok.Playing == 1 && ok.Sequence_Type == 10 && ok.Sub_Sequence == 3 && okData.current_sequence == &playable[0] && logged.size() == loggedBefore, "a model that can play starts its sequence and says nothing");
+
+	printf("%d checks run, %d failed\n", checksRun, checksFailed);
+	return checksFailed ? 1 : 0;
+}

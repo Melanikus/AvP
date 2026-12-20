@@ -19,7 +19,12 @@
 //   a sequence's name (GetSequenceID) is summed on unsigned numbers, so any two numbers from a level file have one, where a
 //   negative or big sub-sequence was undefined (level_numbers.h)
 
+#include <set>
+#include <string>
+
 #include "3dc.h"
+#include "hmodel_sequences.h"   // HModel_FindSequence, HModel_WhyNotStarted: the HUD weapon's lookups, which refuse a model that is not there
+#include "logstring.h"
 #include "io.h"
 #include "inline.h"
 #include "module.h"
@@ -188,28 +193,10 @@ int GetSequenceID(int sequence_type, int sub_sequence)
 	return LevelNumbers_SequenceID(sequence_type, sub_sequence);
 }
 
+// NULL when the section is NULL or has no sequence at all (the callers that can be given a model that is not there check; see hmodel_sequences.h)
 SEQUENCE *GetSequencePointer(int sequence_type, int sub_sequence, SECTION *this_section)
 {
-	int sequence_id, a;
-	SEQUENCE *sequence_pointer = NULL;
-	sequence_id = GetSequenceID(sequence_type, sub_sequence);
-
-	for (a = 0; a < this_section->num_sequences; a++)
-	{
-		if (this_section->sequence_array[a].sequence_id == sequence_id)
-		{
-			sequence_pointer = &(this_section->sequence_array[a]);
-			break;
-		}
-	}
-
-	if (a == this_section->num_sequences)
-	{
-		//textprint("Unknown HModel sequence! %d,%d\n",sequence_type,sub_sequence);
-		return(&(this_section->sequence_array[0]));
-	}
-
-	return sequence_pointer;
+	return HModel_FindSequence(this_section, GetSequenceID(sequence_type, sub_sequence));
 }
 
 int QDot(QUAT * this_quat, QUAT * next_quat)
@@ -2019,6 +2006,12 @@ void Process_Section(HMODELCONTROLLER *controller, SECTION_DATA *this_section_da
 		GLOBALASSERT(factor > 0);
 		/* Find the tools speed for this sequence... */
 		this_sequence = GetSequencePointer(controller->Sequence_Type, controller->Sub_Sequence, controller->Root_Section);
+
+		if (HModel_WhyNotStarted(controller, this_sequence))
+		{
+			return;   // a model that is not there has no speed to change (said once, where it was asked to start)
+		}
+
 		sequence_start = this_sequence->first_frame;
 		GLOBALASSERT(sequence_start);
 		real_time = this_sequence->Time;
@@ -2042,6 +2035,20 @@ void InitHModelSequence(HMODELCONTROLLER *controller, int sequence_type, int sub
 		GLOBALASSERT(seconds_for_sequence);
 		/* Check this sequence exists... */
 		this_sequence = GetSequencePointer(sequence_type, subsequence, controller->Root_Section);
+
+		// THE HUD WEAPON'S MODEL COMES FROM A FILE OF THE GAME'S: a controller with no model (the file has no such hierarchy) is refused here in words, once for each kind of sequence asked, and nothing changes
+		if (char const *const why = HModel_WhyNotStarted(controller, this_sequence))
+		{
+			static std::set<int> said;
+
+			if (said.insert(sequence_type * 1000 + subsequence).second)
+			{
+				LogErrorString(std::string("A model sequence (type ") + std::to_string(sequence_type) + ", number " + std::to_string(subsequence) + ") was asked of a model that cannot play it: " + why + ". It is left as it was.");
+			}
+
+			return;
+		}
+
 		sequence_start = this_sequence->first_frame;
 		GLOBALASSERT(sequence_start);
 

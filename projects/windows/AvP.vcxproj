@@ -718,6 +718,7 @@
     <ClInclude Include="..\..\avpx\game\player\game_statistics.h" />
     <ClInclude Include="..\..\avpx\game\level-objects\hive_waits.h" />
     <ClInclude Include="..\..\avpx\engine\world\hmodel.h" />
+    <ClInclude Include="..\..\avpx\engine\world\hmodel_sequences.h" />
     <ClInclude Include="..\..\avpx\game\levels\model_needs.h" />
     <ClInclude Include="..\..\avpx\game\levels\save_checks.h" />
     <ClInclude Include="..\..\avpx\game\levels\save_level_record.h" />

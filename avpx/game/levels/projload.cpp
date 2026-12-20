@@ -1087,6 +1087,12 @@ SECTION * Global_Hierarchy_Store::build_hierarchy (Object_Hierarchy_Chunk * ohc,
 
 				Object_Animation_Sequence* seq=&all_seq->sequences[i];
 
+				// a sequence with no frames has no last frame to set up below (kfd stays 0): a section it can't build isn't built, as the other kind of sequence below is refused
+				if (seq->num_frames == 0)
+				{
+					return 0;
+				}
+
 				seqa_p->sequence_id = GetSequenceID (seq->sequence_number, seq->sub_sequence_number);
 				seqa_p->Time = (seq->sequence_time*ONE_FIXED)/1000;
 
