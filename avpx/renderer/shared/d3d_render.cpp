@@ -9991,6 +9991,11 @@ static void DrawTheKeptMarks()
 		}
 	};
 
+	// What this body leans on, said once (the Direct3D 9 body above sets each of these itself): the card is as the frame's last drawing left it, with the depth test on and its function LESSEQUAL, both
+	// sides drawn and the polygons filled. RenderSeam_PutBackTheCard puts back the depth test, the cull, the scissor and the masks but not the depth function or the polygon mode, and no pass before
+	// this one leaves those changed (the tint pass's End puts the record's fill back). A pass added before this one must put them back too.
+	extern RENDERSTATES CurrentRenderStates;   // the record of the card's settings (render_gl_states.cpp keeps it)
+
 	if (editorTintLook == 2)
 	{
 		// Look 2: each solid kept polygon first again as the unlit view draws it (its own texture and the full-bright corners kept with it, through the game's own shaders; the alpha test is the
@@ -10001,6 +10006,10 @@ static void DrawTheKeptMarks()
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		ChangeTranslucencyMode(TRANSLUCENCY_OFF);
 
+		// The filtering goes through the record's own function: R_StraightSetFiltering is empty on OpenGL (the sampler is set from the record at every draw), so each run's point or bilinear is kept in the
+		// record for its draw, and the record's value from the entry is put back after the loop
+		enum FILTERING_MODE_ID const filteringOnEntry = CurrentRenderStates.FilteringMode[0];
+
 		for (const EditorKeptMarkRun &run : runs)
 		{
 			if (run.look.translucency != TRANSLUCENCY_OFF)
@@ -10009,10 +10018,12 @@ static void DrawTheKeptMarks()
 			}
 
 			R_StraightSetPicture(0, (texID_t)run.look.texture, (enum TEXTURE_ADDRESS_MODE)run.look.addressing);
-			R_StraightSetFiltering(0, (enum FILTERING_MODE_ID)run.look.filtering);
+			ChangeFilteringMode(0, (enum FILTERING_MODE_ID)run.look.filtering);
 			drawTheRun(run);
 		}
 
+		ChangeFilteringMode(0, filteringOnEntry);
+		ChangeTextureAddressMode(0, TEXTURE_WRAP);   // the Direct3D 9 body's state block puts the stage's wrap back; the runs' own wraps were set past it
 		R_ForgetTexture(0);   // a picture was set past the record: the next R_SetTexture on the stage gives its own again
 		R_EndEditorFlatPass();
 	}
@@ -10033,7 +10044,7 @@ static void DrawTheKeptMarks()
 		RenderListTintedDrawn++;   // the editor's report counts the marks drawn here too (R_EditorSelectedItemsDrawn)
 	}
 
-	R_EndEditorTintPass();
+	R_EndEditorTintPass();   // the active effect stays the tint shader: whatever draws next sets its own (the see-through list, the rain, the water and the editor's later passes do)
 	editorKeptMarks.Forget();
 #endif   // USE_D3D9
 }
