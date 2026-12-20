@@ -54,6 +54,15 @@ int main()
 	Check(click >= 0 && click <= 999999, "the double-click time is 0 (none set) or a number of at most 6 digits");
 	printf("  (the server's double-click time here: %d)\n", click);
 
+	// A WINDOW OPENED AGAIN in the same program is given the pointer again, and the server is told (nothing kept from the window before: its connection and its first window may have the same address and number)
+	X11Window_SetBusyPointer(true);   // closed while busy: what a window kept from before would say "given already" about
+	X11Window_Close();
+	Check(X11Window_Open(320, 200, false, "x11_pointer_probe again"), "the window is opened again");
+
+	unsigned long const beforeAgain = X11Window_PointerChanges();
+
+	Check(X11Window_SetBusyPointer(true) && X11Window_PointerChanges() == beforeAgain + 1, "the busy pointer is given to the window opened again (the server was told)");
+	Check(X11Window_SetBusyPointer(false) && X11Window_PointerChanges() == beforeAgain + 2, "and taken away");
 	X11Window_Close();
 	Check(!X11Window_SetBusyPointer(true) && X11Window_MultiClickMilliseconds() == 0, "after the window is closed both are refused again");
 

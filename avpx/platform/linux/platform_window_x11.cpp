@@ -407,8 +407,25 @@ unsigned long X11Window_Id(void)
 	return state.open ? (unsigned long)state.window : 0;
 }
 
+namespace
+{
+	// THE WINDOW'S POINTER PICTURE (X11Window_SetBusyPointer, at the end of this file): X11's "watch" pointer, made once for the connection it was made on, and what the window was last given. Declared here
+	// because X11Window_Close forgets them: a window opened again in the same program is a new connection that may get the old one's address, and its first window may get the old one's number, so a
+	// cursor number or a "given already" kept from before would be used for a window it was never made for
+	Cursor busyCursor = 0;
+	Display *busyCursorOn = NULL;
+	bool busyShown = false;
+	Window busyShownOn = 0;
+	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges): kept for the whole run
+}
+
 void X11Window_Close(void)
 {
+	busyCursor = 0;
+	busyCursorOn = NULL;
+	busyShown = false;
+	busyShownOn = 0;
+
 	if (state.display != NULL)
 	{
 		// Nothing of the context is current any more, then the context, the window, the colour map and the connection go, in that order
@@ -1235,16 +1252,6 @@ bool X11Pointer_WarpToCentre(int *x, int *y)
 }
 
 // ---- THE WINDOW'S POINTER PICTURE AND THE DESKTOP'S DOUBLE-CLICK TIME (added 2026-12-20 for the AvP port, for the Linux editor: platform_x11.h says what they are for) ----
-
-namespace
-{
-	// X11's "watch" pointer, made once for the connection it was made on (a window opened again is a new connection)
-	Cursor busyCursor = 0;
-	Display *busyCursorOn = NULL;
-	bool busyShown = false;
-	Window busyShownOn = 0;
-	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges)
-}
 
 bool X11Window_SetBusyPointer(bool busy)
 {

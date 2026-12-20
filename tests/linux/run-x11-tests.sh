@@ -54,6 +54,7 @@ if [ "$mode" = mutations ]; then
 	probe_mutation "asked again, it is done again (refused as no change)" 's/if (busy == busyShown \&\& state.window == busyShownOn)/if (false)/'
 	probe_mutation "a number of seven digits is taken"                's/++digits > 6/++digits > 60/'
 	probe_mutation "a number with letters in it is taken"             's/if (\*c < .0. || \*c > .9. || ++digits > 6)/if (++digits > 6)/'
+	probe_mutation "a window opened again keeps the pointer given to the one before" 's/^\tbusyShown = false;$/\t;/; s/^\tbusyShownOn = 0;$/\t;/; s/^\tbusyCursorOn = NULL;$/\t;/'
 	probe_mutation "the busy pointer is given with no window"         's/if (!state.open || state.display == NULL || state.window == 0)$/if (false)/'
 	rm -rf "$out"
 	[ $survivors -eq 0 ] || exit 1
