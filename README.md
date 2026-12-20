@@ -1,15 +1,39 @@
 # Aliens versus Predator
 
 The code of Aliens versus Predator (1999), kept alive: made safe, tested, and written so that someone can pick it up years from now.
-The game people play today is the Windows program with Direct3D 9. A Windows OpenGL program and Linux programs (OpenGL, 32-bit and
-64-bit) are built and tested by the checks too; those are still a proof of concept.
+AvPx compiles in several flavours and renderers (for example Windows x86 with Direct3D 9 or OpenGL, and Linux x86 or x64 with
+OpenGL), and is designed to be easily brought to new platforms and renderers.
+This work was paired with, and is pinned as a build in, [AVP_OpenInteng](https://github.com/Melanikus/AVP_OpenInteng): an enhanced
+Open Inteng build with all of stock Inteng's features, multiple helper modes, mouse support and AvPx-only features for map makers. It
+is also AvPx's editor for the sky map, water and weather effects.
 
 **Aliens versus Predator was created by Rebellion, who own it.** Its source code is copyright (c) 1999-2000 Rebellion, may not be used for
 commercial purposes, and comes with Rebellion's credit and licence: see `License.txt`.
 
+**Note:** I went a bit far in some places.
+
+![The Sulaco orbiting an ice moon in a simulated binary pulsar and black hole system, showing gravitational lensing](images/sulaco-black-hole.png)
+
+*The Sulaco orbiting an ice moon in a simulated binary pulsar–black hole solar system, showing gravitational lensing.*
+
+This build has every AvPx feature I wished I could have added while working with Barry on the 3D pipeline in the 2010s. AvPx draws
+30 to 50 passes per frame for its stencil shadows (Carmack's reverse) and shaders, and brings a lot of new code for the sky, custom
+water and more. The settings can switch the game back to its stock AvP look at any time.
+
+Editing star systems and the map's "home" in the sky, adding water and rain, track objects that carry their riders, and the other
+AvPx-only map features all live in [AVP_OpenInteng](https://github.com/Melanikus/AVP_OpenInteng)'s AvPx mode for map makers.
+
+My work with Astro_Muppet/Python is in this build too: the shotgun, revolver, M79 grenade launcher, sniper rifle and Predator spear.
+
+AvPx also changes alien and NPC behaviour a great deal, including a 3D A* grid pathfinder that lets aliens "auto-crawl" along walls.
+All of it can be switched on and off.
+
+Apart from the new weapons and the aliens' crawling, the gameplay is unchanged, and console commands or options can turn everything
+back to stock AvP's look and behaviour.
+
 ## Where the code is
 
-All of the game's own code is under `avpx/`, in five folders. Start with these.
+All of the game's own code is under `avpx/`, in six folders. Start with these.
 
 | Folder | What is in it | A good place to start reading |
 |---|---|---|
@@ -18,6 +42,7 @@ All of the game's own code is under `avpx/`, in five folders. Start with these.
 | `avpx/renderer/` | Drawing. | `avpx/renderer/shared/renderer.h` (the calls every renderer answers) |
 | `avpx/platform/` | The operating system: windows, files, keys, time. | `avpx/platform/shared/platform.h` (what the game may ask of the system) |
 | `avpx/shaders/` | The shader programs the renderers run on the graphics card. | `avpx/shaders/hlsl/` for Direct3D 9, `avpx/shaders/glsl/` for OpenGL |
+| `avpx/testing/` | Code built into the game for testing it, not for playing it. | `avpx/testing/hudson/hudson.cpp` (the test player) |
 
 Every folder under `avpx/` has its own README, and [`avpx/README.md`](avpx/README.md) describes them all. In short:
 
@@ -55,7 +80,7 @@ Every folder under `avpx/` has its own README, and [`avpx/README.md`](avpx/READM
 - **`avpx/shaders/`**
   - `hlsl`: the shader programs for Direct3D 9.
   - `glsl`: the shader programs for OpenGL.
-- **`avpx/testing/`** (the sixth folder: game code that exists for testing)
+- **`avpx/testing/`**
   - `hudson`: the test player, a part of the game that plays it by itself so a run can be repeated and compared.
   - `support`: the testers' helpers.
 
@@ -72,12 +97,9 @@ The other folders, at the top of the repository:
 | `dependencies/` | The libraries kept here as source. |
 | `docs/` | The build guide and how online play works. |
 
-Until 2026-12-18 the code was in its old folders: `3dc/`, `win32/`, `posix/` and `shaders/`. A script moved every file to the
-folders above and rewrote every path the move broke. It made the commit `a8e0c04034` (the first of pull request #482) from
-`2edd574c29`, driven by a table of 1129 rows (old path, new path) whose sha256 is
-`946bd334463f38865eb4f20b2dfdb0870e6b547dca383d581c6d007fb8738b17`. The script and its table are kept outside this repository.
-To see where a file went, run `git diff -M --name-status 2edd574c29 a8e0c04034`: git pairs 1126 of the 1129 files, and the three
-Visual Studio project files, which changed the most, show as removed and added.
+Until 2026-12-18 the code was in its old folders: `3dc/`, `win32/`, `posix/` and `shaders/`. Pull request #482 moved every file
+to the folders above. To see where a file went, run `git diff -M --name-status 2edd574c29 a8e0c04034`: git pairs 1126 of the 1129
+files, and the three Visual Studio project files, which changed the most, show as removed and added.
 
 ## Reading and changing the code
 
@@ -124,5 +146,18 @@ under "When the Take-outs check fails", says what to do.
 
 ## Thanks
 
-We are immensely thankful to Barry Duncan for the open-source Smacker and Bink decoders that play the game's videos. They are in
-`dependencies/` as source, with their notices.
+An immense thank you to Barry Duncan for rescuing the game from abandonware in the early 2010s, and for his decoder work, which gave
+us the first custom build with a 1:1 game experience. I'm forwarding the credits from Barry's page (now down, but kept by the Internet
+Archive: [homepage.eircom.net/~duncandsl/avp](https://web.archive.org/web/2016/http://homepage.eircom.net/~duncandsl/avp/)) to the
+rest of the team, whom I never met:
+
+> "Big thanks to Melanikus (who is techically part of the "team"), blueshogun96, bassquake, Plagman, Visper, Clockface,
+> l11l1VeNoM1l11l, dla and relnev, Aaron R. and anyone at the awesome Vogons forum who suggested bug fixes and everyone else who
+> helped (sorry if I forgot anyone!)"
+
+Thanks to Olde for keeping the community together for so long, and for making content and recording AvP's history for so many years.
+
+Most of all, thanks to Mupp, who was patient with the hyperactive kid I was while I learned 3D Studio and who helped me take my first
+steps into coding, which changed my life forever.
+
+Finally, thanks to Rebellion for releasing the best AvP game ever made.
