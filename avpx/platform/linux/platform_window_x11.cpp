@@ -418,6 +418,13 @@ namespace
 	bool busyShown = false;
 	Window busyShownOn = 0;
 	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges): kept for the whole run
+
+	// THE DESKTOP'S SETTINGS, KEPT TWO SECONDS (X11Window_DesktopSettings, at the end of this file): declared here for the same reason, X11Window_Close forgets them. An answer kept from the window before
+	// would be given to a window opened again within two seconds (its connection may have the old one's address), whatever the desktop says now
+	X11DesktopSettings desktopKept = { 0, 0 };
+	timespec desktopKeptAt = { 0, 0 };
+	bool desktopKeptOnce = false;
+	Display *desktopKeptFor = NULL;
 }
 
 void X11Window_Close(void)
@@ -426,6 +433,10 @@ void X11Window_Close(void)
 	busyCursorOn = NULL;
 	busyShown = false;
 	busyShownOn = 0;
+	desktopKeptOnce = false;
+	desktopKeptFor = NULL;
+	desktopKept.doubleClickMilliseconds = 0;
+	desktopKept.dragThreshold = 0;
 
 	if (state.display != NULL)
 	{
@@ -1414,17 +1425,12 @@ bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11Desktop
 
 void X11Window_DesktopSettings(X11DesktopSettings *out)
 {
-	static X11DesktopSettings kept = { 0, 0 };
-	static timespec keptAt = { 0, 0 };
-	static bool keptOnce = false;
-	static Display *keptFor = NULL;
-
 	out->doubleClickMilliseconds = 0;
 	out->dragThreshold = 0;
 
 	if (!state.open || state.display == NULL)
 	{
-		keptOnce = false;
+		desktopKeptOnce = false;
 		return;
 	}
 
@@ -1432,17 +1438,17 @@ void X11Window_DesktopSettings(X11DesktopSettings *out)
 
 	clock_gettime(CLOCK_MONOTONIC, &now);
 
-	if (keptOnce && keptFor == state.display && now.tv_sec - keptAt.tv_sec < 2)
+	if (desktopKeptOnce && desktopKeptFor == state.display && now.tv_sec - desktopKeptAt.tv_sec < 2)
 	{
-		*out = kept;
+		*out = desktopKept;
 		return;
 	}
 
-	kept.doubleClickMilliseconds = 0;
-	kept.dragThreshold = 0;
-	keptOnce = true;
-	keptFor = state.display;
-	keptAt = now;
+	desktopKept.doubleClickMilliseconds = 0;
+	desktopKept.dragThreshold = 0;
+	desktopKeptOnce = true;
+	desktopKeptFor = state.display;
+	desktopKeptAt = now;
 
 	char selection[40];
 
@@ -1473,13 +1479,13 @@ void X11Window_DesktopSettings(X11DesktopSettings *out)
 	{
 		if (type == propertyAtom && format == 8 && after == 0 && items <= (unsigned long)kX11SettingsMost)
 		{
-			X11Settings_Parse(bytes, items, &kept);
+			X11Settings_Parse(bytes, items, &desktopKept);
 		}
 
 		XFree(bytes);
 	}
 
-	*out = kept;
+	*out = desktopKept;
 }
 
 unsigned long X11Window_PointerChanges(void)

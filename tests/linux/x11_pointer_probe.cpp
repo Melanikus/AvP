@@ -125,6 +125,26 @@ static void SettingsChecks()
 
 		Check(X11Settings_Parse(s.data(), s.size(), &got) && got.doubleClickMilliseconds == 0 && got.dragThreshold == 8, "a double-click time out of 1 to 100000 is 0, the rest still read");
 	}
+	// the same setting twice: the last one in range wins, and a later one out of range keeps the earlier good value
+	{
+		Blob twice;
+
+		Header(&twice, false, 4);
+		Int(&twice, "Net/DoubleClickTime", 300, false);
+		Int(&twice, "Net/DoubleClickTime", 450, false);
+		Int(&twice, "Net/DndDragThreshold", 5, false);
+		Int(&twice, "Net/DndDragThreshold", 7, false);
+		Check(X11Settings_Parse(twice.data(), twice.size(), &got) && got.doubleClickMilliseconds == 450 && got.dragThreshold == 7, "the same setting twice, both in range: the last one wins");
+
+		Blob outside;
+
+		Header(&outside, true, 4);
+		Int(&outside, "Net/DoubleClickTime", 300, true);
+		Int(&outside, "Net/DoubleClickTime", 0, true);
+		Int(&outside, "Net/DndDragThreshold", 5, true);
+		Int(&outside, "Net/DndDragThreshold", -3, true);
+		Check(X11Settings_Parse(outside.data(), outside.size(), &got) && got.doubleClickMilliseconds == 300 && got.dragThreshold == 5, "a later copy out of range keeps the earlier good value");
+	}
 	for (long bad : { 0L, -1L, 1001L, 0x7fffffffL })
 	{
 		Blob s = Whole(true, 400, bad);
@@ -192,6 +212,18 @@ int main()
 			sleep(3);   // the earlier ask (above) is kept for two seconds
 			X11Window_DesktopSettings(&at);
 			Check(at.doubleClickMilliseconds == 350 && at.dragThreshold == 6, "a desktop that keeps settings: the window reads them from the server (350 ms, 6 pixels)");
+
+			// A WINDOW OPENED AGAIN is not served the answer kept for the one before (the kept answer is two seconds old at most, and a new connection may have the old one's address): ask, close, open, change the
+			// property, ask AT ONCE: the new value
+			X11Window_Close();
+			Check(X11Window_Open(320, 200, false, "x11_pointer_probe settings again"), "the window is opened again");
+
+			Blob const changed = Whole(false, 420, 9);
+
+			XChangeProperty(second, holder, property, property, 8, PropModeReplace, changed.data(), (int)changed.size());
+			XSync(second, False);
+			X11Window_DesktopSettings(&at);
+			Check(at.doubleClickMilliseconds == 420 && at.dragThreshold == 9, "a window opened again, at once, reads the desktop's new settings (420 ms, 9 pixels), not the answer kept for the window before");
 
 			Blob big = whole;   // a whole, good settings blob with 70000 bytes behind it: the part inside the limit is good, and the property as a whole is too long
 
