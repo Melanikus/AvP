@@ -52,6 +52,7 @@
 #define _SmackerDecoder_h_
 
 #include <stdint.h>
+#include <stddef.h>
 #include "FileStream.h"
 #include "BitReader.h"
 #include <vector>
@@ -73,6 +74,7 @@ struct SmackerAudioInfo
 };
 
 SmackerHandle     Smacker_Open                 (const char* fileName);
+SmackerHandle     Smacker_OpenMemory           (const uint8_t *bytes, size_t size);   // SM-P30: the bytes stay valid until Smacker_Close
 void              Smacker_Close                (SmackerHandle &handle);
 uint32_t          Smacker_GetNumAudioTracks    (SmackerHandle &handle);
 SmackerAudioInfo  Smacker_GetAudioTrackDetails (SmackerHandle &handle, uint32_t trackIndex);
@@ -117,6 +119,8 @@ class SmackerDecoder
 		~SmackerDecoder();
 
 		bool Open(const std::string &fileName);
+		bool OpenMemory(const uint8_t *bytes, size_t size);   // SM-P30
+		bool ReadOpenedFile();   // what Open and OpenMemory do once the stream is open
 		void GetPalette(uint8_t *palette);
 		void GetFrame(uint8_t *frame);
 

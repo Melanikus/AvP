@@ -4,10 +4,10 @@
 // events (platform_x11.h), clears the window to one colour and shows it (PlatformGL_ClearAndSwap), and gives the renderer the swap, the size and the address of a GL function (the names of avpx/platform/shared/platform_gl.h, the same on every system).
 // Closing it frees the context, the window, the colour map and the connection to the X server, each once.
 //
-// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the owner's choice, 12-15: "No dependencies other than opengl, we write our own
+// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the holder's choice, 12-15: "No dependencies other than opengl, we write our own
 // stuff to run in the most basic linux interface that can render possible"). The calls are Xlib's and GLX's.
 //
-// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the owner, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
+// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the holder, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
 // (glXCreateContextAttribsARB, found through glXGetProcAddressARB) on a framebuffer configuration (glXChooseFBConfig, GLX 1.3), version 3.3, core profile. If the
 // server cannot give that, the window is not made: the reason is in words (X11Window_Why) with the version the server did give, and there is no fallback to an older
 // OpenGL, so a renderer written for 3.3 never runs on something it does not understand. A server that gives MORE (Mesa's llvmpipe gives 4.5 core) is taken: a core
@@ -30,6 +30,7 @@
 #include "platform_x11.h"
 
 #include <X11/XKBlib.h>
+#include <X11/cursorfont.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <GL/gl.h>
@@ -38,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <atomic>
 #include <new>
@@ -406,8 +408,25 @@ unsigned long X11Window_Id(void)
 	return state.open ? (unsigned long)state.window : 0;
 }
 
+namespace
+{
+	// THE WINDOW'S POINTER PICTURE (X11Window_SetBusyPointer, at the end of this file): X11's "watch" pointer, made once for the connection it was made on, and what the window was last given. Declared here
+	// because X11Window_Close forgets them: a window opened again in the same program is a new connection that may get the old one's address, and its first window may get the old one's number, so a
+	// cursor number or a "given already" kept from before would be used for a window it was never made for
+	Cursor busyCursor = 0;
+	Display *busyCursorOn = NULL;
+	bool busyShown = false;
+	Window busyShownOn = 0;
+	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges): kept for the whole run
+}
+
 void X11Window_Close(void)
 {
+	busyCursor = 0;
+	busyCursorOn = NULL;
+	busyShown = false;
+	busyShownOn = 0;
+
 	if (state.display != NULL)
 	{
 		// Nothing of the context is current any more, then the context, the window, the colour map and the connection go, in that order
@@ -1231,4 +1250,273 @@ bool X11Pointer_WarpToCentre(int *x, int *y)
 	}
 
 	return true;
+}
+
+// ---- THE WINDOW'S POINTER PICTURE AND THE DESKTOP'S DOUBLE-CLICK TIME (added 2026-12-20 for the AvP port, for the Linux editor: platform_x11.h says what they are for) ----
+
+bool X11Window_SetBusyPointer(bool busy)
+{
+	if (!state.open || state.display == NULL || state.window == 0)
+	{
+		busyShown = false;
+		return false;
+	}
+
+	// Asked every frame, done when it changes (and again for a window that is a new one)
+	if (busy == busyShown && state.window == busyShownOn)
+	{
+		return true;
+	}
+
+	if (busy)
+	{
+		if (busyCursor == 0 || busyCursorOn != state.display)
+		{
+			busyCursor = XCreateFontCursor(state.display, XC_watch);
+			busyCursorOn = state.display;
+		}
+
+		if (busyCursor == 0)
+		{
+			return false;
+		}
+
+		XDefineCursor(state.display, state.window, busyCursor); pointerChanges++;   // counted where it is done, one line with the call
+	}
+	else
+	{
+		XUndefineCursor(state.display, state.window); pointerChanges++;
+	}
+
+	XFlush(state.display);
+	busyShown = busy;
+	busyShownOn = state.window;
+	return true;
+}
+
+bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11DesktopSettings *out)
+{
+	// What the XSETTINGS specification says (freedesktop's xsettings-spec): byte order (0 least significant first, 1 most), 3 unused, serial, number of settings; each setting: type (0 whole number, 1 text,
+	// 2 colour), 1 unused, name's length (16 bits), the name padded to 4, the setting's serial, then the value (4 bytes, or a length and its text padded to 4, or 4 times 16 bits). Every read is checked against
+	// what is left before it is made, and the one number that is a length is checked against the limits and the bytes left.
+	struct Reader
+	{
+		const unsigned char *bytes;
+		unsigned long size, at;
+		bool msb, bad;
+
+		bool Has(unsigned long n) { if (bad || n > size - at) { bad = true; return false; } return true; }
+		unsigned int U8() { if (!Has(1)) { return 0; } return bytes[at++]; }
+		unsigned int U16() { if (!Has(2)) { return 0; } unsigned int v = msb ? (bytes[at] << 8 | bytes[at + 1]) : (bytes[at + 1] << 8 | bytes[at]); at += 2; return v; }
+		unsigned long U32()
+		{
+			if (!Has(4)) { return 0; }
+			unsigned long v = msb ? ((unsigned long)bytes[at] << 24 | (unsigned long)bytes[at + 1] << 16 | (unsigned long)bytes[at + 2] << 8 | bytes[at + 3])
+				: ((unsigned long)bytes[at + 3] << 24 | (unsigned long)bytes[at + 2] << 16 | (unsigned long)bytes[at + 1] << 8 | bytes[at]);
+			at += 4;
+			return v & 0xffffffffUL;
+		}
+		void Skip(unsigned long n) { if (Has(n)) { at += n; } }
+	};
+
+	X11DesktopSettings got = { 0, 0 };
+
+	if (out != NULL)
+	{
+		out->doubleClickMilliseconds = 0;
+		out->dragThreshold = 0;
+	}
+
+	if (data == NULL || out == NULL || size < 12 || size > (unsigned long)kX11SettingsMost)
+	{
+		return false;
+	}
+
+	Reader r = { data, size, 0, false, false };
+	unsigned int const order = r.U8();
+
+	if (order > 1)
+	{
+		return false;
+	}
+
+	r.msb = order == 1;
+	r.Skip(3);
+	r.U32();   // the serial
+
+	unsigned long const count = r.U32();
+
+	if (r.bad || count > (unsigned long)kX11SettingsMostCount)
+	{
+		return false;
+	}
+
+	for (unsigned long i = 0; i < count && !r.bad; i++)
+	{
+		unsigned int const type = r.U8();
+
+		r.Skip(1);
+
+		unsigned int const nameLength = r.U16();
+		unsigned long const nameAt = r.at;
+
+		r.Skip(nameLength);
+		r.Skip((4 - nameLength % 4) % 4);
+		r.U32();   // this setting's serial
+
+		if (type == 0)
+		{
+			unsigned long const raw = r.U32();
+			long const value = (long)(int)(unsigned int)raw;   // a signed 32-bit number
+			int *into = NULL;
+			long most = 0;
+
+			if (!r.bad && nameLength == 19 && memcmp(data + nameAt, "Net/DoubleClickTime", 19) == 0) { into = &got.doubleClickMilliseconds; most = 100000; }
+			else if (!r.bad && nameLength == 20 && memcmp(data + nameAt, "Net/DndDragThreshold", 20) == 0) { into = &got.dragThreshold; most = 1000; }
+
+			if (into != NULL && value >= 1 && value <= most)
+			{
+				*into = (int)value;
+			}
+		}
+		else if (type == 1)
+		{
+			unsigned long const length = r.U32();
+
+			if (length > (unsigned long)kX11SettingsMost)
+			{
+				r.bad = true;
+			}
+			else
+			{
+				r.Skip(length);
+				r.Skip((4 - length % 4) % 4);
+			}
+		}
+		else if (type == 2)
+		{
+			r.Skip(8);
+		}
+		else
+		{
+			r.bad = true;
+		}
+	}
+
+	if (r.bad)
+	{
+		return false;
+	}
+
+	*out = got;
+	return true;
+}
+
+void X11Window_DesktopSettings(X11DesktopSettings *out)
+{
+	static X11DesktopSettings kept = { 0, 0 };
+	static timespec keptAt = { 0, 0 };
+	static bool keptOnce = false;
+	static Display *keptFor = NULL;
+
+	out->doubleClickMilliseconds = 0;
+	out->dragThreshold = 0;
+
+	if (!state.open || state.display == NULL)
+	{
+		keptOnce = false;
+		return;
+	}
+
+	timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+
+	if (keptOnce && keptFor == state.display && now.tv_sec - keptAt.tv_sec < 2)
+	{
+		*out = kept;
+		return;
+	}
+
+	kept.doubleClickMilliseconds = 0;
+	kept.dragThreshold = 0;
+	keptOnce = true;
+	keptFor = state.display;
+	keptAt = now;
+
+	char selection[40];
+
+	snprintf(selection, sizeof(selection), "_XSETTINGS_S%d", DefaultScreen(state.display));
+
+	Atom const selectionAtom = XInternAtom(state.display, selection, True);
+	Atom const propertyAtom = XInternAtom(state.display, "_XSETTINGS_SETTINGS", True);
+
+	if (selectionAtom == None || propertyAtom == None)
+	{
+		return;
+	}
+
+	Window const holder = XGetSelectionOwner(state.display, selectionAtom);
+
+	if (holder == None)
+	{
+		return;
+	}
+
+	// at most kX11SettingsMost bytes are asked for (in 32-bit units); one byte more and the property is too long: it is not read at all
+	Atom type = None;
+	int format = 0;
+	unsigned long items = 0, after = 0;
+	unsigned char *bytes = NULL;
+
+	if (XGetWindowProperty(state.display, holder, propertyAtom, 0, kX11SettingsMost / 4, False, propertyAtom, &type, &format, &items, &after, &bytes) == Success && bytes != NULL)
+	{
+		if (type == propertyAtom && format == 8 && after == 0 && items <= (unsigned long)kX11SettingsMost)
+		{
+			X11Settings_Parse(bytes, items, &kept);
+		}
+
+		XFree(bytes);
+	}
+
+	*out = kept;
+}
+
+unsigned long X11Window_PointerChanges(void)
+{
+	return pointerChanges;
+}
+
+int X11Window_MultiClickMilliseconds(void)
+{
+	if (!state.open || state.display == NULL)
+	{
+		return 0;
+	}
+
+	return X11Window_ParseMultiClick(XGetDefault(state.display, "openinteng", "multiClickTime"));
+}
+
+int X11Window_ParseMultiClick(const char *text)
+{
+	// the resource database is the server's (anyone who can set a property on the root window can put anything in it): only a short plain number is taken
+	if (text == NULL || text[0] == '\0')
+	{
+		return 0;
+	}
+
+	int value = 0;
+	int digits = 0;
+
+	for (const char *c = text; *c != '\0'; c++)
+	{
+		if (*c < '0' || *c > '9' || ++digits > 6)
+		{
+			return 0;
+		}
+
+		value = value * 10 + (*c - '0');
+	}
+
+	return value;
 }

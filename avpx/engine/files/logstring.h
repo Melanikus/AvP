@@ -51,7 +51,7 @@ void LogString(const std::string &logString);
 // LINUX: a crash writes the lines still waiting in memory first, as Windows' crash filter does, but a signal handler may take no lock, so a thread of the log does it for the handler.
 // This starts that thread. It waits on a pipe: a byte on *wakeDescriptor makes it write what is waiting (it only TRIES the locks, for a moment: whatever crashed may hold one),
 // and it then puts a byte on *answerDescriptor. The descriptors are the program's to keep open for good; the wake one is made non-blocking, so writing to it never waits. False when
-// there is no log yet, it was started already, or the system gave no pipe or thread.
+// the log could not be made, it was started already, or the system gave no pipe or thread. Call it once, from the main thread, at the program's start: it is not guarded against two threads calling it at once.
 bool LogStartCrashFlush(int *wakeDescriptor, int *answerDescriptor);
 #endif
 

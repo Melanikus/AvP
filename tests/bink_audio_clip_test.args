@@ -1,0 +1,17 @@
+/std:c++17 /EHsc /MD /J /W3 /sdl /FC /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
+/DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /D_WIN32_WINNT=0x0602 /D_SECURE_SCL=0 /D_HAS_ITERATOR_DEBUGGING=0
+/Idependencies/libbinkdec/include /Idependencies/libbinkdec/src
+tests/bink_audio_clip_test.cpp
+dependencies/libbinkdec/src/avfft.c
+dependencies/libbinkdec/src/BinkDecoder.cpp
+dependencies/libbinkdec/src/BinkVideo.cpp
+dependencies/libbinkdec/src/BitReader.cpp
+dependencies/libbinkdec/src/dct.c
+dependencies/libbinkdec/src/dct32.c
+dependencies/libbinkdec/src/fft.c
+dependencies/libbinkdec/src/FileStream.cpp
+dependencies/libbinkdec/src/HuffmanVLC.cpp
+dependencies/libbinkdec/src/LogError.cpp
+dependencies/libbinkdec/src/mdct.c
+dependencies/libbinkdec/src/rdft.c
+dependencies/libbinkdec/src/Util.cpp

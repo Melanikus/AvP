@@ -88,7 +88,8 @@ static SmackerDecoder *GetDecoder(const SmackerHandle &handle)
 	return classInstances[handle.instanceIndex];
 }
 
-SmackerHandle Smacker_Open(const char* fileName)
+// one place for both opens: a file by its name, or (SM-P30) bytes the caller holds
+static SmackerHandle OpenDecoder(bool fromMemory, const char *fileName, const uint8_t *bytes, size_t size)
 {
 	SmackerHandle newHandle;
 	newHandle.isValid = false;
@@ -100,7 +101,7 @@ SmackerHandle Smacker_Open(const char* fileName)
 	try
 	{
 		newDecoder = new SmackerDecoder();
-		if (!newDecoder->Open(fileName))
+		if (!(fromMemory ? newDecoder->OpenMemory(bytes, size) : newDecoder->Open(fileName)))
 		{
 			delete newDecoder;
 			newDecoder = 0;
@@ -135,6 +136,35 @@ SmackerHandle Smacker_Open(const char* fileName)
 	newHandle.isValid = true;
 
 	return newHandle;
+}
+
+SmackerHandle Smacker_Open(const char *fileName)
+{
+	// a name is never null here: std::string(nullptr) throws, and nothing in this library may end the program on a bad argument
+	if (!fileName)
+	{
+		SmackerHandle none;
+		none.isValid = false;
+		none.instanceIndex = -1;
+		return none;
+	}
+
+	return OpenDecoder(false, fileName, 0, 0);
+}
+
+// SM-P30: a film that is bytes the caller holds, valid until Smacker_Close
+SmackerHandle Smacker_OpenMemory(const uint8_t *bytes, size_t size)
+{
+	// the bytes are refused before anything else is made: no pointer, no length, or more than the game reads in one file (2147483647)
+	if (!bytes || size == 0 || size > 2147483647u)
+	{
+		SmackerHandle none;
+		none.isValid = false;
+		none.instanceIndex = -1;
+		return none;
+	}
+
+	return OpenDecoder(true, 0, bytes, size);
 }
 
 void Smacker_Close(SmackerHandle &handle)
@@ -433,6 +463,23 @@ bool SmackerDecoder::Open(const std::string &fileName)
 		return false;
 	}
 
+	return ReadOpenedFile();
+}
+
+// SM-P30: the film is the bytes the caller holds
+bool SmackerDecoder::OpenMemory(const uint8_t *bytes, size_t size)
+{
+	if (!file.OpenMemory(bytes, size))
+	{
+		SmackerCommon::LogError("Can't read a film from no bytes, or from more than 2147483647");
+		return false;
+	}
+
+	return ReadOpenedFile();
+}
+
+bool SmackerDecoder::ReadOpenedFile()
+{
 	// check the file signature
 	signature = file.ReadUint32BE();
 	if ((signature != kSMK2iD)

@@ -54,6 +54,7 @@
 #define _BinkDecoder_h_
 
 #include <stdint.h>
+#include <stddef.h>
 #include <string>
 #include <new>
 #include "FileStream.h"
@@ -98,6 +99,7 @@ struct ImagePlane
 typedef ImagePlane YUVbuffer[3];
 
 BinkHandle Bink_Open                 (const char* fileName);
+BinkHandle Bink_OpenMemory           (const uint8_t *bytes, size_t size);   // BK-P30: the bytes stay valid until Bink_Close
 void       Bink_Close                (BinkHandle &handle);
 uint32_t   Bink_GetNumAudioTracks    (BinkHandle &handle);
 void       Bink_GetFrameSize         (BinkHandle &handle, uint32_t &width, uint32_t &height);
@@ -154,6 +156,8 @@ class BinkDecoder
 		~BinkDecoder();
 
 		bool Open(const std::string &fileName);
+		bool OpenMemory(const uint8_t *bytes, size_t size);   // BK-P30
+		bool ReadOpenedFile();   // what Open and OpenMemory do once the stream is open
 		uint32_t GetNumFrames();
 		uint32_t GetCurrentFrameNum();
 		float GetFrameRate();
