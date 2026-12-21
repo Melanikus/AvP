@@ -4493,6 +4493,9 @@ Check ($sanitizerJob.Contains('        part: [1, 2]   #') -and $sanitizerJob -ma
 # (only the folder's name matters before the rest is looked at: no Visual Studio is needed here)
 $sanitizerText = (Get-Content -Raw (Join-Path $repository 'tests/takeouts/sanitize.ps1')) -replace "`r", ''
 $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem.*?^}$').Value
+# THE SANITIZER'S PARTS BUILD THEIR TESTS SIDE BY SIDE AND RUN THEM ONE AFTER THE OTHER (2026-12-21): sanitize.ps1 has -Mode build and -Mode run (both by default), and the part's step builds in phase 1 and runs in phase 2
+Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
+Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
 if ($setUpFunction -ne '')
 {
