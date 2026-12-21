@@ -4194,11 +4194,11 @@ foreach ($starts in 'Start-Process', 'Invoke-Expression', 'iex ', 'Invoke-Item',
 # the zip this version makes, before the name is used
 $nameRule = 'if ($name -cne "AvPx-$label-$env:PACKAGE.$extension") { throw'
 $publishNameRule = 'if ($name -cne "AvPx-$label-$package.$($packages[$package])") { throw'
-# THE LABEL in a name is the beta's or the alpha's name with its number (1.0.0-beta.0 is beta0, as the owner wrote his file names), or the version: one rule, written the same, letter for letter, in each place that makes or reads a name
+# THE LABEL in a name is the beta's or the alpha's name with its number (1.0.0-beta.0 is beta0, as AvP issue #470 gives its file names), or the version: one rule, written the same, letter for letter, in each place that makes or reads a name
 $labelRule = '$label = if ($env:VERSION -cmatch ''-(alpha|beta)\.(0|[1-9][0-9]{0,3})\z'') { "$($Matches[1])$($Matches[2])" } else { $env:VERSION }'
 Check ($buildJob.Contains($labelRule) -and $scanJob.Contains($labelRule) -and ([regex]::Matches($publishJob, [regex]::Escape($labelRule))).Count -eq 2) 'the name of a package says the label the same way in the build, the scan and both steps of the draft'
 Check ($buildLinuxJob.Contains('label=$(printf ''%s\n'' "$VERSION" | sed -E ''s/^.*-(alpha|beta)\.(0|[1-9][0-9]{0,3})$/\1\2/'')')) 'and the Linux build says it the same way, with sed'
-Check ($buildLinuxJob.Contains('name="AvPx-$label-linux-x64-OpenGl.tar.gz"') -and $buildLinuxJob.Contains('--name "AvPx-$label-linux-x64-OpenGl.tar.gz"')) 'the Linux download is the owner''s name with the ending he picked, .tar.gz'
+Check ($buildLinuxJob.Contains('name="AvPx-$label-linux-x64-OpenGl.tar.gz"') -and $buildLinuxJob.Contains('--name "AvPx-$label-linux-x64-OpenGl.tar.gz"')) 'the Linux download is named as issue #470 gives it, ending .tar.gz'
 Check ($scanJob.Contains($nameRule) -and $scanJob.Contains("if (`$sums.Count -ne 1) { throw") -and $scanJob.Contains("if (`$sha -cnotmatch '^[0-9a-f]{64}\z') { throw")) 'the scan sends only the package this leg makes'
 Check-Order $scanJob $nameRule '$zip = "release/$name"' 'and checks its name before it uses it'
 Check ($scanJob -match '(?m)^          VERSION: \$\{\{ inputs\.version \}\}$') 'with the version, as a setting'
@@ -4234,7 +4234,7 @@ Check ($askStep.Contains('$head[0] -eq 0x4D -and $head[1] -eq 0x5A') -and $askSt
 Check (-not $askStep.Contains('.Extension') -and -not $askStep.Contains("-Filter '*.") -and -not $askStep.Contains('-like ''*.')) 'and never by its name: no file is picked by what it is called'
 Check ($askStep.Contains('Get-ChildItem -LiteralPath $root -Recurse -File -Force')) 'every file inside the zip is looked at, in its folders and with names that start with a dot'
 Check ($askStep.Contains('$linux = $read -eq 4 -and $head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46')) 'and a Linux program or library is told by its first four bytes, 0x7F and ELF'
-Check ($askStep.Contains('"Sent alone, as programs (their first bytes are MZ or ELF): ') -and $askStep.Contains("Covered by the zip's own scan only: ")) 'one line says which files went alone and which the zip covered, for the owner to see'
+Check ($askStep.Contains('"Sent alone, as programs (their first bytes are MZ or ELF): ') -and $askStep.Contains("Covered by the zip's own scan only: ")) 'one line says which files went alone and which the zip covered'
 Check-Order $askStep '$started[$sha] = Send-One $zip $sha' 'Send-One $program[0] $fileSha $program[1]' 'the zip is sent first, then the programs'
 $pickText = [regex]::Match($askStep, '(?s)function Test-Program\(\[string\]\$path\)\n {10}\{\n.*?\n {10}\}\n').Value
 Check ($pickText.Length -gt 0) 'the pick of the programs can be read'

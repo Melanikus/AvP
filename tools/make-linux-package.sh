@@ -7,7 +7,7 @@
 #   --pinned-sources  the folder the Windows build of the same run kept (the three pinned archives in downloads/, the headers of the libraries we patch in include/)
 #   --licences        the licences folder of the Windows package of the same run (the licence texts, and OpenAL Soft's source with them)
 #   --out             where the archive and the debug text are left: <out>/<name> and <out>/avpx-<the commit's first 12 letters>.debug. It is made if it is not there.
-#   --name            the archive's file name: letters, digits, . _ - and ending .tar.gz (the ending the owner picked, ".tar.gz", as the lead's message of 2026-12-21 relays it; the archive is a tar, which keeps the run bit and holds no owner or time)
+#   --name            the archive's file name: letters, digits, . _ - and ending .tar.gz (the ending AvP issue #470 gives; the archive is a tar, which keeps the run bit and holds no user id or time)
 #   --version         goes into BUILD.txt beside the ref and the commit
 #   --install-pinned-packages  installs the compiler and the libraries at their pinned versions with sudo apt-get (what the CI job did first). WITHOUT it nothing is installed, so a developer's machine is never changed
 #                     by surprise: the build then uses what is there, and its checks (the compiler's own version string in the program, the list of libraries it asks for) say whether that was the same.
