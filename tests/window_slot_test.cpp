@@ -195,6 +195,39 @@ static void TestTheGameUsesIt()
 	std::string const sizing = SourceSlice(window, "void ChangeWindowsSize(uint32_t width, uint32_t height)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(sizing.find("WindowSlot_Last(&slot)") != std::string::npos && sizing.find("WindowMode == WindowModeSubWindow") != std::string::npos,
 		"the window goes in its half each time the game sizes it, and only in a window");
+
+	// THE MOUSE KEPT IN THE MIDDLE OF A FULL SCREEN (added 2026-12-21 for the AvP port). The game keeps the mouse inside its window by putting the cursor at
+	// the window's middle every 10 ms (mousecentreing.cpp), between the four edges the window procedure keeps. It kept them only in a window (WM_MOVE,
+	// WM_SIZE), so in a full screen they stayed 0 and the cursor was put at the screen's top left corner, not its middle. Now sizing the window keeps them
+	// in a full screen too, as the window it is.
+	std::string const centring = ReadSource("avpx/platform/windows/mousecentreing.cpp");
+	std::string const sized = SourceSlice(sizing, "if (::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize) == 0)", "if (::GetClientRect(hWndMain, &testRect) == 0)", kSliceEndAfterTheStart, FailedSlice);
+
+	Check(centring.find("::SetCursorPos((WinLeftX+WinRightX)>>1,(WinTopY+WinBotY)>>1);") != std::string::npos, "the mouse is kept at the middle of the window's four edges");
+	Check(sized.find("if (WindowMode != WindowModeSubWindow)") != std::string::npos && sized.find("WinLeftX = left;") != std::string::npos && sized.find("WinTopY = top;") != std::string::npos
+		&& sized.find("WinRightX = left + wide;") != std::string::npos && sized.find("WinBotY = top + tall;") != std::string::npos,
+		"and in a full screen, sizing the window sets those edges to the window it is, so its middle is the screen's, not its corner");
+
+	// THE FIRST WINDOW'S SIZE (added 2026-12-21 for the AvP port). A game in a window made its window first at CW_USEDEFAULT, Windows' word for "you
+	// choose", used as a SIZE (it is the most negative number), widened by the frame of a window that didn't exist yet. So the window was made a
+	// nonsense size until the game sized it. Now it starts at the game's own picture size, framed for the style it's made with.
+	std::string const first = SourceSlice(window, "\tif (WindowMode == WindowModeSubWindow)\n\t{\n\t\tRECT clientRect;", "hWndMain = ::CreateWindowEx(", kSliceEndAfterTheStart, FailedSlice);
+
+	Check(!first.empty() && first.find("CW_USEDEFAULT") == std::string::npos, "the first window is not made at Windows' \"you choose\" word used as a size");
+	Check(first.find("GetWindowLongPtr(hWndMain") == std::string::npos, "nor framed for a window that doesn't exist yet");
+	Check(first.find("clientRect.right  = ScreenDescriptorBlock.SDB_Width;") != std::string::npos && first.find("clientRect.bottom = ScreenDescriptorBlock.SDB_Height;") != std::string::npos
+		&& first.find("::AdjustWindowRect(&clientRect, kFirstWindowStyle, FALSE)") != std::string::npos,
+		"but at the game's own picture size, framed for the style it's made with");
+	Check(window.find("hWndMain = ::CreateWindowEx(\n\t\t\tHudson_StaysOutOfTheWay() ? WS_EX_NOACTIVATE : 0,\n\t\t\tclassName,\n\t\t\tGetWindowTitle(),\n\t\t\tkFirstWindowStyle,") != std::string::npos,
+		"and it is made with that style");
+
+	// THE WINDOW'S ICON (added 2026-12-21 for the AvP port): the game's own, from its resource script, in the title bar and on the taskbar. The window class
+	// took Windows' plain program icon, so only the exe file in a folder showed the game's.
+	std::string const resources = ReadSource("avpx/platform/windows/AvP.rc");
+
+	Check(resources.find("IDI_ICON1               ICON                    \"avp.ico\"") != std::string::npos, "the game's icon is in its resource script, named IDI_ICON1");
+	Check(window.find("wcex.hIcon   = ::LoadIcon(hInstance, TEXT(\"IDI_ICON1\"));") != std::string::npos && window.find("IDI_APPLICATION") == std::string::npos,
+		"and the window takes it, not Windows' plain program icon");
 }
 
 int main()
