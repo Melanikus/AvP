@@ -7,7 +7,7 @@
 //
 // HOW MUCH. A pane takes the spot as a wall does, at kOnGlass of its own colour, where the spot is, and as much of it as the pane is solid: kGlassLeast for the clearest pane, rising to 1
 // for a solid one, so even clear glass shows clearly where the lamp falls on it. The spot is the painted lamp's own (the same sums and the same numbers as shoulderLamp.psh: where its
-// middle is, how big, how strong), so the pane is lit exactly where the walls are.
+// middle is, how big, how strong), so the pane is lit exactly where the walls are. Around the spot the pane also catches the lamp's spill (Spill, below), wider and fainter.
 
 struct PS_INPUT
 {
@@ -27,6 +27,9 @@ float4 Screen : register(c1);
 // As shoulderLamp.psh's Spot: .x the spot's size now, .y kSizeAtFarEnd over it, .z how strong the spot is
 float4 Spot : register(c2);
 
+// .x is how strong the spill around the spot is on glass, where the spot's own strength is 1 (d3d_render.cpp, kGlassSpill: on as built, and stronger than the walls' LAMPSPILL)
+float4 Spill : register(c3);
+
 // As shoulderLamp.psh's Middle: .xy where the spot's middle is, measured as "here" is below
 float4 Middle : register(c4);
 
@@ -42,6 +45,11 @@ static const float3 kOnGlass = float3(1.1f, 1.02f, 0.88f);
 // How much of that the clearest pane takes. A solid one takes all of it.
 static const float kGlassLeast = 0.6f;
 
+// THE SPILL ON GLASS: the faint light around the spot, which glass catches more than a wall does. It is full out to kSpillFull times the spot's edge and fades to nothing at
+// kSpillReach times it, and inside the spot the spot itself wins (the brighter of the two is taken, so the middle is never lit twice).
+static const float kSpillFull = 0.6f;
+static const float kSpillReach = 2.6f;
+
 float Inside(float distance, float edge)
 {
     return 1.0f - smoothstep(edge * (1.0f - kEdgeSoftness), edge, distance);
@@ -54,6 +62,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     float fromAim = distance(here, Middle.xy) * Spot.y;
     float spot = lerp(Inside(fromAim, kSizeAtFarEnd), Inside(fromAim, kSizeAtFarEnd * kMiddleSize), kLightInTheMiddle) * Spot.z;
+    float spill = (1.0f - smoothstep(kSizeAtFarEnd * kSpillFull, kSizeAtFarEnd * kSpillReach, fromAim)) * Spill.x * Spot.z;
+    float light = max(spot, spill);
 
     // The pane's own colour, from its picture alone: the corners' colour is the room's light on it, which in a dark room is near black, and the lamp lights it as if the room were dark.
     // How solid it is comes from both, as the game draws it.
@@ -61,5 +71,5 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float takes = lerp(kGlassLeast, 1.0f, saturate(picture.a * In.Diffuse.a));
 
     // Added on top (TRANSLUCENCY_GLOWING: the source by its alpha, plus what is there; the alpha is 1, so the colour is added whole)
-    return float4(picture.rgb * kOnGlass * spot * takes * Lamp.x, 1.0f);
+    return float4(picture.rgb * kOnGlass * light * takes * Lamp.x, 1.0f);
 }

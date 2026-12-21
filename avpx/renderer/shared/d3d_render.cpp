@@ -11125,6 +11125,12 @@ static void DrawShoulderLampThroughTheSeam()
 // which adds the spot's light on it by the pane's own colour, as much as the pane is solid and at least kGlassLeast of it, ADDED on top: the wall behind stays lit as it was, and the
 // pane shows lit where the spot falls on it. It never writes depth, and it is tested against the depth there, so a wall in front of a pane hides the pane's light too. The spot is
 // the painted lamp's own: the same place, size and strength (shoulderLamp.psh), so it lands where the lamp lights the walls, for the real light too.
+// THE SPILL ON GLASS (added 2026-12-21 for the AvP port; asked for the same day: the lamp's "light around the area" on glass, on and stronger): around the spot a pane also
+// catches the faint spill, wider than the spot, fading out (lightLampGlass.psh says how far). On walls the spill is LAMPSPILL, 0 as built. On glass it is on as built, at
+// kGlassSpill of the spot's strength, and when LAMPSPILL is turned up, glass takes kGlassSpillOverWalls times the walls' spill, whichever is more, never above the spot itself.
+static float const kGlassSpill = 0.35f;
+static float const kGlassSpillOverWalls = 2.0f;
+
 static void DrawTheLampOnTheGlass()
 {
 #ifdef USE_D3D9   // Direct3D 9's own; the OpenGL renderer draws the lamp through the seam and has no glass pass yet
@@ -11140,6 +11146,9 @@ static void DrawTheLampOnTheGlass()
 	// The same numbers DrawShoulderLamp sends shoulderLamp.psh: the strength now (less through the image intensifier), where the spot's middle is, how big and how strong
 	float const lamp[4] = { flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f), 0.0f, 0.0f, wide };
 	float const screen[4] = { 1.0f / (float)ScreenDescriptorBlock.SDB_Width, 1.0f / (float)ScreenDescriptorBlock.SDB_Height, 0.0f, 0.0f };
+	float const wallsSpill = (float)ShoulderLamp_Spill() * kGlassSpillOverWalls;
+	float const glassSpill = wallsSpill > kGlassSpill ? (wallsSpill < 1.0f ? wallsSpill : 1.0f) : kGlassSpill;
+	float const spill[4] = { glassSpill, 0.0f, 0.0f, 0.0f };
 	float middle[4];
 	float spot[4];
 
@@ -11151,6 +11160,7 @@ static void DrawTheLampOnTheGlass()
 	device->SetPixelShaderConstantF(0, lamp, 1);
 	device->SetPixelShaderConstantF(1, screen, 1);
 	device->SetPixelShaderConstantF(2, spot, 1);
+	device->SetPixelShaderConstantF(3, spill, 1);
 	device->SetPixelShaderConstantF(4, middle, 1);
 
 	ChangeZWriteEnable(ZWRITE_DISABLED);
