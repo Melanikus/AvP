@@ -15,10 +15,11 @@
 // same pixel, so the star covers exactly the pixels it did, in the same colour (the particles' drawing reads nothing from their depth).
 // Only its depth changes: now everything the level draws nearer than where it's moved to is in front of it.
 //
-// HOW FAR: 99% of the farthest the camera draws (zFar in d3d_render.cpp, 1000 metres), so 990 metres. Not all the way: a corner exactly at
-// the farthest can be cut off by rounding, and the star would flicker. Depths bunch up towards the back, so with the 24-bit depth picture
-// the game asks for first (D3DFMT_D24S8), scenery up to about 980 metres away is clearly in front of a star. Only scenery in the last 2% the
-// camera draws could be level with one.
+// HOW FAR: 90% of the farthest the camera draws (zFar in d3d_render.cpp, 8 km), so 7.2 km. Not all the way: a corner near the farthest can be
+// cut off by rounding, and the star would flicker. Its depth, worked out in floats, has to stay clear of the far edge by more than rounding can
+// carry it: at 8 km, 99% would leave it only 1 rounding step clear, and 90% leaves it 7 (tests/draw_order_test.cpp). With the 24-bit depth
+// picture the game asks for first (D3DFMT_D24S8), scenery up to 4 km away is in front of a star by over 100 of the depth picture's steps.
+// (Until 2026-12-21 the farthest was 1 km and this 99%, 990 metres.)
 //
 // A corner nearer than the camera's nearest (zNear), behind the camera, or not a number at all is left where it is, so the card cuts it off
 // as it always has.
@@ -27,7 +28,7 @@
 #define PARTICLE_DEPTH_H
 
 // How much of the farthest distance the camera draws a particle at the back is moved out to
-const float kParticleAtTheBackShare = 0.99f;
+const float kParticleAtTheBackShare = 0.9f;
 
 // What to multiply a corner's three numbers by, to move it out to the back. distance is how far in front of the camera the corner is,
 // nearest and farthest are the camera's nearest and farthest. Gives back 1, which moves nothing, for a corner the card won't draw anyway.
