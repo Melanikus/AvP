@@ -226,6 +226,13 @@
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <CompileAs>Default</CompileAs>
       <DisableSpecificWarnings>4018;4013;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <!-- THE 64-BIT GAME STOPS ON A POINTER OR A FORMAT OF THE WRONG WIDTH (added 2026-12-21 for the AvP port, after the 64-bit game was found to throw away the
+           mouse's movement: a 32-bit size written as a number). In the 64-bit build these warnings are errors: a pointer or a handle cut to 32 bits or made
+           from 32 (4311, 4312, 4302), a constant or a value cut by a cast or an initialisation (4310, 4305), pointers or parameters of the wrong kind in C
+           (4133, 4047, 4024, 4022, 4028, 4090), and a printf format whose width is not its argument's (4313, 4477). The game had none of them when this was
+           added, so it costs nothing, and the next one stops the build instead of going out. Not yet 4267 and 4244 (a size or a number put in a smaller
+           type): the game has hundreds, in the level readers, to be gone through first. The 32-bit build is as it was. -->
+      <TreatSpecificWarningsAsErrors Condition="'$(Platform)'=='x64'">4311;4312;4302;4310;4305;4133;4047;4024;4022;4028;4090;4313;4477;%(TreatSpecificWarningsAsErrors)</TreatSpecificWarningsAsErrors>
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>

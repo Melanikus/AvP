@@ -579,7 +579,7 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 		clientRect.right  = CW_USEDEFAULT;
 		clientRect.bottom = CW_USEDEFAULT;
 
-		::AdjustWindowRect(&clientRect, ::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE);
+		::AdjustWindowRect(&clientRect, (DWORD)::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE);   // a window's style is 32 bits, also in a 64-bit program
 
 		// A run's window starts where it's going to stay, so that it never covers the main screen, even while the game loads. In a normal game these are left as they are.
 		int startLeft = clientRect.left;
@@ -686,7 +686,7 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 
 	if (WindowMode == WindowModeSubWindow)
 	{
-		if (::AdjustWindowRect(&newWindowSize, ::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE) == 0)
+		if (::AdjustWindowRect(&newWindowSize, (DWORD)::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE) == 0)   // the style is 32 bits, as above
 		{
 			LastError = ::HRESULT_FROM_WIN32(::GetLastError());
 			LogDxError(LastError, __LINE__, kThisFile);
