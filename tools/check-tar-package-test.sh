@@ -39,6 +39,12 @@ tar --create --gzip --file="$work/good.tar.gz" --directory="$work/g" top
 dest="$work/dest-good"
 if said=$(bash "$CHECK" "$work/good.tar.gz" "$dest" 2>&1) && [ "$(find "$dest" -type f | wc -l)" -eq 4 ] && [ -z "$(find "$dest" ! -type f ! -type d)" ]; then ok "a good package passes and its 4 files are extracted, files and folders only"
 else bad "a good package: $(printf '%s' "$said" | head -n 3 | tr '\n' ' ')"; fi
+
+# a file with nothing in it (a package can hold one: an empty marker file): the archive passes, and the file is made, empty. The scan job opens the Linux package with this check, and a
+# reader that took such a file for one with no data once stopped at it
+mk_good "$work/e"; : > "$work/e/top/empty.txt"
+tar --create --gzip --file="$work/empty.tar.gz" --directory="$work/e" top
+if said=$(bash "$CHECK" "$work/empty.tar.gz" "$work/dest-empty" 2>&1) && [ -f "$work/dest-empty/top/empty.txt" ] && [ ! -s "$work/dest-empty/top/empty.txt" ] && [ "$(find "$work/dest-empty" -type f | wc -l)" -eq 5 ]; then ok "a package with an empty file in it passes, and the file is made empty"; else bad "a package with an empty file in it: said: $(printf '%s' "$said" | head -n 2 | tr '\n' ' ')"; fi
 [ -x "$dest/top/AvPx" ] && ok "the program keeps its execute bit" || bad "the program lost its execute bit"
 [ ! -e "$work/dest-good-2" ] && said=$(bash "$CHECK" "$work/good.tar.gz" "$dest" 2>&1) ; [ $? -ne 0 ] && ok "a destination that is there already is refused" || bad "a destination that is there already was taken"
 

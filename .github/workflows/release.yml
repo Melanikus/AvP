@@ -329,6 +329,18 @@ jobs:
           pattern: release-package-*
           path: release
 
+      # THE LINUX TAR is opened here, in a step of its own with no key in it, by tools/check-tar-package.sh: it came from a build, so it is read as hostile, its whole list is checked before anything is
+      # made (only plain files and folders, plain names, one top folder, no more than 400 files and 500 MB), and what is made is read again. The step that asks VirusTotal starts no program but
+      # the checker, so it never opens an archive itself, and only reads the folder this makes.
+      - name: Open the Linux package safely
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(-(alpha|beta)\.(0|[1-9][0-9]{0,3}))?$ ]] || { echo '::error::The version is not one this workflow makes'; exit 1; }
+          label=$(printf '%s\n' "$VERSION" | sed -E 's/^.*-(alpha|beta)\.(0|[1-9][0-9]{0,3})$/\1\2/')
+          bash tools/check-tar-package.sh "release/release-package-linux-x64-OpenGl/AvPx-$label-linux-x64-OpenGl.tar.gz" "$RUNNER_TEMP/package-files-linux-x64-OpenGl" --max-files 400
+
       # The key reaches only this step, through its environment. It's taken out of that environment before anything starts, so the
       # programs this step starts aren't given it. That isn't everything: on Linux, any program running as the same user can still read
       # this step's own starting environment (/proc/<its number>/environ), and the key is in it. So this step starts one program only,
@@ -482,45 +494,6 @@ jobs:
             }
           }
 
-          # THE LINUX TAR is opened here by .NET itself (gzip and tar are read in this step, and no program is started: this step starts the checker and nothing else). It came from a build, so it is read as
-          # hostile: only plain files and folders, under plain names with no "." or ".." part, no more than 2000 files and 400 MB in all, and every file is written inside the folder it is opened in. A link, a
-          # device, a name that is not plain, or too much stops this step with the reason, and so the run.
-          function Expand-Tar([string]$archive, [string]$destination)
-          {
-            New-Item -ItemType Directory -Force $destination | Out-Null
-            $root = (Resolve-Path -LiteralPath $destination).ProviderPath.TrimEnd('/')
-            $file = [System.IO.File]::OpenRead($archive)
-            try
-            {
-              $gzip = New-Object System.IO.Compression.GZipStream($file, [System.IO.Compression.CompressionMode]::Decompress)
-              $tar = New-Object System.Formats.Tar.TarReader($gzip)
-              $count = 0
-              $total = [long]0
-              while ($true)
-              {
-                $entry = $tar.GetNextEntry()
-                if ($null -eq $entry) { break }
-                $path = $entry.Name
-                if ($path -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?\z') { throw 'The tar holds a name that is not a plain path' }
-                foreach ($part in ($path.TrimEnd('/') -split '/')) { if ($part -ceq '.' -or $part -ceq '..') { throw 'The tar holds a name with a . or .. part' } }
-                $to = [System.IO.Path]::GetFullPath((Join-Path $root $path))
-                if (-not $to.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::Ordinal)) { throw 'The tar holds a name that would be written outside its folder' }
-                if ($entry.EntryType -eq [System.Formats.Tar.TarEntryType]::Directory) { New-Item -ItemType Directory -Force $to | Out-Null; continue }
-                if ($entry.EntryType -ne [System.Formats.Tar.TarEntryType]::RegularFile) { throw 'The tar holds something that is not a plain file or a folder' }
-                $count++
-                $total += $entry.Length
-                if ($count -gt 2000 -or $total -gt 400MB) { throw 'The tar holds more than 2000 files or 400 MB' }
-                New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
-                $out = [System.IO.File]::Create($to)
-                try { $entry.DataStream.CopyTo($out) } finally { $out.Dispose() }
-              }
-            }
-            finally
-            {
-              $file.Dispose()
-            }
-          }
-
           # EVERY FILE IS SENT ONCE IN THE WHOLE STEP. Two packages can hold the same bytes (Microsoft's runtime DLLs, and our own libraries when both Windows builds make the same ones), and
           # VirusTotal answers 409 to a second upload of bytes it is still analysing from the first (it stopped three runs of ours, about 10 minutes after the first upload). So what a package's
           # file came to is kept here by its SHA-256, and a later package's file with the same bytes takes those counts and is not sent again: they are the counts of an analysis this run
@@ -547,7 +520,9 @@ jobs:
             $started = [ordered]@{}
             $started[$sha] = Send-One $zip $sha 'the zip'
             $inside = Join-Path $env:RUNNER_TEMP "package-files-$package"
-            if ($extension -ceq 'zip') { Expand-Archive -LiteralPath $zip -DestinationPath $inside } else { Expand-Tar $zip $inside }
+            # a zip is opened here by PowerShell itself; the Linux tar was opened by the step before this one (tools/check-tar-package.sh), which has no key
+            if ($extension -ceq 'zip') { Expand-Archive -LiteralPath $zip -DestinationPath $inside }
+            elseif (-not (Test-Path -LiteralPath $inside -PathType Container)) { throw 'The Linux package was not opened by the step before this one' }
             $root = (Resolve-Path -LiteralPath $inside).ProviderPath.TrimEnd('/')
             $alone = @()
             $coveredByZip = @()
