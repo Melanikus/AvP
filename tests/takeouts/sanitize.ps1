@@ -340,9 +340,14 @@ foreach ($word in @($settings -split '\s+' | Where-Object { $_ }))
 }
 
 # The test's settings come last, because they can end with /link, and anything after /link goes to the linker
+# How long the build and the run take, said once the run is over (and after a build that failed): what shows how the minutes of a part are spent, as a measure for the CI plan (2026-12-21)
+$buildClock = [System.Diagnostics.Stopwatch]::StartNew()
 $built = Invoke-Tool 'cl.exe' "/nologo /Zi /fsanitize=address `"/Fe:$out\t.exe`" `"/Fo:$out/`" `"/Fd:$out/`" @`"$settingsCopy`"" $repository (Join-Path $out 'build.txt')
 
+$buildSeconds = [math]::Round($buildClock.Elapsed.TotalSeconds, 1)
+
 if ($built -ne 0) {
+    Write-Host "$Test took $buildSeconds s to build before the compiler stopped"
     $buildSaid = Join-Path $out 'build.txt'
     Show-WhatWasSaid 'what the compiler said' @($buildSaid, "$buildSaid.errors")
     Write-Host "$Test didn't build. What the compiler said is above"
@@ -365,7 +370,12 @@ if ($unwatchedHere.Count -gt 0) {
 Copy-SanitizerLibrary $out
 
 # The sanitizer writes what it found to the program's error stream, so both streams are read
+$runClock = [System.Diagnostics.Stopwatch]::StartNew()
 $result = Invoke-Tool (Join-Path $out 't.exe') '' $repository (Join-Path $out 'said.txt')
+$runSeconds = [math]::Round($runClock.Elapsed.TotalSeconds, 1)
+$programKilobytes = [math]::Round((Get-Item -LiteralPath (Join-Path $out 't.exe')).Length / 1KB)
+$symbolsKilobytes = [math]::Round(((Get-ChildItem -LiteralPath $out -Filter '*.pdb' -File | Measure-Object -Property Length -Sum).Sum) / 1KB)
+Write-Host "$Test took $buildSeconds s to build and $runSeconds s to run; its program is $programKilobytes KB and its symbols $symbolsKilobytes KB"
 Get-Content -LiteralPath (Join-Path $out 'said.txt.errors') | Add-Content -LiteralPath (Join-Path $out 'said.txt')
 
 $said = Join-Path $out 'said.txt'
