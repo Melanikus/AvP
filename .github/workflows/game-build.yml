@@ -193,8 +193,8 @@ jobs:
   # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471). The Direct3D program, AvPx.exe, is built and packaged by the
   # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program,
   # AvPxGL.exe, is built for x64 beside it, from the same libraries. Both programs are checked to be 64-bit, by what dumpbin says of them.
-  # It only builds and checks. Nothing is kept, and nothing runs the game. tests/try-package.ps1 and its test program are 32-bit only, so this
-  # package isn't tried by them yet. Not required yet, like the builds above.
+  # Its package is also tried as a tester's machine would use it, by tests/try-package.ps1 -Platform x64 and a 64-bit test program (tests/build.ps1
+  # -Platform x64), as the 32-bit job does. Nothing is kept, and nothing runs the game. Not required yet, like the builds above.
   build-the-64-bit-game:
     name: Build the 64-bit game
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
@@ -213,6 +213,16 @@ jobs:
       - name: Check the 64-bit package as a release would
         shell: pwsh
         run: ./tools/check-release-package.ps1 -Package "$env:RUNNER_TEMP\package-x64" -Commit $env:GITHUB_SHA
+
+      # The 32-bit job's try, for the 64-bit package: the same checks, with the 64-bit test program, Microsoft's x64 runtime folder and the x64 libraries' names. It works
+      # whether or not this machine has its own copies of the DirectX libraries, because the test tells Windows not to look at them: see tests/package_test.cpp.
+      - name: Try the 64-bit package, and show its checks refuse a package with something wrong
+        shell: pwsh
+        run: |
+          ./tests/build.ps1 -Platform x64 -Only package_test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tests/try-package.ps1 -Platform x64 -Package "$env:RUNNER_TEMP\package-x64\bin" -TestProgram "$env:RUNNER_TEMP\avp-tests-x64\package_test.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # The libraries are already in vcpkg_installed\x64-windows, built by the step above, so the OpenGL program only builds the game's own code
       - name: Build the 64-bit OpenGL program
