@@ -195,6 +195,18 @@ static void TestTheGameUsesIt()
 	std::string const sizing = SourceSlice(window, "void ChangeWindowsSize(uint32_t width, uint32_t height)", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(sizing.find("WindowSlot_Last(&slot)") != std::string::npos && sizing.find("WindowMode == WindowModeSubWindow") != std::string::npos,
 		"the window goes in its half each time the game sizes it, and only in a window");
+
+	// THE MOUSE KEPT IN THE MIDDLE OF A FULL SCREEN (added 2026-12-21 for the AvP port). The game keeps the mouse inside its window by putting the cursor at
+	// the window's middle every 10 ms (mousecentreing.cpp), between the four edges the window procedure keeps. It kept them only in a window (WM_MOVE,
+	// WM_SIZE), so in a full screen they stayed 0 and the cursor was put at the screen's top left corner, not its middle. Now sizing the window keeps them
+	// in a full screen too, as the window it is.
+	std::string const centring = ReadSource("avpx/platform/windows/mousecentreing.cpp");
+	std::string const sized = SourceSlice(sizing, "if (::SetWindowPos(hWndMain, 0, left, top, wide, tall, howToSize) == 0)", "if (::GetClientRect(hWndMain, &testRect) == 0)", kSliceEndAfterTheStart, FailedSlice);
+
+	Check(centring.find("::SetCursorPos((WinLeftX+WinRightX)>>1,(WinTopY+WinBotY)>>1);") != std::string::npos, "the mouse is kept at the middle of the window's four edges");
+	Check(sized.find("if (WindowMode != WindowModeSubWindow)") != std::string::npos && sized.find("WinLeftX = left;") != std::string::npos && sized.find("WinTopY = top;") != std::string::npos
+		&& sized.find("WinRightX = left + wide;") != std::string::npos && sized.find("WinBotY = top + tall;") != std::string::npos,
+		"and in a full screen, sizing the window sets those edges to the window it is, so its middle is the screen's, not its corner");
 }
 
 int main()

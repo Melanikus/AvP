@@ -732,6 +732,17 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 		return;
 	}
 
+	// The window's four edges, which keep the mouse in its middle (mousecentreing.cpp): a window keeps them on each move and size (WM_MOVE, WM_SIZE),
+	// but a full screen never did, so they stayed 0 and the mouse was kept at the screen's top left corner. Here they're the window it is now. Added
+	// 2026-12-21 for the AvP port.
+	if (WindowMode != WindowModeSubWindow)
+	{
+		WinLeftX = left;
+		WinTopY = top;
+		WinRightX = left + wide;
+		WinBotY = top + tall;
+	}
+
 	if (::GetClientRect(hWndMain, &testRect) == 0)
 	{
 		LastError = ::HRESULT_FROM_WIN32(::GetLastError());
