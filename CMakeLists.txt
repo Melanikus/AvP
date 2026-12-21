@@ -40,6 +40,13 @@ set(AVP_HARDENING_RELRO -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
 include(cmake/avp_sources.cmake)
 include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
 
+# AVP_THIRD_PARTY_ONLY (added 2026-12-21): configure nothing but the third-party libraries above, so that the scan of the Linux build's own source (.github/workflows/snyk.yml, job "Linux compiled source of the libraries")
+# can build avp_openal_soft and avp_fmt alone and read which files the compiler read. Off by default: nothing changes for the game's build.
+option(AVP_THIRD_PARTY_ONLY "Configure only the pinned third-party libraries (avp_openal_soft, avp_fmt), for the library scan" OFF)
+if(AVP_THIRD_PARTY_ONLY)
+	return()
+endif()
+
 # ---- The settings. Each one that changes what the code MEANS (not only how fast it runs) says which line of AvP.vcxproj it matches. ----
 
 set(CMAKE_CXX_STANDARD 17)

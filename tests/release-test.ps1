@@ -4336,6 +4336,18 @@ Check ($snykWorkflow -match '(?m)^  vcpkg-sources:\n    name: Build the vcpkg li
 Check ($snykWorkflow -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'and runs only when they are scanned in full'
 Check ($snykWorkflow -match '(?m)^            workflow_dispatch\) answer yes ') 'a library scan run by hand is always in full'
 Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when whether the libraries changed cannot be worked out, the library scan fails rather than passing'
+# THE LINUX BUILD'S OWN SOURCE OF OPENAL SOFT is scanned too (2026-12-21): the Windows copy has the Linux-only code deleted, so a job builds OpenAL Soft as the Linux game does and hands the files the compiler read to the scan
+$linuxJob = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
+Check ($linuxJob.Length -gt 0 -and $linuxJob -match '(?m)^    needs: \[vcpkg-changes, vcpkg-sources\]$' -and $linuxJob -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'the Linux source job runs only when the libraries are scanned in full, after the Windows job'
+Check ($linuxJob.Contains('-DAVP_THIRD_PARTY_ONLY=ON') -and $linuxJob.Contains('ninja -C build avp_openal_soft') -and $linuxJob.Contains('bash tools/linux-library-scan-set.sh build/third_party') -and $linuxJob.Contains('bash tools/linux-library-scan-set-test.sh')) 'it builds only OpenAL Soft (and its fmt), tests its own tool, and takes the set from Ninja''s record of what the compiler read'
+Check ($linuxJob.Contains('g++-13=13.3.0-6ubuntu2~24.04.2') -and $linuxJob.Contains('libasound2-dev=1.2.11-1ubuntu0.6')) 'with the compiler and ALSA''s headers at the versions the Linux package is built with'
+Check ($linuxJob.Contains('--strip-components=1 --no-same-owner --no-same-permissions') -and $linuxJob.Contains('$version.tarball')) 'and the pinned archive is unpacked whole and unpatched beside it, for the composition scan'
+Check ($snykWorkflow -match '(?m)^  vcpkg-scan:\n    name: Snyk on the vcpkg libraries\n    needs: \[vcpkg-changes, vcpkg-sources, linux-sources\]\n') 'the library scan waits for the Linux source, so a Linux source that failed to build leaves nothing unscanned'
+Check ($snykWorkflow.Contains('name: linux-library-sources') -and $snykWorkflow.Contains('name: pinned-linux-archives')) 'and the two hand-overs (the archives to Linux, the sources to the scan) are named'
+Check ($snykWorkflow.Contains('if [[ "$d" != *.tarball ]]; then') -and $snykWorkflow.Contains('if [[ "$d" == *.linux ]]; then continue; fi') -and $snykWorkflow.Contains('No Linux $kind source of openal-soft was collected')) 'Snyk Code reads the compiled set, Snyk Open Source reads the whole archive, and a missing one fails'
+$openalCmake = (Get-Content -Raw (Join-Path $repository 'cmake/openal_soft.cmake')) -replace "`r", ''
+Check ($openalCmake.Contains('avp_drop_macos_memory_code("${AVP_OPENAL_SOURCE}")') -and $openalCmake.Contains('is not the file this build knows how to take the macOS memory code out of')) 'the Linux build takes the macOS memory code out of almalloc.cpp as the Windows port does, and stops on any other file'
+Check (((Get-Content -Raw (Join-Path $repository 'CMakeLists.txt')) -replace "`r", '').Contains('option(AVP_THIRD_PARTY_ONLY ')) 'and CMakeLists.txt has the switch that configures only the third-party libraries (off by default)'
 
 # --- The test build, read as text. What it makes is recorded by a job that builds nothing, and only once that job has checked it, so the
 # owner can ask GitHub to vouch for a test build as for a release. Added 2026-11-09 by Melanikus for the AvP port.

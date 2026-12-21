@@ -220,6 +220,27 @@ endif()
 set(AVP_OPENAL_SOURCE "${AVP_THIRD_PARTY_BUILD}/openal-soft-src")
 set(AVP_FMT_SOURCE "${AVP_THIRD_PARTY_BUILD}/fmt-src")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_OPENAL_ARCHIVE_FILE}" "${AVP_OPENAL_SOURCE}" "${AVP_OPENAL_PATCHES}")
+
+# THE MACOS MEMORY CODE IS TAKEN OUT OF common/almalloc.cpp, as the Windows port takes it out (vcpkg-overlay-ports/openal-soft/portfile.cmake, 2026-11-03): all of that file is the memory functions for macOS before 10.13,
+# inside #if defined(__APPLE__), so on Linux it compiles to nothing, and the file is kept (the source list names it) without that code. The object file is the same with it or without it. What it
+# changes is what the library scan reads (the Linux build's own source: .github/workflows/snyk.yml): code that no build compiles is not left in it, as it is not left in the Windows copy. Any other
+# file than upstream's (or this one) stops the configure, so this never writes over code it was not made for. Idempotent: the prepared folder is kept between configures.
+function(avp_drop_macos_memory_code dir)
+	set(wanted "// Modified 2026-12-21 by Melanikus for the AvP port:\n//   removed the memory functions for macOS before 10.13, which were all this file held. Linux never\n//   compiled them.\n\n#include \"almalloc.h\"\n")
+	set(file "${dir}/common/almalloc.cpp")
+	if(NOT EXISTS "${file}")
+		message(FATAL_ERROR "${file} is not there")
+	endif()
+	file(READ "${file}" now)
+	if(now STREQUAL wanted)
+		return()
+	endif()
+	if(NOT now MATCHES "^[ \t\r\n]*#include \"almalloc\\.h\"[ \t\r\n]*#if defined\\(__APPLE__\\)")
+		message(FATAL_ERROR "${file} is not the file this build knows how to take the macOS memory code out of (it must start with #include \"almalloc.h\" and #if defined(__APPLE__))")
+	endif()
+	file(WRITE "${file}" "${wanted}")
+endfunction()
+avp_drop_macos_memory_code("${AVP_OPENAL_SOURCE}")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_ARCHIVE_FILE}" "${AVP_FMT_SOURCE}" "${AVP_DOWNLOADS_FOUND}/${AVP_FMT_PATCH_FILE}")
 
 # ---- Building them: -m32 (-m64 with AVP_64BIT), Release, in a build folder of their own each (their own CMake runs, with these settings and no others) ----
