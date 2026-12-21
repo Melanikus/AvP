@@ -803,6 +803,10 @@ void DirectReadKeyboard(void)
 		KeyboardInput[KEY_RMOUSE] = TRUE;
 		GotAnyKey = true;
 	}
+
+	// Both side buttons (Windows' XBUTTON1 and XBUTTON2) are the game's button 4, on purpose: the game's keys, from 1999, have one side button,
+	// KEY_MOUSEBUTTON4, and a fifth would need a key of its own and a name the language files don't have. So either side button does what button 4
+	// is set to, and no one's settings change. Linux does the same (platform_input_x11.cpp). (Comment added 2026-12-21 for the AvP port.)
 	if (MouseButtons[ExtraMouse1])
 	{
 		KeyboardInput[KEY_MOUSEBUTTON4] = TRUE;
