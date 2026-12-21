@@ -3453,7 +3453,9 @@ static void MakeBackupFile(File_Chunk* fc)
 #endif
 */
 	{
-		unsigned int freespace=spc*bps*numclust;
+		// The free space is worked out in 64 bits (changed 2026-12-21 for the AvP port). The three numbers are 32 bits each and their product was too, so it
+		// wrapped round at 4 GB: a disc with 8 GB and a little free came out as that little, and the warning below was given wrongly, with no backup made.
+		unsigned long long freespace=(unsigned long long)spc*bps*numclust;
 		if(freespace<40000000)
 		{
 			if(!WarnedAboutDiskSpace)
