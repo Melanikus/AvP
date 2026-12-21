@@ -817,6 +817,12 @@ jobs:
       - name: The two result jobs, against each answer they can be given
         run: bash tools/result-jobs-test.sh
 
+      # GitHub refuses a workflow file with a key twice in one mapping (two env: blocks at the top, say) and runs nothing, so no required check reports; most YAML readers accept it
+      - name: No workflow has a key twice in one mapping, and every refusal is tested
+        run: |
+          node tools/check-workflow-keys.js
+          node tools/check-workflow-keys-test.js
+
       - name: Hudson runs only when asked for
         shell: pwsh
         run: ./tools/check-hudson-asleep.ps1
