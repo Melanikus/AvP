@@ -15,13 +15,56 @@ permissions:
   contents: read
 
 jobs:
+  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the Windows jobs below (the unit tests and the sanitizer's) skip when it did, and the required checks "Unit tests" and "Tests under the address sanitizer" say so.
+  # tools/ci-proven.sh says it, from GitHub's own records, and ONLY ON A PUSH to the branch (a pull request, the nightly run and a run by hand are never proven). Anything but "proven" (GitHub not answering,
+  # a tree that differs, a head that did not hold the branch, a check of the head that is not a success) means every job runs, as before: nothing is skipped on doubt. The line it prints goes to this run's
+  # summary either way, so the run's page says why the jobs below ran or skipped.
+  proven:
+    name: Was this code proven by its pull request?
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the gate
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # the pull request that came into the branch with this commit
+      checks: read          # the checks of its last commit
+    outputs:
+      proven: ${{ steps.say.outputs.proven }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say whether the pull request proved this code
+        id: say
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          proven=false
+          answer="not proven: this is not a push to avpx_main"
+          if [ "$EVENT" = "push" ]; then
+            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Unit tests' 'Tests under the address sanitizer'); then
+              proven=true
+              set -- $answer
+              answer="proven by PR #$3, head $2: every check below that this run skips was a success there"
+            fi
+          fi
+          echo "proven=$proven" >> "$GITHUB_OUTPUT"
+          echo "$answer"
+          echo "### $answer" >> "$GITHUB_STEP_SUMMARY"
+
   # THE UNIT TESTS, IN PARTS SIDE BY SIDE (Drake, 2026-11-23; the owner: "You obviously need to paralelize the tests"). Until then this was one job,
   # "Unit tests", the longest of every pull request: 25 to 29 minutes MEASURED (six runs, 11-22 to 11-23: installing the one compiler 4 to 5 of them,
   # once 12.5; building the tests about 5; running them about 4; "Test the release checks" about 11.5). Now three kinds of job run at once: the
-  # checks before the tests (unit-tests-checks), the tests in parts (unit-tests-part), and the release checks (unit-tests-release-checks). The job
+  # checks before the tests (unit-tests-checks), the tests built once (unit-tests-build) and run in parts (unit-tests-part), and the release checks (unit-tests-release-checks). The job
   # named "Unit tests" after them, the required check, passes only when every one of them passed (tests/release-test.ps1 checks it is so).
   unit-tests-checks:
     name: Unit tests, the checks
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     # A job that hangs fails here. Without a limit, it would hold up a runner for 6 hours. 60, as the one job had (half again its slowest, about
     # 40, measured): only a hang reaches it.
     timeout-minutes: 60
@@ -206,19 +249,20 @@ jobs:
           "build.ps1 refused each of the $($cases.Count) parts that make no sense, with its reason, before it made any folder"
           exit 0
 
-  # The tests, a part on each machine, shared out as the sanitizer job below shares them: in name order, compared letter by letter, the first
-  # test to part 1, the second to part 2, and so on, round again (tests/build.ps1 -Part, -Parts). GitHub numbers the parts and counts them
-  # (strategy.job-index and job-total), so the list of parts can be made longer or shorter and no test is ever left out; a new test joins a part
-  # with no change to this file. Each part says its list in its log.
-  unit-tests-part:
-    name: Unit tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
-    # A test that hangs fails here, as above
+  # THE TESTS ARE BUILT ONCE, AND RUN IN PARTS (step A of the plan to spend fewer CI minutes; MEASURED over 40 pull requests before it: the one compiler's
+  # install 5.2 minutes and the libraries 4.2 minutes, in each of the four parts). One job installs the one compiler, builds the libraries the tests use and
+  # builds every test; the four parts only run them, so they install no compiler and build no library. What passes from one job to the other stays inside this
+  # run: the programs, the libraries the shader tests load, and a list of the SHA-256 of each file. The list's own sum goes by the build job's output, not by the
+  # artifact, so a part runs a file only if it is the very file the build job made. Nothing is kept from an earlier run.
+  unit-tests-build:
+    name: Unit tests, build every test
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
+    # A hang fails here, as in the other jobs
     timeout-minutes: 60
     runs-on: windows-2025-vs2026   # pinned: the same machine as the checks above
-    strategy:
-      fail-fast: false   # one part failing doesn't stop the others, so a run shows every test that needs work
-      matrix:
-        part: [1, 2, 3, 4]   # only the parts' names on the page: the tests are shared out by GitHub's own count, as above
+    outputs:
+      sums: ${{ steps.keep.outputs.sums }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,35 +284,160 @@ jobs:
         with:
           ports: dxsdk-d3dx enet mldsa-native mlkem-native
 
-      - name: Build this part's tests
+      - name: Build every test
+        shell: pwsh
+        run: ./tests/build.ps1
+
+      # What a part needs to run a test: its program, built.txt (the names built), the folder the shader tests load Microsoft's D3DX from
+      # (vcpkg_installed\x86-windows\bin; every other library is linked into the test), and THE ONE COMPILER's own C++ runtime (VC\Redist\MSVC\<the pin>\x86\Microsoft.VC*.CRT,
+      # beside the programs). A part installs no compiler, and a program looks in its own folder first, so each test runs on the runtime the game ships, at the pinned
+      # version, never on whichever one the runner image keeps in SysWOW64. Not the objects, the logs or the compiler's lists. Each file's SHA-256 goes in SHA256SUMS, in name
+      # order, and that file's own sum is this job's output.
+      - name: Gather the programs and the libraries they load, and sum each file
+        id: keep
+        shell: pwsh
+        run: |
+          $built = Join-Path $env:RUNNER_TEMP 'avp-tests'
+          $stage = Join-Path $env:RUNNER_TEMP 'avp-tests-stage'
+          New-Item -ItemType Directory -Force (Join-Path $stage 'tests') | Out-Null
+          Copy-Item -LiteralPath (Join-Path $built 'built.txt') -Destination (Join-Path $stage 'tests')
+          foreach ($program in @(Get-ChildItem -LiteralPath $built -Filter '*.exe' -File)) { Copy-Item -LiteralPath $program.FullName -Destination (Join-Path $stage 'tests') }
+          . ./tools/msvc-pin-version.ps1
+          $pin = Get-MsvcPinVersion (Get-Location)
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
+          $runtimeFolders = @(Get-ChildItem -Directory -LiteralPath (Join-Path $visualStudio "VC\Redist\MSVC\$pin\x86") -Filter 'Microsoft.VC*.CRT')
+          if ($runtimeFolders.Count -ne 1) { throw "Visual Studio's redistributable folder for $pin doesn't have exactly one Microsoft.VC*.CRT folder for x86" }
+          $runtime = @(Get-ChildItem -LiteralPath $runtimeFolders[0].FullName -Filter '*.dll' -File)
+          if ($runtime.Count -eq 0) { throw "$($runtimeFolders[0].FullName) holds no runtime DLL" }
+          foreach ($dll in $runtime) { Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $stage 'tests') }
+          "The pinned runtime ($pin): $($runtime.Name -join ', ')"
+          $libraries = Join-Path (Get-Location) 'vcpkg_installed/x86-windows/bin'
+          if (-not (Test-Path -LiteralPath $libraries -PathType Container)) { throw "$libraries isn't there: the shader tests load D3DX from it" }
+          New-Item -ItemType Directory -Force (Join-Path $stage 'vcpkg_installed/x86-windows') | Out-Null
+          Copy-Item -LiteralPath $libraries -Destination (Join-Path $stage 'vcpkg_installed/x86-windows') -Recurse
+
+          $files = @(Get-ChildItem -LiteralPath $stage -Recurse -File)
+          $lines = [string[]]@($files | ForEach-Object {
+            $name = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $name
+          })
+          [Array]::Sort($lines, [StringComparer]::Ordinal)
+          $sumsFile = Join-Path $stage 'SHA256SUMS'
+          [System.IO.File]::WriteAllText($sumsFile, (($lines -join "`n") + "`n"))
+          $programs = @($files | Where-Object { $_.Extension -ceq '.exe' }).Count
+          if ($programs -eq 0) { throw 'No test program was built' }
+          $sums = (Get-FileHash -LiteralPath $sumsFile -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$programs test programs and $($files.Count - $programs) other files summed, SHA256SUMS is $sums"
+          "sums=$sums" >> $env:GITHUB_OUTPUT
+
+      - name: Keep them for the parts of this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-programs
+          path: ${{ runner.temp }}/avp-tests-stage
+          retention-days: 1
+          if-no-files-found: error
+
+  # The tests, a part on each machine, shared out as the sanitizer job below shares them: in name order, compared letter by letter, the first
+  # test to part 1, the second to part 2, and so on, round again. GitHub numbers the parts and counts them (strategy.job-index and job-total),
+  # so the list of parts can be made longer or shorter and no test is ever left out; a new test joins a part with no change to this file.
+  # Each part says its list in its log. A part builds nothing: it takes the programs of the job above, checks each against its sum, and runs
+  # its share.
+  unit-tests-part:
+    name: Unit tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: [proven, unit-tests-build]
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' && needs.unit-tests-build.result == 'success' }}   # skipped when the pull request proved this code (the first job), and when the build job didn't succeed (the required check then fails on that job)
+    # A test that hangs fails here, as above
+    timeout-minutes: 60
+    runs-on: windows-2025-vs2026   # pinned: the same machine as the checks above
+    strategy:
+      fail-fast: false   # one part failing doesn't stop the others, so a run shows every test that needs work
+      matrix:
+        part: [1, 2, 3, 4]   # only the parts' names on the page: the tests are shared out by GitHub's own count, as above
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Take the programs the build job made
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-test-programs
+          path: ${{ runner.temp }}/avp-tests-stage
+
+      # The list's own sum comes from the build job's output, never from the artifact. Every file of the artifact must be in the list with its
+      # sum, and every file of the list must be there, or this part stops before it runs anything.
+      - name: Check every file against its sum
+        shell: pwsh
+        env:
+          SUMS: ${{ needs.unit-tests-build.outputs.sums }}
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'avp-tests-stage'
+          if ($env:SUMS -cnotmatch '\A[0-9a-f]{64}\z') { throw "The build job gave no sum for SHA256SUMS: '$env:SUMS'" }
+          $sumsFile = Join-Path $stage 'SHA256SUMS'
+          $got = (Get-FileHash -LiteralPath $sumsFile -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($got -cne $env:SUMS) { throw "SHA256SUMS is $got, and the build job made $env:SUMS" }
+          $listed = @{}
+          foreach ($line in [System.IO.File]::ReadAllLines($sumsFile)) {
+            if ($line -cnotmatch '\A([0-9a-f]{64})  ([A-Za-z0-9_./-]+)\z') { throw "A line of SHA256SUMS isn't a sum and a name: $line" }
+            $name = $Matches[2]
+            if ($name.StartsWith('/') -or @($name -split '/') -ccontains '..') { throw "SHA256SUMS names $name, which isn't inside the folder" }
+            $file = Join-Path $stage $name
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$name is in SHA256SUMS and isn't there" }
+            $sum = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($sum -cne $Matches[1]) { throw "$name is $sum, and the build job summed it as $($Matches[1])" }
+            $listed[$name] = $true
+          }
+          $files = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.FullName -cne $sumsFile })
+          foreach ($file in $files) {
+            $name = $file.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            if (-not $listed.ContainsKey($name)) { throw "$name is in the artifact and not in SHA256SUMS" }
+          }
+          if ($listed.Count -eq 0) { throw 'SHA256SUMS lists nothing' }
+          "All $($listed.Count) files are what the build job summed"
+          # The shader tests load D3DX from vcpkg_installed\x86-windows\bin, in the folder they run in
+          Copy-Item -LiteralPath (Join-Path $stage 'vcpkg_installed') -Destination (Get-Location) -Recurse
+
+      # In name order, compared letter by letter, as the sanitizer job does. The names built must be exactly the tests of this checkout, so a part never
+      # runs the programs of other tests. With none at all this fails, so a broken build can't pass as "every test passed", and so does a test with no program.
+      - name: Run this part's tests
         shell: pwsh
         env:
           # Which part this is, counted from 0, and how many parts there are, both from GitHub, so they always agree with the list above
           PART: ${{ strategy.job-index }}
           PARTS: ${{ strategy.job-total }}
-        run: ./tests/build.ps1 -Part $env:PART -Parts $env:PARTS
-
-      # Exactly the tests build.ps1 built (its built.txt), each by name. With none at all this fails, so a broken build script can't pass as
-      # "every test passed", and so does a test built with no program to run.
-      - name: Run this part's tests
-        shell: pwsh
         run: |
-          $folder = Join-Path $env:RUNNER_TEMP 'avp-tests'
-          $built = @(Get-Content -LiteralPath (Join-Path $folder 'built.txt') | Where-Object { $_ })
-          if ($built.Count -eq 0) { throw 'No tests were built' }
-          foreach ($name in $built) {
+          if ($env:PART -cnotmatch '\A[0-9]+\z' -or $env:PARTS -cnotmatch '\A[1-9][0-9]*\z' -or [int]$env:PART -ge [int]$env:PARTS) {
+            throw "This part ($env:PART of $env:PARTS) makes no sense"
+          }
+          $folder = Join-Path $env:RUNNER_TEMP 'avp-tests-stage/tests'
+          $built = [string[]]@(Get-Content -LiteralPath (Join-Path $folder 'built.txt') | Where-Object { $_ })
+          [Array]::Sort($built, [StringComparer]::Ordinal)
+          $names = [string[]]@(Get-ChildItem -LiteralPath tests -Filter '*.args' -File | ForEach-Object { $_.BaseName })
+          [Array]::Sort($names, [StringComparer]::Ordinal)
+          if ($names.Count -eq 0) { throw 'No tests were found' }
+          if (($built -join ',') -cne ($names -join ',')) { throw "The tests built aren't the tests of this checkout ($($built.Count) built, $($names.Count) here)" }
+          $mine = @(for ($i = [int]$env:PART; $i -lt $names.Count; $i += [int]$env:PARTS) { $names[$i] })
+          "Part $([int]$env:PART + 1) of $($env:PARTS): $($mine.Count) of the $($names.Count) tests: $($mine -join ', ')"
+          if ($mine.Count -eq 0) { throw 'No tests in this part' }
+          foreach ($name in $mine) {
             $program = Join-Path $folder "$name.exe"
             if (-not (Test-Path -LiteralPath $program)) { throw "$name was built, but its program isn't there" }
             "Running $name.exe"
             & $program
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          "All $($built.Count) of this part's tests passed: $($built -join ', ')"
+          "All $($mine.Count) of this part's tests passed: $($mine -join ', ')"
 
   # Not a program like the others: it runs the release checks on made-up folders, and reads the release workflow. About 11.5 minutes, on a
   # machine of its own beside the parts. Nothing built is needed.
   unit-tests-release-checks:
     name: Unit tests, the release checks
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     timeout-minutes: 60   # as above: only a hang reaches it
     runs-on: windows-2025-vs2026   # pinned: the machine it always ran on, in the one job
     steps:
@@ -286,7 +455,7 @@ jobs:
   # passed, so this one is never skipped; it runs, and fails, when one of them failed.
   unit-tests:
     name: Unit tests
-    needs: [unit-tests-checks, unit-tests-part, unit-tests-release-checks]
+    needs: [proven, unit-tests-checks, unit-tests-build, unit-tests-part, unit-tests-release-checks]
     if: always()
     runs-on: ubuntu-24.04   # pinned, as the sanitizer's result below
     timeout-minutes: 5
@@ -294,11 +463,16 @@ jobs:
       - name: Say how it went
         env:
           CHECKS: ${{ needs.unit-tests-checks.result }}
+          BUILD: ${{ needs.unit-tests-build.result }}
           PARTS: ${{ needs.unit-tests-part.result }}
           RELEASE: ${{ needs.unit-tests-release-checks.result }}
+          PROVEN: ${{ needs.proven.outputs.proven }}
         run: |
-          echo "The checks before the tests: $CHECKS. The tests, every part: $PARTS. The release checks: $RELEASE."
+          echo "The checks before the tests: $CHECKS. Building the tests: $BUILD. The tests, every part: $PARTS. The release checks: $RELEASE. Proven by the pull request: ${PROVEN:-no}."
+          # Skipped is a pass ONLY when the first job proved this exact code (tools/ci-proven.sh): the pull request's own run of these jobs was a success. Skipped any other way is a failure.
+          if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]; then echo "Every unit test passed on the pull request this code came from, and this run did not repeat them (the first job's line says which pull request)"; exit 0; fi
           if [ "$CHECKS" != "success" ]; then echo "One of the checks before the tests failed. That job, Unit tests, the checks, says which."; exit 1; fi
+          if [ "$BUILD" != "success" ]; then echo "A test didn't build, or the programs couldn't be handed on. That job, Unit tests, build every test, says which."; exit 1; fi
           if [ "$PARTS" != "success" ]; then echo "At least one test failed or didn't build. The failed part's own job says which, and why."; exit 1; fi
           if [ "$RELEASE" != "success" ]; then echo "The release checks failed. That job, Unit tests, the release checks, says which."; exit 1; fi
           echo "Every unit test passed, with every check before them and the release checks"
@@ -316,6 +490,8 @@ jobs:
   # tests are shared out by it (PARTS below), because GitHub's own count of the jobs is now the two platforms' together.
   sanitizer:
     name: Tests under the address sanitizer, ${{ matrix.platform }}, part ${{ matrix.part }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     # A test that hangs fails here, as above. MEASURED (the same runs): each part takes 8 to 16 minutes, once 21 when installing the compiler
     # took 13 of them; 45 is twice the slowest.
     timeout-minutes: 45
@@ -407,6 +583,8 @@ jobs:
   # Once for each platform (2026-12-21): the 64-bit run has to refuse in each of these ways too, and to fail a broken test, or its green parts would mean nothing.
   sanitizer-refusals:
     name: The sanitizer script's own refusals, ${{ matrix.platform }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     timeout-minutes: 15
     runs-on: windows-2025-vs2026   # pinned: the same machine as the jobs above
     strategy:
@@ -580,7 +758,7 @@ jobs:
   # One job with one name, to make a required check of. It passes only if every part passed, and the script's own refusals happened.
   sanitizer-result:
     name: Tests under the address sanitizer
-    needs: [sanitizer, sanitizer-refusals]
+    needs: [proven, sanitizer, sanitizer-refusals]
     if: always()
     runs-on: ubuntu-24.04   # pinned, as above
     timeout-minutes: 5
@@ -589,8 +767,11 @@ jobs:
         env:
           PARTS: ${{ needs.sanitizer.result }}
           REFUSALS: ${{ needs.sanitizer-refusals.result }}
+          PROVEN: ${{ needs.proven.outputs.proven }}
         run: |
-          echo "The tests under the sanitizer, as 32-bit and as 64-bit programs: $PARTS. The sanitizer script's own refusals, for each: $REFUSALS."
+          echo "The tests under the sanitizer, as 32-bit and as 64-bit programs: $PARTS. The sanitizer script's own refusals, for each: $REFUSALS. Proven by the pull request: ${PROVEN:-no}."
+          # Skipped is a pass ONLY when the first job proved this exact code (tools/ci-proven.sh); skipped any other way is a failure
+          if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]; then echo "Every test passed under the address sanitizer on the pull request this code came from, and this run did not repeat them"; exit 0; fi
           if [ "$PARTS" != "success" ]; then echo "At least one test didn't pass under the sanitizer. The failed part's own job says which, and why."; exit 1; fi
           if [ "$REFUSALS" != "success" ]; then echo "One of sanitize.ps1's own refusals didn't happen as it should, or a broken test wasn't failed. That job says which."; exit 1; fi
           echo "Every test passes under the address sanitizer"
@@ -609,6 +790,15 @@ jobs:
         with:
           fetch-depth: 0   # the check compares with an older commit
           persist-credentials: false
+
+      # The proof that lets a push to the main branch skip what its pull request already ran (the first job above) is tried here against a stand-in GitHub, on every pull request
+      - name: The proof that a pull request already ran this code
+        run: bash tools/ci-proven-test.sh
+
+      # What the two required result jobs (Unit tests, Tests under the address sanitizer) do with each answer of the jobs before them, with the skipped ones of a proven push
+      # first: their own scripts are taken out of this file and run
+      - name: The two result jobs, against each answer they can be given
+        run: bash tools/result-jobs-test.sh
 
       - name: Hudson runs only when asked for
         shell: pwsh

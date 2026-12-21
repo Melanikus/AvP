@@ -378,6 +378,25 @@ foreach ($check in $requiredChecks)
 
     $notPassed = @($answers | Where-Object { $_ -cne "$check=success" })
 
+    # SKIPPED, BUT PROVEN (added 2026-12-21): a push to avpx_main skips its heavy jobs when the pull request it came from already ran them on this very code (tools/ci-proven.sh: the same
+    # tree, the branch as it was before the merge held by the pull request's last commit, every check of that commit a success). Then this commit's answer for the check is "skipped", and the
+    # pull request's last commit has the real one: success. ONLY an answer that is skipped, in every run of that name, and only with that proof, is read that way. Anything else, a failure, a
+    # cancelled run, a check that never ran, a proof that does not hold or cannot be had, is a refusal as before. The log says where the answer came from.
+    # NEVER the library scan: "Snyk on the vcpkg libraries" is the verdict of a scan, and a scan's verdict depends on when it ran, so a skipped answer of it is a refusal here, proof or no proof
+    # (it is not skipped by the workflows either: snyk.yml has no first job)
+    if ($notPassed.Count -gt 0 -and $check -cne 'Snyk on the vcpkg libraries' -and @($answers | Where-Object { $_ -cne "$check=skipped" }).Count -eq 0)
+    {
+        $proofLine = (& bash (Join-Path $Repository 'tools/ci-proven.sh') $repositoryName $commit avpx_main $check 2>&1 | Out-String).Trim()
+
+        if ($LASTEXITCODE -eq 0 -and $proofLine -cmatch '^proven ([0-9a-f]{40}) ([0-9]+)\z')
+        {
+            Write-Host "'$check' was skipped on this commit, which the pull request it came from proved: took its answer from #$($Matches[2])'s last commit $($Matches[1]), where it was a success"
+            continue
+        }
+
+        Stop-Release "'$check' was skipped on this commit and nothing proves it ran on this code: $proofLine"
+    }
+
     if ($notPassed.Count -gt 0)
     {
         Stop-Release "'$check' did not pass on this commit: $($notPassed[0])"
