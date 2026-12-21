@@ -30,6 +30,17 @@ param([Parameter(Mandatory = $true)][string]$Test, [ValidateSet('x86', 'x64', Ig
 $ErrorActionPreference = 'Stop'
 trap { Write-Host "Could not run the sanitizer: $_"; exit 2 }
 
+# Where this script's own time goes, said in one line per test once its run is over (2026-12-21): each stage's seconds, measured and not guessed
+$scriptClock = [System.Diagnostics.Stopwatch]::StartNew()
+$lastLap = 0.0
+$laps = [System.Collections.Generic.List[string]]::new()
+function Add-Lap([string]$what)
+{
+    $now = $scriptClock.Elapsed.TotalSeconds
+    $script:laps.Add(('{0} {1:N1} s' -f $what, ($now - $script:lastLap)))
+    $script:lastLap = $now
+}
+
 $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 # The test's name picks the folder that's emptied below, so it's checked before anything is touched (AvP Tao 3: input is treated as hostile).
@@ -58,6 +69,7 @@ if ($env:GITHUB_ACTIONS -eq 'true')
     if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
 }
 Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
+Add-Lap 'looking for Visual Studio and the pinned compiler'
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.
 # The antivirus distrusts a script that writes another to run, and took one of ours. The setup looks for vswhere on the path, so that goes on first. -arch=x86 builds 32-bit programs,
@@ -117,8 +129,11 @@ function Get-SetUpProblem([string]$visualStudio)
     return ''
 }
 
+$setUpHere = $false
+
 if (Get-SetUpProblem $visualStudio)
 {
+    $setUpHere = $true
     if ($env:PATH.Length -gt $commandLineLimit)
     {
         throw "the path is $($env:PATH.Length) characters, and Visual Studio's setup can't add to a path longer than $commandLineLimit, because Windows' command interpreter, which runs it, can't read the line. Start this from a window with a shorter path"
@@ -147,6 +162,8 @@ if (Get-SetUpProblem $visualStudio)
         throw "Visual Studio's setup didn't finish: $problem. The path is now $($env:PATH.Length) characters. The setup adds to it a line at a time, and Windows' command interpreter can't read a line longer than $commandLineLimit, so a long path stops the setup part way"
     }
 }
+
+Add-Lap $(if ($setUpHere) { 'setting Visual Studio up (done again here)' } else { 'checking that Visual Studio is set up (it was)' })
 
 # Runs one of the compiler's programs in a folder and gives back its exit code. What it says goes in a file, and anything it says as an error in that file's .errors. It's started this way,
 # and not by its name on its own, because Windows PowerShell takes anything a program writes as an error as the script failing.
@@ -348,6 +365,7 @@ foreach ($word in @($settings -split '\s+' | Where-Object { $_ }))
 
 # The test's settings come last, because they can end with /link, and anything after /link goes to the linker
 # How long the build and the run take, said once the run is over (and after a build that failed): what shows how the minutes of a part are spent, as a measure for the CI plan (2026-12-21)
+Add-Lap 'the checks before the build'
 $buildClock = [System.Diagnostics.Stopwatch]::StartNew()
 $built = Invoke-Tool 'cl.exe' "/nologo /Zi /fsanitize=address `"/Fe:$out\t.exe`" `"/Fo:$out/`" `"/Fd:$out/`" @`"$settingsCopy`"" $repository (Join-Path $out 'build.txt')
 
@@ -375,6 +393,7 @@ if ($unwatchedHere.Count -gt 0) {
 # The sanitizer's own library is a DLL the test needs beside it to run. It's Microsoft's, it's only for this check, and it never goes out
 # with the game.
 Copy-SanitizerLibrary $out
+Add-Lap 'the build and what is checked after it'
 
 # The sanitizer writes what it found to the program's error stream, so both streams are read
 $runClock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -383,6 +402,8 @@ $runSeconds = [math]::Round($runClock.Elapsed.TotalSeconds, 1)
 $programKilobytes = [math]::Round((Get-Item -LiteralPath (Join-Path $out 't.exe')).Length / 1KB)
 $symbolsKilobytes = [math]::Round(((Get-ChildItem -LiteralPath $out -Filter '*.pdb' -File | Measure-Object -Property Length -Sum).Sum) / 1KB)
 Write-Host "$Test took $buildSeconds s to build and $runSeconds s to run; its program is $programKilobytes KB and its symbols $symbolsKilobytes KB"
+Add-Lap 'the run'
+Write-Host "$Test stages, in order: $($laps -join '; '); $([math]::Round($scriptClock.Elapsed.TotalSeconds, 1)) s in the script"
 Get-Content -LiteralPath (Join-Path $out 'said.txt.errors') | Add-Content -LiteralPath (Join-Path $out 'said.txt')
 
 $said = Join-Path $out 'said.txt'

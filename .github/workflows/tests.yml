@@ -579,7 +579,9 @@ jobs:
 
           foreach ($test in $mine) {
             "===== $test"
+            $wall = [System.Diagnostics.Stopwatch]::StartNew()
             & $pwsh -NoProfile -NonInteractive -File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM
+            "${test}: its PowerShell took $([math]::Round($wall.Elapsed.TotalSeconds, 1)) s in all, from its start to its end"
             if ($LASTEXITCODE -ne 0) { $notPassed.Add("$test (sanitize.ps1 gave back $LASTEXITCODE)") }
           }
 
