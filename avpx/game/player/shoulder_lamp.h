@@ -207,8 +207,8 @@ float ShoulderLamp_AimDown();
 void ShoulderLamp_NoteARealLightFrame();
 long ShoulderLamp_FramesAsARealLight();
 
-// HOW THE ROBOT ARM MOVES. The user asked for a smooth movement that takes no more than a second. How long it takes can be changed while playing, with the LAMPFOLLOW command. The others need a rebuild. How much of the following shows on the screen is a number in shaders/shoulderLamp.psh, which doesn't.
-double const kShoulderLampFollowSeconds = 1.0;      // it's within 1% of where he's looking by this long after he stops turning, until LAMPFOLLOW says otherwise
+// HOW THE ROBOT ARM MOVES. The user asked for a smooth movement that takes no more than a second. Since 2026-12-21 the default is 0.3 s: the lamp settles quickly, and LAMPFOLLOW still sets any time up to kShoulderLampMostFollowSeconds. How long it takes can be changed while playing, with the LAMPFOLLOW command. The others need a rebuild. How much of the following shows on the screen is a number in shaders/shoulderLamp.psh, which doesn't.
+double const kShoulderLampFollowSeconds = 0.3;      // it's within 1% of where he's looking by this long after he stops turning, until LAMPFOLLOW says otherwise
 double const kShoulderLampMostFollowSeconds = 5.0;  // the most LAMPFOLLOW accepts. Any longer and the lamp hardly seems to be aimed at anything
 double const kShoulderLampMostBehind = 0.45;        // how far behind his view it can get, as the straight line between the two directions if each is 1 long. 0.45 is about 26 degrees
 double const kShoulderLampLongFrame = 0.5;          // a frame longer than this many seconds means something else was going on, like a level loading
