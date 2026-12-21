@@ -4400,8 +4400,11 @@ Check ($unitRelease -match 'shell: pwsh\n\s+run: \./tests/release-test\.ps1\s') 
 # folder first, and copies of the repository side by side would share the folder next to them, so one copy's build emptied another's tests,
 # take-out copies and sanitizer builds while they ran (2026-11-04, 2026-11-21). Added 2026-11-21 by Melanikus for the AvP port.
 $testBuild = (Get-Content -Raw (Join-Path $repository 'tests/build.ps1')) -replace "`r", ''
-Check ($testBuild.Contains('$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP ''avp-tests'' }')) 'in the automatic checks, tests/build.ps1 builds into the runner''s own folder'
-Check ($testBuild.Contains('else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests\$(Split-Path -Leaf $repository)" }')) 'and outside them, into a folder of this copy of the repository''s own'
+Check ($testBuild.Contains('$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP "avp-tests$folderSuffix" }')) 'in the automatic checks, tests/build.ps1 builds into the runner''s own folder'
+Check ($testBuild.Contains('else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests$folderSuffix\$(Split-Path -Leaf $repository)" }')) 'and outside them, into a folder of this copy of the repository''s own'
+# The 64-bit tests (-Platform x64) build into a folder of their own, avp-tests-x64 and tests-x64, so a 32-bit build, which empties its folder first,
+# never empties a 64-bit one, nor the other way round (added 2026-12-21 for the AvP port)
+Check ($testBuild.Contains('$folderSuffix = if ($Platform -ceq ''x64'') { ''-x64'' } else { '''' }')) 'and the 64-bit tests build into a folder of their own, the 32-bit one''s name with -x64 after it, and the 32-bit tests into the folder they always had'
 
 # A part of the tests (above) is shared out as the sanitizer job shares them: in name order, compared letter by letter, round again; so every test is
 # in exactly one part. A part's number that makes no sense is refused, never read as "every test" or "none"
