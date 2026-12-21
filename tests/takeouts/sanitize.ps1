@@ -85,6 +85,13 @@ function Get-SetUpProblem([string]$visualStudio)
         return "VCToolsInstallDir doesn't name a compiler inside $visualStudio"
     }
 
+    # THE ONE COMPILER, not any: a window set up with Visual Studio's default toolset (the newest, which sits beside the pinned one on a machine that has both) names a compiler inside this
+    # Visual Studio too, and would pass the rest. The folder's own name is the toolset's version (checked 2026-12-21, as each test now relies on this check)
+    if ((Split-Path -Leaf $tools) -cne $msvcPin)
+    {
+        return "the compiler is $(Split-Path -Leaf $tools), and this project builds with $msvcPin only (projects/windows/msvc-pin.props)"
+    }
+
     $programFolder = Join-Path $tools "bin\Hostx64\$Platform"
 
     foreach ($program in 'cl.exe', 'dumpbin.exe')

@@ -4458,7 +4458,7 @@ Check ($unitJob.Contains('CHECKS: ${{ needs.unit-tests-checks.result }}') -and $
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-hudson-asleep\.ps1\s') 'and its checks refuse any way a player''s game could run Hudson'
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-online-play\.ps1\s') 'and any way a player''s game could play online but the safe way'
 # The tests are built once, in one job (the compiler and the libraries are installed and built there, once), and the parts only run them (step A of the plan to spend fewer CI minutes, 2026-12-21)
-Check ($unitBuild -match '(?m)^    name: Unit tests, build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
+Check ($unitBuild -match '(?m)^    name: Unit tests, build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1 -Jobs \(\[Math\]::Min\(8, \[Environment\]::ProcessorCount\)\)\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
     $unitBuild.Contains('sums: ${{ steps.keep.outputs.sums }}') -and $unitBuild.Contains('name: unit-test-programs') -and $unitBuild.Contains('retention-days: 1')) 'every test is built once, in one job, which says the sum of the list of its files and keeps them for this run only'
 Check ($unitBuild.Contains('VC\Redist\MSVC\$pin\x86') -and $unitBuild.Contains("-Filter 'Microsoft.VC*.CRT'") -and $unitBuild.Contains('Get-MsvcPinVersion (Get-Location)')) 'and it keeps the pinned compiler''s own C++ runtime beside the programs, so a part, which installs no compiler, runs them on that runtime and not on the runner image''s'
 Check ($unitParts -match '(?m)^    needs: \[proven, unit-tests-build\]\n' -and $unitParts -match '(?m)^      fail-fast: false\b' -and $unitParts.Contains('PART: ${{ strategy.job-index }}') -and $unitParts.Contains('PARTS: ${{ strategy.job-total }}') -and
@@ -4487,6 +4487,25 @@ $sanitizerResult = Get-WorkflowJob $testsWorkflow 'sanitizer-result'
 # A part of the sanitizer's tests sets Visual Studio up once for all its tests, and the parts are two for each platform, with PARTS saying so (2026-12-21)
 $sanitizerJob = Get-WorkflowJob $testsWorkflow 'sanitizer'
 Check ($sanitizerJob.Contains('        part: [1, 2]   #') -and $sanitizerJob -match '(?m)^          PARTS: 2$' -and $sanitizerJob.Contains('Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$env:PLATFORM -host_arch=amd64 -no_logo -vcvars_ver=$pin"') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM')) 'tests.yml: a part of the sanitizer tests (two for each platform) sets Visual Studio up once, and runs each test in a PowerShell of its own'
+# THE ONE COMPILER ONLY, in a window that is already set up (2026-12-21): sanitize.ps1's Get-SetUpProblem, taken out of the file and tried with the compiler folder of the pin and of another toolset
+# (only the folder's name matters before the rest is looked at: no Visual Studio is needed here)
+$sanitizerText = (Get-Content -Raw (Join-Path $repository 'tests/takeouts/sanitize.ps1')) -replace "`r", ''
+$setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem.*?^}$').Value
+Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+if ($setUpFunction -ne '')
+{
+    Invoke-Expression $setUpFunction
+    $Platform = 'x86'; $msvcPin = '14.51.36231'; $someStudio = 'C:\Made Up\Visual Studio'
+    $savedTools = $env:VCToolsInstallDir
+    $env:VCToolsInstallDir = "$someStudio\VC\Tools\MSVC\14.52.37025\"
+    $problem = Get-SetUpProblem $someStudio
+    Check ($problem -clike 'the compiler is 14.52.37025, and this project builds with 14.51.36231 only*') 'a window set up with another toolset than the pin is not taken as set up, and it says which'
+    $env:VCToolsInstallDir = "$someStudio\VC\Tools\MSVC\14.51.36231\"
+    $problem = Get-SetUpProblem $someStudio
+    Check ($problem -cnotlike 'the compiler is*' -and $problem -ne '') 'and the pin passes that condition (it goes on to look for the compiler itself, which a made-up folder has not)'
+    $env:VCToolsInstallDir = $savedTools
+}
+Check ((Get-Content -Raw (Join-Path $repository 'tests/build.ps1')) -replace "`r", '' -match '(?m)^param\(.*\[int\]\$Jobs = 1\)$') 'tests/build.ps1 can compile the tests side by side (-Jobs), one at a time by default'
 Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
 # What each result job DOES with each answer is tried by tools/result-jobs-test.sh in the release checks on Ubuntu (the scripts are taken out of tests.yml and run)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('run: bash tools/result-jobs-test.sh')) 'and the release checks on Ubuntu run each of the two result jobs against each answer they can be given'

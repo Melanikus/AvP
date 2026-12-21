@@ -62,12 +62,19 @@
 #   copy of the .args with that one word changed into the test's own output folder, and the compiler is given the copy. The copy, like the .args, is checked as the rules
 #   above say (the checks read the .args itself).
 
-param([string]$Only = '', [int]$Part = 0, [int]$Parts = 0, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86')
+param([string]$Only = '', [int]$Part = 0, [int]$Parts = 0, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86', [int]$Jobs = 1)
 
 $ErrorActionPreference = 'Stop'
 
 # Any error at all that stops this script ends up here, so the exit code always tells the truth
 trap { Write-Host "Could not build the tests: $_"; exit 1 }
+
+# How many tests are compiled side by side: 1 (the default) is one after the other, as it has always been. Refused first, as a part's number is
+if ($Jobs -lt 1 -or $Jobs -gt 16)
+{
+    Write-Host "A number of jobs is from 1 to 16 (asked for $Jobs)"
+    exit 1
+}
 
 # A part's number that makes no sense is refused first, before any folder is emptied or anything is set up
 if ($Parts -lt 0 -or ($Parts -eq 0 -and $Part -ne 0) -or ($Parts -gt 0 -and ($Part -lt 0 -or $Part -ge $Parts -or $Only)))
@@ -121,6 +128,19 @@ function Invoke-Tool([string]$program, [string]$arguments, [string]$folder, [str
     $handle = $process.Handle    # without asking for this, Windows PowerShell can't read the exit code afterwards
     $process.WaitForExit()
     return $process.ExitCode
+}
+
+# Starts one of the compiler's programs in a folder, as Invoke-Tool does, and gives back the process without waiting for it. What it says goes in the file saysTo, and anything it says as
+# an error in saysTo.errors. Its handle is taken at once, because without it Windows PowerShell can't read the exit code afterwards.
+function Start-Tool([string]$program, [string]$arguments, [string]$folder, [string]$saysTo)
+{
+    $found = (Get-Command $program -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $started = @{ FilePath = $found; WorkingDirectory = $folder; NoNewWindow = $true; PassThru = $true; RedirectStandardOutput = $saysTo; RedirectStandardError = "$saysTo.errors" }
+    if ($arguments) { $started.ArgumentList = $arguments }
+
+    $process = Start-Process @started
+    $null = $process.Handle
+    return $process
 }
 
 # THE STAND-INS FOR THE GAME'S OWN HEADERS (added 2026-12-18 for the AvP port). A test names such a stand-in with a line like
@@ -320,6 +340,10 @@ if ($Parts -gt 0)
 
 if ($tests.Count -eq 0) { Write-Error 'No tests found to build' }
 
+# EVERY TEST IS CHECKED AND MADE READY FIRST, then compiled (2026-12-21, so that tests can be compiled side by side: -Jobs). A refusal of any test's settings stops the build before any test is
+# compiled, with the same words as before.
+$prepared = [System.Collections.Generic.List[object]]::new()
+
 foreach ($test in $tests)
 {
     # STATIC-UNDO-1: a test is built the way the game is, with the C runtime as DLLs (/MD), so it runs the runtime the game runs. Not with the
@@ -390,28 +414,67 @@ foreach ($test in $tests)
     }
 
     $saysTo = Join-Path $outputDir ($test.BaseName + '_build.txt')
-    $exitCode = Invoke-Tool 'cl.exe' "/nologo `"/Fe:$outputDir\$($test.BaseName).exe`" `"/Fo:$objectDir/`" $listing`"@$argsFile`"" $repository $saysTo
+    $prepared.Add([pscustomobject]@{
+        Test = $test; Settings = $settings; StandIns = $standIns; ListFolder = $listFolder; SaysTo = $saysTo
+        Arguments = "/nologo `"/Fe:$outputDir\$($test.BaseName).exe`" `"/Fo:$objectDir/`" $listing`"@$argsFile`""
+    })
+}
 
-    # What the compiler said goes on the screen too, so that the automatic check's log has it
-    Get-Content -LiteralPath $saysTo, "$saysTo.errors" -ErrorAction SilentlyContinue
+# What one finished compile means: what the compiler said goes on the screen (so that the automatic check's log has it), a compile that failed stops the build, and so does a stand-in the
+# compiler's own list doesn't show taken. They are looked at in the order of the tests, so a log reads the same whatever -Jobs is.
+function Complete-Build($item, $process, $stillRunning)
+{
+    $process.WaitForExit()
+    $exitCode = $process.ExitCode
+    $test = $item.Test
 
-    if ($exitCode -ne 0)
+    Get-Content -LiteralPath $item.SaysTo, "$($item.SaysTo).errors" -ErrorAction SilentlyContinue
+
+    $failed = $exitCode -ne 0
+    $wrong = @()
+
+    if (-not $failed -and $item.StandIns.Count -gt 0) { $wrong = @(Test-StandInsTaken $test.BaseName $item.Settings $item.ListFolder $item.StandIns) }
+
+    if ($failed -or $wrong.Count -gt 0)
     {
-        Write-Host "Could not build $($test.Name)"
-        exit 1
-    }
+        # The others still compiling are stopped: the build has failed
+        foreach ($other in $stillRunning) { try { if (-not $other.HasExited) { $other.Kill($true) } } catch { try { $other.Kill() } catch { } } }
 
-    if ($standIns.Count -gt 0)
-    {
-        $wrong = @(Test-StandInsTaken $test.BaseName $settings $listFolder $standIns)
-
-        if ($wrong.Count -gt 0)
+        if ($failed)
+        {
+            Write-Host "Could not build $($test.Name)"
+        }
+        else
         {
             $wrong | ForEach-Object { Write-Host $_ }
             Write-Host "Could not build $($test.Name): the compiler's own lists of what it opened don't show each of its stand-ins taken in place of the game's own header (above)"
-            exit 1
         }
+
+        exit 1
     }
+}
+
+# The compiles, -Jobs of them at a time, each in its own folders and files (its objects, its program, its lists and what it said), so none touches another's. The one that was started first
+# is looked at first; while -Jobs are running, no other is started. With -Jobs 1 this is one after the other, as it always was.
+$running = [System.Collections.Generic.List[object]]::new()
+
+foreach ($item in $prepared)
+{
+    while ($running.Count -ge $Jobs)
+    {
+        $oldest = $running[0]
+        $running.RemoveAt(0)
+        Complete-Build $oldest.Item $oldest.Process @($running | ForEach-Object { $_.Process })
+    }
+
+    $running.Add(@{ Item = $item; Process = (Start-Tool 'cl.exe' $item.Arguments $repository $item.SaysTo) })
+}
+
+while ($running.Count -gt 0)
+{
+    $oldest = $running[0]
+    $running.RemoveAt(0)
+    Complete-Build $oldest.Item $oldest.Process @($running | ForEach-Object { $_.Process })
 }
 
 # The names of the tests built, one to a line, for the step that runs them (it runs exactly these, and fails on one with no program)
