@@ -33,9 +33,10 @@ done
 [ -z "$version" ] || [[ "$version" =~ ^[A-Za-z0-9._+-]{1,64}$ ]] || refuse "--version is letters, digits and . _ + - only"
 [ -d "$pinned/downloads" ] && [ -d "$pinned/include" ] || refuse "--pinned-sources $pinned has no downloads/ and include/"
 [ -d "$licences" ] || refuse "--licences $licences is not a folder"
-cd "$(cd "$(dirname "$0")/.." && pwd)"
+# the three folders are made whole paths HERE, from the folder this was started in, and only then does it go to the repository: a relative one named on the command line means what the caller meant
 pinned=$(cd "$pinned" && pwd); licences=$(cd "$licences" && pwd)
 mkdir -p "$out"; out=$(cd "$out" && pwd)
+cd "$(cd "$(dirname "$0")/.." && pwd)"
 work=$(mktemp -d "${TMPDIR:-/tmp}/make-linux-package.XXXXXX")
 trap 'rm -r -- "$work"' EXIT
 sha=${GITHUB_SHA:-$(git rev-parse HEAD)}
