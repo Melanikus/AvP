@@ -333,14 +333,37 @@ jobs:
         shell: pwsh
         run: ./tools/install-msvc-pin.ps1
 
-      - name: Build the pinned libraries, keeping their sources
+      # BOTH TRIPLETS the game is built with (the 32-bit one every release so far has, and the 64-bit one of AvP issue #471, added 2026-12-21 for the AvP port): the libraries are built
+      # for x86-windows and for x64-windows into the same install folder and the same build trees. A port's source is fetched, checked and patched once and built for each triplet, so what the
+      # next step collects is the source of every library of EITHER build, and a library that only one triplet builds (or that only the 64-bit one needs) is collected and scanned too, with
+      # no change to that step. The step after this one refuses it when the two triplets did not install the same libraries, so a 64-bit library that was left out of the scan cannot go unseen.
+      - name: Build the pinned libraries for both triplets, keeping their sources
         shell: pwsh
         run: |
           $bt = Join-Path $env:RUNNER_TEMP 'bt'
-          # --binarysource=clear: always build from source. A library restored from a cache has no sources to scan.
-          & (Join-Path $env:VCPKG_ROOT 'vcpkg.exe') install --triplet x86-windows --binarysource=clear `
-            --x-install-root="$env:RUNNER_TEMP\installed" --x-buildtrees-root="$bt" --disable-metrics
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($triplet in 'x86-windows', 'x64-windows') {
+            # --binarysource=clear: always build from source. A library restored from a cache has no sources to scan.
+            & (Join-Path $env:VCPKG_ROOT 'vcpkg.exe') install --triplet $triplet --binarysource=clear `
+              --x-install-root="$env:RUNNER_TEMP\installed" --x-buildtrees-root="$bt" --disable-metrics
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # What each triplet installed, read from vcpkg's own record of it (installed\vcpkg\info\<port>_<version>_<triplet>.list): the same libraries, or this stops. A triplet that built nothing,
+      # or a library only one of them has, is a library the scan below may not have read for the build that ships it.
+      - name: Both triplets installed the same libraries
+        shell: pwsh
+        run: |
+          $info = Join-Path $env:RUNNER_TEMP 'installed\vcpkg\info'
+          $ports = @{}
+          foreach ($triplet in 'x86-windows', 'x64-windows') {
+            # vcpkg's two build helpers are installed for the machine's own triplet (x64-windows) whichever triplet is built, and are no library of the game's: the step that collects the sources passes them over too
+            $helpers = 'vcpkg-cmake', 'vcpkg-cmake-config'
+            $ports[$triplet] = @(Get-ChildItem -LiteralPath $info -Filter "*_$triplet.list" -File | ForEach-Object { ($_.BaseName -split '_')[0] } | Where-Object { $helpers -notcontains $_ } | Sort-Object -Unique)
+            "$($triplet): $($ports[$triplet].Count) libraries: $($ports[$triplet] -join ', ')"
+            if ($ports[$triplet].Count -eq 0) { throw "vcpkg installed no library for $triplet" }
+          }
+          $difference = @(Compare-Object $ports['x86-windows'] $ports['x64-windows'])
+          if ($difference.Count -gt 0) { throw "The two triplets did not install the same libraries: $(($difference | ForEach-Object { "$($_.InputObject) only for $(if ($_.SideIndicator -eq '<=') { 'x86-windows' } else { 'x64-windows' })" }) -join '; ')" }
 
       # Everything vcpkg built is collected, so a new library is scanned without anyone changing this file. A library with
       # no source to collect fails, because a library we can't read is a blind spot. The only folders passed over are the
