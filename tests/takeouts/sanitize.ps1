@@ -5,9 +5,15 @@
 #
 # Run it from anywhere, in PowerShell:
 #   tests/takeouts/sanitize.ps1 <test>              for example: tests/takeouts/sanitize.ps1 relief_map_file_test
+#   tests/takeouts/sanitize.ps1 <test> -Platform x64   the same test built as a 64-bit program, as the 64-bit game is (x86, the 32-bit game's, when it isn't given)
 #
 # The program lands in AvP-test-out\sanitize\<this copy's folder name> next to the repository, a folder of this copy of the repository's own
 # (modified 2026-11-21: copies side by side shared one, and emptied each other's), or under $env:RUNNER_TEMP in the automatic checks.
+#
+# Modified 2026-12-21 by Melanikus for the AvP port:
+#   -Platform x64 builds and runs the test as a 64-bit program, for the 64-bit game (AvP issue #471): Visual Studio is set up for 64-bit programs, the sanitizer's 64-bit library is
+#   the one copied, the vcpkg libraries are taken from vcpkg_installed/x64-windows-asan (vcpkg-overlay-triplets/x64-windows-asan.cmake), and the test's folder is its own (the
+#   folder's name ends in -x64), so a 32-bit run's is never emptied by a 64-bit one. With no -Platform it does what it always did, word for word
 #
 # Modified 2026-11-08 by Melanikus for the AvP port:
 #   Visual Studio's setup is done once in a window, not again on every run, and this stops, saying why, if the setup didn't give the compiler (SANITIZE-RUN-1)
@@ -19,7 +25,7 @@
 #   undone, with the rest of STATIC-1: Bitdefender flagged the game built that way (#111), and the user ruled static linking out
 #   (STATIC-UNDO-1, #125). A test is built with /MD again, as the game is
 
-param([Parameter(Mandatory = $true)][string]$Test)
+param([Parameter(Mandatory = $true)][string]$Test, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86')
 
 $ErrorActionPreference = 'Stop'
 trap { Write-Host "Could not run the sanitizer: $_"; exit 2 }
@@ -33,6 +39,8 @@ if ($Test -cnotmatch '\A[A-Za-z0-9_]+\z') { throw "'$Test' isn't a test's name. 
 if (-not (Test-Path -LiteralPath (Join-Path $repository "tests\$Test.args") -PathType Leaf)) { throw "there's no test called $Test`: tests\$Test.args isn't there" }
 
 $base = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'avp-sanitize' } else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\sanitize\$(Split-Path -Leaf $repository)" }
+# a 64-bit run has a folder of its own beside the 32-bit one's, so neither empties the other
+if ($Platform -ceq 'x64') { $base = "$base-x64" }
 $out = Join-Path $base $Test
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -53,21 +61,21 @@ Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.
 # The antivirus distrusts a script that writes another to run, and took one of ours. The setup looks for vswhere on the path, so that goes on first. -arch=x86 builds 32-bit programs,
-# the same as the game.
+# the same as the game, and -arch=x64 (with -Platform x64) 64-bit ones.
 #
 # Once in a window is enough, and more does harm. Each time, the setup puts Visual Studio's folders at the front of the path again. It's run
 # by Windows' command interpreter, which can't read a line longer than 8,191 characters, and the setup adds to the path one line at a time.
 # Once the path is long enough, each of those lines fails, saying only "The input line is too long", and the window carries on with whatever
 # it had before. A run of four tests from one window got there on the third test (SANITIZE-RUN-1's probe, 2026-11-08). That time the
 # window still had the second test's setup, so nothing went wrong, but nothing would have said so if it had. So:
-# - if this window already has this Visual Studio's 32-bit compiler set up, it isn't set up again;
+# - if this window already has this Visual Studio's compiler for the platform asked for ($Platform) set up, it isn't set up again;
 # - if the path is already too long for the setup, this stops and says so;
 # - after the setup, this checks that it really gave the compiler, and stops, saying what's missing, if it didn't.
 $commandLineLimit = 8191
 
-# What a finished setup leaves in the window: VCToolsInstallDir naming a compiler inside this Visual Studio, that compiler's 32-bit cl.exe
-# and dumpbin.exe found first on the path (the ones made to run on a 64-bit Windows, as -host_arch=amd64 asks), and its own 32-bit
-# libraries and headers in LIB and INCLUDE. Gives back what's missing, or nothing when it's all there.
+# What a finished setup leaves in the window: VCToolsInstallDir naming a compiler inside this Visual Studio, that compiler's cl.exe for the platform asked for
+# and dumpbin.exe found first on the path (the ones made to run on a 64-bit Windows, as -host_arch=amd64 asks), and its own libraries for the
+# platform asked for ($Platform) and its headers in LIB and INCLUDE. Gives back what's missing, or nothing when it's all there.
 function Get-SetUpProblem([string]$visualStudio)
 {
     $tools = "$env:VCToolsInstallDir".TrimEnd('\')
@@ -77,7 +85,7 @@ function Get-SetUpProblem([string]$visualStudio)
         return "VCToolsInstallDir doesn't name a compiler inside $visualStudio"
     }
 
-    $programFolder = Join-Path $tools 'bin\Hostx64\x86'
+    $programFolder = Join-Path $tools "bin\Hostx64\$Platform"
 
     foreach ($program in 'cl.exe', 'dumpbin.exe')
     {
@@ -85,11 +93,11 @@ function Get-SetUpProblem([string]$visualStudio)
 
         if (-not $found -or (Split-Path -Parent $found.Source) -ine $programFolder)
         {
-            return "the $program found first on the path isn't the 32-bit one in $programFolder"
+            return "the $program found first on the path isn't the $Platform one in $programFolder"
         }
     }
 
-    foreach ($wanted in @(@{ name = 'LIB'; folder = (Join-Path $tools 'lib\x86') }, @{ name = 'INCLUDE'; folder = (Join-Path $tools 'include') }))
+    foreach ($wanted in @(@{ name = 'LIB'; folder = (Join-Path $tools "lib\$Platform") }, @{ name = 'INCLUDE'; folder = (Join-Path $tools 'include') }))
     {
         $folders = @("$([Environment]::GetEnvironmentVariable($wanted.name))".Split(';') | ForEach-Object { $_.TrimEnd('\') })
 
@@ -119,7 +127,7 @@ if (Get-SetUpProblem $visualStudio)
     try
     {
         Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
-        Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=x86 -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
+        Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$Platform -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
         $problem = Get-SetUpProblem $visualStudio
     }
     catch
@@ -161,7 +169,7 @@ function Show-WhatWasSaid([string]$what, [string[]]$files)
 # The address sanitizer's own library: the part that watches every read and write while a test runs. Any program linked with the
 # sanitizer loads it, even one with none of its code compiled with it (run 42493315111), so loading it proves nothing about what's
 # watched. What does is below: the mark each object compiled with the sanitizer carries.
-$sanitizerLibrary = 'clang_rt.asan_dynamic-i386.dll'
+$sanitizerLibrary = if ($Platform -ceq 'x64') { 'clang_rt.asan_dynamic-x86_64.dll' } else { 'clang_rt.asan_dynamic-i386.dll' }
 
 # The address sanitizer's own library has to be beside the program, and it's on the path once Visual Studio is set up
 function Copy-SanitizerLibrary([string]$to)
@@ -191,6 +199,10 @@ function Copy-SanitizerLibrary([string]$to)
 # own stand-ins for memcpy, malloc and the rest. Microsoft's D3DX, which the shader test loads while it runs, can't be built with it either.
 $sanitizerMark = '/INCLUDE:___you_must_link_with_VCAsan_lib'
 
+# In a 64-bit object a name has no underscore put in front of it, as a 32-bit object's has, so the same mark is written with one underscore less. Both are accepted at 64 bits,
+# because only an object compiled with the sanitizer carries either: accepting both can't let an unwatched object through.
+$sanitizerMarks = if ($Platform -ceq 'x64') { @($sanitizerMark, '/INCLUDE:__you_must_link_with_VCAsan_lib') } else { @($sanitizerMark) }
+
 # Was this object compiled with the sanitizer? Reads its orders to the linker with dumpbin, into the file given.
 function Test-CompiledWithSanitizer([string]$object, [string]$saysTo)
 {
@@ -199,7 +211,7 @@ function Test-CompiledWithSanitizer([string]$object, [string]$saysTo)
         throw "dumpbin couldn't read $object"
     }
 
-    return @(Get-Content -LiteralPath $saysTo | ForEach-Object { $_.Trim() }) -contains $sanitizerMark
+    return @(Get-Content -LiteralPath $saysTo | ForEach-Object { $_.Trim() } | Where-Object { $sanitizerMarks -contains $_ }).Count -gt 0
 }
 
 # Of the objects inside a library, those compiled without the sanitizer. dumpbin reads a library's orders as one block for each object,
@@ -243,8 +255,10 @@ function Get-UnwatchedMembers([string]$library, [string]$folder)
 # sanitized-ports). So the settings are copied into the test's folder, with that one folder changed, and the copy is what's built from.
 # Settings are written with / and no quotes (tests/build.ps1 says how), so the folder's name is found as it's written. The trailing / is
 # what tells the two apart: vcpkg_installed/x86-windows/ isn't the start of vcpkg_installed/x86-windows-asan/.
+# A test's settings only ever name x86-windows (tests/build.ps1 reads the same word and, for a 64-bit build, writes x64-windows in its place), so that is what is looked for
+# in both, and a 64-bit run puts the 64-bit copy in its place.
 $ordinaryLibraries = 'vcpkg_installed/x86-windows/'
-$sanitizedLibraries = 'vcpkg_installed/x86-windows-asan/'
+$sanitizedLibraries = if ($Platform -ceq 'x64') { 'vcpkg_installed/x64-windows-asan/' } else { 'vcpkg_installed/x86-windows-asan/' }
 $settings = [System.IO.File]::ReadAllText((Join-Path $repository "tests\$Test.args"))
 
 if ($settings.Contains($ordinaryLibraries))

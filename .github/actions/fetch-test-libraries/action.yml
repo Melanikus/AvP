@@ -9,6 +9,10 @@
 # or whose list names libraries the test loads while it runs (under "libraries"), because the take-out runner copies those files into its
 # copy of the code.
 #
+# Modified 2026-12-21 by Melanikus for the AvP port:
+#   the input platform (x86, or x64 for the 64-bit tests and the sanitizer's 64-bit run): the libraries are built with x64-windows, and the sanitized ones with
+#   x64-windows-asan, into vcpkg_installed/x64-windows and vcpkg_installed/x64-windows-asan. Left out, it is x86, and everything is as it was
+#
 # Modified 2026-11-08 by Melanikus for the AvP port:
 #   the sanitizer's run of the tests can ask for some built with the address sanitizer as well, with the triplet x86-windows-asan, into
 #   vcpkg_installed/x86-windows-asan (SANITIZE-RUN-1)
@@ -27,6 +31,10 @@ inputs:
     description: 'Ports to build with the address sanitizer too, separated by spaces, for the sanitizer run of the tests. None if left out'
     required: false
     default: ''
+  platform:
+    description: 'x86 (the 32-bit game) or x64 (the 64-bit game). x86 if left out'
+    required: false
+    default: 'x86'
 
 runs:
   using: composite
@@ -38,10 +46,14 @@ runs:
       env:
         PORTS: ${{ inputs.ports }}
         SANITIZED_PORTS: ${{ inputs.sanitized-ports }}
+        PLATFORM: ${{ inputs.platform }}
       run: |
         $ports = @("$env:PORTS" -split '\s+' | Where-Object { $_ })
         $sanitizedPorts = @("$env:SANITIZED_PORTS" -split '\s+' | Where-Object { $_ })
         if ($ports.Count -eq 0) { throw 'No ports were named' }
+        # Only the two platforms there are, read letter for letter, and never pasted into a command as it came
+        if ($env:PLATFORM -cne 'x86' -and $env:PLATFORM -cne 'x64') { throw "The platform is x86 or x64, not '$env:PLATFORM'" }
+        $platform = $env:PLATFORM
         foreach ($port in $ports + $sanitizedPorts) {
           if ($port -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$') { throw "This isn't the name of a port: $port" }
         }
@@ -62,8 +74,8 @@ runs:
         # With --classic, vcpkg doesn't read vcpkg-configuration.json, so our triplet is named here too: the libraries are built as the
         # game's are, with x86-windows (vcpkg-overlay-triplets)
         #
-        # The sanitized ports are built a second time with x86-windows-asan, which is x86-windows plus the address sanitizer (that file
-        # says why), into their own folder, vcpkg_installed/x86-windows-asan. tests/takeouts/sanitize.ps1 links them.
-        $wanted = @($ports | ForEach-Object { "$($_):x86-windows" }) + @($sanitizedPorts | ForEach-Object { "$($_):x86-windows-asan" })
+        # The sanitized ports are built a second time with x86-windows-asan (x64-windows-asan for the 64-bit run), which is the game's triplet plus the address sanitizer (that file
+        # says why), into their own folder, vcpkg_installed/x86-windows-asan (x64-windows-asan). tests/takeouts/sanitize.ps1 links them.
+        $wanted = @($ports | ForEach-Object { "$($_):$platform-windows" }) + @($sanitizedPorts | ForEach-Object { "$($_):$platform-windows-asan" })
         & (Join-Path $root 'vcpkg.exe') install @wanted --classic --overlay-ports=vcpkg-overlay-ports --overlay-triplets=vcpkg-overlay-triplets --x-install-root=vcpkg_installed
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -160,6 +160,11 @@ static void TestTheGameUsesIt()
 	std::string const projection = SourceSlice(render, "void UpdateProjectionMatrix()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(projection, "d3d.matProjection._33 = zFar/(zFar-zNear);") && Has(projection, "d3d.matProjection._43 = -zNear*zFar/(zFar-zNear);") &&
 		Has(projection, "d3d.matProjection._34 = 1.0f;") && Has(projection, "d3d.matProjection._44 = 0.0f;"), "and so is the camera's depth sum");
+	// The alien's claws and tail have a wider projection of their own (render_start.cpp). They are drawn after the depth is cleared, so they are
+	// never compared with the scene's depth; this only keeps their nearest and farthest the same numbers as the camera's, so the two can't drift apart
+	std::string const start = ReadSourceFile("avpx/renderer/shared/render_start.cpp");
+	std::string const claws = SourceSlice(start, "R_MatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection,", "\n", kSliceEndAfterTheStart, FailedSlice);
+	Check(Has(claws, "R_ToRadian(75.0f),") && Has(claws, ", 64.0f, 8000000.0f);"), "the alien's claws and tail use the camera's nearest and farthest too: " + claws);
 
 	std::string const output = SourceSlice(render, "static void D3D_Particle_Output(PARTICLE *particlePtr, PARTICLEVERTEX *renderVerticesPtr)\n{", "\n}\n",
 		kSliceEndAfterTheStart, FailedSlice);
