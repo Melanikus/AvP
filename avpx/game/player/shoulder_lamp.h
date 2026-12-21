@@ -304,6 +304,7 @@ double const kShoulderLampMostSpotHalfDistance = 20000.0;
 // to be the same numbers; it's sent the middle now.)
 double const kShoulderLampAimsAt = 6000.0;                      // how far ahead of the eyes the real lamp crosses the middle of the view, in millimetres: kLampAimsAt in shaders/lightShapes.fxh
 double const kShoulderLampNearestLanding = 100.0;               // a landing nearer than this ahead of the eyes, in millimetres, is taken as the aim (ShoulderLamp_SetWhereItLands)
+double const kShoulderLampMostNearness = 16.0;                  // the most LandsNearness says, so the spot's size is always the cone's, never SpotRadius's guard (added 2026-12-21, in the review)
 double const kShoulderLampPaintedAim = 0.5;                     // where it's aimed, across and down: the middle of the screen
 double const kShoulderLampPaintedFollowing = 1.0;               // how much of the robot arm's following shows
 double const kShoulderLampShortestBeam = 0.00000001;            // the least the line's length squared is taken as: a ten-thousandth of the screen, squared

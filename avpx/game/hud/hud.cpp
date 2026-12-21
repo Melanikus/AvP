@@ -351,7 +351,12 @@ void MaintainHUD(void)
 
 			FindPolygonInLineOfSight(&way, &lamp, 0, Player);
 
-			double const reach = (LOS_Lambda > 0 && LOS_Lambda < kShoulderLampRange) ? (double)LOS_Lambda : (double)kShoulderLampRange;
+			// How far along its line it lands: meeting nothing (no object hit), at its whole reach; meeting something, where it meets it, but never nearer than
+			// kShoulderLampNearestLanding, so a hit at no distance or less (the lamp pressed into a wall) lands right there, a hand ahead, and is drawn on the aim
+			// (a landing that near is taken as the aim, ShoulderLamp_SetWhereItLands), never thrown to its whole reach (modified 2026-12-21 for the AvP port, in the review)
+			double const met = (double)LOS_Lambda;
+			double const reach = !LOS_ObjectHitPtr ? (double)kShoulderLampRange : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding
+				: met < (double)kShoulderLampRange ? met : (double)kShoulderLampRange;
 
 			LOS_Point = keptPoint;
 			LOS_ObjectNormal = keptNormal;

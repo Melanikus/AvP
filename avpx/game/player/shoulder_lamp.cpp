@@ -645,11 +645,12 @@ bool ShoulderLamp_LookFromWords(const char *words, unsigned int length, int *loo
 
 // How far from the spot's middle an angle from the lamp's middle lands, given as its cosine, in parts of the screen's height: tan(angle) * yScale / 2, times
 // LAMPSPOTSIZE (shoulder_lamp.h, ShoulderLamp_SpotEdges). A yScale that isn't a sensible number, which the projection never gives, is taken as a 75 degree
-// field of view's, so nothing below can divide by nothing. Added 2026-12-21 for the AvP port.
+// field of view's, so nothing below can divide by nothing. Sensible is up to 4000: a 1 degree zoom's 115, times the most LandsNearness (16), is 1833. Added
+// 2026-12-21 for the AvP port (the top was 100, which a 1 degree zoom passed: changed the same day, in the review).
 static double SpotRadius(double coneCos, float yScale)
 {
 	double const fieldOfView75 = 1.3032253728;   // 1 / tan(37.5 degrees)
-	double const scale = (yScale > 0.05f && yScale < 100.0f) ? (double)yScale : fieldOfView75;
+	double const scale = (yScale > 0.05f && yScale < 4000.0f) ? (double)yScale : fieldOfView75;
 	double const sine = sqrt(1.0 - coneCos * coneCos);   // the cone's limits keep its cosine from 0.70 to 0.995, so this is never 0 and the tangent is finite
 
 	return sine / coneCos * scale * 0.5 * spotSize;
@@ -725,7 +726,10 @@ void ShoulderLamp_SetWhereItLands(const double *threeAcrossDownAhead)
 
 	landsAcross = (float)(across / ahead);
 	landsDown = (float)(down / ahead);
-	landsNearness = (float)(sqrt(fromLamp[0] * fromLamp[0] + fromLamp[1] * fromLamp[1] + fromLamp[2] * fromLamp[2]) / ahead);
+	double const nearness = sqrt(fromLamp[0] * fromLamp[0] + fromLamp[1] * fromLamp[1] + fromLamp[2] * fromLamp[2]) / ahead;
+
+	// Never more than kShoulderLampMostNearness, so with the field of view's scale it multiplies it stays inside what SpotRadius takes, even at a 1 degree zoom
+	landsNearness = (float)(nearness < kShoulderLampMostNearness ? nearness : kShoulderLampMostNearness);
 	landsIsKnown = true;
 }
 

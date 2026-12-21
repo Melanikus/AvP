@@ -510,6 +510,90 @@ static bool IntensityRefuses(const char *words)
 	return !ShoulderLamp_IntensityFromWords(words, (unsigned int)strlen(words), &intensity) && intensity == -1.0;
 }
 
+// WHERE THE LAMP'S LIGHT LANDS (ShoulderLamp_SetWhereItLands; added 2026-12-21 for the AvP port, in the review): what it does with each kind of place, and the place
+// hud.cpp gives it when the lamp's line meets nothing, or meets something at no distance.
+static void TestWhereTheLightLands()
+{
+	float const aimAcross = ShoulderLamp_AimAcross(), aimDown = ShoulderLamp_AimDown();
+	double const notANumber = std::numeric_limits<double>::quiet_NaN();
+	float const *const place = ShoulderLamp_PlaceFromEyes();
+
+	auto const isTheAim = [&]() { return ShoulderLamp_LandsAcross() == aimAcross && ShoulderLamp_LandsDown() == aimDown && ShoulderLamp_LandsNearness() == 1.0f; };
+
+	double const nan[3] = { notANumber, 0.0, 1000.0 };
+	double const nanAhead[3] = { 0.0, 0.0, notANumber };
+	double const behind[3] = { 100.0, 50.0, -5.0 };
+	double const tooNear[3] = { 100.0, 50.0, 99.0 };
+	double const nearest[3] = { 100.0, 50.0, 100.0 };
+	double const tooFar[3] = { 100.0, 50.0, 1.0e7 };
+	double const endless[3] = { 0.0, 0.0, std::numeric_limits<double>::infinity() };
+	double const farAcross[3] = { 1.0e7, 0.0, 1000.0 };
+	double const farToTheSide[3] = { 3000.0, 0.0, 100.0 };   // 3 m across and only 100 mm ahead: 27 times as far from the lamp as it is ahead
+
+	// Before any place is given, or after one it doesn't take, it is the aim
+	ShoulderLamp_SetWhereItLands(nan);
+	Check(isTheAim(), "a place that isn't a number across is drawn on the aim, as before");
+	ShoulderLamp_SetWhereItLands(endless);
+	Check(isTheAim(), "and one endlessly far ahead");
+	ShoulderLamp_SetWhereItLands(farAcross);
+	Check(isTheAim(), "and one 10 km across (1e7 mm)");
+
+	// The lamp's line is 1 long, whatever the aim
+	double line[3];
+
+	ShoulderLamp_Axis(line);
+	Check(fabs(line[0] * line[0] + line[1] * line[1] + line[2] * line[2] - 1.0) < 0.000001 && line[2] > 0.9, "the lamp's line is 1 long, and points ahead");
+
+	// The nearness is never more than kShoulderLampMostNearness, so a 1 degree zoom still sizes the spot by the cone (not by SpotRadius's guard)
+	ShoulderLamp_SetWhereItLands(farToTheSide);
+	Check(ShoulderLamp_LandsNearness() == (float)kShoulderLampMostNearness, "a place 27 times as far from the lamp as it is ahead says no more than the most nearness");
+
+	float spot[4];
+	float const zoom1 = 114.588650f;   // 1 / tan(0.5 degrees): a 1 degree zoom
+
+	ShoulderLamp_SpotNumbers(zoom1 * (float)kShoulderLampMostNearness, spot);
+	Check(fabs(spot[0] - tan(acos(kShoulderLampConeOutside)) * zoom1 * kShoulderLampMostNearness * 0.5) < 0.01 * spot[0], "and a 1 degree zoom at the most nearness is still sized by the cone");
+	ShoulderLamp_SetWhereItLands(nanAhead);
+	Check(isTheAim(), "and one that isn't a number ahead");
+	ShoulderLamp_SetWhereItLands(behind);
+	Check(isTheAim(), "and one behind the eyes (ahead -5)");
+	ShoulderLamp_SetWhereItLands(tooNear);
+	Check(isTheAim(), "and one just short of the nearest it takes (ahead 99)");
+	ShoulderLamp_SetWhereItLands(nearest);
+	Check(fabs(ShoulderLamp_LandsAcross() - 1.0f) < 0.0001f && fabs(ShoulderLamp_LandsDown() - 0.5f) < 0.0001f, "the nearest it takes (ahead 100) lands there: across and down for each unit ahead");
+	ShoulderLamp_SetWhereItLands(tooFar);
+	Check(isTheAim(), "and one at or past 10 km ahead (1e7 mm), more than any level holds, is drawn on the aim too");
+
+	// Meeting nothing, hud.cpp gives the place the lamp's whole reach along its line: it lands where the line is at that reach, as big as the cone is there
+	double axis[3];
+
+	ShoulderLamp_Axis(axis);
+
+	double const reach = (double)kShoulderLampRange;
+	double const nothing[3] = { place[0] + axis[0] * reach, -place[1] + axis[1] * reach, place[2] + axis[2] * reach };
+
+	ShoulderLamp_SetWhereItLands(nothing);
+	Check(fabs(ShoulderLamp_LandsAcross() - nothing[0] / nothing[2]) < 0.00001 && fabs(ShoulderLamp_LandsDown() - nothing[1] / nothing[2]) < 0.00001,
+		"meeting nothing, it lands at the lamp's reach along its line");
+	Check(fabs(ShoulderLamp_LandsNearness() - reach / nothing[2]) < 0.0001, "and is sized by the cone at that reach");
+
+	// Meeting something at no distance (the lamp pressed into a wall), hud.cpp gives it the nearest landing along its line, which is not ahead enough, so the aim
+	double const atTheLamp[3] = { place[0] + axis[0] * kShoulderLampNearestLanding, -place[1] + axis[1] * kShoulderLampNearestLanding, place[2] + axis[2] * kShoulderLampNearestLanding };
+
+	ShoulderLamp_SetWhereItLands(atTheLamp);
+	Check(isTheAim(), "and at no distance it is drawn on the aim, not thrown to its whole reach");
+
+	std::string const hud = ReadSourceFile("avpx/game/hud/hud.cpp");
+
+	Check(Has(hud, "double const reach = !LOS_ObjectHitPtr ? (double)kShoulderLampRange : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding\n\t\t\t\t: met < (double)kShoulderLampRange ? met : (double)kShoulderLampRange;"),
+		"SOURCE: hud.cpp gives meeting nothing the whole reach, and a meeting its distance, never nearer than the nearest landing nor further than the reach");
+	Check(Has(hud, "double const lands[3] = { place[0] + axis[0] * reach, -place[1] + axis[1] * reach, place[2] + axis[2] * reach };"), "SOURCE: and that far along the lamp's line, from its place");
+
+	double const nowhere[3] = { 0.0, 0.0, 0.0 };
+
+	ShoulderLamp_SetWhereItLands(nowhere);
+}
+
 // THE PAINTED SPOT IS THE CONE'S SIZE (added 2026-12-21 for the AvP port; asked for the same day: "Spot size shoud be a function of lamp cone"). The painted spot was a
 // fixed 0.21 of the screen's height, whatever LAMPCONE and the field of view said, while the real light's cone reached about 0.39 of it as built: two sizes for one lamp.
 // Now the game works the spot's edges out from the cone: its light starts to fall at the cone's inside angle and is gone at the outside angle, each as far from the spot's
@@ -1367,6 +1451,7 @@ int main()
 	TestLampFollow();
 	TestTheSpot();
 	TestTheSpotFollowsTheCone();
+	TestWhereTheLightLands();
 	TestTheLook();
 	TestNetworkKeepsTheSpot();
 	TestTheLampsLook();
