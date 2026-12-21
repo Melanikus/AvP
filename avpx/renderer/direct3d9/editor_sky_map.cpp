@@ -74,7 +74,8 @@ namespace
 
 	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14; the bug that day: "when I zoom too far into a planet the star
 	// dissappears"). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
-	// (the game's zFar, 1000 metres: avpx/renderer/shared/d3d_render.cpp). So every ball farther from the eye than kBallsFrom is drawn nearer, along the
+	// (the game's zFar: 1000 metres when this was written, 8000 metres since 2026-12-21; avpx/renderer/shared/d3d_render.cpp). So every ball farther
+	// from the eye than kBallsFrom is drawn nearer, along the
 	// eye's line to it, in the band from kBallsFrom to kBallsMost: its middle and its radius both made smaller by the same share, so it
 	// covers the same part of the screen as where it really is. The band is filled from its far end, the farthest ball first, each one's
 	// whole round face in front of the one before it with kBallsGap between them, so a nearer ball still hides a farther one where they
@@ -82,7 +83,10 @@ namespace
 	// pass in front of these balls, as they already did of a ball between 500 and 1000 metres. When the band is full (many big balls far
 	// away), the last ones are put at its near end, and two of them crossing on the screen may show the wrong one in front
 	double const kBallsFrom = 500000.0;
-	double const kBallsMost = 950000.0;    // a twentieth inside the far plane (picked)
+	// The band stays at 500 to 950 metres with the farther plane. It was picked a twentieth inside the old 1000 metres, and is now well inside the
+	// 8000. How finely the depth buffer tells things apart out here is set by zNear, not zFar (about 750 mm at 900 metres with either), so
+	// kBallsGap still holds. A band reaching further would need a much wider gap at its far end (about 46 m at 7000 metres), so it is left as it is
+	double const kBallsMost = 950000.0;
 	double const kBallsGap = 2000.0;       // the depth buffer tells apart two things about 750 mm apart this far out (24 bits, zNear 64), so more
 
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's

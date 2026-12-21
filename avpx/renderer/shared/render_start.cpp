@@ -40,7 +40,9 @@ void SetTransforms()
 	// bjd - 15/01/2013 - AvP would adjust the projection to a 'wide' projection before rendering the Aliens
 	// claws and tail. This is a hacky way to do that with the new rendering system. The below is a rough estimation of what their code was doing. May not look 100% accurate..
 	// TODO - FIXME - What if the user wants to specify their own FOV? how to handle this? Again this shouldn't be using a magic number..
-	R_MatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection, R_ToRadian(75.0f), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
+	// Its nearest and farthest are the camera's (8 km since 2026-12-21). The claws are drawn after the depth is cleared (d3d_render.cpp), so they never
+	// meet the scene's depth; the numbers are kept the same so the two can't drift apart (tests/draw_order_test.cpp)
+	R_MatrixPerspectiveFovLH(&d3d.matAlienWeaponProjection, R_ToRadian(75.0f), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 8000000.0f);
 	
 	// set up a viewport transform matrix
 	d3d.matViewPort = d3d.matIdentity;
