@@ -145,6 +145,23 @@ jobs:
         shell: pwsh
         run: ./tools/check-release-package.ps1 -OpenGL -Package "$env:RUNNER_TEMP\package" -Commit $env:GITHUB_SHA
 
+      # What the program in the package is, said by its own header, as the pull request's 64-bit job reads it (game-build.yml): dumpbin /headers names the machine a program is for
+      # ("8664 machine (x64)"), so a build that made a 32-bit program by mistake stops here, before the package is kept and long before it is sent to VirusTotal
+      - name: Check the program in the package is 64-bit
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $exe = "$env:RUNNER_TEMP\package\bin\AvPx.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+          $headers = & $dumpbin[0].FullName /nologo /headers $exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $exe" }
+          $machine = @($headers | Where-Object { $_ -match '^\s*[0-9A-F]+ machine \(' } | Select-Object -First 1)
+          "AvPx.exe: $($machine -join '')".Trim()
+          if ($machine.Count -ne 1 -or $machine[0] -notmatch '^\s*8664 machine \(x64\)') { throw "$exe is not a 64-bit (x64) program" }
+
       # Once the package is checked: the symbols and map of the game and its two film libraries, to name the place of a crash in
       # this build. They're never in the package. This is open source, so they hold nothing secret, and the folders they name are
       # this machine's.

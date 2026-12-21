@@ -4170,6 +4170,12 @@ Check ($publishJob.Contains('if ($releases -ccontains $env:TAG) { throw')) 'a ta
 Check ($publishJob -match '(?m)^      contents: write\s') 'the last job can write'
 Check (-not $checkJob.Contains('write') -and -not $buildJob.Contains(': write') -and -not $buildLinuxJob.Contains(': write') -and -not ($scanJob -cmatch ':\s*write\b')) 'and the other four can not'
 
+# Each Windows package's program is read to be 64-bit by its own header, before the package is kept, as the pull request's 64-bit job reads it
+$machineStep = [regex]::Match($buildJob, '(?s)- name: Check the program in the package is 64-bit\n.*?(?=\n      - name: )').Value
+Check ($machineStep.Length -gt 0 -and $machineStep.Contains('\Hostx64\x64\dumpbin.exe') -and $machineStep.Contains('/nologo /headers $exe') -and $machineStep.Contains('8664 machine \(x64\)') -and $machineStep.Contains('$exe = "$env:RUNNER_TEMP\package\bin\AvPx.exe"')) 'each Windows package''s AvPx.exe is read to be a 64-bit program by its header, as the pull request''s job reads it'
+Check (-not $machineStep.Contains('if: ') -and $machineStep.Length -gt 0) 'for the Direct3D 9 package and the OpenGL one alike'
+Check-Order $buildJob 'name: Refuse an OpenGL package with anything missing' 'name: Check the program in the package is 64-bit' 'after the package is checked'
+Check-Order $buildJob 'name: Check the program in the package is 64-bit' 'name: Keep the symbols of the Direct3D 9 game' 'and before anything of it is kept'
 # --- VirusTotal: the scan, read as text. tools/check-virustotal.ps1 is tried above; this is the step around it, which can only run for real.
 $virustotalScript = Get-Content -Raw (Join-Path $repository 'tools/check-virustotal.ps1')
 Check ($scanJob -match '(?m)^    environment: release\s') "the scan runs under the release environment, the only place the key can be read"

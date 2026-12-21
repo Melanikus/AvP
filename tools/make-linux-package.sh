@@ -109,7 +109,7 @@ echo "the program asks for: $needed"
 allowed="libGL.so.1 libX11.so.6 libc.so.6 libgcc_s.so.1 libm.so.6 libopenal.so.1 libstdc++.so.6 "
 [ "$needed" = "$allowed" ] || { echo "::error::the program asks for a library that is not on the list (allowed: $allowed)"; exit 1; }
 bash tools/check-shipped-library.sh build/third_party/install/lib/libopenal.so.1 libopenal.so.1 "ld-linux-x86-64.so.2 libc.so.6 libgcc_s.so.1 libm.so.6 libstdc++.so.6"
-# the shipped library's own hardening, read from the file (written by the other half of the hardening work: it fails until tools/check-elf-hardening.sh takes --library)
+# the shipped library's own hardening, read from the file by tools/check-elf-hardening.sh --library (position-independent code, full RELRO, a stack that is not executable, the stack protector, fortified calls)
 bash tools/check-elf-hardening.sh --library build/third_party/install/lib/libopenal.so.1
 
 # The packer and the checkers have tests of their own: they run first, so a refusal loosened by an edit stops the script before a package is made
