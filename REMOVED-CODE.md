@@ -2,8 +2,8 @@
 
 This file lists what we have taken out of this repository, why it went, and how to get it back.
 
-The game has one build today: 32-bit Windows, Direct3D 9, Visual Studio 2026 (`projects/windows`). Code that build never
-compiles gets removed, because nobody can test it and the tools that check our code can't always reach it. But some of it
+The game has Windows builds (32-bit and 64-bit, Direct3D 9 and OpenGL, Visual Studio 2026, `projects/windows`) and a Linux build
+(64-bit, OpenGL, CMake). Code that none of the builds compiles gets removed, because nobody can test it and the tools that check our code can't always reach it. But some of it
 is the only record of how something worked, so nothing goes without a row here.
 
 **If you remove code, add a row.**
@@ -125,11 +125,11 @@ that too.
 
 | What was removed | Where it applies | To bring it back | What a port would need it for |
 |---|---|---|---|
-| The sound output code for other systems, in `alc/backends/`: alsa, coreaudio, jack, oboe, opensl, oss, pipewire, portaudio, pulseaudio, sdl2, sdl3, sndio, solaris, winmm | **x86 Windows only** | **Nothing to bring back on another platform: the portfile only deletes these on x86 Windows.** Linux gets ALSA by itself, macOS gets CoreAudio, Android gets OpenSL. PipeWire and PulseAudio are vcpkg features: ask for `openal-soft[pipewire,pulseaudio]`. The rest are set off in the portfile: change `-DALSOFT_BACKEND_JACK=OFF` and the like to `ON` | **Any Linux, macOS or Android port needs one of these for sound** |
-| `core/rtkit.cpp`, `core/rtkit.h` | x86 Windows only | Change `-DALSOFT_RTKIT=OFF` to `ON` | Lets sound run at high priority on Linux |
-| `core/mixer/mixer_neon.cpp` | x86 Windows only | Nothing: the portfile turns it on for 64-bit ARM | Sound mixing on ARM processors |
-| `common/ghc_filesystem.h` | x86 Windows only | Nothing to bring back elsewhere | A stand-in for compilers without `std::filesystem` |
-| The code in `common/almalloc.cpp` | x86 Windows only: the file stays, empty | Nothing to bring back elsewhere | Memory functions for macOS older than 10.13 |
+| The sound output code for other systems, in `alc/backends/`: alsa, coreaudio, jack, oboe, opensl, oss, pipewire, portaudio, pulseaudio, sdl2, sdl3, sndio, solaris, winmm | **x86 and x64 Windows only** | **Nothing to bring back on another platform: the portfile only deletes these on x86 Windows.** Linux gets ALSA by itself, macOS gets CoreAudio, Android gets OpenSL. PipeWire and PulseAudio are vcpkg features: ask for `openal-soft[pipewire,pulseaudio]`. The rest are set off in the portfile: change `-DALSOFT_BACKEND_JACK=OFF` and the like to `ON` | **Any Linux, macOS or Android port needs one of these for sound** |
+| `core/rtkit.cpp`, `core/rtkit.h` | x86 and x64 Windows only | Change `-DALSOFT_RTKIT=OFF` to `ON` | Lets sound run at high priority on Linux |
+| `core/mixer/mixer_neon.cpp` | x86 and x64 Windows only | Nothing: the portfile turns it on for 64-bit ARM | Sound mixing on ARM processors |
+| `common/ghc_filesystem.h` | x86 and x64 Windows only | Nothing to bring back elsewhere | A stand-in for compilers without `std::filesystem` |
+| The code in `common/almalloc.cpp` | x86 and x64 Windows only: the file stays, empty | Nothing to bring back elsewhere | Memory functions for macOS older than 10.13 |
 | `modules/`, `alsoft-modules/` and the other `.cppm` files | All platforms | Remove them from the list, and change `-DALSOFT_ENABLE_MODULES=OFF` to `ON` | Nothing: C++ modules, not needed to build |
 | `router/` | All platforms | Remove it from the list, and change `-DALSOFT_BUILD_ROUTER=OFF` to `ON` | Nothing: a Windows-only way to choose between OpenAL drivers |
 | `utils/` | All platforms | Remove it from the list, and change `-DALSOFT_UTILS=OFF` to `ON` | `openal-info` lists the sound devices, which helps when getting sound working on a new platform |

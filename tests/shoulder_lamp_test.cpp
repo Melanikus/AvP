@@ -214,6 +214,10 @@ static void SettleTheLamp(double turned, double tipped)
 
 static void TestTheRobotArm()
 {
+	// These rows describe HOW the arm moves (gently, never at once, never strobing) with the lamp taking a second to catch up, which was the default until 2026-12-21 (it is 0.3 now: TestLampFollow
+	// checks that, and what 0.3 does). The movement is the same at any follow time, only quicker, and a second makes the lag long enough to see in every row.
+	ShoulderLamp_SetFollowSeconds(1.0);
+
 	TellTheLamp(0.0, 0.0, 0.0, 1.0 / 60.0);
 	Check(ShoulderLamp_AimAcross() == 0.0f && ShoulderLamp_AimDown() == 0.0f, "the first frame there's nothing to catch up with");
 
@@ -373,6 +377,7 @@ static void TestTheRobotArm()
 	Check(ShoulderLamp_AimAcross() == across, "a frame that took no time says nothing");
 
 	SettleTheLamp(0.0, 0.0);
+	ShoulderLamp_SetFollowSeconds(kShoulderLampFollowSeconds);   // what was set for these rows goes back to the game's own
 }
 
 static bool FollowReads(const char *words, double wanted)
@@ -407,7 +412,7 @@ static float BehindAfter(double followSeconds, double seconds)
 
 static void TestLampFollow()
 {
-	Check(ShoulderLamp_FollowSeconds() == 1.0 && kShoulderLampFollowSeconds == 1.0, "the lamp starts by taking a second, so nobody's look changes unless they ask");
+	Check(ShoulderLamp_FollowSeconds() == 0.3 && kShoulderLampFollowSeconds == 0.3, "the lamp starts by taking 0.3 of a second (since 2026-12-21; before that it took a second), so nobody's look changes unless they ask");
 
 	// the number typed
 	Check(FollowReads("0", 0.0), "LAMPFOLLOW reads 0");
@@ -437,6 +442,10 @@ static void TestLampFollow()
 	Check(fabsf(atOneSecond - atHalfASecond) < 0.001f, "taking half the time means being at the same place in half the time: " + std::to_string(atOneSecond) + " and " + std::to_string(atHalfASecond));
 	Check(BehindAfter(0.5, 0.5) < 0.004f, "so 0.5 has caught up within half a second");
 	Check(BehindAfter(5.0, 1.0) > 0.1f, "and 5 is still well behind after one");
+
+	// the default, 0.3: within 1% of there (1% of tan 20 degrees is 0.0036) by 0.3 s, and on its way, not there, after a third of that
+	Check(BehindAfter(kShoulderLampFollowSeconds, kShoulderLampFollowSeconds) < 0.004f, "the default has caught up within its own 0.3 of a second: " + std::to_string(BehindAfter(kShoulderLampFollowSeconds, kShoulderLampFollowSeconds)));
+	Check(BehindAfter(kShoulderLampFollowSeconds, 0.1) > 0.02f, "and is not there yet after 0.1: " + std::to_string(BehindAfter(kShoulderLampFollowSeconds, 0.1)));
 
 	// stuck to the view
 	ShoulderLamp_SetFollowSeconds(1.0);

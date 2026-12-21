@@ -54,8 +54,12 @@ file(REMOVE_RECURSE
     "${SOURCE_PATH}/common/win_main_utf8.h"
 )
 
-# On x86 Windows, the only build we ship, also delete what only other platforms compile. Other
-# platforms do need these files, so they stay there.
+# On x86 and x64 Windows, the builds we ship, also delete what only other platforms compile. Other
+# platforms do need these files, so they stay there. (Until 2026-12-21 this was x86 only. The 64-bit
+# build was added, and its copy of the source kept the macOS memory code below, which Snyk Code read
+# as five double frees in common/almalloc.cpp: six functions that each free their own argument once,
+# inside #if defined(__APPLE__) that no Windows build compiles. The same reasoning that deleted it
+# for x86 on 2026-11-03 applies to x64, so the same code goes.)
 # - The audio backends for other systems. Each is only used if its ALSOFT_BACKEND_ option is on,
 #   and the options below (or if(NOT WIN32) in CMakeLists.txt) turn all of these off. We keep
 #   base, loopback, null, dsound, wasapi and wave.
@@ -67,7 +71,7 @@ file(REMOVE_RECURSE
 # - The code in common/almalloc.cpp: all of it is for macOS before 10.13, inside
 #   #if defined(__APPLE__), so here the file compiles to nothing. CMake's source list needs the
 #   file to exist, so it stays, without that code.
-if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_UWP AND VCPKG_TARGET_ARCHITECTURE STREQUAL "x86")
+if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_UWP AND (VCPKG_TARGET_ARCHITECTURE STREQUAL "x86" OR VCPKG_TARGET_ARCHITECTURE STREQUAL "x64"))
     foreach(backend IN ITEMS alsa coreaudio jack oboe opensl oss pipewire portaudio pulseaudio sdl2
             sdl3 sndio solaris winmm)
         file(REMOVE
