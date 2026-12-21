@@ -169,6 +169,9 @@ class RenderList
 		// With declarationWithHeights, it's the main draw for Relief map: the corners also get what that declaration brings them, and each polygon's height picture is on stage 2. See
 		// DrawSolidsWithHeights in d3d_render.cpp. Without it, this is the game's own draw, unchanged.
 		void Draw(Part part = kEverything, class VertexDeclaration *declarationWithHeights = 0);
+		// The see-through polygons alone, drawn again with whatever effect, blend and depth writes the caller has set: each with its own picture, its own filtering and its own
+		// wrapping, and nothing else of the list's own changes. The shoulder lamp's light on the glass (d3d_render.cpp DrawTheLampOnTheGlass). Added 2026-12-21 for the AvP port.
+		void DrawSeeThroughAgain();
 		// The same list asked of a renderer through the render seam (render_seam.h, render_seam.cpp), one request at a time, for the game's
 		// own drawing. Added 2026-12-03 for the AvP port.
 		void DrawThroughSeam(RenderBackend &backend, Part part);

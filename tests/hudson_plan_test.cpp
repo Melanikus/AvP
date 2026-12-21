@@ -1179,22 +1179,54 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien watch=alien every=0.5 alienat=1,2,3", kHudsonRefusedEveryWithoutTogether);
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 combat=alien watch=alien every=0.5 alienat=1,2,3/4,5,6/7,8,9", &plan) == 0 && plan.watchTogether == 3 && plan.watchEveryMs == 500, "every= goes with several places in alienat= too");
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien watch=alien together=5 every=1 every=1", kHudsonRefusedAskedTwice);
-	// The user's alien films have the lamp on at the biggest spot it has: lampsize=
-	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.35", &plan) == 0 && plan.lampOn && plan.lampSizeHundredths == 35, "lampsize=0.35 is the most the spot goes to");
-	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.05", &plan) == 0 && plan.lampSizeHundredths == 5, "and 0.05 the least");
-	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=blink lampsize=0.2", &plan) == 0 && plan.lampSizeHundredths == 20, "one digit after the dot is tenths, and a blinking lamp has a size too");
+	// lampsize=, as LAMPSPOTSIZE takes it: a scale on the cone's size, 1 as built, from 0.25 to 2 (modified 2026-12-21 for the AvP port: it was a part of the screen's
+	// height, from 0.05 to 0.35, written "0." and one or two digits)
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampsize=2", &plan) == 0 && plan.lampOn && plan.lampSizeHundredths == 200, "lampsize=2 is the most the spot goes to");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.25", &plan) == 0 && plan.lampSizeHundredths == 25, "and 0.25 the least");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=blink lampsize=1.5", &plan) == 0 && plan.lampSizeHundredths == 150, "one digit after the dot is tenths, and a blinking lamp has a size too");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on", &plan) == 0 && plan.lampSizeHundredths == 0, "without it the spot is as built");
-	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.36", kHudsonRefusedLampSizeNotANumber);
-	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.04", kHudsonRefusedLampSizeNotANumber);
-	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=1", kHudsonRefusedLampSizeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=2.01", kHudsonRefusedLampSizeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.24", kHudsonRefusedLampSizeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=3", kHudsonRefusedLampSizeNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0,35", kHudsonRefusedLampSizeNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=.35", kHudsonRefusedLampSizeNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.355", kHudsonRefusedLampSizeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=1.", kHudsonRefusedLampSizeNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.3x", kHudsonRefusedLampSizeNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=", kHudsonRefusedLampSizeNotANumber);
-	Refused("-hudson level=a frames=1 rooms=1 lampsize=0.35", kHudsonRefusedLampSizeWithoutLamp);
-	Refused("-hudson level=a frames=1 rooms=1 lamp=off lampsize=0.35", kHudsonRefusedLampSizeWithoutLamp);
-	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=0.35 lampsize=0.35", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 lampsize=1", kHudsonRefusedLampSizeWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=off lampsize=1", kHudsonRefusedLampSizeWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampsize=1 lampsize=1", kHudsonRefusedAskedTwice);
+	// lampcone= and lamphalf=, as LAMPCONE and LAMPHALFDISTANCE take them, so a run can show a cone or a reach a player set (added 2026-12-21 for the AvP port)
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96,0.94", &plan) == 0 && plan.lampConeInside == 0.96 && plan.lampConeOutside == 0.94, "lampcone= takes inside then outside");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on", &plan) == 0 && plan.lampConeInside == 0.0 && plan.lampHalfDistance == 0.0, "and without them the lamp is as built");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.94,0.96", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96,0.955", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96,0.5", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96,", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=,0.94", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=1e9,0.94", kHudsonRefusedLampConeNotTwoNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 lampcone=0.96,0.94", kHudsonRefusedLampConeWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampcone=0.96,0.94 lampcone=0.96,0.94", kHudsonRefusedAskedTwice);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=18000", &plan) == 0 && plan.lampHalfDistance == 18000.0, "lamphalf= takes millimetres");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=999", kHudsonRefusedLampHalfNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=20001", kHudsonRefusedLampHalfNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=nan", kHudsonRefusedLampHalfNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamphalf=18000", kHudsonRefusedLampHalfWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=18000 lamphalf=18000", kHudsonRefusedAskedTwice);
+	// lamprange= and lampauto=, as LAMPRANGE and LAMPAUTOBYRANGE take them (added 2026-12-21 for the AvP port)
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lamprange=40000", &plan) == 0 && plan.lampRange == 40000.0, "lamprange= takes millimetres");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamprange=4999", kHudsonRefusedLampRangeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamprange=40001", kHudsonRefusedLampRangeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamprange=20000", kHudsonRefusedLampRangeWithoutLamp);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampauto=5", &plan) == 0 && plan.lampAuto == 5.0, "lampauto= takes metres");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on", &plan) == 0 && plan.lampAuto == 0.0 && plan.lampRange == 0.0, "and without them the lamp is as built");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=0", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=41", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=2.5", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lampauto=20", kHudsonRefusedLampAutoWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=20 lampauto=20", kHudsonRefusedAskedTwice);
 	// #126: follow= names one thing in the level whose place and state the log says once a second
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 follow=hugger1", &plan) == 0 && strcmp(plan.follow, "hugger1") == 0, "follow= names one thing to follow");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 follow=locker_area_switch", &plan) == 0 && strcmp(plan.follow, "locker_area_switch") == 0, "with _ for a space in its name");

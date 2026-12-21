@@ -98,6 +98,8 @@ void LampLookCommand(char *words);
 // game keeps them as built. See THE LAMP'S LOOK in shoulder_lamp.h (R-LAMP-1). Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
 void LampStrengthCommand(char *words);
 void LampHalfDistanceCommand(char *words);
+void LampRangeCommand(char *words);   // LAMPRANGE: how far the lamp reaches (added 2026-12-21 for the AvP port)
+void LampAutoByRangeCommand(char *words);   // LAMPAUTOBYRANGE: one knob for the lamp, in metres (added 2026-12-21 for the AvP port)
 void LampConeCommand(char *words);
 void LampSpillCommand(char *words);
 void LampShoulderCommand(char *words);

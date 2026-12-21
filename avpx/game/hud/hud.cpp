@@ -73,6 +73,7 @@
 #include "tables.h"
 #include "assert.h"
 #include "shoulder_lamp.h"
+#include "los.h"
 #include "hud_rounds_number.h"
 #include "hud_scale.h"
 
@@ -321,6 +322,61 @@ void MaintainHUD(void)
 		cameraBefore = Global_VDB_Ptr->VDB_World;
 
 		ShoulderLamp_FollowTheView(look, right, down, (double)Approximate3dMagnitude(&moved), (double)NormalFrameTime / 65536.0);
+
+		// WHERE ITS LIGHT LANDS (added 2026-12-21 for the AvP port; shoulder_lamp.h, ShoulderLamp_SetWhereItLands): the lamp's middle line, from the shoulder, to the
+		// first thing it meets, by the game's own line of sight (los.cpp), so the painted spot is drawn where the real light lands. Only while the lamp is on, one line
+		// a frame. That search leaves its answer in shared numbers (LOS_Point and the rest) that the game's own code reads right after its own searches, so they're
+		// put back as they were. Past the lamp's reach, or meeting nothing, it lands at its reach along the line.
+		if (ShoulderLamp_IsOn() && Player)
+		{
+			double axis[3];
+			float const *const place = ShoulderLamp_PlaceFromEyes();   // across to the right, up, ahead
+			VECTORCH const eyes = Global_VDB_Ptr->VDB_World;
+
+			ShoulderLamp_Axis(axis);
+
+			VECTORCH lamp, way;
+
+			lamp.vx = eyes.vx + (int)(right[0] * place[0] - down[0] * place[1] + look[0] * place[2]);
+			lamp.vy = eyes.vy + (int)(right[1] * place[0] - down[1] * place[1] + look[1] * place[2]);
+			lamp.vz = eyes.vz + (int)(right[2] * place[0] - down[2] * place[1] + look[2] * place[2]);
+			way.vx = (int)((right[0] * axis[0] + down[0] * axis[1] + look[0] * axis[2]) * 65536.0);
+			way.vy = (int)((right[1] * axis[0] + down[1] * axis[1] + look[1] * axis[2]) * 65536.0);
+			way.vz = (int)((right[2] * axis[0] + down[2] * axis[1] + look[2] * axis[2]) * 65536.0);
+
+			VECTORCH const keptPoint = LOS_Point, keptNormal = LOS_ObjectNormal;
+			int const keptLambda = LOS_Lambda, keptPolygon = LOS_PolygonNumber;
+			DISPLAYBLOCK *const keptObject = LOS_ObjectHitPtr;
+			SECTION_DATA *const keptSection = LOS_HModel_Section;
+
+			FindPolygonInLineOfSight(&way, &lamp, 0, Player);
+
+			// How far along its line it lands: meeting nothing (no object hit), at its whole reach; meeting something, where it meets it, but never nearer than
+			// kShoulderLampNearestLanding, so a hit at no distance or less (the lamp pressed into a wall) lands right there, a hand ahead, and is drawn on the aim
+			// (a landing that near is taken as the aim, ShoulderLamp_SetWhereItLands), never thrown to its whole reach (modified 2026-12-21 for the AvP port, in the review).
+			// Its reach is LAMPRANGE's (modified the same day: it was kShoulderLampRange, fixed)
+			double const range = ShoulderLamp_Range();
+			double const met = (double)LOS_Lambda;
+			double const reach = !LOS_ObjectHitPtr ? range : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding : met < range ? met : range;
+
+			LOS_Point = keptPoint;
+			LOS_ObjectNormal = keptNormal;
+			LOS_Lambda = keptLambda;
+			LOS_PolygonNumber = keptPolygon;
+			LOS_ObjectHitPtr = keptObject;
+			LOS_HModel_Section = keptSection;
+
+			// The place it meets, from the eyes, in the view's numbers: the lamp's own place (its up turned to down) plus that far along the line
+			double const lands[3] = { place[0] + axis[0] * reach, -place[1] + axis[1] * reach, place[2] + axis[2] * reach };
+
+			ShoulderLamp_SetWhereItLands(lands);
+		}
+		else
+		{
+			double const nowhere[3] = { 0.0, 0.0, 0.0 };   // not ahead of the eyes: drawn on the aim, as before
+
+			ShoulderLamp_SetWhereItLands(nowhere);
+		}
 	}
 
 	gunLayer = true;

@@ -754,6 +754,8 @@ static bool toyFinalFlush = false;
 static bool surfacePicturesAreFromThisFrame = false;
 
 static void DrawShoulderLamp();
+static void DrawTheLampOnTheGlass();
+static bool shoulderLampDrawnThisFrame = false;   // the lamp's block below ran on this frame's last drawing, so the glass after it takes its light (added 2026-12-21 for the AvP port)
 static void DrawLampBeams();
 static void DrawUnderwater(bool gunDrawn);   // the look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port)
 static void DrawEditorOrthoViews();
@@ -1047,7 +1049,10 @@ static bool ExecuteBuffer()
 	// after the shadows, or they'd darken it as if it were part of the wall behind.
 	// The level editor's sky pass (DrawTheSkyBehindTheEditor) goes where the sun's does, so on its frames the glass comes after it too: the 1999
 	// glass lies over the sun and the bodies, as the game draws them
-	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue());
+	// And on a frame the marine's shoulder lamp is drawn, in every lighting: the glass goes on after the lamp (DrawShoulderLamp, below), or the painted lamp adds the colour of the
+	// wall behind a pane over the pane, and the glass is not seen under the lamp (a player's report of 2026-12-21: "Shoulderlamp lighting up a glass makes it invisible"; added
+	// for the AvP port)
+	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue() || ShoulderLamp_IsAskedForThisFrame());
 
 	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
 	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
@@ -1222,6 +1227,35 @@ static bool ExecuteBuffer()
 		DrawTheKeptMarks();   // the level editor's marks under AvPx's lighting, after the lights and the sun (R_SetEditorTintLook): none in the game
 	}
 
+	// The marine's shoulder lamp, on the picture of the world's solid polygons, its shadows and its lights. Only on the last drawing of a frame, because a frame can be drawn in several goes when its buffers fill up.
+	// BEFORE THE GLASS (moved here 2026-12-21 for the AvP port; it was drawn after the particles and the coronas, on the finished picture): the lamp lights a wall by adding the wall's own colour,
+	// read from a picture of the walls, and a pane is not in that picture, so a lamp drawn over a pane added the colour of the wall behind it and the pane was not seen. Now the see-through
+	// polygons go on after it (seeThroughLast is true on every frame the lamp is drawn), and a pane lies over the lit wall, as glass does. What is drawn after it (the glass, AvPx's water
+	// and rain, the particles, the coronas) is not brightened by the painted spot; the real light lights the walls in the light passes, before all of these, as before.
+	// It comes before the gun on purpose. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls, at each spot on the screen. The gun and the hands aren't
+	// in that picture, so a lamp drawn over them added the colour of the wall behind them, which made the gun look see-through. Now the gun goes on afterwards, whole and solid.
+	// The price: the painted lamp doesn't light the gun at all.
+	bool compareTheLamp = false;
+
+	if (toyFinalFlush && ShoulderLamp_TakeThisFramesAnswer())
+	{
+		compareTheLamp = Hudson_LampCompareIsDue();
+
+		if (compareTheLamp)
+		{
+			Hudson_SaveLampCompareScreen("before");
+		}
+
+		DrawShoulderLamp();
+		shoulderLampDrawnThisFrame = true;
+
+		if (compareTheLamp)
+		{
+			Hudson_SaveLampCompareScreen("after");
+			Hudson_SaveLampCompareSurface(SurfacePictures_Colour());
+		}
+	}
+
 	if (seeThroughLast && mainList->GetSize())
 	{
 		EditorFillForTheWorld(true);
@@ -1230,6 +1264,17 @@ static bool ExecuteBuffer()
 		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
 
 		mainList->Draw(RenderList::kSeeThrough);
+
+		// The lamp's light on the glass itself, over the panes just drawn, so a pane under the lamp is seen and lit, and the wall behind it stays lit (DrawTheLampOnTheGlass)
+		if (shoulderLampDrawnThisFrame)
+		{
+			DrawTheLampOnTheGlass();
+		}
+	}
+
+	if (toyFinalFlush)
+	{
+		shoulderLampDrawnThisFrame = false;
 	}
 
 	// AvPx's waterfall sheets and water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
@@ -1336,30 +1381,6 @@ static bool ExecuteBuffer()
 		d3d.effectSystem->SetVertexShaderConstant(d3d.orthoEffect, 0, CONST_MATRIX, &d3d.matOrtho);
 
 		coronaList->Draw();
-	}
-
-	// The marine's shoulder lamp, on the finished picture of the world. Only on the last drawing of a frame, because a frame can be drawn in several goes when its buffers fill up.
-	// It comes before the gun on purpose. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls, at each spot on the screen. The gun and the hands aren't
-	// in that picture, so a lamp drawn over them added the colour of the wall behind them, which made the gun look see-through. Now the gun goes on afterwards, whole and solid.
-	// The price: the painted lamp doesn't light the gun at all.
-	bool compareTheLamp = false;
-
-	if (toyFinalFlush && ShoulderLamp_TakeThisFramesAnswer())
-	{
-		compareTheLamp = Hudson_LampCompareIsDue();
-
-		if (compareTheLamp)
-		{
-			Hudson_SaveLampCompareScreen("before");
-		}
-
-		DrawShoulderLamp();
-
-		if (compareTheLamp)
-		{
-			Hudson_SaveLampCompareScreen("after");
-			Hudson_SaveLampCompareSurface(SurfacePictures_Colour());
-		}
 	}
 
 	// Other marines' lamp beams, on the finished picture of the world and before the gun, which they mustn't shine through. Only on the last
@@ -11033,7 +11054,7 @@ static void DrawShoulderLampThroughTheSeam()
 
 	float const aim[4] =
 	{
-		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f,
 		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
 	};
 
@@ -11044,11 +11065,16 @@ static void DrawShoulderLampThroughTheSeam()
 	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
 	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;   // with no picture to say where a surface is, the spot lights everything
 
+	// How big the spot is: the cone's own size, at this field of view (the projection's _22), and its edges from the cone (Modified 2026-12-21 for the AvP port)
 	float spot[4];
-	ShoulderLamp_SpotNumbers(spot);
+	float edges[4];
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
+	float spill[4];
+	ShoulderLamp_SpillNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spill);
 
 	// The game's numbers for the GLSL file's uniforms: their places in the order of their names, which that file lists
-	enum { kBeam = 0, kLamp = 1, kMiddle = 2, kSpot = 3, kSwing = 4 };
+	enum { kBeam = 0, kEdges = 1, kLamp = 2, kMiddle = 3, kSpill = 4, kSpot = 5, kSwing = 6 };
 
 	d3d.orthoDecl->Set();
 	d3d.effectSystem->SetActive(d3d.shoulderLampEffect);
@@ -11057,6 +11083,8 @@ static void DrawShoulderLampThroughTheSeam()
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kBeam, CONST_VECTOR4, beam);
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kMiddle, CONST_VECTOR4, middle);
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpot, CONST_VECTOR4, spot);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kEdges, CONST_VECTOR4, edges);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpill, CONST_VECTOR4, spill);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 
 	// The pictures on stages 3 and 4, read exactly, as below: the colour picture whenever it's this frame's, the distance only when the walls' own
@@ -11097,6 +11125,64 @@ static void DrawShoulderLampThroughTheSeam()
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 }
 #endif   // !USE_D3D9
+
+// THE SHOULDER LAMP'S LIGHT ON THE GLASS ITSELF (added 2026-12-21 for the AvP port; a player's report: "Shoulderlamp lighting up a glass makes it invisible", and what was expected: the light
+// shows on the glass and goes on through it). The lamp lights the walls, painted (DrawShoulderLamp) or as a real light (the light passes), and the see-through polygons are drawn after
+// both, over the lit wall, so a pane under the lamp was not lit, and in a dark room not seen at all. Here, after the see-through polygons, each is drawn again with lightLampGlass.psh,
+// which adds the spot's light on it by the pane's own colour, as much as the pane is solid and at least kGlassLeast of it, ADDED on top: the wall behind stays lit as it was, and the
+// pane shows lit where the spot falls on it. It never writes depth, and it is tested against the depth there, so a wall in front of a pane hides the pane's light too. The spot is
+// the painted lamp's own: the same place, size and strength (shoulderLamp.psh), so it lands where the lamp lights the walls, for the real light too.
+// THE SPILL ON GLASS (added 2026-12-21 for the AvP port; asked for the same day: the lamp's "light around the area" on glass, on and stronger): around the spot a pane also
+// catches the faint spill, wider than the spot, fading out (lightLampGlass.psh says how far). On walls the spill is LAMPSPILL, 0 as built. On glass it is on as built, at
+// kGlassSpill of the spot's strength, and when LAMPSPILL is turned up, glass takes kGlassSpillOverWalls times the walls' spill, whichever is more, never above the spot itself.
+static float const kGlassSpill = 0.35f;
+static float const kGlassSpillOverWalls = 2.0f;
+
+static void DrawTheLampOnTheGlass()
+{
+#ifdef USE_D3D9   // Direct3D 9's own; the OpenGL renderer draws the lamp through the seam and has no glass pass yet
+	if (d3d.lightLampGlassEffect == kNullEffectID || !mainList->GetSize())
+	{
+		return;
+	}
+
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());
+	float const wide = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// The same numbers DrawShoulderLamp sends shoulderLamp.psh: the strength now (less through the image intensifier), where the spot's middle is, how big and how strong
+	float const lamp[4] = { flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f), 0.0f, 0.0f, wide };
+	float const screen[4] = { 1.0f / (float)ScreenDescriptorBlock.SDB_Width, 1.0f / (float)ScreenDescriptorBlock.SDB_Height, 0.0f, 0.0f };
+	float const wallsSpill = (float)ShoulderLamp_Spill() * kGlassSpillOverWalls;
+	float const glassSpill = wallsSpill > kGlassSpill ? (wallsSpill < 1.0f ? wallsSpill : 1.0f) : kGlassSpill;
+	float const spill[4] = { glassSpill, 0.0f, 0.0f, 0.0f };
+	float middle[4];
+	float spot[4];
+	float edges[4];
+
+	ShoulderLamp_PaintedMiddle(ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f, wide, middle);
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
+
+	d3d.effectSystem->SetActive(d3d.lightLampGlassEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.lightLampGlassEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	device->SetPixelShaderConstantF(0, lamp, 1);
+	device->SetPixelShaderConstantF(1, screen, 1);
+	device->SetPixelShaderConstantF(2, spot, 1);
+	device->SetPixelShaderConstantF(3, spill, 1);
+	device->SetPixelShaderConstantF(4, middle, 1);
+	device->SetPixelShaderConstantF(5, edges, 1);
+
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
+	mainList->DrawSeeThroughAgain();
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+
+	// the main effect back, for whatever is drawn next with it
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+#endif   // USE_D3D9
+}
 
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
@@ -11174,7 +11260,7 @@ static void DrawShoulderLamp()
 	// the cone starts (LAMPSHOULDER, R-LAMP-1), measured across in screen heights the way the shader measures every place, so it costs the full shader nothing.
 	float const aim[4] =
 	{
-		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f,
 		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
 	};
 
@@ -11193,11 +11279,21 @@ static void DrawShoulderLamp()
 	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;
 	device->SetPixelShaderConstantF(4, middle, 1);
 
-	// How big and how strong the spot is. See LAMPSPOTSIZE and LAMPINTENSITY.
+	// How big and how strong the spot is. It's the cone's own size at this field of view (the projection's _22), LAMPSPOTSIZE and LAMPINTENSITY, and its edges from the
+	// cone, ready for the shader (Edges, c5). (Modified 2026-12-21 for the AvP port: the size was LAMPSPOTSIZE alone, whatever the cone.)
 	float spot[4];
+	float edges[4];
 
-	ShoulderLamp_SpotNumbers(spot);
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
 	device->SetPixelShaderConstantF(2, spot, 1);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
+	device->SetPixelShaderConstantF(5, edges, 1);
+
+	// The faint spill round the spot, as the real light gives it (Spill, c6; ShoulderLamp_SpillNumbers). Added 2026-12-21 for the AvP port, with the spill on as built
+	float spill[4];
+
+	ShoulderLamp_SpillNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spill);
+	device->SetPixelShaderConstantF(6, spill, 1);
 
 	// The pictures it reads, on stages the game's own drawing doesn't use, so that what it remembers about its textures stays true: the colour picture
 	// whenever it's this frame's (onSurfacesOnly), for every drawing below, and how far away each pixel is only when the walls' own colour is added
@@ -15464,7 +15560,7 @@ void LampSpotSizeCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_SpotSizeFromWords(start, (unsigned int)length, &size))
 	{
-		SaySwitch("LAMPSPOTSIZE TAKES A NUMBER FROM 0.05 TO 0.35, LIKE 0.21");
+		SaySwitch("LAMPSPOTSIZE TAKES A NUMBER FROM 0.25 TO 2, LIKE 1");
 		return;
 	}
 
@@ -15599,7 +15695,7 @@ void LampHalfDistanceCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_HalfDistanceFromWords(start, (unsigned int)length, &millimetres))
 	{
-		SaySwitch("LAMPHALFDISTANCE TAKES MILLIMETRES FROM 1000 TO 20000, LIKE 9000");
+		SaySwitch("LAMPHALFDISTANCE TAKES MILLIMETRES FROM 1000 TO 20000, LIKE 5000");
 		return;
 	}
 
@@ -15608,6 +15704,71 @@ void LampHalfDistanceCommand(char *words)
 	char said[60] = { 0 };
 
 	_snprintf(said, sizeof(said) - 1, "LAMP HALF-DISTANCE IS %.0f MM", ShoulderLamp_HalfDistance());
+	SaySwitch(said);
+}
+
+// LAMPRANGE (shoulder_lamp.h): how far the lamp reaches, for this run of the game, playing alone; a network game keeps it as built. On its own it says what it is now.
+// Added 2026-12-21 for the AvP port.
+void LampRangeCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	if (!LampLookWords(words, "LAMPRANGE", &start, &length))
+	{
+		return;
+	}
+
+	double millimetres = ShoulderLamp_Range();
+
+	if (length > 0 && !ShoulderLamp_RangeFromWords(start, (unsigned int)length, &millimetres))
+	{
+		SaySwitch("LAMPRANGE TAKES MILLIMETRES FROM 5000 TO 40000, LIKE 20000");
+		return;
+	}
+
+	ShoulderLamp_SetRange(millimetres);
+
+	char said[60] = { 0 };
+
+	_snprintf(said, sizeof(said) - 1, "LAMP RANGE IS %.0f MM", ShoulderLamp_Range());
+	SaySwitch(said);
+}
+
+// LAMPAUTOBYRANGE (shoulder_lamp.h): one knob for the lamp, in metres, for this run of the game, playing alone; a network game keeps it off. On its own it says
+// what it is now, and what it set. Added 2026-12-21 for the AvP port.
+void LampAutoByRangeCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	if (!LampLookWords(words, "LAMPAUTOBYRANGE", &start, &length))
+	{
+		return;
+	}
+
+	double metres = ShoulderLamp_AutoByRange();
+
+	if (length > 0 && !ShoulderLamp_AutoByRangeFromWords(start, (unsigned int)length, &metres))
+	{
+		SaySwitch("LAMPAUTOBYRANGE TAKES METRES FROM 5 TO 40, LIKE 20, OR 0 FOR OFF");
+		return;
+	}
+
+	ShoulderLamp_SetAutoByRange(metres);
+
+	char said[160] = { 0 };
+
+	if (ShoulderLamp_AutoByRange() == 0.0)
+	{
+		_snprintf(said, sizeof(said) - 1, "LAMP AUTO BY RANGE IS OFF");
+	}
+	else
+	{
+		_snprintf(said, sizeof(said) - 1, "LAMP AUTO BY RANGE IS %.0f M: RANGE %.0f, CONE %.3f %.3f, STRENGTH %.2f, INTENSITY %.2f, HALF-DISTANCE %.0f, SPILL %.3f", ShoulderLamp_AutoByRange(),
+			ShoulderLamp_Range(), ShoulderLamp_ConeInside(), ShoulderLamp_ConeOutside(), ShoulderLamp_Strength(), ShoulderLamp_Intensity(), ShoulderLamp_HalfDistance(), ShoulderLamp_Spill());
+	}
+
 	SaySwitch(said);
 }
 
@@ -15626,7 +15787,7 @@ void LampConeCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_ConeFromWords(start, (unsigned int)length, &inside, &outside))
 	{
-		SaySwitch("LAMPCONE TAKES INSIDE THEN OUTSIDE: INSIDE FROM 0.80 TO 0.995, OUTSIDE FROM 0.70 TO 0.99 AND 0.01 OR MORE BELOW INSIDE, LIKE 0.90 0.86");
+		SaySwitch("LAMPCONE TAKES INSIDE THEN OUTSIDE: INSIDE FROM 0.80 TO 0.995, OUTSIDE FROM 0.70 TO 0.99 AND 0.01 OR MORE BELOW INSIDE, LIKE 0.98 0.94");
 		return;
 	}
 

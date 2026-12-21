@@ -30,6 +30,7 @@ const float kShininess = 40.0;
 
 const float kLampAimsAt = 6000.0;
 const float kLampSpillOutside = 0.77;
+const float kLampReachFadesFrom = 0.75;   // lightShapes.fxh says why (added 2026-12-21 for the AvP port)
 
 uniform vec4 LampCone;   // register(c26)
 uniform vec4 LampFall;   // register(c27)
@@ -109,7 +110,8 @@ float LightShape(vec4 light, float shape, vec3 position, vec3 normal)
 		float along = dot(normalize(mix(vec3(LampAim.x * kLampAimsAt, -LampAim.y * kLampAimsAt, kLampAimsAt) - light.xyz, LampAim.xyz, LampAim.w)), -toLight / max(howFar, 1.0));
 		float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);
 		float facing = (turned == 0.0) ? 0.125 : clamp(turned, 0.0, 1.0);
-		return LampCone.w * inCone * facing * (1.0 - reach * reach) / (1.0 + howFar * howFar * LampFall.x);
+		float edgeOfReach = 1.0 - smoothstep(kLampReachFadesFrom, 1.0, reach);   // the lamp fades only over the last part of its range (lightShapes.fxh, 2026-12-21)
+		return LampCone.w * inCone * facing * edgeOfReach / (1.0 + howFar * howFar * LampFall.x);
 	}
 
 	return (1.0 - reach * reach) * ((turned > 0.0) ? slant : pastTheEdge);
