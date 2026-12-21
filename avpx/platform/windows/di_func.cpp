@@ -15,6 +15,7 @@
 #include "hudson.h"
 #include <dinput.h>
 #include <XInput.h> // XInput API
+#include "gamepad_buttons.h"   // the pad's sixteen buttons, and one pad's added to them (2026-12-21)
 #include "io.h"
 #include "input.h"
 #include "3dc.h"
@@ -118,27 +119,14 @@ int xPadLookY;
 int xPadMoveX;
 int xPadMoveY;
 
-enum
-{
-	X,				// KEY_JOYSTICK_BUTTON_1
-	A,				// KEY_JOYSTICK_BUTTON_2
-	Y,				// KEY_JOYSTICK_BUTTON_3
-	B,				// KEY_JOYSTICK_BUTTON_4
-	LT,				// KEY_JOYSTICK_BUTTON_5
-	RT,				// KEY_JOYSTICK_BUTTON_6
-	LB,				// KEY_JOYSTICK_BUTTON_7
-	RB,				// KEY_JOYSTICK_BUTTON_8
-	BACK,			// KEY_JOYSTICK_BUTTON_9
-	START,			// KEY_JOYSTICK_BUTTON_10
-	LEFTCLICK,		// KEY_JOYSTICK_BUTTON_11
-	RIGHTCLICK,		// KEY_JOYSTICK_BUTTON_12
-	DUP,			// KEY_JOYSTICK_BUTTON_13
-	DDOWN,			// KEY_JOYSTICK_BUTTON_14
-	DLEFT,			// KEY_JOYSTICK_BUTTON_15
-	DRIGHT			// KEY_JOYSTICK_BUTTON_16
-};
+// The pad's sixteen buttons and XInput's numbers for them: gamepad_buttons.h (moved there 2026-12-21 for the AvP port). Its copies of XInput's
+// numbers are checked against XInput's own here, so the two can never drift apart.
+static_assert(kPadDpadUp == XINPUT_GAMEPAD_DPAD_UP && kPadDpadDown == XINPUT_GAMEPAD_DPAD_DOWN && kPadDpadLeft == XINPUT_GAMEPAD_DPAD_LEFT && kPadDpadRight == XINPUT_GAMEPAD_DPAD_RIGHT, "the d-pad's bits are XInput's");
+static_assert(kPadStart == XINPUT_GAMEPAD_START && kPadBack == XINPUT_GAMEPAD_BACK && kPadLeftThumb == XINPUT_GAMEPAD_LEFT_THUMB && kPadRightThumb == XINPUT_GAMEPAD_RIGHT_THUMB, "Start, Back and the stick clicks are XInput's");
+static_assert(kPadLeftShoulder == XINPUT_GAMEPAD_LEFT_SHOULDER && kPadRightShoulder == XINPUT_GAMEPAD_RIGHT_SHOULDER, "the bumpers are XInput's");
+static_assert(kPadButtonA == XINPUT_GAMEPAD_A && kPadButtonB == XINPUT_GAMEPAD_B && kPadButtonX == XINPUT_GAMEPAD_X && kPadButtonY == XINPUT_GAMEPAD_Y, "A, B, X and Y are XInput's");
+static_assert(kPadTriggerThreshold == XINPUT_GAMEPAD_TRIGGER_THRESHOLD, "the triggers' threshold is XInput's");
 
-const int NUMPADBUTTONS = 16;
 static unsigned char GamePadButtons[NUMPADBUTTONS];
 
 fixed_t blockGamepadInputTimer = 0;
@@ -1334,85 +1322,9 @@ void ReadJoysticks(void)
 		// check buttons if the controller is actually connected
 		if (g_Controllers[i].bConnected)
 		{
-			// handle d-pad
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_UP)
-			{
-				GamePadButtons[DUP] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_DOWN)
-			{
-				GamePadButtons[DDOWN] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_LEFT)
-			{
-				GamePadButtons[DLEFT] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_RIGHT)
-			{
-				GamePadButtons[DRIGHT] = TRUE;
-			}
-
-			// handle coloured buttons - X A Y B
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_X)
-			{
-				GamePadButtons[X] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_A)
-			{
-				GamePadButtons[A] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_Y)
-			{
-				GamePadButtons[Y] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_B)
-			{
-				GamePadButtons[B] = TRUE;
-			}
-
-			// handle triggers
-			if (g_Controllers[0].state.Gamepad.bLeftTrigger && 
-				g_Controllers[0].state.Gamepad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD)
-			{
-				GamePadButtons[LT] = TRUE;
-			}
-
-			if (g_Controllers[0].state.Gamepad.bRightTrigger && 
-				g_Controllers[0].state.Gamepad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD)
-			{
-				GamePadButtons[RT] = TRUE;
-			}
-
-			// handle bumper buttons
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER)
-			{
-				GamePadButtons[LB] = TRUE;
-			}
-
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER)
-			{
-				GamePadButtons[RB] = TRUE;
-			}
-
-			// handle back and start
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_START)
-			{
-				GamePadButtons[START] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_BACK)
-			{
-				GamePadButtons[BACK] = TRUE;
-			}
-
-			// handle stick clicks
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_THUMB)
-			{
-				GamePadButtons[LEFTCLICK] = TRUE;
-			}
-			if (g_Controllers[0].state.Gamepad.wButtons & XINPUT_GAMEPAD_RIGHT_THUMB)
-			{
-				GamePadButtons[RIGHTCLICK] = TRUE;
-			}
+			// This pad's own buttons and triggers, added to the sixteen: a press on any pad counts (gamepad_buttons.h; modified 2026-12-21 for the AvP
+			// port: every pad's buttons were read from the first pad's, so a pad in another slot moved but none of its buttons did anything)
+			GamePad_AddButtons(g_Controllers[i].state.Gamepad.wButtons, g_Controllers[i].state.Gamepad.bLeftTrigger, g_Controllers[i].state.Gamepad.bRightTrigger, GamePadButtons);
 
 			// handle analogue stick movement
 
