@@ -226,6 +226,44 @@ jobs:
         shell: pwsh
         run: ./tools/check-release-package.ps1 -Package "$env:RUNNER_TEMP\package-x64" -Commit $env:GITHUB_SHA
 
+      # What the Direct3D program is, said by its own header: dumpbin /headers names the machine a program is for ("8664 machine (x64)"), so a build
+      # that made a 32-bit program by mistake stops here, before it is kept below
+      - name: Check the Direct3D program is 64-bit
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $exe = "$env:RUNNER_TEMP\package-x64\bin\AvPx.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+          $headers = & $dumpbin[0].FullName /nologo /headers $exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $exe" }
+          $machine = @($headers | Where-Object { $_ -match '^\s*[0-9A-F]+ machine \(' } | Select-Object -First 1)
+          "AvPx.exe: $($machine -join '')".Trim()
+          if ($machine.Count -ne 1 -or $machine[0] -notmatch '^\s*8664 machine \(x64\)') { throw "$exe is not a 64-bit (x64) program" }
+
+      # The Direct3D package is kept as a test build (the test build steps at the end of this job say why) as soon as it has passed the release's
+      # check of it and the check above, so that a later step of this job that fails, such as the OpenGL program's build, can't stop it being kept
+      - name: Keep the 64-bit Direct3D package as a test build, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-directx9
+          path: ${{ runner.temp }}/package-x64
+          retention-days: 1
+          if-no-files-found: error
+
+      # The symbols and maps of the 64-bit Direct3D program and its two film libraries, to name the place of a crash in that test build. Never in a package.
+      - name: Keep the 64-bit Direct3D symbols, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-directx9-symbols
+          path: |
+            projects/windows/x64/Release/*.pdb
+            projects/windows/x64/Release/*.map
+          retention-days: 1
+          if-no-files-found: error
+
       # The 32-bit job's try, for the 64-bit package: the same checks, with the 64-bit test program, Microsoft's x64 runtime folder and the x64 libraries' names. It works
       # whether or not this machine has its own copies of the DirectX libraries, because the test tells Windows not to look at them: see tests/package_test.cpp.
       - name: Try the 64-bit package, and show its checks refuse a package with something wrong
@@ -325,22 +363,12 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Keep the 64-bit Direct3D package as a test build, one day
+      # The symbols and map of the 64-bit OpenGL program (its two film libraries' are kept with the Direct3D symbols above). Never in a package.
+      - name: Keep the 64-bit OpenGL symbols, one day
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-build-x64-directx9
-          path: ${{ runner.temp }}/package-x64
-          retention-days: 1
-          if-no-files-found: error
-
-      # The symbols and maps of both 64-bit programs and their two film libraries, to name the place of a crash in the test builds above. Never in a package.
-      - name: Keep the 64-bit symbols, one day
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-build-x64-symbols
+          name: test-build-x64-opengl-symbols
           path: |
-            projects/windows/x64/Release/*.pdb
-            projects/windows/x64/Release/*.map
             projects/windows/x64/ReleaseGL/*.pdb
             projects/windows/x64/ReleaseGL/*.map
           retention-days: 1
