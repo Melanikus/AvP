@@ -2250,8 +2250,8 @@
 			"changes": [
 				{
 					"file": "avpx/platform/windows/win_proj.cpp",
-					"from": "if (raw->header.dwType == RIM_TYPEMOUSE && bActive)",
-					"to": "if (raw->header.dwType == RIM_TYPEMOUSE)"
+					"from": "\t\t\tif (bActive)\n\t\t\t{\n\t\t\t\tmouseMoved = true;",
+					"to": "\t\t\t{\n\t\t\t\tmouseMoved = true;"
 				}
 			]
 		},
@@ -2260,8 +2260,8 @@
 			"changes": [
 				{
 					"file": "avpx/platform/windows/win_proj.cpp",
-					"from": "if (dwSize > sizeof(lpb) || ::GetRawInputData(",
-					"to": "if (::GetRawInputData("
+					"from": "!= 0 || recordSize > sizeof(RAWINPUT))",
+					"to": "!= 0)"
 				}
 			]
 		},

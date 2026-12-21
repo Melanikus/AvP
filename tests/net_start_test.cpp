@@ -2121,8 +2121,11 @@ static void TestAGameGoesOnBehindAnotherWindow()
 	Check(Has(messages, "if (!bActive && !Net_GameGoesOnWhileInactive())") && Has(messages, "while (!bActive && bRunning && !Net_GameGoesOnWhileInactive());"),
 		"SOURCE: Windows' messages hold the game while its window isn't in front only when there's no network game");
 	std::string const window = ReadSourceFile("avpx/platform/windows/win_proj.cpp");
-	Check(Has(window, "if (raw->header.dwType == RIM_TYPEMOUSE && bActive)"), "SOURCE: the mouse, which Windows gives the game even then, doesn't move the player");
-	Check(Has(window, "if (dwSize > sizeof(lpb) || ::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER)) == (UINT)-1)"),
+	// The mouse's record is read into a RAWINPUT, at the size the program being built has for one (2026-12-21: 40 bytes written as a number threw every move away in the
+	// 64-bit game), so the room it has to fit is sizeof(RAWINPUT), and a read that fails, gives less than a mouse's record or is not the mouse's is left alone
+	Check(Has(window, "\t\t\tif (bActive)\n\t\t\t{\n\t\t\t\tmouseMoved = true;"), "SOURCE: the mouse, which Windows gives the game even then, doesn't move the player");
+	Check(Has(window, "!= 0 || recordSize > sizeof(RAWINPUT))") &&
+		Has(window, "if (bytesRead == (UINT)-1 || bytesRead < mouseRecordSize || raw.header.dwType != RIM_TYPEMOUSE)"),
 		"SOURCE: and the mouse's report is read only when it fits its room");
 	std::string const input = ReadSourceFile("avpx/platform/windows/di_func.cpp");
 	Check(Has(input, "\tif (bActive)\n\t{\n\t\tReadJoysticks();\n\t}"), "SOURCE: nor does a gamepad, which is read whatever window is in front");
