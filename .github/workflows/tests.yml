@@ -492,15 +492,15 @@ jobs:
     name: Tests under the address sanitizer, ${{ matrix.platform }}, part ${{ matrix.part }}
     needs: proven
     if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
-    # A test that hangs fails here, as above. MEASURED (the same runs): each part takes 8 to 16 minutes, once 21 when installing the compiler
-    # took 13 of them; 45 is twice the slowest.
+    # A test that hangs fails here, as above. MEASURED (the same runs): each part of 75 tests took 8 to 16 minutes, once 21 when installing the compiler took 13 of them. Since
+    # 2026-12-21 a part is 150 tests (two parts for each platform, not four), which is about 20 minutes; 45 is twice that.
     timeout-minutes: 45
     runs-on: windows-2025-vs2026   # pinned: the same machine as the Unit tests job
     strategy:
       fail-fast: false   # one part failing doesn't stop the others, so a run shows every test that needs work
       matrix:
         platform: [x86, x64]
-        part: [1, 2, 3, 4]   # the tests are shared out by this number and PARTS below, which has to be how many there are
+        part: [1, 2]   # the tests are shared out by this number and PARTS below, which has to be how many there are
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -532,7 +532,7 @@ jobs:
           # Which part this is (1 to 4), how many parts each platform has, how many jobs GitHub runs in all, and which platform this is. The jobs have to be
           # the parts twice over, one set for each platform: if the list above is made longer or shorter and PARTS isn't, the step stops, saying so, and no test is left out
           PART: ${{ matrix.part }}
-          PARTS: 4
+          PARTS: 2
           JOBS: ${{ strategy.job-total }}
           PLATFORM: ${{ matrix.platform }}
         run: |
@@ -556,6 +556,19 @@ jobs:
           $parts = [int]$env:PARTS
           $mine = @(for ($i = $part; $i -lt $names.Count; $i += $parts) { $names[$i] })
           "Part $($part + 1) of ${parts}, $env:PLATFORM: $($mine.Count) of the $($names.Count) tests: $($mine -join ', ')"
+
+          # VISUAL STUDIO IS SET UP ONCE FOR THE WHOLE PART, here, and not again for each test (2026-12-21). Each test still runs sanitize.ps1 in a PowerShell of its own, which
+          # inherits what is set up here (the compiler's folders on the path, LIB, INCLUDE) and, finding it all there for the platform it was asked for, doesn't set it up again
+          # (sanitize.ps1, Get-SetUpProblem); had anything been missing it would set it up itself, as before. MEASURED: of the 10 minutes a part of 75 tests took, about 3 seconds
+          # a test (a floor of 2.9 to 3.1 in every part, x86 and x64) were neither the build nor the run, and the setup is most of them.
+          . ./tools/msvc-pin-version.ps1
+          $pin = Get-MsvcPinVersion (Get-Location)
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
+          $env:PATH = "$(Split-Path -Parent $vswhere);$env:PATH"
+          Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$env:PLATFORM -host_arch=amd64 -no_logo -vcvars_ver=$pin" | Out-Null
 
           $pwsh = Join-Path $PSHOME 'pwsh.exe'
           $notPassed = [System.Collections.Generic.List[string]]::new()

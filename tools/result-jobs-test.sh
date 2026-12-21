@@ -18,14 +18,15 @@ cases=0
 
 # The script of a job's step "Say how it went": its run: block, taken out of the workflow and moved left
 script_of() {
-  tr -d '\r' < "$workflow" | awk -v job="  $1:" '
+  awk -v job="  $1:" '
+    { sub(/\r$/, "") }
     $0 == job { inJob = 1; next }
     inJob && /^  [a-z][a-z0-9-]*:$/ { exit }
     inJob && /^        run: \|$/ { inRun = 1; next }
     inJob && inRun {
       if ($0 ~ /^          / || $0 == "") { sub(/^          /, ""); print; next }
       exit
-    }'
+    }' "$workflow"
 }
 
 # try <job> <expected: pass|fail> <what> then the answers as NAME=value words
