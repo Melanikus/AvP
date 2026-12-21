@@ -10,7 +10,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/particle_depth.h",
-					"from": "const float kParticleAtTheBackShare = 0.99f;",
+					"from": "const float kParticleAtTheBackShare = 0.9f;",
 					"to": "const float kParticleAtTheBackShare = 1.0f;"
 				}
 			]
@@ -100,8 +100,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "const float zFar  = 1000000.0f;",
-					"to": "const float zFar  = 2000000.0f;"
+					"from": "const float zFar  = 8000000.0f;",
+					"to": "const float zFar  = 16000000.0f;"
 				}
 			]
 		},

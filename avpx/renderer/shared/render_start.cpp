@@ -35,7 +35,7 @@ void SetTransforms()
 	R_MatrixOrthoLH(&d3d.matOrtho, 2.0f, -2.0f, 1.0f, 10.0f);
 
 	// set up projection matrix
-	R_MatrixPerspectiveFovLH(&d3d.matProjection, R_ToRadian((float)d3d.fieldOfView), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 1000000.0f);
+	R_MatrixPerspectiveFovLH(&d3d.matProjection, R_ToRadian((float)d3d.fieldOfView), (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height, 64.0f, 8000000.0f);   // zFar in d3d_render.cpp: 8 km
 
 	// bjd - 15/01/2013 - AvP would adjust the projection to a 'wide' projection before rendering the Aliens
 	// claws and tail. This is a hacky way to do that with the new rendering system. The below is a rough estimation of what their code was doing. May not look 100% accurate..

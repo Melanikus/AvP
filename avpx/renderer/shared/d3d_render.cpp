@@ -312,8 +312,13 @@ int NumberOfLandscapePolygons;
 // set to 'null' texture initially
 texID_t currentWaterTexture = NO_TEXTURE;
 
+// THE FARTHEST THE CAMERA DRAWS: 8 km (changed 2026-12-21 for the AvP port; it was 1 km since the Direct3D 9 port, before 2021). The card cuts a corner by its
+// depth along the line of sight, so at 1 km a level's far scenery vanished looking straight at it and came back looking 25 degrees away: Colony's atmosphere
+// processor is 1.09 to 1.14 km from ENT-03 (proplant, proctop, corona). Of the stock levels Breakout spreads 2.6 km, Colony 1.2 km and Stat101 1.03 km
+// (their objects' places, shapes not counted). The near plane sets the depth picture's precision, so it is the same as before to the millimetre up to 1 km.
+// render_start.cpp sets the same number at start; the stars sit at 90% of it (particle_depth.h).
 const float zNear = 64.0f;
-const float zFar  = 1000000.0f;
+const float zFar  = 8000000.0f;
 
 // extern variables
 #ifdef USE_D3D9

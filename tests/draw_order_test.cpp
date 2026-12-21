@@ -82,7 +82,7 @@ static bool Has(std::string const &text, std::string const &what)
 
 // The camera's nearest and farthest, as d3d_render.cpp has them. The source checks below make sure these are the game's own.
 static const float kNearest = 64.0f;
-static const float kFarthest = 1000000.0f;
+static const float kFarthest = 8000000.0f;
 
 // The depth the graphics card gives a point this far in front of the camera: 0 at the nearest, 1 at the farthest. It's the camera's own sum
 // (UpdateProjectionMatrix in d3d_render.cpp), in floats as the game works it out. Anything past 1 is cut off.
@@ -109,7 +109,7 @@ static void TestTheStars()
 	float const movedDistance = starDistance * out;
 
 	Check(DepthOf(100000.0f) > DepthOf(starDistance), "where it was, at 65 metres, a cliff 100 metres away was behind it: that's #176");
-	Check(fabsf(movedDistance - kFarthest * kParticleAtTheBackShare) < 1.0f, "it's moved out to 99% of the farthest the camera draws, 990 metres");
+	Check(fabsf(movedDistance - kFarthest * kParticleAtTheBackShare) < 1.0f, "it's moved out to 90% of the farthest the camera draws, 7.2 km");
 	Check(fabsf((starSide * out) / movedDistance - starSide / starDistance) < 1e-6f &&
 		fabsf((starUp * out) / movedDistance - starUp / starDistance) < 1e-6f,
 		"and lands on exactly the same pixel, across and up, because all three of its numbers are moved together");
@@ -118,16 +118,17 @@ static void TestTheStars()
 	Check(starDepth < 1.0f - 4.0f * FLT_EPSILON, "its depth stays clear of the far edge by more than rounding can carry it, so it's never cut off");
 
 	bool allInFront = true;
-	float const cliffs[] = { 100.0f, 300.0f, 650.0f, 900.0f, 980.0f };
+	// up to 4 km: Colony's atmosphere processor is 1.1 km from ENT-03, and Breakout's objects spread 2.6 km
+	float const cliffs[] = { 100.0f, 300.0f, 650.0f, 900.0f, 980.0f, 1140.0f, 2600.0f, 4000.0f };
 
 	for (float metres : cliffs)
 	{
 		allInFront = allInFront && DepthOf(metres * 1000.0f) + kOneDepthStep < starDepth;
 	}
 
-	Check(allInFront, "a cliff 100, 300, 650, 900 or 980 metres away is in front of it, by more than the depth picture can tell apart");
+	Check(allInFront, "a cliff 100, 300, 650, 900, 980, 1140, 2600 or 4000 metres away is in front of it, by more than the depth picture can tell apart");
 
-	float const tooFar = 2000000.0f;
+	float const tooFar = 16000000.0f;
 	Check(DepthOf(tooFar * ParticleDepth_AtTheBack(tooFar, kNearest, kFarthest)) < 1.0f - 4.0f * FLT_EPSILON,
 		"a corner further than the camera draws comes in to the back too, and is drawn, as 1999's \"at the back\" was");
 	Check(ParticleDepth_AtTheBack(kNearest, kNearest, kFarthest) > 1.0f, "a corner at the camera's nearest is moved out like any other");
@@ -154,7 +155,7 @@ static void TestTheGameUsesIt()
 	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 	Check(render.size() > 100000 && particles.size() > 50000 && shapes.size() > 50000, "the renderer, the particles and the shapes were found and read, from the top of the repository");
 
-	Check(Has(render, "\nconst float zNear = 64.0f;\nconst float zFar  = 1000000.0f;\n"), "the camera's nearest and farthest are the ones this test uses");
+	Check(Has(render, "\nconst float zNear = 64.0f;\nconst float zFar  = 8000000.0f;\n"), "the camera's nearest and farthest are the ones this test uses");
 	// Each function is found by its first line and its opening brace, so a line that only names it can't be taken for it
 	std::string const projection = SourceSlice(render, "void UpdateProjectionMatrix()\n{", "\n}\n", kSliceEndAfterTheStart, FailedSlice);
 	Check(Has(projection, "d3d.matProjection._33 = zFar/(zFar-zNear);") && Has(projection, "d3d.matProjection._43 = -zNear*zFar/(zFar-zNear);") &&
