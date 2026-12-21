@@ -313,7 +313,8 @@ jobs:
           persist-credentials: false
 
       # The registry commit is the builtin-baseline in vcpkg.json, so the library versions never drift.
-      # bootstrap-vcpkg fetches vcpkg.exe from GitHub over HTTPS with its own downloader and runs it: it checks no hash and no signature.
+      # The vcpkg program is fetched by Install-PinnedVcpkgProgram (tools/msvc-pin-version.ps1), which runs it only if its SHA-256 is the pinned one and it carries Microsoft's valid
+      # signature; vcpkg's own bootstrap fetched vcpkg.exe with its own downloader and ran it, checking no hash and no signature. Changed 2026-12-21 for the AvP port.
       - name: Get vcpkg at the manifest's baseline
         shell: pwsh
         run: |
@@ -325,8 +326,8 @@ jobs:
           git -C $root fetch -q --depth 1 https://github.com/microsoft/vcpkg.git $baseline
           git -C $root checkout -q FETCH_HEAD
           if ((git -C $root rev-parse HEAD) -cne $baseline) { throw 'vcpkg is not at the manifest baseline' }
-          & (Join-Path $root 'bootstrap-vcpkg.bat') -disableMetrics
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          . ./tools/msvc-pin-version.ps1
+          Install-PinnedVcpkgProgram $root
           "VCPKG_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # vcpkg's triplet builds every library with THE ONE COMPILER (projects/windows/msvc-pin.props), so it's installed first, from Microsoft's own installer
