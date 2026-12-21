@@ -40,6 +40,9 @@ static const float kLampAimsAt = 6000.0f;
 // It has to be kShoulderLampSpillEdge in 3dc/shoulder_lamp.h, whose limits keep the cone's inside well above it.
 static const float kLampSpillOutside = 0.77f;
 
+// How much of the lamp's range it keeps all its light for, before fading out to nothing at the range's end (LAMPRANGE). Added 2026-12-21 for the AvP port.
+static const float kLampReachFadesFrom = 0.75f;
+
 // The lamp's look, from the game: see ShoulderLamp_LightNumbers in 3dc/shoulder_lamp.h, which keeps every number inside its limits. Each has a console command, playing alone.
 // LampCone: .x the cone's inside and .y its outside, as cosines of the angle from its middle (strongest inside the first, nothing outside the second, a soft fall between;
 // smaller numbers are wider: 0.90 is 26 degrees and 0.86 is 31); .z how strong the spill is where the beam is 1 (0 is none); .w how strong the lamp is (at 1 a wall right
@@ -137,7 +140,12 @@ float LightShape(float4 light, float shape, float3 position, float3 normal)
         float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);
         float facing = (turned == 0.0f) ? 0.125f : saturate(turned);
 
-        return LampCone.w * inCone * facing * (1.0f - reach * reach) / (1.0f + howFar * howFar * LampFall.x);
+        // THE LAMP'S EDGE OF REACH (modified 2026-12-21 for the AvP port; asked for the same day: "its range could maybe be doubled"). It fades out only over the last
+        // part of its range, kLampReachFadesFrom on: inside that the half-distance (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. It was
+        // (1 - reach squared) over the whole range, which dimmed it everywhere, so a longer half-distance only made it brighter, never reach further.
+        float edgeOfReach = 1.0f - smoothstep(kLampReachFadesFrom, 1.0f, reach);
+
+        return LampCone.w * inCone * facing * edgeOfReach / (1.0f + howFar * howFar * LampFall.x);
     }
 
     return (1.0f - reach * reach) * ((turned > 0.0f) ? slant : pastTheEdge);

@@ -15707,6 +15707,71 @@ void LampHalfDistanceCommand(char *words)
 	SaySwitch(said);
 }
 
+// LAMPRANGE (shoulder_lamp.h): how far the lamp reaches, for this run of the game, playing alone; a network game keeps it as built. On its own it says what it is now.
+// Added 2026-12-21 for the AvP port.
+void LampRangeCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	if (!LampLookWords(words, "LAMPRANGE", &start, &length))
+	{
+		return;
+	}
+
+	double millimetres = ShoulderLamp_Range();
+
+	if (length > 0 && !ShoulderLamp_RangeFromWords(start, (unsigned int)length, &millimetres))
+	{
+		SaySwitch("LAMPRANGE TAKES MILLIMETRES FROM 5000 TO 40000, LIKE 20000");
+		return;
+	}
+
+	ShoulderLamp_SetRange(millimetres);
+
+	char said[60] = { 0 };
+
+	_snprintf(said, sizeof(said) - 1, "LAMP RANGE IS %.0f MM", ShoulderLamp_Range());
+	SaySwitch(said);
+}
+
+// LAMPAUTOBYRANGE (shoulder_lamp.h): one knob for the lamp, in metres, for this run of the game, playing alone; a network game keeps it off. On its own it says
+// what it is now, and what it set. Added 2026-12-21 for the AvP port.
+void LampAutoByRangeCommand(char *words)
+{
+	char const *start = "";
+	size_t length = 0;
+
+	if (!LampLookWords(words, "LAMPAUTOBYRANGE", &start, &length))
+	{
+		return;
+	}
+
+	double metres = ShoulderLamp_AutoByRange();
+
+	if (length > 0 && !ShoulderLamp_AutoByRangeFromWords(start, (unsigned int)length, &metres))
+	{
+		SaySwitch("LAMPAUTOBYRANGE TAKES METRES FROM 5 TO 40, LIKE 20, OR 0 FOR OFF");
+		return;
+	}
+
+	ShoulderLamp_SetAutoByRange(metres);
+
+	char said[160] = { 0 };
+
+	if (ShoulderLamp_AutoByRange() == 0.0)
+	{
+		_snprintf(said, sizeof(said) - 1, "LAMP AUTO BY RANGE IS OFF");
+	}
+	else
+	{
+		_snprintf(said, sizeof(said) - 1, "LAMP AUTO BY RANGE IS %.0f M: RANGE %.0f, CONE %.3f %.3f, STRENGTH %.2f, INTENSITY %.2f, HALF-DISTANCE %.0f, SPILL %.3f", ShoulderLamp_AutoByRange(),
+			ShoulderLamp_Range(), ShoulderLamp_ConeInside(), ShoulderLamp_ConeOutside(), ShoulderLamp_Strength(), ShoulderLamp_Intensity(), ShoulderLamp_HalfDistance(), ShoulderLamp_Spill());
+	}
+
+	SaySwitch(said);
+}
+
 void LampConeCommand(char *words)
 {
 	char const *start = "";

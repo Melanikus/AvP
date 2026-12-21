@@ -28,6 +28,7 @@ struct LampVolume_Cone
 {
 	float outside;   // the beam's edge
 	float inside;    // the pool has all its light inside this
+	float reach;     // how far the beam reaches, in millimetres: kLampVolumeReach with the lamp's range as built, more or less with LAMPRANGE (added 2026-12-21, in the review)
 };
 
 // How far a beam reaches at most, in millimetres
@@ -263,16 +264,17 @@ static inline float LampVolume_CameraFade(float distance)
 }
 
 // How much of the beam's light there is this far from the lamp along it, in millimetres: none at the lamp itself, rising to all of it at
-// kLampVolumeFadeInTo, then less and less, faster at first, to none at kLampVolumeReach. Something that isn't a number gets none.
-static inline float LampVolume_AlongFade(float along)
+// kLampVolumeFadeInTo, then less and less, faster at first, to none at its reach (kLampVolumeReach unless it's given: the beam's cone has its own, LAMPRANGE's).
+// Something that isn't a number gets none, and so does a reach that isn't more than kLampVolumeFadeInTo.
+static inline float LampVolume_AlongFade(float along, float reach = kLampVolumeReach)
 {
-	if (!(along > 0.0f) || !(along < kLampVolumeReach))
+	if (!(along > 0.0f) || !(along < reach) || !(reach > kLampVolumeFadeInTo))
 	{
 		return 0.0f;
 	}
 
 	float const in = along >= kLampVolumeFadeInTo ? 1.0f : along / kLampVolumeFadeInTo;
-	float const left = 1.0f - along / kLampVolumeReach;
+	float const left = 1.0f - along / reach;
 
 	return in * left * left;
 }
@@ -363,14 +365,14 @@ static inline int LampVolume_Build(const float from[3], const float aim[3], cons
 	// nothing at its rim.
 	for (int r = 0; r < kLampVolumeRays; r++)
 	{
-		float const reach = LampVolume_FirstHit(from, rays[r], kLampVolumeReach, triangles, count);
+		float const reach = LampVolume_FirstHit(from, rays[r], cone.reach, triangles, count);
 		LampVolumeVertex &end = vertices[1 + r];
 
 		lengths[r] = reach > kLampVolumePullBack ? reach - kLampVolumePullBack : reach;
 		end.place[0] = from[0] + rays[r][0] * lengths[r];
 		end.place[1] = from[1] + rays[r][1] * lengths[r];
 		end.place[2] = from[2] + rays[r][2] * lengths[r];
-		end.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(lengths[r]) * LampVolume_RimFade(LampVolume_Dot(rays[r], aim), cone)
+		end.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(lengths[r], cone.reach) * LampVolume_RimFade(LampVolume_Dot(rays[r], aim), cone)
 			* LampVolume_CameraFade(sqrtf(LampVolume_Dot(end.place, end.place)));
 	}
 
@@ -402,7 +404,7 @@ static inline int LampVolume_Build(const float from[3], const float aim[3], cons
 
 			float const facing = LampVolume_Facing(side, corner.place);
 
-			corner.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(out) * facing * facing * LampVolume_CameraFade(sqrtf(LampVolume_Dot(corner.place, corner.place)));
+			corner.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(out, cone.reach) * facing * facing * LampVolume_CameraFade(sqrtf(LampVolume_Dot(corner.place, corner.place)));
 		}
 	}
 

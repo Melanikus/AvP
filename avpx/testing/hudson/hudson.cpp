@@ -7708,6 +7708,12 @@ void Hudson_EndOfFrame()
 			ShoulderLamp_SetSpotSize(plan.lampSizeHundredths / 100.0);
 		}
 
+		// lampauto=: LAMPAUTOBYRANGE's knob for the run (added 2026-12-21 for the AvP port). Before lampcone=, lamphalf= and lamprange=, so any of those asked as well wins
+		if (plan.lampAuto != 0.0)
+		{
+			ShoulderLamp_SetAutoByRange(plan.lampAuto);
+		}
+
 		// lampcone=: the lamp's cone for the run, as LAMPCONE takes it (added 2026-12-21 for the AvP port)
 		if (plan.lampConeInside != 0.0)
 		{
@@ -7718,6 +7724,12 @@ void Hudson_EndOfFrame()
 		if (plan.lampHalfDistance != 0.0)
 		{
 			ShoulderLamp_SetHalfDistance(plan.lampHalfDistance);
+		}
+
+		// lamprange=: how far the lamp reaches for the run, as LAMPRANGE takes it (added 2026-12-21 for the AvP port)
+		if (plan.lampRange != 0.0)
+		{
+			ShoulderLamp_SetRange(plan.lampRange);
 		}
 
 		if (plan.lampWide)

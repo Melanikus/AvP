@@ -135,6 +135,31 @@ double ShoulderLamp_Strength();
 void ShoulderLamp_SetStrength(double strength);
 double ShoulderLamp_HalfDistance();
 void ShoulderLamp_SetHalfDistance(double millimetres);
+
+// LAMPRANGE (added 2026-12-21 for the AvP port; asked for the same day, after LAMPHALFDISTANCE only made it brighter: "its range could maybe be doubled"): how
+// far the lamp reaches, in millimetres, beyond which it lights nothing and throws no shadow. kShoulderLampRange (20000) as built, from kShoulderLampFewestRange to
+// kShoulderLampMostRange. A longer reach means more shadow to work out each frame. Other marines' lamps follow it, as they follow the rest of THE LAMP'S LOOK.
+double ShoulderLamp_Range();
+void ShoulderLamp_SetRange(double millimetres);
+bool ShoulderLamp_RangeFromWords(const char *words, unsigned int length, double *millimetres);
+
+// LAMPAUTOBYRANGE (added 2026-12-21 for the AvP port; asked for the same day: "Create an LAMPAUTOBYRANGE which will tune the other parameters making it wider and
+// less bright and sharper and smaller cone at longer range, tune it from 0 to 40 meters"). One knob, in metres, like a flashlight's focus ring: at a short range a
+// wide, soft, dimmer flood; at a long range a small, sharp spot that throws far, the flood's light put into it. Setting it sets LAMPRANGE to it and works out
+// LAMPCONE (both numbers), LAMPSTRENGTH, LAMPINTENSITY, LAMPHALFDISTANCE and LAMPSPILL from it (ShoulderLamp_AutoByRangeNumbers says how). At 20 m it gives the lamp
+// as built (to the rounding of a cosine worked back from its angle). 0 is off: nothing is set, and each LAMP* setting is its own. Anything from above 0 to kShoulderLampAutoLeast is taken as kShoulderLampAutoLeast,
+// as a lamp that lights only a metre is no lamp. A network game keeps it off, as it keeps the rest of the lamp's look as built.
+double ShoulderLamp_AutoByRange();
+void ShoulderLamp_SetAutoByRange(double metres);
+bool ShoulderLamp_AutoByRangeFromWords(const char *words, unsigned int length, double *metres);
+
+// What the knob sets at a number of metres from kShoulderLampAutoLeast to kShoulderLampAutoMost, into seven: the range in millimetres, the cone's inside and outside
+// as cosines, the strength, the painted spot's intensity, the half-distance in millimetres and the spill. The rules (their numbers are kShoulderLampAuto*, below):
+// the cone's outside angle narrows by kShoulderLampAutoNarrowsPerDoubling degrees for each doubling of the range, from the as-built angle at kShoulderLampAutoAsBuilt;
+// the inside is a part of the outside, the as-built part at kShoulderLampAutoAsBuilt and kShoulderLampAutoSharperPerDoubling more for each doubling, so the edge gets
+// sharper as the lamp throws further; the strength and the intensity grow as the cone narrows, by tan(the as-built outside angle) over tan(this one), so the light
+// of the flood goes into the spot; the spill shrinks by the same; the half-distance is kShoulderLampAutoHalfOfRange of the range.
+void ShoulderLamp_AutoByRangeNumbers(double metres, double *seven);
 double ShoulderLamp_ConeInside();
 double ShoulderLamp_ConeOutside();
 void ShoulderLamp_SetCone(double inside, double outside);
@@ -275,6 +300,18 @@ double const kShoulderLampMostStrength = 4.0;
 double const kShoulderLampHalfDistance = 5000.0;
 double const kShoulderLampFewestHalfDistance = 1000.0;
 double const kShoulderLampMostHalfDistance = 20000.0;           // as far as the lamp reaches: kShoulderLampRange
+double const kShoulderLampFewestRange = 5000.0;                  // LAMPRANGE's limits (added 2026-12-21 for the AvP port; 5000 so LAMPAUTOBYRANGE's least can reach it)
+double const kShoulderLampMostRange = 40000.0;
+
+// LAMPAUTOBYRANGE's numbers, all in this one place (added 2026-12-21 for the AvP port): its limits in metres, and its rules (ShoulderLamp_AutoByRangeNumbers). With
+// these, 20 m gives the lamp as built: the cone 0.98 / 0.94, the strength 2.2, the intensity 1, the half-distance 5000 and the spill 0.05.
+double const kShoulderLampAutoLeast = 5.0;
+double const kShoulderLampAutoMost = 40.0;
+double const kShoulderLampAutoAsBuilt = 20.0;                   // the metres that give the lamp as built: the rules below start from its cone there
+double const kShoulderLampAutoNarrowsPerDoubling = 7.5;         // degrees less for each doubling of the range
+double const kShoulderLampAutoSharperPerDoubling = 0.0625;      // the inside angle, as a part of the outside, this much more for each doubling
+double const kShoulderLampAutoHalfOfRange = 0.25;               // the half-distance, as a part of the range
+
 // The cone as built: all its light inside 11.5 degrees from the middle, fading out to nothing at 20, so the spot's sides fade rather than stop at a rim. (Modified
 // 2026-12-21 for the AvP port: it was 0.90 and 0.86, 26 and 31 degrees, and asked for the same day, with the painted spot made the cone's size: "from affar it seems the
 // light is much larger than cone and in the dark it's just a huge spot", then "the spot is too bright and well defined on the sides", then 0.98: "Lamp cone to (the new version of 0.98 0.94".)

@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <string>
@@ -26,7 +27,7 @@ static int checksFailed = 0;
 
 // The cone the shape tests below were written for: the beam's own fixed cone before 2026-12-21 (0.86 at its edge, all the light inside 0.90). The game gives
 // LAMPCONE's cone now (TestTheBeamFollowsTheCone); these tests keep this one, so what they measure (a wall well outside the beam, the rim's fade) stays the same.
-static LampVolume_Cone const kTestCone = { 0.86f, 0.90f };
+static LampVolume_Cone const kTestCone = { 0.86f, 0.90f, kLampVolumeReach };
 
 static void Check(bool good, const char *what)
 {
@@ -110,8 +111,23 @@ static void TestTheBeamFollowsTheCone()
 
 	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
 
-	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside() };"),
+	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside(), kLampVolumeReach * (float)(ShoulderLamp_Range() / (double)kShoulderLampRange) };"),
 		"SOURCE: and the game gives it LAMPCONE's cone, the real light's");
+
+	// Its reach is the cone's too: the beam stops where the real light stops, at any LAMPRANGE (added 2026-12-21, in the review: it was a fixed 12 m, so at 5 m
+	// the beam reached past the light and at 40 m stopped short of it)
+	Check(LampVolume_AlongFade(2999.0f, 3000.0f) > 0.0f && LampVolume_AlongFade(3000.0f, 3000.0f) == 0.0f && LampVolume_AlongFade(23999.0f, 24000.0f) > 0.0f && LampVolume_AlongFade(24000.0f, 24000.0f) == 0.0f,
+		"the beam's light ends at the reach it's given, 3 m or 24 m");
+	Check(LampVolume_AlongFade(5000.0f, kLampVolumeFadeInTo) == 0.0f && LampVolume_AlongFade(100.0f, std::numeric_limits<float>::quiet_NaN()) == 0.0f, "and a reach no longer than its fade-in, or not a number, gives none");
+
+	LampVolumeTriangle wallAt9m[2];
+	LampVolumeVertex vertices[kLampVolumeVertices];
+	unsigned short indices[kLampVolumeTriangles * 3];
+	LampVolume_Cone const short3m = { 0.86f, 0.90f, 3000.0f };
+
+	WallAhead(9000.0f, wallAt9m);
+	LampVolume_Build(aim, aim, short3m, 1.0f, wallAt9m, 2, vertices, indices);
+	Check(vertices[1].place[2] < 3001.0f && vertices[1].strength < 0.01f * kLampVolumeHaze, "a beam that reaches 3 m stops there, short of a wall 9 m away, with almost no light left");
 }
 
 static void TestMeeting()
@@ -567,7 +583,7 @@ static void TestTheGamesSide()
 	Check(Has(render, "if (toyFinalFlush)\n\t{\n\t\tDrawLampBeams();\n") && render.find("\t\tDrawLampBeams();\n") < render.find("\t// draw player weapon"), "SOURCE: beams are drawn once a frame, before the gun");
 	Check(Has(render, "LampBeams_Forget();\n\n\t// The game goes on whether or not this frame could be drawn"), "SOURCE: and they end with their frame, so the menus after a level don't draw them");
 	Check(Has(shapes, "static void LampBeams_ForThisFrame()\n{\n\tLampBeams_Forget();"), "SOURCE: and each frame starts with none");
-	Check(Has(shapes, "int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, cone.outside, lampBeamWallsNearOne, kLampBeamMostWalls);\n\tint const triangles = LampVolume_Build(beam.from, beam.aim, cone, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);"), "SOURCE: a beam's rays test only the walls near it");
+	Check(Has(shapes, "int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, cone.reach, cone.outside, lampBeamWallsNearOne, kLampBeamMostWalls);\n\tint const triangles = LampVolume_Build(beam.from, beam.aim, cone, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);"), "SOURCE: a beam's rays test only the walls near it");
 	Check(Has(render, "FrameTiming_CountLampBeams(LampBeams_Count(), LampBeams_WallsKept(), LampBeams_WallsLeftOut());"), "SOURCE: and what the beams cost goes in the game's own timing report");
 	Check(Has(render, "if (triangles <= 0 || first < 0 || first + triangles > kLampVolumeTriangles)"), "SOURCE: only triangles inside a beam's list are drawn");
 
@@ -606,7 +622,7 @@ static void TestTheGamesSide()
 	// (Modified 2026-12-21 for the AvP port: the beam's cone was its own fixed copy of the light's as built; it's LAMPCONE's itself now, TestTheBeamFollowsTheCone.)
 	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 
-	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside() };"), "SOURCE: the pool has all its light inside the real light's cone, and none outside its edge");
+	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside(), kLampVolumeReach * (float)(ShoulderLamp_Range() / (double)kShoulderLampRange) };"), "SOURCE: the pool has all its light inside the real light's cone, and none outside its edge");
 	Check(Has(shader, "smoothstep(LampCone.y, LampCone.x, along)"), "SOURCE: and the real light's cone is the one the game sends, inside and outside");
 }
 

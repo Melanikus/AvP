@@ -353,10 +353,11 @@ void MaintainHUD(void)
 
 			// How far along its line it lands: meeting nothing (no object hit), at its whole reach; meeting something, where it meets it, but never nearer than
 			// kShoulderLampNearestLanding, so a hit at no distance or less (the lamp pressed into a wall) lands right there, a hand ahead, and is drawn on the aim
-			// (a landing that near is taken as the aim, ShoulderLamp_SetWhereItLands), never thrown to its whole reach (modified 2026-12-21 for the AvP port, in the review)
+			// (a landing that near is taken as the aim, ShoulderLamp_SetWhereItLands), never thrown to its whole reach (modified 2026-12-21 for the AvP port, in the review).
+			// Its reach is LAMPRANGE's (modified the same day: it was kShoulderLampRange, fixed)
+			double const range = ShoulderLamp_Range();
 			double const met = (double)LOS_Lambda;
-			double const reach = !LOS_ObjectHitPtr ? (double)kShoulderLampRange : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding
-				: met < (double)kShoulderLampRange ? met : (double)kShoulderLampRange;
+			double const reach = !LOS_ObjectHitPtr ? range : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding : met < range ? met : range;
 
 			LOS_Point = keptPoint;
 			LOS_ObjectNormal = keptNormal;

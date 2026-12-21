@@ -356,6 +356,10 @@ const char *const kHudsonRefusedLampConeNotTwoNumbers = "lampcone= is two number
 const char *const kHudsonRefusedLampConeWithoutLamp = "lampcone= is how wide the lamp is, so it needs lamp=on or lamp=blink";
 const char *const kHudsonRefusedLampHalfNotANumber = "lamphalf= is millimetres from 1000 to 20000, as LAMPHALFDISTANCE takes them, written like 18000";
 const char *const kHudsonRefusedLampHalfWithoutLamp = "lamphalf= is how far the lamp's light carries, so it needs lamp=on or lamp=blink";
+const char *const kHudsonRefusedLampRangeNotANumber = "lamprange= is millimetres from 5000 to 40000, as LAMPRANGE takes them, written like 40000";
+const char *const kHudsonRefusedLampRangeWithoutLamp = "lamprange= is how far the lamp reaches, so it needs lamp=on or lamp=blink";
+const char *const kHudsonRefusedLampAutoNotANumber = "lampauto= is whole metres from 1 to 40, as LAMPAUTOBYRANGE takes them, written like 20";
+const char *const kHudsonRefusedLampAutoWithoutLamp = "lampauto= is the lamp's knob, so it needs lamp=on or lamp=blink";
 const char *const kHudsonRefusedFollowName = "follow= is a name from the level: 1 to 59 letters, digits, _ (for a space) or -";
 const char *const kHudsonRefusedWalkPlaceNotThreeNumbers = "walkfrom=, walkto= and lookat= are three whole numbers with commas between them, x,y,z in mm, as the level has them";
 const char *const kHudsonRefusedWalkNeedsBoth = "walkfrom= and walkto= go together: one says where he starts, the other where he walks to";
@@ -1004,7 +1008,7 @@ struct HudsonWordsRead
 	bool seenWall = false, seenWallRank = false, seenWallRoom = false, seenCompare = false, seenCombat = false, seenAliens = false;
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
 	bool seenAlienOn = false;
-	bool seenLampCone = false, seenLampHalf = false;
+	bool seenLampCone = false, seenLampHalf = false, seenLampRange = false, seenLampAuto = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
 	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
 
@@ -2578,6 +2582,46 @@ const char *HudsonWordsRead::ReadThePicturesLampAndGunWords(HudsonPlan *plan, co
 
 		plan->lampHalfDistance = (double)millimetres;
 	}
+	else if (WordIs(place, nameLength, "lamprange"))
+	{
+		// lamprange=MM (added 2026-12-21 for the AvP port): how far the lamp reaches for the run, as LAMPRANGE takes it. Whole millimetres, by this file's strict
+		// reader (digits only), inside LAMPRANGE's limits.
+		if (seenLampRange)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampRange = true;
+
+		int millimetres = 0;
+
+		if (!ReadNumber(value, valueLength, &millimetres) || millimetres < kShoulderLampFewestRange || millimetres > kShoulderLampMostRange)
+		{
+			return kHudsonRefusedLampRangeNotANumber;
+		}
+
+		plan->lampRange = (double)millimetres;
+	}
+	else if (WordIs(place, nameLength, "lampauto"))
+	{
+		// lampauto=M (added 2026-12-21 for the AvP port): LAMPAUTOBYRANGE's knob for the run, in whole metres from 1 to 40 (below 5 is taken as 5, as the game takes it).
+		// By this file's strict reader (digits only).
+		if (seenLampAuto)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampAuto = true;
+
+		int metres = 0;
+
+		if (!ReadNumber(value, valueLength, &metres) || metres < 1 || metres > kShoulderLampAutoMost)
+		{
+			return kHudsonRefusedLampAutoNotANumber;
+		}
+
+		plan->lampAuto = (double)metres;
+	}
 	else if (WordIs(place, nameLength, "bright"))
 	{
 		if (seenBright)
@@ -3754,6 +3798,16 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenLampCone && !plan->lampOn && !plan->lampBlink)
 	{
 		return kHudsonRefusedLampConeWithoutLamp;
+	}
+
+	if (state.seenLampAuto && !plan->lampOn && !plan->lampBlink)
+	{
+		return kHudsonRefusedLampAutoWithoutLamp;
+	}
+
+	if (state.seenLampRange && !plan->lampOn && !plan->lampBlink)
+	{
+		return kHudsonRefusedLampRangeWithoutLamp;
 	}
 
 	if (state.seenLampHalf && !plan->lampOn && !plan->lampBlink)

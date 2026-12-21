@@ -1215,6 +1215,18 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=nan", kHudsonRefusedLampHalfNotANumber);
 	Refused("-hudson level=a frames=1 rooms=1 lamphalf=18000", kHudsonRefusedLampHalfWithoutLamp);
 	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamphalf=18000 lamphalf=18000", kHudsonRefusedAskedTwice);
+	// lamprange= and lampauto=, as LAMPRANGE and LAMPAUTOBYRANGE take them (added 2026-12-21 for the AvP port)
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lamprange=40000", &plan) == 0 && plan.lampRange == 40000.0, "lamprange= takes millimetres");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamprange=4999", kHudsonRefusedLampRangeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lamprange=40001", kHudsonRefusedLampRangeNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamprange=20000", kHudsonRefusedLampRangeWithoutLamp);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on lampauto=5", &plan) == 0 && plan.lampAuto == 5.0, "lampauto= takes metres");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 lamp=on", &plan) == 0 && plan.lampAuto == 0.0 && plan.lampRange == 0.0, "and without them the lamp is as built");
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=0", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=41", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=2.5", kHudsonRefusedLampAutoNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 lampauto=20", kHudsonRefusedLampAutoWithoutLamp);
+	Refused("-hudson level=a frames=1 rooms=1 lamp=on lampauto=20 lampauto=20", kHudsonRefusedAskedTwice);
 	// #126: follow= names one thing in the level whose place and state the log says once a second
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 follow=hugger1", &plan) == 0 && strcmp(plan.follow, "hugger1") == 0, "follow= names one thing to follow");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 follow=locker_area_switch", &plan) == 0 && strcmp(plan.follow, "locker_area_switch") == 0, "with _ for a space in its name");

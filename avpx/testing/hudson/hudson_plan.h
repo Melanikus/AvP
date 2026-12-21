@@ -277,6 +277,8 @@ struct HudsonPlan
 	int lampSizeHundredths; // lampsize=0.25 to 2: how big the lamp's spot is, as LAMPSPOTSIZE says it (a scale on the cone's size, 1 as built), in hundredths. 0 means as built
 	double lampConeInside, lampConeOutside; // lampcone=IN,OUT: the lamp's cone, as LAMPCONE takes it (two cosines, inside then outside). 0 means as built. Added 2026-12-21 for the AvP port
 	double lampHalfDistance; // lamphalf=MM: how far the lamp's light has fallen to half, in millimetres, as LAMPHALFDISTANCE takes it. 0 means as built. Added 2026-12-21 for the AvP port
+	double lampRange; // lamprange=MM: how far the lamp reaches, in millimetres, as LAMPRANGE takes it. 0 means as built. Added 2026-12-21 for the AvP port
+	double lampAuto; // lampauto=M: LAMPAUTOBYRANGE's knob, in metres. 0 means off. Added 2026-12-21 for the AvP port
 	bool playAsAlien;     // species=alien: a meets=yes run plays as an Alien, for comparing with a campaign's level
 	bool levelFilms;      // levelfilms=yes: a level's own films play, which a run otherwise skips, to prove a network game stays up under one
 	int filmSkipSeconds;  // filmskip=: a film stops this many seconds in, as if a key had been pressed. Needs levelfilms=yes
@@ -794,6 +796,10 @@ extern const char *const kHudsonRefusedLampConeNotTwoNumbers;
 extern const char *const kHudsonRefusedLampConeWithoutLamp;
 extern const char *const kHudsonRefusedLampHalfNotANumber;
 extern const char *const kHudsonRefusedLampHalfWithoutLamp;
+extern const char *const kHudsonRefusedLampRangeNotANumber;
+extern const char *const kHudsonRefusedLampRangeWithoutLamp;
+extern const char *const kHudsonRefusedLampAutoNotANumber;
+extern const char *const kHudsonRefusedLampAutoWithoutLamp;
 extern const char *const kHudsonRefusedFollowName;
 extern const char *const kHudsonRefusedWalkPlaceNotThreeNumbers;
 extern const char *const kHudsonRefusedWalkNeedsBoth;

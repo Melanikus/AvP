@@ -510,6 +510,70 @@ static bool IntensityRefuses(const char *words)
 	return !ShoulderLamp_IntensityFromWords(words, (unsigned int)strlen(words), &intensity) && intensity == -1.0;
 }
 
+// LAMPRANGE AND LAMPAUTOBYRANGE (added 2026-12-21 for the AvP port; shoulder_lamp.h): the lamp's reach, and one knob that sets the lamp from a range in metres.
+// At 20 m the knob gives the lamp as built, to rounding; at 5 and 40 m the flood and the spot; 0 is off and sets nothing; and a network game's putting back turns it off.
+static void TestTheRangeAndTheKnob()
+{
+	Check(ShoulderLamp_Range() == 20000.0 && kShoulderLampRange == 20000, "the lamp reaches 20 m as built");
+	ShoulderLamp_SetRange(1000.0);
+	Check(ShoulderLamp_Range() == kShoulderLampFewestRange, "a range too short comes back to the least, 5 m");
+	ShoulderLamp_SetRange(1.0e9);
+	Check(ShoulderLamp_Range() == kShoulderLampMostRange, "and one too long to the most, 40 m");
+	ShoulderLamp_SetRange(std::numeric_limits<double>::quiet_NaN());
+	Check(ShoulderLamp_Range() >= kShoulderLampFewestRange && ShoulderLamp_Range() <= kShoulderLampMostRange, "and one that isn't a number stays inside them");
+	Check(ShoulderLamp_PutSpotBack() && ShoulderLamp_Range() == 20000.0, "and putting the lamp back puts the range back too");
+
+	double read = -1.0;
+
+	Check(ShoulderLamp_RangeFromWords("5000", 4, &read) && read == 5000.0 && ShoulderLamp_RangeFromWords("40000", 5, &read) && read == 40000.0, "LAMPRANGE reads 5000 to 40000");
+	read = -1.0;
+	Check(!ShoulderLamp_RangeFromWords("4999", 4, &read) && !ShoulderLamp_RangeFromWords("40001", 5, &read) && !ShoulderLamp_RangeFromWords("1e9", 3, &read) && read == -1.0, "and refuses what's outside");
+
+	// The knob at 20 m: the lamp as built
+	ShoulderLamp_SetAutoByRange(20.0);
+	Check(fabs(ShoulderLamp_Range() - 20000.0) < 0.01 && fabs(ShoulderLamp_ConeInside() - kShoulderLampConeInside) < 0.000001 && fabs(ShoulderLamp_ConeOutside() - kShoulderLampConeOutside) < 0.000001
+		&& fabs(ShoulderLamp_Strength() - kShoulderLampStrength) < 0.000001 && fabs(ShoulderLamp_Intensity() - kShoulderLampIntensity) < 0.000001
+		&& fabs(ShoulderLamp_HalfDistance() - kShoulderLampHalfDistance) < 0.01 && fabs(ShoulderLamp_Spill() - kShoulderLampSpill) < 0.000001, "LAMPAUTOBYRANGE 20 is the lamp as built");
+
+	// At 5 m a wide, soft, dimmer flood; at 40 m a small, sharp, brighter spot that throws far
+	double flood[7], spot[7];
+
+	ShoulderLamp_AutoByRangeNumbers(5.0, flood);
+	ShoulderLamp_AutoByRangeNumbers(40.0, spot);
+	Check(flood[0] == 5000.0 && spot[0] == 40000.0, "the knob is the range");
+	Check(fabs(acos(flood[2]) * 180.0 / 3.14159265358979 - 34.95) < 0.05 && fabs(acos(spot[2]) * 180.0 / 3.14159265358979 - 12.45) < 0.05, "the cone is 35 degrees at 5 m and 12.5 at 40");
+	Check(acos(flood[1]) / acos(flood[2]) < acos(spot[1]) / acos(spot[2]), "and its edge is softer at 5 m than at 40");
+	Check(flood[3] < kShoulderLampStrength && spot[3] > kShoulderLampStrength && flood[4] < 1.0 && spot[4] > 1.0, "dimmer at 5 m, brighter at 40");
+	Check(flood[5] == 1250.0 && spot[5] == 10000.0 && flood[6] > kShoulderLampSpill && spot[6] < kShoulderLampSpill, "its light carries a quarter of its range, and it spills more as a flood");
+	// Every number the knob gives, at both ends, inside its own setting's limits (modified 2026-12-21, in the review: only some limits, at one end, were checked)
+	for (double const *const at : { flood, spot })
+	{
+		bool const inside = at[0] >= kShoulderLampFewestRange && at[0] <= kShoulderLampMostRange
+			&& at[1] >= kShoulderLampFewestConeInside && at[1] <= kShoulderLampMostConeInside && at[2] >= kShoulderLampFewestConeOutside && at[2] <= kShoulderLampMostConeOutside
+			&& at[1] - at[2] >= kShoulderLampConeGap
+			&& at[3] >= kShoulderLampFewestStrength && at[3] <= kShoulderLampMostStrength && at[4] >= kShoulderLampFewestIntensity && at[4] <= kShoulderLampMostIntensity
+			&& at[5] >= kShoulderLampFewestHalfDistance && at[5] <= kShoulderLampMostHalfDistance && at[6] >= 0.0 && at[6] <= kShoulderLampMostSpill;
+
+		Check(inside, std::string("every number it gives at ") + (at == flood ? "5" : "40") + " m is inside its setting's limits: the range, the cone and its gap, the strength, the intensity, the half-distance and the spill");
+	}
+
+	ShoulderLamp_SetAutoByRange(2.0);
+	Check(ShoulderLamp_AutoByRange() == kShoulderLampAutoLeast && ShoulderLamp_Range() == 5000.0, "under 5 m is taken as 5");
+	ShoulderLamp_SetAutoByRange(0.0);
+	Check(ShoulderLamp_AutoByRange() == 0.0 && ShoulderLamp_Range() == 5000.0, "0 turns it off and sets nothing");
+	ShoulderLamp_SetAutoByRange(std::numeric_limits<double>::quiet_NaN());
+	Check(ShoulderLamp_AutoByRange() == 0.0, "and so does a number that isn't one");
+	ShoulderLamp_SetAutoByRange(40.0);
+	Check(ShoulderLamp_PutSpotBack() && ShoulderLamp_AutoByRange() == 0.0 && ShoulderLamp_Range() == 20000.0 && ShoulderLamp_ConeOutside() == kShoulderLampConeOutside, "a network game puts it all back, the knob off");
+	Check(ShoulderLamp_AutoByRangeFromWords("40", 2, &read) && read == 40.0 && ShoulderLamp_AutoByRangeFromWords("0", 1, &read) && read == 0.0 && !ShoulderLamp_AutoByRangeFromWords("41", 2, &read), "LAMPAUTOBYRANGE reads 0 to 40");
+
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+
+	Check(Has(shapes, "shoulderLampLight.LightRange = (int)ShoulderLamp_Range();") && Has(shapes, "light.LightRange = (int)ShoulderLamp_Range();"), "SOURCE: the player's lamp and other marines' reach LAMPRANGE");
+	Check(Has(ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh"), "float edgeOfReach = 1.0f - smoothstep(kLampReachFadesFrom, 1.0f, reach);") && Has(ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh"), "static const float kLampReachFadesFrom = 0.75f;"),
+		"SOURCE: and the lamp fades out only over the last quarter of its range, so the half-distance shapes it inside and the range is its edge");
+}
+
 // WHERE THE LAMP'S LIGHT LANDS (ShoulderLamp_SetWhereItLands; added 2026-12-21 for the AvP port, in the review): what it does with each kind of place, and the place
 // hud.cpp gives it when the lamp's line meets nothing, or meets something at no distance.
 static void TestWhereTheLightLands()
@@ -585,7 +649,7 @@ static void TestWhereTheLightLands()
 
 	std::string const hud = ReadSourceFile("avpx/game/hud/hud.cpp");
 
-	Check(Has(hud, "double const reach = !LOS_ObjectHitPtr ? (double)kShoulderLampRange : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding\n\t\t\t\t: met < (double)kShoulderLampRange ? met : (double)kShoulderLampRange;"),
+	Check(Has(hud, "double const reach = !LOS_ObjectHitPtr ? range : met < kShoulderLampNearestLanding ? kShoulderLampNearestLanding : met < range ? met : range;") && Has(hud, "double const range = ShoulderLamp_Range();"),
 		"SOURCE: hud.cpp gives meeting nothing the whole reach, and a meeting its distance, never nearer than the nearest landing nor further than the reach");
 	Check(Has(hud, "double const lands[3] = { place[0] + axis[0] * reach, -place[1] + axis[1] * reach, place[2] + axis[2] * reach };"), "SOURCE: and that far along the lamp's line, from its place");
 
@@ -1332,7 +1396,8 @@ static void TestTheLampsLook()
 	Check(!Has(shapes, "kLampStrength") && !Has(shapes, "kLampHalfDistance") && !Has(shapes, "kLampFullInside") && !Has(shapes, "kLampNothingOutside") && !Has(shapes, "kLampSpillStrength"),
 		"SOURCE: and none of the numbers it used to fix is left there to drift from the game's");
 	Check(Has(shapes, "float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);"), "SOURCE: the cone and the spill are the game's");
-	Check(Has(shapes, "return LampCone.w * inCone * facing * (1.0f - reach * reach) / (1.0f + howFar * howFar * LampFall.x);"), "SOURCE: and so are the strength and the fall, by a multiplication");
+	// (modified 2026-12-21 for the AvP port: the fade over its range is edgeOfReach, the last quarter only)
+	Check(Has(shapes, "return LampCone.w * inCone * facing * edgeOfReach / (1.0f + howFar * howFar * LampFall.x);"), "SOURCE: and so are the strength and the fall, by a multiplication");
 	Check(Has(shapes, "static const float kLampSpillOutside = 0.77f;") && kShoulderLampSpillEdge == 0.77, "SOURCE: the spill's edge is the same number in the shader and in the limits that keep the cone above it");
 
 	// Nothing else uses those two registers
@@ -1452,6 +1517,7 @@ int main()
 	TestTheSpot();
 	TestTheSpotFollowsTheCone();
 	TestWhereTheLightLands();
+	TestTheRangeAndTheKnob();
 	TestTheLook();
 	TestNetworkKeepsTheSpot();
 	TestTheLampsLook();
