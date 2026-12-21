@@ -3089,6 +3089,14 @@ BOOL copy_to_shapeheader(
 	// header data (note shapeheader is calloced)
 	shphd->numpoints = cshp_ptr->num_verts;
 	shphd->numitems = cshp_ptr->num_polys;
+
+	// A shape with no points or no polygons is taken, as it always was, and drawn as nothing (kshape.cpp: ShapeHasNothingToDraw). It is said in the log, so that a level that carries one is known.
+	static int shapesSaid = 0;   // (a shape is copied for each object that uses it: the first ten are said)
+
+	if ((shphd->numitems <= 0 || shphd->numpoints <= 0) && shapesSaid++ < 10)
+	{
+		LogErrorStringC(("A shape of this level has no " + std::string(shphd->numpoints <= 0 ? "points" : "polygons") + " (points " + std::to_string(shphd->numpoints) + ", polygons " + std::to_string(shphd->numitems) + "): the game takes it and draws nothing of it.").c_str());
+	}
 	shphd->shaperadius = ScaledWithin(cshp_ptr->radius, local_scale, kScaledPlaceMost, "a shape's radius, at the level's scale");
 	shphd->shapemaxx = ScaledWithin(cshp_ptr->max.x, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");
 	shphd->shapeminx = ScaledWithin(cshp_ptr->min.x, local_scale, kScaledPlaceMost, "a shape's size, at the level's scale");

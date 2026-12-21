@@ -31,7 +31,12 @@
 /*KJL******************************************************************
 * weapon.c - this is home to the weapon state machine and related fns *
 ******************************************************************KJL*/
+#include <set>
+#include <string>
+
 #include "3dc.h"
+#include "hmodel_sequences.h"   // HModel_WhyItCannotPlay: a weapon model with no animation is refused
+#include "logstring.h"
 #include "weapon_hooks.h"
 #include "weapon_reload.h"
 #include "weapon_slots.h"
@@ -3080,7 +3085,20 @@ static void StateDependentMovement(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON
 
 
 
-void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_type, int sub_sequence) 
+// What the player's weapon is not drawn for, said once for each model asked (the log's words name the file and the hierarchy, so whoever has a damaged HUD file knows which)
+static void SayTheWeaponModelIsRefused(char const *riffname, char const *hierarchyname, char const *why)
+{
+	static std::set<std::string> said;
+	std::string const key = std::string(riffname ? riffname : "") + "/" + (hierarchyname ? hierarchyname : "");
+
+	if (said.insert(key).second)
+	{
+		LogErrorString(std::string("The player's weapon model \"") + (hierarchyname ? hierarchyname : "") + "\" of the HUD file \"" + (riffname ? riffname : "") + "\" is not used: " + why +
+			". The weapon is not drawn; the game goes on without it.");
+	}
+}
+
+void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_type, int sub_sequence)
 {
 	extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
 	SECTION *root_section;
@@ -3089,9 +3107,19 @@ void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_typ
 	root_section = GetNamedHierarchyFromLibrary(riffname,hierarchyname);
 
 	// the weapon table names one model the game's files don't have (the Predator's staff), and a save file can select it.
-	// The player then keeps the weapon model they have
+	// The player then keeps the weapon model they have. A HUD file that is damaged, or is another file under that name, has none of them: the same, and it is said.
 	if (!root_section)
 	{
+		SayTheWeaponModelIsRefused(riffname, hierarchyname, "the file has no hierarchy of that name");
+		return;
+	}
+
+	// a hierarchy whose sections have no animation sequences (or no frames) cannot be started: every weapon state asks it for one. It is refused before anything of the weapon in hand is undone.
+	char const *sectionName = NULL;
+
+	if (char const *const why = HModel_WhyItCannotPlay(root_section, &sectionName))
+	{
+		SayTheWeaponModelIsRefused(riffname, hierarchyname, (std::string(why) + (sectionName ? std::string(" (the section \"") + sectionName + "\")" : std::string())).c_str());
 		return;
 	}
 
@@ -3123,6 +3151,7 @@ void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_typ
 	if (camera_section) 
 	{
 		//PlayersWeaponCameraOffset=camera_section->sempai->sequence_array->first_frame->Offset;
+		// (HModel_WhyItCannotPlay has seen that this section has a sequence with a first frame)
 		GetKeyFrameOffset(camera_section->sempai->sequence_array->first_frame, &PlayersWeaponCameraOffset);
 		PlayersWeaponCameraOffset.vx =- PlayersWeaponCameraOffset.vx;
 		PlayersWeaponCameraOffset.vy =- PlayersWeaponCameraOffset.vy;
@@ -8758,7 +8787,21 @@ void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 		SECTION *root_section;
 
 		root_section=GetNamedHierarchyFromLibrary("pred_HUD","wrist display");
-		GLOBALASSERT(root_section);
+
+		// a HUD file without the wrist display (damaged, or another file under that name), or one whose sections have no animation: the wrist console is not drawn, and it is said
+		char const *wristSection = NULL;
+
+		if (!root_section)
+		{
+			SayTheWeaponModelIsRefused("pred_HUD", "wrist display", "the file has no hierarchy of that name");
+			return;
+		}
+
+		if (char const *const why = HModel_WhyItCannotPlay(root_section, &wristSection))
+		{
+			SayTheWeaponModelIsRefused("pred_HUD", "wrist display", why);
+			return;
+		}
 		
 		#if 0
 		Dispel_HModel(&PlayersWeaponHModelController);

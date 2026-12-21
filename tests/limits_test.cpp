@@ -37,6 +37,7 @@
 
 #include "game_statistics.h"
 #include "kshape.h"
+#include "frame_timing.h"
 #include "shpanim.h"
 #include "string_table.hpp"
 #include "text_input.hpp"
@@ -737,6 +738,67 @@ static void CheckWeaponStatistics()
 	PlayerStatusPtr = playerBefore;
 }
 
+// A SHAPE WITH NOTHING TO DRAW. A level file can carry a shape with no points and no polygons (the loader takes it), and an object that uses it is drawn: each of the three walks over a shape's items
+// (do { } while (--numitems)) took the first item before asking whether there was one, so with none it read a polygon out of nothing (a segmentation fault at address 0x8 in PolygonWithinFrustum when a
+// community level was tried) and, had that not stopped it, would have gone round 2^32 times. The stand-ins here are what those walks touch before the loop, in the normal vision.
+ProcessorStageClock::ProcessorStageClock(ProcessorStage stageToCount) : stage(stageToCount), started(0)
+{
+}
+
+ProcessorStageClock::~ProcessorStageClock()
+{
+}
+
+// What the walks write is what the card is handed: the two calls that hand a polygon on (d3d_render.h). Here they only count, so that "draws nothing" is a number: no polygon was handed on.
+static int polygonsHandedOn = 0;
+
+void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *, RENDERVERTEX *, int)
+{
+	polygonsHandedOn++;
+}
+
+void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *, RENDERVERTEX *, int)
+{
+	polygonsHandedOn++;
+}
+
+void ShapePipeline(SHAPEHEADER *shapePtr);
+void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr);
+void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr);
+
+static SHAPEHEADER SHAPEHEADER_zero;   // all zeros: what a shape that was never given a polygon is
+
+static void CheckShapesWithNothingToDraw()
+{
+	puts("shapes with nothing to draw");
+	polygonsHandedOn = 0;
+
+	SHAPEHEADER none;
+	memset(&none, 0, sizeof(none));
+	ShapePipeline(&none);
+	PredatorThermalVision_ShapePipeline(&none);
+	PredatorSeeAliensVision_ShapePipeline(&none);
+	LimitCheck(polygonsHandedOn == 0 && memcmp(&none, &SHAPEHEADER_zero, sizeof(none)) == 0, "a shape with no polygons and no list of them: each of the three walks comes back, hands no polygon on (0 counted) and leaves the shape as it was");
+
+	SHAPEHEADER countButNoList;
+	memset(&countButNoList, 0, sizeof(countButNoList));
+	countButNoList.numitems = 5;
+	ShapePipeline(&countButNoList);
+	PredatorThermalVision_ShapePipeline(&countButNoList);
+	PredatorSeeAliensVision_ShapePipeline(&countButNoList);
+	LimitCheck(polygonsHandedOn == 0 && countButNoList.numitems == 5 && countButNoList.items == NULL, "a count of polygons with no list behind it: the same (0 handed on, count and list as they were)");
+
+	int *oneItem[1] = { NULL };
+	SHAPEHEADER negative;
+	memset(&negative, 0, sizeof(negative));
+	negative.numitems = -3;
+	negative.items = oneItem;
+	ShapePipeline(&negative);
+	PredatorThermalVision_ShapePipeline(&negative);
+	PredatorSeeAliensVision_ShapePipeline(&negative);
+	LimitCheck(polygonsHandedOn == 0 && negative.numitems == -3 && negative.items == oneItem && oneItem[0] == NULL, "a negative count of polygons: the same (0 handed on, the list not touched)");
+}
+
 static void CheckTyping()
 {
 	printf("Typing into a line:\n");
@@ -782,6 +844,7 @@ int main()
 	CheckTextTable();
 	CheckTyping();
 	CheckWeaponStatistics();
+	CheckShapesWithNothingToDraw();
 
 	if (checksFailed)
 	{

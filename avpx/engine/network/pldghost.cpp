@@ -20,6 +20,7 @@ d  ----------------------------------------------------------------------*/
 //   a ghost whose model has no elevation animation no longer crashes
 //   the disc and gun flash parts are checked before use; a landed disc no longer reads a part after freeing it
 #include "3dc.h"
+#include "hmodel_sequences.h"   // HModel_SayModelIsNotThere
 #include "inline.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -4742,6 +4743,13 @@ int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage
 		int crouched;
 
 		root=GetNamedHierarchyFromLibrary("hnpcmarine","Template");
+
+		// no marine template in this level (its file has none): the standard death, whose code is 0
+		if (root == NULL)
+		{
+			HModel_SayModelIsNotThere("Deduce_PlayerMarineDeathSequence");
+			return 0;
+		}
 		
 		facing.Front=0;
 		facing.Back=0;
@@ -4951,6 +4959,13 @@ int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* dama
 		int crouched;
 
 		root=GetNamedHierarchyFromLibrary("hnpcpredator","Template");
+
+		// no predator template in this level (its file has none): the standard death, whose code is 0
+		if (root == NULL)
+		{
+			HModel_SayModelIsNotThere("Deduce_PlayerPredatorDeathSequence");
+			return 0;
+		}
 	
 		facing.Front=0;
 		facing.Back=0;
@@ -5070,6 +5085,8 @@ STRATEGYBLOCK *MakeNewCorpse()
 			RemoveBehaviourStrategy(sbPtr);
 			return NULL;
 		}		
+		// The model controller is cleared first: the block comes from malloc, and what Dispel_HModel and the drawing read of a controller that was never given a model must not be what the heap held
+		memset(&corpseData->HModelController, 0, sizeof(corpseData->HModelController));
 		sbPtr->SBdataptr = (void *)corpseData;
 		corpseData->SoundHandle  = SOUND_NOACTIVEINDEX;
 		corpseData->SoundHandle2 = SOUND_NOACTIVEINDEX;
@@ -5269,6 +5286,14 @@ STRATEGYBLOCK *MakeNewCorpse()
 			}
 		}
 	}
+	// The model of this corpse was not made when its file has no such hierarchy (Create_HModel said so). A corpse with no model cannot go on, as one loaded from a save file without one is not kept
+	// (LoadStrategy_Corpse): it is not made, the way a corpse whose memory could not be had is not.
+	if (corpseData->HModelController.section_data == NULL)
+	{
+		RemoveBehaviourStrategy(sbPtr);
+		return NULL;
+	}
+
 	/* Now fix timer. */
 	corpseData->timer=CORPSE_EXPIRY_TIME; /* Arbitrarily */
 	corpseData->validityTimer=CORPSE_VALIDITY_TIME;

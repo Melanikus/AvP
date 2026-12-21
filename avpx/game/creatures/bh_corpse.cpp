@@ -72,6 +72,12 @@ void MakeCorpseNear(STRATEGYBLOCK *sbPtr)
     LOCALASSERT(dynPtr);
 	LOCALASSERT(sbPtr->SBdptr == NULL);
 
+	// a corpse whose model was never made (its file has no such hierarchy) has nothing to draw: it stays far, as one does when no display block can be had
+	if (corpseData->HModelController.section_data == NULL)
+	{
+		return;
+	}
+
 	AlienDefaultMap.MapShape = sbPtr->shapeIndex;
 	tempModule.m_mapptr = &AlienDefaultMap;
 	tempModule.m_sbptr = (STRATEGYBLOCK*)NULL;

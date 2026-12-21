@@ -450,8 +450,21 @@ extern unsigned int EditorHighlightColour;
 extern int EditorHighlightedCount;
 extern bool EditorHighlightedItemsOf(const DISPLAYBLOCK *block, const int **items, int *count);
 
+// A shape with no polygons (or no list of them) draws nothing. Every walk below takes its first item before it asks whether there is one (do { } while (--numitems)), so with none it would
+// read a polygon out of nothing, and then go round 2^32 times. A level file can carry such a shape (the loader accepts one with no points and no polygons), so this is asked at the way in of each of
+// the three walks (the second and third are the Predator's visions).
+static bool ShapeHasNothingToDraw(SHAPEHEADER const *shapePtr)
+{
+	return shapePtr == NULL || shapePtr->numitems <= 0 || shapePtr->items == NULL;
+}
+
 void ShapePipeline(SHAPEHEADER *shapePtr)
 {
+	if (ShapeHasNothingToDraw(shapePtr))
+	{
+		return;
+	}
+
 	ProcessorStageClock clock(kProcessorShapes);
 
 	int numitems = shapePtr->numitems;
@@ -1000,6 +1013,11 @@ void ShapePipeline(SHAPEHEADER *shapePtr)
 
 void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr)
 {
+	if (ShapeHasNothingToDraw(shapePtr))
+	{
+		return;
+	}
+
 	int numitems = shapePtr->numitems;
 	int **itemArrayPtr = shapePtr->items;
 	LOCALASSERT(numitems);
@@ -1055,6 +1073,11 @@ void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr)
 
 void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr)
 {
+	if (ShapeHasNothingToDraw(shapePtr))
+	{
+		return;
+	}
+
 	int numitems = shapePtr->numitems;
 	int **itemArrayPtr = shapePtr->items;
 	LOCALASSERT(numitems);

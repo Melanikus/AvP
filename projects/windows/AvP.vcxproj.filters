@@ -1277,6 +1277,9 @@
     <ClInclude Include="..\..\avpx\engine\world\hmodel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\avpx\engine\world\hmodel_sequences.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\avpx\game\levels\model_needs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
