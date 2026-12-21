@@ -39,12 +39,12 @@ status=0
 if [ "$mode" = mutations ]; then
 	survivors=0
 	mkdir -p "$out/mut"
-	probe_mutation() { # <name> <sed expression>
-		local name=$1 expr=$2
+	probe_mutation() { # <name> <sed expression> [the probe's file, in tests/linux: x11_pointer_probe.cpp when none is given]
+		local name=$1 expr=$2 probe=${3:-x11_pointer_probe.cpp}
 		tr -d '\r' < "$root/avpx/platform/linux/platform_window_x11.cpp" > "$out/mut/platform_window_x11.cpp.orig"
 		sed "$expr" "$out/mut/platform_window_x11.cpp.orig" > "$out/mut/platform_window_x11.cpp"
 		if cmp -s "$out/mut/platform_window_x11.cpp" "$out/mut/platform_window_x11.cpp.orig"; then echo "  NOT MADE   $name   (the sed changed nothing: the line it looks for has moved)"; survivors=$((survivors + 1)); return; fi
-		if ! g++ $flags $inc "$root/tests/linux/x11_pointer_probe.cpp" "$out/mut/platform_window_x11.cpp" -lX11 -lGL -o "$out/mut/p" 2>"$out/mut/build.txt"; then echo "  RED (does not build)   $name"; return; fi
+		if ! g++ $flags $inc "$root/tests/linux/$probe" "$out/mut/platform_window_x11.cpp" -lX11 -lGL -o "$out/mut/p" 2>"$out/mut/build.txt"; then echo "  RED (does not build)   $name"; return; fi
 		local result code
 		result=$(timeout 60 "$out/mut/p" 2>&1); code=$?
 		if [ $code -ne 0 ]; then echo "  RED   $name   ($(echo "$result" | grep -c FAILED) checks failed, exit $code)"; else echo "  SURVIVED   $name"; survivors=$((survivors + 1)); fi
@@ -59,7 +59,20 @@ if [ "$mode" = mutations ]; then
 	# (a property of another type than the one asked for is no mutation to try: the server itself gives no bytes for it, so the type check beside is the second of two guards, an equivalent mutant)
 	probe_mutation "a double-click time of 0 or less is taken"        's/if (into != NULL \&\& value >= 1 \&\& value <= most)/if (into != NULL \&\& value <= most)/'
 	probe_mutation "a name's padding is not skipped"                  's/^\t\tr.Skip((4 - nameLength % 4) % 4);$/\t\t;/'
+	probe_mutation "a window opened again is served the settings kept for the one before" 's/^\tdesktopKeptOnce = false;$/\t;/; s/^\tdesktopKeptFor = NULL;$/\t;/'
 	probe_mutation "the busy pointer is given with no window"         's/if (!state.open || state.display == NULL || state.window == 0)$/if (false)/'
+	echo "== mutations of platform_window_x11.cpp's files-dropped-on-the-window (the drop probe must go RED on each)"
+	probe_mutation "the drag's source is not kept"                    's/dnd.source = source;/dnd.source = 0;/' x11_drop_probe.cpp
+	probe_mutation "a position from any window is answered"           's/if (dnd.source == 0 || (Window)message.data.l\[0\] != dnd.source)$/if (false)/' x11_drop_probe.cpp
+	probe_mutation "a list sent in pieces (INCR) is taken as the list" 's/else if (type == dnd.incr)/else if (false)/' x11_drop_probe.cpp
+	probe_mutation "a source that never answers is waited for for ever" 's/if (now.tv_sec - dnd.askedAt.tv_sec > kDropSecondsToWait)/if (false)/' x11_drop_probe.cpp
+	probe_mutation "a second drop is taken before the first was"      's/if (!dnd.offersFiles || dnd.news || dnd.converting)/if (!dnd.offersFiles)/' x11_drop_probe.cpp
+	probe_mutation "the list's property is left on the window"        's/, True, AnyPropertyType, \&type/, False, AnyPropertyType, \&type/' x11_drop_probe.cpp
+	probe_mutation "the window says it takes files with none asked"   's/if (state.acceptDrops)$/if (true)/' x11_drop_probe.cpp
+	probe_mutation "an old version (below 3) of the protocol is followed" 's/version < 3/version < 1/' x11_drop_probe.cpp
+	probe_mutation "a list sent in pieces (INCR) is not left alone (the property is deleted, which starts the transfer)" 's/if (type == dnd.incr)$/if (false)/' x11_drop_probe.cpp
+	probe_mutation "the source is told it took the files when every name was refused" 's/taken = taken || !names\[i\].empty();/taken = true;/' x11_drop_probe.cpp
+	probe_mutation "a drag that offers no files is accepted"          's/bool const accept = dnd.offersFiles \&\& !dnd.news \&\& !dnd.converting;/bool const accept = true;/' x11_drop_probe.cpp
 	rm -rf "$out"
 	[ $survivors -eq 0 ] || exit 1
 	exit 0
@@ -77,6 +90,10 @@ g++ $flags $inc "$root/tests/linux/x11_window_probe.cpp" "$root/avpx/platform/li
 echo "== x11_pointer_probe"
 g++ $flags $inc "$root/tests/linux/x11_pointer_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" -lX11 -lGL -o "$out/x11_pointer_probe" || { echo "x11_pointer_probe did not build"; exit 1; }
 "$out/x11_pointer_probe" || status=1
+
+echo "== x11_drop_probe"
+g++ $flags $inc "$root/tests/linux/x11_drop_probe.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" -lX11 -lGL -o "$out/x11_drop_probe" || { echo "x11_drop_probe did not build"; exit 1; }
+"$out/x11_drop_probe" || status=1
 
 echo "== gl_screen_probe"
 g++ $flags $inc "$root/tests/linux/gl_screen_probe.cpp" "$root/avpx/renderer/opengl/render_gl_screen.cpp" "$root/avpx/platform/linux/platform_window_x11.cpp" "$root/avpx/renderer/opengl/platform_gl_readback.cpp" \

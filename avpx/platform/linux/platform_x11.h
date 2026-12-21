@@ -66,6 +66,16 @@ unsigned long X11Window_Id(void);
 // The next thing that happened to the window, or false when nothing is waiting now. Never waits.
 bool X11Window_NextEvent(X11Event *event);
 
+// ---- Files dropped on the window (X11's XDND protocol; platform_drop_uri.h reads the list). OFF until asked for: the game's window never takes a drop, the editor's does.
+// X11Window_AcceptDrops(true) makes the window say so to the programs files can be dragged from (before or after it is opened); false takes that back.
+void X11Window_AcceptDrops(bool accept);
+
+// The newest drop that has come and not been taken: false when there is none. Then *bytes is how many bytes of `text` are used (and `text` ends with a zero byte after them: it needs
+// room for kDropMostListBytes + kDropMostLines + 1 in platform_drop_uri.h's numbers): the files' plain names, UTF-8, each ended by a new line, an EMPTY line where a name was refused
+// (not a file of this computer, a broken escape, too long ...). *bytes is 0 when the whole drop was refused (too long, sent in pieces, nothing given). `why` (whyRoom bytes, printable ASCII)
+// gets the words of the first refusal, and is empty when there was none. Every name is checked from its letters (Tao 3); whether it is a plain file is the editor's to look at.
+bool X11Window_TakeDrop(char *text, size_t room, size_t *bytes, char *why, size_t whyRoom);
+
 // Asks for the window to be this size (a size out of range is held to the range). Never shows a window that was opened unmapped.
 void X11Window_Resize(int width, int height);
 

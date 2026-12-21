@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <fnmatch.h>
+#include <limits.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -198,40 +199,136 @@ namespace
 		return true;
 	}
 
-	// Windows' wide characters, held here as UTF-8 bytes
-	std::string Narrow(LPCWSTR text)
+	// UTF-8 FOR THE WIDE LETTERS (written 2026-12-20; tests/linux/utf8_convert_test.cpp): the wide letters here are 32 bits wide, one a letter and never a pair, so a surrogate (U+D800 to U+DFFF) or a number
+	// above U+10FFFF is never a letter. Appends the letter `code` to *out in its shortest way (1 to 4 bytes) and says true; for one that is not a letter it appends U+FFFD (EF BF BD, as Windows does)
+	// and says false, so that a caller can refuse it. Returns how many bytes it appended through *added.
+	bool AppendUtf8(std::string *out, unsigned long code, size_t *added)
 	{
-		std::string made;
+		bool good = true;
+
+		if ((code >= 0xD800 && code <= 0xDFFF) || code > 0x10FFFF)
+		{
+			code = 0xFFFD;
+			good = false;
+		}
+
+		size_t const before = out->size();
+
+		if (code < 0x80)
+		{
+			*out += (char)code;
+		}
+		else if (code < 0x800)
+		{
+			*out += (char)(0xC0 | (code >> 6));
+			*out += (char)(0x80 | (code & 0x3F));
+		}
+		else if (code < 0x10000)
+		{
+			*out += (char)(0xE0 | (code >> 12));
+			*out += (char)(0x80 | ((code >> 6) & 0x3F));
+			*out += (char)(0x80 | (code & 0x3F));
+		}
+		else
+		{
+			*out += (char)(0xF0 | (code >> 18));
+			*out += (char)(0x80 | ((code >> 12) & 0x3F));
+			*out += (char)(0x80 | ((code >> 6) & 0x3F));
+			*out += (char)(0x80 | (code & 0x3F));
+		}
+
+		*added = out->size() - before;
+		return good;
+	}
+
+	// A wide NAME as UTF-8 bytes, for a call that opens, makes, moves, deletes or asks about a file or folder by it (no name is the empty name). FALSE when a letter of it is none (a surrogate, a number
+	// above U+10FFFF): the call must then fail with ERROR_NO_UNICODE_TRANSLATION (set here) and go on with nothing, because the bytes that U+FFFD would make of it are the name of ANOTHER file
+	// (tests/linux/utf8_convert_test.cpp, "the file calls made with a wide name that has a letter that is none")
+	bool Narrow(LPCWSTR text, std::string *made)
+	{
+		made->clear();
 
 		for (; text && *text; text++)
 		{
-			unsigned long const code = (unsigned long)*text;
+			size_t added = 0;
 
-			if (code < 0x80)
+			if (!AppendUtf8(made, (unsigned long)(unsigned int)*text, &added))
 			{
-				made += (char)code;
-			}
-			else if (code < 0x800)
-			{
-				made += (char)(0xC0 | (code >> 6));
-				made += (char)(0x80 | (code & 0x3F));
-			}
-			else if (code < 0x10000)
-			{
-				made += (char)(0xE0 | (code >> 12));
-				made += (char)(0x80 | ((code >> 6) & 0x3F));
-				made += (char)(0x80 | (code & 0x3F));
-			}
-			else
-			{
-				made += (char)(0xF0 | (code >> 18));
-				made += (char)(0x80 | ((code >> 12) & 0x3F));
-				made += (char)(0x80 | ((code >> 6) & 0x3F));
-				made += (char)(0x80 | (code & 0x3F));
+				made->clear();
+				lastError = ERROR_NO_UNICODE_TRANSLATION;
+				return false;
 			}
 		}
 
-		return made;
+		return true;
+	}
+
+	// ONE LETTER READ FROM UTF-8, STRICTLY (the standard's well-formed forms and nothing else): the letter starting at bytes[at] of `length` bytes. True with the letter in *code and the bytes it took in
+	// *used. False for a bad sequence, with *used the length of its longest part that could still have been the start of a letter (1 at the least): each such part is ONE bad stretch, as the Unicode
+	// standard and Windows take it, so what follows a bad byte is read again from there and never swallowed or glued on. What is refused: a byte that starts no letter (80 to C1, F5 to FF), the longer-than-
+	// needed ways of writing a letter (C0 AF is not a slash), the surrogates (ED A0 80 to ED BF BF), anything above U+10FFFF, a letter cut short by the text's end or by a byte that is not a continuation.
+	bool ReadUtf8Letter(const unsigned char *bytes, size_t length, size_t at, unsigned long *code, size_t *used)
+	{
+		unsigned char const first = bytes[at];
+		size_t more = 0;
+		unsigned long value = first;
+		unsigned char low = 0x80;    // what the byte after the first may be, from low to high (the later ones are always 80 to BF)
+		unsigned char high = 0xBF;
+
+		if (first < 0x80)
+		{
+			*code = first;
+			*used = 1;
+			return true;
+		}
+
+		if (first >= 0xC2 && first <= 0xDF)
+		{
+			more = 1;
+			value = first & 0x1F;
+		}
+		else if (first >= 0xE0 && first <= 0xEF)
+		{
+			more = 2;
+			value = first & 0x0F;
+			if (first == 0xE0) low = 0xA0;    // not the longer way of a letter below U+0800
+			if (first == 0xED) high = 0x9F;   // not a surrogate
+		}
+		else if (first >= 0xF0 && first <= 0xF4)
+		{
+			more = 3;
+			value = first & 0x07;
+			if (first == 0xF0) low = 0x90;    // not the longer way of a letter below U+10000
+			if (first == 0xF4) high = 0x8F;   // not above U+10FFFF
+		}
+		else
+		{
+			*used = 1;   // starts no letter: a stray continuation byte, C0, C1, F5 to FF
+			return false;
+		}
+
+		for (size_t k = 1; k <= more; k++)
+		{
+			if (at + k >= length)
+			{
+				*used = k;   // cut short by the end of the text
+				return false;
+			}
+
+			unsigned char const next = bytes[at + k];
+
+			if (next < (k == 1 ? low : (unsigned char)0x80) || next > (k == 1 ? high : (unsigned char)0xBF))
+			{
+				*used = k;   // cut short by a byte that does not go on the letter (it is read again as itself)
+				return false;
+			}
+
+			value = (value << 6) | (next & 0x3F);
+		}
+
+		*code = value;
+		*used = more + 1;
+		return true;
 	}
 
 	void FillTime(FILETIME *to, const struct timespec &when)
@@ -370,7 +467,14 @@ HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIB
 
 HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
 {
-	return PosixShim_CreateFileA(Narrow(path).c_str(), access, share, security, disposition, flags, templateFile);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return INVALID_HANDLE_VALUE;
+	}
+
+	return PosixShim_CreateFileA(name.c_str(), access, share, security, disposition, flags, templateFile);
 }
 
 BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
@@ -706,7 +810,14 @@ DWORD GetFileAttributesA(LPCSTR path)
 
 DWORD GetFileAttributesW(LPCWSTR path)
 {
-	return GetFileAttributesA(Narrow(path).c_str());
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return INVALID_FILE_ATTRIBUTES;
+	}
+
+	return GetFileAttributesA(name.c_str());
 }
 
 BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID information)
@@ -738,7 +849,14 @@ BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID informatio
 
 BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information)
 {
-	return GetFileAttributesExA(Narrow(path).c_str(), level, information);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return GetFileAttributesExA(name.c_str(), level, information);
 }
 
 BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
@@ -774,7 +892,14 @@ BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 
 BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
 {
-	return PosixShim_MoveFileExA(Narrow(from).c_str(), Narrow(to).c_str(), flags);
+	std::string fromName, toName;
+
+	if (!Narrow(from, &fromName) || !Narrow(to, &toName))
+	{
+		return FALSE;
+	}
+
+	return PosixShim_MoveFileExA(fromName.c_str(), toName.c_str(), flags);
 }
 
 BOOL PosixShim_DeleteFileA(LPCSTR path)
@@ -797,7 +922,14 @@ BOOL PosixShim_DeleteFileA(LPCSTR path)
 
 BOOL PosixShim_DeleteFileW(LPCWSTR path)
 {
-	return PosixShim_DeleteFileA(Narrow(path).c_str());
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return PosixShim_DeleteFileA(name.c_str());
 }
 
 BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
@@ -828,14 +960,26 @@ BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
 
 BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security)
 {
-	return CreateDirectoryA(Narrow(path).c_str(), security);
+	std::string name;
+
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	return CreateDirectoryA(name.c_str(), security);
 }
 
 BOOL SetCurrentDirectoryW(LPCWSTR path)
 {
-	std::string spelled;
+	std::string spelled, name;
 
-	if (!Spell(Narrow(path).c_str(), &spelled) || chdir(spelled.c_str()) != 0)
+	if (!Narrow(path, &name))
+	{
+		return FALSE;
+	}
+
+	if (!Spell(name.c_str(), &spelled) || chdir(spelled.c_str()) != 0)
 	{
 		ErrorFromErrno(errno);
 		return FALSE;
@@ -1251,7 +1395,12 @@ DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room)
 BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free)
 {
 	struct statvfs about;
-	std::string const path = folder ? Narrow(folder) : std::string(".");
+	std::string path = ".";
+
+	if (folder && !Narrow(folder, &path))
+	{
+		return FALSE;
+	}
 
 	if (statvfs(path.empty() ? "." : path.c_str(), &about) != 0)
 	{
@@ -1562,75 +1711,135 @@ BOOL SystemParametersInfoA(UINT, UINT, PVOID, UINT)
 	return FALSE;
 }
 
-int MultiByteToWideChar(UINT, DWORD, LPCSTR from, int fromBytes, LPWSTR to, int toRoom)
+// UTF-8 to the wide letters (the letters are 32 bits wide here). Windows' own rules for UTF-8 (rewritten 2026-12-20, tests/linux/utf8_convert_test.cpp; before it a lax reader made C0 AF a slash, so a name
+// checked as bytes could be opened as another): only well-formed text (ReadUtf8Letter). A bad stretch makes the call fail with MB_ERR_INVALID_CHARS in the flags (0, and ERROR_NO_UNICODE_TRANSLATION);
+// without it, each bad stretch is ONE U+FFFD. A count of 0 or less than -1, no text, or a room of less than 0 is ERROR_INVALID_PARAMETER; a room of 0 asks how many letters it takes; a room too small
+// is ERROR_INSUFFICIENT_BUFFER and nothing is written. The code page is ignored: every one is UTF-8 on Linux, and the flags other than MB_ERR_INVALID_CHARS are ignored as they were.
+int MultiByteToWideChar(UINT, DWORD flags, LPCSTR from, int fromBytes, LPWSTR to, int toRoom)
 {
-	// UTF-8 to wide characters: the characters are 32 bits wide here
-	size_t const length = (fromBytes < 0) ? strlen(from) + 1 : (size_t)fromBytes;
-	int put = 0;
-
-	for (size_t at = 0; at < length;)
+	if (from == NULL || fromBytes == 0 || fromBytes < -1 || toRoom < 0 || (to == NULL && toRoom > 0))
 	{
-		unsigned char const first = (unsigned char)from[at];
-		unsigned long code = first;
-		size_t more = 0;
-
-		if (first >= 0xF0) { code = first & 0x07; more = 3; }
-		else if (first >= 0xE0) { code = first & 0x0F; more = 2; }
-		else if (first >= 0xC0) { code = first & 0x1F; more = 1; }
-
-		if (at + more >= length + (more ? 0 : 1) && more)
-		{
-			break;
-		}
-
-		for (size_t k = 1; k <= more; k++)
-		{
-			code = (code << 6) | ((unsigned char)from[at + k] & 0x3F);
-		}
-
-		if (to && put < toRoom)
-		{
-			to[put] = (WCHAR)code;
-		}
-
-		put++;
-		at += more + 1;
+		lastError = ERROR_INVALID_PARAMETER;
+		return 0;
 	}
 
-	return put;
+	size_t const length = (fromBytes < 0) ? strlen(from) + 1 : (size_t)fromBytes;
+
+	if (length > (size_t)INT_MAX)
+	{
+		lastError = ERROR_INVALID_PARAMETER;
+		return 0;
+	}
+
+	const unsigned char *const bytes = (const unsigned char *)from;
+	size_t put = 0;
+
+	// two passes when there is a room: the first counts (and refuses what has to be refused), the second writes, so that a room too small is told before a letter is written
+	for (int pass = 0; pass < (toRoom > 0 ? 2 : 1); pass++)
+	{
+		put = 0;
+
+		for (size_t at = 0; at < length;)
+		{
+			unsigned long code = 0xFFFD;
+			size_t used = 1;
+
+			if (!ReadUtf8Letter(bytes, length, at, &code, &used))
+			{
+				if (flags & MB_ERR_INVALID_CHARS)
+				{
+					lastError = ERROR_NO_UNICODE_TRANSLATION;
+					return 0;
+				}
+
+				code = 0xFFFD;
+			}
+
+			if (pass == 1)
+			{
+				to[put] = (WCHAR)code;
+			}
+
+			put++;
+			at += used;
+		}
+
+		if (pass == 0 && toRoom > 0 && put > (size_t)toRoom)
+		{
+			lastError = ERROR_INSUFFICIENT_BUFFER;
+			return 0;
+		}
+	}
+
+	return (int)put;
 }
 
-int WideCharToMultiByte(UINT, DWORD, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR, LPBOOL usedDefault)
+// The wide letters to UTF-8, with Windows' rules (rewritten 2026-12-20, the same test): a letter that is none (a surrogate, a number above U+10FFFF) fails the call with WC_ERR_INVALID_CHARS in the flags
+// (0, and ERROR_NO_UNICODE_TRANSLATION); without it it becomes U+FFFD and a given *usedDefault says TRUE (so a caller that checks it refuses the name). A zero inside is a letter like the others when the
+// count is given. Count, room and text as MultiByteToWideChar's. The other flags (WC_NO_BEST_FIT_CHARS ...) are ignored as they were.
+int WideCharToMultiByte(UINT, DWORD flags, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR, LPBOOL usedDefault)
 {
-	size_t const count = (fromChars < 0) ? wcslen(from) + 1 : (size_t)fromChars;
-	std::vector<WCHAR> copy(from, from + count);
-	bool const endsInZero = !copy.empty() && copy.back() == 0;
-
 	if (usedDefault)
 	{
 		*usedDefault = FALSE;
 	}
 
-	if (endsInZero)
+	if (from == NULL || fromChars == 0 || fromChars < -1 || toBytes < 0 || (to == NULL && toBytes > 0))
 	{
-		copy.pop_back();
+		lastError = ERROR_INVALID_PARAMETER;
+		return 0;
 	}
 
-	copy.push_back(0);
+	size_t const count = (fromChars < 0) ? wcslen(from) + 1 : (size_t)fromChars;
 
-	std::string made = Narrow(copy.data());
-
-	if (endsInZero)
+	if (count > (size_t)INT_MAX / 4)
 	{
-		made += '\0';
+		lastError = ERROR_INVALID_PARAMETER;
+		return 0;
 	}
 
-	if (to && (int)made.size() <= toBytes)
+	size_t put = 0;
+
+	// two passes when there is a room, as MultiByteToWideChar: counted first, written only when it all fits
+	for (int pass = 0; pass < (toBytes > 0 ? 2 : 1); pass++)
 	{
-		memcpy(to, made.data(), made.size());
+		put = 0;
+
+		for (size_t i = 0; i < count; i++)
+		{
+			std::string letter;
+			size_t added = 0;
+
+			if (!AppendUtf8(&letter, (unsigned long)(unsigned int)from[i], &added))
+			{
+				if (flags & WC_ERR_INVALID_CHARS)
+				{
+					lastError = ERROR_NO_UNICODE_TRANSLATION;
+					return 0;
+				}
+
+				if (usedDefault)
+				{
+					*usedDefault = TRUE;
+				}
+			}
+
+			if (pass == 1)
+			{
+				memcpy(to + put, letter.data(), added);
+			}
+
+			put += added;
+		}
+
+		if (pass == 0 && toBytes > 0 && put > (size_t)toBytes)
+		{
+			lastError = ERROR_INSUFFICIENT_BUFFER;
+			return 0;
+		}
 	}
 
-	return (int)made.size();
+	return (int)put;
 }
 
 void GetLocalTime(LPSYSTEMTIME now)

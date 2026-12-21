@@ -241,6 +241,7 @@ typedef enum _GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard, GetFileExMaxInfoLe
 #define ERROR_FILE_EXISTS 80L
 #define ERROR_INVALID_PARAMETER 87L
 #define ERROR_INSUFFICIENT_BUFFER 122L
+#define ERROR_NO_UNICODE_TRANSLATION 1113L
 #define ERROR_BUFFER_OVERFLOW 111L
 #define ERROR_MOD_NOT_FOUND 126L
 #define ERROR_ENVVAR_NOT_FOUND 203L
@@ -427,6 +428,7 @@ static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { retu
 #define CP_ACP 0
 #define CP_UTF8 65001
 #define MB_ERR_INVALID_CHARS 0x00000008
+#define WC_ERR_INVALID_CHARS 0x00000080   // WideCharToMultiByte (UTF-8): a letter that is none (a surrogate, above U+10FFFF) fails the call instead of becoming U+FFFD
 extern int MultiByteToWideChar(UINT page, DWORD flags, LPCSTR from, int fromBytes, LPWSTR to, int toRoom);
 extern int WideCharToMultiByte(UINT page, DWORD flags, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR defaultChar, LPBOOL usedDefault);
 

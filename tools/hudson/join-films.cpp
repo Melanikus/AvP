@@ -70,10 +70,10 @@ template <typename T> struct Held
 
 static std::wstring Wide(const char *text)
 {
-	int const length = MultiByteToWideChar(CP_ACP, 0, text, -1, NULL, 0);
+	int const length = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, text, -1, NULL, 0);
 	std::wstring out(length > 0 ? length : 1, L'\0');
 
-	MultiByteToWideChar(CP_ACP, 0, text, -1, &out[0], length);
+	MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, text, -1, &out[0], length);
 	return out;
 }
 
