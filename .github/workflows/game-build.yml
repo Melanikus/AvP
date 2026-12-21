@@ -6,6 +6,7 @@
 #
 # Nothing is kept: the build isn't uploaded, because anyone can download what a public repository builds, and nothing is released until
 # it's safe. A test build is a separate step that only the owner starts: see build.yml, which uses the same script as this.
+# The one exception is the 64-bit job's test build (build-the-64-bit-game, its last steps say why), kept for one day.
 #
 # THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
 # Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
@@ -204,7 +205,8 @@ jobs:
   # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program,
   # AvPxGL.exe, is built for x64 beside it, from the same libraries. Both programs are checked to be 64-bit, by what dumpbin says of them.
   # Its package is also tried as a tester's machine would use it, by tests/try-package.ps1 -Platform x64 and a 64-bit test program (tests/build.ps1
-  # -Platform x64), as the 32-bit job does. Nothing is kept, and nothing runs the game. Not required yet, like the builds above.
+  # -Platform x64), as the 32-bit job does. Nothing runs the game. Not required yet, like the builds above. Its last steps keep both programs
+# as a test build for one day (the steps say why).
   build-the-64-bit-game:
     name: Build the 64-bit game
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
@@ -270,6 +272,79 @@ jobs:
           if ($names -notcontains 'opengl32.dll') { throw 'The 64-bit OpenGL program does not import OPENGL32.dll, so it is not the program that draws with OpenGL' }
           $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
           if ($direct3d.Count -ne 0) { throw "The 64-bit OpenGL program imports Direct3D: $($direct3d -join ', ')" }
+
+      # A TEST BUILD OF THE TWO 64-BIT PROGRAMS, KEPT ONE DAY (added 2026-12-21 for the AvP port): the only builds this file keeps, so that the 64-bit
+      # programs can be tried by hand before the beta's release builds them. The OpenGL one is laid out as the package is: the package's folders, with
+      # AvPxGL.exe in bin and only the DLLs it needs beside it (read from its imports, and from theirs, by dumpbin), and its own list of hashes. Anyone
+      # can download what a public repository keeps, so it is kept for the shortest time there is, as release.yml keeps its package. It is not a
+      # release and was never sent to VirusTotal.
+      - name: Lay out the 64-bit OpenGL program as a test build
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $stage = Join-Path $env:RUNNER_TEMP 'test-build-x64-opengl'
+          Copy-Item -Recurse -LiteralPath "$env:RUNNER_TEMP\package-x64" -Destination $stage
+          $bin = Join-Path $stage 'bin'
+          Copy-Item -LiteralPath 'projects\windows\x64\ReleaseGL\AvPxGL.exe' -Destination $bin
+          # What AvPxGL.exe needs, and what those need in turn, of the files in bin. Windows' own libraries are not in bin, so they are not followed.
+          $needed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+          $queue = [System.Collections.Generic.Queue[string]]::new()
+          [void]$needed.Add('AvPxGL.exe')
+          $queue.Enqueue('AvPxGL.exe')
+          while ($queue.Count -gt 0) {
+            $name = $queue.Dequeue()
+            $output = & $dumpbin[0].FullName /nologo /dependents (Join-Path $bin $name)
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $name" }
+            foreach ($import in @($output | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() })) {
+              $file = @(Get-ChildItem -LiteralPath $bin -File | Where-Object { $_.Name -ieq $import })
+              if ($file.Count -eq 1 -and $needed.Add($file[0].Name)) { $queue.Enqueue($file[0].Name) }
+            }
+          }
+          foreach ($file in @(Get-ChildItem -LiteralPath $bin -File)) {
+            if (-not $needed.Contains($file.Name)) { Remove-Item -LiteralPath $file.FullName; "left out of the OpenGL test build: bin\$($file.Name), which AvPxGL.exe does not need" }
+          }
+          "bin of the OpenGL test build: $(@(Get-ChildItem -LiteralPath $bin -File | Sort-Object Name | ForEach-Object { $_.Name }) -join ', ')"
+          # The package's own list of hashes is no longer true of this folder, so it gets its own
+          $list = Join-Path $stage 'SHA256SUMS.txt'
+          Remove-Item -LiteralPath $list
+          $root = (Resolve-Path -LiteralPath $stage).Path
+          $sums = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower(), $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+          })
+          [System.IO.File]::WriteAllLines($list, $sums)
+          Get-Content -LiteralPath $list | Where-Object { $_ -like '*  bin/*' }
+
+      - name: Keep the 64-bit OpenGL test build, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-opengl
+          path: ${{ runner.temp }}/test-build-x64-opengl
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Keep the 64-bit Direct3D package as a test build, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-directx9
+          path: ${{ runner.temp }}/package-x64
+          retention-days: 1
+          if-no-files-found: error
+
+      # The symbols and maps of both 64-bit programs and their two film libraries, to name the place of a crash in the test builds above. Never in a package.
+      - name: Keep the 64-bit symbols, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-symbols
+          path: |
+            projects/windows/x64/Release/*.pdb
+            projects/windows/x64/Release/*.map
+            projects/windows/x64/ReleaseGL/*.pdb
+            projects/windows/x64/ReleaseGL/*.map
+          retention-days: 1
+          if-no-files-found: error
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
   # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file
