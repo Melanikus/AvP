@@ -22,7 +22,11 @@ param(
     [Parameter(Mandatory = $true)][string]$Package,
     # The Windows the package is for, whose runtime folder its runtime DLLs are compared with: x86 or x64 (tools/build-and-package.ps1's -Platform;
     # added 2026-12-18 for the AvP port)
-    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86'
+    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86',
+    # The package of the game that draws with OpenGL (tools/build-and-package.ps1's -OpenGL; added 2026-12-21 for the AvP port): its AvPx.exe has
+    # to import OpenGL, which is part of Windows, nothing in it may import Direct3D or D3DX, and it carries no D3DX. Without it, the Direct3D package's
+    # rules hold, and OpenGL is not one of Windows' libraries a file may need: the Direct3D game never asks for it.
+    [switch]$OpenGL
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +45,10 @@ $partOfWindows = @(
     'advapi32.dll', 'avrt.dll', 'bcrypt.dll', 'crypt32.dll', 'd3d9.dll', 'gdi32.dll', 'kernel32.dll', 'msvcrt.dll', 'ole32.dll', 'shell32.dll',
     'user32.dll', 'winhttp.dll', 'winmm.dll', 'ws2_32.dll', 'xinput1_4.dll'
 )
+
+# opengl32.dll is Windows' own OpenGL, part of Windows 10 and 11 in Windows' own folder: the OpenGL program draws with it, and the graphics
+# card's driver answers through it. Part of Windows for the OpenGL package only (added 2026-12-21 for the AvP port).
+if ($OpenGL) { $partOfWindows += 'opengl32.dll' }
 
 # Microsoft's Visual C++ runtime. The game and every library built for it take it from DLLs (the /MD switch). It was built into them (/MT)
 # for a day, until Bitdefender flagged the game built that way (#111) and the user ruled it out (card STATIC-UNDO-1, #125). It has two parts:
@@ -115,6 +123,8 @@ $runtimeRefused = @()
 $runtimeNeeded = @{}
 $fromWindows = @{}
 $namesRead = 0
+$direct3dNeeded = @()
+$gameDrawsWithOpenGL = $false
 
 foreach ($file in $files) {
     if ((Test-MicrosoftRuntime $file.Name) -and ($runtimeThePackageMayCarry -notcontains $file.Name.ToLowerInvariant())) {
@@ -131,6 +141,10 @@ foreach ($file in $files) {
     foreach ($name in $names) {
         # Written in small letters, so what's said is the same whichever way a file spells it
         $lower = $name.ToLowerInvariant()
+
+        # The OpenGL package: Direct3D and D3DX are asked for by nothing in it, and its game asks for OpenGL
+        if ($OpenGL -and $lower -match '^(d3d9|d3dx9|d3dcompiler)') { $direct3dNeeded += "$($file.Name) needs $lower" }
+        if ($OpenGL -and $file.Name -ieq 'AvPx.exe' -and $lower -ceq 'opengl32.dll') { $gameDrawsWithOpenGL = $true }
 
         if (Test-UniversalCRuntime $name) {
             continue
@@ -177,9 +191,23 @@ if ($missing.Count -gt 0) {
     throw "$($missing.Count) libraries aren't in the package, and Windows doesn't supply them. Add each to the package, or to the list in this script if it really is part of Windows."
 }
 
+# The OpenGL package: nothing in it asks for Direct3D or D3DX, none of D3DX's files is in it, and its game asks for OpenGL, so it is the program that
+# draws with OpenGL and not the Direct3D one under its name
+if ($OpenGL) {
+    if ($direct3dNeeded.Count -gt 0) {
+        $direct3dNeeded | ForEach-Object { "DIRECT3D: $_" }
+        throw "$($direct3dNeeded.Count) times something in the OpenGL package asks for Direct3D or D3DX, which that package doesn't carry or use"
+    }
+    $d3dxFiles = @($inPackage | Where-Object { $_ -match '^(d3dx9|d3dcompiler)' })
+    if ($d3dxFiles.Count -gt 0) { throw "the OpenGL package carries $($d3dxFiles -join ', '), and nothing in it uses D3DX" }
+    if (-not $gameDrawsWithOpenGL) { throw "AvPx.exe in the OpenGL package doesn't ask for opengl32.dll, so it isn't the program that draws with OpenGL" }
+    "The OpenGL package: AvPx.exe asks for opengl32.dll, and nothing in it asks for Direct3D or D3DX"
+}
+
 # D3DX and its compiler only exist as finished files from Microsoft, so nothing here built them or can scan them. vcpkg checks the hash of the download they
 # came in, but a copy already saved on a machine isn't downloaded. Microsoft's signature covers every byte of the file itself, whichever way it got here.
-foreach ($name in 'D3DCompiler_43.dll', 'd3dx9_43.dll') {
+# The OpenGL package carries neither (above).
+foreach ($name in @(if (-not $OpenGL) { 'D3DCompiler_43.dll', 'd3dx9_43.dll' })) {
     $path = Join-Path $Package $name
     if (-not (Test-Path -LiteralPath $path)) { throw "$name isn't in the package" }
 

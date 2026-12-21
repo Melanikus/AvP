@@ -16,11 +16,16 @@ The build has already passed if we get here, so this looks for what a build woul
 - A servers.cfg, anywhere in it: this release plays no online games (added 2026-11-11, the owner's ruling R-GOAL-9).
 - A hidden file or folder anywhere in it: Explorer and PowerShell's own listings pass over one unless asked, so it could go out
   unseen (Drake's review of #343, 2026-12-01).
+
+-OpenGL checks the package of the game that draws with OpenGL (tools/build-and-package.ps1 -OpenGL; added 2026-12-21 for the AvP port), by the
+same rules, with three of its own: bin is held to tools/package-programs-opengl.txt, which has no D3DX; every OpenGL shader in this commit
+(avpx/shaders/glsl) has to be in shaders/glsl, byte for byte; and no Direct3D shader may be in it, since its program reads none.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Package,
     [Parameter(Mandatory = $true)][string]$Commit,
-    [string]$Repository = ''
+    [string]$Repository = '',
+    [switch]$OpenGL
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,8 +44,10 @@ function Stop-Release([string]$why)
 
 # The package is laid out as the game folder is: the game in bin as AvPx.exe, beside Steam's own AvP_Classic.exe, never over it (the owner,
 # 2026-11-29), with the libraries it needs
-# there too, and the notes at the top
-foreach ($needed in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt', 'SHA256SUMS.txt')
+# there too, and the notes at the top. The OpenGL package has no D3DX.
+$neededFiles = if ($OpenGL) { @('bin/AvPx.exe', 'License.txt', 'PLAYTEST.md', 'BUILD.txt', 'SHA256SUMS.txt') } else { @('bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll', 'License.txt', 'PLAYTEST.md', 'BUILD.txt', 'SHA256SUMS.txt') }
+
+foreach ($needed in $neededFiles)
 {
     if (-not (Test-Path -LiteralPath (Join-Path $Package $needed)))
     {
@@ -53,11 +60,13 @@ foreach ($needed in 'bin/AvPx.exe', 'bin/D3DCompiler_43.dll', 'bin/d3dx9_43.dll'
 # tools/check-package-imports.ps1 already finds a library a program imports that is missing; this finds a library nobody imports, which
 # could otherwise come or go unseen: libsmackerenc.dll did, until it left the package. Names are compared in any capitals, as Windows does.
 # The listing asks for hidden files too (-Force): without it Get-ChildItem leaves them out, and a hidden library would pass unseen.
-$programList = Join-Path $PSScriptRoot 'package-programs.txt'
+# The OpenGL package (-OpenGL) is held to its own list, tools/package-programs-opengl.txt, in the same way.
+$programList = if ($OpenGL) { Join-Path $PSScriptRoot 'package-programs-opengl.txt' } else { Join-Path $PSScriptRoot 'package-programs.txt' }
+$programListName = 'tools/' + (Split-Path -Leaf $programList)
 
 if (-not (Test-Path -LiteralPath $programList -PathType Leaf))
 {
-    Stop-Release 'tools/package-programs.txt is missing, so nothing says which programs the package carries'
+    Stop-Release "$programListName is missing, so nothing says which programs the package carries"
 }
 
 $always = @()
@@ -72,7 +81,7 @@ foreach ($line in @(Get-Content -LiteralPath $programList))
 
     if ($line -cnotmatch '^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z')
     {
-        Stop-Release "tools/package-programs.txt has a line that is neither always nor when-imported and a program's name: $line"
+        Stop-Release "$programListName has a line that is neither always nor when-imported and a program's name: $line"
     }
 
     if ($Matches[1] -ceq 'always') { $always += $Matches[2] } else { $whenImported += $Matches[2] }
@@ -80,7 +89,7 @@ foreach ($line in @(Get-Content -LiteralPath $programList))
 
 if ($always.Count -eq 0)
 {
-    Stop-Release 'tools/package-programs.txt names no program every package carries, so a package could hold anything'
+    Stop-Release "$programListName names no program every package carries, so a package could hold anything"
 }
 
 $inBin = @(Get-ChildItem -LiteralPath (Join-Path $Package 'bin') -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
@@ -89,7 +98,7 @@ foreach ($name in $always)
 {
     if (@($inBin | Where-Object { $_ -ieq $name }).Count -eq 0)
     {
-        Stop-Release "bin/$name is not in the package, and tools/package-programs.txt says every package carries it"
+        Stop-Release "bin/$name is not in the package, and $programListName says every package carries it"
     }
 }
 
@@ -97,7 +106,7 @@ foreach ($name in $inBin)
 {
     if (@(($always + $whenImported) | Where-Object { $_ -ieq $name }).Count -eq 0)
     {
-        Stop-Release "bin/$name is in the package, and tools/package-programs.txt doesn't name it: only the programs it names may go out"
+        Stop-Release "bin/$name is in the package, and $programListName doesn't name it: only the programs it names may go out"
     }
 }
 
@@ -160,10 +169,48 @@ if (-not (Get-Content -LiteralPath (Join-Path $Package 'BUILD.txt') -Raw).Contai
 }
 
 # Every shader in this commit, byte for byte. A count of none is a refusal, or a wrong folder would pass.
-$shaderFolder = Join-Path $Repository 'avpx/shaders/hlsl'
-$shaders = @(if (Test-Path -LiteralPath $shaderFolder) { Get-ChildItem -LiteralPath $shaderFolder -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } })
+# The OpenGL package: every OpenGL shader of this commit (avpx/shaders/glsl, with its folders) in shaders/glsl, byte for byte, and no Direct3D
+# shader anywhere in shaders, since its program reads none
+if ($OpenGL)
+{
+    $glslFolder = Join-Path $Repository 'avpx/shaders/glsl'
+    $glslShaders = @(if (Test-Path -LiteralPath $glslFolder) { Get-ChildItem -LiteralPath $glslFolder -Recurse -File | Where-Object { $_.Extension -in '.glsl', '.glslh' } })
 
-if ($shaders.Count -eq 0)
+    if ($glslShaders.Count -eq 0)
+    {
+        Stop-Release 'this commit has no OpenGL shaders'
+    }
+
+    $glslRoot = (Resolve-Path -LiteralPath $glslFolder).Path.TrimEnd('\', '/')
+
+    foreach ($shader in $glslShaders)
+    {
+        $relative = $shader.FullName.Substring($glslRoot.Length + 1) -replace '\\', '/'
+        $inPackage = Join-Path $Package "shaders/glsl/$relative"
+
+        if (-not (Test-Path -LiteralPath $inPackage -PathType Leaf))
+        {
+            Stop-Release "the OpenGL shader $relative is not in the package"
+        }
+
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $inPackage).Hash -cne (Get-FileHash -Algorithm SHA256 -LiteralPath $shader.FullName).Hash)
+        {
+            Stop-Release "the OpenGL shader $relative in the package isn't the one in this commit"
+        }
+    }
+
+    $direct3dShaders = @(if (Test-Path -LiteralPath (Join-Path $Package 'shaders')) { Get-ChildItem -LiteralPath (Join-Path $Package 'shaders') -Recurse -File -Force | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } })
+
+    if ($direct3dShaders.Count -gt 0)
+    {
+        Stop-Release "the Direct3D shader $($direct3dShaders[0].Name) is in the OpenGL package, whose program reads none"
+    }
+}
+
+$shaderFolder = Join-Path $Repository 'avpx/shaders/hlsl'
+$shaders = @(if (-not $OpenGL -and (Test-Path -LiteralPath $shaderFolder)) { Get-ChildItem -LiteralPath $shaderFolder -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } })
+
+if (-not $OpenGL -and $shaders.Count -eq 0)
 {
     Stop-Release 'this commit has no shaders'
 }

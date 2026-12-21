@@ -27,15 +27,40 @@ game's libraries so, for a machine that can't build them (RELEASING.md, "Buildin
 runs the same line. They go into -OutFolder, which is then vcpkg's install folder (they land in <-OutFolder>\<triplet>), and not into the
 repository's vcpkg_installed, so nothing this does can touch the libraries a game build in the same run was made with. A list of every file's
 hash, SHA256SUMS.txt, is written beside them.
+
+-OpenGL makes the package of the game that draws with OpenGL (added 2026-12-21 for the AvP port, for the beta's Windows OpenGL download): the
+same build of the libraries and of AvP.sln, then projects/windows/AvPGL.vcxproj, whose AvPxGL.exe goes into bin as AvPx.exe, so a player
+starts the same name whichever download they took. Its bin is held to tools/package-programs-opengl.txt, which has no D3DX: OpenGL is part
+of Windows, and nothing in that package uses Microsoft's d3dx9_43.dll or D3DCompiler_43.dll, so they and their licence stay out. Its
+shaders folder holds the OpenGL shaders only (shaders/glsl), the ones that program reads. Everything else is the Direct3D package's.
+
+-LinuxInputsFolder <folder> also leaves there what the Linux build needs from this one (added 2026-12-21 for the AvP port): in <folder>\downloads
+the three pinned archives vcpkg downloaded and checked (OpenAL Soft, fmt and fmt's patch; cmake/openal_soft.cmake checks each one's SHA-512
+against the portfiles again), and in <folder>\include the headers of the three libraries we patch, as they are after our patches (ENet,
+ML-DSA, ML-KEM). Archives and headers only: nothing compiled.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$OutFolder,
     [string]$UseVcpkgAt = '',
     [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86',
-    [switch]$LibrariesOnly
+    [switch]$LibrariesOnly,
+    [switch]$OpenGL,
+    [string]$LinuxInputsFolder = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+# -LibrariesOnly builds no game, so there is no package for -OpenGL to change and no headers yet for -LinuxInputsFolder to take
+if ($LibrariesOnly -and ($OpenGL -or $LinuxInputsFolder)) { throw '-LibrariesOnly builds no game: it takes neither -OpenGL nor -LinuxInputsFolder' }
+
+# The Linux build's inputs never go into the package: a folder inside -OutFolder (or -OutFolder itself) would put them in it and in its list of hashes
+if ($LinuxInputsFolder) {
+    $packageFull = [System.IO.Path]::GetFullPath($OutFolder).TrimEnd('\', '/')
+    $linuxFull = [System.IO.Path]::GetFullPath($LinuxInputsFolder).TrimEnd('\', '/')
+    if ($linuxFull -ieq $packageFull -or $linuxFull.StartsWith($packageFull + '\', [System.StringComparison]::OrdinalIgnoreCase) -or $linuxFull.StartsWith($packageFull + '/', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "-LinuxInputsFolder $LinuxInputsFolder is inside the package's folder, -OutFolder ${OutFolder}, so give it a folder of its own"
+    }
+}
 
 $repository = Split-Path -Parent $PSScriptRoot
 Set-Location $repository
@@ -145,6 +170,12 @@ $version = if ($env:VERSION -and ($env:VERSION -cmatch '^(0|[1-9][0-9]{0,5})\.(0
 & $msbuild projects\windows\AvP.sln /nologo /v:minimal /m /p:Configuration=Release /p:Platform=$msbuildPlatform /p:VcpkgManifestInstall=false
 if ($LASTEXITCODE -ne 0) { throw 'The game did not build' }
 
+# The OpenGL program, with -OpenGL: from the same libraries and the same film libraries AvP.sln has just built, into its own folder (ReleaseGL)
+if ($OpenGL) {
+    & $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=$msbuildPlatform /p:VcpkgManifestInstall=false
+    if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
+}
+
 # --- The package: only what the game needs, plus a hash of every file so anyone can check their copy
 New-Item -ItemType Directory -Force $OutFolder | Out-Null
 $release = "projects\windows\$msbuildPlatform\Release"
@@ -156,8 +187,17 @@ $release = "projects\windows\$msbuildPlatform\Release"
 # folder Steam starts it in, which is the game folder. Steam's "Verify integrity of game files" puts its own back. (2026-11-07.)
 $programFolder = Join-Path $OutFolder 'bin'
 New-Item -ItemType Directory -Force $programFolder | Out-Null
-Copy-Item (Join-Path $release 'AvPx.exe') (Join-Path $programFolder 'AvPx.exe')
-Copy-Item (Join-Path $release '*.dll') $programFolder
+if ($OpenGL) {
+    # The OpenGL program, named AvPx.exe, and every library of the build's folder but Microsoft's D3DX, which nothing in this package uses. Only those
+    # two are left out, by name, so a library nobody expected still stops the build below, as it does the Direct3D package's.
+    Copy-Item (Join-Path "projects\windows\$msbuildPlatform\ReleaseGL" 'AvPxGL.exe') (Join-Path $programFolder 'AvPx.exe')
+    $direct3dOnly = 'd3dx9_43.dll', 'D3DCompiler_43.dll'
+    Get-ChildItem -LiteralPath $release -File -Filter '*.dll' | Where-Object { $direct3dOnly -notcontains $_.Name } | Copy-Item -Destination $programFolder
+}
+else {
+    Copy-Item (Join-Path $release 'AvPx.exe') (Join-Path $programFolder 'AvPx.exe')
+    Copy-Item (Join-Path $release '*.dll') $programFolder
+}
 
 # --- Microsoft's C++ runtime, beside the game, so a tester installs nothing (card STATIC-UNDO-1, #125). The game and its libraries are built
 # with /MD, so they take Microsoft's C and C++ runtime from DLLs. Windows 10 and 11 have the C part, the Universal C runtime, as part of
@@ -203,33 +243,38 @@ do {
 # the AvP port): every "always" one, and none it doesn't name. The build's Release folder can hold a library nothing here asked for (one a
 # local build left, or a project added to AvP.sln), and *.dll above copies it all, so the build stops here rather than ship it.
 # tools/check-release-package.ps1 holds a finished package to the same list. The listing asks for hidden files too (-Force), which
-# Get-ChildItem otherwise leaves out.
+# Get-ChildItem otherwise leaves out. The OpenGL package (-OpenGL) is held to its own list, tools/package-programs-opengl.txt, in the same way.
 $alwaysInBin = @()
 $whenImportedInBin = @()
+$programList = if ($OpenGL) { Join-Path $PSScriptRoot 'package-programs-opengl.txt' } else { Join-Path $PSScriptRoot 'package-programs.txt' }
+$programListName = 'tools/' + (Split-Path -Leaf $programList)
 
-foreach ($line in @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package-programs.txt'))) {
+foreach ($line in @(Get-Content -LiteralPath $programList)) {
     if ($line -match '^\s*(#|$)') { continue }
-    if ($line -cnotmatch '^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z') { throw "tools/package-programs.txt has a line that is neither always nor when-imported and a program's name: $line" }
+    if ($line -cnotmatch '^(always|when-imported) ([A-Za-z0-9_]+\.(exe|dll))\z') { throw "$programListName has a line that is neither always nor when-imported and a program's name: $line" }
     if ($Matches[1] -ceq 'always') { $alwaysInBin += $Matches[2] } else { $whenImportedInBin += $Matches[2] }
 }
 
-if ($alwaysInBin.Count -eq 0) { throw 'tools/package-programs.txt names no program every package carries' }
+if ($alwaysInBin.Count -eq 0) { throw "$programListName names no program every package carries" }
 
 $builtNames = @(Get-ChildItem -LiteralPath $programFolder -File -Force | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { $_.Name })
 
 foreach ($name in $alwaysInBin) {
-    if (@($builtNames | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name was not built or copied, and tools/package-programs.txt says every package carries it" }
+    if (@($builtNames | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name was not built or copied, and $programListName says every package carries it" }
 }
 
 foreach ($name in $builtNames) {
-    if (@(($alwaysInBin + $whenImportedInBin) | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name would go in the package, and tools/package-programs.txt doesn't name it: build only what ships, or name it there" }
+    if (@(($alwaysInBin + $whenImportedInBin) | Where-Object { $_ -ieq $name }).Count -eq 0) { throw "bin\$name would go in the package, and $programListName doesn't name it: build only what ships, or name it there" }
 }
 
 # The package's shader folder has the game's shape: the Direct3D 9 shaders in it, the OpenGL ones in its glsl folder (with its own folders).
 # The repository keeps them in avpx/shaders/hlsl/ and avpx/shaders/glsl/: only their shader files are copied, so a note kept beside them stays out.
+# The OpenGL package (-OpenGL) has the OpenGL ones only: its program reads nothing else.
 $packageShaders = Join-Path $OutFolder 'shaders'
 New-Item -ItemType Directory -Force -Path $packageShaders | Out-Null
-Get-ChildItem -LiteralPath 'avpx/shaders/hlsl' -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } | Copy-Item -Destination $packageShaders
+if (-not $OpenGL) {
+    Get-ChildItem -LiteralPath 'avpx/shaders/hlsl' -File | Where-Object { $_.Extension -in '.vsh', '.psh', '.fxh' } | Copy-Item -Destination $packageShaders
+}
 $glslFrom = (Resolve-Path -LiteralPath 'avpx/shaders/glsl').Path
 foreach ($shader in @(Get-ChildItem -LiteralPath $glslFrom -Recurse -File | Where-Object { $_.Extension -in '.glsl', '.glslh' })) {
     $to = Join-Path (Join-Path $packageShaders 'glsl') $shader.FullName.Substring($glslFrom.Length + 1)
@@ -265,6 +310,9 @@ $licences = [ordered]@{
     'D3DX.txt'          = "$installed\dxsdk-d3dx\copyright"
     'Microsoft-VC-Runtime.txt' = 'notices\Microsoft-VC-Runtime.txt'   # ours: what the files are, and where Microsoft's terms are
 }
+
+# The OpenGL package carries no D3DX, so no D3DX licence either: a licence copied for nothing in bin stops the build below
+if ($OpenGL) { $licences.Remove('D3DX.txt') }
 
 $licenceFolder = Join-Path $OutFolder 'licences'
 New-Item -ItemType Directory -Force $licenceFolder | Out-Null
@@ -399,11 +447,37 @@ foreach ($file in @(Get-ChildItem -LiteralPath 'package-files' -Recurse -File)) 
 if (-not (Test-Path (Join-Path $programFolder 'AvPx.exe'))) { throw 'the game was not built, so there is no bin\AvPx.exe' }
 
 # Nothing links to this one: D3DX loads it by name while the game is running, so losing it would give no error here. Without it the game
-# can't compile its shaders on a Windows that doesn't already have it.
-if (-not (Test-Path (Join-Path $programFolder 'D3DCompiler_43.dll'))) { throw 'D3DCompiler_43.dll is not in the package''s bin' }
+# can't compile its shaders on a Windows that doesn't already have it. The OpenGL program compiles its shaders with OpenGL, and has no D3DX.
+if (-not $OpenGL -and -not (Test-Path (Join-Path $programFolder 'D3DCompiler_43.dll'))) { throw 'D3DCompiler_43.dll is not in the package''s bin' }
 
-# The program and its libraries are all in bin, so that's the folder whose links are read
-& (Join-Path $PSScriptRoot 'check-package-imports.ps1') -Package $programFolder -Platform $Platform
+# The program and its libraries are all in bin, so that's the folder whose links are read. The OpenGL package's are read as that program's.
+if ($OpenGL) {
+    & (Join-Path $PSScriptRoot 'check-package-imports.ps1') -Package $programFolder -Platform $Platform -OpenGL
+}
+else {
+    & (Join-Path $PSScriptRoot 'check-package-imports.ps1') -Package $programFolder -Platform $Platform
+}
+
+# What the Linux build needs from this one, with -LinuxInputsFolder (the top of this file says what). Each archive is found once, in vcpkg's downloads
+# (the same folders OpenAL Soft's source is looked for in above): none, or more than one, stops the build rather than hand the Linux build a guess.
+if ($LinuxInputsFolder) {
+    $linuxDownloads = Join-Path $LinuxInputsFolder 'downloads'
+    $linuxInclude = Join-Path $LinuxInputsFolder 'include'
+    New-Item -ItemType Directory -Force $linuxDownloads, $linuxInclude | Out-Null
+    foreach ($pattern in 'kcat-openal-soft-*.tar.gz', 'fmtlib-fmt-*.tar.gz', 'fmt-backport-*.patch') {
+        # The same file in two of those folders is one file: they are told apart by name and SHA-256
+        $found = @($downloadFolders | ForEach-Object { Get-ChildItem -LiteralPath $_ -File -Filter $pattern } | Group-Object { $_.Name + ' ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash })
+        if ($found.Count -ne 1) { throw "vcpkg's downloads ($($downloadFolders -join ', ')) hold $($found.Count) different files named $pattern, and the Linux build needs exactly one" }
+        Copy-Item -LiteralPath $found[0].Group[0].FullName -Destination $linuxDownloads
+    }
+    foreach ($name in 'enet', 'mldsa-native', 'mlkem-native') {
+        $from = Join-Path $repository "vcpkg_installed\$triplet\include\$name"
+        if (-not (Test-Path -LiteralPath $from -PathType Container)) { throw "$from isn't there: the Linux build includes <$name/...>" }
+        Copy-Item -Recurse -LiteralPath $from -Destination (Join-Path $linuxInclude $name)
+    }
+    $linuxRoot = (Resolve-Path -LiteralPath $LinuxInputsFolder).Path
+    Get-ChildItem -Recurse -File $linuxRoot | ForEach-Object { 'for the Linux build: {0}  {1} bytes' -f $_.FullName.Substring($linuxRoot.Length + 1), $_.Length }
+}
 
 "$env:GITHUB_REF_NAME $(git rev-parse HEAD)" | Out-File -Encoding ascii (Join-Path $OutFolder 'BUILD.txt')
 
