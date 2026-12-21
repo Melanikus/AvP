@@ -2,8 +2,8 @@
 
 This file lists what we have taken out of this repository, why it went, and how to get it back.
 
-The game has one build today: 32-bit Windows, Direct3D 9, Visual Studio 2026 (`projects/windows`). Code that build never
-compiles gets removed, because nobody can test it and the tools that check our code can't always reach it. But some of it
+The game has Windows builds (32-bit and 64-bit, Direct3D 9 and OpenGL, Visual Studio 2026, `projects/windows`) and a Linux build
+(64-bit, OpenGL, CMake). Code that none of the builds compiles gets removed, because nobody can test it and the tools that check our code can't always reach it. But some of it
 is the only record of how something worked, so nothing goes without a row here.
 
 **If you remove code, add a row.**
