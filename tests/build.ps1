@@ -17,7 +17,7 @@
 # The .args file comes last on the compiler's line, so it can end with /link and settings for the linker.
 # Run it from anywhere, in PowerShell:  tests/build.ps1
 # To build only one test:  tests/build.ps1 -Only name
-# To build only part 0 of 4 (counted from 0), as the Unit tests check does:  tests/build.ps1 -Part 0 -Parts 4
+# To build only part 0 of 4 (counted from 0), the share a machine runs:  tests/build.ps1 -Part 0 -Parts 4
 # To build for 64-bit Windows:  tests/build.ps1 -Platform x64 (x86, the 32-bit game's, when it isn't given: the command lines are then exactly what they were)
 # The programs land in $env:RUNNER_TEMP\avp-tests. Outside the automatic checks, they land in AvP-test-out\tests\<this copy's folder name>,
 # next to the repository: a folder of this copy's own, so a build here never empties another copy's (modified 2026-11-21, below). Not the
@@ -45,6 +45,9 @@
 #   on, round again, so every test is in exactly one part and a new one joins a part with no change anywhere. A part's number that makes no sense is
 #   refused, never read as "every test" or "none". The names of the tests built are written to built.txt beside them, one to a line, so the step
 #   that runs them runs exactly those.
+#
+# Modified 2026-12-21 for the AvP port: the Unit tests check builds every test once, in one job, and its four parts only run them (they install no
+#   compiler and build no library: .github/workflows/tests.yml, unit-tests-build). -Part and -Parts stay for a machine that wants just one share.
 #
 # Modified 2026-12-18 for the AvP port:
 #   a test that stands in for some of the game's own headers with #pragma include_alias is compiled with the compiler's own list of every file
