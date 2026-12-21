@@ -521,6 +521,12 @@ jobs:
             }
           }
 
+          # EVERY FILE IS SENT ONCE IN THE WHOLE STEP. Two packages can hold the same bytes (Microsoft's runtime DLLs, and our own libraries when both Windows builds make the same ones), and
+          # VirusTotal answers 409 to a second upload of bytes it is still analysing from the first (it stopped three runs of ours, about 10 minutes after the first upload). So what a package's
+          # file came to is kept here by its SHA-256, and a later package's file with the same bytes takes those counts and is not sent again: they are the counts of an analysis this run
+          # started, of exactly those bytes. A package's own file (the zip or the tar) is always sent.
+          $alreadyCounted = @{}
+
           foreach ($package in $packages)
           {
             "===== $package"
@@ -553,14 +559,18 @@ jobs:
             if ($alone.Count -eq 0) { throw 'No file in the zip starts as a program does, so it is not the package the build makes' }
             "Sent alone, as programs (their first bytes are MZ or ELF): $(@($alone | ForEach-Object { $_[1] }) -join ', '). Covered by the zip's own scan only: $(if ($coveredByZip.Count) { $coveredByZip -join ', ' } else { 'none' })."
             $sent = @()
+            $reused = @{}
             foreach ($program in $alone)
             {
               $fileSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $program[0]).Hash.ToLowerInvariant()
               $sent += ,@($program[1], $fileSha)
-              if (-not $started.Contains($fileSha)) { $started[$fileSha] = Send-One $program[0] $fileSha $program[1] }
+              if ($alreadyCounted.ContainsKey($fileSha)) { $reused[$fileSha] = $alreadyCounted[$fileSha] }
+              elseif (-not $started.Contains($fileSha)) { $started[$fileSha] = Send-One $program[0] $fileSha $program[1] }
             }
-            "Analyses started: $($started.Count) (the zip, and $($started.Count - 1) different programs of the $($alone.Count + $coveredByZip.Count) files in it). Waiting for them all."
+            "Analyses started: $($started.Count) (the zip, and $($started.Count - 1) different programs of the $($alone.Count + $coveredByZip.Count) files in it); $($reused.Count) files are the same bytes as ones counted for an earlier package, and take those counts. Waiting for them all."
             $counted = Wait-All $started
+            foreach ($fileSha in @($reused.Keys)) { $counted[$fileSha] = $reused[$fileSha] }
+            foreach ($fileSha in @($counted.Keys)) { $alreadyCounted[$fileSha] = $counted[$fileSha] }
 
             # What it found about the zip, for the last job: how many scanners called it malicious, how many suspicious, and how many gave an answer
             $counts = $counted[$sha]

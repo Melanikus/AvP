@@ -4237,6 +4237,11 @@ Check ($askStep.Contains('Get-ChildItem -LiteralPath $root -Recurse -File -Force
 Check ($askStep.Contains('$linux = $read -eq 4 -and $head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46')) 'and a Linux program or library is told by its first four bytes, 0x7F and ELF'
 Check ($askStep.Contains('"Sent alone, as programs (their first bytes are MZ or ELF): ') -and $askStep.Contains("Covered by the zip's own scan only: ")) 'one line says which files went alone and which the zip covered'
 Check-Order $askStep '$started[$sha] = Send-One $zip $sha' 'Send-One $program[0] $fileSha $program[1]' 'the zip is sent first, then the programs'
+# One send for every file in the whole step (VirusTotal answers 409 to a second upload of the same bytes about 10 minutes after the first, which stopped three of our runs): what a package's file came to is kept by its SHA-256, and a later package's file with the same bytes takes those counts and is not sent again; a package's own file is always sent
+Check ($askStep.Contains('$alreadyCounted = @{}') -and $askStep.Contains('if ($alreadyCounted.ContainsKey($fileSha)) { $reused[$fileSha] = $alreadyCounted[$fileSha] }') -and $askStep.Contains('elseif (-not $started.Contains($fileSha)) { $started[$fileSha] = Send-One $program[0] $fileSha $program[1] }')) 'a file that an earlier package already had counted is not sent again, and takes those counts'
+Check ($askStep.Contains('foreach ($fileSha in @($reused.Keys)) { $counted[$fileSha] = $reused[$fileSha] }') -and $askStep.Contains('foreach ($fileSha in @($counted.Keys)) { $alreadyCounted[$fileSha] = $counted[$fileSha] }')) 'and what each package came to is kept for the next, by the file''s SHA-256'
+Check-Order $askStep '$alreadyCounted = @{}' 'foreach ($package in $packages)' 'the table is made once, before the packages, not inside the loop that would empty it for each'
+Check ($askStep.Contains('$started[$sha] = Send-One $zip $sha') -and -not $askStep.Contains('$alreadyCounted.ContainsKey($sha)')) 'while a package''s own file is always sent'
 $pickText = [regex]::Match($askStep, '(?s)function Test-Program\(\[string\]\$path\)\n {10}\{\n.*?\n {10}\}\n').Value
 Check ($pickText.Length -gt 0) 'the pick of the programs can be read'
 if ($pickText.Length -gt 0)
