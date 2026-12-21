@@ -4122,7 +4122,7 @@ Check ($scanJob -match '(?m)^        package: \[win-x64-DirectX9, win-x64-OpenGL
 Check ($publishJob.Contains("`$packages = [ordered]@{ 'win-x64-DirectX9' = 'zip'; 'win-x64-OpenGL' = 'zip'; 'linux-x64-OpenGl' = 'tar.gz' }")) 'and the draft takes exactly those three, and nothing else'
 Check ($scanJob.Contains("if (`$env:PACKAGE -cnotin 'win-x64-DirectX9', 'win-x64-OpenGL', 'linux-x64-OpenGl') { throw") -and $buildJob.Contains("if (`$env:PACKAGE -cnotin 'win-x64-DirectX9', 'win-x64-OpenGL') { throw")) 'a leg that is not one of them stops'
 Check ($buildJob.Contains('-Platform x64 -OutFolder "$env:RUNNER_TEMP\package" -LinuxInputsFolder "$env:RUNNER_TEMP\pinned-sources"') -and $buildJob.Contains('-Platform x64 -OpenGL -OutFolder "$env:RUNNER_TEMP\package"') -and -not $buildJob.Contains('-Platform x86')) 'both Windows packages are 64-bit and nothing builds the 32-bit one (issue #470)'
-Check ($buildJob.Contains('-Commit $env:GITHUB_SHA -OpenGL')) 'the OpenGL package is checked as the OpenGL package'
+Check ($buildJob.Contains('./tools/check-release-package.ps1 -OpenGL -Package "$env:RUNNER_TEMP\package" -Commit $env:GITHUB_SHA')) 'the OpenGL package is checked as the OpenGL package'
 Check-Order $buildLinuxJob 'tools/make-linux-package.sh' 'actions/upload-artifact' 'the Linux package is made before it goes anywhere'
 Check ($buildLinuxJob.Contains('bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-$label-linux-x64-OpenGl.tar.gz" --version "$VERSION"')) 'by the script every pull request runs too (game-build.yml)'
 Check-Order $buildJob 'tools/build-and-package.ps1' 'tools/check-release-package.ps1' 'the package is checked after it is made'

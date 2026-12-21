@@ -143,7 +143,7 @@ jobs:
       - name: Refuse an OpenGL package with anything missing
         if: matrix.package == 'win-x64-OpenGL'
         shell: pwsh
-        run: ./tools/check-release-package.ps1 -Package "$env:RUNNER_TEMP\package" -Commit $env:GITHUB_SHA -OpenGL
+        run: ./tools/check-release-package.ps1 -OpenGL -Package "$env:RUNNER_TEMP\package" -Commit $env:GITHUB_SHA
 
       # Once the package is checked: the symbols and map of the game and its two film libraries, to name the place of a crash in
       # this build. They're never in the package. This is open source, so they hold nothing secret, and the folders they name are
