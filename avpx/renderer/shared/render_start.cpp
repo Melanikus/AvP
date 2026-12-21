@@ -248,6 +248,12 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.lightOneEchoEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEcho", "shadowBlur.vsh", "lightOneEcho.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightOneEchoWavesEffect = EchoSense_On ? d3d.effectSystem->Add("lightOneEchoWaves", "shadowBlur.vsh", "lightOneEchoWaves.psh", d3d.mainDecl) : kNullEffectID;
 	d3d.lightLampShineEffect = d3d.effectSystem->Add("lightLampShine", "shadowBlur.vsh", "lightLampShine.psh", d3d.mainDecl);
+	// The shoulder lamp's light on the glass itself (lightLampGlass.psh, d3d_render.cpp DrawTheLampOnTheGlass; added 2026-12-21 for the AvP port): Direct3D 9's own, as the pass that uses it is
+#ifdef USE_D3D9
+	d3d.lightLampGlassEffect = d3d.effectSystem->Add("lightLampGlass", "lightLampGlass.vsh", "lightLampGlass.psh", d3d.mainDecl);
+#else
+	d3d.lightLampGlassEffect = kNullEffectID;
+#endif
 	// The sun (avpx/game/weather-water/sun_light.h; added 2026-12-05 for the AvP port): its light on the screen, and its shadow picture of the level's fixed buffer
 	d3d.lightSunEffect = d3d.effectSystem->Add("lightSun", "shadowBlur.vsh", "lightSun.psh", d3d.mainDecl);
 	// the same pass when the star is a black hole (avpx/game/weather-water/sun_light.h, A BLACK HOLE FOR A SUN; added 2026-12-06 for the AvP port)

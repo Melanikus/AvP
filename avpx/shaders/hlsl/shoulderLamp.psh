@@ -33,18 +33,17 @@
 // (kShoulderLampPaintedAim and kShoulderLampPaintedFollowing in 3dc/shoulder_lamp.h, which is where a change goes; they need a rebuild). (Modified 2026-12-08 for the AvP
 // port: they were copied here, as kAim and kFollowing.)
 
-// THE SPOT'S SIZE AS BUILT: how far it reaches from its middle, unless the LAMPSPOTSIZE command says otherwise. The spot's edges are worked out for this size, and a different one
-// is the same shape seen nearer or further. This has to be the same number as kShoulderLampSpotSize in shoulder_lamp.h, which is where a change has to go as well.
-static const float kSizeAtFarEnd = 0.21f;
+// THE SPOT'S SIZE comes from the game, in Edges and Spot.x: the cone's own size on the screen, from LAMPCONE and the field of view, so the painted spot and the real light are one
+// size (ShoulderLamp_SpotEdges in 3dc/shoulder_lamp.h). (Modified 2026-12-21 for the AvP port: it was a fixed number here, 0.21 of the screen's height, whatever the cone.)
 
 // How far the cone reaches from its line, where it leaves the shoulder.
 static const float kSizeAtShoulder = 0.02f;
 
-// How much of the spot's and the cone's edge is a soft slope, from 0 for a hard line to 1 for soft all the way in. The saved look was 0.6.
+// How much of the cone's edge is a soft slope, from 0 for a hard line to 1 for soft all the way in. The saved look was 0.6. (Modified 2026-12-21 for the AvP port: the spot's
+// edges were this too; they're the cone's angles now, from the game, and the hot middle's size and softness are kShoulderLampMiddleSize and kShoulderLampMiddleSoftness there.)
 static const float kEdgeSoftness = 0.48f;
 
-// How big the spot's brighter middle is, as a part of the spot's size, and how much of its light is in that middle, from 0 to 1. The saved look was 0.55 and 0.5.
-static const float kMiddleSize = 0.55f;
+// How much of the spot's light is in its brighter middle, from 0 to 1. The saved look was 0.5.
 static const float kLightInTheMiddle = 0.5f;
 
 // THE CONE'S BRIGHTNESS: the haze it adds to the picture, as a colour from 0 to 1, where it's strongest. It can't show anything of what's behind it, whatever this is.
@@ -87,8 +86,9 @@ float4 Lamp : register(c0);
 // .xy isn't read here any more: the game sends the spot's middle itself, in Middle. (Modified 2026-12-08 for the AvP port.)
 float4 Swing : register(c1);
 
-// What the LAMPSPOTSIZE and LAMPINTENSITY commands ask for: see ShoulderLamp_SpotNumbers. .x is the spot's size now, which is also how wide the cone is where it arrives.
-// .y is kSizeAtFarEnd over that, which turns a distance into what it would be at the size the edges are worked out for. .z is how strong the spot is, where 1 is as built.
+// See ShoulderLamp_SpotNumbers. .x is how far the spot reaches, where its light is gone, which is also how wide the cone is where it arrives. .y is where its light starts
+// to fall (not read here: Edges has it ready). .z is how strong the spot is, where 1 is as built: LAMPINTENSITY. (Modified 2026-12-21 for the AvP port: .x was LAMPSPOTSIZE,
+// .y 0.21 over it.)
 // .w is one over the spot's half-distance on walls, or 0 for no fall at all: LAMPSPOTHALFDISTANCE. (Modified 2026-11-14 by Melanikus (Dietrich): .w was 0.)
 float4 Spot : register(c2);
 
@@ -103,10 +103,27 @@ float4 Beam : register(c3);
 // can't draw them), and then the spot lights everything, as it always did. .w is 0. Added 2026-12-08 for the AvP port.
 float4 Middle : register(c4);
 
+// THE SPOT'S EDGES, from the game, ready to use (ShoulderLamp_SpotEdges in 3dc/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 0 where its light
+// starts to fall, at the cone's inside angle, and 1 where it's gone, at the outside angle; times .z plus .w is the same for the hot middle. Ready-made, because they cost
+// this full shader no more than fixed numbers did. Added 2026-12-21 for the AvP port.
+float4 Edges : register(c5);
+
+// THE SPILL, from the game, ready to use (ShoulderLamp_SpillNumbers in 3dc/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 1 inside the cone and
+// 0 at the spill's edge, in a straight line, and .z is how strong it is, LAMPSPILL: the faint light round the spot that the real light gives too. The spot is the brighter
+// of the two. Added 2026-12-21 for the AvP port, with the spill on as built.
+float4 Spill : register(c6);
+
 // 1 well inside the edge, 0 outside it, and a slope between
 float Inside(float distance, float edge)
 {
     return 1.0f - smoothstep(edge * (1.0f - kEdgeSoftness), edge, distance);
+}
+
+// The same slope, for an edge given as where along it this is: 0 or less is inside, 1 or more outside
+float Falls(float along)
+{
+    float t = saturate(along);
+    return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR
@@ -124,8 +141,8 @@ float4 ps_main(in PS_INPUT In) : COLOR
     float3 haze = kHaze * cone;
 
     // The spot, with a wide layer and a smaller one, so that it has a hot middle with no edge of its own
-    float fromAim = distance(here, aim) * Spot.y;
-    float spot = lerp(Inside(fromAim, kSizeAtFarEnd), Inside(fromAim, kSizeAtFarEnd * kMiddleSize), kLightInTheMiddle) * Spot.z;
+    float fromAim = distance(here, aim);
+    float spot = max(lerp(Falls(fromAim * Edges.x + Edges.y), Falls(fromAim * Edges.z + Edges.w), kLightInTheMiddle), saturate(fromAim * Spill.x + Spill.y) * Spill.z) * Spot.z;
 
     // The wall's own colour, less the further away it is, and only as much of it as Lamp.z says. With no pictures to read, DrawShoulderLamp leaves these stages empty, which
     // reads as black, and black adds nothing.

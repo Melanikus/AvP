@@ -6698,7 +6698,9 @@ bool ToyShadows_ShoulderLampIsChosen()
 
 static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int most)
 {
-	if (!ToyShadowsLightsByPixel || !ToyShadows_VolumesInThisView() || !ShoulderLamp_CanBeALight() || !Player)
+	// With the shadows off it is still the same real light, only without its shadow (modified 2026-12-21 for the AvP port: it was left out then, and the
+	// painted spot alone drew a different, smaller lamp; the cost is that, like every light without its shadow, it reaches what a wall hides from the shoulder)
+	if (!ToyShadowsLightsByPixel || !ShoulderLamp_CanBeALight() || !Player)
 	{
 		return;
 	}
@@ -6714,7 +6716,7 @@ static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int mos
 	shoulderLampLight.LightWorld.vy = toyCameraWorld.vy + (int)(axes[3] * from[0] + axes[4] * from[1] + axes[5] * from[2]);
 	shoulderLampLight.LightWorld.vz = toyCameraWorld.vz + (int)(axes[6] * from[0] + axes[7] * from[1] + axes[8] * from[2]);
 	shoulderLampLight.LightBright = (int)(ShoulderLamp_Flicker(RenderSeam_FlickerSeconds()) * (float)ONE_FIXED);   // the wall clock, unless -renderfixedtime
-	shoulderLampLight.LightRange = kShoulderLampRange;
+	shoulderLampLight.LightRange = (int)ShoulderLamp_Range();   // LAMPRANGE (modified 2026-12-21 for the AvP port: it was kShoulderLampRange, fixed)
 	shoulderLampLight.RedScale = kShoulderLampRed;
 	shoulderLampLight.GreenScale = kShoulderLampGreen;
 	shoulderLampLight.BlueScale = kShoulderLampBlue;
@@ -6871,7 +6873,7 @@ static void LampBeams_TakeWalls(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr)
 
 			for (int b = 0; b < numLampBeams && !nearABeam; b++)
 			{
-				nearABeam = LampVolume_MayBeHit(wall, lampBeams[b].from, lampBeams[b].aim, kLampVolumeReach);
+				nearABeam = LampVolume_MayBeHit(wall, lampBeams[b].from, lampBeams[b].aim, kLampVolumeReach * (float)(ShoulderLamp_Range() / (double)kShoulderLampRange), (float)ShoulderLamp_ConeOutside());   // LAMPCONE's edge (modified 2026-12-21 for the AvP port)
 			}
 
 			if (!nearABeam)
@@ -6918,8 +6920,11 @@ int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indice
 		return 0;
 	}
 
-	int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, lampBeamWallsNearOne, kLampBeamMostWalls);
-	int const triangles = LampVolume_Build(beam.from, beam.aim, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);
+	// As wide as the real light: LAMPCONE's cone, which a network game keeps as built (modified 2026-12-21 for the AvP port: the beam had a fixed cone of its own)
+	// ... and as far as the real light reaches: kLampVolumeReach at its range as built, scaled with LAMPRANGE (added 2026-12-21, in the review)
+	LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside(), kLampVolumeReach * (float)(ShoulderLamp_Range() / (double)kShoulderLampRange) };
+	int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, cone.reach, cone.outside, lampBeamWallsNearOne, kLampBeamMostWalls);
+	int const triangles = LampVolume_Build(beam.from, beam.aim, cone, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);
 
 	return LampVolume_Parts(triangles, air, pool, first);
 }
@@ -6962,7 +6967,7 @@ static void ConsiderTheOtherLamps(ToyFoundLight *found, int *numFound, int most)
 
 		// Each marine's lamp flickers in its own time. Together, they'd look like one light with a loose wire.
 		light.LightBright = (int)(ShoulderLamp_Flicker(RenderSeam_FlickerSeconds() + (double)(lamp->owner % 64)) * lamp->strength * (float)ONE_FIXED);
-		light.LightRange = kShoulderLampRange;
+		light.LightRange = (int)ShoulderLamp_Range();   // as the player's lamp, LAMPRANGE (modified 2026-12-21 for the AvP port)
 		light.RedScale = kShoulderLampRed;
 		light.GreenScale = kShoulderLampGreen;
 		light.BlueScale = kShoulderLampBlue;

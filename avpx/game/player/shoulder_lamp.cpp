@@ -28,6 +28,8 @@ static int lampLook = kShoulderLampLookAsBuilt;   // LAMPLOOK (shoulder_lamp.h; 
 // The lamp's look, R-LAMP-1 (shoulder_lamp.h). Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
 static double lampStrength = kShoulderLampStrength;
 static double lampHalfDistance = kShoulderLampHalfDistance;
+static double lampRange = (double)kShoulderLampRange;
+static double autoByRange = 0.0;   // LAMPAUTOBYRANGE, in metres: 0 is off
 static double coneInside = kShoulderLampConeInside;
 static double coneOutside = kShoulderLampConeOutside;
 static double lampSpill = kShoulderLampSpill;
@@ -345,6 +347,65 @@ double ShoulderLamp_HalfDistance()
 	return lampHalfDistance;
 }
 
+double ShoulderLamp_Range()
+{
+	return lampRange;
+}
+
+void ShoulderLamp_SetRange(double millimetres)
+{
+	lampRange = Within(millimetres, kShoulderLampFewestRange, kShoulderLampMostRange);
+}
+
+// LAMPAUTOBYRANGE (shoulder_lamp.h): the rules, worked out from the lamp as built at kShoulderLampAutoAsBuilt, so that there they give it again, to rounding
+void ShoulderLamp_AutoByRangeNumbers(double metres, double *seven)
+{
+	double const m = Within(metres, kShoulderLampAutoLeast, kShoulderLampAutoMost);
+	double const doublings = log(m / kShoulderLampAutoAsBuilt) / log(2.0);   // 0 as built, 1 at twice that, -2 at a quarter
+	double const degrees = 3.14159265358979 / 180.0;
+	double const builtOutside = acos(kShoulderLampConeOutside);
+	double const builtPart = acos(kShoulderLampConeInside) / builtOutside;   // the inside angle as a part of the outside, as built
+	double const outside = builtOutside - kShoulderLampAutoNarrowsPerDoubling * degrees * doublings;
+	double const inside = outside * (builtPart + kShoulderLampAutoSharperPerDoubling * doublings);
+	double const intoTheSpot = tan(builtOutside) / tan(outside);          // the flood's light put into a narrower spot, or spread over a wider flood
+
+	seven[0] = m * 1000.0;
+	seven[1] = cos(inside);
+	seven[2] = cos(outside);
+	seven[3] = kShoulderLampStrength * intoTheSpot;
+	seven[4] = kShoulderLampIntensity * intoTheSpot;
+	seven[5] = seven[0] * kShoulderLampAutoHalfOfRange;
+	seven[6] = kShoulderLampSpill / intoTheSpot;
+}
+
+double ShoulderLamp_AutoByRange()
+{
+	return autoByRange;
+}
+
+void ShoulderLamp_SetAutoByRange(double metres)
+{
+	// 0, or anything that isn't above it (a NaN too), is off: each setting stays its own
+	if (!(metres > 0.0))
+	{
+		autoByRange = 0.0;
+		return;
+	}
+
+	double seven[7];
+
+	autoByRange = Within(metres, kShoulderLampAutoLeast, kShoulderLampAutoMost);
+	ShoulderLamp_AutoByRangeNumbers(autoByRange, seven);
+
+	// Each through its own setter, so each stays inside its own limits whatever the rules give
+	ShoulderLamp_SetRange(seven[0]);
+	ShoulderLamp_SetCone(seven[1], seven[2]);
+	ShoulderLamp_SetStrength(seven[3]);
+	ShoulderLamp_SetIntensity(seven[4]);
+	ShoulderLamp_SetHalfDistance(seven[5]);
+	ShoulderLamp_SetSpill(seven[6]);
+}
+
 void ShoulderLamp_SetHalfDistance(double millimetres)
 {
 	lampHalfDistance = Within(millimetres, kShoulderLampFewestHalfDistance, kShoulderLampMostHalfDistance);
@@ -491,6 +552,17 @@ bool ShoulderLamp_HalfDistanceFromWords(const char *words, unsigned int length, 
 	return PlainNumberWithin(words, length, kShoulderLampFewestHalfDistance, kShoulderLampMostHalfDistance, millimetres);
 }
 
+bool ShoulderLamp_RangeFromWords(const char *words, unsigned int length, double *millimetres)
+{
+	return PlainNumberWithin(words, length, kShoulderLampFewestRange, kShoulderLampMostRange, millimetres);
+}
+
+// LAMPAUTOBYRANGE's metres: 0 (off), or a number up to kShoulderLampAutoMost; between 0 and kShoulderLampAutoLeast it's taken as the least (ShoulderLamp_SetAutoByRange)
+bool ShoulderLamp_AutoByRangeFromWords(const char *words, unsigned int length, double *metres)
+{
+	return PlainNumberWithin(words, length, 0.0, kShoulderLampAutoMost, metres);
+}
+
 bool ShoulderLamp_ConeFromWords(const char *words, unsigned int length, double *inside, double *outside)
 {
 	unsigned int firstLength = 0;
@@ -601,13 +673,15 @@ bool ShoulderLamp_PutSpotBack()
 	bool const wasChanged = spotSize != kShoulderLampSpotSize || spotIntensity != kShoulderLampIntensity || lampLook != kShoulderLampLookAsBuilt ||
 		lampStrength != kShoulderLampStrength || lampHalfDistance != kShoulderLampHalfDistance || coneInside != kShoulderLampConeInside ||
 		coneOutside != kShoulderLampConeOutside || lampSpill != kShoulderLampSpill || shoulderAcross != kShoulderLampShoulderAcross ||
-		shoulderDown != kShoulderLampShoulderDown || spotHalfDistance != kShoulderLampSpotHalfDistance;
+		shoulderDown != kShoulderLampShoulderDown || spotHalfDistance != kShoulderLampSpotHalfDistance || lampRange != (double)kShoulderLampRange || autoByRange != 0.0;
 
 	spotSize = kShoulderLampSpotSize;
 	spotIntensity = kShoulderLampIntensity;
 	lampLook = kShoulderLampLookAsBuilt;
 	lampStrength = kShoulderLampStrength;
 	lampHalfDistance = kShoulderLampHalfDistance;
+	lampRange = (double)kShoulderLampRange;
+	autoByRange = 0.0;
 	coneInside = kShoulderLampConeInside;
 	coneOutside = kShoulderLampConeOutside;
 	lampSpill = kShoulderLampSpill;
@@ -643,12 +717,109 @@ bool ShoulderLamp_LookFromWords(const char *words, unsigned int length, int *loo
 	return true;
 }
 
-void ShoulderLamp_SpotNumbers(float *four)
+// How far from the spot's middle an angle from the lamp's middle lands, given as its cosine, in parts of the screen's height: tan(angle) * yScale / 2, times
+// LAMPSPOTSIZE (shoulder_lamp.h, ShoulderLamp_SpotEdges). A yScale that isn't a sensible number, which the projection never gives, is taken as a 75 degree
+// field of view's, so nothing below can divide by nothing. Sensible is up to 4000: a 1 degree zoom's 115, times the most LandsNearness (16), is 1833. Added
+// 2026-12-21 for the AvP port (the top was 100, which a 1 degree zoom passed: changed the same day, in the review).
+static double SpotRadius(double coneCos, float yScale)
 {
-	four[0] = (float)spotSize;
-	four[1] = (float)(kShoulderLampSpotSize / spotSize);
+	double const fieldOfView75 = 1.3032253728;   // 1 / tan(37.5 degrees)
+	double const scale = (yScale > 0.05f && yScale < 4000.0f) ? (double)yScale : fieldOfView75;
+	double const sine = sqrt(1.0 - coneCos * coneCos);   // the cone's limits keep its cosine from 0.70 to 0.995, so this is never 0 and the tangent is finite
+
+	return sine / coneCos * scale * 0.5 * spotSize;
+}
+
+void ShoulderLamp_SpotEdges(float yScale, float *four)
+{
+	double const startsFalling = SpotRadius(coneInside, yScale);
+	double const gone = SpotRadius(coneOutside, yScale);   // the cone's limits keep outside at least kShoulderLampConeGap below inside, so this is further out
+	double const middleGone = startsFalling * kShoulderLampMiddleSize;
+	double const middleFalls = middleGone * (1.0 - kShoulderLampMiddleSoftness);
+
+	four[0] = (float)(1.0 / (gone - startsFalling));
+	four[1] = (float)(-startsFalling / (gone - startsFalling));
+	four[2] = (float)(1.0 / (middleGone - middleFalls));
+	four[3] = (float)(-middleFalls / (middleGone - middleFalls));
+}
+
+void ShoulderLamp_SpillNumbers(float yScale, float *four)
+{
+	double const full = SpotRadius(coneInside, yScale);
+	double const gone = SpotRadius(kShoulderLampSpillEdge, yScale);   // the spill's edge is well outside the cone's inside (the cone's limits), so this is further out
+
+	four[0] = (float)(-1.0 / (gone - full));
+	four[1] = (float)(gone / (gone - full));
+	four[2] = (float)lampSpill;
+	four[3] = 0.0f;
+}
+
+void ShoulderLamp_SpotNumbers(float yScale, float *four)
+{
+	four[0] = (float)SpotRadius(coneOutside, yScale);
+	four[1] = (float)SpotRadius(coneInside, yScale);
 	four[2] = (float)spotIntensity;
 	four[3] = spotHalfDistance == 0.0 ? 0.0f : (float)(1.0 / spotHalfDistance);   // R-LAMP-1 (modified 2026-11-14 by Melanikus (Dietrich))
+}
+
+// Where the lamp's light lands (shoulder_lamp.h, ShoulderLamp_SetWhereItLands): until it's told, the aim itself
+static float landsAcross = 0.0f;
+static float landsDown = 0.0f;
+static float landsNearness = 1.0f;
+static bool landsIsKnown = false;
+
+void ShoulderLamp_Axis(double *threeAcrossDownAhead)
+{
+	// From the lamp, at the shoulder (its "up" turned to "down"), to where it's aimed: kShoulderLampAimsAt ahead, moved by the robot arm's aim
+	double const way[3] =
+	{
+		aimAcross * kShoulderLampAimsAt - (double)placeFromEyes[0],
+		aimDown * kShoulderLampAimsAt + (double)placeFromEyes[1],
+		kShoulderLampAimsAt - (double)placeFromEyes[2]
+	};
+	double const length = sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);   // never 0: the aim is kShoulderLampAimsAt ahead, and the lamp is a hand's width from the eyes
+
+	for (int i = 0; i < 3; i++)
+	{
+		threeAcrossDownAhead[i] = way[i] / length;
+	}
+}
+
+void ShoulderLamp_SetWhereItLands(const double *threeAcrossDownAhead)
+{
+	double const across = threeAcrossDownAhead[0], down = threeAcrossDownAhead[1], ahead = threeAcrossDownAhead[2];
+
+	// Not well ahead of the eyes, or not a number at all (a NaN fails every comparison): drawn on the aim, as it always was
+	if (!(ahead >= kShoulderLampNearestLanding) || !(fabs(across) < 1.0e7) || !(fabs(down) < 1.0e7) || !(ahead < 1.0e7))
+	{
+		landsIsKnown = false;
+		return;
+	}
+
+	double const fromLamp[3] = { across - (double)placeFromEyes[0], down + (double)placeFromEyes[1], ahead - (double)placeFromEyes[2] };
+
+	landsAcross = (float)(across / ahead);
+	landsDown = (float)(down / ahead);
+	double const nearness = sqrt(fromLamp[0] * fromLamp[0] + fromLamp[1] * fromLamp[1] + fromLamp[2] * fromLamp[2]) / ahead;
+
+	// Never more than kShoulderLampMostNearness, so with the field of view's scale it multiplies it stays inside what SpotRadius takes, even at a 1 degree zoom
+	landsNearness = (float)(nearness < kShoulderLampMostNearness ? nearness : kShoulderLampMostNearness);
+	landsIsKnown = true;
+}
+
+float ShoulderLamp_LandsAcross()
+{
+	return landsIsKnown ? landsAcross : (float)aimAcross;
+}
+
+float ShoulderLamp_LandsDown()
+{
+	return landsIsKnown ? landsDown : (float)aimDown;
+}
+
+float ShoulderLamp_LandsNearness()
+{
+	return landsIsKnown ? landsNearness : 1.0f;
 }
 
 float ShoulderLamp_AimAcross()
