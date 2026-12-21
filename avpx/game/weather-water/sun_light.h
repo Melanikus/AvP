@@ -1399,7 +1399,22 @@ namespace SunSums
 	//   - WHEN: only for the air named kDotsAir, and only when a size was asked for: -1 is none, and leaves the lattice's own colours.
 	//     sun_light.cpp gives the dots' colour to the row before the thickness works on it (SunLight_AirNow), so at thickness 0, no
 	//     lattice, the sky is Earth's whatever the dots.
-	char const kDotsAir[] = "CDSE-QDOT";
+	// ONE NAME FOR THE WHOLE PROGRAM (2026-12-21). The name was an array written here, in a header: each file that includes it got an
+	// array of its own, and inline functions (DotsChangeThisAir below, SunSettings::RowOf's table) took its ADDRESS, which then differs
+	// from file to file. C++ forbids that (an inline function must be the same in every file), and the editor's build with the
+	// sanitizers refused to link it. The words are now a static member of a class template, which C++ makes one object for the
+	// whole program even though it is written in a header (an inline variable would do the same, but needs C++17, and the game's
+	// Windows build compiles as C++14). kDotsAir holds its address, so every use reads one and the same value.
+	template <typename OneForTheProgram = void>
+	struct DotsAirName
+	{
+		static const char words[];
+	};
+
+	template <typename OneForTheProgram>
+	const char DotsAirName<OneForTheProgram>::words[] = "CDSE-QDOT";
+
+	const char *const kDotsAir = DotsAirName<>::words;
 	int const kLargestDots = 100;
 	float const kSmallestDotsGlow = 480.0f;
 	float const kLargestDotsGlow = 640.0f;
