@@ -634,6 +634,55 @@ void RenderList::DrawOpaqueAgain(VertexDeclaration *declaration, bool withRelief
 	}
 }
 
+// The see-through polygons alone, drawn again (RenderList.h). Which polygons are see-through is decided as Draw decides it: not TRANSLUCENCY_OFF, and not inside a stretch whose depth
+// writes are off by a command (the sky, which Draw counts as solid). Each takes its own picture, filtering and wrapping; the effect, the blend and the depth writes are the caller's,
+// and are not changed here. Added 2026-12-21 for the AvP port (the shoulder lamp's light on the glass).
+void RenderList::DrawSeeThroughAgain()
+{
+	if (!BuffersExist() || !*decl)
+	{
+		return;
+	}
+
+	(**decl).Set();
+	(**vb).Set();
+	(**ib).Set();
+
+	bool depthWritesOff = false;
+
+	for (size_t i = 0; i < listIndex; i++)
+	{
+		RenderItem *it = &Items[i];
+
+		if (get_command(it->sortKey))
+		{
+			if (get_commandType(it->sortKey) == kCommandZWriteEnable)
+			{
+				depthWritesOff = false;
+			}
+			else if (get_commandType(it->sortKey) == kCommandZWriteDisable)
+			{
+				depthWritesOff = true;
+			}
+
+			continue;
+		}
+
+		uint32_t const numPrimitives = (it->indexEnd - it->indexStart) / 3;
+		bool const solid = get_transType(it->sortKey) == TRANSLUCENCY_OFF || depthWritesOff;
+
+		if (!numPrimitives || solid || it->lines)
+		{
+			continue;
+		}
+
+		R_SetTexture(0, get_texID(it->sortKey));
+		ChangeFilteringMode(0, (enum FILTERING_MODE_ID)get_filterType(it->sortKey));
+		ChangeTextureAddressMode(0, (enum TEXTURE_ADDRESS_MODE)get_texAddressType(it->sortKey));
+		DrawWholeTriangles(0, (**vb).GetSize(), it->indexStart, numPrimitives);
+	}
+}
+
 void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 {
 	// The render seam (render_seam.h): with -dev -rendernew the seam draws the list instead, and with -dev -rendercompare=N it draws

@@ -754,6 +754,8 @@ static bool toyFinalFlush = false;
 static bool surfacePicturesAreFromThisFrame = false;
 
 static void DrawShoulderLamp();
+static void DrawTheLampOnTheGlass();
+static bool shoulderLampDrawnThisFrame = false;   // the lamp's block below ran on this frame's last drawing, so the glass after it takes its light (added 2026-12-21 for the AvP port)
 static void DrawLampBeams();
 static void DrawUnderwater(bool gunDrawn);   // the look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port)
 static void DrawEditorOrthoViews();
@@ -1047,7 +1049,10 @@ static bool ExecuteBuffer()
 	// after the shadows, or they'd darken it as if it were part of the wall behind.
 	// The level editor's sky pass (DrawTheSkyBehindTheEditor) goes where the sun's does, so on its frames the glass comes after it too: the 1999
 	// glass lies over the sun and the bodies, as the game draws them
-	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue());
+	// And on a frame the marine's shoulder lamp is drawn, in every lighting: the glass goes on after the lamp (DrawShoulderLamp, below), or the painted lamp adds the colour of the
+	// wall behind a pane over the pane, and the glass is not seen under the lamp (a player's report of 2026-12-21: "Shoulderlamp lighting up a glass makes it invisible"; added
+	// for the AvP port)
+	bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue() || ShoulderLamp_IsAskedForThisFrame());
 
 	// A list drawn early whose walls go into the surface pictures (KeepTheWallsOfAnEarlyDrawing): its see-through polygons are drawn after
 	// them too, as the frame's last drawing's are after its shadows, or a wall behind glass would be left out of the pictures
@@ -1222,6 +1227,35 @@ static bool ExecuteBuffer()
 		DrawTheKeptMarks();   // the level editor's marks under AvPx's lighting, after the lights and the sun (R_SetEditorTintLook): none in the game
 	}
 
+	// The marine's shoulder lamp, on the picture of the world's solid polygons, its shadows and its lights. Only on the last drawing of a frame, because a frame can be drawn in several goes when its buffers fill up.
+	// BEFORE THE GLASS (moved here 2026-12-21 for the AvP port; it was drawn after the particles and the coronas, on the finished picture): the lamp lights a wall by adding the wall's own colour,
+	// read from a picture of the walls, and a pane is not in that picture, so a lamp drawn over a pane added the colour of the wall behind it and the pane was not seen. Now the see-through
+	// polygons go on after it (seeThroughLast is true on every frame the lamp is drawn), and a pane lies over the lit wall, as glass does. What is drawn after it (the glass, AvPx's water
+	// and rain, the particles, the coronas) is not brightened by the painted spot; the real light lights the walls in the light passes, before all of these, as before.
+	// It comes before the gun on purpose. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls, at each spot on the screen. The gun and the hands aren't
+	// in that picture, so a lamp drawn over them added the colour of the wall behind them, which made the gun look see-through. Now the gun goes on afterwards, whole and solid.
+	// The price: the painted lamp doesn't light the gun at all.
+	bool compareTheLamp = false;
+
+	if (toyFinalFlush && ShoulderLamp_TakeThisFramesAnswer())
+	{
+		compareTheLamp = Hudson_LampCompareIsDue();
+
+		if (compareTheLamp)
+		{
+			Hudson_SaveLampCompareScreen("before");
+		}
+
+		DrawShoulderLamp();
+		shoulderLampDrawnThisFrame = true;
+
+		if (compareTheLamp)
+		{
+			Hudson_SaveLampCompareScreen("after");
+			Hudson_SaveLampCompareSurface(SurfacePictures_Colour());
+		}
+	}
+
 	if (seeThroughLast && mainList->GetSize())
 	{
 		EditorFillForTheWorld(true);
@@ -1230,6 +1264,17 @@ static bool ExecuteBuffer()
 		d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
 
 		mainList->Draw(RenderList::kSeeThrough);
+
+		// The lamp's light on the glass itself, over the panes just drawn, so a pane under the lamp is seen and lit, and the wall behind it stays lit (DrawTheLampOnTheGlass)
+		if (shoulderLampDrawnThisFrame)
+		{
+			DrawTheLampOnTheGlass();
+		}
+	}
+
+	if (toyFinalFlush)
+	{
+		shoulderLampDrawnThisFrame = false;
 	}
 
 	// AvPx's waterfall sheets and water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
@@ -1336,30 +1381,6 @@ static bool ExecuteBuffer()
 		d3d.effectSystem->SetVertexShaderConstant(d3d.orthoEffect, 0, CONST_MATRIX, &d3d.matOrtho);
 
 		coronaList->Draw();
-	}
-
-	// The marine's shoulder lamp, on the finished picture of the world. Only on the last drawing of a frame, because a frame can be drawn in several goes when its buffers fill up.
-	// It comes before the gun on purpose. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls, at each spot on the screen. The gun and the hands aren't
-	// in that picture, so a lamp drawn over them added the colour of the wall behind them, which made the gun look see-through. Now the gun goes on afterwards, whole and solid.
-	// The price: the painted lamp doesn't light the gun at all.
-	bool compareTheLamp = false;
-
-	if (toyFinalFlush && ShoulderLamp_TakeThisFramesAnswer())
-	{
-		compareTheLamp = Hudson_LampCompareIsDue();
-
-		if (compareTheLamp)
-		{
-			Hudson_SaveLampCompareScreen("before");
-		}
-
-		DrawShoulderLamp();
-
-		if (compareTheLamp)
-		{
-			Hudson_SaveLampCompareScreen("after");
-			Hudson_SaveLampCompareSurface(SurfacePictures_Colour());
-		}
 	}
 
 	// Other marines' lamp beams, on the finished picture of the world and before the gun, which they mustn't shine through. Only on the last
@@ -11097,6 +11118,51 @@ static void DrawShoulderLampThroughTheSeam()
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 }
 #endif   // !USE_D3D9
+
+// THE SHOULDER LAMP'S LIGHT ON THE GLASS ITSELF (added 2026-12-21 for the AvP port; a player's report: "Shoulderlamp lighting up a glass makes it invisible", and what was expected: the light
+// shows on the glass and goes on through it). The lamp lights the walls, painted (DrawShoulderLamp) or as a real light (the light passes), and the see-through polygons are drawn after
+// both, over the lit wall, so a pane under the lamp was not lit, and in a dark room not seen at all. Here, after the see-through polygons, each is drawn again with lightLampGlass.psh,
+// which adds the spot's light on it by the pane's own colour, as much as the pane is solid and at least kGlassLeast of it, ADDED on top: the wall behind stays lit as it was, and the
+// pane shows lit where the spot falls on it. It never writes depth, and it is tested against the depth there, so a wall in front of a pane hides the pane's light too. The spot is
+// the painted lamp's own: the same place, size and strength (shoulderLamp.psh), so it lands where the lamp lights the walls, for the real light too.
+static void DrawTheLampOnTheGlass()
+{
+#ifdef USE_D3D9   // Direct3D 9's own; the OpenGL renderer draws the lamp through the seam and has no glass pass yet
+	if (d3d.lightLampGlassEffect == kNullEffectID || !mainList->GetSize())
+	{
+		return;
+	}
+
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	float const flicker = ShoulderLamp_Flicker(RenderSeam_FlickerSeconds());
+	float const wide = (float)ScreenDescriptorBlock.SDB_Width / (float)ScreenDescriptorBlock.SDB_Height;
+
+	// The same numbers DrawShoulderLamp sends shoulderLamp.psh: the strength now (less through the image intensifier), where the spot's middle is, how big and how strong
+	float const lamp[4] = { flicker * (CurrentVisionMode == VISION_MODE_IMAGEINTENSIFIER ? 0.4f : 1.0f), 0.0f, 0.0f, wide };
+	float const screen[4] = { 1.0f / (float)ScreenDescriptorBlock.SDB_Width, 1.0f / (float)ScreenDescriptorBlock.SDB_Height, 0.0f, 0.0f };
+	float middle[4];
+	float spot[4];
+
+	ShoulderLamp_PaintedMiddle(ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f, wide, middle);
+	ShoulderLamp_SpotNumbers(spot);
+
+	d3d.effectSystem->SetActive(d3d.lightLampGlassEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.lightLampGlassEffect, 0, CONST_MATRIX, &d3d.matProjection);
+	device->SetPixelShaderConstantF(0, lamp, 1);
+	device->SetPixelShaderConstantF(1, screen, 1);
+	device->SetPixelShaderConstantF(2, spot, 1);
+	device->SetPixelShaderConstantF(4, middle, 1);
+
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
+	mainList->DrawSeeThroughAgain();
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+
+	// the main effect back, for whatever is drawn next with it
+	d3d.effectSystem->SetActive(d3d.mainEffect);
+	d3d.effectSystem->SetVertexShaderConstant(d3d.mainEffect, 0, CONST_MATRIX, &d3d.matProjection);
+#endif   // USE_D3D9
+}
 
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
 // LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.

@@ -167,6 +167,7 @@ struct RenderCommon
 	effectID_t				lightShareEffect;
 	effectID_t				lightOneEffect;
 	effectID_t				lightLampShineEffect;
+	effectID_t				lightLampGlassEffect;   // the shoulder lamp's light on the glass itself: lightLampGlass.psh (d3d_render.cpp DrawTheLampOnTheGlass; added 2026-12-21 for the AvP port)
 	effectID_t				lightSunEffect;      // the sun's light on the screen (avpx/game/weather-water/sun_light.h; added 2026-12-05 for the AvP port)
 	effectID_t				lightHoleEffect;     // the same when the star is a black hole: lightHole.psh (avpx/game/weather-water/sun_light.h; added 2026-12-06 for the AvP port)
 	effectID_t				skyBodyEffect;       // a star system's other bodies on the sky, a proof: lightSkyBody.psh (avpx/game/weather-water/star_system.h; added 2026-12-08 for the AvP port)
