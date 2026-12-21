@@ -19,10 +19,16 @@
 
 #include <math.h>
 
-// The beam's edge, as the cosine of the angle from its middle: the same as the real light's cone as built, kShoulderLampConeOutside in shoulder_lamp.h,
-// so the beam drawn here is as wide as the light it stands for. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: the lamp's look is the
-// owner's from 2026-11-05 again (R-LAMP-1), so this is 0.86, where it was 0.93. The LAMPCONE command changes the light, not this beam.)
-static const float kLampVolumeConeCos = 0.86f;
+// THE BEAM'S CONE, as the cosines of two angles from its middle: inside the first the pool on the wall has all its light, and the second is the beam's edge,
+// where the pool's light is gone, the same smooth step the shader uses for the real light. The game gives the real light's own cone, LAMPCONE (kshape.cpp),
+// so the beam drawn here is as wide as the light it stands for, at any cone. The cone's limits in shoulder_lamp.h keep the edge's cosine above 0.70, so the
+// beam is narrower than 90 degrees each way, which the quick check for walls behind the lamp needs (LampVolume_MayBeHit). (Modified 2026-12-21 for the AvP
+// port: the cone was fixed here, kLampVolumeConeCos 0.86 and kLampVolumeFullInside 0.90, the real light's as built, and LAMPCONE didn't move the beam.)
+struct LampVolume_Cone
+{
+	float outside;   // the beam's edge
+	float inside;    // the pool has all its light inside this
+};
 
 // How far a beam reaches at most, in millimetres
 static const float kLampVolumeReach = 12000.0f;
@@ -36,11 +42,6 @@ static const float kLampVolumeNearestHit = 10.0f;
 // How strong the beam is where it's strongest, as a share of the lamp's colour: a little way out from the lamp, in the middle of the beam, seen
 // square on. It's faint: a beam you can see in the air, not a solid shape. The first film had 0.25, and the user asked for it softer and fainter.
 static const float kLampVolumeHaze = 0.12f;
-
-// Inside this, as the cosine of the angle from the beam's middle, the pool on the wall has all its light, and it fades out to nothing at the edge
-// (kLampVolumeConeCos). The same as kShoulderLampConeInside in shoulder_lamp.h, so the pool fades the way the real light's spot does as built.
-// (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port, R-LAMP-1: 0.90, where it was 0.99.)
-static const float kLampVolumeFullInside = 0.90f;
 
 // The beam rises from nothing at the lamp to all its light this far out, in millimetres, so it doesn't start as a hard bright point
 static const float kLampVolumeFadeInTo = 250.0f;
@@ -114,11 +115,11 @@ static inline void LampVolume_Square(const float aim[3], float across[3], float 
 }
 
 // Where each ray points, 1 long, round aim, which must be 1 long too. The middle one first, then each ring, starting from the same side.
-// The rings are evenly spread in angle out to the beam's edge, so the last ring is the edge.
-static inline void LampVolume_Rays(const float aim[3], float out[kLampVolumeRays][3])
+// The rings are evenly spread in angle out to the beam's edge, coneOutside (the cosine of its angle), so the last ring is the edge.
+static inline void LampVolume_Rays(const float aim[3], float coneOutside, float out[kLampVolumeRays][3])
 {
 	float across[3], up[3];
-	float const edge = acosf(kLampVolumeConeCos);
+	float const edge = acosf(coneOutside);
 	int ray = 0;
 
 	LampVolume_Square(aim, across, up);
@@ -195,8 +196,8 @@ static inline float LampVolume_FirstHit(const float from[3], const float directi
 }
 
 // Whether a triangle could be met by any ray of the beam: not all of it behind the lamp, not all beyond its reach, and not wholly outside the
-// cone. Only a quick check, which keeps any triangle it isn't sure of, so that the rays only test the few near the beam.
-static inline bool LampVolume_MayBeHit(const LampVolumeTriangle &tri, const float from[3], const float aim[3], float reach)
+// cone, whose edge is coneOutside. Only a quick check, which keeps any triangle it isn't sure of, so that the rays only test the few near the beam.
+static inline bool LampVolume_MayBeHit(const LampVolumeTriangle &tri, const float from[3], const float aim[3], float reach, float coneOutside)
 {
 	float const centre[3] = { (tri.a[0] + tri.b[0] + tri.c[0]) / 3.0f - from[0], (tri.a[1] + tri.b[1] + tri.c[1]) / 3.0f - from[1], (tri.a[2] + tri.b[2] + tri.c[2]) / 3.0f - from[2] };
 	float radius = 0.0f;
@@ -213,8 +214,8 @@ static inline bool LampVolume_MayBeHit(const LampVolumeTriangle &tri, const floa
 	float const away = sqrtf(LampVolume_Dot(centre, centre));
 
 	// Wholly beyond the reach, or wholly behind the lamp. The second is only a shortcut: the test of the cone below would leave those out as well, but
-	// that's two slow sums, and about half the walls are behind a lamp. That's only true of a cone narrower than 90 degrees each way. kLampVolumeConeCos
-	// is fixed here in the code, with no file, setting or key to change it, and lamp_volume_test fails if it's ever made that wide.
+	// that's two slow sums, and about half the walls are behind a lamp. That's only true of a cone narrower than 90 degrees each way. The cone comes from
+	// LAMPCONE, whose limits keep its edge's cosine at 0.70 or more (shoulder_lamp.h), and lamp_volume_test fails if those limits are ever made that wide.
 	if (away - radius > reach || LampVolume_Dot(centre, aim) < -radius)
 	{
 		return false;
@@ -230,19 +231,20 @@ static inline bool LampVolume_MayBeHit(const LampVolumeTriangle &tri, const floa
 	float const toCentre = acosf(fmaxf(-1.0f, fminf(1.0f, LampVolume_Dot(centre, aim) / away)));
 	float const itsSize = asinf(fminf(1.0f, radius / away));
 
-	return toCentre - itsSize <= acosf(kLampVolumeConeCos);
+	return toCentre - itsSize <= acosf(coneOutside);
 }
 
 // Copies the walls one beam could meet from a list kept for all of them, and gives back how many, at most `most`. A wall is only kept if any beam
 // might meet it, so most of the list is often no use to this one, and each of a beam's rays would otherwise test every wall. walls and out can't be
 // the same list.
-static inline int LampVolume_KeepNear(const LampVolumeTriangle *walls, int count, const float from[3], const float aim[3], float reach, LampVolumeTriangle *out, int most)
+static inline int LampVolume_KeepNear(const LampVolumeTriangle *walls, int count, const float from[3], const float aim[3], float reach, float coneOutside, LampVolumeTriangle *out,
+	int most)
 {
 	int kept = 0;
 
 	for (int t = 0; walls && out && t < count && kept < most; t++)
 	{
-		if (LampVolume_MayBeHit(walls[t], from, aim, reach))
+		if (LampVolume_MayBeHit(walls[t], from, aim, reach, coneOutside))
 		{
 			out[kept++] = walls[t];
 		}
@@ -275,11 +277,12 @@ static inline float LampVolume_AlongFade(float along)
 	return in * left * left;
 }
 
-// How much of the pool's light there is at this angle from the beam's middle, given as its cosine: all of it inside kLampVolumeFullInside, none
-// at the edge, and smoothly between, the same smooth step the shader uses for the real light
-static inline float LampVolume_RimFade(float cosFromMiddle)
+// How much of the pool's light there is at this angle from the beam's middle, given as its cosine: all of it inside the cone's inside angle, none
+// at its edge, and smoothly between, the same smooth step the shader uses for the real light. LAMPCONE's limits keep inside above the edge, so
+// this never divides by nothing.
+static inline float LampVolume_RimFade(float cosFromMiddle, const LampVolume_Cone &cone)
 {
-	float const x = (cosFromMiddle - kLampVolumeConeCos) / (kLampVolumeFullInside - kLampVolumeConeCos);
+	float const x = (cosFromMiddle - cone.outside) / (cone.inside - cone.outside);
 	float const t = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
 
 	return t * t * (3.0f - 2.0f * t);
@@ -332,9 +335,10 @@ static inline int LampVolume_Band(int firstA, int countA, int firstB, int countB
 }
 
 // Makes the beam's shape: kLampVolumeVertices corners and kLampVolumeTriangles triangles, three vertex numbers each. from is the lamp, aim the way
-// it points (1 long), lampStrength how far on it is, from 0 to 1. Gives back how many triangles it made: kLampVolumeTriangles, or 0 if aim isn't
-// a direction.
-static inline int LampVolume_Build(const float from[3], const float aim[3], float lampStrength, const LampVolumeTriangle *triangles, int count, LampVolumeVertex *vertices, unsigned short *indices)
+// it points (1 long), cone how wide it is, lampStrength how far on it is, from 0 to 1. Gives back how many triangles it made: kLampVolumeTriangles,
+// or 0 if aim isn't a direction.
+static inline int LampVolume_Build(const float from[3], const float aim[3], const LampVolume_Cone &cone, float lampStrength, const LampVolumeTriangle *triangles, int count,
+	LampVolumeVertex *vertices, unsigned short *indices)
 {
 	float const aimLength = sqrtf(LampVolume_Dot(aim, aim));
 
@@ -347,7 +351,7 @@ static inline int LampVolume_Build(const float from[3], const float aim[3], floa
 	float rays[kLampVolumeRays][3];
 	float lengths[kLampVolumeRays];
 
-	LampVolume_Rays(aim, rays);
+	LampVolume_Rays(aim, cone.outside, rays);
 
 	// The lamp itself, where the beam starts from nothing: see LampVolume_AlongFade
 	vertices[0].place[0] = from[0];
@@ -366,7 +370,7 @@ static inline int LampVolume_Build(const float from[3], const float aim[3], floa
 		end.place[0] = from[0] + rays[r][0] * lengths[r];
 		end.place[1] = from[1] + rays[r][1] * lengths[r];
 		end.place[2] = from[2] + rays[r][2] * lengths[r];
-		end.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(lengths[r]) * LampVolume_RimFade(LampVolume_Dot(rays[r], aim))
+		end.strength = kLampVolumeHaze * strength * LampVolume_AlongFade(lengths[r]) * LampVolume_RimFade(LampVolume_Dot(rays[r], aim), cone)
 			* LampVolume_CameraFade(sqrtf(LampVolume_Dot(end.place, end.place)));
 	}
 

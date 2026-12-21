@@ -11054,7 +11054,7 @@ static void DrawShoulderLampThroughTheSeam()
 
 	float const aim[4] =
 	{
-		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f,
 		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
 	};
 
@@ -11065,11 +11065,16 @@ static void DrawShoulderLampThroughTheSeam()
 	ShoulderLamp_PaintedMiddle(aim[0], aim[1], wide, middle);
 	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;   // with no picture to say where a surface is, the spot lights everything
 
+	// How big the spot is: the cone's own size, at this field of view (the projection's _22), and its edges from the cone (Modified 2026-12-21 for the AvP port)
 	float spot[4];
-	ShoulderLamp_SpotNumbers(spot);
+	float edges[4];
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
+	float spill[4];
+	ShoulderLamp_SpillNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spill);
 
 	// The game's numbers for the GLSL file's uniforms: their places in the order of their names, which that file lists
-	enum { kBeam = 0, kLamp = 1, kMiddle = 2, kSpot = 3, kSwing = 4 };
+	enum { kBeam = 0, kEdges = 1, kLamp = 2, kMiddle = 3, kSpill = 4, kSpot = 5, kSwing = 6 };
 
 	d3d.orthoDecl->Set();
 	d3d.effectSystem->SetActive(d3d.shoulderLampEffect);
@@ -11078,6 +11083,8 @@ static void DrawShoulderLampThroughTheSeam()
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kBeam, CONST_VECTOR4, beam);
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kMiddle, CONST_VECTOR4, middle);
 	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpot, CONST_VECTOR4, spot);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kEdges, CONST_VECTOR4, edges);
+	d3d.effectSystem->SetPixelShaderConstant(d3d.shoulderLampEffect, kSpill, CONST_VECTOR4, spill);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 
 	// The pictures on stages 3 and 4, read exactly, as below: the colour picture whenever it's this frame's, the distance only when the walls' own
@@ -11151,9 +11158,11 @@ static void DrawTheLampOnTheGlass()
 	float const spill[4] = { glassSpill, 0.0f, 0.0f, 0.0f };
 	float middle[4];
 	float spot[4];
+	float edges[4];
 
-	ShoulderLamp_PaintedMiddle(ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f, wide, middle);
-	ShoulderLamp_SpotNumbers(spot);
+	ShoulderLamp_PaintedMiddle(ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f, wide, middle);
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
 
 	d3d.effectSystem->SetActive(d3d.lightLampGlassEffect);
 	d3d.effectSystem->SetVertexShaderConstant(d3d.lightLampGlassEffect, 0, CONST_MATRIX, &d3d.matProjection);
@@ -11162,6 +11171,7 @@ static void DrawTheLampOnTheGlass()
 	device->SetPixelShaderConstantF(2, spot, 1);
 	device->SetPixelShaderConstantF(3, spill, 1);
 	device->SetPixelShaderConstantF(4, middle, 1);
+	device->SetPixelShaderConstantF(5, edges, 1);
 
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	ChangeTranslucencyMode(TRANSLUCENCY_GLOWING);
@@ -11250,7 +11260,7 @@ static void DrawShoulderLamp()
 	// the cone starts (LAMPSHOULDER, R-LAMP-1), measured across in screen heights the way the shader measures every place, so it costs the full shader nothing.
 	float const aim[4] =
 	{
-		ShoulderLamp_AimAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_AimDown() * d3d.matProjection._22 * 0.5f,
+		ShoulderLamp_LandsAcross() * d3d.matProjection._11 * 0.5f, ShoulderLamp_LandsDown() * d3d.matProjection._22 * 0.5f,
 		(float)ShoulderLamp_ShoulderAcross() * wide, (float)ShoulderLamp_ShoulderDown()
 	};
 
@@ -11269,11 +11279,21 @@ static void DrawShoulderLamp()
 	middle[2] = onSurfacesOnly ? 0.0f : 1.0f;
 	device->SetPixelShaderConstantF(4, middle, 1);
 
-	// How big and how strong the spot is. See LAMPSPOTSIZE and LAMPINTENSITY.
+	// How big and how strong the spot is. It's the cone's own size at this field of view (the projection's _22), LAMPSPOTSIZE and LAMPINTENSITY, and its edges from the
+	// cone, ready for the shader (Edges, c5). (Modified 2026-12-21 for the AvP port: the size was LAMPSPOTSIZE alone, whatever the cone.)
 	float spot[4];
+	float edges[4];
 
-	ShoulderLamp_SpotNumbers(spot);
+	ShoulderLamp_SpotNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spot);
 	device->SetPixelShaderConstantF(2, spot, 1);
+	ShoulderLamp_SpotEdges(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), edges);
+	device->SetPixelShaderConstantF(5, edges, 1);
+
+	// The faint spill round the spot, as the real light gives it (Spill, c6; ShoulderLamp_SpillNumbers). Added 2026-12-21 for the AvP port, with the spill on as built
+	float spill[4];
+
+	ShoulderLamp_SpillNumbers(d3d.matProjection._22 * ShoulderLamp_LandsNearness(), spill);
+	device->SetPixelShaderConstantF(6, spill, 1);
 
 	// The pictures it reads, on stages the game's own drawing doesn't use, so that what it remembers about its textures stays true: the colour picture
 	// whenever it's this frame's (onSurfacesOnly), for every drawing below, and how far away each pixel is only when the walls' own colour is added
@@ -15540,7 +15560,7 @@ void LampSpotSizeCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_SpotSizeFromWords(start, (unsigned int)length, &size))
 	{
-		SaySwitch("LAMPSPOTSIZE TAKES A NUMBER FROM 0.05 TO 0.35, LIKE 0.21");
+		SaySwitch("LAMPSPOTSIZE TAKES A NUMBER FROM 0.25 TO 2, LIKE 1");
 		return;
 	}
 
@@ -15675,7 +15695,7 @@ void LampHalfDistanceCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_HalfDistanceFromWords(start, (unsigned int)length, &millimetres))
 	{
-		SaySwitch("LAMPHALFDISTANCE TAKES MILLIMETRES FROM 1000 TO 20000, LIKE 9000");
+		SaySwitch("LAMPHALFDISTANCE TAKES MILLIMETRES FROM 1000 TO 20000, LIKE 5000");
 		return;
 	}
 
@@ -15702,7 +15722,7 @@ void LampConeCommand(char *words)
 
 	if (length > 0 && !ShoulderLamp_ConeFromWords(start, (unsigned int)length, &inside, &outside))
 	{
-		SaySwitch("LAMPCONE TAKES INSIDE THEN OUTSIDE: INSIDE FROM 0.80 TO 0.995, OUTSIDE FROM 0.70 TO 0.99 AND 0.01 OR MORE BELOW INSIDE, LIKE 0.90 0.86");
+		SaySwitch("LAMPCONE TAKES INSIDE THEN OUTSIDE: INSIDE FROM 0.80 TO 0.995, OUTSIDE FROM 0.70 TO 0.99 AND 0.01 OR MORE BELOW INSIDE, LIKE 0.98 0.94");
 		return;
 	}
 

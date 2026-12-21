@@ -24,8 +24,11 @@ float4 Lamp : register(c0);
 // .xy is one over the screen's width and height in pixels, which turns VPOS into a place on the screen from 0 to 1
 float4 Screen : register(c1);
 
-// As shoulderLamp.psh's Spot: .x the spot's size now, .y kSizeAtFarEnd over it, .z how strong the spot is
+// As shoulderLamp.psh's Spot: .x how far the spot reaches, where its light is gone (the cone's outside angle), .z how strong the spot is
 float4 Spot : register(c2);
+
+// As shoulderLamp.psh's Edges: the spot's edges from the cone, ready to use (ShoulderLamp_SpotEdges)
+float4 Edges : register(c5);
 
 // .x is how strong the spill around the spot is on glass, where the spot's own strength is 1 (d3d_render.cpp, kGlassSpill: on as built, and stronger than the walls' LAMPSPILL)
 float4 Spill : register(c3);
@@ -33,10 +36,7 @@ float4 Spill : register(c3);
 // As shoulderLamp.psh's Middle: .xy where the spot's middle is, measured as "here" is below
 float4 Middle : register(c4);
 
-// The spot's shape: shoulderLamp.psh's numbers, which have to stay the same as these
-static const float kSizeAtFarEnd = 0.21f;
-static const float kEdgeSoftness = 0.48f;
-static const float kMiddleSize = 0.55f;
+// How much of the spot's light is in its hot middle: shoulderLamp.psh's number, which has to stay the same as this
 static const float kLightInTheMiddle = 0.5f;
 
 // How much of the pane's own colour the spot shows on it, where it is strongest, as kOnWalls is for a wall
@@ -50,9 +50,11 @@ static const float kGlassLeast = 0.6f;
 static const float kSpillFull = 0.6f;
 static const float kSpillReach = 2.6f;
 
-float Inside(float distance, float edge)
+// As shoulderLamp.psh's Falls: 1 at 0 or less, 0 at 1 or more, and a soft slope between
+float Falls(float along)
 {
-    return 1.0f - smoothstep(edge * (1.0f - kEdgeSoftness), edge, distance);
+    float t = saturate(along);
+    return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
@@ -60,9 +62,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 place = (In.ScreenPlace + 0.5f) * Screen.xy;
     float2 here = place * float2(Lamp.w, 1.0f);
 
-    float fromAim = distance(here, Middle.xy) * Spot.y;
-    float spot = lerp(Inside(fromAim, kSizeAtFarEnd), Inside(fromAim, kSizeAtFarEnd * kMiddleSize), kLightInTheMiddle) * Spot.z;
-    float spill = (1.0f - smoothstep(kSizeAtFarEnd * kSpillFull, kSizeAtFarEnd * kSpillReach, fromAim)) * Spill.x * Spot.z;
+    float fromAim = distance(here, Middle.xy);
+    float spot = lerp(Falls(fromAim * Edges.x + Edges.y), Falls(fromAim * Edges.z + Edges.w), kLightInTheMiddle) * Spot.z;
+    float spill = (1.0f - smoothstep(Spot.x * kSpillFull, Spot.x * kSpillReach, fromAim)) * Spill.x * Spot.z;
     float light = max(spot, spill);
 
     // The pane's own colour, from its picture alone: the corners' colour is the room's light on it, which in a dark room is near black, and the lamp lights it as if the room were dark.

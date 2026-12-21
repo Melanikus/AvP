@@ -1319,8 +1319,8 @@ int Hudson_CheckBeforeStarting()
 	{
 		char lampLine[160] = { 0 };
 
-		_snprintf(lampLine, sizeof(lampLine) - 1, "hudson: the lamp's spot is 0.%02d across, as lampsize= asks. 0.%02d is the most it goes to", plan.lampSizeHundredths,
-			(int)(kShoulderLampMostSpotSize * 100.0 + 0.5));
+		_snprintf(lampLine, sizeof(lampLine) - 1, "hudson: the lamp's spot is %d.%02d times the cone's size, as lampsize= asks. %d.%02d is the most it goes to", plan.lampSizeHundredths / 100, plan.lampSizeHundredths % 100,
+			(int)(kShoulderLampMostSpotSize * 100.0 + 0.5) / 100, (int)(kShoulderLampMostSpotSize * 100.0 + 0.5) % 100);
 		LogString(lampLine);
 	}
 
@@ -7702,10 +7702,22 @@ void Hudson_EndOfFrame()
 
 		ShoulderLamp_SetRealLightWanted(plan.lampReal);
 
-		// lampsize=: the user's alien films have the spot at 0.35, the most LAMPSPOTSIZE allows
+		// lampsize=: a scale on the cone's size, as LAMPSPOTSIZE takes it (Modified 2026-12-21 for the AvP port: it was a part of the screen's height, and the user's alien films had 0.35, the most it went to)
 		if (plan.lampSizeHundredths != 0)
 		{
 			ShoulderLamp_SetSpotSize(plan.lampSizeHundredths / 100.0);
+		}
+
+		// lampcone=: the lamp's cone for the run, as LAMPCONE takes it (added 2026-12-21 for the AvP port)
+		if (plan.lampConeInside != 0.0)
+		{
+			ShoulderLamp_SetCone(plan.lampConeInside, plan.lampConeOutside);
+		}
+
+		// lamphalf=: how far the lamp's light carries for the run, as LAMPHALFDISTANCE takes it (added 2026-12-21 for the AvP port)
+		if (plan.lampHalfDistance != 0.0)
+		{
+			ShoulderLamp_SetHalfDistance(plan.lampHalfDistance);
 		}
 
 		if (plan.lampWide)

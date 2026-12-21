@@ -124,7 +124,13 @@ static bool Draw(IDirect3DDevice9 *device, IDirect3DSurface9 *target, IDirect3DS
 	float beam[4];
 	float const middle[4] = { (float)kShoulderLampPaintedAim * wide, (float)kShoulderLampPaintedAim, pass.everywhere, 0.0f };
 
-	ShoulderLamp_SpotNumbers(spot);
+	// The spot's size, edges and spill from the cone, at a 75 degree field of view (modified 2026-12-21 for the AvP port: the spot was a fixed size)
+	float edges[4];
+	float spill[4];
+
+	ShoulderLamp_SpotNumbers(1.3032253728f, spot);
+	ShoulderLamp_SpotEdges(1.3032253728f, edges);
+	ShoulderLamp_SpillNumbers(1.3032253728f, spill);
 	spot[2] = pass.spotStrength;
 	ShoulderLamp_PaintedBeam(0.0f, 0.0f, wide, beam);
 
@@ -143,6 +149,8 @@ static bool Draw(IDirect3DDevice9 *device, IDirect3DSurface9 *target, IDirect3DS
 	worked = SUCCEEDED(device->SetPixelShaderConstantF(2, spot, 1)) && worked;
 	worked = SUCCEEDED(device->SetPixelShaderConstantF(3, beam, 1)) && worked;
 	worked = SUCCEEDED(device->SetPixelShaderConstantF(4, middle, 1)) && worked;
+	worked = SUCCEEDED(device->SetPixelShaderConstantF(5, edges, 1)) && worked;
+	worked = SUCCEEDED(device->SetPixelShaderConstantF(6, spill, 1)) && worked;
 	worked = SUCCEEDED(device->SetTexture(3, pass.colour)) && worked;
 	worked = SUCCEEDED(device->SetTexture(4, pass.distance)) && worked;
 	worked = SUCCEEDED(device->BeginScene()) && worked;

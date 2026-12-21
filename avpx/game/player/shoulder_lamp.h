@@ -69,6 +69,8 @@ bool ShoulderLamp_FollowSecondsFromWords(const char *words, unsigned int length,
 // THE SPOT. How big and how strong the painted lamp's spot is, for this run of the game: nothing keeps them for the next one. The LAMPSPOTSIZE and LAMPINTENSITY commands say.
 // A bigger or brighter lamp than the other players have would be cheating, so a network game keeps both as built. Both have limits that keep it a lamp, even playing alone. Setting one outside
 // its limits brings it to the nearest limit. These don't reach the lamp as a real light: its own look is THE LAMP'S LOOK, below. (Modified 2026-11-14 by Melanikus (Dietrich).)
+// (Modified 2026-12-21 for the AvP port: the size is a scale on the cone's own size now, 1 as built, where it was a part of the screen's height. The spot's size is worked
+// out from LAMPCONE and the field of view, ShoulderLamp_SpotEdges below, so the painted spot and the real light are one size.)
 double ShoulderLamp_SpotSize();
 void ShoulderLamp_SetSpotSize(double size);
 double ShoulderLamp_Intensity();
@@ -159,10 +161,26 @@ bool ShoulderLamp_SpotHalfDistanceFromWords(const char *words, unsigned int leng
 // 2026-11-14 by Melanikus (Dietrich): the lamp's look, R-LAMP-1.)
 bool ShoulderLamp_PutSpotBack();
 
-// What shaders/shoulderLamp.psh reads as Spot: the size, the size as built over the size, the strength, and one over the spot's
+// What shaders/shoulderLamp.psh reads as Spot: how far the spot reaches from its middle (where its light is gone, the cone's outside angle), where its light starts
+// to fall (the inside angle), the strength, and one over the spot's
 // half-distance, which is 0 when it doesn't fall away (LAMPSPOTHALFDISTANCE 0). (Modified 2026-11-14 by Melanikus (Dietrich): .w was
 // a spare 0.)
-void ShoulderLamp_SpotNumbers(float *four);
+// The first two are parts of the screen's height, from yScale, the projection's _22: one over the tangent of half the field of view, zoom included. (Modified
+// 2026-12-21 for the AvP port: .x was LAMPSPOTSIZE itself, .y the size as built over it.)
+void ShoulderLamp_SpotNumbers(float yScale, float *four);
+
+// THE SPOT'S EDGES, from the cone (added 2026-12-21 for the AvP port; asked for the same day: "Spot size shoud be a function of lamp cone"). An angle a from the
+// lamp's middle lands tan(a) / (2 tan(half the field of view)) of the screen's height from the spot's middle, which is tan(a) * yScale / 2, times LAMPSPOTSIZE.
+// The spot's light is all there inside the cone's inside angle and gone at its outside angle, as the real light's is, and its hot middle is kShoulderLampMiddleSize
+// of the inside one. What shaders/shoulderLamp.psh reads as Edges, ready to use, because that shader has no room for the sums (it's full): a distance d from the
+// middle times .x plus .y is 0 where the light starts to fall and 1 where it's gone; times .z plus .w is the same for the hot middle.
+void ShoulderLamp_SpotEdges(float yScale, float *four);
+
+// THE SPILL IN THE PAINTED SPOT (added 2026-12-21 for the AvP port, with the spill on as built): the same faint light round the spot that the real light gives
+// (shaders/lightShapes.fxh: LAMPSPILL's strength inside the cone, fading out to nothing at kShoulderLampSpillEdge). What shaders/shoulderLamp.psh reads as Spill, ready
+// to use: a distance d from the spot's middle times .x plus .y is 1 out to where the spot's light starts to fall and 0 at the spill's edge, in a straight line (the
+// shader has no room for a smooth one), and .z is how strong it is, LAMPSPILL. .w is 0.
+void ShoulderLamp_SpillNumbers(float yScale, float *four);
 
 // What shaders/shoulderLamp.psh reads as Beam: the painted cone's line, from where it starts (LAMPSHOULDER) to where it's aimed, and one over that
 // line's length squared. aimAcross and aimDown are how far the aim is from the middle of the screen, as the shader is sent them in Swing.xy, and wide
@@ -203,22 +221,43 @@ bool ReadSignedNumber(const char *words, unsigned int length, double *out, unsig
 float ShoulderLamp_AimAcross();
 float ShoulderLamp_AimDown();
 
+// WHERE THE LAMP'S LIGHT LANDS (added 2026-12-21 for the AvP port; asked for the same day: "the spot needs to move to match the light position"). The real light sits at
+// the shoulder (ShoulderLamp_PlaceFromEyes) and is angled in to cross the middle of the view kShoulderLampAimsAt ahead, so on anything nearer its pool lands right of and
+// below the middle of the screen, and further away left of and above it. The painted spot and its beam were always drawn on the middle, so the two met only at that one
+// distance. Now each frame the game follows the lamp's own middle line from the shoulder to the first thing it meets (hud.cpp), and the painted spot, its beam and the light
+// on the glass are drawn where that lands, as big as the cone is there, so all three have one centre and one size.
+//
+// ShoulderLamp_Axis gives the lamp's middle line, 1 long, in the view's numbers: across to the right, down, and ahead. ShoulderLamp_SetWhereItLands takes the place it meets,
+// from the eyes in the same numbers. It works out where that is on the screen, for each unit ahead as the aim is (LandsAcross and LandsDown), and how much bigger the cone looks
+// there than at the same depth from the eyes (LandsNearness: its distance from the lamp over its distance ahead of the eyes). A place not well ahead of the eyes, or a number
+// that isn't one, is taken as the aim itself, with LandsNearness 1, which is how it was drawn before.
+void ShoulderLamp_Axis(double *threeAcrossDownAhead);
+void ShoulderLamp_SetWhereItLands(const double *threeAcrossDownAhead);
+float ShoulderLamp_LandsAcross();
+float ShoulderLamp_LandsDown();
+float ShoulderLamp_LandsNearness();
+
 // How many frames it has been a real light, rather than the painted version
 void ShoulderLamp_NoteARealLightFrame();
 long ShoulderLamp_FramesAsARealLight();
 
-// HOW THE ROBOT ARM MOVES. The user asked for a smooth movement that takes no more than a second. Since 2026-12-21 the default is 0.3 s: the lamp settles quickly, and LAMPFOLLOW still sets any time up to kShoulderLampMostFollowSeconds. How long it takes can be changed while playing, with the LAMPFOLLOW command. The others need a rebuild. How much of the following shows on the screen is a number in shaders/shoulderLamp.psh, which doesn't.
-double const kShoulderLampFollowSeconds = 0.3;      // it's within 1% of where he's looking by this long after he stops turning, until LAMPFOLLOW says otherwise
+// HOW THE ROBOT ARM MOVES. The user asked for a smooth movement that takes no more than a second. Since 2026-12-21 the default is 0.5 s (0.3 first, then 0.5 the same day: "Follow time to 0.5 secs"): the lamp settles quickly, and LAMPFOLLOW still sets any time up to kShoulderLampMostFollowSeconds. How long it takes can be changed while playing, with the LAMPFOLLOW command. The others need a rebuild. How much of the following shows on the screen is a number in shaders/shoulderLamp.psh, which doesn't.
+double const kShoulderLampFollowSeconds = 0.5;      // it's within 1% of where the view looks by this long after the view stops turning, until LAMPFOLLOW says otherwise
 double const kShoulderLampMostFollowSeconds = 5.0;  // the most LAMPFOLLOW accepts. Any longer and the lamp hardly seems to be aimed at anything
 double const kShoulderLampMostBehind = 0.45;        // how far behind his view it can get, as the straight line between the two directions if each is 1 long. 0.45 is about 26 degrees
 double const kShoulderLampLongFrame = 0.5;          // a frame longer than this many seconds means something else was going on, like a level loading
 double const kShoulderLampSnapTurn = -0.17;         // the view turning this far in one frame, as the cosine of the angle, is being put somewhere new, not turning. -0.17 is about 100 degrees
 
-// THE SPOT'S LIMITS. These are parts of the screen's height, like the sizes in the shader, and the size as built has to be the same number as kSizeAtFarEnd there.
-// At 0.35 it's 70% of the screen's height across, which is about as big as it gets and still reads as a lamp and not a floodlight. At 2 it's twice as strong as built, and the same reason applies.
-double const kShoulderLampSpotSize = 0.21;
-double const kShoulderLampFewestSpotSize = 0.05;
-double const kShoulderLampMostSpotSize = 0.35;
+// THE SPOT'S LIMITS. The size is a scale on the cone's own size: 1, as built, is the cone's. At 2, with the cone as built and a 75 degree field of view, the spot reaches
+// about 0.47 of the screen's height from its middle, which is about as big as it gets and still reads as a lamp and not a floodlight. A strength of 2 is twice as strong
+// as built, and the same reason applies. (Modified 2026-12-21 for the AvP port: the size was a part of the screen's height, 0.21 as built, from 0.05 to 0.35.)
+double const kShoulderLampSpotSize = 1.0;
+double const kShoulderLampFewestSpotSize = 0.25;
+double const kShoulderLampMostSpotSize = 2.0;
+
+// The spot's hot middle: how far it reaches, as a part of where the spot's light starts to fall, and how much of its own edge is a soft slope
+double const kShoulderLampMiddleSize = 0.55;
+double const kShoulderLampMiddleSoftness = 0.48;
 double const kShoulderLampIntensity = 1.0;
 double const kShoulderLampFewestIntensity = 0.25;
 double const kShoulderLampMostIntensity = 2.0;
@@ -232,18 +271,25 @@ double const kShoulderLampMostIntensity = 2.0;
 double const kShoulderLampStrength = 2.2;
 double const kShoulderLampFewestStrength = 0.1;
 double const kShoulderLampMostStrength = 4.0;
-double const kShoulderLampHalfDistance = 9000.0;
+// How far its light has fallen to half, as built: 5 m. (Modified 2026-12-21 for the AvP port: it was 9000, and asked for the same day: "Half distance to 5 meters".)
+double const kShoulderLampHalfDistance = 5000.0;
 double const kShoulderLampFewestHalfDistance = 1000.0;
 double const kShoulderLampMostHalfDistance = 20000.0;           // as far as the lamp reaches: kShoulderLampRange
-double const kShoulderLampConeInside = 0.90;
-double const kShoulderLampConeOutside = 0.86;
+// The cone as built: all its light inside 11.5 degrees from the middle, fading out to nothing at 20, so the spot's sides fade rather than stop at a rim. (Modified
+// 2026-12-21 for the AvP port: it was 0.90 and 0.86, 26 and 31 degrees, and asked for the same day, with the painted spot made the cone's size: "from affar it seems the
+// light is much larger than cone and in the dark it's just a huge spot", then "the spot is too bright and well defined on the sides", then 0.98: "Lamp cone to (the new version of 0.98 0.94".)
+double const kShoulderLampConeInside = 0.98;
+double const kShoulderLampConeOutside = 0.94;
 double const kShoulderLampFewestConeInside = 0.80;
 double const kShoulderLampMostConeInside = 0.995;
 double const kShoulderLampFewestConeOutside = 0.70;
 double const kShoulderLampMostConeOutside = 0.99;
 double const kShoulderLampConeGap = 0.01;                       // the least inside can be above outside
 double const kShoulderLampSpillEdge = 0.77;                     // how far the spill reaches: it has to be kLampSpillOutside in shaders/lightShapes.fxh
-double const kShoulderLampSpill = 0.0;
+// The spill as built: on, faintly (0.05, asked for the same day after a try of 0.15: "So spill to 0.05"), on every surface and in the painted spot too (ShoulderLamp_SpillNumbers), so the room round the narrower cone looks lit by the lamp's
+// own bounce. (Modified 2026-12-21 for the AvP port: it was 0, no spill, and asked for the same day: "have the "bleed" effect of the light affecting a bit to make the lamp
+// look like it's reflecting light ... just our bleed to make up for the reduced cone".)
+double const kShoulderLampSpill = 0.05;
 double const kShoulderLampMostSpill = 0.5;
 double const kShoulderLampShoulderAcross = 1.00;
 double const kShoulderLampShoulderDown = -0.10;
@@ -256,6 +302,8 @@ double const kShoulderLampMostSpotHalfDistance = 20000.0;
 // THE PAINTED SPOT'S MIDDLE AND ITS CONE'S LINE (ShoulderLamp_PaintedMiddle, ShoulderLamp_PaintedBeam), both from the first two, so the cone
 // always ends at the spot. (Modified 2026-12-08 for the AvP port: shaders/shoulderLamp.psh had copies of them, kAim and kFollowing, which had
 // to be the same numbers; it's sent the middle now.)
+double const kShoulderLampAimsAt = 6000.0;                      // how far ahead of the eyes the real lamp crosses the middle of the view, in millimetres: kLampAimsAt in shaders/lightShapes.fxh
+double const kShoulderLampNearestLanding = 100.0;               // a landing nearer than this ahead of the eyes, in millimetres, is taken as the aim (ShoulderLamp_SetWhereItLands)
 double const kShoulderLampPaintedAim = 0.5;                     // where it's aimed, across and down: the middle of the screen
 double const kShoulderLampPaintedFollowing = 1.0;               // how much of the robot arm's following shows
 double const kShoulderLampShortestBeam = 0.00000001;            // the least the line's length squared is taken as: a ten-thousandth of the screen, squared

@@ -643,12 +643,105 @@ bool ShoulderLamp_LookFromWords(const char *words, unsigned int length, int *loo
 	return true;
 }
 
-void ShoulderLamp_SpotNumbers(float *four)
+// How far from the spot's middle an angle from the lamp's middle lands, given as its cosine, in parts of the screen's height: tan(angle) * yScale / 2, times
+// LAMPSPOTSIZE (shoulder_lamp.h, ShoulderLamp_SpotEdges). A yScale that isn't a sensible number, which the projection never gives, is taken as a 75 degree
+// field of view's, so nothing below can divide by nothing. Added 2026-12-21 for the AvP port.
+static double SpotRadius(double coneCos, float yScale)
 {
-	four[0] = (float)spotSize;
-	four[1] = (float)(kShoulderLampSpotSize / spotSize);
+	double const fieldOfView75 = 1.3032253728;   // 1 / tan(37.5 degrees)
+	double const scale = (yScale > 0.05f && yScale < 100.0f) ? (double)yScale : fieldOfView75;
+	double const sine = sqrt(1.0 - coneCos * coneCos);   // the cone's limits keep its cosine from 0.70 to 0.995, so this is never 0 and the tangent is finite
+
+	return sine / coneCos * scale * 0.5 * spotSize;
+}
+
+void ShoulderLamp_SpotEdges(float yScale, float *four)
+{
+	double const startsFalling = SpotRadius(coneInside, yScale);
+	double const gone = SpotRadius(coneOutside, yScale);   // the cone's limits keep outside at least kShoulderLampConeGap below inside, so this is further out
+	double const middleGone = startsFalling * kShoulderLampMiddleSize;
+	double const middleFalls = middleGone * (1.0 - kShoulderLampMiddleSoftness);
+
+	four[0] = (float)(1.0 / (gone - startsFalling));
+	four[1] = (float)(-startsFalling / (gone - startsFalling));
+	four[2] = (float)(1.0 / (middleGone - middleFalls));
+	four[3] = (float)(-middleFalls / (middleGone - middleFalls));
+}
+
+void ShoulderLamp_SpillNumbers(float yScale, float *four)
+{
+	double const full = SpotRadius(coneInside, yScale);
+	double const gone = SpotRadius(kShoulderLampSpillEdge, yScale);   // the spill's edge is well outside the cone's inside (the cone's limits), so this is further out
+
+	four[0] = (float)(-1.0 / (gone - full));
+	four[1] = (float)(gone / (gone - full));
+	four[2] = (float)lampSpill;
+	four[3] = 0.0f;
+}
+
+void ShoulderLamp_SpotNumbers(float yScale, float *four)
+{
+	four[0] = (float)SpotRadius(coneOutside, yScale);
+	four[1] = (float)SpotRadius(coneInside, yScale);
 	four[2] = (float)spotIntensity;
 	four[3] = spotHalfDistance == 0.0 ? 0.0f : (float)(1.0 / spotHalfDistance);   // R-LAMP-1 (modified 2026-11-14 by Melanikus (Dietrich))
+}
+
+// Where the lamp's light lands (shoulder_lamp.h, ShoulderLamp_SetWhereItLands): until it's told, the aim itself
+static float landsAcross = 0.0f;
+static float landsDown = 0.0f;
+static float landsNearness = 1.0f;
+static bool landsIsKnown = false;
+
+void ShoulderLamp_Axis(double *threeAcrossDownAhead)
+{
+	// From the lamp, at the shoulder (its "up" turned to "down"), to where it's aimed: kShoulderLampAimsAt ahead, moved by the robot arm's aim
+	double const way[3] =
+	{
+		aimAcross * kShoulderLampAimsAt - (double)placeFromEyes[0],
+		aimDown * kShoulderLampAimsAt + (double)placeFromEyes[1],
+		kShoulderLampAimsAt - (double)placeFromEyes[2]
+	};
+	double const length = sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);   // never 0: the aim is kShoulderLampAimsAt ahead, and the lamp is a hand's width from the eyes
+
+	for (int i = 0; i < 3; i++)
+	{
+		threeAcrossDownAhead[i] = way[i] / length;
+	}
+}
+
+void ShoulderLamp_SetWhereItLands(const double *threeAcrossDownAhead)
+{
+	double const across = threeAcrossDownAhead[0], down = threeAcrossDownAhead[1], ahead = threeAcrossDownAhead[2];
+
+	// Not well ahead of the eyes, or not a number at all (a NaN fails every comparison): drawn on the aim, as it always was
+	if (!(ahead >= kShoulderLampNearestLanding) || !(fabs(across) < 1.0e7) || !(fabs(down) < 1.0e7) || !(ahead < 1.0e7))
+	{
+		landsIsKnown = false;
+		return;
+	}
+
+	double const fromLamp[3] = { across - (double)placeFromEyes[0], down + (double)placeFromEyes[1], ahead - (double)placeFromEyes[2] };
+
+	landsAcross = (float)(across / ahead);
+	landsDown = (float)(down / ahead);
+	landsNearness = (float)(sqrt(fromLamp[0] * fromLamp[0] + fromLamp[1] * fromLamp[1] + fromLamp[2] * fromLamp[2]) / ahead);
+	landsIsKnown = true;
+}
+
+float ShoulderLamp_LandsAcross()
+{
+	return landsIsKnown ? landsAcross : (float)aimAcross;
+}
+
+float ShoulderLamp_LandsDown()
+{
+	return landsIsKnown ? landsDown : (float)aimDown;
+}
+
+float ShoulderLamp_LandsNearness()
+{
+	return landsIsKnown ? landsNearness : 1.0f;
 }
 
 float ShoulderLamp_AimAcross()

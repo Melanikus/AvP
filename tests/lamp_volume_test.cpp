@@ -24,6 +24,10 @@
 
 static int checksFailed = 0;
 
+// The cone the shape tests below were written for: the beam's own fixed cone before 2026-12-21 (0.86 at its edge, all the light inside 0.90). The game gives
+// LAMPCONE's cone now (TestTheBeamFollowsTheCone); these tests keep this one, so what they measure (a wall well outside the beam, the rim's fade) stays the same.
+static LampVolume_Cone const kTestCone = { 0.86f, 0.90f };
+
 static void Check(bool good, const char *what)
 {
 	printf("  %s  %s\n", good ? "ok" : "FAILED", what);
@@ -50,7 +54,7 @@ static void TestRays()
 	float const aim[3] = { 0.0f, 0.0f, 1.0f };
 	float rays[kLampVolumeRays][3];
 
-	LampVolume_Rays(aim, rays);
+	LampVolume_Rays(aim, kTestCone.outside, rays);
 
 	bool allLong = true, allInside = true, edgeOnEdge = true;
 
@@ -59,12 +63,12 @@ static void TestRays()
 		float const length = sqrtf(LampVolume_Dot(rays[r], rays[r]));
 
 		allLong = allLong && fabsf(length - 1.0f) < 0.001f;
-		allInside = allInside && LampVolume_Dot(rays[r], aim) >= kLampVolumeConeCos - 0.0005f;
+		allInside = allInside && LampVolume_Dot(rays[r], aim) >= kTestCone.outside - 0.0005f;
 	}
 
 	for (int r = kLampVolumeRays - kLampVolumeRing[kLampVolumeRingCount - 1]; r < kLampVolumeRays; r++)
 	{
-		edgeOnEdge = edgeOnEdge && fabsf(LampVolume_Dot(rays[r], aim) - kLampVolumeConeCos) < 0.0005f;
+		edgeOnEdge = edgeOnEdge && fabsf(LampVolume_Dot(rays[r], aim) - kTestCone.outside) < 0.0005f;
 	}
 
 	Check(kLampVolumeRays == 81, "81 rays: one in the middle and rings of 8, 16, 24 and 32");
@@ -75,8 +79,39 @@ static void TestRays()
 
 	float const slanted[3] = { 0.6f, 0.0f, 0.8f };
 
-	LampVolume_Rays(slanted, rays);
-	Check(LampVolume_Dot(rays[0], slanted) > 0.9999f && LampVolume_Dot(rays[kLampVolumeRays - 1], slanted) > kLampVolumeConeCos - 0.0005f, "a lamp pointing another way has its rays round that way");
+	LampVolume_Rays(slanted, kTestCone.outside, rays);
+	Check(LampVolume_Dot(rays[0], slanted) > 0.9999f && LampVolume_Dot(rays[kLampVolumeRays - 1], slanted) > kTestCone.outside - 0.0005f, "a lamp pointing another way has its rays round that way");
+}
+
+// THE BEAM IS THE CONE'S WIDTH (added 2026-12-21 for the AvP port, with the painted spot following the cone too): the beam's edge was a fixed 0.86 that LAMPCONE didn't
+// move, so a narrower lamp still drew the old wide beam. Now the edge is the cone the game sends: its last ring of rays lies on the cone's outside angle, at any cone.
+static std::string ReadSourceFile(const char *name);
+static bool Has(const std::string &text, const char *words);
+
+static void TestTheBeamFollowsTheCone()
+{
+	float const aim[3] = { 0.0f, 0.0f, 1.0f };
+	float const outsides[3] = { 0.86f, 0.94f, 0.80f };
+	float rays[kLampVolumeRays][3];
+
+	for (float const outside : outsides)
+	{
+		LampVolume_Rays(aim, outside, rays);
+
+		bool edgeOnEdge = true;
+
+		for (int r = kLampVolumeRays - kLampVolumeRing[kLampVolumeRingCount - 1]; r < kLampVolumeRays; r++)
+		{
+			edgeOnEdge = edgeOnEdge && fabsf(LampVolume_Dot(rays[r], aim) - outside) < 0.0005f;
+		}
+
+		Check(edgeOnEdge, ("the beam's edge is the cone's outside angle, " + std::to_string(outside)).c_str());
+	}
+
+	std::string const shapes = ReadSourceFile("avpx/renderer/shared/kshape.cpp");
+
+	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside() };"),
+		"SOURCE: and the game gives it LAMPCONE's cone, the real light's");
 }
 
 static void TestMeeting()
@@ -125,18 +160,18 @@ static void TestTheQuickCheck()
 	LampVolumeTriangle wall[2];
 
 	WallAhead(5000.0f, wall);
-	Check(LampVolume_MayBeHit(wall[0], from, ahead, kLampVolumeReach), "a wall ahead may be met");
-	Check(kLampVolumeConeCos > 0.0f, "the beam is narrower than 90 degrees each way, which the shortcut for walls behind the lamp needs");
+	Check(LampVolume_MayBeHit(wall[0], from, ahead, kLampVolumeReach, kTestCone.outside), "a wall ahead may be met");
+	Check(kShoulderLampFewestConeOutside > 0.0 && kTestCone.outside > 0.0f, "the beam is narrower than 90 degrees each way, at any cone LAMPCONE allows, which the shortcut for walls behind the lamp needs");
 
 	LampVolumeTriangle const behind = { { -100.0f, 0.0f, -3000.0f }, { 100.0f, 0.0f, -3000.0f }, { 0.0f, 100.0f, -3000.0f } };
 	LampVolumeTriangle const far = { { -100.0f, 0.0f, 30000.0f }, { 100.0f, 0.0f, 30000.0f }, { 0.0f, 100.0f, 30000.0f } };
 	LampVolumeTriangle const outside = { { 3000.0f, 0.0f, 3000.0f }, { 3100.0f, 0.0f, 3000.0f }, { 3000.0f, 100.0f, 3000.0f } };
 	LampVolumeTriangle const touching = { { -50.0f, -50.0f, -10.0f }, { 50.0f, -50.0f, -10.0f }, { 0.0f, 50.0f, 10.0f } };
 
-	Check(!LampVolume_MayBeHit(behind, from, ahead, kLampVolumeReach), "a small one behind the lamp is left out");
-	Check(!LampVolume_MayBeHit(far, from, ahead, kLampVolumeReach), "and one beyond its reach");
-	Check(!LampVolume_MayBeHit(outside, from, ahead, kLampVolumeReach), "and one well outside the beam");
-	Check(LampVolume_MayBeHit(touching, from, ahead, kLampVolumeReach), "but one round the lamp itself is kept");
+	Check(!LampVolume_MayBeHit(behind, from, ahead, kLampVolumeReach, kTestCone.outside), "a small one behind the lamp is left out");
+	Check(!LampVolume_MayBeHit(far, from, ahead, kLampVolumeReach, kTestCone.outside), "and one beyond its reach");
+	Check(!LampVolume_MayBeHit(outside, from, ahead, kLampVolumeReach, kTestCone.outside), "and one well outside the beam");
+	Check(LampVolume_MayBeHit(touching, from, ahead, kLampVolumeReach, kTestCone.outside), "but one round the lamp itself is kept");
 
 	// Whatever the quick check leaves out, no ray meets: tried over a field of small triangles in every direction
 	bool neverWrong = true;
@@ -150,11 +185,11 @@ static void TestTheQuickCheck()
 				float const cx = x * 700.0f, cy = y * 700.0f, cz = z * 1000.0f;
 				LampVolumeTriangle const small = { { cx - 200.0f, cy - 200.0f, cz }, { cx + 200.0f, cy - 200.0f, cz }, { cx, cy + 200.0f, cz + 100.0f } };
 
-				if (!LampVolume_MayBeHit(small, from, ahead, kLampVolumeReach))
+				if (!LampVolume_MayBeHit(small, from, ahead, kLampVolumeReach, kTestCone.outside))
 				{
 					float rays[kLampVolumeRays][3];
 
-					LampVolume_Rays(ahead, rays);
+					LampVolume_Rays(ahead, kTestCone.outside, rays);
 
 					for (int r = 0; r < kLampVolumeRays; r++)
 					{
@@ -177,7 +212,7 @@ static void TestTheSidesComeFirst()
 	LampVolumeVertex vertices[kLampVolumeVertices];
 	unsigned short indices[kLampVolumeTriangles * 3];
 	bool sidesUseTheirOwn = true, poolUsesItsOwn = true;
-	int const made = LampVolume_Build(from, aim, 1.0f, 0, 0, vertices, indices);
+	int const made = LampVolume_Build(from, aim, kTestCone, 1.0f, 0, 0, vertices, indices);
 
 	for (int t = 0; t < made; t++)
 	{
@@ -209,14 +244,14 @@ static void TestTheFades()
 	Check(kLampVolumeStepAt[0] == kLampVolumeFadeInTo, "the sides' first corner is where the beam has risen to all its light");
 	Check(kLampVolumeStepAt[0] < kLampVolumeStepAt[1] && kLampVolumeStepAt[1] < kLampVolumeStepAt[2] && kLampVolumeStepAt[2] < kLampVolumeReach, "and they go further out, one after another, inside its reach");
 
-	Check(kLampVolumeConeCos < kLampVolumeFullInside && kLampVolumeFullInside < 1.0f, "the pool has all its light inside a narrower cone than the beam's edge");
-	Check(LampVolume_RimFade(1.0f) == 1.0f && LampVolume_RimFade(kLampVolumeFullInside) == 1.0f, "in its middle the pool has all of it");
-	Check(LampVolume_RimFade(kLampVolumeConeCos) < 0.000001f && LampVolume_RimFade(0.5f) == 0.0f, "at the edge, and outside it, none");
+	Check(kTestCone.outside < kTestCone.inside && kTestCone.inside < 1.0f, "the pool has all its light inside a narrower cone than the beam's edge");
+	Check(LampVolume_RimFade(1.0f, kTestCone) == 1.0f && LampVolume_RimFade(kTestCone.inside, kTestCone) == 1.0f, "in its middle the pool has all of it");
+	Check(LampVolume_RimFade(kTestCone.outside, kTestCone) < 0.000001f && LampVolume_RimFade(0.5f, kTestCone) == 0.0f, "at the edge, and outside it, none");
 	// Halfway from the edge to where it's full, worked out from the two, so it stays halfway whatever the cone is (modified 2026-11-14 by Melanikus
 	// (Dietrich) for the AvP port: it was 0.96, halfway for the cone of 0.93 and 0.99, R-LAMP-1)
-	float const halfway = (kLampVolumeConeCos + kLampVolumeFullInside) * 0.5f;
+	float const halfway = (kTestCone.outside + kTestCone.inside) * 0.5f;
 
-	Check(LampVolume_RimFade(halfway) > 0.3f && LampVolume_RimFade(halfway) < 0.7f, "and about half halfway between");
+	Check(LampVolume_RimFade(halfway, kTestCone) > 0.3f && LampVolume_RimFade(halfway, kTestCone) < 0.7f, "and about half halfway between");
 
 	float const across[3] = { 1.0f, 0.0f, 0.0f };
 	float const towards[3] = { 0.0f, 0.0f, -1.0f };
@@ -239,7 +274,7 @@ static void TestTheSideView()
 	LampVolumeVertex vertices[kLampVolumeVertices];
 	unsigned short indices[kLampVolumeTriangles * 3];
 
-	LampVolume_Build(from, across, 1.0f, 0, 0, vertices, indices);
+	LampVolume_Build(from, across, kTestCone, 1.0f, 0, 0, vertices, indices);
 
 	// The corners 4 metres out along each edge ray: the third of each side's corners
 	int brightest = 0, nearest = 0;
@@ -289,7 +324,7 @@ static void TestTheShape()
 	WallAhead(9000.0f, wall);
 	memset(indices, 0xff, sizeof(indices));
 
-	int const made = LampVolume_Build(from, ahead, 1.0f, wall, 2, vertices, indices);
+	int const made = LampVolume_Build(from, ahead, kTestCone, 1.0f, wall, 2, vertices, indices);
 
 	Check(made == kLampVolumeTriangles, "the shape has all its triangles");
 
@@ -380,7 +415,7 @@ static void TestTheShape()
 	LampVolumeVertex nearer[kLampVolumeVertices];
 
 	WallAhead(5000.0f, wall);
-	LampVolume_Build(from, ahead, 1.0f, wall, 2, nearer, indices);
+	LampVolume_Build(from, ahead, kTestCone, 1.0f, wall, 2, nearer, indices);
 	Check(nearer[1].strength > vertices[1].strength, "a pool on a nearer wall is brighter");
 
 	// Up close to the camera it fades to nothing: a lamp just behind the camera, pointing the way it looks, has the first corners of its sides right by it
@@ -389,7 +424,7 @@ static void TestTheShape()
 	bool closeHasNone = true;
 	int closeCorners = 0;
 
-	LampVolume_Build(atTheCamera, ahead, 1.0f, wall, 2, close, indices);
+	LampVolume_Build(atTheCamera, ahead, kTestCone, 1.0f, wall, 2, close, indices);
 
 	for (int i = 0; i < kLampVolumeVertices; i++)
 	{
@@ -405,9 +440,9 @@ static void TestTheShape()
 	// Half on, half as bright; off, nothing
 	LampVolumeVertex half[kLampVolumeVertices];
 
-	LampVolume_Build(from, ahead, 0.5f, wall, 2, half, indices);
+	LampVolume_Build(from, ahead, kTestCone, 0.5f, wall, 2, half, indices);
 	Check(fabsf(half[1].strength - nearer[1].strength * 0.5f) < 0.0001f, "a lamp half faded in is half as bright");
-	LampVolume_Build(from, ahead, -3.0f, wall, 2, half, indices);
+	LampVolume_Build(from, ahead, kTestCone, -3.0f, wall, 2, half, indices);
 
 	bool offHasNone = true;
 
@@ -419,15 +454,15 @@ static void TestTheShape()
 	Check(offHasNone, "and a strength below nothing counts as off");
 
 	// With nothing in the way, the beam goes its whole reach, and the far end has no light left
-	LampVolume_Build(from, ahead, 1.0f, 0, 0, vertices, indices);
+	LampVolume_Build(from, ahead, kTestCone, 1.0f, 0, 0, vertices, indices);
 	Check(fabsf(vertices[1].place[2] - (3000.0f + kLampVolumeReach - kLampVolumePullBack)) < 1.0f && vertices[1].strength < 0.0001f, "with nothing in the way it reaches its full length, and fades out there");
 
 	// An aim that isn't a direction makes nothing
 	float const nowhere[3] = { 0.0f, 0.0f, 0.0f };
 	float const notANumber[3] = { nanf(""), 0.0f, 1.0f };
 
-	Check(LampVolume_Build(from, nowhere, 1.0f, wall, 2, vertices, indices) == 0, "an aim of no length makes no shape");
-	Check(LampVolume_Build(from, notANumber, 1.0f, wall, 2, vertices, indices) == 0, "nor does one that isn't a number");
+	Check(LampVolume_Build(from, nowhere, kTestCone, 1.0f, wall, 2, vertices, indices) == 0, "an aim of no length makes no shape");
+	Check(LampVolume_Build(from, notANumber, kTestCone, 1.0f, wall, 2, vertices, indices) == 0, "nor does one that isn't a number");
 }
 
 // What only the game can run, read from its source. /FC makes __FILE__ the whole path, which is how the files are found.
@@ -486,7 +521,7 @@ static void TestTheWallsNearABeam()
 		WallAcrossTheBeam(4000.0f)
 	};
 	LampVolumeTriangle nearby[5];
-	int const kept = LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, nearby, 5);
+	int const kept = LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, kTestCone.outside, nearby, 5);
 
 	Check(kept == 2, "only the two in its way are kept");
 	Check(kept == 2 && nearby[0].a[2] == 3000.0f && nearby[1].a[2] == 4000.0f, "and in the order they came");
@@ -494,14 +529,14 @@ static void TestTheWallsNearABeam()
 	LampVolumeVertex fromAll[kLampVolumeVertices], fromNearby[kLampVolumeVertices];
 	unsigned short indices[kLampVolumeTriangles * 3];
 
-	LampVolume_Build(from, aim, 1.0f, walls, 5, fromAll, indices);
-	LampVolume_Build(from, aim, 1.0f, nearby, kept, fromNearby, indices);
+	LampVolume_Build(from, aim, kTestCone, 1.0f, walls, 5, fromAll, indices);
+	LampVolume_Build(from, aim, kTestCone, 1.0f, nearby, kept, fromNearby, indices);
 
 	Check(memcmp(fromAll, fromNearby, sizeof(fromAll)) == 0, "a beam made from those is exactly the shape it is from all of them");
-	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, nearby, 1) == 1, "no more are kept than there's room for");
-	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, nearby, 0) == 0, "and none with no room");
-	Check(LampVolume_KeepNear(0, 5, from, aim, kLampVolumeReach, nearby, 5) == 0, "no list means none");
-	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, 0, 5) == 0, "and so does nowhere to put them");
+	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, kTestCone.outside, nearby, 1) == 1, "no more are kept than there's room for");
+	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, kTestCone.outside, nearby, 0) == 0, "and none with no room");
+	Check(LampVolume_KeepNear(0, 5, from, aim, kLampVolumeReach, kTestCone.outside, nearby, 5) == 0, "no list means none");
+	Check(LampVolume_KeepNear(walls, 5, from, aim, kLampVolumeReach, kTestCone.outside, 0, 5) == 0, "and so does nowhere to put them");
 }
 
 static void TestTheGamesSide()
@@ -532,7 +567,7 @@ static void TestTheGamesSide()
 	Check(Has(render, "if (toyFinalFlush)\n\t{\n\t\tDrawLampBeams();\n") && render.find("\t\tDrawLampBeams();\n") < render.find("\t// draw player weapon"), "SOURCE: beams are drawn once a frame, before the gun");
 	Check(Has(render, "LampBeams_Forget();\n\n\t// The game goes on whether or not this frame could be drawn"), "SOURCE: and they end with their frame, so the menus after a level don't draw them");
 	Check(Has(shapes, "static void LampBeams_ForThisFrame()\n{\n\tLampBeams_Forget();"), "SOURCE: and each frame starts with none");
-	Check(Has(shapes, "int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, lampBeamWallsNearOne, kLampBeamMostWalls);\n\tint const triangles = LampVolume_Build(beam.from, beam.aim, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);"), "SOURCE: a beam's rays test only the walls near it");
+	Check(Has(shapes, "int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, cone.outside, lampBeamWallsNearOne, kLampBeamMostWalls);\n\tint const triangles = LampVolume_Build(beam.from, beam.aim, cone, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);"), "SOURCE: a beam's rays test only the walls near it");
 	Check(Has(render, "FrameTiming_CountLampBeams(LampBeams_Count(), LampBeams_WallsKept(), LampBeams_WallsLeftOut());"), "SOURCE: and what the beams cost goes in the game's own timing report");
 	Check(Has(render, "if (triangles <= 0 || first < 0 || first + triangles > kLampVolumeTriangles)"), "SOURCE: only triangles inside a beam's list are drawn");
 
@@ -568,10 +603,10 @@ static void TestTheGamesSide()
 
 	// The real light's spot, which the pool's rim fades like. Its cone comes from the game now (R-LAMP-1), so the beam is held to the light's cone as
 	// built, from the same header the game sends the light from. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port.)
+	// (Modified 2026-12-21 for the AvP port: the beam's cone was its own fixed copy of the light's as built; it's LAMPCONE's itself now, TestTheBeamFollowsTheCone.)
 	std::string const shader = ReadSourceFile("avpx/shaders/hlsl/lightShapes.fxh");
 
-	Check(kLampVolumeFullInside == (float)kShoulderLampConeInside, "the pool has all its light inside the same cone as the real light as built");
-	Check(kLampVolumeConeCos == (float)kShoulderLampConeOutside, "and none outside the same edge");
+	Check(Has(shapes, "LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside() };"), "SOURCE: the pool has all its light inside the real light's cone, and none outside its edge");
 	Check(Has(shader, "smoothstep(LampCone.y, LampCone.x, along)"), "SOURCE: and the real light's cone is the one the game sends, inside and outside");
 }
 
@@ -580,6 +615,7 @@ int main()
 	printf("The shape of another marine's lamp beam:\n");
 
 	TestRays();
+	TestTheBeamFollowsTheCone();
 	TestMeeting();
 	TestTheQuickCheck();
 	TestTheShape();

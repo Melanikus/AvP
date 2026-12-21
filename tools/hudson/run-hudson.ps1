@@ -168,7 +168,9 @@ param(
     [string]$Lamp = '',
     [string]$LampKind = '',
     [string]$LampAt = '',
-    [string]$LampSize = '', # how big the lamp's spot is, 0.05 to 0.35, written like 0.35. Needs -Lamp on or blink. The user's alien films have 0.35, the most it goes to
+    [string]$LampSize = '', # how big the lamp's spot is, as a scale on the lamp's cone, 0.25 to 2, written like 1.5 (1 is as built). Needs -Lamp on or blink. (2026-12-21: it was 0.05 to 0.35, a part of the screen's height)
+    [string]$LampCone = '', # the lamp's cone for the run, as LAMPCONE takes it: inside then outside, as cosines, written like 0.96,0.94. Needs -Lamp on or blink (added 2026-12-21)
+    [string]$LampHalf = '', # how far the lamp's light has fallen to half, in mm, as LAMPHALFDISTANCE takes it, 1000 to 20000. Needs -Lamp on or blink (added 2026-12-21)
     [string]$Follow = '',   # the name of one thing in the level (an NPC, a door, a switch): the log says its place and state once a second
     [string]$WalkFrom = '', # x,y,z in the level's own mm, where an m stands for a minus sign: he's put here and walks to -WalkTo. With -DieAt, only after the level starts again
     [string]$WalkTo = '',
@@ -591,6 +593,8 @@ if ($Lamp) { $arguments += " lamp=$Lamp" }
 if ($LampKind) { $arguments += " lampkind=$LampKind" }
 if ($LampAt) { $arguments += " lampat=$LampAt" }
 if ($LampSize) { $arguments += " lampsize=$LampSize" }
+if ($LampCone) { $arguments += " lampcone=$LampCone" }
+if ($LampHalf) { $arguments += " lamphalf=$LampHalf" }
 if ($Follow) { $arguments += " follow=$Follow" }
 if ($WalkFrom) { $arguments += " walkfrom=$($WalkFrom -replace 'm', '-')" }
 if ($WalkTo) { $arguments += " walkto=$($WalkTo -replace 'm', '-')" }

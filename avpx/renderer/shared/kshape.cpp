@@ -6698,7 +6698,9 @@ bool ToyShadows_ShoulderLampIsChosen()
 
 static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int most)
 {
-	if (!ToyShadowsLightsByPixel || !ToyShadows_VolumesInThisView() || !ShoulderLamp_CanBeALight() || !Player)
+	// With the shadows off it is still the same real light, only without its shadow (modified 2026-12-21 for the AvP port: it was left out then, and the
+	// painted spot alone drew a different, smaller lamp; the cost is that, like every light without its shadow, it reaches what a wall hides from the shoulder)
+	if (!ToyShadowsLightsByPixel || !ShoulderLamp_CanBeALight() || !Player)
 	{
 		return;
 	}
@@ -6871,7 +6873,7 @@ static void LampBeams_TakeWalls(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr)
 
 			for (int b = 0; b < numLampBeams && !nearABeam; b++)
 			{
-				nearABeam = LampVolume_MayBeHit(wall, lampBeams[b].from, lampBeams[b].aim, kLampVolumeReach);
+				nearABeam = LampVolume_MayBeHit(wall, lampBeams[b].from, lampBeams[b].aim, kLampVolumeReach, (float)ShoulderLamp_ConeOutside());   // LAMPCONE's edge (modified 2026-12-21 for the AvP port)
 			}
 
 			if (!nearABeam)
@@ -6918,8 +6920,10 @@ int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indice
 		return 0;
 	}
 
-	int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, lampBeamWallsNearOne, kLampBeamMostWalls);
-	int const triangles = LampVolume_Build(beam.from, beam.aim, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);
+	// As wide as the real light: LAMPCONE's cone, which a network game keeps as built (modified 2026-12-21 for the AvP port: the beam had a fixed cone of its own)
+	LampVolume_Cone const cone = { (float)ShoulderLamp_ConeOutside(), (float)ShoulderLamp_ConeInside() };
+	int const wallsNear = LampVolume_KeepNear(lampBeamWalls, numLampBeamWalls, beam.from, beam.aim, kLampVolumeReach, cone.outside, lampBeamWallsNearOne, kLampBeamMostWalls);
+	int const triangles = LampVolume_Build(beam.from, beam.aim, cone, beam.strength, lampBeamWallsNearOne, wallsNear, vertices, indices);
 
 	return LampVolume_Parts(triangles, air, pool, first);
 }

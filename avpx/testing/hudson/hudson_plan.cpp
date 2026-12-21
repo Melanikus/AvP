@@ -350,8 +350,12 @@ const char *const kHudsonRefusedHoldFireWithoutWatch = "holdfire= is for watchin
 const char *const kHudsonRefusedWatchWithAliens = "watch=alien follows one alien, and its first blow ends the run, so it doesn't go with aliens=";
 const char *const kHudsonRefusedWatchFromUnknown = "watchfrom= is side or eyes";
 const char *const kHudsonRefusedWatchFromWithoutWatch = "watchfrom= says where the camera watches the alien from, so it needs watch=alien";
-const char *const kHudsonRefusedLampSizeNotANumber = "lampsize= is a number from 0.05 to 0.35, as LAMPSPOTSIZE takes it, written like 0.35";
+const char *const kHudsonRefusedLampSizeNotANumber = "lampsize= is a number from 0.25 to 2, as LAMPSPOTSIZE takes it, written like 1.5";
 const char *const kHudsonRefusedLampSizeWithoutLamp = "lampsize= is the size of the lamp's spot, so it needs lamp=on or lamp=blink";
+const char *const kHudsonRefusedLampConeNotTwoNumbers = "lampcone= is two numbers with a comma between them, inside then outside, as LAMPCONE takes them, written like 0.96,0.94";
+const char *const kHudsonRefusedLampConeWithoutLamp = "lampcone= is how wide the lamp is, so it needs lamp=on or lamp=blink";
+const char *const kHudsonRefusedLampHalfNotANumber = "lamphalf= is millimetres from 1000 to 20000, as LAMPHALFDISTANCE takes them, written like 18000";
+const char *const kHudsonRefusedLampHalfWithoutLamp = "lamphalf= is how far the lamp's light carries, so it needs lamp=on or lamp=blink";
 const char *const kHudsonRefusedFollowName = "follow= is a name from the level: 1 to 59 letters, digits, _ (for a space) or -";
 const char *const kHudsonRefusedWalkPlaceNotThreeNumbers = "walkfrom=, walkto= and lookat= are three whole numbers with commas between them, x,y,z in mm, as the level has them";
 const char *const kHudsonRefusedWalkNeedsBoth = "walkfrom= and walkto= go together: one says where he starts, the other where he walks to";
@@ -417,6 +421,33 @@ static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
 	}
 
 	return at == length;
+}
+
+// A cosine as lampcone= takes it (added 2026-12-21 for the AvP port): "0." and one to three digits, so 0.96 is 960 thousandths. Nothing else: no "1e9", no comma
+// for a dot, nothing that isn't a number. LAMPCONE's limits are checked by the caller.
+static bool ReadCosine(const char *text, size_t length, double *cosine)
+{
+	if (length < 3 || length > 5 || text[0] != '0' || text[1] != '.')
+	{
+		return false;
+	}
+
+	int thousandths = 0;
+
+	for (size_t i = 2; i < 5; i++)
+	{
+		int const digit = i < length ? text[i] - '0' : 0;
+
+		if (digit < 0 || digit > 9)
+		{
+			return false;
+		}
+
+		thousandths = thousandths * 10 + digit;
+	}
+
+	*cosine = thousandths / 1000.0;
+	return true;
 }
 
 static bool ReadNumber(const char *text, size_t length, int *number)
@@ -973,6 +1004,7 @@ struct HudsonWordsRead
 	bool seenWall = false, seenWallRank = false, seenWallRoom = false, seenCompare = false, seenCombat = false, seenAliens = false;
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
 	bool seenAlienOn = false;
+	bool seenLampCone = false, seenLampHalf = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
 	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
 
@@ -2479,11 +2511,14 @@ const char *HudsonWordsRead::ReadThePicturesLampAndGunWords(HudsonPlan *plan, co
 
 		seenLampSize = true;
 
-		// Read by hand: "0." and one or two digits, so 0.35 is 35 hundredths. Nothing else, so no "1e9" and no comma for a dot. The limits are the lamp's own.
+		// Read by hand: one digit, then a dot and one or two digits if wanted, so 1.5 is 150 hundredths and 2 is 200. Nothing else, so no "1e9" and no comma for a
+		// dot. The limits are the lamp's own. (Modified 2026-12-21 for the AvP port: the size is a scale on the cone's size now, from 0.25 to 2, where it was
+		// "0." and one or two digits, a part of the screen's height from 0.05 to 0.35.)
 		int const fewest = (int)(kShoulderLampFewestSpotSize * 100.0 + 0.5);
 		int const most = (int)(kShoulderLampMostSpotSize * 100.0 + 0.5);
-		bool const shaped = (valueLength == 3 || valueLength == 4) && value[0] == '0' && value[1] == '.' && isdigit((unsigned char)value[2]) && (valueLength == 3 || isdigit((unsigned char)value[3]));
-		int const hundredths = shaped ? (value[2] - '0') * 10 + (valueLength == 4 ? value[3] - '0' : 0) : 0;
+		bool const shaped = valueLength >= 1 && valueLength <= 4 && isdigit((unsigned char)value[0])
+			&& (valueLength == 1 || (valueLength >= 3 && value[1] == '.' && isdigit((unsigned char)value[2]) && (valueLength == 3 || isdigit((unsigned char)value[3]))));
+		int const hundredths = shaped ? (value[0] - '0') * 100 + (valueLength >= 3 ? (value[2] - '0') * 10 : 0) + (valueLength == 4 ? value[3] - '0' : 0) : 0;
 
 		if (!shaped || hundredths < fewest || hundredths > most)
 		{
@@ -2491,6 +2526,57 @@ const char *HudsonWordsRead::ReadThePicturesLampAndGunWords(HudsonPlan *plan, co
 		}
 
 		plan->lampSizeHundredths = hundredths;
+	}
+	else if (WordIs(place, nameLength, "lampcone"))
+	{
+		// lampcone=IN,OUT (added 2026-12-21 for the AvP port): the lamp's cone for the run, as LAMPCONE takes it, so a run can show a cone a player set. Each number is
+		// read by ReadCosine ("0." and up to three digits, nothing else), and both have to be inside LAMPCONE's limits, inside at least its gap above outside.
+		if (seenLampCone)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampCone = true;
+
+		size_t comma = 0;
+
+		while (comma < valueLength && value[comma] != ',')
+		{
+			comma++;
+		}
+
+		double inside = 0.0, outside = 0.0;
+
+		if (comma == 0 || comma + 1 >= valueLength
+			|| !ReadCosine(value, comma, &inside) || !ReadCosine(value + comma + 1, valueLength - comma - 1, &outside)
+			|| inside < kShoulderLampFewestConeInside || inside > kShoulderLampMostConeInside || outside < kShoulderLampFewestConeOutside || outside > kShoulderLampMostConeOutside
+			|| outside > inside - kShoulderLampConeGap)
+		{
+			return kHudsonRefusedLampConeNotTwoNumbers;
+		}
+
+		plan->lampConeInside = inside;
+		plan->lampConeOutside = outside;
+	}
+	else if (WordIs(place, nameLength, "lamphalf"))
+	{
+		// lamphalf=MM (added 2026-12-21 for the AvP port): how far the lamp's light carries for the run, as LAMPHALFDISTANCE takes it, so two runs can show two reaches
+		// from the same place. Whole millimetres, by this file's strict reader (digits only), inside LAMPHALFDISTANCE's limits.
+		if (seenLampHalf)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenLampHalf = true;
+
+		int millimetres = 0;
+
+		if (!ReadNumber(value, valueLength, &millimetres) || millimetres < kShoulderLampFewestHalfDistance || millimetres > kShoulderLampMostHalfDistance)
+		{
+			return kHudsonRefusedLampHalfNotANumber;
+		}
+
+		plan->lampHalfDistance = (double)millimetres;
 	}
 	else if (WordIs(place, nameLength, "bright"))
 	{
@@ -3663,6 +3749,16 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenLampSize && !plan->lampOn && !plan->lampBlink)
 	{
 		return kHudsonRefusedLampSizeWithoutLamp;
+	}
+
+	if (state.seenLampCone && !plan->lampOn && !plan->lampBlink)
+	{
+		return kHudsonRefusedLampConeWithoutLamp;
+	}
+
+	if (state.seenLampHalf && !plan->lampOn && !plan->lampBlink)
+	{
+		return kHudsonRefusedLampHalfWithoutLamp;
 	}
 
 	if (plan->lampWide && !plan->lampReal)
