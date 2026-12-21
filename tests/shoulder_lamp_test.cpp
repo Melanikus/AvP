@@ -765,12 +765,17 @@ static void TestJoiningTheGame()
 	Check(ComesBefore(hud, "ShoulderLamp_FollowTheView(", "if (Observer)"), "whether someone is watching from outside or not");
 
 	// Where it's drawn
-	std::string const flush = Between(render, "// The marine's shoulder lamp, on the finished picture of the world", "// render any orthographic quads");
+	std::string const flush = Between(render, "// The marine's shoulder lamp, on the picture of the world's solid polygons", "// render any orthographic quads");
 	std::string const drawing = Between(render, "static void DrawShoulderLamp()\n{", "ChangeZWriteEnable(ZWRITE_ENABLED);");
 
 	Check(Has(flush, "if (toyFinalFlush && ShoulderLamp_TakeThisFramesAnswer())"), "it's drawn once a frame, on its last drawing");
 	Check(ComesBefore(flush, "DrawShoulderLamp();", "weaponList->Draw();"), "before the gun, because it adds the colour of the wall behind, and over the gun that looks see-through");
 	Check(ComesBefore(render, "weaponList->Draw();", "// render any orthographic quads"), "and all of that under the HUD");
+	// The glass under the lamp (a player's report of 2026-12-21: a lit pane vanished): the lamp lights the walls first, then the see-through polygons go over them and take the lamp's own light
+	Check(Has(render, "bool const seeThroughLast = toyFinalFlush && (ToyShadowsMode != 0 || TheEditorsSkyIsDue() || ShoulderLamp_IsAskedForThisFrame());"),
+		"SOURCE: on a frame the lamp is asked for, the see-through polygons are drawn last");
+	Check(ComesBefore(flush, "DrawShoulderLamp();", "if (seeThroughLast && mainList->GetSize())"), "SOURCE: and the lamp is drawn before them, so the wall behind a pane is lit");
+	Check(ComesBefore(flush, "mainList->Draw(RenderList::kSeeThrough);", "DrawTheLampOnTheGlass();"), "SOURCE: and then the panes take the lamp's light themselves, after they are drawn");
 	Check(Has(drawing, "d3d.shoulderLampEffect == kNullEffectID"), "and if its shader couldn't be made, there's simply no lamp");
 	Check(!Has(Between(device, "// we should bail out if the shaders can't be loaded", "return false;"), "shoulderLampEffect"), "and that doesn't stop the game starting");
 	// The only thing a network game changes here is that the spot's size and strength go back as built. The lamp itself stays on, whichever game it is.
@@ -825,7 +830,7 @@ static void TestJoiningTheGame()
 	Check(Has(forTheLamp, "if (surfacePicturesAreFromThisFrame || !surfaceNormalsWereWrittenThisFrame || !(ShoulderLamp_IsAskedForThisFrame() || SunIsDrawnThisFrame()))"), "the pictures are only drawn for the lamp or the sun if nothing else has, the normals are good, and the lamp is really asked for");
 	Check(ComesBefore(forTheLamp, "savedCardSettings->Capture()", "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)") && ComesBefore(forTheLamp, "ToyDrawPictures(device, worldAxes, false, false, surfacePicturesHoldEarlyWalls)", "savedCardSettings->Apply();"), "and the card's settings are put back afterwards, because the game caches them");
 	Check(Has(forTheLamp, "device->SetRenderTarget(0, screen);") && Has(forTheLamp, "screen->Release();"), "and the screen is drawn on again");
-	Check(ComesBefore(render, "ToyShadows_Draw();\n\t\tViewSwitches_ApplyAsked();\n\t\tDrawSurfacePicturesForTheLamp();", "// The marine's shoulder lamp, on the finished picture"), "and it comes after the shadow pass, which may have drawn them already, and before the lamp reads them");
+	Check(ComesBefore(render, "ToyShadows_Draw();\n\t\tViewSwitches_ApplyAsked();\n\t\tDrawSurfacePicturesForTheLamp();", "// The marine's shoulder lamp, on the picture of the world's solid polygons"), "and it comes after the shadow pass, which may have drawn them already, and before the lamp reads them");
 
 	// A list drawn early keeps its walls in those pictures when the lamp will read them. In a game frame the world's lists go out
 	// before the lamp is asked for, so the list asks whether the lamp could be drawn, which the lamp's key settles before the world is

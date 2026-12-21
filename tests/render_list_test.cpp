@@ -2667,8 +2667,9 @@ static void CheckDrawsTheCardTakes()
 		"every triangle is drawn once, in order, each draw starting on a whole triangle: " + std::to_string(triangles) + " drawn");
 	cardMostTriangles = before;
 
-	// Both of RenderList's batch draws (Draw, and DrawOpaqueAgain for the shadow work, which talks to the card itself, so it isn't run here) go
-	// through the one that takes the card's count: the card's draw is called in two places only, that one, and the backwards pass's one triangle at a time
+	// All three of RenderList's batch draws (Draw; DrawOpaqueAgain for the shadow work; DrawSeeThroughAgain for the shoulder lamp's light on the glass; the last two talk to the card
+	// themselves, so they aren't run here) go through the one that takes the card's count: the card's draw is called in two places only, that one, and the backwards pass's one
+	// triangle at a time
 	std::string const list = JustTheCode(WithoutReturns(ReadSourceFile("avpx/renderer/shared/RenderList.cpp")));
 	int calls = 0, parts = 0;
 
@@ -2684,7 +2685,7 @@ static void CheckDrawsTheCardTakes()
 
 	Check(calls == 2 && list.find("R_DrawIndexedPrimitive(0, 0, (**vb).GetSize(), it->indexStart + triangle * 3, 1);") != std::string::npos,
 		"SOURCE: RenderList.cpp calls the card's draw in two places only, DrawWholeTriangles and the backwards pass's single triangles, " + std::to_string(calls));
-	Check(parts == 3 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws both batch draws, "
+	Check(parts == 4 && list.find("R_MostTrianglesInOneDraw()") != std::string::npos, "SOURCE: and DrawWholeTriangles, which asks the card's count, draws all three batch draws, "
 		+ std::to_string(parts) + " times named");
 
 	// THE CARD'S COUNT IS ASKED AFRESH FOR EACH DEVICE (Drake's NIT on 751c421f, Bishop's ruling): a device is never told apart by its address, which a
