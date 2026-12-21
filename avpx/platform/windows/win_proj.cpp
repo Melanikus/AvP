@@ -555,7 +555,9 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 	wcex.cbClsExtra = 0; 
 	wcex.cbWndExtra = 0;
 	wcex.hInstance  = hInstance;
-	wcex.hIcon   = ::LoadIcon(NULL, IDI_APPLICATION);
+	// The game's own icon, from its resource script (AvP.rc), in the title bar and on the taskbar; if it can't be loaded this is null, and Windows shows
+	// its default (modified 2026-12-21 for the AvP port: it was Windows' plain program icon, so only the exe file showed the game's)
+	wcex.hIcon   = ::LoadIcon(hInstance, TEXT("IDI_ICON1"));
 	wcex.hCursor = ::LoadCursor(NULL, IDC_ARROW);
 	wcex.hbrBackground = NULL;
 	wcex.lpszMenuName  = NULL;
@@ -570,16 +572,23 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 		return false;
 	}
 
+	// A window's style: a title bar and a border, which is what Windows makes of the plain 0 the window was made with before (WS_OVERLAPPED always gets
+	// a caption), named so its frame can be worked out before the window exists (added 2026-12-21 for the AvP port)
+	DWORD const kFirstWindowStyle = WS_OVERLAPPED | WS_CAPTION;
+
 	// if "-w" passed to command line
 	if (WindowMode == WindowModeSubWindow)
 	{
 		RECT clientRect;
 		clientRect.left = 0;
 		clientRect.top  = 0;
-		clientRect.right  = CW_USEDEFAULT;
-		clientRect.bottom = CW_USEDEFAULT;
+		clientRect.right  = ScreenDescriptorBlock.SDB_Width;
+		clientRect.bottom = ScreenDescriptorBlock.SDB_Height;
 
-		::AdjustWindowRect(&clientRect, (DWORD)::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE);   // a window's style is 32 bits, also in a 64-bit program
+		// The first window is the game's own picture size, framed for the style it's made with (modified 2026-12-21 for the AvP port: it was made at
+		// Windows' word for "you choose" used as a size (it is the most negative number), and framed for hWndMain's style before hWndMain existed, so a nonsense size
+		// until the game sized it). The game sizes it again once it knows its picture (ChangeWindowsSize), so this only has to be a real window.
+		::AdjustWindowRect(&clientRect, kFirstWindowStyle, FALSE);
 
 		// A run's window starts where it's going to stay, so that it never covers the main screen, even while the game loads. In a normal game these are left as they are.
 		int startLeft = clientRect.left;
@@ -594,7 +603,7 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 			Hudson_StaysOutOfTheWay() ? WS_EX_NOACTIVATE : 0,
 			className,
 			GetWindowTitle(),
-			0,
+			kFirstWindowStyle,
 			startLeft,
 			startTop,
 			startWidth,
@@ -730,6 +739,17 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 		LastError = ::HRESULT_FROM_WIN32(::GetLastError());
 		LogDxError(LastError, __LINE__, kThisFile);
 		return;
+	}
+
+	// The window's four edges, which keep the mouse in its middle (mousecentreing.cpp): a window keeps them on each move and size (WM_MOVE, WM_SIZE),
+	// but a full screen never did, so they stayed 0 and the mouse was kept at the screen's top left corner. Here they're the window it is now. Added
+	// 2026-12-21 for the AvP port.
+	if (WindowMode != WindowModeSubWindow)
+	{
+		WinLeftX = left;
+		WinTopY = top;
+		WinRightX = left + wide;
+		WinBotY = top + tall;
 	}
 
 	if (::GetClientRect(hWndMain, &testRect) == 0)
