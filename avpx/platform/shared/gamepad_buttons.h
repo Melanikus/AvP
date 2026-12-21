@@ -3,11 +3,15 @@
 // The game reads up to four XInput pads (di_func.cpp, ReadJoysticks), and each pad plugged in adds its buttons and triggers to the game's sixteen:
 // a press on any pad counts. Before, every pad's buttons were read from the first pad, so a pad in another slot had its sticks and none of its
 // buttons. This needs nothing of Windows, so tests/gamepad_buttons_test.cpp runs it.
+//
+// FOR di_func.cpp AND ITS TEST ONLY (tests/gamepad_buttons_test.cpp). The sixteen button names (X, A, Y, B, LT, ...) are short and, as in 1999's code,
+// not in a scope of their own, so a third file that includes this after other headers could find a name of theirs taken. Include it nowhere else.
 #ifndef GAMEPAD_BUTTONS_H
 #define GAMEPAD_BUTTONS_H
 
-// The game's sixteen pad buttons, in the order of KEY_JOYSTICK_BUTTON_1 to 16, which the key settings name them by (moved here from di_func.cpp)
-enum
+// The game's sixteen pad buttons, in the order of KEY_JOYSTICK_BUTTON_1 to 16, which the key settings name them by (moved here from di_func.cpp;
+// named GamePadButton 2026-12-21, in the review)
+enum GamePadButton
 {
 	X,				// KEY_JOYSTICK_BUTTON_1
 	A,				// KEY_JOYSTICK_BUTTON_2
