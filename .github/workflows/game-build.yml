@@ -33,8 +33,51 @@ permissions:
   contents: read
 
 jobs:
+  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the four Windows jobs below skip when it did (and the Linux ones that need the first of them with it), and the required check "Build the game" is then read from the pull request's own run: tools/check-release.ps1 takes the same proof.
+  # tools/ci-proven.sh says it, from GitHub's own records, and ONLY ON A PUSH to the branch (a pull request, the nightly run and a run by hand are never proven). Anything but "proven" (GitHub not answering,
+  # a tree that differs, a head that did not hold the branch, a check of the head that is not a success) means every job runs, as before: nothing is skipped on doubt. The line it prints goes to this run's
+  # summary either way, so the run's page says why the jobs below ran or skipped.
+  proven:
+    name: Was this code proven by its pull request?
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the gate
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # the pull request that came into the branch with this commit
+      checks: read          # the checks of its last commit
+    outputs:
+      proven: ${{ steps.say.outputs.proven }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say whether the pull request proved this code
+        id: say
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          proven=false
+          answer="not proven: this is not a push to avpx_main"
+          if [ "$EVENT" = "push" ]; then
+            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'); then
+              proven=true
+              set -- $answer
+              answer="proven by PR #$3, head $2: every check below that this run skips was a success there"
+            fi
+          fi
+          echo "proven=$proven" >> "$GITHUB_OUTPUT"
+          echo "$answer"
+          echo "### $answer" >> "$GITHUB_STEP_SUMMARY"
+
   build-the-game:
     name: Build the game
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
     # The libraries are built from source, so this takes a while, but it shouldn't sit forever if something hangs
     timeout-minutes: 120
@@ -127,6 +170,8 @@ jobs:
   # 32-bit OpenGL program has no package; the 64-bit one has, made and checked by the 64-bit job below (tools/build-and-package.ps1 -OpenGL).
   build-the-windows-opengl-program:
     name: Build the Windows OpenGL program
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
     timeout-minutes: 120
     steps:
@@ -171,6 +216,8 @@ jobs:
   # The 64-bit game's libraries, by the line build.yml's test build runs (the top of this file says why). Nothing is kept.
   build-the-64-bit-libraries:
     name: Build the 64-bit libraries
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
     # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
     timeout-minutes: 120
@@ -192,6 +239,8 @@ jobs:
   # Not required yet, like the builds above. Both packages are kept as test builds for one day (the steps say why).
   build-the-64-bit-game:
     name: Build the 64-bit game
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
     # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
     timeout-minutes: 120

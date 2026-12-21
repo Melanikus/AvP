@@ -4448,7 +4448,7 @@ $unitChecks = Get-WorkflowJob $testsWorkflow 'unit-tests-checks'
 $unitParts = Get-WorkflowJob $testsWorkflow 'unit-tests-part'
 $unitRelease = Get-WorkflowJob $testsWorkflow 'unit-tests-release-checks'
 Check ($unitJob -match '(?m)^    name: Unit tests\n') 'the required Unit tests check is one job, by that name'
-Check ($unitJob -match '(?m)^    needs: \[unit-tests-checks, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks, every part of the tests and the release checks'
+Check ($unitJob -match '(?m)^    needs: \[proven, unit-tests-checks, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks, every part of the tests and the release checks (and the first job, which says whether the pull request proved this code)'
 Check ($unitJob -match '(?m)^    if: always\(\)\n') 'and it runs even when one of them failed (a required check that was skipped would count as passed)'
 Check ($unitJob.Contains('CHECKS: ${{ needs.unit-tests-checks.result }}') -and $unitJob.Contains('PARTS: ${{ needs.unit-tests-part.result }}') -and
     $unitJob.Contains('RELEASE: ${{ needs.unit-tests-release-checks.result }}') -and $unitJob.Contains('if [ "$CHECKS" != "success" ]') -and
@@ -4458,6 +4458,27 @@ Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-online-play\.ps1\
 Check ($unitParts -match '(?m)^      fail-fast: false\b' -and $unitParts.Contains('PART: ${{ strategy.job-index }}') -and $unitParts.Contains('PARTS: ${{ strategy.job-total }}') -and
     $unitParts.Contains('./tests/build.ps1 -Part $env:PART -Parts $env:PARTS')) 'every part builds and runs its own share of the tests, numbered by GitHub, and one part failing stops no other'
 Check ($unitRelease -match 'shell: pwsh\n\s+run: \./tests/release-test\.ps1\s') 'and the release checks are tested on their own'
+
+# SKIPPED ON MAIN WHEN THE PULL REQUEST PROVED THE SAME CODE (2026-12-21, tools/ci-proven.sh): a first job on each of the three workflows that have heavy jobs says whether it did, only on a push; the
+# heavy Windows jobs skip then, and the required names that are real answers (the two result jobs here) take a skip as a pass ONLY with that proof. Anything else is not a pass.
+$provenScript = (Get-Content -Raw (Join-Path $repository 'tools/ci-proven.sh')) -replace "`r", ''
+Check ($provenScript.Contains('[ "$(printf ''%s\n'' "$prs" | wc -l)" -eq 1 ]') -and $provenScript.Contains('[ "$state" = "ahead" ] || [ "$state" = "identical" ]') -and $provenScript.Contains('[ "$tree" = "$headTree" ]')) 'the proof wants exactly one merged pull request, the same tree, and the branch as it was held by the pull request''s last commit'
+Check ($provenScript.Contains('$3 != "success" || $4 != "github-actions"') -and $provenScript.Contains('$2 != "completed" || ($3 != "success" && $3 != "skipped")')) 'and every check of that commit finished and passed, each named one a success from GitHub Actions'
+$gameBuildText = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
+$skipIf = '    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' }}'
+foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Unit tests' 'Tests under the address sanitizer'" }, @{ Name = 'game-build.yml'; Text = $gameBuildText; Words = "'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'" })) 
+{
+    $first = Get-WorkflowJob $place.Text 'proven'
+    Check ($first.Contains('bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main ' + $place.Words) -and $first.Contains('if [ "$EVENT" = "push" ]') -and $first.Contains('GITHUB_STEP_SUMMARY')) "$($place.Name): its first job asks the proof only on a push, names what it lets skip, and writes the answer to the run's summary"
+    Check ($first -match '(?m)^    permissions:\n      contents: read\n      pull-requests: read.*\n      checks: read' -and -not $first.Contains('write')) "$($place.Name): and it can only read"
+}
+Check ((Get-WorkflowJob $testsWorkflow 'unit-tests-checks').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitParts.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests and the sanitizer skip only when proven, and run when the first job failed or said nothing'
+foreach ($id in @('build-the-game', 'build-the-windows-opengl-program', 'build-the-64-bit-libraries', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+$sanitizerResult = Get-WorkflowJob $testsWorkflow 'sanitizer-result'
+Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
+# A SCAN IS NEVER PROVEN BY A PULL REQUEST (2026-12-21): its verdict depends on when it ran. snyk.yml has no first job, and check-release.ps1 refuses a skipped "Snyk on the vcpkg libraries" proof or no proof
+Check (-not $snykWorkflow.Contains('proven') -and $checkScript.Contains("$check -cne 'Snyk on the vcpkg libraries'")) 'the library scan is never skipped by a proof, and a skipped answer of it is a refusal'
+Check ($checkScript.Contains('& bash (Join-Path $Repository ''tools/ci-proven.sh'') $repositoryName $commit avpx_main $check') -and $checkScript.Contains('-cne "$check=skipped"') -and $checkScript.Contains('and nothing proves it ran on this code')) 'check-release.ps1: an answer that is skipped is a pass only with the same proof, and its log says where the answer came from; any other answer is a refusal as before'
 
 # --- Outside the automatic checks, each copy of the repository builds its tests into a folder of its own. tests/build.ps1 empties its output
 # folder first, and copies of the repository side by side would share the folder next to them, so one copy's build emptied another's tests,

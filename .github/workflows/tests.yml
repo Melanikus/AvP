@@ -15,6 +15,47 @@ permissions:
   contents: read
 
 jobs:
+  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the Windows jobs below (the unit tests and the sanitizer's) skip when it did, and the required checks "Unit tests" and "Tests under the address sanitizer" say so.
+  # tools/ci-proven.sh says it, from GitHub's own records, and ONLY ON A PUSH to the branch (a pull request, the nightly run and a run by hand are never proven). Anything but "proven" (GitHub not answering,
+  # a tree that differs, a head that did not hold the branch, a check of the head that is not a success) means every job runs, as before: nothing is skipped on doubt. The line it prints goes to this run's
+  # summary either way, so the run's page says why the jobs below ran or skipped.
+  proven:
+    name: Was this code proven by its pull request?
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the gate
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # the pull request that came into the branch with this commit
+      checks: read          # the checks of its last commit
+    outputs:
+      proven: ${{ steps.say.outputs.proven }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say whether the pull request proved this code
+        id: say
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          proven=false
+          answer="not proven: this is not a push to avpx_main"
+          if [ "$EVENT" = "push" ]; then
+            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Unit tests' 'Tests under the address sanitizer'); then
+              proven=true
+              set -- $answer
+              answer="proven by PR #$3, head $2: every check below that this run skips was a success there"
+            fi
+          fi
+          echo "proven=$proven" >> "$GITHUB_OUTPUT"
+          echo "$answer"
+          echo "### $answer" >> "$GITHUB_STEP_SUMMARY"
+
   # THE UNIT TESTS, IN PARTS SIDE BY SIDE (Drake, 2026-11-23; the owner: "You obviously need to paralelize the tests"). Until then this was one job,
   # "Unit tests", the longest of every pull request: 25 to 29 minutes MEASURED (six runs, 11-22 to 11-23: installing the one compiler 4 to 5 of them,
   # once 12.5; building the tests about 5; running them about 4; "Test the release checks" about 11.5). Now three kinds of job run at once: the
@@ -22,6 +63,8 @@ jobs:
   # named "Unit tests" after them, the required check, passes only when every one of them passed (tests/release-test.ps1 checks it is so).
   unit-tests-checks:
     name: Unit tests, the checks
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     # A job that hangs fails here. Without a limit, it would hold up a runner for 6 hours. 60, as the one job had (half again its slowest, about
     # 40, measured): only a hang reaches it.
     timeout-minutes: 60
@@ -212,6 +255,8 @@ jobs:
   # with no change to this file. Each part says its list in its log.
   unit-tests-part:
     name: Unit tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     # A test that hangs fails here, as above
     timeout-minutes: 60
     runs-on: windows-2025-vs2026   # pinned: the same machine as the checks above
@@ -269,6 +314,8 @@ jobs:
   # machine of its own beside the parts. Nothing built is needed.
   unit-tests-release-checks:
     name: Unit tests, the release checks
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     timeout-minutes: 60   # as above: only a hang reaches it
     runs-on: windows-2025-vs2026   # pinned: the machine it always ran on, in the one job
     steps:
@@ -286,7 +333,7 @@ jobs:
   # passed, so this one is never skipped; it runs, and fails, when one of them failed.
   unit-tests:
     name: Unit tests
-    needs: [unit-tests-checks, unit-tests-part, unit-tests-release-checks]
+    needs: [proven, unit-tests-checks, unit-tests-part, unit-tests-release-checks]
     if: always()
     runs-on: ubuntu-24.04   # pinned, as the sanitizer's result below
     timeout-minutes: 5
@@ -296,8 +343,11 @@ jobs:
           CHECKS: ${{ needs.unit-tests-checks.result }}
           PARTS: ${{ needs.unit-tests-part.result }}
           RELEASE: ${{ needs.unit-tests-release-checks.result }}
+          PROVEN: ${{ needs.proven.outputs.proven }}
         run: |
-          echo "The checks before the tests: $CHECKS. The tests, every part: $PARTS. The release checks: $RELEASE."
+          echo "The checks before the tests: $CHECKS. The tests, every part: $PARTS. The release checks: $RELEASE. Proven by the pull request: ${PROVEN:-no}."
+          # Skipped is a pass ONLY when the first job proved this exact code (tools/ci-proven.sh): the pull request's own run of these jobs was a success. Skipped any other way is a failure.
+          if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]; then echo "Every unit test passed on the pull request this code came from, and this run did not repeat them (the first job's line says which pull request)"; exit 0; fi
           if [ "$CHECKS" != "success" ]; then echo "One of the checks before the tests failed. That job, Unit tests, the checks, says which."; exit 1; fi
           if [ "$PARTS" != "success" ]; then echo "At least one test failed or didn't build. The failed part's own job says which, and why."; exit 1; fi
           if [ "$RELEASE" != "success" ]; then echo "The release checks failed. That job, Unit tests, the release checks, says which."; exit 1; fi
@@ -316,6 +366,8 @@ jobs:
   # tests are shared out by it (PARTS below), because GitHub's own count of the jobs is now the two platforms' together.
   sanitizer:
     name: Tests under the address sanitizer, ${{ matrix.platform }}, part ${{ matrix.part }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     # A test that hangs fails here, as above. MEASURED (the same runs): each part takes 8 to 16 minutes, once 21 when installing the compiler
     # took 13 of them; 45 is twice the slowest.
     timeout-minutes: 45
@@ -407,6 +459,8 @@ jobs:
   # Once for each platform (2026-12-21): the 64-bit run has to refuse in each of these ways too, and to fail a broken test, or its green parts would mean nothing.
   sanitizer-refusals:
     name: The sanitizer script's own refusals, ${{ matrix.platform }}
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     timeout-minutes: 15
     runs-on: windows-2025-vs2026   # pinned: the same machine as the jobs above
     strategy:
@@ -580,7 +634,7 @@ jobs:
   # One job with one name, to make a required check of. It passes only if every part passed, and the script's own refusals happened.
   sanitizer-result:
     name: Tests under the address sanitizer
-    needs: [sanitizer, sanitizer-refusals]
+    needs: [proven, sanitizer, sanitizer-refusals]
     if: always()
     runs-on: ubuntu-24.04   # pinned, as above
     timeout-minutes: 5
@@ -589,8 +643,11 @@ jobs:
         env:
           PARTS: ${{ needs.sanitizer.result }}
           REFUSALS: ${{ needs.sanitizer-refusals.result }}
+          PROVEN: ${{ needs.proven.outputs.proven }}
         run: |
-          echo "The tests under the sanitizer, as 32-bit and as 64-bit programs: $PARTS. The sanitizer script's own refusals, for each: $REFUSALS."
+          echo "The tests under the sanitizer, as 32-bit and as 64-bit programs: $PARTS. The sanitizer script's own refusals, for each: $REFUSALS. Proven by the pull request: ${PROVEN:-no}."
+          # Skipped is a pass ONLY when the first job proved this exact code (tools/ci-proven.sh); skipped any other way is a failure
+          if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]; then echo "Every test passed under the address sanitizer on the pull request this code came from, and this run did not repeat them"; exit 0; fi
           if [ "$PARTS" != "success" ]; then echo "At least one test didn't pass under the sanitizer. The failed part's own job says which, and why."; exit 1; fi
           if [ "$REFUSALS" != "success" ]; then echo "One of sanitize.ps1's own refusals didn't happen as it should, or a broken test wasn't failed. That job says which."; exit 1; fi
           echo "Every test passes under the address sanitizer"
@@ -609,6 +666,10 @@ jobs:
         with:
           fetch-depth: 0   # the check compares with an older commit
           persist-credentials: false
+
+      # The proof that lets a push to the main branch skip what its pull request already ran (the first job above) is tried here against a stand-in GitHub, on every pull request
+      - name: The proof that a pull request already ran this code
+        run: bash tools/ci-proven-test.sh
 
       - name: Hudson runs only when asked for
         shell: pwsh
