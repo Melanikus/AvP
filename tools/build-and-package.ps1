@@ -161,7 +161,8 @@ Copy-Item (Join-Path $release '*.dll') $programFolder
 
 # --- Microsoft's C++ runtime, beside the game, so a tester installs nothing (card STATIC-UNDO-1, #125). The game and its libraries are built
 # with /MD, so they take Microsoft's C and C++ runtime from DLLs. Windows 10 and 11 have the C part, the Universal C runtime, as part of
-# themselves. They don't have the C++ part, vcruntime140.dll and the C++ standard library's msvcp140*.dll, so those are copied here, unchanged,
+# themselves. They don't have the C++ part, vcruntime140.dll (and vcruntime140_1.dll for a 64-bit program) and the C++ standard library's
+# msvcp140*.dll, so those are copied here, unchanged,
 # from the redistributable folder of the Visual Studio that has just built the game: Microsoft lets a program carry them (licences/README.txt).
 # Only what something in bin asks for is copied, and then what those ask for in turn, until nothing new is asked for.
 # tools/check-package-imports.ps1 then refuses any that isn't on its list, isn't needed, isn't that very file, or isn't signed by Microsoft.
@@ -322,7 +323,7 @@ $whatEachIs = @{
 }
 
 # Microsoft's Visual C++ runtime, copied above: the same words for each piece, with the version it came from
-foreach ($name in 'vcruntime140.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll') {
+foreach ($name in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll') {
     $whatEachIs[$name] = "part of Microsoft's Visual C++ runtime, $redistVersion, copied unchanged and with Microsoft's signature from the redistributable folder of the Visual Studio that built the game (licences/Microsoft-VC-Runtime.txt, which says where Microsoft's terms for it are)."
 }
 

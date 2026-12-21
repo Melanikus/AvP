@@ -47,13 +47,14 @@ $partOfWindows = @(
 # - The C part, the Universal C runtime: ucrtbase.dll, and the api-ms-win-crt-* names Windows gives it. It's part of Windows 10 and 11, the
 #   Windows PLAYTEST.md asks for, and Microsoft's page "Universal CRT deployment" says that there the copy in Windows' own folder is used even
 #   when a program brings one. So the package doesn't carry it, and refuses a copy.
-# - The C++ part: vcruntime140.dll, and the C++ standard library, msvcp140.dll and its smaller pieces. Windows doesn't have that, so the package
+# - The C++ part: vcruntime140.dll (and in the 64-bit package vcruntime140_1.dll, the C++ exception handler of a 64-bit program), and the
+#   C++ standard library, msvcp140.dll and its smaller pieces. Windows doesn't have that, so the package
 #   carries it, beside the game, and a tester installs nothing. These are the only ones it may carry, and only those something in it needs.
 #   tools/build-and-package.ps1 copies exactly those, from the place below.
 # Any other name from the runtime is refused wherever it turns up, as a file or as something a file needs: the debug ones, such as
 # vcruntime140d.dll and ucrtbased.dll, which no player has; concrt140.dll and vccorlib140.dll, which nothing of ours uses; and any newer
 # piece, until someone has looked at it and added it here on purpose.
-$runtimeThePackageMayCarry = @('vcruntime140.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll')
+$runtimeThePackageMayCarry = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll')
 
 # Whether a name is any part of Microsoft's Visual C++ runtime: vcruntime*, msvcp*, concrt* and vccorlib* are its C++ parts, and ucrtbase* and
 # api-ms-win-crt-* its C part. msvcrt.dll is a different, much older library that is part of Windows, and Microsoft's own D3DX files use it,
