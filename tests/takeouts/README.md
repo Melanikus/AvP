@@ -84,6 +84,10 @@ taken from its copy built with the sanitizer, in `vcpkg_installed/x86-windows-as
 (`vcpkg-overlay-triplets/x86-windows-asan.cmake`). So here, without that copy, the network tests can't be run under the sanitizer, and the
 script says so. Windows' own libraries, Microsoft's D3DX and Microsoft's C runtime are Microsoft's, and aren't compiled with it.
 
+The game is built as a 32-bit program and as a 64-bit one, so the sanitizer runs both ways: `sanitize.ps1 <test> -Platform x64` builds the test as a 64-bit program (32-bit, x86, when
+-Platform isn't given), with the sanitizer's 64-bit DLL, and takes the libraries from `vcpkg_installed/x64-windows-asan` (`vcpkg-overlay-triplets/x64-windows-asan.cmake`). Its folder is
+its own, beside the 32-bit run's. The Tests check runs every test both ways, and each way's refusals.
+
 ## What these don't cover
 
 Some checks read the game's own films and pictures, which aren't in the repository and can't be. Those are in `tests/stock`, and need a copy of the game.
