@@ -130,8 +130,13 @@ install -m 0644 "$(readlink -f build/third_party/install/lib/libopenal.so.1)" "$
 (cd avpx/shaders && find glsl -type f \( -name '*.glsl' -o -name '*.glslh' \) -print0 | xargs -0 -I{} install -D -m 0644 {} "$stage/shaders/{}")
 [ -n "$(find "$stage/shaders/glsl" -name '*.glsl' -print -quit)" ] || { echo "::error::no GLSL shader is in the package"; exit 1; }
 # our game files: each one checked against its line in package-files/SHA256SUMS.txt before it is copied; a file in the folder without a line stops it
-(cd package-files && sha256sum --check --quiet SHA256SUMS.txt) || { echo "::error::a game file is not the one package-files/SHA256SUMS.txt lists"; exit 1; }
-listed=$(sed -n 's/^[0-9a-f]\{64\}  \(.*\)$/\1/p' package-files/SHA256SUMS.txt | LC_ALL=C sort)
+# git keeps the list with plain line ends (LF), and that is what GitHub's Linux runner checks out. A Windows checkout with core.autocrlf on gives it Windows line ends (CRLF), and this script
+# run from WSL on such a checkout then read a CR as the last letter of every name, so no listed name was a file's. The CR at the end of each line is taken off once, here, and both readers
+# below get the list without it: on the runner there is none to take off, and on a Windows checkout the script now works. No game file's own name holds a CR.
+sums=$(tr -d '\r' < package-files/SHA256SUMS.txt)
+(cd package-files && printf '%s\n' "$sums" | sha256sum --check --quiet -) || { echo "::error::a game file is not the one package-files/SHA256SUMS.txt lists"; exit 1; }
+listed=$(printf '%s\n' "$sums" | sed -n 's/^[0-9a-f]\{64\}  \(.*\)$/\1/p' | LC_ALL=C sort)
+[ -n "$listed" ] || { echo "::error::package-files/SHA256SUMS.txt lists no game file"; exit 1; }
 present=$(cd package-files && find . -type f ! -path ./README.md ! -path ./SHA256SUMS.txt ! -path ./.gitattributes | sed 's|^\./||' | LC_ALL=C sort)
 [ "$listed" = "$present" ] || { echo "::error::package-files holds a file that package-files/SHA256SUMS.txt does not list, or the other way round"; exit 1; }
 printf '%s\n' "$listed" | while IFS= read -r name; do install -D -m 0644 "package-files/$name" "$stage/$name"; done
