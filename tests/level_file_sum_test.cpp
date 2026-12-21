@@ -664,8 +664,26 @@ static void TestWhatALevelSetsAside(const std::string &folder)
 
 	Check(!load(Joined(decals(mostDecals), shape(lists(1)))) && refusedOnce("a SHPUVCRD chunk's lists of texture coordinates", 36, mostDecals * 60),
 	      "decals and lists of texture coordinates are counted together");
-	Check(!load(shape(Joined(lists(mostLists), names(1)))) && refusedOnce("a SHPTEXFN chunk's texture names", 17, mostLists * 36 + place),
-	      "and so are lists of texture coordinates and texture names: the list of one name fits in exactly 64 MB, its name doesn't");
+	// What leaves room for the LIST of one name (its place, 4 bytes in the 32-bit game and 8 in the 64-bit one) but not for its block (17 more): lists of 36 bytes each, and when 36 alone
+	// cannot leave a room of that size (in the 64-bit game it leaves 40, or 4 + 36), a few decals of 60 with them. Room is `most` less what they take; it has to be from the place to the
+	// place + 16. In the 32-bit game it is lists alone, 4 bytes of room, as this row always was; in the 64-bit one a list less and a decal gives 16. (found by the 64-bit sanitizer run, 2026-12-21)
+	long long fillLists = -1, fillDecals = -1;
+	for (long long d = 0; d <= 2 && fillLists < 0; d++)
+	{
+		long long const l = (most - 60 * d - place) / 36;
+		long long const room = most - 36 * l - 60 * d;
+
+		if (l > 0 && room >= place && room < place + 17)
+		{
+			fillLists = l;
+			fillDecals = d;
+		}
+	}
+
+	Check(fillLists > 0, "there is a mix of lists and decals that leaves room for the list of one name and not for its name");
+	Check(!load(fillDecals ? Joined(decals(fillDecals), shape(Joined(lists(fillLists), names(1)))) : shape(Joined(lists(fillLists), names(1)))) &&
+	      refusedOnce("a SHPTEXFN chunk's texture names", 17, fillLists * 36 + fillDecals * 60 + place),
+	      "and so are lists of texture coordinates and texture names: the list of one name fits, its name doesn't");
 }
 
 // A file that holds a hierarchy is a model, and has to give its own name in its level environment (RIFFNAME), as all 18 of the game's

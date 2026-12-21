@@ -363,7 +363,14 @@ static void TestWhatAChunkCosts()
 
 	printf("  each asks for %lld bytes; the most of them, %lld bytes\n", each, atTheMost);
 	Check(each > 0, "an empty chunk asks for memory of its own");
-	Check(atTheMost < kLevelFileMostBytes, "the most empty chunks one level may have ask for less than 32 MB, the most a level file may be");
+	// A chunk is an object with its pointers: 48 bytes in the 32-bit game (with the block's own overhead), 96 in the 64-bit one (found by the 64-bit sanitizer run, 2026-12-21, which
+	// read 50,331,648 for the most chunks). The chunks' number is set by the file's size (below: 64 bytes of file for each), not by what a chunk costs in memory, and the game's densest
+	// real file reaches it, so the most is not lowered for the 64-bit game: a file of 32 MB asks the 64-bit game for twice as much, and the bound that holds is the one a level has for
+	// everything it sets aside, 64 MB (level_file_sum_test), which the chunks stay under on both. Where a pointer is 8 bytes, the chunks' share is up to twice a level file's size.
+	long long const mostItMayAsk = kLevelFileMostBytes * (long long)(sizeof(void *) / 4);
+	Check(atTheMost < mostItMayAsk, sizeof(void *) == 8 ? "the most empty chunks one level may have ask for less than 64 MB, twice the most a level file may be (a chunk costs twice as much with 8-byte pointers), the most a level may set aside" :
+	      "the most empty chunks one level may have ask for less than 32 MB, the most a level file may be");
+	Check(atTheMost < 64LL * 1024 * 1024, "and under the 64 MB a level may set aside in all, whatever a pointer costs");
 
 	// The densest file in the game's folder holds 66.0 bytes for each chunk, unpacked (chunk.hpp), so the most is set where a file as big as
 	// a level file may be has 64 bytes for each

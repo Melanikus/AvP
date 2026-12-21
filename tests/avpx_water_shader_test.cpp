@@ -25,7 +25,8 @@
 #include <vector>
 
 // Where the build puts Microsoft's libraries, for the 32-bit game (as shader_test.cpp loads them): D3DX loads the compiler itself, by name, while it's running
-static char const *const LibraryFolder = "vcpkg_installed\\x86-windows\\bin";
+// (added 2026-12-21: a 64-bit program cannot load a 32-bit DLL, so the 64-bit test, built by sanitize.ps1 -Platform x64 or tests/build.ps1 -Platform x64, loads the 64-bit D3DX that the same port installs in vcpkg_installed\\x64-windows\\bin)
+static char const *const LibraryFolder = sizeof(void *) == 8 ? "vcpkg_installed\\x64-windows\\bin" : "vcpkg_installed\\x86-windows\\bin";
 static char const *const CompilerLibrary = "D3DCompiler_43.dll";
 static char const *const D3DXLibrary = "D3DX9_43.dll";
 

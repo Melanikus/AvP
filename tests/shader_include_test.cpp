@@ -380,7 +380,8 @@ static void TestTheRenderer()
 // ---- 4. ShaderIncludeBlocks, driven by D3DX
 
 // Where the build puts Microsoft's libraries for the 32-bit game, as tests/shader_test.cpp finds them. D3DX loads the second one itself.
-static char const *const LibraryFolder = "vcpkg_installed\\x86-windows\\bin";
+// (added 2026-12-21: a 64-bit program cannot load a 32-bit DLL, so the 64-bit test, built by sanitize.ps1 -Platform x64 or tests/build.ps1 -Platform x64, loads the 64-bit D3DX that the same port installs in vcpkg_installed\\x64-windows\\bin)
+static char const *const LibraryFolder = sizeof(void *) == 8 ? "vcpkg_installed\\x64-windows\\bin" : "vcpkg_installed\\x86-windows\\bin";
 
 // D3DX's types, written out by hand as tests/shader_test.cpp does (their header only exists after the game has been built). The part of
 // ID3DXBuffer that's needed here, and ID3DXInclude's two calls, each in Microsoft's order.
