@@ -59,7 +59,13 @@ while IFS= read -r line; do
 	case "$place" in
 		"$src"/*) copy_one source "${place#$src/}" ;;
 		"$build"/*) copy_one generated "${place#$build/}" ;;
-		*) real=$(realpath -e -- "$dep" 2>/dev/null) || refuse "the record names $dep, which is not there"; printf '%s\n' "$real" >> "$sys" ;;
+		*)
+			real=$(realpath -e -- "$dep" 2>/dev/null) || refuse "the record names $dep, which is not there"
+			# a name that is outside the source and the build as the compiler wrote it, but whose real place is INSIDE one of them, reaches the source through a link: it is no system header, and is refused
+			case "$real" in
+				"$src"/*|"$build"/*) refuse "the record names $dep, which reaches a file of the source or the build through a link" ;;
+			esac
+			printf '%s\n' "$real" >> "$sys" ;;
 	esac
 done < "$record"
 [ "$units" -gt 0 ] && [ "$copied" -gt 0 ] || refuse "the record named no file of the source"

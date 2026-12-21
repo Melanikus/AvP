@@ -4336,6 +4336,14 @@ Check ($snykWorkflow -match '(?m)^  vcpkg-sources:\n    name: Build the vcpkg li
 Check ($snykWorkflow -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'and runs only when they are scanned in full'
 Check ($snykWorkflow -match '(?m)^            workflow_dispatch\) answer yes ') 'a library scan run by hand is always in full'
 Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when whether the libraries changed cannot be worked out, the library scan fails rather than passing'
+# A pull request that changes only a file the Linux source job reads must still scan the Linux source: the library list of snyk.yml (the one that decides a full scan) names every file that job reads
+$libraryFilesRegex = [regex]::Match($snykWorkflow, "library_files='([^']+)'").Groups[1].Value
+$linuxJobText = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
+$linuxJobCode = (($linuxJobText -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+$namesRead = @([regex]::Matches($linuxJobCode, '(?:tools|cmake|vcpkg-overlay-ports)/[A-Za-z0-9._/-]*[A-Za-z0-9_]') | ForEach-Object { $_.Value } | Sort-Object -Unique) + @('CMakeLists.txt', 'cmake/avp_sources.cmake')
+$notOnTheList = @($namesRead | Where-Object { $_ -cnotmatch $libraryFilesRegex })
+Check ($libraryFilesRegex.Length -gt 0 -and $namesRead.Count -ge 5 -and $notOnTheList.Count -eq 0) "every file the Linux source job reads is on the list that decides a full library scan (not on it: $($notOnTheList -join ', '))"
+Check ('tools/zzz-not-read.sh' -cnotmatch $libraryFilesRegex -and 'tools/linux-library-scan-set-test.sh' -cmatch $libraryFilesRegex) 'and the list is not a pattern that takes every file (a file nothing reads is not on it)'
 # THE LINUX BUILD'S OWN SOURCE OF OPENAL SOFT is scanned too (2026-12-21): the Windows copy has the Linux-only code deleted, so a job builds OpenAL Soft as the Linux game does and hands the files the compiler read to the scan
 $linuxJob = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
 Check ($linuxJob.Length -gt 0 -and $linuxJob -match '(?m)^    needs: \[vcpkg-changes, vcpkg-sources\]$' -and $linuxJob -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'the Linux source job runs only when the libraries are scanned in full, after the Windows job'

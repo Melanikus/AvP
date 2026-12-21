@@ -88,6 +88,11 @@ d=$(make_tree link-case); ln -s "$t/outside/leak.h" "$d/openal-soft-src/core/lin
 printf 'CMakeFiles/o.o: #deps 2, deps mtime 1 (VALID)\n    ../openal-soft-src/alc/backends/alsa.cpp\n    ../openal-soft-src/core/linked.h\n\n' > "$t/link-case.record"
 rc=0; out=$(env NINJA="$t/ninja" FAKE_RECORD="$t/link-case.record" bash "$tool" "$d" "$t/link-case-out" 1.25.2 2>&1) || rc=$?
 [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "not a plain file" && ok "a file that is a link is refused" || bad "a link was copied (exit $rc): $out"
+# a name outside the folders that reaches a file of the source through a link on the way (a folder link elsewhere pointing into the source)
+d=$(make_tree viaLink); mkdir -p "$t/elsewhere"; ln -s "$d/openal-soft-src/core" "$t/elsewhere/in"
+printf 'CMakeFiles/o.o: #deps 2, deps mtime 1 (VALID)\n    ../openal-soft-src/alc/backends/alsa.cpp\n    %s/elsewhere/in/mixer.cpp\n\n' "$t" > "$t/viaLink.record"
+rc=0; out=$(env NINJA="$t/ninja" FAKE_RECORD="$t/viaLink.record" bash "$tool" "$d" "$t/viaLink-out" 1.25.2 2>&1) || rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "through a link" && ok "a name outside the folders that reaches the source through a link is refused, not taken for a system header" || bad "a name reaching the source through a link was accepted (exit $rc): $out"
 d=$(make_tree there); mkdir -p "$t/there-out"; printf 'CMakeFiles/o.o: #deps 1, deps mtime 1 (VALID)\n    ../openal-soft-src/alc/backends/alsa.cpp\n\n' > "$t/there.record"
 rc=0; out=$(env NINJA="$t/ninja" FAKE_RECORD="$t/there.record" bash "$tool" "$d" "$t/there-out" 1.25.2 2>&1) || rc=$?
 [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "is there already" && ok "an out folder that is there is refused" || bad "an existing out folder was accepted (exit $rc): $out"
