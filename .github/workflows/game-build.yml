@@ -16,6 +16,9 @@
 # THE 64-BIT LIBRARIES (added 2026-12-18 for the AvP port, AvP issue #471): vcpkg's libraries for the 64-bit game (x64-windows) are built here too, by the
 # very line build.yml's test build keeps them with, so a pull request that stops them building fails here, before a test build needs them. Here they are
 # only built and listed, never kept. Their own job, so the required check takes no longer; not required yet, like the builds above.
+#
+# THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471): the Direct3D and OpenGL programs built for x64, the Direct3D one
+# packaged and checked as a release would check it. Its own job, not required yet (build-the-64-bit-game below says what it checks).
 name: Game build
 
 on:
@@ -186,6 +189,67 @@ jobs:
       - name: Build the 64-bit libraries
         shell: pwsh
         run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
+
+  # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471). The Direct3D program, AvPx.exe, is built and packaged by the
+  # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program,
+  # AvPxGL.exe, is built for x64 beside it, from the same libraries. Both programs are checked to be 64-bit, by what dumpbin says of them.
+  # It only builds and checks. Nothing is kept, and nothing runs the game. tests/try-package.ps1 and its test program are 32-bit only, so this
+  # package isn't tried by them yet. Not required yet, like the builds above.
+  build-the-64-bit-game:
+    name: Build the 64-bit game
+    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
+    # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the 64-bit game and make its package
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -OutFolder "$env:RUNNER_TEMP\package-x64"
+
+      - name: Check the 64-bit package as a release would
+        shell: pwsh
+        run: ./tools/check-release-package.ps1 -Package "$env:RUNNER_TEMP\package-x64" -Commit $env:GITHUB_SHA
+
+      # The libraries are already in vcpkg_installed\x64-windows, built by the step above, so the OpenGL program only builds the game's own code
+      - name: Build the 64-bit OpenGL program
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild was not found' }
+          & $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=x64 /p:VcpkgManifestInstall=false
+          if ($LASTEXITCODE -ne 0) { throw 'The 64-bit OpenGL program did not build' }
+
+      # What each program is, said by its own header and its imports. dumpbin /headers names the machine a program is for ("8664 machine (x64)"),
+      # so a build that made a 32-bit program by mistake stops here. The OpenGL program must import OPENGL32.dll and no Direct3D library, as in
+      # the 32-bit OpenGL job above. The Direct3D program's imports were checked by the package step (tools/check-package-imports.ps1 -Platform x64).
+      - name: Check both programs are 64-bit, and what the OpenGL one imports
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $programs = @("$env:RUNNER_TEMP\package-x64\bin\AvPx.exe", 'projects\windows\x64\ReleaseGL\AvPxGL.exe')
+          foreach ($exe in $programs) {
+            if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+            $headers = & $dumpbin[0].FullName /nologo /headers $exe
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $exe" }
+            $machine = @($headers | Where-Object { $_ -match '^\s*[0-9A-F]+ machine \(' } | Select-Object -First 1)
+            "$(Split-Path -Leaf $exe): $($machine -join '')".Trim()
+            if ($machine.Count -ne 1 -or $machine[0] -notmatch '^\s*8664 machine \(x64\)') { throw "$exe is not a 64-bit (x64) program" }
+          }
+          $output = & $dumpbin[0].FullName /nologo /dependents $programs[1]
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin could not read the OpenGL program' }
+          $names = @($output | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLowerInvariant() })
+          "AvPxGL.exe imports: $($names -join ', ')"
+          if ($names -notcontains 'opengl32.dll') { throw 'The 64-bit OpenGL program does not import OPENGL32.dll, so it is not the program that draws with OpenGL' }
+          $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
+          if ($direct3d.Count -ne 0) { throw "The 64-bit OpenGL program imports Direct3D: $($direct3d -join ', ')" }
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
   # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file
