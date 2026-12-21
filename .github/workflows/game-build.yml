@@ -444,5 +444,6 @@ jobs:
       # The whole build, package and checks are one script, tools/make-linux-package.sh, which a release runs too (release.yml): a pull request makes the package a release makes, by the same lines. It holds the
       # eleven steps this job had: the pinned packages (installed only under --install-pinned-packages), the configure and the build, the debug text kept apart, what the program is and asks for, the tests of the
       # packer and the checkers, the package, the archive opened again, and the program's hardening. It leaves the archive and the debug text in --out.
+      # No --version: a pull request has none, and its ref's name (<number>/merge) has a / the script refuses there. BUILD.txt names the ref and the commit all the same.
       - name: Make the package, open it again, and check what comes out
-        run: bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-${GITHUB_SHA:0:12}-linux-x86_64.tar.gz" --version "$GITHUB_REF_NAME"
+        run: bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-${GITHUB_SHA:0:12}-linux-x86_64.tar.gz"
