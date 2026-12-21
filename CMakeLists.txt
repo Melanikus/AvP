@@ -32,6 +32,11 @@ else()
 	set(AVP_WORD_FLAG -m32)
 endif()
 
+# THE HARDENING THAT EVERY BINARY OF THE PACKAGE SHARES, set before the third-party libraries are built (they are given it too: cmake/openal_soft.cmake); the whole reason for it is written with the rest of
+# the hardening, below. The checks (the stack protector and the fortified calls) and the relocation and stack settings of the linker fit a program and a shared library alike; -fPIE and -pie are the program's alone.
+set(AVP_HARDENING_CHECKS -fstack-protector-all -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
+set(AVP_HARDENING_RELRO -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
+
 include(cmake/avp_sources.cmake)
 include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
 
@@ -80,10 +85,12 @@ set(AVP_FLAGS_MSVC_MEANING -fno-strict-aliasing -fwrapv)
 # - Full RELRO with immediate binding, so the table of library calls can't be written once the program runs.
 # They are the family of FFmpeg's own hardened toolchain (--toolchain=hardened, which fortifies at 2).
 # Written here, they hold on any compiler and runner. tools/check-elf-hardening.sh reads the BUILT 64-bit program for every one of them, in
-# game-build.yml's Linux package job. The 32-bit build gets the same flags. They change no struct's layout. A program only acts differently
+# game-build.yml's Linux package job, and with --library the shipped OpenAL Soft (fmt is built into it): both libraries are built by the compiler this build was
+# given, with the checks and the linker's settings (not -fPIE and -pie: a shared library is not a program), by cmake/openal_soft.cmake. The 32-bit build gets the same flags. They change no struct's layout. A program only acts differently
 # when one of these checks catches a write past its end, and then it stops at once instead of going on with broken memory.
-set(AVP_HARDENING_COMPILE -fPIE -fstack-protector-all -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
-set(AVP_HARDENING_LINK -pie -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
+# (AVP_HARDENING_CHECKS and AVP_HARDENING_RELRO are set at the top of this file, before the libraries are built.)
+set(AVP_HARDENING_COMPILE -fPIE ${AVP_HARDENING_CHECKS})
+set(AVP_HARDENING_LINK -pie ${AVP_HARDENING_RELRO})
 
 # NOT -mms-bitfields and NOT -malign-double: on the whole build they change glibc's own structs as our code sees them (struct stat is 104 bytes
 # against the library's 96, with st_size read from the wrong bytes). The Microsoft layout is asked for by name, on the structs the game saves or

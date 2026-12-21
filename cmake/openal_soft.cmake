@@ -226,6 +226,13 @@ avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_ARCHIVE_FILE}" "${AVP_FMT_S
 
 set(AVP_THIRD_PARTY_INSTALL "${AVP_THIRD_PARTY_BUILD}/install")
 
+# THE COMPILER AND THE HARDENING OF THE TWO LIBRARIES (Tao 1). Each of them is its own CMake run, which is given NO compiler by ExternalProject (it would take the system's c++, whichever that is on the machine),
+# so the compilers this build was given are passed on, and with them the hardening of CMakeLists.txt that fits a shared library (AVP_HARDENING_CHECKS: the stack protector and fortified calls; AVP_HARDENING_RELRO:
+# full RELRO and a stack that is not executable). They are written here and not left to the distribution's defaults, as the programs' are; tools/check-elf-hardening.sh --library reads the built libopenal.so.1
+# for every one of them. A list inside CMAKE_ARGS would be split into several arguments, so each is joined with spaces first.
+string(JOIN " " AVP_LIBRARY_FLAGS ${AVP_WORD_FLAG} ${AVP_HARDENING_CHECKS})
+string(JOIN " " AVP_LIBRARY_LINK_FLAGS ${AVP_HARDENING_RELRO})
+
 # fmt: the library OpenAL Soft's patched build (001-devendor-fmt.patch) asks for. The settings are the portfile's.
 ExternalProject_Add(avp_fmt
 	SOURCE_DIR "${AVP_FMT_SOURCE}"
@@ -234,8 +241,11 @@ ExternalProject_Add(avp_fmt
 	CMAKE_GENERATOR "${CMAKE_GENERATOR}"
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
-		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+		-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+		"-DCMAKE_C_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_CXX_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_SHARED_LINKER_FLAGS=${AVP_LIBRARY_LINK_FLAGS}"
 		-DCMAKE_POSITION_INDEPENDENT_CODE=ON
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib
@@ -257,8 +267,11 @@ ExternalProject_Add(avp_openal_soft
 	DEPENDS avp_fmt
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
-		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+		-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+		"-DCMAKE_C_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_CXX_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_SHARED_LINKER_FLAGS=${AVP_LIBRARY_LINK_FLAGS}"
 		-DCMAKE_PREFIX_PATH=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib
