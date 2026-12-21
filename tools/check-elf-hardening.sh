@@ -6,7 +6,7 @@
 # What is read, by what is IN the file (Tao 1; nothing the build says about itself is trusted): (1) a position-independent executable (the file's type is DYN and it has an interpreter: a shared
 # library is DYN without one); (2) full RELRO: a GNU_RELRO segment AND immediate binding (BIND_NOW in the dynamic flags): RELRO alone leaves the function table writable until it is used;
 # (3) a stack that is not executable: a GNU_STACK segment whose flags have no E; (4) the stack protector: the program imports __stack_chk_fail; (5) fortified library calls: it imports at least one
-# __..._chk function (__memcpy_chk, __strcpy_chk ...). The flags that make them are set by CMakeLists.txt (the same family as FFmpeg's hardened toolchain: -D_FORTIFY_SOURCE=2, a stack
+# __..._chk function (__memcpy_chk, __strcpy_chk ...). The flags that make them are set by CMakeLists.txt (the same family as FFmpeg's hardened toolchain: -D_FORTIFY_SOURCE=3 here, a stack
 # protector, -Wl,-z,relro,-z,now), so that no runner's default decides; this reads the result. Gives back 0, or 1 and says what is missing (all of it at once); 2 when it is not used right.
 # The test is tools/check-elf-hardening-test.sh.
 set -u
