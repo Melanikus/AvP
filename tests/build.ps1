@@ -18,6 +18,7 @@
 # Run it from anywhere, in PowerShell:  tests/build.ps1
 # To build only one test:  tests/build.ps1 -Only name
 # To build only part 0 of 4 (counted from 0), as the Unit tests check does:  tests/build.ps1 -Part 0 -Parts 4
+# To build for 64-bit Windows:  tests/build.ps1 -Platform x64 (x86, the 32-bit game's, when it isn't given: the command lines are then exactly what they were)
 # The programs land in $env:RUNNER_TEMP\avp-tests. Outside the automatic checks, they land in AvP-test-out\tests\<this copy's folder name>,
 # next to the repository: a folder of this copy's own, so a build here never empties another copy's (modified 2026-11-21, below). Not the
 # temp folder: antivirus programs distrust new programs that appear there.
@@ -50,8 +51,15 @@
 #   it opened, and the build fails if one of them has a stand-in's name and isn't that stand-in, or if a stand-in was opened by nothing
 #   (Get-StandIns and Test-StandInsTaken, below). Until then net_start_test checked it itself, by reading the #include lines of the files it
 #   compiles; reading files named in other files that way was a path a scanner can't follow, and the compiler's list is what really happened.
+#
+# Modified 2026-12-21 for the AvP port (AvP issue #471, AvPx CI):
+#   -Platform x86|x64 (x86 when it isn't given). x86 is what every test has always been, and its command lines are the same word for word. x64 sets the compiler up for
+#   64-bit programs (-arch=x64), builds into its own output folder (avp-tests-x64 in the runner's temp folder, AvP-test-out\tests-x64\<this copy's folder name> elsewhere,
+#   so a 32-bit build's folder is never emptied by a 64-bit one) and reads the libraries of vcpkg's x64-windows folder where a test's .args names x86-windows: it writes a
+#   copy of the .args with that one word changed into the test's own output folder, and the compiler is given the copy. The copy, like the .args, is checked as the rules
+#   above say (the checks read the .args itself).
 
-param([string]$Only = '', [int]$Part = 0, [int]$Parts = 0)
+param([string]$Only = '', [int]$Part = 0, [int]$Parts = 0, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86')
 
 $ErrorActionPreference = 'Stop'
 
@@ -66,7 +74,9 @@ if ($Parts -lt 0 -or ($Parts -eq 0 -and $Part -ne 0) -or ($Parts -gt 0 -and ($Pa
 }
 
 $repository = Split-Path -Parent $PSScriptRoot
-$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'avp-tests' } else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests\$(Split-Path -Leaf $repository)" }
+# The 32-bit tests keep the folder they have always had; the 64-bit ones have a folder of their own beside it (see the note at the top)
+$folderSuffix = if ($Platform -ceq 'x64') { '-x64' } else { '' }
+$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP "avp-tests$folderSuffix" } else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests$folderSuffix\$(Split-Path -Leaf $repository)" }
 
 # Start from an empty folder, so nothing old can be mistaken for a new build
 if (Test-Path -LiteralPath $outputDir) { Remove-Item -LiteralPath $outputDir -Recurse -Force }
@@ -79,7 +89,7 @@ if (-not $visualStudio) { Write-Error 'Visual Studio with the C++ tools was not 
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.
 # The antivirus distrusts a script that writes another to run, and took one of ours. The setup looks for vswhere on the path, so that goes on first. -arch=x86 builds 32-bit programs,
-# the same as the game.
+# the same as the game, and -arch=x64 (with -Platform x64) 64-bit ones.
 $env:PATH = "$(Split-Path -Parent $vswhere);$env:PATH"
 Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
 # THE ONE COMPILER (projects/windows/msvc-pin.props): the tests are built with the same MSVC as the game (-vcvars_ver). On GitHub's runner it is installed
@@ -92,7 +102,7 @@ if ($env:GITHUB_ACTIONS -eq 'true')
     if ($LASTEXITCODE -ne 0) { Write-Error "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
 }
 Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
-Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=x86 -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
+Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$Platform -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
 
 # Runs one of the compiler's programs in a folder and gives back its exit code. What it says goes in a file, and anything it says as an error in that file's .errors. It's started this way,
 # and not by its name on its own, because Windows PowerShell takes anything a program writes as an error as the script failing.
@@ -366,8 +376,18 @@ foreach ($test in $tests)
         $listing = "/sourceDependencies `"$listFolder`" "
     }
 
+    # The settings the compiler is given: the test's own .args file, and for a 64-bit build a copy of it with vcpkg's x86-windows folder named x64-windows (the only word
+    # in any test's settings that says which Windows it is for), written beside the test's objects
+    $argsFile = $test.FullName
+
+    if ($Platform -ceq 'x64')
+    {
+        $argsFile = Join-Path $outputDir ($test.BaseName + '_x64.args')
+        [System.IO.File]::WriteAllText($argsFile, $settings.Replace('vcpkg_installed/x86-windows/', 'vcpkg_installed/x64-windows/'))
+    }
+
     $saysTo = Join-Path $outputDir ($test.BaseName + '_build.txt')
-    $exitCode = Invoke-Tool 'cl.exe' "/nologo `"/Fe:$outputDir\$($test.BaseName).exe`" `"/Fo:$objectDir/`" $listing`"@$($test.FullName)`"" $repository $saysTo
+    $exitCode = Invoke-Tool 'cl.exe' "/nologo `"/Fe:$outputDir\$($test.BaseName).exe`" `"/Fo:$objectDir/`" $listing`"@$argsFile`"" $repository $saysTo
 
     # What the compiler said goes on the screen too, so that the automatic check's log has it
     Get-Content -LiteralPath $saysTo, "$saysTo.errors" -ErrorAction SilentlyContinue

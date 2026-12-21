@@ -6,6 +6,7 @@
 #
 # Nothing is kept: the build isn't uploaded, because anyone can download what a public repository builds, and nothing is released until
 # it's safe. A test build is a separate step that only the owner starts: see build.yml, which uses the same script as this.
+# The one exception is the 64-bit job's test build (build-the-64-bit-game, its last steps say why), kept for one day.
 #
 # THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
 # Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
@@ -16,6 +17,9 @@
 # THE 64-BIT LIBRARIES (added 2026-12-18 for the AvP port, AvP issue #471): vcpkg's libraries for the 64-bit game (x64-windows) are built here too, by the
 # very line build.yml's test build keeps them with, so a pull request that stops them building fails here, before a test build needs them. Here they are
 # only built and listed, never kept. Their own job, so the required check takes no longer; not required yet, like the builds above.
+#
+# THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471): the Direct3D and OpenGL programs built for x64, the Direct3D one
+# packaged and checked as a release would check it. Its own job, not required yet (build-the-64-bit-game below says what it checks).
 name: Game build
 
 on:
@@ -50,9 +54,10 @@ jobs:
             }
           }
 
+      # -LinuxInputsFolder: what the Linux builds need from this one, left in pinned-sources (the step that keeps it says what)
       - name: Build the game and make its package
         shell: pwsh
-        run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package"
+        run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package" -LinuxInputsFolder "$env:RUNNER_TEMP\pinned-sources"
 
       # The checks a release makes of its package, made of this pull request's package too, so a change to the package or to these checks
       # is proved here, before a release depends on it
@@ -71,33 +76,25 @@ jobs:
             projects/windows/Win32/Release/*.map
           if-no-files-found: error
 
-      # What the Linux builds need and the Windows build has just fetched and built: the three pinned archives vcpkg downloaded (OpenAL Soft, fmt and fmt's patch;
+      # What the Linux builds need and the Windows build has just fetched and built, left in pinned-sources by the build step's -LinuxInputsFolder
+      # (tools/build-and-package.ps1, which release.yml runs the same way): the three pinned archives vcpkg downloaded (OpenAL Soft, fmt and fmt's patch;
       # cmake/openal_soft.cmake checks each one's SHA-512 against the portfiles again), and the headers of the three libraries we patch, as they are after our patches
       # (ENet, ML-DSA, ML-KEM). Headers and source archives only: nothing compiled. They are kept for one day, for the Linux jobs of this run.
-      - name: Gather the pinned sources and headers the Linux builds use
-        shell: pwsh
-        run: |
-          $stage = Join-Path $env:RUNNER_TEMP 'pinned-sources'
-          New-Item -ItemType Directory -Force (Join-Path $stage 'downloads') | Out-Null
-          New-Item -ItemType Directory -Force (Join-Path $stage 'include') | Out-Null
-          $downloads = Join-Path $env:RUNNER_TEMP 'vcpkg\downloads'
-          foreach ($pattern in 'kcat-openal-soft-*.tar.gz', 'fmtlib-fmt-*.tar.gz', 'fmt-backport-*.patch') {
-            $found = @(Get-ChildItem -LiteralPath $downloads -File -Filter $pattern)
-            if ($found.Count -ne 1) { throw "vcpkg's downloads folder $downloads holds $($found.Count) files named $pattern, and the Linux builds need exactly one" }
-            Copy-Item -LiteralPath $found[0].FullName -Destination (Join-Path $stage 'downloads')
-          }
-          foreach ($name in 'enet', 'mldsa-native', 'mlkem-native') {
-            $from = Join-Path $env:GITHUB_WORKSPACE "vcpkg_installed\x86-windows\include\$name"
-            if (-not (Test-Path -LiteralPath $from -PathType Container)) { throw "$from isn't there: the Linux builds include <$name/...>" }
-            Copy-Item -Recurse -LiteralPath $from -Destination (Join-Path $stage "include\$name")
-          }
-          Get-ChildItem -Recurse -File $stage | ForEach-Object { '{0}  {1} bytes' -f $_.FullName.Substring($stage.Length + 1), $_.Length }
-
       - name: Keep the pinned sources and headers for the Linux builds
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pinned-sources
           path: ${{ runner.temp }}/pinned-sources
+          retention-days: 1
+          if-no-files-found: error
+
+      # The licence texts this package was made with (its licences folder, OpenAL Soft's source with it), for the Linux package of this run: it takes the
+      # ones of the libraries it holds from here, so both packages give the same texts from the same files. Text and source archives only. Kept one day.
+      - name: Keep the licences for the Linux package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-licences
+          path: ${{ runner.temp }}/package/licences
           retention-days: 1
           if-no-files-found: error
 
@@ -127,7 +124,7 @@ jobs:
 
   # The Windows program that draws with OpenGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
   # builds. The libraries come from the same script the job above runs, which builds them from source (vcpkg), so this job repeats that and is as slow. The
-  # OpenGL program has no package of its own yet: what a package of it holds, and the checks of that package, are decided with the beta's zips.
+  # 32-bit OpenGL program has no package; the 64-bit one has, made and checked by the 64-bit job below (tools/build-and-package.ps1 -OpenGL).
   build-the-windows-opengl-program:
     name: Build the Windows OpenGL program
     runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
@@ -186,6 +183,130 @@ jobs:
       - name: Build the 64-bit libraries
         shell: pwsh
         run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
+
+  # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471). The Direct3D program, AvPx.exe, is built and packaged by the
+  # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program is
+  # packaged for x64 beside it by the same script with -OpenGL, from the same libraries, and that package is checked as a release would check it too.
+  # Both programs are checked to be 64-bit, by what dumpbin says of them. The Direct3D package is also tried as a tester's machine would use it, by
+  # tests/try-package.ps1 -Platform x64 and a 64-bit test program (tests/build.ps1 -Platform x64), as the 32-bit job does. Nothing runs the game.
+  # Not required yet, like the builds above. Both packages are kept as test builds for one day (the steps say why).
+  build-the-64-bit-game:
+    name: Build the 64-bit game
+    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
+    # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the 64-bit game and make its package
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -OutFolder "$env:RUNNER_TEMP\package-x64"
+
+      - name: Check the 64-bit package as a release would
+        shell: pwsh
+        run: ./tools/check-release-package.ps1 -Package "$env:RUNNER_TEMP\package-x64" -Commit $env:GITHUB_SHA
+
+      # What the Direct3D program is, said by its own header: dumpbin /headers names the machine a program is for ("8664 machine (x64)"), so a build
+      # that made a 32-bit program by mistake stops here, before it is kept below
+      - name: Check the Direct3D program is 64-bit
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $exe = "$env:RUNNER_TEMP\package-x64\bin\AvPx.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+          $headers = & $dumpbin[0].FullName /nologo /headers $exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $exe" }
+          $machine = @($headers | Where-Object { $_ -match '^\s*[0-9A-F]+ machine \(' } | Select-Object -First 1)
+          "AvPx.exe: $($machine -join '')".Trim()
+          if ($machine.Count -ne 1 -or $machine[0] -notmatch '^\s*8664 machine \(x64\)') { throw "$exe is not a 64-bit (x64) program" }
+
+      # The Direct3D package is kept as a test build (the test build steps at the end of this job say why) as soon as it has passed the release's
+      # check of it and the check above, so that a later step of this job that fails, such as the OpenGL program's build, can't stop it being kept
+      - name: Keep the 64-bit Direct3D package as a test build, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-directx9
+          path: ${{ runner.temp }}/package-x64
+          retention-days: 1
+          if-no-files-found: error
+
+      # The symbols and maps of the 64-bit Direct3D program and its two film libraries, to name the place of a crash in that test build. Never in a package.
+      - name: Keep the 64-bit Direct3D symbols, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-directx9-symbols
+          path: |
+            projects/windows/x64/Release/*.pdb
+            projects/windows/x64/Release/*.map
+          retention-days: 1
+          if-no-files-found: error
+
+      # The 32-bit job's try, for the 64-bit package: the same checks, with the 64-bit test program, Microsoft's x64 runtime folder and the x64 libraries' names. It works
+      # whether or not this machine has its own copies of the DirectX libraries, because the test tells Windows not to look at them: see tests/package_test.cpp.
+      - name: Try the 64-bit package, and show its checks refuse a package with something wrong
+        shell: pwsh
+        run: |
+          ./tests/build.ps1 -Platform x64 -Only package_test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tests/try-package.ps1 -Platform x64 -Package "$env:RUNNER_TEMP\package-x64\bin" -TestProgram "$env:RUNNER_TEMP\avp-tests-x64\package_test.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # THE 64-BIT OPENGL PACKAGE (added 2026-12-21 for the AvP port, the beta's Windows OpenGL download): the same script with -OpenGL, which builds
+      # projects/windows/AvPGL.vcxproj from the libraries above and puts its program into bin as AvPx.exe, holds bin to tools/package-programs-opengl.txt
+      # (no D3DX) and reads every file's imports as the OpenGL program's (tools/check-package-imports.ps1 -OpenGL: OpenGL asked for, Direct3D asked for
+      # by nothing). Then the release's own check of it, -OpenGL: its shaders are the OpenGL ones of this commit, byte for byte, and no Direct3D one.
+      - name: Build the 64-bit OpenGL program and make its package
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -OpenGL -OutFolder "$env:RUNNER_TEMP\package-x64-opengl"
+
+      - name: Check the 64-bit OpenGL package as a release would
+        shell: pwsh
+        run: ./tools/check-release-package.ps1 -OpenGL -Package "$env:RUNNER_TEMP\package-x64-opengl" -Commit $env:GITHUB_SHA
+
+      # What the OpenGL package's program is, said by its own header, as for the Direct3D one above
+      - name: Check the OpenGL program is 64-bit
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = @(Get-ChildItem -Path (Join-Path $visualStudio 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -like '*\Hostx64\x64\dumpbin.exe' } | Sort-Object FullName | Select-Object -Last 1)
+          if ($dumpbin.Count -eq 0) { throw 'dumpbin was not found' }
+          $exe = "$env:RUNNER_TEMP\package-x64-opengl\bin\AvPx.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe was not built" }
+          $headers = & $dumpbin[0].FullName /nologo /headers $exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $exe" }
+          $machine = @($headers | Where-Object { $_ -match '^\s*[0-9A-F]+ machine \(' } | Select-Object -First 1)
+          "AvPx.exe (OpenGL): $($machine -join '')".Trim()
+          if ($machine.Count -ne 1 -or $machine[0] -notmatch '^\s*8664 machine \(x64\)') { throw "$exe is not a 64-bit (x64) program" }
+
+      # A TEST BUILD OF THE TWO 64-BIT PACKAGES, KEPT ONE DAY (added 2026-12-21 for the AvP port): the only builds this file keeps, so that the 64-bit
+      # programs can be tried by hand before the beta's release builds them. Anyone can download what a public repository keeps, so they are kept for
+      # the shortest time there is, as release.yml keeps its package. They are not releases and were never sent to VirusTotal. The Direct3D one is
+      # kept above, as soon as it has passed its checks.
+      - name: Keep the 64-bit OpenGL test build, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-opengl
+          path: ${{ runner.temp }}/package-x64-opengl
+          retention-days: 1
+          if-no-files-found: error
+
+      # The symbols and map of the 64-bit OpenGL program (its two film libraries' are kept with the Direct3D symbols above). Never in a package.
+      - name: Keep the 64-bit OpenGL symbols, one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-x64-opengl-symbols
+          path: |
+            projects/windows/x64/ReleaseGL/*.pdb
+            projects/windows/x64/ReleaseGL/*.map
+          retention-days: 1
+          if-no-files-found: error
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
   # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file
@@ -285,3 +406,44 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-gl-hostile-tests.sh "$third"
           xvfb-run -a -s "-screen 0 1280x720x24" bash tests/linux/run-x11-tests.sh "$third"
           bash tests/linux/run-utf8-tests.sh "$third"
+
+  # THE LINUX PACKAGE, 64-bit (added 2026-12-21 for the AvP port): the .tar.gz a Linux release would carry, made and checked here for every pull request, so the
+  # package and its checks are proved before a release needs them. Like the Windows job above, nothing is kept: the archive is made, opened again and thrown away.
+  # It is the Windows package's layout, in one top folder, AvPx/: bin/AvPx (avp_gl, the game with an X11 window and OpenGL), bin/libopenal.so.1 (OpenAL Soft,
+  # built here from the pinned source; the program finds it beside itself, its run path is $ORIGIN and nothing else), shaders/glsl/ (the GLSL text the OpenGL
+  # renderer reads from the game folder: render_gl.cpp's kShaderFolder), our game files (package-files/, each checked against its line), licences/,
+  # License.txt, PLAYTEST.md, README-LINUX.txt, BUILD.txt and SHA256SUMS.txt. The packing and opening are tools/pack-linux-package.sh and
+  # tools/check-tar-package.sh (taken from Open Inteng's release, with their tests).
+  # THE CHOICES HERE ARE THE AvP PORT TEAM'S (2026-12-21), not yet decided for a release, and to be read before a Linux release: 64-bit only; the system's libX11, libGL and C and
+  # C++ runtime are the platform and are not shipped (the program's list of libraries is checked below); the two film libraries, under the GNU Lesser GPL, are
+  # built INTO the program on Linux (on Windows they are DLLs beside it), and licences/README.txt says where their source and the whole game's source are, so a
+  # player can build the program again with their own copy of them.
+  build-the-linux-64-bit-package:
+    name: Make the Linux 64-bit package
+    needs: build-the-game
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes what is built
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the pinned sources and headers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pinned-sources
+          path: pinned-sources
+
+      - name: Get the licences the Windows package was made with
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-licences
+          path: package-licences
+
+      # The whole build, package and checks are one script, tools/make-linux-package.sh, which a release runs too (release.yml): a pull request makes the package a release makes, by the same lines. It holds the
+      # eleven steps this job had: the pinned packages (installed only under --install-pinned-packages), the configure and the build, the debug text kept apart, what the program is and asks for, the tests of the
+      # packer and the checkers, the package, the archive opened again, and the program's hardening. It leaves the archive and the debug text in --out.
+      # No --version: a pull request has none, and its ref's name (<number>/merge) has a / the script refuses there. BUILD.txt names the ref and the commit all the same.
+      - name: Make the package, open it again, and check what comes out
+        run: bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-${GITHUB_SHA:0:12}-linux-x86_64.tar.gz"

@@ -1,0 +1,22 @@
+# tools/package-programs-opengl.txt: THE PROGRAMS THE OPENGL PACKAGE CARRIES IN bin, the one list of them (added 2026-12-21 for the AvP port,
+# for the beta's Windows OpenGL download). tools/build-and-package.ps1 -OpenGL makes no package whose bin differs from it, and
+# tools/check-release-package.ps1 -OpenGL refuses one that does. The lines mean what they mean in tools/package-programs.txt, the Direct3D
+# package's list, which says how they are read.
+#
+# The program is the OpenGL build of the game (projects/windows/AvPGL.vcxproj, which makes AvPxGL.exe), named AvPx.exe in the package. It
+# draws with OpenGL, which is part of Windows (opengl32.dll), so Microsoft's D3DX files, d3dx9_43.dll and D3DCompiler_43.dll, are not here:
+# nothing in this package uses them. Everything else is the Direct3D package's.
+always AvPx.exe
+always OpenAL32.dll
+always fmt.dll
+always libbinkdec.dll
+always libsmackerdec.dll
+always pthreadVC3.dll
+always vcruntime140.dll
+# vcruntime140_1.dll is the 64-bit package's (tools/package-programs.txt says why)
+when-imported vcruntime140_1.dll
+always msvcp140.dll
+always msvcp140_atomic_wait.dll
+when-imported msvcp140_1.dll
+when-imported msvcp140_2.dll
+when-imported msvcp140_codecvt_ids.dll

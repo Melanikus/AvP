@@ -8,13 +8,17 @@ meant to. A later check could otherwise hide a missing one.
 
 Build the package and tests/package_test.cpp first, then:
     tests/try-package.ps1 -Package <folder> -TestProgram <folder>\package_test.exe
+For the 64-bit game's package, built by tests/build.ps1 -Platform x64 and tools/build-and-package.ps1 -Platform x64, add -Platform x64. Without it this is the 32-bit game's
+try, and every command it runs is what it has always been.
 
 WHAT IT CAN'T SHOW: that the game itself starts on a clean Windows. It compiles one small shader, and needs no graphics card. RELEASE-BLOCKERS.md
 keeps that as a job for a person.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Package,
-    [Parameter(Mandatory = $true)][string]$TestProgram
+    [Parameter(Mandatory = $true)][string]$TestProgram,
+    # The Windows the package is for, as tools/build-and-package.ps1's -Platform: x86 (every release so far) or x64
+    [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +26,13 @@ $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 $checkImports = Join-Path $repository 'tools/check-package-imports.ps1'
 $powershell = (Get-Process -Id $PID).Path
+
+# What changes with the Windows the package is for: the words a 32-bit and a 64-bit package are tried with. For x86 every one is what it was.
+# check-package-imports.ps1 is given -Platform only for x64 (its own default is x86), so a 32-bit try runs the very command line it always has.
+$importsPlatform = if ($Platform -ceq 'x64') { @('-Platform', 'x64') } else { @() }
+$windowsLibraries = if ($Platform -ceq 'x64') { Join-Path $env:windir 'System32' } else { Join-Path $env:windir 'SysWOW64' }    # where a program of this size finds Windows' own libraries
+$vcpkgFolder = "$Platform-windows"                                                                                       # vcpkg's folder for the libraries of this package
+$microsoftsMachine = if ($Platform -ceq 'x64') { 'amd64ret\bin\amd64\binkdec.amd64.pdb' } else { 'x86ret\bin\i386\binkdec.i386.pdb' }   # the kind of folder in a Microsoft symbol file's name
 
 # Not the temp folder on a person's machine: antivirus programs distrust new programs that appear there.
 $workParent = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Split-Path -Parent $repository }
@@ -67,7 +78,7 @@ function Run-Imports
 {
     Remove-Item -LiteralPath (Join-Path $work 'package_test.exe')
     $ErrorActionPreference = 'Continue'
-    $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File $checkImports -Package $work 2>&1 | ForEach-Object { "$_" }
+    $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File $checkImports -Package $work @importsPlatform 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     return [pscustomobject]@{ Code = $code; Text = ($output -join "`n") }
@@ -176,8 +187,8 @@ $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.
 # THE ONE COMPILER's runtime (projects/windows/msvc-pin.props), the copy the package carries (tools/build-and-package.ps1), not the newest this machine has
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
-$runtimeFolder = Get-ChildItem -Directory (Join-Path $visualStudio "VC\Redist\MSVC\$msvcPin\x86\Microsoft.VC*.CRT") | Select-Object -Last 1
-if (-not $runtimeFolder) { throw "Visual Studio's copy of Microsoft's runtime for MSVC $msvcPin (VC\Redist\MSVC\$msvcPin\x86) wasn't found, so the runtime's rows can't be tried" }
+$runtimeFolder = Get-ChildItem -Directory (Join-Path $visualStudio "VC\Redist\MSVC\$msvcPin\$Platform\Microsoft.VC*.CRT") | Select-Object -Last 1
+if (-not $runtimeFolder) { throw "Visual Studio's copy of Microsoft's runtime for MSVC $msvcPin (VC\Redist\MSVC\$msvcPin\$Platform) wasn't found, so the runtime's rows can't be tried" }
 
 # A piece the package may carry, but which nothing in it needs
 $unneeded = @('msvcp140_codecvt_ids.dll', 'msvcp140_2.dll', 'msvcp140_1.dll' | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Package $_)) }) | Select-Object -First 1
@@ -191,7 +202,7 @@ Copy-Item -LiteralPath (Join-Path $runtimeFolder.FullName 'concrt140.dll') $work
 Expect-Refused (Run-Imports) "the package carries concrt140.dll, which isn't one of the runtime DLLs it may carry" "a piece of the runtime that isn't on the list is refused, though it's Microsoft's"
 
 New-Copy
-Copy-Item -LiteralPath (Join-Path "$env:windir\SysWOW64" 'ucrtbase.dll') $work
+Copy-Item -LiteralPath (Join-Path $windowsLibraries 'ucrtbase.dll') $work
 Expect-Refused (Run-Imports) "the package carries ucrtbase.dll, which isn't one of the runtime DLLs it may carry" "Windows' own C runtime in the package is refused: Windows 10 and 11 use theirs"
 
 New-Copy
@@ -223,14 +234,14 @@ Add-ToTheEnd 'libsmackerdec.dll' ([byte[]](@(0x41) + [System.Text.Encoding]::Uni
 Expect-Refused (Run-Imports) 'names a folder: C:\Users\someone' 'and as UTF-16 starting on an odd byte'
 
 New-Copy
-Add-ToTheEnd 'AvPx.exe' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\AvP\AvP\vcpkg_installed\x86-windows\bin\ogg.pdb`0"))
+Add-ToTheEnd 'AvPx.exe' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\AvP\AvP\vcpkg_installed\$vcpkgFolder\bin\ogg.pdb`0"))
 Expect-Refused (Run-Imports) 'AvPx.exe, as plain text, names a folder: D:\a\AvP' "the game naming a .pdb in a build runner's folder is refused"
 
 # Microsoft's runtime DLLs are left out of this, but only once proven Microsoft's own, byte for byte Visual Studio's copy (card STATIC-UNDO-1).
 # So a library of ours naming a folder is still refused, Microsoft's build machine's kind of folder included, and a runtime DLL with one put on
 # its end is refused by the proof before it's read at all.
 New-Copy
-Add-ToTheEnd 'libbinkdec.dll' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\_work\1\s\binaries\x86ret\bin\i386\binkdec.i386.pdb`0"))
+Add-ToTheEnd 'libbinkdec.dll' ([System.Text.Encoding]::ASCII.GetBytes("D:\a\_work\1\s\binaries\$microsoftsMachine`0"))
 Expect-Refused (Run-Imports) 'libbinkdec.dll, as plain text, names a folder: D:\a\_work' "a library of ours naming a folder is refused, even one like Microsoft's build machine's"
 
 New-Copy

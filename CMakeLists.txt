@@ -32,8 +32,20 @@ else()
 	set(AVP_WORD_FLAG -m32)
 endif()
 
+# THE HARDENING THAT EVERY BINARY OF THE PACKAGE SHARES, set before the third-party libraries are built (they are given it too: cmake/openal_soft.cmake); the whole reason for it is written with the rest of
+# the hardening, below. The checks (the stack protector and the fortified calls) and the relocation and stack settings of the linker fit a program and a shared library alike; -fPIE and -pie are the program's alone.
+set(AVP_HARDENING_CHECKS -fstack-protector-all -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
+set(AVP_HARDENING_RELRO -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
+
 include(cmake/avp_sources.cmake)
 include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
+
+# AVP_THIRD_PARTY_ONLY (added 2026-12-21): configure nothing but the third-party libraries above, so that the scan of the Linux build's own source (.github/workflows/snyk.yml, job "Linux compiled source of the libraries")
+# can build avp_openal_soft and avp_fmt alone and read which files the compiler read. Off by default: nothing changes for the game's build.
+option(AVP_THIRD_PARTY_ONLY "Configure only the pinned third-party libraries (avp_openal_soft, avp_fmt), for the library scan" OFF)
+if(AVP_THIRD_PARTY_ONLY)
+	return()
+endif()
 
 # ---- The settings. Each one that changes what the code MEANS (not only how fast it runs) says which line of AvP.vcxproj it matches. ----
 
@@ -69,6 +81,23 @@ set(AVP_FLAGS_OPTIMISE -O2)
 # assumes neither, and the 1999 code was written and tested under MSVC only, so nothing ever checked it against those two assumptions. These two
 # keep gcc to MSVC's meaning, so the optimised game does what the Windows game does with the same code.
 set(AVP_FLAGS_MSVC_MEANING -fno-strict-aliasing -fwrapv)
+
+# THE HARDENING IS OURS, NOT THE RUNNER'S (Tao 1; added 2026-12-21 for the AvP port: the flags Open Inteng's CMakeLists.txt has set since 2026-12-20, with fortify at 3).
+# - A position-independent program, so its code lands at a new place every run.
+# - The stack protector on every function.
+# - Fortified library calls, at level 3. The -U comes first, so the level is ours and not a default of the distribution's gcc.
+#   Level 3, not the editor's 2: Ubuntu 24.04's gcc-13 already gives 3 by itself at -O2, and 2 would lower it. glibc treats 3 as 2, with a
+#   warning, on a gcc older than 12 (features.h), so an old compiler still builds the game.
+# - A stack that is not executable.
+# - Full RELRO with immediate binding, so the table of library calls can't be written once the program runs.
+# They are the family of FFmpeg's own hardened toolchain (--toolchain=hardened, which fortifies at 2).
+# Written here, they hold on any compiler and runner. tools/check-elf-hardening.sh reads the BUILT 64-bit program for every one of them, in
+# game-build.yml's Linux package job, and with --library the shipped OpenAL Soft (fmt is built into it): both libraries are built by the compiler this build was
+# given, with the checks and the linker's settings (not -fPIE and -pie: a shared library is not a program), by cmake/openal_soft.cmake. The 32-bit build gets the same flags. They change no struct's layout. A program only acts differently
+# when one of these checks catches a write past its end, and then it stops at once instead of going on with broken memory.
+# (AVP_HARDENING_CHECKS and AVP_HARDENING_RELRO are set at the top of this file, before the libraries are built.)
+set(AVP_HARDENING_COMPILE -fPIE ${AVP_HARDENING_CHECKS})
+set(AVP_HARDENING_LINK -pie ${AVP_HARDENING_RELRO})
 
 # NOT -mms-bitfields and NOT -malign-double: on the whole build they change glibc's own structs as our code sees them (struct stat is 104 bytes
 # against the library's 96, with st_size read from the wrong bytes). The Microsoft layout is asked for by name, on the structs the game saves or
@@ -174,7 +203,7 @@ function(avp_apply_game_settings target)
 	# USE_NULL_RENDERER: the renderer that draws nothing, for the headless game (renderer.h names its pictures and shaders from render_null_handles.h)
 	target_compile_definitions(${target} PRIVATE NDEBUG USE_OPENAL USE_NULL_RENDERER ${AVP_DEFINES_FILES})
 
-	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT} ${AVP_FLAGS_OPTIMISE} ${AVP_FLAGS_MSVC_MEANING})
+	target_compile_options(${target} PRIVATE ${AVP_FLAGS_32} ${AVP_FLAGS_SSE2} ${AVP_FLAGS_CHAR} ${AVP_FLAGS_FLOAT} ${AVP_FLAGS_OPTIMISE} ${AVP_FLAGS_MSVC_MEANING} ${AVP_HARDENING_COMPILE})
 
 	# Warnings stay off for now: the errors are what is being read. Turning them on is the step after the errors are gone.
 	target_compile_options(${target} PRIVATE -w)
@@ -193,14 +222,14 @@ target_include_directories(avp_renderer_gl PRIVATE dependencies/khronos-opengl/i
 add_executable(avp_headless)
 target_link_libraries(avp_headless PRIVATE avp_portable avp_window_headless avp_renderer_start avp_renderer_null binkdec smackerdec avp_openal pthread dl m)
 
-target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32})
+target_link_options(avp_headless PRIVATE ${AVP_FLAGS_32} ${AVP_HARDENING_LINK})
 set_target_properties(avp_headless PROPERTIES LINKER_LANGUAGE CXX)
 
 # avp_gl: the same game with a real window, made with X11 and OpenGL's GLX and nothing else (libX11 and libGL, the system's own; the 32-bit ones, libx11-dev:i386 and
 # libgl-dev:i386 on Ubuntu). It is the program that is shown on a screen. avp_headless is not changed by it: not one object of it differs.
 add_executable(avp_gl)
 target_link_libraries(avp_gl PRIVATE avp_portable avp_window_x11 avp_renderer_start avp_renderer_gl binkdec smackerdec avp_openal X11 GL pthread dl m)
-target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32})
+target_link_options(avp_gl PRIVATE ${AVP_FLAGS_32} ${AVP_HARDENING_LINK})
 set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 
 # ---- The two film decoders, built from their own source as static libraries, linked into both programs ----
@@ -209,7 +238,7 @@ set_target_properties(avp_gl PROPERTIES LINKER_LANGUAGE CXX)
 # which a program that links both gets one of: as the Windows game's is. tests/film_decode shows that the pictures and the sound's bytes come out the same either way.
 # Their settings are the Windows projects' (dependencies/*/win32/VS2026/*.vcxproj, Release): optimised, SSE floating point, and NO /J, so plain char is signed
 # in these libraries on Windows, and here too (no -funsigned-char: unlike the game's own files).
-set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2)
+set(AVP_DECODER_FLAGS ${AVP_FLAGS_32} -msse2 -mfpmath=sse -ffp-contract=off -O2 ${AVP_HARDENING_COMPILE})
 
 set(AVP_BINKDEC_SOURCES
 	dependencies/libbinkdec/src/avfft.c

@@ -20,6 +20,9 @@ always libbinkdec.dll
 always libsmackerdec.dll
 always pthreadVC3.dll
 always vcruntime140.dll
+# vcruntime140_1.dll is the 64-bit package's: it holds __CxxFrameHandler4, the C++ exception handler of MSVC's 64-bit programs. Visual
+# Studio has it only in its x64 runtime folder, and a 32-bit program never imports it (added 2026-12-21 for the 64-bit package).
+when-imported vcruntime140_1.dll
 always msvcp140.dll
 always msvcp140_atomic_wait.dll
 when-imported msvcp140_1.dll

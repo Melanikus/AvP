@@ -170,27 +170,36 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 
 		case WM_INPUT:
 		{
-			UINT dwSize = 0;
-			::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, NULL, &dwSize, sizeof(RAWINPUTHEADER));
-			assert(dwSize == 40);
+			// THE MOUSE'S RECORD IS READ INTO A RAWINPUT, AT THE SIZE THIS PROGRAM HAS FOR ONE (changed 2026-12-21 for the AvP port). Before, it was read into
+			// 40 bytes, and anything bigger was thrown away. 40 is a mouse's record in a 32-bit program: a 16-byte header and a 24-byte RAWMOUSE. In a 64-bit
+			// program the header is 24 bytes, because it holds a handle and a WPARAM, which are 8 bytes each there, so the record is 48. Every move of the
+			// mouse was thrown away, and the 64-bit game had no mouse. Now sizeof says the size, whichever program this is.
+			// What Windows hands over is still checked before it is used (the read is only done when it fits, as since 2026-11-09): a record bigger than a
+			// RAWINPUT (another kind of device), a read that fails, a read that gives fewer bytes than a mouse's record, and a record that says it is not
+			// the mouse's are each left alone.
+			const UINT mouseRecordSize = sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE);
+			static_assert(sizeof(RAWINPUT) >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE), "a mouse's raw input record, its header and its RAWMOUSE, has to fit in a RAWINPUT");
 
-			static BYTE lpb[40];
-
-			// Modified 2026-11-09 by Melanikus for the AvP port: the read is only done when what Windows has fits the room for it
-			if (dwSize > sizeof(lpb) || ::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, lpb, &dwSize, sizeof(RAWINPUTHEADER)) == (UINT)-1)
+			UINT recordSize = 0;
+			if (::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, NULL, &recordSize, sizeof(RAWINPUTHEADER)) != 0 || recordSize > sizeof(RAWINPUT))
 			{
 				return 0;
 			}
 
-			RAWINPUT *raw = (RAWINPUT*)lpb;
+			RAWINPUT raw = {};
+			const UINT bytesRead = ::GetRawInputData((HRAWINPUT)lParam, RID_INPUT, &raw, &recordSize, sizeof(RAWINPUTHEADER));
+			if (bytesRead == (UINT)-1 || bytesRead < mouseRecordSize || raw.header.dwType != RIM_TYPEMOUSE)
+			{
+				return 0;
+			}
 
 			// Modified 2026-11-09 by Melanikus for the AvP port: the mouse is read even while another window is in front (RIDEV_INPUTSINK,
 			// below), and a network game goes on then (win_func.cpp). A mouse moved in that other window must not turn the player here.
-			if (raw->header.dwType == RIM_TYPEMOUSE && bActive)
+			if (bActive)
 			{
 				mouseMoved = true;
-				xPosRelative += raw->data.mouse.lLastX;
-				yPosRelative += raw->data.mouse.lLastY;
+				xPosRelative += raw.data.mouse.lLastX;
+				yPosRelative += raw.data.mouse.lLastY;
 			}
 
 			return 0;
@@ -570,7 +579,7 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 		clientRect.right  = CW_USEDEFAULT;
 		clientRect.bottom = CW_USEDEFAULT;
 
-		::AdjustWindowRect(&clientRect, ::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE);
+		::AdjustWindowRect(&clientRect, (DWORD)::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE);   // a window's style is 32 bits, also in a 64-bit program
 
 		// A run's window starts where it's going to stay, so that it never covers the main screen, even while the game loads. In a normal game these are left as they are.
 		int startLeft = clientRect.left;
@@ -677,7 +686,7 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 
 	if (WindowMode == WindowModeSubWindow)
 	{
-		if (::AdjustWindowRect(&newWindowSize, ::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE) == 0)
+		if (::AdjustWindowRect(&newWindowSize, (DWORD)::GetWindowLongPtr(hWndMain, GWL_STYLE), FALSE) == 0)   // the style is 32 bits, as above
 		{
 			LastError = ::HRESULT_FROM_WIN32(::GetLastError());
 			LogDxError(LastError, __LINE__, kThisFile);

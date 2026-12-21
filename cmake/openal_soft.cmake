@@ -220,11 +220,39 @@ endif()
 set(AVP_OPENAL_SOURCE "${AVP_THIRD_PARTY_BUILD}/openal-soft-src")
 set(AVP_FMT_SOURCE "${AVP_THIRD_PARTY_BUILD}/fmt-src")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_OPENAL_ARCHIVE_FILE}" "${AVP_OPENAL_SOURCE}" "${AVP_OPENAL_PATCHES}")
+
+# THE MACOS MEMORY CODE IS TAKEN OUT OF common/almalloc.cpp, as the Windows port takes it out (vcpkg-overlay-ports/openal-soft/portfile.cmake, 2026-11-03): all of that file is the memory functions for macOS before 10.13,
+# inside #if defined(__APPLE__), so on Linux it compiles to nothing, and the file is kept (the source list names it) without that code. The object file is the same with it or without it. What it
+# changes is what the library scan reads (the Linux build's own source: .github/workflows/snyk.yml): code that no build compiles is not left in it, as it is not left in the Windows copy. Any other
+# file than upstream's (or this one) stops the configure, so this never writes over code it was not made for. Idempotent: the prepared folder is kept between configures.
+function(avp_drop_macos_memory_code dir)
+	set(wanted "// Modified 2026-12-21 by Melanikus for the AvP port:\n//   removed the memory functions for macOS before 10.13, which were all this file held. Linux never\n//   compiled them.\n\n#include \"almalloc.h\"\n")
+	set(file "${dir}/common/almalloc.cpp")
+	if(NOT EXISTS "${file}")
+		message(FATAL_ERROR "${file} is not there")
+	endif()
+	file(READ "${file}" now)
+	if(now STREQUAL wanted)
+		return()
+	endif()
+	if(NOT now MATCHES "^[ \t\r\n]*#include \"almalloc\\.h\"[ \t\r\n]*#if defined\\(__APPLE__\\)")
+		message(FATAL_ERROR "${file} is not the file this build knows how to take the macOS memory code out of (it must start with #include \"almalloc.h\" and #if defined(__APPLE__))")
+	endif()
+	file(WRITE "${file}" "${wanted}")
+endfunction()
+avp_drop_macos_memory_code("${AVP_OPENAL_SOURCE}")
 avp_prepare_source("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_ARCHIVE_FILE}" "${AVP_FMT_SOURCE}" "${AVP_DOWNLOADS_FOUND}/${AVP_FMT_PATCH_FILE}")
 
 # ---- Building them: -m32 (-m64 with AVP_64BIT), Release, in a build folder of their own each (their own CMake runs, with these settings and no others) ----
 
 set(AVP_THIRD_PARTY_INSTALL "${AVP_THIRD_PARTY_BUILD}/install")
+
+# THE COMPILER AND THE HARDENING OF THE TWO LIBRARIES (Tao 1). Each of them is its own CMake run, which is given NO compiler by ExternalProject (it would take the system's c++, whichever that is on the machine),
+# so the compilers this build was given are passed on, and with them the hardening of CMakeLists.txt that fits a shared library (AVP_HARDENING_CHECKS: the stack protector and fortified calls; AVP_HARDENING_RELRO:
+# full RELRO and a stack that is not executable). They are written here and not left to the distribution's defaults, as the programs' are; tools/check-elf-hardening.sh --library reads the built libopenal.so.1
+# for every one of them. A list inside CMAKE_ARGS would be split into several arguments, so each is joined with spaces first.
+string(JOIN " " AVP_LIBRARY_FLAGS ${AVP_WORD_FLAG} ${AVP_HARDENING_CHECKS})
+string(JOIN " " AVP_LIBRARY_LINK_FLAGS ${AVP_HARDENING_RELRO})
 
 # fmt: the library OpenAL Soft's patched build (001-devendor-fmt.patch) asks for. The settings are the portfile's.
 ExternalProject_Add(avp_fmt
@@ -234,8 +262,11 @@ ExternalProject_Add(avp_fmt
 	CMAKE_GENERATOR "${CMAKE_GENERATOR}"
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
-		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+		-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+		"-DCMAKE_C_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_CXX_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_SHARED_LINKER_FLAGS=${AVP_LIBRARY_LINK_FLAGS}"
 		-DCMAKE_POSITION_INDEPENDENT_CODE=ON
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib
@@ -257,8 +288,11 @@ ExternalProject_Add(avp_openal_soft
 	DEPENDS avp_fmt
 	CMAKE_ARGS
 		-DCMAKE_BUILD_TYPE=Release
-		-DCMAKE_C_FLAGS=${AVP_WORD_FLAG}
-		-DCMAKE_CXX_FLAGS=${AVP_WORD_FLAG}
+		-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+		-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+		"-DCMAKE_C_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_CXX_FLAGS=${AVP_LIBRARY_FLAGS}"
+		"-DCMAKE_SHARED_LINKER_FLAGS=${AVP_LIBRARY_LINK_FLAGS}"
 		-DCMAKE_PREFIX_PATH=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_PREFIX=${AVP_THIRD_PARTY_INSTALL}
 		-DCMAKE_INSTALL_LIBDIR=lib

@@ -4093,10 +4093,11 @@ function Check-Order([string]$text, [string]$first, [string]$second, [string]$wh
 }
 
 $withoutComments = (($workflow -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$jobs = [regex]::Split($withoutComments, '(?m)^  (?=(?:check|build|scan|publish):\n)')
+$jobs = [regex]::Split($withoutComments, '(?m)^  (?=(?:check|build|build-linux|scan|publish):\n)')
 
-Check ($jobs.Count -eq 5) 'the workflow has the four jobs, and no others'
-$top = $jobs[0]; $checkJob = $jobs[1]; $buildJob = $jobs[2]; $scanJob = $jobs[3]; $publishJob = $jobs[4]
+# Changed 2026-12-21 for the AvP port (issue #470, three packages): the workflow has FIVE jobs. The Linux package needs two things the Windows d3d9 leg of the build has just made, and a leg of a matrix cannot wait for another, so it is a job of its own
+Check ($jobs.Count -eq 6) 'the workflow has the five jobs, and no others'
+$top = $jobs[0]; $checkJob = $jobs[1]; $buildJob = $jobs[2]; $buildLinuxJob = $jobs[3]; $scanJob = $jobs[4]; $publishJob = $jobs[5]
 
 Check ($top -match '(?m)^on:\n  workflow_dispatch:\n') 'it starts by hand'
 Check ($top -notmatch '(?m)^\s+(push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):') 'and in no other way, because a tag could point at a commit with the checks taken out'
@@ -4112,8 +4113,19 @@ Check-Order $checkJob 'repository: Melanikus/AVP_OpenInteng' 'run: ./tools/check
 Check ($checkJob -match '(?m)^          fetch-depth: 0\b') 'with the history it needs to compare'
 Check (-not $withoutComments.Contains('-WithoutGitHub')) 'and never leaves out the ones that ask GitHub'
 Check ($buildJob -match '(?m)^    needs: check$') 'the build needs the checks to have passed'
-Check ($scanJob -match '(?m)^    needs: build$') 'the scan needs the package'
-Check ($publishJob -match '(?m)^    needs: \[check, build, scan\](\s+#[^\n]*)?$') 'and the draft needs the build and the scan, so it comes after the checks too, and the checks for its tag'
+Check ($buildLinuxJob -match '(?m)^    needs: \[check, build\]$') 'the Linux build needs the checks and the Windows build, which makes what it is built from'
+Check ($scanJob -match '(?m)^    needs: \[build, build-linux\]$') 'the scan needs the three packages'
+Check ($publishJob -match '(?m)^    needs: \[check, build, build-linux, scan\](\s+#[^\n]*)?$') 'and the draft needs the builds and the scan, so it comes after the checks too, and the checks for its tag'
+# THE THREE PACKAGES (2026-12-21): the Windows build is a matrix of two, the scan is ONE job that goes through the three one after the other (the release environment asks for one approval, not three), and the names are one list each
+Check ($buildJob -match '(?m)^        package: \[win-x64-DirectX9, win-x64-OpenGL\]$') 'the Windows build makes the Direct3D 9 and the OpenGL package, in a leg each'
+Check (-not ($scanJob -match '(?m)^    strategy:') -and -not $scanJob.Contains('matrix') -and $scanJob.Contains("`$packages = 'win-x64-DirectX9', 'win-x64-OpenGL', 'linux-x64-OpenGl'") -and $scanJob.Contains('foreach ($package in $packages)')) 'the scan is one job, so the release environment asks once, and it sends the three, one after the other, so the key''s questions are never shared'
+Check (([regex]::Matches($scanJob, '(?m)^      - name: Keep what was found about the (win-x64-DirectX9|win-x64-OpenGL|linux-x64-OpenGl) package for the last job\n        uses: actions/upload-artifact@[0-9a-f]{40} # v[0-9.]+\n        with:\n          name: scan-result-\1\n          path: \$\{\{ runner\.temp \}\}/scan-result-\1\n')).Count -eq 3) 'and each package leaves its own result file for the last job'
+Check ($publishJob.Contains("`$packages = [ordered]@{ 'win-x64-DirectX9' = 'zip'; 'win-x64-OpenGL' = 'zip'; 'linux-x64-OpenGl' = 'tar.gz' }")) 'and the draft takes exactly those three, and nothing else'
+Check ($buildJob.Contains("if (`$env:PACKAGE -cnotin 'win-x64-DirectX9', 'win-x64-OpenGL') { throw") -and -not $scanJob.Contains('PACKAGE')) 'a Windows leg that is not one of the two stops, and the scan has no package given from outside'
+Check ($buildJob.Contains('-Platform x64 -OutFolder "$env:RUNNER_TEMP\package" -LinuxInputsFolder "$env:RUNNER_TEMP\pinned-sources"') -and $buildJob.Contains('-Platform x64 -OpenGL -OutFolder "$env:RUNNER_TEMP\package"') -and -not $buildJob.Contains('-Platform x86')) 'both Windows packages are 64-bit and nothing builds the 32-bit one (issue #470)'
+Check ($buildJob.Contains('./tools/check-release-package.ps1 -OpenGL -Package "$env:RUNNER_TEMP\package" -Commit $env:GITHUB_SHA')) 'the OpenGL package is checked as the OpenGL package'
+Check-Order $buildLinuxJob 'tools/make-linux-package.sh' 'actions/upload-artifact' 'the Linux package is made before it goes anywhere'
+Check ($buildLinuxJob.Contains('bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-$label-linux-x64-OpenGl.tar.gz" --version "$VERSION"')) 'by the script every pull request runs too (game-build.yml)'
 Check-Order $buildJob 'tools/build-and-package.ps1' 'tools/check-release-package.ps1' 'the package is checked after it is made'
 Check-Order $buildJob 'tools/check-release-package.ps1' 'actions/upload-artifact' 'and before it goes anywhere'
 Check ($publishJob -match '(?m)^    environment: release\s') 'the draft waits for the owner'
@@ -4156,12 +4168,18 @@ Check ($publishJob.Contains('if ($made.isPrerelease -ne $preRelease) { throw')) 
 Check ($publishJob.Contains('if ($releases -ccontains $env:TAG) { throw')) 'a tag already used, even by a draft, is refused'
 
 Check ($publishJob -match '(?m)^      contents: write\s') 'the last job can write'
-Check (-not $checkJob.Contains('write') -and -not $buildJob.Contains(': write') -and -not ($scanJob -cmatch ':\s*write\b')) 'and the other three can not'
+Check (-not $checkJob.Contains('write') -and -not $buildJob.Contains(': write') -and -not $buildLinuxJob.Contains(': write') -and -not ($scanJob -cmatch ':\s*write\b')) 'and the other four can not'
 
+# Each Windows package's program is read to be 64-bit by its own header, before the package is kept, as the pull request's 64-bit job reads it
+$machineStep = [regex]::Match($buildJob, '(?s)- name: Check the program in the package is 64-bit\n.*?(?=\n      - name: )').Value
+Check ($machineStep.Length -gt 0 -and $machineStep.Contains('\Hostx64\x64\dumpbin.exe') -and $machineStep.Contains('/nologo /headers $exe') -and $machineStep.Contains('8664 machine \(x64\)') -and $machineStep.Contains('$exe = "$env:RUNNER_TEMP\package\bin\AvPx.exe"')) 'each Windows package''s AvPx.exe is read to be a 64-bit program by its header, as the pull request''s job reads it'
+Check (-not $machineStep.Contains('if: ') -and $machineStep.Length -gt 0) 'for the Direct3D 9 package and the OpenGL one alike'
+Check-Order $buildJob 'name: Refuse an OpenGL package with anything missing' 'name: Check the program in the package is 64-bit' 'after the package is checked'
+Check-Order $buildJob 'name: Check the program in the package is 64-bit' 'name: Keep the symbols of the Direct3D 9 game' 'and before anything of it is kept'
 # --- VirusTotal: the scan, read as text. tools/check-virustotal.ps1 is tried above; this is the step around it, which can only run for real.
 $virustotalScript = Get-Content -Raw (Join-Path $repository 'tools/check-virustotal.ps1')
 Check ($scanJob -match '(?m)^    environment: release\s') "the scan runs under the release environment, the only place the key can be read"
-Check ($scanJob -match '(?m)^    permissions:\n      contents: read( +#[^\n]*)?\n    outputs:') 'and it can only read the code'
+Check ($scanJob -match '(?m)^    permissions:\n      contents: read( +#[^\n]*)?\n    steps:' -and -not $scanJob.Contains('outputs:')) 'and it can only read the code, and hands nothing on as a job output (each leg leaves its own file, which the last job reads)'
 Check ($scanJob.Contains('actions/checkout@') -and $scanJob.Contains('persist-credentials: false')) 'it has the code, for the checker, and leaves no token behind'
 $secretUses = @([regex]::Matches($withoutComments, 'secrets\.[A-Za-z_]+') | ForEach-Object { $_.Value })
 Check ($secretUses.Count -eq 1 -and $scanJob.Contains('          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}')) 'the VirusTotal key is the only secret, and only the scan step has it, as a setting'
@@ -4171,7 +4189,7 @@ Check-Order $scanJob 'Remove-Item Env:VIRUSTOTAL_API_KEY' '& pwsh -NoProfile -Fi
 # only the checker. Every way PowerShell can start a program is looked for in the step's code: the call operator once, for the checker,
 # and nothing else. A program named bare, as a command, is the one way this can't see, so the names of the programs a runner has that
 # could reach the network are looked for too.
-$askStep = [regex]::Match($scanJob, '(?s)- name: Ask VirusTotal about the package\n.*\z').Value
+$askStep = [regex]::Match($scanJob, '(?s)- name: Ask VirusTotal about the three packages\n.*\z').Value
 Check ($askStep.Length -gt 0) 'the step that asks VirusTotal can be read'
 Check ([regex]::Matches($askStep, '(?:^|[\s(=;{])&\s').Count -eq 1 -and $askStep.Contains('& pwsh -NoProfile -File ./tools/check-virustotal.ps1 ')) 'it starts one program, the checker, and calls nothing else with &'
 foreach ($starts in 'Start-Process', 'Invoke-Expression', 'iex ', 'Invoke-Item', 'Invoke-Command', 'Start-Job', 'Start-ThreadJob', 'Diagnostics.Process', '.Invoke(', 'bash', 'sh -c', 'cmd', 'gh ', 'git ', 'curl', 'wget', 'python', 'node ', '.exe', '.sh ')
@@ -4181,13 +4199,19 @@ foreach ($starts in 'Start-Process', 'Invoke-Expression', 'iex ', 'Invoke-Item',
 
 # SHA256SUMS comes from the build, which runs other people's code, so the jobs after it read it as hostile: one line, a hash, and exactly
 # the zip this version makes, before the name is used
-$nameRule = 'if ($name -cne "AvP-$env:VERSION-windows-x86.zip") { throw'
-Check ($scanJob.Contains($nameRule) -and $scanJob.Contains("if (`$sums.Count -ne 1) { throw") -and $scanJob.Contains("if (`$sha -cnotmatch '^[0-9a-f]{64}\z') { throw")) 'the scan sends only the zip this version makes'
-Check-Order $scanJob $nameRule '$zip = "release/$name"' 'and checks its name before it uses it'
+$nameRule = 'if ($name -cne "AvPx-$label-$package.$extension") { throw'
+$publishNameRule = 'if ($name -cne "AvPx-$label-$package.$($packages[$package])") { throw'
+# THE LABEL in a name is the beta's or the alpha's name with its number (1.0.0-beta.0 is beta0, as AvP issue #470 gives its file names), or the version: one rule, written the same, letter for letter, in each place that makes or reads a name
+$labelRule = '$label = if ($env:VERSION -cmatch ''-(alpha|beta)\.(0|[1-9][0-9]{0,3})\z'') { "$($Matches[1])$($Matches[2])" } else { $env:VERSION }'
+Check ($buildJob.Contains($labelRule) -and $scanJob.Contains($labelRule) -and ([regex]::Matches($publishJob, [regex]::Escape($labelRule))).Count -eq 2) 'the name of a package says the label the same way in the build, the scan and both steps of the draft'
+Check ($buildLinuxJob.Contains('label=$(printf ''%s\n'' "$VERSION" | sed -E ''s/^.*-(alpha|beta)\.(0|[1-9][0-9]{0,3})$/\1\2/'')')) 'and the Linux build says it the same way, with sed'
+Check ($buildLinuxJob.Contains('name="AvPx-$label-linux-x64-OpenGl.tar.gz"') -and $buildLinuxJob.Contains('--name "AvPx-$label-linux-x64-OpenGl.tar.gz"')) 'the Linux download is named as issue #470 gives it, ending .tar.gz'
+Check ($scanJob.Contains($nameRule) -and $scanJob.Contains("if (`$sums.Count -ne 1) { throw") -and $scanJob.Contains("if (`$sha -cnotmatch '^[0-9a-f]{64}\z') { throw")) 'the scan sends only the package it is going through'
+Check-Order $scanJob $nameRule '$zip = "release/release-package-$package/$name"' 'and checks its name before it uses it'
 Check ($scanJob -match '(?m)^          VERSION: \$\{\{ inputs\.version \}\}$') 'with the version, as a setting'
-Check (([regex]::Matches($publishJob, [regex]::Escape($nameRule))).Count -eq 2 -and ([regex]::Matches($publishJob, [regex]::Escape("if (`$sums.Count -ne 1) { throw"))).Count -eq 2) 'the draft checks it too, in both its steps that read it'
-Check-Order $publishJob $nameRule 'Get-FileHash -Algorithm SHA256 "release/$name"' 'before it hashes it'
-Check-Order $publishJob $nameRule 'attest-build-provenance' 'and before it records how it was built'
+Check (([regex]::Matches($publishJob, [regex]::Escape($publishNameRule))).Count -eq 2 -and ([regex]::Matches($publishJob, [regex]::Escape("if (`$sums.Count -ne 1) { throw"))).Count -eq 2) 'the draft checks it too, in both its steps that read it'
+Check-Order $publishJob $publishNameRule 'Get-FileHash -Algorithm SHA256 "$folder/$name"' 'before it hashes it'
+Check-Order $publishJob $publishNameRule 'attest-build-provenance' 'and before it records how it was built'
 
 # Asked too often (429): every question waits a minute and asks again, inside one time limit for the whole step
 Check ($askStep.Contains('if ($answeredWith -ne 429) { return $answeredWith }') -and $askStep.Contains("if ((Get-Date) -gt `$giveUp) { throw")) 'a question VirusTotal says came too often is asked again, until the time is up'
@@ -4208,16 +4232,29 @@ Check ($askStep.Contains('Md5 = (Get-FileHash -Algorithm MD5 -LiteralPath $path)
 Check-Order $scanJob $nameRule '$started[$sha] = Send-One $zip $sha' 'the zip is sent only once its name has been checked'
 Check ($askStep.Contains("'-Kind', 'analysis', '-AnalysisId', `$id, '-Md5', `$file.Md5, '-NotBefore', `"`$notBefore`"") -and $askStep.Contains("'-Kind', 'upload', '-Md5', `$file.Md5")) 'and the checker is given both on every analysis, and the MD5 on the upload'
 Check ($askStep.Contains("if (`$status -eq 404)") -and $askStep.Contains('if ($waited -lt 600) { $file.Missing = $true; continue }') -and $askStep.Contains('if ($file.Sends -ge 3) { throw')) 'an analysis VirusTotal never runs is waited for 10 minutes, then that file is sent again, 3 times at most'
-Check ($askStep.Contains('while ($done.Count -lt $started.Count)') -and $askStep.Contains('$giveUp = (Get-Date).AddMinutes(115)') -and $scanJob -match '(?m)^    timeout-minutes: 120 ') 'and every analysis is waited for inside one time limit, within the job''s'
+Check ($askStep.Contains('while ($done.Count -lt $started.Count)') -and $askStep.Contains('$giveUp = (Get-Date).AddMinutes(295)') -and $scanJob -match '(?m)^    timeout-minutes: 300 ') 'and every analysis, for the three packages, is waited for inside one time limit, within the job''s'
 
 # The owner's ruling, 2026-11-22: "can we not scan the txts on virus total... just the binaries?", his written rule: zero findings on the zip and
 # on every PROGRAM inside it. The zip and each program are sent on their own; every other file is covered by the zip's scan. A program is told by
-# what it is, its first two bytes "MZ", never by its name (Tao 3: a program renamed readme.txt is still sent alone).
+# what it is, its first two bytes "MZ" (a Windows program) or its first four 0x7F "ELF" (a Linux one, 2026-12-21), never by its name (Tao 3: a program renamed readme.txt is still sent alone).
 Check ($askStep.Contains('$head[0] -eq 0x4D -and $head[1] -eq 0x5A') -and $askStep.Contains('if (Test-Program $entry.FullName) { $alone += ,@($entry.FullName, $shown) } else { $coveredByZip += $shown }')) 'a file is sent on its own when its first two bytes are MZ, and covered by the zip otherwise'
 Check (-not $askStep.Contains('.Extension') -and -not $askStep.Contains("-Filter '*.") -and -not $askStep.Contains('-like ''*.')) 'and never by its name: no file is picked by what it is called'
 Check ($askStep.Contains('Get-ChildItem -LiteralPath $root -Recurse -File -Force')) 'every file inside the zip is looked at, in its folders and with names that start with a dot'
-Check ($askStep.Contains('"Sent alone, as programs (their first bytes are MZ): ') -and $askStep.Contains("Covered by the zip's own scan only: ")) 'one line says which files went alone and which the zip covered, for the owner to see'
+Check ($askStep.Contains('$linux = $read -eq 4 -and $head[0] -eq 0x7F -and $head[1] -eq 0x45 -and $head[2] -eq 0x4C -and $head[3] -eq 0x46')) 'and a Linux program or library is told by its first four bytes, 0x7F and ELF'
+Check ($askStep.Contains('"Sent alone, as programs (their first bytes are MZ or ELF): ') -and $askStep.Contains("Covered by the zip's own scan only: ")) 'one line says which files went alone and which the zip covered'
 Check-Order $askStep '$started[$sha] = Send-One $zip $sha' 'Send-One $program[0] $fileSha $program[1]' 'the zip is sent first, then the programs'
+# THE LINUX TAR is opened by a step of its own with no key, by the tested tools/check-tar-package.sh, and the step that asks VirusTotal only reads the folder it made and opens no archive itself
+$openStep = [regex]::Match($scanJob, '(?s)- name: Open the Linux package safely\n.*?(?=\n      - name: Ask VirusTotal)').Value
+Check ($openStep.Length -gt 0 -and $openStep.Contains('bash tools/check-tar-package.sh "release/release-package-linux-x64-OpenGl/AvPx-$label-linux-x64-OpenGl.tar.gz" "$RUNNER_TEMP/package-files-linux-x64-OpenGl" --max-files 400')) 'the Linux package is opened by tools/check-tar-package.sh, in a step of its own, before the step that asks VirusTotal'
+Check ($openStep.Length -gt 0 -and -not $openStep.Contains('secrets.') -and -not $openStep.Contains('VIRUSTOTAL') -and $openStep.Contains('VERSION: ${{ inputs.version }}')) 'and that step has no key, only the version as a setting'
+Check ($openStep.Contains('[[ "$VERSION" =~ ') -and $openStep.Contains('The version is not one this workflow makes')) 'and the version is checked there before it is used in a name'
+Check-Order $scanJob 'name: Open the Linux package safely' 'name: Ask VirusTotal about the three packages' 'it comes first'
+Check (-not $scanJob.Contains('Expand-Tar') -and -not $scanJob.Contains('System.Formats.Tar') -and $askStep.Contains('The Linux package was not opened by the step before this one')) 'and the step with the key opens no archive but a zip, and refuses a Linux package that was not opened'
+# One send for every file in the whole step (VirusTotal answers 409 to a second upload of the same bytes about 10 minutes after the first, which stopped three of our runs): what a package's file came to is kept by its SHA-256, and a later package's file with the same bytes takes those counts and is not sent again; a package's own file is always sent
+Check ($askStep.Contains('$alreadyCounted = @{}') -and $askStep.Contains('if ($alreadyCounted.ContainsKey($fileSha)) { $reused[$fileSha] = $alreadyCounted[$fileSha] }') -and $askStep.Contains('elseif (-not $started.Contains($fileSha)) { $started[$fileSha] = Send-One $program[0] $fileSha $program[1] }')) 'a file that an earlier package already had counted is not sent again, and takes those counts'
+Check ($askStep.Contains('foreach ($fileSha in @($reused.Keys)) { $counted[$fileSha] = $reused[$fileSha] }') -and $askStep.Contains('foreach ($fileSha in @($counted.Keys)) { $alreadyCounted[$fileSha] = $counted[$fileSha] }')) 'and what each package came to is kept for the next, by the file''s SHA-256'
+Check-Order $askStep '$alreadyCounted = @{}' 'foreach ($package in $packages)' 'the table is made once, before the packages, not inside the loop that would empty it for each'
+Check ($askStep.Contains('$started[$sha] = Send-One $zip $sha') -and -not $askStep.Contains('$alreadyCounted.ContainsKey($sha)')) 'while a package''s own file is always sent'
 $pickText = [regex]::Match($askStep, '(?s)function Test-Program\(\[string\]\$path\)\n {10}\{\n.*?\n {10}\}\n').Value
 Check ($pickText.Length -gt 0) 'the pick of the programs can be read'
 if ($pickText.Length -gt 0)
@@ -4236,17 +4273,23 @@ if ($pickText.Length -gt 0)
     Check (-not (Test-Program (Join-Path $pickFolder 'notes.txt'))) 'a plain .txt is not: the zip covers it'
     Check (-not (Test-Program (Join-Path $pickFolder 'fake.dll'))) 'a text named fake.dll is not: it is no program'
     Check (-not (Test-Program (Join-Path $pickFolder 'one.bin')) -and -not (Test-Program (Join-Path $pickFolder 'empty.ini'))) 'a file of one byte, or none, is no program'
+    # a Linux program, by what it starts with (its name says nothing), and the near misses
+    [System.IO.File]::WriteAllBytes((Join-Path $pickFolder 'linux-name.txt'), [byte[]](@(0x7F, 0x45, 0x4C, 0x46, 0x02) + @(0) * 20))
+    [System.IO.File]::WriteAllBytes((Join-Path $pickFolder 'almost.so'), [byte[]]@(0x7F, 0x45, 0x4C))
+    [System.IO.File]::WriteAllText((Join-Path $pickFolder 'words.so'), "ELF is the name of the format`n")
+    Check (Test-Program (Join-Path $pickFolder 'linux-name.txt')) 'a Linux program named linux-name.txt is sent on its own'
+    Check (-not (Test-Program (Join-Path $pickFolder 'almost.so')) -and -not (Test-Program (Join-Path $pickFolder 'words.so'))) 'three bytes of the Linux mark, or a text that says ELF, is no program'
     Remove-Item -LiteralPath $pickFolder -Recurse -Force
 }
 
 $fewest = [regex]::Match($virustotalScript, '(?m)^\$fewestScanners = ([0-9]+)\r?$').Groups[1].Value
-Check ($fewest.Length -gt 0 -and $publishJob.Contains("[int]`$env:SCAN_ANSWERED -lt $fewest) { throw")) 'the draft asks for as many scanners as the checker does'
-Check ($publishJob.Contains('if ($env:SCAN_SHA256 -cne $wanted) { throw')) 'and checks the scan was of this very zip'
+Check ($fewest.Length -gt 0 -and $publishJob.Contains("[int]`$fields['answered'] -lt $fewest) { throw")) 'the draft asks for as many scanners as the checker does'
+Check ($publishJob.Contains('if ($fields[''sha256''] -cne $wanted) { throw')) 'and checks the scan was of this very file'
 # The owner, 2026-11-21: a release ships only at ZERO findings, on the zip and on every program in it. That takes the place of the 2026-11-08
 # ruling that made a draft saying so (a flagged draft is how the editor's alpha.3 came to be published; Bishop 2, 2026-11-22, by Tao 1). So a
 # flagged zip, or a flagged program, makes no draft: the scan stops, naming it, and the draft's job refuses too, before it attests or drafts.
 Check ($askStep.Contains('if ($counts[0] + $counts[1] -gt 0) { throw "VirusTotal flagged the zip (') -and $askStep.Contains('if ($flagged -gt 0) { throw "VirusTotal flagged $flagged of the $($sent.Count) programs')) 'a flagged zip or a flagged program stops the scan, naming it'
-$zeroRule = 'if ([int]$env:SCAN_MALICIOUS + [int]$env:SCAN_SUSPICIOUS -gt 0) { throw'
+$zeroRule = 'if ([int]$fields[''malicious''] + [int]$fields[''suspicious''] -gt 0) { throw'
 Check ([regex]::Matches($publishJob, [regex]::Escape($zeroRule)).Count -eq 2) 'the draft''s job refuses a flagged zip in both its steps that read the counts'
 Check-Order $publishJob $zeroRule 'attest-build-provenance' 'before the build is attested'
 Check-Order $publishJob $zeroRule 'gh release create' 'and before any draft exists'
@@ -4262,8 +4305,8 @@ foreach ($match in [regex]::Matches($withoutComments, '(?m)^\s*(?:- )?uses:\s*(\
     Check ($match.Groups[1].Value -cmatch '^[a-z-]+/[a-z-]+@[0-9a-f]{40}$') "$($match.Groups[1].Value) is pinned to a full commit hash"
 }
 
-Check ($withoutComments.Split("`n").Where({ $_ -match 'actions/checkout@' }).Count -eq 4) 'three jobs check out the code, and the first also the editor''s code, to read'
-Check ([regex]::Matches($withoutComments, 'persist-credentials: false').Count -eq 4) 'and none leaves its token behind for what runs after to find'
+Check ($withoutComments.Split("`n").Where({ $_ -match 'actions/checkout@' }).Count -eq 5) 'four jobs check out the code, and the first also the editor''s code, to read'
+Check ([regex]::Matches($withoutComments, 'persist-credentials: false').Count -eq 5) 'and none leaves its token behind for what runs after to find'
 
 $inputUses = @([regex]::Matches($withoutComments, '.*\$\{\{\s*inputs\.[^\n]*') | ForEach-Object { $_.Value.Trim() })
 Check ($inputUses.Count -ge 1 -and @($inputUses | Where-Object { $_ -cne 'VERSION: ${{ inputs.version }}' }).Count -eq 0) 'what a person typed only ever reaches a command as a setting, so it can never be run as part of one'
@@ -4293,6 +4336,18 @@ Check ($snykWorkflow -match '(?m)^  vcpkg-sources:\n    name: Build the vcpkg li
 Check ($snykWorkflow -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'and runs only when they are scanned in full'
 Check ($snykWorkflow -match '(?m)^            workflow_dispatch\) answer yes ') 'a library scan run by hand is always in full'
 Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when whether the libraries changed cannot be worked out, the library scan fails rather than passing'
+# THE LINUX BUILD'S OWN SOURCE OF OPENAL SOFT is scanned too (2026-12-21): the Windows copy has the Linux-only code deleted, so a job builds OpenAL Soft as the Linux game does and hands the files the compiler read to the scan
+$linuxJob = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
+Check ($linuxJob.Length -gt 0 -and $linuxJob -match '(?m)^    needs: \[vcpkg-changes, vcpkg-sources\]$' -and $linuxJob -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'the Linux source job runs only when the libraries are scanned in full, after the Windows job'
+Check ($linuxJob.Contains('-DAVP_THIRD_PARTY_ONLY=ON') -and $linuxJob.Contains('ninja -C build avp_openal_soft') -and $linuxJob.Contains('bash tools/linux-library-scan-set.sh build/third_party') -and $linuxJob.Contains('bash tools/linux-library-scan-set-test.sh')) 'it builds only OpenAL Soft (and its fmt), tests its own tool, and takes the set from Ninja''s record of what the compiler read'
+Check ($linuxJob.Contains('g++-13=13.3.0-6ubuntu2~24.04.2') -and $linuxJob.Contains('libasound2-dev=1.2.11-1ubuntu0.6')) 'with the compiler and ALSA''s headers at the versions the Linux package is built with'
+Check ($linuxJob.Contains('--strip-components=1 --no-same-owner --no-same-permissions') -and $linuxJob.Contains('$version.tarball')) 'and the pinned archive is unpacked whole and unpatched beside it, for the composition scan'
+Check ($snykWorkflow -match '(?m)^  vcpkg-scan:\n    name: Snyk on the vcpkg libraries\n    needs: \[vcpkg-changes, vcpkg-sources, linux-sources\]\n') 'the library scan waits for the Linux source, so a Linux source that failed to build leaves nothing unscanned'
+Check ($snykWorkflow.Contains('name: linux-library-sources') -and $snykWorkflow.Contains('name: pinned-linux-archives')) 'and the two hand-overs (the archives to Linux, the sources to the scan) are named'
+Check ($snykWorkflow.Contains('if [[ "$d" != *.tarball ]]; then') -and $snykWorkflow.Contains('if [[ "$d" == *.linux ]]; then continue; fi') -and $snykWorkflow.Contains('No Linux $kind source of openal-soft was collected')) 'Snyk Code reads the compiled set, Snyk Open Source reads the whole archive, and a missing one fails'
+$openalCmake = (Get-Content -Raw (Join-Path $repository 'cmake/openal_soft.cmake')) -replace "`r", ''
+Check ($openalCmake.Contains('avp_drop_macos_memory_code("${AVP_OPENAL_SOURCE}")') -and $openalCmake.Contains('is not the file this build knows how to take the macOS memory code out of')) 'the Linux build takes the macOS memory code out of almalloc.cpp as the Windows port does, and stops on any other file'
+Check (((Get-Content -Raw (Join-Path $repository 'CMakeLists.txt')) -replace "`r", '').Contains('option(AVP_THIRD_PARTY_ONLY ')) 'and CMakeLists.txt has the switch that configures only the third-party libraries (off by default)'
 
 # --- The test build, read as text. What it makes is recorded by a job that builds nothing, and only once that job has checked it, so the
 # owner can ask GitHub to vouch for a test build as for a release. Added 2026-11-09 by Melanikus for the AvP port.
@@ -4400,8 +4455,11 @@ Check ($unitRelease -match 'shell: pwsh\n\s+run: \./tests/release-test\.ps1\s') 
 # folder first, and copies of the repository side by side would share the folder next to them, so one copy's build emptied another's tests,
 # take-out copies and sanitizer builds while they ran (2026-11-04, 2026-11-21). Added 2026-11-21 by Melanikus for the AvP port.
 $testBuild = (Get-Content -Raw (Join-Path $repository 'tests/build.ps1')) -replace "`r", ''
-Check ($testBuild.Contains('$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP ''avp-tests'' }')) 'in the automatic checks, tests/build.ps1 builds into the runner''s own folder'
-Check ($testBuild.Contains('else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests\$(Split-Path -Leaf $repository)" }')) 'and outside them, into a folder of this copy of the repository''s own'
+Check ($testBuild.Contains('$outputDir  = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP "avp-tests$folderSuffix" }')) 'in the automatic checks, tests/build.ps1 builds into the runner''s own folder'
+Check ($testBuild.Contains('else { Join-Path (Split-Path -Parent $repository) "AvP-test-out\tests$folderSuffix\$(Split-Path -Leaf $repository)" }')) 'and outside them, into a folder of this copy of the repository''s own'
+# The 64-bit tests (-Platform x64) build into a folder of their own, avp-tests-x64 and tests-x64, so a 32-bit build, which empties its folder first,
+# never empties a 64-bit one, nor the other way round (added 2026-12-21 for the AvP port)
+Check ($testBuild.Contains('$folderSuffix = if ($Platform -ceq ''x64'') { ''-x64'' } else { '''' }')) 'and the 64-bit tests build into a folder of their own, the 32-bit one''s name with -x64 after it, and the 32-bit tests into the folder they always had'
 
 # A part of the tests (above) is shared out as the sanitizer job shares them: in name order, compared letter by letter, round again; so every test is
 # in exactly one part. A part's number that makes no sense is refused, never read as "every test" or "none"
