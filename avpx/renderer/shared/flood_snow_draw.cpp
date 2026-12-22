@@ -709,13 +709,17 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 			{
 				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
 
-				// The list gives the ball's centre on the rim, at the floor. It is drawn IN THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height 36 cm in):
-				// 0.6 of its radius over the floor (y grows down), a little out over the edge (0.4 of the lean the list gives), and its radius varied by a hash of its place (a fifth
-				// each way), so the lip is not even and is the same on every run (the ball's place, to a decimetre, seeds it)
+				// The list gives the ball's centre on the rim, at the floor. It is drawn SUNK INTO THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height
+				// 36 cm in), so the lip grows out of the snow and not on it: its centre half a radius over the floor (y grows down) and 0.55 of its radius in from the rim, less 0.4 of
+				// the lean the list gives (an overhang only where the lean is large), and its radius varied by a hash of its place (a fifth each way), so the lip is not even and is the
+				// same on every run (the ball's place, to a decimetre, seeds it)
 				float const seed = sinf((float)(int)(ball.x * 0.01f) * 12.9898f + (float)(int)(ball.z * 0.01f) * 78.233f) * 43758.5453f;
 				float const variety = 0.8f + 0.4f * (seed - floorf(seed));
 
-				BallBoxAdd(&box, ball.x + ball.outX * ball.lean * 0.4f, ball.y - 0.6f * ball.radius, ball.z + ball.outZ * ball.lean * 0.4f, ball.radius * variety, b >= g0 && b < g1);
+				float const drawnRadius = ball.radius * variety;
+				float const out = ball.lean * 0.4f - 0.55f * drawnRadius;
+
+				BallBoxAdd(&box, ball.x + ball.outX * out, ball.y - 0.5f * drawnRadius, ball.z + ball.outZ * out, drawnRadius, b >= g0 && b < g1);
 			}
 
 			if (box.count < 1 || !BallBoxFits(box))
