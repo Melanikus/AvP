@@ -21,6 +21,7 @@ float4 Eye   : register(c1);
 float4 DoorBox[16] : register(c4);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down)
 sampler2D Map : register(s0);   // the map's picture
 float4 Texels : register(c20);  // the picture's texels across and along, and one over each
+float4 Cut    : register(c21);  // x: 1 when the cut decides where the snow lies (snow_cover.h; flood_snow_draw.cpp sets it), else 0
 float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
 
 // The picture read between its texels: the four nearest blended by hand (the card does not filter a 16-bit picture, so one read would step a
@@ -86,7 +87,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = readMap(In.Tex0.zw);
     float depth = map.r * 600.0f;                   // the snow lying in front of the face, mm
-    float open  = smoothstep(0.3f, 0.7f, map.g);    // the ground in front is open to the sky
+    // the ground in front is open to the sky; with the cut, the face was picked as open already (flood_snow_walls.h), and the map's 1 m green between
+    // two cells would step the coat once a cell along the face, so it isn't read
+    float open  = Cut.x > 0.5f ? 1.0f : smoothstep(0.3f, 0.7f, map.g);
     float level = map.b;                            // the level's light there
     float2 out2 = In.Down / max(length(In.Down), 0.0001f);
     float along = dot(In.World.xz, float2(-out2.y, out2.x)) / 1000.0f;   // m along the face, from the world's place
@@ -135,7 +138,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f - streak * 0.12f * plaster));
     colour *= 0.08f + 0.92f * level;
 
-    float alpha = cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
+    // WITH THE CUT, NO SEE-THROUGH SIDE SNOW (asked for in these words, relayed: "the only thing wrong with it is the damn alpha, which looks to be the
+    // 50mm / game units alpha"): the drift's top fades over 50 mm each way (driftTop +/- 0.05 m) and the coat's patches and the streaks over their own
+    // soft edges, which left a mound against a wall half see-through. With the cut the coat is solid: its soft edges a tenth as wide (the drift's top
+    // about a centimetre), and the streaks only shade it
+    float alpha = (Cut.x > 0.5f ? saturate((cover - 0.5f) * 10.0f + 0.5f) : cover * (1.0f - streak * 0.15f * plaster)) * saturate((70000.0f - In.World.w) / 20000.0f);
     colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;
     return float4(colour, alpha);
 }
