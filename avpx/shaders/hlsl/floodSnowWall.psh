@@ -4,8 +4,8 @@
 // remade. Over the face's own coordinates (along it, up it from its foot):
 //   - THE DRIFT MEETS IT: from the foot up to about 1.4 times the snow in front, with a soft, uneven top, so the ground's drift climbs the wall as a
 //     ramp, not a hard line;
-//   - THE PLASTER: streaky spots that join, the noise stretched downward, thicker low on the face and on a face turned into the wind, thinner than
-//     the ground's; fading out with distance, so far faces show no thin streaks;
+//   - THE COAT: the snow stuck to the face, in round patches that grow and join (a noise of two sizes, the same across as down), thicker low on the
+//     face and on a face turned into the wind, thinner than the ground's; light streaks running down it only shade it, they never cut it;
 //   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
 //   - the look: the ground snow's white and blue hollows, in the level's own light there (no shadow of its own).
 
@@ -53,11 +53,14 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float driftTop = depth * 1.4f / 1000.0f + (valueNoise(float2(along * 2.5f, 3.7f)) - 0.5f) * 0.12f * fallen;
     float drift = (1.0f - smoothstep(driftTop - 0.05f, driftTop + 0.05f, height)) * step(0.0f, height + 0.05f) * saturate(depth / 20.0f);
 
-    // THE PLASTER: streaks, the noise stretched downward (fine across, long down), thicker low on the face and into the wind
-    float streak = valueNoise(float2(along / 0.22f, height / 1.3f)) * 0.7f + valueNoise(float2(along / 0.08f + 11.3f, height / 0.45f)) * 0.3f;
+    // THE COAT: round patches (80 cm and 30 cm bumps, the same across as down) that the snow fills, thicker low on the face and into the wind
+    float patches = valueNoise(float2(along / 0.8f, height / 0.8f)) * 0.6f + valueNoise(float2(along / 0.3f + 5.1f, height / 0.3f + 2.3f)) * 0.4f;
     float low = saturate(1.0f - height / 4.0f);
     float amount = sqrt(fallen) * (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;   // sqrt: it shows early, as the first snow sticks
-    float plaster = saturate((amount - streak * 0.85f) / 0.10f) * saturate((30000.0f - In.World.w) / 10000.0f);
+    float plaster = saturate((amount * 1.25f - patches * 0.75f) / 0.15f);
+
+    // the streaks, light, running down the coat: a little darker and thinner along them, fading out with distance
+    float streak = valueNoise(float2(along / 0.18f + 11.3f, height / 1.2f)) * saturate((30000.0f - In.World.w) / 10000.0f);
 
     // UNDER A LIP: a band down from the top, up to 30 cm deep with the snow, its lower edge uneven along the face
     float band = fallen * 0.30f + (valueNoise(float2(along * 3.0f, 7.1f)) - 0.5f) * 0.08f * fallen;
@@ -68,9 +71,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the look: as the ground's snow, white with blue hollows where it is thin (the streaks' edges), in the level's light
     float3 white = float3(0.94f, 0.96f, 0.99f);
     float3 hollow = float3(0.66f, 0.74f, 0.88f);
-    float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f));
+    float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f - streak * 0.12f * plaster));
     colour *= 0.08f + 0.92f * level;
 
-    float alpha = cover * saturate((70000.0f - In.World.w) / 20000.0f);
+    float alpha = cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
     return float4(colour, alpha);
 }
