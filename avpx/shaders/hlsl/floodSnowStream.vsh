@@ -18,7 +18,7 @@
 struct VS_INPUT
 {
     float4 Start : POSITION0;   // x, y, z: where the speck leaves the lip's edge (world mm, y down); w: its phase, 0 to 1 (which part of a fall it is in at time 0)
-    float4 Fall  : TEXCOORD0;   // x, y: the way out over the drop (unit, flat: the world's x and z); z: the y of the ground at the foot; w: the fall's time, seconds
+    float4 Fall  : TEXCOORD0;   // x, y: how far it drifts out over the drop in its fall, mm (the way out times its lip's drift, flat: x and z); z: the y of the ground at the foot; w: the fall's time, seconds
     float2 Cells : TEXCOORD1;   // the lip's high cell's place in the card's pictures (its flow), 0 to 1 each
     float4 Foot  : TEXCOORD2;   // x: the foot's distance to the cut's outline (mm, as a ground corner's v); y: its hold (0 to 1); z, w: which corner of the square (-1 or 1)
 };
@@ -34,7 +34,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (floodSnowGround.vsh's gate: the same)
 float4 Stream            : register(c13);   // x: the flow (mm a second) at which a lip's stream is whole; y: a speck's size, pixels; z, w: 2 over the screen's width and height
-float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z: how far a speck drifts out over its fall (mm)
+float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z, w: unused (each lip's own drift is in Fall.xy)
 sampler2D Shed           : register(s0);    // the vertex shader's first sampler: the card's flow over each lip (AvPxSnowCard_Shed), mm a second
 sampler2D DepthRead      : register(s1);    // its second: the card's snow depth, mm (AvPxSnowCard_Read)
 float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
@@ -62,7 +62,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float there = step(hash(float2(In.Start.w * 7919.0f, frac(fall / 1024.0f) * 1024.0f)), whole) * step(0.0001f, whole);
 
     // WHERE IT LANDS: the snow's drawn top at its foot (the ground's own lift there, snowPools.fxh, from the depth read where the ground reads it)
-    float2 foot = In.Start.xz + In.Fall.xy * StreamMore.z;
+    float2 foot = In.Start.xz + In.Fall.xy;
     float2 footUv = (foot - MapPlace.xy) * MapPlace.zw;
     float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepth(DepthRead, footUv, MapSize)) : 0.0f;
     float2 noiseSlope;
@@ -74,7 +74,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // THE FALL: from rest at the lip to the snow's top in the fall's time, drifting out over the drop
     float drop = max(landY - In.Start.y, 0.0f);
-    float3 place = float3(In.Start.x + In.Fall.x * StreamMore.z * t, In.Start.y + drop * t * t, In.Start.z + In.Fall.y * StreamMore.z * t);
+    float3 place = float3(In.Start.x + In.Fall.x * t, In.Start.y + drop * t * t, In.Start.z + In.Fall.y * t);
 
     float3 fromEye = place - Camera.xyz;
     float far = dot(fromEye, fromEye) > StreamMore.y * StreamMore.y ? 1.0f : 0.0f;

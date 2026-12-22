@@ -1189,10 +1189,12 @@ namespace
 			float longest = 0.0f;
 			int longestDrop = 0;
 			long long overTwo = 0;
+			long long walkedLips[kAvPxLipReach + 1] = {};   // the lips by how many closed cells lie between their two cells (0: the cell beside)
 
 			for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
 			{
 				overTwo += lip.fallSeconds > 2.0f ? 1 : 0;
+				walkedLips[lip.walked < 0 ? 0 : (lip.walked > kAvPxLipReach ? kAvPxLipReach : lip.walked)]++;
 
 				if (lip.fallSeconds > longest)
 				{
@@ -1201,6 +1203,15 @@ namespace
 				}
 			}
 
+			std::string walkedLine = "AvPx build-up: the lips found past closed cells (nothing under the sky, at most " + std::to_string(kAvPxLipReach) + ", the drop at least " +
+			                         std::to_string(kAvPxEdgeDropsFrom) + " mm):";
+
+			for (int w = 1; w <= kAvPxLipReach; w++)
+			{
+				walkedLine += " " + std::to_string(walkedLips[w]) + " past " + std::to_string(w);
+			}
+
+			LogString(walkedLine + "; " + std::to_string(walkedLips[0]) + " to the cell beside");
 			LogString("AvPx build-up: the lips' falls: the longest " + std::to_string(longest) + " s (a drop of " + std::to_string(longestDrop) + " mm), "
 				+ std::to_string(overTwo) + " of " + std::to_string(AvPxBuildUpLips.size()) + " over 2 s; their snow lands in the step it falls off (the water after its fall)");
 		}
@@ -1310,6 +1321,7 @@ void AvPxBuildUp_Make()
 	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
+	std::vector<std::vector<uint8_t> > allNothingUnder;        // per map, per cell: 1 where the sky line found nothing (closed for that alone: an edge may look past it)
 
 	// ONE MAP FOR THE WHOLE LEVEL (2026-12-22: the spots must run across two floors, and the build-up be one connected thing, not a map per module
 	// with seams between them). World-aligned cells over every weathered module's x, z. Each cell holds the first face its line meets from the
@@ -1394,6 +1406,7 @@ void AvPxBuildUp_Make()
 
 	std::vector<std::vector<int> > buckets;
 	Bucket(polygons, m, &buckets);
+	std::vector<uint8_t> nothingUnder(cells, 0);
 
 	for (int cz = 0; cz < m.cellsZ; cz++)
 	{
@@ -1409,6 +1422,7 @@ void AvPxBuildUp_Make()
 			if (k < 0)
 			{
 				noFloorNothing++;   // nothing under the sky here: outside the level's ground
+				nothingUnder[c] = 1;
 				continue;
 			}
 
@@ -2132,6 +2146,7 @@ void AvPxBuildUp_Make()
 	}
 
 	allBuckets.push_back(std::move(buckets));
+	allNothingUnder.push_back(std::move(nothingUnder));
 	waterDepth.push_back(std::vector<double>(cells, 0.0));
 	snowDepth.push_back(std::vector<double>(cells, 0.0));
 	snowShare.push_back(std::move(share));
@@ -2231,6 +2246,49 @@ void AvPxBuildUp_Make()
 						}
 					}
 
+					// PAST CLOSED CELLS (avpx_weather_buildup.h kAvPxLipReach): when the cell beside is closed only because its sky line found nothing (it fell past
+					// faces steep enough to be walls, as round a pillar whose sides flare out under its top), look on along the same way, past at most
+					// kAvPxLipReach such cells, for the first open cell. It is this cell's low side only if it lies kAvPxEdgeDropsFrom or more lower: the snow
+					// falls off the top over the flare and lands there. A cell closed for any other reason (a face in no weathered module), or the map's
+					// border, ends the look: nothing is ever looked through but empty sky
+					int walked = 0;
+					int lowX = nx, lowZ = nz;
+
+					if (lowMap < 0 && mi < allNothingUnder.size() && nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ &&
+					    allNothingUnder[mi][(size_t)nz * (size_t)m.cellsX + (size_t)nx])
+					{
+						for (int s = 2; s <= kAvPxLipReach + 1; s++)
+						{
+							int const wx = cx + s * stepX[d], wz = cz + s * stepZ[d];
+
+							if (wx < 0 || wz < 0 || wx >= m.cellsX || wz >= m.cellsZ)
+							{
+								break;
+							}
+
+							size_t const wc = (size_t)wz * (size_t)m.cellsX + (size_t)wx;
+
+							if (m.open[wc])
+							{
+								if ((long long)m.groundY[wc] - (long long)m.groundY[high] >= (long long)kAvPxEdgeDropsFrom)
+								{
+									lowMap = (int)mi;
+									low = wc;
+									walked = s - 1;
+									lowX = wx;
+									lowZ = wz;
+								}
+
+								break;
+							}
+
+							if (!allNothingUnder[mi][wc])
+							{
+								break;   // closed for another reason: never looked through
+							}
+						}
+					}
+
 					if (lowMap < 0)
 					{
 						continue;
@@ -2271,6 +2329,7 @@ void AvPxBuildUp_Make()
 					lip.width = m.cellSize;
 					lip.y = m.groundY[high];
 					lip.footY = lm.groundY[low];
+					lip.walked = walked;
 					double const drop = (double)lip.footY - lip.y;
 					lip.fallSeconds = (float)std::sqrt(2.0 * drop / kGravity);
 					lip.litresPerSecond = 0.0f;
@@ -2283,7 +2342,7 @@ void AvPxBuildUp_Make()
 					lip.flush = 0;
 
 					double const below = std::min(200.0, drop / 2.0);
-					double const start[3] = { m.originX + (nx + 0.5) * m.cellSize, lip.y + below, m.originZ + (nz + 0.5) * m.cellSize };
+					double const start[3] = { m.originX + (lowX + 0.5) * m.cellSize, lip.y + below, m.originZ + (lowZ + 0.5) * m.cellSize };
 					double const way[3] = { (double)-stepX[d], 0.0, (double)-stepZ[d] };
 					double nearest = -1.0;
 					std::vector<int> const *near2[2] = { &allBuckets[(size_t)lowMap][low], &allBuckets[mi][high] };
@@ -2301,7 +2360,7 @@ void AvPxBuildUp_Make()
 
 							double const t = LineMeets(p, start, way);
 
-							if (t >= 0.0 && t <= m.cellSize && (nearest < 0.0 || t < nearest))
+							if (t >= 0.0 && t <= m.cellSize * (double)(walked + 1) && (nearest < 0.0 || t < nearest))
 							{
 								nearest = t;
 							}

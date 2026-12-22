@@ -31,8 +31,13 @@ struct AvPxSnowStreamLip
 	float fallSeconds;      // how long the snow takes from the lip to the foot (the build-up's lip.fallSeconds)
 	int highCell;           // the lip's high cell in the map (z * cellsX + x): the card's shed there is the stream's flow
 	int lowCell;            // the low cell, where the snow lands: the card's depth there is the landing's snow
-	int dropsAway;          // 1: a HARD ANGLE, the floor really drops away at the stretch (AvPxBuildUp_DropsAway): only these get specks; 0: none
+	int dropsAway;          // 1: a HARD ANGLE, the floor really drops away at the stretch (AvPxBuildUp_DropsAway, or a lip found past closed cells): only these get specks
+	float drift;            // mm a speck drifts out over the drop in its fall, along (outX, outZ); it lands there (kAvPxSnowStreamDrift, or more past a flared side)
 };
+
+// HOW FAR A SPECK DRIFTS OUT over an ordinary drop in its fall (mm, ours). Off a top whose sides flare out under it (a lip found past closed cells,
+// avpx_weather_buildup.h kAvPxLipReach) it drifts as far as the cell it lands in, so it falls clear of the sides, not through them
+static const float kAvPxSnowStreamDrift = 120.0f;
 
 // The list (empty when there is no snow or no cut). Made by AvPxSnowStream_MakeLips (avpx_rain_roofs_level.cpp), at the end of the cut's making
 inline std::vector<AvPxSnowStreamLip> &AvPxSnowStreamLips()

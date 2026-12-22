@@ -1919,7 +1919,7 @@ namespace
 	const float kStreamWholeFlow = 5.0f;      // mm a second shed over a lip at which every speck of its stream falls (ours, 2026-12-22)
 	const float kStreamSpeckPixels = 3.0f;    // a speck's size, pixels ("pixels!" is his word; the size is ours)
 	const float kStreamFarthest = 40000.0f;   // mm: farther specks are not drawn (as the balls' 40 m)
-	const float kStreamDrift = 120.0f;        // mm: how far a speck drifts out over the drop in its fall (ours)
+	const float kStreamMostDrift = 6000.0f;   // mm: a lip's drift past this is refused (Tao 3: the list's numbers; the widest flare looked past is 3 cells)
 
 	IDirect3DVertexBuffer9 *streamCorners = nullptr;
 	IDirect3DIndexBuffer9 *streamIndices = nullptr;
@@ -1957,12 +1957,12 @@ namespace
 		std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
 		long long const cells = (long long)cellsX * (long long)cellsZ;
 		std::vector<size_t> good;
-		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0;
+		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0, badDrift = 0;
 
 		for (size_t i = 0; i < lips.size(); i++)
 		{
 			AvPxSnowStreamLip const &l = lips[i];
-			float const numbers[13] = { l.ax, l.ay, l.az, l.bx, l.by, l.bz, l.outX, l.outZ, l.footY, l.footV, l.footHold, l.fallSeconds, 0.0f };
+			float const numbers[13] = { l.ax, l.ay, l.az, l.bx, l.by, l.bz, l.outX, l.outZ, l.footY, l.footV, l.footHold, l.fallSeconds, l.drift };
 			bool finite = true;
 
 			for (float const n : numbers)
@@ -1996,6 +1996,10 @@ namespace
 			{
 				notHard++;   // no hard angle there (snow_stream.h): the snow moves on the card, no specks fall
 			}
+			else if (!(l.drift > 0.0f && l.drift <= kStreamMostDrift))
+			{
+				badDrift++;
+			}
 			else
 			{
 				good.push_back(i);
@@ -2009,7 +2013,8 @@ namespace
 
 		bool const wide = indices32 == 1;
 		unsigned long const mostIndex = wide ? cardMostIndex : std::min(cardMostIndex, 0xFFFFul);
-		size_t const mostSpecks = std::min((size_t)kStreamMostSpecks, ((size_t)mostIndex + 1u) / 4u);   // (size_t: the card's 0xFFFFFFFF + 1 doesn't wrap)
+		// (in 64 bits: on the 32-bit build size_t is 32, and a card's 0xFFFFFFFF + 1 would wrap to 0, no stream)
+		size_t const mostSpecks = (size_t)std::min((unsigned long long)kStreamMostSpecks, ((unsigned long long)mostIndex + 1ull) / 4ull);
 		int const each = good.empty() || mostSpecks == 0 ? 0 : std::max(1, std::min(kStreamSpecksALip, (int)(mostSpecks / std::min(good.size(), mostSpecks))));
 		size_t const specks = std::min(mostSpecks, good.size() * (size_t)each);
 		// past the cap (more lips than specks), the later lips get none: counted, not silent
@@ -2048,7 +2053,7 @@ namespace
 							for (int c = 0; c < 4; c++)
 							{
 								StreamCorner &v = corner[speck * 4u + (size_t)c];
-								v = { { x, y, z, phase }, { l.outX, l.outZ, l.footY, l.fallSeconds }, { highU, highV }, { l.footV, l.footHold, cornerAt[c][0], cornerAt[c][1] } };
+								v = { { x, y, z, phase }, { l.outX * l.drift, l.outZ * l.drift, l.footY, l.fallSeconds }, { highU, highV }, { l.footV, l.footHold, cornerAt[c][0], cornerAt[c][1] } };
 							}
 
 							// its square's two triangles (speck * 4 + 3 is at most the card's highest number: the specks were cut to it, above)
@@ -2092,7 +2097,7 @@ namespace
 			+ " indices; " + std::to_string(good.size() - lipsWithSpecks) + " lips past that cap with none); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
 			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge, " + std::to_string(notHard)
-			+ " not on a hard angle (the floor doesn't drop away there: no specks)"
+			+ " not on a hard angle (the floor doesn't drop away there: no specks), " + std::to_string(badDrift) + " with a drift that is none or over " + std::to_string((int)kStreamMostDrift) + " mm"
 			+ (specks > 0 && !made ? "; the card wouldn't make its buffers, so no stream" : ""));
 
 		// THE LONGEST FALLS THAT HAVE A STREAM (at most 6), and where they are, so a run can stand beside one and watch it: the edge's two ends, its way out
@@ -2216,7 +2221,7 @@ namespace
 		device->GetViewport(&port);
 		float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // (the ground's gate width: flood_snow_draw.cpp's ground pass, the same)
 		float const stream[4] = { kStreamWholeFlow, kStreamSpeckPixels, 2.0f / (float)std::max<DWORD>(1, port.Width), 2.0f / (float)std::max<DWORD>(1, port.Height) };
-		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, kStreamDrift, 0.0f };
+		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, 0.0f, 0.0f };   // (z, w: unused; each lip's own drift is in its specks)
 		// where the map lies and its cells, so the vertex shader reads the card's depth at each speck's own foot, the way the ground reads it
 		float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
 		float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };

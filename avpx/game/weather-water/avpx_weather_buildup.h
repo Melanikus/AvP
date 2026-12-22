@@ -32,6 +32,10 @@ int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge f
 // edge's own height (AvPxBuildUp_DropsAway). The numbers are the snow balls' own from their first day (ours, 2026-12-22); the dusty stream asks the same
 int const kAvPxEdgeLookOut = 300;
 int const kAvPxEdgeDropsFrom = 450;
+// PAST CLOSED CELLS: a cell whose sky line finds nothing (it fell past faces steep enough to be walls, as round a pillar whose sides flare out, and met no floor)
+// is closed. An edge looks past at most this many such cells, along its way out, for the open cell lower by kAvPxEdgeDropsFrom or more where the snow lands (ours,
+// 2026-12-22: the widest flare in Stranded, a 12 m mesa's, is 1.4 to 1.9 m)
+int const kAvPxLipReach = 3;
 int const kAvPxSnowTaper = 600;            // mm: how far in from a cover line the snow's thickness takes to reach its full (openTaper)
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
@@ -151,6 +155,7 @@ struct AvPxBuildUpLip
 	int width;                   // its length along the lip, world units (one cell's side)
 	int footY;                   // the y of the ground below it (the low cell's)
 	int flush;                   // 1: a wall right under the lip (a bridge strip goes on it); 0: nothing under it, the water falls free
+	int walked;                  // closed cells (nothing under the sky) between the high cell and the low one: 0 for the cell beside it, at most kAvPxLipReach
 	float fallSeconds;           // how long a drop takes from the lip to the foot
 	float litresPerSecond;       // the water running over it now (a litre is 1,000,000 cubic units)
 	int flow;                    // the same, 0 to 255, for the drawing (255: a full stream)

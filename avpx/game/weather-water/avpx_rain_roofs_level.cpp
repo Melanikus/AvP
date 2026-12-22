@@ -468,7 +468,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	}
 
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
-	int streaming = 0, notStreaming = 0, noEdgeGround = 0;   // the hard angles (dropsAway), for the log
+	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
+	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle a speck off a flared top lands
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
 
 	out.reserve(AvPxBuildUpLips.size());
@@ -570,8 +571,18 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		r.highCell = lip.highCell;
 		r.lowCell = lip.lowCell;
 
-		// the foot: the stretch's middle, out a little, at the low cell's y
-		float const fx = 0.5f * (r.ax + r.bx) + outX * kFoot, fz = 0.5f * (r.az + r.bz) + outZ * kFoot;
+		// THE DRIFT (snow_stream.h kAvPxSnowStreamDrift): over an ordinary drop the speck drifts the usual way out. A lip found past closed cells (a top whose
+		// sides flare out under it) has its low cell metres out, past the flare: the speck drifts to that cell's middle, where the build-up's sky line found
+		// the ground (so outside the sides), and kStreamClear more, so its fall (out as the square root of the way down) stays clear of the sides
+		float const midX = 0.5f * (r.ax + r.bx), midZ = 0.5f * (r.az + r.bz);
+		float const lowMidX = (float)lm.originX + ((float)(lip.lowCell % lm.cellsX) + 0.5f) * (float)lm.cellSize;
+		float const lowMidZ = (float)lm.originZ + ((float)(lip.lowCell / lm.cellsX) + 0.5f) * (float)lm.cellSize;
+		float const toLow = (lowMidX - midX) * outX + (lowMidZ - midZ) * outZ;
+
+		r.drift = lip.walked > 0 ? std::max(kAvPxSnowStreamDrift, toLow + kStreamClear) : kAvPxSnowStreamDrift;
+
+		// the foot: the stretch's middle, out a little (past a flare: where the speck lands), at the low cell's y
+		float const fx = midX + outX * (lip.walked > 0 ? r.drift : kFoot), fz = midZ + outZ * (lip.walked > 0 ? r.drift : kFoot);
 
 		r.footHold = FloodSnow::PlaceHold(lm, source->floors, source->floorCount, fx, fz, FloodSnow::FloorHold(source->floors[lowFloor]));
 
@@ -593,13 +604,15 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 		// A HARD ANGLE? (snow_stream.h: only these get specks): the edge's own height at the stretch's middle (a snapped end lies on its floor's plane; an own
 		// stretch is the cell's side, where the high floor is found kEdgeIn in, never the cell's ground, which on a slope sits half a cell up), then the one
-		// test the balls ask (AvPxBuildUp_DropsAway, on the same ground). No ground found at the edge: no specks, counted
-		float const midX = 0.5f * (r.ax + r.bx), midZ = 0.5f * (r.az + r.bz);
+		// test the balls ask (AvPxBuildUp_DropsAway, on the same ground). No ground found at the edge: no specks, counted. A lip found past closed cells is a
+		// hard angle by its own making (it crossed cells with nothing under the sky, at least kAvPxEdgeDropsFrom lower): the 30 cm ask would find nothing beside
+		// a flare and say no, and it must keep saying no for the balls
 		double edgeY = 0.5 * ((double)r.ay + (double)r.by);
 		bool const edgeFound = found || AvPxBuildUp_GroundAt((double)(midX - outX * kEdgeIn), (double)(midZ - outZ * kEdgeIn), &edgeY);
 
-		r.dropsAway = (edgeFound && AvPxBuildUp_DropsAway((double)midX, (double)midZ, edgeY, (double)outX, (double)outZ)) ? 1 : 0;
-		noEdgeGround += edgeFound ? 0 : 1;
+		r.dropsAway = (lip.walked > 0 || (edgeFound && AvPxBuildUp_DropsAway((double)midX, (double)midZ, edgeY, (double)outX, (double)outZ))) ? 1 : 0;
+		noEdgeGround += (lip.walked > 0 || edgeFound) ? 0 : 1;
+		pastFlare += lip.walked > 0 ? 1 : 0;
 
 		out.push_back(r);
 		streaming += r.dropsAway ? 1 : 0;
@@ -612,7 +625,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
 
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
-	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge)");
+	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +
+	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in");
 }
 
 void AvPxSnowStream_MakeLips()
