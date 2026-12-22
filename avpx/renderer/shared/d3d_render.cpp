@@ -528,6 +528,9 @@ int NormalLinesOn = 0;
 
 // J's SNOW PASSES place, after the lines: the snow's developer tint on (snow_tint.h). J turns it on, which takes -dev, and a network game turns it off.
 static int SnowPassesViewOn = 0;
+// (5: SNOW ALPHA TEST, J's place right after SNOW PASSES: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
+static bool SnowAlphaTestAtStart = false;
+static long SnowAlphaSecondsAtStart = 0;
 // (2: SNOW CUT, J's place after it: the snow's cover by the cut; what the cover was before it, to put it back)
 static bool SnowCoverAtStart = false;
 // (3: SNOW NO BALLS, J's place after that: the picture as the run started it but without the snow's balls; whether they were drawn before it, to put back)
@@ -15619,6 +15622,12 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		LogString("normal lines: this is a network game, so they're off");
 	}
 
+	if (SnowPassesViewOn == 5)
+	{
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone: the test as the run started it
+		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
+	}
+
 	if (SnowPassesViewOn == 2)
 	{
 		AvPxSnowCover_Cut() = SnowCoverAtStart;   // J's SNOW CUT place undone: the cover as the run started
@@ -17370,8 +17379,8 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// After the lines come four more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
-		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW CUT, the real picture with the snow's
+		// After the lines come five more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
+		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW ALPHA TEST, the snow's colour test view (the level red by its distance, every snow pass blue); then SNOW CUT, the real picture with the snow's
 		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
 		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them; then FOG, the balls back as the run started and the
 		// height fog on (height_fog.h), to compare with it off at the same spot. J from there puts the fog back as the run started it and comes round to OFF.
@@ -17399,12 +17408,23 @@ static void ToyShadows_Draw()
 			AvPxSnowBallsDrawn() = !SnowBallsAtStart;   // the other way from how the run started: hidden, or drawn when it started with none (-rendersnowballs=0)
 			ToyShadowsMode = kToyViewFinal;
 		}
-		else if (SnowPassesViewOn == 1)
+		else if (SnowPassesViewOn == 5)
 		{
 			SnowPassesViewOn = 2;
-			AvPxSnowTint_On() = false;
+			AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the colour test as the run started it (it is read at the next frame's snow, never in the middle of one: J is taken before the frame's drawing)
+			AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
 			SnowCoverAtStart = AvPxSnowCover_Cut();
 			AvPxSnowCover_Cut() = true;
+			ToyShadowsMode = kToyViewFinal;
+		}
+		else if (SnowPassesViewOn == 1)
+		{
+			SnowPassesViewOn = 5;
+			AvPxSnowTint_On() = false;
+			SnowAlphaTestAtStart = AvPxSnowAlphaTest_On();
+			SnowAlphaSecondsAtStart = AvPxSnowAlphaTest_Seconds();
+			AvPxSnowAlphaTest_On() = true;
+			AvPxSnowAlphaTest_Seconds() = 0;   // on until J moves on: the launch timer (-rendersnowalphatest=N) is for the launch, and would switch it off again at once
 			ToyShadowsMode = kToyViewFinal;
 		}
 		else
@@ -17431,6 +17451,11 @@ static void ToyShadows_Draw()
 			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW PASSES");
 			LogString("snow tint: on (J): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, the side snow green, "
 				"the flood cyan");
+		}
+		else if (SnowPassesViewOn == 5)
+		{
+			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW ALPHA TEST");
+			LogString("snow alpha test: on (J): the level red by its distance, every snow pass blue with its own alpha (magenta where it is see-through), nothing after the snow (fog, flakes, drips, particles, gun, HUD); J again puts it back as the run started");
 		}
 		else if (SnowPassesViewOn == 2)
 		{
