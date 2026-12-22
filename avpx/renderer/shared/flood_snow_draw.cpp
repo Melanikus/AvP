@@ -2292,17 +2292,26 @@ void AvPxFloodSnow_DrawOnCard()
 		{
 			// WITH THE CUT THE GROUND IS A PLAIN OPAQUE PASS (floodSnowSnow.psh says why): blending and the alpha test off, its depth written, each one put
 			// back after as it was (the game's own record of them stays true)
-			DWORD blendWas = TRUE, testWas = FALSE, zWriteWas = TRUE;
+			// NO DEPTH BIAS EITHER: the bias pushed the snow's depth back so a cornice on its top drew over it (the cornices are off), and its slope-scaled
+			// part pushed a grazing front face back by up to two pixels' worth of its depth, so the sheet's back face just behind a crest or a groove's wall
+			// won the depth test there: a green line one or two pixels wide. The vertex shader's pull toward the eye keeps it off the floor far away
+			DWORD blendWas = TRUE, testWas = FALSE, zWriteWas = TRUE, biasWasHere = 0, slopeWasHere = 0;
 			device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blendWas);
 			device->GetRenderState(D3DRS_ALPHATESTENABLE, &testWas);
 			device->GetRenderState(D3DRS_ZWRITEENABLE, &zWriteWas);
+			device->GetRenderState(D3DRS_DEPTHBIAS, &biasWasHere);
+			device->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slopeWasHere);
 			device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 			device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+			device->SetRenderState(D3DRS_DEPTHBIAS, 0);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
 			drawGround();   // the cut's ground (and with it each door's own), opaque
 			device->SetRenderState(D3DRS_ALPHABLENDENABLE, blendWas);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, testWas);
 			device->SetRenderState(D3DRS_ZWRITEENABLE, zWriteWas);
+			device->SetRenderState(D3DRS_DEPTHBIAS, biasWasHere);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slopeWasHere);
 		}
 		else if (!byStencil)
 		{
