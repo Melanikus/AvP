@@ -1,0 +1,35 @@
+// snowLight.fxh: HOW SNOW IS LIT, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// Every shader that draws snow (the lying snow, floodSnowSnow.psh; the balls along its edges) includes this and lights its snow with SnowLight, so where two of
+// them meet they are the same colour and no seam shows. What each one brings: its surface's normal (the upper side, y grows down), the way to the eye, how much
+// of a hollow it is (0 to 1: greyer and bluer), how much of a thin edge it is (0 to 1: a little darker), the level's light there (0 to 1) and the sky's (0 to 1).
+// The snow casts no shadow: it only takes the light that is there.
+
+#ifndef SNOW_LIGHT_FXH
+#define SNOW_LIGHT_FXH
+
+float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, float level, float skyLight)
+{
+    // A KEY LIGHT: low and from one side, so a slope reads; wrapped (half-Lambert) and a little sharpened, so the side away from it is shaded, not black
+    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));   // toward the light (y grows down: up is -y)
+    float wrapped = dot(normal, key) * 0.5f + 0.5f;
+    wrapped = lerp(wrapped, wrapped * wrapped, 0.5f);   // a softer key light, half sharpened
+
+    // white, greyer and bluer in a hollow and on the side away from the light; the shaded side stays light (white snow, gentle shading); a thin edge darker
+    float3 white = float3(0.95f, 0.97f, 1.0f);
+    float3 hollowBlue = float3(0.62f, 0.70f, 0.86f);
+    float3 colour = lerp(white, hollowBlue, saturate(hollowness * 0.35f + (1.0f - wrapped) * 0.25f));
+    colour *= 0.62f + 0.38f * wrapped;
+    colour *= 1.0f - 0.35f * edge;
+
+    // a faint highlight on the tops that face the key light
+    float shine = pow(saturate(dot(normal, normalize(key + toEye))), 24.0f) * 0.25f;
+    colour += shine;
+
+    // the level's own light (snow keeps much of its own brightness in a dark place), and the sky's (a grey day)
+    colour *= 0.45f + 0.55f * level;
+    colour *= lerp(0.55f, 1.0f, skyLight);
+    return colour;
+}
+
+#endif
