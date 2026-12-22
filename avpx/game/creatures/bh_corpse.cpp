@@ -902,7 +902,7 @@ static_assert(sizeof(CORPSE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 432 : 440), "C
 // and those of the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of corpse_save_block.
 static constexpr SaveLayoutRegion kCorpseRegions[] =
 {
-	SAVE_LAYOUT_BITS_AFTER(CORPSE_SAVE_BLOCK, Wounds, 76, 0x1u),
+	SAVE_LAYOUT_BITS_AFTER(CORPSE_SAVE_BLOCK, Wounds, deathCode, 76, 0x1u),
 	SAVE_LAYOUT_NEST(CORPSE_SAVE_BLOCK, SBDamageBlock, 88, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(CORPSE_SAVE_BLOCK, dynamics, 104),
 };

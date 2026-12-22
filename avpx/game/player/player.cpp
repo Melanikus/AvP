@@ -1980,14 +1980,14 @@ static constexpr size_t kSlotNeverSavedBytes = offsetof(PLAYER_WEAPON_DATA, TxAn
 static constexpr SaveLayoutRegion kPlayerWeaponSlotRegions[] =
 {
 	SAVE_LAYOUT_ZERO(kSlotNeverSavedAt, kSlotNeverSavedBytes, 48, 76),
-	SAVE_LAYOUT_BITS_AFTER(PLAYER_WEAPON_DATA, TxAnimCtrl, 124, 0x3u),
+	SAVE_LAYOUT_BITS_LAST(PLAYER_WEAPON_DATA, TxAnimCtrl, 124, 0x3u),
 };
 static constexpr SaveLayoutKind kPlayerWeaponSlotKind = SAVE_LAYOUT_KIND(PLAYER_WEAPON_DATA, 128, kPlayerWeaponSlotRegions);
 static_assert(SaveLayout_KindIsSound(kPlayerWeaponSlotKind), "PLAYER_WEAPON_DATA's save layout map is not sound");
 
 static constexpr SaveLayoutRegion kPlayerEncumberanceRegions[] =
 {
-	SAVE_LAYOUT_BITS_AFTER(ENCUMBERANCE_STATE, JumpingMultiple, 12, 0x3u),
+	SAVE_LAYOUT_BITS_LAST(ENCUMBERANCE_STATE, JumpingMultiple, 12, 0x3u),
 };
 static constexpr SaveLayoutKind kPlayerEncumberanceKind = SAVE_LAYOUT_KIND(ENCUMBERANCE_STATE, 16, kPlayerEncumberanceRegions);
 static_assert(SaveLayout_KindIsSound(kPlayerEncumberanceKind), "ENCUMBERANCE_STATE's save layout map is not sound");
@@ -2013,8 +2013,8 @@ static constexpr uint32_t kPlayerOlderFileCut = kSlotsAddedSinceOlderSaves * 128
 static constexpr SaveLayoutRegion kPlayerOlderRegions[] =
 {
 	SaveLayoutRegion{ (uint32_t)offsetof(PLAYER_SAVE_BLOCK, WeaponSlot), (uint32_t)(kSlotsInOlderSaves * sizeof(PLAYER_WEAPON_DATA)), 20u, kSlotsInOlderSaves * 128u, kSaveLayoutNested, &kPlayerWeaponSlotKind, 0, kSlotsInOlderSaves },
-	SAVE_LAYOUT_BITS_PLAIN(offsetof(PLAYER_SAVE_BLOCK, securityClearances) + sizeof(unsigned int) - kPlayerOlderNativeCut, 1860 - kPlayerOlderFileCut, 0x7FFu),
-	SAVE_LAYOUT_BITS_PLAIN(offsetof(PLAYER_SAVE_BLOCK, MTrackerType) + sizeof(unsigned int) - kPlayerOlderNativeCut, 1868 - kPlayerOlderFileCut, 0x3u),
+	SAVE_LAYOUT_BITS_PLAIN(SaveLayout_UnitBetween(offsetof(PLAYER_SAVE_BLOCK, securityClearances) + sizeof(unsigned int), offsetof(PLAYER_SAVE_BLOCK, MTrackerType)) - kPlayerOlderNativeCut, 1860 - kPlayerOlderFileCut, 0x7FFu),
+	SAVE_LAYOUT_BITS_PLAIN(SaveLayout_UnitBetween(offsetof(PLAYER_SAVE_BLOCK, MTrackerType) + sizeof(unsigned int), offsetof(PLAYER_SAVE_BLOCK, FieldCharge)) - kPlayerOlderNativeCut, 1868 - kPlayerOlderFileCut, 0x3u),
 	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, Encumberance) - kPlayerOlderNativeCut), (uint32_t)sizeof(ENCUMBERANCE_STATE), 1888u - kPlayerOlderFileCut, 16u, kSaveLayoutNested, &kPlayerEncumberanceKind, 0 },
 	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, GrenadeLauncherData) - kPlayerOlderNativeCut), (uint32_t)sizeof(GRENADE_LAUNCHER_DATA), 1988u - kPlayerOlderFileCut, 36u, kSaveLayoutNested, &kPlayerGrenadeLauncherKind, 0 },
 	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, dynamics) - kPlayerOlderNativeCut), (uint32_t)sizeof(DYNAMICSBLOCK), 2024u - kPlayerOlderFileCut, kSaveLayoutDynamicsFileSize, kSaveLayoutNested, &kSaveLayoutDynamicsKind, 0 },
@@ -2026,8 +2026,8 @@ static_assert(SaveLayout_KindIsSound(kPlayerOlderKind), "the older PLAYER_SAVE_B
 static constexpr SaveLayoutRegion kPlayerRegions[] =
 {
 	SAVE_LAYOUT_NEST_ARRAY(PLAYER_SAVE_BLOCK, WeaponSlot, 20, kPlayerWeaponSlotKind, MAX_NO_OF_WEAPON_SLOTS, MAX_NO_OF_WEAPON_SLOTS * 128),
-	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, securityClearances, 1860, 0x7FFu),
-	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, MTrackerType, 1868, 0x3u),
+	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, securityClearances, MTrackerType, 1860, 0x7FFu),
+	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, MTrackerType, FieldCharge, 1868, 0x3u),
 	SAVE_LAYOUT_NEST(PLAYER_SAVE_BLOCK, Encumberance, 1888, kPlayerEncumberanceKind, 16),
 	SAVE_LAYOUT_NEST(PLAYER_SAVE_BLOCK, GrenadeLauncherData, 1988, kPlayerGrenadeLauncherKind, 36),
 	SAVE_LAYOUT_DYNAMICS(PLAYER_SAVE_BLOCK, dynamics, 2024),

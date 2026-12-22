@@ -5217,7 +5217,7 @@ static_assert(sizeof(QUEEN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 608 : 632), "QU
 // (bits 1 to 31), and those of the damage block (inside its map). Offsets: MSVC x86, /d1reportSingleClassLayout of queen_save_block.
 static constexpr SaveLayoutRegion kQueenRegions[] =
 {
-	SAVE_LAYOUT_BITS_AFTER(QUEEN_SAVE_BLOCK, VectToTarget, 168, 0x1u),
+	SAVE_LAYOUT_BITS_AFTER(QUEEN_SAVE_BLOCK, VectToTarget, SwerveTimer, 168, 0x1u),
 	SAVE_LAYOUT_PTR(QUEEN_SAVE_BLOCK, fixed_foot_section, 252),
 	SAVE_LAYOUT_PTR(QUEEN_SAVE_BLOCK, QueenRightHand, 256),
 	SAVE_LAYOUT_NEST(QUEEN_SAVE_BLOCK, SBDamageBlock, 264, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),

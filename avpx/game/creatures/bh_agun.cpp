@@ -1677,7 +1677,7 @@ static_assert(sizeof(AGUN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 440 : 448), "AGU
 // and those of the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of agun_save_block.
 static constexpr SaveLayoutRegion kAutogunRegions[] =
 {
-	SAVE_LAYOUT_BITS_AFTER(AGUN_SAVE_BLOCK, Drama, 80, 0x3Fu),
+	SAVE_LAYOUT_BITS_AFTER(AGUN_SAVE_BLOCK, Drama, Target_SBname, 80, 0x3Fu),
 	SAVE_LAYOUT_NEST(AGUN_SAVE_BLOCK, SBDamageBlock, 96, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(AGUN_SAVE_BLOCK, dynamics, 112),
 };

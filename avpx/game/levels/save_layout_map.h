@@ -72,11 +72,29 @@ struct SaveLayoutKind
 #define SAVE_LAYOUT_UNSIGNED(Struct, member, fileOffset) \
 	SaveLayoutRegion{ (uint32_t)offsetof(Struct, member), (uint32_t)sizeof(((Struct *)0)->member), (uint32_t)(fileOffset), 4u, kSaveLayoutUnsignedInt, nullptr, 0 }
 
-// A unit of four bytes of bit-fields that comes right after the member before it (an int or an enum: the native place is where that member ends), and the
-// bits of it that are members (keepMask); the others are padding, written as 0. MSVC and the other compilers put the bits of a unit the same way (the probe
-// says where), so a kept bit has the same number in both.
-#define SAVE_LAYOUT_BITS_AFTER(Struct, previousMember, fileOffset, keepMaskBits) \
-	SaveLayoutRegion{ (uint32_t)(offsetof(Struct, previousMember) + sizeof(((Struct *)0)->previousMember)), 4u, (uint32_t)(fileOffset), 4u, kSaveLayoutBits, nullptr, (uint32_t)(keepMaskBits) }
+// Where a unit of four bytes of bit-fields is, from the member before it and the member after it: the unit has to fill exactly what is between them, or the
+// program does not build (a compiler that packs a char array into the unit's spare bytes, as gcc does without -mms-bitfields, puts the next member inside it, and a
+// map that says the unit is where the previous member ends would zero that member's bytes). The throw is never run: it is only what makes a wrong place a compile error.
+constexpr uint32_t SaveLayout_UnitBetween(size_t previousEnd, size_t nextStart)
+{
+	return nextStart == previousEnd + 4 ? (uint32_t)previousEnd : throw "a bit-field unit does not fill the gap between its two neighbours";
+}
+
+// The same for the last unit of a struct: the struct ends in the unit and its own padding (less than its alignment)
+constexpr uint32_t SaveLayout_UnitLast(size_t previousEnd, size_t structSize, size_t structAlign)
+{
+	return structSize >= previousEnd + 4 && structSize - previousEnd - 4 < structAlign ? (uint32_t)previousEnd : throw "a bit-field unit is not the last thing in its struct";
+}
+
+// A unit of four bytes of bit-fields that comes right after the member before it (an int or an enum: the native place is where that member ends) and right
+// before the member after it (nextMember; checked, see above), and the bits of it that are members (keepMask); the others are padding, written as 0. MSVC
+// and the other compilers put the bits of a unit the same way (the probe says where), so a kept bit has the same number in both.
+#define SAVE_LAYOUT_BITS_AFTER(Struct, previousMember, nextMember, fileOffset, keepMaskBits) \
+	SaveLayoutRegion{ SaveLayout_UnitBetween(offsetof(Struct, previousMember) + sizeof(((Struct *)0)->previousMember), offsetof(Struct, nextMember)), 4u, (uint32_t)(fileOffset), 4u, kSaveLayoutBits, nullptr, (uint32_t)(keepMaskBits) }
+
+// The same for a unit that is the last thing in the struct
+#define SAVE_LAYOUT_BITS_LAST(Struct, previousMember, fileOffset, keepMaskBits) \
+	SaveLayoutRegion{ SaveLayout_UnitLast(offsetof(Struct, previousMember) + sizeof(((Struct *)0)->previousMember), sizeof(Struct), alignof(Struct)), 4u, (uint32_t)(fileOffset), 4u, kSaveLayoutBits, nullptr, (uint32_t)(keepMaskBits) }
 
 // The same, for a unit that is a member of its own (a struct of bit-fields, 4 bytes): the native place is the member's
 #define SAVE_LAYOUT_BITS_AT(Struct, member, fileOffset, keepMaskBits) \

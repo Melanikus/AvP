@@ -22,7 +22,7 @@
 static constexpr SaveLayoutRegion kDynamicsRegions[] =
 {
 	SAVE_LAYOUT_PTR(DYNAMICSBLOCK, CollisionReportPtr, 168),
-	SAVE_LAYOUT_BITS_AFTER(DYNAMICSBLOCK, ToppleForce, 208, 0x0003FFFFu),
+	SAVE_LAYOUT_BITS_AFTER(DYNAMICSBLOCK, ToppleForce, CollisionRadius, 208, 0x0003FFFFu),
 };
 static constexpr SaveLayoutKind kSaveLayoutDynamicsKindLocal = SAVE_LAYOUT_KIND(DYNAMICSBLOCK, 328, kDynamicsRegions);
 extern const SaveLayoutKind kSaveLayoutDynamicsKind = kSaveLayoutDynamicsKindLocal;
@@ -33,7 +33,7 @@ static_assert(kSaveLayoutDynamicsKindLocal.fileSize == kSaveLayoutDynamicsFileSi
 // build, but its two bit-field units have unused bits.
 static constexpr SaveLayoutRegion kDamageRegions[] =
 {
-	SAVE_LAYOUT_BITS_AFTER(DAMAGEBLOCK, Armour, 8, 0x1u),
+	SAVE_LAYOUT_BITS_AFTER(DAMAGEBLOCK, Armour, SB_H_flags, 8, 0x1u),
 	SAVE_LAYOUT_BITS_AT(DAMAGEBLOCK, SB_H_flags, 12, 0xFFu),
 };
 static constexpr SaveLayoutKind kSaveLayoutDamageKindLocal = SAVE_LAYOUT_KIND(DAMAGEBLOCK, 16, kDamageRegions);

@@ -7159,7 +7159,7 @@ static constexpr SaveLayoutRegion kPredatorRegions[] =
 {
 	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, obstruction, 68, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
 	SAVE_LAYOUT_PAD(offsetof(PREDATOR_SAVE_BLOCK, Pred_Laser_Sight) + kLaserDotPadAt, 221, kLaserDotPadBytes),
-	SAVE_LAYOUT_BITS_AFTER(PREDATOR_SAVE_BLOCK, Pred_Laser_Sight, 232, 0x3u),
+	SAVE_LAYOUT_BITS_AFTER(PREDATOR_SAVE_BLOCK, Pred_Laser_Sight, path, 232, 0x3u),
 	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, SBDamageBlock, 272, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(PREDATOR_SAVE_BLOCK, dynamics, 288),
 };

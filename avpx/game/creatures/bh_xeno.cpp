@@ -5132,7 +5132,7 @@ static constexpr SaveLayoutRegion kXenoborgRegions[] =
 	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + kBeamPadAt, 246, kBeamPadBytes),
 	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + sizeof(LASER_BEAM_DESC) + kBeamPadAt, 274, kBeamPadBytes),
 	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + 2 * sizeof(LASER_BEAM_DESC) + kBeamPadAt, 302, kBeamPadBytes),
-	SAVE_LAYOUT_BITS_AFTER(XENOBORG_SAVE_BLOCK, TargetingLaser, 304, 0x01FFFFFFu),
+	SAVE_LAYOUT_BITS_AFTER(XENOBORG_SAVE_BLOCK, TargetingLaser, incidentFlag, 304, 0x01FFFFFFu),
 	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, SBDamageBlock, 348, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(XENOBORG_SAVE_BLOCK, dynamics, 364),
 };
