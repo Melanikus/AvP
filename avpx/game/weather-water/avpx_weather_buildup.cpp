@@ -1841,6 +1841,67 @@ void AvPxBuildUp_Make()
 	LogString("AvPx build-up: the fine open mask: " + std::to_string(fineOpen) + " of " + std::to_string(cells * (size_t)(fine * fine)) + " subcells of "
 		+ std::to_string(m.cellSize / fine) + " units open, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - fineStarted) / (double)Platform_TicksPerSecond()) + " ms");
 
+	// THE TAPER (2026-12-22, for the stencil cover): for every subcell of the fine mask, how far it lies from the nearest closed one, so the snow's
+	// thickness can fall smoothly to nothing at every cover line. The mask itself is 0 or 1, and read at a triangle's corners it steps somewhere inside
+	// the triangle, in teeth along a beam; a distance changes at most a subcell's width from one subcell to the next, so read the same way it never
+	// steps. Two passes over the grid (a chamfer: each subcell takes its already-measured neighbours' distance plus the step to them, 1 subcell
+	// straight or 1.414 across; within a few percent of the true distance), forward then back. Beyond the map counts as closed. The distance is
+	// measured to the line between an open subcell and a closed one (half a subcell less than between their middles), and kept 0 to 255 over
+	// kAvPxSnowTaper. Made once; it moves no depth
+	{
+		int64_t const taperStarted = Platform_Ticks();
+		int const rowLength = m.cellsX * fine, rows = m.cellsZ * fine;
+		size_t const subcells = (size_t)rowLength * (size_t)rows;
+		float const unmeasured = 1.0e9f;
+		std::vector<float> steps(subcells, unmeasured);   // in subcells, to the middle of the nearest closed one
+
+		for (size_t s = 0; s < subcells; s++)
+		{
+			steps[s] = m.openFine[s] ? unmeasured : 0.0f;
+		}
+
+		// a subcell's neighbour, or beyond the map (closed: 0)
+		auto stepsAt = [&](int x, int z) -> float
+		{
+			return x < 0 || z < 0 || x >= rowLength || z >= rows ? 0.0f : steps[(size_t)z * (size_t)rowLength + (size_t)x];
+		};
+
+		float const across = 1.41421356f;
+
+		for (int z = 0; z < rows; z++)
+		{
+			for (int x = 0; x < rowLength; x++)
+			{
+				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
+				here = std::min(here, std::min(std::min(stepsAt(x - 1, z) + 1.0f, stepsAt(x, z - 1) + 1.0f), std::min(stepsAt(x - 1, z - 1) + across, stepsAt(x + 1, z - 1) + across)));
+			}
+		}
+
+		for (int z = rows - 1; z >= 0; z--)
+		{
+			for (int x = rowLength - 1; x >= 0; x--)
+			{
+				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
+				here = std::min(here, std::min(std::min(stepsAt(x + 1, z) + 1.0f, stepsAt(x, z + 1) + 1.0f), std::min(stepsAt(x + 1, z + 1) + across, stepsAt(x - 1, z + 1) + across)));
+			}
+		}
+
+		double const subMm = (double)m.cellSize / fine;
+		long long tapered = 0;
+		m.openTaper.assign(subcells, 0);
+
+		for (size_t s = 0; s < subcells; s++)
+		{
+			double const toLine = steps[s] > 0.0f ? ((double)steps[s] - 0.5) * subMm : 0.0;   // to the cover line, not to the closed subcell's middle
+			double const share = std::min(1.0, std::max(0.0, toLine / (double)kAvPxSnowTaper));
+			m.openTaper[s] = (uint8_t)std::lround(255.0 * share);
+			tapered += m.openFine[s] && share < 1.0 ? 1 : 0;
+		}
+
+		LogString("AvPx build-up: the taper (" + std::to_string(kAvPxSnowTaper) + " mm from every cover line): " + std::to_string(tapered)
+			+ " open subcells thinned toward a cover line, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - taperStarted) / (double)Platform_TicksPerSecond()) + " ms");
+	}
+
 	std::vector<float> share(cells, 1.0f);
 	std::vector<float> cap(cells, (float)kAvPxSnowFullDepth);
 	int driftCells = 0;

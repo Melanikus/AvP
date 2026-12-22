@@ -28,6 +28,7 @@ int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over i
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
 int const kAvPxSnowDriftDepth = 600;       // the most snow a cell holds in a drift against a wall (60 cm): the top of the snow's scale for the drawing
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
+int const kAvPxSnowTaper = 600;            // mm: how far in from a cover line the snow's thickness takes to reach its full (openTaper)
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
                                            // a new version for every small rise of the whole map
@@ -58,6 +59,9 @@ struct AvPxBuildUpModule
 	int fine;                       // the fine open mask's subcells along each side of a cell (4: 25 cm)
 	std::vector<uint8_t> openFine;  // per subcell ((z * fine + j) * cellsX * fine + x * fine + i): 255 open to the sky on a face inside a weathered
 	                                // module's box, 0 not (its own sky line, at its middle): the snow's edge follows a roof's outline finer than a cell
+	std::vector<uint8_t> openTaper; // per subcell, laid out as openFine: how far it is to the nearest subcell not open to the sky (measured to the line
+	                                // between them), 0 at a closed one up to 255 at kAvPxSnowTaper and beyond. A smooth field, so the snow's thickness
+	                                // can go to nothing at every cover line whatever the triangles under it (the stencil cover's taper; openFine stays)
 	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
 	                                // water and snow lie only on the level's own floors, and are drawn on them
 	unsigned version;               // goes up only when some cell's water or snow above moved by kAvPxBuildUpShownStep or more: a reader rebuilds only then
