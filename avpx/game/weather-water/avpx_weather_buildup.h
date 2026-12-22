@@ -77,6 +77,7 @@ struct AvPxBuildUpFloor
 	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
 	int faceX, faceY, faceZ;     // the way it faces, in 1/1000 (y down: flat is 0, -1000, 0)
 	int cells;                   // how many open cells, in every map, landed on it
+	uint8_t outer[kAvPxBuildUpFloorMostCorners];   // per edge (corner i to i + 1): 1 where the snow ends (no other floor lies along it), 0 a seam
 	int seenFromBelow;           // 1: a one-sided roof met on its back (the game draws it only from below; its corners wind the other way): the
 	                             // facing above is still its top side's, and the water or snow on it must be drawn on that top side
 };

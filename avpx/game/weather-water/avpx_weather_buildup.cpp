@@ -1502,6 +1502,110 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	// THE FLOORS' OUTER EDGES (2026-12-22, for the snow as one mesh rounded at its rims): an edge of a listed floor is a SEAM when it lies along another
+	// floor's edge (points a quarter, half and three quarters along it within 2 cm of one, across, and 5 cm in height: shared edges and T-joins alike),
+	// and OUTER otherwise, where the snow really ends. Each floor keeps a flag per edge; the log says how many of each and how long
+	{
+		int64_t const edgesStarted = Platform_Ticks();
+		struct Segment
+		{
+			double x0, y0, z0, x1, y1, z1;
+			int floor;
+		};
+
+		std::vector<Segment> segments;
+		double const gridCell = 2000.0;
+		std::map<std::pair<long long, long long>, std::vector<int> > grid;   // the segments near each 2 m square
+
+		for (size_t fi = 0; fi < AvPxBuildUpFloors.size(); fi++)
+		{
+			AvPxBuildUpFloor const &f = AvPxBuildUpFloors[fi];
+
+			for (int i = 0; i < f.corners; i++)
+			{
+				int const j = (i + 1) % f.corners;
+				Segment s = { (double)f.x[i], (double)f.y[i], (double)f.z[i], (double)f.x[j], (double)f.y[j], (double)f.z[j], (int)fi };
+				int const k = (int)segments.size();
+				segments.push_back(s);
+				long long const gx0 = (long long)std::floor(std::min(s.x0, s.x1) / gridCell), gx1 = (long long)std::floor(std::max(s.x0, s.x1) / gridCell);
+				long long const gz0 = (long long)std::floor(std::min(s.z0, s.z1) / gridCell), gz1 = (long long)std::floor(std::max(s.z0, s.z1) / gridCell);
+
+				for (long long gz = gz0; gz <= gz1 && gz - gz0 < 64; gz++)
+				{
+					for (long long gx = gx0; gx <= gx1 && gx - gx0 < 64; gx++)
+					{
+						grid[std::make_pair(gx, gz)].push_back(k);
+					}
+				}
+			}
+		}
+
+		// how far a point is from a segment, across (in x, z) and in height at the nearest place along it
+		auto nearSegment = [](Segment const &s, double x, double y, double z) -> bool
+		{
+			double const dx = s.x1 - s.x0, dz = s.z1 - s.z0, length2 = dx * dx + dz * dz;
+
+			if (length2 < 1.0)
+			{
+				return false;
+			}
+
+			double t = ((x - s.x0) * dx + (z - s.z0) * dz) / length2;
+			t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+			double const px = s.x0 + dx * t, pz = s.z0 + dz * t, py = s.y0 + (s.y1 - s.y0) * t;
+			return (x - px) * (x - px) + (z - pz) * (z - pz) <= 20.0 * 20.0 && std::fabs(y - py) <= 50.0;
+		};
+
+		long long seams = 0, outers = 0;
+		double seamLength = 0.0, outerLength = 0.0;
+		size_t k = 0;   // the segments were listed floor by floor, edge by edge: k walks them in that order
+
+		for (AvPxBuildUpFloor &f : AvPxBuildUpFloors)
+		{
+			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+			{
+				f.outer[i] = 0;
+			}
+
+			for (int i = 0; i < f.corners && k < segments.size(); i++, k++)
+			{
+				Segment const &s = segments[k];
+				double const length = std::sqrt((s.x1 - s.x0) * (s.x1 - s.x0) + (s.z1 - s.z0) * (s.z1 - s.z0));
+				bool shared = true;
+
+				for (double t : { 0.25, 0.5, 0.75 })
+				{
+					double const x = s.x0 + (s.x1 - s.x0) * t, y = s.y0 + (s.y1 - s.y0) * t, z = s.z0 + (s.z1 - s.z0) * t;
+					bool found = false;
+					auto const at = grid.find(std::make_pair((long long)std::floor(x / gridCell), (long long)std::floor(z / gridCell)));
+
+					if (at != grid.end())
+					{
+						for (int other : at->second)
+						{
+							if (segments[(size_t)other].floor != s.floor && nearSegment(segments[(size_t)other], x, y, z))
+							{
+								found = true;
+								break;
+							}
+						}
+					}
+
+					shared = shared && found;
+				}
+
+				f.outer[i] = shared ? 0 : 1;
+				(shared ? seams : outers)++;
+				(shared ? seamLength : outerLength) += length;
+			}
+		}
+
+		LogString("AvPx build-up: the floors' edges: " + std::to_string(seams + outers) + " in all (" + std::to_string((long long)((seamLength + outerLength) / 1000.0))
+			+ " m), " + std::to_string(seams) + " seams along another floor (" + std::to_string((long long)(seamLength / 1000.0)) + " m), " + std::to_string(outers)
+			+ " outer, where the snow ends (" + std::to_string((long long)(outerLength / 1000.0)) + " m); found in "
+			+ std::to_string(1000.0 * (double)(Platform_Ticks() - edgesStarted) / (double)Platform_TicksPerSecond()) + " ms");
+	}
+
 	// THE FINE OPEN MASK (2026-12-22): each cell cut in fine x fine subcells (25 cm), each with its own sky line at its middle (a little off it, as the
 	// cells' are), open where it meets a face inside a weathered module's box. The snow's edge follows it, so a diagonal roof's outline is no staircase
 	// of whole cells. Made once; it moves no depth
