@@ -737,7 +737,7 @@ namespace FloodSnow
 	// where the curve is steepest), made once with the rest of the ground.
 
 	static const float kRimStep = 120.0f;      // mm: ground within this of a floor's plane counts as the same ground
-	static const float kSeamHeight = 2.0f;     // mm: two floors' corners at one place within this height lie on one shared edge (a seam); more is a step
+	static const float kSeamHeight = 5.0f;     // mm: two corners at one place within this height lie on one shared edge (a seam); more is a step. 5, not 2: the level's floors keep their facing in whole numbers (a thousandth), so two floors' planes meeting at an edge differ there by 1 to 3 mm, and at 2 mm the run of 2026-12-22 left thousands of such seams open
 	static const float kRimDrop = 450.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim: a step lower than this is buried by the snow, not an end of it
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
 	static const int kMostRimSegments = 2000000;   // rims in all, a floor's own and the cover edges together
@@ -1302,6 +1302,7 @@ namespace FloodSnow
 		long long stepCorners = 0;          // corners given to an open edge across a step, at that edge's own height (JoinSteps)
 		long long stepSkirts = 0;           // open edges joined to the edge across a step by a skirt (JoinSteps): two triangles each
 		long long stepsCapped = 0;          // triangles or skirts JoinSteps left as they were for the ground's caps
+		long long stitchedEdges = 0;        // open edges made one with the open edge lying on them, after every other pass (StitchOpenEdges)
 		long long outlineEdges = 0;         // the mesh's open edges left: where the snow ends (SetOutlineDistances)
 		double outlineMm = 0.0;             // their length in all
 		long long wallFootEdges = 0;        // of those, the ones along a wall's foot that keep the snow's height (not measured to)
@@ -1321,7 +1322,7 @@ namespace FloodSnow
 	{
 		const float kBucket = 250.0f;   // mm
 		const float kOnEdge = 0.5f;     // mm
-		const float kOnEdgeHeight = 2.0f;   // mm: a corner on the edge in 3D, not only seen from above (a kerb under 12 cm is no T-join)
+		const float kOnEdgeHeight = kSeamHeight;   // mm: a corner on the edge in 3D, not only seen from above (a step past it is no T-join: JoinSteps)
 
 		if (!mesh || mesh->indices.size() % 3 != 0 || mesh->corners.empty())
 		{
@@ -1619,6 +1620,30 @@ namespace FloodSnow
 		int high, low;          // the floors: the high one and the lower one across it (-1 where the corner is two floors' seam or made by a join)
 		float drop;             // mm: how far the low side lies below the high one there (the mean of the two ends)
 	};
+
+	// The triangles two of whose corners were made one (the weld within 1 mm, the last stitch) are taken out: they cover nothing, and their one edge left
+	// would be counted twice by FindOpenEdges, so an open edge it lies on would read as shared. Returns how many were taken out
+	inline size_t DropCollapsedTriangles(SnowMesh *mesh)
+	{
+		std::vector<uint32_t> kept;
+		kept.reserve(mesh->indices.size());
+
+		for (size_t t = 0; t + 2 < mesh->indices.size(); t += 3)
+		{
+			uint32_t const a = mesh->indices[t], b = mesh->indices[t + 1], c = mesh->indices[t + 2];
+
+			if (a != b && b != c && a != c)
+			{
+				kept.push_back(a);
+				kept.push_back(b);
+				kept.push_back(c);
+			}
+		}
+
+		size_t const dropped = (mesh->indices.size() - kept.size()) / 3u;
+		mesh->indices.swap(kept);
+		return dropped;
+	}
 
 	// An open edge of the mesh: its two corners in the order its triangle goes round, and that triangle (the place of its first index)
 	struct SnowOpenEdge
@@ -1972,6 +1997,131 @@ namespace FloodSnow
 				skirtsOut->push_back(s);
 			}
 		}
+	}
+
+	// THE LAST STITCH (the exact way, after every other pass): two open edges whose two ends lie on each other's seen from above (within kOnStep) and within
+	// kSeamHeight in height at both are one edge that two pieces failed to share. Their end corners are made one (the higher height, the smaller hold), so
+	// the edge is shared and closed. It catches whatever a pass made after the weld, or the weld didn't offer each other, and is a check on them: its count
+	// should be small. Corners left unused by it stay in the list (nothing draws them)
+	inline void StitchOpenEdges(SnowMesh *mesh, SnowFineStats *stats)
+	{
+		const float kBucket = 250.0f;   // mm
+		std::vector<FloodSnowCorner> &corners = mesh->corners;
+		auto const keyOf = [](int bx, int bz) -> uint64_t { return ((uint64_t)(uint32_t)bx << 32) | (uint64_t)(uint32_t)bz; };
+		std::vector<SnowOpenEdge> open;
+		FindOpenEdges(*mesh, &open);
+
+		if (open.empty())
+		{
+			return;
+		}
+
+		std::unordered_map<uint64_t, std::vector<size_t> > byEnd;   // the open edges, by the kBucket square of their first end
+		std::vector<char> used(open.size(), 0);
+		std::vector<uint32_t> into(corners.size());   // each corner's corner: itself, or the one it was made one with
+
+		for (uint32_t c = 0; c < (uint32_t)into.size(); c++)
+		{
+			into[c] = c;
+		}
+
+		auto const root = [&into](uint32_t c) -> uint32_t
+		{
+			while (into[c] != c)
+			{
+				into[c] = into[into[c]];
+				c = into[c];
+			}
+
+			return c;
+		};
+
+		auto const samePlace = [&corners](uint32_t p, uint32_t q) -> bool
+		{
+			float const dx = corners[p].x - corners[q].x, dz = corners[p].z - corners[q].z, dy = corners[p].y - corners[q].y;
+			return dx * dx + dz * dz <= kOnStep * kOnStep && fabsf(dy) <= kSeamHeight;
+		};
+
+		// the two corners made one: the higher height and the smaller hold kept on the one that stays
+		auto const join = [&](uint32_t p, uint32_t q)
+		{
+			uint32_t const a = root(p), b = root(q);
+
+			if (a != b)
+			{
+				corners[a].y = corners[b].y < corners[a].y ? corners[b].y : corners[a].y;   // the higher (above is less y)
+				corners[a].u = corners[b].u < corners[a].u ? corners[b].u : corners[a].u;
+				into[b] = a;
+			}
+		};
+
+		for (size_t i = 0; i < open.size(); i++)
+		{
+			FloodSnowCorner const &a = corners[open[i].a];
+			byEnd[keyOf((int)floorf(a.x / kBucket), (int)floorf(a.z / kBucket))].push_back(i);
+		}
+
+		for (size_t i = 0; i < open.size(); i++)
+		{
+			if (used[i])
+			{
+				continue;
+			}
+
+			// its partner starts where this one starts or where it ends: both ends' squares are looked in, and the ones beside them
+			for (uint32_t const end : { open[i].a, open[i].b })
+			{
+				int const bx = (int)floorf(corners[end].x / kBucket), bz = (int)floorf(corners[end].z / kBucket);
+
+				for (int dz = -1; dz <= 1 && !used[i]; dz++)
+				{
+					for (int dx = -1; dx <= 1 && !used[i]; dx++)
+					{
+						auto const list = byEnd.find(keyOf(bx + dx, bz + dz));
+
+						if (list == byEnd.end())
+						{
+							continue;
+						}
+
+						for (size_t const j : list->second)
+						{
+							if (j == i || used[j])
+							{
+								continue;
+							}
+
+							bool const straight = samePlace(open[j].a, open[i].a) && samePlace(open[j].b, open[i].b);
+							bool const turned = !straight && samePlace(open[j].a, open[i].b) && samePlace(open[j].b, open[i].a);
+
+							if (!straight && !turned)
+							{
+								continue;
+							}
+
+							join(open[i].a, turned ? open[j].b : open[j].a);
+							join(open[i].b, turned ? open[j].a : open[j].b);
+							used[i] = 1;
+							used[j] = 1;
+
+							if (stats)
+							{
+								stats->stitchedEdges++;
+							}
+
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		for (uint32_t &index : mesh->indices)
+		{
+			index = index < into.size() ? root(index) : index;
+		}
+
+		DropCollapsedTriangles(mesh);
 	}
 
 	// Every corner's v: its exact distance seen from above to the mesh's outline (its open edges), up to kOutlineReach (kRimFar past it); see the top of
@@ -2619,13 +2769,15 @@ namespace FloodSnow
 			}
 		}
 
-		// the exact way: the corners lying on a neighbour piece's edge given to that edge (CloseTJoins); then the steps joined by skirts and every corner's v
-		// measured from the mesh's own outline (THE STEPS AND THE OUTLINE, above). With wallsKeepHeight, the snow keeps its height at the foot of a wall at
-		// least kWallHidesSnowFrom tall (the wall feet found with the cut)
+		// the exact way: the corners lying on a neighbour piece's edge given to that edge (CloseTJoins); then the steps joined by skirts, the last stitch of
+		// any edge two pieces failed to share, and every corner's v measured from the mesh's own outline (THE STEPS AND THE OUTLINE, above). With
+		// wallsKeepHeight, the snow keeps its height at the foot of a wall at least kWallHidesSnowFrom tall (the wall feet found with the cut)
 		if (exact)
 		{
+			DropCollapsedTriangles(out);   // (the weld within 1 mm can make two corners of one triangle one)
 			CloseTJoins(out, fine);
 			JoinSteps(out, fine, madeByFloor, skirtsOut);
+			StitchOpenEdges(out, fine);
 			SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
 		}
 

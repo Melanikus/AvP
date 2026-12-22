@@ -621,7 +621,7 @@ void AvPxSnowCut_Make()
 	LogString("AvPx snow cut: " + std::to_string(stats.cutFloors) + " of " + std::to_string(stats.floors) + " floors cut by " + std::to_string(stats.occluders) + " polygons above them (" +
 	          std::to_string(stats.cuts) + " cuts, " + std::to_string(stats.pairsTested) + " floor-and-polygon pairs near), " + std::to_string(stats.pieces) + " pieces, " + std::to_string(stats.coverEdges) +
 	          " cover edges, " + std::to_string(rimsTotal) + " rims in all; the ground: " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " + std::to_string(AvPxSnowCutIndices.size() / 3) +
-	          " triangles from " + std::to_string(mapsMade) + " maps, " + std::to_string(AvPxSnowCutSkirts.size()) + " skirts (steps of 2 to 45 cm, from the mesh's own open edges); caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
+	          " triangles from " + std::to_string(mapsMade) + " maps, " + std::to_string(AvPxSnowCutSkirts.size()) + " skirts (steps of 5 mm to 45 cm, from the mesh's own open edges); caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
 	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(stats.noSnowFloors) + " floors given no snow (" + std::to_string(stats.refusedCandidates) + " past " + std::to_string(SnowArea::kMostCandidates) + " polygons over them, " + std::to_string(stats.refusedPieces) + " past " + std::to_string(SnowArea::kMostPiecesAFloor) + " pieces), " + std::to_string(stats.ignoredOccluders) + " polygons past the " + std::to_string(SnowArea::kMostUsed) + " largest of a floor ignored, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(AvPxSnowCutMostCorners()) +
 	          " corners, " + std::to_string(AvPxSnowCutMostIndices()) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
 
@@ -635,7 +635,7 @@ void AvPxSnowCut_Make()
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
 	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +
 	          " of one floor within 1 mm), " + std::to_string(fine.stepCorners) +
-	          " corners given across a step and " + std::to_string(fine.stepSkirts) + " skirts up the steps (2 to 45 cm), " + std::to_string(fine.stepsCapped) + " left for the caps; the outline: " +
+	          " corners given across a step and " + std::to_string(fine.stepSkirts) + " skirts up the steps (5 mm to 45 cm), " + std::to_string(fine.stepsCapped) + " left for the caps; " + std::to_string(fine.stitchedEdges) + " open edges stitched to the one lying on them at the end; the outline: " +
 	          std::to_string(fine.outlineEdges) + " open edges (" + std::to_string((long long)(fine.outlineMm / 1000.0)) + " m), every corner's v measured to them, the snow on them lying on its floor; " +
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
@@ -643,16 +643,24 @@ void AvPxSnowCut_Make()
 	TellSnowBreaks();
 }
 
-// THE BREAKS IN THE SNOW'S MESH, COUNTED (asked: "There should be zero green everywhere"; a break is where the mesh opens where the cut's area does not end).
-// Every open edge of the ground made (an edge of one triangle only) is held against the cut's own outline (AvPxSnowCutOutline: the floors' ends, the cover
-// edges, the wall feet): one lying on a segment of it (both ends within kOnOutline seen from above) is where the snow really ends; any other is a break the
-// mesh made by itself (two pieces not joined). Once, at load: how many and how long, how many stand straight up (no length seen from above: a corner pair
-// at one place), and the nearest to the probe's place when it is set (-rendersnowprobe), else the longest, up to 12, each with its ends. A log only.
+// THE BREAKS IN THE SNOW'S MESH, COUNTED AND TOLD APART (asked: "There should be zero green everywhere"; a break is where the mesh opens where the cut's
+// area does not end). Every open edge of the ground made (an edge of one triangle only) is held against the cut's own outline (AvPxSnowCutOutline: the
+// floors' ends, the cover edges, the wall feet): one lying on a segment of it (both ends within kOnOutline seen from above) is where the snow really ends;
+// any other is a break. Each break is told apart twice, once, at load (a log only):
+//   WHERE it lies: on a 1 m cell's side, on the 250 mm grid, on a square's diagonal (both ends on the grid, as far across as along), or elsewhere;
+//   WHAT IS ACROSS it: another open edge with both ends on its ends seen from above (a PAIR: by the larger height gap at the ends, up to kSeamHeight, up to
+//   kRimDrop, more), another open edge lying along part of it (ALONG: a T-join left open), or none (ALONE: then what lies kProbeOut outside its middle,
+//   away from its triangle: a floor HIGHER (a rise or a wall's foot the outline doesn't list), a floor LOWER within kRimDrop (a step down with no edge
+//   across), or nothing within kRimDrop (a drop the outline doesn't list)).
+// Then the nearest to the probe's place when it is set (-rendersnowprobe), else the longest, up to 12, each with its ends and its two kinds.
 static void TellSnowBreaks()
 {
 	static const float kOnOutline = 2.0f;   // mm
-	static const float kCell = 1000.0f;     // mm: the squares the outline is listed in
+	static const float kOnLine = 1.0f;      // mm: seen from above, a corner this near another edge lies on it
+	static const float kCell = 1000.0f;     // mm: the squares the edges are listed in
+	static const float kProbeOut = 100.0f;  // mm: how far outside an alone break the ground is looked for
 
+	FloodSnowSource const *const source = FloodSnow_Source();
 	FloodSnow::SnowMesh mesh;
 	mesh.corners = AvPxSnowCutCorners;
 	mesh.indices = AvPxSnowCutIndices;
@@ -661,27 +669,71 @@ static void TellSnowBreaks()
 	FloodSnow::FindOpenEdges(mesh, &open);
 
 	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
-	std::unordered_map<uint64_t, std::vector<size_t> > outlineBy;
-
-	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	auto const listInto = [&keyOf](std::unordered_map<uint64_t, std::vector<size_t> > &by, size_t item, float x0, float z0, float x1, float z1, float grow)
 	{
-		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
-		int const cx0 = (int)floorf((fminf(s.ax, s.bx) - kOnOutline) / kCell), cx1 = (int)floorf((fmaxf(s.ax, s.bx) + kOnOutline) / kCell);
-		int const cz0 = (int)floorf((fminf(s.az, s.bz) - kOnOutline) / kCell), cz1 = (int)floorf((fmaxf(s.az, s.bz) + kOnOutline) / kCell);
+		int const cx0 = (int)floorf((fminf(x0, x1) - grow) / kCell), cx1 = (int)floorf((fmaxf(x0, x1) + grow) / kCell);
+		int const cz0 = (int)floorf((fminf(z0, z1) - grow) / kCell), cz1 = (int)floorf((fmaxf(z0, z1) + grow) / kCell);
 
 		for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
 		{
 			for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
 			{
-				outlineBy[keyOf(cx, cz)].push_back(k);
+				by[keyOf(cx, cz)].push_back(item);
 			}
 		}
+	};
+
+	std::unordered_map<uint64_t, std::vector<size_t> > outlineBy, openBy;
+
+	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	{
+		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+		listInto(outlineBy, k, s.ax, s.az, s.bx, s.bz, kOnOutline);
 	}
+
+	for (size_t i = 0; i < open.size(); i++)
+	{
+		FloodSnowCorner const &a = mesh.corners[open[i].a], &b = mesh.corners[open[i].b];
+		listInto(openBy, i, a.x, a.z, b.x, b.z, kOnLine);
+	}
+
+	// the floors' boxes seen from above, for what lies outside an alone break
+	std::vector<std::array<float, 4> > floorBox;
+
+	for (int f = 0; source && f < source->floorCount; f++)
+	{
+		FloodSnowFloorView const &fl = source->floors[f];
+		std::array<float, 4> box = { 1e30f, 1e30f, -1e30f, -1e30f };
+
+		for (int c = 0; c < fl.corners && c < kFloodSnowMostCorners; c++)
+		{
+			box[0] = fminf(box[0], (float)fl.x[c]);
+			box[1] = fminf(box[1], (float)fl.z[c]);
+			box[2] = fmaxf(box[2], (float)fl.x[c]);
+			box[3] = fmaxf(box[3], (float)fl.z[c]);
+		}
+
+		floorBox.push_back(box);
+	}
+
+	auto const onGrid = [](float v, float step) -> bool { return fabsf(v - step * roundf(v / step)) <= kOnLine; };
+
+	enum { kOnCellSide, kOnGridLine, kOnDiagonal, kElsewhere, kWheres };
+	enum { kPairSeam, kPairStep, kPairFar, kAlongSeam, kAlongStep, kAloneHigher, kAloneStepDown, kAloneDrop, kAloneNoFloor, kAcrosses };
+	char const *const whereName[kWheres] = { "on a 1 m cell's side", "on the 250 mm grid", "on a square's diagonal", "elsewhere" };
+	char const *const acrossName[kAcrosses] = { "a pair within 5 mm in height", "a pair 5 mm to 45 cm apart (a step with no skirt)", "a pair over 45 cm apart",
+		"along part of another open edge within 5 mm in height (a T-join left open)", "along part of another open edge over 5 mm apart in height (a T-join across a step)", "alone, higher ground outside (a rise the outline doesn't list)",
+		"alone, ground up to 45 cm lower outside (a step down with no edge across)", "alone, nothing within 45 cm below outside (a drop the outline doesn't list)",
+		"alone, its triangle unreadable" };
+	long long whereCount[kWheres] = {}, acrossCount[kAcrosses] = {};
+	double whereMm[kWheres] = {}, acrossMm[kAcrosses] = {};
 
 	struct Break
 	{
 		float score;   // the distance to the probe's place (when set), else minus the length: the smallest first
 		size_t edge;
+		int where, across;
+		float gap;     // mm: the pair's larger height gap at its ends, or the height gap where the other edge lies along it
 	};
 
 	std::vector<Break> breaks;
@@ -722,14 +774,164 @@ static void TellSnowBreaks()
 			continue;
 		}
 
+		// WHERE
+		int where = kElsewhere;
+
+		if ((fabsf(a.x - b.x) <= kOnLine && onGrid(a.x, 1000.0f)) || (fabsf(a.z - b.z) <= kOnLine && onGrid(a.z, 1000.0f)))
+		{
+			where = kOnCellSide;
+		}
+		else if ((fabsf(a.x - b.x) <= kOnLine && onGrid(a.x, 250.0f)) || (fabsf(a.z - b.z) <= kOnLine && onGrid(a.z, 250.0f)))
+		{
+			where = kOnGridLine;
+		}
+		else if (onGrid(a.x, 250.0f) && onGrid(a.z, 250.0f) && onGrid(b.x, 250.0f) && onGrid(b.z, 250.0f) && fabsf(fabsf(b.x - a.x) - fabsf(b.z - a.z)) <= 2.0f * kOnLine)
+		{
+			where = kOnDiagonal;
+		}
+
+		// WHAT IS ACROSS: a pair first, then an edge lying along part of it
+		int across = -1;
+		float gap = 0.0f;
+		auto const nearby = openBy.find(keyOf((int)floorf(a.x / kCell), (int)floorf(a.z / kCell)));
+		auto const samePlace = [&mesh](uint32_t p, uint32_t q) -> bool
+		{
+			float const dx = mesh.corners[p].x - mesh.corners[q].x, dz = mesh.corners[p].z - mesh.corners[q].z;
+			return dx * dx + dz * dz <= kOnLine * kOnLine;
+		};
+
+		if (nearby != openBy.end())
+		{
+			for (size_t const j : nearby->second)
+			{
+				if (j == i)
+				{
+					continue;
+				}
+
+				bool const straight = samePlace(open[j].a, open[i].a) && samePlace(open[j].b, open[i].b);
+				bool const turned = !straight && samePlace(open[j].a, open[i].b) && samePlace(open[j].b, open[i].a);
+
+				if (straight || turned)
+				{
+					float const gapA = fabsf(mesh.corners[turned ? open[j].b : open[j].a].y - a.y), gapB = fabsf(mesh.corners[turned ? open[j].a : open[j].b].y - b.y);
+					gap = fmaxf(gapA, gapB);
+					across = gap <= FloodSnow::kSeamHeight ? kPairSeam : (gap <= FloodSnow::kRimDrop ? kPairStep : kPairFar);
+					break;
+				}
+			}
+
+			for (size_t const j : nearby->second)
+			{
+				if (across >= 0)
+				{
+					break;
+				}
+
+				if (j == i)
+				{
+					continue;
+				}
+
+				// an end of the other edge on this one (more than 1 mm from its ends), or an end of this one on the other
+				for (uint32_t const end : { open[j].a, open[j].b })
+				{
+					FloodSnowCorner const &p = mesh.corners[end];
+					float const ex = b.x - a.x, ez = b.z - a.z, along = ((p.x - a.x) * ex + (p.z - a.z) * ez) / (length * length);
+
+					if (along * length > 1.0f && (1.0f - along) * length > 1.0f && FloodSnow::DistanceToSegment(p.x, p.z, a.x, a.z, b.x, b.z) <= kOnLine)
+					{
+						gap = fabsf(p.y - (a.y + along * (b.y - a.y)));
+						across = gap <= FloodSnow::kSeamHeight ? kAlongSeam : kAlongStep;
+						break;
+					}
+				}
+			}
+		}
+
+		// ALONE: what lies outside its middle, away from its triangle
+		if (across < 0)
+		{
+			size_t const t = open[i].triangle;
+			uint32_t third = 0;
+			bool found = false;
+
+			for (size_t k = 0; k < 3 && t + k < mesh.indices.size(); k++)
+			{
+				uint32_t const id = mesh.indices[t + k];
+
+				if (id != open[i].a && id != open[i].b && id < mesh.corners.size())
+				{
+					third = id;
+					found = true;
+				}
+			}
+
+			across = kAloneNoFloor;
+
+			if (found && length > 0.0f)
+			{
+				float const mx = 0.5f * (a.x + b.x), mz = 0.5f * (a.z + b.z), my = 0.5f * (a.y + b.y);
+				float ox = -(b.z - a.z) / length, oz = (b.x - a.x) / length;
+
+				if (ox * (mesh.corners[third].x - mx) + oz * (mesh.corners[third].z - mz) > 0.0f)
+				{
+					ox = -ox;
+					oz = -oz;
+				}
+
+				float const px = mx + ox * kProbeOut, pz = mz + oz * kProbeOut;
+				bool higher = false, lower = false;
+
+				for (int f = 0; source && f < source->floorCount && !higher; f++)
+				{
+					std::array<float, 4> const &box = floorBox[(size_t)f];
+
+					if (px < box[0] || px > box[2] || pz < box[1] || pz > box[3] || !FloodSnow::FloorFacesUp(source->floors[f]) || !FloodSnow::PointInFloor(source->floors[f], px, pz))
+					{
+						continue;
+					}
+
+					float const below = FloodSnow::FloorPlaneY(source->floors[f], px, pz) - my;   // + : that floor lies lower (y grows down)
+					higher = higher || below < -FloodSnow::kSeamHeight;
+					lower = lower || (below >= -FloodSnow::kSeamHeight && below <= FloodSnow::kRimDrop);
+				}
+
+				across = higher ? kAloneHigher : (lower ? kAloneStepDown : kAloneDrop);
+			}
+		}
+
+		whereCount[where]++;
+		whereMm[where] += (double)length;
+		acrossCount[across]++;
+		acrossMm[across] += (double)length;
 		breakMm += (double)length;
-		float const mx = 0.5f * (a.x + b.x) - AvPxSnowProbe().x, mz = 0.5f * (a.z + b.z) - AvPxSnowProbe().z;
-		breaks.push_back({ probing ? sqrtf(mx * mx + mz * mz) : -length, i });
+		float const dx = 0.5f * (a.x + b.x) - AvPxSnowProbe().x, dz = 0.5f * (a.z + b.z) - AvPxSnowProbe().z;
+		breaks.push_back({ probing ? sqrtf(dx * dx + dz * dz) : -length, i, where, across, gap });
 	}
 
-	LogString("AvPx snow breaks: " + std::to_string(open.size()) + " open edges in the ground, " + std::to_string(onOutline) + " on the cut's outline (where the snow ends), " +
-	          std::to_string(breaks.size()) + " BREAKS off it (" + std::to_string((long long)breakMm) + " mm in all: two pieces not joined), " + std::to_string(upright) +
-	          " standing straight up (a corner pair at one place)" + (breaks.empty() ? "" : std::string("; ") + (probing ? "the nearest to the probe:" : "the longest:")));
+	// WHAT CAN SHOW (asked: count only what can show): every open edge lies at lift 0 on its floor (SetOutlineDistances), so none opens onto a back face;
+	// a break shows only where its two sides lie more than kSeamHeight apart in height: a step with no skirt, or a T-join across a step. The rest is below sight
+	long long const canShow = acrossCount[kPairStep] + acrossCount[kAlongStep];
+	double const canShowMm = acrossMm[kPairStep] + acrossMm[kAlongStep];
+	LogString("AvPx snow breaks: " + std::to_string(canShow) + " THAT CAN SHOW (" + std::to_string((long long)canShowMm) + " mm: two sides over " + std::to_string((int)FloodSnow::kSeamHeight) +
+	          " mm apart in height; the aim is none); of " + std::to_string(open.size()) + " open edges in the ground, " + std::to_string(onOutline) + " on the cut's outline (where the snow ends), " +
+	          std::to_string(breaks.size()) + " off it (" + std::to_string((long long)breakMm) + " mm in all, the rest below sight), " + std::to_string(upright) + " standing straight up (a corner pair at one place)");
+
+	std::string where = "AvPx snow breaks, where:", across = "AvPx snow breaks, what is across:";
+
+	for (int k = 0; k < kWheres; k++)
+	{
+		where += std::string(k ? ";" : "") + " " + std::to_string(whereCount[k]) + " (" + std::to_string((long long)(whereMm[k] / 1000.0)) + " m) " + whereName[k];
+	}
+
+	for (int k = 0; k < kAcrosses; k++)
+	{
+		across += std::string(k ? ";" : "") + " " + std::to_string(acrossCount[k]) + " (" + std::to_string((long long)(acrossMm[k] / 1000.0)) + " m) " + acrossName[k];
+	}
+
+	LogString(where);
+	LogString(across);
 
 	size_t const shown = breaks.size() < 12 ? breaks.size() : 12;
 	std::partial_sort(breaks.begin(), breaks.begin() + (std::ptrdiff_t)shown, breaks.end(), [](Break const &l, Break const &r) { return l.score < r.score; });
@@ -737,7 +939,9 @@ static void TellSnowBreaks()
 	for (size_t k = 0; k < shown; k++)
 	{
 		FloodSnowCorner const &a = mesh.corners[open[breaks[k].edge].a], &b = mesh.corners[open[breaks[k].edge].b];
-		LogString("AvPx snow breaks: " + std::to_string((int)a.x) + " " + std::to_string((int)a.y) + " " + std::to_string((int)a.z) + " to " + std::to_string((int)b.x) + " " +
-		          std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " (" + std::to_string((int)sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z))) + " mm)");
+		LogString(std::string("AvPx snow breaks: ") + (probing ? "near the probe: " : "the longest: ") + std::to_string((int)a.x) + " " + std::to_string((int)a.y) + " " +
+		          std::to_string((int)a.z) + " to " + std::to_string((int)b.x) + " " + std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " (" +
+		          std::to_string((int)sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z))) + " mm), " + whereName[breaks[k].where] + ", " +
+		          acrossName[breaks[k].across] + (breaks[k].across <= kAlongStep ? " (gap " + std::to_string((int)breaks[k].gap) + " mm)" : std::string()));
 	}
 }
