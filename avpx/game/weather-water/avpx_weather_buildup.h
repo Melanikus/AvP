@@ -55,6 +55,9 @@ struct AvPxBuildUpModule
 	std::vector<uint16_t> water;    // per cell: water over the ground, world units, 0 to kAvPxWaterFullDepth
 	std::vector<uint16_t> snow;     // per cell: snow over the ground, world units, 0 to kAvPxSnowFullDepth
 	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof, another module's, or on no floor (nothing drawn)
+	int fine;                       // the fine open mask's subcells along each side of a cell (4: 25 cm)
+	std::vector<uint8_t> openFine;  // per subcell ((z * fine + j) * cellsX * fine + x * fine + i): 255 open to the sky on a face inside a weathered
+	                                // module's box, 0 not (its own sky line, at its middle): the snow's edge follows a roof's outline finer than a cell
 	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
 	                                // water and snow lie only on the level's own floors, and are drawn on them
 	unsigned version;               // goes up only when some cell's water or snow above moved by kAvPxBuildUpShownStep or more: a reader rebuilds only then

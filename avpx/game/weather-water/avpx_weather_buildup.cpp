@@ -548,15 +548,18 @@ namespace
 				double const e = std::sqrt((u / a) * (u / a) + (v / b) * (v / b));
 				float &change = trailChange[(size_t)tz * (size_t)size + (size_t)tx];
 
-				if (e <= 1.0)
+				// A SOFT PRINT: a bowl a little deeper at its middle, its wall easing up from 75% of the way out to the edge, and the snow pushed up round it
+				// in a rounded rim, highest just past the edge; one smooth profile, so up close a print is no blob of texels
+				auto ease = [](double from, double to, double at) { double s = (at - from) / (to - from); s = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s); return s * s * (3.0 - 2.0 * s); };
+				double const value = -press * (1.0 - 0.25 * e * e) * (1.0 - ease(0.75, 1.0, e)) + rim * ease(0.85, 1.05, e) * (1.0 - ease(1.05, 1.0 + rimShare, e));
+
+				if (value < 0.0)
 				{
-					// a flat-bottomed print, a little deeper at its middle
-					change = (float)std::min((double)change, -press * (1.0 - 0.25 * e * e));
+					change = (float)std::min((double)change, value);
 				}
-				else if (e <= 1.0 + rimShare && change >= 0.0f)
+				else if (value > 0.0 && change >= 0.0f)
 				{
-					// the snow pushed up round it, highest at the print's edge
-					change = (float)std::max((double)change, rim * (1.0 - (e - 1.0) / rimShare));
+					change = (float)std::max((double)change, value);
 				}
 			}
 		}
@@ -1359,6 +1362,57 @@ void AvPxBuildUp_Make()
 				+ " (on the ground; y grows down) look " + std::to_string((long long)pick.look[0]) + "," + std::to_string((long long)pick.look[1]) + "," + std::to_string((long long)pick.look[2]));
 		}
 	}
+
+	// THE FINE OPEN MASK (2026-12-22): each cell cut in fine x fine subcells (25 cm), each with its own sky line at its middle (a little off it, as the
+	// cells' are), open where it meets a face inside a weathered module's box. The snow's edge follows it, so a diagonal roof's outline is no staircase
+	// of whole cells. Made once; it moves no depth
+	int const fine = 4;
+	int64_t const fineStarted = Platform_Ticks();
+	long long fineOpen = 0;
+	m.fine = fine;
+	m.openFine.assign(cells * (size_t)(fine * fine), 0);
+
+	for (int cz = 0; cz < m.cellsZ; cz++)
+	{
+		for (int cx = 0; cx < m.cellsX; cx++)
+		{
+			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+			for (int j = 0; j < fine; j++)
+			{
+				for (int i = 0; i < fine; i++)
+				{
+					double const x = m.originX + (cx + (i + 0.5) / fine) * m.cellSize + 1.3, z = m.originZ + (cz + (j + 0.5) / fine) * m.cellSize + 0.7;
+					double ground = 0.0;
+					int16_t face[3];
+					bool fromBelow = false;
+					long long lidsHere = 0;
+
+					if (TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow, &lidsHere) < 0)
+					{
+						continue;
+					}
+
+					bool inside = false;
+
+					for (int r = 0; r < count && !inside; r++)
+					{
+						AvPxRainModule const &rain = AvPxRainModules[r];
+						inside = x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && ground >= rain.yMin - 2.0 && ground <= rain.yMax + 2.0;
+					}
+
+					if (inside)
+					{
+						m.openFine[((size_t)cz * fine + j) * (size_t)m.cellsX * fine + (size_t)cx * fine + i] = 255;
+						fineOpen++;
+					}
+				}
+			}
+		}
+	}
+
+	LogString("AvPx build-up: the fine open mask: " + std::to_string(fineOpen) + " of " + std::to_string(cells * (size_t)(fine * fine)) + " subcells of "
+		+ std::to_string(m.cellSize / fine) + " units open, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - fineStarted) / (double)Platform_TicksPerSecond()) + " ms");
 
 	std::vector<float> share(cells, 1.0f);
 	std::vector<float> cap(cells, (float)kAvPxSnowFullDepth);
