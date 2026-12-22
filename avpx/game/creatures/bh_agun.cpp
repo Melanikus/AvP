@@ -1626,6 +1626,7 @@ void AGunIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, i
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
 typedef struct agun_save_block
 {
@@ -1670,6 +1671,18 @@ typedef struct agun_save_block
 
 }AGUN_SAVE_BLOCK;
 static_assert(sizeof(AGUN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 440 : 448), "AGUN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 440 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the unit of six flags after Drama (bits 6 to 31),
+// and those of the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of agun_save_block.
+static constexpr SaveLayoutRegion kAutogunRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(AGUN_SAVE_BLOCK, Drama, 80, 0x3Fu),
+	SAVE_LAYOUT_NEST(AGUN_SAVE_BLOCK, SBDamageBlock, 96, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(AGUN_SAVE_BLOCK, dynamics, 112),
+};
+extern constexpr SaveLayoutKind kSaveLayoutAutogun = SAVE_LAYOUT_KIND(AGUN_SAVE_BLOCK, 440, kAutogunRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutAutogun), "AGUN_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

@@ -18361,6 +18361,7 @@ int MakeModifiedTargetNum(int targetnum,int dist) {
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 typedef struct marine_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -18451,6 +18452,18 @@ typedef struct marine_save_block
 	DYNAMICSBLOCK dynamics;
 }MARINE_SAVE_BLOCK;
 static_assert(sizeof(MARINE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 640 : 648), "MARINE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 640 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the obstruction report and of the damage block's
+// bit-fields (inside their own maps). Offsets: MSVC x86, /d1reportSingleClassLayout of marine_save_block.
+static constexpr SaveLayoutRegion kMarineRegions[] =
+{
+	SAVE_LAYOUT_NEST(MARINE_SAVE_BLOCK, obstruction, 152, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
+	SAVE_LAYOUT_NEST(MARINE_SAVE_BLOCK, SBDamageBlock, 296, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(MARINE_SAVE_BLOCK, dynamics, 312),
+};
+extern constexpr SaveLayoutKind kSaveLayoutMarine = SAVE_LAYOUT_KIND(MARINE_SAVE_BLOCK, 640, kMarineRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutMarine), "MARINE_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

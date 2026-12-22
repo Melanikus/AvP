@@ -858,6 +858,7 @@ void CorpseIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 #include "save_checks.h"
 typedef struct corpse_save_block
 {
@@ -895,6 +896,18 @@ typedef struct corpse_save_block
 	DYNAMICSBLOCK dynamics;
 }CORPSE_SAVE_BLOCK;
 static_assert(sizeof(CORPSE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 432 : 440), "CORPSE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 432 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the unit that holds DeathFiring (bits 1 to 31),
+// and those of the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of corpse_save_block.
+static constexpr SaveLayoutRegion kCorpseRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(CORPSE_SAVE_BLOCK, Wounds, 76, 0x1u),
+	SAVE_LAYOUT_NEST(CORPSE_SAVE_BLOCK, SBDamageBlock, 88, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(CORPSE_SAVE_BLOCK, dynamics, 104),
+};
+extern constexpr SaveLayoutKind kSaveLayoutCorpse = SAVE_LAYOUT_KIND(CORPSE_SAVE_BLOCK, 432, kCorpseRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutCorpse), "CORPSE_SAVE_BLOCK's save layout map is not sound");
 
 
 

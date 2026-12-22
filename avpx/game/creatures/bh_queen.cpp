@@ -5137,6 +5137,7 @@ static void MakeNonFragable(HMODELCONTROLLER *controller)
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
 typedef struct queen_save_block
 {
@@ -5209,6 +5210,21 @@ typedef struct queen_save_block
 	DYNAMICSBLOCK dynamics;
 }QUEEN_SAVE_BLOCK;
 static_assert(sizeof(QUEEN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 608 : 632), "QUEEN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 608 bytes, on every build. What differs on a 64-bit build: the two pointers to
+// sections of the queen's model (fixed_foot_section, QueenRightHand: written as 0; LoadStrategy_Queen never reads them, it finds both again in the model), the
+// dynamics block (its collision pointer) and the padding that goes with them. What is padding on every build: the unused bits of the unit of PlayingHitDelta
+// (bits 1 to 31), and those of the damage block (inside its map). Offsets: MSVC x86, /d1reportSingleClassLayout of queen_save_block.
+static constexpr SaveLayoutRegion kQueenRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(QUEEN_SAVE_BLOCK, VectToTarget, 168, 0x1u),
+	SAVE_LAYOUT_PTR(QUEEN_SAVE_BLOCK, fixed_foot_section, 252),
+	SAVE_LAYOUT_PTR(QUEEN_SAVE_BLOCK, QueenRightHand, 256),
+	SAVE_LAYOUT_NEST(QUEEN_SAVE_BLOCK, SBDamageBlock, 264, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(QUEEN_SAVE_BLOCK, dynamics, 280),
+};
+extern constexpr SaveLayoutKind kSaveLayoutQueen = SAVE_LAYOUT_KIND(QUEEN_SAVE_BLOCK, 608, kQueenRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutQueen), "QUEEN_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

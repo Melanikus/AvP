@@ -55,6 +55,13 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutObstructionKind), "the obstructi
 extern const SaveLayoutKind kSaveLayoutAlien;
 
 // the creatures group: AGUN, CORPSE, FACE_HUGGER, MARINE, PREDATOR, QUEEN, XENOBORG
+extern const SaveLayoutKind kSaveLayoutAutogun;
+extern const SaveLayoutKind kSaveLayoutCorpse;
+extern const SaveLayoutKind kSaveLayoutFaceHugger;
+extern const SaveLayoutKind kSaveLayoutMarine;
+extern const SaveLayoutKind kSaveLayoutPredator;
+extern const SaveLayoutKind kSaveLayoutQueen;
+extern const SaveLayoutKind kSaveLayoutXenoborg;
 
 // the grenades and rockets group: GRENADE, CLUSTER_GRENADE, FLARE_GRENADE, PROX_GRENADE, ROCKET, PPPLASMA, PULSE_GRENADE (also the molotov), M79_GRENADE
 
@@ -72,6 +79,13 @@ static const SaveLayoutEntry kEntries[] =
 	{ I_BehaviourAlien, &kSaveLayoutAlien },
 
 	// the creatures group
+	{ I_BehaviourAutoGun, &kSaveLayoutAutogun },
+	{ I_BehaviourNetCorpse, &kSaveLayoutCorpse },
+	{ I_BehaviourFaceHugger, &kSaveLayoutFaceHugger },
+	{ I_BehaviourMarine, &kSaveLayoutMarine },
+	{ I_BehaviourPredator, &kSaveLayoutPredator },
+	{ I_BehaviourQueenAlien, &kSaveLayoutQueen },
+	{ I_BehaviourXenoborg, &kSaveLayoutXenoborg },
 
 	// the grenades and rockets group
 
