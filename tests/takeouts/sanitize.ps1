@@ -24,11 +24,28 @@
 #   for a day the test was built with the C runtime inside it (/MT) and refused if it asked Windows for the runtime's DLLs (STATIC-1). That's
 #   undone, with the rest of STATIC-1: Bitdefender flagged the game built that way (#111), and the user ruled static linking out
 #   (STATIC-UNDO-1, #125). A test is built with /MD again, as the game is
+#
+# Modified 2026-12-21 for the AvP port: -Mode says how much of it is done. 'both' (the default, and what a person runs) builds the test and runs it, as always. 'build' does everything up to the run
+#   (the settings' checks, the build, the sanitizer's mark on every object, the sanitizer's library beside the program) and leaves the program in the test's folder; 'run' takes a test
+#   built that way and runs it and judges it exactly as 'both' does, setting nothing up. The tests' CI parts build their tests several at a time and then run them one after the other,
+#   so that a test that watches the clock never shares the machine with a compile. A failed build gives back 1 (and stops the part), a test that fails or is stopped under the sanitizer 1,
+#   and one that can't be run at all 2, in every mode.
 
-param([Parameter(Mandatory = $true)][string]$Test, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86')
+param([Parameter(Mandatory = $true)][string]$Test, [ValidateSet('x86', 'x64', IgnoreCase = $false)][string]$Platform = 'x86', [ValidateSet('both', 'build', 'run', IgnoreCase = $false)][string]$Mode = 'both')
 
 $ErrorActionPreference = 'Stop'
 trap { Write-Host "Could not run the sanitizer: $_"; exit 2 }
+
+# Where this script's own time goes, said in one line per test once its run is over (2026-12-21): each stage's seconds, measured and not guessed
+$scriptClock = [System.Diagnostics.Stopwatch]::StartNew()
+$lastLap = 0.0
+$laps = [System.Collections.Generic.List[string]]::new()
+function Add-Lap([string]$what)
+{
+    $now = $scriptClock.Elapsed.TotalSeconds
+    $script:laps.Add(('{0} {1:N1} s' -f $what, ($now - $script:lastLap)))
+    $script:lastLap = $now
+}
 
 $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
@@ -42,9 +59,23 @@ $base = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'avp-sanitize' } else
 # a 64-bit run has a folder of its own beside the 32-bit one's, so neither empties the other
 if ($Platform -ceq 'x64') { $base = "$base-x64" }
 $out = Join-Path $base $Test
-if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
-New-Item -ItemType Directory -Force $out | Out-Null
+if ($Mode -ceq 'run')
+{
+    # a run takes the folder a build left, with its program and the sanitizer's library beside it, and changes none of it
+    foreach ($needed in 't.exe', $(if ($Platform -ceq 'x64') { 'clang_rt.asan_dynamic-x86_64.dll' } else { 'clang_rt.asan_dynamic-i386.dll' }))
+    {
+        if (-not (Test-Path -LiteralPath (Join-Path $out $needed) -PathType Leaf)) { throw "there is no build of $Test to run: $needed isn't in $out (-Mode build makes it)" }
+    }
+}
+else
+{
+    if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
+    New-Item -ItemType Directory -Force $out | Out-Null
+}
 
+# A run (-Mode run) needs no compiler: what follows up to the build is for 'both' and 'build'
+if ($Mode -cne 'run')
+{
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
@@ -58,6 +89,8 @@ if ($env:GITHUB_ACTIONS -eq 'true')
     if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
 }
 Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
+Add-Lap 'looking for Visual Studio and the pinned compiler'
+}
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.
 # The antivirus distrusts a script that writes another to run, and took one of ours. The setup looks for vswhere on the path, so that goes on first. -arch=x86 builds 32-bit programs,
@@ -85,6 +118,13 @@ function Get-SetUpProblem([string]$visualStudio)
         return "VCToolsInstallDir doesn't name a compiler inside $visualStudio"
     }
 
+    # THE ONE COMPILER, not any: a window set up with Visual Studio's default toolset (the newest, which sits beside the pinned one on a machine that has both) names a compiler inside this
+    # Visual Studio too, and would pass the rest. The folder's own name is the toolset's version (checked 2026-12-21, as each test now relies on this check)
+    if ((Split-Path -Leaf $tools) -cne $msvcPin)
+    {
+        return "the compiler is $(Split-Path -Leaf $tools), and this project builds with $msvcPin only (projects/windows/msvc-pin.props)"
+    }
+
     $programFolder = Join-Path $tools "bin\Hostx64\$Platform"
 
     foreach ($program in 'cl.exe', 'dumpbin.exe')
@@ -110,8 +150,13 @@ function Get-SetUpProblem([string]$visualStudio)
     return ''
 }
 
+if ($Mode -cne 'run')
+{
+$setUpHere = $false
+
 if (Get-SetUpProblem $visualStudio)
 {
+    $setUpHere = $true
     if ($env:PATH.Length -gt $commandLineLimit)
     {
         throw "the path is $($env:PATH.Length) characters, and Visual Studio's setup can't add to a path longer than $commandLineLimit, because Windows' command interpreter, which runs it, can't read the line. Start this from a window with a shorter path"
@@ -139,6 +184,9 @@ if (Get-SetUpProblem $visualStudio)
     {
         throw "Visual Studio's setup didn't finish: $problem. The path is now $($env:PATH.Length) characters. The setup adds to it a line at a time, and Windows' command interpreter can't read a line longer than $commandLineLimit, so a long path stops the setup part way"
     }
+}
+
+Add-Lap $(if ($setUpHere) { 'setting Visual Studio up (done again here)' } else { 'checking that Visual Studio is set up (it was)' })
 }
 
 # Runs one of the compiler's programs in a folder and gives back its exit code. What it says goes in a file, and anything it says as an error in that file's .errors. It's started this way,
@@ -257,6 +305,8 @@ function Get-UnwatchedMembers([string]$library, [string]$folder)
 # what tells the two apart: vcpkg_installed/x86-windows/ isn't the start of vcpkg_installed/x86-windows-asan/.
 # A test's settings only ever name x86-windows (tests/build.ps1 reads the same word and, for a 64-bit build, writes x64-windows in its place), so that is what is looked for
 # in both, and a 64-bit run puts the 64-bit copy in its place.
+if ($Mode -cne 'run')
+{
 $ordinaryLibraries = 'vcpkg_installed/x86-windows/'
 $sanitizedLibraries = if ($Platform -ceq 'x64') { 'vcpkg_installed/x64-windows-asan/' } else { 'vcpkg_installed/x86-windows-asan/' }
 $settings = [System.IO.File]::ReadAllText((Join-Path $repository "tests\$Test.args"))
@@ -341,6 +391,7 @@ foreach ($word in @($settings -split '\s+' | Where-Object { $_ }))
 
 # The test's settings come last, because they can end with /link, and anything after /link goes to the linker
 # How long the build and the run take, said once the run is over (and after a build that failed): what shows how the minutes of a part are spent, as a measure for the CI plan (2026-12-21)
+Add-Lap 'the checks before the build'
 $buildClock = [System.Diagnostics.Stopwatch]::StartNew()
 $built = Invoke-Tool 'cl.exe' "/nologo /Zi /fsanitize=address `"/Fe:$out\t.exe`" `"/Fo:$out/`" `"/Fd:$out/`" @`"$settingsCopy`"" $repository (Join-Path $out 'build.txt')
 
@@ -368,6 +419,23 @@ if ($unwatchedHere.Count -gt 0) {
 # The sanitizer's own library is a DLL the test needs beside it to run. It's Microsoft's, it's only for this check, and it never goes out
 # with the game.
 Copy-SanitizerLibrary $out
+Add-Lap 'the build and what is checked after it'
+
+if ($Mode -ceq 'build')
+{
+    # what a run needs to say how long the build took, and this build's own line
+    [System.IO.File]::WriteAllText((Join-Path $out 'build-seconds.txt'), $buildSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+    Write-Host "$Test built under the address sanitizer in $buildSeconds s; stages, in order: $($laps -join '; '); $([math]::Round($scriptClock.Elapsed.TotalSeconds, 1)) s in the script"
+    exit 0
+}
+}
+else
+{
+    $buildSeconds = 0.0
+    $seconds = Join-Path $out 'build-seconds.txt'
+    if (Test-Path -LiteralPath $seconds -PathType Leaf) { [void][double]::TryParse([System.IO.File]::ReadAllText($seconds), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$buildSeconds) }
+    Add-Lap 'finding the build to run'
+}
 
 # The sanitizer writes what it found to the program's error stream, so both streams are read
 $runClock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -376,6 +444,8 @@ $runSeconds = [math]::Round($runClock.Elapsed.TotalSeconds, 1)
 $programKilobytes = [math]::Round((Get-Item -LiteralPath (Join-Path $out 't.exe')).Length / 1KB)
 $symbolsKilobytes = [math]::Round(((Get-ChildItem -LiteralPath $out -Filter '*.pdb' -File | Measure-Object -Property Length -Sum).Sum) / 1KB)
 Write-Host "$Test took $buildSeconds s to build and $runSeconds s to run; its program is $programKilobytes KB and its symbols $symbolsKilobytes KB"
+Add-Lap 'the run'
+Write-Host "$Test stages, in order: $($laps -join '; '); $([math]::Round($scriptClock.Elapsed.TotalSeconds, 1)) s in the script"
 Get-Content -LiteralPath (Join-Path $out 'said.txt.errors') | Add-Content -LiteralPath (Join-Path $out 'said.txt')
 
 $said = Join-Path $out 'said.txt'
