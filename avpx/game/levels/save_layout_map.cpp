@@ -1,0 +1,102 @@
+// save_layout_map.cpp: the table of the kinds that have a map, the maps that kinds share, and the two passes savegame.cpp calls. See save_layout_map.h for what
+// and why. Written 2026-12-22 for the AvP port.
+#include "3dc.h"
+#include "module.h"
+#include "inline.h"
+#include "strategy_def.h"
+#include "gamedef.h"
+#include "bh_types.h"
+#include "dynblock.h"
+#include "hmodel.h"
+#include "bh_ais.h"
+#include "savegame.h"
+
+#include "save_layout_map.h"
+#include "save_layout_convert.h"
+
+// ---- the maps that kinds share ---------------------------------------------------------------------------------------------------------------------
+// The dynamics block (dynblock.h), which every moving thing holds. It has one pointer, CollisionReportPtr (a pointer to the report of the last frame's
+// collisions: never meaningful in a file), at 168 on the Windows 32-bit build, where the block is 328 bytes (MSVC x86, the save-layout probe tool). On a 64-bit
+// build the pointer is 8 bytes and the block is 8-aligned, so what follows the pointer moves 4 bytes and the block ends in 4 bytes of padding. Its flag bits
+// are 18 (GravityOn to IgnoresNotVisPolys), in the unit that follows ToppleForce: the other 14 bits of the unit are padding.
+static constexpr SaveLayoutRegion kDynamicsRegions[] =
+{
+	SAVE_LAYOUT_PTR(DYNAMICSBLOCK, CollisionReportPtr, 168),
+	SAVE_LAYOUT_BITS_AFTER(DYNAMICSBLOCK, ToppleForce, 208, 0x0003FFFFu),
+};
+extern constexpr SaveLayoutKind kSaveLayoutDynamicsKind = SAVE_LAYOUT_KIND(DYNAMICSBLOCK, 328, kDynamicsRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDynamicsKind), "the dynamics block's save layout map is not sound");
+static_assert(kSaveLayoutDynamicsKind.fileSize == kSaveLayoutDynamicsFileSize, "the dynamics block's file size is the one the macros use");
+
+// The damage block (hmodel.h): Health, Armour, one bit (IsOnFire), then SBHEALTHFLAGS, eight bits (AcidResistant ... Indestructable). 16 bytes, the same on every
+// build, but its two bit-field units have unused bits.
+static constexpr SaveLayoutRegion kDamageRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(DAMAGEBLOCK, Armour, 8, 0x1u),
+	SAVE_LAYOUT_BITS_AT(DAMAGEBLOCK, SB_H_flags, 12, 0xFFu),
+};
+extern constexpr SaveLayoutKind kSaveLayoutDamageKind = SAVE_LAYOUT_KIND(DAMAGEBLOCK, 16, kDamageRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDamageKind), "the damage block's save layout map is not sound");
+
+// What a walking creature ran into (bh_ais.h): four bits in one unit, 4 bytes.
+static constexpr SaveLayoutRegion kObstructionRegions[] =
+{
+	SaveLayoutRegion{ 0u, 4u, 0u, 4u, kSaveLayoutBits, nullptr, 0xFu },
+};
+extern constexpr SaveLayoutKind kSaveLayoutObstructionKind = SAVE_LAYOUT_KIND(NPC_OBSTRUCTIONREPORT, 4, kObstructionRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutObstructionKind), "the obstruction report's save layout map is not sound");
+
+// ---- the kinds, in groups: each kind's object is defined beside its struct (the structs are defined in the game's .cpp files) ----------------------
+// A group's commit adds its lines to its own section here (the object, and the table row). The behaviour type of a strategy block names its kind: the struct
+// that the behaviour's LoadStrategy_ function reads (savegame.cpp's switch on header->bhvr_type, and each loader's own cast). MOLOTOV_SAVE_BLOCK has no map:
+// the game saves a molotov in a PULSE_GRENADE_SAVE_BLOCK (bh_weapon.cpp, SaveStrategy_Molotov), and its own struct is not used.
+
+// the first group: the layer's own: the example, and the odd ones (a long, a lot of pointers)
+extern const SaveLayoutKind kSaveLayoutAlien;
+
+// the creatures group: AGUN, CORPSE, FACE_HUGGER, MARINE, PREDATOR, QUEEN, XENOBORG
+
+// the grenades and rockets group: GRENADE, CLUSTER_GRENADE, FLARE_GRENADE, PROX_GRENADE, ROCKET, PPPLASMA, PULSE_GRENADE (also the molotov), M79_GRENADE
+
+// the rest: PREDATOR_ENERGY_BOLT, PREDATOR_DISC, SPEAR_BOLT, FRISBEE, GRAPPLE, DEBRIS, HIER_DEBRIS, INANIMATE_OBJECT, PLATFORM_LIFT
+
+struct SaveLayoutEntry
+{
+	int behaviour;
+	const SaveLayoutKind *kind;
+};
+
+static const SaveLayoutEntry kEntries[] =
+{
+	// the layer's own
+	{ I_BehaviourAlien, &kSaveLayoutAlien },
+
+	// the creatures group
+
+	// the grenades and rockets group
+
+	// the rest
+};
+
+const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType)
+{
+	for (const SaveLayoutEntry &entry : kEntries)
+	{
+		if (entry.behaviour == behaviourType)
+		{
+			return entry.kind;
+		}
+	}
+
+	return nullptr;
+}
+
+bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why)
+{
+	return SaveLayout_ConvertBody(true, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, native, nativeBytes, file, why);
+}
+
+bool SaveLayout_FileToNative(const uint8_t *file, size_t fileBytes, std::vector<uint8_t> *native, std::string *why)
+{
+	return SaveLayout_ConvertBody(false, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, file, fileBytes, native, why);
+}

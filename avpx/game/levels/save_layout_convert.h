@@ -1,0 +1,260 @@
+// save_layout_convert.h: the conversion itself, for save_layout_map.h's maps. Written 2026-12-22 for the AvP port. It holds no type of the game's, so a test can
+// try it on made-up kinds and hostile bytes (tests/save_layout_map_test.cpp).
+//
+// One block: SaveLayout_KindToFile / SaveLayout_KindToNative walk a kind's regions in order. A stretch between two regions is copied byte for byte (the
+// file's length of it: the native stretch may be longer by padding, which is left out), a pointer is written as 4 zero bytes and left 0 when read, an
+// integer is narrowed to 4 bytes or widened back (sign or zero extended), and a nested struct is converted by its own map.
+//
+// A whole body: SaveLayout_ConvertBody walks the blocks by their sizes (each block starts with the game's SAVE_BLOCK_HEADER: an int type and an int size,
+// which counts the header), rewrites the ones that have a map and copies the others. A strategy block (type == strategyType) has its behaviour type, an
+// int, 8 bytes in; that names its kind. Anything a block could be wrong in is a refusal in words (a size that does not cover the header, or runs past the
+// body, or is not its kind's size) and nothing is handed back.
+#ifndef SAVE_LAYOUT_CONVERT_H
+#define SAVE_LAYOUT_CONVERT_H
+
+#include "save_layout_map.h"
+
+#include <stdint.h>
+#include <string.h>
+#include <string>
+#include <vector>
+
+// A signed or unsigned integer of 4 or 8 bytes read from where the native struct holds it (memcpy: the place may not be aligned in a hostile buffer)
+inline int64_t SaveLayout_ReadNativeInt(const uint8_t *at, uint32_t size, bool isSigned)
+{
+	if (size == 4)
+	{
+		if (isSigned)
+		{
+			int32_t value;
+			memcpy(&value, at, 4);
+			return value;
+		}
+
+		uint32_t value;
+		memcpy(&value, at, 4);
+		return value;
+	}
+
+	int64_t value;
+	memcpy(&value, at, 8);
+	return value;
+}
+
+inline void SaveLayout_WriteNativeInt(uint8_t *at, uint32_t size, int64_t value)
+{
+	if (size == 4)
+	{
+		const int32_t narrow = (int32_t)value;
+		memcpy(at, &narrow, 4);
+		return;
+	}
+
+	memcpy(at, &value, 8);
+}
+
+inline void SaveLayout_KindToFile(const SaveLayoutKind &kind, const uint8_t *native, uint8_t *file)
+{
+	uint32_t nativeAt = 0;
+	uint32_t fileAt = 0;
+
+	for (uint32_t i = 0; i < kind.regionCount; i++)
+	{
+		const SaveLayoutRegion &r = kind.regions[i];
+
+		// the stretch before the region: the file's length of it
+		memcpy(file + fileAt, native + nativeAt, r.fileOffset - fileAt);
+
+		switch (r.mode)
+		{
+			case kSaveLayoutPointer:
+				memset(file + r.fileOffset, 0, 4);
+				break;
+
+			case kSaveLayoutSignedInt:
+			case kSaveLayoutUnsignedInt:
+			{
+				// a long is four bytes in the file: the low four bytes of what it holds (the game's longs are 32-bit quantities)
+				const int32_t value = (int32_t)SaveLayout_ReadNativeInt(native + r.nativeOffset, r.nativeSize, r.mode == kSaveLayoutSignedInt);
+				memcpy(file + r.fileOffset, &value, 4);
+				break;
+			}
+
+			case kSaveLayoutNested:
+				SaveLayout_KindToFile(*r.inner, native + r.nativeOffset, file + r.fileOffset);
+				break;
+
+			case kSaveLayoutBits:
+			{
+				uint32_t unit;
+				memcpy(&unit, native + r.nativeOffset, 4);
+				unit &= r.keepMask;
+				memcpy(file + r.fileOffset, &unit, 4);
+				break;
+			}
+
+			case kSaveLayoutPad:
+				memset(file + r.fileOffset, 0, r.fileSize);
+				break;
+		}
+
+		nativeAt = r.nativeOffset + r.nativeSize;
+		fileAt = r.fileOffset + r.fileSize;
+	}
+
+	memcpy(file + fileAt, native + nativeAt, kind.fileSize - fileAt);
+}
+
+inline void SaveLayout_KindToNative(const SaveLayoutKind &kind, const uint8_t *file, uint8_t *native)
+{
+	memset(native, 0, kind.nativeSize);
+
+	uint32_t nativeAt = 0;
+	uint32_t fileAt = 0;
+
+	for (uint32_t i = 0; i < kind.regionCount; i++)
+	{
+		const SaveLayoutRegion &r = kind.regions[i];
+
+		memcpy(native + nativeAt, file + fileAt, r.fileOffset - fileAt);
+
+		switch (r.mode)
+		{
+			case kSaveLayoutPointer:
+				break;   // stays 0
+
+			case kSaveLayoutSignedInt:
+			{
+				int32_t value;
+				memcpy(&value, file + r.fileOffset, 4);
+				SaveLayout_WriteNativeInt(native + r.nativeOffset, r.nativeSize, value);
+				break;
+			}
+
+			case kSaveLayoutUnsignedInt:
+			{
+				uint32_t value;
+				memcpy(&value, file + r.fileOffset, 4);
+				SaveLayout_WriteNativeInt(native + r.nativeOffset, r.nativeSize, (int64_t)value);
+				break;
+			}
+
+			case kSaveLayoutNested:
+				SaveLayout_KindToNative(*r.inner, file + r.fileOffset, native + r.nativeOffset);
+				break;
+
+			case kSaveLayoutBits:
+			{
+				uint32_t unit;
+				memcpy(&unit, file + r.fileOffset, 4);
+				unit &= r.keepMask;   // a bit that is padding is never taken from a file
+				memcpy(native + r.nativeOffset, &unit, 4);
+				break;
+			}
+
+			case kSaveLayoutPad:
+				break;   // stays 0
+		}
+
+		nativeAt = r.nativeOffset + r.nativeSize;
+		fileAt = r.fileOffset + r.fileSize;
+	}
+
+	memcpy(native + nativeAt, file + fileAt, kind.fileSize - fileAt);
+}
+
+// ---- a whole body -------------------------------------------------------------------------------------------------------------------------------
+
+// the numbers of the game's block header and strategy header, which this file does not include: an int type, then an int size that counts the header
+static const size_t kSaveLayoutBlockHeaderBytes = 8;
+static const size_t kSaveLayoutStrategyHeaderBytes = 20;   // type, size, behaviour type, and the 8-letter name: SAVE_BLOCK_STRATEGY_HEADER
+static const size_t kSaveLayoutBehaviourTypeAt = 8;
+
+typedef const SaveLayoutKind *(*SaveLayoutKindOf)(int behaviourType);
+
+// toFile true: the body is native and becomes the file's; false: the other way. strategyType is the block type that names a strategy block.
+// Gives false, with words, for a block that cannot be what it says, and then hands back nothing. On success out holds the converted body.
+inline bool SaveLayout_ConvertBody(bool toFile, int strategyType, SaveLayoutKindOf kindOf, const uint8_t *body, size_t bodyBytes, std::vector<uint8_t> *out, std::string *why)
+{
+	out->clear();
+	out->reserve(bodyBytes + bodyBytes / 8 + 64);
+
+	size_t at = 0;
+	unsigned blocks = 0;
+
+	while (at < bodyBytes)
+	{
+		const size_t left = bodyBytes - at;
+
+		if (left < kSaveLayoutBlockHeaderBytes)
+		{
+			*why = "the save ends inside a block's header, " + std::to_string((unsigned long long)left) + " bytes from the end of its body";
+			return false;
+		}
+
+		int32_t type;
+		int32_t size;
+		memcpy(&type, body + at, 4);
+		memcpy(&size, body + at + 4, 4);
+
+		if (size < (int32_t)kSaveLayoutBlockHeaderBytes || (uint64_t)size > left)
+		{
+			*why = "block " + std::to_string(blocks) + " of the save has a size of " + std::to_string(size) + ", which is not a size a block can have here (" +
+				std::to_string((unsigned long long)left) + " bytes are left)";
+			return false;
+		}
+
+		const SaveLayoutKind *kind = nullptr;
+
+		if (type == strategyType && (size_t)size >= kSaveLayoutStrategyHeaderBytes)
+		{
+			int32_t behaviour;
+			memcpy(&behaviour, body + at + kSaveLayoutBehaviourTypeAt, 4);
+			kind = kindOf(behaviour);
+
+			if (kind)
+			{
+				const uint32_t wanted = toFile ? kind->nativeSize : kind->fileSize;
+
+				if ((uint32_t)size != wanted)
+				{
+					*why = "block " + std::to_string(blocks) + " of the save (behaviour " + std::to_string(behaviour) + ") is " + std::to_string(size) + " bytes, and a block of its kind is " +
+						std::to_string(wanted) + " bytes " + (toFile ? "in this build" : "in a save");
+					return false;
+				}
+			}
+		}
+
+		const size_t from = out->size();
+
+		if (kind)
+		{
+			const uint32_t made = toFile ? kind->fileSize : kind->nativeSize;
+			out->resize(from + made);
+
+			if (toFile)
+			{
+				SaveLayout_KindToFile(*kind, body + at, out->data() + from);
+			}
+			else
+			{
+				SaveLayout_KindToNative(*kind, body + at, out->data() + from);
+			}
+
+			// the block's own size says the size it has now
+			const int32_t newSize = (int32_t)made;
+			memcpy(out->data() + from + 4, &newSize, 4);
+		}
+		else
+		{
+			out->insert(out->end(), body + at, body + at + size);
+		}
+
+		at += (size_t)size;
+		blocks++;
+	}
+
+	return true;
+}
+
+#endif
