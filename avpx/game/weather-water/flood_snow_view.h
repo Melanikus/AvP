@@ -31,6 +31,7 @@ static const int kFloodSnowMostEdges = 4096;
 static const int kFloodSnowMostFloors = 1 << 20;
 static const int kFloodSnowMostCorners = 8;   // a floor polygon's most corners
 static const int kFloodSnowMostWalls = 16384;
+static const int kFloodSnowMostTrailSize = 1024;   // the trail map's most texels across
 
 // One module's map, as the build-up code gives it (cell (x, z) is at index z * cellsX + x)
 struct FloodSnowModuleView
@@ -82,6 +83,17 @@ struct FloodSnowWallView
 	int topLip;                  // 1: an edge's lip runs along its top: snow builds under it
 };
 
+// The trail map round the player (the build-up code's AvPxTrail): for each texel, the change to the snow's top there in mm plus 1000 (1000: none;
+// less: a footprint pressed in; more: the rim round one). Texel (x, z) is at change[z * size + x], its low corner at originX + x * cellSize (mm)
+struct FloodSnowTrailView
+{
+	int originX, originZ;        // world mm of the low corner of texel (0, 0)
+	int cellSize;                // a texel's side, mm
+	int size;                    // texels across and along
+	const uint16_t *change;      // size x size values
+	unsigned version;            // changes when the values or the window move
+};
+
 struct FloodSnowSource
 {
 	int count;
@@ -92,6 +104,7 @@ struct FloodSnowSource
 	const FloodSnowFloorView *floors;
 	int wallCount;
 	const FloodSnowWallView *walls;
+	const FloodSnowTrailView *trail;   // null when there is none (no snow, or a size past the cap)
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer
