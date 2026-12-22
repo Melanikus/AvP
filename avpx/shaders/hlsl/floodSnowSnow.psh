@@ -61,9 +61,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float level = map.b;                            // the level's light here
 
     // the spot: where the depth is over the noise, with a soft edge
+    // ON A SLOPE ONE CONTINUOUS COAT: on a steep floor (past about 22 degrees) the spots give way to an even thin coat as soon as any snow lies there,
+    // so a sloped roof is never left bare between spots (hold: 1 on flat ground, 0 past 45 degrees; the same as the mound's below)
+    float hold = Kind.x > 0.5f ? saturate((1000.0f - length(In.Down)) / 600.0f) : 1.0f;
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
-    float over = saturate(depth / 120.0f) * 1.2f - noise;
+    float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
     float cover = smoothstep(-0.06f, 0.06f, over) * open;
 
     // LIGHTING THAT SHOWS THE HEIGHT (his words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
@@ -72,7 +75,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // own fineness, with no more noise to work out.
     // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
     // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
-    float hold = Kind.x > 0.5f ? saturate((1000.0f - length(In.Down)) / 600.0f) : 1.0f;   // as floodSnowGround.vsh: a thin coat on a steep floor
     float mound = moundHeight(depth, noise, xz) * hold;
     float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound - change;   // above is less y (a print lowers the top: its walls catch the light)
     float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
