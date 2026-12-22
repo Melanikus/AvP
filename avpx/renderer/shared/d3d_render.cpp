@@ -6067,7 +6067,8 @@ void AvPxRain_DrawOnCard()
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
-	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 32.0f / 255.0f };
+	// the last number is the rain's see-through; for snow it is the share of the flakes that are single crystals, 0 to 1
+	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? (float)AvPxWeather_Ask().crystalShare / 100.0f : 32.0f / 255.0f };
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
@@ -6087,6 +6088,35 @@ void AvPxRain_DrawOnCard()
 
 		device->GetRenderState(D3DRS_CULLMODE, &cull);
 		R_SetTexture(0, NO_TEXTURE);
+
+		// SNOW'S CRYSTALS: the atlas of 63 crystals, a picture file read once (graphics/AvPx/snow/snow-crystals-128.png, 8 by 8 slots of 128 pixels); when it isn't there the flakes are soft dots
+		// and the log says so once
+		if (snow)
+		{
+			static texID_t atlas = MISSING_TEXTURE;
+			static int framesToTry = 0;
+			char const *const atlasFile = "graphics/AvPx/snow/snow-crystals-128.png";
+
+			if (atlas == MISSING_TEXTURE && framesToTry <= 0)
+			{
+				atlas = Tex_CreateFromFile(atlasFile);
+				framesToTry = 900;   // missing: tried again in 15 seconds, not every frame
+
+				LogString(atlas == MISSING_TEXTURE ? std::string("AvPx snow: ") + atlasFile + " isn't there, so the flakes are soft dots" : std::string("AvPx snow: the crystals are from ") + atlasFile);
+			}
+
+			framesToTry--;
+
+			float const useAtlas[4] = { atlas != MISSING_TEXTURE ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+			device->SetPixelShaderConstantF(0, useAtlas, 1);
+
+			if (atlas != MISSING_TEXTURE)
+			{
+				R_SetTexture(0, atlas);
+			}
+		}
+
 		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);

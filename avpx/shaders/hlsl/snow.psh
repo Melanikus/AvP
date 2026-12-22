@@ -1,5 +1,7 @@
-// The soft white dot of a snow flake (added 2026-12-22 for the AvP port; the rain and snow proof of concept): snow.vsh gives each corner its place in the flake's square, so the
-// middle is (0, 0) and the edge of the dot is at distance 1; the dot is solid in the middle and fades to nothing at its edge. Its alpha is the vertex shader's.
+// A snow flake's crystal (added 2026-12-22 for the AvP port; the rain and snow proof of concept): snow.vsh gives each corner its place on the flake's square (-1 to 1 across
+// and up) and the flake's slot in the atlas of crystals (8 by 8 slots of 128 pixels, not premultiplied: the colour at an empty texel is the crystal's own, so a linear edge stays
+// white). The picture is the slot's, held half a texel in from its border; outside the square nothing is drawn. When the atlas isn't there (c0.x is 0) the flake is a soft white
+// dot, as the first look of the snow was.
 
 struct PS_INPUT
 {
@@ -7,6 +9,7 @@ struct PS_INPUT
     float4 Diffuse    : COLOR0;
     float4 Specular   : COLOR1;
     float2 Texture    : TEXCOORD0;
+    float2 Cell       : TEXCOORD1;
 };
 
 struct PS_OUTPUT
@@ -14,14 +17,26 @@ struct PS_OUTPUT
     float4 Color   : COLOR0;
 };
 
+sampler2D Tex0;
+float4 UseAtlas : register(c0);   // x: 1 when the atlas is in stage 0, 0 when it isn't (then a soft dot)
+
 PS_OUTPUT ps_main( in PS_INPUT In )
 {
     PS_OUTPUT Out;
 
+    float inside = step(abs(In.Texture.x), 1.0f) * step(abs(In.Texture.y), 1.0f);
+
+    // the crystal: its slot's own square, with a margin of a texel and a half so the next crystal never shows at its edge
+    float2 inSlot = float2(In.Texture.x, -In.Texture.y) * 0.5f * (1.0f - 3.0f / 128.0f) + 0.5f;
+    float2 uv = (In.Cell + inSlot) / 8.0f;
+    float4 crystal = tex2D(Tex0, uv);
+
     float edge = saturate(1.0f - length(In.Texture));
     float soft = edge * edge * (3.0f - 2.0f * edge);
 
-    Out.Color = float4(In.Diffuse.rgb, In.Diffuse.a * soft);
+    float4 picture = lerp(float4(1.0f, 1.0f, 1.0f, soft), crystal, UseAtlas.x);
+
+    Out.Color = float4(picture.rgb * In.Diffuse.rgb, picture.a * In.Diffuse.a * inside);
 
     return Out;
 }

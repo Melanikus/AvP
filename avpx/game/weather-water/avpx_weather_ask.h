@@ -4,6 +4,7 @@
 // it builds up:
 //   -renderweather=rain | snow    every module is a weathered module, whether or not the level has a rain record
 //   -renderweatherbuildup=N       the build-up multiplier, 1 to 3600: x1 reaches full depth in 3600 seconds, xN in 3600 / N seconds (x120: 30 seconds)
+//   -renderweathercrystals=N      for snow: the share of the flakes that are single crystals, 0 to 100, the rest clumps (30 when not said: heavy snow)
 // Everything that needs to know asks AvPxWeather_Ask() here: the falling rain and snow, the build-up maps and the flood and snow layers. Nothing else reads the
 // command line for weather.
 
@@ -16,7 +17,8 @@ struct AvPxWeatherAsk
 
 	Kind kind;
 	int buildUp;    // the multiplier, 1 to 3600; 1 when none was asked for
-	AvPxWeatherAsk() : kind(None), buildUp(1) {}
+	int crystalShare;   // snow only: the share of the flakes that are single crystals, 0 to 100 (the rest are clumps); 30 when none was asked for
+	AvPxWeatherAsk() : kind(None), buildUp(1), crystalShare(30) {}
 };
 
 // The ask, to be read. None until the launch words have been read.
