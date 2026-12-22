@@ -12487,7 +12487,8 @@ static DWORD walkStageSince = 0;
 static DWORD walkSecondsLogged = 0;
 static bool walkTookTheFirstPicture = false;
 static bool walkTookTheSecondPicture = false;
-static int walkBurstTaken = 0;   // walkburst=: how many of its pictures are taken
+static int walkBurstTaken = 0;
+static bool walkMarkPressed = false;   // walkmark=: the mark key has been pressed for him   // walkburst=: how many of its pictures are taken
 static const DWORD kWalkWaitAfterAStart = 3000;
 static const DWORD kWalkLongest = 30000;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
@@ -12675,6 +12676,14 @@ static void WalkHim(PLAYER_STATUS *status)
 	bool const sunLook = plan.lookSunSeconds > 0;
 	DWORD const firstPictureAt = sunLook ? (DWORD)plan.lookSunSeconds * 500 : 2000;
 	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
+
+	// walkmark=yes: the tester's mark key (F2), pressed once for him 2 seconds after he gets there (mark_key.cpp reads it that frame)
+	if (plan.walkMark && !walkMarkPressed && since >= 2000)
+	{
+		extern unsigned char DebouncedKeyboardInput[];
+		walkMarkPressed = true;
+		DebouncedKeyboardInput[KEY_F2] = 1;
+	}
 
 	// walkburst=N: N pictures, one every 200 ms from his arrival, in place of the two (walk-b01.png and on); the run ends 1 s after the last, or as walklook= says if later
 	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= (DWORD)walkBurstTaken * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200))

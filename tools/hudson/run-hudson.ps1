@@ -188,6 +188,7 @@ param(
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
+    [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
     [int]$WalkBurstStep = 0, # walkburststep=: the milliseconds between -WalkBurst's pictures (50 to 1000; 200 if left out)
     [int]$WalkBurst = 0,   # walkburst=: N pictures (1 to 30), one every 200 ms from his arrival at -WalkTo, in place of the pictures at 2 and 5 seconds. Needs -Record pictures
     [int]$WalkLook = 0,    # walklook=: once he's at -WalkTo, he looks this many seconds (6 to 600) before the run ends, not 6, to watch what he sees there for longer (added 2026-12-05 for the AvP port)
@@ -617,6 +618,7 @@ if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
 if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
+if ($WalkMark) { $arguments += " walkmark=yes" }
 if ($WalkBurst -gt 0) { $arguments += " walkburst=$WalkBurst" }
 if ($WalkBurstStep -gt 0) { $arguments += " walkburststep=$WalkBurstStep" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
