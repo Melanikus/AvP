@@ -242,6 +242,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardReadEffect = d3d.effectSystem->Add("snowCardRead", "shadowBlur.vsh", "snowCardRead.psh", d3d.mainDecl);
 	d3d.snowCardSeedEffect = d3d.effectSystem->Add("snowCardSeed", "shadowBlur.vsh", "snowCardSeed.psh", d3d.mainDecl);
 	d3d.snowCardCheckEffect = d3d.effectSystem->Add("snowCardCheck", "shadowBlur.vsh", "snowCardCheck.psh", d3d.mainDecl);
+	d3d.snowCardTrailEffect = d3d.effectSystem->Add("snowCardTrail", "shadowBlur.vsh", "snowCardTrail.psh", d3d.mainDecl);
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so

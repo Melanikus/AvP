@@ -1,0 +1,95 @@
+// snowCardTrail.psh: THE TRAILS ON THE CARD, the prints and the objects' places in the snow. Written 2026-12-22 for the AvP port (the rain and snow
+// proof of concept).
+//
+// The same as the processor's trail map (avpx_weather_buildup.cpp TrailFrame, StampFoot, StampObject), a texel a 6 cm square of a window round the
+// player: each texel the change to the snow's top there, mm (less than 0: pressed in; more: the rim pushed up round it; 0: none). In the order the
+// processor takes them each frame, one pass a mode (Mode.x):
+//   0 SCROLL: the window moved by whole texels: texel (x, z) takes the old (x + Mode.y, z + Mode.z), and what comes in at the edge has no change;
+//   1 STAMP: one press, drawn only over its own texels (the scissor): a foot's soft print or an object's place, pressed by its share of the snow
+//     lying there (read from the card's own snow, at the press's middle) and only where that is deeper than its least, combined as the processor
+//     combines them: a deeper press wins; a rim only raises a texel not pressed;
+//   2 COPY: the texels a stamp wrote, copied back (a pass can't read the picture it draws into, so a stamp goes into the other picture and back);
+//   3 FILL: the prints fill back by Mode.w mm (the snowfall's 15%), a rim settles by two thirds of that.
+// snowCard.fxh says how the pictures are read (here c0 is the trail's own size).
+
+#include "snowCard.fxh"
+
+sampler2D Trail : register(s0);   // the trail now, mm of change, a texel a 6 cm square
+sampler2D Depth : register(s1);   // the card's snow, mm, a texel a cell of the build-up's map (for a stamp)
+sampler2D Cells : register(s2);   // r: open to the sky (a stamp on a closed cell finds no snow)
+
+float4 Mode : register(c1);       // x: 0 scroll, 1 stamp, 2 copy, 3 fill; y, z: the scroll's texels; w: the fill, mm
+float4 Window : register(c2);     // x, y: the world x and z of texel (0, 0)'s low corner; z: a texel's side, mm
+float4 PressAt : register(c3);    // x, y: the press's middle, world; z: 0 a foot, 1 an object; w: the least snow it presses
+float4 PressWays : register(c4);  // its two ways, flat, unit: (x, y) and (z, w)
+float4 PressSize : register(c5);  // x, y: its half sizes along them, mm; z: its share of the snow pressed in; w: mm pressed past that
+float4 PressRim : register(c6);   // x: its rim's share of the snow; y: the most a rim rises, mm; z, w: where its middle's cell is in the snow's picture
+
+// THE GUARD ON A CHANGE WRITTEN (as snowCard.fxh's Clean, for a number that may be below 0): a bad number is no change, every other one held to a metre
+// either way
+float Change(float value)
+{
+    return (value == value) ? clamp(value, -1000.0f, 1000.0f) : 0.0f;
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 texel = floor(pixel);
+    float change = tex2Dlod(Trail, AtCell(texel)).r;
+
+    if (Mode.x < 0.5f)
+    {
+        float2 from = texel + Mode.yz;
+        return float4(OnMap(from) ? Change(tex2Dlod(Trail, AtCell(from)).r) : 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    if (Mode.x > 2.5f)
+    {
+        float filled = change < 0.0f ? min(0.0f, change + Mode.w) : (change > 0.0f ? max(0.0f, change - Mode.w * (0.10f / 0.15f)) : 0.0f);
+        return float4(Change(filled), 0.0f, 0.0f, 0.0f);
+    }
+
+    if (Mode.x > 1.5f)
+    {
+        return float4(change, 0.0f, 0.0f, 0.0f);
+    }
+
+    // A STAMP: the snow at its middle, as the processor reads it there (0 on a cell not open to the sky)
+    float4 middle = float4(PressRim.zw, 0.0f, 0.0f);
+    float snow = tex2Dlod(Cells, middle).r > 0.5f ? tex2Dlod(Depth, middle).r : 0.0f;
+
+    if (!(snow > PressAt.w))
+    {
+        return float4(change, 0.0f, 0.0f, 0.0f);
+    }
+
+    float press = snow * PressSize.z + PressSize.w;
+    float rim = min(PressRim.y, snow * PressRim.x);
+    float2 at = Window.xy + (texel + 0.5f) * Window.z - PressAt.xy;
+    float u = dot(at, PressWays.xy), v = dot(at, PressWays.zw);
+    float value;
+
+    if (PressAt.z < 0.5f)
+    {
+        // a foot: a bowl a little deeper at its middle, its wall easing up from 55% of the way out, and a rounded rim just past its edge
+        float e = sqrt((u / PressSize.x) * (u / PressSize.x) + (v / PressSize.y) * (v / PressSize.y));
+        value = -press * (1.0f - 0.25f * e * e) * (1.0f - smoothstep(0.55f, 1.0f, e)) + rim * smoothstep(0.8f, 1.05f, e) * (1.0f - smoothstep(1.05f, 1.45f, e));
+    }
+    else
+    {
+        // an object: its floor rectangle kept clear, the snow built up against its sides out to 15 cm
+        float outside = max(abs(u) - PressSize.x, abs(v) - PressSize.y);
+        value = -press * (1.0f - smoothstep(-60.0f, 0.0f, outside)) + rim * smoothstep(-20.0f, 20.0f, outside) * (1.0f - smoothstep(20.0f, 150.0f, outside));
+    }
+
+    if (value < 0.0f)
+    {
+        change = min(change, value);
+    }
+    else if (value > 0.0f && change >= 0.0f)
+    {
+        change = max(change, value);
+    }
+
+    return float4(Change(change), 0.0f, 0.0f, 0.0f);
+}

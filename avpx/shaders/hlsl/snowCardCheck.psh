@@ -4,7 +4,9 @@
 // back: the map, seen from above, in a rectangle at the screen's corner (snow_card_draw.cpp), a cell to a few pixels. Each cell: grey as deep as the
 // card's snow (white at 60 cm), dark where it isn't open; RED where the card has more than the processor by past the tolerance, BLUE where it has less.
 // A run with no red or blue is a card that does what the processor does. The tolerance is the processor's own rounding for its readers (4 mm) and a
-// little more: the processor's clumps land after their fall, the card's in the same step.
+// little more; the processor's snow still in the air over the lips is counted in its twin as landed, as the card lands it in the same step.
+// THE LITTLE MAP (kept, in these words: "I loved the little map, keep it"): the same view without the card (-dev -rendersnowmap) shows the processor's
+// snow against itself, grey only; the player's place is a yellow dot.
 
 #include "snowCard.fxh"
 
@@ -13,23 +15,31 @@ sampler2D Twin : register(s1);    // the processor's, mm, the same (sent as data
 sampler2D Cells : register(s2);   // r: open to the sky (1 or 0)
 
 float4 Corner : register(c4);     // the view's rectangle on the screen: left, top, width, height, in pixels
-float4 Check : register(c5);      // x: the tolerance, mm
+float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light)
+float4 You : register(c6);        // x, y: the player's place in cells; z: the dot's radius, cells; w: 1 to draw it
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 share = (floor(pixel) + 0.5f - Corner.xy) / Corner.zw;   // 0 to 1 across the view
+
+    if (You.w > 0.5f && length(share * Size.xy - You.xy) < You.z)
+    {
+        return float4(1.0f, 0.85f, 0.1f, 1.0f);
+    }
+
     float2 cell = min(floor(share * Size.xy), Size.xy - 1.0f);
     float4 at = AtCell(cell);
     float card = tex2Dlod(Card, at).r;
     float twin = tex2Dlod(Twin, at).r;
-    bool open = tex2Dlod(Cells, at).r > 0.5f;
+    bool trails = Check.y > 0.5f;
+    bool open = trails || tex2Dlod(Cells, at).r > 0.5f;
 
     if (!open)
     {
         return float4(0.08f, 0.08f, 0.12f, 1.0f);
     }
 
-    float grey = 0.25f + 0.75f * saturate(card / 600.0f);
+    float grey = trails ? saturate(0.6f + card / 200.0f) : 0.25f + 0.75f * saturate(card / 600.0f);
     float apart = card - twin;
 
     if (apart > Check.x)

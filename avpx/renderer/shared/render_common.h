@@ -170,6 +170,7 @@ struct RenderCommon
 	effectID_t				snowCardReadEffect;     // snowCardRead.psh
 	effectID_t				snowCardSeedEffect;     // snowCardSeed.psh
 	effectID_t				snowCardCheckEffect;    // snowCardCheck.psh
+	effectID_t				snowCardTrailEffect;    // snowCardTrail.psh (the prints and the objects' places on the card)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)

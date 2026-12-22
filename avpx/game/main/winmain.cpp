@@ -879,8 +879,15 @@ int Game_Main(char *lpCmdLine)
 		if (devSwitch("-rendersnowcard"))
 		{
 			AvPxSnowCard_On() = true;
-			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the corner view shows it, red where the card has more "
+			AvPxSnowMap_On() = true;
+			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the little map shows it, red where the card has more "
 				"than the processor and blue where less");
+		}
+		// THE LITTLE MAP from the start, -dev -rendersnowmap (snow_card.h): the level's snow from above in the screen's top-left corner, the player a yellow dot
+		if (devSwitch("-rendersnowmap"))
+		{
+			AvPxSnowMap_On() = true;
+			LogString("snow map: on from the start (-rendersnowmap): the level's snow from above in the screen's top-left corner, grey by depth, you a yellow dot");
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

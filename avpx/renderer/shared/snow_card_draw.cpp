@@ -33,7 +33,13 @@
 #include "avpx_weather_buildup.h"
 #include "snow_card.h"
 #include "snow_card_draw.h"
+#include "module.h"   // what kshape.h needs first
+#include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
 
+extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
+
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -43,6 +49,7 @@
 namespace
 {
 	int const kMostStartAgainSteps = 1800;   // a start again takes at most this many steps on top of the seed (a minute, at 30 steps a second)
+	int const kMostTrailSize = 1024;         // the trails' window, texels a side at most (the build-up's is 512)
 
 	struct Card
 	{
@@ -62,6 +69,17 @@ namespace
 		bool started = false;                 // the snow now has been started (at the level's start, or again after a lost device)
 		bool readMade = false;                // read holds this frame's snow
 		long long steps = 0, startsAgain = 0, frames = 0;   // for the log (counted here, never read from the card)
+
+		// THE TRAILS (the prints and the objects' places, snowCardTrail.psh): two pictures of the trail's window, the one holding it now and the one a
+		// pass draws into, swapped after each whole pass (R32F, on the card alone), and the processor's own trail sent for the check
+		IDirect3DTexture9 *trail[2] = { nullptr, nullptr };
+		int trailNow = 0;                     // which of the two holds the trail now
+		int trailSize = 0;
+		bool trailStarted = false;            // cleared at the level's start (and after a lost device: the prints made before it are gone)
+		bool trailMade = false;               // the trail now holds this frame's
+		IDirect3DTexture9 *trailTwin = nullptr;
+		unsigned trailTwinVersion = 0xFFFFFFFFu;
+		long long stamps = 0, stampsOff = 0;  // presses drawn, and left out for lying off the window or the map (for the log)
 	};
 
 	Card card;
@@ -72,8 +90,12 @@ namespace
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
 		if (c.kept) { c.kept->Release(); c.kept = nullptr; }
+		if (c.trail[0]) { c.trail[0]->Release(); c.trail[0] = nullptr; }
+		if (c.trail[1]) { c.trail[1]->Release(); c.trail[1] = nullptr; }
 		c.started = false;
 		c.readMade = false;
+		c.trailStarted = false;
+		c.trailMade = false;
 	}
 
 	void ReleaseAll(Card &c)
@@ -83,9 +105,12 @@ namespace
 		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
+		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
 		c.inputsVersion = 0;
 		c.twinVersion = 0xFFFFFFFFu;
+		c.trailTwinVersion = 0xFFFFFFFFu;
 		c.cellsX = c.cellsZ = 0;
+		c.trailSize = 0;
 	}
 
 	// THE LOST DEVICE'S HOOK (device_reset_hooks.h): what lives on the card alone is let go before the reset; the sent pictures are the managed kind and
@@ -195,7 +220,9 @@ namespace
 		IDirect3DTexture9 *picture;
 	};
 
-	bool Pass(effectID_t effect, IDirect3DTexture9 *into, std::initializer_list<Read> reading, uint32_t firstNumbers, const float *numbers, uint32_t registers)
+	// (sizeX by sizeZ: the picture's texels, the map's cells when 0; only: the texels it draws over, all of them when null)
+	bool Pass(effectID_t effect, IDirect3DTexture9 *into, std::initializer_list<Read> reading, uint32_t firstNumbers, const float *numbers, uint32_t registers,
+		int sizeX = 0, int sizeZ = 0, RECT const *only = nullptr)
 	{
 		RenderBackend &seam = RenderSeam_Direct3D9();
 		IDirect3DSurface9 *surface = nullptr;
@@ -205,11 +232,18 @@ namespace
 			return false;
 		}
 
-		float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
+		int const x = sizeX > 0 ? sizeX : card.cellsX, z = sizeZ > 0 ? sizeZ : card.cellsZ;
+		float const size[4] = { (float)x, (float)z, 1.0f / (float)x, 1.0f / (float)z };
 		seam.ScreenTarget(surface);
 		seam.ScreenShader(effect);
 		seam.ScreenState(false, false);
-		seam.ScreenScissorOn(false);
+
+		if (only)
+		{
+			seam.ScreenScissorPart(*only);
+		}
+
+		seam.ScreenScissorOn(only != nullptr);
 		seam.ScreenConstants(0, size, 1);
 
 		if (numbers && registers > 0)
@@ -224,8 +258,79 @@ namespace
 
 		bool const drawn = SUCCEEDED(seam.ScreenRectangle());
 		seam.ScreenStopReading(4);
+		seam.ScreenScissorOn(false);
 		surface->Release();
 		return drawn;
+	}
+
+	// THE TRAILS' FRAME (snowCardTrail.psh), in the processor's order: the window's move, each press (drawn into the other picture over its own texels,
+	// and copied back), then the filling back. Reads the snow now (state) for each press's depth. A press off the window or off the map is left out
+	// (counted), as the processor's finds no snow there
+	bool TrailFrame(AvPxBuildUpCard &inputs)
+	{
+		int const size = card.trailSize;
+		AvPxTrailMap const &window = AvPxTrail;
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+		float const place[4] = { (float)window.originX, (float)window.originZ, (float)window.cellSize, 0.0f };
+		int const shiftX = inputs.trailShiftX, shiftZ = inputs.trailShiftZ;
+		float const fill = (float)inputs.trailFill;
+		std::vector<AvPxBuildUpCardStamp> const stamps = inputs.stamps;
+		inputs.trailShiftX = inputs.trailShiftZ = 0;
+		inputs.trailFill = 0.0;
+		inputs.stamps.clear();
+		bool done = true;
+
+		if (shiftX != 0 || shiftZ != 0)
+		{
+			float const mode[4] = { 0.0f, (float)shiftX, (float)shiftZ, 0.0f };
+			done = Pass(d3d.snowCardTrailEffect, card.trail[1 - card.trailNow], { { 0, card.trail[card.trailNow] } }, 1, mode, 1, size, size);
+			card.trailNow = done ? 1 - card.trailNow : card.trailNow;
+		}
+
+		for (AvPxBuildUpCardStamp const &s : stamps)
+		{
+			if (!done)
+			{
+				break;
+			}
+
+			// its texels: as far out as its rim reaches (the processor's own reach), held to the window
+			double const reach = (s.kind == 0 ? std::max(s.halfA, s.halfB) * 1.45 : (double)s.halfA + (double)s.halfB + 150.0) + window.cellSize;
+			long const tx0 = std::max(0L, (long)std::floor((s.x - reach - window.originX) / window.cellSize)), tx1 = std::min((long)size - 1, (long)std::floor((s.x + reach - window.originX) / window.cellSize));
+			long const tz0 = std::max(0L, (long)std::floor((s.z - reach - window.originZ) / window.cellSize)), tz1 = std::min((long)size - 1, (long)std::floor((s.z + reach - window.originZ) / window.cellSize));
+			long const cx = (long)std::floor((s.x - m.originX) / (double)m.cellSize), cz = (long)std::floor((s.z - m.originZ) / (double)m.cellSize);
+
+			if (tx0 > tx1 || tz0 > tz1 || cx < 0 || cz < 0 || cx >= card.cellsX || cz >= card.cellsZ)
+			{
+				card.stampsOff++;
+				continue;
+			}
+
+			RECT const only = { tx0, tz0, tx1 + 1, tz1 + 1 };
+			float const numbers[6][4] =
+			{
+				{ 1.0f, 0.0f, 0.0f, 0.0f },
+				{ place[0], place[1], place[2], 0.0f },
+				{ s.x, s.z, (float)s.kind, s.least },
+				{ s.ax, s.az, s.bx, s.bz },
+				{ s.halfA, s.halfB, s.pressShare, s.pressAdd },
+				{ s.rimShare, s.rimMost, ((float)cx + 0.5f) / (float)card.cellsX, ((float)cz + 0.5f) / (float)card.cellsZ }
+			};
+			float const copy[4] = { 2.0f, 0.0f, 0.0f, 0.0f };
+			IDirect3DTexture9 *const now = card.trail[card.trailNow], *const other = card.trail[1 - card.trailNow];
+			done = Pass(d3d.snowCardTrailEffect, other, { { 0, now }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 6, size, size, &only)
+				&& Pass(d3d.snowCardTrailEffect, now, { { 0, other } }, 1, copy, 1, size, size, &only);
+			card.stamps++;
+		}
+
+		if (done && fill > 0.0f)
+		{
+			float const mode[4] = { 3.0f, 0.0f, 0.0f, fill };
+			done = Pass(d3d.snowCardTrailEffect, card.trail[1 - card.trailNow], { { 0, card.trail[card.trailNow] } }, 1, mode, 1, size, size);
+			card.trailNow = done ? 1 - card.trailNow : card.trailNow;
+		}
+
+		return done;
 	}
 
 	// One step: the fall and the spread into scratch, the lips back into state
@@ -313,6 +418,52 @@ namespace
 	}
 }
 
+namespace
+{
+	// THE CARD READY for this level's map: a new device lets go of the old one's pictures; the lost device's hook added once; the formats asked once;
+	// a new level's map sent (its pictures, and the snow started again). For the steps and for the little map alike
+	bool Ready(LPDIRECT3DDEVICE9 device, AvPxBuildUpCard const &inputs)
+	{
+		if (card.device && card.device != device)
+		{
+			ReleaseAll(card);
+			card.able = 0;
+		}
+
+		card.device = device;
+
+		if (!card.hooked)
+		{
+			card.hooked = DeviceReset_Add(&card, ReleaseForReset);
+		}
+
+		if (!CanStep(device))
+		{
+			return false;
+		}
+
+		if (card.inputsVersion != inputs.version || card.cellsX != inputs.cellsX || card.cellsZ != inputs.cellsZ)
+		{
+			ReleaseAll(card);
+			card.cellsX = inputs.cellsX;
+			card.cellsZ = inputs.cellsZ;
+			card.cells = Send(device, card.cellsX, card.cellsZ, 4, inputs.cells.data());
+			card.lips = Send(device, card.cellsX, card.cellsZ, 4, inputs.lips.data());
+			card.inputsVersion = inputs.version;
+
+			if (!card.cells || !card.lips)
+			{
+				LogString("AvPx snow card: the card wouldn't take the map's pictures (" + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + "), so the snow stays on the processor");
+				card.able = -1;
+				ReleaseAll(card);
+				return false;
+			}
+		}
+
+		return true;
+	}
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Read()
 {
 	return (AvPxSnowCard_On() && card.readMade) ? card.read : nullptr;
@@ -331,41 +482,9 @@ void AvPxSnowCard_Step()
 		return;
 	}
 
-	if (card.device && card.device != device)
-	{
-		ReleaseAll(card);
-		card.able = 0;
-	}
-
-	card.device = device;
-
-	if (!card.hooked)
-	{
-		card.hooked = DeviceReset_Add(&card, ReleaseForReset);
-	}
-
-	if (!CanStep(device))
+	if (!Ready(device, inputs))
 	{
 		return;
-	}
-
-	// a new level's map: its pictures sent, and the snow started again
-	if (card.inputsVersion != inputs.version || card.cellsX != inputs.cellsX || card.cellsZ != inputs.cellsZ)
-	{
-		ReleaseAll(card);
-		card.cellsX = inputs.cellsX;
-		card.cellsZ = inputs.cellsZ;
-		card.cells = Send(device, card.cellsX, card.cellsZ, 4, inputs.cells.data());
-		card.lips = Send(device, card.cellsX, card.cellsZ, 4, inputs.lips.data());
-		card.inputsVersion = inputs.version;
-
-		if (!card.cells || !card.lips)
-		{
-			LogString("AvPx snow card: the card wouldn't take the map's pictures (" + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + "), so the snow stays on the processor");
-			card.able = -1;
-			ReleaseAll(card);
-			return;
-		}
 	}
 
 	if (!card.state || !card.scratch || !card.read)
@@ -416,42 +535,104 @@ void AvPxSnowCard_Step()
 	float const firstRing[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, secondRing[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
 		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells } }, 2, secondRing, 1);
-	PutBack(device, kept);
 	card.readMade = done;
+
+	// THE TRAILS: their two pictures made for the window's size (at most kMostTrailSize a side), cleared at the start, then this frame's
+	bool trailDone = false;
+	int const trailSize = AvPxTrail.size;
+
+	if (done && trailSize > 0 && trailSize <= kMostTrailSize)
+	{
+		if (!card.trail[0] || !card.trail[1] || card.trailSize != trailSize)
+		{
+			if (card.trail[0]) { card.trail[0]->Release(); card.trail[0] = nullptr; }
+			if (card.trail[1]) { card.trail[1]->Release(); card.trail[1] = nullptr; }
+			card.trail[0] = MakeTarget(device, trailSize, trailSize);
+			card.trail[1] = MakeTarget(device, trailSize, trailSize);
+			card.trailSize = trailSize;
+			card.trailStarted = false;
+		}
+
+		if (card.trail[0] && card.trail[1])
+		{
+			if (!card.trailStarted)
+			{
+				// every texel no change: the window "moved" farther than it is wide, so nothing comes over
+				float const clear[4] = { 0.0f, (float)(2 * trailSize), (float)(2 * trailSize), 0.0f };
+				card.trailStarted = Pass(d3d.snowCardTrailEffect, card.trail[0], { { 0, card.trail[1] } }, 1, clear, 1, trailSize, trailSize);
+				card.trailNow = 0;
+			}
+
+			trailDone = card.trailStarted && TrailFrame(inputs);
+		}
+	}
+
+	card.trailMade = trailDone;
+	PutBack(device, kept);
 
 	if ((++card.frames % 300) == 0 || (card.frames == 1))
 	{
 		LogString("AvPx snow card: " + std::to_string(card.steps) + " steps taken on the card so far over " + std::to_string(card.frames) + " frames, started again "
-			+ std::to_string(card.startsAgain) + " times after a lost device" + (done ? "" : "; this frame's passes FAILED"));
+			+ std::to_string(card.startsAgain) + " times after a lost device; the trails: " + std::to_string(card.stamps) + " presses drawn, " + std::to_string(card.stampsOff)
+			+ " off the window or the map, " + std::to_string(inputs.stampsDropped) + " past a frame's cap" + (done ? "" : "; this frame's passes FAILED")
+			+ (trailDone || trailSize <= 0 ? "" : "; the trails' passes FAILED"));
 	}
 }
 
-// THE CHECK, after the snow and the drips are drawn (d3d_render.cpp): the processor's snow sent when it moved, and the card's drawn beside it in the
-// screen's top-left corner, red where the card has more and blue where less (snowCardCheck.psh)
+IDirect3DTexture9 *AvPxSnowCard_Trail()
+{
+	return (AvPxSnowCard_On() && card.trailMade) ? card.trail[card.trailNow] : nullptr;
+}
+
+// THE LITTLE MAP, after the snow and the drips are drawn (d3d_render.cpp; -dev -rendersnowmap, or with -rendersnowcard): the level's snow from above in
+// the screen's top-left corner, the player a yellow dot, the trails' window under it. With the card on, the card's snow, checked against the
+// processor's (sent as data; with what is still in the air over the lips counted as landed, as the card lands it at once): red where the card has more,
+// blue where less (snowCardCheck.psh). Without the card, the processor's snow
 void AvPxSnowCard_DrawCheck()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
 
-	if (!AvPxSnowCard_On() || !device || !card.readMade || card.able <= 0 || AvPxBuildUpModules.size() != 1)
+	if (!AvPxSnowMap_On() || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
+		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size() || !Ready(device, inputs))
 	{
 		return;
 	}
 
 	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 	size_t const cells = (size_t)card.cellsX * (size_t)card.cellsZ;
+	bool const withCard = AvPxSnowCard_On() && card.readMade;
+	static long long mapFrames = 0;
+	mapFrames++;
 
 	if (m.cellsX != card.cellsX || m.cellsZ != card.cellsZ || m.snow.size() != cells)
 	{
 		return;
 	}
 
-	if (!card.twin || card.twinVersion != m.version)
+	// the processor's snow, sent when it moved and every 4 frames (what is in the air moves each step), with what is in the air counted as landed
+	if (!card.twin || card.twinVersion != m.version || (mapFrames % 4) == 0)
 	{
-		std::vector<float> snow(cells);
+		std::vector<float> snow(cells), inTheAir;
+		AvPxBuildUp_SnowInTheAir(&inTheAir);
+		bool const air = inTheAir.size() == cells;
+		long long falling = 0;
+		float most = 0.0f;
+		double all = 0.0;
 
 		for (size_t c = 0; c < cells; c++)
 		{
-			snow[c] = (float)m.snow[c];
+			float const up = air ? inTheAir[c] : 0.0f;
+			snow[c] = (float)m.snow[c] + up;
+			falling += up > 0.5f ? 1 : 0;
+			most = up > most ? up : most;
+			all += up;
+		}
+
+		if ((mapFrames % 300) == 4)
+		{
+			LogString("AvPx snow map: snow in the air over the lips now: " + std::to_string(falling) + " cells with more than 0.5 mm still falling onto them, the most "
+				+ std::to_string(most) + " mm, " + std::to_string(all) + " mm in all (counted as landed in the check: the card lands it at once)");
 		}
 
 		if (card.twin)
@@ -494,6 +675,9 @@ void AvPxSnowCard_DrawCheck()
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
 	float const corner[4] = { 16.0f, 16.0f, width, height };
 	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, 0.0f, 0.0f };
+	// the player's place (the eye's), in cells: a yellow dot on the map
+	float const you[4] = { Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vx - m.originX) / (double)m.cellSize) : -1000.0f,
+		Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vz - m.originZ) / (double)m.cellSize) : -1000.0f, 1.5f, Global_VDB_Ptr ? 1.0f : 0.0f };
 	RenderBackend &seam = RenderSeam_Direct3D9();
 	device->SetDepthStencilSurface(kept.depth);   // the screen's own, back for the screen
 	seam.ScreenTarget(kept.target);
@@ -504,11 +688,61 @@ void AvPxSnowCard_DrawCheck()
 	seam.ScreenConstants(0, size, 1);
 	seam.ScreenConstants(4, corner, 1);
 	seam.ScreenConstants(5, check, 1);
-	seam.ScreenPicture(0, card.state);
+	seam.ScreenConstants(6, you, 1);
+	seam.ScreenPicture(0, withCard ? card.state : card.twin);   // without the card, the processor's against itself: grey, never red or blue
 	seam.ScreenPicture(1, card.twin);
 	seam.ScreenPicture(2, card.cells);
 	seam.ScreenRectangle();
 	seam.ScreenStopReading(3);
+
+	// THE TRAILS' VIEW, under it: the trails' window (the player near its middle), the card's prints against the processor's (its trail sent as
+	// data when it moved: its values less their offset), red where the card's is higher by past 4 mm and blue where lower (the processor presses by its
+	// own snow, rounded to 4 mm for its readers)
+	int const trailSize = AvPxTrail.size;
+
+	if (card.trailMade && trailSize == card.trailSize && AvPxTrail.top.size() == (size_t)trailSize * (size_t)trailSize)
+	{
+		if (!card.trailTwin || card.trailTwinVersion != AvPxTrail.version)
+		{
+			std::vector<float> change(AvPxTrail.top.size());
+
+			for (size_t t = 0; t < change.size(); t++)
+			{
+				change[t] = (float)AvPxTrail.top[t] - (float)kAvPxTrailNoChange;
+			}
+
+			if (card.trailTwin)
+			{
+				card.trailTwin->Release();
+			}
+
+			card.trailTwin = Send(device, trailSize, trailSize, 1, change.data());
+			card.trailTwinVersion = AvPxTrail.version;
+		}
+
+		float const side = std::min(256.0f, (float)screen.Height / 3.0f);
+		float const top = 16.0f + height + 8.0f;
+
+		if (card.trailTwin && top + side < (float)screen.Height)
+		{
+			RECT const trailPart = { 16, (LONG)top, 16 + (LONG)side, (LONG)(top + side) };
+			float const trailSizes[4] = { (float)trailSize, (float)trailSize, 1.0f / (float)trailSize, 1.0f / (float)trailSize };
+			float const trailCorner[4] = { 16.0f, top, side, side };
+			float const trailCheck[4] = { 4.0f, 1.0f, 0.0f, 0.0f };
+			seam.ScreenScissorPart(trailPart);
+			seam.ScreenConstants(0, trailSizes, 1);
+			seam.ScreenConstants(4, trailCorner, 1);
+			seam.ScreenConstants(5, trailCheck, 1);
+			float const noDot[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			seam.ScreenConstants(6, noDot, 1);
+			seam.ScreenPicture(0, card.trail[card.trailNow]);
+			seam.ScreenPicture(1, card.trailTwin);
+			seam.ScreenPicture(2, card.cells);
+			seam.ScreenRectangle();
+			seam.ScreenStopReading(3);
+		}
+	}
+
 	seam.ScreenScissorOn(false);
 	PutBack(device, kept);
 }

@@ -12,6 +12,11 @@ struct IDirect3DTexture9;
 // without the formats, a level without snow, or before its first step); the drawing then reads the map's picture as before. It is made again after a lost
 // device, and stays the card's own: never read back.
 IDirect3DTexture9 *AvPxSnowCard_Read();
+
+// THE TRAILS THE DRAWING READS: the prints and the objects' places on the card, the change to the snow's top in mm (32-bit numbers, D3DFMT_R32F: below
+// 0 pressed in, above it a rim, 0 none; NOT offset as the processor's AvPxTrail.top is), a texel a 6 cm square of the trails' window (AvPxTrail: its
+// place and size, the same as the processor's). Null when the card isn't stepping the trails; the drawing then reads AvPxTrail's picture as before.
+IDirect3DTexture9 *AvPxSnowCard_Trail();
 #endif
 
 #endif

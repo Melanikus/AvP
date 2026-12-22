@@ -14,6 +14,7 @@
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
+#include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -523,6 +524,32 @@ namespace
 		}
 	}
 
+	// WHAT THE TRAILS SEND THE CARD (AvPxBuildUpCard): only with the card on (-dev -rendersnowcard) and a map it steps, so nothing piles up unsent
+	template <typename Change>
+	void SendToCard(Change change)
+	{
+		if (AvPxSnowCard_On() && AvPxBuildUpCardInputs.made)
+		{
+			change(AvPxBuildUpCardInputs);
+		}
+	}
+
+	// one press sent, or counted past the frame's cap
+	void StampToCard(AvPxBuildUpCardStamp const &stamp)
+	{
+		SendToCard([&](AvPxBuildUpCard &card)
+		{
+			if ((int)card.stamps.size() < kAvPxCardMostStamps)
+			{
+				card.stamps.push_back(stamp);
+			}
+			else
+			{
+				card.stampsDropped++;
+			}
+		});
+	}
+
 	// The snow lying at a place of the world (mm), from the build-up's cell there
 	double SnowAt(double x, double z)
 	{
@@ -673,6 +700,7 @@ namespace
 				trailChange.swap(shifted);
 				AvPxTrail.originX = newX;
 				AvPxTrail.originZ = newZ;
+				SendToCard([&](AvPxBuildUpCard &card) { card.trailShiftX += shiftX; card.trailShiftZ += shiftZ; });
 				moved = true;
 			}
 		}
@@ -716,6 +744,11 @@ namespace
 			double const dirX = dx / travelled, dirZ = dz / travelled, side = w.left ? -1.0 : 1.0;
 			double const footX = x - dirZ * side * gait.side, footZ = z + dirX * side * gait.side;
 			double const snow = SnowAt(footX, footZ);
+
+			// the card is sent every stride, and decides by its own snow there (the press below is the same: 85% of the snow, a rim 12% of it, at most
+			// 30 mm, nothing on 4 mm or less)
+			StampToCard({ 0, (float)footX, (float)footZ, (float)dirX, (float)dirZ, (float)-dirZ, (float)dirX, (float)(gait.length * 0.5), (float)(gait.width * 0.5),
+				0.85f, 0.0f, 0.12f, 30.0f, 4.0f });
 
 			if (snow > 4.0)
 			{
@@ -799,6 +832,11 @@ namespace
 
 				double const snow = SnowAt(x, z);
 
+				// the card is sent every object lying still on the ground, and decides by its own snow there (as below: pressed past the whole of it by
+				// 20 mm, a rim a quarter of it, at most 80 mm, nothing on 2 mm or less)
+				StampToCard({ 1, (float)x, (float)z, (float)(sideA.vx / lenA), (float)(sideA.vz / lenA), (float)(sideB.vx / lenB), (float)(sideB.vz / lenB),
+					(float)halfX, (float)halfZ, 1.0f, 20.0f, 0.25f, 80.0f, 2.0f });
+
 				if (snow > 2.0)
 				{
 					// pressed past the whole of the snow there (a print presses 85%), so the drawing can tell an object's place, bare to the ground, from a dent
@@ -825,6 +863,7 @@ namespace
 		// THEY FILL BACK slowly: snow falls into a print as fast as round it, so a print keeps its depth under the snow; the wind smooths it, at 15% of
 		// the snowfall's rate (a rim settles at 10%)
 		double const fill = 0.15 * rate * seconds;
+		SendToCard([&](AvPxBuildUpCard &card) { card.trailFill += fill; });
 		bool filled = false;
 
 		for (float &change : trailChange)
@@ -2980,6 +3019,36 @@ static void StepNow(double seconds)
 				m.changedZ1 = z1;
 				m.version++;
 			}
+		}
+	}
+}
+
+// THE SNOW IN THE AIR (for the card's check, snow_card_draw.cpp): what has fallen off each lip and not landed yet, by the cell it will land on, mm. The
+// processor's snow lands after its fall (a few tenths of a second), the card's in the same step, so the check counts this as landed to compare like
+// with like. byCell is the one map's size; empty when there isn't one map
+void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
+{
+	byCell->clear();
+
+	if (AvPxBuildUpModules.size() != 1)
+	{
+		return;
+	}
+
+	byCell->assign(AvPxBuildUpModules[0].snow.size(), 0.0f);
+
+	for (size_t li = 0; li < AvPxBuildUpLips.size() && li < falling.size(); li++)
+	{
+		AvPxBuildUpLip const &lip = AvPxBuildUpLips[li];
+
+		if (lip.lowModule != 0 || lip.lowCell < 0 || (size_t)lip.lowCell >= byCell->size())
+		{
+			continue;
+		}
+
+		for (Falling const &f : falling[li])
+		{
+			(*byCell)[(size_t)lip.lowCell] += (float)f.snow;
 		}
 	}
 }

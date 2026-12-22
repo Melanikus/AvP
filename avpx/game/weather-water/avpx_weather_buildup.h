@@ -159,6 +159,21 @@ extern std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 extern int AvPxBuildUpLayers;    // AvPxBuildUpLayer bits on in this run
 extern double AvPxBuildUpTime;   // seconds of build-up so far in this level (paused when the game is)
 
+// ONE PRESS INTO THE SNOW, as the card is sent it (AvPxBuildUpCard's stamps): a FOOT is an ellipse, a along (ax, az) and b along (bx, bz), the soft
+// print's profile (the processor's StampFoot); an OBJECT is a rectangle, halfA along (ax, az) and halfB along (bx, bz), its place kept clear (StampObject).
+// Each is pressed in by pressShare x the snow there + pressAdd mm, with a rim of rimShare x the snow there, at most rimMost mm, and only where the snow
+// there is deeper than least mm: the numbers the processor's own presses use, so the card's prints match them
+struct AvPxBuildUpCardStamp
+{
+	int kind;                    // 0 a foot, 1 an object
+	float x, z;                  // its middle, world units
+	float ax, az, bx, bz;        // its two ways, flat, unit
+	float halfA, halfB;          // its half sizes along them, mm
+	float pressShare, pressAdd, rimShare, rimMost, least;
+};
+
+int const kAvPxCardMostStamps = 1024;   // stamps sent to the card in one frame at most (the processor's own caps keep a frame far under it)
+
 // THE BUILD-UP ON THE CARD (2026-12-22, asked for in these words: "I want our vertex shader to be a vertex shader and do all this stuff on GPU and we
 // just send data to update and never download back"). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
 // by passes over pictures a texel a cell (avpx/renderer/shared/snow_card_draw.cpp, shaders/hlsl/snowCard*.psh), so the snow there never comes back to
@@ -180,8 +195,20 @@ struct AvPxBuildUpCard
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
 	double seconds = 0.0;         // the build-up's own time when the card's steps were last added: a card that starts again (a lost device) starts there
+
+	// THE TRAILS ON THE CARD (the prints and the objects' places, AvPxTrail above): the processor still decides who presses where (a character's
+	// stride, an object lying still: the game's own state), and sends each press as a stamp; the card reads its own snow there to know how deep, so
+	// the snow's depth never comes back. Sent since the card last took them, and taken (cleared) by it each frame
+	std::vector<AvPxBuildUpCardStamp> stamps;   // at most kAvPxCardMostStamps; past it counted in stampsDropped
+	long long stampsDropped = 0;
+	int trailShiftX = 0, trailShiftZ = 0;       // texels the trail's window moved since the card last took it (its texel (x, z) is now the old (x + shiftX, z + shiftZ))
+	double trailFill = 0.0;                     // mm the prints have filled back since the card last took it (15% of the snowfall's rate; a rim settles at 10%)
 };
 extern AvPxBuildUpCard AvPxBuildUpCardInputs;
+
+// The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
+// For the card's check, which lands its snow in the same step
+void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell);
 
 // At the level's start, after the roof maps (game.cpp), on the game's thread: a map for every weathered module and its edges, all dry
 // The water or snow (layer: kAvPxBuildUpFlood or kAvPxBuildUpSnow) over a point (x, z, world units) of a floor (its place in AvPxBuildUpFloors),
