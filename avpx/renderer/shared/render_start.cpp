@@ -240,6 +240,14 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 #else
 	d3d.heightFogEffect = kNullEffectID;   // Direct3D 9 draws the fog alone, for now (it reads the frame's depth as a picture, INTZ)
 #endif
+	// the snow's build-up on the card (snow_card_draw.cpp): passes over pictures a texel a cell, drawn as one rectangle as the light passes are; a folder or a
+	// card without them: the build-up stays on the processor, and the log says so
+	d3d.snowCardFallEffect = d3d.effectSystem->Add("snowCardFall", "shadowBlur.vsh", "snowCardFall.psh", d3d.mainDecl);
+	d3d.snowCardLipsEffect = d3d.effectSystem->Add("snowCardLips", "shadowBlur.vsh", "snowCardLips.psh", d3d.mainDecl);
+	d3d.snowCardReadEffect = d3d.effectSystem->Add("snowCardRead", "shadowBlur.vsh", "snowCardRead.psh", d3d.mainDecl);
+	d3d.snowCardSeedEffect = d3d.effectSystem->Add("snowCardSeed", "shadowBlur.vsh", "snowCardSeed.psh", d3d.mainDecl);
+	d3d.snowCardCheckEffect = d3d.effectSystem->Add("snowCardCheck", "shadowBlur.vsh", "snowCardCheck.psh", d3d.mainDecl);
+	d3d.snowCardTrailEffect = d3d.effectSystem->Add("snowCardTrail", "shadowBlur.vsh", "snowCardTrail.psh", d3d.mainDecl);
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so

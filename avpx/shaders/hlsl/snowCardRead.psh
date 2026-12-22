@@ -1,0 +1,58 @@
+// snowCardRead.psh: THE SNOW THE DRAWING READS, carried under the cover. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// The snow builds up only on cells open to the sky, so under a roof's edge or a beam a cell's snow is 0, and read at the snow's corners that 0 brought
+// the snow down along the cells' zigzag before the exact cover line was reached. So the picture the drawing reads gives every cell that isn't open the
+// mean of its given neighbours (all eight round it), two rings of cells out from the open ones, in two passes:
+//   the first (Ring.x = 0) reads the snow: an open cell keeps its own; another takes its open neighbours' mean, or -1 when it has none (not given yet);
+//   the second (Ring.x = 1) reads the first: a cell given a number keeps it; one at -1 takes its given neighbours' mean, or 0 when it has none.
+// An open cell's snow is never changed, so a drift's top doesn't spread: only the cells past the open ones are filled. Further in, 0.
+
+#include "snowCard.fxh"
+
+sampler2D From : register(s0);    // the first pass: the snow, mm; the second: the first pass's picture
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0)
+
+float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second
+
+// whether cell's number is given, and the number
+bool Given(float2 cell, out float value)
+{
+    float4 at = AtCell(cell);
+    value = tex2Dlod(From, at).r;
+    return (Ring.x < 0.5f) ? (tex2Dlod(Cells, at).r > 0.5f) : (value >= 0.0f);
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 cell = floor(pixel);
+    float own;
+
+    if (Given(cell, own))
+    {
+        return float4(own, 0.0f, 0.0f, 0.0f);
+    }
+
+    float sum = 0.0f, count = 0.0f;
+
+    for (int dz = -1; dz <= 1; dz++)
+    {
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            float2 next = cell + float2((float)dx, (float)dz);
+            float theirs;
+
+            if ((dx != 0 || dz != 0) && OnMap(next) && Given(next, theirs))
+            {
+                sum += theirs;
+                count += 1.0f;
+            }
+        }
+    }
+
+    if (count > 0.0f)
+    {
+        return float4(sum / count, 0.0f, 0.0f, 0.0f);
+    }
+
+    return float4((Ring.x < 0.5f) ? -1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+}

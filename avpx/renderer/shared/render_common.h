@@ -164,6 +164,14 @@ struct RenderCommon
 	effectID_t				skyVolumeEffect;        // floodSnowVolume.vsh with floodSnowVolume.psh (the sky's shadow volumes, counted in the stencil for the snow's cover; added 2026-12-22)
 	effectID_t				wallSnowEffect;         // floodSnowWall.vsh with floodSnowWall.psh (the side snow on the walls and steep faces; added 2026-12-22)
 	effectID_t				heightFogEffect;        // shadowBlur.vsh with floodSnowFog.psh (the height fog over the whole screen, read from the frame's depth: height_fog.h; added 2026-12-22)
+	// the snow's build-up on the card (snow_card_draw.cpp; added 2026-12-22), each a pass over a picture a texel a cell with shadowBlur.vsh: it falls and
+	// spreads, it falls off the lips, it is carried under the cover for the drawing to read, it starts again at a time, and the corner view that checks it
+	effectID_t				snowCardFallEffect;     // snowCardFall.psh
+	effectID_t				snowCardLipsEffect;     // snowCardLips.psh
+	effectID_t				snowCardReadEffect;     // snowCardRead.psh
+	effectID_t				snowCardSeedEffect;     // snowCardSeed.psh
+	effectID_t				snowCardCheckEffect;    // snowCardCheck.psh
+	effectID_t				snowCardTrailEffect;    // snowCardTrail.psh (the prints and the objects' places on the card)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)

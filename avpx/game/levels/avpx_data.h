@@ -219,12 +219,18 @@ void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn rig
 // In the frame's last drawing, just before the rain: the flood, the snow and the bridge strips of the rain and snow proof of concept (renderer/shared/flood_snow_draw.cpp;
 // Direct3D 9 only, for now: any other renderer draws none of it)
 // At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, not on the first frame
+// The snow's build-up on the card (renderer/shared/snow_card_draw.cpp; -dev -rendersnowcard, snow_card.h): each frame just before the snow is drawn, the
+// steps the build-up counted, taken on the card; and after the drips, the corner view that checks the card's snow against the processor's
 #ifdef USE_D3D9
 void AvPxFloodSnow_DrawOnCard();
 void AvPxFloodSnow_MakeOnCard();
+void AvPxSnowCard_Step();
+void AvPxSnowCard_DrawCheck();
 #else
 inline void AvPxFloodSnow_DrawOnCard() {}
 inline void AvPxFloodSnow_MakeOnCard() {}
+inline void AvPxSnowCard_Step() {}
+inline void AvPxSnowCard_DrawCheck() {}
 #endif
 
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,

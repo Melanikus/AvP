@@ -778,8 +778,10 @@ namespace
 {
 	const bool kDrawBalls = true;            // the snow's balls are drawn
 	const float kBallsFarthest = 40000.0f;   // mm: a stretch farther than this from the eye is not drawn
-	const int kMostBallBoxes = 512;          // the most boxes drawn in a frame: the stretches take at most this less kAvPxSnowMostDrops, so the falling clumps always have boxes (they come after the stretches, and used to find none when the stretches filled it)
-	const size_t kMostDrawnStretches = 256;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
+	const int kBoxGroup = 12;                // the balls of a box that set it, along a stretch: a box is about a metre when the lip has 12 balls a metre (a box holds 24 balls at most)
+	const int kBoxContext = 4;               // and the balls on each side of them that only join the fields (kBoxGroup + two of these must fit the box's 24)
+	const int kMostBallBoxes = 1536;         // the most boxes drawn in a frame (it was 512 with 4 balls a metre; the lip's balls are denser now): the stretches take at most this less kAvPxSnowMostDrops, so the falling clumps always have boxes (they come after the stretches, and used to find none when the stretches filled it)
+	const size_t kMostDrawnStretches = 512;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
 	const float kMostBoxSide = 3000.0f;      // mm: a box larger than this on a side is left out
 
 	struct BallBox
@@ -856,7 +858,7 @@ namespace
 
 static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *clock, float const *eye)
 {
-	if (!kDrawBalls || !source.snow || d3d.ballsEffect == kNullEffectID)
+	if (!kDrawBalls || !AvPxSnowBallsDrawn() || !source.snow || d3d.ballsEffect == kNullEffectID)
 	{
 		return;
 	}
@@ -883,7 +885,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	std::vector<BallBox> boxes;
 	int leftOut = 0;
 	// WHY SOMETHING IS NOT DRAWN, counted (the log says them): a stretch whose list does not fit, one past the 40 m, one past the nearest 256, a box with no ball grown yet, a box too large
-	int notFit = 0, farAway = 0, pastNearest = 0, noBallGrown = 0, tooLarge = 0, ballsGrown = 0;
+	int notFit = 0, farAway = 0, pastNearest = 0, noBallGrown = 0, tooLarge = 0, ballsGrown = 0, ballsInBoxes = 0, mostInABox = 0;
 	float nearestDistance = 1e30f;
 
 	for (AvPxSnowBall const &ball : AvPxSnowBalls)
@@ -942,13 +944,13 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		AvPxSnowStretch const &stretch = AvPxSnowStretches[nearest.second];
 		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
 
-		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes - kAvPxSnowMostDrops; g0 += 4)
+		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes - kAvPxSnowMostDrops; g0 += kBoxGroup)
 		{
-			int const g1 = g0 + 4 < count ? g0 + 4 : count;
+			int const g1 = g0 + kBoxGroup < count ? g0 + kBoxGroup : count;
 			BallBox box = BallBoxNew();
 
-			// the group's four, which set the box, and two of each side, which only join the fields
-			for (int b = (g0 - 2 > 0 ? g0 - 2 : 0); b < (g1 + 2 < count ? g1 + 2 : count); b++)
+			// the group's balls, which set the box, and kBoxContext on each side, which only join the fields
+			for (int b = (g0 - kBoxContext > 0 ? g0 - kBoxContext : 0); b < (g1 + kBoxContext < count ? g1 + kBoxContext : count); b++)
 			{
 				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
 
@@ -974,6 +976,8 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 				continue;
 			}
 
+			ballsInBoxes += box.count;
+			mostInABox = box.count > mostInABox ? box.count : mostInABox;
 			boxes.push_back(box);
 		}
 	}
@@ -1085,7 +1089,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	{
 		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " +
 		          std::to_string(AvPxSnowDrops.size()) + " drops; drawn in " + std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
-		          " lists that did not fit, " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
+		          " lists that did not fit, " + std::to_string(ballsInBoxes) + " balls in the stretches' boxes (at most " + std::to_string(mostInABox) + " in one, of 24; the box cap is " + std::to_string(kMostBallBoxes) + "), " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
 		          std::to_string(farAway) + " stretches over 40 m away and " + std::to_string(noBallGrown) + " boxes with no ball grown yet; the nearest stretch is " +
 		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye; " + std::to_string(dropsDrawn) + " of the " + std::to_string(AvPxSnowDrops.size()) + " drops drawn");
 
@@ -1244,7 +1248,9 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::kMostGroundVertices) + "), " +
 				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::kMostGroundIndices) +
 				          "), " + std::to_string(fineStats.weldedAway) + " copies welded away, " + std::to_string(fineStats.droppedPieces) + " pieces not made for the caps, made in " +
-				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string()));
+				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string())
+				          + (fineStats.tJoinTriangles || fineStats.tJoinCapped ? "; the exact way's joins: " + std::to_string(fineStats.tJoinTriangles) + " triangles split for "
+				             + std::to_string(fineStats.tJoinCorners) + " corners lying on their edges (no grow), " + std::to_string(fineStats.tJoinCapped) + " left for the caps" : std::string()));
 
 				if (FloodSnow::kFineCut)
 				{

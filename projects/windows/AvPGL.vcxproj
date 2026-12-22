@@ -489,6 +489,7 @@
     <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_feel.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\projload.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\snow_card_draw.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\strategy_chunk.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\system.cpp" />
     <ClCompile Include="..\..\avpx\game\player\user_io.cpp" />

@@ -123,6 +123,8 @@
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
+#include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
+#include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -823,6 +825,31 @@ int Game_Main(char *lpCmdLine)
 			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
 				"the side snow green, the flood cyan");
 		}
+		// HOW DENSE THE SNOW'S EDGE IS, -dev -rendersnowballs=N: balls a metre along an edge, big and small in turn (avpx_snow_balls.h), a whole number from
+		// kAvPxSnowBallsLeastPerMetre to kAvPxSnowBallsMostPerMetre; anything else keeps the first number and says so (added 2026-12-22 for the AvP port)
+		if (char const *const ballsSwitch = devNumber("-rendersnowballs="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(ballsSwitch + strlen("-rendersnowballs="), &afterNumber, 10);
+			bool const whole = afterNumber && afterNumber != ballsSwitch + strlen("-rendersnowballs=") && (*afterNumber == '\0' || *afterNumber == ' ' || *afterNumber == '\t');
+
+			if (whole && asked == 0)
+			{
+				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
+				AvPxSnowBallsDrawn() = false;
+				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; J's SNOW NO BALLS place draws them again");
+			}
+			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
+			{
+				AvPxSnowBallsPerMetre() = (int)asked;
+				LogString("snow balls: " + std::to_string(asked) + " a metre along the snow's edge (-rendersnowballs)");
+			}
+			else
+			{
+				LogString("snow balls: -rendersnowballs= takes 0 (none drawn) or a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
+					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre");
+			}
+		}
 		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the map when not said). Only those
 		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
 		if (char const *const coverSwitch = devNumber("-rendersnowcover="))
@@ -875,6 +902,21 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString("height fog: -renderfog= takes height, so it stays off");
 			}
+		}
+		// THE SNOW'S BUILD-UP ON THE CARD from the start, -dev -rendersnowcard (snow_card.h): the card steps the snow itself, beside the processor's own
+		// steps, and a view in the screen's corner shows where the two differ (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (devSwitch("-rendersnowcard"))
+		{
+			AvPxSnowCard_On() = true;
+			AvPxSnowMap_On() = true;
+			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the little map shows it, red where the card has more "
+				"than the processor and blue where less");
+		}
+		// THE LITTLE MAP from the start, -dev -rendersnowmap (snow_card.h): the level's snow from above in the screen's top-left corner, the player a yellow dot
+		if (devSwitch("-rendersnowmap"))
+		{
+			AvPxSnowMap_On() = true;
+			LogString("snow map: on from the start (-rendersnowmap): the level's snow from above in the screen's top-left corner, grey by depth, you a yellow dot");
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

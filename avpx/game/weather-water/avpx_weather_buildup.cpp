@@ -13,6 +13,8 @@
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
+#include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
+#include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -40,6 +42,7 @@ unsigned AvPxSnowBallsVersion = 0;
 std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
+AvPxBuildUpCard AvPxBuildUpCardInputs;
 
 namespace
 {
@@ -57,6 +60,15 @@ namespace
 		double arrives;   // AvPxBuildUpTime when it lands
 		double water, snow;
 	};
+
+	// snow that fell off a lip this step, landing on its low cell once every lip has given its own (StepNow)
+	struct SnowLanding
+	{
+		int module, cell;
+		double snow;
+	};
+
+	std::vector<SnowLanding> landings;
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
@@ -521,6 +533,32 @@ namespace
 		}
 	}
 
+	// WHAT THE TRAILS SEND THE CARD (AvPxBuildUpCard): only with the card on (-dev -rendersnowcard) and a map it steps, so nothing piles up unsent
+	template <typename Change>
+	void SendToCard(Change change)
+	{
+		if (AvPxSnowCard_On() && AvPxBuildUpCardInputs.made)
+		{
+			change(AvPxBuildUpCardInputs);
+		}
+	}
+
+	// one press sent, or counted past the frame's cap
+	void StampToCard(AvPxBuildUpCardStamp const &stamp)
+	{
+		SendToCard([&](AvPxBuildUpCard &card)
+		{
+			if ((int)card.stamps.size() < kAvPxCardMostStamps)
+			{
+				card.stamps.push_back(stamp);
+			}
+			else
+			{
+				card.stampsDropped++;
+			}
+		});
+	}
+
 	// The snow lying at a place of the world (mm), from the build-up's cell there
 	double SnowAt(double x, double z)
 	{
@@ -671,6 +709,7 @@ namespace
 				trailChange.swap(shifted);
 				AvPxTrail.originX = newX;
 				AvPxTrail.originZ = newZ;
+				SendToCard([&](AvPxBuildUpCard &card) { card.trailShiftX += shiftX; card.trailShiftZ += shiftZ; });
 				moved = true;
 			}
 		}
@@ -714,6 +753,11 @@ namespace
 			double const dirX = dx / travelled, dirZ = dz / travelled, side = w.left ? -1.0 : 1.0;
 			double const footX = x - dirZ * side * gait.side, footZ = z + dirX * side * gait.side;
 			double const snow = SnowAt(footX, footZ);
+
+			// the card is sent every stride, and decides by its own snow there (the press below is the same: 85% of the snow, a rim 12% of it, at most
+			// 30 mm, nothing on 4 mm or less)
+			StampToCard({ 0, (float)footX, (float)footZ, (float)dirX, (float)dirZ, (float)-dirZ, (float)dirX, (float)(gait.length * 0.5), (float)(gait.width * 0.5),
+				0.85f, 0.0f, 0.12f, 30.0f, 4.0f });
 
 			if (snow > 4.0)
 			{
@@ -797,6 +841,11 @@ namespace
 
 				double const snow = SnowAt(x, z);
 
+				// the card is sent every object lying still on the ground, and decides by its own snow there (as below: pressed past the whole of it by
+				// 20 mm, a rim a quarter of it, at most 80 mm, nothing on 2 mm or less)
+				StampToCard({ 1, (float)x, (float)z, (float)(sideA.vx / lenA), (float)(sideA.vz / lenA), (float)(sideB.vx / lenB), (float)(sideB.vz / lenB),
+					(float)halfX, (float)halfZ, 1.0f, 20.0f, 0.25f, 80.0f, 2.0f });
+
 				if (snow > 2.0)
 				{
 					// pressed past the whole of the snow there (a print presses 85%), so the drawing can tell an object's place, bare to the ground, from a dent
@@ -823,6 +872,7 @@ namespace
 		// THEY FILL BACK slowly: snow falls into a print as fast as round it, so a print keeps its depth under the snow; the wind smooths it, at 15% of
 		// the snowfall's rate (a rim settles at 10%)
 		double const fill = 0.15 * rate * seconds;
+		SendToCard([&](AvPxBuildUpCard &card) { card.trailFill += fill; });
 		bool filled = false;
 
 		for (float &change : trailChange)
@@ -1079,6 +1129,117 @@ namespace
 					+ (b < ballFloating.size() && ballFloating[b] ? ", HANGING (never grown)" : ""));
 			}
 		}
+	}
+}
+
+namespace
+{
+	double cardOwed = 0.0;   // seconds the card's steps haven't covered yet (AvPxBuildUp_Step), kept apart from the processor's own
+	double cardTime = 0.0;   // the build-up's time the card's steps have reached
+
+	// THE CARD'S INPUTS (AvPxBuildUpCard, the header): the level's one map, a picture's worth of numbers a cell, from the same arrays and numbers the
+	// steps use (StepNow), so the card's passes do what the steps do. Snow only (the flood stays on the processor), one map only, and no larger a side
+	// than the drawing takes (kFloodSnowMostCellsAside): past any of those the card has nothing, and the log says why.
+	void MakeCardInputs()
+	{
+		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+		unsigned const nextVersion = card.version + 1u;
+		card = AvPxBuildUpCard();
+		card.version = nextVersion;
+		cardOwed = 0.0;
+		cardTime = 0.0;
+
+		if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || AvPxBuildUpModules.size() != 1 || snowShare.size() != 1 || snowCap.size() != 1)
+		{
+			LogString("AvPx build-up on the card: nothing to step (" + std::string(!(AvPxBuildUpLayers & kAvPxBuildUpSnow) ? "no snow" : "not one map") + ")");
+			return;
+		}
+
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+		size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+
+		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside || m.open.size() != cells
+			|| m.groundY.size() != cells || snowShare[0].size() != cells || snowCap[0].size() != cells)
+		{
+			LogString("AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
+				+ std::to_string(kFloodSnowMostCellsAside) + " a side or with an array short)");
+			return;
+		}
+
+		card.cellsX = m.cellsX;
+		card.cellsZ = m.cellsZ;
+		card.cells.resize(cells * 4u);
+		card.lips.assign(cells * 4u, -1.0f);
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			card.cells[c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
+			card.cells[c * 4u + 1u] = snowShare[0][c];
+			card.cells[c * 4u + 2u] = std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
+			card.cells[c * 4u + 3u] = (float)m.groundY[c];
+		}
+
+		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
+		// gives it all to the first, as the steps do (the second finds it already at its hold); a low cell takes at most three high cells'
+		std::vector<uint8_t> given(cells, 0);
+
+		for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+		{
+			if (lip.module != 0 || lip.lowModule != 0 || lip.highCell < 0 || lip.lowCell < 0 || (size_t)lip.highCell >= cells || (size_t)lip.lowCell >= cells
+				|| given[(size_t)lip.highCell])
+			{
+				continue;
+			}
+
+			given[(size_t)lip.highCell] = 1;
+			card.lips[(size_t)lip.highCell * 4u] = (float)kAvPxSnowLipHold;
+			bool placed = false;
+
+			for (size_t k = 1; k < 4 && !placed; k++)
+			{
+				float &slot = card.lips[(size_t)lip.lowCell * 4u + k];
+
+				if (slot < 0.0f)
+				{
+					slot = (float)lip.highCell;   // exact as a float: a map has at most 512 x 512 cells, far under 2^24
+					placed = true;
+				}
+			}
+
+			card.landingsDropped += placed ? 0 : 1;
+		}
+
+		card.addedPerStep = (float)(rate * kSubStep);
+		card.spread = (float)kSnowSpread;
+		card.stepUp = (float)kAvPxBuildUpStep;
+		card.stepSeconds = (float)kSubStep;
+		card.mostSteps = kMostSubSteps;
+		card.made = true;
+
+		// the lips' falls, measured (a lip's snow once stayed in the air for its whole fall; the water still does): the longest, its drop, and how many over 2 s
+		{
+			float longest = 0.0f;
+			int longestDrop = 0;
+			long long overTwo = 0;
+
+			for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+			{
+				overTwo += lip.fallSeconds > 2.0f ? 1 : 0;
+
+				if (lip.fallSeconds > longest)
+				{
+					longest = lip.fallSeconds;
+					longestDrop = lip.footY - lip.y;
+				}
+			}
+
+			LogString("AvPx build-up: the lips' falls: the longest " + std::to_string(longest) + " s (a drop of " + std::to_string(longestDrop) + " mm), "
+				+ std::to_string(overTwo) + " of " + std::to_string(AvPxBuildUpLips.size()) + " over 2 s; their snow lands in the step it falls off (the water after its fall)");
+		}
+
+		LogString("AvPx build-up on the card: inputs made for a map of " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, "
+			+ std::to_string(AvPxBuildUpLips.size()) + " lips (" + std::to_string(card.landingsDropped) + " past a low cell's three), "
+			+ std::to_string(card.addedPerStep) + " mm a step at share 1, version " + std::to_string(card.version));
 	}
 }
 
@@ -2254,7 +2415,31 @@ void AvPxBuildUp_Make()
 			ballDropStep.resize(n);
 		};
 
-		// LIP BALLS, along the real ends of the snowed floors (each floor edge flagged outer, where no other floor lies along it), one every 25 cm
+		// a stretch closed: kept, or past the cap its balls cut back off (counted); the next one starts after it
+		auto closeStretch = [&](AvPxSnowStretch &s)
+		{
+			if (s.count > 0)
+			{
+				if ((int)AvPxSnowStretches.size() < kAvPxSnowMostStretches)
+				{
+					AvPxSnowStretches.push_back(s);
+				}
+				else
+				{
+					trimBalls((size_t)s.firstBall);
+					stretchesPastCap++;
+				}
+			}
+
+			s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
+		};
+
+		// HOW DENSE (the knob, avpx_snow_balls.h): balls a metre, held to its bounds whatever it was set to; the ends take as many a 25 cm side
+		int const perMetre = std::max(kAvPxSnowBallsLeastPerMetre, std::min(kAvPxSnowBallsMostPerMetre, AvPxSnowBallsPerMetre()));
+		int const endBallsASide = std::max(1, (int)std::lround((double)perMetre * 0.25));
+		long long bigBalls = 0;
+
+		// LIP BALLS, along the real ends of the snowed floors (each floor edge flagged outer, where no other floor lies along it), perMetre a metre
 		// (seeded a little this way or that), and only where the floor really drops away: a line dropped 30 cm out from the edge meets ground 45 cm
 		// or more below it. Each outer edge is a chain, in order along it, in stretches of up to kAvPxSnowBallsPerStretch balls. Never from the
 		// steps between the map's cells (on a slope those are no edge at all)
@@ -2306,12 +2491,15 @@ void AvPxBuildUp_Make()
 					oz = -oz;
 				}
 
-				int const count = std::max(1, (int)std::floor(length / 250.0));
+				// perMetre balls a metre (the knob, avpx_snow_balls.h), BIG AND SMALL IN TURN: the even ones big, the odd ones between them small, so the
+				// lip bubbles at two scales
+				int const count = std::max(1, (int)std::floor(length / 1000.0 * (double)perMetre));
 				AvPxSnowStretch s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
 
 				for (int k = 0; k < count; k++)
 				{
 					long long const seedA = (long long)std::lround(midX) + 7919LL * k, seedB = (long long)std::lround(midZ) + 104729LL * (long long)fi;
+					bool const big = (k % 2) == 0;
 					double const t = (k + 0.5 + (Hash01(seedA, seedB) - 0.5) * 0.3) / count;
 					double const x = f.x[i] + ex * t, z = f.z[i] + ez * t, y = f.y[i] + (f.y[j] - f.y[i]) * t;
 
@@ -2359,10 +2547,14 @@ void AvPxBuildUp_Make()
 					ballCell.push_back((size_t)(icz * cellsX + icx));
 					ballLip.push_back(-1);
 					ballFootY.push_back((float)foot);
-					ballGrow.push_back((float)(0.8 + 0.4 * Hash01(seedA + 11, seedB)));
-					ballLeanShare.push_back((float)(0.6 + 0.8 * Hash01(seedA + 23, seedB)));
-					// about one ball in four drops; each at its own first mark (12 to 22 cm of snow), then every 6 to 15 cm more
-					bool const drops = Hash01(seedA + 37, seedB) < 0.25;
+					// a big one 0.9 to 1.3 of its size, a small one 0.5 to 0.7 (about 60% of a big one: smaller, the smooth union melts it into its big neighbours and it
+					// isn't seen); a small one leans out half as far
+					ballGrow.push_back((float)(big ? 0.9 + 0.4 * Hash01(seedA + 11, seedB) : 0.5 + 0.2 * Hash01(seedA + 11, seedB)));
+					ballLeanShare.push_back((float)((big ? 1.0 : 0.5) * (0.6 + 0.8 * Hash01(seedA + 23, seedB))));
+					bigBalls += big ? 1 : 0;
+					// only big ones drop, about one a metre whatever the knob (the first edge: 4 a metre, one in four); each at its own first mark (12 to
+					// 22 cm of snow), then every 6 to 15 cm more
+					bool const drops = big && Hash01(seedA + 37, seedB) < std::min(1.0, 2.0 / (double)perMetre);
 					ballLastDrop.push_back(0.0f);
 					ballNextDrop.push_back((float)(120.0 + 100.0 * Hash01(seedA + 41, seedB)));
 					ballDropStep.push_back(drops ? (float)(60.0 + 90.0 * Hash01(seedA + 53, seedB)) : 0.0f);
@@ -2431,7 +2623,7 @@ void AvPxBuildUp_Make()
 
 							int const sideX[4] = { 1, -1, 0, 0 }, sideZ[4] = { 0, 0, 1, -1 };
 
-							for (int d = 0; d < 4 && s.count < kAvPxSnowBallsPerStretch; d++)
+							for (int d = 0; d < 4; d++)
 							{
 								int const nx = fx + sideX[d], nz = fz + sideZ[d];
 								bool const closed = nx < 0 || nz < 0 || nx >= rowLength || nz >= mm.cellsZ * fine || !mm.openFine[(size_t)nz * rowLength + nx];
@@ -2441,35 +2633,38 @@ void AvPxBuildUp_Make()
 									continue;
 								}
 
-								float const x = (float)(mm.originX + (fx + 0.5 + 0.5 * sideX[d]) * sub), z = (float)(mm.originZ + (fz + 0.5 + 0.5 * sideZ[d]) * sub);
-								AvPxSnowBall ball = { x, (float)mm.groundY[c], z, 0.0f, (float)sideX[d], (float)sideZ[d], 0.0f, kAvPxSnowBallEnd, (int)AvPxSnowStretches.size() };
-								AvPxSnowBalls.push_back(ball);
-								ballCell.push_back(c);
-								ballLip.push_back(-1);
-								ballFootY.push_back(0.0f);
-								ballGrow.push_back((float)(0.8 + 0.4 * Hash01((long long)std::lround(x), (long long)std::lround(z))));
-								ballLeanShare.push_back(1.0f);
-								ballLastDrop.push_back(0.0f);
-								ballNextDrop.push_back(0.0f);
-								ballDropStep.push_back(0.0f);
-								s.count++;
+								// along the side (a subcell's, 25 cm), as many as the knob gives a metre, big and small in turn; a full stretch is closed and
+								// the cell's balls go on in the next (the first edge had one a side, and a cell's past its stretch's 16 were left out)
+								for (int q = 0; q < endBallsASide; q++)
+								{
+									double const along = (q + 0.5) / endBallsASide - 0.5;   // -0.5 to 0.5 of the side, across the way out
+									float const x = (float)(mm.originX + (fx + 0.5 + 0.5 * sideX[d] + along * (double)std::abs(sideZ[d])) * sub);
+									float const z = (float)(mm.originZ + (fz + 0.5 + 0.5 * sideZ[d] + along * (double)std::abs(sideX[d])) * sub);
+									long long const seedA = (long long)std::lround(x), seedB = (long long)std::lround(z);
+									bool const big = ((q + fx + fz) % 2) == 0;
+									AvPxSnowBall ball = { x, (float)mm.groundY[c], z, 0.0f, (float)sideX[d], (float)sideZ[d], 0.0f, kAvPxSnowBallEnd, (int)AvPxSnowStretches.size() };
+									AvPxSnowBalls.push_back(ball);
+									ballCell.push_back(c);
+									ballLip.push_back(-1);
+									ballFootY.push_back(0.0f);
+									ballGrow.push_back((float)(big ? 0.8 + 0.4 * Hash01(seedA, seedB) : 0.5 + 0.2 * Hash01(seedA, seedB)));
+									ballLeanShare.push_back(1.0f);
+									ballLastDrop.push_back(0.0f);
+									ballNextDrop.push_back(0.0f);
+									ballDropStep.push_back(0.0f);
+									bigBalls += big ? 1 : 0;
+									s.count++;
+
+									if (s.count >= kAvPxSnowBallsPerStretch)
+									{
+										closeStretch(s);
+									}
+								}
 							}
 						}
 					}
 
-					if (s.count == 0)
-					{
-						continue;
-					}
-
-					if ((int)AvPxSnowStretches.size() >= kAvPxSnowMostStretches)
-					{
-						trimBalls((size_t)s.firstBall);
-						stretchesPastCap++;
-						continue;
-					}
-
-					AvPxSnowStretches.push_back(s);
+					closeStretch(s);
 				}
 			}
 		}
@@ -2518,9 +2713,20 @@ void AvPxBuildUp_Make()
 		}
 
 		AvPxSnowBallsVersion = 1;
-		LogString("AvPx build-up: the snow's edge as balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(lipBalls) + " on the floors' real ends where the ground drops 45 cm or more, "
-			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, "
-			+ std::to_string(stretchesPastCap) + " stretches past the cap, " + std::to_string(ballsFloating) + " hanging more than "
+		// the big ones counted again from what is kept (a stretch past the cap was cut back off): a big one's size is 0.8 or more, a small one's 0.7 at most
+		bigBalls = 0;
+
+		for (float const grow : ballGrow)
+		{
+			bigBalls += grow >= 0.75f ? 1 : 0;
+		}
+
+		LogString("AvPx build-up: the snow's edge as balls, " + std::to_string(perMetre) + " a metre (-rendersnowballs; big and small in turn), " + std::to_string(endBallsASide)
+			+ " a 25 cm side where the sky closes: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(bigBalls) + " big, "
+			+ std::to_string((long long)AvPxSnowBalls.size() - bigBalls) + " small; " + std::to_string(lipBalls) + " on the floors' real ends where the ground drops 45 cm or more, "
+			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches of up to "
+			+ std::to_string(kAvPxSnowBallsPerStretch) + ", " + std::to_string(stretchesPastCap) + " stretches past the cap of " + std::to_string(kAvPxSnowMostStretches) + ", "
+			+ std::to_string(ballsFloating) + " hanging more than "
 			+ std::to_string((int)kBallMostAboveGround) + " mm over the ground under them (never grown)");
 	}
 
@@ -2532,6 +2738,8 @@ void AvPxBuildUp_Make()
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsByADoor) + " left bare by a doorway (of " + std::to_string(doorBoxes.size()) + " door faces), " + std::to_string(wallsTiny) + " too low to hold a coat, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
+
+	MakeCardInputs();
 }
 
 // The step itself; AvPxBuildUp_Step (at the end) times it for the log
@@ -2739,7 +2947,6 @@ static void StepNow(double seconds)
 			std::vector<double> &water = waterDepth[(size_t)lip.module];
 			std::vector<double> &snow = snowDepth[(size_t)lip.module];
 			std::vector<double> &lowWater = waterDepth[(size_t)lip.lowModule];   // the low cell's own map: this one, or the next module's
-			std::vector<double> &lowSnow = snowDepth[(size_t)lip.lowModule];
 			Falling off = { AvPxBuildUpTime + lip.fallSeconds, 0.0, 0.0 };
 
 			if (flood)
@@ -2765,7 +2972,16 @@ static void StepNow(double seconds)
 			lip.flow = std::min(255, (int)std::lround(lip.litresPerSecond * 4.0));   // 64 litres a second over one lip: a full stream
 			lip.snowClumpLitres = (float)(off.snow * litresPerUnitDepth);
 
-			if (off.water > 0.0 || off.snow > 0.0)
+			// THE SNOW LANDS IN THIS STEP, after every lip has given its snow (below), not after its fall: a lip draining a roof into a deep fall had
+			// over a metre of snow in the air at once, and the card (which lands it in the same step, snow_card_draw.cpp) could never be checked against
+			// it. The clump a person sees fall is the balls' drop. The water still falls for its time
+			if (off.snow > 0.0)
+			{
+				landings.push_back({ lip.lowModule, lip.lowCell, off.snow });
+				off.snow = 0.0;
+			}
+
+			if (off.water > 0.0)
 			{
 				falling[li].push_back(off);
 			}
@@ -2775,9 +2991,19 @@ static void StepNow(double seconds)
 				Falling const landed = falling[li].front();
 				falling[li].pop_front();
 				lowWater[(size_t)lip.lowCell] = std::min<double>(lowWater[(size_t)lip.lowCell] + landed.water, kAvPxWaterFullDepth);
-				lowSnow[(size_t)lip.lowCell] = std::min<double>(lowSnow[(size_t)lip.lowCell] + landed.snow, kAvPxSnowFullDepth);
 			}
 		}
+
+		// the snow that fell off every lip this step lands, each to the most its low cell holds (its own cap: a drift against a wall holds more than the
+		// ground's full depth, and a landing on one once cut it back to that full depth). Every high cell was held to its hold first, from the same snow,
+		// so the lips' order doesn't matter (the card's two passes do the same)
+		for (SnowLanding const &l : landings)
+		{
+			std::vector<double> &lowSnow = snowDepth[(size_t)l.module];
+			lowSnow[(size_t)l.cell] = std::min<double>(lowSnow[(size_t)l.cell] + l.snow, snowCap[(size_t)l.module][(size_t)l.cell]);
+		}
+
+		landings.clear();
 
 		// What the readers see: whole units, moved only where a cell changed by kAvPxBuildUpShownStep or more (or reached its cap, or 0), with the
 		// rectangle of the cells that moved; a new version only when one did
@@ -2841,6 +3067,36 @@ static void StepNow(double seconds)
 	}
 }
 
+// THE SNOW IN THE AIR (for the card's check, snow_card_draw.cpp): what has fallen off each lip and not landed yet, by the cell it will land on, mm. The
+// processor's snow lands after its fall (a few tenths of a second), the card's in the same step, so the check counts this as landed to compare like
+// with like. byCell is the one map's size; empty when there isn't one map
+void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
+{
+	byCell->clear();
+
+	if (AvPxBuildUpModules.size() != 1)
+	{
+		return;
+	}
+
+	byCell->assign(AvPxBuildUpModules[0].snow.size(), 0.0f);
+
+	for (size_t li = 0; li < AvPxBuildUpLips.size() && li < falling.size(); li++)
+	{
+		AvPxBuildUpLip const &lip = AvPxBuildUpLips[li];
+
+		if (lip.lowModule != 0 || lip.lowCell < 0 || (size_t)lip.lowCell >= byCell->size())
+		{
+			continue;
+		}
+
+		for (Falling const &f : falling[li])
+		{
+			(*byCell)[(size_t)lip.lowCell] += (float)f.snow;
+		}
+	}
+}
+
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log
 // every 300 frames as the average and the worst, with the cells it stepped
 void AvPxBuildUp_Step(double seconds)
@@ -2857,6 +3113,25 @@ void AvPxBuildUp_Step(double seconds)
 	StepNow(seconds);
 	TrailFrame(seconds);
 	BallsFrame(seconds);
+
+	// the card's steps (AvPxBuildUpCard): counted by the same clock and the same limits as the processor's, and only counted here; the card takes them
+	// when it next draws (a frame that draws none, as in a menu, leaves them owed, never more than a frame's most)
+	if (AvPxBuildUpCardInputs.made && seconds > 0.0)
+	{
+		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+		cardOwed = std::min(cardOwed + seconds, kSubStep * kMostSubSteps);
+		int steps = 0;
+
+		while (cardOwed >= kSubStep)
+		{
+			cardOwed -= kSubStep;
+			cardTime += kSubStep;
+			steps++;
+		}
+
+		card.stepsOwed = std::min(card.mostSteps, card.stepsOwed + steps);
+		card.seconds = cardTime;
+	}
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)Platform_TicksPerSecond();
 	totalMs += ms;
 	worstMs = std::max(worstMs, ms);

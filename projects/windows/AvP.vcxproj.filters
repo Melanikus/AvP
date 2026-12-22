@@ -777,6 +777,9 @@
     <ClCompile Include="..\..\avpx\game\levels\projload.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\renderer\shared\snow_card_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
