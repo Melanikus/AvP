@@ -23,16 +23,24 @@ struct AvPxWeatherAsk
 	AvPxWeatherAsk() : kind(None), buildUp(1), density(0), crystalShare(30) {}
 };
 
-// The ask, to be read. None until the launch words have been read.
+// The launch words' ask (winmain.cpp puts it here once). None until they have been read, and when no weather word was said.
 inline AvPxWeatherAsk &AvPxWeather_AskToSet()
 {
 	static AvPxWeatherAsk ask;
 	return ask;
 }
 
+// The level's own ask: its AVPXWTHR record (weather_settings.h; projload.cpp TakeWeather puts it here, and the level's end takes it off). None for a level with no record.
+inline AvPxWeatherAsk &AvPxWeather_LevelToSet()
+{
+	static AvPxWeatherAsk ask;
+	return ask;
+}
+
+// What the run asks of the weather: the launch words' when they asked for any (a word overrides the level, all its choices together), else the level's own record's.
 inline const AvPxWeatherAsk &AvPxWeather_Ask()
 {
-	return AvPxWeather_AskToSet();
+	return AvPxWeather_AskToSet().kind != AvPxWeatherAsk::None ? AvPxWeather_AskToSet() : AvPxWeather_LevelToSet();
 }
 
 // Drops or flakes for each 100 square metres of open sky: the ask's own, or the kind's (1000 flakes, a storm that the pool then shrinks to fit; 150 drops)
