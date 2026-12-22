@@ -2754,17 +2754,28 @@ void AvPxSnowAlphaTest_PaintTheLevelRed()
 	// the colour only: the level's depth stays, so the snow is still hidden where the level is in front of it
 	// red by its distance from the eye (1 near, 0.3 at 5 m and past) when the depth can be read (height_fog_draw.cpp), so the picture carries a depth
 	// map; else flat red
-	if (!HeightFog_PaintTheLevelByDistance())
+	// (counted: a frame can miss it, the first frames of a level before its depth is ours; the log says the first miss and, at 600 frames, how many)
+	static unsigned framesTried = 0, framesShaded = 0;
+	bool const shaded = HeightFog_PaintTheLevelByDistance();
+	framesTried++;
+	framesShaded += shaded ? 1u : 0u;
+
+	if (!shaded)
 	{
 		static bool toldFlat = false;
 
 		if (!toldFlat)
 		{
-			LogString("snow alpha test: the depth can't be read, so the level is flat red, not shaded by its distance (said once)");
+			LogString("snow alpha test: frame " + std::to_string(framesTried) + " of the test: the depth couldn't be read, so that frame's level is flat red (the first miss only)");
 			toldFlat = true;
 		}
 
 		device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 0), 1.0f, 0);
+	}
+
+	if (framesTried == 600)
+	{
+		LogString("snow alpha test: the level shaded by its distance on " + std::to_string(framesShaded) + " of the first 600 frames (the rest flat red)");
 	}
 
 	if (!toldAlphaTest)
