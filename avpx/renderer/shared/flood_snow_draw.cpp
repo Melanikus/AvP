@@ -908,13 +908,17 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 			{
 				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
 
-				// The list gives the ball's centre on the rim, at the floor. It is drawn IN THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height 36 cm in):
-				// 0.6 of its radius over the floor (y grows down), a little out over the edge (0.4 of the lean the list gives), and its radius varied by a hash of its place (a fifth
-				// each way), so the lip is not even and is the same on every run (the ball's place, to a decimetre, seeds it)
+				// The list gives the ball's centre on the rim, at the floor. It is drawn SUNK INTO THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height
+				// 36 cm in), so the lip grows out of the snow and not on it: its centre half a radius over the floor (y grows down) and 0.55 of its radius in from the rim, less 0.4 of
+				// the lean the list gives (an overhang only where the lean is large), and its radius varied by a hash of its place (a fifth each way), so the lip is not even and is the
+				// same on every run (the ball's place, to a decimetre, seeds it)
 				float const seed = sinf((float)(int)(ball.x * 0.01f) * 12.9898f + (float)(int)(ball.z * 0.01f) * 78.233f) * 43758.5453f;
 				float const variety = 0.8f + 0.4f * (seed - floorf(seed));
 
-				BallBoxAdd(&box, ball.x + ball.outX * ball.lean * 0.4f, ball.y - 0.6f * ball.radius, ball.z + ball.outZ * ball.lean * 0.4f, ball.radius * variety, b >= g0 && b < g1);
+				float const drawnRadius = ball.radius * variety;
+				float const out = ball.lean * 0.4f - 0.55f * drawnRadius;
+
+				BallBoxAdd(&box, ball.x + ball.outX * out, ball.y - 0.5f * drawnRadius, ball.z + ball.outZ * out, drawnRadius, b >= g0 && b < g1);
 			}
 
 			if (box.count < 1 || !BallBoxFits(box))
@@ -1054,50 +1058,18 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 }
 
-void AvPxFloodSnow_DrawOnCard()
+// THE LAYERS MADE: everything the flood and the snow draw from that is missing or has changed (the ground, once a map; the light and the map picture; the
+// fine open mask; the drapes; the trail picture; the side snow; the strips). Called at the level's start by AvPxFloodSnow_MakeOnCard, so the frames never
+// pay for the one-time parts, and each frame by AvPxFloodSnow_DrawOnCard, which then finds them made. countUpdate: whether the time it took counts as one of
+// the snow's updates in the log (a frame) or not (the level's start, which has its own line). It gives whether the trail picture (the footprints) is ready to draw
+static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, bool countUpdate)
 {
-	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
-	FloodSnowSource const *const source = FloodSnow_Source();
-
-	if (!toldSource && source)
-	{
-		toldSource = true;
-		LogString("AvPx flood and snow: " + std::to_string(source->count) + " maps, " + std::to_string(source->floorCount) + " floors, " + std::to_string(source->edgeCount) + " edges, flood " + std::to_string((int)source->flood) + ", snow " + std::to_string((int)source->snow));
-
-		// where each doorway's box is (its middle and its size, world mm, y down), so a test can stand by one and look (at most the first 16)
-		for (int k = 0; k < source->doorBoxCount && k < 16 && source->doorBoxes; k++)
-		{
-			FloodSnowDoorBoxView const &b = source->doorBoxes[k];
-			LogString("AvPx flood and snow: doorway " + std::to_string(k) + " at " + std::to_string((int)(0.5f * (b.x0 + b.x1))) + " " + std::to_string((int)(0.5f * (b.y0 + b.y1)))
-				+ " " + std::to_string((int)(0.5f * (b.z0 + b.z1))) + ", " + std::to_string((int)fabsf(b.x1 - b.x0)) + " x " + std::to_string((int)fabsf(b.y1 - b.y0)) + " x "
-				+ std::to_string((int)fabsf(b.z1 - b.z0)) + " mm");
-		}
-	}
-
-	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
-	{
-		return;
-	}
-
-	if (d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
-	{
-		if (!toldNoEffect)
-		{
-			LogString("AvPx flood and snow: floodSnow*.vsh/.psh didn't load, so the flood and the snow aren't drawn");
-			toldNoEffect = true;
-		}
-
-		return;
-	}
-
 	if (buffersDevice && buffersDevice != device)
 	{
 		ReleaseAll();
 	}
 
 	buffersDevice = device;
-
-	framesDrawn++;   // counted here, not at the end: a frame that draws nothing still counts toward when a layer is made again
 
 	// the corners of what changed
 	std::vector<FloodSnowCorner> made;
@@ -1192,8 +1164,8 @@ void AvPxFloodSnow_DrawOnCard()
 				worked = true;
 			}
 
-			// how long it took (the ground once, the light, the picture), for the log line below
-			if (worked)
+			// how long it took (the ground once, the light, the picture), for the log line below (a frame's only: the level's start has its own line)
+			if (worked && countUpdate)
 			{
 				double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 				snowBuildMsMost = ms > snowBuildMsMost ? ms : snowBuildMsMost;
@@ -1250,6 +1222,75 @@ void AvPxFloodSnow_DrawOnCard()
 		LogString("AvPx flood and snow: the card wouldn't make a buffer for a layer, so that layer isn't drawn");
 		toldNoBuffer = true;
 	}
+
+	return trailReady;
+}
+
+// At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, while the level
+// loads, so the first frames don't pay for it (the ground, its light and picture and the rest took 376 ms on the first frame of Stranded: a hitch you
+// could see). A level with no device or no shaders yet gets them made on its first drawn frame instead, as before.
+void AvPxFloodSnow_MakeOnCard()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (!source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
+	{
+		return;   // a level without the flood or the snow: nothing to make
+	}
+
+	if (!device || d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
+	{
+		LogString("AvPx flood and snow: nothing made at the level's start (no device or no shaders yet), so its first frame makes it");
+		return;
+	}
+
+	auto const started = std::chrono::steady_clock::now();
+	MakeLayers(device, source, false);
+	double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+	LogString("AvPx flood and snow: made at the level's start in " + std::to_string((int)ms) + " ms (the ground, its light and picture, the masks, the side snow)");
+}
+
+void AvPxFloodSnow_DrawOnCard()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (!toldSource && source)
+	{
+		toldSource = true;
+		LogString("AvPx flood and snow: " + std::to_string(source->count) + " maps, " + std::to_string(source->floorCount) + " floors, " + std::to_string(source->edgeCount) + " edges, flood " + std::to_string((int)source->flood) + ", snow " + std::to_string((int)source->snow));
+
+		// where each doorway's box is (its middle and its size, world mm, y down), so a test can stand by one and look (at most the first 16)
+		for (int k = 0; k < source->doorBoxCount && k < 16 && source->doorBoxes; k++)
+		{
+			FloodSnowDoorBoxView const &b = source->doorBoxes[k];
+			LogString("AvPx flood and snow: doorway " + std::to_string(k) + " at " + std::to_string((int)(0.5f * (b.x0 + b.x1))) + " " + std::to_string((int)(0.5f * (b.y0 + b.y1)))
+				+ " " + std::to_string((int)(0.5f * (b.z0 + b.z1))) + ", " + std::to_string((int)fabsf(b.x1 - b.x0)) + " x " + std::to_string((int)fabsf(b.y1 - b.y0)) + " x "
+				+ std::to_string((int)fabsf(b.z1 - b.z0)) + " mm");
+		}
+	}
+
+	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
+	{
+		return;
+	}
+
+	if (d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
+	{
+		if (!toldNoEffect)
+		{
+			LogString("AvPx flood and snow: floodSnow*.vsh/.psh didn't load, so the flood and the snow aren't drawn");
+			toldNoEffect = true;
+		}
+
+		return;
+	}
+
+	framesDrawn++;   // counted here, not at the end: a frame that draws nothing still counts toward when a layer is made again
+
+	// what is missing or has changed is made (at the level's start AvPxFloodSnow_MakeOnCard made it all, so a frame normally only writes the picture again)
+	bool const trailReady = MakeLayers(device, source, true);
 
 	// what is drawn
 	if (framesDrawn == 200 || framesDrawn == 800)

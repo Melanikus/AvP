@@ -46,7 +46,9 @@ struct FloodSnowModuleView
 	const uint8_t *open;         // 1: open to the sky; 0: under a roof or on no floor (nothing is drawn there)
 	int fine;                    // the fine open mask's subcells along a cell's side (4: 25 cm); 0 when there is none
 	const uint8_t *openFine;     // (cellsX x fine) x (cellsZ x fine) values, 255 open, 0 not, row by row; null when there is none
-	const int32_t *floor;        // per cell: its place in the source's floors, or -1 for none
+	const uint8_t *openTaper;    // laid out as openFine: the distance to the nearest closed subcell, 0 there up to 255 at the taper's width (60 cm) and
+	                             // beyond, smooth (the stencil cover's taper of the snow's thickness); null when there is none
+	const int32_t *floor;       // per cell: its place in the source's floors, or -1 for none
 	unsigned version;            // changes when the depths change, so the corners are made again only then
 };
 

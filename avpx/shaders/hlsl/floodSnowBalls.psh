@@ -1,9 +1,10 @@
 // floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the
 // pixel shader into one smooth bubbling edge"; the first drawing, a sum of ball fields, left separate beads where the balls were farther apart than their reach, so the join is
 // now made along the chain, not by the fields' overlap).
-// The balls of a box are in order along the edge: neighbours are joined by a ROPE whose radius runs from one ball's to the next's, swelling to a bulge at each ball (the ball
-// as a bump on the rope) and thinner between, so the lip is one thing from its first millimetre of snow and the balls are only where it bubbles. The distance to that rope (and
-// to a ball alone, the ends and a ball with no neighbour) is the surface: a pixel's ray is walked through the box (the slabs) by SPHERE TRACING (each step is as long as the
+// The balls of a box are in order along the edge: neighbours are joined by a ROPE whose radius runs from one ball's to the next's (0.95 of it), so the lip is one thing from its
+// first millimetre of snow, and the rope and the balls are MELTED together by a smooth union whose blend reach is the ball's radius, so no ball shows as a
+// sphere with a crease between it and the next: only soft bulges where the balls are. The distance to that union (rope, balls, the ends, a ball with no neighbour) is the
+// surface: a pixel's ray is walked through the box (the slabs) by SPHERE TRACING (each step is as long as the
 // distance to the nearest snow, so a thin rope is found from far off and a step cannot jump over it), at most 16 steps; where the distance is under a half millimetre
 // it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
 // The light is the ground snow's own (snowLight.fxh, included, not copied: where the two meet they are the same colour), with the level's light read from the map's picture, and
@@ -35,7 +36,15 @@ float4 SnowTint : register(c30);    // the developer tint (snow_tint.h): x 1 whe
 float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius; consecutive balls are neighbours along the edge
 sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
 
-static const float kBulge = 0.28f;  // how much more the rope swells at a ball than it is thick between two (its radius is 0.82 to 1.10 of the balls' own)
+static const float kRope = 0.95f;   // the rope's radius, of the radius the balls on its ends give it
+static const float kBlend = 1.0f;   // the smooth union's reach, of the radius of the ball it joins: a whole radius, so neighbours melt with no crease
+
+// The smooth minimum of two distances (polynomial): the nearer of them, pulled in where they are within k of each other, so two shapes close together melt into one
+float smin(float a, float b, float k)
+{
+    float h = max(k - abs(a - b), 0.0f) / k;
+    return min(a, b) - h * h * k * 0.25f;
+}
 
 float hash(float2 p)
 {
@@ -62,7 +71,9 @@ float distanceToSnow(float3 p, int count)
 
         if (a.w > 0.0f)
         {
-            best = min(best, length(p - a.xyz) - a.w * (0.82f + kBulge));   // the ball alone, at its full bulge
+            float blend = a.w * kBlend;
+
+            best = smin(best, length(p - a.xyz) - a.w, blend);   // the ball
 
             if (i + 1 < count && Balls[i + 1].w > 0.0f)
             {
@@ -70,8 +81,7 @@ float distanceToSnow(float3 p, int count)
                 float3 ab = b.xyz - a.xyz;
                 float3 ap = p - a.xyz;
                 float t = saturate(dot(ap, ab) / max(dot(ab, ab), 1.0f));
-                float radius = lerp(a.w, b.w, t) * (0.82f + kBulge * (0.5f + 0.5f * cos(6.2831853f * t)));
-                best = min(best, length(ap - ab * t) - radius);
+                best = smin(best, length(ap - ab * t) - lerp(a.w, b.w, t) * kRope, blend);   // the rope to the next
             }
         }
     }
