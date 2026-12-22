@@ -899,7 +899,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 				if (FloodSnow::kFineCut)
 				{
-					LogString("AvPx snow: the fine cut (25 cm) in the proof's box: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
+					LogString("AvPx snow: the fine cut (25 cm) over the map: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
 					          ", " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
 					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
 				}

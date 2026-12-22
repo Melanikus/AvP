@@ -1035,10 +1035,12 @@ namespace FloodSnow
 	// ---- THE FINE CUT: ONE PROOF OF THE ONE-MESH IDEA (added 2026-12-22 for the AvP port) ----
 	//
 	// The idea, asked for on 2026-12-22 in these words: the snow "should be really just soft bevel/extrude of the underlying polygons with a tesselation to make fluffy snow all over". As a proof,
-	// in a box of the level (the bunker's roof and its foot) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
+	// over the whole map (since 2026-12-22: first in a box round the bunker, then everywhere) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
 	// grid lines, so the vertex shader lifts the surface at every 25 cm instead of every metre: the lift's jumps (a coverage that ends, a drift against a pillar) then fall on
 	// 25 cm pieces, not 1 m triangles, and the shoulder rounds the ends. Every corner of a cut piece is marked (kFineFlag added to its v) so the shaders lift it by the 25 cm
-	// open mask (coverage) as well as the depth. Outside the box nothing changes. The cut is made once with the rest of the ground, and its caps are these (a hostile
+	// open mask (coverage) as well as the depth. Outside such a cut, a corner lifted by the 1 m open map (the picture's green) tilted the snow in 1 m triangles
+// where the sky closes (teeth over and under a beam). The cut is made once with the rest of the ground (about 1.5 million corners on a level the size of
+// Stranded, 56 MB unindexed), and its caps are these (a hostile
 	// level must not make a mesh without end): at most kMostFinePieces pieces from one piece of ground, and at most kMostFineCorners corners in all; what is refused is counted.
 
 	static const bool kFineCut = true;                  // the proof is on
@@ -1046,7 +1048,6 @@ namespace FloodSnow
 	static const float kFineFlag = 4096.0f;             // added to v of a cut piece's corners (the shaders take it away again: v is under 1000 otherwise)
 	static const int kMostFinePieces = 1024;            // the most pieces one piece of ground may be cut into
 	static const int kMostFineCorners = 6000000;        // the most corners the ground may have, all pieces together, with the cut on
-	static const float kFineBox[4] = { -12000.0f, -12000.0f, 12000.0f, 12000.0f };   // the proof's box: x low, z low, x high, z high, in mm (the bunker's roof and its foot)
 
 	struct SnowFineStats
 	{
@@ -1302,10 +1303,10 @@ namespace FloodSnow
 						}
 					}
 
-					// THE FINE CUT, in the proof's box: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
+					// THE FINE CUT, over the whole map: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
 					bool fineCut = false;
 
-					if (kFineCut && x0 + size * 0.5f >= kFineBox[0] && x0 + size * 0.5f <= kFineBox[2] && z0 + size * 0.5f >= kFineBox[1] && z0 + size * 0.5f <= kFineBox[3])
+					if (kFineCut)
 					{
 						if ((int)out->size() > kMostFineCorners)
 						{
