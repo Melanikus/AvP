@@ -187,7 +187,7 @@ namespace
 
 	// The map's picture on the card (the snow's pixel and vertex shaders read it bilinearly; flood_snow_view.h says why): a texel a cell, red the snow's
 	// depth (0 to its full depth, 300 mm), green 255 where the cell is open to the sky with a floor (0 elsewhere, so the snow's edge ramps between
-	// cells), blue the level's light there. Made when missing or when the map's size changed; written whole each time (a map a few hundred cells a side
+	// cells), blue the level's light there, alpha the FLOOD's depth (0 to 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). Made when missing or when the map's size changed; written whole each time (a map a few hundred cells a side
 	// is a few hundred KB). False when the card would not make or lock it.
 	bool WriteSnowMap(LPDIRECT3DDEVICE9 device, const FloodSnowSource &src, int mi, ModuleBuffers &mb)
 	{
@@ -227,11 +227,13 @@ namespace
 			{
 				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
 				const bool open = m.open[at] && m.floor[at] >= 0;
-				int depth = open ? (int)m.snow[at] * 255 / 300 : 0;
+				int depth = (open && m.snow) ? (int)m.snow[at] * 255 / 300 : 0;
+				int water = (open && m.water) ? (int)m.water[at] * 255 / 500 : 0;   // the flood's depth, 0 to 500 mm (kAvPxWaterFullDepth), about 2 mm a step
+				water = water > 255 ? 255 : water;
 				depth = depth > 255 ? 255 : depth;
 				int light = lit ? (int)(mb.light[at] * 255.0f + 0.5f) : 255;
 				light = light < 0 ? 0 : (light > 255 ? 255 : light);
-				row[cx] = 0xFF000000u | ((uint32_t)depth << 16) | ((uint32_t)(open ? 255 : 0) << 8) | (uint32_t)light;   // A8R8G8B8: alpha, red, green, blue
+				row[cx] = ((uint32_t)water << 24) | ((uint32_t)depth << 16) | ((uint32_t)(open ? 255 : 0) << 8) | (uint32_t)light;   // A8R8G8B8: alpha the water, red the snow, green open, blue the light
 			}
 		}
 
@@ -400,7 +402,7 @@ void AvPxFloodSnow_DrawOnCard()
 			mb.flood.madeAtFrame = framesDrawn;
 		}
 
-		if (source->snow && m.snow)
+		if ((source->snow && m.snow) || (source->flood && m.water))   // the flood draws on the same ground with the same picture (its water in alpha)
 		{
 			// THE SNOW (flood_snow_view.h says how): the ground it lies on is made ONCE per map (the floors in the open cells and the band beside them, cut
 			// to the cells, grown 5 cm); what changes as it builds is only the map's picture on the card, written again when the map's version moves or
@@ -576,7 +578,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 		for (auto const &m : modules)
 		{
-			if (!m.second.map)
+			if (!m.second.map || !source->snow)   // a run with rain only has the ground and the picture for the flood, and no snow to draw
 			{
 				continue;
 			}
