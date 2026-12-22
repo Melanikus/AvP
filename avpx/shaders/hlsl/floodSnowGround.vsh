@@ -27,7 +27,8 @@ sampler2D Map            : register(s0);    // the map's picture (the vertex sha
 float4 MapSize          : register(c8);    // the picture's texels across and along; 1 over each
 sampler2D Fine           : register(s1);    // the fine open mask (25 cm a texel), the vertex shader's second sampler: read for the pieces of the fine cut (flood_snow_view.h)
 float4 FineSize          : register(c9);    // its texels across and along; 1 over each
-float4 FineOn            : register(c10);   // x: 1 when there is one; y: 1 with the stencil's cover; z: 1 when the sampler holds the taper
+float4 FineOn            : register(c10);   // x: 1 when there is one; y: 1 with the stencil's cover; z: 1 when the sampler holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
+sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
 float hash(float2 p)
@@ -78,6 +79,19 @@ float4 readMap(float2 uv)
 // floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
 // rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
 // The fine mask at uv (0 to 1 across the map), blended from its four nearest texels by hand, as readMap (floodSnowSnow.psh has the same)
+// The card's own depth (mm) at uv, blended from its four nearest texels by hand, as readMap (a card's vertex reads of a float picture are nearest only)
+float readDepth(float2 uv)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float a = tex2Dlod(DepthRead, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(DepthRead, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(DepthRead, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(DepthRead, float4(low + MapSize.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
 float readFine(float2 uv)
 {
     float2 t = uv * FineSize.xy - 0.5f;
@@ -101,7 +115,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     VS_OUTPUT Out;
 
     float4 map = readMap(In.Tex0.zw);
-    float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
+    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm
+    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : map.r * 600.0f;
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike
