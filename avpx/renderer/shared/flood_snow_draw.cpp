@@ -900,6 +900,8 @@ namespace
 	// 2 cm fade spreads over tens of cm. Once, when the mesh goes onto the card: along every triangle edge that leaves a corner at v under 1 mm, how fast v
 	// rises (the mean, and how many rise under a quarter of a mm a mm over more than 5 cm); the triangles with every corner under 20 mm and more than
 	// 10 cm2 (their whole face fades); and the 12 slowest such edges, with their place and both v
+	void TellTornSeams(FloodSnow::SnowMesh const &mesh);   // below
+
 	void TellEdgeDistances(FloodSnow::SnowMesh const &mesh)
 	{
 		struct Slow
@@ -1061,6 +1063,99 @@ namespace
 
 			LogString("AvPx snow probe at " + std::to_string((int)px) + " " + std::to_string((int)pz) + ": " + std::to_string(outline) + " outline edges within 6 m, " +
 				std::to_string(hanging) + " of them with both ends' v over 100 mm (the sheet ends lifted there, unless a wall rises), " + std::to_string(told) + " listed");
+		}
+
+		TellTornSeams(mesh);
+	}
+
+	// THE TORN SEAMS, MEASURED (asked: "There should be zero green everywhere"; the slivers "look like cracks"). Two corners at the same place seen from
+	// above (within 1 mm) and of the same ground (within 12 cm in height), but not the same corner, are a seam: two pieces (of two floors, or of one floor
+	// not welded there) meeting. The snow over each is lifted by that corner's own numbers, so where they differ the sheet tears open there and its far
+	// side shows. The lift's own numbers per corner are its floor's height (y), the slope's hold (u) and the shoulder (v); the depth and the spots are the
+	// same at the same place. Once, at load: how many such pairs there are, how many differ in y (over 2 mm: a step left open), in the shoulder (over a
+	// hundredth of the full height) and in the hold (over a hundredth), and the 20 worst (within 6 m of the probe's place when it is set), each with both
+	// corners' y, v and u
+	void TellTornSeams(FloodSnow::SnowMesh const &mesh)
+	{
+		auto const shoulderOf = [](float v) -> float
+		{
+			float const t = v / 360.0f < 0.0f ? 0.0f : (v / 360.0f > 1.0f ? 1.0f : v / 360.0f);
+			return sqrtf(fmaxf(0.0f, 1.0f - (1.0f - t) * (1.0f - t)));
+		};
+
+		std::vector<std::pair<uint64_t, uint32_t>> byPlace;
+		byPlace.reserve(mesh.corners.size());
+
+		for (uint32_t i = 0; i < (uint32_t)mesh.corners.size(); i++)
+		{
+			int32_t const qx = (int32_t)lroundf(mesh.corners[i].x), qz = (int32_t)lroundf(mesh.corners[i].z);
+			byPlace.push_back({ ((uint64_t)(uint32_t)qx << 32) | (uint64_t)(uint32_t)qz, i });
+		}
+
+		std::sort(byPlace.begin(), byPlace.end());
+
+		struct Torn
+		{
+			float score;
+			uint32_t a, b;
+		};
+
+		std::vector<Torn> torn;
+		long long pairs = 0, steps = 0, shoulders = 0, holds = 0;
+		bool const probing = AvPxSnowProbe().set;
+		float const px = AvPxSnowProbe().x, pz = AvPxSnowProbe().z;
+
+		for (size_t start = 0; start < byPlace.size();)
+		{
+			size_t end = start + 1;
+
+			while (end < byPlace.size() && byPlace[end].first == byPlace[start].first)
+			{
+				end++;
+			}
+
+			for (size_t i = start; i < end && end - start <= 16; i++)
+			{
+				for (size_t j = i + 1; j < end; j++)
+				{
+					FloodSnowCorner const &a = mesh.corners[byPlace[i].second], &b = mesh.corners[byPlace[j].second];
+
+					if (fabsf(a.x - b.x) > 1.0f || fabsf(a.z - b.z) > 1.0f || fabsf(a.y - b.y) > 120.0f)
+					{
+						continue;
+					}
+
+					pairs++;
+					float const va = a.v - (a.v >= 2048.0f ? 4096.0f : 0.0f), vb = b.v - (b.v >= 2048.0f ? 4096.0f : 0.0f);
+					float const dy = fabsf(a.y - b.y), ds = fabsf(shoulderOf(va) - shoulderOf(vb)), du = fabsf(a.u - b.u);
+					steps += dy > 2.0f ? 1 : 0;
+					shoulders += ds > 0.01f ? 1 : 0;
+					holds += du > 0.01f ? 1 : 0;
+
+					bool const nearProbe = !probing || ((a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz) <= 6000.0f * 6000.0f);
+
+					if (nearProbe && (dy > 2.0f || ds > 0.01f || du > 0.01f))
+					{
+						torn.push_back({ dy / 100.0f + ds + du, byPlace[i].second, byPlace[j].second });
+					}
+				}
+			}
+
+			start = end;
+		}
+
+		LogString("AvPx snow torn seams: " + std::to_string(pairs) + " pairs of corners at one place (1 mm) on the same ground (12 cm) but not shared; " +
+			std::to_string(steps) + " differ in the floor's height by over 2 mm, " + std::to_string(shoulders) + " in the shoulder by over a hundredth, " +
+			std::to_string(holds) + " in the slope's hold by over a hundredth (each such pair opens a crack when the snow is lifted)");
+
+		std::sort(torn.begin(), torn.end(), [](Torn const &l, Torn const &r) { return l.score > r.score; });
+
+		for (size_t k = 0; k < torn.size() && k < 20; k++)
+		{
+			FloodSnowCorner const &a = mesh.corners[torn[k].a], &b = mesh.corners[torn[k].b];
+			LogString("AvPx snow torn seam at " + std::to_string((int)a.x) + " " + std::to_string((int)a.z) + ": y " + std::to_string((int)a.y) + " / " + std::to_string((int)b.y) +
+				", v " + std::to_string((int)(a.v - (a.v >= 2048.0f ? 4096.0f : 0.0f))) + " / " + std::to_string((int)(b.v - (b.v >= 2048.0f ? 4096.0f : 0.0f))) +
+				", hold " + std::to_string(a.u) + " / " + std::to_string(b.u));
 		}
 	}
 
