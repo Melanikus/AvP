@@ -812,6 +812,14 @@ namespace
 		}
 	}
 
+	// A ball's radius is varied by a fifth either way from a hash of its place (to a decimetre), so the lip is uneven and the same on every run
+	float BallVariety(float x, float z)
+	{
+		float const seed = sinf((float)(int)(x * 0.01f) * 12.9898f + (float)(int)(z * 0.01f) * 78.233f) * 43758.5453f;
+
+		return 0.8f + 0.4f * (seed - floorf(seed));
+	}
+
 	bool BallBoxFits(const BallBox &box)
 	{
 		for (int a = 0; a < 3; a++)
@@ -941,8 +949,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 				// 36 cm in), so the lip grows out of the snow and not on it: its centre half a radius over the floor (y grows down) and 0.55 of its radius in from the rim, less 0.4 of
 				// the lean the list gives (an overhang only where the lean is large), and its radius varied by a hash of its place (a fifth each way), so the lip is not even and is the
 				// same on every run (the ball's place, to a decimetre, seeds it)
-				float const seed = sinf((float)(int)(ball.x * 0.01f) * 12.9898f + (float)(int)(ball.z * 0.01f) * 78.233f) * 43758.5453f;
-				float const variety = 0.8f + 0.4f * (seed - floorf(seed));
+				float const variety = BallVariety(ball.x, ball.z);
 
 				float const drawnRadius = ball.radius * variety;
 				float const out = ball.lean * 0.4f - 0.55f * drawnRadius;
@@ -975,21 +982,34 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 		// A clump hangs and falls OUTSIDE the wall under its lip: the list puts it at the rim line plus the ball's lean, which is often less than its radius, and then half of it (or
 		// all, drawn sunk like the lip's balls) lies inside the wall and is hidden. So it is pushed out along the way out of the ball it came from until it clears the rim by its radius
-		float outX = 0.0f, outZ = 0.0f, push = 0.0f;
+		float outX = 0.0f, outZ = 0.0f, push = 0.0f, neckPush = 0.0f;
 
 		if (drop.fromBall >= 0 && (size_t)drop.fromBall < AvPxSnowBalls.size())
 		{
 			AvPxSnowBall const &from = AvPxSnowBalls[(size_t)drop.fromBall];
-			float const leant = (drop.x - from.x) * from.outX + (drop.z - from.z) * from.outZ;   // how far it is out of the rim already
+			// The lip's tube, as it is drawn (see the lip's balls below): its axis 0.55 of the ball's drawn radius in from the rim and 0.4 of the lean out, its front a radius and
+			// a tenth beyond that. The clump is put out so that it stands clear of that front by 0.4 of its own radius: it was hidden by the tube when it hung at the list's place
+			float const drawnFrom = from.radius * BallVariety(from.x, from.z);
+			float const tubeFront = 0.4f * from.lean - 0.55f * drawnFrom + 1.1f * drawnFrom;
+			float const wanted = tubeFront + 1.4f * drop.radius;                                      // the clump's centre, from the rim line
+			float const leant = (drop.x - from.x) * from.outX + (drop.z - from.z) * from.outZ;       // how far the list has it out of the rim already
 
 			outX = from.outX;
 			outZ = from.outZ;
-			push = fmaxf(0.0f, 1.05f * drop.radius - leant);
+			push = fmaxf(0.0f, wanted - leant);
+
+			// the neck's top is fixed in the lip's tube (a third of the tube's radius short of its front), so the clump hangs FROM the lip on a slanting neck, not on its own beside it
+			float const neckTop = 0.4f * from.lean - 0.55f * drawnFrom + 0.7f * drawnFrom;
+			neckPush = neckTop - leant;   // from where the list has it, along the way out (negative: back toward the rim)
 		}
 
-		BallBoxAdd(&box, drop.x + outX * push, drop.y, drop.z + outZ * push, drop.radius, true);
-		BallBoxAdd(&box, drop.x + outX * push, drop.y - 0.5f * drop.stretchY, drop.z + outZ * push, 0.75f * drop.radius, true);
-		BallBoxAdd(&box, drop.x + outX * push, drop.y - drop.stretchY, drop.z + outZ * push, 0.5f * drop.radius, true);
+		float const cx = drop.x + outX * push, cz = drop.z + outZ * push;         // the clump's centre
+		float const tx = drop.x + outX * neckPush, tz = drop.z + outZ * neckPush;   // the neck's top
+		float const mx = 0.5f * (cx + tx), mz = 0.5f * (cz + tz);
+
+		BallBoxAdd(&box, cx, drop.y, cz, drop.radius, true);
+		BallBoxAdd(&box, mx, drop.y - 0.5f * drop.stretchY, mz, 0.75f * drop.radius, true);
+		BallBoxAdd(&box, tx, drop.y - drop.stretchY, tz, 0.5f * drop.radius, true);
 		box.clump = 1;
 
 		if (box.count < 1 || !BallBoxFits(box))
@@ -1114,16 +1134,12 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	float const clumpTint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 1.0f, 0.85f, 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
 
-	// IN THE DEVELOPER TINT a falling clump is drawn WITHOUT the depth test (an x-ray), so it shows wherever it is, even behind a wall or inside the lip's tube: a run that looks for it
-	// then sees where the card draws it. Without the tint it is drawn as the snow it is.
-	DWORD zEnableWas = TRUE;
-
-	device->GetRenderState(D3DRS_ZENABLE, &zEnableWas);
+	// (The first run of the clump's colour drew it without the depth test, an x-ray, to find where it is: it was where the list says, and hidden by the lip's tube. Now it is yellow and
+	// depth-tested like the snow, so a run in the tint shows what is really seen of it.)
 
 	for (BallBox const &box : boxes)
 	{
 		device->SetPixelShaderConstantF(30, box.clump ? clumpTint : tint, 1);
-		device->SetRenderState(D3DRS_ZENABLE, (box.clump && AvPxSnowTint_On()) ? D3DZB_FALSE : zEnableWas);
 
 		float const low[4] = { box.low[0], box.low[1], box.low[2], (float)box.count };
 		float const high[4] = { box.high[0], box.high[1], box.high[2], 0.0f };
@@ -1155,7 +1171,6 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 12, triangles, sizeof(FloodSnowCorner));
 	}
 
-	device->SetRenderState(D3DRS_ZENABLE, zEnableWas);
 	device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE, so it matches again
 
 	for (int k = 0; k < 5; k++)
