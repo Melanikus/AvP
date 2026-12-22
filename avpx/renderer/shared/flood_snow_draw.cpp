@@ -858,7 +858,7 @@ namespace
 
 static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *clock, float const *eye)
 {
-	if (!kDrawBalls || !source.snow || d3d.ballsEffect == kNullEffectID)
+	if (!kDrawBalls || !AvPxSnowBallsDrawn() || !source.snow || d3d.ballsEffect == kNullEffectID)
 	{
 		return;
 	}

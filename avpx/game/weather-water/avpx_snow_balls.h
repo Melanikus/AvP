@@ -25,6 +25,15 @@ inline int &AvPxSnowBallsPerMetre()
 	static int perMetre = kAvPxSnowBallsPerMetreFirst;
 	return perMetre;
 }
+
+// WHETHER THE BALLS ARE DRAWN (asked for in these words: "can we draw without metaballz for a second?"): off, the edge is drawn without them, and the
+// list is still made and stepped, so nothing else changes. -dev -rendersnowballs=0 starts with them off (winmain.cpp); J's SNOW NO BALLS place turns
+// them off while playing, and on again (d3d_render.cpp); the drawing reads it each frame (flood_snow_draw.cpp)
+inline bool &AvPxSnowBallsDrawn()
+{
+	static bool drawn = true;
+	return drawn;
+}
 int const kAvPxSnowMostBalls = kAvPxSnowBallsPerStretch * kAvPxSnowMostStretches;
 int const kAvPxSnowMostDrops = 64;
 int const kAvPxSnowBallLip = 0;
