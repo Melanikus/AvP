@@ -21,6 +21,7 @@
 #include "dynamics.h"
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
+#include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
 #include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_water_stream.h"  // and its per-corner stream, planned and made on the card at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (Frost 2026-11-30)
@@ -278,6 +279,8 @@ void StartGame(void)
 	AlienWays_LevelStart();
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
 	AvPxRain_BuildRoofs();
+	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
+	AvPxBuildUp_Make();
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
 	AvPxRain_MakeOnCard();
 	// AvPx's water (avpx_water_edges.h): for each surface, the lines where the level meets it, its calm under roofs and its rooms
@@ -395,6 +398,9 @@ void UpdateGame(void)
 	// The alien ways, before any alien moves: the log hears how the map's build went, aliens no longer on a way get their usual
 	// gravity back, and the searches for ways carry on. It does nothing with FLOORISLAVA OFF.
 	AlienWays_Frame();
+
+	// the rain and snow proof: the water and snow build up, run off and fall from edges, by this frame's game time
+	AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);
 
 	/*-------------- Patrick 11/1/97 ----------------
 	Call the alien hive management function

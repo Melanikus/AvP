@@ -1,5 +1,5 @@
 // avpx_weather_buildup.h: THE BUILD-UP MAPS of AvPx's rain and snow proof (2026-12-22): how deep the water and the snow lie on each open cell of every
-// weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 by Melanikus (Drake) for the AvP port.
+// weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 by Melanikus for the AvP port.
 //
 // WHAT IT IS. Every weathered module (the launch words: avpx_weather_ask.h) has one map, on its roof map's cells (avpx_rain_roofs.h: 1 m squares
 // of the module's x, z). A cell whose roof-map line meets a face up inside the module (its ground, a roof's top, a ledge) is OPEN and holds a depth
@@ -40,7 +40,7 @@ enum AvPxBuildUpLayer
 // One module's map
 struct AvPxBuildUpModule
 {
-	int module;                  // the level's module number
+	int module;                  // the weathered module's place in AvPxRainModules (and in AvPxRainRoofs, whose map this is built on)
 	int cellsX, cellsZ;          // cells across x, along z
 	int originX, originZ;        // world x, z of the low corner of cell (0, 0) (the module's xMin, zMin)
 	int cellSize;                // a cell's side, world units (the roof map's: 1000)
