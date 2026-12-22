@@ -9,6 +9,7 @@
 #include "alien_ways_map.h"
 #include "avpx_data.h"
 #include "avpx_rain_roofs.h"
+#include "avpx_rain_world.h"
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
 
@@ -235,11 +236,46 @@ void AvPxBuildUp_Make()
 	}
 
 	int const count = std::min(AvPxRainModuleCount, (int)AvPxRainRoofs.size());
-	long long totalOpen = 0;
-	int flushLips = 0;
+	long long totalOpen = 0, leftToAnother = 0;
+	int flushLips = 0, pastCap = 0;
 
-	for (int r = 0; r < count && (int)AvPxBuildUpModules.size() < kAvPxBuildUpMostModules; r++)
+	// THE RAIN'S OVERLAP RULE, the same one (avpx_rain_world.h CellOwnedByAnother, d3d_render.cpp): where two modules' boxes share an x, z, a landing
+	// belongs to one room only, so the water and the snow on one roof are held by one map, never two (no double depth, no surface drawn twice)
+	std::vector<AvPxRainWorld::Box> boxes((size_t)count);
+	std::vector<AvPxRoofMap const *> roofMaps((size_t)count, nullptr);
+
+	for (int r = 0; r < count; r++)
 	{
+		AvPxRainModule const &rain = AvPxRainModules[r];
+		AvPxRoofMap const &roof = AvPxRainRoofs[(size_t)r];
+
+		boxes[(size_t)r].xMin = rain.xMin;
+		boxes[(size_t)r].yMin = rain.yMin;
+		boxes[(size_t)r].zMin = rain.zMin;
+		boxes[(size_t)r].xMax = rain.xMax;
+		boxes[(size_t)r].yMax = rain.yMax;
+		boxes[(size_t)r].zMax = rain.zMax;
+		roofMaps[(size_t)r] = roof.cellsX > 0 && roof.cellsZ > 0 && roof.cell > 0 ? &roof : nullptr;
+	}
+
+	AvPxRainWorld::RoomGrid roomGrid;
+	roomGrid.Build(boxes);
+	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;
+	AvPxRainWorld::Others others;
+	others.boxes = &boxes;
+	others.maps = &roofMaps;
+	others.grid = &roomGrid;
+	others.readsLeft = &roomReadsLeft;
+	others.pastBudget = &pointsPastBound;
+
+	for (int r = 0; r < count; r++)
+	{
+		if ((int)AvPxBuildUpModules.size() >= kAvPxBuildUpMostModules)
+		{
+			pastCap++;
+			continue;
+		}
+
 		AvPxRoofMap const &roof = AvPxRainRoofs[(size_t)r];
 		AvPxRainModule const &rain = AvPxRainModules[r];
 
@@ -275,10 +311,18 @@ void AvPxBuildUp_Make()
 		// lands above the box lands on another module's surface: that module's map holds it
 		for (int c : roof.open)
 		{
-			if (c >= 0 && (size_t)c < cells && roof.lands[(size_t)c] != kAvPxRoofLandsAbove)
+			if (c < 0 || (size_t)c >= cells || roof.lands[(size_t)c] == kAvPxRoofLandsAbove)
 			{
-				m.open[(size_t)c] = 1;
+				continue;
 			}
+
+			if (AvPxRainWorld::CellOwnedByAnother(others, r, roof, c))
+			{
+				leftToAnother++;
+				continue;
+			}
+
+			m.open[(size_t)c] = 1;
 		}
 
 		for (size_t c = 0; c < cells; c++)
@@ -418,7 +462,8 @@ void AvPxBuildUp_Make()
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", "
 		+ std::to_string(AvPxBuildUpModules.size()) + " maps, " + std::to_string(totalOpen) + " open cells, " + std::to_string(AvPxBuildUpLips.size())
-		+ " edges (" + std::to_string(flushLips) + " with a wall under them), full depth in " + std::to_string(3600 / multiplier) + " s");
+		+ " edges (" + std::to_string(flushLips) + " with a wall under them), " + std::to_string(leftToAnother) + " open cells left to another room by the rain's overlap rule, "
+		+ std::to_string(pastCap) + " modules past the cap of maps, full depth in " + std::to_string(3600 / multiplier) + " s");
 }
 
 void AvPxBuildUp_Step(double seconds)

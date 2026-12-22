@@ -25,7 +25,7 @@ int const kAvPxBuildUpStep = 300;          // neighbours whose grounds differ by
 int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over its ground (50 cm): the top of the flood's scale
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
-int const kAvPxBuildUpMostModules = 64;    // modules with a map; past this a module gets none (its weather still falls)
+int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpMostCells = 512 * 512;   // one module's cells; a bigger map is not made
 int const kAvPxBuildUpMostLips = 4096;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
 
