@@ -172,6 +172,7 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
 #include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
@@ -6002,6 +6003,9 @@ void AvPxRain_DrawOnCard()
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static bool toldNoEffect = false;
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	// SNOW (-renderweather=snow, the proof of concept): the same drops' buffer, drawn as flakes by snow.vsh and snow.psh
+	bool const snow = AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow;
+	effectID_t const effect = snow ? d3d.snowEffect : d3d.rainEffect;
 	bool any = false;
 
 	for (size_t r = 0; r < rainOnScreen.size() && !any; r++)
@@ -6014,11 +6018,11 @@ void AvPxRain_DrawOnCard()
 		return;
 	}
 
-	if (d3d.rainEffect == kNullEffectID)
+	if (effect == kNullEffectID)
 	{
 		if (!toldNoEffect)
 		{
-			LogString("AvPx rain: shaders/rain.vsh didn't load, so AvPx's rain isn't drawn");
+			LogString(snow ? "AvPx snow: shaders/snow.vsh or snow.psh didn't load, so AvPx's snow isn't drawn" : "AvPx rain: shaders/rain.vsh didn't load, so AvPx's rain isn't drawn");
 			toldNoEffect = true;
 		}
 
@@ -6052,7 +6056,7 @@ void AvPxRain_DrawOnCard()
 	LARGE_INTEGER started, ended, perSecond;
 	QueryPerformanceCounter(&started);
 
-	d3d.effectSystem->SetActive(d3d.rainEffect);
+	d3d.effectSystem->SetActive(effect);
 
 	// The game's view and projection, as the water gets them
 	device->SetVertexShaderConstantF(0, ViewMatrix, 3);

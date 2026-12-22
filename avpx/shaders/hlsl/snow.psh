@@ -1,0 +1,27 @@
+// The soft white dot of a snow flake (added 2026-12-22 for the AvP port; the rain and snow proof of concept): snow.vsh gives each corner its place in the flake's square, so the
+// middle is (0, 0) and the edge of the dot is at distance 1; the dot is solid in the middle and fades to nothing at its edge. Its alpha is the vertex shader's.
+
+struct PS_INPUT
+{
+    float4 Position   : POSITION;
+    float4 Diffuse    : COLOR0;
+    float4 Specular   : COLOR1;
+    float2 Texture    : TEXCOORD0;
+};
+
+struct PS_OUTPUT
+{
+    float4 Color   : COLOR0;
+};
+
+PS_OUTPUT ps_main( in PS_INPUT In )
+{
+    PS_OUTPUT Out;
+
+    float edge = saturate(1.0f - length(In.Texture));
+    float soft = edge * edge * (3.0f - 2.0f * edge);
+
+    Out.Color = float4(In.Diffuse.rgb, In.Diffuse.a * soft);
+
+    return Out;
+}
