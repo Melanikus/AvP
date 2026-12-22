@@ -121,6 +121,7 @@
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
+#include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -820,6 +821,32 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowTint_On() = true;
 			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
 				"the side snow green, the flood cyan");
+		}
+		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=stencil | map (snow_cover.h; the map when not said). Only those two
+		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const coverSwitch = devNumber("-rendersnowcover="))
+		{
+			char const *const value = coverSwitch + strlen("-rendersnowcover=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 7 && strncmp(value, "stencil", 7) == 0)
+			{
+				AvPxSnowCover_Stencil() = true;
+				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches");
+			}
+			else if (length == 3 && strncmp(value, "map", 3) == 0)
+			{
+				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches");
+			}
+			else
+			{
+				LogString("snow cover: -rendersnowcover= takes stencil or map, so it stays the map");
+			}
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

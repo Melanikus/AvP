@@ -27,7 +27,7 @@ sampler2D Map            : register(s0);    // the map's picture (the vertex sha
 float4 MapSize          : register(c8);    // the picture's texels across and along; 1 over each
 sampler2D Fine           : register(s1);    // the fine open mask (25 cm a texel), the vertex shader's second sampler: read for the pieces of the fine cut (flood_snow_view.h)
 float4 FineSize          : register(c9);    // its texels across and along; 1 over each
-float4 FineOn            : register(c10);   // x: 1 when there is one
+float4 FineOn            : register(c10);   // x: 1 when there is one; y: 1 with the stencil's cover; z: 1 when the sampler holds the taper
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
 float hash(float2 p)
@@ -110,7 +110,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // the rest keep the picture's green, a cell's 1 m, as before
     float fineFlag = step(2048.0f, In.Tex0.y);
     float rimDistance = In.Tex0.y - fineFlag * 4096.0f;
-    float cover = lerp(saturate(map.g * 2.0f), smoothstep(0.3f, 0.7f, readFine(In.Tex0.zw)), fineFlag * FineOn.x);
+    float mapCover = lerp(saturate(map.g * 2.0f), smoothstep(0.3f, 0.7f, readFine(In.Tex0.zw)), fineFlag * FineOn.x);
+    // WITH THE STENCIL (snow_cover.h; FineOn.y 1) the stencil says where the snow lies, per pixel; here only how high: the taper (FineOn.z 1: the
+    // sampler then holds the distance to the nearest covered place, 0 to 1, so the coat thins to nothing before the cover line), else the full height
+    float cover = FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : mapCover;
     float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * cover * hold * shoulder(rimDistance);
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y

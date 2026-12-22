@@ -233,6 +233,7 @@
 #include "static_level.h"
 #include "normal_lines.h"
 #include "snow_tint.h"   // J's SNOW PASSES place: the snow's layers each in a colour of their own
+#include "snow_cover.h"   // J's SNOW STENCIL place: the snow's cover by the stencil
 #include "alien_ways.h"
 #include "alien_ways_view.h"
 #include "shadow_volumes.h"
@@ -524,6 +525,8 @@ int NormalLinesOn = 0;
 
 // J's SNOW PASSES place, after the lines: the snow's developer tint on (snow_tint.h). J turns it on, which takes -dev, and a network game turns it off.
 static int SnowPassesViewOn = 0;
+// (2: SNOW STENCIL, J's place after it: the snow's cover by the stencil; what the cover was before it, to put it back)
+static bool SnowCoverAtStart = false;
 
 struct NormalLinesPolygon
 {
@@ -15589,6 +15592,11 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		LogString("normal lines: this is a network game, so they're off");
 	}
 
+	if (SnowPassesViewOn == 2)
+	{
+		AvPxSnowCover_Stencil() = SnowCoverAtStart;   // J's SNOW STENCIL place undone: the cover as the run started
+	}
+
 	if (SnowPassesViewOn || AvPxSnowTint_On())
 	{
 		SnowPassesViewOn = 0;
@@ -17325,16 +17333,25 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// After the lines comes one more place, SNOW PASSES: the real picture with the snow's developer tint on (snow_tint.h), every layer of the
-		// snow in a colour of its own (added 2026-12-22 for the AvP port, the rain and snow proof of concept). J from there turns the tint off
-		// and comes round to OFF.
+		// After the lines come two more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
+		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW STENCIL, the real picture with the snow's
+		// cover decided by the stencil (snow_cover.h), to compare with the map at the same spot. J from there puts the cover back as the run started it and
+		// comes round to OFF.
 		bool const linesWereOn = NormalLinesOn != 0;
 
-		if (SnowPassesViewOn)
+		if (SnowPassesViewOn == 2)
 		{
 			SnowPassesViewOn = 0;
-			AvPxSnowTint_On() = false;
+			AvPxSnowCover_Stencil() = SnowCoverAtStart;
 			ToyShadowsMode = kToyViewOff;
+		}
+		else if (SnowPassesViewOn == 1)
+		{
+			SnowPassesViewOn = 2;
+			AvPxSnowTint_On() = false;
+			SnowCoverAtStart = AvPxSnowCover_Stencil();
+			AvPxSnowCover_Stencil() = true;
+			ToyShadowsMode = kToyViewFinal;
 		}
 		else
 		{
@@ -17355,11 +17372,16 @@ static void ToyShadows_Draw()
 		static char message[40];
 		_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
 
-		if (SnowPassesViewOn)
+		if (SnowPassesViewOn == 1)
 		{
 			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW PASSES");
 			LogString("snow tint: on (J): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, the side snow green, "
 				"the flood cyan");
+		}
+		else if (SnowPassesViewOn == 2)
+		{
+			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW STENCIL");
+			LogString("snow cover: the stencil (J), to compare with the map at the same spot; J again puts it back as the run started");
 		}
 
 		message[sizeof(message) - 1] = 0;

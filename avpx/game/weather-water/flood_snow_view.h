@@ -120,6 +120,9 @@ struct FloodSnowSource
 	int doorBoxCount;
 	const FloodSnowDoorBoxView *doorBoxes;
 	const FloodSnowTrailView *trail;   // null when there is none (no snow, or a size past the cap)
+	const struct FloodSnowCorner *skyVolumes;   // the sky's shadow volumes (snow_cover.h): closed prisms as triangles, made once at load; null when not made
+	int skyVolumeCorners;                       // how many corners (three a triangle)
+	unsigned skyVolumesVersion;                 // changes when they are made again
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer

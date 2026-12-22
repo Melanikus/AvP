@@ -55,6 +55,7 @@
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
 #include "avpx_snow_balls.h"   // the snow's balls along the edges, and the clumps that fall (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
+#include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
@@ -125,6 +126,7 @@ namespace
 		bool mapLightNew = false;               // the light was read again since the picture was written
 		IDirect3DTexture9 *openFine = nullptr;  // the fine open mask on the card (25 cm a texel; WriteOpenFine), for the snow's edge; null: the picture's green
 		bool openFineTried = false;             // written (or found unusable) once: the mask is made once per map
+		IDirect3DTexture9 *openTaper = nullptr; // the taper on the card (the distance to the nearest covered place, 25 cm a texel), read when the stencil decides the cover
 		LayerBuffer drapes;                     // the snow curling over this map's lips (BuildSnowDrapes), made once
 		int drapesMadeForEdges = -1;            // how many edges the source had when they were made
 	};
@@ -302,6 +304,11 @@ namespace
 	IDirect3DTexture9 *trailMap = nullptr;
 	unsigned trailVersion = 0xFFFFFFFFu;
 
+	// THE SKY'S SHADOW VOLUMES on the card (snow_cover.h; the source's skyVolumes, made once at load), put there again when their version moves
+	LayerBuffer skyVolumeLayer;
+	unsigned skyVolumesOnCard = 0xFFFFFFFFu;
+	bool toldNoStencilCover = false;   // the stencil's cover was asked for but can't be drawn (said once)
+
 	bool WriteTrailMap(LPDIRECT3DDEVICE9 device, const FloodSnowTrailView &trail)
 	{
 		// the view is checked before a byte is copied: values, a size inside the cap and a texel with a side
@@ -361,10 +368,17 @@ namespace
 	// A map without a mask, or a card without L8, keeps the picture's green (the 1 m edge).
 	static const int kMostFineSide = 4096;   // texels: the most along either side the mask may have (a card's own limit is about there)
 
-	bool WriteOpenFine(LPDIRECT3DDEVICE9 device, const FloodSnowModuleView &m, ModuleBuffers &mb)
+	// One of the map's 25 cm pictures (data: (cellsX x fine) x (cellsZ x fine) bytes, row by row) as an 8-bit picture on the card in *picture (made again).
+	// The view is checked before a byte is copied: data, 1 to 8 subcells a cell, a size inside the limit. Gives back false (and *picture null) when it can't.
+	bool WriteFinePicture(LPDIRECT3DDEVICE9 device, const FloodSnowModuleView &m, const uint8_t *data, IDirect3DTexture9 **picture, const char *what)
 	{
-		// the view is checked before a byte is copied: a mask, 1 to 8 subcells a cell, and a size inside the limit
-		if (!m.openFine || m.fine < 1 || m.fine > 8 || m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kMostFineSide / m.fine || m.cellsZ > kMostFineSide / m.fine)
+		if (*picture)
+		{
+			(*picture)->Release();
+			*picture = nullptr;
+		}
+
+		if (!data || m.fine < 1 || m.fine > 8 || m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kMostFineSide / m.fine || m.cellsZ > kMostFineSide / m.fine)
 		{
 			return false;
 		}
@@ -372,34 +386,40 @@ namespace
 		const UINT width = (UINT)(m.cellsX * m.fine);
 		const UINT height = (UINT)(m.cellsZ * m.fine);
 
-		if (mb.openFine)
+		if (FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_L8, D3DPOOL_MANAGED, picture, NULL)))
 		{
-			mb.openFine->Release();
-			mb.openFine = nullptr;
-		}
-
-		if (FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_L8, D3DPOOL_MANAGED, &mb.openFine, NULL)))
-		{
-			mb.openFine = nullptr;
-			LogString("AvPx snow: the card would not take the fine open mask (L8), so the snow's edge stays at the cells' 1 m");
+			*picture = nullptr;
+			LogString(std::string("AvPx snow: the card would not take ") + what + " (L8)");
 			return false;
 		}
 
 		D3DLOCKED_RECT locked;
 
-		if (FAILED(mb.openFine->LockRect(0, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < (INT)width)
+		if (FAILED((*picture)->LockRect(0, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < (INT)width)
 		{
-			mb.openFine->Release();
-			mb.openFine = nullptr;
+			(*picture)->Release();
+			*picture = nullptr;
 			return false;
 		}
 
 		for (UINT z = 0; z < height; z++)
 		{
-			memcpy((uint8_t *)locked.pBits + (size_t)z * (size_t)locked.Pitch, m.openFine + (size_t)z * (size_t)width, (size_t)width);
+			memcpy((uint8_t *)locked.pBits + (size_t)z * (size_t)locked.Pitch, data + (size_t)z * (size_t)width, (size_t)width);
 		}
 
-		mb.openFine->UnlockRect(0);
+		(*picture)->UnlockRect(0);
+		return true;
+	}
+
+	bool WriteOpenFine(LPDIRECT3DDEVICE9 device, const FloodSnowModuleView &m, ModuleBuffers &mb)
+	{
+		if (!WriteFinePicture(device, m, m.openFine, &mb.openFine, "the fine open mask, so the snow's edge stays at the cells' 1 m"))
+		{
+			return false;
+		}
+
+		const UINT width = (UINT)(m.cellsX * m.fine);
+		const UINT height = (UINT)(m.cellsZ * m.fine);
 
 		// for the log: where the mask and the cells' own open flag disagree (a subcell open in a closed cell, or closed in an open one)
 		long long openInClosed = 0, closedInOpen = 0;
@@ -463,6 +483,12 @@ namespace
 				m.second.openFine->Release();
 				m.second.openFine = nullptr;
 			}
+
+			if (m.second.openTaper)
+			{
+				m.second.openTaper->Release();
+				m.second.openTaper = nullptr;
+			}
 		}
 
 		modules.clear();
@@ -474,6 +500,8 @@ namespace
 		}
 
 		trailVersion = 0xFFFFFFFFu;
+		Release(skyVolumeLayer);
+		skyVolumesOnCard = 0xFFFFFFFFu;
 		Release(strips);
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
@@ -1148,6 +1176,8 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			{
 				mb.openFineTried = true;
 				WriteOpenFine(device, m, mb);
+				// and the taper beside it (the distance to the nearest covered place), read in its place when the stencil decides the cover (snow_cover.h)
+				WriteFinePicture(device, m, m.openTaper, &mb.openTaper, "the taper, so the stencil's snow keeps its full height to its edge");
 				worked = true;
 			}
 
@@ -1185,6 +1215,19 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		if (!trailReady)
 		{
 			trailReady = WriteTrailMap(device, *source->trail);
+		}
+	}
+
+	// THE SKY'S SHADOW VOLUMES (snow_cover.h): onto the card when the stencil decides the cover and their version moved (checked: a whole number of
+	// triangles, inside the layers' cap)
+	if (AvPxSnowCover_Stencil() && source->snow && source->skyVolumes && source->skyVolumeCorners >= 3 && source->skyVolumeCorners % 3 == 0
+		&& source->skyVolumeCorners <= FloodSnow::kMostLayerCorners)
+	{
+		if (skyVolumesOnCard != source->skyVolumesVersion || !skyVolumeLayer.made)
+		{
+			std::vector<FloodSnowCorner> const prisms(source->skyVolumes, source->skyVolumes + source->skyVolumeCorners);
+			failed = !Fill(device, skyVolumeLayer, prisms) || failed;
+			skyVolumesOnCard = source->skyVolumesVersion;
 		}
 	}
 
@@ -1473,41 +1516,156 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(5, trailSize, 1);   // floodSnowSnow.psh's TrailSize: its texels, to blend the four nearest by hand
 		device->SetTexture(1, trailReady ? trailMap : NULL);
 
-		for (auto const &m : modules)
+		// THE STENCIL'S COVER (snow_cover.h): asked for, and possible (a depth buffer with a stencil, the volumes on the card, their effect loaded)
+		bool const skyVolumesReady = skyVolumeLayer.used >= 3 && source->skyVolumes && skyVolumesOnCard == source->skyVolumesVersion;
+		bool const byStencil = AvPxSnowCover_Stencil() && source->snow && stencil && skyVolumesReady && d3d.skyVolumeEffect != kNullEffectID;
+
+		if (AvPxSnowCover_Stencil() && source->snow && !byStencil && !toldNoStencilCover)
 		{
-			if (!m.second.map || !source->snow || m.first < 0 || m.first >= source->count)   // a run with rain only has no snow to draw
+			LogString(std::string("AvPx snow: the stencil's cover was asked for, but ") + (!stencil ? "the depth buffer has no stencil" : !skyVolumesReady ?
+				"the sky's shadow volumes aren't made" : "floodSnowVolume.vsh/.psh didn't load") + ", so the maps decide where the snow lies");
+			toldNoStencilCover = true;
+		}
+
+		// Every map's ground, once (the stencil's way draws it more than once, with the card set between): its pictures, their sizes and the cover's mode
+		auto const drawGround = [&]()
+		{
+			for (auto const &m : modules)
 			{
-				continue;
+				if (!m.second.map || !source->snow || m.first < 0 || m.first >= source->count)   // a run with rain only has no snow to draw
+				{
+					continue;
+				}
+
+				// floodSnowGround.vsh's MapSize: the picture's texels, so it blends the four nearest by hand (a card's vertex reads may be nearest only)
+				FloodSnowModuleView const &view = source->modules[m.first];
+
+				if (view.cellsX < 1 || view.cellsZ < 1)
+				{
+					continue;
+				}
+
+				float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
+				device->SetVertexShaderConstantF(8, mapSize, 1);
+				device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
+
+				// floodSnowSnow.psh's FineSize and FineOn: the fine open mask's texels, and 1 to read the snow's edge from it (0: from the picture's green).
+				// With the stencil's cover (FineOn.y 1) the same samplers hold the taper instead, when there is one (FineOn.z 1)
+				const bool fine = m.second.openFine != nullptr && view.fine >= 1;
+				const bool taper = byStencil && fine && m.second.openTaper != nullptr;
+				float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
+				float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
+				float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
+				float const fineOn[4] = { fine ? 1.0f : 0.0f, byStencil ? 1.0f : 0.0f, taper ? 1.0f : 0.0f, 0.0f };
+				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
+				device->SetPixelShaderConstantF(6, fineSize, 1);
+				device->SetPixelShaderConstantF(7, fineOn, 1);
+				device->SetTexture(2, finePicture);
+				device->SetVertexShaderConstantF(9, fineSize, 1);   // floodSnowGround.vsh's FineSize and FineOn, and the same picture as its second sampler
+				device->SetVertexShaderConstantF(10, fineOn, 1);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER1, finePicture);
+
+				device->SetTexture(0, m.second.map);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+				Draw(device, m.second.snow);
+			}
+		};
+
+		if (!byStencil)
+		{
+			drawGround();   // the maps decide where the snow lies, as before
+		}
+		else
+		{
+			// THE STENCIL DECIDES WHERE THE SNOW LIES, in three steps, each pixel exact at any polygon:
+			// 1. the ground's snow writes only its depth (no colour), the nearest on each pixel;
+			// 2. the sky's shadow volumes (closed prisms pushed straight down from the level's polygons) are counted into the cleared stencil where they lie
+			//    behind that depth (z-fail: a prism's far side behind adds one, its near side behind takes one away), so a snow pixel inside one counts 1 or
+			//    more and one outside counts 0, wherever the eye is (the toy shadows' way, d3d_render.cpp);
+			// 3. the ground's snow is drawn again, in colour, only on its own depth and only where the count is 0: under the open sky.
+			// With the tint on, a 4th draw shows the covered snow in purple (where the count isn't 0), so the cut can be seen.
+			DWORD colourWritesWas = 0xF, stencilFuncWas = D3DCMP_EQUAL, stencilPassWas = D3DSTENCILOP_INCRSAT, stencilZFailWas = D3DSTENCILOP_KEEP;
+			device->GetRenderState(D3DRS_COLORWRITEENABLE, &colourWritesWas);
+			device->GetRenderState(D3DRS_STENCILFUNC, &stencilFuncWas);
+			device->GetRenderState(D3DRS_STENCILPASS, &stencilPassWas);
+			device->GetRenderState(D3DRS_STENCILZFAIL, &stencilZFailWas);
+
+			// 1. depth only
+			device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+			drawGround();
+
+			// 2. the volumes, counted (the card's colour still off, the depth only read)
+			d3d.effectSystem->SetActive(d3d.skyVolumeEffect);
+			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+			device->SetVertexShaderConstantF(7, camera, 1);
+			ChangeZWriteEnable(ZWRITE_DISABLED);
+			device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+			device->Clear(0, NULL, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+			device->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+			device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+			device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+			device->SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+
+			D3DCAPS9 caps;
+			bool const twoSided = SUCCEEDED(device->GetDeviceCaps(&caps)) && (caps.StencilCaps & D3DSTENCILCAPS_TWOSIDED) != 0;
+
+			if (twoSided)
+			{
+				// one draw: a far side (seen from behind, counter-clockwise) adds one where it's hidden, a near side takes one away
+				device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+				device->SetRenderState(D3DRS_TWOSIDEDSTENCILMODE, TRUE);
+				device->SetRenderState(D3DRS_CCW_STENCILFUNC, D3DCMP_ALWAYS);
+				device->SetRenderState(D3DRS_CCW_STENCILFAIL, D3DSTENCILOP_KEEP);
+				device->SetRenderState(D3DRS_CCW_STENCILPASS, D3DSTENCILOP_KEEP);
+				device->SetRenderState(D3DRS_CCW_STENCILZFAIL, D3DSTENCILOP_INCR);
+				device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_DECR);
+				Draw(device, skyVolumeLayer);
+				device->SetRenderState(D3DRS_TWOSIDEDSTENCILMODE, FALSE);
+			}
+			else
+			{
+				// two draws, the far sides then the near sides
+				device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
+				device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_INCR);
+				Draw(device, skyVolumeLayer);
+				device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+				device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_DECR);
+				Draw(device, skyVolumeLayer);
 			}
 
-			// floodSnowGround.vsh's MapSize: the picture's texels, so it blends the four nearest by hand (a card's vertex reads may be nearest only)
-			FloodSnowModuleView const &view = source->modules[m.first];
+			device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-			if (view.cellsX < 1 || view.cellsZ < 1)
+			// 3. the colour, on the ground's own depth, where the count is 0
+			d3d.effectSystem->SetActive(d3d.groundSnowEffect);
+			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+			device->SetVertexShaderConstantF(7, camera, 1);
+			device->SetRenderState(D3DRS_COLORWRITEENABLE, colourWritesWas);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+			device->SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
+			device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+			device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+			device->SetRenderState(D3DRS_STENCILREF, 0);
+			drawGround();
+
+			// 4. the tint's purple on the covered snow
+			if (AvPxSnowTint_On())
 			{
-				continue;
+				float const coveredTint[4] = { 1.0f, 0.6f, 0.2f, 1.0f };   // purple: snow the sky's shadow volumes cut away
+				device->SetPixelShaderConstantF(30, coveredTint, 1);
+				device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
+				drawGround();
+				device->SetPixelShaderConstantF(30, groundTint, 1);
 			}
 
-			float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
-			device->SetVertexShaderConstantF(8, mapSize, 1);
-			device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
-
-			// floodSnowSnow.psh's FineSize and FineOn: the fine open mask's texels, and 1 to read the snow's edge from it (0: from the picture's green)
-			const bool fine = m.second.openFine != nullptr && view.fine >= 1;
-			float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
-			float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
-			float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
-			float const fineOn[4] = { fine ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
-			device->SetPixelShaderConstantF(6, fineSize, 1);
-			device->SetPixelShaderConstantF(7, fineOn, 1);
-			device->SetTexture(2, fine ? m.second.openFine : NULL);
-			device->SetVertexShaderConstantF(9, fineSize, 1);   // floodSnowGround.vsh's FineSize and FineOn, and the mask as its second sampler
-			device->SetVertexShaderConstantF(10, fineOn, 1);
-			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, fine ? m.second.openFine : NULL);
-
-			device->SetTexture(0, m.second.map);
-			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
-			Draw(device, m.second.snow);
+			// the card as the passes after the ground want it (the depth writes are put back just below)
+			device->SetRenderState(D3DRS_STENCILFUNC, stencilFuncWas);
+			device->SetRenderState(D3DRS_STENCILPASS, stencilPassWas);
+			device->SetRenderState(D3DRS_STENCILZFAIL, stencilZFailWas);
+			device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESS);
+			ChangeZWriteEnable(ZWRITE_ENABLED);
 		}
 
 		// the ground's snow back to writing no depth (the passes after it draw as before), and the bias it had put back
