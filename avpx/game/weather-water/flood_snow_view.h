@@ -22,6 +22,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -1212,7 +1213,183 @@ namespace FloodSnow
 		int droppedPieces = 0;   // pieces not made at all for passing kMostGroundVertices / kMostGroundIndices
 		int weldedAway = 0;      // corners that were copies of one already made (what the index saves)
 		int weldMismatches = 0;  // debug builds only: welded copies that differed from the corner kept (a builder bug; 0 always in a release build)
+		long long tJoinTriangles = 0;   // the exact way: triangles split for the corners lying on their edges (CloseTJoins)
+		long long tJoinCorners = 0;     // and those corners
+		long long tJoinCapped = 0;      // triangles left as they were for the caps (kMostGroundVertices, kMostGroundIndices)
 	};
+
+	// THE CRACKS CLOSED WHERE A CORNER LIES ON ANOTHER PIECE'S EDGE (the exact way, 2026-12-22: the ground's pieces then share their corners with no
+	// 5 cm overlap between them). A T-join: a corner of one piece in the middle of a neighbour's edge (the level's own floors meeting so, a cell cut at
+	// 25 cm beside one left at a metre, the shoulder's bands of two cells, the cut's points on a floor's shared side). The snow is lifted at each corner by
+	// its own numbers, and the edge in between only by its two ends', so a crack opened there wherever the lift bends, and the floor showed through it.
+	// Each such edge is given the corners on it: the triangle is made again as a fan round its middle (a corner whose numbers are the mean of its three,
+	// so the surface stays exactly where it was), through every corner on its edges. A corner is on an edge when it lies within kOnEdge of it, more than
+	// 1 mm from either end, and is the same ground (its height within kRimStep of the edge's there). Found through a grid of kBucket squares; capped by
+	// the ground's caps (a triangle past them is left as it was, counted)
+	inline void CloseTJoins(SnowMesh *mesh, SnowFineStats *stats)
+	{
+		const float kBucket = 250.0f;   // mm
+		const float kOnEdge = 0.5f;     // mm
+		const float kSameGroundHeight = 120.0f;   // mm (kRimStep)
+
+		if (!mesh || mesh->indices.size() % 3 != 0 || mesh->corners.empty())
+		{
+			return;
+		}
+
+		std::vector<FloodSnowCorner> &corners = mesh->corners;
+		std::unordered_map<uint64_t, std::vector<uint32_t> > buckets;
+		auto keyOf = [](int bx, int bz) -> uint64_t { return ((uint64_t)(uint32_t)bx << 32) | (uint64_t)(uint32_t)bz; };
+
+		for (uint32_t i = 0; i < (uint32_t)corners.size(); i++)
+		{
+			buckets[keyOf((int)floorf(corners[i].x / kBucket), (int)floorf(corners[i].z / kBucket))].push_back(i);
+		}
+
+		struct OnEdge
+		{
+			float along;
+			uint32_t corner;
+		};
+
+		std::vector<uint32_t> made;
+		made.reserve(mesh->indices.size() + mesh->indices.size() / 8u);
+		std::vector<OnEdge> onEdges[3];
+		std::vector<uint32_t> loop;
+
+		for (size_t t = 0; t + 2 < mesh->indices.size(); t += 3)
+		{
+			uint32_t const ids[3] = { mesh->indices[t], mesh->indices[t + 1], mesh->indices[t + 2] };
+			size_t found = 0;
+
+			for (int e = 0; e < 3; e++)
+			{
+				onEdges[e].clear();
+
+				if (ids[e] >= corners.size() || ids[(e + 1) % 3] >= corners.size())
+				{
+					continue;
+				}
+
+				FloodSnowCorner const &a = corners[ids[e]], &b = corners[ids[(e + 1) % 3]];
+				float const ex = b.x - a.x, ez = b.z - a.z, length2 = ex * ex + ez * ez;
+
+				if (length2 < 4.0f)
+				{
+					continue;
+				}
+
+				float const length = sqrtf(length2);
+				int const bx0 = (int)floorf((fminf(a.x, b.x) - kOnEdge) / kBucket), bx1 = (int)floorf((fmaxf(a.x, b.x) + kOnEdge) / kBucket);
+				int const bz0 = (int)floorf((fminf(a.z, b.z) - kOnEdge) / kBucket), bz1 = (int)floorf((fmaxf(a.z, b.z) + kOnEdge) / kBucket);
+
+				for (int bz = bz0; bz <= bz1; bz++)
+				{
+					for (int bx = bx0; bx <= bx1; bx++)
+					{
+						auto const list = buckets.find(keyOf(bx, bz));
+
+						if (list == buckets.end())
+						{
+							continue;
+						}
+
+						for (uint32_t const id : list->second)
+						{
+							if (id == ids[0] || id == ids[1] || id == ids[2])
+							{
+								continue;
+							}
+
+							FloodSnowCorner const &p = corners[id];
+							float const along = ((p.x - a.x) * ex + (p.z - a.z) * ez) / length2;
+
+							if (along * length < 1.0f || (1.0f - along) * length < 1.0f)
+							{
+								continue;
+							}
+
+							float const offX = a.x + along * ex - p.x, offZ = a.z + along * ez - p.z;
+
+							if (offX * offX + offZ * offZ > kOnEdge * kOnEdge || fabsf(p.y - (a.y + along * (b.y - a.y))) > kSameGroundHeight)
+							{
+								continue;
+							}
+
+							onEdges[e].push_back({ along, id });
+						}
+					}
+				}
+
+				std::sort(onEdges[e].begin(), onEdges[e].end(), [](OnEdge const &l, OnEdge const &r) { return l.along < r.along; });
+				found += onEdges[e].size();
+			}
+
+			if (found == 0)
+			{
+				made.insert(made.end(), ids, ids + 3);
+				continue;
+			}
+
+			// the loop round the triangle with the corners on its edges (a corner twice on one edge, in two buckets' lists, is taken once)
+			loop.clear();
+
+			for (int e = 0; e < 3; e++)
+			{
+				loop.push_back(ids[e]);
+
+				for (OnEdge const &o : onEdges[e])
+				{
+					if (loop.back() != o.corner)
+					{
+						loop.push_back(o.corner);
+					}
+				}
+			}
+
+			if (corners.size() + 1u > (size_t)kMostGroundVertices || made.size() + 3u * loop.size() + (mesh->indices.size() - t) > (size_t)kMostGroundIndices)
+			{
+				made.insert(made.end(), ids, ids + 3);
+
+				if (stats)
+				{
+					stats->tJoinCapped++;
+				}
+
+				continue;
+			}
+
+			// its middle: the mean of its three corners in every number, so the snow's surface over the triangle is where it was
+			FloodSnowCorner const &c0 = corners[ids[0]], &c1 = corners[ids[1]], &c2 = corners[ids[2]];
+			FloodSnowCorner middle;
+			middle.x = (c0.x + c1.x + c2.x) / 3.0f;
+			middle.y = (c0.y + c1.y + c2.y) / 3.0f;
+			middle.z = (c0.z + c1.z + c2.z) / 3.0f;
+			middle.u = (c0.u + c1.u + c2.u) / 3.0f;
+			middle.v = (c0.v + c1.v + c2.v) / 3.0f;
+			middle.depth = (c0.depth + c1.depth + c2.depth) / 3.0f;
+			middle.extra = (c0.extra + c1.extra + c2.extra) / 3.0f;
+			middle.downX = (c0.downX + c1.downX + c2.downX) / 3.0f;
+			middle.downZ = (c0.downZ + c1.downZ + c2.downZ) / 3.0f;
+			uint32_t const middleId = (uint32_t)corners.size();
+			corners.push_back(middle);
+
+			for (size_t k = 0; k < loop.size(); k++)
+			{
+				made.push_back(middleId);
+				made.push_back(loop[k]);
+				made.push_back(loop[(k + 1) % loop.size()]);
+			}
+
+			if (stats)
+			{
+				stats->tJoinTriangles++;
+				stats->tJoinCorners += (long long)found;
+			}
+		}
+
+		mesh->indices.swap(made);
+	}
 
 	// The ground the snow of map m lies on (see the top of this part), made once: every floor in every cell of the band, cut to that cell, grown
 	// THE SMOOTH SLOPE FOR THE SNOW'S LIGHT: each cell's own floor's slope (its change of y over a metre along x and z), blurred over its neighbours a few
@@ -1557,6 +1734,13 @@ namespace FloodSnow
 		MakeSnowSlopeField(m, floors, floorCount, &slope);
 		const bool exact = cut != nullptr && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;   // THE EXACT WAY: no flag, no mask: v is read straight
 
+		// THE EXACT WAY'S PIECES SHARE THEIR CORNERS, with no grow (2026-12-22, the joint presentation's promise): each piece is cut to its cell's own square
+		// (no 5 cm overlap with the next), a floor's corners are welded across all its cells (so the pieces either side of a cell's side have the same corner
+		// there), and the corners that still lie on a neighbour's edge are given to that edge (CloseTJoins, at the end). With the overlap gone nothing is
+		// drawn twice, and no white strip shows past a cover's exact edge. The map's way keeps its grow and its welding per cell, as it was
+		const float grow = exact ? 0.0f : kSnowGrow;
+		std::vector<std::unordered_map<uint64_t, uint32_t> > weldedByFloor(exact ? (size_t)floorCount : 0u);
+
 		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
 		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
@@ -1684,17 +1868,15 @@ namespace FloodSnow
 						pz[c] = source.z[c];
 					}
 
-					if (exact)
-					{
-						GrowPerEdge(px, pz, n, kSnowGrow, rims, floors, f, at);   // the exact cut's way: a rim and a cover edge stay where they are
-					}
-					else
+					// the map's way: grown kSnowGrow and cut to the cell grown as much on every side, so the next cell's pieces, cut the same way, overlap them
+					// by that much and no hairline crack is left where their corners along the shared side don't line up (the stencil keeps the overlap from
+					// drawing twice). The exact way: no grow, cut to the cell's own square; its pieces share their corners (see THE EXACT WAY'S PIECES above)
+					if (!exact)
 					{
 						GrowFloor(px, pz, n, kSnowGrow);
 					}
-					// cut to the cell grown by kSnowGrow on every side: the next cell's pieces are cut the same way, so the two overlap by that much and no
-					// hairline crack is left where their corners along the shared side don't line up (the stencil keeps the overlap from drawing twice)
-					n = ClipToSquare(px, pz, n, x0 - kSnowGrow, z0 - kSnowGrow, size + 2.0f * kSnowGrow);
+
+					n = ClipToSquare(px, pz, n, x0 - grow, z0 - grow, size + 2.0f * grow);
 
 					if (n < 3)
 					{
@@ -1871,8 +2053,14 @@ namespace FloodSnow
 						}
 					}
 
-					// this floor in this cell: its corners are welded among themselves only (a new floor or a new cell starts afresh)
-					welded.clear();
+					// this floor in this cell: the map's way welds its corners among themselves only (a new floor or a new cell starts afresh); the exact way
+					// welds them with the floor's corners in every cell, so a cell's side has one corner where its two pieces meet
+					std::unordered_map<uint64_t, uint32_t> &weldInto = exact ? weldedByFloor[(size_t)fi] : welded;
+
+					if (!exact)
+					{
+						welded.clear();
+					}
 
 					for (SnowPoly const &piece : pieces)
 					{
@@ -1899,9 +2087,9 @@ namespace FloodSnow
 							// where it lies, to a quarter of a millimetre, as the key (both halves kept to 32 bits; a level is far smaller than 500 km)
 							const int32_t qx = (int32_t)lroundf(piece.x[c] * 4.0f), qz = (int32_t)lroundf(piece.z[c] * 4.0f);
 							const uint64_t key = ((uint64_t)(uint32_t)qx << 32) | (uint64_t)(uint32_t)qz;
-							auto const found = welded.find(key);
+							auto const found = weldInto.find(key);
 
-							if (found != welded.end())
+							if (found != weldInto.end())
 							{
 								ids[c] = found->second;
 
@@ -1932,7 +2120,7 @@ namespace FloodSnow
 							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light
 							ids[c] = (uint32_t)out->corners.size();
 							out->corners.push_back(corner);
-							welded.emplace(key, ids[c]);
+							weldInto.emplace(key, ids[c]);
 						}
 
 						for (int c = 2; c < piece.n; c++)
@@ -1945,6 +2133,13 @@ namespace FloodSnow
 					}   // the floor's polygons
 				}
 			}
+		}
+
+		// the exact way: the corners lying on a neighbour piece's edge given to that edge (CloseTJoins), before the skirts are added, so only the ground's own
+		// pieces are joined
+		if (exact)
+		{
+			CloseTJoins(out, fine);
 		}
 
 		// THE SKIRTS of the exact cut: a step of 12 to 45 cm between two floors, its stretches given back for whoever treats a step's side differently
