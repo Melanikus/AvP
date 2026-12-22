@@ -1659,6 +1659,7 @@ typedef struct agun_save_block
 
 	unsigned int OnTarget	:1;
 	unsigned int OnTarget_LastFrame	:1;
+	unsigned int :0;   // ends the unit of flags here (added 2026-12-22 for the AvP port): gcc would put the name below in the unit's spare bytes (at 81), MSVC puts it at 84, where the save file has it
 //annoying pointer related things
 
 	char Target_SBname[SB_NAME_LENGTH];
@@ -1671,9 +1672,11 @@ typedef struct agun_save_block
 
 }AGUN_SAVE_BLOCK;
 static_assert(sizeof(AGUN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 440 : 448), "AGUN_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+static_assert(offsetof(AGUN_SAVE_BLOCK, Target_SBname) == 84, "the target's name follows the unit of flags, at 84 as in the save file, on every compiler (the :0 above)");
 
 // THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 440 bytes, on every build. What differs on a 64-bit build is the dynamics block
-// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the unit of six flags after Drama (bits 6 to 31),
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the unit of six flags after Drama (bits 6 to 31:
+// the unit is 4 whole bytes on every compiler, as the :0 in the struct and the assert on Target_SBname hold),
 // and those of the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of agun_save_block.
 static constexpr SaveLayoutRegion kAutogunRegions[] =
 {
