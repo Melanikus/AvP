@@ -537,6 +537,9 @@
     <ClCompile Include="..\..\avpx\game\levels\save_layout_map.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\game\levels\save_layout_shared.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\game\hud\hud.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

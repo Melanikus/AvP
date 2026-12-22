@@ -244,6 +244,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/game/levels/projload.cpp
 	avpx/game/levels/save_checks.cpp
 	avpx/game/levels/save_layout_map.cpp
+	avpx/game/levels/save_layout_shared.cpp
 	avpx/game/levels/savegame.cpp
 	avpx/game/levels/system.cpp
 	avpx/game/main/game.cpp

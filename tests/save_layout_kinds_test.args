@@ -19,4 +19,5 @@ avpx/game/level-objects/bh_light_fx.cpp
 avpx/game/player/player.cpp
 avpx/game/weapons/weapon_m79.cpp
 avpx/game/levels/save_layout_map.cpp
+avpx/game/levels/save_layout_shared.cpp
 /link /FORCE:UNRESOLVED
