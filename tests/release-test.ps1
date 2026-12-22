@@ -4404,9 +4404,19 @@ $listCheckX64 = [regex]::Match($attestX64Job, $listCheckPattern).Groups[1].Value
 Check ($listCheck.Length -gt 500 -and $listCheck -ceq $listCheckX64 -and $attestX64Job.Contains("foreach (`$folder in 'libraries-x64') {")) 'which is the package''s own check, word for word, on that one folder'
 $gameBuildWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
 $gameBuildWithoutComments = (($gameBuildWorkflow -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$gameBuildX64 = [regex]::Match($gameBuildWithoutComments, "(?ms)^  build-the-64-bit-libraries:\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value
+# (since 2026-12-22 in the first step of "Build the 64-bit game", which builds the libraries anyway, rather than on a machine of its own: game-build.yml says why)
+$gameBuildJob = { param([string]$id) [regex]::Match($gameBuildWithoutComments, "(?ms)^  $([regex]::Escape($id)):\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value }
+$gameBuildX64 = & $gameBuildJob 'build-the-64-bit-game'
 Check ($gameBuildWithoutComments -match '(?m)^  pull_request:\n' -and $gameBuildX64.Contains($x64LibrariesLine)) 'every pull request''s Game build runs that very line'
-Check ($gameBuildX64.Length -gt 0 -and -not $gameBuildX64.Contains('upload-artifact')) 'and keeps nothing of it'
+Check ($gameBuildX64.Length -gt 0 -and $gameBuildX64 -notmatch 'path: [^\n]*libraries-x64') 'and keeps nothing of it'
+Check-Order $gameBuildX64 "      - name: Build the 64-bit libraries`n        shell: pwsh`n        $x64LibrariesLine`n" '      - name: Build the 64-bit game and make its package' 'first, from source, before the game''s two builds take them from vcpkg''s cache'
+# TWO WINDOWS MACHINES, NOT FOUR (2026-12-22): the 32-bit OpenGL program is built at the end of "Build the game", and the 64-bit libraries at the start of "Build the 64-bit game"
+# (above), not each on a machine of its own. Their checks by those names are gone with their jobs; a step of theirs that fails fails the job it is in, and none goes on past a failure
+$gameBuildMain = & $gameBuildJob 'build-the-game'
+Check ((& $gameBuildJob 'build-the-windows-opengl-program').Length -eq 0 -and (& $gameBuildJob 'build-the-64-bit-libraries').Length -eq 0) 'game-build.yml: the OpenGL program and the 64-bit libraries have no job of their own'
+Check ($gameBuildWithoutComments -notmatch 'continue-on-error') 'and no step of game-build.yml goes on past its own failure'
+Check-Order $gameBuildMain "      - name: Build the game and make its package`n        id: build`n" "      - name: Build the OpenGL program`n        id: opengl-build`n        if: `${{ !cancelled() && steps.build.outcome == 'success' }}`n" '"Build the game" builds the OpenGL program after the game, whenever the game built'
+Check ($gameBuildMain.Contains('& $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false') -and $gameBuildMain.Contains("      - name: Check what the OpenGL program imports`n        if: `${{ !cancelled() && steps.opengl-build.outcome == 'success' }}`n") -and $gameBuildMain.Contains("if (`$names -notcontains 'opengl32.dll')")) 'and checks what it imports once it built'
 
 # tools/install-build.ps1, which the owner uses to install a test build, asks GitHub to vouch for the list before it believes it
 $installScript = (Get-Content -Raw (Join-Path $repository 'tools/install-build.ps1')) -replace "`r", ''
@@ -4475,7 +4485,7 @@ Check ($provenScript.Contains('[ "$(printf ''%s\n'' "$prs" | wc -l)" -eq 1 ]') -
 Check ($provenScript.Contains('$3 != "success" || $4 != "github-actions"') -and $provenScript.Contains('$2 != "completed" || ($3 != "success" && $3 != "skipped")')) 'and every check of that commit finished and passed, each named one a success from GitHub Actions'
 $gameBuildText = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
 $skipIf = '    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' }}'
-foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Unit tests' 'Tests under the address sanitizer'" }, @{ Name = 'game-build.yml'; Text = $gameBuildText; Words = "'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'" })) 
+foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Unit tests' 'Tests under the address sanitizer'" }, @{ Name = 'game-build.yml'; Text = $gameBuildText; Words = "'Build the game' 'Build the 64-bit game'" }))
 {
     $first = Get-WorkflowJob $place.Text 'proven'
     Check ($first.Contains('bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main ' + $place.Words) -and $first.Contains('if [ "$EVENT" = "push" ]') -and $first.Contains('GITHUB_STEP_SUMMARY')) "$($place.Name): its first job asks the proof only on a push, names what it lets skip, and writes the answer to the run's summary"
@@ -4484,7 +4494,16 @@ foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Uni
 Check ((Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitBuild.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests (the build job and the checks) and the sanitizer skip only when proven, and run when the first job failed or said nothing'
 # The parts skip when proven too, and also when the build job didn't succeed: !cancelled() would run them after a failed build, with no programs to run
 Check ($unitParts.Contains('    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' && needs.unit-tests-build.result == ''success'' }}')) 'tests.yml: a part of the unit tests skips when proven, and when the build job didn''t succeed'
-foreach ($id in @('build-the-game', 'build-the-windows-opengl-program', 'build-the-64-bit-libraries', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+foreach ($id in @('build-the-game', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+# THE LINUX JOBS DON'T WAIT FOR THE WINDOWS ONE (2026-12-22): each makes its pinned sources itself (cmake/linux_pinned_inputs.cmake), needs only the first job, skips
+# only when proven, and downloads nothing the Windows job kept; a job of its own makes them once more and compares them with the Windows job's, file by file
+foreach ($id in @('build-on-linux', 'build-the-linux-64-bit-package'))
+{
+    $linuxJob = Get-WorkflowJob $gameBuildText $id
+    Check ($linuxJob.Contains("    needs: proven`n") -and $linuxJob.Contains($skipIf) -and -not $linuxJob.Contains('download-artifact') -and $linuxJob.Contains(' -P cmake/linux_pinned_inputs.cmake')) "game-build.yml: $id needs only the first job, skips only when proven, and makes its pinned sources itself"
+}
+$compareJob = Get-WorkflowJob $gameBuildText 'linux-inputs-are-the-windows-ones'
+Check ($compareJob.Contains("    needs: build-the-game`n") -and $compareJob.Contains('          name: pinned-sources') -and $compareJob.Contains('          name: package-licences') -and $compareJob.Contains(' -P cmake/linux_pinned_inputs.cmake') -and $compareJob.Contains('exit "$bad"')) 'game-build.yml: a job of its own makes the Linux inputs again and compares them with the Windows job''s, file by file'
 $sanitizerResult = Get-WorkflowJob $testsWorkflow 'sanitizer-result'
 # No workflow has a key twice in one mapping (GitHub refuses such a file and runs nothing): tools/check-workflow-keys.js, with its test, run in the release checks on Ubuntu (2026-12-21)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys.js') -and (Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys-test.js')) 'the release checks on Ubuntu refuse a workflow with a key twice in one mapping, and try each refusal'
