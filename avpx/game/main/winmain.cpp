@@ -832,14 +832,20 @@ int Game_Main(char *lpCmdLine)
 			long const asked = strtol(ballsSwitch + strlen("-rendersnowballs="), &afterNumber, 10);
 			bool const whole = afterNumber && afterNumber != ballsSwitch + strlen("-rendersnowballs=") && (*afterNumber == '\0' || *afterNumber == ' ' || *afterNumber == '\t');
 
-			if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
+			if (whole && asked == 0)
+			{
+				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
+				AvPxSnowBallsDrawn() = false;
+				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; J's SNOW NO BALLS place draws them again");
+			}
+			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
 			{
 				AvPxSnowBallsPerMetre() = (int)asked;
 				LogString("snow balls: " + std::to_string(asked) + " a metre along the snow's edge (-rendersnowballs)");
 			}
 			else
 			{
-				LogString("snow balls: -rendersnowballs= takes a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
+				LogString("snow balls: -rendersnowballs= takes 0 (none drawn) or a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
 					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre");
 			}
 		}

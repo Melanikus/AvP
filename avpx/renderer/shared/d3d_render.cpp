@@ -234,6 +234,7 @@
 #include "normal_lines.h"
 #include "snow_tint.h"   // J's SNOW PASSES place: the snow's layers each in a colour of their own
 #include "snow_cover.h"   // J's SNOW CUT place: the snow's cover by the cut
+#include "avpx_snow_balls.h"   // J's SNOW NO BALLS place: the snow's edge drawn without its balls
 #include "alien_ways.h"
 #include "alien_ways_view.h"
 #include "shadow_volumes.h"
@@ -527,6 +528,8 @@ int NormalLinesOn = 0;
 static int SnowPassesViewOn = 0;
 // (2: SNOW CUT, J's place after it: the snow's cover by the cut; what the cover was before it, to put it back)
 static bool SnowCoverAtStart = false;
+// (3: SNOW NO BALLS, J's place after that: the picture as the run started it but without the snow's balls; whether they were drawn before it, to put back)
+static bool SnowBallsAtStart = true;
 
 struct NormalLinesPolygon
 {
@@ -17337,15 +17340,23 @@ static void ToyShadows_Draw()
 	{
 		// After the lines come two more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
 		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW CUT, the real picture with the snow's
-		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot. J from there puts the cover back as the run started it and
-		// comes round to OFF.
+		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
+		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them. J from there puts the balls back and comes round to OFF.
 		bool const linesWereOn = NormalLinesOn != 0;
 
-		if (SnowPassesViewOn == 2)
+		if (SnowPassesViewOn == 3)
 		{
 			SnowPassesViewOn = 0;
-			AvPxSnowCover_Cut() = SnowCoverAtStart;
+			AvPxSnowBallsDrawn() = SnowBallsAtStart;
 			ToyShadowsMode = kToyViewOff;
+		}
+		else if (SnowPassesViewOn == 2)
+		{
+			SnowPassesViewOn = 3;
+			AvPxSnowCover_Cut() = SnowCoverAtStart;
+			SnowBallsAtStart = AvPxSnowBallsDrawn();
+			AvPxSnowBallsDrawn() = !SnowBallsAtStart;   // the other way from how the run started: hidden, or drawn when it started with none (-rendersnowballs=0)
+			ToyShadowsMode = kToyViewFinal;
 		}
 		else if (SnowPassesViewOn == 1)
 		{
@@ -17384,6 +17395,12 @@ static void ToyShadows_Draw()
 		{
 			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW CUT");
 			LogString("snow cover: the cut (J), to compare with the map at the same spot; J again puts it back as the run started");
+		}
+		else if (SnowPassesViewOn == 3)
+		{
+			_snprintf(message, sizeof(message) - 1, AvPxSnowBallsDrawn() ? "VIEW: SNOW BALLS ON" : "VIEW: SNOW NO BALLS");
+			LogString(std::string("snow balls: ") + (AvPxSnowBallsDrawn() ? "drawn" : "not drawn") + " (J), the other way from how the run started, the cover back as "
+				"it started; J again puts them back and comes round to OFF");
 		}
 
 		message[sizeof(message) - 1] = 0;
