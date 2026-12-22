@@ -108,7 +108,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float spinAt = t * (hSpin - 0.5f) * 3.2f + turn;
     float2 r = float2(q.x * cos(spinAt) - q.y * sin(spinAt), q.x * sin(spinAt) + q.y * cos(spinAt));
 
-    // its half-width in units, from the slot's own size (the atlas file says each slot's size against the others; the card is given them, a crystal about a centimetre across, a clump two and a half times that), a little different for each flake
+    // its half-width in units, from the slot's own size (the atlas file says each slot's size against the others; the card is given them, a crystal about a centimetre across, a clump five times that), a little different for each flake
     float cellIndex = crystal * floor(hSlot * 48.0f) + (1.0f - crystal) * (48.0f + floor(hSlot * 15.0f));
     float group = floor(cellIndex / 4.0f);
     float part  = cellIndex - 4.0f * group;
