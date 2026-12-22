@@ -126,6 +126,8 @@ const FloodSnowSource *FloodSnow_Source()
 			v.outX = w.outX;
 			v.outZ = w.outZ;
 			v.windward = w.windward;
+			v.topY = w.topY;
+			v.topLip = w.topLip;
 
 			for (int k = 0; k < kFloodSnowMostCorners; k++)
 			{

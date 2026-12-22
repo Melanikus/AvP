@@ -5,12 +5,13 @@
 //   - THE DRIFT MEETS IT: from the foot up to about 1.4 times the snow in front, with a soft, uneven top, so the ground's drift climbs the wall as a
 //     ramp, not a hard line;
 //   - THE PLASTER: streaky spots that join, the noise stretched downward, thicker low on the face and on a face turned into the wind, thinner than
-//     the ground's;
+//     the ground's; fading out with distance, so far faces show no thin streaks;
+//   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
 //   - the look: the ground snow's white and blue hollows, in the level's own light there (no shadow of its own).
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // along the face (m), how high over the ground in front (m); the ground's place in the map's picture
+    float4 Tex0  : TEXCOORD0;   // below the lip along its top (m; 100: none), how high over the ground in front (m); the ground's place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down  : TEXCOORD2;   // the way out of the face, flat, its length 0.5 + 0.5 x windward
 };
@@ -41,7 +42,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float depth = map.r * 600.0f;                   // the snow lying in front of the face, mm
     float open  = smoothstep(0.3f, 0.7f, map.g);    // the ground in front is open to the sky
     float level = map.b;                            // the level's light there
-    float along = In.Tex0.x;                        // m
+    float2 out2 = In.Down / max(length(In.Down), 0.0001f);
+    float along = dot(In.World.xz, float2(-out2.y, out2.x)) / 1000.0f;   // m along the face, from the world's place
+    float belowTop = In.Tex0.x;                     // m below the lip along the top (100: no lip)
     float height = In.Tex0.y;                       // m over the ground in front
     float windward = saturate(length(In.Down) * 2.0f - 1.0f);
     float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
@@ -54,14 +57,18 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float streak = valueNoise(float2(along / 0.22f, height / 1.3f)) * 0.7f + valueNoise(float2(along / 0.08f + 11.3f, height / 0.45f)) * 0.3f;
     float low = saturate(1.0f - height / 4.0f);
     float amount = fallen * (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
-    float plaster = saturate((amount - streak * 0.85f) / 0.10f);
+    float plaster = saturate((amount - streak * 0.85f) / 0.10f) * saturate((30000.0f - In.World.w) / 10000.0f);
 
-    float cover = max(drift, plaster) * open;
+    // UNDER A LIP: a band down from the top, up to 30 cm deep with the snow, its lower edge uneven along the face
+    float band = fallen * 0.30f + (valueNoise(float2(along * 3.0f, 7.1f)) - 0.5f) * 0.08f * fallen;
+    float underLip = (1.0f - smoothstep(band - 0.03f, band + 0.03f, belowTop)) * step(-0.02f, belowTop) * saturate(depth / 20.0f);
+
+    float cover = max(max(drift, plaster), underLip) * open;
 
     // the look: as the ground's snow, white with blue hollows where it is thin (the streaks' edges), in the level's light
     float3 white = float3(0.94f, 0.96f, 0.99f);
     float3 hollow = float3(0.66f, 0.74f, 0.88f);
-    float3 colour = lerp(hollow, white, saturate(0.55f + max(drift, plaster) * 0.45f));
+    float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f));
     colour *= 0.08f + 0.92f * level;
 
     float alpha = cover * saturate((70000.0f - In.World.w) / 20000.0f);
