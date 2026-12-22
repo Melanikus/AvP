@@ -12,6 +12,7 @@
 #include "avpx_rain_world.h"
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
+#include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -1146,6 +1147,27 @@ void AvPxBuildUp_Make()
 		return;
 	}
 
+	// THE DOORS AS THEY STAND (2026-12-22): the listing has every module in its own shape, and a morph door's own shape is its OPEN frame (frame 0;
+	// avpx_rain_doors.h), while every door starts SHUT. Read so, a shut hatch in a roof was a hole: the sky lines fell through it to the floor inside, snow
+	// built up there, and the roof round it was an edge with balls along it. So the level is read as the sky's volumes and the exact cut read it, from
+	// one list (AvPxSkyLevelPolygons, sky_volumes.h, made by AvPxRain_BuildRoofs before this): every door module replaced by its whole shape SHUT, only
+	// its moving faces carrying the door's number. A shut door is then a floor that takes snow, and a roof over what is under it. The map is made once,
+	// so a door that opens later keeps its shut place here (the log says so)
+	std::vector<AlienWaysPolygon> const &shutLevel = AvPxSkyLevelPolygons();
+	bool const doorsShut = !shutLevel.empty();
+
+	if (doorsShut)
+	{
+		polygons = shutLevel;
+	}
+
+	long long doorFacesListed = 0;
+
+	for (AlienWaysPolygon const &p : polygons)
+	{
+		doorFacesListed += p.door != 0 ? 1 : 0;
+	}
+
 	long long totalOpen = 0, leftToAnother = 0;
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
 	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
@@ -1394,6 +1416,23 @@ void AvPxBuildUp_Make()
 				floorsNearOnly++;
 			}
 		}
+	}
+
+	// which doors' moving faces became floors with snow on them (a shut hatch's top), for the log: so every run says what state its doors were read in
+	{
+		long long doorFloors = 0;
+
+		for (std::map<int, int>::const_iterator it = floorOf.begin(); it != floorOf.end(); ++it)
+		{
+			doorFloors += (it->first >= 0 && (size_t)it->first < polygons.size() && polygons[(size_t)it->first].door != 0) ? 1 : 0;
+		}
+
+		LogString(doorsShut
+			? "AvPx build-up: the level read with its doors SHUT, as every door starts (the sky's list): " + std::to_string(polygons.size()) + " polygons, "
+				+ std::to_string(doorFacesListed) + " of them doors' moving faces at their shut place, " + std::to_string(doorFloors) + " of those floors with snow on them; "
+				"a door that opens later keeps its shut place in the build-up"
+			: "AvPx build-up: the sky's list of the level with its doors shut was empty, so the doors are read as listed, OPEN (" + std::to_string(doorFacesListed)
+				+ " door polygons): a shut hatch reads as a hole");
 	}
 
 	// THE WALLS AND THE DRIFTS AGAINST THEM (2026-12-22: snow on the walls, and a drift at their foot). Each wall-kind polygon whose foot stands on an
