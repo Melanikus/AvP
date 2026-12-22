@@ -826,6 +826,13 @@ int Game_Main(char *lpCmdLine)
 			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
 				"the side snow green, the flood cyan");
 		}
+		// THE SNOW'S ALPHA TEST, -dev -rendersnowalphatest (snow_tint.h): the level flat red, every snow pass flat blue with its own alpha, nothing after
+		// the snow, so a picture shows where the snow is see-through (magenta). Off when not said (added 2026-12-22 for the AvP port)
+		if (devSwitch("-rendersnowalphatest"))
+		{
+			AvPxSnowAlphaTest_On() = true;
+			LogString("snow alpha test: on from the start (-rendersnowalphatest)");
+		}
 		// HOW DENSE THE SNOW'S EDGE IS, -dev -rendersnowballs=N: balls a metre along an edge, big and small in turn (avpx_snow_balls.h), a whole number from
 		// kAvPxSnowBallsLeastPerMetre to kAvPxSnowBallsMostPerMetre; anything else keeps the first number and says so (added 2026-12-22 for the AvP port)
 		if (char const *const ballsSwitch = devNumber("-rendersnowballs="))
