@@ -302,6 +302,8 @@ struct HudsonPlan
 	int walkLookSeconds;  // walklook=: once he's at walkto=, he looks this many seconds before the run ends (6 to 600), so what he sees there (a
 	                      // crouched eye at the water's line, crouchat=) can be watched for longer. 0: 6 seconds, as before. Needs walkfrom= and
 	                      // walkto=. Added 2026-12-05 for the AvP port
+	int walkBurst;        // walkburst=N: a row of N pictures, one every 200 ms by the game's clock from the moment he gets to walkto=, named walk-b01.png and on (1 to 30, so at most 6 s of them),
+	                      // for the look at something that takes a second (a drop of snow). Needs walkfrom=, walkto= and record=pictures; stands in for the two pictures at 2 and 5 seconds. 0: the two, as before
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
 	bool windowOnMainScreen; // screen=main: the window stays on the main screen. Otherwise, or with screen=second, it goes on the first screen that isn't the main one, if there is one
 	bool windowAway;      // screen=away: the window goes past every screen, so nobody sees it; pictures and films still record, as they read

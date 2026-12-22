@@ -12487,6 +12487,7 @@ static DWORD walkStageSince = 0;
 static DWORD walkSecondsLogged = 0;
 static bool walkTookTheFirstPicture = false;
 static bool walkTookTheSecondPicture = false;
+static int walkBurstTaken = 0;   // walkburst=: how many of its pictures are taken
 static const DWORD kWalkWaitAfterAStart = 3000;
 static const DWORD kWalkLongest = 30000;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
@@ -12673,19 +12674,26 @@ static void WalkHim(PLAYER_STATUS *status)
 	DWORD const firstPictureAt = sunLook ? (DWORD)plan.lookSunSeconds * 500 : 2000;
 	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
 
-	if (plan.pictures && !walkTookTheFirstPicture && since >= firstPictureAt)
+	// walkburst=N: N pictures, one every 200 ms from his arrival, in place of the two (walk-b01.png and on); the run ends 1 s after the last, or as walklook= says if later
+	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= (DWORD)walkBurstTaken * 200u)
+	{
+		walkBurstTaken++;
+		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "b%02d", walkBurstTaken);
+		pictureIsDue = true;
+	}
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheFirstPicture && since >= firstPictureAt)
 	{
 		walkTookTheFirstPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "middle" : "2s");
 		pictureIsDue = true;
 	}
-	else if (plan.pictures && !walkTookTheSecondPicture && since >= secondPictureAt)
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheSecondPicture && since >= secondPictureAt)
 	{
 		walkTookTheSecondPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "low" : "5s");
 		pictureIsDue = true;
 	}
-	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : 6000))
+	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? (DWORD)plan.walkBurst * 200u + 1000u : 6000))
 	{
 		// he has looked for looksun='s seconds, or walklook='s, or 6 when neither was said (the plan refuses the two together)
 		walkStage = kWalkDone;
