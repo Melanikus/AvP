@@ -41,7 +41,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the fine grain on the surface, as the ground's
     float grain = valueNoise(In.Tex0.xy * 9.0f);
     float3 normal = normalize(In.Normal.xyz);
-    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (frac(grain * 7.0f) - 0.5f) * 0.08f));
+    float grainAcross = valueNoise(In.Tex0.xy * 9.0f + float2(5.3f, 9.1f));   // a noise of its own across: frac() of the first cut it into bands that showed as rings in bright light
+    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (grainAcross - 0.5f) * 0.08f));
 
     // A KEY LIGHT: low and from one side, wrapped and a little sharpened, as the ground's (floodSnowSnow.psh), so the cornice and the coat it comes out of agree
     float3 key = normalize(float3(0.6f, -0.5f, 0.4f));   // toward the light (y grows down: up is -y)
