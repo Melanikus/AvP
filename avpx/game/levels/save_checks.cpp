@@ -406,6 +406,24 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 	}
 }
 
+// What a save takes of a damage block (save_checks.h): all 0 first, then the members one by one, so the bits of its two bit-field words that are not members
+// are 0 in the file, whatever they held in memory (added 2026-12-22 for the AvP port)
+void Save_PutDamageBlock(DAMAGEBLOCK *into, const DAMAGEBLOCK *from)
+{
+	memset(into, 0, sizeof(*into));
+	into->Health = from->Health;
+	into->Armour = from->Armour;
+	into->IsOnFire = from->IsOnFire;
+	into->SB_H_flags.AcidResistant = from->SB_H_flags.AcidResistant;
+	into->SB_H_flags.FireResistant = from->SB_H_flags.FireResistant;
+	into->SB_H_flags.ElectricResistant = from->SB_H_flags.ElectricResistant;
+	into->SB_H_flags.PerfectArmour = from->SB_H_flags.PerfectArmour;
+	into->SB_H_flags.ElectricSensitive = from->SB_H_flags.ElectricSensitive;
+	into->SB_H_flags.Combustability = from->SB_H_flags.Combustability;
+	into->SB_H_flags.Indestructable = from->SB_H_flags.Indestructable;
+}
+static_assert(sizeof(DAMAGEBLOCK) == 16 && sizeof(SBHEALTHFLAGS) == 4, "Save_PutDamageBlock copies every member of the damage block: a member added to it is added there too");
+
 // THE LEVEL'S REACH (save_checks.h). Each part is compared on its own, so nothing is added up and no sum can go past what a number holds.
 static bool EachWithin(int a, int b, int c, int most)
 {

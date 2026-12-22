@@ -5251,6 +5251,12 @@ void Load_Particles(SAVE_BLOCK_HEADER* header)
 	}
 }
 
+// A particle's padding, as Save_Particles clears it: the bytes from the end of NotYetRendered to the start of ParticleID (3 on every build: a bool, then
+// an enum that starts on 4). Added 2026-12-22 for the AvP port.
+static constexpr size_t kParticlePadAt = offsetof(PARTICLE, NotYetRendered) + sizeof(((PARTICLE *)0)->NotYetRendered);
+static constexpr size_t kParticlePadBytes = offsetof(PARTICLE, ParticleID) - kParticlePadAt;
+static_assert(kParticlePadAt == 1 && kParticlePadBytes == 3 && sizeof(PARTICLE) == 56, "a particle's padding is the 3 bytes after NotYetRendered, and its other bytes are members (the save placement check)");
+
 void Save_Particles()
 {
 	PARTICLE_SAVE_BLOCK_HEADER* block;
@@ -5272,6 +5278,11 @@ void Save_Particles()
 	{
 		PARTICLE* particle = static_cast<PARTICLE*>(GetPointerForSaveBlock(sizeof(PARTICLE)));
 		*particle = ParticleStorage[i];
+
+		// A particle's only padding is the gap between NotYetRendered (a bool) and ParticleID, and the copy above takes it along with whatever it holds in
+		// memory: it is made 0 again, so nothing the save does not mean to keep reaches the file (added 2026-12-22 for the AvP port). Both ends of the gap
+		// come from the struct's own members.
+		memset(reinterpret_cast<char *>(particle) + kParticlePadAt, 0, kParticlePadBytes);
 	}
 }
 

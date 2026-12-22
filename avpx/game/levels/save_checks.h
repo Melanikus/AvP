@@ -56,6 +56,14 @@ bool Save_NumberIsInRange(int number, int lowest, int highest);
 enum { kSaveHoldsNeitherOff = 0, kSaveHoldsGravityOff = 1, kSaveHoldsWallsAndGravityOff = 3 };
 void Save_RestoreDynamics(struct dynamicsblock *live, const struct dynamicsblock *saved, int canHold);
 
+// WHAT A SAVE TAKES OF A DAMAGE BLOCK (added 2026-12-22 for the AvP port): into is made all 0, then each member is copied, one by one. A damage block has
+// two words of bit-fields (IsOnFire, and the eight flags of SB_H_flags), and the other bits of those words are not members: a copy of the whole struct takes
+// them along with whatever they hold in memory (a level file gives an object its damage block), and nothing the save does not mean to keep may reach the
+// file. For a block that goes into the file as it is (its kind has no save layout map: a placed light, a track object, a video screen, a hierarchy's
+// section); a kind with a map has those bits cleared by its map.
+struct damageblock;
+void Save_PutDamageBlock(struct damageblock *into, const struct damageblock *from);
+
 // THE LEVEL'S REACH: THE PLACES, TURNS AND SPEEDS A SAVE GIVES BACK. Added 2026-11-30 by Melanikus (Drake) for the AvP port.
 // The game does its sums with places, distances, turns and speeds in whole numbers. Every place a level file gives is held to the level's
 // reach (FarthestPlace in chunk.hpp, CheckPlace: 2^24 millimetres from the level's middle along each of x, y and z), so those sums stay

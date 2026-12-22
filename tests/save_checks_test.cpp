@@ -1136,6 +1136,62 @@ static void TestTheLoadersHoldPlaces()
 		"and its saved state is one of the lift's four, or it keeps its own");
 }
 
+// NOTHING THE SAVE DOES NOT MEAN TO KEEP REACHES THE FILE (added 2026-12-22 for the AvP port): a damage block goes into a block that has no save layout
+// map member by member, so the bits of its bit-field words that are not members are 0 whatever they held in memory; and every save site that copied a
+// whole damage block, a weapon's damage or a particle now goes that way (or clears the particle's padding).
+static void TestNothingButMembersReachTheFile()
+{
+	// a damage block of all ones (every member bit, and every bit that is not one), put into room that holds old bytes
+	DAMAGEBLOCK from;
+	memset(&from, 0xFF, sizeof(from));
+	DAMAGEBLOCK into;
+	memset(&into, 0xAB, sizeof(into));
+	Save_PutDamageBlock(&into, &from);
+
+	Check(into.Health == -1 && into.Armour == -1 && into.IsOnFire == 1, "a damage block is put into a save: its health, armour and fire are kept");
+	Check(into.SB_H_flags.AcidResistant == 1 && into.SB_H_flags.FireResistant == 1 && into.SB_H_flags.ElectricResistant == 1 && into.SB_H_flags.PerfectArmour == 1 &&
+		into.SB_H_flags.ElectricSensitive == 1 && into.SB_H_flags.Combustability == 3 && into.SB_H_flags.Indestructable == 1, "and its eight flags");
+
+	// every bit that is set is a member's: health 32, armour 32, on fire 1, the flags 8 (7 one-bit flags and a 2-bit one)
+	int ones = 0;
+	unsigned char bytes[sizeof(into)];
+	memcpy(bytes, &into, sizeof(into));
+	for (size_t i = 0; i < sizeof(bytes); i++)
+	{
+		for (int b = 0; b < 8; b++)
+		{
+			ones += (bytes[i] >> b) & 1;
+		}
+	}
+	Check(ones == 32 + 32 + 1 + 8, "and nothing else: every bit of the two bit-field words that is not a member is 0, though both blocks held other bytes");
+
+	// a damage block of all zeroes stays all zeroes
+	memset(&from, 0, sizeof(from));
+	memset(&into, 0xAB, sizeof(into));
+	Save_PutDamageBlock(&into, &from);
+	memcpy(bytes, &into, sizeof(into));
+	Check(std::all_of(bytes, bytes + sizeof(bytes), [](unsigned char b) { return b == 0; }), "a damage block of all 0 is put into a save as all 0");
+
+	// SOURCE: the save sites go member by member, and none copies a whole one any more
+	std::string const light = ReadSourceFile("avpx/game/level-objects/bh_light.cpp");
+	std::string const track = ReadSourceFile("avpx/game/level-objects/bh_track.cpp");
+	std::string const screen = ReadSourceFile("avpx/game/level-objects/bh_videoscreen.cpp");
+	std::string const hierarchy = ReadSourceFile("avpx/engine/world/hmodel.cpp");
+	std::string const weapons = ReadSourceFile("avpx/game/weapons/weapons.cpp");
+	std::string const particles = ReadSourceFile("avpx/game/effects/particle.cpp");
+
+	for (std::string const *file : { &light, &track, &screen })
+	{
+		Check(Has(*file, "Save_PutDamageBlock(&block->SBDamageBlock, &sbPtr->SBDamageBlock);") && !Has(*file, "block->SBDamageBlock = sbPtr->SBDamageBlock;"),
+			"SOURCE: a placed light, a track object and a video screen put their damage block into the save member by member");
+	}
+	Check(Has(hierarchy, "Save_PutDamageBlock(&block->current_damage, &section->current_damage);") && !Has(hierarchy, "COPYELEMENT_SAVE(current_damage)"),
+		"SOURCE: and so does each section of a hierarchy");
+	Check(Has(weapons, "PutWeaponDamage(&block->Player_Weapon_Damage, &Player_Weapon_Damage);") && !Has(weapons, "block->Player_Weapon_Damage = Player_Weapon_Damage;"),
+		"SOURCE: the weapons' block puts the weapon's damage in member by member");
+	Check(Has(particles, "memset(reinterpret_cast<char *>(particle) + kParticlePadAt, 0, kParticlePadBytes);"), "SOURCE: a saved particle's padding is made 0 after the copy");
+}
+
 int main()
 {
 	TestAnEmptySlot();
@@ -1155,6 +1211,7 @@ int main()
 	TestTheHolds();
 	TestTheLoadersAsk();
 	TestTheLoadersHoldPlaces();
+	TestNothingButMembersReachTheFile();
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "all checks passed");
 	return checksFailed ? 1 : 0;

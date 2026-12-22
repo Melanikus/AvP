@@ -5597,7 +5597,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		COPYELEMENT_SAVE(Last_World_Offset);
 		COPYELEMENT_SAVE(RelSecMat);
 		COPYELEMENT_SAVE(SecMat);
-		COPYELEMENT_SAVE(current_damage);
+		Save_PutDamageBlock(&block->current_damage, &section->current_damage);   // member by member: no bit that isn't one reaches the file (save_checks.h, added 2026-12-22 for the AvP port)
 		COPYELEMENT_SAVE(accumulated_timer);
 		COPYELEMENT_SAVE(freezeframe_timer);
 		COPYELEMENT_SAVE(lastframe_timer);
