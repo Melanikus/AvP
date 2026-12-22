@@ -285,7 +285,7 @@ namespace
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
-	const bool kDrawDrapes = true;   // the drapes over roof and ledge edges (BuildSnowDrapes): a short lip, from the ground's own snow top
+	const bool kDrawDrapes = false;   // the drapes over roof and ledge edges (BuildSnowDrapes): OFF, they stood as boxy slabs; back only when a drape looks like soft snow
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 

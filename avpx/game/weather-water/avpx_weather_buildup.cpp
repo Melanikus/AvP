@@ -1062,10 +1062,11 @@ void AvPxBuildUp_Make()
 	{
 		AlienWaysPolygon const &p = polygons[k];
 
-		// a wall, or a floor too steep to hold snow lying on it (the side snow goes on both)
+		// a wall, or a floor too steep to hold snow lying on it (the side snow goes on both). Not a door's face: its snow would be made once where the door
+		// stood at the level's start, and stay hanging in the doorway when it opens
 		AlienWaysKind const kind = AlienWays_KindOf(p.up);
 
-		if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || !(kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f)))
+		if (p.invisible || p.door != 0 || p.corners < 3 || p.corners > kAlienWaysMostCorners || !(kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f)))
 		{
 			continue;
 		}
