@@ -22,6 +22,9 @@
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
 #include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
+#include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
+#include "snow_cover.h"    // whether the stencil decides where the snow lies
+#include "avpx_weather_ask.h"   // whether the level snows
 #include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_water_stream.h"  // and its per-corner stream, planned and made on the card at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (Frost 2026-11-30)
@@ -281,6 +284,13 @@ void StartGame(void)
 	AvPxRain_BuildRoofs();
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
+
+	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
+	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)
+	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow)
+	{
+		AvPxSkyVolumes_Build();
+	}
 	// and the flood's and the snow's one-time parts on the card (their ground, light and pictures), from those maps, while the level loads
 	AvPxFloodSnow_MakeOnCard();
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
