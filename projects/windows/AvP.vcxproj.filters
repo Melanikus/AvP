@@ -78,6 +78,9 @@
     <ClCompile Include="..\..\avpx\renderer\shared\flood_snow_draw.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\renderer\shared\height_fog_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\game\weather-water\flood_snow_source.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

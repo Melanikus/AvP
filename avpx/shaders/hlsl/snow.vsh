@@ -34,6 +34,10 @@ float4 Camera            : register(c7);    // the camera's x, y and z in the wo
 float4 Look              : register(c8);    // x: a frame's seconds; y: every flake drawn out to this far; z: none past this far; w: the share of the flakes that are single crystals, 0 to 1 (the rest are clumps)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut; slot s is Doors[s - 1]
 float4 SlotHalf[16]      : register(c41);   // each atlas slot's half-width in world units, 4 to a register (slot s is SlotHalf[s / 4], component s % 4): its picture's size against the others (snow-crystals.json), crystals small, clumps larger
+float4 FogAtEye          : register(c57);   // THE HEIGHT FOG (height_fog.h): the ceiling and the layer at the eye (mm), the thin fog (per mm), the layer's strength
+float4 FogOn             : register(c58);   // x: 1 when the fog is drawn this frame (0: no fog, and FogAtEye isn't read)
+
+#include "heightFog.fxh"
 
 // A number from 0 to 1 that is the same every time for the same x, and has nothing to do with the numbers beside it
 float Hash(float x)
@@ -142,7 +146,9 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float fade = saturate(along01 / 0.06f) * saturate((1.0f - along01) / 0.03f);
     // and gone before it is at the lens: a flake within a hand's width of the camera would fill the screen, so it fades out between 1 metre and 30 centimetres from it
     float nearFade = saturate((distance - 300.0f) / 700.0f);
-    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f) * fade * nearFade);
+    // and into the height fog by as much of it as lies between the eye and the flake, as the fog's pass lays it over what is behind (floodSnowFog.psh)
+    float fogKeeps = FogOn.x > 0.5f ? exp(-HeightFogAmount(Camera.xyz, here, FogAtEye.x, FogAtEye.y, FogAtEye.z, FogAtEye.w)) : 1.0f;
+    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f) * fade * nearFade * fogKeeps);
     Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
     Out.Texture  = p;
     // The atlas: slots 0 to 47 are single crystals, 48 to 62 are clumps (63 is empty); each flake is a crystal or a clump by the share, then any slot of that kind

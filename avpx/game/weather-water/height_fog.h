@@ -1,0 +1,49 @@
+// height_fog.h: THE HEIGHT FOG, on or off, and the renderer's three steps for it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// Asked for in these words (relayed): "thick fog starting on the last 10% up of the module and covering the sky to hide that our snow really starts at the
+// top of the module, which is ok and AVPish, dense fog on top low fog horizontally", then "3d fog don't give me some face fade".
+//
+// WHAT IT IS. A fog that fills the air of the level, not one painted on the faces: how much of it lies between the eye and a pixel is summed along the real
+// line from the eye to what the pixel shows, through the air's own thickness at each height (shaders/hlsl/heightFog.fxh has the sums). The air holds a thin
+// fog everywhere, and a thick layer under each module's top: the last tenth of the module's height, growing thicker up to the top and solid past it, so
+// looking up, the sky and the place the flakes start from are hidden in it; looking level, only the thin fog, more with distance.
+// HOW (renderer/shared/height_fog_draw.cpp): while the fog is on, the frame is drawn on a depth buffer the card can read back as a picture (HeightFog_BeforeClear,
+// at the frame's start); after the snow and before the rain, one pass over the whole screen reads each pixel's depth, finds the place it shows, and lays the
+// fog over it (HeightFog_DrawOnCard); the flakes, drawn after it, fade into the same fog by their own distance (HeightFog_FlakeLook, snow.vsh).
+// -dev -renderfog=height starts with it on (winmain.cpp); J's FOG place turns it on while playing, for a look (d3d_render.cpp). Off, nothing of it runs and the
+// depth buffer is the game's own. Direct3D 9 only, for now.
+
+#ifndef HEIGHT_FOG_H
+#define HEIGHT_FOG_H
+
+inline bool &HeightFog_On()
+{
+	static bool on = false;
+	return on;
+}
+
+#ifdef USE_D3D9
+// At the start of every frame, before the frame's clear (d3_func.cpp R_BeginScene): the fog's readable depth buffer set as the frame's, when the fog is on;
+// the game's own put back when it is off
+void HeightFog_BeforeClear();
+
+// After the snow and before the rain (d3d_render.cpp): the fog over the whole screen. skyColour: the backdrop's fill, as the card takes it (0xFFRRGGBB)
+void HeightFog_DrawOnCard(int skyColour);
+
+// For the flakes (snow.vsh c57 and c58): the ceiling and the layer at the eye (mm), the thin fog (per mm) and the layer's strength; then 1 when the fog is
+// drawn this frame (0: none, and the rest is not read)
+void HeightFog_FlakeLook(float look[8]);
+#else
+inline void HeightFog_BeforeClear() {}
+inline void HeightFog_DrawOnCard(int) {}
+
+inline void HeightFog_FlakeLook(float look[8])
+{
+	for (int i = 0; i < 8; i++)
+	{
+		look[i] = 0.0f;
+	}
+}
+#endif
+
+#endif

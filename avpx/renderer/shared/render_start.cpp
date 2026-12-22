@@ -235,6 +235,11 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.ballsEffect = d3d.effectSystem->Add("snowballs", "floodSnowBalls.vsh", "floodSnowBalls.psh", d3d.floodSnowDecl);   // the snow's balls along the edges (avpx_snow_balls.h)
 	d3d.skyVolumeEffect = d3d.effectSystem->Add("skyvolume", "floodSnowVolume.vsh", "floodSnowVolume.psh", d3d.floodSnowDecl);   // the sky's shadow volumes, for the snow's cover by the stencil (snow_cover.h)
 	d3d.wallSnowEffect = d3d.effectSystem->Add("wallsnow", "floodSnowWall.vsh", "floodSnowWall.psh", d3d.floodSnowDecl);   // the side snow on the walls (flood_snow_walls.h)
+#ifdef USE_D3D9
+	d3d.heightFogEffect = d3d.effectSystem->Add("heightfog", "shadowBlur.vsh", "floodSnowFog.psh", d3d.mainDecl);   // the height fog (height_fog.h): one rectangle over the screen, as the light passes draw
+#else
+	d3d.heightFogEffect = kNullEffectID;   // Direct3D 9 draws the fog alone, for now (it reads the frame's depth as a picture, INTZ)
+#endif
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so

@@ -122,6 +122,7 @@
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -851,6 +852,28 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
+			}
+		}
+		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
+		// so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const fogSwitch = devNumber("-renderfog="))
+		{
+			char const *const value = fogSwitch + strlen("-renderfog=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 6 && strncmp(value, "height", 6) == 0)
+			{
+				HeightFog_On() = true;
+				LogString("height fog: on from the start (-renderfog=height): a thin fog everywhere, thick in the top tenth of each raining module and solid above it");
+			}
+			else
+			{
+				LogString("height fog: -renderfog= takes height, so it stays off");
 			}
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,

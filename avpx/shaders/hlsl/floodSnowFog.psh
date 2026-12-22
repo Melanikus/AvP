@@ -1,0 +1,60 @@
+// floodSnowFog.psh: THE HEIGHT FOG over everything drawn so far (heightFog.fxh says what the fog is; height_fog_draw.cpp draws this). Written 2026-12-22 for the
+// AvP port (the rain and snow proof of concept). It runs with shadowBlur.vsh, which leaves the screen's four corners where they are.
+// Each pixel's depth, as the card drew it (the frame's depth buffer, read as a picture), is turned back into the world place the pixel shows. The fog between
+// the eye and that place is summed along the real line (no face fade: the same sum for every pixel, whatever drew it), and the fog's colour is laid over the
+// pixel by that much. A pixel that shows the sky (nothing drawn there: the frame's farthest depth) is looked through for 2 km along its line: upward that
+// passes the module's top, where the fog is solid, so the sky is hidden; level, the thin fog alone hides it.
+// The ceiling (the module's top) and its layer (a tenth of its height) are read from a picture of the level seen from above, at the place seen, and taken
+// halfway with the eye's own, so modules of different heights meet with no seam.
+
+#include "heightFog.fxh"
+
+float4 Eye        : register(c0);        // the eye's x, y, z in the world (mm; y grows down)
+float4 ScreenToWorld[4] : register(c1);  // the place on the screen (x and y from -1 to 1, the depth 0 to 1, then 1) back to the world, a column to a register, before the divide by w
+float4 Screen     : register(c5);        // one over the depth picture's width and height; the view's left and top pixel
+float4 FieldPlace : register(c6);        // the ceiling's picture: the world x and z of its low corner (mm), one over its width along x and along z (mm)
+float4 FieldRange : register(c7);        // its red: the lowest top (mm) and the reach 0 to 1 spans; its green: the same for the layer
+float4 FogLook    : register(c8);        // the thin fog everywhere (per mm); the layer's strength; the ceiling and the layer at the eye (mm)
+float4 FogColour  : register(c9);        // the fog's colour
+float4 ViewSize   : register(c10);       // two over the view's width and height in pixels
+float4 SnowTint   : register(c30);       // the developer tint (snow_tint.h): x 1 when on: the fog's amount shown in white instead of its look
+
+sampler2D Depth   : register(s0);        // the frame's depth (0 near to 1 far), read texel for texel
+sampler2D Ceiling : register(s1);        // the level's ceiling (red) and layer (green), blended
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float depth = tex2Dlod(Depth, float4((pixel + 0.5f) * Screen.xy, 0.0f, 0.0f)).r;
+    float2 onScreen = float2((pixel.x - Screen.z) * ViewSize.x - 1.0f, 1.0f - (pixel.y - Screen.w) * ViewSize.y);
+
+    // where the line from the eye ends: the place the pixel shows; for the sky, 2 km along the same way
+    bool sky = depth >= 0.99999f;
+    float4 back = ScreenToWorld[0] * onScreen.x + ScreenToWorld[1] * onScreen.y + ScreenToWorld[2] * (sky ? 1.0f : depth) + ScreenToWorld[3];
+    float3 seen = back.xyz / back.w;
+
+    float ceiling = FogLook.z;
+    float layer = FogLook.w;
+
+    if (sky)
+    {
+        seen = Eye.xyz + normalize(seen - Eye.xyz) * 2000000.0f;
+    }
+    else
+    {
+        // the ceiling and the layer at the place seen, halfway with the eye's
+        float4 field = tex2Dlod(Ceiling, float4((seen.xz - FieldPlace.xy) * FieldPlace.zw, 0.0f, 0.0f));
+        ceiling = 0.5f * (FieldRange.x + field.r * FieldRange.y + FogLook.z);
+        layer = 0.5f * (FieldRange.z + field.g * FieldRange.w + FogLook.w);
+    }
+
+    float amount = HeightFogAmount(Eye.xyz, seen, ceiling, layer, FogLook.x, FogLook.y);
+    float cover = 1.0f - exp(-max(amount, 0.0f));
+
+    // the developer tint: the fog's amount in white over the tinted layers (no layer of the snow's tint is white)
+    if (SnowTint.x > 0.5f)
+    {
+        return float4(1.0f, 1.0f, 1.0f, cover);
+    }
+
+    return float4(FogColour.rgb, cover);
+}

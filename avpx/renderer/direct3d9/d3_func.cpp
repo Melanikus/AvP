@@ -70,6 +70,7 @@
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
+#include "height_fog.h"   // the height fog's readable depth buffer, set at a frame's start (added 2026-12-22 for the AvP port)
 #include "hudson.h"
 #include "window_slot.h"
 #include "surface_normals.h"
@@ -791,6 +792,10 @@ bool R_BeginScene()
 	}
 
 	saidBeginFailed = false;
+
+	// The height fog's depth buffer, one the card can read as a picture, set as the frame's while the fog is on (height_fog.h), so the frame is cleared
+	// and drawn on it; the game's own is put back when the fog is off. Added 2026-12-22 for the AvP port (the rain and snow proof of concept)
+	HeightFog_BeforeClear();
 
 	LastError = d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0,0,0), 1.0f, 0);
 	if (FAILED(LastError))

@@ -500,6 +500,7 @@
     <ClCompile Include="..\..\avpx\game\hud\console.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\d3d_render.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\flood_snow_draw.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\height_fog_draw.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\flood_snow_source.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\debug_view.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\device_reset_hooks.cpp" />
