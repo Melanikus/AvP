@@ -123,6 +123,7 @@
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
+#include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
@@ -871,6 +872,9 @@ int Game_Main(char *lpCmdLine)
 			{
 				AvPxSnowCover_Cut() = true;
 				LogString("snow cover: the cut (-rendersnowcover=cut): each floor less the straight-down shadow of the polygons above it is where the snow lies");
+				// and the snow builds up on the card (snow_card.h), whose own pictures the cut's ground reads (flood_snow_draw.cpp): nothing is read back
+				AvPxSnowCard_On() = true;
+				LogString("snow card: on with the cut: the cut's ground reads the snow's depth and its prints from the card");
 			}
 			else if (length == 3 && strncmp(value, "map", 3) == 0)
 			{
@@ -902,6 +906,21 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString("height fog: -renderfog= takes height, so it stays off");
 			}
+		}
+		// THE SNOW'S PASSES LEFT OUT, -dev -rendersnowoff=<names by commas> (snow_passes.h: ground, walls, flood, strips, balls, drips), so a run can turn
+		// them off one at a time and see which one makes a pattern (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const offSwitch = devNumber("-rendersnowoff="))
+		{
+			std::string unknown;
+			AvPxSnowPassesOff() = AvPxSnowPasses_Read(offSwitch + strlen("-rendersnowoff="), &unknown);
+			std::string named;
+
+			for (int pass = 0; pass < kSnowPassCount; pass++)
+			{
+				named += AvPxSnowPassOn(pass) ? "" : (named.empty() ? "" : ", ") + std::string(AvPxSnowPassName(pass));
+			}
+
+			LogString("snow passes: left out (-rendersnowoff=): " + (named.empty() ? std::string("none") : named) + (unknown.empty() ? "" : "; not passes, so not read: " + unknown));
 		}
 		// THE SNOW'S BUILD-UP ON THE CARD from the start, -dev -rendersnowcard (snow_card.h): the card steps the snow itself, beside the processor's own
 		// steps, and a view in the screen's corner shows where the two differ (added 2026-12-22 for the AvP port, the rain and snow proof of concept)

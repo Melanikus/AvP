@@ -159,11 +159,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
     // snow away down to the ground, where the trail map's 6 cm texels would show as a hole with square edges. So the snow lying here (its depth, its
     // spot, its mound) is the snow before the print, and only its top is lowered.
-    float change = Trail.w * (readPrint((In.World.xz - Trail.xy) * Trail.z) * 65535.0f - 1000.0f);
+    // (the processor's trail map holds the change + 1000 in 16 bits; the card's own, with the cut (TrailSize.z 1), the change in mm as it is)
+    float printRead = readPrint((In.World.xz - Trail.xy) * Trail.z);
+    float change = Trail.w * (TrailSize.z > 0.5f ? printRead : printRead * 65535.0f - 1000.0f);
     float sky = FineOn.x > 0.5f ? readFine(In.Tex0.zw) : map.g;   // open to the sky here: from the 25 cm mask when there is one, else the cells' 1 m
     // where the sky closes, the snow ends in a smooth curve; WITH THE STENCIL (FineOn.y 1) the stencil says where, so here only the taper's thinning (FineOn.z)
     // WITH THE CUT (FineOn.y 2) the snow's ground is exactly the open area: the snow fades in over its first 2 cm from an edge (the corner's exact
-    // distance v), so what lies on or past an edge (the pieces' 5 cm grow past a cover edge) never shows as a white strip under a roof's edge
+    // distance v), so nothing on an edge shows as a white strip under a roof's edge (the cut's pieces are not grown: they share their corners)
     float edgeDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
     float open  = FineOn.y > 1.5f ? saturate(edgeDistance / 20.0f) : (FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : smoothstep(0.3f, 0.7f, sky));
     float level = map.b;                            // the level's light here
@@ -175,7 +177,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
-    float cover = smoothstep(-0.06f, 0.06f, over) * open;
+    float spots = smoothstep(-0.06f, 0.06f, over);
+    // WITH THE CUT, NO ALPHA AT AN EDGE (asked for in these words, relayed, of a see-through band along the bunker's edge: "Also alpha that should not be there is there",
+    // "That's the edge of the bunker"). Thin snow (under about 13 cm) shows its spots, and the places between them are see-through; along an edge, where
+    // the snow is often thin, that was a see-through band. So with the cut, within the shoulder's 36 cm of an edge the snow is solid wherever any lies
+    // (1 cm or more), the spots coming back over the next 24 cm; only the edge's last 2 cm fades (open). The thin snow away from the edges keeps its spots.
+    float nearEdge = FineOn.y > 1.5f ? 1.0f - saturate((edgeDistance - 360.0f) / 240.0f) : 0.0f;
+    float cover = lerp(spots, saturate(depth / 10.0f), nearEdge) * open;
 
     // LIGHTING THAT SHOWS THE HEIGHT (his words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
@@ -220,7 +228,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // HOLLOWS DARKER: where the mound is low against the spot round it (the noise is high there: the last places to fill), a little greyer and bluer;
     // and a thin darker rim at a spot's edge, so its thickness shows against the bare ground
-    float inside = saturate(over / 0.3f);                // 0 at a spot's edge, 1 well inside it
+    float inside = lerp(saturate(over / 0.3f), 1.0f, nearEdge);   // 0 at a spot's edge, 1 well inside it (and in the cut's solid band by an edge: no hollows there)
     float hollowness = (1.0f - inside) * cover;
     float edge = cover * (1.0f - cover) * 4.0f;          // 1 at the middle of an edge, 0 inside a spot and outside it
 
