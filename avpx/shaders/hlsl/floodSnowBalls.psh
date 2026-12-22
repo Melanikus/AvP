@@ -37,7 +37,8 @@ float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) 
 sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
 
 static const float kRope = 0.95f;   // the rope's radius, of the radius the balls on its ends give it
-static const float kBlend = 1.0f;   // the smooth union's reach, of the radius of the ball it joins: a whole radius, so neighbours melt with no crease
+static const float kNeck = 0.65f;   // but never thinner than this of the bigger of the two balls it joins: a small ball beside a big one is no narrow neck
+static const float kBlend = 1.2f;   // the smooth union's reach, of the BIGGEST ball of the box (one reach for all of them, so a small ball melts into a big neighbour): over a whole radius
 
 // The smooth minimum of two distances (polynomial): the nearer of them, pulled in where they are within k of each other, so two shapes close together melt into one
 float smin(float a, float b, float k)
@@ -60,7 +61,7 @@ float valueNoise(float2 p)
 }
 
 // The distance (mm) from a point to the snow of the box: the rope between each pair of neighbours, and each ball alone. Negative inside.
-float distanceToSnow(float3 p, int count)
+float distanceToSnow(float3 p, int count, float blend)
 {
     float best = 1000000.0f;
 
@@ -71,8 +72,6 @@ float distanceToSnow(float3 p, int count)
 
         if (a.w > 0.0f)
         {
-            float blend = a.w * kBlend;
-
             best = smin(best, length(p - a.xyz) - a.w, blend);   // the ball
 
             if (i + 1 < count && Balls[i + 1].w > 0.0f)
@@ -81,7 +80,7 @@ float distanceToSnow(float3 p, int count)
                 float3 ab = b.xyz - a.xyz;
                 float3 ap = p - a.xyz;
                 float t = saturate(dot(ap, ab) / max(dot(ab, ab), 1.0f));
-                best = smin(best, length(ap - ab * t) - lerp(a.w, b.w, t) * kRope, blend);   // the rope to the next
+                best = smin(best, length(ap - ab * t) - max(lerp(a.w, b.w, t) * kRope, max(a.w, b.w) * kNeck), blend);   // the rope to the next
             }
         }
     }
@@ -121,6 +120,17 @@ PS_OUTPUT ps_main(in PS_INPUT In)
 
     clip(count < 1 ? -1.0f : tOut - tIn);
 
+    // the smooth union's reach for every ball of the box: kBlend of the biggest one
+    float biggest = 0.0f;
+
+    [loop]
+    for (int b = 0; b < count; b++)
+    {
+        biggest = max(biggest, Balls[b].w);
+    }
+
+    float blend = max(biggest * kBlend, 1.0f);
+
     // SPHERE TRACING: each step as far as the nearest snow is (a little less, to be safe with the rope's swelling), and at least half a millimetre
     float t = tIn;
     float tHit = -1.0f;
@@ -128,7 +138,7 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     [loop]
     for (int s = 0; s < 16; s++)
     {
-        float d = distanceToSnow(origin + dir * t, count);
+        float d = distanceToSnow(origin + dir * t, count, blend);
 
         if (d < 0.5f)
         {
@@ -155,7 +165,7 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     [loop]
     for (int k = 0; k < 4; k++)
     {
-        normal += tap[k] * distanceToSnow(hit + tap[k], count);
+        normal += tap[k] * distanceToSnow(hit + tap[k], count, blend);
     }
 
     normal = normalize(normal);

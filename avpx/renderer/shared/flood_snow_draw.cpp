@@ -771,7 +771,7 @@ namespace
 {
 	const bool kDrawBalls = true;            // the snow's balls are drawn
 	const float kBallsFarthest = 40000.0f;   // mm: a stretch farther than this from the eye is not drawn
-	const int kMostBallBoxes = 512;          // the most boxes drawn in a frame
+	const int kMostBallBoxes = 512;          // the most boxes drawn in a frame: the stretches take at most this less kAvPxSnowMostDrops, so the falling clumps always have boxes (they come after the stretches, and used to find none when the stretches filled it)
 	const size_t kMostDrawnStretches = 256;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
 	const float kMostBoxSide = 3000.0f;      // mm: a box larger than this on a side is left out
 
@@ -918,7 +918,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	for (auto const &nearest : near2)
 	{
-		if (boxes.size() >= (size_t)kMostBallBoxes)
+		if (boxes.size() >= (size_t)kMostBallBoxes - kAvPxSnowMostDrops)
 		{
 			break;
 		}
@@ -926,7 +926,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		AvPxSnowStretch const &stretch = AvPxSnowStretches[nearest.second];
 		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
 
-		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes; g0 += 4)
+		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes - kAvPxSnowMostDrops; g0 += 4)
 		{
 			int const g1 = g0 + 4 < count ? g0 + 4 : count;
 			BallBox box = BallBoxNew();
@@ -963,6 +963,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	// the clumps falling: each the ball and a neck of two smaller ones
 	size_t const drops = AvPxSnowDrops.size() < (size_t)kAvPxSnowMostDrops ? AvPxSnowDrops.size() : (size_t)kAvPxSnowMostDrops;
+	int dropsDrawn = 0, dropsLeftOut = 0, dropsFar = 0;
 
 	for (size_t d = 0; d < drops && boxes.size() < (size_t)kMostBallBoxes; d++)
 	{
@@ -976,10 +977,39 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		if (box.count < 1 || !BallBoxFits(box))
 		{
 			leftOut++;
+			dropsLeftOut++;
 			continue;
 		}
 
+		float const ddx = drop.x - eye[0], ddy = drop.y - eye[1], ddz = drop.z - eye[2];
+
+		dropsFar += (ddx * ddx + ddy * ddy + ddz * ddz > kBallsFarthest * kBallsFarthest) ? 1 : 0;
+		dropsDrawn++;
 		boxes.push_back(box);
+	}
+
+	// EVERY CHANGE IN THE CLUMPS FALLING is said (the first 40 times): how many there are, how many are drawn, and where the first is with its box and its distance to the eye
+	static size_t lastDrops = (size_t)-1;
+	static int saidDrops = 0;
+
+	if (AvPxSnowDrops.size() != lastDrops && saidDrops < 40)
+	{
+		lastDrops = AvPxSnowDrops.size();
+		saidDrops++;
+
+		std::string line = "AvPx snow balls: " + std::to_string(AvPxSnowDrops.size()) + " drops falling, " + std::to_string(dropsDrawn) + " drawn, " + std::to_string(dropsLeftOut) +
+		                   " left out (no box or a box over 3 m), " + std::to_string(dropsFar) + " of the drawn over 40 m from the eye";
+
+		if (!AvPxSnowDrops.empty())
+		{
+			AvPxSnowDrop const &d0 = AvPxSnowDrops[0];
+			float const ex = d0.x - eye[0], ey = d0.y - eye[1], ez = d0.z - eye[2];
+
+			line += "; the first at " + std::to_string((int)d0.x) + " " + std::to_string((int)d0.y) + " " + std::to_string((int)d0.z) + " radius " + std::to_string((int)d0.radius) + " neck " +
+			        std::to_string((int)d0.stretchY) + " speed " + std::to_string((int)d0.speed) + ", " + std::to_string((int)sqrtf(ex * ex + ey * ey + ez * ez)) + " mm from the eye";
+		}
+
+		LogString(line);
 	}
 
 	static unsigned told = 0;
@@ -990,7 +1020,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		          std::to_string(AvPxSnowDrops.size()) + " drops; drawn in " + std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
 		          " lists that did not fit, " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
 		          std::to_string(farAway) + " stretches over 40 m away and " + std::to_string(noBallGrown) + " boxes with no ball grown yet; the nearest stretch is " +
-		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye");
+		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye; " + std::to_string(dropsDrawn) + " of the " + std::to_string(AvPxSnowDrops.size()) + " drops drawn");
 
 		if (!AvPxSnowStretches.empty())
 		{
