@@ -658,8 +658,9 @@ namespace FloodSnow
 	// the lip; the vertex shader (floodSnowCornice.vsh) reads the snow from the map's picture and puts each point on the curve and gives it its normal, so the cornice
 	// grows with the snow on the roof and nothing is remade. The pixel shader (floodSnowCornice.psh) lights it round and tears its underside into ragged teeth.
 	// The corner carries: x, y, z = its place on the lip's line at the lip's height; u = below 0, a point back on the roof (minus its share of the way back, so -1 is the
-	// far one); from 0 up, how far round the arc it is, 0 to 1; v = 0; depth = how far down the face under the lip may go, mm (the face's own height; 0 where nothing
-	// stands under the lip); extra = 1 where a wall stands right under the lip; downX, downZ = the way out over the lip (a unit vector).
+	// far one); from 0 up, how far round the arc it is, 0 to 1; v = how far the ground falls at the lip, mm (0 to 2000); depth = how far down the face under the lip may
+	// go, mm (the face's own height; 0 where nothing stands under the lip); extra = the taper at the stretch's ends (0 at a lone end, 1 from a little in, 1 all along where
+	// another lip carries on), plus 2 where a wall stands right under the lip; downX, downZ = the way out over the lip (a unit vector).
 
 	static const int kDrapeMostAlong = 40;     // the most pieces along one lip's stretch
 	static const float kDrapePiece = 125.0f;   // mm: about how long a piece is along the lip, so the nose follows the snow's spots and its normals read as round
@@ -695,9 +696,15 @@ namespace FloodSnow
 		return &src.floors[fi];
 	}
 
-	// Is lip e a real edge (the ground parts there), not a steep slope running on? Its high and low cells' floors are read at the lip's middle
-	inline bool LipIsRealEdge(const FloodSnowSource &src, const FloodSnowModuleView &m, const FloodSnowEdgeView &e, float nx, float nz)
+	// Is lip e a real edge (the ground parts there), not a steep slope running on? Its high and low cells' floors are read at the lip's middle. *drop (if not null)
+	// is how far the ground falls there, in mm: the two floors' difference, or 1000 where nothing lies under the lip in this map (an edge over the open)
+	inline bool LipIsRealEdge(const FloodSnowSource &src, const FloodSnowModuleView &m, const FloodSnowEdgeView &e, float nx, float nz, float *drop = nullptr)
 	{
+		if (drop)
+		{
+			*drop = 0.0f;
+		}
+
 		const float half = (float)m.cellSize * 0.5f;
 		const FloodSnowFloorView *high = CellFloorAt(src, m, (float)e.x - nx * half, (float)e.z - nz * half);
 		const FloodSnowFloorView *low = CellFloorAt(src, m, (float)e.x + nx * half, (float)e.z + nz * half);
@@ -709,11 +716,63 @@ namespace FloodSnow
 
 		if (!low)
 		{
+			if (drop)
+			{
+				*drop = 1000.0f;
+			}
+
 			return true;   // nothing under it in this map: a roof's or a ledge's edge over the open
 		}
 
-		const float drop = FloorPlaneY(*low, (float)e.x, (float)e.z) - FloorPlaneY(*high, (float)e.x, (float)e.z);   // y grows down
-		return drop >= kDrapeLeastDrop;
+		const float fall = FloorPlaneY(*low, (float)e.x, (float)e.z) - FloorPlaneY(*high, (float)e.x, (float)e.z);   // y grows down
+
+		if (drop)
+		{
+			*drop = fall;
+		}
+
+		return fall >= kDrapeLeastDrop;
+	}
+
+	// Does another lip of map mi carry on from this one's end? (the same way out, at about the same height, its middle a little past the end along the edge, and on
+	// the same line.) A cornice that has no lip to carry on to tapers away at that end, so it does not stop short as a cut roll; where one does carry on, its size is
+	// the same function of the world's place, so the two meet with no seam. end: -1 the start of the stretch, 1 its far end
+	inline bool LipCarriesOn(const FloodSnowSource &src, int mi, int self, float tx, float tz, float nx, float nz, int end)
+	{
+		const FloodSnowEdgeView &e = src.edges[self];
+		const float endX = (float)e.x + tx * (float)end * (float)e.width * 0.5f;
+		const float endZ = (float)e.z + tz * (float)end * (float)e.width * 0.5f;
+
+		for (int j = 0; j < src.edgeCount; j++)
+		{
+			const FloodSnowEdgeView &o = src.edges[j];
+
+			if (j == self || o.module != mi || o.width < 10)
+			{
+				continue;
+			}
+
+			const float ox = (float)o.nx * 0.001f;
+			const float oz = (float)o.nz * 0.001f;
+			const float dy = (float)(o.lipY - e.lipY);
+
+			if (ox * nx + oz * nz < 0.9f * sqrtf(ox * ox + oz * oz) || dy > 200.0f || dy < -200.0f)
+			{
+				continue;
+			}
+
+			const float dx = (float)o.x - endX;
+			const float dz = (float)o.z - endZ;
+			const float along = (dx * tx + dz * tz) * (float)end;   // past the end, along the edge
+			const float aside = dx * nx + dz * nz;                    // off the line, across it
+
+			if (along > -150.0f && along < (float)o.width * 0.5f + 200.0f && aside > -300.0f && aside < 300.0f)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	// the drapes of map mi's lips; counts, for the log, the lips draped and those passed as slopes running on (either count may be null)
@@ -749,7 +808,9 @@ namespace FloodSnow
 			// cell. There the two cells' floors meet at the lip and the ground runs on, so a lip of snow there would stand as a ledge every metre down
 			// the slope. So the two floors are read at the lip itself: a drape only where they part there by kDrapeLeastDrop or more (or no floor lies
 			// on the low side in this map: a roof's edge over the open).
-			if (!LipIsRealEdge(src, src.modules[e.module], e, nx, nz))
+			float drop = 0.0f;
+
+			if (!LipIsRealEdge(src, src.modules[e.module], e, nx, nz, &drop))
 			{
 				if (slopes)
 				{
@@ -775,6 +836,14 @@ namespace FloodSnow
 			const bool face = e.flush != 0;
 			float room = face ? (float)(e.footY - e.lipY) : 0.0f;
 			room = room < 0.0f ? 0.0f : (room > 2000.0f ? 2000.0f : room);
+
+			// how far the ground falls here (the cornice is the smaller the lower the step: a step of a few decimetres has a small lip, not a roll lying on the
+			// ground), and whether each end of the stretch has a lip to carry on to
+			drop = drop < room ? room : drop;
+			drop = drop < 0.0f ? 0.0f : (drop > 2000.0f ? 2000.0f : drop);
+			const bool carriesLow = LipCarriesOn(src, mi, i, tx, tz, nx, nz, -1);
+			const bool carriesHigh = LipCarriesOn(src, mi, i, tx, tz, nx, nz, 1);
+			const float taperLength = (float)e.width * 0.5f < 500.0f ? (float)e.width * 0.5f : 500.0f;
 
 			// the places in the row across the edge: back on the roof (u below 0), then round the arc (u from 0 to 1)
 			float place[kDrapeProfile];
@@ -802,9 +871,16 @@ namespace FloodSnow
 					c.z = (float)e.z + tz * side;
 					c.y = (float)e.lipY - kLiftOffFloor;
 					c.u = place[p];
-					c.v = 0.0f;
+					c.v = drop;
+
+					// the taper at a lone end, 0 at the end itself to 1 a taper's length in (smoothly); 1 along a stretch that carries on
+					const float fromLow = carriesLow ? 1.0f : (side + half - 25.0f) / taperLength;
+					const float fromHigh = carriesHigh ? 1.0f : (half - 25.0f - side) / taperLength;
+					float taper = fromLow < fromHigh ? fromLow : fromHigh;
+					taper = taper < 0.0f ? 0.0f : (taper > 1.0f ? 1.0f : taper);
+					taper = taper * taper * (3.0f - 2.0f * taper);
 					c.depth = room;
-					c.extra = face ? 1.0f : 0.0f;
+					c.extra = taper + (face ? 2.0f : 0.0f);
 					c.downX = nx;
 					c.downZ = nz;
 				}
