@@ -13,6 +13,8 @@
 #include "networking.h"
 #include "mark_key.h"
 #include "mark_files.h"
+#include "mark_png.h"          // the mark's words inside its picture (2026-12-22)
+#include "build_identity.h"     // the build's version and commit, for those words
 #include "hudson_saymarks.h"   // SAY marks: the mark key makes one too, with -dev -saymarks only (Frost 2026-11-21)
 #include "logstring.h"
 #include "utilities.h"
@@ -133,6 +135,11 @@ void Mark_ReadKey()
 	moment.y = Player->ObWorld.vy;
 	moment.z = Player->ObWorld.vz;
 	moment.facing = Player->ObEuler.EulerY & 4095;
+	// the way the view looks up or down: the game's ViewPanX, 0 to 4095 round a turn, made signed here (positive is down: y grows down). The same number the test runs aim with
+	{
+		int const pan = status ? (status->ViewPanX & 4095) : 0;
+		moment.pitch = pan >= 2048 ? pan - 4096 : pan;
+	}
 	moment.health = status ? status->Health >> 16 : 0;
 	// The slot is checked before it picks from the list, whatever else keeps it in range: -1 means the mark couldn't say
 	int const slot = status ? (int)status->SelectedWeaponSlot : -1;
@@ -154,6 +161,43 @@ bool Mark_ThisPage(const char *page)
 	moment.page = page;
 	momentWaiting = true;
 	return true;
+}
+
+// The words a mark puts inside its picture, as text chunks: the same line the log gets, already through the log's leaving out of the player (so no user name,
+// folder or address), and the same facts as separate keys. words is that line.
+static std::vector<std::pair<std::string, std::string> > WordsForThePicture(const std::string &line)
+{
+	std::vector<std::pair<std::string, std::string> > items;
+	std::string build = BuildIdentity_Lines();
+	size_t const end = build.find('\n');
+
+	if (end != std::string::npos)
+	{
+		build.erase(end);
+	}
+
+	char at[160];
+	_snprintf(at, sizeof(at) - 1, "%d %d %d", moment.x, moment.y, moment.z);
+	at[sizeof(at) - 1] = '\0';
+	char turn[96];
+	_snprintf(turn, sizeof(turn) - 1, "facing %d, pitch %d (4096 round a turn; pitch positive is down)", moment.facing, moment.pitch);
+	turn[sizeof(turn) - 1] = '\0';
+	char when[32];
+	_snprintf(when, sizeof(when) - 1, "%02d:%02d:%02d", moment.hours, moment.minutes, moment.seconds);
+	when[sizeof(when) - 1] = '\0';
+	char number[16];
+	_snprintf(number, sizeof(number) - 1, "%d", moment.number);
+	number[sizeof(number) - 1] = '\0';
+
+	items.push_back(std::make_pair(std::string("AvPx mark"), line));
+	items.push_back(std::make_pair(std::string("AvPx build"), build));
+	items.push_back(std::make_pair(std::string("AvPx mark number"), std::string(number)));
+	items.push_back(std::make_pair(std::string("AvPx level"), std::string(moment.level ? moment.level : "")));
+	items.push_back(std::make_pair(std::string("AvPx place"), std::string(at)));
+	items.push_back(std::make_pair(std::string("AvPx view"), std::string(turn)));
+	items.push_back(std::make_pair(std::string("AvPx species"), std::string(moment.species ? moment.species : "")));
+	items.push_back(std::make_pair(std::string("AvPx time"), std::string(when)));
+	return items;
 }
 
 // The frame as it is now, as a PNG in memory, from the game's own picture of it: never the desktop. Gives back NULL if it can't be made.
@@ -201,13 +245,32 @@ void Mark_EndFrame(LPDIRECT3DDEVICE9 device)
 	std::string const folder = GetSaveFolderPath() ? GetSaveFolderPath() : "";
 	bool saved = false;
 
+	// The line, and the same line with the player left out as the log leaves it out, for the picture (log_files.h: the same function and the same things to leave out)
+	char words[512];
+	Mark_DescribeMoment(moment, words, sizeof(words));
+	LogFiles_Private privateThings;
+	LogFiles_PrivateGather(privateThings, GetSaveFolderPath());
+	std::string const lineForThePicture = LogFiles_LeaveOutThePlayer(std::string(words), privateThings);
+
 	if (device && Mark_FolderIsPlain(folder))
 	{
 		ID3DXBuffer *const picture = PictureOfThisFrame(device);
 
 		if (picture)
 		{
-			saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), picture->GetBufferPointer(), picture->GetBufferSize());
+			// the words go in right after the picture's header; if they cannot (not a PNG, or too big), the picture is saved as it is, without them
+			std::vector<uint8_t> withWords;
+			const uint8_t *const bytes = (const uint8_t *)picture->GetBufferPointer();
+
+			if (!moment.page && MarkPng_AddText(bytes, (size_t)picture->GetBufferSize(), WordsForThePicture(lineForThePicture), &withWords))
+			{
+				saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), withWords.data(), (unsigned long)withWords.size());
+			}
+			else
+			{
+				saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), picture->GetBufferPointer(), picture->GetBufferSize());
+			}
+
 			picture->Release();
 		}
 	}
@@ -218,8 +281,6 @@ void Mark_EndFrame(LPDIRECT3DDEVICE9 device)
 	}
 
 	// The line goes through the log, which leaves out the player's names, folders and addresses (log_files.h)
-	char words[512];
-	Mark_DescribeMoment(moment, words, sizeof(words));
 	LogString(std::string(words) + (saved ? "" : " (its picture couldn't be saved)"));
 
 	char shown[64];
