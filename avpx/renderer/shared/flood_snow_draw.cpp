@@ -893,6 +893,123 @@ namespace
 			" mm, the most at " + std::to_string((int)worstX) + " " + std::to_string((int)worstZ));
 	}
 
+	// THE EDGE DISTANCE v ON THE CUT'S MESH, MEASURED (asked: is v right near the rims? the edge's fade and the shoulder both read it). v is each
+	// corner's distance to the nearest rim or cover edge (mm), and the card interpolates it straight across each triangle. A true distance rises by at
+	// most 1 mm a mm, about 1 when going straight away from the rim. Where a corner's v is too small for where it lies (in the wrong units, or measured to
+	// a rim it isn't near), or a triangle has every corner near rims while its middle is far from any, the interpolated v climbs too slowly from 0 and a
+	// 2 cm fade spreads over tens of cm. Once, when the mesh goes onto the card: along every triangle edge that leaves a corner at v under 1 mm, how fast v
+	// rises (the mean, and how many rise under a quarter of a mm a mm over more than 5 cm); the triangles with every corner under 20 mm and more than
+	// 10 cm2 (their whole face fades); and the 12 slowest such edges, with their place and both v
+	void TellEdgeDistances(FloodSnow::SnowMesh const &mesh)
+	{
+		struct Slow
+		{
+			float rate, length, ax, az, va, bx, bz, vb;
+		};
+
+		struct Faded
+		{
+			float area, x, z, vMost;
+		};
+
+		std::vector<Slow> slow;
+		std::vector<Faded> faded;
+		long long edges = 0, slowEdges = 0, wholeFade = 0, triangles = 0;
+		double rateSum = 0.0;
+		float vMost = 0.0f;
+
+		for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+		{
+			uint32_t const ids[3] = { mesh.indices[t], mesh.indices[t + 1], mesh.indices[t + 2] };
+
+			if (ids[0] >= mesh.corners.size() || ids[1] >= mesh.corners.size() || ids[2] >= mesh.corners.size())
+			{
+				continue;
+			}
+
+			triangles++;
+			FloodSnowCorner const *const c[3] = { &mesh.corners[ids[0]], &mesh.corners[ids[1]], &mesh.corners[ids[2]] };
+			float const area = 0.5f * fabsf((c[1]->x - c[0]->x) * (c[2]->z - c[0]->z) - (c[2]->x - c[0]->x) * (c[1]->z - c[0]->z));
+			// (v as the shaders read it: a corner of the fine cut carries 4096 more, kFineFlag)
+			float v[3];
+
+			for (int k = 0; k < 3; k++)
+			{
+				v[k] = c[k]->v - (c[k]->v >= 2048.0f ? 4096.0f : 0.0f);
+				vMost = fmaxf(vMost, v[k]);
+			}
+
+			if (v[0] < 20.0f && v[1] < 20.0f && v[2] < 20.0f && area > 1000.0f)
+			{
+				wholeFade++;
+				faded.push_back({ area, (c[0]->x + c[1]->x + c[2]->x) / 3.0f, (c[0]->z + c[1]->z + c[2]->z) / 3.0f, fmaxf(v[0], fmaxf(v[1], v[2])) });
+			}
+
+			for (int k = 0; k < 3; k++)
+			{
+				for (int other = 0; other < 3; other++)
+				{
+					if (other == k || v[k] >= 1.0f)
+					{
+						continue;
+					}
+
+					float const dx = c[other]->x - c[k]->x, dz = c[other]->z - c[k]->z, length = sqrtf(dx * dx + dz * dz);
+
+					if (length < 1.0f)
+					{
+						continue;
+					}
+
+					float const rate = (v[other] - v[k]) / length;
+					edges++;
+					rateSum += rate;
+
+					if (rate < 0.25f && length > 50.0f)
+					{
+						slowEdges++;
+						slow.push_back({ rate, length, c[k]->x, c[k]->z, v[k], c[other]->x, c[other]->z, v[other] });
+					}
+				}
+			}
+		}
+
+		LogString("AvPx snow edge distance (v) on the cut's mesh: " + std::to_string(triangles) + " triangles, v up to " + std::to_string((int)vMost) + " mm; " +
+			std::to_string(edges) + " edges leave a corner at v under 1 mm, v rising " + std::to_string(edges > 0 ? rateSum / (double)edges : 0.0) +
+			" mm a mm on average; " + std::to_string(slowEdges) + " of them rise under 0.25 over more than 5 cm; " + std::to_string(wholeFade) +
+			" triangles over 10 cm2 have every corner under 20 mm (their whole face fades)");
+
+		// the slowest, longest first
+		std::sort(slow.begin(), slow.end(), [](Slow const &a, Slow const &b) { return a.rate * 1000.0f - a.length < b.rate * 1000.0f - b.length; });
+
+		for (size_t k = 0; k < slow.size() && k < 12; k++)
+		{
+			Slow const &s = slow[k];
+			LogString("AvPx snow edge distance: slow edge from " + std::to_string((int)s.ax) + " " + std::to_string((int)s.az) + " (v " + std::to_string((int)s.va) + ") to " +
+				std::to_string((int)s.bx) + " " + std::to_string((int)s.bz) + " (v " + std::to_string((int)s.vb) + "), " + std::to_string((int)s.length) + " mm long, rising " +
+				std::to_string(s.rate) + " mm a mm");
+		}
+
+		// the 12 largest wholly faded triangles, each with the TRUE distance from its middle to the nearest rim or cover edge of the cut (any floor's: a check,
+		// not the builder's own rule). A middle far from every one, with every corner's v under 20 mm, is a v that is wrong
+		std::sort(faded.begin(), faded.end(), [](Faded const &a, Faded const &b) { return a.area > b.area; });
+
+		for (size_t k = 0; k < faded.size() && k < 12; k++)
+		{
+			Faded const &f = faded[k];
+			float nearest = 1e30f;
+
+			for (FloodSnow::SnowRimSeg const &r : AvPxSnowCutRims)
+			{
+				nearest = fminf(nearest, FloodSnow::DistanceToSegment(f.x, f.z, r.ax, r.az, r.bx, r.bz));
+			}
+
+			LogString("AvPx snow edge distance: wholly faded triangle at " + std::to_string((int)f.x) + " " + std::to_string((int)f.z) + ", " + std::to_string((int)(f.area / 100.0f)) +
+				" cm2, its corners' v at most " + std::to_string((int)f.vMost) + " mm, its middle " + (nearest < 1e29f ? std::to_string((int)nearest) + " mm" : std::string("far")) +
+				" from the nearest rim or cover edge");
+		}
+	}
+
 	long long TrianglesOf(LayerBuffer const &b)
 	{
 		return !b.buffer || b.used < 3 ? 0 : (b.indices && b.indexUsed >= 3 ? (long long)(b.indexUsed / 3) : (long long)(b.used / 3));
@@ -1513,6 +1630,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			mesh.indices.assign(source->cutGroundIndices, source->cutGroundIndices + source->cutGroundIndexCount);
 			failed = !FillIndexed(device, cutGroundLayer, mesh) || failed;
 			cutGroundOnCard = source->cutGroundVersion;
+			TellEdgeDistances(mesh);
 		}
 	}
 
