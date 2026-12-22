@@ -175,11 +175,15 @@ namespace FloodSnow
 
 				const FloodSnowFloorView &f = floors[fi];
 
-				if (f.module != moduleAt || f.corners < 3 || f.corners > kFloodSnowMostCorners || f.faceY > -100 || f.faceY < -1000)
+				// The floor is the cell's own (its floor[] names it), so it is drawn here whichever map the floor's entry names first: since the maps'
+				// commit 682e1a18b6 a floor is ONE entry per level polygon, and its cells can lie in two modules' maps. (moduleAt is kept for the caller.)
+				(void)moduleAt;
+
+				if (f.corners < 3 || f.corners > kFloodSnowMostCorners || f.faceY > -100 || f.faceY < -1000)
 				{
 					Counts().badFloor++;
 					Counts().faceYFirst = f.faceY;
-					continue;   // a floor that does not face up, or does not belong to this map
+					continue;   // a floor that does not face up
 				}
 
 				const float depth = (float)layer[at];
