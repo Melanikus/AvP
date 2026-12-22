@@ -529,7 +529,10 @@ void AvPxFloodSnow_DrawOnCard()
 			if (kDrawDrapes && source->snow && (!mb.drapes.made || mb.drapesMadeForEdges != source->edgeCount))
 			{
 				made.clear();
-				FloodSnow::BuildSnowDrapes(*source, i, &made);
+				int draped = 0, slopes = 0;
+				FloodSnow::BuildSnowDrapes(*source, i, &made, &draped, &slopes);
+				LogString("AvPx snow: drapes on " + std::to_string(draped) + " lips of map " + std::to_string(i) + "; " + std::to_string(slopes)
+					+ " lips passed as slopes running on (the two floors meet there)");
 				failed = !Fill(device, mb.drapes, made) || failed;
 				mb.drapesMadeForEdges = source->edgeCount;
 				worked = true;

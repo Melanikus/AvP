@@ -50,10 +50,11 @@ float spotNoise(float2 xz)
 // How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`. A thin spot's middle stands about 2.4
 // times the depth (rounder and taller, as asked: "the mounds should accumulate more"); deep snow stands not much over its own depth (600 mm of drift:
 // about 77 cm, where 2.4 times would be 1.4 m and push through the walls and the hulls next to it).
-float moundHeight(float depth, float noise)
+float moundHeight(float depth, float noise, float2 xz)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * smoothstep(0.0f, 0.4f, over);
+    float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));   // deep snow in uneven heaps, a few metres across
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
 }
 
 // The map's picture at uv, blended from its four nearest texels here by hand. A card's vertex texture reads are often by the nearest texel only, whatever
@@ -76,7 +77,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     float4 map = readMap(In.Tex0.zw);
     float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
-    float lift = moundHeight(depth, spotNoise(In.Position.xz)) * saturate(map.g * 2.0f);
+    // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
+    // slope as a white sheet or mass (on the hulls' curved sides)
+    float hold = saturate((1000.0f - length(In.Down)) / 600.0f);
+    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * saturate(map.g * 2.0f) * hold;
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     float4 world = float4(place, 1.0f);
