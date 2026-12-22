@@ -716,6 +716,38 @@ void AvPxFloodSnow_DrawOnCard()
 		LogString("AvPx snow: " + std::to_string(snowBuilds) + " updates so far, " + std::to_string(snowBuilds ? snowBuildMsSum / snowBuilds : 0.0) + " ms each on average, the longest " + std::to_string(snowBuildMsMost) + " ms (the ground once, the light, the map's picture)");
 		snowBuildMsMost = 0.0;
 	}
+
+	// THE CELLS ROUND THE EYE, once, 15 s in (900 frames): for the dark patch seen on the bunker's roof in every run, which the roof's own polygons do not
+	// explain (they cover it whole, facing up). Each cell: o open or . not, its floor (or -), its snow in mm and its light in hundredths
+	if (framesDrawn == 900u && source->count > 0)
+	{
+		FloodSnowModuleView const &m = source->modules[0];
+		int const ex = (int)floorf(((float)Global_VDB_Ptr->VDB_World.vx - (float)m.originX) / (float)m.cellSize);
+		int const ez = (int)floorf(((float)Global_VDB_Ptr->VDB_World.vz - (float)m.originZ) / (float)m.cellSize);
+		LogString("AvPx snow: the cells round the eye (cell " + std::to_string(ex) + ", " + std::to_string(ez) + "), each as open/floor/snow mm/light %, z rows from low to high:");
+		ModuleBuffers const *mb = modules.count(0) ? &modules[0] : nullptr;
+
+		for (int cz = ez - 3; cz <= ez + 3; cz++)
+		{
+			std::string line = "  z " + std::to_string(cz) + ":";
+
+			for (int cx = ex - 3; cx <= ex + 3; cx++)
+			{
+				if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+				{
+					line += "  (out)";
+					continue;
+				}
+
+				size_t const at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				int const light = (mb && mb->light.size() > at) ? (int)(mb->light[at] * 100.0f + 0.5f) : -1;
+				line += "  " + std::string(m.open[at] ? "o" : ".") + "/" + (m.floor[at] >= 0 ? std::to_string(m.floor[at]) : std::string("-")) + "/"
+				      + (m.snow ? std::to_string(m.snow[at]) : std::string("-")) + "/" + std::to_string(light);
+			}
+
+			LogString(line);
+		}
+	}
 }
 
 #endif   // USE_D3D9
