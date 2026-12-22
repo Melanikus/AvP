@@ -828,7 +828,23 @@ int Game_Main(char *lpCmdLine)
 		}
 		// THE SNOW'S ALPHA TEST, -dev -rendersnowalphatest (snow_tint.h): the level flat red, every snow pass flat blue with its own alpha, nothing after
 		// the snow, so a picture shows where the snow is see-through (magenta). Off when not said (added 2026-12-22 for the AvP port)
-		if (devSwitch("-rendersnowalphatest"))
+		// (-rendersnowalphatest=N: for the first N seconds of play only, 1 to 3600, then the normal view in the same run; any other N leaves it off and says so)
+		if (char const *const testSeconds = devNumber("-rendersnowalphatest="))
+		{
+			long seconds = 0;
+
+			if (CommandLineWholeNumber(testSeconds + strlen("-rendersnowalphatest="), &seconds) && seconds >= 1 && seconds <= 3600)
+			{
+				AvPxSnowAlphaTest_On() = true;
+				AvPxSnowAlphaTest_Seconds() = seconds;
+				LogString("snow alpha test: on for the first " + std::to_string(seconds) + " s of play (-rendersnowalphatest=" + std::to_string(seconds) + "), then the normal view");
+			}
+			else
+			{
+				LogString("snow alpha test: -rendersnowalphatest= takes a whole number of seconds from 1 to 3600, so it stays off");
+			}
+		}
+		else if (devSwitch("-rendersnowalphatest"))
 		{
 			AvPxSnowAlphaTest_On() = true;
 			LogString("snow alpha test: on from the start (-rendersnowalphatest)");

@@ -25,6 +25,15 @@ inline bool &AvPxSnowAlphaTest_On()
 	return on;
 }
 
+// -rendersnowalphatest=N: the test for the first N seconds of play only (from the first frame the snow is drawn), then the normal view in the same run,
+// so a picture of each can be taken from the same place (asked for in these words, relayed: "show me the picture for 2 seconds and then switch to
+// normal view"). 0: on for the whole run (plain -rendersnowalphatest)
+inline long &AvPxSnowAlphaTest_Seconds()
+{
+	static long seconds = 0;
+	return seconds;
+}
+
 #ifdef USE_D3D9
 void AvPxSnowAlphaTest_PaintTheLevelRed();    // d3d_render.cpp, just before the snow (flood_snow_draw.cpp)
 void AvPxSnowAlphaTest_KeepTheFrame();        // just after the snow

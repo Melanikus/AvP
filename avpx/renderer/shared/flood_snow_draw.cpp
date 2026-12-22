@@ -2422,6 +2422,23 @@ void AvPxSnowAlphaTest_PaintTheLevelRed()
 		return;
 	}
 
+	// for the first N seconds only (-rendersnowalphatest=N), from the first frame the snow is drawn: then the normal view, in the same run
+	if (AvPxSnowAlphaTest_Seconds() > 0)
+	{
+		static int64_t started = 0;
+		int64_t const now = Platform_Ticks();
+		int64_t const perSecond = Platform_TicksPerSecond();
+		started = started == 0 ? now : started;
+
+		if (perSecond > 0 && (now - started) >= (int64_t)AvPxSnowAlphaTest_Seconds() * perSecond)
+		{
+			AvPxSnowAlphaTest_On() = false;
+			LogString("snow alpha test: off after " + std::to_string(AvPxSnowAlphaTest_Seconds()) + " s (-rendersnowalphatest=" + std::to_string(AvPxSnowAlphaTest_Seconds()) +
+				"): the normal view from here, in the same run");
+			return;
+		}
+	}
+
 	// the colour only: the level's depth stays, so the snow is still hidden where the level is in front of it
 	device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 0), 1.0f, 0);
 
