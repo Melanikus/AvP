@@ -593,7 +593,7 @@ namespace
 			cardMostIndex = indices32 == 1 ? (unsigned long)caps.MaxVertexIndex : 0;
 		}
 
-		bool const fits = mesh.corners.size() <= (size_t)FloodSnow::kMostGroundVertices && mesh.indices.size() <= (size_t)FloodSnow::kMostGroundIndices
+		bool const fits = mesh.corners.size() <= (size_t)FloodSnow::Grid().groundVertices && mesh.indices.size() <= (size_t)FloodSnow::Grid().groundIndices
 			&& mesh.indices.size() % 3 == 0 && (mesh.corners.empty() || mesh.corners.size() - 1 <= (size_t)cardMostIndex);
 		bool made = false;
 
@@ -1670,8 +1670,8 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &ground, &fineStats);
 				double const groundMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - groundStarted).count();
 
-				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::kMostGroundVertices) + "), " +
-				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::kMostGroundIndices) +
+				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::Grid().groundVertices) + "), " +
+				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::Grid().groundIndices) +
 				          "), " + std::to_string(fineStats.weldedAway) + " copies welded away, " + std::to_string(fineStats.droppedPieces) + " pieces not made for the caps, made in " +
 				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string())
 				          + (fineStats.tJoinTriangles || fineStats.tJoinCapped ? "; the exact way's joins: " + std::to_string(fineStats.tJoinTriangles) + " triangles split for "
@@ -1679,10 +1679,10 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 				if (FloodSnow::kFineCut)
 				{
-					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs and near the rims: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " +
+					LogString("AvPx snow: the fine cut (" + std::to_string((int)FloodSnow::Grid().cell) + " mm) where the sky's edge runs and near the rims: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " +
 					          std::to_string(fineStats.madePieces) + ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round, no rim near), " +
-					          std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
-					          (fineStats.refusedCorners ? ", the cut's cap (" + std::to_string(FloodSnow::kMostFineVertices) + " corners or " + std::to_string(FloodSnow::kMostFineIndices) +
+					          std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces" +
+					          (fineStats.refusedCorners ? ", the cut's cap (" + std::to_string(FloodSnow::Grid().fineVertices) + " corners or " + std::to_string(FloodSnow::Grid().fineIndices) +
 					           " indices) was reached, so the cells after it in the map's order (rows of growing z) kept 1 m pieces" : ""));
 				}
 
@@ -1769,8 +1769,8 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 	// THE CUT'S GROUND (snow_cover.h): onto the card, indexed, when the cut decides the cover and its version moved (checked: corners and indices inside
 	// the ground's caps, a whole number of triangles; FillIndexed checks every index against the corners again)
 	if (AvPxSnowCover_Cut() && source->snow && source->cutGround && source->cutGroundIndices && source->cutGroundCorners >= 3
-		&& source->cutGroundCorners <= FloodSnow::kMostGroundVertices && source->cutGroundIndexCount >= 3 && source->cutGroundIndexCount % 3 == 0
-		&& source->cutGroundIndexCount <= FloodSnow::kMostGroundIndices)
+		&& source->cutGroundCorners <= FloodSnow::Grid().groundVertices && source->cutGroundIndexCount >= 3 && source->cutGroundIndexCount % 3 == 0
+		&& source->cutGroundIndexCount <= FloodSnow::Grid().groundIndices)
 	{
 		if (cutGroundOnCard != source->cutGroundVersion || !cutGroundLayer.made)
 		{

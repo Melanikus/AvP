@@ -24,4 +24,9 @@ inline bool &AvPxSnowCover_Cut()
 	return cut;
 }
 
+// THE CUT'S GRID FOR A TEST: -dev -rendersnowcutsize=<mm> (winmain.cpp) sets the size of the pieces the snow's ground is cut into, 250 mm when not said. It takes 62 to 500 mm and refuses
+// any other number (false, nothing changed). A finer grid makes more corners, so the mesh's caps are scaled to match, under a hard ceiling (flood_snow_view.h SetGridCell). Set before the
+// level starts (the ground is made at its start); the log of the cut says the size, the corners and triangles made, the build's time and whether a cap was reached. Defined in avpx_rain_roofs_level.cpp
+bool AvPxSnowCutSize_Set(long millimetres);
+
 #endif

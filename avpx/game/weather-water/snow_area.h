@@ -740,8 +740,9 @@ namespace SnowArea
 // THE LEVEL'S EXACT CUT, made once at the level's start (avpx_rain_roofs_level.cpp: AvPxSnowCut_Make, after AvPxBuildUp_Make, whenever the level snows): the ground's one indexed mesh
 // (corners and indices, as FloodSnowCorner: v the exact distance in mm to the nearest end of the snow, no flag), a number that moves each time it is made, and the rims and cover edges
 // of that ground as segments for whoever puts something along the snow's end. Empty when not made.
-static const int kAvPxSnowCutMostCorners = 2000000;
-static const int kAvPxSnowCutMostIndices = 6000000;
+// the mesh's caps are the ground's own (flood_snow_view.h Grid(): 2 million corners and 6 million indices at the default 250 mm grid, scaled for a test's finer one under a hard ceiling)
+inline int AvPxSnowCutMostCorners() { return FloodSnow::Grid().groundVertices; }
+inline int AvPxSnowCutMostIndices() { return FloodSnow::Grid().groundIndices; }
 extern std::vector<FloodSnowCorner> AvPxSnowCutCorners;
 extern std::vector<uint32_t> AvPxSnowCutIndices;
 extern unsigned AvPxSnowCutVersion;

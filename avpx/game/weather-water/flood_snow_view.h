@@ -1218,6 +1218,53 @@ namespace FloodSnow
 	static const int kMostFineVertices = 1500000;       // the cut stops here, a quarter under the caps above, so the pieces left uncut past it still fit
 	static const int kMostFineIndices = 4500000;
 
+	// THE CUT'S GRID FOR A TEST (-dev -rendersnowcutsize=<mm>, snow_cover.h): the cut's pieces are kFineCell (250 mm) by default, and a test may ask for a finer grid (62 mm at the least) or a
+	// coarser (500 at the most). A finer grid makes more of everything, so the caps are scaled by the same square (250 / the size), and held under a HARD CEILING that no size passes: a hostile
+	// or mistaken size makes a mesh with an end (a 32-bit game's memory is finite). The caps are read through Grid(), never the constants, so the default (250) is exactly what it was.
+	static const float kFineCellLeast = 62.0f;               // mm: the finest grid a test may ask for
+	static const float kFineCellMost = 500.0f;               // mm: the coarsest
+	static const int kCeilingGroundVertices = 6000000;       // the hard ceiling of the indexed ground's corners, whatever the size (240 MB of corners)
+	static const int kCeilingGroundIndices = 18000000;       // and of its indices
+	static const int kCeilingFinePieces = 32768;             // and of the pieces one piece of ground may be cut into
+
+	struct SnowGrid
+	{
+		float cell = kFineCell;                      // mm: the cut's pieces
+		int fineVertices = kMostFineVertices;        // the cut stops at these (a quarter under the ground's own)
+		int fineIndices = kMostFineIndices;
+		int groundVertices = kMostGroundVertices;    // no more ground is made past these
+		int groundIndices = kMostGroundIndices;
+		int finePieces = kMostFinePieces;            // the most pieces one piece of ground may be cut into
+	};
+
+	inline SnowGrid &Grid()
+	{
+		static SnowGrid grid;
+		return grid;
+	}
+
+	// The grid for a size in mm: false (nothing changed) for a size outside kFineCellLeast to kFineCellMost, or not a number. A size under the default scales the caps up by (250 / size)^2, held
+	// under the ceilings; a size over it keeps the default caps.
+	inline bool SetGridCell(float mm)
+	{
+		if (!(mm >= kFineCellLeast && mm <= kFineCellMost))
+		{
+			return false;
+		}
+
+		const double scale = mm < kFineCell ? (double)(kFineCell / mm) * (double)(kFineCell / mm) : 1.0;
+		const double fineShare = (double)kMostFineVertices / (double)kMostGroundVertices;
+		SnowGrid &g = Grid();
+
+		g.cell = mm;
+		g.groundVertices = (int)(kMostGroundVertices * scale < (double)kCeilingGroundVertices ? kMostGroundVertices * scale : (double)kCeilingGroundVertices);
+		g.groundIndices = (int)(kMostGroundIndices * scale < (double)kCeilingGroundIndices ? kMostGroundIndices * scale : (double)kCeilingGroundIndices);
+		g.fineVertices = (int)((double)g.groundVertices * fineShare);
+		g.fineIndices = (int)((double)g.groundIndices * fineShare);
+		g.finePieces = (int)(kMostFinePieces * scale < (double)kCeilingFinePieces ? kMostFinePieces * scale : (double)kCeilingFinePieces);
+		return true;
+	}
+
 	// The indexed ground: corners once each, and three indices into them per triangle
 	struct SnowMesh
 	{
@@ -1371,7 +1418,7 @@ namespace FloodSnow
 				}
 			}
 
-			if (corners.size() + 1u > (size_t)kMostGroundVertices || made.size() + 3u * loop.size() + (mesh->indices.size() - t) > (size_t)kMostGroundIndices)
+			if (corners.size() + 1u > (size_t)Grid().groundVertices || made.size() + 3u * loop.size() + (mesh->indices.size() - t) > (size_t)Grid().groundIndices)
 			{
 				made.insert(made.end(), ids, ids + 3);
 
@@ -2001,7 +2048,7 @@ namespace FloodSnow
 					}
 					else if (kFineCut)
 					{
-						if ((int)out->corners.size() > kMostFineVertices || (int)out->indices.size() > kMostFineIndices)
+						if ((int)out->corners.size() > Grid().fineVertices || (int)out->indices.size() > Grid().fineIndices)
 						{
 							if (fine)
 							{
@@ -2024,7 +2071,7 @@ namespace FloodSnow
 									highest = at2 > highest ? at2 : highest;
 								}
 
-								const int first = (int)floorf(lowest / kFineCell) + 1, last = (int)floorf(highest / kFineCell);
+								const int first = (int)floorf(lowest / Grid().cell) + 1, last = (int)floorf(highest / Grid().cell);
 
 								for (int line = first; line <= last && !refused; line++)
 								{
@@ -2034,7 +2081,7 @@ namespace FloodSnow
 									{
 										SnowPoly below, above;
 
-										if (!CutPoly(piece, axis == 0 ? 1.0f : 0.0f, axis == 0 ? 0.0f : 1.0f, (float)line * kFineCell, &below, &above))
+										if (!CutPoly(piece, axis == 0 ? 1.0f : 0.0f, axis == 0 ? 0.0f : 1.0f, (float)line * Grid().cell, &below, &above))
 										{
 											next.push_back(piece);
 											continue;
@@ -2052,7 +2099,7 @@ namespace FloodSnow
 									}
 
 									cutPieces.swap(next);
-									refused = (int)cutPieces.size() > kMostFinePieces;
+									refused = (int)cutPieces.size() > Grid().finePieces;
 								}
 							}
 
@@ -2094,7 +2141,7 @@ namespace FloodSnow
 						}
 
 						// the caps: a piece that would pass either is not made (counted); the ground made so far is still drawn
-						if (out->corners.size() + (size_t)piece.n > (size_t)kMostGroundVertices || out->indices.size() + 3u * (size_t)(piece.n - 2) > (size_t)kMostGroundIndices)
+						if (out->corners.size() + (size_t)piece.n > (size_t)Grid().groundVertices || out->indices.size() + 3u * (size_t)(piece.n - 2) > (size_t)Grid().groundIndices)
 						{
 							if (fine)
 							{

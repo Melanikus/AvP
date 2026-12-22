@@ -354,6 +354,11 @@ std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that 
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
 std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;       // the steps of 12 to 45 cm the ground has a skirt on: the stretch along the high floor's end, the two floors, the drop
 
+bool AvPxSnowCutSize_Set(long millimetres)
+{
+	return FloodSnow::SetGridCell((float)millimetres);
+}
+
 void AvPxSnowCut_Make()
 {
 	AvPxSnowCutCorners.clear();
@@ -486,7 +491,7 @@ void AvPxSnowCut_Make()
 			continue;
 		}
 
-		if (AvPxSnowCutCorners.size() + mesh.corners.size() > (size_t)kAvPxSnowCutMostCorners || AvPxSnowCutIndices.size() + mesh.indices.size() > (size_t)kAvPxSnowCutMostIndices)
+		if (AvPxSnowCutCorners.size() + mesh.corners.size() > (size_t)AvPxSnowCutMostCorners() || AvPxSnowCutIndices.size() + mesh.indices.size() > (size_t)AvPxSnowCutMostIndices())
 		{
 			cappedMaps++;   // this map's ground would pass the caps: it is left out (the map's way keeps it)
 			continue;
@@ -513,6 +518,12 @@ void AvPxSnowCut_Make()
 	          std::to_string(stats.cuts) + " cuts, " + std::to_string(stats.pairsTested) + " floor-and-polygon pairs near), " + std::to_string(stats.pieces) + " pieces, " + std::to_string(stats.coverEdges) +
 	          " cover edges, " + std::to_string(rimsTotal) + " rims in all; the ground: " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " + std::to_string(AvPxSnowCutIndices.size() / 3) +
 	          " triangles from " + std::to_string(mapsMade) + " maps, " + std::to_string(AvPxSnowCutSkirts.size()) + " skirts (steps of 12 to 45 cm); caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
-	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(stats.noSnowFloors) + " floors given no snow (" + std::to_string(stats.refusedCandidates) + " past " + std::to_string(SnowArea::kMostCandidates) + " polygons over them, " + std::to_string(stats.refusedPieces) + " past " + std::to_string(SnowArea::kMostPiecesAFloor) + " pieces), " + std::to_string(stats.ignoredOccluders) + " polygons past the " + std::to_string(SnowArea::kMostUsed) + " largest of a floor ignored, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(kAvPxSnowCutMostCorners) +
-	          " corners, " + std::to_string(kAvPxSnowCutMostIndices) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
+	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(stats.noSnowFloors) + " floors given no snow (" + std::to_string(stats.refusedCandidates) + " past " + std::to_string(SnowArea::kMostCandidates) + " polygons over them, " + std::to_string(stats.refusedPieces) + " past " + std::to_string(SnowArea::kMostPiecesAFloor) + " pieces), " + std::to_string(stats.ignoredOccluders) + " polygons past the " + std::to_string(SnowArea::kMostUsed) + " largest of a floor ignored, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(AvPxSnowCutMostCorners()) +
+	          " corners, " + std::to_string(AvPxSnowCutMostIndices()) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
+
+	// THE GRID, for a test that makes it finer (-rendersnowcutsize): what was made at this size, how long it took, and whether a cap was reached (then pieces were left coarse or not made, and the picture says less)
+	LogString("AvPx snow cut: the grid is " + std::to_string((int)FloodSnow::Grid().cell) + " mm (the default is " + std::to_string((int)FloodSnow::kFineCell) + "): " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " +
+	          std::to_string(AvPxSnowCutIndices.size() / 3) + " triangles, built in " + std::to_string(ms) + " ms in all; caps " + std::to_string(AvPxSnowCutMostCorners()) + " corners and " + std::to_string(AvPxSnowCutMostIndices()) +
+	          " indices (the cut's own " + std::to_string(FloodSnow::Grid().fineVertices) + " and " + std::to_string(FloodSnow::Grid().fineIndices) + "), the fine cut's cap " + (fine.refusedCorners ? "REACHED" : "not reached") + ", " +
+	          std::to_string(fine.refusedPieces) + " pieces left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces, " + std::to_string(fine.droppedPieces) + " pieces not made for the ground's caps");
 }

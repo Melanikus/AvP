@@ -207,8 +207,8 @@ const FloodSnowSource *FloodSnow_Source()
 	}
 
 	// THE CUT GROUND (snow_area.h), if made: after the same kind of whole check: the indices a multiple of three and each under the corners, both within their caps
-	if (!AvPxSnowCutCorners.empty() && !AvPxSnowCutIndices.empty() && AvPxSnowCutIndices.size() % 3 == 0 && AvPxSnowCutCorners.size() <= (size_t)kAvPxSnowCutMostCorners &&
-	    AvPxSnowCutIndices.size() <= (size_t)kAvPxSnowCutMostIndices)
+	if (!AvPxSnowCutCorners.empty() && !AvPxSnowCutIndices.empty() && AvPxSnowCutIndices.size() % 3 == 0 && AvPxSnowCutCorners.size() <= (size_t)AvPxSnowCutMostCorners() &&
+	    AvPxSnowCutIndices.size() <= (size_t)AvPxSnowCutMostIndices())
 	{
 		static const uint32_t *checkedFor = nullptr;   // the indices are looked through once for each time the mesh is made, not each frame
 		static size_t checkedSize = 0;

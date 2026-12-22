@@ -849,6 +849,21 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowAlphaTest_On() = true;
 			LogString("snow alpha test: on from the start (-rendersnowalphatest)");
 		}
+		// THE CUT'S GRID FOR A TEST, -dev -rendersnowcutsize=<mm> (snow_cover.h): the pieces the snow's ground is cut into, 250 mm when not said; 62 to 500 is taken, any other number is refused and the
+		// default stays. Meant for a test that looks at whether the bands are the grid (a finer grid shrinks them). The mesh's caps scale with it under a hard ceiling (added 2026-12-22 for the AvP port)
+		if (char const *const gridSwitch = devNumber("-rendersnowcutsize="))
+		{
+			long millimetres = 0;
+
+			if (CommandLineWholeNumber(gridSwitch + strlen("-rendersnowcutsize="), &millimetres) && AvPxSnowCutSize_Set(millimetres))
+			{
+				LogString("snow cut grid: " + std::to_string(millimetres) + " mm (-rendersnowcutsize=" + std::to_string(millimetres) + "), the mesh's caps scaled to match under a hard ceiling");
+			}
+			else
+			{
+				LogString("snow cut grid: -rendersnowcutsize= takes a whole number of millimetres from 62 to 500, so it stays 250");
+			}
+		}
 		// THE SNOW'S PROBE, -dev -rendersnowprobe=x,z (world mm; snow_tint.h): the log lists the cut's snow outline within 6 m of there once (added
 		// 2026-12-22 for the AvP port)
 		if (char const *const probeSwitch = devNumber("-rendersnowprobe="))
