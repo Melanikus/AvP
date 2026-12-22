@@ -60,6 +60,7 @@
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
+#include "height_fog.h"      // the alpha test's level red by its distance, read from the fog's readable depth
 #include "device_reset_hooks.h"   // the alpha test's kept frame, let go before a device reset
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
@@ -2735,7 +2736,20 @@ void AvPxSnowAlphaTest_PaintTheLevelRed()
 	}
 
 	// the colour only: the level's depth stays, so the snow is still hidden where the level is in front of it
-	device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 0), 1.0f, 0);
+	// red by its distance from the eye (1 near, 0.3 at 5 m and past) when the depth can be read (height_fog_draw.cpp), so the picture carries a depth
+	// map; else flat red
+	if (!HeightFog_PaintTheLevelByDistance())
+	{
+		static bool toldFlat = false;
+
+		if (!toldFlat)
+		{
+			LogString("snow alpha test: the depth can't be read, so the level is flat red, not shaded by its distance (said once)");
+			toldFlat = true;
+		}
+
+		device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 0), 1.0f, 0);
+	}
 
 	if (!toldAlphaTest)
 	{

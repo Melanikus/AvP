@@ -33,9 +33,13 @@ void HeightFog_DrawOnCard(int skyColour);
 // For the flakes (snow.vsh c57 and c58): the ceiling and the layer at the eye (mm), the thin fog (per mm) and the layer's strength; then 1 when the fog is
 // drawn this frame (0: none, and the rest is not read)
 void HeightFog_FlakeLook(float look[8]);
+
+// The snow's alpha test (snow_tint.h), before the snow: the level painted red by its distance from the eye, read from the same depth. False when it can't
+bool HeightFog_PaintTheLevelByDistance();
 #else
 inline void HeightFog_BeforeClear() {}
 inline void HeightFog_DrawOnCard(int) {}
+inline bool HeightFog_PaintTheLevelByDistance() { return false; }
 
 inline void HeightFog_FlakeLook(float look[8])
 {

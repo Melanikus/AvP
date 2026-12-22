@@ -150,6 +150,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     float alpha = Cut.x > 0.5f ? 1.0f : cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
     // (x 2: the alpha test: blue, or GREEN where the coat is seen from behind its face, the eye on the wall's inner side)
-    colour = SnowTint.x > 0.5f ? (SnowTint.x > 1.5f && dot(Eye.xz - In.World.xz, In.Down) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw) : colour;
+    // (in the test the front's blue is shaded by its distance, 1 near down to 0.3 at 5 m and past; the back's green stays full bright)
+    colour = SnowTint.x > 0.5f ? (SnowTint.x > 1.5f && dot(Eye.xz - In.World.xz, In.Down) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw * (SnowTint.x > 1.5f ? lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f)) : 1.0f)) : colour;
     return float4(colour, alpha);
 }

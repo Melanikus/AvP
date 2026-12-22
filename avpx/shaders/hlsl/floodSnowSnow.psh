@@ -255,7 +255,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     if (SnowTint.x > 0.5f)
     {
         // (x 2: the alpha test, one flat colour: blue, or GREEN where the snow is seen from below, its upper side turned away from the eye)
-        colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
+        // (a near-upright face, |drawn.y| under 0.05, a skirt at a step, counts as front: its upper side can't be told by rounding)
+        // (the front's blue is shaded by its distance from the eye, 1 near down to 0.3 at 5 m and past, so the picture carries a depth map; the back's
+        // green stays full bright)
+        colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f && drawn.y < -0.05f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw * lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f))) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
     }
 
     return float4(colour, alpha);

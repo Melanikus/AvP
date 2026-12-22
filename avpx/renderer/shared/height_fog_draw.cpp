@@ -465,7 +465,8 @@ void HeightFog_BeforeClear()
 		return;
 	}
 
-	if (!HeightFog_On() || refused)
+	// (the snow's alpha test reads the same depth, to paint the level by its distance: snow_tint.h)
+	if ((!HeightFog_On() && !AvPxSnowAlphaTest_On()) || refused)
 	{
 		PutTheGameDepthBack();
 		return;
@@ -522,13 +523,15 @@ void HeightFog_BeforeClear()
 	Release(current);
 }
 
-void HeightFog_DrawOnCard(int skyColour)
+// The fog's pass, or (distanceRed) the snow's alpha test's level painted red by its distance from the eye (snow_tint.h): the same pass over the whole
+// screen, reading the same depth, but writing a solid red, 1 near the eye down to 0.3 at 5 m and past, where the fog would lay its colour. True when drawn
+static bool DrawThePass(int skyColour, bool distanceRed)
 {
 	IDirect3DDevice9 *const device = d3d.lpD3DDevice;
 
-	if (!device || !HeightFog_On() || refused || !depthPicture || !depthSurface || depthDevice != device || !Global_VDB_Ptr)
+	if (!device || !(distanceRed ? AvPxSnowAlphaTest_On() : HeightFog_On()) || refused || !depthPicture || !depthSurface || depthDevice != device || !Global_VDB_Ptr)
 	{
-		return;
+		return false;
 	}
 
 	if (d3d.heightFogEffect == kNullEffectID || !d3d.mainDecl)
@@ -539,7 +542,7 @@ void HeightFog_DrawOnCard(int skyColour)
 			toldNoEffect = true;
 		}
 
-		return;
+		return false;
 	}
 
 	// the frame must be on ours, and the picture it draws on the same size (a frame drawn elsewhere, such as the level editor's panes, gets no fog)
@@ -560,12 +563,12 @@ void HeightFog_DrawOnCard(int skyColour)
 			toldNotOurs = true;
 		}
 
-		return;
+		return false;
 	}
 
-	if (!MakeTheCeiling(device))
+	if (!distanceRed && !MakeTheCeiling(device))   // (the level by distance reads no ceiling)
 	{
-		return;
+		return false;
 	}
 
 	// THE PLACE ON THE SCREEN BACK TO THE WORLD. The game places a point (x, y, z, 1) on the screen as its shaders do (floodSnowVolume.vsh): the view's three
@@ -604,7 +607,7 @@ void HeightFog_DrawOnCard(int skyColour)
 
 	if (!D3DXMatrixInverse(&back, NULL, &toScreen))
 	{
-		return;   // a view that can't be turned back (none the game makes): no fog this frame
+		return false;   // a view that can't be turned back (none the game makes): no fog this frame
 	}
 
 	D3DXMatrixTranspose(&backColumns, &back);   // the shader takes it a column to a register
@@ -613,11 +616,14 @@ void HeightFog_DrawOnCard(int skyColour)
 
 	if (FAILED(device->GetViewport(&viewport)) || viewport.Width == 0 || viewport.Height == 0)
 	{
-		return;
+		return false;
 	}
 
 	float const eyeX = (float)Global_VDB_Ptr->VDB_World.vx, eyeY = (float)Global_VDB_Ptr->VDB_World.vy, eyeZ = (float)Global_VDB_Ptr->VDB_World.vz;
-	CeilingAt(eyeX, eyeZ, &eyeCeiling, &eyeLayer);
+	if (!distanceRed)
+	{
+		CeilingAt(eyeX, eyeZ, &eyeCeiling, &eyeLayer);
+	}
 
 	float const eye[4] = { eyeX, eyeY, eyeZ, 0.0f };
 	float const screen[4] = { 1.0f / (float)depthWidth, 1.0f / (float)depthHeight, (float)viewport.X, (float)viewport.Y };
@@ -639,6 +645,8 @@ void HeightFog_DrawOnCard(int skyColour)
 	device->SetPixelShaderConstantF(9, colour, 1);
 	device->SetPixelShaderConstantF(10, viewSize, 1);
 	device->SetPixelShaderConstantF(30, tint, 1);
+	float const mode[4] = { distanceRed ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowFog.psh's Mode: 1, the level red by its distance
+	device->SetPixelShaderConstantF(11, mode, 1);
 
 	// THE CARD'S SETTINGS for the pass, each put back after as it was: no depth test (the pass reads the depth instead), blended over the picture by the fog's
 	// share, no stencil, both sides; the depth picture read texel for texel, the ceiling's blended
@@ -686,7 +694,8 @@ void HeightFog_DrawOnCard(int skyColour)
 	};
 
 	d3d.mainDecl->Set();
-	drawnThisFrame = SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(D3DLVERTEX)));
+	bool const drawn = SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(D3DLVERTEX)));
+	drawnThisFrame = drawnThisFrame || (drawn && !distanceRed);   // (the flakes fade into the fog only)
 
 	device->SetTexture(0, NULL);
 	device->SetTexture(1, NULL);
@@ -704,6 +713,19 @@ void HeightFog_DrawOnCard(int skyColour)
 	{
 		device->SetRenderState(states[s], was[s]);
 	}
+	return drawn;
+}
+
+void HeightFog_DrawOnCard(int skyColour)
+{
+	DrawThePass(skyColour, false);
+}
+
+// The snow's alpha test (snow_tint.h): the level painted red by its distance from the eye, over the whole screen, before the snow. False when it can't be
+// (no readable depth: the caller then paints it flat red)
+bool HeightFog_PaintTheLevelByDistance()
+{
+	return DrawThePass(0, true);
 }
 
 void HeightFog_FlakeLook(float look[8])

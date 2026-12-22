@@ -17,6 +17,7 @@ float4 FieldRange : register(c7);        // its red: the lowest top (mm) and the
 float4 FogLook    : register(c8);        // the thin fog everywhere (per mm); the layer's strength; the ceiling and the layer at the eye (mm)
 float4 FogColour  : register(c9);        // the fog's colour
 float4 ViewSize   : register(c10);       // two over the view's width and height in pixels
+float4 Mode       : register(c11);       // x: 1 for the snow's alpha test's level by distance (no fog), 0 for the fog
 float4 SnowTint   : register(c30);       // the developer tint (snow_tint.h): x 1 when on: the fog's amount shown in white instead of its look
 
 sampler2D Depth   : register(s0);        // the frame's depth (0 near to 1 far), read texel for texel
@@ -31,6 +32,14 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     bool sky = depth >= 0.99999f;
     float4 back = ScreenToWorld[0] * onScreen.x + ScreenToWorld[1] * onScreen.y + ScreenToWorld[2] * (sky ? 1.0f : depth) + ScreenToWorld[3];
     float3 seen = back.xyz / back.w;
+
+    // THE SNOW'S ALPHA TEST (Mode.x 1, snow_tint.h): the level painted solid red by its distance from the eye, 1 near it down to 0.3 at 5 m and past (the
+    // sky: 0.3), so the test's picture carries a depth map; no fog
+    if (Mode.x > 0.5f)
+    {
+        float distance = sky ? 1000000.0f : length(seen - Eye.xyz);
+        return float4(lerp(1.0f, 0.3f, saturate(distance / 5000.0f)), 0.0f, 0.0f, 1.0f);
+    }
 
     float ceiling = FogLook.z;
     float layer = FogLook.w;
