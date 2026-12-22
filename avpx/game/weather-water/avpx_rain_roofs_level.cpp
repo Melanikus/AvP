@@ -17,6 +17,9 @@
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
+#include <array>
+#include <map>
+#include <set>
 #include <string.h>
 #include <string>
 
@@ -352,6 +355,7 @@ std::vector<uint32_t> AvPxSnowCutIndices;
 unsigned AvPxSnowCutVersion = 0;
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that ground: the floors' own ends over a drop and the cover edges (segment, the way out, the floor)
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
+std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;         // the cut's outline as exact segments on their floors' planes (snow_area.h)
 std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;       // the steps of 12 to 45 cm the ground has a skirt on: the stretch along the high floor's end, the two floors, the drop
 
 bool AvPxSnowCutSize_Set(long millimetres)
@@ -366,6 +370,7 @@ void AvPxSnowCut_Make()
 	AvPxSnowCutRims.clear();
 	AvPxSnowCutCoverEdges.clear();
 	AvPxSnowCutSkirts.clear();
+	AvPxSnowCutOutline.clear();
 	AvPxSnowCutVersion++;
 
 	FloodSnowSource const *const source = FloodSnow_Source();
@@ -510,6 +515,137 @@ void AvPxSnowCut_Make()
 		rimsTotal += rims.size();
 		AvPxSnowCutRims.insert(AvPxSnowCutRims.end(), rims.begin(), rims.end());
 		mapsMade++;
+	}
+
+	// THE OUTLINE (snow_area.h AvPxSnowCutOutline): every rim of the made ground on its floor's plane, told apart as a cover edge (it is one of the cut's own), a wall foot (a near-vertical
+	// polygon's foot lies along it within kAvPxOutlineWallReach, rising from the floor) or a plain floor end. No second search: the segments are the ones the ground was built from.
+	{
+		auto bits = [](float v) { int b = 0; memcpy(&b, &v, sizeof b); return b; };
+		std::set<std::array<int, 5> > coverKeys;
+
+		for (FloodSnow::SnowRimSeg const &e : area.edges)
+		{
+			coverKeys.insert({ bits(e.ax), bits(e.az), bits(e.bx), bits(e.bz), e.floor });
+		}
+
+		// the feet of the level's walls, by the metre they lie in: a wall polygon's edge with both ends low and the polygon rising above it
+		struct Foot { float ax, ay, az, bx, by, bz; };
+		std::vector<Foot> feet;
+		std::map<long long, std::vector<int> > footCells;
+
+		for (AlienWaysPolygon const &p : skyPolygons)
+		{
+			if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || fabsf(p.up) >= SkyVolumes::kLeastUp)
+			{
+				continue;
+			}
+
+			double highestSum = 0.0;
+
+			for (int c = 0; c < p.corners; c++)
+			{
+				highestSum += p.y[c];
+			}
+
+			double const middleY = highestSum / p.corners;
+
+			for (int c = 0, d = p.corners - 1; c < p.corners; d = c++)
+			{
+				// a foot: an edge of the polygon lying flat (the two ends at about one height) and under the polygon's middle (y grows down: the wall is above it)
+				if (abs(p.y[c] - p.y[d]) > 40 || !((double)p.y[c] > middleY + 100.0))
+				{
+					continue;
+				}
+
+				Foot foot = { (float)p.x[d], (float)p.y[d], (float)p.z[d], (float)p.x[c], (float)p.y[c], (float)p.z[c] };
+				int const index = (int)feet.size();
+
+				feet.push_back(foot);
+
+				long long const x0 = (long long)floor((fmin(foot.ax, foot.bx) - 100.0f) / 1000.0f), x1 = (long long)floor((fmax(foot.ax, foot.bx) + 100.0f) / 1000.0f);
+				long long const z0 = (long long)floor((fmin(foot.az, foot.bz) - 100.0f) / 1000.0f), z1 = (long long)floor((fmax(foot.az, foot.bz) + 100.0f) / 1000.0f);
+
+				for (long long cz = z0; cz <= z1 && cz - z0 < 64; cz++)
+				{
+					for (long long cx = x0; cx <= x1 && cx - x0 < 64; cx++)
+					{
+						footCells[cz * 4194304LL + cx].push_back(index);
+					}
+				}
+			}
+		}
+
+		long long wallFeet = 0, coverCount = 0;
+
+		AvPxSnowCutOutline.reserve(AvPxSnowCutRims.size());
+
+		for (FloodSnow::SnowRimSeg const &r : AvPxSnowCutRims)
+		{
+			if (r.floor < 0 || r.floor >= source->floorCount)
+			{
+				continue;
+			}
+
+			FloodSnowFloorView const &floorView = source->floors[r.floor];
+			AvPxSnowOutlineSeg seg;
+
+			seg.ax = r.ax;
+			seg.az = r.az;
+			seg.bx = r.bx;
+			seg.bz = r.bz;
+			seg.ay = FloodSnow::FloorPlaneY(floorView, r.ax, r.az);
+			seg.by = FloodSnow::FloorPlaneY(floorView, r.bx, r.bz);
+			seg.outX = r.outX;
+			seg.outZ = r.outZ;
+			seg.floor = r.floor;
+			seg.kind = kAvPxOutlineFloorEnd;
+
+			if (coverKeys.count({ bits(r.ax), bits(r.az), bits(r.bx), bits(r.bz), r.floor }))
+			{
+				seg.kind = kAvPxOutlineCover;
+				coverCount++;
+			}
+			else
+			{
+				// a wall foot along this end: the foot's two ends both within reach of the end's line (past it by up to kAvPxOutlineWallReach, or 3 cm short of it), the foot at the floor's height there
+				float const ex = r.bx - r.ax, ez = r.bz - r.az;
+				float const length = sqrtf(ex * ex + ez * ez);
+				float const mx = 0.5f * (r.ax + r.bx), mz = 0.5f * (r.az + r.bz);
+				auto const cellIt = footCells.find((long long)floor(mz / 1000.0f) * 4194304LL + (long long)floor(mx / 1000.0f));
+
+				if (length > 1.0f && cellIt != footCells.end())
+				{
+					for (int index : cellIt->second)
+					{
+						Foot const &foot = feet[(size_t)index];
+						bool along = true;
+						float yAt = 0.5f * (seg.ay + seg.by);
+
+						// both foot ends lie within reach across the end's line; the foot must run along the end (a foot across it is a wall meeting this one)
+						for (int k = 0; k < 2 && along; k++)
+						{
+							float const px = k ? foot.bx : foot.ax, pz = k ? foot.bz : foot.az;
+							float const across = (px - r.ax) * r.outX + (pz - r.az) * r.outZ;   // past the end's line: positive
+							float const alongLine = ((px - r.ax) * ex + (pz - r.az) * ez) / length;   // mm from the end's first end
+
+							along = across >= -30.0f && across <= kAvPxOutlineWallReach && alongLine >= -30.0f && alongLine <= length + 30.0f;
+						}
+
+						if (along && fabsf(0.5f * (foot.ay + foot.by) - yAt) <= 120.0f)
+						{
+							seg.kind = kAvPxOutlineWallFoot;
+							wallFeet++;
+							break;
+						}
+					}
+				}
+			}
+
+			AvPxSnowCutOutline.push_back(seg);
+		}
+
+		LogString("AvPx snow cut: the outline: " + std::to_string(AvPxSnowCutOutline.size()) + " segments on their floors' planes, " + std::to_string(coverCount) + " cover edges, " + std::to_string(wallFeet) +
+		          " with a wall's foot along them (of " + std::to_string(feet.size()) + " wall feet in the level), the rest floor ends with no same ground beyond");
 	}
 
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)perSecond;

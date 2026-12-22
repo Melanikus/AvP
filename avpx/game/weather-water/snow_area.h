@@ -749,6 +749,27 @@ extern unsigned AvPxSnowCutVersion;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
 extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
+
+// THE CUT'S OUTLINE: the ONE place where the snow's ground ends, as exact segments, made with the cut (AvPxSnowCut_Make). Whoever sets a height or a distance from the end of the snow reads it here
+// and searches no other list. A segment lies on its floor's plane: both ends have the y of that floor there (so a vertex on the outline sits at lift 0 on its own floor, by construction), and
+// the way out is the unit vector across it, flat, away from the snow. Seams between floors of the same ground are never in it.
+//   kind kAvPxOutlineFloorEnd: a floor's end with no same ground beyond (a drop, or nothing)
+//   kind kAvPxOutlineCover:    a cover edge: the straight-down shadow of a roof or beam on the floor
+//   kind kAvPxOutlineWallFoot: a floor's end with a wall standing on it (a near-vertical polygon whose foot lies along the end, within kAvPxOutlineWallReach past it, rising from the floor)
+static const int kAvPxOutlineFloorEnd = 0;
+static const int kAvPxOutlineCover = 1;
+static const int kAvPxOutlineWallFoot = 2;
+static const float kAvPxOutlineWallReach = 60.0f;   // mm: how far past a floor's end a wall's foot may lie, and still stand on it (3 cm either way of exact is the level's own slack)
+
+struct AvPxSnowOutlineSeg
+{
+	float ax, ay, az, bx, by, bz;   // the two ends, world mm, y down, each on its floor's plane
+	float outX, outZ;               // the unit way out, flat
+	int floor;                      // its place in FloodSnow_Source()->floors
+	int kind;                       // kAvPxOutlineFloorEnd, kAvPxOutlineCover or kAvPxOutlineWallFoot
+};
+
+extern std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;
 void AvPxSnowCut_Make();
 
 // THE CUT OF SOME FLOORS AGAINST A LEVEL LIST OF THE CALLER'S (a morph door in another state): AvPxSnowCut_ClipFloors cuts just the floors "floors" names (their numbers in FloodSnow_Source()'s list)
