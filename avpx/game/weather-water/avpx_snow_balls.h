@@ -7,8 +7,8 @@
 
 // THE SNOW'S EDGE AS BALLS (2026-12-22: small balls along the edges that grow, joined into one smooth bubbling edge, drawn in 3D by marching their field
 // in a small box per stretch of edge). Made once at the level's start; their sizes follow the snow each frame (AvPxBuildUp_Step)
-//   - a LIP ball sits on a real drop (a lip falling 45 cm or more), leans out over it as the snow builds, and when the lip's snow falls off as a clump,
-//     the ball there swells, stretches and drops: a falling ball (AvPxSnowDrop) that lands where that snow lands, when it lands;
+//   - a LIP ball sits on a real drop (a lip falling 45 cm or more) and leans out over it as the snow builds (the snow that falls off the lip is the
+//     dusty stream, snow_stream.h, drawn on its own: no ball falls);
 //   - an END ball sits where the snow ends without a drop (the sky closing over it, the 25 cm open mask's boundary) and only rounds it.
 int const kAvPxSnowBallsPerStretch = 24;   // the drawing cuts a stretch into boxes of 12 (flood_snow_draw.cpp); 16 at first
 int const kAvPxSnowMostStretches = 16384;    // every stretch of the level (the drawing takes the nearest it can); four times the first 4096, with the denser edge
@@ -35,7 +35,6 @@ inline bool &AvPxSnowBallsDrawn()
 	return drawn;
 }
 int const kAvPxSnowMostBalls = kAvPxSnowBallsPerStretch * kAvPxSnowMostStretches;
-int const kAvPxSnowMostDrops = 64;
 int const kAvPxSnowBallLip = 0;
 int const kAvPxSnowBallEnd = 1;
 
@@ -49,20 +48,6 @@ struct AvPxSnowBall
 	int stretch;          // its stretch, its place in AvPxSnowStretches
 };
 
-struct AvPxSnowDrop
-{
-	float x, y, z;        // its centre now, falling
-	float radius;         // mm
-	float stretchY;       // its neck, mm long upward from its centre (stretched as it pinches off, then shortening as it falls)
-	float speed;          // mm a second, downward
-	float footY;          // where it lands
-	int fromBall;         // the ball it came from
-	float hold;           // seconds it still hangs from the lip, its neck stretching, before it lets go (0: falling)
-	float topY;           // where its neck is fixed at the lip while it hangs (its centre then sags below it as the neck stretches)
-	float age;            // seconds since it began to pinch off
-	int number;           // which drop of the level it is (1 the first), for the log
-};
-
 struct AvPxSnowStretch
 {
 	int firstBall, count;                // its balls, in AvPxSnowBalls
@@ -70,6 +55,5 @@ struct AvPxSnowStretch
 };
 
 extern std::vector<AvPxSnowBall> AvPxSnowBalls;
-extern std::vector<AvPxSnowDrop> AvPxSnowDrops;
 extern std::vector<AvPxSnowStretch> AvPxSnowStretches;
 extern unsigned AvPxSnowBallsVersion;

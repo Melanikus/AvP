@@ -55,7 +55,7 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
-#include "avpx_snow_balls.h"   // the snow's balls along the edges, and the clumps that fall (drawn by DrawSnowBalls below)
+#include "avpx_snow_balls.h"   // the snow's balls along the edges (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
@@ -1223,10 +1223,11 @@ namespace
 // ---- THE BALLS (avpx_snow_balls.h; asked for as "several smaller balls that would grow but instead of showing little balls we join them in the pixel shader and show one smooth
 // bubbling edge as they build up and drop", in 3D) ----
 //
-// The build-up's ball step (avpx_weather_buildup.cpp) gives the balls along the edges and the clumps falling. Each stretch of up to 16 balls is drawn as a box of four balls at a time (the
-// pixel shader walks 12 steps through a box, so a box is kept near a metre long), with two balls of each side added so the fields join across boxes; a falling clump is a box of its
-// own (the ball and a neck of two smaller ones). floodSnowBalls.psh joins the balls' fields and lights the surface with the ground snow's light, and writes the depth.
-// CAPS (a level is hostile input): the nearest 256 stretches of at most kAvPxSnowBallsPerStretch balls, at most kAvPxSnowMostDrops clumps, a box at most 3 m a side, at most
+// The build-up's ball step (avpx_weather_buildup.cpp) gives the balls along the edges. Each stretch of up to 16 balls is drawn as a box of four balls at a time (the
+// pixel shader walks 12 steps through a box, so a box is kept near a metre long), with two balls of each side added so the fields join across boxes.
+// floodSnowBalls.psh joins the balls' fields and lights the surface with the ground snow's light, and writes the depth. (The snow falling off a lip is the
+// dusty stream, drawn after the balls, DrawStream below: no ball falls.)
+// CAPS (a level is hostile input): the nearest 256 stretches of at most kAvPxSnowBallsPerStretch balls, a box at most 3 m a side, at most
 // 24 balls a box; what is past a cap is left out and counted in the log.
 namespace
 {
@@ -1234,7 +1235,7 @@ namespace
 	const float kBallsFarthest = 40000.0f;   // mm: a stretch farther than this from the eye is not drawn
 	const int kBoxGroup = 12;                // the balls of a box that set it, along a stretch: a box is about a metre when the lip has 12 balls a metre (a box holds 24 balls at most)
 	const int kBoxContext = 4;               // and the balls on each side of them that only join the fields (kBoxGroup + two of these must fit the box's 24)
-	const int kMostBallBoxes = 1536;         // the most boxes drawn in a frame (it was 512 with 4 balls a metre; the lip's balls are denser now): the stretches take at most this less kAvPxSnowMostDrops, so the falling clumps always have boxes (they come after the stretches, and used to find none when the stretches filled it)
+	const int kMostBallBoxes = 1472;         // the most boxes drawn in a frame (it was 512 with 4 balls a metre; the lip's balls are denser now): the stretches had 1536 less 64 kept for the falling clumps, and they keep those 1472 now the clumps are gone, so the edge draws as it did
 	const size_t kMostDrawnStretches = 512;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
 	const float kMostBoxSide = 3000.0f;      // mm: a box larger than this on a side is left out
 
@@ -1242,7 +1243,6 @@ namespace
 	{
 		float low[3], high[3];
 		int count;
-		int clump;            // 1 for a falling clump's box (the developer tint gives it a colour of its own)
 		float balls[24][4];   // each: its drawn centre x, y, z and its radius
 	};
 
@@ -1390,7 +1390,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	for (auto const &nearest : near2)
 	{
-		if (boxes.size() >= (size_t)kMostBallBoxes - kAvPxSnowMostDrops)
+		if (boxes.size() >= (size_t)kMostBallBoxes)
 		{
 			break;
 		}
@@ -1398,7 +1398,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		AvPxSnowStretch const &stretch = AvPxSnowStretches[nearest.second];
 		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
 
-		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes - kAvPxSnowMostDrops; g0 += kBoxGroup)
+		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes; g0 += kBoxGroup)
 		{
 			int const g1 = g0 + kBoxGroup < count ? g0 + kBoxGroup : count;
 			BallBox box = BallBoxNew();
@@ -1436,116 +1436,15 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		}
 	}
 
-	// the clumps falling: each the ball and a neck of two smaller ones
-	size_t const drops = AvPxSnowDrops.size() < (size_t)kAvPxSnowMostDrops ? AvPxSnowDrops.size() : (size_t)kAvPxSnowMostDrops;
-	int dropsDrawn = 0, dropsLeftOut = 0, dropsFar = 0;
-
-	for (size_t d = 0; d < drops && boxes.size() < (size_t)kMostBallBoxes; d++)
-	{
-		AvPxSnowDrop const &drop = AvPxSnowDrops[d];
-		BallBox box = BallBoxNew();
-
-		// A clump hangs and falls OUTSIDE the wall under its lip: the list puts it at the rim line plus the ball's lean, which is often less than its radius, and then half of it (or
-		// all, drawn sunk like the lip's balls) lies inside the wall and is hidden. So it is pushed out along the way out of the ball it came from until it clears the rim by its radius
-		float outX = 0.0f, outZ = 0.0f, push = 0.0f, neckPush = 0.0f;
-
-		if (drop.fromBall >= 0 && (size_t)drop.fromBall < AvPxSnowBalls.size())
-		{
-			AvPxSnowBall const &from = AvPxSnowBalls[(size_t)drop.fromBall];
-			// The lip's tube, as it is drawn (see the lip's balls below): its axis 0.55 of the ball's drawn radius in from the rim and 0.4 of the lean out, its front a radius and
-			// a tenth beyond that. The clump is put out so that it stands clear of that front by 0.4 of its own radius: it was hidden by the tube when it hung at the list's place
-			float const drawnFrom = from.radius * BallVariety(from.x, from.z);
-			float const tubeFront = 0.4f * from.lean - 0.55f * drawnFrom + 1.1f * drawnFrom;
-			float const wanted = tubeFront + 1.4f * drop.radius;                                      // the clump's centre, from the rim line
-			float const leant = (drop.x - from.x) * from.outX + (drop.z - from.z) * from.outZ;       // how far the list has it out of the rim already
-
-			outX = from.outX;
-			outZ = from.outZ;
-			push = fmaxf(0.0f, wanted - leant);
-
-			// the neck's top is fixed in the lip's tube (a third of the tube's radius short of its front), so the clump hangs FROM the lip on a slanting neck, not on its own beside it
-			float const neckTop = 0.4f * from.lean - 0.55f * drawnFrom + 0.7f * drawnFrom;
-			neckPush = neckTop - leant;   // from where the list has it, along the way out (negative: back toward the rim)
-		}
-
-		float const cx = drop.x + outX * push, cz = drop.z + outZ * push;         // the clump's centre
-		float const tx = drop.x + outX * neckPush, tz = drop.z + outZ * neckPush;   // the neck's top
-		float const mx = 0.5f * (cx + tx), mz = 0.5f * (cz + tz);
-
-		BallBoxAdd(&box, cx, drop.y, cz, drop.radius, true);
-		BallBoxAdd(&box, mx, drop.y - 0.5f * drop.stretchY, mz, 0.75f * drop.radius, true);
-		BallBoxAdd(&box, tx, drop.y - drop.stretchY, tz, 0.5f * drop.radius, true);
-		box.clump = 1;
-
-		if (box.count < 1 || !BallBoxFits(box))
-		{
-			leftOut++;
-			dropsLeftOut++;
-			continue;
-		}
-
-		float const ddx = drop.x - eye[0], ddy = drop.y - eye[1], ddz = drop.z - eye[2];
-
-		dropsFar += (ddx * ddx + ddy * ddy + ddz * ddz > kBallsFarthest * kBallsFarthest) ? 1 : 0;
-		dropsDrawn++;
-		boxes.push_back(box);
-	}
-
-	// EVERY CHANGE IN THE CLUMPS FALLING is said (the first 40 times): how many there are, how many are drawn, and where the first is with its box and its distance to the eye
-	static size_t lastDrops = (size_t)-1;
-	static int saidDrops = 0;
-
-	if (AvPxSnowDrops.size() != lastDrops && saidDrops < 40)
-	{
-		lastDrops = AvPxSnowDrops.size();
-		saidDrops++;
-
-		std::string line = "AvPx snow balls: " + std::to_string(AvPxSnowDrops.size()) + " drops falling, " + std::to_string(dropsDrawn) + " drawn, " + std::to_string(dropsLeftOut) +
-		                   " left out (no box or a box over 3 m), " + std::to_string(dropsFar) + " of the drawn over 40 m from the eye";
-
-		LogString(line);
-
-		// the NEAREST clump and every clump within 10 m (at most 6 lines): its place, radius, neck and speed, the ball it came from (its place, radius, lean and way out) and the
-		// distance to the eye, so a run can be aimed at it and the place checked against the lip
-		std::vector<std::pair<float, size_t>> byDistance;
-
-		for (size_t k = 0; k < AvPxSnowDrops.size(); k++)
-		{
-			float const ex = AvPxSnowDrops[k].x - eye[0], ey = AvPxSnowDrops[k].y - eye[1], ez = AvPxSnowDrops[k].z - eye[2];
-
-			byDistance.push_back(std::make_pair(sqrtf(ex * ex + ey * ey + ez * ez), k));
-		}
-
-		std::sort(byDistance.begin(), byDistance.end());
-
-		for (size_t k = 0; k < byDistance.size() && k < 6 && (k == 0 || byDistance[k].first < 10000.0f); k++)
-		{
-			AvPxSnowDrop const &d1 = AvPxSnowDrops[byDistance[k].second];
-			std::string from = "no ball";
-
-			if (d1.fromBall >= 0 && (size_t)d1.fromBall < AvPxSnowBalls.size())
-			{
-				AvPxSnowBall const &b = AvPxSnowBalls[(size_t)d1.fromBall];
-
-				from = "ball " + std::to_string(d1.fromBall) + " at " + std::to_string((int)b.x) + " " + std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " radius " + std::to_string((int)b.radius) +
-				       " lean " + std::to_string((int)b.lean) + " out " + std::to_string((int)(b.outX * 100.0f)) + "," + std::to_string((int)(b.outZ * 100.0f)) + " (percent)";
-			}
-
-			LogString("AvPx snow balls: drop " + std::string(k == 0 ? "(the nearest) " : "(within 10 m) ") + "at " + std::to_string((int)d1.x) + " " + std::to_string((int)d1.y) + " " + std::to_string((int)d1.z) + " radius " +
-			          std::to_string((int)d1.radius) + " neck " + std::to_string((int)d1.stretchY) + " speed " + std::to_string((int)d1.speed) + " foot " + std::to_string((int)d1.footY) + ", " +
-			          std::to_string((int)byDistance[k].first) + " mm from the eye, from " + from);
-		}
-	}
-
 	static unsigned told = 0;
 
 	if (told++ % 300u == 0u)
 	{
-		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " +
-		          std::to_string(AvPxSnowDrops.size()) + " drops; drawn in " + std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
+		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches; drawn in " +
+		          std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
 		          " lists that did not fit, " + std::to_string(ballsInBoxes) + " balls in the stretches' boxes (at most " + std::to_string(mostInABox) + " in one, of 24; the box cap is " + std::to_string(kMostBallBoxes) + "), " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
 		          std::to_string(farAway) + " stretches over 40 m away and " + std::to_string(noBallGrown) + " boxes with no ball grown yet; the nearest stretch is " +
-		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye; " + std::to_string(dropsDrawn) + " of the " + std::to_string(AvPxSnowDrops.size()) + " drops drawn");
+		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye");
 
 		if (!AvPxSnowStretches.empty())
 		{
@@ -1597,15 +1496,8 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	device->SetPixelShaderConstantF(30, tint, 1);
 	device->SetTexture(0, picture->map);
 
-	float const clumpTint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, AvPxSnowAlphaTest_On() ? 0.0f : 1.0f, AvPxSnowAlphaTest_On() ? 0.0f : 0.85f, AvPxSnowAlphaTest_On() ? 1.0f : 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
-
-	// (The first run of the clump's colour drew it without the depth test, an x-ray, to find where it is: it was where the list says, and hidden by the lip's tube. Now it is yellow and
-	// depth-tested like the snow, so a run in the tint shows what is really seen of it.)
-
 	for (BallBox const &box : boxes)
 	{
-		device->SetPixelShaderConstantF(30, box.clump ? clumpTint : tint, 1);
-
 		float const low[4] = { box.low[0], box.low[1], box.low[2], (float)box.count };
 		float const high[4] = { box.high[0], box.high[1], box.high[2], 0.0f };
 		float balls[24][4] = {};
