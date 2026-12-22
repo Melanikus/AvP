@@ -28,6 +28,29 @@ int Save_PlaceInListOrNone(int place, int count);
 // if the block is big enough to hold it.
 bool Save_NameFillsBlock(int blockSize, int fixedSize, const int *nameLength, const char *name);
 
+// A NAME TAKEN OUT OF A SAVE BLOCK (added 2026-12-22 for the AvP port). The save file is hostile input (AvP Tao 3): a name in it has no end until one
+// is found inside the bytes its block gives it. So a loader takes it once, with Save_TakeName, which finds that end and hands back the name WITH ITS
+// LENGTH; from then on the name is compared by that length (SaveName_Is: the same as strcmp(...) == 0, ordering never used) and copied by it, and
+// nothing reads the save's bytes as a string that could run past the block. The bound travels with the name, so a later caller can't lose it.
+// text points into the save's bytes and is NOT 0-terminated as far as anything should care: use length.
+struct SaveName
+{
+	const char *text;
+	size_t length;
+};
+
+// The name in the first room bytes of field, up to its first 0: true, with name set, when a 0 lies inside them; false (name left as it was), counted
+// as "a name in its block", when none does, room 0 included.
+bool Save_TakeName(const char *field, size_t room, SaveName *name);
+
+// A sound's name (psnd.cpp's blocks): Save_NameFillsBlock's format check first (its length field is the rest of the block, its last byte the end mark),
+// then the name taken as Save_TakeName takes it. False, counted as "a name in its block", when either refuses.
+bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLength, const char *field, SaveName *name);
+
+// Whether a taken name is the same as one of the game's own (own ends with a 0, as the game's own strings do): the same length and the same bytes,
+// which is what strcmp(name, own) == 0 said
+bool SaveName_Is(const SaveName &name, const char *own);
+
 // The frame a morph should be on: the saved one, or its own if the saved one isn't between 0 and maxFrames.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames);
 

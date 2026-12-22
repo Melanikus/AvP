@@ -207,6 +207,33 @@ bool Save_NameFillsBlock(int blockSize, int fixedSize, const int *nameLength, co
 	return fits;
 }
 
+// A name taken out of a save block with its length (save_checks.h): its end, a 0, found inside the room it is given, or it is refused
+bool Save_TakeName(const char *field, size_t room, SaveName *name)
+{
+	const char *const end = room == 0 ? NULL : (const char *)memchr(field, 0, room);
+
+	if (end == NULL)
+	{
+		Save_NoteRefused("a name in its block");
+		return false;
+	}
+
+	name->text = field;
+	name->length = (size_t)(end - field);
+	return true;
+}
+
+bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLength, const char *field, SaveName *name)
+{
+	// Save_NameFillsBlock counts its own refusal; with it passed, the name's last byte is a 0, so the take below always finds one
+	return Save_NameFillsBlock(blockSize, fixedSize, nameLength, field) && Save_TakeName(field, (size_t)*nameLength, name);
+}
+
+bool SaveName_Is(const SaveName &name, const char *own)
+{
+	return strlen(own) == name.length && memcmp(name.text, own, name.length) == 0;
+}
+
 // A morph's frame number holds which frame it's on in its top half, which picks an entry in the morph's list of frames, and how far on it is in
 // its bottom half. maxFrames is the end of the last frame, so a real frame is always less than that.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames)

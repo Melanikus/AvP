@@ -122,6 +122,37 @@ static void TestNames()
 	Check(!Save_NameFillsBlock(20, 20, &negative, name), "a negative length");
 	Check(!Save_NameFillsBlock(20, 20, &huge, name), "a huge length");
 	Check(!Save_NameFillsBlock(24, 20, &four, noEnd), "a name with no end mark");
+
+	// Save_TakeName (added 2026-12-22): a name is taken out of a save block WITH ITS LENGTH, its end mark found inside the bytes the block gives it, and
+	// from then on it is compared by its length (SaveName_Is), never read as a string that could run past the block. One with no 0 inside is refused, in words
+	char const full[8] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h' };
+	char const endsAtTheEnd[8] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 0 };
+	char const endsAtTheStart[8] = { 0, 'b', 'c', 'd', 'e', 'f', 'g', 'h' };
+	SaveName taken = { "untouched", 9 };
+	Check(!Save_TakeName(full, sizeof(full), &taken), "a name field full to its end with no end mark is refused");
+	Check(taken.length == 9 && strcmp(taken.text, "untouched") == 0, "and the name given back is left as it was");
+	Check(!Save_TakeName(endsAtTheEnd, sizeof(endsAtTheEnd) - 1, &taken), "an end mark one byte past the room is not looked at: refused");
+	Check(!Save_TakeName(endsAtTheStart, 0, &taken), "no room at all: refused");
+	Check(Save_TakeName(endsAtTheEnd, sizeof(endsAtTheEnd), &taken) && taken.text == endsAtTheEnd && taken.length == 7, "an exact fit, its end mark the last byte, is taken, 7 long");
+	Check(Save_TakeName(endsAtTheStart, sizeof(endsAtTheStart), &taken) && taken.length == 0, "an empty name, its end mark the first byte, is taken, 0 long");
+
+	// SaveName_Is: the same name is the same length and the same letters; our own name's length comes from our own string
+	SaveName const abcdefg = { endsAtTheEnd, 7 };
+	SaveName const empty = { endsAtTheStart, 0 };
+	SaveName const abc = { endsAtTheEnd, 3 };
+	Check(SaveName_Is(abcdefg, "abcdefg"), "a name is the same as the same letters");
+	Check(!SaveName_Is(abc, "abcdefg"), "and not as a longer name that starts the same");
+	Check(!SaveName_Is(abcdefg, "abc"), "nor a shorter one");
+	Check(!SaveName_Is(abcdefg, "abcdefh"), "nor one with a letter different");
+	Check(SaveName_Is(empty, "") && !SaveName_Is(empty, "a"), "an empty name is only the same as an empty one");
+
+	// Save_TakeNameFillingBlock: a sound's name, by Save_NameFillsBlock's stricter rule (its length is the rest of the block, its last byte the end mark),
+	// taken with its length up to its first 0
+	char const soundBlock[6] = { 'w', 'a', 'v', 0, 'x', 0 };
+	int const six = 6, five = 5;
+	Check(Save_TakeNameFillingBlock(20 + 6, 20, &six, soundBlock, &taken) && taken.text == soundBlock && taken.length == 3, "a sound's name that fills its block is taken, up to its first 0");
+	Check(!Save_TakeNameFillingBlock(20 + 6, 20, &five, soundBlock, &taken), "a length that isn't the rest of the block is refused");
+	Check(!Save_TakeNameFillingBlock(20 + 4, 20, &four, noEnd, &taken), "a sound's name with no end mark is refused");
 }
 
 static void TestMorphFrames()
