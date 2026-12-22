@@ -690,7 +690,7 @@ namespace FloodSnow
 
 	// ---- THE SHOULDER: WHERE THE SNOW ENDS IT ENDS ON THE FLOOR (added 2026-12-22 for the AvP port) ----
 	//
-	// His words (relayed): "in real world snow is thinner when it meets the edge right ... the falloff should touch the mesh". So wherever the snowed ground ends, the
+	// Asked for in these words: "in real world snow is thinner when it meets the edge right ... the falloff should touch the mesh". So wherever the snowed ground ends, the
 	// snow's thickness goes to nothing exactly at the end, the surface meeting the floor, and the last 36 cm of it are a rounded shoulder: never a lifted sheet ending
 	// in the air with the floor showing under it. It is the ground's own surface, so it has no ends to close, no corners to join and nothing that can come apart.
 	//
@@ -705,6 +705,7 @@ namespace FloodSnow
 	static const float kRimStep = 120.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
 	static const float kRimPiece = 500.0f;     // mm: an edge is judged in stretches of about this length
+	static const int kMostRimPieces = 256;      // the most stretches one edge is judged in (an edge over 128 m: longer stretches)
 	static const float kShoulder = 360.0f;     // mm: how far in from a rim the snow reaches its full height
 	static const float kShoulderRows[9] = { 0.0f, 5.0f, 20.0f, 45.0f, 85.0f, 135.0f, 195.0f, 265.0f, 360.0f };
 	static const int kMostPoly = 32;           // the most corners of a piece while it is cut into bands
@@ -833,7 +834,9 @@ namespace FloodSnow
 						oz = -oz;
 					}
 
-					const int pieces = (int)(length / kRimPiece) + 1;
+					// at most kMostRimPieces stretches an edge (a hostile level's huge polygon would make millions)
+					const float stretches = length / kRimPiece + 1.0f;
+					const int pieces = stretches < (float)kMostRimPieces ? (int)stretches : kMostRimPieces;
 
 					for (int p = 0; p < pieces; p++)
 					{
