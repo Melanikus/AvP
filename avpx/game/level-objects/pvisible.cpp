@@ -2488,8 +2488,9 @@ static constexpr SaveLayoutRegion kInanimateObjectRegions[] =
 	SAVE_LAYOUT_NEST(INANIMATE_OBJECT_SAVE_BLOCK, SBDamageBlock, 40, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(INANIMATE_OBJECT_SAVE_BLOCK, dynamics, 56),
 };
-extern constexpr SaveLayoutKind kSaveLayoutInanimateObject = SAVE_LAYOUT_KIND(INANIMATE_OBJECT_SAVE_BLOCK, 384, kInanimateObjectRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutInanimateObject), "INANIMATE_OBJECT_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutInanimateObjectLocal = SAVE_LAYOUT_KIND(INANIMATE_OBJECT_SAVE_BLOCK, 384, kInanimateObjectRegions);
+extern const SaveLayoutKind kSaveLayoutInanimateObject = kSaveLayoutInanimateObjectLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutInanimateObjectLocal), "INANIMATE_OBJECT_SAVE_BLOCK's save layout map is not sound");
 
 
 //defines for load/save macros

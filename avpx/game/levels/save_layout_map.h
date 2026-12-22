@@ -72,12 +72,13 @@ struct SaveLayoutKind
 #define SAVE_LAYOUT_UNSIGNED(Struct, member, fileOffset) \
 	SaveLayoutRegion{ (uint32_t)offsetof(Struct, member), (uint32_t)sizeof(((Struct *)0)->member), (uint32_t)(fileOffset), 4u, kSaveLayoutUnsignedInt, nullptr, 0 }
 
-// Where a unit of four bytes of bit-fields is, from the member before it and the member after it: the unit has to fill exactly what is between them, or the
-// program does not build (a compiler that packs a char array into the unit's spare bytes, as gcc does without -mms-bitfields, puts the next member inside it, and a
-// map that says the unit is where the previous member ends would zero that member's bytes). The throw is never run: it is only what makes a wrong place a compile error.
+// Where a unit of four bytes of bit-fields is, from the member before it and the member after it: the next member has to start where the unit ends, or after it
+// by padding only (less than 8 bytes: a member that aligns to 8 on a 64-bit build). A next member that starts INSIDE the unit is what gcc does without
+// -mms-bitfields (it packs a char array into the unit's spare bytes), and a map that says the unit is where the previous member ends would zero that member's
+// bytes: that is a compile error. The throw is never run: it is only what makes a wrong place a compile error.
 constexpr uint32_t SaveLayout_UnitBetween(size_t previousEnd, size_t nextStart)
 {
-	return nextStart == previousEnd + 4 ? (uint32_t)previousEnd : throw "a bit-field unit does not fill the gap between its two neighbours";
+	return nextStart >= previousEnd + 4 && nextStart - previousEnd - 4 < 8 ? (uint32_t)previousEnd : throw "a bit-field unit does not fit between its two neighbours";
 }
 
 // The same for the last unit of a struct: the struct ends in the unit and its own padding (less than its alignment)

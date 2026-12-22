@@ -1659,8 +1659,9 @@ static constexpr SaveLayoutRegion kHierDebrisRegions[] =
 	SAVE_LAYOUT_NEST(HIER_DEBRIS_SAVE_BLOCK, SBDamageBlock, 56, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(HIER_DEBRIS_SAVE_BLOCK, dynamics, 72),
 };
-extern constexpr SaveLayoutKind kSaveLayoutHierDebris = SAVE_LAYOUT_KIND(HIER_DEBRIS_SAVE_BLOCK, 400, kHierDebrisRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutHierDebris), "HIER_DEBRIS_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutHierDebrisLocal = SAVE_LAYOUT_KIND(HIER_DEBRIS_SAVE_BLOCK, 400, kHierDebrisRegions);
+extern const SaveLayoutKind kSaveLayoutHierDebris = kSaveLayoutHierDebrisLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutHierDebrisLocal), "HIER_DEBRIS_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -1826,8 +1827,9 @@ static constexpr SaveLayoutRegion kDebrisRegions[] =
 	SAVE_LAYOUT_NEST(DEBRIS_SAVE_BLOCK, SBDamageBlock, 48, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(DEBRIS_SAVE_BLOCK, dynamics, 64),
 };
-extern constexpr SaveLayoutKind kSaveLayoutDebris = SAVE_LAYOUT_KIND(DEBRIS_SAVE_BLOCK, 392, kDebrisRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutDebris), "DEBRIS_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutDebrisLocal = SAVE_LAYOUT_KIND(DEBRIS_SAVE_BLOCK, 392, kDebrisRegions);
+extern const SaveLayoutKind kSaveLayoutDebris = kSaveLayoutDebrisLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDebrisLocal), "DEBRIS_SAVE_BLOCK's save layout map is not sound");
 
 
 STRATEGYBLOCK*  MakeDebrisForLoad(int shapeIndex,int counter,BOOL dynamicModuleObject)
