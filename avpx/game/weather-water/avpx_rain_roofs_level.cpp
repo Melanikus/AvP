@@ -469,6 +469,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
+	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
 	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle a speck off a flared top lands
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
 
@@ -526,7 +527,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		// the stretch: the floor's real end in the high cell, else the lip's own (the middle of the cell's side, a cell wide across the way out)
 		AvPxSnowOutlineSeg end = {};
 		int const highFloor = hm.floor[lip.highCell];
-		bool found = false;
+		bool found = false, edgeWalked = false;
 
 		if (highFloor >= 0 && highFloor < source->floorCount)
 		{
@@ -562,6 +563,55 @@ static void MakeStreamLips(FloodSnowSource const *source)
 			r.bz = (float)lip.z - outX * half;
 			r.ay = r.by = (float)lip.y;
 			own++;
+
+			// THE EDGE WALK (snow_stream.h): a stretch on the cell's side asks the ground 20 mm in from it, and where the high floor ends inside the cell that
+			// point is already on the low ground, so a real drop fails the test. So the edge is looked for from the cell's middle, a step at a time out; found,
+			// the stretch is moved out along the way to it and takes its height, and it is a hard angle (the test already passed there). Before the drift, the
+			// foot and the rest below, which then read the moved stretch. Not for a lip found past closed cells (it has its own way: lip.walked)
+			if (lip.walked == 0)
+			{
+				double const cell = (double)hm.cellSize;
+				double const cellX0 = (double)hm.originX + (double)(lip.highCell % hm.cellsX) * cell, cellZ0 = (double)hm.originZ + (double)(lip.highCell / hm.cellsX) * cell;
+				double const startX = cellX0 + 0.5 * cell + kAvPxSnowEdgeStartX, startZ = cellZ0 + 0.5 * cell + kAvPxSnowEdgeStartZ;
+				double toSide = 1.0e30;   // how far out along the way to the cell's side
+
+				if (outX > 1.0e-6f || outX < -1.0e-6f)
+				{
+					toSide = std::min(toSide, ((outX > 0.0f ? cellX0 + cell : cellX0) - startX) / (double)outX);
+				}
+
+				if (outZ > 1.0e-6f || outZ < -1.0e-6f)
+				{
+					toSide = std::min(toSide, ((outZ > 0.0f ? cellZ0 + cell : cellZ0) - startZ) / (double)outZ);
+				}
+
+				AvPxSnowEdgeWalk const walk = AvPxSnowStream_WalkToTheEdge(
+					startX, startZ, (double)lip.y, (double)outX, (double)outZ, toSide,
+					[](double x, double z, double *y) { return AvPxBuildUp_GroundAt(x, z, y); },
+					[](double x, double z, double y, double ox, double oz) { return AvPxBuildUp_DropsAway(x, z, y, ox, oz); });
+
+				if (walk.startOffGround)
+				{
+					walkStartOff++;
+				}
+				else if (walk.found)
+				{
+					float const shift = (float)((walk.x - (double)lip.x) * (double)outX + (walk.z - (double)lip.z) * (double)outZ);   // along the way out only
+
+					r.ax += outX * shift;
+					r.az += outZ * shift;
+					r.bx += outX * shift;
+					r.bz += outZ * shift;
+					r.ay = r.by = (float)walk.y;
+					edgeWalked = true;
+					walkFound++;
+				}
+				else
+				{
+					walkNoFall++;
+					walkKerb += walk.refusedFalls > 0 ? 1 : 0;
+				}
+			}
 		}
 
 		r.outX = outX;
@@ -608,9 +658,9 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		// hard angle by its own making (it crossed cells with nothing under the sky, at least kAvPxEdgeDropsFrom lower): the 30 cm ask would find nothing beside
 		// a flare and say no, and it must keep saying no for the balls
 		double edgeY = 0.5 * ((double)r.ay + (double)r.by);
-		bool const edgeFound = found || AvPxBuildUp_GroundAt((double)(midX - outX * kEdgeIn), (double)(midZ - outZ * kEdgeIn), &edgeY);
+		bool const edgeFound = found || edgeWalked || AvPxBuildUp_GroundAt((double)(midX - outX * kEdgeIn), (double)(midZ - outZ * kEdgeIn), &edgeY);
 
-		r.dropsAway = (lip.walked > 0 || (edgeFound && AvPxBuildUp_DropsAway((double)midX, (double)midZ, edgeY, (double)outX, (double)outZ))) ? 1 : 0;
+		r.dropsAway = (lip.walked > 0 || edgeWalked || (edgeFound && AvPxBuildUp_DropsAway((double)midX, (double)midZ, edgeY, (double)outX, (double)outZ))) ? 1 : 0;
 		noEdgeGround += (lip.walked > 0 || edgeFound) ? 0 : 1;
 		pastFlare += lip.walked > 0 ? 1 : 0;
 
@@ -627,6 +677,9 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
 	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +
 	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in");
+
+	LogString("AvPx snow stream: the edge walk: " + std::to_string(walkFound) + " lips found their edge inside the cell, " + std::to_string(walkStartOff) + " started off the high ground, " +
+	          std::to_string(walkNoFall) + " found no passing fall (" + std::to_string(walkKerb) + " of those met a fall the hard-angle test refused)");
 }
 
 void AvPxSnowStream_MakeLips()

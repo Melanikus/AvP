@@ -18,6 +18,8 @@
 #ifndef SNOW_STREAM_H
 #define SNOW_STREAM_H
 
+#include <math.h>
+
 #include <vector>
 
 struct AvPxSnowStreamLip
@@ -38,6 +40,86 @@ struct AvPxSnowStreamLip
 // HOW FAR A SPECK DRIFTS OUT over an ordinary drop in its fall (mm, ours). Off a top whose sides flare out under it (a lip found past closed cells,
 // avpx_weather_buildup.h kAvPxLipReach) it drifts as far as the cell it lands in, so it falls clear of the sides, not through them
 static const float kAvPxSnowStreamDrift = 120.0f;
+
+// THE EDGE WALK (asked for in these words, relayed: "It doesn't get the drip everywhere it should"). A lip on its own stretch sits on its 1 m cell's SIDE, and
+// the hard-angle test asks the ground 20 mm in from that side; where the high floor ends INSIDE the cell, that point is already on the low ground, so a real
+// drop failed the test (about 1323 of 3040 lips in Stranded, by an offline replay). So the lip's edge is looked for by walking out from where the build-up
+// took the cell's ground: a step at a time along the way out, a FALL is a step whose ground lies more than kAvPxSnowEdgeFall below the step before it (y grows
+// down), or where no ground is found; the edge is the step BEFORE the fall, at its own height; if the hard-angle test passes there, that is the edge. If it
+// does not (a kerb: the ground goes down a little, and on), the walk goes on, so a kerb never hides the real drop behind it. No fall that passes: the lip stays
+// as it was (the old test at the cell's side).
+// The numbers are ours (2026-12-22). The walk is pure (the ground and the test are handed in), so a test can try it on made-up ground.
+static const double kAvPxSnowEdgeStep = 50.0;         // mm: how far each step goes out
+static const double kAvPxSnowEdgeFall = 100.0;        // mm: a step this much below the one before is a fall
+static const double kAvPxSnowEdgeBeyond = 50.0;       // mm: the walk goes this far past the cell's side (the floor may end just outside the cell)
+static const double kAvPxSnowEdgeStartWithin = 5.0;   // mm: the start's ground must lie within this of the lip's own (high) height
+static const double kAvPxSnowEdgeStartX = 7.3;        // mm: the start is the cell's middle plus this and kAvPxSnowEdgeStartZ, where the build-up took the cell's ground
+static const double kAvPxSnowEdgeStartZ = 3.1;
+static const int kAvPxSnowEdgeMostSteps = 64;         // the most steps, whatever a cell's size says (a map from a hostile level)
+
+struct AvPxSnowEdgeWalk
+{
+	bool startOffGround;   // the start's ground was not found, or not at the lip's height: nothing was walked
+	bool found;            // a fall that passes the test was found: x, z and y are the edge (the step before the fall, at its own height)
+	int refusedFalls;      // falls found that the test refused (kerbs), on the way
+	double x, z, y;
+};
+
+// startX, startZ: where the walk starts; highY: the lip's own height there; outX, outZ: the unit way out; toSide: how far along it to the cell's side (mm).
+// groundAt(x, z, &y): the ground's height there, false when there is none. dropsAway(x, z, y, outX, outZ): the hard-angle test at an edge (x, z) of height y.
+// The ground is asked at most 1 + kAvPxSnowEdgeMostSteps times; a toSide that is not a number or under 0 walks no steps.
+template <class GroundAt, class DropsAway>
+inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double startZ, double highY, double outX, double outZ, double toSide, GroundAt &&groundAt, DropsAway &&dropsAway)
+{
+	AvPxSnowEdgeWalk walk = {};
+	double startY = 0.0;
+
+	if (!groundAt(startX, startZ, &startY) || !(fabs(startY - highY) <= kAvPxSnowEdgeStartWithin))
+	{
+		walk.startOffGround = true;
+		return walk;
+	}
+
+	double const reach = toSide + kAvPxSnowEdgeBeyond;
+	int steps = 0;
+
+	if (reach > 0.0)
+	{
+		steps = reach / kAvPxSnowEdgeStep >= (double)kAvPxSnowEdgeMostSteps ? kAvPxSnowEdgeMostSteps : (int)(reach / kAvPxSnowEdgeStep);
+	}
+
+	double beforeX = startX, beforeZ = startZ, beforeY = startY;
+
+	for (int step = 1; step <= steps; step++)
+	{
+		double const x = startX + outX * kAvPxSnowEdgeStep * (double)step, z = startZ + outZ * kAvPxSnowEdgeStep * (double)step;
+		double y = 0.0;
+		bool const onGround = groundAt(x, z, &y);
+
+		if (!onGround || y - beforeY > kAvPxSnowEdgeFall)
+		{
+			if (dropsAway(beforeX, beforeZ, beforeY, outX, outZ))
+			{
+				walk.found = true;
+				walk.x = beforeX;
+				walk.z = beforeZ;
+				walk.y = beforeY;
+				return walk;
+			}
+
+			walk.refusedFalls++;
+		}
+
+		if (onGround)
+		{
+			beforeX = x;
+			beforeZ = z;
+			beforeY = y;
+		}
+	}
+
+	return walk;
+}
 
 // The list (empty when there is no snow or no cut). Made by AvPxSnowStream_MakeLips (avpx_rain_roofs_level.cpp), at the end of the cut's making
 inline std::vector<AvPxSnowStreamLip> &AvPxSnowStreamLips()
