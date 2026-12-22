@@ -229,7 +229,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // HOLLOWS DARKER: where the mound is low against the spot round it (the noise is high there: the last places to fill), a little greyer and bluer;
     // and a thin darker rim at a spot's edge, so its thickness shows against the bare ground
-    float inside = lerp(saturate(over / 0.3f), 1.0f, nearEdge);   // 0 at a spot's edge, 1 well inside it (and in the cut's solid band by an edge: no hollows there)
+    // 0 at a spot's edge, 1 well inside it. The same by an edge as anywhere: with the cut the spots only shade, so a band by every edge with no
+    // hollows would read as a white frame round the thin snow (the band by an edge is kept for the height alone: one smooth coat there)
+    float inside = saturate(over / 0.3f);
     // (with the cut the snow is solid everywhere, so a place between the spots is drawn as a hollow, greyer and bluer, not left out: the spots shade it)
     bool byCut = FineOn.y > 1.5f;
     float hollowness = byCut ? 1.0f - inside : (1.0f - inside) * cover;
