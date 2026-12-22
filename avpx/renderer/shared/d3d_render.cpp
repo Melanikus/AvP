@@ -235,6 +235,7 @@
 #include "snow_tint.h"   // J's SNOW PASSES place: the snow's layers each in a colour of their own
 #include "snow_cover.h"   // J's SNOW CUT place: the snow's cover by the cut
 #include "height_fog.h"   // J's FOG place, and the fog's pass after the snow (height_fog_draw.cpp)
+#include "snow_passes.h"  // the drips' pass, which can be left out for a look (-rendersnowoff=drips)
 #include "avpx_snow_balls.h"   // J's SNOW NO BALLS place: the snow's edge drawn without its balls
 #include "alien_ways.h"
 #include "alien_ways_view.h"
@@ -6282,9 +6283,9 @@ void AvPxDrips_DrawOnCard()
 #ifdef USE_D3D9   // Direct3D 9 only, as the rain is for now
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty())
+	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips))
 	{
-		return;
+		return;   // (or left out for a look, -rendersnowoff=drips: snow_passes.h)
 	}
 
 	static std::vector<RainWorldCorner> corners;
@@ -6328,6 +6329,14 @@ void AvPxDrips_DrawOnCard()
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
 		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(corners.size() / 3), corners.data(), sizeof(RainWorldCorner));
+
+		static bool toldDrips = false;   // the pass's one line (snow_passes.h)
+
+		if (!toldDrips)
+		{
+			LogString("AvPx snow pass: drips drawn: " + std::to_string(corners.size() / 3) + " triangles, reads the build-up's lips (AvPxBuildUpLips, at its 1 m cells) (said once)");
+			toldDrips = true;
+		}
 
 		ChangeZWriteEnable(ZWRITE_ENABLED);
 		device->SetRenderState(D3DRS_CULLMODE, cull);

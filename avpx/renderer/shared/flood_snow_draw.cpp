@@ -56,6 +56,9 @@
 #include "avpx_snow_balls.h"   // the snow's balls along the edges, and the clumps that fall (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
+#include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
+#include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
+#include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
@@ -454,6 +457,11 @@ namespace
 	unsigned long cardMostIndex = 0;
 	bool toldIndexFallback = false;
 
+	// Whether this card's vertex shader can read a picture of 32-bit numbers (D3DFMT_R32F, the build-up's own on the card), asked once per device
+	// (ReleaseAll forgets it): 0 not asked yet, 1 yes, -1 no (the ground then reads the processor's depth, as before)
+	int cardVertexReads = 0;
+	bool toldCardNotRead = false;
+
 	void Release(LayerBuffer &b)
 	{
 		if (b.buffer)
@@ -516,6 +524,7 @@ namespace
 		buffersDevice = nullptr;
 		indices32 = 0;   // a new device is asked again
 		cardMostIndex = 0;
+		cardVertexReads = 0;
 	}
 
 	// Put these corners in the layer's buffer, making the buffer bigger when it has to be
@@ -737,6 +746,26 @@ namespace
 		}
 
 		return Fill(device, b, flat);
+	}
+
+	// EACH PASS SAYS ONCE WHAT IT DRAWS (snow_passes.h): the first frame it draws, its triangles (-1: not counted here) and what it reads
+	bool toldPass[kSnowPassCount] = {};
+
+	void TellPassOnce(int pass, long long triangles, std::string const &reads)
+	{
+		if (pass < 0 || pass >= kSnowPassCount || toldPass[pass])
+		{
+			return;
+		}
+
+		toldPass[pass] = true;
+		LogString(std::string("AvPx snow pass: ") + AvPxSnowPassName(pass) + " drawn" + (triangles >= 0 ? ": " + std::to_string(triangles) + " triangles" : "") +
+			", reads " + reads + " (said once)");
+	}
+
+	long long TrianglesOf(LayerBuffer const &b)
+	{
+		return !b.buffer || b.used < 3 ? 0 : (b.indices && b.indexUsed >= 3 ? (long long)(b.indexUsed / 3) : (long long)(b.used / 3));
 	}
 
 	void Draw(LPDIRECT3DDEVICE9 device, LayerBuffer const &b)
@@ -1513,6 +1542,7 @@ void AvPxFloodSnow_DrawOnCard()
 	R_SetTexture(0, NO_TEXTURE);
 	R_SetTexture(1, NO_TEXTURE);   // stage 1 takes the trail map below and is left empty after, so the game's record of it says empty too
 	R_SetTexture(2, NO_TEXTURE);   // stage 2 the fine open mask, the same way
+	R_SetTexture(3, NO_TEXTURE);   // stage 3 the card's own depth (with the cut), the same way
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -1606,15 +1636,18 @@ void AvPxFloodSnow_DrawOnCard()
 		DWORD const samplerWanted[5] = { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
 		// (and the trail map's, stage 1, and the fine open mask's, stage 2, read the same way)
 		// (and the fine open mask's again as the vertex shader's second sampler, for the fine cut's corners, read by hand from its four nearest texels: by the nearest here)
-		DWORD const samplers[5] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1 };
-		DWORD samplerWas[5][5];
+		// (and the card's own depth, the pixel shader's stage 3 and the vertex shader's third sampler: 32-bit numbers, which a card may not blend, so by the
+		// nearest; every shader reads its four nearest texels by hand anyway)
+		int const samplerCount = 7;
+		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2 };
+		DWORD samplerWas[samplerCount][5];
 
-		for (int s = 0; s < 5; s++)
+		for (int s = 0; s < samplerCount; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
 				device->GetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], &samplerWas[s][k]);
-				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], (s == 4 && k < 2) ? D3DTEXF_POINT : samplerWanted[k]);
+				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], (s >= 4 && k < 2) ? D3DTEXF_POINT : samplerWanted[k]);
 			}
 		}
 
@@ -1664,6 +1697,96 @@ void AvPxFloodSnow_DrawOnCard()
 			toldNoCut = true;
 		}
 
+		// THE BUILD-UP ON THE CARD, READ BY THE CUT'S GROUND (snow_card.h; asked for in these words, relayed: "I want our vertex shader to be a vertex shader
+		// and do all this stuff on GPU and we just send data to update and never download back"). When the card steps the snow, the cut's ground takes its
+		// depth and its prints from the card's own pictures (AvPxSnowCard_Read, AvPxSnowCard_Trail) and none of the processor's: the depth at the pixel
+		// shader's stage 3 and the vertex shader's third sampler (FineOn.w 1), the prints at stage 1 in the card's own millimetres (TrailSize.z 1). Nothing
+		// is read back from the card. Each is taken only at the size the drawing expects (the map's cells; the trails' window), and the depth only when this
+		// card's vertex shader can read 32-bit numbers; else the processor's, as before, and the log says why, once. (The card's depth is already carried
+		// two cells under the cover, so the snow stands full up to the cut's edge.) The processor's own build-up still runs beside it, for the little map's check.
+		IDirect3DTexture9 *cardDepth = byCut ? AvPxSnowCard_Read() : nullptr;
+		IDirect3DTexture9 *cardTrail = byCut ? AvPxSnowCard_Trail() : nullptr;
+		UINT cardDepthX = 0, cardDepthZ = 0;
+		std::string cardNotRead;
+
+		if (cardDepth && cardVertexReads == 0)
+		{
+			IDirect3D9 *direct3D = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const can = SUCCEEDED(device->GetDirect3D(&direct3D)) && direct3D && SUCCEEDED(device->GetCreationParameters(&made)) &&
+			                 SUCCEEDED(device->GetDisplayMode(0, &mode)) &&
+			                 SUCCEEDED(direct3D->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_QUERY_VERTEXTEXTURE, D3DRTYPE_TEXTURE, D3DFMT_R32F));
+
+			if (direct3D)
+			{
+				direct3D->Release();
+			}
+
+			cardVertexReads = can ? 1 : -1;
+		}
+
+		if (cardDepth)
+		{
+			D3DSURFACE_DESC described;
+
+			if (cardVertexReads < 0)
+			{
+				cardNotRead = "this card's vertex shader can't read its 32-bit pictures";
+				cardDepth = nullptr;
+			}
+			else if (FAILED(cardDepth->GetLevelDesc(0, &described)))
+			{
+				cardNotRead = "its depth picture couldn't be described";
+				cardDepth = nullptr;
+			}
+			else
+			{
+				cardDepthX = described.Width;
+				cardDepthZ = described.Height;
+			}
+		}
+
+		if (cardTrail)
+		{
+			D3DSURFACE_DESC described;
+			FloodSnowTrailView const *const t = source->trail;
+			bool const fits = t && t->size > 0 && t->cellSize > 0 && SUCCEEDED(cardTrail->GetLevelDesc(0, &described)) && described.Width == (UINT)t->size &&
+			                  described.Height == (UINT)t->size;
+
+			if (fits)
+			{
+				// the same window as the processor's prints; z 1: the card's millimetres as they are (the processor's are offset by 1000 in 16 bits)
+				float const cardTrailPlace[4] = { (float)t->originX, (float)t->originZ, 1.0f / ((float)t->size * (float)t->cellSize), 1.0f };
+				float const cardTrailSize[4] = { (float)t->size, 1.0f / (float)t->size, 1.0f, 0.0f };
+				device->SetPixelShaderConstantF(3, cardTrailPlace, 1);
+				device->SetPixelShaderConstantF(5, cardTrailSize, 1);
+				device->SetTexture(1, cardTrail);
+				device->SetSamplerState(1, D3DSAMP_MINFILTER, D3DTEXF_POINT);   // 32-bit numbers, by the nearest (put back with the others after)
+				device->SetSamplerState(1, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+			}
+			else
+			{
+				cardNotRead += std::string(cardNotRead.empty() ? "" : "; ") + "its prints' picture isn't the trails' window's size";
+				cardTrail = nullptr;
+			}
+		}
+
+		if (!cardNotRead.empty() && !toldCardNotRead)
+		{
+			LogString("AvPx snow: the cut's ground reads the processor's snow, not the card's: " + cardNotRead + " (said once)");
+			toldCardNotRead = true;
+		}
+
+		static bool toldCardRead = false;
+
+		if ((cardDepth || cardTrail) && !toldCardRead)
+		{
+			LogString(std::string("AvPx snow: the cut's ground reads the card's own ") + (cardDepth ? "depth" : "") + (cardDepth && cardTrail ? " and " : "") +
+				(cardTrail ? "prints" : "") + ", nothing read back (said once)");
+			toldCardRead = true;
+		}
+
 		// Every map's ground, once (the stencil's way draws it more than once, with the card set between): its pictures, their sizes and the cover's mode
 		auto const drawGround = [&]()
 		{
@@ -1694,7 +1817,19 @@ void AvPxFloodSnow_DrawOnCard()
 				float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
 				float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
 				float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
-				float const fineOn[4] = { fine ? 1.0f : 0.0f, byCut ? 2.0f : (byStencil ? 1.0f : 0.0f), taper ? 1.0f : 0.0f, 0.0f };   // y: 2 the cut, 1 the stencil
+				// w: 1 when the depth is the card's own (the cut, above), at this map's size
+				bool const depthFromCard = byCut && cardDepth && cardDepthX == (UINT)view.cellsX && cardDepthZ == (UINT)view.cellsZ;
+
+				if (byCut && cardDepth && !depthFromCard && !toldCardNotRead)
+				{
+					LogString("AvPx snow: the cut's ground reads the processor's depth, not the card's: the card's picture is " + std::to_string(cardDepthX) + " x " +
+						std::to_string(cardDepthZ) + ", the map " + std::to_string(view.cellsX) + " x " + std::to_string(view.cellsZ) + " (said once)");
+					toldCardNotRead = true;
+				}
+
+				float const fineOn[4] = { fine ? 1.0f : 0.0f, byCut ? 2.0f : (byStencil ? 1.0f : 0.0f), taper ? 1.0f : 0.0f, depthFromCard ? 1.0f : 0.0f };   // y: 2 the cut, 1 the stencil
+				device->SetTexture(3, depthFromCard ? cardDepth : NULL);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER2, depthFromCard ? cardDepth : NULL);
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
 				device->SetPixelShaderConstantF(6, fineSize, 1);
 				device->SetPixelShaderConstantF(7, fineOn, 1);
@@ -1706,13 +1841,23 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 
+				if (!AvPxSnowPassOn(kSnowPassGround))
+				{
+					break;   // left out for a look (-rendersnowoff=ground)
+				}
+
 				if (byCut)
 				{
 					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
+					TellPassOnce(kSnowPassGround, TrianglesOf(cutGroundLayer), std::string("the CUT's one mesh (each corner's exact distance to the edge); its depth from ") +
+						(depthFromCard ? "the card's own picture" : "the 1 m map's open cells") + "; its prints from " + (cardTrail ? "the card's" : "the processor's trail map") +
+						"; its light from the 1 m map (blue)");
 					break;
 				}
 
 				Draw(device, m.second.snow);
+				TellPassOnce(kSnowPassGround, TrianglesOf(m.second.snow), std::string("each map's own ground (1 m cells grown 5 cm); depth, open and light from the 1 m map") +
+					(fine ? ", its edge from the 25 cm mask" : "") + (byStencil ? ", where from the stencil" : ""));
 			}
 		};
 
@@ -1889,7 +2034,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 		// THE SIDE SNOW (2026-12-22): on the walls and steep faces themselves, per pixel (floodSnowWall.psh), from the snow lying in front of each in the
 		// same picture, so it grows with the ground's and nothing is remade. Each pixel takes it once (the stencil, cleared again for it)
-		if (source->snow && d3d.wallSnowEffect != kNullEffectID && wallSnow.used > 2)
+		if (source->snow && d3d.wallSnowEffect != kNullEffectID && wallSnow.used > 2 && AvPxSnowPassOn(kSnowPassWalls))
 		{
 			if (stencil)
 			{
@@ -1982,6 +2127,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, wallSnow);
+				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth and open beside each from the 1 m map (red, green)");
 				break;
 			}
 		}
@@ -1989,7 +2135,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// THE FLOOD (2026-12-22): the same ground and the same picture as the snow, its water in the picture's alpha. Its vertex shader lifts each corner
 		// to the water's surface and its pixel shader draws the water per pixel, so nothing is remade per frame: only the picture moves. Each pixel takes
 		// the water once (the stencil, cleared again for it), as the snow does
-		if (source->flood)
+		if (source->flood && AvPxSnowPassOn(kSnowPassFlood))
 		{
 			if (stencil)
 			{
@@ -2015,16 +2161,20 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.snow);
+				TellPassOnce(kSnowPassFlood, TrianglesOf(m.second.snow), std::string("each map's own ground (1 m cells grown 5 cm") + (byCut ? ": NOT the cut's mesh" : "") +
+					"); the water from the 1 m map (alpha)");
 			}
 		}
 
 		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER2, NULL);
 		device->SetTexture(1, NULL);
 		device->SetTexture(2, NULL);
+		device->SetTexture(3, NULL);
 
-		for (int s = 0; s < 5; s++)
+		for (int s = 0; s < samplerCount; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
@@ -2046,10 +2196,19 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetVertexShaderConstantF(7, camera, 1);
 		device->SetPixelShaderConstantF(0, clock, 1);
 		device->SetPixelShaderConstantF(1, eye, 1);
-		Draw(device, strips);
+
+		if (AvPxSnowPassOn(kSnowPassStrips) && strips.used > 2)
+		{
+			Draw(device, strips);
+			TellPassOnce(kSnowPassStrips, TrianglesOf(strips), "the bridge strips along the build-up's edges (floodSnow.vsh, floodSnowStrip.psh)");
+		}
 	}
 
-	DrawSnowBalls(device, *source, down, clock, eye);
+	if (AvPxSnowPassOn(kSnowPassBalls) && kDrawBalls && AvPxSnowBallsDrawn() && source->snow && d3d.ballsEffect != kNullEffectID)
+	{
+		DrawSnowBalls(device, *source, down, clock, eye);
+		TellPassOnce(kSnowPassBalls, -1, "(its pass ran; what it drew is in its own lines) the balls' boxes along the build-up's edge stretches (avpx_snow_balls.h)");
+	}
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
