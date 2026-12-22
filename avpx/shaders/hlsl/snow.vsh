@@ -33,6 +33,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the camera's x, y and z in the world; w: the time, in seconds
 float4 Look              : register(c8);    // x: a frame's seconds; y: every flake drawn out to this far; z: none past this far; w: the share of the flakes that are single crystals, 0 to 1 (the rest are clumps)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut; slot s is Doors[s - 1]
+float4 SlotHalf[16]      : register(c41);   // each atlas slot's half-width in world units, 4 to a register (slot s is SlotHalf[s / 4], component s % 4): its picture's size against the others (snow-crystals.json), crystals small, clumps larger
 
 // A number from 0 to 1 that is the same every time for the same x, and has nothing to do with the numbers beside it
 float Hash(float x)
@@ -107,8 +108,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float spinAt = t * (hSpin - 0.5f) * 3.2f + turn;
     float2 r = float2(q.x * cos(spinAt) - q.y * sin(spinAt), q.x * sin(spinAt) + q.y * cos(spinAt));
 
-    // its half-width in units: a crystal 7 to 14 centimetres, so one that passes near the camera reads as a crystal; a clump 2 to 5, a snow ball
-    float  size   = lerp(22.0f + hSize * 30.0f, 70.0f + hSize * 70.0f, crystal);
+    // its half-width in units, from the slot's own size (the atlas file says each slot's size against the others; the card is given them, a crystal about a centimetre across, a clump two and a half times that), a little different for each flake
+    float cellIndex = crystal * floor(hSlot * 48.0f) + (1.0f - crystal) * (48.0f + floor(hSlot * 15.0f));
+    float group = floor(cellIndex / 4.0f);
+    float part  = cellIndex - 4.0f * group;
+    float4 pick = float4(step(abs(part), 0.5f), step(abs(part - 1.0f), 0.5f), step(abs(part - 2.0f), 0.5f), step(abs(part - 3.0f), 0.5f));
+    float  size   = dot(SlotHalf[(int)clamp(group, 0.0f, 15.0f)], pick) * (0.85f + 0.3f * hSize);
     float3 right  = WorldToView[0].xyz;
     float3 up     = WorldToView[1].xyz;
     float3 here   = at + (right * r.x + up * r.y) * size;
@@ -139,7 +144,6 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
     Out.Texture  = p;
     // The atlas: slots 0 to 47 are single crystals, 48 to 62 are clumps (63 is empty); each flake is a crystal or a clump by the share, then any slot of that kind
-    float cellIndex = crystal * floor(hSlot * 48.0f) + (1.0f - crystal) * (48.0f + floor(hSlot * 15.0f));
     Out.Cell = float2(cellIndex - 8.0f * floor(cellIndex / 8.0f), floor(cellIndex / 8.0f));
 
     return Out;

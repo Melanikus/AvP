@@ -5583,7 +5583,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 		}
 	}
 
-	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
+	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops, AvPxWeather_Ask().kind == AvPxWeatherAsk::None ? 1 : 3);
 	int pool = 0;
 
 	for (int r = 0; r < count; r++)
@@ -6152,6 +6152,18 @@ void AvPxRain_DrawOnCard()
 			framesToTry--;
 
 			float const useAtlas[4] = { atlas != MISSING_TEXTURE ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+			// each slot's half-width in world units, 4 to a register (c41 up): its size against the others from the atlas file's json (scale), times 20 units for a crystal and 50 for a clump,
+			// by the 64 over 60 of the picture's margin: crystals about a centimetre, clumps two and a half times that
+			static const float slotScale[64] = { 0.501, 0.501, 0.501, 0.504, 0.497, 0.491, 0.506, 0.504, 0.509, 0.503, 0.509, 0.510, 0.505, 0.507, 0.506, 0.507, 0.583, 0.577, 0.548, 0.539, 0.493, 0.530, 0.528, 0.499, 0.488, 0.480, 0.535, 0.504, 0.501, 0.495, 0.500, 0.502, 0.597, 0.609, 0.530, 0.549, 0.543, 0.465, 0.462, 0.568, 0.481, 0.624, 0.537, 0.570, 0.606, 0.630, 0.623, 0.594, 0.934, 0.520, 0.494, 0.557, 0.605, 0.549, 0.586, 0.493, 0.476, 0.499, 0.512, 0.491, 0.867, 0.525, 0.529, 0.0 };
+			static float slotHalf[64];
+
+			for (int s = 0; s < 64; s++)
+			{
+				slotHalf[s] = slotScale[s] * (s < 48 ? 20.0f : 50.0f) * (64.0f / 60.0f);
+			}
+
+			device->SetVertexShaderConstantF(41, slotHalf, 16);
 
 			device->SetPixelShaderConstantF(0, useAtlas, 1);
 
