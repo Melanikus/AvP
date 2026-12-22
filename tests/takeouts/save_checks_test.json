@@ -850,7 +850,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/sound/psnd.cpp",
-					"from": "so this is the usual way out\n\tif(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;",
+					"from": "so this is the usual way out\n\tif(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;",
 					"to": "so this is the usual way out\n"
 				}
 			]
@@ -860,7 +860,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/sound/psnd.cpp",
-					"from": "//check the size\n\tif(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;",
+					"from": "//check the size\n\tif(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;",
 					"to": "//check the size\n"
 				}
 			]

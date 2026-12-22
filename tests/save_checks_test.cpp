@@ -1014,7 +1014,16 @@ static void TestTheLoadersAsk()
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_lift_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "a lift door's frame has to be real");
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_switch_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a switch door's");
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a proximity door's");
-	Check(CountOf(ReadSourceFile("avpx/engine/sound/psnd.cpp"), "if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;") == 2, "a saved sound's name has to end inside its block, in both places a sound is loaded");
+	{
+		// A saved sound's name is taken once, with its length, in both places a sound is loaded (Load_SoundState and Load_SoundState_NoRef): the block's format
+		// check and the take are one call (Save_TakeNameFillingBlock), the old check is gone with nothing on top of it, and the name is compared by its length
+		// (SaveName_Is), never read by strcmp (added 2026-12-22 for the AvP port)
+		std::string const sound = ReadSourceFile("avpx/engine/sound/psnd.cpp");
+		Check(CountOf(sound, "if(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;") == 2, "a saved sound's name is taken with its length, ending inside its block, in both places a sound is loaded");
+		Check(!Has(sound, "Save_NameFillsBlock("), "and the format check is not made a second time on top of the take");
+		Check(Has(sound, "GetSoundIndexFromNameAndIndex(const SaveName &name, SOUNDINDEX index)") && CountOf(sound, "if (SaveName_Is(name, GameSounds[") == 2, "the sound is looked up by the name's length, in both of the lookup's places");
+		Check(!Has(sound, "strcmp(GameSounds[") && !Has(sound, "(const char*)(block+1);"), "and no strcmp is made on a name out of a save, nor is one held as a bare pointer");
+	}
 
 	std::string const savegame = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	Check(Has(savegame, "Save_StartCountingRefusals();"), "each load starts counting afresh");
