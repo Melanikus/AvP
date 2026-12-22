@@ -77,6 +77,7 @@ sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m)
 float4 DoorBox[16] : register(c8);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down; grown round the opening)
+float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
 float readFine(float2 uv)
 {
@@ -202,6 +203,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
     float alpha = saturate(cover + (grain - 0.5f) * 0.6f * edge);
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
+
+    // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
+    // steep floor orange and a footprint yellow. Nothing changes when it is off.
+    if (SnowTint.x > 0.5f)
+    {
+        colour = change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw);
+    }
 
     return float4(colour, alpha);
 }

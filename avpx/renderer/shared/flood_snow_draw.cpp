@@ -53,6 +53,7 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
+#include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
@@ -892,6 +893,10 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 		}
 
+		// THE DEVELOPER TINT (snow_tint.h), to every layer's pixel shader in c30: x 1 when on, y z w its colour (each layer sets its own below)
+		float const tintOn = AvPxSnowTint_On() ? 1.0f : 0.0f;
+		float const groundTint[4] = { tintOn, 0.15f, 0.3f, 1.0f };   // blue (floodSnowSnow.psh makes a steep floor orange and a footprint yellow)
+		device->SetPixelShaderConstantF(30, groundTint, 1);
 		float const groundKind[4] = { 1.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Kind: the ground
 		device->SetPixelShaderConstantF(2, groundKind, 1);
 		// floodSnowSnow.psh's Trail: the trail map's low corner in world mm, 1 / its side in mm, and 1 to read it (0: no trail, nothing read)
@@ -979,6 +984,8 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.drapeEffect);
+			float const corniceTint[4] = { tintOn, 1.0f, 0.15f, 0.15f };   // red
+			device->SetPixelShaderConstantF(30, corniceTint, 1);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 			device->SetVertexShaderConstantF(7, camera, 1);
@@ -1022,6 +1029,8 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.wallSnowEffect);
+			float const wallTint[4] = { tintOn, 0.1f, 0.9f, 0.1f };   // green
+			device->SetPixelShaderConstantF(30, wallTint, 1);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 			device->SetVertexShaderConstantF(7, camera, 1);
@@ -1120,6 +1129,8 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.floodEffect);
+			float const floodTint[4] = { tintOn, 0.1f, 0.9f, 0.9f };   // cyan
+			device->SetPixelShaderConstantF(30, floodTint, 1);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 			device->SetVertexShaderConstantF(7, camera, 1);

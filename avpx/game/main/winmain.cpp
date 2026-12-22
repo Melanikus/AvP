@@ -120,6 +120,7 @@
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
+#include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -811,6 +812,14 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString(line);
 			}
+		}
+		// THE SNOW'S DEVELOPER TINT from the start, -dev -rendersnowtint: every layer of the snow in a flat colour of its own (snow_tint.h), so a run's
+		// pictures say which layer draws what, near and far (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (devSwitch("-rendersnowtint"))
+		{
+			AvPxSnowTint_On() = true;
+			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
+				"the side snow green, the flood cyan");
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,
