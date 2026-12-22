@@ -16,6 +16,7 @@ namespace
 	std::vector<FloodSnowFloorView> floorViews;
 	std::vector<FloodSnowWallView> wallViews;
 	FloodSnowTrailView trailView;
+	std::vector<FloodSnowDoorBoxView> doorBoxViews;
 	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
 	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
 	FloodSnowSource source;
@@ -32,6 +33,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.wallCount = 0;
 	source.walls = nullptr;
 	source.trail = nullptr;
+	source.doorBoxCount = 0;
+	source.doorBoxes = nullptr;
 	source.flood = false;
 	source.snow = false;
 
@@ -62,6 +65,9 @@ const FloodSnowSource *FloodSnow_Source()
 		v.water = whole ? m.water.data() : nullptr;
 		v.snow = whole ? m.snow.data() : nullptr;
 		v.open = whole ? m.open.data() : nullptr;
+		const bool fineWhole = whole && m.fine >= 1 && m.fine <= 8 && m.openFine.size() == cells * (size_t)(m.fine * m.fine);
+		v.fine = fineWhole ? m.fine : 0;
+		v.openFine = fineWhole ? m.openFine.data() : nullptr;
 		v.floor = whole ? m.floor.data() : nullptr;
 		views.push_back(v);
 	}
@@ -156,6 +162,21 @@ const FloodSnowSource *FloodSnow_Source()
 	source.floors = floorViews.data();
 	source.wallCount = (int)wallViews.size();
 	source.walls = wallViews.data();
+
+	// the doorways' boxes (made once a level: copied again only when their number changes)
+	if (doorBoxViews.size() != AvPxBuildUpDoorBoxes.size())
+	{
+		doorBoxViews.clear();
+
+		for (size_t i = 0; i < AvPxBuildUpDoorBoxes.size() && doorBoxViews.size() < (size_t)kFloodSnowMostDoorBoxes; i++)
+		{
+			const AvPxBuildUpDoorBox &b = AvPxBuildUpDoorBoxes[i];
+			doorBoxViews.push_back({ b.x0, b.y0, b.z0, b.x1, b.y1, b.z1 });
+		}
+	}
+
+	source.doorBoxCount = (int)doorBoxViews.size();
+	source.doorBoxes = doorBoxViews.data();
 
 	// the trail map: handed over only when its size is sound and its array holds every texel
 	if (AvPxTrail.size > 0 && AvPxTrail.size <= kFloodSnowMostTrailSize && AvPxTrail.cellSize > 0
