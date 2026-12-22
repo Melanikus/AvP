@@ -626,6 +626,8 @@ void AvPxFloodSnow_DrawOnCard()
 
 		float const groundKind[4] = { 1.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Kind: the ground
 		device->SetPixelShaderConstantF(2, groundKind, 1);
+		float const noTrail[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Trail: none yet (the build-up's trail map comes next)
+		device->SetPixelShaderConstantF(3, noTrail, 1);
 
 		for (auto const &m : modules)
 		{
