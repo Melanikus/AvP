@@ -270,7 +270,9 @@ jobs:
           # Every file the two library jobs read, or that says which libraries the game is built from. A change to any of them scans the
           # libraries in full. It's written out here so anyone can see the whole list: add to it whenever those jobs read a new file (tests/release-test.ps1 holds the Linux source job to it:
           # every file that job names is on this list, so a pull request that changes only one of them still scans the Linux source).
-          library_files='^(vcpkg\.json|vcpkg-configuration\.json|vcpkg-overlay-ports/|vcpkg-overlay-triplets/|dependencies/|\.github/workflows/snyk\.yml|\.github/advisories-read\.json|tools/check-advisories\.ps1|tests/advisories-test\.ps1|CMakeLists\.txt|cmake/|tools/linux-library-scan-set)'
+          # Of cmake/, only openal_soft.cmake is on it: that file builds OpenAL Soft and fmt. cmake/avp_sources.cmake is only the game's own list of its files; it changes
+          # with nearly every pull request, and CMakeLists.txt takes it in only after the libraries-only build has returned, so the library job never reads it.
+          library_files='^(vcpkg\.json|vcpkg-configuration\.json|vcpkg-overlay-ports/|vcpkg-overlay-triplets/|dependencies/|\.github/workflows/snyk\.yml|\.github/advisories-read\.json|tools/check-advisories\.ps1|tests/advisories-test\.ps1|CMakeLists\.txt|cmake/openal_soft\.cmake|tools/linux-library-scan-set)'
           answer() { echo "full=$1" >> "$GITHUB_OUTPUT"; echo "why=$2" >> "$GITHUB_OUTPUT"; echo "Scan the libraries in full: $1 ($2)"; exit 0; }
           case "$EVENT" in
             workflow_dispatch) answer yes "it was run by hand" ;;
