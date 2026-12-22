@@ -1,0 +1,7 @@
+// floodSnowVolume.psh: the sky's shadow volumes write no colour (snow_cover.h; the card's colour writes are off for them, and this gives back nothing that is
+// kept). Written 2026-12-22 for the AvP port (the rain and snow proof of concept). Only the stencil counts them.
+
+float4 ps_main() : COLOR0
+{
+    return float4(0.0f, 0.0f, 0.0f, 0.0f);
+}
