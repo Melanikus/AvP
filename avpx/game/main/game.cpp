@@ -281,6 +281,8 @@ void StartGame(void)
 	AvPxRain_BuildRoofs();
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
+	// and the flood's and the snow's one-time parts on the card (their ground, light and pictures), from those maps, while the level loads
+	AvPxFloodSnow_MakeOnCard();
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
 	AvPxRain_MakeOnCard();
 	// AvPx's water (avpx_water_edges.h): for each surface, the lines where the level meets it, its calm under roofs and its rooms
