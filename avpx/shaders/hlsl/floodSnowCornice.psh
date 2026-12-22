@@ -3,7 +3,7 @@
 //   - the normal comes from the vertex shader, worked out from the arc's own curve and blended across it, so the nose is lit round, with a lit top, a turning side and
 //     a shaded underside, and no flat pieces show;
 //   - the underside is cooler and darker (it is under the nose, away from the sky), the more so the further under it is;
-//   - the underside's end is RAGGED: a noise over the world takes the last of it away in teeth and drips of several sizes, soft at their edges, so it ends as snow does, not along a line or in an even sawtooth.
+//   - the underside is a smooth curl closing under the lip, with nothing cut out of it (teeth cut into it read as a saw blade).
 
 struct PS_INPUT
 {
@@ -64,18 +64,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour *= 0.45f + 0.55f * level;
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
-    // THE RAGGED UNDERSIDE: the noise against how far under the nose this pixel is: where it is high enough the snow is there, below it not, with a soft edge. On top
-    // (under 0) every pixel is kept. The noise is three sizes (about 8 cm, 23 cm and 65 cm between its highs, none a multiple of another), so no one size sets
-    // a rhythm. The slowest also moves the whole edge up and down a little, so one stretch
-    // is more ragged than the next.
-    float slow = valueNoise(In.World.xz / 650.0f + float2(11.3f, 4.1f));
-    float mid = valueNoise(In.World.xz / 230.0f + float2(3.1f, 8.7f) + In.World.y / 200.0f);
-    float fine = valueNoise(In.World.xz / 83.0f + float2(5.3f, 1.7f) + In.World.y / 140.0f);
-    float teeth = 0.34f * fine + 0.34f * mid + 0.32f * slow;
-    teeth = 0.5f + (teeth - 0.5f) * 1.3f;   // the sum of several noises lies close to the middle; this gives the teeth back their depth
-    float kept = saturate(((1.0f - under) * 1.25f + teeth * 0.8f - 0.40f + (slow - 0.5f) * 0.18f) / 0.18f);
-
-    float alpha = In.Under.y * open * kept;
+    // THE UNDERSIDE IS A SMOOTH CURL: the half ellipse closes softly under the lip and nothing is cut out of it (no teeth, no drips: a noise cut into the underside
+    // showed from the roof as a row of big regular teeth like a saw blade). What varies along the lip is the cornice's own size, by a slow noise in the vertex shader.
+    float alpha = In.Under.y * open;
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
     return float4(colour, alpha);
