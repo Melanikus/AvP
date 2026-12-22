@@ -5011,8 +5011,8 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	{
 		SECTION *root_section;
 		SECTION *whole_model;
-		const char *Rif_Name;
-		const char *Hierarchy_Name;
+		SaveName Rif_Name;
+		SaveName Hierarchy_Name;
 		HIERARCHY_SAVE_BLOCK *block = (HIERARCHY_SAVE_BLOCK *) header;
 
 		//the block and both names after it must lie inside the block's size (it comes from the save file)
@@ -5027,24 +5027,18 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			return;
 		}
 
-		//get the names from just after the block
+		//THE TWO NAMES just after the block, the model's and then its file's, each TAKEN with its length (save_checks.h: changed 2026-12-22 for the AvP port,
+		//from a memchr here and a strcmp further down): each from the bytes left in the block after the one before it, refused in words when its 0 isn't
+		//among them. From here on they are compared and passed on by their length, never read as strings out of the save
 		{
-			char *buffer = (char *) header;
-			char *blockEnd = buffer + header->size;
-			char *nameEnd;
-			buffer += sizeof(*block);
-			nameEnd = (char *) memchr(buffer, 0, blockEnd - buffer);
-			if (!nameEnd)
+			const char *const names = (const char *) header + sizeof(*block);
+			size_t const room = (size_t) header->size - sizeof(*block);
+
+			if (!Save_TakeName(names, room, &Hierarchy_Name) ||
+				!Save_TakeName(names + Hierarchy_Name.length + 1, room - Hierarchy_Name.length - 1, &Rif_Name))
 			{
 				return;
 			}
-			Hierarchy_Name = buffer;
-			buffer = nameEnd + 1;
-			if (!memchr(buffer, 0, blockEnd - buffer))
-			{
-				return;
-			}
-			Rif_Name = buffer;
 		}
 		{
 			BOOL needToCreateHModel = FALSE;
@@ -5052,7 +5046,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			//make sure that the initial model has been set up , and is using the correct hierarchy
 			if (controller->Root_Section)
 			{
-				if (strcmp(Rif_Name, controller->Root_Section->Rif_Name) || strcmp(Hierarchy_Name, controller->Root_Section->Hierarchy_Name))
+				if (!SaveName_Is(Rif_Name, controller->Root_Section->Rif_Name) || !SaveName_Is(Hierarchy_Name, controller->Root_Section->Hierarchy_Name))
 				{
 					needToCreateHModel = TRUE;
 				}
@@ -5070,7 +5064,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			if (needToCreateHModel)
 			{
 				extern SECTION *GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
-				whole_model = GetNamedHierarchyFromLibrary(Rif_Name, Hierarchy_Name);
+				//the library gets its own copies of the two names, each ended by the length it was taken with
+				std::string const rifName(Rif_Name.text, Rif_Name.length);
+				std::string const hierarchyName(Hierarchy_Name.text, Hierarchy_Name.length);
+				whole_model = GetNamedHierarchyFromLibrary(rifName.c_str(), hierarchyName.c_str());
 
 				if (!whole_model)
 				{
@@ -5094,7 +5091,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 				*/
 				if (controller->Root_Section)
 				{
-					if (root_section != whole_model || _stricmp(Rif_Name, controller->Root_Section->Rif_Name) != 0)
+					if (root_section != whole_model || !SaveName_IsIgnoringCase(Rif_Name, controller->Root_Section->Rif_Name))
 					{
 						return;
 					}

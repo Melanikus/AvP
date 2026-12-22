@@ -234,6 +234,29 @@ bool SaveName_Is(const SaveName &name, const char *own)
 	return strlen(own) == name.length && memcmp(name.text, own, name.length) == 0;
 }
 
+bool SaveName_IsIgnoringCase(const SaveName &name, const char *own)
+{
+	if (strlen(own) != name.length)
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < name.length; i++)
+	{
+		unsigned char a = (unsigned char)name.text[i];
+		unsigned char b = (unsigned char)own[i];
+		a = (a >= 'A' && a <= 'Z') ? (unsigned char)(a - 'A' + 'a') : a;
+		b = (b >= 'A' && b <= 'Z') ? (unsigned char)(b - 'A' + 'a') : b;
+
+		if (a != b)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 // A morph's frame number holds which frame it's on in its top half, which picks an entry in the morph's list of frames, and how far on it is in
 // its bottom half. maxFrames is the end of the last frame, so a real frame is always less than that.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames)

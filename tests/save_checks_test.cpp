@@ -145,6 +145,12 @@ static void TestNames()
 	Check(!SaveName_Is(abcdefg, "abc"), "nor a shorter one");
 	Check(!SaveName_Is(abcdefg, "abcdefh"), "nor one with a letter different");
 	Check(SaveName_Is(empty, "") && !SaveName_Is(empty, "a"), "an empty name is only the same as an empty one");
+	// SaveName_IsIgnoringCase: as _stricmp(name, own) == 0 said, for a file's name (A to Z and a to z the same, nothing else folded)
+	char const mixed[4] = { 'A', 'b', 'C', 0 };
+	SaveName const abcMixed = { mixed, 3 };
+	Check(SaveName_IsIgnoringCase(abcMixed, "abc") && SaveName_IsIgnoringCase(abcMixed, "ABC"), "a file's name is the same in any case");
+	Check(!SaveName_IsIgnoringCase(abcMixed, "abcd") && !SaveName_IsIgnoringCase(abcMixed, "ab"), "but not as a longer or shorter one");
+	Check(!SaveName_IsIgnoringCase(abcMixed, "abd"), "nor one with a letter different");
 
 	// Save_TakeNameFillingBlock: a sound's name, by Save_NameFillsBlock's stricter rule (its length is the rest of the block, its last byte the end mark),
 	// taken with its length up to its first 0

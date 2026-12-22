@@ -51,6 +51,9 @@ bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLeng
 // which is what strcmp(name, own) == 0 said
 bool SaveName_Is(const SaveName &name, const char *own);
 
+// The same for a file's name, where case doesn't count (A to Z are a to z, nothing else folded): what _stricmp(name, own) == 0 said
+bool SaveName_IsIgnoringCase(const SaveName &name, const char *own);
+
 // The frame a morph should be on: the saved one, or its own if the saved one isn't between 0 and maxFrames.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames);
 
