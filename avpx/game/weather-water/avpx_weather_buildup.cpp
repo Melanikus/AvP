@@ -16,10 +16,13 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <map>
+#include <set>
 #include <string>
 
 std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
+std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 
@@ -29,6 +32,8 @@ namespace
 	double const kSubStep = 1.0 / 30.0;      // the build-up moves in steps of this many seconds, whatever the frame rate
 	double const kSpread = 0.12;             // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25)
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
+	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
+	                                             // thin modules costs no more than this at its load); past it a border cell finds no neighbour
 	int const kMostSubSteps = 8;             // a long frame (a load, a pause) moves at most this many steps, so it never stalls
 
 	// What one step holds that the readers don't need: the depths in fractions of a unit, and what is still falling off each lip
@@ -40,6 +45,14 @@ namespace
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::deque<Falling> > falling;               // per lip
+
+	// Two cells of different maps side by side within a step: water runs between them as between two cells of one map
+	struct Link
+	{
+		int m1, c1, m2, c2;
+	};
+
+	std::vector<Link> links;
 	double rate = 0.0;                                       // depth added each second (full depth in 3600 / N seconds)
 	double owed = 0.0;                                       // seconds not yet stepped
 
@@ -162,8 +175,9 @@ namespace
 		}
 	}
 
-	// The ground's facing at an open cell: the polygon facing up whose plane is at the cell's stop under its middle. Flat if none is found
-	void FacingAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double groundY, int16_t face[3])
+	// The floor an open cell's line landed on: the polygon facing up whose plane is at the cell's stop under its middle, and the way it faces. Its
+	// place in polygons, or -1 when the line met none there (it fell to the module's bottom: no floor, so the cell holds nothing)
+	int FacingAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double groundY, int16_t face[3])
 	{
 		face[0] = 0;
 		face[1] = -1000;
@@ -194,9 +208,11 @@ namespace
 				face[0] = (int16_t)std::lround(s * n[0] * 1000.0);
 				face[1] = (int16_t)std::lround(s * n[1] * 1000.0);
 				face[2] = (int16_t)std::lround(s * n[2] * 1000.0);
-				return;
+				return k;
 			}
 		}
+
+		return -1;
 	}
 }
 
@@ -204,9 +220,11 @@ void AvPxBuildUp_Make()
 {
 	AvPxBuildUpModules.clear();
 	AvPxBuildUpLips.clear();
+	AvPxBuildUpFloors.clear();
 	waterDepth.clear();
 	snowDepth.clear();
 	falling.clear();
+	links.clear();
 	AvPxBuildUpTime = 0.0;
 	owed = 0.0;
 	AvPxBuildUpLayers = kAvPxBuildUpNone;
@@ -237,7 +255,9 @@ void AvPxBuildUp_Make()
 
 	int const count = std::min(AvPxRainModuleCount, (int)AvPxRainRoofs.size());
 	long long totalOpen = 0, leftToAnother = 0;
-	int flushLips = 0, pastCap = 0;
+	int flushLips = 0, pastCap = 0, acrossLips = 0;
+	long long noFloor = 0;
+	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
 	// THE RAIN'S OVERLAP RULE, the same one (avpx_rain_world.h CellOwnedByAnother, d3d_render.cpp): where two modules' boxes share an x, z, a landing
 	// belongs to one room only, so the water and the snow on one roof are held by one map, never two (no double depth, no surface drawn twice)
@@ -333,7 +353,11 @@ void AvPxBuildUp_Make()
 		std::vector<std::vector<int> > buckets;
 		Bucket(polygons, m, &buckets);
 		int openHere = 0;
+		int const place = (int)AvPxBuildUpModules.size();
+		std::map<int, int> floorOf;   // the level's polygon -> its entry in AvPxBuildUpFloors, for this map
+		m.floor.assign(cells, -1);
 
+		// MAP THE MAP: an open cell holds water and snow only when its line landed on a real floor; the floor is kept, for the drawing
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
 			for (int cx = 0; cx < m.cellsX; cx++)
@@ -345,20 +369,77 @@ void AvPxBuildUp_Make()
 					continue;
 				}
 
-				openHere++;
 				int16_t face[3];
-				FacingAt(polygons, buckets[c], m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize, m.groundY[c], face);
+				int const k = FacingAt(polygons, buckets[c], m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize, m.groundY[c], face);
+
+				if (k < 0)
+				{
+					m.open[c] = 0;
+					noFloor++;
+					continue;
+				}
+
+				std::map<int, int>::iterator const known = floorOf.find(k);
+				int entry;
+
+				if (known != floorOf.end())
+				{
+					entry = known->second;
+				}
+				else
+				{
+					AlienWaysPolygon const &p = polygons[(size_t)k];
+					AvPxBuildUpFloor f;
+					f.module = place;
+					f.corners = std::min(p.corners, kAvPxBuildUpFloorMostCorners);
+
+					for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+					{
+						f.x[i] = i < f.corners ? p.x[i] : 0;
+						f.y[i] = i < f.corners ? p.y[i] : 0;
+						f.z[i] = i < f.corners ? p.z[i] : 0;
+					}
+
+					f.faceX = face[0];
+					f.faceY = face[1];
+					f.faceZ = face[2];
+					f.cells = 0;
+					entry = (int)AvPxBuildUpFloors.size();
+					floorOf[k] = entry;
+					AvPxBuildUpFloors.push_back(f);
+				}
+
+				AvPxBuildUpFloors[(size_t)entry].cells++;
+				m.floor[c] = entry;
+				openHere++;
 				m.faceX[c] = face[0];
 				m.faceY[c] = face[1];
 				m.faceZ[c] = face[2];
 			}
 		}
 
-		int const place = (int)AvPxBuildUpModules.size();
+		allBuckets.push_back(std::move(buckets));
 
-		// THE EDGES: an open cell and an open neighbour lower by more than a step. A short line across the step, from the low cell's middle toward
-		// the high one, just under the lip, says whether a wall stands right under it (the bridge) and where the lip really is
-		int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
+		totalOpen += openHere;
+		LogString("AvPx build-up: module " + std::to_string(r) + ": " + std::to_string(cells) + " cells, " + std::to_string(openHere) + " open");
+		waterDepth.push_back(std::vector<double>(cells, 0.0));
+		snowDepth.push_back(std::vector<double>(cells, 0.0));
+		AvPxBuildUpModules.push_back(std::move(m));
+	}
+
+	// THE NEIGHBOURS AND THE EDGES, over every map at once, so water crosses from one module's map to the next. For each open cell and each of its
+	// four sides, the neighbour is the cell beside it in its own map when that one is open; otherwise (past the map's border, or a cell the overlap
+	// rule gave to another room) it is the open cell of another map under the same point, the one whose ground is nearest this one's from a step
+	// above downwards (a higher one is that cell's own edge, found from its side). Within a step: water runs between them (in another map: a link,
+	// below). Lower by more: an EDGE. A short line across the step, from the low cell's middle toward the high one, just under the lip, says whether
+	// a wall stands right under it (the bridge) and where the lip really is
+	int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
+	long long mapReadsLeft = kMostMapReads;
+	std::set<std::pair<long long, long long> > linked;
+
+	for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
+	{
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[mi];
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -374,16 +455,75 @@ void AvPxBuildUp_Make()
 				for (int d = 0; d < 4; d++)
 				{
 					int const nx = cx + stepX[d], nz = cz + stepZ[d];
+					int lowMap = -1;
+					size_t low = 0;
 
-					if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+					if (nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ && m.open[(size_t)nz * (size_t)m.cellsX + (size_t)nx])
+					{
+						lowMap = (int)mi;
+						low = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+					}
+					else
+					{
+						// another map's open cell under the neighbour's middle
+						double const px = m.originX + (nx + 0.5) * m.cellSize, pz = m.originZ + (nz + 0.5) * m.cellSize;
+						long long best = 0;
+
+						for (size_t mj = 0; mj < AvPxBuildUpModules.size() && mapReadsLeft > 0; mj++)
+						{
+							if (mj == mi)
+							{
+								continue;
+							}
+
+							mapReadsLeft--;
+							AvPxBuildUpModule const &o = AvPxBuildUpModules[mj];
+							int const ox = (int)std::floor((px - o.originX) / o.cellSize), oz = (int)std::floor((pz - o.originZ) / o.cellSize);
+
+							if (ox < 0 || oz < 0 || ox >= o.cellsX || oz >= o.cellsZ)
+							{
+								continue;
+							}
+
+							size_t const oc = (size_t)oz * (size_t)o.cellsX + (size_t)ox;
+							long long const lower = (long long)o.groundY[oc] - m.groundY[high];   // > 0: below this cell (y grows down)
+
+							if (!o.open[oc] || lower < -kAvPxBuildUpStep)
+							{
+								continue;
+							}
+
+							if (lowMap < 0 || std::llabs(lower) < std::llabs(best))
+							{
+								lowMap = (int)mj;
+								low = oc;
+								best = lower;
+							}
+						}
+					}
+
+					if (lowMap < 0)
 					{
 						continue;
 					}
 
-					size_t const low = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+					AvPxBuildUpModule const &lm = AvPxBuildUpModules[(size_t)lowMap];
+					long long const lower = (long long)lm.groundY[low] - m.groundY[high];
 
-					if (!m.open[low] || m.groundY[low] - m.groundY[high] <= kAvPxBuildUpStep)
+					if (lower <= kAvPxBuildUpStep)
 					{
+						// within a step: in the same map the flow finds it; across maps it is a link, kept once for the pair
+						if (lowMap != (int)mi && lower >= -kAvPxBuildUpStep)
+						{
+							std::pair<long long, long long> const a((long long)mi << 32 | (long long)high, (long long)lowMap << 32 | (long long)low);
+							std::pair<long long, long long> const key = a.first < a.second ? a : std::make_pair(a.second, a.first);
+
+							if (linked.insert(key).second)
+							{
+								links.push_back({ (int)mi, (int)high, lowMap, (int)low });
+							}
+						}
+
 						continue;
 					}
 
@@ -393,14 +533,15 @@ void AvPxBuildUp_Make()
 					}
 
 					AvPxBuildUpLip lip;
-					lip.module = place;
+					lip.module = (int)mi;
+					lip.lowModule = lowMap;
 					lip.highCell = (int)high;
 					lip.lowCell = (int)low;
 					lip.nx = stepX[d] * 1000;
 					lip.nz = stepZ[d] * 1000;
 					lip.width = m.cellSize;
 					lip.y = m.groundY[high];
-					lip.footY = m.groundY[low];
+					lip.footY = lm.groundY[low];
 					double const drop = (double)lip.footY - lip.y;
 					lip.fallSeconds = (float)std::sqrt(2.0 * drop / kGravity);
 					lip.litresPerSecond = 0.0f;
@@ -408,20 +549,19 @@ void AvPxBuildUp_Make()
 					lip.snowClumpLitres = 0.0f;
 
 					// the shared side's middle, where the lip is if nothing stands under it
-					double const boundaryX = m.originX + (cx + 0.5 + 0.5 * stepX[d]) * m.cellSize;
-					double const boundaryZ = m.originZ + (cz + 0.5 + 0.5 * stepZ[d]) * m.cellSize;
-					lip.x = (int)std::lround(boundaryX);
-					lip.z = (int)std::lround(boundaryZ);
+					lip.x = (int)std::lround(m.originX + (cx + 0.5 + 0.5 * stepX[d]) * m.cellSize);
+					lip.z = (int)std::lround(m.originZ + (cz + 0.5 + 0.5 * stepZ[d]) * m.cellSize);
 					lip.flush = 0;
 
 					double const below = std::min(200.0, drop / 2.0);
 					double const start[3] = { m.originX + (nx + 0.5) * m.cellSize, lip.y + below, m.originZ + (nz + 0.5) * m.cellSize };
 					double const way[3] = { (double)-stepX[d], 0.0, (double)-stepZ[d] };
 					double nearest = -1.0;
+					std::vector<int> const *near2[2] = { &allBuckets[(size_t)lowMap][low], &allBuckets[mi][high] };
 
-					for (size_t b : { low, high })
+					for (std::vector<int> const *list : near2)
 					{
-						for (int k : buckets[b])
+						for (int k : *list)
 						{
 							AlienWaysPolygon const &p = polygons[(size_t)k];
 
@@ -447,22 +587,23 @@ void AvPxBuildUp_Make()
 						flushLips++;
 					}
 
+					if (lowMap != (int)mi)
+					{
+						acrossLips++;
+					}
+
 					AvPxBuildUpLips.push_back(lip);
 				}
 			}
 		}
-
-		totalOpen += openHere;
-		LogString("AvPx build-up: module " + std::to_string(r) + ": " + std::to_string(cells) + " cells, " + std::to_string(openHere) + " open");
-		waterDepth.push_back(std::vector<double>(cells, 0.0));
-		snowDepth.push_back(std::vector<double>(cells, 0.0));
-		AvPxBuildUpModules.push_back(std::move(m));
 	}
 
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", "
 		+ std::to_string(AvPxBuildUpModules.size()) + " maps, " + std::to_string(totalOpen) + " open cells, " + std::to_string(AvPxBuildUpLips.size())
-		+ " edges (" + std::to_string(flushLips) + " with a wall under them), " + std::to_string(leftToAnother) + " open cells left to another room by the rain's overlap rule, "
+		+ " edges (" + std::to_string(flushLips) + " with a wall under them, " + std::to_string(acrossLips) + " onto another module), "
+		+ std::to_string(links.size()) + " links between modules, " + std::to_string(AvPxBuildUpFloors.size()) + " floors, "
+		+ std::to_string(noFloor) + " open cells on no floor (left dry), " + std::to_string(leftToAnother) + " open cells left to another room by the rain's overlap rule, "
 		+ std::to_string(pastCap) + " modules past the cap of maps, full depth in " + std::to_string(3600 / multiplier) + " s");
 }
 
@@ -580,6 +721,23 @@ void AvPxBuildUp_Step(double seconds)
 			}
 		}
 
+		// ACROSS THE MAPS' BORDERS: each link moves water as two neighbours of one map do, from the higher surface to the lower, held to what the
+		// higher cell has (the links are few and short, so one after another is close enough to the flow inside a map)
+		if (flood)
+		{
+			for (Link const &l : links)
+			{
+				AvPxBuildUpModule const &a = AvPxBuildUpModules[(size_t)l.m1];
+				AvPxBuildUpModule const &b = AvPxBuildUpModules[(size_t)l.m2];
+				double &wa = waterDepth[(size_t)l.m1][(size_t)l.c1];
+				double &wb = waterDepth[(size_t)l.m2][(size_t)l.c2];
+				double const lower = (b.groundY[(size_t)l.c2] - wb) - (a.groundY[(size_t)l.c1] - wa);   // > 0: b's surface is lower (y grows down)
+				double const move = lower > 0.0 ? std::min(wa, kSpread * lower) : -std::min(wb, -kSpread * lower);
+				wa = std::min<double>(std::max(0.0, wa - move), kAvPxWaterFullDepth);
+				wb = std::min<double>(std::max(0.0, wb + move), kAvPxWaterFullDepth);
+			}
+		}
+
 		// OVER THE EDGES: water goes over each lip and lands on the low cell after its fall; snow past kAvPxSnowLipHold falls off as a clump
 		for (size_t li = 0; li < AvPxBuildUpLips.size(); li++)
 		{
@@ -588,6 +746,8 @@ void AvPxBuildUp_Step(double seconds)
 			double const litresPerUnitDepth = (double)m.cellSize * m.cellSize / 1e6;
 			std::vector<double> &water = waterDepth[(size_t)lip.module];
 			std::vector<double> &snow = snowDepth[(size_t)lip.module];
+			std::vector<double> &lowWater = waterDepth[(size_t)lip.lowModule];   // the low cell's own map: this one, or the next module's
+			std::vector<double> &lowSnow = snowDepth[(size_t)lip.lowModule];
 			Falling off = { AvPxBuildUpTime + lip.fallSeconds, 0.0, 0.0 };
 
 			if (flood)
@@ -616,8 +776,8 @@ void AvPxBuildUp_Step(double seconds)
 			{
 				Falling const landed = falling[li].front();
 				falling[li].pop_front();
-				water[(size_t)lip.lowCell] = std::min<double>(water[(size_t)lip.lowCell] + landed.water, kAvPxWaterFullDepth);
-				snow[(size_t)lip.lowCell] = std::min<double>(snow[(size_t)lip.lowCell] + landed.snow, kAvPxSnowFullDepth);
+				lowWater[(size_t)lip.lowCell] = std::min<double>(lowWater[(size_t)lip.lowCell] + landed.water, kAvPxWaterFullDepth);
+				lowSnow[(size_t)lip.lowCell] = std::min<double>(lowSnow[(size_t)lip.lowCell] + landed.snow, kAvPxSnowFullDepth);
 			}
 		}
 
