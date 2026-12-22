@@ -891,6 +891,14 @@ void AvPxBuildUp_Make()
 			}
 		}
 
+		w.topY = p.y[0];
+
+		for (int i = 1; i < p.corners; i++)
+		{
+			w.topY = std::min(w.topY, p.y[i]);
+		}
+
+		w.topLip = 0;   // found once the edges are known, below
 		AvPxBuildUpWalls.push_back(w);
 
 		// a place to look at it from: open ground straight out in front (6 m from a wall, 8 m from a steep face), its ground within 3 m of the foot
@@ -1197,13 +1205,43 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	// THE WALLS UNDER A LIP: an edge whose high side lies at a wall's top (within 15 cm), whose lip is within 1.2 m out from the wall's face (flush with
+	// it, or a ledge reaching out over it) and along its width. Snow builds under such a lip (the side snow's band below the wall's top)
+	int wallsUnderALip = 0;
+
+	for (AvPxBuildUpWall &w : AvPxBuildUpWalls)
+	{
+		double const ox = w.outX / 1000.0, oz = w.outZ / 1000.0;
+		double alongLow = 0.0, alongHigh = 0.0;
+
+		for (int i = 0; i < w.corners; i++)
+		{
+			double const along = -oz * w.x[i] + ox * w.z[i];
+			alongLow = i == 0 ? along : std::min(alongLow, along);
+			alongHigh = i == 0 ? along : std::max(alongHigh, along);
+		}
+
+		for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+		{
+			double const out = (lip.x - w.x[0]) * ox + (lip.z - w.z[0]) * oz;
+			double const along = -oz * lip.x + ox * lip.z;
+
+			if (std::abs(lip.y - w.topY) <= 150 && out > -300.0 && out < 1200.0 && along >= alongLow - 500.0 && along <= alongHigh + 500.0)
+			{
+				w.topLip = 1;
+				wallsUnderALip++;
+				break;
+			}
+		}
+	}
+
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
 		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(steepCells) + " cells on a steep face (side snow), " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
-		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
+		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 }
 
