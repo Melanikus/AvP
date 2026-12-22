@@ -666,10 +666,43 @@ namespace FloodSnow
 		return n;
 	}
 
+	// THE LEVEL'S LIGHT ON THE SNOW (his words, relayed: "can the snow shader get lighting? It's hard to see right now without being lit, just a big
+	// white field", and no shadows from the snow). `light` holds, for each cell of map m, the level's light at that cell's ground, 0 to 1 (the renderer
+	// fills it from the game's own lights); this blends it between the four cells round (x, z), as the depth is blended, so a pool of light has no steps.
+	// No light given (null, or the wrong size): 1, the snow as bright as before.
+	inline float SnowLightAt(const FloodSnowModuleView &m, const std::vector<float> *light, float x, float z)
+	{
+		if (!light || light->size() != (size_t)m.cellsX * (size_t)m.cellsZ || m.cellSize <= 0)
+		{
+			return 1.0f;
+		}
+
+		const float size = (float)m.cellSize;
+		const float gx = (x - (float)m.originX) / size - 0.5f;
+		const float gz = (z - (float)m.originZ) / size - 0.5f;
+		const float fx = floorf(gx);
+		const float fz = floorf(gz);
+		const float tx = gx - fx;
+		const float tz = gz - fz;
+		float l[4];
+
+		for (int k = 0; k < 4; k++)
+		{
+			int cx = (int)fx + (k & 1);
+			int cz = (int)fz + (k >> 1);
+			cx = cx < 0 ? 0 : (cx >= m.cellsX ? m.cellsX - 1 : cx);
+			cz = cz < 0 ? 0 : (cz >= m.cellsZ ? m.cellsZ - 1 : cz);
+			l[k] = (*light)[(size_t)cz * (size_t)m.cellsX + (size_t)cx];
+		}
+
+		return (l[0] + (l[1] - l[0]) * tx) + ((l[2] + (l[3] - l[2]) * tx) - (l[0] + (l[1] - l[0]) * tx)) * tz;
+	}
+
 	// One corner of the snow: on floor f at (x, z), with the blended depth, the noise, the spot and the mound. The mound's slope is not worked out here
 	// (it would take the noise twice more at every corner, and every map is made again every few frames while it snows): the pixel shader takes it from
 	// the drawn surface itself. downX, downZ carry the floor's own slope.
-	inline FloodSnowCorner SnowCorner(const FloodSnowSource &src, int mi, const std::vector<int> &touching, float own, const FloodSnowFloorView &f, float x, float z)
+	inline FloodSnowCorner SnowCorner(const FloodSnowSource &src, int mi, const std::vector<int> &touching, float own, const FloodSnowFloorView &f, float x, float z,
+	                                  const std::vector<float> *light)
 	{
 		float cover, height;
 		SnowSpotAt(SnowDepthAt(src, mi, touching, own, x, z, FloorPlaneY(f, x, z)), SpotNoise(x, z), &cover, &height);
@@ -685,7 +718,7 @@ namespace FloodSnow
 		c.u = x * 0.001f;
 		c.v = z * 0.001f;
 		c.depth = cover;
-		c.extra = 1.0f;
+		c.extra = SnowLightAt(src.modules[mi], light, x, z);   // the level's light here, 0 to 1 (the snow's own layer number is not needed: only the snow uses this shader)
 		c.downX = slopeX * 1000.0f;   // the floor's change of y over a metre
 		c.downZ = slopeZ * 1000.0f;
 		return c;
@@ -722,7 +755,7 @@ namespace FloodSnow
 	// The snow of module mi as spots: see the top of this part. touching: the modules whose maps touch it (MakeSnowNear). nearX, nearZ: the eye's place, for
 	// which cells are cut finer.
 	inline void BuildSnowSpots(const FloodSnowSource &src, int mi, const std::vector<int> &touching, const SnowCellFloors &inCell, float nearX, float nearZ,
-	                           std::vector<FloodSnowCorner> *out)
+	                           const std::vector<float> *light, std::vector<FloodSnowCorner> *out)
 	{
 		if (mi < 0 || mi >= src.count || !src.modules)
 		{
@@ -794,12 +827,12 @@ namespace FloodSnow
 								continue;
 							}
 
-							FloodSnowCorner first = SnowCorner(src, mi, touching, own, f, px[0], pz[0]);
-							FloodSnowCorner previous = SnowCorner(src, mi, touching, own, f, px[1], pz[1]);
+							FloodSnowCorner first = SnowCorner(src, mi, touching, own, f, px[0], pz[0], light);
+							FloodSnowCorner previous = SnowCorner(src, mi, touching, own, f, px[1], pz[1], light);
 
 							for (int c = 2; c < n; c++)
 							{
-								FloodSnowCorner now = SnowCorner(src, mi, touching, own, f, px[c], pz[c]);
+								FloodSnowCorner now = SnowCorner(src, mi, touching, own, f, px[c], pz[c], light);
 
 								if (first.depth > 0.0f || previous.depth > 0.0f || now.depth > 0.0f)
 								{

@@ -21,6 +21,7 @@
 #include <map>
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
+#include <chrono>    // the snow's remake time, for the log
 #include "logstring.h"
 #include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
 #include "input.h"
@@ -91,6 +92,8 @@
 
 extern float ViewMatrix[12];                 // the camera's view of the level for this frame (kshape.cpp)
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
+extern int LightIntensityAtPoint(VECTORCH *pointPtr);   // kshape.cpp: the level's lights at a point, 0 to ONE_FIXED (at least the ambience)
+extern int GlobalAmbience;                              // the level's ambient light, 0 to ONE_FIXED
 
 namespace
 {
@@ -111,7 +114,75 @@ namespace
 		FloodSnow::SnowCellFloors cellFloors;   // which floors lie in each cell, for the snow's spots (made once per map)
 		std::vector<int> touching;                // the modules whose maps touch this one, where the snow's depth is read across its border (made with cellFloors)
 		int nearMadeForCount = -1;              // how many modules the source had when `touching` was made
+		std::vector<float> light;               // the level's light at each cell's ground, 0 to 1, for the snow (MakeSnowLight)
+		unsigned lightMadeAtFrame = 0;
 	};
+
+	// The level's light on the snow: for each cell of map mi, the game's own sum of the lights that reach its ground (30 cm over the floor its line landed
+	// on), as a share of full light. A cell with no floor takes its brightest neighbour's (so a pool of light does not go dark at its edge), and else the
+	// level's ambience. The snow casts no shadow: it only takes the light that is there.
+	void MakeSnowLight(const FloodSnowSource &src, int mi, std::vector<float> *light)
+	{
+		const FloodSnowModuleView &m = src.modules[mi];
+		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		light->assign(cells, -1.0f);
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				const int fi = m.floor[at];
+
+				if (fi < 0 || fi >= src.floorCount)
+				{
+					continue;
+				}
+
+				const float x = (float)m.originX + ((float)cx + 0.5f) * (float)m.cellSize;
+				const float z = (float)m.originZ + ((float)cz + 0.5f) * (float)m.cellSize;
+				VECTORCH place;
+				place.vx = (int)x;
+				place.vy = (int)(FloodSnow::FloorPlaneY(src.floors[fi], x, z) - 300.0f);
+				place.vz = (int)z;
+				(*light)[at] = (float)LightIntensityAtPoint(&place) / (float)ONE_FIXED;
+			}
+		}
+
+		const std::vector<float> read = *light;
+		const float ambience = (float)GlobalAmbience / (float)ONE_FIXED;
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+				if (read[at] >= 0.0f)
+				{
+					continue;
+				}
+
+				float best = -1.0f;
+
+				for (int dz = -1; dz <= 1; dz++)
+				{
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						const int nx = cx + dx, nz = cz + dz;
+
+						if (nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ)
+						{
+							const float v = read[(size_t)nz * (size_t)m.cellsX + (size_t)nx];
+							best = v > best ? v : best;
+						}
+					}
+				}
+
+				(*light)[at] = best >= 0.0f ? best : ambience;
+			}
+		}
+	}
 
 	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
 	LayerBuffer strips;
@@ -123,6 +194,10 @@ namespace
 	unsigned long long cornersDrawn = 0;
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
+	const unsigned kMakeSnowEveryFrames = 12;   // the snow, at most this often: with ONE map for the whole level every remake is the whole level's
+	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
+	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
+	unsigned snowBuilds = 0;
 
 	void Release(LayerBuffer &b)
 	{
@@ -272,7 +347,7 @@ void AvPxFloodSnow_DrawOnCard()
 			mb.flood.madeAtFrame = framesDrawn;
 		}
 
-		if (source->snow && m.snow && (!mb.snow.made || (mb.snow.version != m.version && framesDrawn - mb.snow.madeAtFrame >= kMakeEveryFrames)))
+		if (source->snow && m.snow && (!mb.snow.made || (mb.snow.version != m.version && framesDrawn - mb.snow.madeAtFrame >= kMakeSnowEveryFrames)))
 		{
 			// the snow as spots that grow and join (flood_snow_view.h): which floors lie in each cell is worked out once per map, and the cells near the eye
 			// are cut finer, so the eye's place is read here
@@ -286,11 +361,25 @@ void AvPxFloodSnow_DrawOnCard()
 				mb.nearMadeForCount = source->count;
 			}
 
+			auto const started = std::chrono::steady_clock::now();
+
+			if (mb.light.size() != (size_t)m.cellsX * (size_t)m.cellsZ || framesDrawn - mb.lightMadeAtFrame >= kLightEveryFrames)
+			{
+				MakeSnowLight(*source, i, &mb.light);
+				mb.lightMadeAtFrame = framesDrawn;
+			}
+
 			made.clear();
-			FloodSnow::BuildSnowSpots(*source, i, mb.touching, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &made);
+			FloodSnow::BuildSnowSpots(*source, i, mb.touching, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &mb.light, &made);
 			failed = !Fill(device, mb.snow, made) || failed;
 			mb.snow.version = m.version;
 			mb.snow.madeAtFrame = framesDrawn;
+
+			// how long it took (the light, the corners and the card's buffer), for the log line below
+			double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+			snowBuildMsMost = ms > snowBuildMsMost ? ms : snowBuildMsMost;
+			snowBuildMsSum += ms;
+			snowBuilds++;
 		}
 	}
 
@@ -465,6 +554,8 @@ void AvPxFloodSnow_DrawOnCard()
 	if ((framesDrawn % 600u) == 1u)
 	{
 		LogString("AvPx flood and snow: " + std::to_string(cornersDrawn / framesDrawn) + " corners a frame so far, over " + std::to_string(framesDrawn) + " frames");
+		LogString("AvPx snow: " + std::to_string(snowBuilds) + " remakes so far, " + std::to_string(snowBuilds ? snowBuildMsSum / snowBuilds : 0.0) + " ms each on average, the longest " + std::to_string(snowBuildMsMost) + " ms (the light, the corners and the buffer; at most every " + std::to_string(kMakeSnowEveryFrames) + " frames)");
+		snowBuildMsMost = 0.0;
 	}
 }
 
