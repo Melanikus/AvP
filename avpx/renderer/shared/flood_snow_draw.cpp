@@ -478,9 +478,11 @@ namespace
 			return true;
 		}
 
-		if (corners.size() > 4000000u)
+		if (corners.size() > (size_t)FloodSnow::kMostLayerCorners)
 		{
-			return false;   // far more than any real map makes: refused
+			// far more than any real map makes: refused, and said so (not blamed on the card)
+			LogString("AvPx flood and snow: a layer of " + std::to_string(corners.size()) + " corners passed the cap of " + std::to_string(FloodSnow::kMostLayerCorners) + ", so it isn't drawn");
+			return false;
 		}
 
 		if (!b.buffer || b.capacity < corners.size())
@@ -938,8 +940,8 @@ void AvPxFloodSnow_DrawOnCard()
 
 				if (FloodSnow::kFineCut)
 				{
-					LogString("AvPx snow: the fine cut (25 cm) over the map: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
-					          ", " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
+					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
+					          ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round), " + std::to_string(made.size()) + " corners in all, " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
 					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
 				}
 

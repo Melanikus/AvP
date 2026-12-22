@@ -1040,18 +1040,21 @@ namespace FloodSnow
 	// grid lines, so the vertex shader lifts the surface at every 25 cm instead of every metre: the lift's jumps (a coverage that ends, a drift against a pillar) then fall on
 	// 25 cm pieces, not 1 m triangles, and the shoulder rounds the ends. Every corner of a cut piece is marked (kFineFlag added to its v) so the shaders lift it by the 25 cm
 	// open mask (coverage) as well as the depth. Outside such a cut, a corner lifted by the 1 m open map (the picture's green) tilted the snow in 1 m triangles
-// where the sky closes (teeth over and under a beam). The cut is made once with the rest of the ground (about 1.5 million corners on a level the size of
-// Stranded, 56 MB unindexed), and its caps are these (a hostile
+// where the sky closes (teeth over and under a beam). The cut is made once with the rest of the ground, only in the cells where the open sky changes
+// (needsFineCut in BuildSnowGround; the log says how many corners it made), and its caps are these (a hostile
 	// level must not make a mesh without end): at most kMostFinePieces pieces from one piece of ground, and at most kMostFineCorners corners in all; what is refused is counted.
 
 	static const bool kFineCut = true;                  // the proof is on
 	static const float kFineCell = 250.0f;              // mm: the cut's pieces
 	static const float kFineFlag = 4096.0f;             // added to v of a cut piece's corners (the shaders take it away again: v is under 1000 otherwise)
 	static const int kMostFinePieces = 1024;            // the most pieces one piece of ground may be cut into
-	static const int kMostFineCorners = 6000000;        // the most corners the ground may have, all pieces together, with the cut on
+	static const int kMostLayerCorners = 4000000;       // the most corners one layer's buffer on the card takes (flood_snow_draw.cpp Fill refuses a layer past it)
+	static const int kMostFineCorners = 3000000;        // the most corners the ground may have before the cut stops: kept under kMostLayerCorners, so the
+	                                                    // pieces left uncut past it still fit and the ground is still drawn (6 million here once lost all of it)
 
 	struct SnowFineStats
 	{
+		int smoothPieces = 0;    // pieces left whole because "open to the sky" doesn't change round their cell (needsFineCut)
 		int cutPieces = 0;       // pieces of ground cut, and the pieces they gave
 		int madePieces = 0;
 		int refusedPieces = 0;   // pieces left uncut for passing kMostFinePieces
@@ -1185,6 +1188,67 @@ namespace FloodSnow
 		BuildSnowRims(m, floors, floorCount, inCell, &rims);
 		MakeSnowSlopeField(m, floors, floorCount, &slope);
 
+		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
+		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
+		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
+		// whole level the size of Stranded, the ground came to about 5.7 million corners, more than the card's buffer takes (kMostLayerCorners).
+		auto needsFineCut = [&m](int cx, int cz) -> bool
+		{
+			if (!m.open)
+			{
+				return true;
+			}
+
+			const uint8_t mine = m.open[(size_t)cz * (size_t)m.cellsX + (size_t)cx] ? 1 : 0;
+
+			for (int dz = -1; dz <= 1; dz++)
+			{
+				for (int dx = -1; dx <= 1; dx++)
+				{
+					const int nx = cx + dx, nz = cz + dz;
+
+					if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+					{
+						continue;
+					}
+
+					if ((m.open[(size_t)nz * (size_t)m.cellsX + (size_t)nx] ? 1 : 0) != mine)
+					{
+						return true;
+					}
+				}
+			}
+
+			if (m.openFine && m.fine > 0 && m.fine <= 16)
+			{
+				const int rowLength = m.cellsX * m.fine, rows = m.cellsZ * m.fine;
+				const int sx0 = cx * m.fine - 1, sz0 = cz * m.fine - 1, sx1 = (cx + 1) * m.fine, sz1 = (cz + 1) * m.fine;
+				int seen = -1;
+
+				for (int sz = sz0; sz <= sz1; sz++)
+				{
+					for (int sx = sx0; sx <= sx1; sx++)
+					{
+						if (sx < 0 || sz < 0 || sx >= rowLength || sz >= rows)
+						{
+							continue;
+						}
+
+						const int value = m.openFine[(size_t)sz * (size_t)rowLength + (size_t)sx] ? 1 : 0;
+
+						if (seen >= 0 && value != seen)
+						{
+							return true;
+						}
+
+						seen = value;
+					}
+				}
+			}
+
+			return false;
+		};
+
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
 			for (int cx = 0; cx < m.cellsX; cx++)
@@ -1307,7 +1371,14 @@ namespace FloodSnow
 					// THE FINE CUT, over the whole map: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
 					bool fineCut = false;
 
-					if (kFineCut)
+					if (kFineCut && !needsFineCut(cx, cz))
+					{
+						if (fine)
+						{
+							fine->smoothPieces++;
+						}
+					}
+					else if (kFineCut)
 					{
 						if ((int)out->size() > kMostFineCorners)
 						{
