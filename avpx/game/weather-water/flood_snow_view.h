@@ -78,6 +78,8 @@ struct FloodSnowWallView
 	int footY[kFloodSnowMostCorners];
 	float mapU[kFloodSnowMostCorners], mapV[kFloodSnowMostCorners];
 	float windward;
+	int topY;                    // its highest corner's y
+	int topLip;                  // 1: an edge's lip runs along its top: snow builds under it
 };
 
 struct FloodSnowSource
