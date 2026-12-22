@@ -87,18 +87,6 @@ float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
-// The card's own depth (mm) at uv, blended from its four nearest texels by hand, as readMap
-float readDepth(float2 uv)
-{
-    float2 t = uv * MapSize.xy - 0.5f;
-    float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * MapSize.zw;
-    float a = tex2Dlod(DepthRead, float4(low, 0.0f, 0.0f)).r;
-    float b = tex2Dlod(DepthRead, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(DepthRead, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f)).r;
-    float d = tex2Dlod(DepthRead, float4(low + MapSize.zw, 0.0f, 0.0f)).r;
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
 float readFine(float2 uv)
@@ -113,17 +101,8 @@ float readFine(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
-// THE SNOW'S SPOTS AND MOUNDS: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
+// THE SNOW'S SPOTS AND MOUNDS, AND THE SHOULDER: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
 #include "snowPools.fxh"
-
-// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
-// floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
-// rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
-float shoulder(float v)
-{
-    float t = saturate(v / 360.0f);
-    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
-}
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
@@ -131,7 +110,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float4 map = readMap(In.Tex0.zw, openRed);
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
-    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    float depth = FineOn.w > 0.5f ? ReadCardDepth(DepthRead, In.Tex0.zw, MapSize) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the

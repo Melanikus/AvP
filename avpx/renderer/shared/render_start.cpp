@@ -129,6 +129,15 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.floodSnowDecl->Create();
 
+	// the dusty stream's specks (2026-12-22): where one starts and its phase; its way out, its foot and its fall's time; its high cell's place in the card's
+	// pictures; the foot's v and hold and which corner of the speck's square (flood_snow_draw.cpp StreamCorner)
+	d3d.snowStreamDecl = new VertexDeclaration;
+	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
+	d3d.snowStreamDecl->Create();
+
 	d3d.surfaceReliefDecl = 0;
 
 	if (textureRelief.IsOn())
@@ -248,6 +257,10 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardSeedEffect = d3d.effectSystem->Add("snowCardSeed", "shadowBlur.vsh", "snowCardSeed.psh", d3d.mainDecl);
 	d3d.snowCardCheckEffect = d3d.effectSystem->Add("snowCardCheck", "shadowBlur.vsh", "snowCardCheck.psh", d3d.mainDecl);
 	d3d.snowCardTrailEffect = d3d.effectSystem->Add("snowCardTrail", "shadowBlur.vsh", "snowCardTrail.psh", d3d.mainDecl);
+	// (the snow shed over each lip in a step, for the dusty stream; a folder or card without it: no stream, the build-up the same)
+	d3d.snowCardShedEffect = d3d.effectSystem->Add("snowCardShed", "shadowBlur.vsh", "snowCardShed.psh", d3d.mainDecl);
+	// the dusty stream's specks over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
+	d3d.snowStreamEffect = d3d.effectSystem->Add("snowStream", "floodSnowStream.vsh", "floodSnowStream.psh", d3d.snowStreamDecl);
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so

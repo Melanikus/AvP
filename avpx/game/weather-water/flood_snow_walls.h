@@ -9,8 +9,10 @@
 //   u      how far below the lip along its top the corner stands, in metres, when one runs there (topLip); 100 when none does (the shader works
 //          out the place along the face from the world's x, z)
 //   v      how high the corner stands over the ground in front of it, in metres (the face's own down, from its foot up)
-//   depth  extra: that ground's place in the map's picture, 0 to 1 across and along (where the snow's depth and light are read)
-//   downX, downZ: the way out of the face, flat, times (0.5 + 0.5 x windward), so the shader reads how much it faces the wind from that length
+//   depth  extra: that ground's place in the map's picture, 0 to 1 across and along (where the level's light is read)
+//   downX, downZ: the way out of the face, flat, times (0.5 + 0.5 x windward), so the shader reads how much it faces the wind from that length; plus 2
+//          on that length where the ground's snow keeps its height against the face's foot (keepsFoot below), so the shader reads that too: a length
+//          of 2 or more is a kept foot, and the windward part is what is left over 2
 #pragma once
 
 #include "flood_snow_view.h"
@@ -23,7 +25,10 @@ namespace FloodSnow
 	// How far the side snow floats off its face, in mm
 	static const float kWallStandOff = 8.0f;
 
-	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, std::vector<FloodSnowCorner> *out)
+	// footKept: one for each wall, 1 where the ground's snow keeps its full height against the face's foot, the cut's own answer (flood_snow_draw.cpp
+	// WallFeetKept: the wall feet the cut keeps, as flood_snow_view.h SetOutlineDistances keeps them for the ground's corners); null or short: none kept.
+	// Where it is not kept the ground's snow comes down to its floor at the foot, and no drift climbs the face (floodSnowWall.psh)
+	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, const std::vector<unsigned char> *footKept, std::vector<FloodSnowCorner> *out)
 	{
 		if (!walls || count < 1 || count > kFloodSnowMostWalls)
 		{
@@ -51,7 +56,8 @@ namespace FloodSnow
 			ox /= length;
 			oz /= length;
 			float const windward = wall.windward < 0.0f ? 0.0f : (wall.windward > 1.0f ? 1.0f : wall.windward);
-			float const lean = 0.5f + 0.5f * windward;
+			bool const keepsFoot = footKept && (size_t)w < footKept->size() && (*footKept)[(size_t)w] != 0;
+			float const lean = 0.5f + 0.5f * windward + (keepsFoot ? 2.0f : 0.0f);
 
 			FloodSnowCorner corner[kFloodSnowMostCorners];
 

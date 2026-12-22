@@ -1,9 +1,10 @@
-// snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, with their shoulder, gate and lift and the card's depth read, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
 // Thin snow lies in POOLS on the floor that grow and join as it deepens: a fixed noise over the world (spotNoise) against the snow's depth. Where the
 // depth is over the noise there is snow, so the lowest places of the noise are white first. The ground's vertex shader (floodSnowGround.vsh) works it
-// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light.
-// Both read this file, so the two are the same sums.
+// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light;
+// the side snow's pixel shader (floodSnowWall.psh) lays the same pools over a wall's face and finds the ground's top at its foot. All three read this
+// file, so they are the same sums.
 // The pool's outline is drawn at each pixel, not laid straight across the triangles (asked for in these words, relayed: "Right we want to pixel shade
 // smooth those triangle edges on surfaces not add balls"): the noise and the depth change smoothly, so the outline is a smooth curve wherever it runs.
 // The cornice's shader (floodSnowCornice.vsh) has its own copy of these sums (the same ones): the cornice is off (flood_snow_draw.cpp kDrawDrapes), and
@@ -76,6 +77,54 @@ float MoundHeight(float depth, float over, float2 xz)
 {
     float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));
     return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
+}
+
+// THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
+// picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
+// snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
+// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) read it with this
+float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float a = tex2Dlod(pic, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(pic, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(pic, float4(low + float2(0.0f, size.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(pic, float4(low + size.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
+// floor and the floor never shows under a lifted sheet. v is the distance to the snow's end in mm (a ground corner's v, flood_snow_view.h; 1000 where
+// there is none). A quarter circle: 0 at the end, the full height kShoulderReach in. The ground's corners (floodSnowGround.vsh) and pixels
+// (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) all read this one, so they are one shoulder
+static const float kShoulderReach = 360.0f;   // mm
+
+float shoulder(float v)
+{
+    float t = saturate(v / kShoulderReach);
+    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
+}
+
+// THE GATE (the cut's way only): a corner is lifted (its Pool and its lift alike) only where no pool's line can come within a piece of the cut's width
+// of it (Pools.x: its grid cell x 1.42). How low `over` can be that near is worked out from how fast the noise changes here (to the first order), and
+// is never under its value where the noise is at its highest (1). Then the corner's triangles lie inside the curve, and the curve is the outline that
+// shows, not a triangle's straight side. Near its outline a pool lies flat on its floor and the pixel shader's own mound lights it round; it rises
+// where it is wider than about two pieces' width, and when the last bare place has closed the gate opens everywhere over the next 15 mm or so of depth.
+// reach: the widest a piece of the cut is, mm (flood_snow_draw.cpp hands it as Pools.x: its grid cell x 1.42); noiseSlope: spotNoiseAndSlope's
+float PoolGate(float depth, float noise, float2 noiseSlope, float hold, float reach)
+{
+    float lowest = max(PoolOver(depth, noise, hold) - hold * length(noiseSlope) * reach, saturate(depth / 120.0f) * 1.2f - hold);
+    return smoothstep(kPoolLine, kPoolLine + 0.15f, lowest);
+}
+
+// THE SNOW'S DRAWN TOP over its floor (mm) at a place, as the ground's corners are lifted: the mound for the depth there (MoundHeight), held by the
+// slope (hold), brought down at the snow's end (shoulder, v) and by the gate (PoolGate; 1 outside the cut). Whatever must meet the ground's top (the
+// stream's specks landing on it) reads this, so it is the ground's own
+float GroundLift(float depth, float noise, float hold, float v, float gate, float2 xz)
+{
+    return MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz) * hold * shoulder(v) * gate;
 }
 
 #endif

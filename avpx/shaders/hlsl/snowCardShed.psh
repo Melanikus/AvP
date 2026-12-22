@@ -1,0 +1,22 @@
+// snowCardShed.psh: THE SNOW SHED OVER EACH LIP'S EDGE IN A STEP, as a flow (mm a second), for the dusty stream. Written 2026-12-22 for the AvP port (the
+// rain and snow proof of concept).
+//
+// Asked for in these words, relayed: "drip pixels to the next layer intesnifying with how many (pixels!) are transfered". A lip's high cell holds its hold
+// at most; what is past it after the step's fall falls off over the edge (snowCardLips.psh, the very same sum). That amount, over the step's seconds, is
+// the stream's flow at that lip: the specks (floodSnowStream.vsh) read it, so the stream is as thick as the snow crossing the edge, and none falls where
+// none is shed. Drawn right after the lips, while the step's fall is still in the picture it reads. 0 for every cell that is no lip's high cell.
+
+#include "snowCard.fxh"
+
+sampler2D Fallen : register(s0);   // the snow after this step's fall and spread, mm, a texel a cell (before the lips took their share)
+sampler2D Lips   : register(s1);   // r: the cell's hold when it is a lip's high cell, else -1 (snowCardLips.psh says the rest)
+float4 Rate      : register(c1);   // x: 1 over the step's seconds
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 at = AtCell(floor(pixel));
+    float hold = tex2Dlod(Lips, at).r;
+    float shed = hold >= 0.0f ? max(0.0f, tex2Dlod(Fallen, at).r - hold) : 0.0f;
+    float flow = shed * Rate.x;
+    return float4((flow == flow) ? flow : 0.0f, 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none)
+}

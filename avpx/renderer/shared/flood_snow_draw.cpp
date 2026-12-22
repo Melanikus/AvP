@@ -20,8 +20,10 @@
 #include <vector>
 #include <map>
 #include <unordered_set>   // the cut's mesh edges, for the torn seams' measure
+#include <unordered_map>   // the kept wall feet by square, for the side snow (WallFeetKept)
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
+#include <cmath>     // std::isfinite: the dusty stream's lips checked before they are used
 #include <chrono>    // the snow's remake time, for the log
 #include "logstring.h"
 #include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
@@ -54,11 +56,12 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
-#include "avpx_snow_balls.h"   // the snow's balls along the edges, and the clumps that fall (drawn by DrawSnowBalls below)
+#include "avpx_snow_balls.h"   // the snow's balls along the edges (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
+#include "snow_stream.h"     // the dusty stream's lips (THE DUSTY STREAM below)
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
 #include "height_fog.h"      // the alpha test's level red by its distance, read from the fog's readable depth
@@ -292,6 +295,7 @@ namespace
 	LayerBuffer wallSnow;                     // the side snow on the walls and steep faces, made once a level (flood_snow_walls.h)
 	const FloodSnowWallView *wallsBuiltFrom = nullptr;   // the wall list it was made from, and its length: made again only for a new one
 	int wallsBuiltCount = 0;
+	unsigned wallsBuiltCut = 0;                         // the cut it took its feet from (FloodSnowSource cutGroundVersion): made again for a new one
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
@@ -481,8 +485,12 @@ namespace
 		b = LayerBuffer();
 	}
 
+	void ReleaseStream();   // THE DUSTY STREAM's buffers (below)
+
 	void ReleaseAll()
 	{
+		ReleaseStream();
+
 		for (auto &m : modules)
 		{
 			Release(m.second.flood);
@@ -525,6 +533,7 @@ namespace
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
 		wallsBuiltCount = 0;
+		wallsBuiltCut = 0;
 		buffersDevice = nullptr;
 		indices32 = 0;   // a new device is asked again
 		cardMostIndex = 0;
@@ -1217,10 +1226,11 @@ namespace
 // ---- THE BALLS (avpx_snow_balls.h; asked for as "several smaller balls that would grow but instead of showing little balls we join them in the pixel shader and show one smooth
 // bubbling edge as they build up and drop", in 3D) ----
 //
-// The build-up's ball step (avpx_weather_buildup.cpp) gives the balls along the edges and the clumps falling. Each stretch of up to 16 balls is drawn as a box of four balls at a time (the
-// pixel shader walks 12 steps through a box, so a box is kept near a metre long), with two balls of each side added so the fields join across boxes; a falling clump is a box of its
-// own (the ball and a neck of two smaller ones). floodSnowBalls.psh joins the balls' fields and lights the surface with the ground snow's light, and writes the depth.
-// CAPS (a level is hostile input): the nearest 256 stretches of at most kAvPxSnowBallsPerStretch balls, at most kAvPxSnowMostDrops clumps, a box at most 3 m a side, at most
+// The build-up's ball step (avpx_weather_buildup.cpp) gives the balls along the edges. Each stretch of up to 16 balls is drawn as a box of four balls at a time (the
+// pixel shader walks 12 steps through a box, so a box is kept near a metre long), with two balls of each side added so the fields join across boxes.
+// floodSnowBalls.psh joins the balls' fields and lights the surface with the ground snow's light, and writes the depth. (The snow falling off a lip is the
+// dusty stream, drawn after the balls, DrawStream below: no ball falls.)
+// CAPS (a level is hostile input): the nearest 256 stretches of at most kAvPxSnowBallsPerStretch balls, a box at most 3 m a side, at most
 // 24 balls a box; what is past a cap is left out and counted in the log.
 namespace
 {
@@ -1228,7 +1238,7 @@ namespace
 	const float kBallsFarthest = 40000.0f;   // mm: a stretch farther than this from the eye is not drawn
 	const int kBoxGroup = 12;                // the balls of a box that set it, along a stretch: a box is about a metre when the lip has 12 balls a metre (a box holds 24 balls at most)
 	const int kBoxContext = 4;               // and the balls on each side of them that only join the fields (kBoxGroup + two of these must fit the box's 24)
-	const int kMostBallBoxes = 1536;         // the most boxes drawn in a frame (it was 512 with 4 balls a metre; the lip's balls are denser now): the stretches take at most this less kAvPxSnowMostDrops, so the falling clumps always have boxes (they come after the stretches, and used to find none when the stretches filled it)
+	const int kMostBallBoxes = 1472;         // the most boxes drawn in a frame (it was 512 with 4 balls a metre; the lip's balls are denser now): the stretches had 1536 less 64 kept for the falling clumps, and they keep those 1472 now the clumps are gone, so the edge draws as it did
 	const size_t kMostDrawnStretches = 512;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
 	const float kMostBoxSide = 3000.0f;      // mm: a box larger than this on a side is left out
 
@@ -1236,7 +1246,6 @@ namespace
 	{
 		float low[3], high[3];
 		int count;
-		int clump;            // 1 for a falling clump's box (the developer tint gives it a colour of its own)
 		float balls[24][4];   // each: its drawn centre x, y, z and its radius
 	};
 
@@ -1384,7 +1393,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	for (auto const &nearest : near2)
 	{
-		if (boxes.size() >= (size_t)kMostBallBoxes - kAvPxSnowMostDrops)
+		if (boxes.size() >= (size_t)kMostBallBoxes)
 		{
 			break;
 		}
@@ -1392,7 +1401,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		AvPxSnowStretch const &stretch = AvPxSnowStretches[nearest.second];
 		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
 
-		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes - kAvPxSnowMostDrops; g0 += kBoxGroup)
+		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes; g0 += kBoxGroup)
 		{
 			int const g1 = g0 + kBoxGroup < count ? g0 + kBoxGroup : count;
 			BallBox box = BallBoxNew();
@@ -1430,116 +1439,15 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		}
 	}
 
-	// the clumps falling: each the ball and a neck of two smaller ones
-	size_t const drops = AvPxSnowDrops.size() < (size_t)kAvPxSnowMostDrops ? AvPxSnowDrops.size() : (size_t)kAvPxSnowMostDrops;
-	int dropsDrawn = 0, dropsLeftOut = 0, dropsFar = 0;
-
-	for (size_t d = 0; d < drops && boxes.size() < (size_t)kMostBallBoxes; d++)
-	{
-		AvPxSnowDrop const &drop = AvPxSnowDrops[d];
-		BallBox box = BallBoxNew();
-
-		// A clump hangs and falls OUTSIDE the wall under its lip: the list puts it at the rim line plus the ball's lean, which is often less than its radius, and then half of it (or
-		// all, drawn sunk like the lip's balls) lies inside the wall and is hidden. So it is pushed out along the way out of the ball it came from until it clears the rim by its radius
-		float outX = 0.0f, outZ = 0.0f, push = 0.0f, neckPush = 0.0f;
-
-		if (drop.fromBall >= 0 && (size_t)drop.fromBall < AvPxSnowBalls.size())
-		{
-			AvPxSnowBall const &from = AvPxSnowBalls[(size_t)drop.fromBall];
-			// The lip's tube, as it is drawn (see the lip's balls below): its axis 0.55 of the ball's drawn radius in from the rim and 0.4 of the lean out, its front a radius and
-			// a tenth beyond that. The clump is put out so that it stands clear of that front by 0.4 of its own radius: it was hidden by the tube when it hung at the list's place
-			float const drawnFrom = from.radius * BallVariety(from.x, from.z);
-			float const tubeFront = 0.4f * from.lean - 0.55f * drawnFrom + 1.1f * drawnFrom;
-			float const wanted = tubeFront + 1.4f * drop.radius;                                      // the clump's centre, from the rim line
-			float const leant = (drop.x - from.x) * from.outX + (drop.z - from.z) * from.outZ;       // how far the list has it out of the rim already
-
-			outX = from.outX;
-			outZ = from.outZ;
-			push = fmaxf(0.0f, wanted - leant);
-
-			// the neck's top is fixed in the lip's tube (a third of the tube's radius short of its front), so the clump hangs FROM the lip on a slanting neck, not on its own beside it
-			float const neckTop = 0.4f * from.lean - 0.55f * drawnFrom + 0.7f * drawnFrom;
-			neckPush = neckTop - leant;   // from where the list has it, along the way out (negative: back toward the rim)
-		}
-
-		float const cx = drop.x + outX * push, cz = drop.z + outZ * push;         // the clump's centre
-		float const tx = drop.x + outX * neckPush, tz = drop.z + outZ * neckPush;   // the neck's top
-		float const mx = 0.5f * (cx + tx), mz = 0.5f * (cz + tz);
-
-		BallBoxAdd(&box, cx, drop.y, cz, drop.radius, true);
-		BallBoxAdd(&box, mx, drop.y - 0.5f * drop.stretchY, mz, 0.75f * drop.radius, true);
-		BallBoxAdd(&box, tx, drop.y - drop.stretchY, tz, 0.5f * drop.radius, true);
-		box.clump = 1;
-
-		if (box.count < 1 || !BallBoxFits(box))
-		{
-			leftOut++;
-			dropsLeftOut++;
-			continue;
-		}
-
-		float const ddx = drop.x - eye[0], ddy = drop.y - eye[1], ddz = drop.z - eye[2];
-
-		dropsFar += (ddx * ddx + ddy * ddy + ddz * ddz > kBallsFarthest * kBallsFarthest) ? 1 : 0;
-		dropsDrawn++;
-		boxes.push_back(box);
-	}
-
-	// EVERY CHANGE IN THE CLUMPS FALLING is said (the first 40 times): how many there are, how many are drawn, and where the first is with its box and its distance to the eye
-	static size_t lastDrops = (size_t)-1;
-	static int saidDrops = 0;
-
-	if (AvPxSnowDrops.size() != lastDrops && saidDrops < 40)
-	{
-		lastDrops = AvPxSnowDrops.size();
-		saidDrops++;
-
-		std::string line = "AvPx snow balls: " + std::to_string(AvPxSnowDrops.size()) + " drops falling, " + std::to_string(dropsDrawn) + " drawn, " + std::to_string(dropsLeftOut) +
-		                   " left out (no box or a box over 3 m), " + std::to_string(dropsFar) + " of the drawn over 40 m from the eye";
-
-		LogString(line);
-
-		// the NEAREST clump and every clump within 10 m (at most 6 lines): its place, radius, neck and speed, the ball it came from (its place, radius, lean and way out) and the
-		// distance to the eye, so a run can be aimed at it and the place checked against the lip
-		std::vector<std::pair<float, size_t>> byDistance;
-
-		for (size_t k = 0; k < AvPxSnowDrops.size(); k++)
-		{
-			float const ex = AvPxSnowDrops[k].x - eye[0], ey = AvPxSnowDrops[k].y - eye[1], ez = AvPxSnowDrops[k].z - eye[2];
-
-			byDistance.push_back(std::make_pair(sqrtf(ex * ex + ey * ey + ez * ez), k));
-		}
-
-		std::sort(byDistance.begin(), byDistance.end());
-
-		for (size_t k = 0; k < byDistance.size() && k < 6 && (k == 0 || byDistance[k].first < 10000.0f); k++)
-		{
-			AvPxSnowDrop const &d1 = AvPxSnowDrops[byDistance[k].second];
-			std::string from = "no ball";
-
-			if (d1.fromBall >= 0 && (size_t)d1.fromBall < AvPxSnowBalls.size())
-			{
-				AvPxSnowBall const &b = AvPxSnowBalls[(size_t)d1.fromBall];
-
-				from = "ball " + std::to_string(d1.fromBall) + " at " + std::to_string((int)b.x) + " " + std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " radius " + std::to_string((int)b.radius) +
-				       " lean " + std::to_string((int)b.lean) + " out " + std::to_string((int)(b.outX * 100.0f)) + "," + std::to_string((int)(b.outZ * 100.0f)) + " (percent)";
-			}
-
-			LogString("AvPx snow balls: drop " + std::string(k == 0 ? "(the nearest) " : "(within 10 m) ") + "at " + std::to_string((int)d1.x) + " " + std::to_string((int)d1.y) + " " + std::to_string((int)d1.z) + " radius " +
-			          std::to_string((int)d1.radius) + " neck " + std::to_string((int)d1.stretchY) + " speed " + std::to_string((int)d1.speed) + " foot " + std::to_string((int)d1.footY) + ", " +
-			          std::to_string((int)byDistance[k].first) + " mm from the eye, from " + from);
-		}
-	}
-
 	static unsigned told = 0;
 
 	if (told++ % 300u == 0u)
 	{
-		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " +
-		          std::to_string(AvPxSnowDrops.size()) + " drops; drawn in " + std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
+		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches; drawn in " +
+		          std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
 		          " lists that did not fit, " + std::to_string(ballsInBoxes) + " balls in the stretches' boxes (at most " + std::to_string(mostInABox) + " in one, of 24; the box cap is " + std::to_string(kMostBallBoxes) + "), " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
 		          std::to_string(farAway) + " stretches over 40 m away and " + std::to_string(noBallGrown) + " boxes with no ball grown yet; the nearest stretch is " +
-		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye; " + std::to_string(dropsDrawn) + " of the " + std::to_string(AvPxSnowDrops.size()) + " drops drawn");
+		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye");
 
 		if (!AvPxSnowStretches.empty())
 		{
@@ -1591,15 +1499,8 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	device->SetPixelShaderConstantF(30, tint, 1);
 	device->SetTexture(0, picture->map);
 
-	float const clumpTint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, AvPxSnowAlphaTest_On() ? 0.0f : 1.0f, AvPxSnowAlphaTest_On() ? 0.0f : 0.85f, AvPxSnowAlphaTest_On() ? 1.0f : 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
-
-	// (The first run of the clump's colour drew it without the depth test, an x-ray, to find where it is: it was where the list says, and hidden by the lip's tube. Now it is yellow and
-	// depth-tested like the snow, so a run in the tint shows what is really seen of it.)
-
 	for (BallBox const &box : boxes)
 	{
-		device->SetPixelShaderConstantF(30, box.clump ? clumpTint : tint, 1);
-
 		float const low[4] = { box.low[0], box.low[1], box.low[2], (float)box.count };
 		float const high[4] = { box.high[0], box.high[1], box.high[2], 0.0f };
 		float balls[24][4] = {};
@@ -1640,6 +1541,115 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	device->SetRenderState(D3DRS_STENCILENABLE, stencilWas);
 	device->SetRenderState(D3DRS_CULLMODE, cullWas);
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+}
+
+// EACH SIDE-SNOW FACE'S FOOT, KEPT OR ENDED: the cut's own answer, so the side snow's drift and the ground meet by one rule. The cut keeps the ground's
+// snow at its full height against a wall's foot where it found a wall foot (snow_area.h AvPxSnowCutOutline, kind kAvPxOutlineWallFoot) at least
+// FloodSnow::kWallHidesSnowFrom tall and the wall feet are kept (snow_cover.h AvPxSnowWallFoot_Keep): the very test flood_snow_view.h SetOutlineDistances
+// applies to the ground's corners. A face standing on such a stretch gets 1 (its drift climbs from the ground's top, floodSnowWall.psh); every other face
+// 0 (the ground's snow comes down to its floor at its foot, so no drift climbs it). A face stands on a stretch when the middle of its run along the ground
+// lies within kFaceOnFoot of it, flat, and the stretch's floor lies between the face's top and a little under its lowest corner. kept: one for each wall,
+// left empty when nothing can be kept (no cut, the feet ended, no wall list)
+static void WallFeetKept(FloodSnowSource const *source, std::vector<unsigned char> *kept)
+{
+	kept->clear();
+
+	if (!source->walls || source->wallCount < 1 || source->wallCount > kFloodSnowMostWalls || !AvPxSnowWallFoot_Keep() || AvPxSnowCutOutline.empty())
+	{
+		return;
+	}
+
+	kept->assign((size_t)source->wallCount, 0);
+	float const kFaceOnFoot = 20.0f;    // mm (ours, 2026-12-22): a wall's polygon stands on its floor's end within a few mm; 2 cm takes the slack
+	float const kUnderFoot = 50.0f;     // mm (ours): a floor's end this far under the face's lowest corner still holds it (a wall reaching a little below)
+	float const kSquare = 1000.0f;      // mm: the squares the kept stretches are listed by
+	float const kFarthest = 1.0e9f;     // mm: no level reaches this far (a place past it is skipped)
+	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+	std::unordered_map<uint64_t, std::vector<size_t> > keptBy;
+
+	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	{
+		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+
+		// (a place out past a billion mm is no level's: skipped before it is turned into a square's number, which it would overflow)
+		if (s.kind != kAvPxOutlineWallFoot || !(s.wallHeight >= FloodSnow::kWallHidesSnowFrom) || !(std::fabs(s.ax) < kFarthest) || !(std::fabs(s.az) < kFarthest) ||
+		    !(std::fabs(s.bx) < kFarthest) || !(std::fabs(s.bz) < kFarthest))
+		{
+			continue;
+		}
+
+		int const cx0 = (int)floorf((std::min(s.ax, s.bx) - kFaceOnFoot) / kSquare), cx1 = (int)floorf((std::max(s.ax, s.bx) + kFaceOnFoot) / kSquare);
+		int const cz0 = (int)floorf((std::min(s.az, s.bz) - kFaceOnFoot) / kSquare), cz1 = (int)floorf((std::max(s.az, s.bz) + kFaceOnFoot) / kSquare);
+
+		// a stretch over 4 km across is no wall's foot (the level's own numbers are hostile input: a bound, as SetOutlineDistances has)
+		for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096 && (cx1 - cx0) < 4096; cz++)
+		{
+			for (int cx = cx0; cx <= cx1; cx++)
+			{
+				keptBy[keyOf(cx, cz)].push_back(k);
+			}
+		}
+	}
+
+	for (int w = 0; w < source->wallCount; w++)
+	{
+		FloodSnowWallView const &wall = source->walls[w];
+
+		if (wall.corners < 3 || wall.corners > kFloodSnowMostCorners)
+		{
+			continue;
+		}
+
+		// the face's run along the ground: its corners lie on one line, flat (it is upright), so the middle of the two farthest along it; its top and its
+		// lowest corner (y grows down)
+		float const alongX = -(float)wall.outZ, alongZ = (float)wall.outX;
+		int lowest = 0, highest = 0;
+		float topY = (float)wall.y[0], footY = (float)wall.y[0];
+
+		for (int i = 1; i < wall.corners; i++)
+		{
+			float const at = (float)wall.x[i] * alongX + (float)wall.z[i] * alongZ;
+
+			if (at < (float)wall.x[lowest] * alongX + (float)wall.z[lowest] * alongZ)
+			{
+				lowest = i;
+			}
+
+			if (at > (float)wall.x[highest] * alongX + (float)wall.z[highest] * alongZ)
+			{
+				highest = i;
+			}
+
+			topY = std::min(topY, (float)wall.y[i]);
+			footY = std::max(footY, (float)wall.y[i]);
+		}
+
+		float const mx = 0.5f * ((float)wall.x[lowest] + (float)wall.x[highest]), mz = 0.5f * ((float)wall.z[lowest] + (float)wall.z[highest]);
+
+		if (!(std::fabs(mx) < kFarthest) || !(std::fabs(mz) < kFarthest))
+		{
+			continue;
+		}
+
+		auto const list = keptBy.find(keyOf((int)floorf(mx / kSquare), (int)floorf(mz / kSquare)));
+
+		if (list == keptBy.end())
+		{
+			continue;
+		}
+
+		for (size_t const k : list->second)
+		{
+			AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+			float const floorY = 0.5f * (s.ay + s.by);
+
+			if (FloodSnow::DistanceToSegment(mx, mz, s.ax, s.az, s.bx, s.bz) <= kFaceOnFoot && floorY >= topY && floorY <= footY + kUnderFoot)
+			{
+				(*kept)[(size_t)w] = 1;
+				break;
+			}
+		}
+	}
 }
 
 // THE LAYERS MADE: everything the flood and the snow draw from that is missing or has changed (the ground, once a map; the light and the map picture; the
@@ -1806,14 +1816,19 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		}
 	}
 
-	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again)
-	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
+	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again), and again when the cut is made anew (each face's foot
+	// takes the cut's answer, WallFeetKept)
+	if (source->snow && source->walls && source->wallCount > 0 &&
+	    (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || source->cutGroundVersion != wallsBuiltCut || !wallSnow.made))
 	{
 		made.clear();
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &made);
+		std::vector<unsigned char> footKept;
+		WallFeetKept(source, &footKept);
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made);
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
+		wallsBuiltCut = source->cutGroundVersion;
 	}
 
 	// the strips: from the edges, whenever their number or what runs over changes (a cheap sum of both)
@@ -1867,6 +1882,312 @@ void AvPxFloodSnow_MakeOnCard()
 	MakeLayers(device, source, false);
 	double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 	LogString("AvPx flood and snow: made at the level's start in " + std::to_string((int)ms) + " ms (the ground, its light and picture, the masks, the side snow)");
+}
+
+// ---- THE DUSTY STREAM (added 2026-12-22 for the AvP port; asked for in these words, relayed: "put a little particle system on the edge (will work for
+// water) and drip pixels to the next layer intesnifying with how many (pixels!) are transfered right, let's replace the huge dropping balls with a little
+// dusty stream") ----
+//
+// Over each lip (snow_stream.h: where the snow is shed over an edge to the ground below), a thin stream of small specks falls, as thick as the snow the
+// card sheds over that lip each second (snow_card_draw.h AvPxSnowCard_Shed), and lands on the snow's drawn top below (floodSnowStream.vsh). The specks
+// are corners of small squares in ONE buffer, made once a level from the lips (MakeStream); the vertex shader moves them, so each frame only the time and
+// the card's pictures are read. Nothing is read back. Only with the card stepping the snow (the cut's way), and never in the colour test view (it judges
+// the snow lying; the stream is plain yellow under the developer tint instead).
+namespace
+{
+	struct StreamCorner
+	{
+		float start[4];   // where the speck leaves the lip's edge (world mm, y down); its phase, 0 to 1
+		float fall[4];    // the way out over the drop (x, z, unit); the ground's y at the foot; the fall's time, seconds
+		float cells[2];   // the lip's high cell's place in the card's pictures (u, v): its flow is read there
+		float foot[4];    // the foot's v (mm) and hold; which corner of the speck's square (-1 or 1 across, -1 or 1 along)
+	};
+
+	const int kStreamMostSpecks = 65536;      // the most specks in all: a level's lips share them (Tao 3: a level's own list is hostile input)
+	const int kStreamSpecksALip = 24;         // a lip's specks while the lips are few enough (ours, 2026-12-22)
+	const float kStreamWholeFlow = 5.0f;      // mm a second shed over a lip at which every speck of its stream falls (ours, 2026-12-22)
+	const float kStreamSpeckPixels = 3.0f;    // a speck's size, pixels ("pixels!" is his word; the size is ours)
+	const float kStreamFarthest = 40000.0f;   // mm: farther specks are not drawn (as the balls' 40 m)
+	const float kStreamDrift = 120.0f;        // mm: how far a speck drifts out over the drop in its fall (ours)
+
+	IDirect3DVertexBuffer9 *streamCorners = nullptr;
+	IDirect3DIndexBuffer9 *streamIndices = nullptr;
+	unsigned streamVersion = 0;   // the lips' version the buffer was made for (0: never made)
+	UINT streamSpecks = 0;
+
+	void ReleaseStream()
+	{
+		if (streamCorners) { streamCorners->Release(); streamCorners = nullptr; }
+		if (streamIndices) { streamIndices->Release(); streamIndices = nullptr; }
+		streamSpecks = 0;
+		streamVersion = 0;
+	}
+
+	// A number from 0 to 1 for each pair of whole numbers, the same every time (a mixing of their bits)
+	float StreamNumber(uint32_t a, uint32_t b)
+	{
+		uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u + (a << 6) + (a >> 2));
+		h ^= h >> 16;
+		h *= 0x85EBCA6Bu;
+		h ^= h >> 13;
+		h *= 0xC2B2AE35u;
+		h ^= h >> 16;
+		return (float)(h & 0xFFFFFFu) / 16777216.0f;
+	}
+
+	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
+	// specks (kStreamSpecksALip, fewer when the lips are so many that kStreamMostSpecks would be passed: every lip keeps some); a lip that doesn't (a stretch of
+	// no length, a number that is no number, a cell outside the map, no fall or one over 30 s, a foot not below the edge) is left out and counted. Said once
+	void MakeStream(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
+	{
+		ReleaseStream();
+		streamVersion = AvPxSnowStreamLipsVersion();
+
+		std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
+		long long const cells = (long long)cellsX * (long long)cellsZ;
+		std::vector<size_t> good;
+		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0;
+
+		for (size_t i = 0; i < lips.size(); i++)
+		{
+			AvPxSnowStreamLip const &l = lips[i];
+			float const numbers[13] = { l.ax, l.ay, l.az, l.bx, l.by, l.bz, l.outX, l.outZ, l.footY, l.footV, l.footHold, l.fallSeconds, 0.0f };
+			bool finite = true;
+
+			for (float const n : numbers)
+			{
+				finite = finite && std::isfinite(n) && fabsf(n) < 1.0e8f;
+			}
+
+			float const length = finite ? sqrtf((l.bx - l.ax) * (l.bx - l.ax) + (l.bz - l.az) * (l.bz - l.az)) : 0.0f;
+
+			if (!finite)
+			{
+				notNumbers++;
+			}
+			else if (!(length >= 1.0f))
+			{
+				noLength++;
+			}
+			else if (cells <= 0 || l.highCell < 0 || l.lowCell < 0 || (long long)l.highCell >= cells || (long long)l.lowCell >= cells)
+			{
+				offMap++;
+			}
+			else if (!(l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f))
+			{
+				noFall++;
+			}
+			else if (!(l.footY > 0.5f * (l.ay + l.by)))
+			{
+				notBelow++;
+			}
+			else
+			{
+				good.push_back(i);
+			}
+		}
+
+		int const each = good.empty() ? 0 : std::max(1, std::min(kStreamSpecksALip, kStreamMostSpecks / (int)std::min(good.size(), (size_t)kStreamMostSpecks)));
+		size_t const specks = std::min((size_t)kStreamMostSpecks, good.size() * (size_t)each);
+		bool made = false;
+
+		if (specks > 0 && device)
+		{
+			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(specks * 4u * sizeof(StreamCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &streamCorners, NULL))
+				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(specks * 6u * sizeof(uint32_t)), D3DUSAGE_WRITEONLY, D3DFMT_INDEX32, D3DPOOL_MANAGED, &streamIndices, NULL));
+			StreamCorner *corner = nullptr;
+			uint32_t *index = nullptr;
+
+			if (buffers && SUCCEEDED(streamCorners->Lock(0, 0, (void **)&corner, 0)))
+			{
+				if (SUCCEEDED(streamIndices->Lock(0, 0, (void **)&index, 0)))
+				{
+					float const cornerAt[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+					size_t speck = 0;
+
+					for (size_t g = 0; g < good.size() && speck < specks; g++)
+					{
+						AvPxSnowStreamLip const &l = lips[good[g]];
+						float const highU = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX, highV = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+
+						for (int k = 0; k < each && speck < specks; k++, speck++)
+						{
+							// its place along the stretch: evenly, each a little off its even place; its phase: its own
+							float const along = std::min(1.0f, std::max(0.0f, ((float)k + 0.5f + 0.8f * (StreamNumber((uint32_t)good[g], (uint32_t)k) - 0.5f)) / (float)each));
+							float const phase = StreamNumber((uint32_t)good[g] + 0x51u, (uint32_t)k + 0x9Bu);
+							float const x = l.ax + (l.bx - l.ax) * along, y = l.ay + (l.by - l.ay) * along, z = l.az + (l.bz - l.az) * along;
+
+							for (int c = 0; c < 4; c++)
+							{
+								StreamCorner &v = corner[speck * 4u + (size_t)c];
+								v = { { x, y, z, phase }, { l.outX, l.outZ, l.footY, l.fallSeconds }, { highU, highV }, { l.footV, l.footHold, cornerAt[c][0], cornerAt[c][1] } };
+							}
+
+							uint32_t const base = (uint32_t)(speck * 4u);
+							uint32_t const square[6] = { base, base + 1u, base + 2u, base, base + 2u, base + 3u };
+							memcpy(index + speck * 6u, square, sizeof(square));
+						}
+					}
+
+					streamIndices->Unlock();
+					made = true;
+				}
+
+				streamCorners->Unlock();
+			}
+		}
+
+		if (!made)
+		{
+			ReleaseStream();
+			streamVersion = AvPxSnowStreamLipsVersion();
+		}
+		else
+		{
+			streamSpecks = (UINT)specks;
+		}
+
+		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each ("
+			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(kStreamMostSpecks) + "); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
+			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
+			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge"
+			+ (specks > 0 && !made ? "; the card wouldn't make its buffers, so no stream" : ""));
+	}
+
+	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks blend over what is behind them, test the depth and write none
+	void DrawStream(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *camera)
+	{
+		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
+		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
+
+		if (AvPxSnowAlphaTest_On() || !shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
+		{
+			return;
+		}
+
+		// the map the build-up steps (one for the level): its cells, the card's pictures' texels
+		FloodSnowModuleView const *view = nullptr;
+
+		for (auto const &m : modules)
+		{
+			if (m.second.map && m.first >= 0 && m.first < source.count && source.modules[m.first].cellsX >= 1 && source.modules[m.first].cellsZ >= 1)
+			{
+				view = &source.modules[m.first];
+				break;
+			}
+		}
+
+		if (!view)
+		{
+			return;
+		}
+
+		// the card's two pictures must be the map's size, as the ground asks before it reads the card's depth (depthFromCard): the specks' places in them
+		// are worked out for that size. Else no stream, said once
+		D3DSURFACE_DESC shedSize = {}, depthSize = {};
+		bool const sized = SUCCEEDED(shed->GetLevelDesc(0, &shedSize)) && SUCCEEDED(depth->GetLevelDesc(0, &depthSize)) && shedSize.Width == (UINT)view->cellsX &&
+		                   shedSize.Height == (UINT)view->cellsZ && depthSize.Width == (UINT)view->cellsX && depthSize.Height == (UINT)view->cellsZ;
+
+		if (!sized)
+		{
+			static bool toldSize = false;
+
+			if (!toldSize)
+			{
+				toldSize = true;
+				LogString("AvPx snow stream: not drawn: the card's pictures are " + std::to_string(shedSize.Width) + " x " + std::to_string(shedSize.Height) + " (shed) and " +
+				          std::to_string(depthSize.Width) + " x " + std::to_string(depthSize.Height) + " (depth), the map " + std::to_string(view->cellsX) + " x " + std::to_string(view->cellsZ));
+			}
+
+			return;
+		}
+
+		if (streamVersion != AvPxSnowStreamLipsVersion() || (streamVersion == 0 && !streamCorners))
+		{
+			MakeStream(device, view->cellsX, view->cellsZ);
+		}
+
+		if (!streamCorners || !streamIndices || streamSpecks == 0 || !d3d.snowStreamDecl->Set())
+		{
+			return;
+		}
+
+		d3d.effectSystem->SetActive(d3d.snowStreamEffect);
+		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+		device->SetVertexShaderConstantF(7, camera, 1);
+
+		D3DVIEWPORT9 port = {};
+		device->GetViewport(&port);
+		float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // (the ground's gate width: flood_snow_draw.cpp's ground pass, the same)
+		float const stream[4] = { kStreamWholeFlow, kStreamSpeckPixels, 2.0f / (float)std::max<DWORD>(1, port.Width), 2.0f / (float)std::max<DWORD>(1, port.Height) };
+		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, kStreamDrift, 0.0f };
+		// where the map lies and its cells, so the vertex shader reads the card's depth at each speck's own foot, the way the ground reads it
+		float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
+		float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };
+		float const tint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+		device->SetVertexShaderConstantF(12, pools, 1);
+		device->SetVertexShaderConstantF(13, stream, 1);
+		device->SetVertexShaderConstantF(14, more, 1);
+		device->SetVertexShaderConstantF(15, mapPlace, 1);
+		device->SetVertexShaderConstantF(16, mapSize, 1);
+		device->SetPixelShaderConstantF(30, tint, 1);
+
+		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; put back after
+		DWORD const samplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+		D3DSAMPLERSTATETYPE const states[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const wanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD was[2][5];
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->GetSamplerState(samplers[s], states[k], &was[s][k]);
+				device->SetSamplerState(samplers[s], states[k], wanted[k]);
+			}
+		}
+
+		// HOW IT IS DRAWN, set here and put back after (not taken from whatever the passes before left: several set these directly): blended
+		// over what is behind it by its alpha, the depth tested and none written, both sides, no alpha test, stencil or colour mask in the way
+		D3DRENDERSTATETYPE const drawStates[10] = { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
+		                                            D3DRS_CULLMODE, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE };
+		DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, D3DZB_TRUE, FALSE, D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
+		DWORD drawWas[10];
+		DWORD colourWas = 0;
+
+		for (int k = 0; k < 10; k++)
+		{
+			device->GetRenderState(drawStates[k], &drawWas[k]);
+			device->SetRenderState(drawStates[k], drawWanted[k]);
+		}
+
+		device->GetRenderState(D3DRS_COLORWRITEENABLE, &colourWas);
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA);
+
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, shed);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, depth);
+		device->SetStreamSource(0, streamCorners, 0, sizeof(StreamCorner));
+		device->SetIndices(streamIndices);
+		device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, streamSpecks * 4u, 0, streamSpecks * 2u);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+		for (int k = 0; k < 10; k++)
+		{
+			device->SetRenderState(drawStates[k], drawWas[k]);
+		}
+
+		device->SetRenderState(D3DRS_COLORWRITEENABLE, colourWas);
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->SetSamplerState(samplers[s], states[k], was[s][k]);
+			}
+		}
+	}
 }
 
 void AvPxFloodSnow_DrawOnCard()
@@ -1962,11 +2283,6 @@ void AvPxFloodSnow_DrawOnCard()
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetPixelShaderConstantF(0, clock, 1);
 	device->SetPixelShaderConstantF(1, eye, 1);
-	// floodSnowGround.vsh's Pull (snow_cover.h AvPxSnowPull_Mode): with "depth", kSnowPullSteps of the depth buffer's steps at the corner's distance z, which are
-	// z^2 / (zNear x 2^24) for a 24-bit buffer (d3d_render.cpp's zNear, 64 mm; keep the two the same)
-	static float const kSnowPullSteps = 4.0f, kSnowPullNearMm = 64.0f;
-	float const pull[4] = { (float)AvPxSnowPull_Mode(), kSnowPullSteps / (kSnowPullNearMm * 16777216.0f), 0.0f, 0.0f };
-	device->SetVertexShaderConstantF(11, pull, 1);
 
 	DWORD cull = D3DCULL_NONE;
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
@@ -2580,13 +2896,36 @@ void AvPxFloodSnow_DrawOnCard()
 
 				// the picture's size, for the shader's own blend of the four nearest texels (c20: texels across and along, and one over each); the card
 				// does not filter a 16-bit picture
+				// THE SAME DEPTH AND POOLS AS THE GROUND (floodSnowWall.psh): the card's own depth when the ground reads it for this map (the same test as
+				// the ground's, above), and the ground's gate width, so the side snow works out the ground's pools and top with the ground's own sums
+				// (c23, MapPlace: the map's corner in the world and 1 over its width and length in mm, so the shader reads the ground at the pixel's own place,
+				// the face's foot line, where the ground's corners there read it; all 0 when the map has no size, which reads its first texel)
+				bool wallDepthFromCard = false;
+				float wallMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
 				if (m.first >= 0 && m.first < source->count)
 				{
 					FloodSnowModuleView const &mv = source->modules[m.first];
 					float const texels[4] = { (float)mv.cellsX, (float)mv.cellsZ, mv.cellsX > 0 ? 1.0f / mv.cellsX : 0.0f, mv.cellsZ > 0 ? 1.0f / mv.cellsZ : 0.0f };
 					device->SetPixelShaderConstantF(20, texels, 1);
+					wallDepthFromCard = byCut && cardDepth && cardDepthX == (UINT)mv.cellsX && cardDepthZ == (UINT)mv.cellsZ;
+
+					if (mv.cellsX > 0 && mv.cellsZ > 0 && mv.cellSize > 0)
+					{
+						wallMapPlace[0] = (float)mv.originX;
+						wallMapPlace[1] = (float)mv.originZ;
+						wallMapPlace[2] = 1.0f / ((float)mv.cellsX * (float)mv.cellSize);
+						wallMapPlace[3] = 1.0f / ((float)mv.cellsZ * (float)mv.cellSize);
+					}
 				}
 
+				device->SetPixelShaderConstantF(23, wallMapPlace, 1);
+
+				float const wallDepth[4] = { byCut ? 1.0f : 0.0f, wallDepthFromCard ? 1.0f : 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Cut: x the cut, y the card's depth
+				device->SetPixelShaderConstantF(21, wallDepth, 1);
+				float const wallPools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Pools (the ground's c12)
+				device->SetPixelShaderConstantF(22, wallPools, 1);
+				device->SetTexture(3, wallDepthFromCard ? cardDepth : NULL);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 
@@ -2602,7 +2941,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 				Draw(device, wallSnow);
 				device->SetRenderState(D3DRS_ALPHABLENDENABLE, wallBlendWas);
-				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth and open beside each from the 1 m map (red, green)");
+				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth beside each from the card where the ground reads it, else the 1 m map (red), and the ground's own pools (snowPools.fxh)");
 				break;
 			}
 		}
@@ -2684,6 +3023,9 @@ void AvPxFloodSnow_DrawOnCard()
 		DrawSnowBalls(device, *source, down, clock, eye);
 		TellPassOnce(kSnowPassBalls, -1, "(its pass ran; what it drew is in its own lines) the balls' boxes along the build-up's edge stretches (avpx_snow_balls.h)");
 	}
+
+	// THE DUSTY STREAM over the lips (above), after the snow lying it lands on (it sets how it is drawn itself, and puts it back)
+	DrawStream(device, *source, down, camera);
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);

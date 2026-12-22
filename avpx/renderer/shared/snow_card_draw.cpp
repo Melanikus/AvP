@@ -61,6 +61,9 @@ namespace
 		IDirect3DTexture9 *state = nullptr;   // the snow now (R32F, on the card alone)
 		IDirect3DTexture9 *scratch = nullptr; // after a step's fall and spread; then the read's first ring (R32F, on the card alone)
 		IDirect3DTexture9 *read = nullptr;    // what the drawing reads (R32F, on the card alone)
+		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
+		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
+		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
 		IDirect3DTexture9 *cells = nullptr;   // sent: open, share, hold, ground (A32B32G32R32F)
 		IDirect3DTexture9 *lips = nullptr;    // sent: the lips' table (A32B32G32R32F)
 		IDirect3DTexture9 *twin = nullptr;    // sent: the processor's snow, for the check (R32F)
@@ -89,11 +92,13 @@ namespace
 		if (c.state) { c.state->Release(); c.state = nullptr; }
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
+		if (c.shed) { c.shed->Release(); c.shed = nullptr; }
 		if (c.kept) { c.kept->Release(); c.kept = nullptr; }
 		if (c.trail[0]) { c.trail[0]->Release(); c.trail[0] = nullptr; }
 		if (c.trail[1]) { c.trail[1]->Release(); c.trail[1] = nullptr; }
 		c.started = false;
 		c.readMade = false;
+		c.shedMade = false;
 		c.trailStarted = false;
 		c.trailMade = false;
 	}
@@ -333,12 +338,21 @@ namespace
 		return done;
 	}
 
-	// One step: the fall and the spread into scratch, the lips back into state
+	// One step: the fall and the spread into scratch, the lips back into state; then, while scratch still holds the step's fall, what each lip shed, as a flow
+	// (the dusty stream's: snowCardShed.psh), when there is a picture for it. A shed pass that fails leaves the snow's step done and the stream without a flow
 	bool OneStep(AvPxBuildUpCard const &inputs)
 	{
 		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, 0.0f };
-		return Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1)
+		bool const stepped = Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1)
 			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, nullptr, 0);
+
+		if (stepped && card.shed && inputs.stepSeconds > 0.0f)
+		{
+			float const perSecond[4] = { 1.0f / inputs.stepSeconds, 0.0f, 0.0f, 0.0f };
+			card.shedMade = Pass(d3d.snowCardShedEffect, card.shed, { { 0, card.scratch }, { 1, card.lips } }, 1, perSecond, 1);
+		}
+
+		return stepped;
 	}
 
 	// THE START: the snow fallen by `seconds` (snowCardSeed.psh), then the last minute's steps taken again (at the level's start, none)
@@ -469,6 +483,11 @@ IDirect3DTexture9 *AvPxSnowCard_Read()
 	return (AvPxSnowCard_On() && card.readMade) ? card.read : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_Shed()
+{
+	return (AvPxSnowCard_On() && card.readMade && card.shedMade) ? card.shed : nullptr;
+}
+
 // EACH FRAME, before the snow is drawn (d3d_render.cpp): the steps the build-up counted, then the picture the drawing reads
 void AvPxSnowCard_Step()
 {
@@ -499,6 +518,19 @@ void AvPxSnowCard_Step()
 			LogString("AvPx snow card: the card wouldn't make its pictures to draw into, so the snow stays on the processor this frame");
 			ReleaseOnCardAlone(card);
 			return;
+		}
+
+		// the dusty stream's flow: optional, the snow steps the same without it
+		if (!card.shedRefused)
+		{
+			card.shed = d3d.snowCardShedEffect != kNullEffectID ? MakeTarget(device, card.cellsX, card.cellsZ) : nullptr;
+
+			if (!card.shed)
+			{
+				card.shedRefused = true;
+				LogString(std::string("AvPx snow card: ") + (d3d.snowCardShedEffect == kNullEffectID ? "snowCardShed.psh didn't load" : "the card wouldn't make the shed's picture")
+					+ ", so there is no dusty stream (the snow builds up the same)");
+			}
 		}
 	}
 

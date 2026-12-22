@@ -17,6 +17,11 @@ IDirect3DTexture9 *AvPxSnowCard_Read();
 // 0 pressed in, above it a rim, 0 none; NOT offset as the processor's AvPxTrail.top is), a texel a 6 cm square of the trails' window (AvPxTrail: its
 // place and size, the same as the processor's). Null when the card isn't stepping the trails; the drawing then reads AvPxTrail's picture as before.
 IDirect3DTexture9 *AvPxSnowCard_Trail();
+
+// THE DUSTY STREAM'S FLOW: the snow shed over each lip's edge in the last step, mm a second, a texel a cell of the build-up's map (the lip's high cell; 0
+// elsewhere), 32-bit numbers (D3DFMT_R32F), read without filtering (snowCardShed.psh). Null when the card isn't stepping the snow, has made no step since
+// its start, or couldn't make the picture; then no stream is drawn. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Shed();
 #endif
 
 #endif
