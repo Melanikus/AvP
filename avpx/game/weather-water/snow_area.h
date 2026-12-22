@@ -4,7 +4,7 @@
 // edges; the edges the cuts made (the COVER EDGES) are kept as segments, so the height can taper to nothing by the exact distance to them. No map and no texture is read for WHERE.
 //
 // THE RULE. A floor F (its outline, its plane) and the level's polygons seen from above: an OCCLUDER is a drawn polygon (no lid; the doors' faces at their SHUT place, not the open
-// ones) not within 10 degrees of vertical, whose triangles lie over F and at least kLeastAbove (10 cm) higher at the middle of what they cover of it (y grows down: smaller). F is cut
+// ones) not within 10 degrees of vertical, whose triangles lie over F and MORE than kLeastAbove (12 cm, the ground builder's "same ground" step) higher at the middle of what they cover of it (y grows down: smaller). F is cut
 // into convex triangles (ear clipping seen from above); each occluder triangle is subtracted from every piece it overlaps and lies above (a convex piece minus a convex triangle is at
 // most three convex pieces, by the triangle's three half-planes). A piece an occluder only grazes, or lies under, is left whole. Pieces under 0.5 cm2 are dropped, and counted.
 //
@@ -37,7 +37,7 @@ namespace SnowArea
 	static const int kMostPiecesAFloor = 1024;
 	static const int kMostPieces = 100000;         // in all
 	static const int kMostEdges = 400000;          // cover edges in all
-	static const float kLeastAbove = 100.0f;       // mm: an occluder is over a floor when it is at least this much higher over the middle of what it covers
+	static const float kLeastAbove = FloodSnow::kRimStep;   // mm: an occluder is over a floor only when it is MORE than this much higher over the middle of what it covers; within it is the same ground (120 mm)
 	static const float kLeastArea = 50.0f;         // mm2: a piece under this is dropped (0.5 cm2)
 	static const float kEdgeStretch = 500.0f;      // mm: a cover edge is judged in stretches of this
 	static const float kProbe = 10.0f;             // mm: how far across an edge a stretch looks for another piece of the same floor
@@ -55,6 +55,7 @@ namespace SnowArea
 		float area = 0.0f;        // its triangles' area seen from above (mm2): the largest are used first
 		int polygon = -1;         // its place in the list given to MakeOccluders (the main list, then the door faces)
 		int door = 0;             // the polygon's door number, 0 when it is part of no door
+		float up = 0.0f;          // how much it faces up, from 1 (flat, facing up) to -1 (facing down): for the log of what cuts a floor
 		float low[2], high[2];    // its box in x, z
 		std::vector<float> tris;  // 6 numbers a triangle: x, z of each corner, the turn positive
 	};
@@ -154,6 +155,7 @@ namespace SnowArea
 
 				o.polygon = (int)i + (pass == 1 ? (int)polygons.size() : 0);
 				o.door = p.door;
+				o.up = p.up;
 				o.nx = nx;
 				o.ny = ny;
 				o.nz = nz;
@@ -411,7 +413,7 @@ namespace SnowArea
 					mx /= (float)overlap.n;
 					mz /= (float)overlap.n;
 
-					if (fabsf(AreaOf(overlap)) < kLeastArea || !(OccluderY(occ, mx, mz) <= FloodSnow::FloorPlaneY(f, mx, mz) - kLeastAbove))
+					if (fabsf(AreaOf(overlap)) < kLeastArea || !(OccluderY(occ, mx, mz) < FloodSnow::FloorPlaneY(f, mx, mz) - kLeastAbove))
 					{
 						next.push_back(pieces[i]);   // it only grazes the piece, or is not above it
 						continue;
@@ -643,10 +645,25 @@ namespace SnowArea
 		}
 	}
 
-	// Cuts every floor of the list: *out (cleared first) says for each what it became, and the cover edges
-	inline void Build(const FloodSnowFloorView *floors, int floorCount, const std::vector<Occluder> &occluders, Area *out, Stats *stats)
+	// Cuts every floor of the list: *out (cleared first) says for each what it became, and the cover edges. With "only" given, just the floors it names (by their place in the list) are
+	// cut; the others stay as they are (no pieces, not cut) and every number keeps its place in the whole list, so the area still fits the same floors and cells
+	inline void Build(const FloodSnowFloorView *floors, int floorCount, const std::vector<Occluder> &occluders, Area *out, Stats *stats, const std::vector<int> *only = nullptr)
 	{
 		Stats s;
+		std::vector<unsigned char> wanted;
+
+		if (only)
+		{
+			wanted.assign((size_t)(floorCount > 0 ? floorCount : 0), 0);
+
+			for (int const number : *only)
+			{
+				if (number >= 0 && number < floorCount)
+				{
+					wanted[(size_t)number] = 1;
+				}
+			}
+		}
 
 		s.notes = stats ? stats->notes : nullptr;   // the notes of the cuts go on into the counts below
 		s.debugLimit = stats ? stats->debugLimit : 0;
@@ -662,7 +679,7 @@ namespace SnowArea
 			out->start[(size_t)i] = (int)out->pieces.size();
 			s.floors++;
 
-			if (!FloodSnow::FloorFacesUp(floors[i]))
+			if ((only && !wanted[(size_t)i]) || !FloodSnow::FloorFacesUp(floors[i]))
 			{
 				continue;
 			}
@@ -732,5 +749,12 @@ extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
 extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
 void AvPxSnowCut_Make();
+
+// THE CUT OF SOME FLOORS AGAINST A LEVEL LIST OF THE CALLER'S (a morph door in another state): AvPxSnowCut_ClipFloors cuts just the floors "floors" names (their numbers in FloodSnow_Source()'s list)
+// against "level", and *out then holds the cut with every number in the whole list's places, empty for the others. "level" is a whole level list, as AvPxSkyLevelPolygons() gives it, with the
+// faces of the doors in the state wanted: AvPxSkyLevelWithDoor takes that list and puts the given faces (their door number set) in place of every face carrying that door's number.
+// Nothing global is changed. False (and *out empty) when there is no snow, floors or list.
+bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<AlienWaysPolygon> &level, SnowArea::Area *out);
+std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<AlienWaysPolygon> &faces);
 
 #endif

@@ -252,6 +252,57 @@ std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons()
 	return skyPolygons;
 }
 
+// The level list with one door in another state: every polygon carrying the door's number is taken out and the faces given are put in (their door number set to it). A door number no polygon
+// carries just adds the faces. The list itself is not changed.
+std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<AlienWaysPolygon> &faces)
+{
+	std::vector<AlienWaysPolygon> list;
+
+	list.reserve(skyPolygons.size() + faces.size());
+
+	for (AlienWaysPolygon const &p : skyPolygons)
+	{
+		if (slot <= 0 || p.door != slot)
+		{
+			list.push_back(p);
+		}
+	}
+
+	for (AlienWaysPolygon p : faces)
+	{
+		p.door = slot > 0 ? slot : 0;
+		list.push_back(p);
+	}
+
+	return list;
+}
+
+// The cut of some floors against a level list of the caller's (see snow_area.h). Nothing global is changed.
+bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<AlienWaysPolygon> &level, SnowArea::Area *out)
+{
+	out->pieces.clear();
+	out->edges.clear();
+	out->start.clear();
+	out->cut.clear();
+
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (level.empty() || floors.empty() || !source || !source->snow || !source->floors || source->floorCount < 1)
+	{
+		return false;
+	}
+
+	std::vector<SnowArea::Occluder> occluders;
+	SnowArea::Stats stats;
+
+	SnowArea::MakeOccluders(level, nullptr, &occluders, &stats);
+	SnowArea::Build(source->floors, source->floorCount, occluders, out, &stats, &floors);
+
+	LogString("AvPx snow cut: " + std::to_string(floors.size()) + " floors cut against a list of " + std::to_string(level.size()) + " polygons (" + std::to_string(occluders.size()) + " over them): " + std::to_string(stats.cutFloors) +
+	          " cut, " + std::to_string(stats.pieces) + " pieces, " + std::to_string(stats.coverEdges) + " cover edges, " + std::to_string(stats.noSnowFloors) + " with no snow");
+	return true;
+}
+
 void AvPxSkyVolumes_Build()
 {
 	AvPxSkyVolumes.clear();
@@ -408,7 +459,7 @@ void AvPxSnowCut_Make()
 			said++;
 			LogString("AvPx snow cut: floor " + std::to_string(n.floor) + " (corner 0 at " + std::to_string(f.x[0]) + " " + std::to_string(f.y[0]) + " " + std::to_string(f.z[0]) + ", " + std::to_string(f.corners) +
 			          " corners, face " + std::to_string(f.faceX) + " " + std::to_string(f.faceY) + " " + std::to_string(f.faceZ) + ") is cut by polygon " + std::to_string(o.polygon) + " (door " +
-			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above) over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
+			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above, faces " + (o.up > 0.0f ? "up" : "DOWN") + " " + std::to_string((int)(o.up * 100.0f)) + "%, box x " + std::to_string((int)o.low[0]) + ".." + std::to_string((int)o.high[0]) + " z " + std::to_string((int)o.low[1]) + ".." + std::to_string((int)o.high[1]) + ") over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
 			          std::to_string((int)n.occluderY) + ", the floor's " + std::to_string((int)n.floorY));
 		}
 	}
