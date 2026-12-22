@@ -16,6 +16,7 @@
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
 #include "gamedef.h"        // Player
+#include "inline.h"         // RotateVector: an object's shape turned as it lies
 
 #include "platform_time.h"   // Platform_Ticks: the log's times
 
@@ -477,7 +478,7 @@ namespace
 
 	std::map<void const *, Walker> walkers;
 	unsigned trailFrames = 0;
-	long long printsMade = 0, printsOnNoSnow = 0, walkersSeen = 0, playerOnFloor = 0, playerSeen = 0;   // for the log, every 300 frames
+	long long printsMade = 0, printsOnNoSnow = 0, walkersSeen = 0, playerOnFloor = 0, playerSeen = 0, objectsStamped = 0, objectsPastCap = 0;   // for the log, every 300 frames
 
 	// How each kind of character walks: the length of its stride, its foot's length and width, how far a foot is to the side of its middle (mm)
 	struct Gait
@@ -553,6 +554,56 @@ namespace
 				// in a rounded rim, highest just past the edge; one smooth profile, so up close a print is no blob of texels
 				auto ease = [](double from, double to, double at) { double s = (at - from) / (to - from); s = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s); return s * s * (3.0 - 2.0 * s); };
 				double const value = -press * (1.0 - 0.25 * e * e) * (1.0 - ease(0.55, 1.0, e)) + rim * ease(0.8, 1.05, e) * (1.0 - ease(1.05, 1.0 + rimShare, e));
+
+				if (value < 0.0)
+				{
+					change = (float)std::min((double)change, value);
+				}
+				else if (value > 0.0 && change >= 0.0f)
+				{
+					change = (float)std::max((double)change, value);
+				}
+			}
+		}
+	}
+
+	// The ground's y at a place of the world (the build-up's open cell there); false where there is none
+	bool GroundAt(double x, double z, double *y)
+	{
+		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
+		{
+			int const cx = (int)std::floor((x - m.originX) / m.cellSize), cz = (int)std::floor((z - m.originZ) / m.cellSize);
+
+			if (cx >= 0 && cz >= 0 && cx < m.cellsX && cz < m.cellsZ && m.open[(size_t)cz * (size_t)m.cellsX + (size_t)cx])
+			{
+				*y = m.groundY[(size_t)cz * (size_t)m.cellsX + (size_t)cx];
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// AN OBJECT'S PLACE IN THE SNOW: its shape's floor rectangle (centre cx, cz; its two half-sides along the unit ways (ax, az) and (bx, bz), mm) kept
+	// clear of snow while it lies there (pressed down to the snow lying round it), with the snow built up in a rim against its sides
+	void StampObject(double cx, double cz, double ax, double az, double halfA, double bx, double bz, double halfB, double press, double rim)
+	{
+		int const size = AvPxTrail.size;
+		double const cell = AvPxTrail.cellSize, rimWidth = 150.0;
+		double const reach = halfA + halfB + rimWidth + cell;
+		int const tx0 = (int)std::floor((cx - reach - AvPxTrail.originX) / cell), tx1 = (int)std::floor((cx + reach - AvPxTrail.originX) / cell);
+		int const tz0 = (int)std::floor((cz - reach - AvPxTrail.originZ) / cell), tz1 = (int)std::floor((cz + reach - AvPxTrail.originZ) / cell);
+		auto ease = [](double from, double to, double at) { double s = (at - from) / (to - from); s = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s); return s * s * (3.0 - 2.0 * s); };
+
+		for (int tz = std::max(0, tz0); tz <= std::min(size - 1, tz1); tz++)
+		{
+			for (int tx = std::max(0, tx0); tx <= std::min(size - 1, tx1); tx++)
+			{
+				double const px = AvPxTrail.originX + (tx + 0.5) * cell - cx, pz = AvPxTrail.originZ + (tz + 0.5) * cell - cz;
+				double const u = std::fabs(px * ax + pz * az) - halfA, v = std::fabs(px * bx + pz * bz) - halfB;
+				double const outside = std::max(u, v);   // mm past the rectangle's nearer side (less than 0: inside)
+				double const value = -press * (1.0 - ease(-60.0, 0.0, outside)) + rim * ease(-20.0, 20.0, outside) * (1.0 - ease(20.0, rimWidth, outside));
+				float &change = trailChange[(size_t)tz * (size_t)size + (size_t)tx];
 
 				if (value < 0.0)
 				{
@@ -675,6 +726,82 @@ namespace
 			w.z = z;
 		}
 
+		// THE OBJECTS LYING ON THE SNOW (2026-12-22): every object with a shape that rests on the ground (a pickup, a crate, a body, anything that is
+		// not a walker) keeps its floor rectangle clear of snow while it lies there, with the snow built up against its sides. Taken away, moved or
+		// destroyed, it is stamped no more: its bare shape stays where it lay, rim and all, and fills back slowly like a print. Only those in the
+		// trail map's window, the nearest kMostObjects of them each frame (Tao 3: a level with thousands of objects costs no more than that)
+		// (every 4 frames: the snow rises little in between, and the map is written again only then)
+		if ((trailFrames % 4u) == 0u)
+		{
+			int const kMostObjects = 512;
+			double const windowX = AvPxTrail.originX + half, windowZ = AvPxTrail.originZ + half;
+			std::vector<std::pair<double, STRATEGYBLOCK const *> > lying;
+
+			for (int i = 0; i < NumActiveStBlocks; i++)
+			{
+				STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+				Gait gait;
+
+				if (!sb || !sb->SBdptr || GaitOf((int)sb->I_SBtype, &gait) || (Player && sb == Player->ObStrategyBlock))
+				{
+					continue;   // no shape, or a walker (its feet are its prints)
+				}
+
+				DISPLAYBLOCK const *const db = sb->SBdptr;
+				double const dx = db->ObWorld.vx - windowX, dz = db->ObWorld.vz - windowZ;
+
+				if (std::fabs(dx) < half && std::fabs(dz) < half)
+				{
+					lying.push_back(std::make_pair(dx * dx + dz * dz, sb));
+				}
+			}
+
+			if ((int)lying.size() > kMostObjects)
+			{
+				std::nth_element(lying.begin(), lying.begin() + kMostObjects, lying.end());
+				objectsPastCap += (long long)lying.size() - kMostObjects;
+				lying.resize((size_t)kMostObjects);
+			}
+
+			for (auto const &entry : lying)
+			{
+				DISPLAYBLOCK *const db = entry.second->SBdptr;
+				double const halfX = 0.5 * (db->ObMaxX - db->ObMinX), halfZ = 0.5 * (db->ObMaxZ - db->ObMinZ);
+
+				// a shape with no floor to speak of, or one too big to be an object lying about (a lift, a platform)
+				if (halfX < 20.0 || halfZ < 20.0 || halfX * halfZ * 4.0 > 9.0e6)
+				{
+					continue;
+				}
+
+				// its floor rectangle's middle and its two sides' ways, turned as the object is (the game's own turn, RotateVector)
+				VECTORCH middle = { (db->ObMaxX + db->ObMinX) / 2, db->ObMaxY, (db->ObMaxZ + db->ObMinZ) / 2 };
+				VECTORCH sideA = { 1000, 0, 0 }, sideB = { 0, 0, 1000 };
+				RotateVector(&middle, &db->ObMat);
+				RotateVector(&sideA, &db->ObMat);
+				RotateVector(&sideB, &db->ObMat);
+				double const x = db->ObWorld.vx + middle.vx, y = db->ObWorld.vy + middle.vy, z = db->ObWorld.vz + middle.vz;
+				double const lenA = std::sqrt((double)sideA.vx * sideA.vx + (double)sideA.vz * sideA.vz), lenB = std::sqrt((double)sideB.vx * sideB.vx + (double)sideB.vz * sideB.vz);
+				double ground = 0.0;
+
+				// resting on the ground: its lowest point within 30 cm of the ground there (y grows down), and its sides lying flat enough to have a floor
+				if (lenA < 300.0 || lenB < 300.0 || !GroundAt(x, z, &ground) || std::fabs(y - ground) > 300.0)
+				{
+					continue;
+				}
+
+				double const snow = SnowAt(x, z);
+
+				if (snow > 2.0)
+				{
+					// pressed past the whole of the snow there (a print presses 85%), so the drawing can tell an object's place, bare to the ground, from a dent
+					StampObject(x, z, sideA.vx / lenA, sideA.vz / lenA, halfX, sideB.vx / lenB, sideB.vz / lenB, halfZ, snow + 20.0, std::min(80.0, snow * 0.25));
+					objectsStamped++;
+					moved = true;
+				}
+			}
+		}
+
 		// the walkers gone for a long while are let go
 		for (auto it = walkers.begin(); it != walkers.end();)
 		{
@@ -711,7 +838,7 @@ namespace
 		{
 			LogString("AvPx trail: " + std::to_string(printsMade) + " prints made so far, " + std::to_string(printsOnNoSnow) + " strides on too little snow to print, "
 				+ std::to_string(walkersSeen) + " walker-frames on the floor; the player on the floor " + std::to_string(playerOnFloor) + " of " + std::to_string(playerSeen)
-				+ " frames; the window at " + std::to_string(AvPxTrail.originX) + ", " + std::to_string(AvPxTrail.originZ));
+				+ " frames; " + std::to_string(objectsStamped) + " object-frames lying in the snow (" + std::to_string(objectsPastCap) + " past the cap); the window at " + std::to_string(AvPxTrail.originX) + ", " + std::to_string(AvPxTrail.originZ));
 		}
 
 		// what the readers see: on a print or a move at once, the filling back every 4 frames
@@ -762,7 +889,7 @@ void AvPxBuildUp_Make()
 	AvPxTrail = AvPxTrailMap();
 	trailChange.clear();
 	walkers.clear();
-	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = 0;
+	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
 
 	if (AvPxBuildUpLayers & kAvPxBuildUpSnow)
 	{
