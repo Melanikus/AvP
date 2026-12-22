@@ -1805,14 +1805,8 @@ namespace FloodSnow
 					auto const again = byTriangle.find(t);
 					uint32_t const ids[3] = { mesh->indices[t], mesh->indices[t + 1], mesh->indices[t + 2] };
 
-					if (again == byTriangle.end() || made.size() + 3u * 12u + (mesh->indices.size() - t) > (size_t)kMostGroundIndices ||
-					    corners.size() + 1u > (size_t)kMostGroundVertices)
+					if (again == byTriangle.end())
 					{
-						if (again != byTriangle.end() && stats)
-						{
-							stats->stepsCapped++;
-						}
-
 						made.insert(made.end(), ids, ids + 3);
 						continue;
 					}
@@ -1827,6 +1821,18 @@ namespace FloodSnow
 						{
 							loop.push_back(n.corner);
 						}
+					}
+
+					// the caps, for this triangle's own fan (a triangle round its loop each) and the triangles still to come: past them it is left as it was, counted
+					if (made.size() + 3u * loop.size() + (mesh->indices.size() - t) > (size_t)kMostGroundIndices || corners.size() + 1u > (size_t)kMostGroundVertices)
+					{
+						if (stats)
+						{
+							stats->stepsCapped++;
+						}
+
+						made.insert(made.end(), ids, ids + 3);
+						continue;
 					}
 
 					// its middle: the mean of its three corners in every number, so the snow's surface over the triangle is where it was
