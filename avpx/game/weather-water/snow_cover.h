@@ -34,6 +34,18 @@ inline bool &AvPxSnowWallFoot_Keep()
 	return keep;
 }
 
+// THE SNOW'S BACK-FACE CULLING (asked in these words, relayed: "Can we like turn backface culling for this now?" ... "in the game not in the RGmaxB shader"): with the cut, the ground pass and the
+// side snow's pass draw only the front of their triangles in the NORMAL view; the colour test views keep the back faces (green). -dev -rendersnowcull=normal | test | testflip | off (normal
+// when not said; ours: test and testflip are for a measure). normal: the normal view only. test: the colour views cull too, so a run can count what is left of the green. testflip: as test
+// with the OTHER D3D cull value (a wrong value drops the front's pixels at once, which a run shows). off: no culling anywhere, as before. Every other pass (balls, stream, strips) stays uncut.
+enum AvPxSnowCullMode { kAvPxSnowCullOff = 0, kAvPxSnowCullNormal = 1, kAvPxSnowCullTest = 2, kAvPxSnowCullTestFlip = 3 };
+
+inline int &AvPxSnowCull_Mode()
+{
+	static int mode = kAvPxSnowCullNormal;
+	return mode;
+}
+
 // THE CUT'S GRID FOR A TEST: -dev -rendersnowcutsize=<mm> (winmain.cpp) sets the size of the pieces the snow's ground is cut into, 250 mm when not said. It takes 62 to 500 mm and refuses
 // any other number (false, nothing changed). A finer grid makes more corners, so the mesh's caps are scaled to match, under a hard ceiling (flood_snow_view.h SetGridCell). Set before the
 // level starts (the ground is made at its start); the log of the cut says the size, the corners and triangles made, the build's time and whether a cap was reached. Defined in avpx_rain_roofs_level.cpp

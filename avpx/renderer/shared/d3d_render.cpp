@@ -531,6 +531,21 @@ static int SnowPassesViewOn = 0;
 // (5: SNOW ALPHA TEST, J's place right after SNOW PASSES: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
+
+// The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a network game it is
+// off whatever the launch said (-rendersnowalphatest, or J's place, which a network game cannot reach anyway: DevKeysCanAct). Asked where it is used as well as where the developer tools are put back,
+// so a card with no stencil, which leaves ToyShadows_Draw before that, still has it off. Says so once, when it turns it off
+static void KeepTheSnowColourViewOutOfNetworkGames()
+{
+	if (AvP.Network != I_No_Network && AvPxSnowAlphaTest_On())
+	{
+		AvPxSnowAlphaTest_On() = false;
+		AvPxSnowAlphaTest_Seconds() = 0;
+		SnowAlphaTestAtStart = false;   // (J's place, if it was held, puts back nothing)
+		SnowAlphaSecondsAtStart = 0;
+		LogString("snow alpha test: this is a network game, so it's off");
+	}
+}
 // (2: SNOW CUT, J's place after it: the snow's cover by the cut; what the cover was before it, to put it back)
 static bool SnowCoverAtStart = false;
 // (3: SNOW NO BALLS, J's place after that: the picture as the run started it but without the snow's balls; whether they were drawn before it, to put back)
@@ -1307,6 +1322,7 @@ static bool ExecuteBuffer()
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
 		AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
+		KeepTheSnowColourViewOutOfNetworkGames();   // the colour view is never drawn in a network game, even on a card that never reaches the developer tools' check
 		AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
 		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
 		AvPxSnowAlphaTest_KeepTheFrame();   // (the alpha test only: the frame as it stands now, put back at the frame's end over all that follows)
@@ -15627,6 +15643,8 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone: the test as the run started it
 		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
 	}
+
+	KeepTheSnowColourViewOutOfNetworkGames();   // after the place's own restore, which puts back what the launch said
 
 	if (SnowPassesViewOn == 2)
 	{
