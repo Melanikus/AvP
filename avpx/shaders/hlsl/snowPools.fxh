@@ -2,8 +2,9 @@
 //
 // Thin snow lies in POOLS on the floor that grow and join as it deepens: a fixed noise over the world (spotNoise) against the snow's depth. Where the
 // depth is over the noise there is snow, so the lowest places of the noise are white first. The ground's vertex shader (floodSnowGround.vsh) works it
-// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light.
-// Both read this file, so the two are the same sums.
+// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light;
+// the side snow's pixel shader (floodSnowWall.psh) lays the same pools over a wall's face and finds the ground's top at its foot. All three read this
+// file, so they are the same sums.
 // The pool's outline is drawn at each pixel, not laid straight across the triangles (asked for in these words, relayed: "Right we want to pixel shade
 // smooth those triangle edges on surfaces not add balls"): the noise and the depth change smoothly, so the outline is a smooth curve wherever it runs.
 // The cornice's shader (floodSnowCornice.vsh) has its own copy of these sums (the same ones): the cornice is off (flood_snow_draw.cpp kDrawDrapes), and

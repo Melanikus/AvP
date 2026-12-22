@@ -9,8 +9,10 @@
 //   u      how far below the lip along its top the corner stands, in metres, when one runs there (topLip); 100 when none does (the shader works
 //          out the place along the face from the world's x, z)
 //   v      how high the corner stands over the ground in front of it, in metres (the face's own down, from its foot up)
-//   depth  extra: that ground's place in the map's picture, 0 to 1 across and along (where the snow's depth and light are read)
-//   downX, downZ: the way out of the face, flat, times (0.5 + 0.5 x windward), so the shader reads how much it faces the wind from that length
+//   depth  extra: that ground's place in the map's picture, 0 to 1 across and along (where the level's light is read)
+//   downX, downZ: the way out of the face, flat, times (0.5 + 0.5 x windward), so the shader reads how much it faces the wind from that length; plus 2
+//          on that length where the ground's snow keeps its height against the face's foot (keepsFoot below), so the shader reads that too: a length
+//          of 2 or more is a kept foot, and the windward part is what is left over 2
 #pragma once
 
 #include "flood_snow_view.h"
@@ -23,7 +25,11 @@ namespace FloodSnow
 	// How far the side snow floats off its face, in mm
 	static const float kWallStandOff = 8.0f;
 
-	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, std::vector<FloodSnowCorner> *out)
+	// keepWallFeet: the cut's choice at a wall's foot (snow_cover.h AvPxSnowWallFoot_Keep). Where it keeps them, the ground's snow keeps its height against
+	// a wall at least kWallHidesSnowFrom tall over its floor (flood_snow_view.h SetOutlineDistances, from the wall feet found with the cut); elsewhere it
+	// comes down to its floor at the foot. A face takes the same rule from its own height (the lowest of its top corners over its foot, as the cut
+	// measures a wall: the lowest point of its top), so its drift stands only where the ground's snow stands full against it
+	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, bool keepWallFeet, std::vector<FloodSnowCorner> *out)
 	{
 		if (!walls || count < 1 || count > kFloodSnowMostWalls)
 		{
@@ -51,7 +57,28 @@ namespace FloodSnow
 			ox /= length;
 			oz /= length;
 			float const windward = wall.windward < 0.0f ? 0.0f : (wall.windward > 1.0f ? 1.0f : wall.windward);
-			float const lean = 0.5f + 0.5f * windward;
+			// the face's height over its foot as the cut measures a wall: of the corners in its upper half, the lowest
+			float tallest = 0.0f;
+
+			for (int i = 0; i < wall.corners; i++)
+			{
+				tallest = std::fmax(tallest, (float)(wall.footY[i] - wall.y[i]));   // y grows down
+			}
+
+			float lowestTop = tallest;
+
+			for (int i = 0; i < wall.corners; i++)
+			{
+				float const over = (float)(wall.footY[i] - wall.y[i]);
+
+				if (over >= 0.5f * tallest)
+				{
+					lowestTop = std::fmin(lowestTop, over);
+				}
+			}
+
+			bool const keepsFoot = keepWallFeet && lowestTop >= kWallHidesSnowFrom;
+			float const lean = 0.5f + 0.5f * windward + (keepsFoot ? 2.0f : 0.0f);
 
 			FloodSnowCorner corner[kFloodSnowMostCorners];
 
