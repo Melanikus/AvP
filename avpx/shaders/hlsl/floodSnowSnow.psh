@@ -1,67 +1,89 @@
-// floodSnowSnow.psh: the snow on the ground, as spots that grow and join until they cover it. Written 2026-12-22 for the AvP port; the spots and mounds
-// added the same day (his words, relayed: "the snow should build up multiple little spots that grow/join with others dynamically ... and covering the ground").
-// The corners come from flood_snow_view.h's BuildSnowSpots, which works out the spots from the world's fixed noise and the depth: Tex0.z is how much of
-// the place is covered (0 to 1), and Down is the slope of the snow's own top (the floor's slope with the mound's on it), so a spot is lit as a mound.
-// Here: the level's light (Tex0.w), the shading from the drawn surface's own slope, a fine noise for the snow's grain, a little blue in the hollows, and a spot's edge broken up a little.
+// floodSnowSnow.psh: the snow lying on the ground, decided PER PIXEL. Written 2026-12-22 for the AvP port; reworked the same day from his words, relayed:
+// "the snow should build up multiple little spots that grow/join with others dynamically ... and covering the ground", "can the snow shader get lighting?
+// ... just a big white field" (and no shadows from the snow), and, of a border that was a staircase of the map's 1 m cells, "unless we can blur those
+// edges somehow".
+// The map's picture (flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: red the snow's depth, green open to the sky, blue the level's light. So
+// between two cells everything ramps smoothly, and nothing shows the cells' squares:
+//   - the spots: a fixed noise over the world against the depth, so the lowest places of the noise are white first, then they grow and join;
+//   - the border: the open-to-the-sky ramp, so where the sky is closed the snow ends in a smooth curve;
+//   - the light: the level's own lights there, times the shading from the mound's slope (its height is the vertex shader's same sums), and the grain.
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // u, v (metres), how much is covered (0 to 1), the level's light here (0 to 1)
+    float4 Tex0  : TEXCOORD0;   // u and v in metres of world; the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
-    float2 Down  : TEXCOORD2;   // the snow top's change of y over a metre, along x and along z (y grows down)
+    float2 Down  : TEXCOORD2;   // the floor's change of y over a metre (not needed: the surface's own slope is read below)
 };
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
 float4 Eye   : register(c1);
+sampler2D Map : register(s0);   // the map's picture
 
+// THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
 {
     return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
 }
 
-float noise(float2 p)
+float valueNoise(float2 p)
 {
     float2 i = floor(p);
     float2 f = frac(p);
     f = f * f * (3.0f - 2.0f * f);
-    float a = hash(i);
-    float b = hash(i + float2(1.0f, 0.0f));
-    float c = hash(i + float2(0.0f, 1.0f));
-    float d = hash(i + float2(1.0f, 1.0f));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+float spotNoise(float2 xz)
+{
+    float n = 0.55f * valueNoise(xz / 3000.0f) + 0.30f * valueNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * valueNoise(xz / 500.0f + float2(3.7f, 11.9f));
+    return saturate((n - 0.2f) / 0.6f);
+}
+
+float moundHeight(float depth, float noise)
+{
+    float over = saturate(depth / 120.0f) * 1.2f - noise;
+    return depth * 1.6f * saturate(over / 0.3f);
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float cover = saturate(In.Tex0.z);
-    float2 uv = In.Tex0.xy;
+    float4 map = tex2D(Map, In.Tex0.zw);
+    float depth = map.r * 300.0f;
+    float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
+    float level = map.b;                            // the level's light here
 
-    // the mound's own slope, from the drawn surface itself (the corners stand up by the mound, so the triangles lean with it), with a fine grain of
-    // the snow on it. The surface's facing is turned to the upper side (y grows down), whichever way its triangle winds.
-    float grain  = noise(uv * 9.0f) * 0.7f + noise(uv * 23.0f) * 0.3f;
-    float grainX = noise((uv + float2(0.03f, 0.0f)) * 9.0f) * 0.7f + noise((uv + float2(0.03f, 0.0f)) * 23.0f) * 0.3f - grain;
-    float grainZ = noise((uv + float2(0.0f, 0.03f)) * 9.0f) * 0.7f + noise((uv + float2(0.0f, 0.03f)) * 23.0f) * 0.3f - grain;
+    // the spot: where the depth is over the noise, with a soft edge
+    float2 xz = In.World.xz;
+    float noise = spotNoise(xz);
+    float over = saturate(depth / 120.0f) * 1.2f - noise;
+    float cover = smoothstep(-0.06f, 0.06f, over) * open;
+
+    // the mound's slope from its height at two nearby places (4 cm off), and the snow's fine grain on it
+    float h  = moundHeight(depth, noise);
+    float hx = moundHeight(depth, spotNoise(xz + float2(40.0f, 0.0f)));
+    float hz = moundHeight(depth, spotNoise(xz + float2(0.0f, 40.0f)));
+    float2 uv = In.Tex0.xy;
+    float grain  = valueNoise(uv * 9.0f) * 0.7f + valueNoise(uv * 23.0f) * 0.3f;
+    float grainX = valueNoise((uv + float2(0.03f, 0.0f)) * 9.0f) * 0.7f + valueNoise((uv + float2(0.03f, 0.0f)) * 23.0f) * 0.3f - grain;
+    float grainZ = valueNoise((uv + float2(0.0f, 0.03f)) * 9.0f) * 0.7f + valueNoise((uv + float2(0.0f, 0.03f)) * 23.0f) * 0.3f - grain;
+
+    // the drawn surface's own slope (the floor's, lifted at its corners), with the mound's and the grain's on it, turned to the upper side (y grows down)
     float3 surface = normalize(cross(ddx(In.World.xyz), ddy(In.World.xyz)));
     surface = surface.y > 0.0f ? -surface : surface;
-    float3 normal = normalize(surface + float3(grainX * 1.5f, 0.0f, grainZ * 1.5f));
+    float3 normal = normalize(surface + float3(-(hx - h) / 40.0f + grainX * 1.5f, 0.0f, -(hz - h) / 40.0f + grainZ * 1.5f));
     float light = saturate(dot(normal, normalize(float3(0.35f, -0.85f, 0.3f)))) * 0.6f + 0.4f;
 
     float3 white = float3(0.94f, 0.96f, 0.99f);
     float3 hollow = float3(0.66f, 0.74f, 0.88f);
     float3 colour = lerp(hollow, white, saturate(light * 1.1f));
 
-    // THE LEVEL'S LIGHT (his words, relayed: "can the snow shader get lighting? ... just a big white field"; no shadows from the snow): Tex0.w is the
-    // game's own sum of the lights at this place, 0 to 1 (flood_snow_view.h SnowLightAt, from LightIntensityAtPoint), so a dark place stays dark and a
-    // pool of light shows the spots and mounds in it. The slope's shading above stays on top, so a mound reads as a shape in any light; a soft white
-    // highlight where the light is strong and the slope faces it. (The sparkle is gone: "no sparkle needed yet".)
-    float level = saturate(In.Tex0.w);
+    // the level's light (the snow casts no shadow: it only takes the light that is there), and a soft highlight where it is strong and the slope faces it
     colour *= 0.08f + 0.92f * level;
     colour += float3(0.10f, 0.10f, 0.10f) * level * level * saturate(light * 1.4f - 0.6f);
-
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
-    // a spot's edge, broken up by the grain so it is not a smooth curve; a covered place is solid
-    float edge = cover * (1.0f - cover) * 4.0f;   // 1 at the middle of an edge, 0 inside a spot and outside it
+    // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
+    float edge = cover * (1.0f - cover) * 4.0f;
     float alpha = saturate(cover + (grain - 0.5f) * 0.6f * edge);
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
