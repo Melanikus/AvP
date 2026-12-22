@@ -4,7 +4,7 @@
 // edges; the edges the cuts made (the COVER EDGES) are kept as segments, so the height can taper to nothing by the exact distance to them. No map and no texture is read for WHERE.
 //
 // THE RULE. A floor F (its outline, its plane) and the level's polygons seen from above: an OCCLUDER is a drawn polygon (no lid; the doors' faces at their SHUT place, not the open
-// ones) not within 10 degrees of vertical, whose triangles lie over F and MORE than kLeastAbove (12 cm, the ground builder's "same ground" step) higher at the middle of what they cover of it (y grows down: smaller). F is cut
+// ones) not within 10 degrees of vertical, whose triangles lie over F and MORE than kLeastAbove (12 cm, the ground builder's "same ground" step) higher at the middle of what they cover of it (y grows down: smaller), or from kSeamHeight (2 mm) higher when the polygon is itself ground: a floor of the list, facing up, lies on its plane there (a kerb, a step: the high floor's snow lies on it, so the low floor's is cut away under it). F is cut
 // into convex triangles (ear clipping seen from above); each occluder triangle is subtracted from every piece it overlaps and lies above (a convex piece minus a convex triangle is at
 // most three convex pieces, by the triangle's three half-planes). A piece an occluder only grazes, or lies under, is left whole. Pieces under 0.5 cm2 are dropped, and counted.
 //
@@ -22,6 +22,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 #include "alien_ways_map.h"
@@ -38,9 +39,16 @@ namespace SnowArea
 	static const int kMostPieces = 100000;         // in all
 	static const int kMostEdges = 400000;          // cover edges in all
 	static const float kLeastAbove = FloodSnow::kRimStep;   // mm: an occluder is over a floor only when it is MORE than this much higher over the middle of what it covers; within it is the same ground (120 mm)
+	static const float kSeamHeight = 2.0f;         // mm: an occluder that is itself ground cuts a floor from this much above it (the ground builder's skirt joins steps from here); a coplanar one never does
 	static const float kLeastArea = 50.0f;         // mm2: a piece under this is dropped (0.5 cm2)
 	static const float kEdgeStretch = 500.0f;      // mm: a cover edge is judged in stretches of this
 	static const float kProbe = 10.0f;             // mm: how far across an edge a stretch looks for another piece of the same floor
+	static const int kMostWallFeet = 200000;         // wall feet in all
+	static const float kWallBehind = 30.0f;         // mm: a wall's foot may lie this far short of a floor's end (the level's own slack) ...
+	static const float kWallReach = 60.0f;          // ... and this far past it, and still stand on it
+	static const float kWallFootSlack = 120.0f;     // mm: the wall's bottom is at the floor's height, or lower (a wall sunk into the ground stands on it all the same)
+	static const float kWallLeast = 50.0f;          // mm: a wall lower than this over the floor is no wall (a lip of paint)
+	static const float kWallParallel = 0.05f;       // the wall's line and the floor's end are one line within this (the sine of the angle: about 3 degrees)
 	static const float kOnOutline = 2.0f;          // mm: a piece's edge this close to the floor's own outline is the outline
 
 	// A piece, a cover edge and the whole result are the ground builder's own types (flood_snow_view.h), so it can take them as they are: a piece is a SnowPoly of at most
@@ -271,7 +279,74 @@ namespace SnowArea
 
 	// Cuts floor f by the occluders into *out (its pieces, appended) and counts. Gives back false when a cap was passed (nothing of this floor is appended then: the caller keeps it
 	// whole); *changed is whether any occluder was cut out of it. The pieces are the turn positive.
-	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1)
+	// THE GROUND AS A PLACE LOOKS IT UP: the floors of the list that face up, by the metre they lie in, so "is there a floor of ours on this plane at this place" is a short look. Made once for a cut.
+	struct GroundIndex
+	{
+		const FloodSnowFloorView *floors = nullptr;
+		int count = 0;
+		std::map<long long, std::vector<int> > cells;
+	};
+
+	inline void MakeGroundIndex(const FloodSnowFloorView *floors, int floorCount, GroundIndex *out)
+	{
+		out->floors = floors;
+		out->count = floorCount;
+		out->cells.clear();
+
+		for (int i = 0; i < floorCount; i++)
+		{
+			const FloodSnowFloorView &f = floors[i];
+
+			if (f.corners < 3 || f.corners > kFloodSnowMostCorners || !FloodSnow::FloorFacesUp(f))
+			{
+				continue;
+			}
+
+			long long x0 = f.x[0], x1 = f.x[0], z0 = f.z[0], z1 = f.z[0];
+
+			for (int c = 1; c < f.corners; c++)
+			{
+				x0 = std::min<long long>(x0, f.x[c]);
+				x1 = std::max<long long>(x1, f.x[c]);
+				z0 = std::min<long long>(z0, f.z[c]);
+				z1 = std::max<long long>(z1, f.z[c]);
+			}
+
+			const long long cx0 = (long long)floor((double)x0 / 1000.0), cx1 = (long long)floor((double)x1 / 1000.0);
+			const long long cz0 = (long long)floor((double)z0 / 1000.0), cz1 = (long long)floor((double)z1 / 1000.0);
+
+			for (long long cz = cz0; cz <= cz1 && cz - cz0 < 64; cz++)
+			{
+				for (long long cx = cx0; cx <= cx1 && cx - cx0 < 64; cx++)
+				{
+					out->cells[cz * 4194304LL + cx].push_back(i);
+				}
+			}
+		}
+	}
+
+	// Whether a floor of the list other than "self" faces up and lies at (x, z) on the plane y, within kSeamHeight
+	inline bool IsGround(const GroundIndex &ground, int self, float x, float z, float y)
+	{
+		const auto at = ground.cells.find((long long)floor((double)z / 1000.0) * 4194304LL + (long long)floor((double)x / 1000.0));
+
+		if (at == ground.cells.end())
+		{
+			return false;
+		}
+
+		for (int i : at->second)
+		{
+			if (i != self && FloodSnow::PointInFloor(ground.floors[i], x, z) && fabsf(FloodSnow::FloorPlaneY(ground.floors[i], x, z) - y) <= kSeamHeight)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1, const GroundIndex *ground = nullptr)
 	{
 		*changed = false;
 		*noSnow = false;
@@ -413,7 +488,10 @@ namespace SnowArea
 					mx /= (float)overlap.n;
 					mz /= (float)overlap.n;
 
-					if (fabsf(AreaOf(overlap)) < kLeastArea || !(OccluderY(occ, mx, mz) < FloodSnow::FloorPlaneY(f, mx, mz) - kLeastAbove))
+					const float occluderY = OccluderY(occ, mx, mz), floorY = FloodSnow::FloorPlaneY(f, mx, mz);
+					const bool over = floorY - occluderY > kLeastAbove || (ground && floorY - occluderY >= kSeamHeight && IsGround(*ground, floorNumber, mx, mz, occluderY));
+
+					if (fabsf(AreaOf(overlap)) < kLeastArea || !over)
 					{
 						next.push_back(pieces[i]);   // it only grazes the piece, or is not above it
 						continue;
@@ -668,6 +746,9 @@ namespace SnowArea
 		s.notes = stats ? stats->notes : nullptr;   // the notes of the cuts go on into the counts below
 		s.debugLimit = stats ? stats->debugLimit : 0;
 
+		GroundIndex ground;
+
+		MakeGroundIndex(floors, floorCount, &ground);
 		out->pieces.clear();
 		out->edges.clear();
 		out->start.assign((size_t)(floorCount > 0 ? floorCount : 0) + 1, 0);
@@ -687,7 +768,7 @@ namespace SnowArea
 			std::vector<Piece> pieces;
 			bool changed = false, noSnow = false;
 
-			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i))
+			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i, &ground))
 			{
 				continue;   // refused (whole): the floor's outline is used
 			}
@@ -735,19 +816,391 @@ namespace SnowArea
 			*stats = s;
 		}
 	}
+
+	// The unit way out of a floor across its edge i (flat): away from the floor by the outline's winding (the sign of twice its area seen from above), and away from its middle when the outline has no area
+	inline void OutOfFloor(const FloodSnowFloorView &f, int i, float *ox, float *oz)
+	{
+		const int j = (i + 1) % f.corners;
+		double area2 = 0.0, mx = 0.0, mz = 0.0;
+
+		for (int c = 0; c < f.corners; c++)
+		{
+			const int d = (c + 1) % f.corners;
+			area2 += (double)f.x[c] * f.z[d] - (double)f.x[d] * f.z[c];
+			mx += f.x[c];
+			mz += f.z[c];
+		}
+
+		mx /= f.corners;
+		mz /= f.corners;
+
+		const double ex = (double)f.x[j] - f.x[i], ez = (double)f.z[j] - f.z[i], length = sqrt(ex * ex + ez * ez);
+		double nx = length > 0.0 ? -ez / length : 0.0, nz = length > 0.0 ? ex / length : 0.0;   // the left normal
+
+		if (area2 > 1.0 || area2 < -1.0)
+		{
+			if (area2 > 0.0)
+			{
+				nx = -nx;
+				nz = -nz;
+			}
+		}
+		else if (nx * (f.x[i] - mx) + nz * (f.z[i] - mz) < 0.0)
+		{
+			nx = -nx;
+			nz = -nz;
+		}
+
+		*ox = (float)nx;
+		*oz = (float)nz;
+	}
+
+	// THE WALL FEET (the cut's, kind 2 of AvPxSnowCutOutline): for every edge of every floor that faces up, the stretches where a wall of the level stands on it. A wall is a drawn polygon within 10 degrees
+	// of vertical whose corners lie in one vertical plane (within 8 cm); it stands on the edge where that plane is the edge's line (within kWallBehind short of it to kWallReach past it, and parallel),
+	// where its bottom is at the floor's height or lower (kWallFootSlack) and its top is higher than kWallLeast over the floor. The stretch ends where the polygon does along the edge and where its
+	// bottom or top changes that: a doorway (a polygon whose bottom is up at the lintel, or none at all) is none. The height of a stretch is the lowest its top is over the floor's plane. In the order
+	// of the floors; whole stretches in world mm. Capped (kMostWallFeet), counted in *refused.
+	inline void FindWallFeet(const FloodSnowFloorView *floors, int floorCount, const std::vector<AlienWaysPolygon> &polygons, Area *out, int *refused)
+	{
+		out->walls.clear();
+
+		if (refused)
+		{
+			*refused = 0;
+		}
+
+		struct Wall
+		{
+			double px, pz, dx, dz;      // a point of its line and the unit direction along it
+			int corners;
+			double t[kAlienWaysMostCorners], y[kAlienWaysMostCorners];   // each corner along the line (from px, pz) and its y
+		};
+
+		std::vector<Wall> walls;
+		std::map<long long, std::vector<int> > cells;
+
+		for (size_t i = 0; i < polygons.size(); i++)
+		{
+			const AlienWaysPolygon &p = polygons[i];
+
+			if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || fabsf(p.up) >= SkyVolumes::kLeastUp)
+			{
+				continue;
+			}
+
+			// its line: through the two corners farthest apart seen from above
+			int a = 0, b = 1;
+			double widest = -1.0;
+
+			for (int c = 0; c < p.corners; c++)
+			{
+				for (int d = c + 1; d < p.corners; d++)
+				{
+					const double w = ((double)p.x[c] - p.x[d]) * ((double)p.x[c] - p.x[d]) + ((double)p.z[c] - p.z[d]) * ((double)p.z[c] - p.z[d]);
+
+					if (w > widest)
+					{
+						widest = w;
+						a = c;
+						b = d;
+					}
+				}
+			}
+
+			if (!(widest > 100.0))
+			{
+				continue;   // a vertical sliver seen from above: nothing along a line
+			}
+
+			Wall w;
+			const double length = sqrt(widest);
+
+			w.px = p.x[a];
+			w.pz = p.z[a];
+			w.dx = ((double)p.x[b] - p.x[a]) / length;
+			w.dz = ((double)p.z[b] - p.z[a]) / length;
+			w.corners = p.corners;
+
+			bool flat = true;
+
+			for (int c = 0; c < p.corners; c++)
+			{
+				const double rx = (double)p.x[c] - w.px, rz = (double)p.z[c] - w.pz;
+
+				w.t[c] = rx * w.dx + rz * w.dz;
+				w.y[c] = p.y[c];
+				flat = flat && fabs(rx * -w.dz + rz * w.dx) <= 80.0;
+			}
+
+			if (!flat)
+			{
+				continue;
+			}
+
+			const int index = (int)walls.size();
+			double lowX = 1e30, highX = -1e30, lowZ = 1e30, highZ = -1e30;
+
+			for (int c = 0; c < p.corners; c++)
+			{
+				lowX = std::min(lowX, (double)p.x[c]);
+				highX = std::max(highX, (double)p.x[c]);
+				lowZ = std::min(lowZ, (double)p.z[c]);
+				highZ = std::max(highZ, (double)p.z[c]);
+			}
+
+			walls.push_back(w);
+
+			const long long x0 = (long long)floor((lowX - 100.0) / 1000.0), x1 = (long long)floor((highX + 100.0) / 1000.0);
+			const long long z0 = (long long)floor((lowZ - 100.0) / 1000.0), z1 = (long long)floor((highZ + 100.0) / 1000.0);
+
+			for (long long cz = z0; cz <= z1 && cz - z0 < 64; cz++)
+			{
+				for (long long cx = x0; cx <= x1 && cx - x0 < 64; cx++)
+				{
+					cells[cz * 4194304LL + cx].push_back(index);
+				}
+			}
+		}
+
+		for (int fi = 0; fi < floorCount; fi++)
+		{
+			const FloodSnowFloorView &f = floors[fi];
+
+			if (!FloodSnow::FloorFacesUp(f))
+			{
+				continue;
+			}
+
+			for (int i = 0; i < f.corners; i++)
+			{
+				const int j = (i + 1) % f.corners;
+				const double ax = f.x[i], az = f.z[i];
+				const double ex = (double)f.x[j] - ax, ez = (double)f.z[j] - az, length = sqrt(ex * ex + ez * ez);
+
+				if (length < 10.0)
+				{
+					continue;
+				}
+
+				const double ux = ex / length, uz = ez / length;
+				float fox = 0.0f, foz = 0.0f;
+
+				OutOfFloor(f, i, &fox, &foz);
+
+				// the walls near this edge: those in the metres it crosses (at most 64 of them along)
+				std::vector<int> nearWalls;
+				const long long cx0 = (long long)floor((std::min(f.x[i], f.x[j]) - 100.0) / 1000.0), cx1 = (long long)floor((std::max(f.x[i], f.x[j]) + 100.0) / 1000.0);
+				const long long cz0 = (long long)floor((std::min(f.z[i], f.z[j]) - 100.0) / 1000.0), cz1 = (long long)floor((std::max(f.z[i], f.z[j]) + 100.0) / 1000.0);
+
+				for (long long cz = cz0; cz <= cz1 && cz - cz0 < 64; cz++)
+				{
+					for (long long cx = cx0; cx <= cx1 && cx - cx0 < 64; cx++)
+					{
+						const auto at = cells.find(cz * 4194304LL + cx);
+
+						if (at != cells.end())
+						{
+							nearWalls.insert(nearWalls.end(), at->second.begin(), at->second.end());
+						}
+					}
+				}
+
+				std::sort(nearWalls.begin(), nearWalls.end());
+				nearWalls.erase(std::unique(nearWalls.begin(), nearWalls.end()), nearWalls.end());
+
+				for (int wi : nearWalls)
+				{
+					const Wall &w = walls[(size_t)wi];
+
+					// parallel to the edge, and its line lying across it between kWallBehind short and kWallReach past
+					if (fabs(w.dx * fox + w.dz * foz) > (double)kWallParallel)
+					{
+						continue;
+					}
+
+					const double across = (w.px - ax) * fox + (w.pz - az) * foz;
+
+					if (across < -(double)kWallBehind || across > (double)kWallReach)
+					{
+						continue;
+					}
+
+					// the wall's corners along the edge (s from its first end) and the breakpoints: where the polygon begins and ends along it, and where it bends
+					double s[kAlienWaysMostCorners];
+					std::vector<double> breaks;
+
+					for (int c = 0; c < w.corners; c++)
+					{
+						const double qx = w.px + w.dx * w.t[c] - ax, qz = w.pz + w.dz * w.t[c] - az;
+
+						s[c] = qx * ux + qz * uz;
+
+						if (s[c] > 0.0 && s[c] < length)
+						{
+							breaks.push_back(s[c]);
+						}
+					}
+
+					double sLow = 1e30, sHigh = -1e30;
+
+					for (int c = 0; c < w.corners; c++)
+					{
+						sLow = std::min(sLow, s[c]);
+						sHigh = std::max(sHigh, s[c]);
+					}
+
+					const double from = std::max(0.0, sLow), to = std::min(length, sHigh);
+
+					if (!(to - from > 1.0))
+					{
+						continue;
+					}
+
+					breaks.push_back(from);
+					breaks.push_back(to);
+					std::sort(breaks.begin(), breaks.end());
+
+					// the polygon's lowest point (largest y) and highest (smallest y) at s, over its edges that cross it
+					auto crossSection = [&](double at, double *bottom, double *top) -> bool
+					{
+						bool any = false;
+
+						*bottom = -1e30;
+						*top = 1e30;
+
+						for (int c = 0, d = w.corners - 1; c < w.corners; d = c++)
+						{
+							const double s1 = s[d], s2 = s[c];
+
+							if (at < std::min(s1, s2) - 0.001 || at > std::max(s1, s2) + 0.001)
+							{
+								continue;
+							}
+
+							const double y1 = w.y[d], y2 = w.y[c];
+							const double y = (std::fabs(s2 - s1) < 0.001) ? 0.5 * (y1 + y2) : y1 + (y2 - y1) * ((at - s1) / (s2 - s1));
+
+							if (std::fabs(s2 - s1) < 0.001)
+							{
+								*bottom = std::max(*bottom, std::max(y1, y2));
+								*top = std::min(*top, std::min(y1, y2));
+							}
+							else
+							{
+								*bottom = std::max(*bottom, y);
+								*top = std::min(*top, y);
+							}
+
+							any = true;
+						}
+
+						return any;
+					};
+
+					auto floorAt = [&](double at) -> double { return (double)FloodSnow::FloorPlaneY(f, (float)(ax + ux * at), (float)(az + uz * at)); };
+
+					// each piece between breakpoints that stands on the floor at both its ends; adjoining pieces of this one polygon are one stretch
+					bool open = false;
+					double stretchFrom = 0.0, stretchTo = 0.0, stretchHeight = 1e30;
+
+					auto close = [&]()
+					{
+						if (open && stretchTo - stretchFrom > 1.0)
+						{
+							if ((int)out->walls.size() >= kMostWallFeet)
+							{
+								if (refused)
+								{
+									(*refused)++;
+								}
+							}
+							else
+							{
+								FloodSnow::SnowWallFoot foot = { (float)(ax + ux * stretchFrom), (float)(az + uz * stretchFrom), (float)(ax + ux * stretchTo), (float)(az + uz * stretchTo), fi, (float)stretchHeight };
+								out->walls.push_back(foot);
+							}
+						}
+
+						open = false;
+						stretchHeight = 1e30;
+					};
+
+					for (size_t k = 0; k + 1 < breaks.size(); k++)
+					{
+						const double s0 = breaks[k], s1 = breaks[k + 1];
+
+						if (!(s1 - s0 > 0.5))
+						{
+							continue;
+						}
+
+						double bottom0, top0, bottom1, top1;
+						bool stands = crossSection(s0, &bottom0, &top0) && crossSection(s1, &bottom1, &top1);
+
+						if (stands)
+						{
+							const double floor0 = floorAt(s0), floor1 = floorAt(s1);
+							const double rise0 = floor0 - top0, rise1 = floor1 - top1;   // y grows down: the wall's top is above the floor when its y is smaller
+
+							stands = bottom0 >= floor0 - (double)kWallFootSlack && bottom1 >= floor1 - (double)kWallFootSlack && rise0 >= (double)kWallLeast && rise1 >= (double)kWallLeast;
+
+							if (stands)
+							{
+								if (!open)
+								{
+									open = true;
+									stretchFrom = s0;
+								}
+
+								stretchTo = s1;
+								stretchHeight = std::min(stretchHeight, std::min(rise0, rise1));
+								continue;
+							}
+						}
+
+						close();
+					}
+
+					close();
+				}
+			}
+		}
+	}
 }
 
 // THE LEVEL'S EXACT CUT, made once at the level's start (avpx_rain_roofs_level.cpp: AvPxSnowCut_Make, after AvPxBuildUp_Make, whenever the level snows): the ground's one indexed mesh
 // (corners and indices, as FloodSnowCorner: v the exact distance in mm to the nearest end of the snow, no flag), a number that moves each time it is made, and the rims and cover edges
 // of that ground as segments for whoever puts something along the snow's end. Empty when not made.
-static const int kAvPxSnowCutMostCorners = 2000000;
-static const int kAvPxSnowCutMostIndices = 6000000;
+// the mesh's caps are the ground's own (flood_snow_view.h Grid(): 2 million corners and 6 million indices at the default 250 mm grid, scaled for a test's finer one under a hard ceiling)
+inline int AvPxSnowCutMostCorners() { return FloodSnow::Grid().groundVertices; }
+inline int AvPxSnowCutMostIndices() { return FloodSnow::Grid().groundIndices; }
 extern std::vector<FloodSnowCorner> AvPxSnowCutCorners;
 extern std::vector<uint32_t> AvPxSnowCutIndices;
 extern unsigned AvPxSnowCutVersion;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
 extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
+
+// THE CUT'S OUTLINE: the ONE place where the snow's ground ends, as exact segments, made with the cut (AvPxSnowCut_Make). Whoever sets a height or a distance from the end of the snow reads it here
+// and searches no other list. A segment lies on its floor's plane: both ends have the y of that floor there (so a vertex on the outline sits at lift 0 on its own floor, by construction), and
+// the way out is the unit vector across it, flat, away from the snow. Seams between floors of the same ground are never in it.
+//   kind kAvPxOutlineFloorEnd: a floor's end with no same ground beyond (a drop, or nothing)
+//   kind kAvPxOutlineCover:    a cover edge: the straight-down shadow of a roof or beam on the floor
+//   kind kAvPxOutlineWallFoot: a floor's end with a wall standing on it (SnowArea::FindWallFeet: a near-vertical polygon along the end, rising from the floor), wallHeight its height over the floor
+static const int kAvPxOutlineFloorEnd = 0;
+static const int kAvPxOutlineCover = 1;
+static const int kAvPxOutlineWallFoot = 2;
+
+struct AvPxSnowOutlineSeg
+{
+	float ax, ay, az, bx, by, bz;   // the two ends, world mm, y down, each on its floor's plane
+	float outX, outZ;               // the unit way out, flat
+	int floor;                      // its place in FloodSnow_Source()->floors
+	int kind;                       // kAvPxOutlineFloorEnd, kAvPxOutlineCover or kAvPxOutlineWallFoot
+	float wallHeight;               // mm: for a wall foot, the lowest the wall's top is over the floor along the stretch; 0 for the others
+};
+
+extern std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;
 void AvPxSnowCut_Make();
 
 // THE CUT OF SOME FLOORS AGAINST A LEVEL LIST OF THE CALLER'S (a morph door in another state): AvPxSnowCut_ClipFloors cuts just the floors "floors" names (their numbers in FloodSnow_Source()'s list)

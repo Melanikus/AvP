@@ -14,9 +14,13 @@
 #include "flood_snow_view.h"   // the build-up's floors, for the ground under a polygon (FloodSnow_Source)
 #include "sky_volumes.h"
 #include "snow_area.h"
+#include "snow_cover.h"   // AvPxSnowWallFoot_Keep: whether the snow keeps its height at a wall's foot
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
+#include <array>
+#include <map>
+#include <set>
 #include <string.h>
 #include <string>
 
@@ -352,7 +356,13 @@ std::vector<uint32_t> AvPxSnowCutIndices;
 unsigned AvPxSnowCutVersion = 0;
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that ground: the floors' own ends over a drop and the cover edges (segment, the way out, the floor)
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
+std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;         // the cut's outline as exact segments on their floors' planes (snow_area.h)
 std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;       // the steps of 12 to 45 cm the ground has a skirt on: the stretch along the high floor's end, the two floors, the drop
+
+bool AvPxSnowCutSize_Set(long millimetres)
+{
+	return FloodSnow::SetGridCell((float)millimetres);
+}
 
 void AvPxSnowCut_Make()
 {
@@ -361,6 +371,7 @@ void AvPxSnowCut_Make()
 	AvPxSnowCutRims.clear();
 	AvPxSnowCutCoverEdges.clear();
 	AvPxSnowCutSkirts.clear();
+	AvPxSnowCutOutline.clear();
 	AvPxSnowCutVersion++;
 
 	FloodSnowSource const *const source = FloodSnow_Source();
@@ -406,6 +417,11 @@ void AvPxSnowCut_Make()
 	stats.debugLimit = 4000;
 	SnowArea::Build(source->floors, source->floorCount, occluders, &area, &stats);
 	stats.notes = nullptr;
+
+	// THE WALL FEET, found here with the cut and before the ground is built (it reads them from the area: a wall standing on a floor's end keeps the snow's height there)
+	int wallFeetRefused = 0;
+
+	SnowArea::FindWallFeet(source->floors, source->floorCount, skyPolygons, &area, &wallFeetRefused);
 
 	{
 		auto const overDoors = [&](FloodSnowFloorView const &f)
@@ -479,14 +495,14 @@ void AvPxSnowCut_Make()
 		std::vector<FloodSnow::SnowSkirt> skirts;
 
 		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells);
-		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims, &skirts);
+		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims, &skirts, AvPxSnowWallFoot_Keep());
 
 		if (mesh.corners.empty())
 		{
 			continue;
 		}
 
-		if (AvPxSnowCutCorners.size() + mesh.corners.size() > (size_t)kAvPxSnowCutMostCorners || AvPxSnowCutIndices.size() + mesh.indices.size() > (size_t)kAvPxSnowCutMostIndices)
+		if (AvPxSnowCutCorners.size() + mesh.corners.size() > (size_t)AvPxSnowCutMostCorners() || AvPxSnowCutIndices.size() + mesh.indices.size() > (size_t)AvPxSnowCutMostIndices())
 		{
 			cappedMaps++;   // this map's ground would pass the caps: it is left out (the map's way keeps it)
 			continue;
@@ -507,12 +523,114 @@ void AvPxSnowCut_Make()
 		mapsMade++;
 	}
 
+	// THE OUTLINE (snow_area.h AvPxSnowCutOutline): every rim of the made ground on its floor's plane, told apart as a cover edge (it is one of the cut's own), a wall foot (it lies along one of
+	// area.walls, found with the cut before the ground was built) or a plain floor end. No second search: the segments are the ones the ground was built from.
+	{
+		auto bits = [](float v) { int b = 0; memcpy(&b, &v, sizeof b); return b; };
+		std::set<std::array<int, 5> > coverKeys;
+		std::map<int, std::vector<int> > wallsOfFloor;
+
+		for (FloodSnow::SnowRimSeg const &e : area.edges)
+		{
+			coverKeys.insert({ bits(e.ax), bits(e.az), bits(e.bx), bits(e.bz), e.floor });
+		}
+
+		for (size_t w = 0; w < area.walls.size(); w++)
+		{
+			wallsOfFloor[area.walls[w].floor].push_back((int)w);
+		}
+
+		long long wallFeet = 0, coverCount = 0;
+
+		AvPxSnowCutOutline.reserve(AvPxSnowCutRims.size());
+
+		for (FloodSnow::SnowRimSeg const &r : AvPxSnowCutRims)
+		{
+			if (r.floor < 0 || r.floor >= source->floorCount)
+			{
+				continue;
+			}
+
+			FloodSnowFloorView const &floorView = source->floors[r.floor];
+			AvPxSnowOutlineSeg seg;
+
+			seg.ax = r.ax;
+			seg.az = r.az;
+			seg.bx = r.bx;
+			seg.bz = r.bz;
+			seg.ay = FloodSnow::FloorPlaneY(floorView, r.ax, r.az);
+			seg.by = FloodSnow::FloorPlaneY(floorView, r.bx, r.bz);
+			seg.outX = r.outX;
+			seg.outZ = r.outZ;
+			seg.floor = r.floor;
+			seg.kind = kAvPxOutlineFloorEnd;
+			seg.wallHeight = 0.0f;
+
+			if (coverKeys.count({ bits(r.ax), bits(r.az), bits(r.bx), bits(r.bz), r.floor }))
+			{
+				seg.kind = kAvPxOutlineCover;
+				coverCount++;
+			}
+			else
+			{
+				// a wall foot of this floor that this end's middle lies on (within 2 mm across it, along it)
+				float const mx = 0.5f * (r.ax + r.bx), mz = 0.5f * (r.az + r.bz);
+				auto const own = wallsOfFloor.find(r.floor);
+
+				if (own != wallsOfFloor.end())
+				{
+					for (int index : own->second)
+					{
+						FloodSnow::SnowWallFoot const &foot = area.walls[(size_t)index];
+						float const ex = foot.bx - foot.ax, ez = foot.bz - foot.az;
+						float const length = sqrtf(ex * ex + ez * ez);
+
+						if (!(length > 1.0f))
+						{
+							continue;
+						}
+
+						float const along = ((mx - foot.ax) * ex + (mz - foot.az) * ez) / length;
+						float const across = fabsf((mx - foot.ax) * (-ez / length) + (mz - foot.az) * (ex / length));
+
+						if (along >= -2.0f && along <= length + 2.0f && across <= 2.0f)
+						{
+							seg.kind = kAvPxOutlineWallFoot;
+							seg.wallHeight = foot.height;
+							wallFeet++;
+							break;
+						}
+					}
+				}
+			}
+
+			AvPxSnowCutOutline.push_back(seg);
+		}
+
+		LogString("AvPx snow cut: the outline: " + std::to_string(AvPxSnowCutOutline.size()) + " segments on their floors' planes, " + std::to_string(coverCount) + " cover edges, " + std::to_string(wallFeet) +
+		          " with a wall's foot along them (of " + std::to_string(area.walls.size()) + " wall feet found, " + std::to_string(wallFeetRefused) + " past the cap), the rest floor ends with no same ground beyond");
+	}
+
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)perSecond;
 
 	LogString("AvPx snow cut: " + std::to_string(stats.cutFloors) + " of " + std::to_string(stats.floors) + " floors cut by " + std::to_string(stats.occluders) + " polygons above them (" +
 	          std::to_string(stats.cuts) + " cuts, " + std::to_string(stats.pairsTested) + " floor-and-polygon pairs near), " + std::to_string(stats.pieces) + " pieces, " + std::to_string(stats.coverEdges) +
 	          " cover edges, " + std::to_string(rimsTotal) + " rims in all; the ground: " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " + std::to_string(AvPxSnowCutIndices.size() / 3) +
-	          " triangles from " + std::to_string(mapsMade) + " maps, " + std::to_string(AvPxSnowCutSkirts.size()) + " skirts (steps of 12 to 45 cm); caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
-	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(stats.noSnowFloors) + " floors given no snow (" + std::to_string(stats.refusedCandidates) + " past " + std::to_string(SnowArea::kMostCandidates) + " polygons over them, " + std::to_string(stats.refusedPieces) + " past " + std::to_string(SnowArea::kMostPiecesAFloor) + " pieces), " + std::to_string(stats.ignoredOccluders) + " polygons past the " + std::to_string(SnowArea::kMostUsed) + " largest of a floor ignored, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(kAvPxSnowCutMostCorners) +
-	          " corners, " + std::to_string(kAvPxSnowCutMostIndices) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
+	          " triangles from " + std::to_string(mapsMade) + " maps, " + std::to_string(AvPxSnowCutSkirts.size()) + " skirts (steps of 2 to 45 cm, from the mesh's own open edges); caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
+	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(stats.noSnowFloors) + " floors given no snow (" + std::to_string(stats.refusedCandidates) + " past " + std::to_string(SnowArea::kMostCandidates) + " polygons over them, " + std::to_string(stats.refusedPieces) + " past " + std::to_string(SnowArea::kMostPiecesAFloor) + " pieces), " + std::to_string(stats.ignoredOccluders) + " polygons past the " + std::to_string(SnowArea::kMostUsed) + " largest of a floor ignored, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(AvPxSnowCutMostCorners()) +
+	          " corners, " + std::to_string(AvPxSnowCutMostIndices()) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
+
+	// THE GRID, for a test that makes it finer (-rendersnowcutsize): what was made at this size, how long it took, and whether a cap was reached (then pieces were left coarse or not made, and the picture says less)
+	LogString("AvPx snow cut: the grid is " + std::to_string((int)FloodSnow::Grid().cell) + " mm (the default is " + std::to_string((int)FloodSnow::kFineCell) + "): " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " +
+	          std::to_string(AvPxSnowCutIndices.size() / 3) + " triangles, built in " + std::to_string(ms) + " ms in all; caps " + std::to_string(AvPxSnowCutMostCorners()) + " corners and " + std::to_string(AvPxSnowCutMostIndices()) +
+	          " indices (the cut's own " + std::to_string(FloodSnow::Grid().fineVertices) + " and " + std::to_string(FloodSnow::Grid().fineIndices) + "), the fine cut's cap " + (fine.refusedCorners ? "REACHED" : "not reached") + ", " +
+	          std::to_string(fine.refusedPieces) + " pieces left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces, " + std::to_string(fine.droppedPieces) + " pieces not made for the ground's caps");
+
+	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
+	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
+	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam, " + std::to_string(fine.stepCorners) +
+	          " corners given across a step and " + std::to_string(fine.stepSkirts) + " skirts up the steps (2 to 45 cm), " + std::to_string(fine.stepsCapped) + " left for the caps; the outline: " +
+	          std::to_string(fine.outlineEdges) + " open edges (" + std::to_string((long long)(fine.outlineMm / 1000.0)) + " m), every corner's v measured to them, the snow on them lying on its floor; " +
+	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
+	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
 }

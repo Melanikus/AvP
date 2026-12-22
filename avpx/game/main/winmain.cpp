@@ -849,6 +849,21 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowAlphaTest_On() = true;
 			LogString("snow alpha test: on from the start (-rendersnowalphatest)");
 		}
+		// THE CUT'S GRID FOR A TEST, -dev -rendersnowcutsize=<mm> (snow_cover.h): the pieces the snow's ground is cut into, 250 mm when not said; 62 to 500 is taken, any other number is refused and the
+		// default stays. Meant for a test that looks at whether the bands are the grid (a finer grid shrinks them). The mesh's caps scale with it under a hard ceiling (added 2026-12-22 for the AvP port)
+		if (char const *const gridSwitch = devNumber("-rendersnowcutsize="))
+		{
+			long millimetres = 0;
+
+			if (CommandLineWholeNumber(gridSwitch + strlen("-rendersnowcutsize="), &millimetres) && AvPxSnowCutSize_Set(millimetres))
+			{
+				LogString("snow cut grid: " + std::to_string(millimetres) + " mm (-rendersnowcutsize=" + std::to_string(millimetres) + "), the mesh's caps scaled to match under a hard ceiling");
+			}
+			else
+			{
+				LogString("snow cut grid: -rendersnowcutsize= takes a whole number of millimetres from 62 to 500, so it stays 250");
+			}
+		}
 		// THE SNOW'S PROBE, -dev -rendersnowprobe=x,z (world mm; snow_tint.h): the log lists the cut's snow outline within 6 m of there once (added
 		// 2026-12-22 for the AvP port)
 		if (char const *const probeSwitch = devNumber("-rendersnowprobe="))
@@ -924,6 +939,32 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
+			}
+		}
+		// THE SNOW AT A WALL'S FOOT with the cut, -dev -rendersnowwallfoot=keep | end (snow_cover.h; keep when not said). Only those words, whole; anything
+		// else leaves keep and says so (added 2026-12-22 for the AvP port, a choice to be made by look)
+		if (char const *const wallSwitch = devNumber("-rendersnowwallfoot="))
+		{
+			char const *const value = wallSwitch + strlen("-rendersnowwallfoot=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 3 && strncmp(value, "end", 3) == 0)
+			{
+				AvPxSnowWallFoot_Keep() = false;
+				LogString("snow at a wall's foot: end (-rendersnowwallfoot=end): the snow comes down to its floor at every end of it, a wall's foot too");
+			}
+			else if (length == 4 && strncmp(value, "keep", 4) == 0)
+			{
+				LogString("snow at a wall's foot: keep (-rendersnowwallfoot=keep): against a wall tall enough to hide it, the snow keeps its height");
+			}
+			else
+			{
+				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
 			}
 		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
