@@ -108,6 +108,9 @@ namespace
 		unsigned version = 0xFFFFFFFFu;
 		unsigned madeAtFrame = 0;   // the frame it was last made, so a map that changes every frame is made again only every few
 		bool made = false;
+		IDirect3DIndexBuffer9 *indices = nullptr;   // the indexed ground's triangles (32-bit indices into buffer; FillIndexed); null: drawn unindexed
+		unsigned indexCapacity = 0;                  // indices the index buffer holds
+		unsigned indexUsed = 0;                      // indices drawn (three a triangle); 0: the layer is unindexed
 	};
 
 	struct ModuleBuffers
@@ -420,11 +423,22 @@ namespace
 		return true;
 	}
 
+	// Whether this card takes 32-bit indices, asked once per device (ReleaseAll forgets it): 0 not asked yet, 1 yes, -1 no (the ground is then drawn unindexed),
+	// and the highest corner number it can draw (D3DCAPS9.MaxVertexIndex)
+	int indices32 = 0;
+	unsigned long cardMostIndex = 0;
+	bool toldIndexFallback = false;
+
 	void Release(LayerBuffer &b)
 	{
 		if (b.buffer)
 		{
 			b.buffer->Release();
+		}
+
+		if (b.indices)
+		{
+			b.indices->Release();
 		}
 
 		b = LayerBuffer();
@@ -465,12 +479,15 @@ namespace
 		wallsBuiltFrom = nullptr;
 		wallsBuiltCount = 0;
 		buffersDevice = nullptr;
+		indices32 = 0;   // a new device is asked again
+		cardMostIndex = 0;
 	}
 
 	// Put these corners in the layer's buffer, making the buffer bigger when it has to be
 	bool Fill(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const std::vector<FloodSnowCorner> &corners)
 	{
 		b.used = 0;
+		b.indexUsed = 0;   // drawn unindexed from here on
 
 		if (corners.empty())
 		{
@@ -519,10 +536,165 @@ namespace
 		return true;
 	}
 
+	// The indexed ground (FloodSnow::SnowMesh) in the layer's two buffers, each made bigger when it has to be. A card that can't take 32-bit indices, or can't number
+	// this many corners, or won't make the index buffer, gets the same triangles unindexed (each corner written out per triangle: Fill, as before the index)
+	bool FillIndexed(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const FloodSnow::SnowMesh &mesh)
+	{
+		if (indices32 == 0)
+		{
+			D3DCAPS9 caps;
+			indices32 = SUCCEEDED(device->GetDeviceCaps(&caps)) && caps.MaxVertexIndex > 0xFFFF ? 1 : -1;
+			cardMostIndex = indices32 == 1 ? (unsigned long)caps.MaxVertexIndex : 0;
+		}
+
+		bool const fits = mesh.corners.size() <= (size_t)FloodSnow::kMostGroundVertices && mesh.indices.size() <= (size_t)FloodSnow::kMostGroundIndices
+			&& mesh.indices.size() % 3 == 0 && (mesh.corners.empty() || mesh.corners.size() - 1 <= (size_t)cardMostIndex);
+		bool made = false;
+
+		if (indices32 == 1 && fits)
+		{
+			made = true;
+
+			// the corners: every index must name one of them (the builder makes them so; checked again here, as nothing can catch a bad one on the card)
+			for (uint32_t const index : mesh.indices)
+			{
+				if (index >= mesh.corners.size())
+				{
+					made = false;
+					break;
+				}
+			}
+
+			if (made && (!b.buffer || b.capacity < mesh.corners.size()))
+			{
+				if (b.buffer)
+				{
+					b.buffer->Release();
+					b.buffer = nullptr;
+				}
+
+				unsigned const room = (unsigned)(mesh.corners.size() + mesh.corners.size() / 4 + 64);
+				b.capacity = 0;
+
+				if (SUCCEEDED(device->CreateVertexBuffer(room * (UINT)sizeof(FloodSnowCorner), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &b.buffer, NULL)))
+				{
+					b.capacity = room;
+				}
+				else
+				{
+					b.buffer = nullptr;
+					made = false;
+				}
+			}
+
+			if (made && (!b.indices || b.indexCapacity < mesh.indices.size()))
+			{
+				if (b.indices)
+				{
+					b.indices->Release();
+					b.indices = nullptr;
+				}
+
+				unsigned const room = (unsigned)(mesh.indices.size() + mesh.indices.size() / 4 + 192);
+				b.indexCapacity = 0;
+
+				if (SUCCEEDED(device->CreateIndexBuffer(room * 4u, D3DUSAGE_WRITEONLY, D3DFMT_INDEX32, D3DPOOL_MANAGED, &b.indices, NULL)))
+				{
+					b.indexCapacity = room;
+				}
+				else
+				{
+					b.indices = nullptr;
+					indices32 = -1;   // the card says yes but won't make one: unindexed from now on
+					made = false;
+				}
+			}
+
+			void *into = nullptr;
+
+			if (made && !mesh.corners.empty())
+			{
+				if (SUCCEEDED(b.buffer->Lock(0, (UINT)(mesh.corners.size() * sizeof(FloodSnowCorner)), &into, 0)) && into)
+				{
+					memcpy(into, mesh.corners.data(), mesh.corners.size() * sizeof(FloodSnowCorner));
+					b.buffer->Unlock();
+				}
+				else
+				{
+					made = false;
+				}
+			}
+
+			into = nullptr;
+
+			if (made && !mesh.indices.empty())
+			{
+				if (SUCCEEDED(b.indices->Lock(0, (UINT)(mesh.indices.size() * sizeof(uint32_t)), &into, 0)) && into)
+				{
+					memcpy(into, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
+					b.indices->Unlock();
+				}
+				else
+				{
+					made = false;
+				}
+			}
+
+			if (made)
+			{
+				b.used = (unsigned)mesh.corners.size();
+				b.indexUsed = (unsigned)mesh.indices.size();
+				b.made = true;
+				return true;
+			}
+		}
+
+		// THE FALLBACK: the same triangles, unindexed
+		if (!toldIndexFallback)
+		{
+			LogString("AvPx snow: the ground is drawn unindexed (" + std::string(indices32 != 1 ? "the card takes no 32-bit indices or wouldn't make an index buffer" :
+			          !fits ? "its corners or indices passed a cap" : "its buffers wouldn't take it") + ")");
+			toldIndexFallback = true;
+		}
+
+		if (b.indices)
+		{
+			b.indices->Release();
+			b.indices = nullptr;
+			b.indexCapacity = 0;
+		}
+
+		std::vector<FloodSnowCorner> flat;
+		flat.reserve(mesh.indices.size() <= (size_t)FloodSnow::kMostLayerCorners ? mesh.indices.size() : 0);
+
+		for (uint32_t const index : mesh.indices)
+		{
+			if (index < mesh.corners.size())
+			{
+				flat.push_back(mesh.corners[index]);
+			}
+		}
+
+		flat.resize(flat.size() - flat.size() % 3);   // whole triangles only (a bad index above dropped a corner)
+		return Fill(device, b, flat);
+	}
+
 	void Draw(LPDIRECT3DDEVICE9 device, LayerBuffer const &b)
 	{
 		if (!b.buffer || b.used < 3)
 		{
+			return;
+		}
+
+		if (b.indices && b.indexUsed >= 3)
+		{
+			// the indexed ground: every one of its draws goes this way (the snow's, the flood's and the flood's mask)
+			if (SUCCEEDED(device->SetStreamSource(0, b.buffer, 0, sizeof(FloodSnowCorner))) && SUCCEEDED(device->SetIndices(b.indices)))
+			{
+				device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, b.used, 0, b.indexUsed / 3);
+				cornersDrawn += b.indexUsed;
+			}
+
 			return;
 		}
 
@@ -934,19 +1106,27 @@ void AvPxFloodSnow_DrawOnCard()
 			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
-				made.clear();
+				FloodSnow::SnowMesh ground;
 				FloodSnow::SnowFineStats fineStats;
-				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &made, &fineStats);
+				auto const groundStarted = std::chrono::steady_clock::now();
+				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &ground, &fineStats);
+				double const groundMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - groundStarted).count();
+
+				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::kMostGroundVertices) + "), " +
+				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::kMostGroundIndices) +
+				          "), " + std::to_string(fineStats.weldedAway) + " copies welded away, " + std::to_string(fineStats.droppedPieces) + " pieces not made for the caps, made in " +
+				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string()));
 
 				if (FloodSnow::kFineCut)
 				{
-					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
-					          ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round, no rim near), " + std::to_string(made.size()) + " corners in all (the cut stops at " +
-					          std::to_string(FloodSnow::kMostFineCorners) + "), " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
-					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
+					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs and near the rims: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " +
+					          std::to_string(fineStats.madePieces) + ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round, no rim near), " +
+					          std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
+					          (fineStats.refusedCorners ? ", the cut's cap (" + std::to_string(FloodSnow::kMostFineVertices) + " corners or " + std::to_string(FloodSnow::kMostFineIndices) +
+					           " indices) was reached, so the cells after it in the map's order (rows of growing z) kept 1 m pieces" : ""));
 				}
 
-				failed = !Fill(device, mb.snow, made) || failed;
+				failed = !FillIndexed(device, mb.snow, ground) || failed;
 				mb.snow.version = m.version;
 				mb.snow.madeAtFrame = framesDrawn;
 				worked = true;
