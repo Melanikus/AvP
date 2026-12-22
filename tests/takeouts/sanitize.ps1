@@ -59,10 +59,15 @@ $base = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'avp-sanitize' } else
 # a 64-bit run has a folder of its own beside the 32-bit one's, so neither empties the other
 if ($Platform -ceq 'x64') { $base = "$base-x64" }
 $out = Join-Path $base $Test
+
+# The sanitizer's own library, by the platform's name for it
+$sanitizerLibrary = if ($Platform -ceq 'x64') { 'clang_rt.asan_dynamic-x86_64.dll' } else { 'clang_rt.asan_dynamic-i386.dll' }
+
 if ($Mode -ceq 'run')
 {
-    # a run takes the folder a build left, with its program and the sanitizer's library beside it, and changes none of it
-    foreach ($needed in 't.exe', $(if ($Platform -ceq 'x64') { 'clang_rt.asan_dynamic-x86_64.dll' } else { 'clang_rt.asan_dynamic-i386.dll' }))
+    # a run takes the folder a build left, with its program and the sanitizer's library beside it, and changes none of it. A build writes build-seconds.txt last, once every check
+    # of it has passed, so a folder without it is a build that stopped part way, and is not run
+    foreach ($needed in 't.exe', $sanitizerLibrary, 'build-seconds.txt')
     {
         if (-not (Test-Path -LiteralPath (Join-Path $out $needed) -PathType Leaf)) { throw "there is no build of $Test to run: $needed isn't in $out (-Mode build makes it)" }
     }
@@ -222,7 +227,6 @@ function Show-WhatWasSaid([string]$what, [string[]]$files)
 # The address sanitizer's own library: the part that watches every read and write while a test runs. Any program linked with the
 # sanitizer loads it, even one with none of its code compiled with it (run 42493315111), so loading it proves nothing about what's
 # watched. What does is below: the mark each object compiled with the sanitizer carries.
-$sanitizerLibrary = if ($Platform -ceq 'x64') { 'clang_rt.asan_dynamic-x86_64.dll' } else { 'clang_rt.asan_dynamic-i386.dll' }
 
 # The address sanitizer's own library has to be beside the program, and it's on the path once Visual Studio is set up
 function Copy-SanitizerLibrary([string]$to)
@@ -438,7 +442,7 @@ else
 {
     $buildSeconds = 0.0
     $seconds = Join-Path $out 'build-seconds.txt'
-    if (Test-Path -LiteralPath $seconds -PathType Leaf) { [void][double]::TryParse([System.IO.File]::ReadAllText($seconds), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$buildSeconds) }
+    [void][double]::TryParse([System.IO.File]::ReadAllText($seconds), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$buildSeconds)
     Add-Lap 'finding the build to run'
 }
 

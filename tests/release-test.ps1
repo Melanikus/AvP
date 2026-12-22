@@ -4497,6 +4497,25 @@ $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem
 Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
 Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+# A RUN TAKES ONLY A FINISHED BUILD (2026-12-21): -Mode run needs the program, the sanitizer's library and build-seconds.txt, which a build writes last, after every check of it.
+# sanitize.ps1 -Mode run is started on a folder that has the first two and not the third (no compiler is used: the refusal comes before anything is set up), then on one with all three but no program
+$runFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('sanitize-run-' + [guid]::NewGuid().ToString('N'))
+$keptRunnerTemp = $env:RUNNER_TEMP
+$env:RUNNER_TEMP = $runFolder
+$runOut = Join-Path $runFolder 'avp-sanitize\fail_test'
+New-Item -ItemType Directory -Path $runOut -Force | Out-Null
+foreach ($file in 't.exe', 'clang_rt.asan_dynamic-i386.dll') { [System.IO.File]::WriteAllText((Join-Path $runOut $file), '') }
+$powershellProgram = (Get-Process -Id $PID).Path
+$unfinishedSaid = (& $powershellProgram -NoProfile -NonInteractive -File (Join-Path $repository 'tests/takeouts/sanitize.ps1') fail_test -Mode run 2>&1 | Out-String)
+$unfinishedCode = $LASTEXITCODE
+Remove-Item -LiteralPath (Join-Path $runOut 't.exe') -Force
+[System.IO.File]::WriteAllText((Join-Path $runOut 'build-seconds.txt'), '1')
+$noProgramSaid = (& $powershellProgram -NoProfile -NonInteractive -File (Join-Path $repository 'tests/takeouts/sanitize.ps1') fail_test -Mode run 2>&1 | Out-String)
+$noProgramCode = $LASTEXITCODE
+$env:RUNNER_TEMP = $keptRunnerTemp
+Remove-Item -LiteralPath $runFolder -Recurse -Force
+Check ($unfinishedCode -eq 2 -and $unfinishedSaid.Contains('there is no build of fail_test to run: build-seconds.txt isn''t in')) 'sanitize.ps1 -Mode run refuses a folder with a program and the sanitizer''s library but no build-seconds.txt (a build that stopped part way), and gives back 2'
+Check ($noProgramCode -eq 2 -and $noProgramSaid.Contains('there is no build of fail_test to run: t.exe isn''t in')) 'and one with no program, and gives back 2'
 # A BUILD THAT FAILS DOES NOT STOP THE PART (2026-12-21): its test is named and its run is skipped, and the other builds finish, so a run shows every test that needs work.
 # The step's own function Complete-Build is taken out of tests.yml and tried on a build that failed and on one that passed (a stand-in for each process; nothing is built or killed).
 $completeBuild = [regex]::Match($sanitizerJob, '(?ms)^ {10}function Complete-Build.*?^ {10}\}\n').Value
