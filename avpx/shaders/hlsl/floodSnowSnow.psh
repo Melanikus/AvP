@@ -155,7 +155,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float change = Trail.w * (readPrint((In.World.xz - Trail.xy) * Trail.z) * 65535.0f - 1000.0f);
     float sky = FineOn.x > 0.5f ? readFine(In.Tex0.zw) : map.g;   // open to the sky here: from the 25 cm mask when there is one, else the cells' 1 m
     // where the sky closes, the snow ends in a smooth curve; WITH THE STENCIL (FineOn.y 1) the stencil says where, so here only the taper's thinning (FineOn.z)
-    float open  = FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : smoothstep(0.3f, 0.7f, sky);
+    // WITH THE CUT (FineOn.y 2) the snow's ground is exactly the open area: the snow fades in over its first 2 cm from an edge (the corner's exact
+    // distance v), so what lies on or past an edge (the pieces' 5 cm grow past a cover edge) never shows as a white strip under a roof's edge
+    float edgeDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
+    float open  = FineOn.y > 1.5f ? saturate(edgeDistance / 20.0f) : (FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : smoothstep(0.3f, 0.7f, sky));
     float level = map.b;                            // the level's light here
 
     // the spot: where the depth is over the noise, with a soft edge

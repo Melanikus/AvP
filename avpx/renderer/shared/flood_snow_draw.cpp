@@ -1686,7 +1686,7 @@ void AvPxFloodSnow_DrawOnCard()
 				float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
 				float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
 				float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
-				float const fineOn[4] = { fine ? 1.0f : 0.0f, (byStencil || byCut) ? 1.0f : 0.0f, taper ? 1.0f : 0.0f, 0.0f };
+				float const fineOn[4] = { fine ? 1.0f : 0.0f, byCut ? 2.0f : (byStencil ? 1.0f : 0.0f), taper ? 1.0f : 0.0f, 0.0f };   // y: 2 the cut, 1 the stencil
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
 				device->SetPixelShaderConstantF(6, fineSize, 1);
 				device->SetPixelShaderConstantF(7, fineOn, 1);
