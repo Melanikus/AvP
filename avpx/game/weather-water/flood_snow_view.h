@@ -123,6 +123,11 @@ struct FloodSnowSource
 	const struct FloodSnowCorner *skyVolumes;   // the sky's shadow volumes (snow_cover.h): closed prisms as triangles, made once at load; null when not made
 	int skyVolumeCorners;                       // how many corners (three a triangle)
 	unsigned skyVolumesVersion;                 // changes when they are made again
+	const struct FloodSnowCorner *cutGround;    // the cut's ground (snow_cover.h): the level's open area, exact, cut at 25 cm, made once at load; null when not made
+	int cutGroundCorners;                       // how many corners
+	const uint32_t *cutGroundIndices;           // three a triangle, each under cutGroundCorners
+	int cutGroundIndexCount;                    // how many indices
+	unsigned cutGroundVersion;                  // changes when it is made again
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer

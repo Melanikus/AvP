@@ -822,7 +822,7 @@ int Game_Main(char *lpCmdLine)
 			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
 				"the side snow green, the flood cyan");
 		}
-		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=stencil | map (snow_cover.h; the map when not said). Only those two
+		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the map when not said). Only those
 		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
 		if (char const *const coverSwitch = devNumber("-rendersnowcover="))
 		{
@@ -839,13 +839,18 @@ int Game_Main(char *lpCmdLine)
 				AvPxSnowCover_Stencil() = true;
 				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches");
 			}
+			else if (length == 3 && strncmp(value, "cut", 3) == 0)
+			{
+				AvPxSnowCover_Cut() = true;
+				LogString("snow cover: the cut (-rendersnowcover=cut): each floor less the straight-down shadow of the polygons above it is where the snow lies");
+			}
 			else if (length == 3 && strncmp(value, "map", 3) == 0)
 			{
 				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches");
 			}
 			else
 			{
-				LogString("snow cover: -rendersnowcover= takes stencil or map, so it stays the map");
+				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
 			}
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,

@@ -309,6 +309,11 @@ namespace
 	unsigned skyVolumesOnCard = 0xFFFFFFFFu;
 	bool toldNoStencilCover = false;   // the stencil's cover was asked for but can't be drawn (said once)
 
+	// THE CUT'S GROUND on the card (snow_cover.h; the source's cutGround, made once at load), indexed, put there again when its version moves
+	LayerBuffer cutGroundLayer;
+	unsigned cutGroundOnCard = 0xFFFFFFFFu;
+	bool toldNoCut = false;   // the cut was asked for but can't be drawn (said once)
+
 	bool WriteTrailMap(LPDIRECT3DDEVICE9 device, const FloodSnowTrailView &trail)
 	{
 		// the view is checked before a byte is copied: values, a size inside the cap and a texel with a side
@@ -502,6 +507,8 @@ namespace
 		trailVersion = 0xFFFFFFFFu;
 		Release(skyVolumeLayer);
 		skyVolumesOnCard = 0xFFFFFFFFu;
+		Release(cutGroundLayer);
+		cutGroundOnCard = 0xFFFFFFFFu;
 		Release(strips);
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
@@ -1328,6 +1335,22 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		}
 	}
 
+	// THE CUT'S GROUND (snow_cover.h): onto the card, indexed, when the cut decides the cover and its version moved (checked: corners and indices inside
+	// the ground's caps, a whole number of triangles; FillIndexed checks every index against the corners again)
+	if (AvPxSnowCover_Cut() && source->snow && source->cutGround && source->cutGroundIndices && source->cutGroundCorners >= 3
+		&& source->cutGroundCorners <= FloodSnow::kMostGroundVertices && source->cutGroundIndexCount >= 3 && source->cutGroundIndexCount % 3 == 0
+		&& source->cutGroundIndexCount <= FloodSnow::kMostGroundIndices)
+	{
+		if (cutGroundOnCard != source->cutGroundVersion || !cutGroundLayer.made)
+		{
+			FloodSnow::SnowMesh mesh;
+			mesh.corners.assign(source->cutGround, source->cutGround + source->cutGroundCorners);
+			mesh.indices.assign(source->cutGroundIndices, source->cutGroundIndices + source->cutGroundIndexCount);
+			failed = !FillIndexed(device, cutGroundLayer, mesh) || failed;
+			cutGroundOnCard = source->cutGroundVersion;
+		}
+	}
+
 	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again)
 	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
 	{
@@ -1624,6 +1647,15 @@ void AvPxFloodSnow_DrawOnCard()
 			toldNoStencilCover = true;
 		}
 
+		// THE CUT'S COVER (snow_cover.h): asked for, and its ground on the card for this version of it
+		bool const byCut = AvPxSnowCover_Cut() && source->snow && cutGroundLayer.used >= 3 && source->cutGround && cutGroundOnCard == source->cutGroundVersion;
+
+		if (AvPxSnowCover_Cut() && source->snow && !byCut && !toldNoCut)
+		{
+			LogString("AvPx snow: the cut was asked for, but its ground isn't made, so the maps decide where the snow lies");
+			toldNoCut = true;
+		}
+
 		// Every map's ground, once (the stencil's way draws it more than once, with the card set between): its pictures, their sizes and the cover's mode
 		auto const drawGround = [&]()
 		{
@@ -1647,13 +1679,14 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
 
 				// floodSnowSnow.psh's FineSize and FineOn: the fine open mask's texels, and 1 to read the snow's edge from it (0: from the picture's green).
-				// With the stencil's cover (FineOn.y 1) the same samplers hold the taper instead, when there is one (FineOn.z 1)
+				// When the stencil or the cut decides where the snow lies (FineOn.y 1), the maps don't: with the stencil the same samplers hold the taper
+				// instead, when there is one (FineOn.z 1); with the cut, nothing (the corners' exact distance v thins the snow at its edges)
 				const bool fine = m.second.openFine != nullptr && view.fine >= 1;
-				const bool taper = byStencil && fine && m.second.openTaper != nullptr;
+				const bool taper = byStencil && !byCut && fine && m.second.openTaper != nullptr;
 				float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
 				float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
 				float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
-				float const fineOn[4] = { fine ? 1.0f : 0.0f, byStencil ? 1.0f : 0.0f, taper ? 1.0f : 0.0f, 0.0f };
+				float const fineOn[4] = { fine ? 1.0f : 0.0f, (byStencil || byCut) ? 1.0f : 0.0f, taper ? 1.0f : 0.0f, 0.0f };
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
 				device->SetPixelShaderConstantF(6, fineSize, 1);
 				device->SetPixelShaderConstantF(7, fineOn, 1);
@@ -1664,6 +1697,13 @@ void AvPxFloodSnow_DrawOnCard()
 
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+
+				if (byCut)
+				{
+					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
+					break;
+				}
+
 				Draw(device, m.second.snow);
 			}
 		};
