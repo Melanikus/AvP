@@ -1,0 +1,38 @@
+// floodSnowWall.vsh: the side snow's corners, on the walls and steep faces (flood_snow_walls.h). Written 2026-12-22 for the AvP port (the rain and snow
+// proof of concept). Nothing is lifted: the face is drawn where it is (a few mm off it, as made), and the pixel shader (floodSnowWall.psh) says where the
+// snow clings. The rest goes on to the pixel shader as it came.
+
+struct VS_INPUT
+{
+    float3 Position : POSITION;    // world x, y, z (y grows down), on the face
+    float4 Tex0     : TEXCOORD0;   // along the face (m), how high over the ground in front (m); the ground's place in the map's picture
+    float2 Down     : TEXCOORD1;   // the way out of the face, flat, its length 0.5 + 0.5 x windward
+};
+
+struct VS_OUTPUT
+{
+    float4 Position : POSITION;
+    float4 Tex0     : TEXCOORD0;
+    float4 World    : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float2 Down     : TEXCOORD2;
+};
+
+float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
+float4 ProjectionDown[4] : register(c3);    // the game's projection, read down its columns
+float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
+
+VS_OUTPUT vs_main(in VS_INPUT In)
+{
+    VS_OUTPUT Out;
+
+    float4 world = float4(In.Position, 1.0f);
+    float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
+    float4 onList = float4(view.x, -view.y, view.z, 1.0f);
+
+    Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
+    Out.Tex0  = In.Tex0;
+    Out.World = float4(In.Position, length(In.Position - Camera.xyz));
+    Out.Down  = In.Down;
+
+    return Out;
+}

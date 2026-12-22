@@ -1,0 +1,69 @@
+// floodSnowWall.psh: THE SIDE SNOW, per pixel on the walls and steep faces. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// The map's picture (flood_snow_draw.cpp WriteSnowMap) is read at the ground in front of the face: red the snow lying there (0 to 600 mm), green open to
+// the sky, blue the level's light there. That snow is how much has fallen, so the side snow grows with it and with the multiplier, and nothing is
+// remade. Over the face's own coordinates (along it, up it from its foot):
+//   - THE DRIFT MEETS IT: from the foot up to about 1.4 times the snow in front, with a soft, uneven top, so the ground's drift climbs the wall as a
+//     ramp, not a hard line;
+//   - THE PLASTER: streaky spots that join, the noise stretched downward, thicker low on the face and on a face turned into the wind, thinner than
+//     the ground's;
+//   - the look: the ground snow's white and blue hollows, in the level's own light there (no shadow of its own).
+
+struct PS_INPUT
+{
+    float4 Tex0  : TEXCOORD0;   // along the face (m), how high over the ground in front (m); the ground's place in the map's picture
+    float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float2 Down  : TEXCOORD2;   // the way out of the face, flat, its length 0.5 + 0.5 x windward
+};
+
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light, 0 to 1
+float4 Eye   : register(c1);
+sampler2D Map : register(s0);   // the map's picture
+
+// a number from 0 to 1 for a place, with no sine (light for the old compiler)
+float hash(float2 p)
+{
+    float3 p3 = frac(float3(p.xyx) * 0.1031f);
+    p3 += dot(p3, p3.yzx + 33.33f);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+float valueNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 map = tex2D(Map, In.Tex0.zw);
+    float depth = map.r * 600.0f;                   // the snow lying in front of the face, mm
+    float open  = smoothstep(0.3f, 0.7f, map.g);    // the ground in front is open to the sky
+    float level = map.b;                            // the level's light there
+    float along = In.Tex0.x;                        // m
+    float height = In.Tex0.y;                       // m over the ground in front
+    float windward = saturate(length(In.Down) * 2.0f - 1.0f);
+    float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
+
+    // THE DRIFT: the face is covered from its foot up to about 1.4 times the snow in front, the top uneven by a noise along the face
+    float driftTop = depth * 1.4f / 1000.0f + (valueNoise(float2(along * 2.5f, 3.7f)) - 0.5f) * 0.12f * fallen;
+    float drift = (1.0f - smoothstep(driftTop - 0.05f, driftTop + 0.05f, height)) * step(0.0f, height + 0.05f) * saturate(depth / 20.0f);
+
+    // THE PLASTER: streaks, the noise stretched downward (fine across, long down), thicker low on the face and into the wind
+    float streak = valueNoise(float2(along / 0.22f, height / 1.3f)) * 0.7f + valueNoise(float2(along / 0.08f + 11.3f, height / 0.45f)) * 0.3f;
+    float low = saturate(1.0f - height / 4.0f);
+    float amount = fallen * (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
+    float plaster = saturate((amount - streak * 0.85f) / 0.10f);
+
+    float cover = max(drift, plaster) * open;
+
+    // the look: as the ground's snow, white with blue hollows where it is thin (the streaks' edges), in the level's light
+    float3 white = float3(0.94f, 0.96f, 0.99f);
+    float3 hollow = float3(0.66f, 0.74f, 0.88f);
+    float3 colour = lerp(hollow, white, saturate(0.55f + max(drift, plaster) * 0.45f));
+    colour *= 0.08f + 0.92f * level;
+
+    float alpha = cover * saturate((70000.0f - In.World.w) / 20000.0f);
+    return float4(colour, alpha);
+}
