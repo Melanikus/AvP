@@ -984,6 +984,105 @@ namespace FloodSnow
 		return best;
 	}
 
+	// THE GROW, EDGE BY EDGE (the exact cut's way; the map's ground keeps GrowFloor's, radial). A floor's polygon is grown kSnowGrow outward so that a crack between two floors, or between
+	// two pieces of one floor, is covered. Radially, a piece poked that far past its COVER EDGES and its RIMS too, into the shadow or out over the drop, where the snow must end exactly. So
+	// here each edge is judged: an edge that lies on a rim or a cover edge of the same ground (three places along it, within 2 mm) stays exactly where it is; any other edge is a seam
+	// (same-ground snow lies across it) and is pushed out along its own outward normal; each corner is where its two shifted edges meet (held to four times the grow, for a sharp one).
+	// The polygon's outline may turn either way. cell: the cell the polygon is in (whose rims are looked at).
+	inline void GrowPerEdge(float *px, float *pz, int n, float grow, const SnowRims &rims, const FloodSnowFloorView *floors, const FloodSnowFloorView &f, size_t cell)
+	{
+		if (n < 3 || n > 16)
+		{
+			return;
+		}
+
+		float area = 0.0f;
+
+		for (int k = 0, j = n - 1; k < n; j = k++)
+		{
+			area += px[j] * pz[k] - px[k] * pz[j];
+		}
+
+		const float turn = area >= 0.0f ? 1.0f : -1.0f;   // the interior is on the left of an edge when the turn is positive
+		float nx[16], nz[16], offset[16];
+
+		for (int k = 0; k < n; k++)
+		{
+			const int j = (k + 1) % n;
+			const float ex = px[j] - px[k], ez = pz[j] - pz[k];
+			const float length = sqrtf(ex * ex + ez * ez);
+
+			nx[k] = length > 0.0f ? ez / length * turn : 0.0f;    // outward: to the right of a positive turn
+			nz[k] = length > 0.0f ? -ex / length * turn : 0.0f;
+			offset[k] = grow;
+
+			if (length > 0.0f && cell + 1 < rims.start.size())
+			{
+				int onRim = 0;
+
+				for (int sample = 1; sample <= 3; sample++)
+				{
+					const float t = 0.25f * (float)sample;
+					const float x = px[k] + ex * t, z = pz[k] + ez * t;
+
+					for (int r = rims.start[cell]; r < rims.start[cell + 1]; r++)
+					{
+						const SnowRimSeg &g = rims.segs[(size_t)rims.list[(size_t)r]];
+
+						if (RimIsOfThisGround(floors, g, f, x, z) && DistanceToSegment(x, z, g.ax, g.az, g.bx, g.bz) < 2.0f)
+						{
+							onRim++;
+							break;
+						}
+					}
+				}
+
+				if (onRim >= 2)
+				{
+					offset[k] = 0.0f;   // a rim or a cover edge: it stays where it is
+				}
+			}
+		}
+
+		float qx[16], qz[16];
+
+		for (int k = 0; k < n; k++)
+		{
+			const int p = (k + n - 1) % n;   // the edge before the corner (p to k) and the one after it (k to the next)
+			const float det = nx[p] * nz[k] - nz[p] * nx[k];
+			float dx, dz;
+
+			if (fabsf(det) > 0.05f)
+			{
+				// n_p . d = offset_p and n_k . d = offset_k, for the corner's move d
+				dx = (offset[p] * nz[k] - offset[k] * nz[p]) / det;
+				dz = (nx[p] * offset[k] - nx[k] * offset[p]) / det;
+			}
+			else
+			{
+				dx = nx[k] * offset[k];   // two edges in line: the one after it decides
+				dz = nz[k] * offset[k];
+			}
+
+			const float move = sqrtf(dx * dx + dz * dz);
+
+			if (move > 4.0f * grow)
+			{
+				dx *= 4.0f * grow / move;
+				dz *= 4.0f * grow / move;
+			}
+
+			qx[k] = px[k] + dx;
+			qz[k] = pz[k] + dz;
+		}
+
+		for (int k = 0; k < n; k++)
+		{
+			px[k] = qx[k];
+			pz[k] = qz[k];
+		}
+	}
+
 	// A piece of ground while it is cut into bands
 	struct SnowPoly
 	{
@@ -1373,7 +1472,14 @@ namespace FloodSnow
 						pz[c] = source.z[c];
 					}
 
-					GrowFloor(px, pz, n, kSnowGrow);
+					if (exact)
+					{
+						GrowPerEdge(px, pz, n, kSnowGrow, rims, floors, f, at);   // the exact cut's way: a rim and a cover edge stay where they are
+					}
+					else
+					{
+						GrowFloor(px, pz, n, kSnowGrow);
+					}
 					// cut to the cell grown by kSnowGrow on every side: the next cell's pieces are cut the same way, so the two overlap by that much and no
 					// hairline crack is left where their corners along the shared side don't line up (the stencil keeps the overlap from drawing twice)
 					n = ClipToSquare(px, pz, n, x0 - kSnowGrow, z0 - kSnowGrow, size + 2.0f * kSnowGrow);

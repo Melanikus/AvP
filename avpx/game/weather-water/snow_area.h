@@ -12,8 +12,9 @@
 // pieces of the same area is no edge) is a cover edge, judged in stretches of at most half a metre (so an edge half under a roof is right). Each says which way is OUT of the snow
 // (away from the piece), like a rim (flood_snow_view.h SnowRimSeg), so the ground's builder takes the cover edges as rims, and its shoulder, bands and distances follow.
 //
-// CAPS (a level is hostile input), counted in Stats: at most kMostCutsAFloor occluder triangles cut out of one floor, at most kMostPiecesAFloor pieces a floor, a piece of at most
-// kMostCorners corners, at most kMostPieces pieces and kMostEdges cover edges in all; a floor that passes one is left WHOLE (uncut, as it is without this), and counted.
+// CAPS (a level is hostile input), counted in Stats: at most kMostCandidates polygons that could lie over one floor (past it the floor is refused: NO SNOW on it, logged), of which
+// the kMostUsed LARGEST by projected area are cut out of it (the rest are ignored and counted), at most kMostPiecesAFloor pieces a floor (past it NO SNOW on it, logged), a piece of at
+// most kMostCorners corners (past it the floor is left whole), at most kMostPieces pieces and kMostEdges cover edges in all (past them a floor is left whole), all counted.
 // Pure: no game state, so a test can reach it.
 #ifndef SNOW_AREA_H
 #define SNOW_AREA_H
@@ -30,8 +31,10 @@
 namespace SnowArea
 {
 	static const int kMostCorners = 15;            // a piece's corners (the ground builder's cut to a cell takes at most 15)
-	static const int kMostCutsAFloor = 256;        // occluder triangles cut out of one floor
-	static const int kMostPiecesAFloor = 512;
+	static const int kMostCandidates = 4096;       // polygons that could lie over one floor
+	static const int kMostUsed = 256;              // of them, the largest by projected area are the ones cut out of it
+	static const int kMostCutsAFloor = 16384;      // occluder triangles cut out of one floor's pieces, in all (a safety under the two above)
+	static const int kMostPiecesAFloor = 1024;
 	static const int kMostPieces = 100000;         // in all
 	static const int kMostEdges = 400000;          // cover edges in all
 	static const float kLeastAbove = 100.0f;       // mm: an occluder is over a floor when it is at least this much higher over the middle of what it covers
@@ -49,6 +52,7 @@ namespace SnowArea
 	struct Occluder
 	{
 		double nx, ny, nz, d;     // its plane: nx x + ny y + nz z = d
+		float area = 0.0f;        // its triangles' area seen from above (mm2): the largest are used first
 		float low[2], high[2];    // its box in x, z
 		std::vector<float> tris;  // 6 numbers a triangle: x, z of each corner, the turn positive
 	};
@@ -63,6 +67,10 @@ namespace SnowArea
 		int droppedPieces = 0;      // under kLeastArea
 		int coverEdges = 0;
 		int refusedFloors = 0;      // left whole for passing a cap
+		int noSnowFloors = 0;       // given NO snow: past kMostCandidates (refusedCandidates) or kMostPiecesAFloor / kMostCutsAFloor (refusedPieces)
+		int refusedCandidates = 0;
+		int refusedPieces = 0;
+		int ignoredOccluders = 0;   // past the kMostUsed largest of a floor's candidates, in all
 		int refusedCorners = 0;     // of those, for a piece past kMostCorners
 		long long pairsTested = 0;  // floor and occluder boxes that overlapped
 	};
@@ -167,6 +175,8 @@ namespace SnowArea
 						tz[2] = sz;
 					}
 
+					o.area += 0.5f * fabsf(turn);
+
 					for (int k = 0; k < 3; k++)
 					{
 						o.tris.push_back(tx[k]);
@@ -246,9 +256,10 @@ namespace SnowArea
 
 	// Cuts floor f by the occluders into *out (its pieces, appended) and counts. Gives back false when a cap was passed (nothing of this floor is appended then: the caller keeps it
 	// whole); *changed is whether any occluder was cut out of it. The pieces are the turn positive.
-	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, Stats *stats)
+	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats)
 	{
 		*changed = false;
+		*noSnow = false;
 
 		if (f.corners < 3 || f.corners > kFloodSnowMostCorners)
 		{
@@ -314,14 +325,46 @@ namespace SnowArea
 		int droppedHere = 0;
 		bool refused = false;
 
-		for (size_t o = 0; o < occluders.size() && !refused; o++)
-		{
-			const Occluder &occ = occluders[o];
+		// the polygons that could lie over this floor (their box meets its box), and of them the kMostUsed largest
+		std::vector<size_t> candidates;
 
-			if (occ.high[0] < lowX || occ.low[0] > highX || occ.high[1] < lowZ || occ.low[1] > highZ)
+		for (size_t o = 0; o < occluders.size(); o++)
+		{
+			const Occluder &c = occluders[o];
+
+			if (!(c.high[0] < lowX || c.low[0] > highX || c.high[1] < lowZ || c.low[1] > highZ))
 			{
-				continue;
+				candidates.push_back(o);
 			}
+		}
+
+		if ((int)candidates.size() > kMostCandidates)
+		{
+			*noSnow = true;
+
+			if (stats)
+			{
+				stats->refusedCandidates++;
+			}
+
+			return true;
+		}
+
+		if ((int)candidates.size() > kMostUsed)
+		{
+			std::sort(candidates.begin(), candidates.end(), [&occluders](size_t a, size_t b) { return occluders[a].area > occluders[b].area; });
+
+			if (stats)
+			{
+				stats->ignoredOccluders += (int)candidates.size() - kMostUsed;
+			}
+
+			candidates.resize((size_t)kMostUsed);
+		}
+
+		for (size_t ci = 0; ci < candidates.size() && !refused && !*noSnow; ci++)
+		{
+			const Occluder &occ = occluders[candidates[ci]];
 
 			if (stats)
 			{
@@ -398,9 +441,19 @@ namespace SnowArea
 
 				if (cuts > kMostCutsAFloor || (int)pieces.size() > kMostPiecesAFloor)
 				{
-					refused = true;
+					if (!*noSnow && stats)
+					{
+						stats->refusedPieces++;   // once for the floor
+					}
+
+					*noSnow = true;
 				}
 			}
+		}
+
+		if (*noSnow)
+		{
+			return true;   // the caller gives the floor no snow
 		}
 
 		if (refused)
@@ -593,11 +646,23 @@ namespace SnowArea
 			}
 
 			std::vector<Piece> pieces;
-			bool changed = false;
+			bool changed = false, noSnow = false;
 
-			if (!CutFloor(floors[i], occluders, &pieces, &changed, &s) || !changed)
+			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s))
 			{
-				continue;   // refused (whole), or no occluder over it: the floor's outline is used
+				continue;   // refused (whole): the floor's outline is used
+			}
+
+			if (noSnow)
+			{
+				out->cut[(size_t)i] = 1;   // cut, with no pieces: no snow on this floor
+				s.noSnowFloors++;
+				continue;
+			}
+
+			if (!changed)
+			{
+				continue;   // no occluder over it: the floor's outline is used
 			}
 
 			if ((int)out->pieces.size() + (int)pieces.size() > kMostPieces)
