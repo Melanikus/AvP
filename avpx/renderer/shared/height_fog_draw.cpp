@@ -43,7 +43,11 @@ namespace
 	const float kThinFogPerMm = 1.0f / 150000.0f;
 	const float kLayerStrength = 9.0f;
 	const float kLayerShare = 0.1f;          // the layer: this share of the module's height, under its top
-	const float kFogFloor[3] = { 0.20f, 0.22f, 0.26f };   // the fog is never darker than this blue-grey, even under a black sky
+	// THE FOG'S COLOUR IS THE SKY'S (the backdrop's fill, d3d_render.cpp SkyLook_Colour: the sun's sky while a sun is up, else the level's black), never
+	// darker than this. With nothing in the sky it is NIGHT, and the fog is dark (asked for in these words, relayed: "Ok dark fog, not gray", "It's night if
+	// there is nothing in the sky"): a very dark night blue, so what is lit (a lamp, a flare, the snow's own light) shows through it by its distance and the
+	// fog adds no grey veil of its own. The one knob for how dark a night fog is (it was a blue-grey 0.20, 0.22, 0.26: a grey veil)
+	const float kFogFloor[3] = { 0.025f, 0.03f, 0.045f };
 
 	// THE CEILING'S PICTURE: one texel this many mm (at least), at most this many texels a side; blurred this far each way (mm), twice
 	const float kLeastCellMm = 1000.0f;
