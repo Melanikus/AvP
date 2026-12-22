@@ -76,7 +76,6 @@ float readPrint(float2 uv)
 sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m)
-float4 DoorBox[16] : register(c8);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down; grown round the opening)
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
 float readFine(float2 uv)
@@ -148,17 +147,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
-    // NO SNOW AGAINST A DOORWAY: cut away inside each doorway's (grown) box, easing in over 30 cm from its sides
-    float doorway = 1.0f;
-
-    for (int k = 0; k < 8; k++)
-    {
-        float3 outside3 = max(DoorBox[2 * k].xyz - In.World.xyz, In.World.xyz - DoorBox[2 * k + 1].xyz);
-        float outside = max(outside3.x, max(outside3.y, outside3.z));
-        doorway = min(doorway, lerp(1.0f, saturate(outside / 300.0f), DoorBox[2 * k].w));
-    }
-
-    float cover = smoothstep(-0.06f, 0.06f, over) * open * doorway;
+    float cover = smoothstep(-0.06f, 0.06f, over) * open;
 
     // LIGHTING THAT SHOWS THE HEIGHT (his words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
