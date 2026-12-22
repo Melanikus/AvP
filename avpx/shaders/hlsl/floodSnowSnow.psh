@@ -157,7 +157,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // own fineness, with no more noise to work out.
     // On the GROUND (Kind.x 1) the top is the smooth slope of the level there (Down) with the mound on it (below). On a DRAPE (Kind.x 0) the drawn
     // surface is the shape, so it is read as drawn.
-    float mound = moundHeight(depth, noise, xz) * hold * (Kind.x > 0.5f ? shoulder(In.Tex0.y) : 1.0f);   // on the ground, In.Tex0.y is the distance to the nearest rim, mm
+    // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
+    float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
+    float mound = moundHeight(depth, noise, xz) * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
     // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.

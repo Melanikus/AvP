@@ -1032,6 +1032,30 @@ namespace FloodSnow
 		return true;
 	}
 
+	// ---- THE FINE CUT: ONE PROOF OF THE ONE-MESH IDEA (added 2026-12-22 for the AvP port) ----
+	//
+	// The idea, asked for on 2026-12-22 in these words: the snow "should be really just soft bevel/extrude of the underlying polygons with a tesselation to make fluffy snow all over". As a proof,
+	// in a box of the level (the bunker's roof and its foot) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
+	// grid lines, so the vertex shader lifts the surface at every 25 cm instead of every metre: the lift's jumps (a coverage that ends, a drift against a pillar) then fall on
+	// 25 cm pieces, not 1 m triangles, and the shoulder rounds the ends. Every corner of a cut piece is marked (kFineFlag added to its v) so the shaders lift it by the 25 cm
+	// open mask (coverage) as well as the depth. Outside the box nothing changes. The cut is made once with the rest of the ground, and its caps are these (a hostile
+	// level must not make a mesh without end): at most kMostFinePieces pieces from one piece of ground, and at most kMostFineCorners corners in all; what is refused is counted.
+
+	static const bool kFineCut = true;                  // the proof is on
+	static const float kFineCell = 250.0f;              // mm: the cut's pieces
+	static const float kFineFlag = 4096.0f;             // added to v of a cut piece's corners (the shaders take it away again: v is under 1000 otherwise)
+	static const int kMostFinePieces = 1024;            // the most pieces one piece of ground may be cut into
+	static const int kMostFineCorners = 6000000;        // the most corners the ground may have, all pieces together, with the cut on
+	static const float kFineBox[4] = { -12000.0f, -12000.0f, 12000.0f, 12000.0f };   // the proof's box: x low, z low, x high, z high, in mm (the bunker's roof and its foot)
+
+	struct SnowFineStats
+	{
+		int cutPieces = 0;       // pieces of ground cut, and the pieces they gave
+		int madePieces = 0;
+		int refusedPieces = 0;   // pieces left uncut for passing kMostFinePieces
+		bool refusedCorners = false;   // the corner cap was reached: later pieces are left uncut
+	};
+
 	// The ground the snow of map m lies on (see the top of this part), made once: every floor in every cell of the band, cut to that cell, grown
 	// THE SMOOTH SLOPE FOR THE SNOW'S LIGHT: each cell's own floor's slope (its change of y over a metre along x and z), blurred over its neighbours a few
 	// times, so it runs on smoothly over a few metres. Lit from each floor's own plane, a slope made of many triangles (a hill) showed as flat triangles of
@@ -1144,7 +1168,7 @@ namespace FloodSnow
 	}
 
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
-	                            std::vector<FloodSnowCorner> *out)
+	                            std::vector<FloodSnowCorner> *out, SnowFineStats *fine = nullptr)
 	{
 		if (!ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
@@ -1278,6 +1302,87 @@ namespace FloodSnow
 						}
 					}
 
+					// THE FINE CUT, in the proof's box: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
+					bool fineCut = false;
+
+					if (kFineCut && x0 + size * 0.5f >= kFineBox[0] && x0 + size * 0.5f <= kFineBox[2] && z0 + size * 0.5f >= kFineBox[1] && z0 + size * 0.5f <= kFineBox[3])
+					{
+						if ((int)out->size() > kMostFineCorners)
+						{
+							if (fine)
+							{
+								fine->refusedCorners = true;
+							}
+						}
+						else
+						{
+							std::vector<SnowPoly> cutPieces = pieces;
+							bool refused = false;
+
+							for (int axis = 0; axis < 2 && !refused; axis++)
+							{
+								float lowest = 1e30f, highest = -1e30f;
+
+								for (int c = 0; c < n; c++)
+								{
+									const float at2 = axis == 0 ? px[c] : pz[c];
+									lowest = at2 < lowest ? at2 : lowest;
+									highest = at2 > highest ? at2 : highest;
+								}
+
+								const int first = (int)floorf(lowest / kFineCell) + 1, last = (int)floorf(highest / kFineCell);
+
+								for (int line = first; line <= last && !refused; line++)
+								{
+									std::vector<SnowPoly> next;
+
+									for (SnowPoly const &piece : cutPieces)
+									{
+										SnowPoly below, above;
+
+										if (!CutPoly(piece, axis == 0 ? 1.0f : 0.0f, axis == 0 ? 0.0f : 1.0f, (float)line * kFineCell, &below, &above))
+										{
+											next.push_back(piece);
+											continue;
+										}
+
+										if (below.n >= 3)
+										{
+											next.push_back(below);
+										}
+
+										if (above.n >= 3)
+										{
+											next.push_back(above);
+										}
+									}
+
+									cutPieces.swap(next);
+									refused = (int)cutPieces.size() > kMostFinePieces;
+								}
+							}
+
+							if (refused)
+							{
+								if (fine)
+								{
+									fine->refusedPieces++;
+								}
+							}
+							else
+							{
+								if (fine)
+								{
+									fine->cutPieces++;
+									fine->madePieces += (int)cutPieces.size();
+								}
+
+								pieces.swap(cutPieces);
+								fineCut = true;
+							}
+						}
+					}
+
 					for (SnowPoly const &piece : pieces)
 					{
 						FloodSnowCorner corners[kMostPoly];
@@ -1285,7 +1390,7 @@ namespace FloodSnow
 						for (int c = 0; c < piece.n; c++)
 						{
 							corners[c] = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-							corners[c].v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]);
+							corners[c].v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
 							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corners[c].downX, &corners[c].downZ);   // the smooth slope for the light
 						}
 

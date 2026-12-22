@@ -894,7 +894,16 @@ void AvPxFloodSnow_DrawOnCard()
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
 				made.clear();
-				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &made);
+				FloodSnow::SnowFineStats fineStats;
+				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &made, &fineStats);
+
+				if (FloodSnow::kFineCut)
+				{
+					LogString("AvPx snow: the fine cut (25 cm) in the proof's box: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
+					          ", " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
+					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
+				}
+
 				failed = !Fill(device, mb.snow, made) || failed;
 				mb.snow.version = m.version;
 				mb.snow.madeAtFrame = framesDrawn;
@@ -1128,15 +1137,16 @@ void AvPxFloodSnow_DrawOnCard()
 		DWORD const samplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
 		DWORD const samplerWanted[5] = { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
 		// (and the trail map's, stage 1, and the fine open mask's, stage 2, read the same way)
-		DWORD const samplers[4] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2 };
-		DWORD samplerWas[4][5];
+		// (and the fine open mask's again as the vertex shader's second sampler, for the fine cut's corners, read by hand from its four nearest texels: by the nearest here)
+		DWORD const samplers[5] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1 };
+		DWORD samplerWas[5][5];
 
-		for (int s = 0; s < 4; s++)
+		for (int s = 0; s < 5; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
 				device->GetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], &samplerWas[s][k]);
-				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], samplerWanted[k]);
+				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], (s == 4 && k < 2) ? D3DTEXF_POINT : samplerWanted[k]);
 			}
 		}
 
@@ -1194,6 +1204,9 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetPixelShaderConstantF(6, fineSize, 1);
 			device->SetPixelShaderConstantF(7, fineOn, 1);
 			device->SetTexture(2, fine ? m.second.openFine : NULL);
+			device->SetVertexShaderConstantF(9, fineSize, 1);   // floodSnowGround.vsh's FineSize and FineOn, and the mask as its second sampler
+			device->SetVertexShaderConstantF(10, fineOn, 1);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, fine ? m.second.openFine : NULL);
 
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
@@ -1405,10 +1418,11 @@ void AvPxFloodSnow_DrawOnCard()
 
 		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
 		device->SetTexture(1, NULL);
 		device->SetTexture(2, NULL);
 
-		for (int s = 0; s < 4; s++)
+		for (int s = 0; s < 5; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
