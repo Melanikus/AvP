@@ -1,0 +1,115 @@
+// flood_snow_source.cpp: where the flood and snow layers get their maps. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// It reads the build-up maps (avpx_weather_buildup.h: filled while it rains or snows) and hands the renderer a plain view of them (flood_snow_view.h), after
+// checking that each array holds every cell it claims to (a level is hostile input). The maps are read here, never written.
+#include "3dc.h"
+#include "inline.h"
+#include "flood_snow_view.h"
+#include "avpx_weather_buildup.h"
+
+#include <vector>
+
+namespace
+{
+	std::vector<FloodSnowModuleView> views;
+	std::vector<FloodSnowEdgeView> edgeViews;
+	std::vector<FloodSnowFloorView> floorViews;
+	FloodSnowSource source;
+}
+
+const FloodSnowSource *FloodSnow_Source()
+{
+	source.count = 0;
+	source.modules = nullptr;
+	source.edgeCount = 0;
+	source.edges = nullptr;
+	source.floorCount = 0;
+	source.floors = nullptr;
+	source.flood = false;
+	source.snow = false;
+
+	if (AvPxBuildUpModules.empty() || AvPxBuildUpLayers == 0)
+	{
+		return nullptr;
+	}
+
+	const size_t count = AvPxBuildUpModules.size() < (size_t)kFloodSnowMostModules ? AvPxBuildUpModules.size() : (size_t)kFloodSnowMostModules;
+	views.clear();
+
+	for (size_t i = 0; i < count; i++)
+	{
+		const AvPxBuildUpModule &m = AvPxBuildUpModules[i];
+		const size_t cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+		FloodSnowModuleView v;
+
+		v.module = m.module;
+		v.cellsX = m.cellsX;
+		v.cellsZ = m.cellsZ;
+		v.originX = m.originX;
+		v.originZ = m.originZ;
+		v.cellSize = m.cellSize;
+		v.version = m.version;
+
+		// each array has to hold every cell, or the module is passed over
+		const bool whole = cells > 0 && m.floor.size() >= cells && m.open.size() >= cells && m.water.size() >= cells && m.snow.size() >= cells;
+		v.water = whole ? m.water.data() : nullptr;
+		v.snow = whole ? m.snow.data() : nullptr;
+		v.open = whole ? m.open.data() : nullptr;
+		v.floor = whole ? m.floor.data() : nullptr;
+		views.push_back(v);
+	}
+
+	floorViews.clear();
+
+	for (size_t i = 0; i < AvPxBuildUpFloors.size() && i < (size_t)kFloodSnowMostFloors; i++)
+	{
+		const AvPxBuildUpFloor &f = AvPxBuildUpFloors[i];
+		FloodSnowFloorView v;
+
+		v.module = f.module;
+		v.corners = f.corners;
+		v.faceX = f.faceX;
+		v.faceY = f.faceY;
+		v.faceZ = f.faceZ;
+
+		for (int k = 0; k < kFloodSnowMostCorners; k++)
+		{
+			v.x[k] = f.x[k];
+			v.y[k] = f.y[k];
+			v.z[k] = f.z[k];
+		}
+
+		floorViews.push_back(v);
+	}
+
+	edgeViews.clear();
+
+	for (size_t i = 0; i < AvPxBuildUpLips.size() && edgeViews.size() < (size_t)kFloodSnowMostEdges; i++)
+	{
+		const AvPxBuildUpLip &l = AvPxBuildUpLips[i];
+		FloodSnowEdgeView e;
+
+		e.module = l.module;
+		e.x = l.x;
+		e.z = l.z;
+		e.nx = l.nx;
+		e.nz = l.nz;
+		e.width = l.width;
+		e.lipY = l.y;
+		e.footY = l.footY;
+		e.flush = l.flush;
+		e.flow = l.flow;
+		edgeViews.push_back(e);
+	}
+
+	source.count = (int)views.size();
+	source.modules = views.data();
+	source.edgeCount = (int)edgeViews.size();
+	source.edges = edgeViews.data();
+	source.floorCount = (int)floorViews.size();
+	source.floors = floorViews.data();
+	source.time = AvPxBuildUpTime;
+	source.flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
+	source.snow = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0;
+	return &source;
+}

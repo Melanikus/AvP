@@ -1287,6 +1287,7 @@ static bool ExecuteBuffer()
 		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
+		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
 		AvPxRain_DrawOnCard();
 		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
 	}

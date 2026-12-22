@@ -15,11 +15,12 @@
 // look ("underwater") and the tone's ease ("underwaterEase") stay at 2, so a card with model 2 only still draws the plain look. The level
 // editor's own ("editor", added 2026-12-08 for the AvP port: its Sky Map's balls and star globe, avpx/renderer/shared/editor_sky_map.h) need 3 for their
 // length, for the depth a ball's pixel gives, and for the sky's body shaders they share. The star globe's ("starGlobe", added the same day:
-// the stars and gas clouds round a system, avpx/renderer/shared/star_globe.h) needs 3 for its length and its noise volume.
+// the stars and gas clouds round a system, avpx/renderer/shared/star_globe.h) needs 3 for its length and its noise volume. The flood and the snow ("floodSnow", added 2026-12-22: the rain and snow proof of concept) need 3 for the loops of their water.
 inline bool ShaderNeedsModel3(const std::string &fileName)
 {
 	return fileName.compare(0, 6, "shadow") == 0 || fileName.compare(0, 7, "surface") == 0 || fileName.compare(0, 5, "light") == 0 || fileName.compare(0, 6, "relief") == 0 ||
-		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0 || fileName.compare(0, 9, "starGlobe") == 0;
+		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0 || fileName.compare(0, 9, "starGlobe") == 0 ||
+		fileName.compare(0, 9, "floodSnow") == 0;   // the flood, the snow and the bridge strips (added 2026-12-22 for the AvP port): loops and long sums
 }
 
 #endif

@@ -216,6 +216,14 @@ void AvPxRain_MakeOnCard();
 void AvPxRain_DrawOnCard();
 void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn right after the rain and the snow: a look only (the rain and snow proof of concept)
 
+// In the frame's last drawing, just before the rain: the flood, the snow and the bridge strips of the rain and snow proof of concept (renderer/shared/flood_snow_draw.cpp;
+// Direct3D 9 only, for now: any other renderer draws none of it)
+#ifdef USE_D3D9
+void AvPxFloodSnow_DrawOnCard();
+#else
+inline void AvPxFloodSnow_DrawOnCard() {}
+#endif
+
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
 // its picture run down, its spray moved and drawn, and its ripples made
 void AvPxFall_Draw();

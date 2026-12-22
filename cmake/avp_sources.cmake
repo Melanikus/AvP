@@ -299,6 +299,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/game/weather-water/avpx_water_edges_level.cpp
 	avpx/game/weather-water/avpx_water_stream.cpp
 	avpx/game/weather-water/avpx_weather_buildup.cpp
+	avpx/game/weather-water/flood_snow_source.cpp
 	avpx/game/weather-water/planet_picture.cpp
 	avpx/game/weather-water/star_globe_data.cpp
 	avpx/game/weather-water/sun_casters.cpp
@@ -314,6 +315,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/renderer/shared/VertexBuffer.cpp
 	avpx/renderer/shared/VertexDeclaration.cpp
 	avpx/renderer/shared/d3d_render.cpp
+	avpx/renderer/shared/flood_snow_draw.cpp
 	avpx/renderer/shared/debug_view.cpp
 	avpx/renderer/shared/device_reset_hooks.cpp
 	avpx/renderer/shared/flicker_meter.cpp
