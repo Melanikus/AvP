@@ -229,7 +229,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.lightGunSunEffect = d3d.effectSystem->Add("lightGunSun", "lightGun.vsh", "lightGunSun.psh", d3d.mainDecl);
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
-	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnow.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
+	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnowWater.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
 	d3d.groundSnowEffect = d3d.effectSystem->Add("groundsnow", "floodSnowGround.vsh", "floodSnowSnow.psh", d3d.floodSnowDecl);
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
