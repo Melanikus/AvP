@@ -132,7 +132,7 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
-    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
+    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55, and word lists by commas, -rendersnowoff=walls,balls
     [string]$SimSwitches = '',    # the sim checksum's switches (avpx/testing/support/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
@@ -541,7 +541,7 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
 # (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, avpx/game/weather-water/pulsar_lens.h)
-if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=(\d+(,\d+)*|[a-z]+))?( -render[a-z]+(=(\d+(,\d+)*|[a-z]+))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=(\d+(,\d+)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(\d+(,\d+)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
