@@ -2268,6 +2268,10 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(2, finePicture);
 				device->SetVertexShaderConstantF(9, fineSize, 1);   // floodSnowGround.vsh's FineSize and FineOn, and the same picture as its second sampler
 				device->SetVertexShaderConstantF(10, fineOn, 1);
+				// floodSnowGround.vsh's Pools: the widest a piece of the cut can be (its grid cell's diagonal, so -rendersnowcutsize keeps it right). A corner
+				// is lifted only that far inside a pool's outline, so its triangles lie inside the outline drawn at each pixel (the gate there says why)
+				float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };
+				device->SetVertexShaderConstantF(12, pools, 1);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER1, finePicture);
 
 				device->SetTexture(0, m.second.map);

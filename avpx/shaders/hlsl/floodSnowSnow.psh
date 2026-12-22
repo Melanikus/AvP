@@ -4,7 +4,8 @@
 // edges somehow".
 // The map's picture (flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: red the snow's depth, green open to the sky, blue the level's light. So
 // between two cells everything ramps smoothly, and nothing shows the cells' squares:
-//   - the spots: a fixed noise over the world against the depth, so the lowest places of the noise are white first, then they grow and join;
+//   - the spots: a fixed noise over the world against the depth, so the lowest places of the noise are white first, then they grow and join
+//     (snowPools.fxh, the same sums as the vertex shader's);
 //   - the border: the open-to-the-sky ramp, so where the sky is closed the snow ends in a smooth curve;
 //   - the light: the level's own lights there, times the shading from the mound's slope (its height is the vertex shader's same sums), and the grain.
 
@@ -112,33 +113,8 @@ float readFine(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
-// THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
-float hash(float2 p)
-{
-    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
-}
-
-float valueNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0f - 2.0f * f);
-    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
-}
-
-float spotNoise(float2 xz)
-{
-    float n = 0.55f * valueNoise(xz / 3000.0f) + 0.30f * valueNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * valueNoise(xz / 500.0f + float2(3.7f, 11.9f));
-    return saturate((n - 0.2f) / 0.6f);
-}
-
-// the spot (smoothstep on over) is the pool: floodSnowGround.vsh's moundHeight; keep the two the same
-float moundHeight(float depth, float noise, float2 xz)
-{
-    float over = saturate(depth / 120.0f) * 1.2f - noise;
-    float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));   // deep snow in uneven heaps, a few metres across
-    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);   // as floodSnowGround.vsh: about 2.4 times a thin spot's depth, not much over deep snow's
-}
+// THE SNOW'S SPOTS AND MOUNDS: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
+#include "snowPools.fxh"
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
 // floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
@@ -178,7 +154,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float hold = Kind.x > 0.5f ? saturate(In.Tex0.x) : 1.0f;   // the ground's hold, per place (flood_snow_view.h PlaceHold)
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
-    float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
+    float over = PoolOver(depth, noise, hold);
     float spots = smoothstep(-0.06f, 0.06f, over);
     float cover = spots * open;
 
@@ -190,7 +166,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // surface is the shape, so it is read as drawn.
     // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
     float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
-    float mound = moundHeight(depth, noise, xz) * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
+    float mound = MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz) * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
     // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
@@ -203,7 +179,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // The detail's change is the per-pixel mound's change times what the corners hand down (the slope's hold and the shoulder), plus the print's. The
     // corners' part is interpolated straight across each triangle, so its own change is the same over a triangle and jumps at its edges: taken into the
     // light, every triangle (and every band of a shoulder) was lit as a flat facet of its own. So it scales the mound's slope but adds none of its own.
-    float moundRaw = moundHeight(depth, noise, xz);
+    float moundRaw = MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
     float handedDown = moundRaw > 0.01f ? mound / moundRaw : 0.0f;   // hold x shoulder here
     float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
     float hx = ddx(moundRaw) * handedDown + ddx(change) * 0.4f, hy = ddy(moundRaw) * handedDown + ddy(change) * 0.4f;
@@ -242,14 +218,17 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // extrusions because AVP polygons don't share vertices"). The cut's mesh is welded and its T-joins closed, and the shoulder brings its height to the
     // floor at every edge, so no fade is needed: alpha 1 everywhere, and the pass is drawn with blending and the alpha test off (flood_snow_draw.cpp).
     // No depth, spot or grain term and no distance touches it (the height fog gives the far look). The map's way keeps its alpha.
-    // THE POOLS (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency"): a pixel is
-    // snow or bare floor, never a mix. Where the vertex shader's pool (the drawn surface's own lift, before the slope's hold) is under 1 mm the pixel is
-    // left out, so the floor shows; the snow starts from bare floor, its pools grow and join as it deepens, and a pool's edge always lies on the floor
+    // THE POOLS (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency", "Right we
+    // want to pixel shade smooth those triangle edges on surfaces not add balls"): a pixel is snow or bare floor, never a mix. It is snow where its own
+    // place is over its pool's line (over, worked out here at the pixel: a smooth curve, not a triangle's straight side) or where the vertex shader's
+    // Pool, laid straight across the triangle, is 1 mm or more; else it is left out and the floor shows. Pool goes on smoothly from one triangle to the
+    // next, so at any edge of what is drawn it is at most 1 mm, and the lift (never over it) too: a pool's edge always lies on the floor, on any size of
+    // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
     float alpha = byCut ? 1.0f : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     if (byCut)
     {
-        clip(In.Pool - 1.0f);
+        clip(max(over - kPoolLine, In.Pool - 1.0f));
     }
 
     // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a

@@ -34,38 +34,10 @@ float4 Pull              : register(c11);   // HOW FAR A CORNER IS DRAWN TOWARD 
                                             // isn't drawn through a wall it lies just behind: the old pull put 1 cm of it through at 10 m); x 0 none
 sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
-// THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
-float hash(float2 p)
-{
-    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
-}
+float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (its grid cell x 1.42; flood_snow_draw.cpp): a corner lifts only that far inside a pool's outline
 
-float valueNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0f - 2.0f * f);
-    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
-}
-
-// The world's fixed snow noise at (x, z) in mm, 0 to 1: three sizes (about 3 m, 1.2 m, 0.5 m), stretched to fill 0 to 1
-float spotNoise(float2 xz)
-{
-    float n = 0.55f * valueNoise(xz / 3000.0f) + 0.30f * valueNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * valueNoise(xz / 500.0f + float2(3.7f, 11.9f));
-    return saturate((n - 0.2f) / 0.6f);
-}
-
-// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`. A thin spot's middle stands about 2.4
-// times the depth (rounder and taller, as asked: "the mounds should accumulate more"); deep snow stands not much over its own depth (600 mm of drift:
-// about 77 cm, where 2.4 times would be 1.4 m and push through the walls and the hulls next to it).
-// The spot (smoothstep on over) is the POOL: where the depth is under the noise the lift is 0, and the pixel shader leaves that pixel out (the bare floor),
-// so thin snow lies in solid pools that grow and join as it deepens. Keep this and floodSnowSnow.psh's the same.
-float moundHeight(float depth, float noise, float2 xz)
-{
-    float over = saturate(depth / 120.0f) * 1.2f - noise;
-    float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));   // deep snow in uneven heaps, a few metres across
-    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
-}
+// THE POOLS AND THE MOUNDS: snowPools.fxh, the same file the pixel shader reads, so the two work out the same pools
+#include "snowPools.fxh"
 
 // The map's picture at uv, blended from its four nearest texels here by hand. A card's vertex texture reads are often by the nearest texel only, whatever
 // filter is asked, and then every corner in a cell lifts by that cell's one value: the snow stands in 1 m steps. Read this way it ramps smoothly on any card.
@@ -145,12 +117,24 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // WITH THE STENCIL (snow_cover.h; FineOn.y 1) the stencil says where the snow lies, per pixel; here only how high: the taper (FineOn.z 1: the
     // sampler then holds the distance to the nearest covered place, 0 to 1, so the coat thins to nothing before the cover line), else the full height
     float cover = FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : mapCover;
-    // THE POOLS ARE GEOMETRY (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency",
-    // "there must be a zero as they build"): the pool is the lift itself; where it is 0 the pixel shader leaves the pixel out (bare floor), and it is cut on
-    // the DRAWN surface's own lift, so its edge lies on the floor, never hanging. Pool is that lift with the noise scaled by the slope's hold (as the pixel
-    // shader's spots), so a steep floor keeps its thin coat lying on it; it is never below the lift, so where it is 0 the lift is 0 too
-    float pool = moundHeight(depth, spotNoise(In.Position.xz) * hold, In.Position.xz) * cover * shoulder(rimDistance);
-    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * cover * hold * shoulder(rimDistance);
+    // THE POOLS (snowPools.fxh; asked for in these words, relayed: "there must be a zero as they build", "Right we want to pixel shade smooth those
+    // triangle edges on surfaces not add balls"). The pixel shader draws a pixel where its OWN place is over its pool's line (PoolOver at the pixel: a
+    // smooth curve) OR where the corners' Pool, laid straight across the triangle, is 1 mm or more; anywhere else it leaves the pixel out and the floor
+    // shows. So at any edge of what is drawn Pool is at most 1 mm, and the lift (never over Pool) too: the sheet's edge lies on its floor, never hanging,
+    // on any size of triangle. Pool is the lift with the slope's hold in the noise (a steep floor keeps its thin coat).
+    // THE GATE: a corner is lifted (its Pool and its lift alike) only where no pool's line can come within a piece of the cut's width of it (Pools.x:
+    // its grid cell x 1.42). How low `over` can be that near is worked out from how fast the noise changes here (to the first order), and is never under
+    // its value where the noise is at its highest (1). Then the corner's triangles lie inside the curve, and the curve is the outline that shows, not a
+    // triangle's straight side. Near its outline a pool lies flat on its floor and the pixel shader's own mound lights it round; it rises where it is
+    // wider than about two pieces' width, and when the last bare place has closed the gate opens everywhere over the next 15 mm or so of depth. With the
+    // map's way or the stencil there is no gate
+    float2 noiseSlope;
+    float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
+    float overPool = PoolOver(depth, noise, hold);
+    float lowest = max(overPool - hold * length(noiseSlope) * Pools.x, saturate(depth / 120.0f) * 1.2f - hold);
+    float gate = FineOn.y > 1.5f ? smoothstep(kPoolLine, kPoolLine + 0.15f, lowest) : 1.0f;
+    float pool = MoundHeight(depth, overPool, In.Position.xz) * cover * shoulder(rimDistance) * gate;
+    float lift = MoundHeight(depth, PoolOver(depth, noise, 1.0f), In.Position.xz) * cover * hold * shoulder(rimDistance) * gate;
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
