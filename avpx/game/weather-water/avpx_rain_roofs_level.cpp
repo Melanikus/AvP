@@ -629,7 +629,9 @@ void AvPxSnowCut_Make()
 	LogString("AvPx snow cut: the grid is " + std::to_string((int)FloodSnow::Grid().cell) + " mm (the default is " + std::to_string((int)FloodSnow::kFineCell) + "): " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " +
 	          std::to_string(AvPxSnowCutIndices.size() / 3) + " triangles, built in " + std::to_string(ms) + " ms in all; caps " + std::to_string(AvPxSnowCutMostCorners()) + " corners and " + std::to_string(AvPxSnowCutMostIndices()) +
 	          " indices (the cut's own " + std::to_string(FloodSnow::Grid().fineVertices) + " and " + std::to_string(FloodSnow::Grid().fineIndices) + "), the fine cut's cap " + (fine.refusedCorners ? "REACHED" : "not reached") + ", " +
-	          std::to_string(fine.refusedPieces) + " pieces left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces, " + std::to_string(fine.droppedPieces) + " pieces not made for the ground's caps");
+	          std::to_string(fine.refusedPieces) + " pieces left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces, " + std::to_string(fine.droppedPieces) + " pieces not made for the ground's caps; " +
+	          std::to_string(fine.cutPieces) + " pieces cut fine into " + std::to_string(fine.madePieces) + ", " + std::to_string(fine.smoothPieces) + " left whole (every cell is cut in the exact way, for the pools' outline), " +
+	          std::to_string(AvPxSnowCutIndices.size()) + " indices of the cap " + std::to_string(AvPxSnowCutMostIndices()));
 
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left

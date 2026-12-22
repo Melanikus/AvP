@@ -2336,7 +2336,7 @@ namespace FloodSnow
 			return best;
 		};
 
-		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
+		// WHERE THE FINE CUT IS NEEDED, the map's way (the exact way cuts every cell: below): only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
 		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
 		// whole level the size of Stranded, the ground came to about 5.7 million corners, more than the card's buffer takes (kMostLayerCorners).
@@ -2344,9 +2344,13 @@ namespace FloodSnow
 		// to where the snow ends, and the place where the balls' rope meets the snow, have the 25 cm pieces within about a metre of the edge.
 		const bool rimsMade = rims.start.size() == (size_t)m.cellsX * (size_t)m.cellsZ + 1;
 
-		auto needsFineCut = [&m, &rims, rimsMade](int cx, int cz) -> bool
+		// THE EXACT WAY CUTS EVERY CELL FINE (2026-12-22, asked of the pools' first look: "Other than the square puddle starts ... and being rounder I have little
+		// complains"). A pool's outline is where its height, worked out at the corners and laid straight across each triangle, meets the floor; over a 1 m
+		// triangle that outline was straight sides a metre long with sharp corners. At the fine cut's size (250 mm, -rendersnowcutsize) every pool is drawn
+		// with sides a quarter as long. The pools grow anywhere the snow lies, so every cell is cut (the caps above still hold; the log says the cost)
+		auto needsFineCut = [&m, &rims, rimsMade, exact](int cx, int cz) -> bool
 		{
-			if (!m.open)
+			if (exact || !m.open)
 			{
 				return true;
 			}
