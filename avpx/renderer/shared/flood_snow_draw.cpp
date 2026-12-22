@@ -664,25 +664,43 @@ namespace
 			b.indexCapacity = 0;
 		}
 
-		// at most one past the unindexed cap: Fill then refuses it and says so, without this growing the copy further first
-		size_t const most = (size_t)FloodSnow::kMostLayerCorners + 1u;
-		std::vector<FloodSnowCorner> flat;
-		flat.reserve(mesh.indices.size() < most ? mesh.indices.size() : most);
-
-		for (uint32_t const index : mesh.indices)
+		// past the unindexed cap the layer is refused here, before any copy, and said so (a copy cut short to whole triangles could fall back under the cap
+		// and be drawn with part of the ground missing and nothing in the log)
+		if (mesh.indices.size() > (size_t)FloodSnow::kMostLayerCorners)
 		{
-			if (flat.size() >= most)
-			{
-				break;
-			}
-
-			if (index < mesh.corners.size())
-			{
-				flat.push_back(mesh.corners[index]);
-			}
+			LogString("AvPx flood and snow: the ground's " + std::to_string(mesh.indices.size()) + " corners unindexed pass the cap of " + std::to_string(FloodSnow::kMostLayerCorners)
+			          + ", so it isn't drawn");
+			b.used = 0;
+			b.indexUsed = 0;
+			return false;
 		}
 
-		flat.resize(flat.size() - flat.size() % 3);   // whole triangles only (a bad index above dropped a corner)
+		std::vector<FloodSnowCorner> flat;
+		flat.reserve(mesh.indices.size());
+
+		// whole triangles only: one with an index past the corners is left out entirely (a builder bug), counted and said
+		size_t leftOut = 0;
+
+		for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+		{
+			uint32_t const i0 = mesh.indices[t], i1 = mesh.indices[t + 1], i2 = mesh.indices[t + 2];
+
+			if (i0 >= mesh.corners.size() || i1 >= mesh.corners.size() || i2 >= mesh.corners.size())
+			{
+				leftOut++;
+				continue;
+			}
+
+			flat.push_back(mesh.corners[i0]);
+			flat.push_back(mesh.corners[i1]);
+			flat.push_back(mesh.corners[i2]);
+		}
+
+		if (leftOut > 0)
+		{
+			LogString("AvPx flood and snow: " + std::to_string(leftOut) + " triangles of the ground named a corner that isn't there, and were left out (a builder bug)");
+		}
+
 		return Fill(device, b, flat);
 	}
 
