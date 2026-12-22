@@ -3097,6 +3097,85 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 	}
 }
 
+// THE SNOW'S GROWTH OVER TIME, MEASURED (asked, 2026-12-22: "what is the timer? seems the snow goes to max in like 30 seconds regardless of what I put
+// there?"). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
+// then every 10 s up to 300 s: of the open cells, the mean depth, how many are at their cap (within 1 mm), how many under 1 mm, the thinnest; and the
+// cell under the player (its depth, cap and share). So the time to full, for any -renderweatherbuildup, is read off the log. A log only
+static void TellBuildUpCurve()
+{
+	static double nextSay = 1.0, lastTime = 0.0;
+
+	if (AvPxBuildUpTime < lastTime)
+	{
+		nextSay = 1.0;   // a new level: its build-up started again from 0
+	}
+
+	lastTime = AvPxBuildUpTime;
+
+	if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || AvPxBuildUpTime + 1e-6 < nextSay || nextSay > 300.0 || snowDepth.size() != AvPxBuildUpModules.size() ||
+	    snowCap.size() != AvPxBuildUpModules.size() || snowShare.size() != AvPxBuildUpModules.size())
+	{
+		return;
+	}
+
+	long long open = 0, full = 0, bare = 0;
+	double sum = 0.0, thinnest = 1e30;
+	double eyeDepth = -1.0, eyeCap = 0.0, eyeShare = 0.0;
+	bool const eyeKnown = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr;
+	double const ex = eyeKnown ? (double)Player->ObStrategyBlock->DynPtr->Position.vx : 0.0, ez = eyeKnown ? (double)Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
+
+	for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
+	{
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[mi];
+		std::vector<double> const &snow = snowDepth[mi];
+		size_t const cells = snow.size();
+
+		if (m.open.size() != cells || snowCap[mi].size() != cells || snowShare[mi].size() != cells)
+		{
+			continue;
+		}
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			if (!m.open[c])
+			{
+				continue;
+			}
+
+			open++;
+			sum += snow[c];
+			full += snow[c] >= (double)snowCap[mi][c] - 1.0 ? 1 : 0;
+			bare += snow[c] < 1.0 ? 1 : 0;
+			thinnest = std::min(thinnest, snow[c]);
+		}
+
+		if (eyeKnown && m.cellSize > 0)
+		{
+			long const cx = (long)std::floor((ex - (double)m.originX) / (double)m.cellSize), cz = (long)std::floor((ez - (double)m.originZ) / (double)m.cellSize);
+
+			if (cx >= 0 && cz >= 0 && cx < m.cellsX && cz < m.cellsZ)
+			{
+				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				eyeDepth = snow[c];
+				eyeCap = snowCap[mi][c];
+				eyeShare = snowShare[mi][c];
+			}
+		}
+	}
+
+	if (open > 0)
+	{
+		LogString("AvPx build-up at " + std::to_string((long)std::lround(AvPxBuildUpTime)) + " s (x" + std::to_string((long)std::lround(rate * 3600.0 / (double)kAvPxSnowFullDepth)) +
+		          "): " + std::to_string(open) + " open cells, mean depth " + std::to_string((long)std::lround(sum / (double)open)) + " mm, " +
+		          std::to_string(100.0 * (double)full / (double)open).substr(0, 5) + "% at their cap, " + std::to_string(100.0 * (double)bare / (double)open).substr(0, 5) +
+		          "% under 1 mm, the thinnest " + std::to_string((long)std::lround(thinnest)) + " mm; under the player " +
+		          (eyeDepth >= 0.0 ? std::to_string((long)std::lround(eyeDepth)) + " mm of its cap " + std::to_string((long)std::lround(eyeCap)) + " (share " +
+		          std::to_string(eyeShare).substr(0, 4) + ")" : std::string("no cell")));
+	}
+
+	nextSay += nextSay < 60.0 ? 1.0 : 10.0;
+}
+
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log
 // every 300 frames as the average and the worst, with the cells it stepped
 void AvPxBuildUp_Step(double seconds)
@@ -3111,6 +3190,7 @@ void AvPxBuildUp_Step(double seconds)
 
 	int64_t const started = Platform_Ticks();
 	StepNow(seconds);
+	TellBuildUpCurve();
 	TrailFrame(seconds);
 	BallsFrame(seconds);
 
