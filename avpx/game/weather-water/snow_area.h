@@ -4,7 +4,7 @@
 // edges; the edges the cuts made (the COVER EDGES) are kept as segments, so the height can taper to nothing by the exact distance to them. No map and no texture is read for WHERE.
 //
 // THE RULE. A floor F (its outline, its plane) and the level's polygons seen from above: an OCCLUDER is a drawn polygon (no lid; the doors' faces at their SHUT place, not the open
-// ones) not within 10 degrees of vertical, whose triangles lie over F and MORE than kLeastAbove (12 cm, the ground builder's "same ground" step) higher at the middle of what they cover of it (y grows down: smaller). F is cut
+// ones) not within 10 degrees of vertical, whose triangles lie over F and MORE than kLeastAbove (12 cm, the ground builder's "same ground" step) higher at the middle of what they cover of it (y grows down: smaller), or from kSeamHeight (2 mm) higher when the polygon is itself ground: a floor of the list, facing up, lies on its plane there (a kerb, a step: the high floor's snow lies on it, so the low floor's is cut away under it). F is cut
 // into convex triangles (ear clipping seen from above); each occluder triangle is subtracted from every piece it overlaps and lies above (a convex piece minus a convex triangle is at
 // most three convex pieces, by the triangle's three half-planes). A piece an occluder only grazes, or lies under, is left whole. Pieces under 0.5 cm2 are dropped, and counted.
 //
@@ -39,6 +39,7 @@ namespace SnowArea
 	static const int kMostPieces = 100000;         // in all
 	static const int kMostEdges = 400000;          // cover edges in all
 	static const float kLeastAbove = FloodSnow::kRimStep;   // mm: an occluder is over a floor only when it is MORE than this much higher over the middle of what it covers; within it is the same ground (120 mm)
+	static const float kSeamHeight = 2.0f;         // mm: an occluder that is itself ground cuts a floor from this much above it (the ground builder's skirt joins steps from here); a coplanar one never does
 	static const float kLeastArea = 50.0f;         // mm2: a piece under this is dropped (0.5 cm2)
 	static const float kEdgeStretch = 500.0f;      // mm: a cover edge is judged in stretches of this
 	static const float kProbe = 10.0f;             // mm: how far across an edge a stretch looks for another piece of the same floor
@@ -278,7 +279,74 @@ namespace SnowArea
 
 	// Cuts floor f by the occluders into *out (its pieces, appended) and counts. Gives back false when a cap was passed (nothing of this floor is appended then: the caller keeps it
 	// whole); *changed is whether any occluder was cut out of it. The pieces are the turn positive.
-	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1)
+	// THE GROUND AS A PLACE LOOKS IT UP: the floors of the list that face up, by the metre they lie in, so "is there a floor of ours on this plane at this place" is a short look. Made once for a cut.
+	struct GroundIndex
+	{
+		const FloodSnowFloorView *floors = nullptr;
+		int count = 0;
+		std::map<long long, std::vector<int> > cells;
+	};
+
+	inline void MakeGroundIndex(const FloodSnowFloorView *floors, int floorCount, GroundIndex *out)
+	{
+		out->floors = floors;
+		out->count = floorCount;
+		out->cells.clear();
+
+		for (int i = 0; i < floorCount; i++)
+		{
+			const FloodSnowFloorView &f = floors[i];
+
+			if (f.corners < 3 || f.corners > kFloodSnowMostCorners || !FloodSnow::FloorFacesUp(f))
+			{
+				continue;
+			}
+
+			long long x0 = f.x[0], x1 = f.x[0], z0 = f.z[0], z1 = f.z[0];
+
+			for (int c = 1; c < f.corners; c++)
+			{
+				x0 = std::min<long long>(x0, f.x[c]);
+				x1 = std::max<long long>(x1, f.x[c]);
+				z0 = std::min<long long>(z0, f.z[c]);
+				z1 = std::max<long long>(z1, f.z[c]);
+			}
+
+			const long long cx0 = (long long)floor((double)x0 / 1000.0), cx1 = (long long)floor((double)x1 / 1000.0);
+			const long long cz0 = (long long)floor((double)z0 / 1000.0), cz1 = (long long)floor((double)z1 / 1000.0);
+
+			for (long long cz = cz0; cz <= cz1 && cz - cz0 < 64; cz++)
+			{
+				for (long long cx = cx0; cx <= cx1 && cx - cx0 < 64; cx++)
+				{
+					out->cells[cz * 4194304LL + cx].push_back(i);
+				}
+			}
+		}
+	}
+
+	// Whether a floor of the list other than "self" faces up and lies at (x, z) on the plane y, within kSeamHeight
+	inline bool IsGround(const GroundIndex &ground, int self, float x, float z, float y)
+	{
+		const auto at = ground.cells.find((long long)floor((double)z / 1000.0) * 4194304LL + (long long)floor((double)x / 1000.0));
+
+		if (at == ground.cells.end())
+		{
+			return false;
+		}
+
+		for (int i : at->second)
+		{
+			if (i != self && FloodSnow::PointInFloor(ground.floors[i], x, z) && fabsf(FloodSnow::FloorPlaneY(ground.floors[i], x, z) - y) <= kSeamHeight)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1, const GroundIndex *ground = nullptr)
 	{
 		*changed = false;
 		*noSnow = false;
@@ -420,7 +488,10 @@ namespace SnowArea
 					mx /= (float)overlap.n;
 					mz /= (float)overlap.n;
 
-					if (fabsf(AreaOf(overlap)) < kLeastArea || !(OccluderY(occ, mx, mz) < FloodSnow::FloorPlaneY(f, mx, mz) - kLeastAbove))
+					const float occluderY = OccluderY(occ, mx, mz), floorY = FloodSnow::FloorPlaneY(f, mx, mz);
+					const bool over = floorY - occluderY > kLeastAbove || (ground && floorY - occluderY >= kSeamHeight && IsGround(*ground, floorNumber, mx, mz, occluderY));
+
+					if (fabsf(AreaOf(overlap)) < kLeastArea || !over)
 					{
 						next.push_back(pieces[i]);   // it only grazes the piece, or is not above it
 						continue;
@@ -675,6 +746,9 @@ namespace SnowArea
 		s.notes = stats ? stats->notes : nullptr;   // the notes of the cuts go on into the counts below
 		s.debugLimit = stats ? stats->debugLimit : 0;
 
+		GroundIndex ground;
+
+		MakeGroundIndex(floors, floorCount, &ground);
 		out->pieces.clear();
 		out->edges.clear();
 		out->start.assign((size_t)(floorCount > 0 ? floorCount : 0) + 1, 0);
@@ -694,7 +768,7 @@ namespace SnowArea
 			std::vector<Piece> pieces;
 			bool changed = false, noSnow = false;
 
-			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i))
+			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i, &ground))
 			{
 				continue;   // refused (whole): the floor's outline is used
 			}
