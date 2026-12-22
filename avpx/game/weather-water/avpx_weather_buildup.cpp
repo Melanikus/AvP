@@ -55,6 +55,21 @@ namespace
 	double kSnowSpread = 0.02;
 	double meanSnow = 0.0, meanWater = 0.0;   // over the open cells, after each step: the depth of a floor with no cell near it
 
+	// How wide a face is, across the way out of it (ox, oz), in world units
+	double FaceWidth(AlienWaysPolygon const &p, double ox, double oz)
+	{
+		double low = 0.0, high = 0.0;
+
+		for (int i = 0; i < p.corners; i++)
+		{
+			double const along = -oz * p.x[i] + ox * p.z[i];
+			low = i == 0 ? along : std::min(low, along);
+			high = i == 0 ? along : std::max(high, along);
+		}
+
+		return high - low;
+	}
+
 	// A number from 0 to 1 for a whole-number place, always the same for the same place (a hash: no game state, the same on every machine)
 	double Hash01(long long i, long long j)
 	{
@@ -743,6 +758,19 @@ void AvPxBuildUp_Make()
 	std::vector<float> boost(cells, 0.0f);
 	int wallsPastCap = 0;
 
+	// TWO PLACES TO LOOK FROM, for the runs that film the side snow (said in the log): the tall wall nearest the map's middle with open ground 6 m in front
+	// of it, and the biggest steep face with open ground 8 m in front; each as where to stand (on that ground) and where to look (the wall's foot, the
+	// face's middle), in the world's units
+	struct ViewPick
+	{
+		bool found = false;
+		double score = 0.0;
+		double stand[3] = { 0.0, 0.0, 0.0 }, look[3] = { 0.0, 0.0, 0.0 };
+	};
+
+	ViewPick wallView, steepView;
+	double const middleX = originX + 0.5 * (double)cellsX * cell, middleZ = originZ + 0.5 * (double)cellsZ * cell;
+
 	for (size_t k = 0; k < polygons.size(); k++)
 	{
 		AlienWaysPolygon const &p = polygons[k];
@@ -865,6 +893,47 @@ void AvPxBuildUp_Make()
 
 		AvPxBuildUpWalls.push_back(w);
 
+		// a place to look at it from: open ground straight out in front (6 m from a wall, 8 m from a steep face), its ground within 3 m of the foot
+		{
+			int top = p.y[0];
+			double cx = 0.0, cy = 0.0, cz = 0.0;
+
+			for (int i = 0; i < p.corners; i++)
+			{
+				top = std::min(top, p.y[i]);
+				cx += p.x[i];
+				cy += p.y[i];
+				cz += p.z[i];
+			}
+
+			cx /= p.corners;
+			cy /= p.corners;
+			cz /= p.corners;
+			bool const steepFace = kind == kAlienWaysFloor;
+			double const away = steepFace ? 8000.0 : 6000.0;
+			long long const standCell = cellAt(bx + ox * away, bz + oz * away);
+
+			if (standCell >= 0 && m.open[(size_t)standCell] && std::abs((long long)m.groundY[(size_t)standCell] - bottom) <= 3000)
+			{
+				double const tall = (double)(bottom - top);
+				double const nearMiddle = std::sqrt((bx - middleX) * (bx - middleX) + (bz - middleZ) * (bz - middleZ));
+				ViewPick &pick = steepFace ? steepView : wallView;
+				double const score = steepFace ? tall * FaceWidth(p, ox, oz) : (tall >= 2000.0 ? 1.0e9 - nearMiddle : -1.0);
+
+				if (score > 0.0 && (!pick.found || score > pick.score))
+				{
+					pick.found = true;
+					pick.score = score;
+					pick.stand[0] = bx + ox * away;
+					pick.stand[1] = m.groundY[(size_t)standCell];
+					pick.stand[2] = bz + oz * away;
+					pick.look[0] = steepFace ? cx : bx;
+					pick.look[1] = steepFace ? cy : bottom - 100.0;
+					pick.look[2] = steepFace ? cz : bz;
+				}
+			}
+		}
+
 		// the drift: the open cells in front of it, within kDriftReach of its plane and along its width, on ground within 50 cm of its foot
 		double alongLow = 0.0, alongHigh = 0.0;
 
@@ -902,6 +971,18 @@ void AvPxBuildUp_Make()
 
 				boost[c] = std::max(boost[c], (float)((1.0 - away / kDriftReach) * lean));
 			}
+		}
+	}
+
+	for (int v = 0; v < 2; v++)
+	{
+		ViewPick const &pick = v == 0 ? wallView : steepView;
+
+		if (pick.found)
+		{
+			LogString(std::string("AvPx build-up: a place to film the side snow from (") + (v == 0 ? "the tall wall nearest the middle" : "the biggest steep face")
+				+ "): stand " + std::to_string((long long)pick.stand[0]) + "," + std::to_string((long long)pick.stand[1]) + "," + std::to_string((long long)pick.stand[2])
+				+ " (on the ground; y grows down) look " + std::to_string((long long)pick.look[0]) + "," + std::to_string((long long)pick.look[1]) + "," + std::to_string((long long)pick.look[2]));
 		}
 	}
 
