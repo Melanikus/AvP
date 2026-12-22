@@ -21,6 +21,7 @@ float4 Eye   : register(c1);
 float4 DoorBox[16] : register(c4);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down)
 sampler2D Map : register(s0);   // the map's picture
 float4 Texels : register(c20);  // the picture's texels across and along, and one over each
+float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
 
 // The picture read between its texels: the four nearest blended by hand (the card does not filter a 16-bit picture, so one read would step a
 // whole cell at a time)
@@ -53,6 +54,34 @@ float valueNoise(float2 p)
     return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
 }
 
+// THE GROUND'S SNOW TOP, by the ground's own sums (floodSnowGround.vsh: its hash, noise, spots and heaps, copied under their own names; keep the two the
+// same), so the side snow's lower edge sits on the ground snow's top wherever that top is
+float groundHash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float groundNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(groundHash(i), groundHash(i + float2(1.0f, 0.0f)), f.x), lerp(groundHash(i + float2(0.0f, 1.0f)), groundHash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+float groundSpots(float2 xz)
+{
+    float n = 0.55f * groundNoise(xz / 3000.0f) + 0.30f * groundNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * groundNoise(xz / 500.0f + float2(3.7f, 11.9f));
+    return saturate((n - 0.2f) / 0.6f);
+}
+
+float groundMound(float depth, float2 xz)
+{
+    float over = saturate(depth / 120.0f) * 1.2f - groundSpots(xz);
+    float heap = lerp(1.0f, 0.5f + groundNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
+}
+
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = readMap(In.Tex0.zw);
@@ -69,7 +98,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // THE DRIFT: the face is covered from its foot up to about 1.4 times the snow in front, the top uneven by a noise along the face
     // THE GROUND'S SNOW TOP beside the face (the ground's own mound, floodSnowGround.vsh: d + 1.4 d / (1 + d / 150), mm): the ground's snow hides what
     // lies under it (it writes depth), so the side snow's lower edge is drawn just above that top, soft, and never follows the ground's mesh
-    float groundTop = (depth + 1.4f * depth / (1.0f + depth / 150.0f)) / 1000.0f;   // m over the foot
+    float groundTop = groundMound(depth, In.World.xz) / 1000.0f;   // m over the foot
     float fromGround = smoothstep(groundTop - 0.02f, groundTop + 0.06f, height) * step(0.001f, depth) + (1.0f - step(0.001f, depth));
     float driftTop = groundTop + 0.10f * fallen + (valueNoise(float2(along * 2.5f, 3.7f)) - 0.5f) * 0.12f * fallen;
     float drift = (1.0f - smoothstep(driftTop - 0.05f, driftTop + 0.05f, height)) * step(0.0f, height + 0.05f) * saturate(depth / 20.0f);
@@ -106,5 +135,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour *= 0.08f + 0.92f * level;
 
     float alpha = cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
+    colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;
     return float4(colour, alpha);
 }
