@@ -487,6 +487,89 @@ static void TestPictureWords()
 	Check(!MarkPng_ReadText(oddOut.data(), oddOut.size(), "", &value), "a pair with no key is left out");
 }
 
+// The XMP packet that Windows' Properties shows as Title, Tags and Program name
+static void TestXmp()
+{
+	printf("The XMP packet inside the picture (what Windows' Properties shows):\n");
+
+	std::vector<uint8_t> const png = OnePixelPng();
+	std::vector<std::string> tags;
+	tags.push_back("Custom/Stranded");
+	tags.push_back("marine");
+	tags.push_back("build: version a test build, commit abc1234");
+	std::vector<uint8_t> xmp;
+	Check(MarkPng_AddXmp(png.data(), png.size(), "MARK 18 at 19:23:02: Custom/Stranded, (14891,-659,-14404), facing 1687, pitch -53", tags, "AvPx, a test build", &xmp) && xmp.size() > png.size(), "an XMP packet goes into a picture");
+
+	// the chunk sits right after the header chunk (8 + 25 bytes in): its length, "iTXt", the keyword, five zero bytes, the packet, a right CRC
+	size_t const at = 8 + 25;
+	uint32_t const length = MarkPng_ReadBigEndian(xmp.data() + at);
+	Check(memcmp(xmp.data() + at + 4, "iTXt", 4) == 0 && memcmp(xmp.data() + at + 8, "XML:com.adobe.xmp", 17) == 0, "it is an iTXt chunk named XML:com.adobe.xmp, right after the header");
+	Check(length + 12 == xmp.size() - png.size() && MarkPng_ReadBigEndian(xmp.data() + at + 8 + length) == MarkPng_Crc32(xmp.data() + at + 4, (size_t)length + 4), "its length is what was added and its CRC is right");
+	bool fiveZeros = true;
+
+	for (int i = 0; i < 5; i++)
+	{
+		fiveZeros = fiveZeros && xmp[at + 8 + 17 + i] == 0;
+	}
+
+	std::string const packet((const char *)xmp.data() + at + 8 + 17 + 5, (size_t)length - 17 - 5);
+	Check(fiveZeros && packet.compare(0, 8, "<?xpacke") == 0, "the keyword is followed by five zero bytes, then the packet");
+	Check(Has(packet, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">MARK 18 at 19:23:02: Custom/Stranded, (14891,-659,-14404), facing 1687, pitch -53</rdf:li>"), "the title is the mark's line");
+	Check(Has(packet, "<dc:subject><rdf:Bag><rdf:li>Custom/Stranded</rdf:li><rdf:li>marine</rdf:li><rdf:li>build: version a test build, commit abc1234</rdf:li></rdf:Bag>"), "the tags are the level, the species and the build");
+	Check(Has(packet, "<xmp:CreatorTool>AvPx, a test build</xmp:CreatorTool>"), "the program name is AvPx with its build");
+
+	// everything else of the picture is still there, and the text chunks still read
+	std::vector<std::pair<std::string, std::string> > words;
+	words.push_back(std::make_pair(std::string("AvPx mark"), std::string("MARK 18 at 19:23:02")));
+	std::vector<uint8_t> withWords;
+	std::vector<uint8_t> both;
+	std::string value;
+	Check(MarkPng_AddText(png.data(), png.size(), words, &withWords) && MarkPng_AddXmp(withWords.data(), withWords.size(), "t", tags, "tool", &both)
+		&& MarkPng_ReadText(both.data(), both.size(), "AvPx mark", &value) && value == "MARK 18 at 19:23:02", "the text chunks are still read after the XMP packet is added");
+	Check(memcmp(both.data() + both.size() - (png.size() - at), png.data() + at, png.size() - at) == 0, "the picture's own bytes after its header come out whole");
+
+	// the input is hostile: XML characters are turned into entities and nothing else can get out of the element
+	std::vector<std::string> oddTags;
+	oddTags.push_back("a<b>&\"c\"'d'");
+	oddTags.push_back("</rdf:li><evil/>");
+	oddTags.push_back("");
+	std::vector<uint8_t> odd;
+	Check(MarkPng_AddXmp(png.data(), png.size(), "T&<>\"'\x01\xE9", oddTags, "x</xmp:CreatorTool><evil/>", &odd), "a title, tags and a tool full of XML characters are accepted");
+	std::string const oddPacket((const char *)odd.data() + at + 8 + 17 + 5, (size_t)MarkPng_ReadBigEndian(odd.data() + at) - 17 - 5);
+	Check(Has(oddPacket, ">T&amp;&lt;&gt;&quot;&apos;??</rdf:li>") && Has(oddPacket, "<rdf:li>a&lt;b&gt;&amp;&quot;c&quot;&apos;d&apos;</rdf:li>"), "& < > \" ' become entities, control and non-ASCII bytes become ?");
+	Check(!Has(oddPacket, "<evil/>") && Has(oddPacket, "&lt;/rdf:li&gt;&lt;evil/&gt;") && Has(oddPacket, "x&lt;/xmp:CreatorTool&gt;&lt;evil/&gt;"), "a tag or a tool that tries to close its element and start another is only text");
+	Check(!Has(oddPacket, "<rdf:li></rdf:li>"), "a tag that is empty is left out");
+
+	// caps
+	std::vector<std::string> many;
+
+	for (int i = 0; i < 20; i++)
+	{
+		many.push_back(std::string(500, 'a' + (i % 26)));
+	}
+
+	std::vector<uint8_t> capped;
+	Check(MarkPng_AddXmp(png.data(), png.size(), std::string(5000, 't'), many, std::string(5000, 'p'), &capped) && capped.size() < png.size() + 4096, "a long title, many long tags and a long tool stay under 4 KB");
+	std::string const cappedPacket((const char *)capped.data() + at + 8 + 17 + 5, (size_t)MarkPng_ReadBigEndian(capped.data() + at) - 17 - 5);
+	size_t items = 0;
+
+	for (size_t from = cappedPacket.find("<rdf:li>"); from != std::string::npos; from = cappedPacket.find("<rdf:li>", from + 1))
+	{
+		items++;
+	}
+
+	Check(items == kMarkPngMostXmpTags && Has(cappedPacket, (std::string(kMarkPngMostXmpTagBytes, 'a') + "</rdf:li>").c_str()) && !Has(cappedPacket, std::string(kMarkPngMostXmpTagBytes + 1, 'a').c_str()), "at most 8 tags, each cut to 120 bytes");
+	Check(Has(cappedPacket, (std::string(kMarkPngMostXmpTitleBytes, 't') + "</rdf:li>").c_str()) && !Has(cappedPacket, std::string(kMarkPngMostXmpTitleBytes + 1, 't').c_str()), "the title is cut to 300 bytes");
+
+	// what is refused
+	std::vector<uint8_t> none;
+	Check(!MarkPng_AddXmp(NULL, 0, "t", tags, "x", &none) && none.empty(), "no bytes: refused");
+	Check(!MarkPng_AddXmp(png.data(), 20, "t", tags, "x", &none), "a picture cut short: refused");
+	std::vector<uint8_t> notPng(png);
+	notPng[1] = 'X';
+	Check(!MarkPng_AddXmp(notPng.data(), notPng.size(), "t", tags, "x", &none), "not a PNG: refused");
+}
+
 static void TestTheGameUsesIt()
 {
 	printf("Where the game uses it, by reading:\n");
@@ -502,6 +585,7 @@ static void TestTheGameUsesIt()
 	Check(ComesBefore(key, "\tif (saved)\n\t{\n\t\tMark_KeepTheNewest(folder, moment.number);", "LogString(std::string(words)"), "then the oldest go, and the line goes through the log, which leaves out the player");
 
 	Check(ComesBefore(key, "LogFiles_PrivateGather(privateThings, GetSaveFolderPath());", "MarkPng_AddText(bytes,") && Has(key, "LogFiles_LeaveOutThePlayer(std::string(words), privateThings)"), "the words put in the picture have been through the log's leaving out of the player first");
+	Check(ComesBefore(key, "MarkPng_AddText(bytes,", "MarkPng_AddXmp(withWords.data()") && Has(key, "? withXmp : withWords;"), "the XMP packet is added to the picture that has its words, and a picture it cannot be added to is still saved with them");
 	Check(Has(key, "moment.pitch = pan >= 2048 ? pan - 4096 : pan;") && Has(key, "status->ViewPanX & 4095"), "the mark says the way the view looks up or down, from the game's own ViewPanX");
 
 	std::string const loop = ReadSource("avpx/game/main/winmain.cpp");
@@ -526,6 +610,7 @@ int main()
 	TestOneASecond();
 	TestTheLine();
 	TestPictureWords();
+	TestXmp();
 	TestTheGameUsesIt();
 
 	if (checksFailed)
