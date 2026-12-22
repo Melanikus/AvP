@@ -875,12 +875,16 @@ void LoadSavedGame()
 
 					if (SaveLayout_FileToNative(reinterpret_cast<const uint8_t*>(LoadInfo.BufferStart), (size_t)LoadInfo.BufferSpaceLeft, &nativeBody, &layoutWhy))
 					{
-						char *const nativeBuffer = (char*)AllocateMem(nativeBody.empty() ? 1 : nativeBody.size());
+						// What the decoder gave back had HUFFMAN_SPARE_BYTES of zeros after the body (huffman.hpp: a loader that reads a name or a number past its block's end stays inside
+						// the memory, and finds a zero), and this buffer has to give the same: the loaders were written to rely on it.
+						char *const nativeBuffer = (char*)AllocateMem(nativeBody.size() + HUFFMAN_SPARE_BYTES);
 
 						if (!nativeBody.empty())
 						{
 							memcpy(nativeBuffer, nativeBody.data(), nativeBody.size());
 						}
+
+						memset(nativeBuffer + nativeBody.size(), 0, HUFFMAN_SPARE_BYTES);
 
 						DeallocateMem(LoadInfo.BufferStart);
 						LoadInfo.BufferStart = nativeBuffer;
