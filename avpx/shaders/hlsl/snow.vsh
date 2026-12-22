@@ -140,7 +140,9 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float light = lerp(1.0f, 0.65f + 0.35f * abs(cos(tumble)), flipper);
     // born and landing softly: faded in over the first of its fall in the band, out over the last of it
     float fade = saturate(along01 / 0.06f) * saturate((1.0f - along01) / 0.03f);
-    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f) * fade);
+    // and gone before it is at the lens: a flake within a hand's width of the camera would fill the screen, so it fades out between 1 metre and 30 centimetres from it
+    float nearFade = saturate((distance - 300.0f) / 700.0f);
+    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f) * fade * nearFade);
     Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
     Out.Texture  = p;
     // The atlas: slots 0 to 47 are single crystals, 48 to 62 are clumps (63 is empty); each flake is a crystal or a clump by the share, then any slot of that kind
