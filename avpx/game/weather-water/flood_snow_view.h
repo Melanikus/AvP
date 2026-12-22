@@ -1325,8 +1325,220 @@ namespace FloodSnow
 		*downZ = lowZ + (highZ - lowZ) * fz;
 	}
 
+	// ---- THE SKIRTS: A STEP OF 12 TO 45 CM (the exact cut's way) ----
+	//
+	// Where one snowed floor ends over another that lies 12 to 45 cm lower (a kerb, a ledge), the edge is no rim (the snow runs over a step that low: kRimDrop), and the two floors' snow tops,
+	// each lifted by the same map at the same (x, z), stand a step apart with a hole between them. The SKIRT fills it: for each stretch of the step (at most half a metre), two triangles,
+	// the top corners on the high floor's plane and the bottom corners on the low floor's, at the same (x, z); each corner is made as the ground's are (the hold, the exact distance to the
+	// nearest end of the snow, the picture's place, the smooth slope), and nothing marks it: it is ground. A stretch under a roof or beam (outside the pieces the cut left of its floor) has
+	// no snow and gets no skirt. The stretches are given back for whoever treats a step's side differently (the side snow on a wall there).
+	struct SnowSkirt
+	{
+		float ax, az, bx, bz;   // the stretch along the high floor's end
+		int high, low;          // the floors: the high one and the lower one across it
+		float drop;             // mm: how far the low floor lies below the high one there
+	};
+
+	static const int kMostSkirts = 200000;
+
+	inline bool InsideSnowPoly(const SnowPoly &p, float x, float z)
+	{
+		float area = 0.0f;
+
+		for (int k = 0, j = p.n - 1; k < p.n; j = k++)
+		{
+			area += p.x[j] * p.z[k] - p.x[k] * p.z[j];
+		}
+
+		const float turn = area >= 0.0f ? 1.0f : -1.0f;
+
+		for (int k = 0; k < p.n; k++)
+		{
+			const int j = (k + 1) % p.n;
+			const float ex = p.x[j] - p.x[k], ez = p.z[j] - p.z[k];
+			const float length = sqrtf(ex * ex + ez * ez);
+
+			if (length > 0.0f && turn * ((ex * (z - p.z[k]) - ez * (x - p.x[k])) / length) < -1.0f)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	inline void AppendSkirts(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, const SnowRims &rims,
+	                         const SnowSlopeField &slope, const SnowCutArea *cut, SnowMesh *out, std::vector<SnowSkirt> *list)
+	{
+		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		const float size = (float)m.cellSize;
+		std::vector<char> done((size_t)floorCount, 0);
+		auto const cellAt = [&m, size](float x, float z) -> size_t
+		{
+			int cx = (int)floorf((x - (float)m.originX) / size), cz = (int)floorf((z - (float)m.originZ) / size);
+
+			cx = cx < 0 ? 0 : (cx >= m.cellsX ? m.cellsX - 1 : cx);
+			cz = cz < 0 ? 0 : (cz >= m.cellsZ ? m.cellsZ - 1 : cz);
+			return (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+		};
+		const bool exact = cut != nullptr && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;
+		int made = 0;
+
+		for (size_t at = 0; at < cells; at++)
+		{
+			for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+			{
+				const int fi = inCell.list[(size_t)k];
+
+				if (fi < 0 || fi >= floorCount || done[(size_t)fi])
+				{
+					continue;
+				}
+
+				done[(size_t)fi] = 1;
+
+				const FloodSnowFloorView &f = floors[fi];
+
+				if (!FloorFacesUp(f))
+				{
+					continue;
+				}
+
+				float mx = 0.0f, mz = 0.0f;
+
+				for (int c = 0; c < f.corners; c++)
+				{
+					mx += (float)f.x[c];
+					mz += (float)f.z[c];
+				}
+
+				mx /= (float)f.corners;
+				mz /= (float)f.corners;
+
+				for (int c = 0; c < f.corners; c++)
+				{
+					const int d = (c + 1) % f.corners;
+					const float ax = (float)f.x[c], az = (float)f.z[c], ex = (float)f.x[d] - ax, ez = (float)f.z[d] - az;
+					const float length = sqrtf(ex * ex + ez * ez);
+
+					if (length < 10.0f)
+					{
+						continue;
+					}
+
+					float ox = -ez / length, oz = ex / length;
+
+					if (ox * (ax - mx) + oz * (az - mz) < 0.0f)
+					{
+						ox = -ox;
+						oz = -oz;
+					}
+
+					const int wanted = (int)(length / kRimPiece) + 1;
+					const int stretches = wanted < kMostRimPieces ? wanted : kMostRimPieces;   // at most kMostRimPieces an edge (a hostile level's huge polygon)
+
+					for (int p = 0; p < stretches; p++)
+					{
+						const float t0 = (float)p / (float)stretches, t1 = (float)(p + 1) / (float)stretches, tm = 0.5f * (t0 + t1);
+						const float sx = ax + ex * tm, sz = az + ez * tm;                    // the stretch's middle
+						const float px = sx + ox * kRimProbe, pz = sz + oz * kRimProbe;      // just across it
+						const float ourY = FloorPlaneY(f, sx, sz);
+						const int cx = (int)floorf((px - (float)m.originX) / size), cz = (int)floorf((pz - (float)m.originZ) / size);
+
+						if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+						{
+							continue;
+						}
+
+						const size_t pat = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+						int low = -1;
+						float lowDrop = 1e30f;
+						bool same = false;
+
+						for (int q = inCell.start[pat]; q < inCell.start[pat + 1] && !same; q++)
+						{
+							const int gi = inCell.list[(size_t)q];
+
+							if (gi < 0 || gi >= floorCount || gi == fi || !PointInFloor(floors[gi], px, pz))
+							{
+								continue;
+							}
+
+							const float step = FloorPlaneY(floors[gi], px, pz) - ourY;   // y grows down: how far lower it lies
+
+							if (step <= kRimStep)
+							{
+								same = true;   // at the same ground, or higher: no step here (a higher one's own skirt looks down at us)
+							}
+							else if (step <= kRimDrop && step < lowDrop)
+							{
+								lowDrop = step;
+								low = gi;
+							}
+						}
+
+						if (same || low < 0 || (int)list->size() >= kMostSkirts)
+						{
+							continue;
+						}
+
+						// no skirt where the cut left no snow on this stretch (under a roof or a beam)
+						if (exact && cut->cut[(size_t)fi])
+						{
+							bool inside = false;
+
+							for (int pi = cut->start[(size_t)fi]; pi < cut->start[(size_t)fi + 1] && !inside; pi++)
+							{
+								inside = InsideSnowPoly(cut->pieces[(size_t)pi], sx - ox * 5.0f, sz - oz * 5.0f);   // 5 mm into the floor from the stretch's middle
+							}
+
+							if (!inside)
+							{
+								continue;
+							}
+						}
+
+						const float xs[2] = { ax + ex * t0, ax + ex * t1 }, zs[2] = { az + ez * t0, az + ez * t1 };
+						FloodSnowCorner top[2], bottom[2];
+
+						for (int e = 0; e < 2; e++)
+						{
+							const size_t cell = cellAt(xs[e], zs[e]);
+
+							top[e] = SnowGroundCorner(m, floors, floorCount, f, xs[e], zs[e]);
+							top[e].v = RimDistance(rims, floors, f, cell, xs[e], zs[e]);
+							SnowSlopeAt(slope, m, xs[e], zs[e], &top[e].downX, &top[e].downZ);
+							bottom[e] = SnowGroundCorner(m, floors, floorCount, floors[low], xs[e], zs[e]);
+							bottom[e].v = RimDistance(rims, floors, floors[low], cell, xs[e], zs[e]);
+							SnowSlopeAt(slope, m, xs[e], zs[e], &bottom[e].downX, &bottom[e].downZ);
+						}
+
+						const uint32_t base = (uint32_t)out->corners.size();
+
+						out->corners.push_back(top[0]);
+						out->corners.push_back(top[1]);
+						out->corners.push_back(bottom[1]);
+						out->corners.push_back(bottom[0]);
+
+						const uint32_t order[6] = { 0, 1, 2, 0, 2, 3 };
+
+						for (uint32_t index : order)
+						{
+							out->indices.push_back(base + index);
+						}
+
+						SnowSkirt skirt = { xs[0], zs[0], xs[1], zs[1], fi, low, lowDrop };
+						list->push_back(skirt);
+						made++;
+					}
+				}
+			}
+		}
+	}
+
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
-	                            SnowMesh *out, SnowFineStats *fine = nullptr, const SnowCutArea *cut = nullptr, std::vector<SnowRimSeg> *rimsOut = nullptr)
+	                            SnowMesh *out, SnowFineStats *fine = nullptr, const SnowCutArea *cut = nullptr, std::vector<SnowRimSeg> *rimsOut = nullptr,
+	                            std::vector<SnowSkirt> *skirtsOut = nullptr)
 	{
 		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
@@ -1733,6 +1945,12 @@ namespace FloodSnow
 					}   // the floor's polygons
 				}
 			}
+		}
+
+		// THE SKIRTS of the exact cut: a step of 12 to 45 cm between two floors, its stretches given back for whoever treats a step's side differently
+		if (exact && skirtsOut)
+		{
+			AppendSkirts(m, floors, floorCount, inCell, rims, slope, cut, out, skirtsOut);
 		}
 
 		if (rimsOut)

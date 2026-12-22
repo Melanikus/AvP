@@ -708,6 +708,7 @@ extern std::vector<uint32_t> AvPxSnowCutIndices;
 extern unsigned AvPxSnowCutVersion;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
+extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
 void AvPxSnowCut_Make();
 
 #endif
