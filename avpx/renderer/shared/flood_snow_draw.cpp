@@ -621,6 +621,9 @@ void AvPxFloodSnow_DrawOnCard()
 	std::vector<FloodSnowCorner> made;
 	bool failed = false;
 
+	// the floors' sum, so a cell list made for one level is never taken for another's with the same map size and as many floors (SnowCellFloors)
+	unsigned const floorsSum = source->floorCount >= 0 && source->floorCount <= kFloodSnowMostFloors ? FloodSnow::FloorsSum(source->floors, source->floorCount) : 0u;
+
 	for (int i = 0; i < source->count; i++)
 	{
 		FloodSnowModuleView const &m = source->modules[i];

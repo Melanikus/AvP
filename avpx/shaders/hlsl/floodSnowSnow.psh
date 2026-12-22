@@ -164,17 +164,30 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
     // changes from this pixel to the next (ddx, ddy: the card works on pixels in fours), so every spot has a lit side and a shaded side at the screen's
     // own fineness, with no more noise to work out.
-    // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
-    // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
+    // On the GROUND (Kind.x 1) the top is the smooth slope of the level there (Down) with the mound on it (below). On a DRAPE (Kind.x 0) the drawn
+    // surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise, xz) * hold * (Kind.x > 0.5f ? shoulder(In.Tex0.y) : 1.0f);   // on the ground, In.Tex0.y is the distance to the nearest rim, mm
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
     // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
     float bury = 0.7f * saturate(mound / 400.0f);
-    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f * (1.0f - bury) - mound - change * 0.4f;
-    float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
-    float3 normal = normalize(cross(ddx(top), ddy(top)));
-    normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
+    // THE GROUND'S SLOPE IS A SMOOTH ONE: In.Down is the level's slope at this place blurred over a few metres (flood_snow_view.h SnowSlopeAt, a value per
+    // place, so it runs on smoothly from one triangle to the next). Taken from each floor's own plane, a slope of many triangles (the hill to the bunker)
+    // was lit as flat triangles of different brightness. The snow's own detail on it (the mound and the prints) is read from how it changes between
+    // this pixel and the next (ddx, ddy), turned into a change over the world's x and z.
+    // (both ways are worked out and one is taken, so the card's change-to-the-next-pixel reads are never inside a branch)
+    float detail = mound + change * 0.4f;                         // mm the snow's top stands over the smooth ground here (a print lowers it by four tenths)
+    float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
+    float hx = ddx(detail), hy = ddy(detail);
+    float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
+    float2 grad = abs(det) > 0.001f ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
+    float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
+    float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
+
+    float3 drawn = normalize(cross(ddx(In.World.xyz), ddy(In.World.xyz)));   // a drape: its slope read as drawn
+    drawn = drawn.y > 0.0f ? -drawn : drawn;                       // the upper side
+
+    float3 normal = Kind.x > 0.5f ? groundNormal : drawn;
 
     // the snow's fine grain on it
     float2 uv = In.World.xz * 0.001f;   // the world in metres, for the grain
