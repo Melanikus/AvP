@@ -223,6 +223,8 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
+	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so
+	d3d.snowEffect = d3d.effectSystem->Add("snow", "snow.vsh", "snow.psh", d3d.rainDecl);
 	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
 	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);

@@ -129,6 +129,7 @@
 #include "track.h"
 #include "bh_track.h"   // AVPXRIDE: a track object that carries its riders (TakeRide), Frost 2026-12-02
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
+#include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
@@ -5284,6 +5285,96 @@ void AvPxData_ForgetLevel()
 	AvPxFall_ForgetSpray();   // the falls' marks, with their spray and ripples, as a read does once its falls are in
 }
 
+// THE WEATHER ON EVERY MODULE (-renderweather=rain|snow, the rain and snow proof of concept; added 2026-12-22 for the AvP port, avpx_weather_ask.h). When the run asked for weather,
+// every real module of the level that has no AVPXRAIN record of its own is added to AvPxRainModules after the records the level has, in the module array's order (its place - 1 as
+// its index), at the rain's own box (the module's world box), Colony's density (intensity 0) and stock's drift (windLean -1). A module whose box is empty or past the reader's
+// bounds (each side more than 0, every number within +-2^24: Tao 3) is left out and the count says so. The roof maps, the drops' shares and the drawing all read AvPxRainModules,
+// so they follow: the weather falls on every module's open cells and never under a roof.
+static void AddEveryModuleToTheWeather(char const *file)
+{
+	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::None)
+	{
+		return;
+	}
+
+	MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+
+	if (!modules)
+	{
+		LogString("AvPx weather, " + std::string(file) + ": the level has no module list, so no module has weather");
+		return;
+	}
+
+	int count = 0;
+
+	while (modules[count])
+	{
+		count++;
+	}
+
+	int added = 0;
+	int already = 0;
+	int left = 0;
+	long long const bound = 1LL << 24;
+
+	for (int place = 1; place < count && AvPxRainModuleCount < kAvPxRainMostModules; place++)   // place 0 is the infinite module
+	{
+		MODULE const *const module = modules[place];
+
+		if (!module || module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			continue;
+		}
+
+		bool have = false;
+
+		for (int i = 0; i < AvPxRainModuleCount && !have; i++)
+		{
+			have = AvPxRainModules[i].module == module;
+		}
+
+		if (have)
+		{
+			already++;
+			continue;
+		}
+
+		long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny, (long long)module->m_world.vz + module->m_minz };
+		long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy, (long long)module->m_world.vz + module->m_maxz };
+		bool real = true;
+
+		for (int k = 0; k < 3; k++)
+		{
+			real = real && low[k] >= -bound && high[k] <= bound && high[k] > low[k];
+		}
+
+		if (!real)
+		{
+			left++;
+			continue;
+		}
+
+		AvPxRainModule &kept = AvPxRainModules[AvPxRainModuleCount];
+		kept.module = module;
+		kept.index = place - 1;
+		kept.xMin = (int)low[0];
+		kept.yMin = (int)low[1];
+		kept.zMin = (int)low[2];
+		kept.xMax = (int)high[0];
+		kept.yMax = (int)high[1];
+		kept.zMax = (int)high[2];
+		kept.intensity = 0;       // Colony's density
+		kept.windDirection = 0;
+		kept.windLean = -1;       // stock's drift
+		kept.firstDrop = kept.drops = 0;
+		AvPxRainModuleCount++;
+		added++;
+	}
+
+	LogString("AvPx weather, " + std::string(file) + ": " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "snow" : "rain") + " on every module: " + std::to_string(added) + " modules added to the "
+	          + std::to_string(already) + " the level's records gave" + (left ? ", " + std::to_string(left) + " left out (a box that is empty or past the reader's bounds)" : std::string()));
+}
+
 void AvPxData_ReadLevel(RIFFHANDLE level)
 {
 	// the last level's tables forgotten first, even when this level can't be read. A level's end forgot them already; a read with no end
@@ -5389,6 +5480,8 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 			LogString("AvPx data, " + std::string(file) + ": " + std::to_string(once) + " placed objects with no parent are put once where their links store them");
 		}
 	}
+
+	AddEveryModuleToTheWeather(file);   // -renderweather=: every module of the level, before the drops are shared out
 
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
 	// when the level would need more than AvPx's kAvPxRainMostDrops, one drop is kept for every module first and the rest shrinks alike by want
