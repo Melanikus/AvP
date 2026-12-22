@@ -368,6 +368,11 @@ extern void InitHModelTweening_ToTheMiddle(HMODELCONTROLLER *controller, int sec
 extern DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller,char *id,int sequence_type,int sub_sequence, int seconds_for_sequence);
 extern DELTA_CONTROLLER *Get_Delta_Sequence(HMODELCONTROLLER *controller,char *id);
 extern void Remove_Delta_Sequence(HMODELCONTROLLER *controller,char *id);
+// The same two for a name taken out of a save block (save_checks.h, SaveName: its text and its length, checked to lie inside the block): looked up and copied by
+// that length, never as a string (added 2026-12-22 for the AvP port)
+struct SaveName;
+extern DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id, int sequence_type, int sub_sequence, int seconds_for_sequence);
+extern DELTA_CONTROLLER *Get_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id);
 extern void Transmogrify_HModels(struct strategyblock *sbPtr,HMODELCONTROLLER *controller,SECTION *new_template, int frag, int newsections, int regrowsections);
 extern void TrimToTemplate(struct strategyblock *sbPtr,HMODELCONTROLLER *controller,SECTION *new_template, int frag);
 extern void Start_Delta_Sequence(DELTA_CONTROLLER *delta_controller,int sequence_type,int sub_sequence,int seconds_for_sequence);

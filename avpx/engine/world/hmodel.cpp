@@ -3553,7 +3553,9 @@ void Remove_Delta_Sequence(HMODELCONTROLLER *controller, char *id)
 	}
 }
 
-DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+// A new delta sequence named by idLength bytes of idText, copied with a 0 of its own (no string function runs on idText): the one body of both Add_Delta_Sequence's
+// (modified 2026-12-22 for the AvP port, so a name taken out of a save is copied by its length; the game's own names go through the char * one, as before)
+static DELTA_CONTROLLER *AddDeltaSequenceNamed(HMODELCONTROLLER *controller, const char *idText, size_t idLength, int sequence_type, int sub_sequence, int seconds_for_sequence)
 {
 	KEYFRAME_DATA *sequence_start;
 	SEQUENCE *this_sequence;
@@ -3563,8 +3565,9 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	GLOBALASSERT(delta_controller);
 	delta_controller->next_controller = controller->Deltas;
 	controller->Deltas = delta_controller;
-	delta_controller->id = (char *)AllocateMem(strlen(id) + 1);
-	strcpy(delta_controller->id, id);
+	delta_controller->id = (char *)AllocateMem(idLength + 1);
+	memcpy(delta_controller->id, idText, idLength);
+	delta_controller->id[idLength] = 0;
 	delta_controller->sequence_type = sequence_type;
 	delta_controller->sub_sequence = sub_sequence;
 	delta_controller->timer = 0;
@@ -3602,6 +3605,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	}
 
 	return delta_controller;
+}
+
+DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+{
+	return AddDeltaSequenceNamed(controller, id, strlen(id), sequence_type, sub_sequence, seconds_for_sequence);
 }
 
 	void Start_Delta_Sequence(DELTA_CONTROLLER *delta_controller, int sequence_type, int sub_sequence, int seconds_for_sequence)
@@ -5229,23 +5237,45 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	//defines for load/save macros
 #define SAVELOAD_BEHAV delta
 
+// A delta sequence named by a name taken out of a save (save_checks.h, SaveName): looked up by the name's length (SaveName_Is), and added with the name copied by its
+// length and a 0 of its own, so no string function runs on a save's bytes (added 2026-12-22 for the AvP port; the game's own names keep the char * versions)
+DELTA_CONTROLLER *Get_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id)
+{
+	for (DELTA_CONTROLLER *delta_controller = controller->Deltas; delta_controller; delta_controller = delta_controller->next_controller)
+	{
+		if (SaveName_Is(id, delta_controller->id))
+		{
+			return delta_controller;
+		}
+	}
+
+	return NULL;
+}
+
+DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+{
+	return AddDeltaSequenceNamed(controller, id.text, id.length, sequence_type, sub_sequence, seconds_for_sequence);
+}
+
 	static void LoadHierarchyDelta(SAVE_BLOCK_HEADER *header, HMODELCONTROLLER *controller)
 	{
 		DELTA_CONTROLLER *delta;
 		HIERARCHY_DELTA_SAVE_BLOCK *block = (HIERARCHY_DELTA_SAVE_BLOCK *) header;
-		char *name = (char *)(block + 1);
+		SaveName id;
 
-		//the block and the name after it must lie inside the block's size (it comes from the save file)
-		if (header->size <= (int)sizeof(*block) || !memchr(name, 0, header->size - sizeof(*block)))
+		//the block and the name after it must lie inside the block's size (it comes from the save file): the name is taken once, with its length, and only
+		//that is used from here on (save_checks.h, Save_TakeName; modified 2026-12-22 for the AvP port: it was looked for with memchr, then used as a string)
+		if (header->size <= (int)sizeof(*block) || !Save_TakeName((const char *)(block + 1), header->size - sizeof(*block), &id))
 		{
 			return;
 		}
 
-		delta = Get_Delta_Sequence(controller, name);
+		//a delta of that name is used again if the controller has one already: a load never makes a second one, so a repeat load stores nothing twice
+		delta = Get_Delta_Sequence(controller, id);
 
 		if (!delta)
 		{
-			delta = Add_Delta_Sequence(controller, name, block->sequence_type, block->sub_sequence, block->seconds_for_sequence);
+			delta = Add_Delta_Sequence(controller, id, block->sequence_type, block->sub_sequence, block->seconds_for_sequence);
 		}
 
 		COPYELEMENT_LOAD(timer)
