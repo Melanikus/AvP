@@ -30,7 +30,7 @@ int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge f
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
                                            // a new version for every small rise of the whole map
-int const kAvPxBuildUpCell = 250;          // a cell's side, world units: 25 cm (it was 1 m; finer so an edge of the snow is no row of bare squares)
+int const kAvPxBuildUpCell = 1000;         // a cell's side, world units: 1 m (25 cm was tried: 16 times the cells, to be chosen by the timings)
 int const kAvPxBuildUpMostCells = 1 << 21;   // the map's cells (2,097,152); past this its cells grow, twice as wide each time, until it fits
 int const kAvPxBuildUpMostLips = 32768;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
 
