@@ -45,11 +45,11 @@ float spotNoise(float2 xz)
     return saturate((n - 0.2f) / 0.6f);
 }
 
-// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`: a spot's middle stands 1.6 times the depth
+// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`: a spot's middle stands 2.4 times the depth
 float moundHeight(float depth, float noise)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return depth * 1.6f * saturate(over / 0.3f);
+    return depth * 2.4f * smoothstep(0.0f, 0.4f, over);   // rounder and taller: a spot's middle stands 2.4 times the depth (his words: "the mounds should accumulate more")
 }
 
 VS_OUTPUT vs_main(in VS_INPUT In)
