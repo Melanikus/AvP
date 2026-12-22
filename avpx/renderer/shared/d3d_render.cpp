@@ -5562,7 +5562,29 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond ? 1000.0 * (double)(ownEnded - ownStarted) / (double)ownPerSecond : 0.0) + " ms");
 
-	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
+	// A STORM ROUND THE EYE (the rain and snow proof of concept, 2026-12-22): when the run asked for weather on every module, the pool is not shared out by open area alone, which would
+	// give a level's far corners the flakes the player stands in. Each module's intensity is weighted by how far its box is from the camera, the player's place when this is first made:
+	// whole within 35 metres, down to a twentieth at 120 metres and more. The pool is the same; most of it falls where he is
+	std::vector<char> nearEye((size_t)count, 0);   // the modules within 35 metres of the eye, for the log
+
+	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
+	{
+		double const eyeX = (double)Global_VDB_Ptr->VDB_World.vx, eyeZ = (double)Global_VDB_Ptr->VDB_World.vz;
+
+		for (int r = 0; r < count && r < (int)intensities.size(); r++)
+		{
+			AvPxRainModule const &box = AvPxRainModules[r];
+			double const dx = eyeX < box.xMin ? box.xMin - eyeX : (eyeX > box.xMax ? eyeX - box.xMax : 0.0);
+			double const dz = eyeZ < box.zMin ? box.zMin - eyeZ : (eyeZ > box.zMax ? eyeZ - box.zMax : 0.0);
+			double const away = sqrt(dx * dx + dz * dz);
+			double const weight = away <= 35000.0 ? 1.0 : (away >= 120000.0 ? 0.05 : 1.0 - 0.95 * (away - 35000.0) / 85000.0);
+
+			intensities[(size_t)r] = intensities[(size_t)r] > 0 ? (int)(intensities[(size_t)r] * weight) + 1 : 0;
+			nearEye[(size_t)r] = away <= 35000.0 ? 1 : 0;
+		}
+	}
+
+	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops, AvPxWeather_Ask().kind == AvPxWeatherAsk::None ? 1 : 3);
 	int pool = 0;
 
 	for (int r = 0; r < count; r++)
@@ -5575,6 +5597,28 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 	}
 
 	rainWorldPool = pool;
+
+	// THE STORM, in numbers, for the log: the flakes within 35 metres of the eye, the open sky they fall from, and what that makes in the air (their column is the lowest 12 metres of the fall)
+	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
+	{
+		long long nearDrops = 0, nearArea = 0;
+
+		for (int r = 0; r < count; r++)
+		{
+			if (nearEye[(size_t)r])
+			{
+				nearDrops += AvPxRainModules[r].drops;
+				nearArea += AvPxRainWorld::OpenArea(boxes[(size_t)r], roofMaps[(size_t)r]);
+			}
+		}
+
+		double const squareMetres = (double)nearArea / 1000000.0;
+
+		LogString("AvPx weather: " + std::to_string(pool) + " " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "flakes" : "drops") + " in the level; within 35 metres of the eye "
+		          + std::to_string(nearDrops) + " from " + std::to_string((long long)squareMetres) + " square metres of open sky: "
+		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres : 0.0) + " for each square metre, about "
+		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres / 12.0 : 0.0) + " for each cubic metre of air above it");
+	}
 
 	if (pool <= 0)
 	{
@@ -6068,7 +6112,8 @@ void AvPxRain_DrawOnCard()
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
-	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 32.0f / 255.0f };
+	// the last number is the rain's see-through; for snow it is the share of the flakes that are single crystals, 0 to 1
+	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? (float)AvPxWeather_Ask().crystalShare / 100.0f : 32.0f / 255.0f };
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
@@ -6088,6 +6133,47 @@ void AvPxRain_DrawOnCard()
 
 		device->GetRenderState(D3DRS_CULLMODE, &cull);
 		R_SetTexture(0, NO_TEXTURE);
+
+		// SNOW'S CRYSTALS: the atlas of 63 crystals, a picture file read once (graphics/AvPx/snow/snow-crystals-128.png, 8 by 8 slots of 128 pixels); when it isn't there the flakes are soft dots
+		// and the log says so once
+		if (snow)
+		{
+			static texID_t atlas = MISSING_TEXTURE;
+			static int framesToTry = 0;
+			char const *const atlasFile = "graphics/AvPx/snow/snow-crystals-128.png";
+
+			if (atlas == MISSING_TEXTURE && framesToTry <= 0)
+			{
+				atlas = Tex_CreateFromFile(atlasFile);
+				framesToTry = 900;   // missing: tried again in 15 seconds, not every frame
+
+				LogString(atlas == MISSING_TEXTURE ? std::string("AvPx snow: ") + atlasFile + " isn't there, so the flakes are soft dots" : std::string("AvPx snow: the crystals are from ") + atlasFile);
+			}
+
+			framesToTry--;
+
+			float const useAtlas[4] = { atlas != MISSING_TEXTURE ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+			// each slot's half-width in world units, 4 to a register (c41 up): its size against the others from the atlas file's json (scale), times 20 units for a crystal and 100 for a clump,
+			// by the 64 over 60 of the picture's margin: crystals about a centimetre, clumps five times that (twice what they were: they build up as puddles on the floor)
+			static const float slotScale[64] = { 0.501, 0.501, 0.501, 0.504, 0.497, 0.491, 0.506, 0.504, 0.509, 0.503, 0.509, 0.510, 0.505, 0.507, 0.506, 0.507, 0.583, 0.577, 0.548, 0.539, 0.493, 0.530, 0.528, 0.499, 0.488, 0.480, 0.535, 0.504, 0.501, 0.495, 0.500, 0.502, 0.597, 0.609, 0.530, 0.549, 0.543, 0.465, 0.462, 0.568, 0.481, 0.624, 0.537, 0.570, 0.606, 0.630, 0.623, 0.594, 0.934, 0.520, 0.494, 0.557, 0.605, 0.549, 0.586, 0.493, 0.476, 0.499, 0.512, 0.491, 0.867, 0.525, 0.529, 0.0 };
+			static float slotHalf[64];
+
+			for (int s = 0; s < 64; s++)
+			{
+				slotHalf[s] = slotScale[s] * (s < 48 ? 20.0f : 100.0f) * (64.0f / 60.0f);
+			}
+
+			device->SetVertexShaderConstantF(41, slotHalf, 16);
+
+			device->SetPixelShaderConstantF(0, useAtlas, 1);
+
+			if (atlas != MISSING_TEXTURE)
+			{
+				R_SetTexture(0, atlas);
+			}
+		}
+
 		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);

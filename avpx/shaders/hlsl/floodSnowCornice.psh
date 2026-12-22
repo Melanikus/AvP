@@ -1,0 +1,75 @@
+// floodSnowCornice.psh: the colour of the snow's cornice over an edge (floodSnowCornice.vsh), decided PER PIXEL. Written 2026-12-22 for the AvP port (the rain and snow proof
+// of concept). It is the ground snow's look (floodSnowSnow.psh: the key light, the grain, the level's light, the sky's strength) on a rounded surface:
+//   - the normal comes from the vertex shader, worked out from the arc's own curve and blended across it, so the nose is lit round, with a lit top, a turning side and
+//     a shaded underside, and no flat pieces show;
+//   - the underside is cooler and darker (it is under the nose, away from the sky), the more so the further under it is;
+//   - the underside's end is RAGGED: a noise over the world takes the last of it away in teeth and drips, soft at their edges, so it ends as snow does, not along a line.
+
+struct PS_INPUT
+{
+    float4 Tex0   : TEXCOORD0;   // u and v in metres of world (the grain); the roof's place in the map's picture
+    float4 World  : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float4 Normal : TEXCOORD2;   // the surface's normal in the world (y grows down: up is -y)
+    float4 Under  : TEXCOORD3;   // x: how far under the nose, 0 to 1; y: how much cornice there is here, 0 to 1
+};
+
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
+float4 Eye   : register(c1);
+sampler2D Map : register(s0);   // the map's picture
+
+float hash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float valueNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float4 map = tex2D(Map, In.Tex0.zw);
+    float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
+    float level = map.b;                            // the level's light here
+
+    float under = In.Under.x;
+
+    // the fine grain on the surface, as the ground's
+    float grain = valueNoise(In.Tex0.xy * 9.0f);
+    float3 normal = normalize(In.Normal.xyz);
+    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (frac(grain * 7.0f) - 0.5f) * 0.08f));
+
+    // A KEY LIGHT: low and from one side, wrapped and a little sharpened, as the ground's (floodSnowSnow.psh), so the cornice and the coat it comes out of agree
+    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));   // toward the light (y grows down: up is -y)
+    float wrapped = dot(normal, key) * 0.5f + 0.5f;
+    wrapped = lerp(wrapped, wrapped * wrapped, 0.5f);
+
+    float3 white = float3(0.95f, 0.97f, 1.0f);
+    float3 shadeBlue = float3(0.62f, 0.70f, 0.86f);
+    float3 colour = lerp(white, shadeBlue, saturate(under * 0.45f + (1.0f - wrapped) * 0.25f));
+    colour *= 0.62f + 0.38f * wrapped;   // the shaded side stays light: white snow, gentle shading
+    colour *= 1.0f - 0.25f * under;      // and the underside a little darker still
+
+    // a faint highlight on the tops that face the key light
+    float3 toEye = normalize(Eye.xyz - In.World.xyz);
+    float shine = pow(saturate(dot(normal, normalize(key + toEye))), 24.0f) * 0.25f * (1.0f - under);
+    colour += shine;
+
+    // the level's own light (the snow casts no shadow: it only takes the light that is there), as the ground's
+    colour *= 0.45f + 0.55f * level;
+    colour *= lerp(0.55f, 1.0f, Clock.y);
+
+    // THE RAGGED UNDERSIDE: the noise (teeth about 10 cm wide, from two sizes) against how far under the nose this pixel is: where it is high enough the snow is
+    // there, below it not, with a soft edge. On top (under 0) every pixel is kept.
+    float teeth = 0.65f * valueNoise(In.World.xz / 90.0f + In.World.y / 140.0f) + 0.35f * valueNoise(In.World.xz / 35.0f + float2(5.3f, 1.7f) + In.World.y / 60.0f);
+    float kept = saturate(((1.0f - under) * 1.25f + teeth * 0.8f - 0.40f) / 0.18f);
+
+    float alpha = In.Under.y * open * kept;
+    alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
+
+    return float4(colour, alpha);
+}

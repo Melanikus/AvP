@@ -130,6 +130,7 @@
 #include "bh_track.h"   // AVPXRIDE: a track object that carries its riders (TakeRide), Frost 2026-12-02
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
+#include "weather_settings.h"   // the level's own weather record: its writer, its hostile reader (the rain and snow proof of concept)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
@@ -4842,10 +4843,45 @@ const std::vector<std::string> &LevelSky_LaunchWordsTaken()
 
 // The level's AVPXSUNS record, as SunSettings::Read gave it, until it is put on once every record is read
 static SunSettings::Settings levelSun;
+static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
 // default, and is counted). A level has one: a second is left out, and so is one Read refuses whole
+// AVPXWTHR, the level's weather (weather_settings.h; added 2026-12-22 for the AvP port, the rain and snow proof of concept): the first record the reader reads becomes the level's own ask
+// (avpx_weather_ask.h); a second is left out. A launch word of the game (-renderweather=) overrides it. Every module of the level gets it (AddEveryModuleToTheWeather)
+static void TakeWeather(char const *file, int record, char const *body, int bytes)
+{
+	std::string const what = "AVPXWTHR, the level's weather";
+
+	if (levelWeatherRead)
+	{
+		LeftOut(file, record, what, "a level has one weather, and it was read already");
+		return;
+	}
+
+	WeatherSettings::Settings read;
+	WeatherSettings::Reading const reading = WeatherSettings::Read(reinterpret_cast<const unsigned char *>(body), bytes, &read);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	AvPxWeatherAsk &ask = AvPxWeather_LevelToSet();
+
+	ask = AvPxWeatherAsk();
+	ask.kind = read.kind == WeatherSettings::kRain ? AvPxWeatherAsk::Rain : (read.kind == WeatherSettings::kSnow ? AvPxWeatherAsk::Snow : AvPxWeatherAsk::None);
+	ask.buildUp = read.buildUp;
+	ask.density = read.density;
+	ask.crystalShare = read.crystalShare;
+	levelWeatherRead = true;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.kind == WeatherSettings::kSnow ? "snow" : (read.kind == WeatherSettings::kRain ? "rain" : "none"))
+	          + " on every module, build-up x" + std::to_string(read.buildUp) + ", " + std::to_string(read.crystalShare) + " in every hundred flakes single crystals, " + std::to_string(reading.fellBack)
+	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
 static void TakeSun(char const *file, int record, char const *body, int bytes)
 {
 	std::string const what = "AVPXSUNS, the level's own sun";
@@ -5252,6 +5288,8 @@ void AvPxData_ForgetLevel()
 	// was before that one (sun_light.h, THE SKY A LEVEL CHOSE). A second time gives back nothing: the sky was given back already
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
+	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
+	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
 	SunLight_SetSystem(0);
@@ -5287,7 +5325,7 @@ void AvPxData_ForgetLevel()
 
 // THE WEATHER ON EVERY MODULE (-renderweather=rain|snow, the rain and snow proof of concept; added 2026-12-22 for the AvP port, avpx_weather_ask.h). When the run asked for weather,
 // every real module of the level that has no AVPXRAIN record of its own is added to AvPxRainModules after the records the level has, in the module array's order (its place - 1 as
-// its index), at the rain's own box (the module's world box), Colony's density (intensity 0) and stock's drift (windLean -1). A module whose box is empty or past the reader's
+// its index), at the rain's own box (the module's world box), the density the run asked for (-renderweatherdensity=; 1000 flakes or 150 drops for each 100 square metres of open sky when it did not) and stock's drift (windLean -1). A module whose box is empty or past the reader's
 // bounds (each side more than 0, every number within +-2^24: Tao 3) is left out and the count says so. The roof maps, the drops' shares and the drawing all read AvPxRainModules,
 // so they follow: the weather falls on every module's open cells and never under a roof.
 static void AddEveryModuleToTheWeather(char const *file)
@@ -5363,7 +5401,7 @@ static void AddEveryModuleToTheWeather(char const *file)
 		kept.xMax = (int)high[0];
 		kept.yMax = (int)high[1];
 		kept.zMax = (int)high[2];
-		kept.intensity = 0;       // Colony's density
+		kept.intensity = AvPxWeather_DensityPer100(AvPxWeather_Ask()) * 100;   // drops or flakes for each 100 square metres of open sky, in hundredths (a version 2 record's): 1 to 1000 a hundred, so 100 to 100000
 		kept.windDirection = 0;
 		kept.windLean = -1;       // stock's drift
 		kept.firstDrop = kept.drops = 0;
@@ -5430,6 +5468,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
+				case 'T': TakeWeather(file, found.record, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5709,6 +5748,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
+				case 'T': break;   // the level's weather is read at the load only (a level's end takes it off)
 				case 'H': break;   // and the ships are AvPxData_ReadShipsAgain's (they were said left out here, with no reason, until 2026-12-14)
 				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;

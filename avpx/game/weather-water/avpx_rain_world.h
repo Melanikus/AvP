@@ -54,7 +54,7 @@ namespace AvPxRainWorld
 	// alike when the level asks for more than the pool, so two rooms of one intensity rain alike under their skies whatever their roofs. None for a
 	// module with no cell open to the sky. boxes, roofs (none: the whole box open) and intensities have one for each module.
 	inline std::vector<int> SharesPerOpenSky(std::vector<Box> const &boxes, std::vector<AvPxRoofMap const *> const &roofs, std::vector<int> const &intensities,
-	                                         int pool)
+	                                         int pool, int areaFactor = 1)
 	{
 		std::vector<long long> opens;
 		std::vector<int> openIntensities, which;
@@ -66,7 +66,8 @@ namespace AvPxRainWorld
 
 			if (open > 0)
 			{
-				opens.push_back(open);
+			// areaFactor: a run that asks for weather on every module counts each open area that many times (the record's own most, 1000 for each 100 square metres, is a storm's tenth), the pool then shrinking the shares alike; 1 for the level's own rain
+			opens.push_back(open * (long long)(areaFactor < 1 ? 1 : (areaFactor > 16 ? 16 : areaFactor)));
 				openIntensities.push_back(m < intensities.size() ? intensities[m] : 0);
 				which.push_back((int)m);
 			}

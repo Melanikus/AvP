@@ -279,11 +279,13 @@ namespace
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
+	bool toldSource = false;
+	unsigned toldCorners = 0;   // the corners made last told
 	unsigned long long cornersDrawn = 0;
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
-	const bool kDrawDrapes = false;   // the drapes over roof and ledge edges (BuildSnowDrapes): OFF, they stood as boxy slabs; back only when a drape looks like soft snow
+	const bool kDrawDrapes = true;   // the cornices over roof and ledge edges (BuildSnowDrapes): the first drapes stood as boxy slabs and were off; this rounded cornice is on, to be judged by eye
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 
@@ -451,6 +453,12 @@ void AvPxFloodSnow_DrawOnCard()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	FloodSnowSource const *const source = FloodSnow_Source();
 
+	if (!toldSource && source)
+	{
+		toldSource = true;
+		LogString("AvPx flood and snow: " + std::to_string(source->count) + " maps, " + std::to_string(source->floorCount) + " floors, " + std::to_string(source->edgeCount) + " edges, flood " + std::to_string((int)source->flood) + ", snow " + std::to_string((int)source->snow));
+	}
+
 	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
 	{
 		return;
@@ -473,6 +481,8 @@ void AvPxFloodSnow_DrawOnCard()
 	}
 
 	buffersDevice = device;
+
+	framesDrawn++;   // counted here, not at the end: a frame that draws nothing still counts toward when a layer is made again
 
 	// the corners of what changed
 	std::vector<FloodSnowCorner> made;
@@ -598,7 +608,25 @@ void AvPxFloodSnow_DrawOnCard()
 	}
 
 	// what is drawn
+	if (framesDrawn == 200 || framesDrawn == 800)
+	{
+		FloodSnow::Turned const &t = FloodSnow::Counts();
+		LogString("AvPx flood and snow: cells turned away: closed " + std::to_string(t.closed) + ", no floor " + std::to_string(t.noFloor) + ", shallow " + std::to_string(t.shallow) + ", bad floor " + std::to_string(t.badFloor) + " (a facing y of " + std::to_string(t.faceYFirst) + "), outside the cell " + std::to_string(t.tiny) + "; made " + std::to_string(t.made));
+	}
+
 	bool any = false;
+	unsigned long long snowCorners = 0;
+
+	for (auto const &m : modules)
+	{
+		snowCorners += m.second.snow.used;
+	}
+
+	if (snowCorners / 600u != toldCorners / 600u || (toldCorners == 0 && snowCorners > 0))
+	{
+		LogString("AvPx flood and snow: " + std::to_string(snowCorners) + " corners of snow on the floors now");
+		toldCorners = (unsigned)snowCorners;
+	}
 
 	for (auto const &m : modules)
 	{
@@ -745,10 +773,10 @@ void AvPxFloodSnow_DrawOnCard()
 			Draw(device, m.second.snow);
 		}
 
-		// THE DRAPES (flood_snow_view.h BuildSnowDrapes): a short lip of snow over the roofs' and ledges' edges and down the face under them, drawn after
-		// the ground with the same picture, by the drape's own vertex shader and the snow's pixel shader (Kind 0: its slope is read as drawn). A pass of
-		// its own: the stencil is cleared for it, as for the walls, so snow on the ground far behind a lip never cuts holes in it; two drapes where lips
-		// meet still take each pixel once.
+		// THE CORNICES (flood_snow_view.h BuildSnowDrapes): a rounded overhang of snow over the roofs' and ledges' edges, going on from the ground's own snow,
+		// drawn after the ground with the same picture, by the cornice's own vertex shader (the curve and its normals) and pixel shader (the light, and the
+		// ragged underside). A pass of its own: the stencil is cleared for it, as for the walls, so snow on the ground far behind a lip never cuts holes in it;
+		// two cornices where lips meet still take each pixel once.
 		if (kDrawDrapes && source->snow && d3d.drapeEffect != kNullEffectID)
 		{
 			if (stencil)
@@ -762,8 +790,6 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetVertexShaderConstantF(7, camera, 1);
 			device->SetPixelShaderConstantF(0, clock, 1);
 			device->SetPixelShaderConstantF(1, eye, 1);
-			float const drapeKind[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			device->SetPixelShaderConstantF(2, drapeKind, 1);
 
 			for (auto const &m : modules)
 			{
@@ -772,7 +798,7 @@ void AvPxFloodSnow_DrawOnCard()
 					continue;
 				}
 
-				// floodSnowDrape.vsh's MapPlace: where this map lies, so the drape reads the ground's snow at its own corners
+				// floodSnowCornice.vsh's MapPlace: where this map lies, so the cornice reads the ground's snow at its own corners
 				FloodSnowModuleView const &view = source->modules[m.first];
 
 				if (view.cellSize <= 0 || view.cellsX < 1 || view.cellsZ < 1)
@@ -807,6 +833,63 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetVertexShaderConstantF(7, camera, 1);
 			device->SetPixelShaderConstantF(0, clock, 1);
 			device->SetPixelShaderConstantF(1, eye, 1);
+
+			// THE DOORWAYS NEAREST THE EYE (up to 8): their boxes to the pixel shader (c4 on, two a box: its low corner with 1 for in use, its high
+			// corner), which cuts the side snow away inside them; a box not in use has 0 there
+			{
+				float boxes[16][4] = {};
+				int picked[8];
+				int pickedCount = 0;
+
+				for (int k = 0; k < source->doorBoxCount && source->doorBoxes; k++)
+				{
+					FloodSnowDoorBoxView const &b = source->doorBoxes[k];
+					float const dx = 0.5f * (b.x0 + b.x1) - camera[0], dy = 0.5f * (b.y0 + b.y1) - camera[1], dz = 0.5f * (b.z0 + b.z1) - camera[2];
+					float const howFar = dx * dx + dy * dy + dz * dz;
+					int at = pickedCount < 8 ? pickedCount++ : -1;
+
+					if (at < 0)
+					{
+						// the farthest picked one gives way to a nearer one
+						int farthest = 0;
+						float farthestDistance = -1.0f;
+
+						for (int q = 0; q < 8; q++)
+						{
+							FloodSnowDoorBoxView const &o = source->doorBoxes[picked[q]];
+							float const ox = 0.5f * (o.x0 + o.x1) - camera[0], oy = 0.5f * (o.y0 + o.y1) - camera[1], oz = 0.5f * (o.z0 + o.z1) - camera[2];
+							float const od = ox * ox + oy * oy + oz * oz;
+
+							if (od > farthestDistance)
+							{
+								farthestDistance = od;
+								farthest = q;
+							}
+						}
+
+						at = howFar < farthestDistance ? farthest : -1;
+					}
+
+					if (at >= 0)
+					{
+						picked[at] = k;
+					}
+				}
+
+				for (int q = 0; q < pickedCount; q++)
+				{
+					FloodSnowDoorBoxView const &b = source->doorBoxes[picked[q]];
+					boxes[2 * q][0] = b.x0;
+					boxes[2 * q][1] = b.y0;
+					boxes[2 * q][2] = b.z0;
+					boxes[2 * q][3] = 1.0f;
+					boxes[2 * q + 1][0] = b.x1;
+					boxes[2 * q + 1][1] = b.y1;
+					boxes[2 * q + 1][2] = b.z1;
+				}
+
+				device->SetPixelShaderConstantF(4, &boxes[0][0], 16);
+			}
 
 			// one map for the whole level: the first module's picture (the walls' places in it are that map's)
 			for (auto const &m : modules)
@@ -885,7 +968,7 @@ void AvPxFloodSnow_DrawOnCard()
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
 
-	if ((++framesDrawn % 600u) == 1u)
+	if ((framesDrawn % 600u) == 1u)
 	{
 		LogString("AvPx flood and snow: " + std::to_string(cornersDrawn / framesDrawn) + " corners a frame so far, over " + std::to_string(framesDrawn) + " frames");
 		LogString("AvPx snow: " + std::to_string(snowBuilds) + " updates so far, " + std::to_string(snowBuilds ? snowBuildMsSum / snowBuilds : 0.0) + " ms each on average, the longest " + std::to_string(snowBuildMsMost) + " ms (the ground once, the light, the map's picture)");
