@@ -1,0 +1,175 @@
+// floodSnowBalls.psh: the snow's balls, joined. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the pixel shader into one smooth
+// bubbling edge"). For each pixel of a box (floodSnowBalls.vsh) a ray runs from the eye through it; the box says where the ray may meet snow (the slabs of the box), and the
+// ray is walked there in at most 12 steps. At each step the balls' FIELDS ADD UP: every ball gives (1 - (d / R)^2)^3 where d is how far the point is from its centre and R
+// is 2.2 times its radius (so one ball alone has its surface at its radius), and the snow is where the sum reaches a half. Beside each other the balls' fields join into one
+// smooth surface, bulging where they grow, and a ball that stretches or leaves pulls a neck out of it. The first step that is inside is refined between its neighbours
+// (four halvings), and there the surface's normal is the field's own gradient, so the light shows one round thing, not balls.
+// The light is the ground snow's own (snowLight.fxh, included, not copied: where the two meet they are the same colour), with the level's light read from the map's picture, and
+// the pixel writes its depth, so the level and what is drawn after it cover each other right. A pixel the ray misses writes nothing.
+// At most 24 balls a box (the constants), at most 12 steps: both fixed here, so a hostile level cannot make this longer.
+
+#include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
+
+struct PS_INPUT
+{
+    float4 World : TEXCOORD0;   // world x, y, z of a corner of the box, interpolated over its face
+};
+
+struct PS_OUTPUT
+{
+    float4 Colour : COLOR0;
+    float  Depth  : DEPTH;
+};
+
+float4 Clock : register(c0);        // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
+float4 Eye   : register(c1);
+float4 BoxLow  : register(c2);      // the box's low corner (world mm); w: how many balls (0 to 24)
+float4 BoxHigh : register(c3);      // the box's high corner
+float4 MapPlace : register(c4);     // the map's low corner in world x, z (mm); 1 over its width along x and along z (mm)
+float4 MapSize  : register(c5);     // the picture's texels across and along; 1 over each
+float4 WorldToView[3]    : register(c6);
+float4 ProjectionDown[4] : register(c9);
+float4 SnowTint : register(c30);    // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
+float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius
+sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
+
+static const float kReach = 2.2f;   // a ball's field reaches this many times its radius
+static const float kSurface = 0.5f; // the sum of the fields at the snow's surface
+
+float hash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float valueNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+// The sum of the balls' fields at a point
+float field(float3 p, int count)
+{
+    float sum = 0.0f;
+
+    [loop]
+    for (int i = 0; i < count; i++)
+    {
+        float3 d = p - Balls[i].xyz;
+        float reach = Balls[i].w * kReach;
+        float k = saturate(1.0f - dot(d, d) / (reach * reach));
+        sum += k * k * k;
+    }
+
+    return sum;
+}
+
+// the map's picture at uv, blended from its four nearest texels by hand (as floodSnowSnow.psh's readMap)
+float4 readMap(float2 uv)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float4 a = tex2Dlod(Map, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+PS_OUTPUT ps_main(in PS_INPUT In)
+{
+    PS_OUTPUT Out;
+
+    float3 origin = Eye.xyz;
+    float3 dir = normalize(In.World.xyz - origin);
+    int count = (int)(BoxLow.w + 0.5f);
+
+    // where the ray is inside the box (the slabs); a ray that misses it, or a box with no balls, writes nothing
+    float3 safe = float3(abs(dir.x) < 0.00001f ? 0.00001f : dir.x, abs(dir.y) < 0.00001f ? 0.00001f : dir.y, abs(dir.z) < 0.00001f ? 0.00001f : dir.z);
+    float3 t0 = (BoxLow.xyz - origin) / safe;
+    float3 t1 = (BoxHigh.xyz - origin) / safe;
+    float3 near3 = min(t0, t1);
+    float3 far3 = max(t0, t1);
+    float tIn = max(max(near3.x, near3.y), max(near3.z, 0.0f));
+    float tOut = min(min(far3.x, far3.y), far3.z);
+
+    clip(count < 1 ? -1.0f : tOut - tIn);
+
+    float step = (tOut - tIn) / 12.0f;
+    float tHit = -1.0f;
+    float tBefore = tIn;
+
+    [loop]
+    for (int s = 0; s <= 12; s++)
+    {
+        float t = tIn + step * (float)s;
+
+        if (tHit < 0.0f && field(origin + dir * t, count) >= kSurface)
+        {
+            tHit = t;
+            break;
+        }
+
+        tBefore = t;
+    }
+
+    clip(tHit);
+
+    // the surface lies between tBefore and tHit: halve that four times
+    float lowT = tBefore, highT = tHit;
+
+    [unroll]
+    for (int h = 0; h < 4; h++)
+    {
+        float mid = 0.5f * (lowT + highT);
+
+        if (field(origin + dir * mid, count) >= kSurface)
+        {
+            highT = mid;
+        }
+        else
+        {
+            lowT = mid;
+        }
+    }
+
+    float3 hit = origin + dir * highT;
+
+    // the normal: away from the balls, the field's gradient turned round (d field / d p = -6 k^2 d / R^2 for each ball)
+    float3 gradient = float3(0.0f, 0.0f, 0.0f);
+
+    [loop]
+    for (int i = 0; i < count; i++)
+    {
+        float3 d = hit - Balls[i].xyz;
+        float reach = Balls[i].w * kReach;
+        float k = saturate(1.0f - dot(d, d) / (reach * reach));
+        gradient += d * (k * k / (reach * reach));
+    }
+
+    float3 normal = normalize(gradient + float3(0.0f, -0.0001f, 0.0f));
+
+    // the ground snow's fine grain on the normal, then ITS light (snowLight.fxh): the normal is the upper side (y grows down), no hollow on a ball's body, no thin edge
+    float grain = valueNoise(hit.xz * 0.009f);
+    float grainAcross = valueNoise(hit.xz * 0.009f + float2(5.3f, 9.1f));
+    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (grainAcross - 0.5f) * 0.08f));
+
+    float level = readMap((hit.xz - MapPlace.xy) * MapPlace.zw).b;   // the level's light at this place
+    float3 colour = SnowLight(normal, normalize(origin - hit), 0.0f, 0.0f, level, Clock.y);
+    colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;
+
+    // the depth of the hit, as the game's projection gives it (the vertex shader's own sums)
+    float4 world = float4(hit, 1.0f);
+    float3 view = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
+    float4 onList = float4(view.x, -view.y, view.z, 1.0f);
+    float zClip = dot(onList, ProjectionDown[2]);
+    float wClip = dot(onList, ProjectionDown[3]);
+
+    Out.Colour = float4(colour, 1.0f);
+    Out.Depth = saturate(zClip / wClip - 0.00001f);   // a hair nearer than the true depth: the ground's snow writes its own pushed away, and the join must be won by the lip
+
+    return Out;
+}
