@@ -2179,7 +2179,7 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.wallSnowEffect);
-			float const wallTint[4] = { tintOn, snowAlphaTest ? 0.0f : 0.1f, snowAlphaTest ? 0.0f : 0.9f, snowAlphaTest ? 1.0f : 0.1f };   // green
+			float const wallTint[4] = { snowAlphaTest ? 2.0f : tintOn, snowAlphaTest ? 0.0f : 0.1f, snowAlphaTest ? 0.0f : 0.9f, snowAlphaTest ? 1.0f : 0.1f };   // green
 			device->SetPixelShaderConstantF(30, wallTint, 1);
 			float const wallCut[4] = { byCut ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Cut: with the cut the side snow is solid, and not stepped by the 1 m map's green
 			device->SetPixelShaderConstantF(21, wallCut, 1);

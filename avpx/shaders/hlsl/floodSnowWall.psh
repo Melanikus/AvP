@@ -143,6 +143,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // soft edges, which left a mound against a wall half see-through. With the cut the coat is solid: its soft edges a tenth as wide (the drift's top
     // about a centimetre), and the streaks only shade it
     float alpha = (Cut.x > 0.5f ? saturate((cover - 0.5f) * 10.0f + 0.5f) : cover * (1.0f - streak * 0.15f * plaster)) * saturate((70000.0f - In.World.w) / 20000.0f);
-    colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;
+    // (x 2: the alpha test: blue, or GREEN where the coat is seen from behind its face, the eye on the wall's inner side)
+    colour = SnowTint.x > 0.5f ? (SnowTint.x > 1.5f && dot(Eye.xz - In.World.xz, In.Down) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw) : colour;
     return float4(colour, alpha);
 }
