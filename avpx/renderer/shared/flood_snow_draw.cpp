@@ -243,6 +243,8 @@ void AvPxFloodSnow_DrawOnCard()
 
 	buffersDevice = device;
 
+	framesDrawn++;   // counted here, not at the end: a frame that draws nothing still counts toward when a layer is made again
+
 	// the corners of what changed
 	std::vector<FloodSnowCorner> made;
 	bool failed = false;
@@ -303,6 +305,12 @@ void AvPxFloodSnow_DrawOnCard()
 	}
 
 	// what is drawn
+	if (framesDrawn == 200 || framesDrawn == 800)
+	{
+		FloodSnow::Turned const &t = FloodSnow::Counts();
+		LogString("AvPx flood and snow: cells turned away: closed " + std::to_string(t.closed) + ", no floor " + std::to_string(t.noFloor) + ", shallow " + std::to_string(t.shallow) + ", bad floor " + std::to_string(t.badFloor) + " (a facing y of " + std::to_string(t.faceYFirst) + "), outside the cell " + std::to_string(t.tiny) + "; made " + std::to_string(t.made));
+	}
+
 	bool any = false;
 	unsigned long long snowCorners = 0;
 
@@ -391,7 +399,7 @@ void AvPxFloodSnow_DrawOnCard()
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
 
-	if ((++framesDrawn % 600u) == 1u)
+	if ((framesDrawn % 600u) == 1u)
 	{
 		LogString("AvPx flood and snow: " + std::to_string(cornersDrawn / framesDrawn) + " corners a frame so far, over " + std::to_string(framesDrawn) + " frames");
 	}

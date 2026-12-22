@@ -90,6 +90,19 @@ struct FloodSnowCorner
 
 namespace FloodSnow
 {
+	// How many cells each test of BuildFloorLayer turned away, over the whole run (for the log: why a layer is empty)
+	struct Turned
+	{
+		unsigned long long closed, noFloor, shallow, badFloor, tiny, made;
+		int faceYFirst;
+	};
+
+	inline Turned &Counts()
+	{
+		static Turned t = {};
+		return t;
+	}
+
 	// The least depth that is drawn, in mm: under it the cell is dry (or has no snow)
 	static const float kLeastWater = 4.0f;
 	static const float kLeastSnow = 6.0f;
@@ -142,8 +155,21 @@ namespace FloodSnow
 				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
 				const int fi = m.floor[at];
 
-				if (!m.open[at] || fi < 0 || fi >= floorCount || layer[at] < least)
+				if (!m.open[at])
 				{
+					Counts().closed++;
+					continue;
+				}
+
+				if (fi < 0 || fi >= floorCount)
+				{
+					Counts().noFloor++;
+					continue;
+				}
+
+				if (layer[at] < least)
+				{
+					Counts().shallow++;
 					continue;
 				}
 
@@ -151,6 +177,8 @@ namespace FloodSnow
 
 				if (f.module != moduleAt || f.corners < 3 || f.corners > kFloodSnowMostCorners || f.faceY > -100 || f.faceY < -1000)
 				{
+					Counts().badFloor++;
+					Counts().faceYFirst = f.faceY;
 					continue;   // a floor that does not face up, or does not belong to this map
 				}
 
@@ -202,8 +230,11 @@ namespace FloodSnow
 
 				if (n < 3)
 				{
+					Counts().tiny++;
 					continue;
 				}
+
+				Counts().made++;
 
 				// the floor's plane: y at (x, z) from its first corner and its facing (y grows down: facing up is a negative faceY)
 				const float fy = (float)f.faceY;
