@@ -311,6 +311,10 @@ namespace AvPxRules
 			{
 				one.kind = 'H';   // a ship in the sky (ship_record.h; added 2026-12-14 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXWTHR", 8))
+			{
+				one.kind = 'T';   // the level's weather: snow or rain on every module (weather_settings.h; added 2026-12-22 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
