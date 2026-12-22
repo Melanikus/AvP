@@ -946,7 +946,9 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 				float const drawnRadius = ball.radius * variety;
 				float const out = ball.lean * 0.4f - 0.55f * drawnRadius;
 
-				BallBoxAdd(&box, ball.x + ball.outX * out, ball.y - 0.5f * drawnRadius, ball.z + ball.outZ * out, drawnRadius, b >= g0 && b < g1);
+				// every ball of the box sets its extent, the two on each side that only join the fields too: with the group's four alone, a box ended about a ball's radius past its last
+				// ball and the next began a radius before its first, leaving a gap of the rope (a dark ring) between boxes when the balls are 25 cm apart
+				BallBoxAdd(&box, ball.x + ball.outX * out, ball.y - 0.5f * drawnRadius, ball.z + ball.outZ * out, drawnRadius, true);
 			}
 
 			if (box.count < 1 || !BallBoxFits(box))

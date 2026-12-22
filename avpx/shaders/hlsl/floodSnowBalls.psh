@@ -5,11 +5,11 @@
 // first millimetre of snow, and the rope and the balls are MELTED together by a smooth union whose blend reach is the ball's radius, so no ball shows as a
 // sphere with a crease between it and the next: only soft bulges where the balls are. The distance to that union (rope, balls, the ends, a ball with no neighbour) is the
 // surface: a pixel's ray is walked through the box (the slabs) by SPHERE TRACING (each step is as long as the
-// distance to the nearest snow, so a thin rope is found from far off and a step cannot jump over it), at most 16 steps; where the distance is under a half millimetre
-// it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
+// distance to the nearest snow, so a thin rope is found from far off and a step cannot jump over it), at most 48 steps; where the distance is under a half millimetre
+// (or a two-thousandth of the way from the eye: a ray that skims a surface comes to it slowly, and 16 steps left thin dark rings where it had not arrived) it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
 // The light is the ground snow's own (snowLight.fxh, included, not copied: where the two meet they are the same colour), with the level's light read from the map's picture, and
 // the pixel writes its depth, so the level and what is drawn after it cover each other right. A pixel the ray misses writes nothing.
-// At most 24 balls a box (the constants), at most 16 steps: both fixed here, so a hostile level cannot make this longer.
+// At most 24 balls a box (the constants), at most 48 steps: both fixed here, so a hostile level cannot make this longer.
 
 #include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
 
@@ -136,11 +136,11 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     float tHit = -1.0f;
 
     [loop]
-    for (int s = 0; s < 16; s++)
+    for (int s = 0; s < 48; s++)
     {
         float d = distanceToSnow(origin + dir * t, count, blend);
 
-        if (d < 0.5f)
+        if (d < max(0.5f, t * 0.002f))
         {
             tHit = t;
             break;
