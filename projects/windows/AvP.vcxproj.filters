@@ -876,6 +876,9 @@
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_weather_buildup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp">
       <Filter>Source Files\behaviours</Filter>
     </ClCompile>

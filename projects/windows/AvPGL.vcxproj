@@ -297,6 +297,7 @@
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges_level.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_weather_buildup.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_ais.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_alien.cpp" />

@@ -298,6 +298,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/game/weather-water/avpx_water_edges.cpp
 	avpx/game/weather-water/avpx_water_edges_level.cpp
 	avpx/game/weather-water/avpx_water_stream.cpp
+	avpx/game/weather-water/avpx_weather_buildup.cpp
 	avpx/game/weather-water/planet_picture.cpp
 	avpx/game/weather-water/star_globe_data.cpp
 	avpx/game/weather-water/sun_casters.cpp
