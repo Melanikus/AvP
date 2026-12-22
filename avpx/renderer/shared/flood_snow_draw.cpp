@@ -1008,6 +1008,60 @@ namespace
 				" cm2, its corners' v at most " + std::to_string((int)f.vMost) + " mm, its middle " + (nearest < 1e29f ? std::to_string((int)nearest) + " mm" : std::string("far")) +
 				" from the nearest rim or cover edge");
 		}
+
+		// THE PROBE (-dev -rendersnowprobe=x,z): the mesh's OUTLINE near a place, where the snow's sheet ends. An outline edge whose corners carry a v
+		// well over 0 ends at the snow's full height: a hanging edge, its underside seen from below, unless a wall rises there and hides it. Each edge
+		// within 6 m of the place: its two ends (x, y of the floor, z) and their v
+		if (AvPxSnowProbe().set)
+		{
+			float const px = AvPxSnowProbe().x, pz = AvPxSnowProbe().z;
+			std::unordered_map<uint64_t, int> uses;
+			uses.reserve(mesh.indices.size());
+
+			for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+			{
+				for (int e = 0; e < 3; e++)
+				{
+					uint32_t const a = mesh.indices[t + (size_t)e], b = mesh.indices[t + (size_t)((e + 1) % 3)];
+					uses[((uint64_t)(a < b ? a : b) << 32) | (uint64_t)(a < b ? b : a)]++;
+				}
+			}
+
+			int told = 0, outline = 0, hanging = 0;
+
+			for (auto const &u : uses)
+			{
+				uint32_t const a = (uint32_t)(u.first >> 32), b = (uint32_t)(u.first & 0xFFFFFFFFu);
+
+				if (u.second != 1 || a >= mesh.corners.size() || b >= mesh.corners.size())
+				{
+					continue;
+				}
+
+				FloodSnowCorner const &ca = mesh.corners[a], &cb = mesh.corners[b];
+				float const va = ca.v - (ca.v >= 2048.0f ? 4096.0f : 0.0f), vb = cb.v - (cb.v >= 2048.0f ? 4096.0f : 0.0f);
+				float const mx = 0.5f * (ca.x + cb.x) - px, mz = 0.5f * (ca.z + cb.z) - pz;
+
+				if (mx * mx + mz * mz > 6000.0f * 6000.0f)
+				{
+					continue;
+				}
+
+				outline++;
+				hanging += (va > 100.0f && vb > 100.0f) ? 1 : 0;
+
+				if (told < 40)
+				{
+					LogString("AvPx snow probe: outline edge " + std::to_string((int)ca.x) + " " + std::to_string((int)ca.y) + " " + std::to_string((int)ca.z) + " (v " +
+						std::to_string((int)va) + ") to " + std::to_string((int)cb.x) + " " + std::to_string((int)cb.y) + " " + std::to_string((int)cb.z) + " (v " +
+						std::to_string((int)vb) + ")");
+					told++;
+				}
+			}
+
+			LogString("AvPx snow probe at " + std::to_string((int)px) + " " + std::to_string((int)pz) + ": " + std::to_string(outline) + " outline edges within 6 m, " +
+				std::to_string(hanging) + " of them with both ends' v over 100 mm (the sheet ends lifted there, unless a wall rises), " + std::to_string(told) + " listed");
+		}
 	}
 
 	long long TrianglesOf(LayerBuffer const &b)

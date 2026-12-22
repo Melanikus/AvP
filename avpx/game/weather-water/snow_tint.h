@@ -34,6 +34,69 @@ inline long &AvPxSnowAlphaTest_Seconds()
 	return seconds;
 }
 
+// THE SNOW'S PROBE (-dev -rendersnowprobe=x,z, world mm): the log lists the cut's snow outline near that place once, when its mesh is made
+// (flood_snow_draw.cpp TellEdgeDistances), to name what makes a hanging edge there
+struct AvPxSnowProbePlace
+{
+	bool set = false;
+	float x = 0.0f, z = 0.0f;
+};
+
+inline AvPxSnowProbePlace &AvPxSnowProbe()
+{
+	static AvPxSnowProbePlace place;
+	return place;
+}
+
+// "x,z" read: two whole numbers, each maybe with a '-', at most 8 digits, one comma between, nothing after but a space or the end (a launch word is
+// outside input, Tao 3). False, and nothing set, for anything else
+inline bool AvPxSnowProbe_Read(const char *text, float *x, float *z)
+{
+	long values[2] = { 0, 0 };
+	int at = 0;
+
+	for (int which = 0; which < 2; which++)
+	{
+		bool const negative = text[at] == '-';
+		at += negative ? 1 : 0;
+		int digits = 0;
+		long value = 0;
+
+		while (text[at] >= '0' && text[at] <= '9' && digits < 8)
+		{
+			value = value * 10 + (text[at] - '0');
+			at++;
+			digits++;
+		}
+
+		if (digits == 0 || (text[at] >= '0' && text[at] <= '9'))
+		{
+			return false;
+		}
+
+		values[which] = negative ? -value : value;
+
+		if (which == 0)
+		{
+			if (text[at] != ',')
+			{
+				return false;
+			}
+
+			at++;
+		}
+	}
+
+	if (text[at] != '\0' && text[at] != ' ' && text[at] != '\t')
+	{
+		return false;
+	}
+
+	*x = (float)values[0];
+	*z = (float)values[1];
+	return true;
+}
+
 #ifdef USE_D3D9
 void AvPxSnowAlphaTest_PaintTheLevelRed();    // d3d_render.cpp, just before the snow (flood_snow_draw.cpp)
 void AvPxSnowAlphaTest_KeepTheFrame();        // just after the snow

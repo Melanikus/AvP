@@ -849,6 +849,24 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowAlphaTest_On() = true;
 			LogString("snow alpha test: on from the start (-rendersnowalphatest)");
 		}
+		// THE SNOW'S PROBE, -dev -rendersnowprobe=x,z (world mm; snow_tint.h): the log lists the cut's snow outline within 6 m of there once (added
+		// 2026-12-22 for the AvP port)
+		if (char const *const probeSwitch = devNumber("-rendersnowprobe="))
+		{
+			float x = 0.0f, z = 0.0f;
+
+			if (AvPxSnowProbe_Read(probeSwitch + strlen("-rendersnowprobe="), &x, &z))
+			{
+				AvPxSnowProbe().set = true;
+				AvPxSnowProbe().x = x;
+				AvPxSnowProbe().z = z;
+				LogString("snow probe: at " + std::to_string((int)x) + " " + std::to_string((int)z) + " (-rendersnowprobe=)");
+			}
+			else
+			{
+				LogString("snow probe: -rendersnowprobe= takes x,z in whole mm (each up to 8 digits, maybe with a '-'), so it is off");
+			}
+		}
 		// HOW DENSE THE SNOW'S EDGE IS, -dev -rendersnowballs=N: balls a metre along an edge, big and small in turn (avpx_snow_balls.h), a whole number from
 		// kAvPxSnowBallsLeastPerMetre to kAvPxSnowBallsMostPerMetre; anything else keeps the first number and says so (added 2026-12-22 for the AvP port)
 		if (char const *const ballsSwitch = devNumber("-rendersnowballs="))
