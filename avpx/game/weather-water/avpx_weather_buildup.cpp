@@ -2254,7 +2254,31 @@ void AvPxBuildUp_Make()
 			ballDropStep.resize(n);
 		};
 
-		// LIP BALLS, along the real ends of the snowed floors (each floor edge flagged outer, where no other floor lies along it), one every 25 cm
+		// a stretch closed: kept, or past the cap its balls cut back off (counted); the next one starts after it
+		auto closeStretch = [&](AvPxSnowStretch &s)
+		{
+			if (s.count > 0)
+			{
+				if ((int)AvPxSnowStretches.size() < kAvPxSnowMostStretches)
+				{
+					AvPxSnowStretches.push_back(s);
+				}
+				else
+				{
+					trimBalls((size_t)s.firstBall);
+					stretchesPastCap++;
+				}
+			}
+
+			s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
+		};
+
+		// HOW DENSE (the knob, avpx_snow_balls.h): balls a metre, held to its bounds whatever it was set to; the ends take as many a 25 cm side
+		int const perMetre = std::max(kAvPxSnowBallsLeastPerMetre, std::min(kAvPxSnowBallsMostPerMetre, AvPxSnowBallsPerMetre()));
+		int const endBallsASide = std::max(1, (int)std::lround((double)perMetre * 0.25));
+		long long bigBalls = 0;
+
+		// LIP BALLS, along the real ends of the snowed floors (each floor edge flagged outer, where no other floor lies along it), perMetre a metre
 		// (seeded a little this way or that), and only where the floor really drops away: a line dropped 30 cm out from the edge meets ground 45 cm
 		// or more below it. Each outer edge is a chain, in order along it, in stretches of up to kAvPxSnowBallsPerStretch balls. Never from the
 		// steps between the map's cells (on a slope those are no edge at all)
@@ -2306,12 +2330,15 @@ void AvPxBuildUp_Make()
 					oz = -oz;
 				}
 
-				int const count = std::max(1, (int)std::floor(length / 250.0));
+				// perMetre balls a metre (the knob, avpx_snow_balls.h), BIG AND SMALL IN TURN: the even ones big, the odd ones between them small, so the
+				// lip bubbles at two scales
+				int const count = std::max(1, (int)std::floor(length / 1000.0 * (double)perMetre));
 				AvPxSnowStretch s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
 
 				for (int k = 0; k < count; k++)
 				{
 					long long const seedA = (long long)std::lround(midX) + 7919LL * k, seedB = (long long)std::lround(midZ) + 104729LL * (long long)fi;
+					bool const big = (k % 2) == 0;
 					double const t = (k + 0.5 + (Hash01(seedA, seedB) - 0.5) * 0.3) / count;
 					double const x = f.x[i] + ex * t, z = f.z[i] + ez * t, y = f.y[i] + (f.y[j] - f.y[i]) * t;
 
@@ -2359,10 +2386,14 @@ void AvPxBuildUp_Make()
 					ballCell.push_back((size_t)(icz * cellsX + icx));
 					ballLip.push_back(-1);
 					ballFootY.push_back((float)foot);
-					ballGrow.push_back((float)(0.8 + 0.4 * Hash01(seedA + 11, seedB)));
-					ballLeanShare.push_back((float)(0.6 + 0.8 * Hash01(seedA + 23, seedB)));
-					// about one ball in four drops; each at its own first mark (12 to 22 cm of snow), then every 6 to 15 cm more
-					bool const drops = Hash01(seedA + 37, seedB) < 0.25;
+					// a big one 0.9 to 1.3 of its size, a small one 0.5 to 0.7 (about 60% of a big one: smaller, the smooth union melts it into its big neighbours and it
+					// isn't seen); a small one leans out half as far
+					ballGrow.push_back((float)(big ? 0.9 + 0.4 * Hash01(seedA + 11, seedB) : 0.5 + 0.2 * Hash01(seedA + 11, seedB)));
+					ballLeanShare.push_back((float)((big ? 1.0 : 0.5) * (0.6 + 0.8 * Hash01(seedA + 23, seedB))));
+					bigBalls += big ? 1 : 0;
+					// only big ones drop, about one a metre whatever the knob (the first edge: 4 a metre, one in four); each at its own first mark (12 to
+					// 22 cm of snow), then every 6 to 15 cm more
+					bool const drops = big && Hash01(seedA + 37, seedB) < std::min(1.0, 2.0 / (double)perMetre);
 					ballLastDrop.push_back(0.0f);
 					ballNextDrop.push_back((float)(120.0 + 100.0 * Hash01(seedA + 41, seedB)));
 					ballDropStep.push_back(drops ? (float)(60.0 + 90.0 * Hash01(seedA + 53, seedB)) : 0.0f);
@@ -2431,7 +2462,7 @@ void AvPxBuildUp_Make()
 
 							int const sideX[4] = { 1, -1, 0, 0 }, sideZ[4] = { 0, 0, 1, -1 };
 
-							for (int d = 0; d < 4 && s.count < kAvPxSnowBallsPerStretch; d++)
+							for (int d = 0; d < 4; d++)
 							{
 								int const nx = fx + sideX[d], nz = fz + sideZ[d];
 								bool const closed = nx < 0 || nz < 0 || nx >= rowLength || nz >= mm.cellsZ * fine || !mm.openFine[(size_t)nz * rowLength + nx];
@@ -2441,35 +2472,38 @@ void AvPxBuildUp_Make()
 									continue;
 								}
 
-								float const x = (float)(mm.originX + (fx + 0.5 + 0.5 * sideX[d]) * sub), z = (float)(mm.originZ + (fz + 0.5 + 0.5 * sideZ[d]) * sub);
-								AvPxSnowBall ball = { x, (float)mm.groundY[c], z, 0.0f, (float)sideX[d], (float)sideZ[d], 0.0f, kAvPxSnowBallEnd, (int)AvPxSnowStretches.size() };
-								AvPxSnowBalls.push_back(ball);
-								ballCell.push_back(c);
-								ballLip.push_back(-1);
-								ballFootY.push_back(0.0f);
-								ballGrow.push_back((float)(0.8 + 0.4 * Hash01((long long)std::lround(x), (long long)std::lround(z))));
-								ballLeanShare.push_back(1.0f);
-								ballLastDrop.push_back(0.0f);
-								ballNextDrop.push_back(0.0f);
-								ballDropStep.push_back(0.0f);
-								s.count++;
+								// along the side (a subcell's, 25 cm), as many as the knob gives a metre, big and small in turn; a full stretch is closed and
+								// the cell's balls go on in the next (the first edge had one a side, and a cell's past its stretch's 16 were left out)
+								for (int q = 0; q < endBallsASide; q++)
+								{
+									double const along = (q + 0.5) / endBallsASide - 0.5;   // -0.5 to 0.5 of the side, across the way out
+									float const x = (float)(mm.originX + (fx + 0.5 + 0.5 * sideX[d] + along * (double)std::abs(sideZ[d])) * sub);
+									float const z = (float)(mm.originZ + (fz + 0.5 + 0.5 * sideZ[d] + along * (double)std::abs(sideX[d])) * sub);
+									long long const seedA = (long long)std::lround(x), seedB = (long long)std::lround(z);
+									bool const big = ((q + fx + fz) % 2) == 0;
+									AvPxSnowBall ball = { x, (float)mm.groundY[c], z, 0.0f, (float)sideX[d], (float)sideZ[d], 0.0f, kAvPxSnowBallEnd, (int)AvPxSnowStretches.size() };
+									AvPxSnowBalls.push_back(ball);
+									ballCell.push_back(c);
+									ballLip.push_back(-1);
+									ballFootY.push_back(0.0f);
+									ballGrow.push_back((float)(big ? 0.8 + 0.4 * Hash01(seedA, seedB) : 0.5 + 0.2 * Hash01(seedA, seedB)));
+									ballLeanShare.push_back(1.0f);
+									ballLastDrop.push_back(0.0f);
+									ballNextDrop.push_back(0.0f);
+									ballDropStep.push_back(0.0f);
+									bigBalls += big ? 1 : 0;
+									s.count++;
+
+									if (s.count >= kAvPxSnowBallsPerStretch)
+									{
+										closeStretch(s);
+									}
+								}
 							}
 						}
 					}
 
-					if (s.count == 0)
-					{
-						continue;
-					}
-
-					if ((int)AvPxSnowStretches.size() >= kAvPxSnowMostStretches)
-					{
-						trimBalls((size_t)s.firstBall);
-						stretchesPastCap++;
-						continue;
-					}
-
-					AvPxSnowStretches.push_back(s);
+					closeStretch(s);
 				}
 			}
 		}
@@ -2518,9 +2552,20 @@ void AvPxBuildUp_Make()
 		}
 
 		AvPxSnowBallsVersion = 1;
-		LogString("AvPx build-up: the snow's edge as balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(lipBalls) + " on the floors' real ends where the ground drops 45 cm or more, "
-			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, "
-			+ std::to_string(stretchesPastCap) + " stretches past the cap, " + std::to_string(ballsFloating) + " hanging more than "
+		// the big ones counted again from what is kept (a stretch past the cap was cut back off): a big one's size is 0.8 or more, a small one's 0.7 at most
+		bigBalls = 0;
+
+		for (float const grow : ballGrow)
+		{
+			bigBalls += grow >= 0.75f ? 1 : 0;
+		}
+
+		LogString("AvPx build-up: the snow's edge as balls, " + std::to_string(perMetre) + " a metre (-rendersnowballs; big and small in turn), " + std::to_string(endBallsASide)
+			+ " a 25 cm side where the sky closes: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(bigBalls) + " big, "
+			+ std::to_string((long long)AvPxSnowBalls.size() - bigBalls) + " small; " + std::to_string(lipBalls) + " on the floors' real ends where the ground drops 45 cm or more, "
+			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches of up to "
+			+ std::to_string(kAvPxSnowBallsPerStretch) + ", " + std::to_string(stretchesPastCap) + " stretches past the cap of " + std::to_string(kAvPxSnowMostStretches) + ", "
+			+ std::to_string(ballsFloating) + " hanging more than "
 			+ std::to_string((int)kBallMostAboveGround) + " mm over the ground under them (never grown)");
 	}
 

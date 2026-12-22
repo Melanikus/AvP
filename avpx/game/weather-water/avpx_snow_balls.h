@@ -10,8 +10,21 @@
 //   - a LIP ball sits on a real drop (a lip falling 45 cm or more), leans out over it as the snow builds, and when the lip's snow falls off as a clump,
 //     the ball there swells, stretches and drops: a falling ball (AvPxSnowDrop) that lands where that snow lands, when it lands;
 //   - an END ball sits where the snow ends without a drop (the sky closing over it, the 25 cm open mask's boundary) and only rounds it.
-int const kAvPxSnowBallsPerStretch = 16;
-int const kAvPxSnowMostStretches = 4096;     // every stretch of the level (the drawing takes the nearest 256)
+int const kAvPxSnowBallsPerStretch = 24;   // the drawing cuts a stretch into boxes of 12 (flood_snow_draw.cpp); 16 at first
+int const kAvPxSnowMostStretches = 16384;    // every stretch of the level (the drawing takes the nearest it can); four times the first 4096, with the denser edge
+
+// HOW DENSE THE EDGE IS (2026-12-22, asked for in these words: "We need moar ballz in those metaballz"): balls a metre along an edge, big and small in
+// turn, so the edge bubbles at two scales; the sky-closing ends take as many a metre. One knob, -dev -rendersnowballs=N (winmain.cpp), held to
+// kAvPxSnowBallsLeastPerMetre .. kAvPxSnowBallsMostPerMetre; read once a level, when the balls are made (avpx_weather_buildup.cpp)
+int const kAvPxSnowBallsLeastPerMetre = 2;
+int const kAvPxSnowBallsMostPerMetre = 16;
+int const kAvPxSnowBallsPerMetreFirst = 8;    // without the knob (the first edge had 4): 12.5 cm apart, far enough for a small ball between two big ones to show
+
+inline int &AvPxSnowBallsPerMetre()
+{
+	static int perMetre = kAvPxSnowBallsPerMetreFirst;
+	return perMetre;
+}
 int const kAvPxSnowMostBalls = kAvPxSnowBallsPerStretch * kAvPxSnowMostStretches;
 int const kAvPxSnowMostDrops = 64;
 int const kAvPxSnowBallLip = 0;

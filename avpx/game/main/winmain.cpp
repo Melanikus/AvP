@@ -122,6 +122,7 @@
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -821,6 +822,25 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowTint_On() = true;
 			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
 				"the side snow green, the flood cyan");
+		}
+		// HOW DENSE THE SNOW'S EDGE IS, -dev -rendersnowballs=N: balls a metre along an edge, big and small in turn (avpx_snow_balls.h), a whole number from
+		// kAvPxSnowBallsLeastPerMetre to kAvPxSnowBallsMostPerMetre; anything else keeps the first number and says so (added 2026-12-22 for the AvP port)
+		if (char const *const ballsSwitch = devNumber("-rendersnowballs="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(ballsSwitch + strlen("-rendersnowballs="), &afterNumber, 10);
+			bool const whole = afterNumber && afterNumber != ballsSwitch + strlen("-rendersnowballs=") && (*afterNumber == '\0' || *afterNumber == ' ' || *afterNumber == '\t');
+
+			if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
+			{
+				AvPxSnowBallsPerMetre() = (int)asked;
+				LogString("snow balls: " + std::to_string(asked) + " a metre along the snow's edge (-rendersnowballs)");
+			}
+			else
+			{
+				LogString("snow balls: -rendersnowballs= takes a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
+					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre");
+			}
 		}
 		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the map when not said). Only those
 		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
