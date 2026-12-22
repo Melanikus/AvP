@@ -19,7 +19,8 @@
 inline bool ShaderNeedsModel3(const std::string &fileName)
 {
 	return fileName.compare(0, 6, "shadow") == 0 || fileName.compare(0, 7, "surface") == 0 || fileName.compare(0, 5, "light") == 0 || fileName.compare(0, 6, "relief") == 0 ||
-		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0 || fileName.compare(0, 9, "starGlobe") == 0;
+		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0 || fileName.compare(0, 9, "starGlobe") == 0 ||
+		fileName.compare(0, 4, "snow") == 0;
 }
 
 #endif
