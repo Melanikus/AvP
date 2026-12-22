@@ -11,15 +11,21 @@
 # THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
 # Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
 # They BUILD, and the Linux jobs also run the OpenGL and X11 tests of tests/linux on Mesa's software OpenGL and a virtual screen; nothing runs the game itself,
-# and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
+# and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). The Linux ones are checks of their own, not required yet, and one becomes required once it has been green twice; the Windows OpenGL program is, since 2026-12-22, a step of the required "Build the game" (below). The Linux builds take what the Windows job fetched and checked,
 # the pinned sources and the headers of the libraries we patch, and use no network of their own except the operating system's packages.
 #
 # THE 64-BIT LIBRARIES (added 2026-12-18 for the AvP port, AvP issue #471): vcpkg's libraries for the 64-bit game (x64-windows) are built here too, by the
 # very line build.yml's test build keeps them with, so a pull request that stops them building fails here, before a test build needs them. Here they are
-# only built and listed, never kept. Their own job, so the required check takes no longer; not required yet, like the builds above.
+# only built and listed, never kept. Not required yet, like the builds above.
 #
 # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471): the Direct3D and OpenGL programs built for x64, the Direct3D one
 # packaged and checked as a release would check it. Its own job, not required yet (build-the-64-bit-game below says what it checks).
+#
+# TWO WINDOWS MACHINES, NOT FOUR (2026-12-22, for the AvP port). Every Windows job installs the compiler and builds vcpkg's libraries from source before
+# anything else, and that is most of its time. The 32-bit OpenGL program is now built at the end of "Build the game", from the libraries and the build that
+# job has just made, and the 64-bit libraries at the start of "Build the 64-bit game", which builds them anyway. They were checks of their own ("Build the
+# Windows OpenGL program" and "Build the 64-bit libraries"); now they are steps of these two jobs, and a step of theirs that fails fails its job, under the
+# step's own name. So the 32-bit OpenGL program now has to build for the required check "Build the game" to pass.
 name: Game build
 
 on:
@@ -33,7 +39,7 @@ permissions:
   contents: read
 
 jobs:
-  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the four Windows jobs below skip when it did (and the Linux ones that need the first of them with it), and the required check "Build the game" is then read from the pull request's own run: tools/check-release.ps1 takes the same proof.
+  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the two Windows jobs below skip when it did (and the Linux ones that need the first of them with it), and the required check "Build the game" is then read from the pull request's own run: tools/check-release.ps1 takes the same proof.
   # tools/ci-proven.sh says it, from GitHub's own records, and ONLY ON A PUSH to the branch (a pull request, the nightly run and a run by hand are never proven). Anything but "proven" (GitHub not answering,
   # a tree that differs, a head that did not hold the branch, a check of the head that is not a success) means every job runs, as before: nothing is skipped on doubt. The line it prints goes to this run's
   # summary either way, so the run's page says why the jobs below ran or skipped.
@@ -64,7 +70,7 @@ jobs:
           proven=false
           answer="not proven: this is not a push to avpx_main"
           if [ "$EVENT" = "push" ]; then
-            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'); then
+            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Build the game' 'Build the 64-bit game'); then
               proven=true
               set -- $answer
               answer="proven by PR #$3, head $2: every check below that this run skips was a success there"
@@ -99,6 +105,7 @@ jobs:
 
       # -LinuxInputsFolder: what the Linux builds need from this one, left in pinned-sources (the step that keeps it says what)
       - name: Build the game and make its package
+        id: build
         shell: pwsh
         run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package" -LinuxInputsFolder "$env:RUNNER_TEMP\pinned-sources"
 
@@ -150,42 +157,15 @@ jobs:
           ./tests/try-package.ps1 -Package "$env:RUNNER_TEMP\package\bin" -TestProgram "$env:RUNNER_TEMP\avp-tests\package_test.exe"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-  # The OpenGL program's project file is made by a tool from AvP.vcxproj and the lists the Linux build uses (tools/make-avpgl-vcxproj.js, which says why),
-  # and has to be what the tool makes: a project that fell behind the lists would leave a file out of the Windows OpenGL program with nothing to say so.
-  check-the-opengl-project:
-    name: The OpenGL project is what its tool makes
-    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the checks
-    timeout-minutes: 10
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check projects/windows/AvPGL.vcxproj
-        run: node tools/make-avpgl-vcxproj.js --check
-
-  # The Windows program that draws with OpenGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
-  # builds. The libraries come from the same script the job above runs, which builds them from source (vcpkg), so this job repeats that and is as slow. The
-  # 32-bit OpenGL program has no package; the 64-bit one has, made and checked by the 64-bit job below (tools/build-and-package.ps1 -OpenGL).
-  build-the-windows-opengl-program:
-    name: Build the Windows OpenGL program
-    needs: proven
-    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
-    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
-    timeout-minutes: 120
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The libraries and the one compiler, and the Direct3D program, by the same script as above (it is the way the libraries get built here). Its package isn't used.
-      - name: Build the libraries and the Direct3D program
-        shell: pwsh
-        run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package"
-
+      # THE WINDOWS PROGRAM THAT DRAWS WITH OPENGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
+      # builds; the 32-bit OpenGL program has no package (the 64-bit one has, made and checked by the 64-bit job below, tools/build-and-package.ps1 -OpenGL).
+      # Moved into this job 2026-12-22 for the AvP port: it was a job of its own on a second Windows machine, which installed the compiler and built the same
+      # libraries from source and the same Direct3D program again, only to build this one project after them. Here it is built from what the build step above
+      # has just made, whenever that step succeeded, even if a check after it failed, so one run says of both programs whether they build.
+      # A failure of either of these two steps fails this job, the required check, under the step's own name (the top of this file says so).
       - name: Build the OpenGL program
+        id: opengl-build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -195,8 +175,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
 
       # What the program is, said by what it imports: the OpenGL program must import OPENGL32.dll and no Direct3D library, and the Direct3D one must import no OpenGL
-      # (that one is checked by the package step of the job above, tools/check-package-imports.ps1)
+      # (that one is checked by the package step above, tools/check-package-imports.ps1)
       - name: Check what the OpenGL program imports
+        if: ${{ !cancelled() && steps.opengl-build.outcome == 'success' }}
         shell: pwsh
         run: |
           $exe = 'projects\windows\Win32\ReleaseGL\AvPxGL.exe'
@@ -213,23 +194,20 @@ jobs:
           $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
           if ($direct3d.Count -ne 0) { throw "The OpenGL program imports Direct3D: $($direct3d -join ', ')" }
 
-  # The 64-bit game's libraries, by the line build.yml's test build runs (the top of this file says why). Nothing is kept.
-  build-the-64-bit-libraries:
-    name: Build the 64-bit libraries
-    needs: proven
-    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
-    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
-    # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
-    timeout-minutes: 120
+  # The OpenGL program's project file is made by a tool from AvP.vcxproj and the lists the Linux build uses (tools/make-avpgl-vcxproj.js, which says why),
+  # and has to be what the tool makes: a project that fell behind the lists would leave a file out of the Windows OpenGL program with nothing to say so.
+  check-the-opengl-project:
+    name: The OpenGL project is what its tool makes
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the checks
+    timeout-minutes: 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Build the 64-bit libraries
-        shell: pwsh
-        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
+      - name: Check projects/windows/AvPGL.vcxproj
+        run: node tools/make-avpgl-vcxproj.js --check
 
   # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471). The Direct3D program, AvPx.exe, is built and packaged by the
   # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program is
@@ -249,6 +227,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # THE 64-BIT LIBRARIES, by the very line build.yml's test build keeps them with (the top of this file says why), into a folder of their own with the
+      # list of every file's hash. Nothing of it is kept. Moved into this job 2026-12-22 for the AvP port: it was a job of its own on a second Windows machine,
+      # which installed the compiler and built the same libraries from source that this job builds anyway. Built here first, from source; the two builds of
+      # the game below then take them from vcpkg's own cache on this machine. If it fails, this job fails here, under this step's name.
+      - name: Build the 64-bit libraries
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
 
       - name: Build the 64-bit game and make its package
         shell: pwsh
