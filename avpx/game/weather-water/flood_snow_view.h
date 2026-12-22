@@ -694,7 +694,7 @@ namespace FloodSnow
 	// remade. Its top is worked out with the ground's own sums at the same place, so it goes on from the ground's snow and never stands over it as a
 	// sheet. The snow's own pixel shader colours it, so it has the same look, light and spots.
 	// The corner carries: x, y, z = its place on the lip's line at the lip's height (or back on the roof, for the profile's first point); u = how high
-	// it stands (above 0, in shares of the ground's mound at the lip; below 0, in shares of the roof's mound, down the face); v = how far out (in shares
+	// it stands (above 0, in shares of the ground's mound at the lip; below 0, in shares of the hang down the face); v = how far out (in shares
 	// of the nose's reach); depth = how far down the face it may go, mm (the face's own height; 0 where nothing stands under the lip); extra = 0;
 	// downX, downZ = the way out over the lip (a unit vector).
 
@@ -705,9 +705,9 @@ namespace FloodSnow
 	// The profiles: (how far out, in shares of the nose's reach; how high). With a wall under the lip: over, round, and down the face. With nothing
 	// under it: over, round, and curling a little under.
 	static const float kDrapeOutFace[6] = { 0.0f, 0.0f, 0.65f, 0.85f, 0.55f, 0.15f };
-	static const float kDrapeUpFace[6] = { 1.0f, 1.0f, 0.8f, 0.35f, -0.3f, -1.5f };
+	static const float kDrapeUpFace[6] = { 1.0f, 1.0f, 0.8f, 0.35f, -0.35f, -1.0f };
 	static const float kDrapeOutFree[6] = { 0.0f, 0.0f, 0.65f, 0.85f, 0.6f, 0.3f };
-	static const float kDrapeUpFree[6] = { 1.0f, 1.0f, 0.8f, 0.35f, 0.0f, -0.15f };
+	static const float kDrapeUpFree[6] = { 1.0f, 1.0f, 0.8f, 0.35f, 0.0f, -0.3f };
 
 	inline void BuildSnowDrapes(const FloodSnowSource &src, int mi, std::vector<FloodSnowCorner> *out)   // the drapes of map mi's lips
 	{
