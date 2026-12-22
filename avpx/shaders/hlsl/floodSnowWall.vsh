@@ -5,7 +5,7 @@
 struct VS_INPUT
 {
     float3 Position : POSITION;    // world x, y, z (y grows down), on the face
-    float4 Tex0     : TEXCOORD0;   // along the face (m), how high over the ground in front (m); the ground's place in the map's picture
+    float4 Tex0     : TEXCOORD0;   // below the lip along its top (m; 100: none), how high over the ground in front (m); the ground's place in the map's picture
     float2 Down     : TEXCOORD1;   // the way out of the face, flat, its length 0.5 + 0.5 x windward
 };
 

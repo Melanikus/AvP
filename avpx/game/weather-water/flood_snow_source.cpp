@@ -15,6 +15,7 @@ namespace
 	std::vector<FloodSnowEdgeView> edgeViews;
 	std::vector<FloodSnowFloorView> floorViews;
 	std::vector<FloodSnowWallView> wallViews;
+	FloodSnowTrailView trailView;
 	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
 	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
 	FloodSnowSource source;
@@ -30,6 +31,7 @@ const FloodSnowSource *FloodSnow_Source()
 	source.floors = nullptr;
 	source.wallCount = 0;
 	source.walls = nullptr;
+	source.trail = nullptr;
 	source.flood = false;
 	source.snow = false;
 
@@ -126,6 +128,8 @@ const FloodSnowSource *FloodSnow_Source()
 			v.outX = w.outX;
 			v.outZ = w.outZ;
 			v.windward = w.windward;
+			v.topY = w.topY;
+			v.topLip = w.topLip;
 
 			for (int k = 0; k < kFloodSnowMostCorners; k++)
 			{
@@ -152,6 +156,19 @@ const FloodSnowSource *FloodSnow_Source()
 	source.floors = floorViews.data();
 	source.wallCount = (int)wallViews.size();
 	source.walls = wallViews.data();
+
+	// the trail map: handed over only when its size is sound and its array holds every texel
+	if (AvPxTrail.size > 0 && AvPxTrail.size <= kFloodSnowMostTrailSize && AvPxTrail.cellSize > 0
+		&& AvPxTrail.top.size() == (size_t)AvPxTrail.size * (size_t)AvPxTrail.size)
+	{
+		trailView.originX = AvPxTrail.originX;
+		trailView.originZ = AvPxTrail.originZ;
+		trailView.cellSize = AvPxTrail.cellSize;
+		trailView.size = AvPxTrail.size;
+		trailView.change = AvPxTrail.top.data();
+		trailView.version = AvPxTrail.version;
+		source.trail = &trailView;
+	}
 	source.time = AvPxBuildUpTime;
 	source.flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
 	source.snow = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0;

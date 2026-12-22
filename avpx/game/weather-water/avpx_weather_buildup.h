@@ -92,9 +92,30 @@ struct AvPxBuildUpWall
 	int footY[kAvPxBuildUpFloorMostCorners];   // per corner: the ground's y 50 cm out in front of it (a corner high up takes the ground under it)
 	float mapU[kAvPxBuildUpFloorMostCorners], mapV[kAvPxBuildUpFloorMostCorners];   // per corner: that place in the map's picture, 0 to 1 across and along
 	float windward;              // 0 to 1: how much it faces into its module's wind (0.5 where the module has no wind of its own)
+	int topY;                    // its highest corner's y
+	int topLip;                  // 1: an edge's lip runs along its top (a roof's or a ledge's, flush with it or reaching out over it): snow builds under it
 };
 
 extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
+
+// THE TRAILS (2026-12-22: the snow takes footprints and trails where the characters walk, and they fill back with the snowfall). A fine map around the
+// player, far finer than the build-up's cells: for each texel, the change to the snow's top there in mm, offset by kAvPxTrailNoChange so it is never
+// below 0 (1000: no change; less: pressed in by a foot; more: the raised rim round a print). The window follows the player and moves by whole texels,
+// so a print stays where it was made. Made at the level's start, stamped and filled back each frame (AvPxBuildUp_Step)
+int const kAvPxTrailSize = 512;              // texels across and along (30.7 m at 60 mm)
+int const kAvPxTrailCell = 60;               // a texel's side, world units (6 cm)
+int const kAvPxTrailNoChange = 1000;         // the value of a texel with no change to the snow's top
+
+struct AvPxTrailMap
+{
+	int originX = 0, originZ = 0;   // world x, z of the low corner of texel (0, 0)
+	int cellSize = kAvPxTrailCell;
+	int size = 0;                   // texels across and along; 0: no trail map (no snow in this run)
+	std::vector<uint16_t> top;      // per texel (z * size + x): the change to the snow's top, mm + kAvPxTrailNoChange
+	unsigned version = 0;           // goes up each time the values or the window move
+};
+
+extern AvPxTrailMap AvPxTrail;
 
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip
