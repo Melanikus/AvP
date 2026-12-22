@@ -1,12 +1,14 @@
-// floodSnowBalls.psh: the snow's balls, joined. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the pixel shader into one smooth
-// bubbling edge"). For each pixel of a box (floodSnowBalls.vsh) a ray runs from the eye through it; the box says where the ray may meet snow (the slabs of the box), and the
-// ray is walked there in at most 12 steps. At each step the balls' FIELDS ADD UP: every ball gives (1 - (d / R)^2)^3 where d is how far the point is from its centre and R
-// is 2.2 times its radius (so one ball alone has its surface at its radius), and the snow is where the sum reaches a half. Beside each other the balls' fields join into one
-// smooth surface, bulging where they grow, and a ball that stretches or leaves pulls a neck out of it. The first step that is inside is refined between its neighbours
-// (four halvings), and there the surface's normal is the field's own gradient, so the light shows one round thing, not balls.
+// floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the
+// pixel shader into one smooth bubbling edge"; the first drawing, a sum of ball fields, left separate beads where the balls were farther apart than their reach, so the join is
+// now made along the chain, not by the fields' overlap).
+// The balls of a box are in order along the edge: neighbours are joined by a ROPE whose radius runs from one ball's to the next's, swelling to a bulge at each ball (the ball
+// as a bump on the rope) and thinner between, so the lip is one thing from its first millimetre of snow and the balls are only where it bubbles. The distance to that rope (and
+// to a ball alone, the ends and a ball with no neighbour) is the surface: a pixel's ray is walked through the box (the slabs) by SPHERE TRACING (each step is as long as the
+// distance to the nearest snow, so a thin rope is found from far off and a step cannot jump over it), at most 16 steps; where the distance is under a half millimetre
+// it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
 // The light is the ground snow's own (snowLight.fxh, included, not copied: where the two meet they are the same colour), with the level's light read from the map's picture, and
 // the pixel writes its depth, so the level and what is drawn after it cover each other right. A pixel the ray misses writes nothing.
-// At most 24 balls a box (the constants), at most 12 steps: both fixed here, so a hostile level cannot make this longer.
+// At most 24 balls a box (the constants), at most 16 steps: both fixed here, so a hostile level cannot make this longer.
 
 #include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
 
@@ -30,11 +32,10 @@ float4 MapSize  : register(c5);     // the picture's texels across and along; 1 
 float4 WorldToView[3]    : register(c6);
 float4 ProjectionDown[4] : register(c9);
 float4 SnowTint : register(c30);    // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
-float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius
+float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius; consecutive balls are neighbours along the edge
 sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
 
-static const float kReach = 2.2f;   // a ball's field reaches this many times its radius
-static const float kSurface = 0.5f; // the sum of the fields at the snow's surface
+static const float kBulge = 0.28f;  // how much more the rope swells at a ball than it is thick between two (its radius is 0.82 to 1.10 of the balls' own)
 
 float hash(float2 p)
 {
@@ -49,21 +50,33 @@ float valueNoise(float2 p)
     return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
 }
 
-// The sum of the balls' fields at a point
-float field(float3 p, int count)
+// The distance (mm) from a point to the snow of the box: the rope between each pair of neighbours, and each ball alone. Negative inside.
+float distanceToSnow(float3 p, int count)
 {
-    float sum = 0.0f;
+    float best = 1000000.0f;
 
     [loop]
     for (int i = 0; i < count; i++)
     {
-        float3 d = p - Balls[i].xyz;
-        float reach = Balls[i].w * kReach;
-        float k = saturate(1.0f - dot(d, d) / (reach * reach));
-        sum += k * k * k;
+        float4 a = Balls[i];
+
+        if (a.w > 0.0f)
+        {
+            best = min(best, length(p - a.xyz) - a.w * (0.82f + kBulge));   // the ball alone, at its full bulge
+
+            if (i + 1 < count && Balls[i + 1].w > 0.0f)
+            {
+                float4 b = Balls[i + 1];
+                float3 ab = b.xyz - a.xyz;
+                float3 ap = p - a.xyz;
+                float t = saturate(dot(ap, ab) / max(dot(ab, ab), 1.0f));
+                float radius = lerp(a.w, b.w, t) * (0.82f + kBulge * (0.5f + 0.5f * cos(6.2831853f * t)));
+                best = min(best, length(ap - ab * t) - radius);
+            }
+        }
     }
 
-    return sum;
+    return best;
 }
 
 // the map's picture at uv, blended from its four nearest texels by hand (as floodSnowSnow.psh's readMap)
@@ -98,59 +111,44 @@ PS_OUTPUT ps_main(in PS_INPUT In)
 
     clip(count < 1 ? -1.0f : tOut - tIn);
 
-    float step = (tOut - tIn) / 12.0f;
+    // SPHERE TRACING: each step as far as the nearest snow is (a little less, to be safe with the rope's swelling), and at least half a millimetre
+    float t = tIn;
     float tHit = -1.0f;
-    float tBefore = tIn;
 
     [loop]
-    for (int s = 0; s <= 12; s++)
+    for (int s = 0; s < 16; s++)
     {
-        float t = tIn + step * (float)s;
+        float d = distanceToSnow(origin + dir * t, count);
 
-        if (tHit < 0.0f && field(origin + dir * t, count) >= kSurface)
+        if (d < 0.5f)
         {
             tHit = t;
             break;
         }
 
-        tBefore = t;
+        t += max(d * 0.85f, 0.5f);
+
+        if (t > tOut)
+        {
+            break;
+        }
     }
 
     clip(tHit);
 
-    // the surface lies between tBefore and tHit: halve that four times
-    float lowT = tBefore, highT = tHit;
+    float3 hit = origin + dir * tHit;
 
-    [unroll]
-    for (int h = 0; h < 4; h++)
-    {
-        float mid = 0.5f * (lowT + highT);
-
-        if (field(origin + dir * mid, count) >= kSurface)
-        {
-            highT = mid;
-        }
-        else
-        {
-            lowT = mid;
-        }
-    }
-
-    float3 hit = origin + dir * highT;
-
-    // the normal: away from the balls, the field's gradient turned round (d field / d p = -6 k^2 d / R^2 for each ball)
-    float3 gradient = float3(0.0f, 0.0f, 0.0f);
+    // the normal: away from the snow, the distance's gradient from four taps (a tetrahedron), 2 mm apart
+    float3 tap[4] = { float3(2.0f, -2.0f, -2.0f), float3(-2.0f, -2.0f, 2.0f), float3(-2.0f, 2.0f, -2.0f), float3(2.0f, 2.0f, 2.0f) };
+    float3 normal = float3(0.0f, 0.0f, 0.0f);
 
     [loop]
-    for (int i = 0; i < count; i++)
+    for (int k = 0; k < 4; k++)
     {
-        float3 d = hit - Balls[i].xyz;
-        float reach = Balls[i].w * kReach;
-        float k = saturate(1.0f - dot(d, d) / (reach * reach));
-        gradient += d * (k * k / (reach * reach));
+        normal += tap[k] * distanceToSnow(hit + tap[k], count);
     }
 
-    float3 normal = normalize(gradient + float3(0.0f, -0.0001f, 0.0f));
+    normal = normalize(normal);
 
     // the ground snow's fine grain on the normal, then ITS light (snowLight.fxh): the normal is the upper side (y grows down), no hollow on a ball's body, no thin edge
     float grain = valueNoise(hit.xz * 0.009f);
@@ -161,15 +159,17 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     float3 colour = SnowLight(normal, normalize(origin - hit), 0.0f, 0.0f, level, Clock.y);
     colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;
 
-    // the depth of the hit, as the game's projection gives it (the vertex shader's own sums)
-    float4 world = float4(hit, 1.0f);
+    // the depth of the hit, as the game's projection gives it (the vertex shader's own sums), pulled a hair toward the eye: the ground's snow writes its own depth pushed away,
+    // and (far off) 0.1% of its distance toward the eye, and the lip must win the join
+    float3 pulled = hit + (origin - hit) * 0.0015f;
+    float4 world = float4(pulled, 1.0f);
     float3 view = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
     float zClip = dot(onList, ProjectionDown[2]);
     float wClip = dot(onList, ProjectionDown[3]);
 
     Out.Colour = float4(colour, 1.0f);
-    Out.Depth = saturate(zClip / wClip - 0.00001f);   // a hair nearer than the true depth: the ground's snow writes its own pushed away, and the join must be won by the lip
+    Out.Depth = saturate(zClip / wClip);
 
     return Out;
 }

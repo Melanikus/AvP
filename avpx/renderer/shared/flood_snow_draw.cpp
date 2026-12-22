@@ -108,6 +108,9 @@ namespace
 		unsigned version = 0xFFFFFFFFu;
 		unsigned madeAtFrame = 0;   // the frame it was last made, so a map that changes every frame is made again only every few
 		bool made = false;
+		IDirect3DIndexBuffer9 *indices = nullptr;   // the indexed ground's triangles (32-bit indices into buffer; FillIndexed); null: drawn unindexed
+		unsigned indexCapacity = 0;                  // indices the index buffer holds
+		unsigned indexUsed = 0;                      // indices drawn (three a triangle); 0: the layer is unindexed
 	};
 
 	struct ModuleBuffers
@@ -420,11 +423,22 @@ namespace
 		return true;
 	}
 
+	// Whether this card takes 32-bit indices, asked once per device (ReleaseAll forgets it): 0 not asked yet, 1 yes, -1 no (the ground is then drawn unindexed),
+	// and the highest corner number it can draw (D3DCAPS9.MaxVertexIndex)
+	int indices32 = 0;
+	unsigned long cardMostIndex = 0;
+	bool toldIndexFallback = false;
+
 	void Release(LayerBuffer &b)
 	{
 		if (b.buffer)
 		{
 			b.buffer->Release();
+		}
+
+		if (b.indices)
+		{
+			b.indices->Release();
 		}
 
 		b = LayerBuffer();
@@ -465,12 +479,15 @@ namespace
 		wallsBuiltFrom = nullptr;
 		wallsBuiltCount = 0;
 		buffersDevice = nullptr;
+		indices32 = 0;   // a new device is asked again
+		cardMostIndex = 0;
 	}
 
 	// Put these corners in the layer's buffer, making the buffer bigger when it has to be
 	bool Fill(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const std::vector<FloodSnowCorner> &corners)
 	{
 		b.used = 0;
+		b.indexUsed = 0;   // drawn unindexed from here on
 
 		if (corners.empty())
 		{
@@ -478,9 +495,11 @@ namespace
 			return true;
 		}
 
-		if (corners.size() > 4000000u)
+		if (corners.size() > (size_t)FloodSnow::kMostLayerCorners)
 		{
-			return false;   // far more than any real map makes: refused
+			// far more than any real map makes: refused, and said so (not blamed on the card)
+			LogString("AvPx flood and snow: a layer of " + std::to_string(corners.size()) + " corners passed the cap of " + std::to_string(FloodSnow::kMostLayerCorners) + ", so it isn't drawn");
+			return false;
 		}
 
 		if (!b.buffer || b.capacity < corners.size())
@@ -517,10 +536,190 @@ namespace
 		return true;
 	}
 
+	// The indexed ground (FloodSnow::SnowMesh) in the layer's two buffers, each made bigger when it has to be. A card that can't take 32-bit indices, or can't number
+	// this many corners, or won't make the index buffer, gets the same triangles unindexed (each corner written out per triangle: Fill, as before the index)
+	bool FillIndexed(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const FloodSnow::SnowMesh &mesh)
+	{
+		if (indices32 == 0)
+		{
+			D3DCAPS9 caps;
+			indices32 = SUCCEEDED(device->GetDeviceCaps(&caps)) && caps.MaxVertexIndex > 0xFFFF ? 1 : -1;
+			cardMostIndex = indices32 == 1 ? (unsigned long)caps.MaxVertexIndex : 0;
+		}
+
+		bool const fits = mesh.corners.size() <= (size_t)FloodSnow::kMostGroundVertices && mesh.indices.size() <= (size_t)FloodSnow::kMostGroundIndices
+			&& mesh.indices.size() % 3 == 0 && (mesh.corners.empty() || mesh.corners.size() - 1 <= (size_t)cardMostIndex);
+		bool made = false;
+
+		if (indices32 == 1 && fits)
+		{
+			made = true;
+
+			// the corners: every index must name one of them (the builder makes them so; checked again here, as nothing can catch a bad one on the card)
+			for (uint32_t const index : mesh.indices)
+			{
+				if (index >= mesh.corners.size())
+				{
+					made = false;
+					break;
+				}
+			}
+
+			if (made && (!b.buffer || b.capacity < mesh.corners.size()))
+			{
+				if (b.buffer)
+				{
+					b.buffer->Release();
+					b.buffer = nullptr;
+				}
+
+				unsigned const room = (unsigned)(mesh.corners.size() + mesh.corners.size() / 4 + 64);
+				b.capacity = 0;
+
+				if (SUCCEEDED(device->CreateVertexBuffer(room * (UINT)sizeof(FloodSnowCorner), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &b.buffer, NULL)))
+				{
+					b.capacity = room;
+				}
+				else
+				{
+					b.buffer = nullptr;
+					made = false;
+				}
+			}
+
+			if (made && (!b.indices || b.indexCapacity < mesh.indices.size()))
+			{
+				if (b.indices)
+				{
+					b.indices->Release();
+					b.indices = nullptr;
+				}
+
+				unsigned const room = (unsigned)(mesh.indices.size() + mesh.indices.size() / 4 + 192);
+				b.indexCapacity = 0;
+
+				if (SUCCEEDED(device->CreateIndexBuffer(room * 4u, D3DUSAGE_WRITEONLY, D3DFMT_INDEX32, D3DPOOL_MANAGED, &b.indices, NULL)))
+				{
+					b.indexCapacity = room;
+				}
+				else
+				{
+					b.indices = nullptr;
+					indices32 = -1;   // the card says yes but won't make one: unindexed from now on
+					made = false;
+				}
+			}
+
+			void *into = nullptr;
+
+			if (made && !mesh.corners.empty())
+			{
+				if (SUCCEEDED(b.buffer->Lock(0, (UINT)(mesh.corners.size() * sizeof(FloodSnowCorner)), &into, 0)) && into)
+				{
+					memcpy(into, mesh.corners.data(), mesh.corners.size() * sizeof(FloodSnowCorner));
+					b.buffer->Unlock();
+				}
+				else
+				{
+					made = false;
+				}
+			}
+
+			into = nullptr;
+
+			if (made && !mesh.indices.empty())
+			{
+				if (SUCCEEDED(b.indices->Lock(0, (UINT)(mesh.indices.size() * sizeof(uint32_t)), &into, 0)) && into)
+				{
+					memcpy(into, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
+					b.indices->Unlock();
+				}
+				else
+				{
+					made = false;
+				}
+			}
+
+			if (made)
+			{
+				b.used = (unsigned)mesh.corners.size();
+				b.indexUsed = (unsigned)mesh.indices.size();
+				b.made = true;
+				return true;
+			}
+		}
+
+		// THE FALLBACK: the same triangles, unindexed
+		if (!toldIndexFallback)
+		{
+			LogString("AvPx snow: the ground is drawn unindexed (" + std::string(indices32 != 1 ? "the card takes no 32-bit indices or wouldn't make an index buffer" :
+			          !fits ? "its corners or indices passed a cap" : "its buffers wouldn't take it") + ")");
+			toldIndexFallback = true;
+		}
+
+		if (b.indices)
+		{
+			b.indices->Release();
+			b.indices = nullptr;
+			b.indexCapacity = 0;
+		}
+
+		// past the unindexed cap the layer is refused here, before any copy, and said so (a copy cut short to whole triangles could fall back under the cap
+		// and be drawn with part of the ground missing and nothing in the log)
+		if (mesh.indices.size() > (size_t)FloodSnow::kMostLayerCorners)
+		{
+			LogString("AvPx flood and snow: the ground's " + std::to_string(mesh.indices.size()) + " corners unindexed pass the cap of " + std::to_string(FloodSnow::kMostLayerCorners)
+			          + ", so it isn't drawn");
+			b.used = 0;
+			b.indexUsed = 0;
+			return false;
+		}
+
+		std::vector<FloodSnowCorner> flat;
+		flat.reserve(mesh.indices.size());
+
+		// whole triangles only: one with an index past the corners is left out entirely (a builder bug), counted and said
+		size_t leftOut = 0;
+
+		for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+		{
+			uint32_t const i0 = mesh.indices[t], i1 = mesh.indices[t + 1], i2 = mesh.indices[t + 2];
+
+			if (i0 >= mesh.corners.size() || i1 >= mesh.corners.size() || i2 >= mesh.corners.size())
+			{
+				leftOut++;
+				continue;
+			}
+
+			flat.push_back(mesh.corners[i0]);
+			flat.push_back(mesh.corners[i1]);
+			flat.push_back(mesh.corners[i2]);
+		}
+
+		if (leftOut > 0)
+		{
+			LogString("AvPx flood and snow: " + std::to_string(leftOut) + " triangles of the ground named a corner that isn't there, and were left out (a builder bug)");
+		}
+
+		return Fill(device, b, flat);
+	}
+
 	void Draw(LPDIRECT3DDEVICE9 device, LayerBuffer const &b)
 	{
 		if (!b.buffer || b.used < 3)
 		{
+			return;
+		}
+
+		if (b.indices && b.indexUsed >= 3)
+		{
+			// the indexed ground: every one of its draws goes this way (the snow's, the flood's and the flood's mask)
+			if (SUCCEEDED(device->SetStreamSource(0, b.buffer, 0, sizeof(FloodSnowCorner))) && SUCCEEDED(device->SetIndices(b.indices)))
+			{
+				device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, b.used, 0, b.indexUsed / 3);
+				cornersDrawn += b.indexUsed;
+			}
+
 			return;
 		}
 
@@ -556,12 +755,15 @@ namespace
 	};
 
 	// Adds ball (centre x, y, z, radius r) to a box under construction (its extent grows by 1.3 radii: where the joined surface can lie, and a margin)
+	// A ball with no radius yet is put in too (radius 0): it breaks the chain of neighbours, so no rope runs across a place with no snow
 	void BallBoxAdd(BallBox *box, float x, float y, float z, float r, bool inExtent)
 	{
-		if (box->count >= 24 || !(r > 0.0f))
+		if (box->count >= 24)
 		{
 			return;
 		}
+
+		r = r > 0.0f ? r : 0.0f;
 
 		box->balls[box->count][0] = x;
 		box->balls[box->count][1] = y;
@@ -569,7 +771,7 @@ namespace
 		box->balls[box->count][3] = r;
 		box->count++;
 
-		if (inExtent)
+		if (inExtent && r > 0.0f)
 		{
 			const float c[3] = { x, y, z };
 
@@ -636,6 +838,14 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	std::vector<BallBox> boxes;
 	int leftOut = 0;
+	// WHY SOMETHING IS NOT DRAWN, counted (the log says them): a stretch whose list does not fit, one past the 40 m, one past the nearest 256, a box with no ball grown yet, a box too large
+	int notFit = 0, farAway = 0, pastNearest = 0, noBallGrown = 0, tooLarge = 0, ballsGrown = 0;
+	float nearestDistance = 1e30f;
+
+	for (AvPxSnowBall const &ball : AvPxSnowBalls)
+	{
+		ballsGrown += ball.radius > 0.0f ? 1 : 0;
+	}
 
 	// THE NEAREST STRETCHES: the level has up to kAvPxSnowMostStretches; the ones within kBallsFarthest of the eye are put in order of distance and the first
 	// kMostDrawnStretches drawn (the rest are not counted as left out: they are only far)
@@ -650,15 +860,22 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		if (stretch.firstBall < 0 || count < 1 || (size_t)stretch.firstBall + (size_t)count > AvPxSnowBalls.size())
 		{
 			leftOut++;
+			notFit++;
 			continue;
 		}
 
 		float const dx = 0.5f * (stretch.x0 + stretch.x1) - eye[0], dy = 0.5f * (stretch.y0 + stretch.y1) - eye[1], dz = 0.5f * (stretch.z0 + stretch.z1) - eye[2];
 		float const distance2 = dx * dx + dy * dy + dz * dz;
 
+		nearestDistance = distance2 < nearestDistance ? distance2 : nearestDistance;
+
 		if (distance2 <= kBallsFarthest * kBallsFarthest)
 		{
 			near2.push_back(std::make_pair(distance2, s));
+		}
+		else
+		{
+			farAway++;
 		}
 	}
 
@@ -667,6 +884,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	if (near2.size() > kMostDrawnStretches)
 	{
 		leftOut += (int)(near2.size() - kMostDrawnStretches);
+		pastNearest = (int)(near2.size() - kMostDrawnStretches);
 		near2.resize(kMostDrawnStretches);
 	}
 
@@ -690,13 +908,20 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 			{
 				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
 
-				// the list gives the ball's centre on the snow's ground; it is drawn a little over it (0.4 of its radius, y grows down) so it rests ON the lying snow and the part beyond the edge hangs
-				BallBoxAdd(&box, ball.x + ball.outX * ball.lean, ball.y - 0.4f * ball.radius, ball.z + ball.outZ * ball.lean, ball.radius, b >= g0 && b < g1);
+				// The list gives the ball's centre on the rim, at the floor. It is drawn IN THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height 36 cm in):
+				// 0.6 of its radius over the floor (y grows down), a little out over the edge (0.4 of the lean the list gives), and its radius varied by a hash of its place (a fifth
+				// each way), so the lip is not even and is the same on every run (the ball's place, to a decimetre, seeds it)
+				float const seed = sinf((float)(int)(ball.x * 0.01f) * 12.9898f + (float)(int)(ball.z * 0.01f) * 78.233f) * 43758.5453f;
+				float const variety = 0.8f + 0.4f * (seed - floorf(seed));
+
+				BallBoxAdd(&box, ball.x + ball.outX * ball.lean * 0.4f, ball.y - 0.6f * ball.radius, ball.z + ball.outZ * ball.lean * 0.4f, ball.radius * variety, b >= g0 && b < g1);
 			}
 
 			if (box.count < 1 || !BallBoxFits(box))
 			{
 				leftOut += box.count < 1 ? 0 : 1;
+				noBallGrown += box.count < 1 ? 1 : 0;
+				tooLarge += box.count < 1 ? 0 : 1;
 				continue;
 			}
 
@@ -727,10 +952,23 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	static unsigned told = 0;
 
-	if (told++ % 600u == 0u)
+	if (told++ % 300u == 0u)
 	{
-		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " + std::to_string(AvPxSnowDrops.size()) +
-		          " drops; drawn in " + std::to_string(boxes.size()) + " boxes, " + std::to_string(leftOut) + " left out (a cap, a box too large, or a list that did not fit)");
+		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(ballsGrown) + " grown) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " +
+		          std::to_string(AvPxSnowDrops.size()) + " drops; drawn in " + std::to_string(boxes.size()) + " boxes; " + std::to_string(leftOut) + " left out: " + std::to_string(notFit) +
+		          " lists that did not fit, " + std::to_string(pastNearest) + " past the nearest " + std::to_string(kMostDrawnStretches) + ", " + std::to_string(tooLarge) + " boxes over 3 m; also " +
+		          std::to_string(farAway) + " stretches over 40 m away and " + std::to_string(noBallGrown) + " boxes with no ball grown yet; the nearest stretch is " +
+		          std::to_string((int)sqrtf(nearestDistance)) + " mm from the eye");
+
+		if (!AvPxSnowStretches.empty())
+		{
+			AvPxSnowStretch const &first = AvPxSnowStretches[0];
+			LogString("AvPx snow balls: the first stretch: balls " + std::to_string(first.firstBall) + " x " + std::to_string(first.count) + ", box " + std::to_string((int)first.x0) + " " +
+			          std::to_string((int)first.y0) + " " + std::to_string((int)first.z0) + " to " + std::to_string((int)first.x1) + " " + std::to_string((int)first.y1) + " " +
+			          std::to_string((int)first.z1) + "; its first ball at " + (AvPxSnowBalls.empty() ? std::string("none") : std::to_string((int)AvPxSnowBalls[0].x) + " " +
+			          std::to_string((int)AvPxSnowBalls[0].y) + " " + std::to_string((int)AvPxSnowBalls[0].z) + " radius " + std::to_string((int)AvPxSnowBalls[0].radius)) + "; the eye is at " +
+			          std::to_string((int)eye[0]) + " " + std::to_string((int)eye[1]) + " " + std::to_string((int)eye[2]));
+		}
 	}
 
 	if (boxes.empty())
@@ -893,18 +1131,27 @@ void AvPxFloodSnow_DrawOnCard()
 			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
-				made.clear();
+				FloodSnow::SnowMesh ground;
 				FloodSnow::SnowFineStats fineStats;
-				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &made, &fineStats);
+				auto const groundStarted = std::chrono::steady_clock::now();
+				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &ground, &fineStats);
+				double const groundMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - groundStarted).count();
+
+				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::kMostGroundVertices) + "), " +
+				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::kMostGroundIndices) +
+				          "), " + std::to_string(fineStats.weldedAway) + " copies welded away, " + std::to_string(fineStats.droppedPieces) + " pieces not made for the caps, made in " +
+				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string()));
 
 				if (FloodSnow::kFineCut)
 				{
-					LogString("AvPx snow: the fine cut (25 cm) in the proof's box: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
-					          ", " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
-					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
+					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs and near the rims: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " +
+					          std::to_string(fineStats.madePieces) + ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round, no rim near), " +
+					          std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
+					          (fineStats.refusedCorners ? ", the cut's cap (" + std::to_string(FloodSnow::kMostFineVertices) + " corners or " + std::to_string(FloodSnow::kMostFineIndices) +
+					           " indices) was reached, so the cells after it in the map's order (rows of growing z) kept 1 m pieces" : ""));
 				}
 
-				failed = !Fill(device, mb.snow, made) || failed;
+				failed = !FillIndexed(device, mb.snow, ground) || failed;
 				mb.snow.version = m.version;
 				mb.snow.madeAtFrame = framesDrawn;
 				worked = true;

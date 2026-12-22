@@ -22,6 +22,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include <unordered_map>
 #include <vector>
 
 // Caps: more than these is refused (nothing drawn), never half drawn
@@ -716,14 +717,15 @@ namespace FloodSnow
 	// in the air with the floor showing under it. It is the ground's own surface, so it has no ends to close, no corners to join and nothing that can come apart.
 	//
 	// A RIM is a stretch of the edge of a floor (at most half a metre long) where, just outside it, there is no other floor of the ground's cells, or only ground that lies
-	// lower by more than kRimStep: a rock's top, a roof's edge, a kerb. (Ground next to one that is HIGHER is no rim: a wall or a step up has the snow lying against
+	// lower by more than kRimDrop: a rock's top, a roof's edge, a kerb. (Ground next to one that is HIGHER is no rim: a wall or a step up has the snow lying against
 	// it.) Every corner of the ground carries, in v, its distance to the nearest rim of the same ground in mm (kRimFar from a metre out, or where there is none); the
 	// vertex shader lowers the snow's lift and the pixel shader its lit height by shoulder(v) (floodSnowGround.vsh, floodSnowSnow.psh: keep the two the same, and this):
 	//     shoulder(v) = v >= kShoulder ? 1 : sqrt(1 - (1 - v / kShoulder)^2)      0 at the rim, a quarter circle, the full coat kShoulder in.
 	// So that the lift can follow that curve, a piece of ground beside a rim is cut into bands parallel to it at kShoulderRows' distances (close together near the rim,
 	// where the curve is steepest), made once with the rest of the ground.
 
-	static const float kRimStep = 120.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim
+	static const float kRimStep = 120.0f;      // mm: ground within this of a floor's plane counts as the same ground
+	static const float kRimDrop = 450.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim: a step lower than this is buried by the snow, not an end of it
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
 	static const float kRimPiece = 500.0f;     // mm: an edge is judged in stretches of about this length
 	static const int kMostRimPieces = 256;      // the most stretches one edge is judged in (an edge over 128 m: longer stretches)
@@ -766,7 +768,7 @@ namespace FloodSnow
 		return inside;
 	}
 
-	// Is there ground at (x, z) that is no lower than ourY plus kRimStep (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
+	// Is there ground at (x, z) that is no lower than ourY plus kRimDrop (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
 	inline bool GroundJoinsAt(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float z,
 	                          float ourY)
 	{
@@ -792,7 +794,7 @@ namespace FloodSnow
 
 			const FloodSnowFloorView &g = floors[gi];
 
-			if (PointInFloor(g, x, z) && FloorPlaneY(g, x, z) <= ourY + kRimStep)
+			if (PointInFloor(g, x, z) && FloorPlaneY(g, x, z) <= ourY + kRimDrop)
 			{
 				return true;
 			}
@@ -1035,25 +1037,47 @@ namespace FloodSnow
 	// ---- THE FINE CUT: ONE PROOF OF THE ONE-MESH IDEA (added 2026-12-22 for the AvP port) ----
 	//
 	// The idea, asked for on 2026-12-22 in these words: the snow "should be really just soft bevel/extrude of the underlying polygons with a tesselation to make fluffy snow all over". As a proof,
-	// in a box of the level (the bunker's roof and its foot) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
+	// over the whole map (since 2026-12-22: first in a box round the bunker, then everywhere) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
 	// grid lines, so the vertex shader lifts the surface at every 25 cm instead of every metre: the lift's jumps (a coverage that ends, a drift against a pillar) then fall on
 	// 25 cm pieces, not 1 m triangles, and the shoulder rounds the ends. Every corner of a cut piece is marked (kFineFlag added to its v) so the shaders lift it by the 25 cm
-	// open mask (coverage) as well as the depth. Outside the box nothing changes. The cut is made once with the rest of the ground, and its caps are these (a hostile
-	// level must not make a mesh without end): at most kMostFinePieces pieces from one piece of ground, and at most kMostFineCorners corners in all; what is refused is counted.
+	// open mask (coverage) as well as the depth. Outside such a cut, a corner lifted by the 1 m open map (the picture's green) tilted the snow in 1 m triangles
+// where the sky closes (teeth over and under a beam). The cut is made once with the rest of the ground, only in the cells where the open sky changes
+// (needsFineCut in BuildSnowGround; the log says how many corners it made), and its caps are these (a hostile
+	// level must not make a mesh without end): at most kMostFinePieces pieces from one piece of ground, and the cut stops when the ground reaches kMostFineVertices
+	// corners or kMostFineIndices indices; past kMostGroundVertices / kMostGroundIndices no more ground is made at all. What is refused is counted.
+	//
+	// THE GROUND IS INDEXED (a SnowMesh): each corner is kept once and the triangles name their corners by number, so the many pieces that meet at one point of the
+	// 25 cm grid share one corner instead of carrying a copy each. Corners are WELDED only within one floor in one cell, where they lie on the same plane and are
+	// measured from the same floor's rims, so two corners there at the same x and z (to a quarter of a millimetre) are the same corner in every value; corners of
+	// two floors are never welded (two floors at the same x, z are two layers: a lid over ground). The cells' pieces overlap by kSnowGrow, so cells share none.
 
 	static const bool kFineCut = true;                  // the proof is on
 	static const float kFineCell = 250.0f;              // mm: the cut's pieces
 	static const float kFineFlag = 4096.0f;             // added to v of a cut piece's corners (the shaders take it away again: v is under 1000 otherwise)
 	static const int kMostFinePieces = 1024;            // the most pieces one piece of ground may be cut into
-	static const int kMostFineCorners = 6000000;        // the most corners the ground may have, all pieces together, with the cut on
-	static const float kFineBox[4] = { -12000.0f, -12000.0f, 12000.0f, 12000.0f };   // the proof's box: x low, z low, x high, z high, in mm (the bunker's roof and its foot)
+	static const int kMostLayerCorners = 4000000;       // the most corners one unindexed layer's buffer on the card takes (flood_snow_draw.cpp Fill refuses a layer past it)
+	static const int kMostGroundVertices = 2000000;     // the most corners the indexed ground may have (80 MB): no more ground is made past it
+	static const int kMostGroundIndices = 6000000;      // the most indices (2 million triangles, 24 MB)
+	static const int kMostFineVertices = 1500000;       // the cut stops here, a quarter under the caps above, so the pieces left uncut past it still fit
+	static const int kMostFineIndices = 4500000;
+
+	// The indexed ground: corners once each, and three indices into them per triangle
+	struct SnowMesh
+	{
+		std::vector<FloodSnowCorner> corners;
+		std::vector<uint32_t> indices;
+	};
 
 	struct SnowFineStats
 	{
+		int smoothPieces = 0;    // pieces left whole because "open to the sky" doesn't change round their cell and no rim is near (needsFineCut)
 		int cutPieces = 0;       // pieces of ground cut, and the pieces they gave
 		int madePieces = 0;
 		int refusedPieces = 0;   // pieces left uncut for passing kMostFinePieces
-		bool refusedCorners = false;   // the corner cap was reached: later pieces are left uncut
+		bool refusedCorners = false;   // the cut's cap (kMostFineVertices / kMostFineIndices) was reached: later pieces are left uncut
+		int droppedPieces = 0;   // pieces not made at all for passing kMostGroundVertices / kMostGroundIndices
+		int weldedAway = 0;      // corners that were copies of one already made (what the index saves)
+		int weldMismatches = 0;  // debug builds only: welded copies that differed from the corner kept (a builder bug; 0 always in a release build)
 	};
 
 	// The ground the snow of map m lies on (see the top of this part), made once: every floor in every cell of the band, cut to that cell, grown
@@ -1168,13 +1192,16 @@ namespace FloodSnow
 	}
 
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
-	                            std::vector<FloodSnowCorner> *out, SnowFineStats *fine = nullptr)
+	                            SnowMesh *out, SnowFineStats *fine = nullptr)
 	{
-		if (!ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
+		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
 		{
 			return;
 		}
+
+		// the corners made so far for the floor in the cell at hand, by where they lie (x and z to a quarter of a millimetre): see THE GROUND IS INDEXED above
+		std::unordered_map<uint64_t, uint32_t> welded;
 
 		const float size = (float)m.cellSize;
 		SnowRims rims;
@@ -1182,6 +1209,78 @@ namespace FloodSnow
 
 		BuildSnowRims(m, floors, floorCount, inCell, &rims);
 		MakeSnowSlopeField(m, floors, floorCount, &slope);
+
+		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
+		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
+		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
+		// whole level the size of Stranded, the ground came to about 5.7 million corners, more than the card's buffer takes (kMostLayerCorners).
+		// The snow's outer edges are cut too: a cell that a rim (a floor's end over a drop, BuildSnowRims) reaches, or a neighbour of one, so the bevel down
+		// to where the snow ends, and the place where the balls' rope meets the snow, have the 25 cm pieces within about a metre of the edge.
+		const bool rimsMade = rims.start.size() == (size_t)m.cellsX * (size_t)m.cellsZ + 1;
+
+		auto needsFineCut = [&m, &rims, rimsMade](int cx, int cz) -> bool
+		{
+			if (!m.open)
+			{
+				return true;
+			}
+
+			const uint8_t mine = m.open[(size_t)cz * (size_t)m.cellsX + (size_t)cx] ? 1 : 0;
+
+			for (int dz = -1; dz <= 1; dz++)
+			{
+				for (int dx = -1; dx <= 1; dx++)
+				{
+					const int nx = cx + dx, nz = cz + dz;
+
+					if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+					{
+						continue;
+					}
+
+					const size_t nearCell = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+
+					if ((m.open[nearCell] ? 1 : 0) != mine)
+					{
+						return true;
+					}
+
+					if (rimsMade && rims.start[nearCell + 1] > rims.start[nearCell])
+					{
+						return true;   // a rim (an outer edge) within about a metre
+					}
+				}
+			}
+
+			if (m.openFine && m.fine > 0 && m.fine <= 16)
+			{
+				const int rowLength = m.cellsX * m.fine, rows = m.cellsZ * m.fine;
+				const int sx0 = cx * m.fine - 1, sz0 = cz * m.fine - 1, sx1 = (cx + 1) * m.fine, sz1 = (cz + 1) * m.fine;
+				int seen = -1;
+
+				for (int sz = sz0; sz <= sz1; sz++)
+				{
+					for (int sx = sx0; sx <= sx1; sx++)
+					{
+						if (sx < 0 || sz < 0 || sx >= rowLength || sz >= rows)
+						{
+							continue;
+						}
+
+						const int value = m.openFine[(size_t)sz * (size_t)rowLength + (size_t)sx] ? 1 : 0;
+
+						if (seen >= 0 && value != seen)
+						{
+							return true;
+						}
+
+						seen = value;
+					}
+				}
+			}
+
+			return false;
+		};
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -1302,12 +1401,19 @@ namespace FloodSnow
 						}
 					}
 
-					// THE FINE CUT, in the proof's box: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
+					// THE FINE CUT, over the whole map: every piece is cut along the world's lines at multiples of kFineCell, both ways (capped, see above)
 					bool fineCut = false;
 
-					if (kFineCut && x0 + size * 0.5f >= kFineBox[0] && x0 + size * 0.5f <= kFineBox[2] && z0 + size * 0.5f >= kFineBox[1] && z0 + size * 0.5f <= kFineBox[3])
+					if (kFineCut && !needsFineCut(cx, cz))
 					{
-						if ((int)out->size() > kMostFineCorners)
+						if (fine)
+						{
+							fine->smoothPieces++;
+						}
+					}
+					else if (kFineCut)
+					{
+						if ((int)out->corners.size() > kMostFineVertices || (int)out->indices.size() > kMostFineIndices)
 						{
 							if (fine)
 							{
@@ -1383,22 +1489,75 @@ namespace FloodSnow
 						}
 					}
 
+					// this floor in this cell: its corners are welded among themselves only (a new floor or a new cell starts afresh)
+					welded.clear();
+
 					for (SnowPoly const &piece : pieces)
 					{
-						FloodSnowCorner corners[kMostPoly];
+						if (piece.n < 3 || piece.n > kMostPoly)
+						{
+							continue;
+						}
+
+						// the caps: a piece that would pass either is not made (counted); the ground made so far is still drawn
+						if (out->corners.size() + (size_t)piece.n > (size_t)kMostGroundVertices || out->indices.size() + 3u * (size_t)(piece.n - 2) > (size_t)kMostGroundIndices)
+						{
+							if (fine)
+							{
+								fine->droppedPieces++;
+							}
+
+							continue;
+						}
+
+						uint32_t ids[kMostPoly];
 
 						for (int c = 0; c < piece.n; c++)
 						{
-							corners[c] = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-							corners[c].v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
-							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corners[c].downX, &corners[c].downZ);   // the smooth slope for the light
+							// where it lies, to a quarter of a millimetre, as the key (both halves kept to 32 bits; a level is far smaller than 500 km)
+							const int32_t qx = (int32_t)lroundf(piece.x[c] * 4.0f), qz = (int32_t)lroundf(piece.z[c] * 4.0f);
+							const uint64_t key = ((uint64_t)(uint32_t)qx << 32) | (uint64_t)(uint32_t)qz;
+							auto const found = welded.find(key);
+
+							if (found != welded.end())
+							{
+								ids[c] = found->second;
+
+								if (fine)
+								{
+									fine->weldedAway++;
+#ifdef _DEBUG
+									// the check that welding changes nothing: the copy, made in full, must match the corner kept in every value (a mismatch is a
+									// bug in this builder, counted for the log, never averaged away)
+									FloodSnowCorner copy = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
+									copy.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
+									SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &copy.downX, &copy.downZ);
+									FloodSnowCorner const &kept = out->corners[found->second];
+
+									if (fabsf(copy.y - kept.y) > 1.0f || fabsf(copy.u - kept.u) > 0.01f || fabsf(copy.v - kept.v) > 1.0f || fabsf(copy.depth - kept.depth) > 0.0001f
+									    || fabsf(copy.extra - kept.extra) > 0.0001f || fabsf(copy.downX - kept.downX) > 1.0f || fabsf(copy.downZ - kept.downZ) > 1.0f)
+									{
+										fine->weldMismatches++;
+									}
+#endif
+								}
+
+								continue;
+							}
+
+							FloodSnowCorner corner = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
+							corner.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
+							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light
+							ids[c] = (uint32_t)out->corners.size();
+							out->corners.push_back(corner);
+							welded.emplace(key, ids[c]);
 						}
 
 						for (int c = 2; c < piece.n; c++)
 						{
-							out->push_back(corners[0]);
-							out->push_back(corners[c - 1]);
-							out->push_back(corners[c]);
+							out->indices.push_back(ids[0]);
+							out->indices.push_back(ids[c - 1]);
+							out->indices.push_back(ids[c]);
 						}
 					}
 				}
