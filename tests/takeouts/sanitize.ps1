@@ -79,17 +79,22 @@ if ($Mode -cne 'run')
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
+Add-Lap 'looking for Visual Studio (vswhere)'
 
 # THE ONE COMPILER (projects/windows/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
 . (Join-Path $repository 'tools/msvc-pin-version.ps1')
 $msvcPin = Get-MsvcPinVersion $repository
-if ($env:GITHUB_ACTIONS -eq 'true')
+# A part's -Mode build does not install the compiler: the step of the workflow before the part's tests installs it once, and this only reads it,
+# so each test does not run the installer's script again (it found nothing to do, but each test's lookup took about 5 seconds, MEASURED 2026-12-21).
+# Get-MsvcPinFolder below still stops the script, saying why, if the pinned compiler is not there or is another build.
+$installsHere = ($env:GITHUB_ACTIONS -eq 'true') -and ($Mode -cne 'build')
+if ($installsHere)
 {
     & (Join-Path $repository 'tools/install-msvc-pin.ps1')
     if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
 }
 Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
-Add-Lap 'looking for Visual Studio and the pinned compiler'
+Add-Lap $(if ($installsHere) { 'the pinned compiler: installing it again, and reading it' } else { 'the pinned compiler: reading it' })
 }
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.

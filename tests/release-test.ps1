@@ -4497,6 +4497,15 @@ $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem
 Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
 Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+# A TEST BUILT BY A PART DOES NOT INSTALL THE COMPILER AGAIN (2026-12-21): the workflow's step before the part's tests installs it once; sanitize.ps1 -Mode build only reads it, and Get-MsvcPinFolder stops it, saying why, if it isn't there
+$installCall = '& (Join-Path $repository ''tools/install-msvc-pin.ps1'')'
+Check ($sanitizerText.Contains('$installsHere = ($env:GITHUB_ACTIONS -eq ''true'') -and ($Mode -cne ''build'')') -and ([regex]::Matches($sanitizerText, [regex]::Escape($installCall))).Count -eq 1 -and $sanitizerText -match ('(?s)if \(\$installsHere\)\s*\{\s*' + [regex]::Escape($installCall)) -and $sanitizerText.IndexOf($installCall) -lt $sanitizerText.IndexOf('Get-MsvcPinFolder $visualStudio $msvcPin')) 'sanitize.ps1 -Mode build does not run the compiler installer again for each test: its one call is behind $installsHere, and the pinned compiler is still looked for after it'
+Check ($sanitizerText.Contains('Add-Lap ''looking for Visual Studio (vswhere)''') -and $sanitizerText.Contains('the pinned compiler: reading it') -and $sanitizerText.Contains('the pinned compiler: installing it again, and reading it')) 'and its stage lines split the lookup in two: vswhere, and the pinned compiler'
+$noPinHere = Join-Path ([System.IO.Path]::GetTempPath()) ('no-pin-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $noPinHere | Out-Null
+$noPinSaid = try { & { . (Join-Path $repository 'tools/msvc-pin-version.ps1'); Get-MsvcPinFolder $noPinHere '14.99.99999' } } catch { $_.Exception.Message }
+Remove-Item -LiteralPath $noPinHere -Recurse -Force
+Check ([string]$noPinSaid -like 'MSVC 14.99.99999, the one this project builds with*is not installed in*tools/install-msvc-pin.ps1 installs it.') 'Get-MsvcPinFolder, which every test still runs, stops and says so when the pinned compiler is not installed'
 if ($setUpFunction -ne '')
 {
     Invoke-Expression $setUpFunction
