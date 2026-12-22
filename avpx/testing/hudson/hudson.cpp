@@ -12517,7 +12517,9 @@ static void WalkSaysLookSunHasNoSun()
 
 static void WalkHim(PLAYER_STATUS *status)
 {
-	DWORD const now = Platform_TickCount();
+	// The run clock: the wall clock, except under -renderfixedtime, where each frame is 16 ms, so walkburst='s pictures (and the walk's own 2 and 5 seconds) are that far apart in the
+	// GAME's time even when saving a picture stops the game for a moment
+	DWORD const now = HudsonRunClock();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	// A look at the sun with no walk starts at once: he isn't moved, so there is nothing to wait for, and a film of it has him following
