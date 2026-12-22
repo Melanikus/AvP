@@ -18,6 +18,7 @@ struct VS_OUTPUT
     float4 Tex0     : TEXCOORD0;   // as it came
     float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
     float2 Down     : TEXCOORD2;
+    float  Pool     : TEXCOORD3;   // the snow standing here before the slope's hold flattens it (mm): with the cut, under 1 mm the pixel shader leaves the pixel out
 };
 
 float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
@@ -54,13 +55,13 @@ float spotNoise(float2 xz)
 // How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`. A thin spot's middle stands about 2.4
 // times the depth (rounder and taller, as asked: "the mounds should accumulate more"); deep snow stands not much over its own depth (600 mm of drift:
 // about 77 cm, where 2.4 times would be 1.4 m and push through the walls and the hulls next to it).
-// band: 1 in the cut's solid band by an edge (floodSnowSnow.psh says why), where the snow is one smooth coat of its depth wherever 1 cm or more lies,
-// with no spots rising out of it, so nothing by an edge follows the noise or the depth's cells; 0 elsewhere (the spots). Keep this and floodSnowSnow.psh's the same.
-float moundHeight(float depth, float noise, float2 xz, float band)
+// The spot (smoothstep on over) is the POOL: where the depth is under the noise the lift is 0, and the pixel shader leaves that pixel out (the bare floor),
+// so thin snow lies in solid pools that grow and join as it deepens. Keep this and floodSnowSnow.psh's the same.
+float moundHeight(float depth, float noise, float2 xz)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
     float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));   // deep snow in uneven heaps, a few metres across
-    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * lerp(smoothstep(0.0f, 0.4f, over), saturate(depth / 10.0f), band);
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
 }
 
 // The map's picture at uv, blended from its four nearest texels here by hand. A card's vertex texture reads are often by the nearest texel only, whatever
@@ -141,9 +142,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // WITH THE STENCIL (snow_cover.h; FineOn.y 1) the stencil says where the snow lies, per pixel; here only how high: the taper (FineOn.z 1: the
     // sampler then holds the distance to the nearest covered place, 0 to 1, so the coat thins to nothing before the cover line), else the full height
     float cover = FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : mapCover;
-    // WITH THE CUT, the band within 36 cm of an edge (and easing out over the next 24 cm) is one smooth coat, no spots (floodSnowSnow.psh's nearEdge)
-    float band = FineOn.y > 1.5f ? 1.0f - saturate((rimDistance - 360.0f) / 240.0f) : 0.0f;
-    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz, band) * cover * hold * shoulder(rimDistance);
+    // THE POOLS ARE GEOMETRY (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency",
+    // "there must be a zero as they build"): the pool is the lift itself; where it is 0 the pixel shader leaves the pixel out (bare floor), and it is cut on
+    // the DRAWN surface's own lift, so its edge lies on the floor, never hanging. Pool is that lift with the noise scaled by the slope's hold (as the pixel
+    // shader's spots), so a steep floor keeps its thin coat lying on it; it is never below the lift, so where it is 0 the lift is 0 too
+    float pool = moundHeight(depth, spotNoise(In.Position.xz) * hold, In.Position.xz) * cover * shoulder(rimDistance);
+    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * cover * hold * shoulder(rimDistance);
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
@@ -157,6 +161,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Tex0  = In.Tex0;
     Out.World = float4(place, length(place - Camera.xyz));
     Out.Down  = In.Down;
+    Out.Pool  = pool;
 
     return Out;
 }
