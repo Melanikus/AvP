@@ -1169,9 +1169,10 @@ void AvPxBuildUp_Make()
 		{
 			long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
 
-			// the ground in front lies across the face: anywhere from its top down to 50 cm below its lowest edge (a rock sunk into the ground has its
-			// lowest edge under the ground in front of it)
-			if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] <= bottom + 500 && m.groundY[(size_t)c] >= faceTop - 500)
+			// the face STANDS UP OUT OF the ground in front: that ground lies at least 20 cm below the face's top and no more than 50 cm below its lowest
+			// edge (a rock sunk into the ground has its lowest edge under the ground in front of it). A face under an overhang fails: the sky line in
+			// front of it lands on the roof over it, at or above its top, and a sheltered face holds no snow
+			if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] <= bottom + 500 && m.groundY[(size_t)c] >= faceTop + 200)
 			{
 				side = s;
 				front = c;
