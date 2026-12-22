@@ -692,6 +692,12 @@ Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (With-Editor)
 Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's own code calls passes, and the editor's commit is said. It said: $($result.Text)"
 
+# The editor's own code moved from src to openinteng (2026-12): a function only openinteng calls is used too
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'openinteng/modes/pane.cpp' = ($pane -f 'Lonely(1);') }
+$result = Run-Script 'check-new-functions.ps1' (With-Editor)
+Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's code under openinteng calls passes. It said: $($result.Text)"
+
 Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
 Make-EditorWithFiles @{ 'src/README.md' = "`tLonely(1);`n"; 'src/host/pane.cpp' = ($pane -f 'Other();') }
 Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "a line that looks like a call in the editor's README.md is no use"
