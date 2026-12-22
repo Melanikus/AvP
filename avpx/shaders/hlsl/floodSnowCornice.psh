@@ -65,14 +65,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
     // THE RAGGED UNDERSIDE: the noise against how far under the nose this pixel is: where it is high enough the snow is there, below it not, with a soft edge. On top
-    // (under 0) every pixel is kept. The noise is four sizes (about 4 cm, 8 cm, 23 cm and 65 cm between its highs, none a multiple of another), so no one size sets
-    // a rhythm: a single size cut the edge in evenly spaced notches, a regular sawtooth. The slowest also moves the whole edge up and down a little, so one stretch
+    // (under 0) every pixel is kept. The noise is three sizes (about 8 cm, 23 cm and 65 cm between its highs, none a multiple of another), so no one size sets
+    // a rhythm. The slowest also moves the whole edge up and down a little, so one stretch
     // is more ragged than the next.
     float slow = valueNoise(In.World.xz / 650.0f + float2(11.3f, 4.1f));
     float mid = valueNoise(In.World.xz / 230.0f + float2(3.1f, 8.7f) + In.World.y / 200.0f);
     float fine = valueNoise(In.World.xz / 83.0f + float2(5.3f, 1.7f) + In.World.y / 140.0f);
-    float finer = valueNoise(In.World.xz / 37.0f + float2(1.9f, 6.3f) + In.World.y / 61.0f);
-    float teeth = 0.18f * finer + 0.30f * fine + 0.27f * mid + 0.25f * slow;
+    float teeth = 0.34f * fine + 0.34f * mid + 0.32f * slow;
     teeth = 0.5f + (teeth - 0.5f) * 1.3f;   // the sum of several noises lies close to the middle; this gives the teeth back their depth
     float kept = saturate(((1.0f - under) * 1.25f + teeth * 0.8f - 0.40f + (slow - 0.5f) * 0.18f) / 0.18f);
 
