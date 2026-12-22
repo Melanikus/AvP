@@ -794,7 +794,8 @@ namespace
 
 				if (snow > 2.0)
 				{
-					StampObject(x, z, sideA.vx / lenA, sideA.vz / lenA, halfX, sideB.vx / lenB, sideB.vz / lenB, halfZ, snow, std::min(80.0, snow * 0.25));
+					// pressed past the whole of the snow there (a print presses 85%), so the drawing can tell an object's place, bare to the ground, from a dent
+					StampObject(x, z, sideA.vx / lenA, sideA.vz / lenA, halfX, sideB.vx / lenB, sideB.vz / lenB, halfZ, snow + 20.0, std::min(80.0, snow * 0.25));
 					objectsStamped++;
 					moved = true;
 				}
