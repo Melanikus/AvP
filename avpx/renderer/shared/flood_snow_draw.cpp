@@ -1116,7 +1116,7 @@ namespace
 		};
 
 		std::vector<Torn> torn;
-		long long pairs = 0, steps = 0, shoulders = 0, holds = 0;
+		long long pairs = 0, steps = 0, shoulders = 0, holds = 0, tearing = 0;
 		bool const probing = AvPxSnowProbe().set;
 		float const px = AvPxSnowProbe().x, pz = AvPxSnowProbe().z;
 
@@ -1149,11 +1149,16 @@ namespace
 					shoulders += ds > 0.01f ? 1 : 0;
 					holds += du > 0.01f ? 1 : 0;
 
+					// WHAT TEARS: the lift is the mound times the hold times the shoulder, so two corners lift apart by the difference of hold x shoulder (a share of
+					// the full lift) plus their floors' own difference. Both on the outline (v 0: no lift) open nothing but the floors' own step
+					float const liftApart = fabsf(a.u * shoulderOf(va) - b.u * shoulderOf(vb));
+					tearing += (liftApart > 0.02f || (dy > 5.0f && (va > 1.0f || vb > 1.0f))) ? 1 : 0;
+
 					bool const nearProbe = !probing || ((a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz) <= 6000.0f * 6000.0f);
 
-					if (nearProbe && (dy > 2.0f || ds > 0.01f || du > 0.01f))
+					if (nearProbe && (liftApart > 0.02f || (dy > 5.0f && (va > 1.0f || vb > 1.0f))))
 					{
-						torn.push_back({ dy / 100.0f + ds + du, byPlace[i].second, byPlace[j].second });
+						torn.push_back({ liftApart + dy / 1000.0f, byPlace[i].second, byPlace[j].second });
 					}
 				}
 			}
@@ -1163,7 +1168,8 @@ namespace
 
 		LogString("AvPx snow torn seams: " + std::to_string(pairs) + " pairs of corners at one place (1 mm) on the same ground (12 cm) but not shared; " +
 			std::to_string(steps) + " differ in the floor's height by over 2 mm, " + std::to_string(shoulders) + " in the shoulder by over a hundredth, " +
-			std::to_string(holds) + " in the slope's hold by over a hundredth (each such pair opens a crack when the snow is lifted)");
+			std::to_string(holds) + " in the slope's hold by over a hundredth (a crack only where they lift apart); " + std::to_string(tearing) +
+			" TEAR when lifted (hold x shoulder apart by over 2% of the full lift, or the floors over 5 mm apart off the outline), the worst listed below");
 
 		std::sort(torn.begin(), torn.end(), [](Torn const &l, Torn const &r) { return l.score > r.score; });
 
@@ -1172,7 +1178,7 @@ namespace
 			FloodSnowCorner const &a = mesh.corners[torn[k].a], &b = mesh.corners[torn[k].b];
 			LogString("AvPx snow torn seam at " + std::to_string((int)a.x) + " " + std::to_string((int)a.z) + ": y " + std::to_string((int)a.y) + " / " + std::to_string((int)b.y) +
 				", v " + std::to_string((int)(a.v - (a.v >= 2048.0f ? 4096.0f : 0.0f))) + " / " + std::to_string((int)(b.v - (b.v >= 2048.0f ? 4096.0f : 0.0f))) +
-				", hold " + std::to_string(a.u) + " / " + std::to_string(b.u));
+				", hold " + std::to_string(a.u) + " / " + std::to_string(b.u) + ", apart " + std::to_string(torn[k].score));
 		}
 	}
 
