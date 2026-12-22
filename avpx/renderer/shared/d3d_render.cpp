@@ -172,6 +172,7 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_weather_buildup.h"   // the build-up maps and the edges the water runs over, for the drips (the rain and snow proof of concept)
 #include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
@@ -1287,6 +1288,7 @@ static bool ExecuteBuffer()
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
 		AvPxRain_DrawOnCard();
+		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
 	}
 
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it
@@ -6111,6 +6113,115 @@ void AvPxRain_DrawOnCard()
 #else
 	// OpenGL's own (render_gl_rain.cpp): the modules on screen this frame, the pool of drops, the rain's clock
 	AvPxRainGL_Draw(rainOnScreen.data(), rainOnScreen.size(), rainWorldPool, rainTime);
+#endif   // USE_D3D9
+}
+
+// THE DRIPS AT EDGES (the rain and snow proof of concept, 2026-12-22): where water runs over a lip with nothing under it (avpx_weather_buildup.h, AvPxBuildUpLips with
+// flush 0), it falls free to the ground below: single drops at a trickle, a thin stream when the flow is strong. A LOOK ONLY: the build-up already moves the water
+// over the lip to the cell below after its fall time, and this adds none to any map. Each drop is the rain's drop (the same corners, the same shader, rain.vsh): a slanted
+// line from the lip's y to the foot's y, moved down it by the clock alone, at the speed that makes the fall take the lip's own fallSeconds. Made again every frame from
+// the lips that have water on them (a few hundred at most), written straight to the card with no buffer kept.
+static void AvPxDrips_MakeDrops(std::vector<RainWorldCorner> *corners)
+{
+	for (const AvPxBuildUpLip &lip : AvPxBuildUpLips)
+	{
+		int const fall = lip.footY - lip.y;   // y grows down: the foot is below the lip, so more
+
+		if (lip.flush || lip.flow <= 0 || fall < 100 || lip.fallSeconds <= 0.0f || lip.width <= 0)
+		{
+			continue;
+		}
+
+		// A trickle (flow under 120): one to three separate drops. A stream (120 and over): a column of 6 to 22, so close that it reads as water running
+		int const drops = lip.flow < 120 ? 1 + lip.flow / 40 : 6 + (lip.flow - 120) / 8;
+		float const speed = (float)fall / lip.fallSeconds;
+		float const nx = (float)lip.nx / 1000.0f, nz = (float)lip.nz / 1000.0f;
+
+		for (int d = 0; d < drops; d++)
+		{
+			// where along the lip: spread across its width, each drop its own place; and out from the lip's face a few centimetres, so it falls clear of the wall
+			float const along = (((float)((d * 7 + (lip.x ^ lip.z)) % 16)) / 15.0f - 0.5f) * (float)lip.width * (lip.flow < 120 ? 1.0f : 0.15f);
+			float const startX = (float)lip.x + nx * 60.0f - nz * along;
+			float const startZ = (float)lip.z + nz * 60.0f + nx * along;
+			float const phase = (float)d / (float)drops + (float)(((lip.x * 31 + lip.z * 17) & 255)) / 256.0f / (float)drops;
+			float const rank = 0.01f + 0.5f * (float)d / (float)(drops > 1 ? drops : 1);   // under the rain's share at every distance a drip is drawn from
+
+			for (int corner = 0; corner < 3; corner++)
+			{
+				RainWorldCorner c = {};
+
+				c.x = startX;
+				c.z = startZ;
+				c.top = (float)lip.y;
+				c.stop = (float)lip.footY;
+				c.speed = speed;
+				c.phase = phase - floorf(phase);
+				c.rankAndCorner = (float)corner + rank;
+				c.slant = 0.0f;
+				c.doorStop = 0.0f;
+				c.doorSlot = 0.0f;
+				c.driftZ = 0.0f;
+				corners->push_back(c);
+			}
+		}
+	}
+}
+
+void AvPxDrips_DrawOnCard()
+{
+#ifdef USE_D3D9   // Direct3D 9 only, as the rain is for now
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty())
+	{
+		return;
+	}
+
+	static std::vector<RainWorldCorner> corners;
+
+	corners.clear();
+	AvPxDrips_MakeDrops(&corners);
+
+	if (corners.empty())
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.rainEffect);
+
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	D3DXMATRIX down;
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	// the rain's own look, but each drop's streak a little longer (so a stream reads as running water) and more seen
+	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
+	float const look[4] = { 0.04f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 110.0f / 255.0f };
+
+	device->SetVertexShaderConstantF(7, camera, 1);
+	device->SetVertexShaderConstantF(8, look, 1);
+
+	// no door is shut for a drip: the slot every drop has is 0, which reads no door, so c9 up is not read; written once as the rain does so a stale value is never read
+	float doors[AvPxRainDoors::kMost][4];
+
+	AvPxRainDoors_Fill(doors, AvPxRainDoors::kMost);
+	device->SetVertexShaderConstantF(9, &doors[0][0], AvPxRainDoors::kMost);
+
+	if (d3d.rainDecl->Set())
+	{
+		DWORD cull = D3DCULL_NONE;
+
+		device->GetRenderState(D3DRS_CULLMODE, &cull);
+		R_SetTexture(0, NO_TEXTURE);
+		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+		ChangeZWriteEnable(ZWRITE_DISABLED);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(corners.size() / 3), corners.data(), sizeof(RainWorldCorner));
+
+		ChangeZWriteEnable(ZWRITE_ENABLED);
+		device->SetRenderState(D3DRS_CULLMODE, cull);
+	}
 #endif   // USE_D3D9
 }
 

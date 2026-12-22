@@ -214,6 +214,7 @@ void AvPxRain_MakeOnCard();
 // In the frame's last drawing, after the water: the drops of the raining modules on screen, from the rain's own buffer on the card (made once a
 // level), moved and drawn by shaders/rain.vsh
 void AvPxRain_DrawOnCard();
+void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn right after the rain and the snow: a look only (the rain and snow proof of concept)
 
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
 // its picture run down, its spray moved and drawn, and its ripples made
