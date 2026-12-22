@@ -1,0 +1,74 @@
+// floodSnowGround.vsh: the snow lying on the ground, where it is and how high. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// The corners are the ground the snow lies on, made once (flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's picture
+// (flood_snow_draw.cpp WriteSnowMap: red the snow's depth, green open to the sky, blue the light) is read here bilinearly at each corner, and the corner is
+// lifted by the snow's mound there: the same sums as the pixel shader's (floodSnowSnow.psh), so a spot's height and its look agree, and two floors that
+// meet at a corner lift to the same height there. The rest goes on to the pixel shader as it came.
+
+struct VS_INPUT
+{
+    float3 Position : POSITION;    // world x, y, z (y grows down), on the floor
+    float4 Tex0     : TEXCOORD0;   // u and v in metres of world; the place in the map's picture, 0 to 1 across and along
+    float2 Down     : TEXCOORD1;   // the floor's change of y over a metre, along x and along z
+};
+
+struct VS_OUTPUT
+{
+    float4 Position : POSITION;
+    float4 Tex0     : TEXCOORD0;   // as it came
+    float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
+    float2 Down     : TEXCOORD2;
+};
+
+float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
+float4 ProjectionDown[4] : register(c3);    // the game's projection, read down its columns
+float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
+sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
+
+// THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
+float hash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float valueNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
+}
+
+// The world's fixed snow noise at (x, z) in mm, 0 to 1: three sizes (about 3 m, 1.2 m, 0.5 m), stretched to fill 0 to 1
+float spotNoise(float2 xz)
+{
+    float n = 0.55f * valueNoise(xz / 3000.0f) + 0.30f * valueNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * valueNoise(xz / 500.0f + float2(3.7f, 11.9f));
+    return saturate((n - 0.2f) / 0.6f);
+}
+
+// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`: a spot's middle stands 1.6 times the depth
+float moundHeight(float depth, float noise)
+{
+    float over = saturate(depth / 120.0f) * 1.2f - noise;
+    return depth * 1.6f * saturate(over / 0.3f);
+}
+
+VS_OUTPUT vs_main(in VS_INPUT In)
+{
+    VS_OUTPUT Out;
+
+    float4 map = tex2Dlod(Map, float4(In.Tex0.zw, 0.0f, 0.0f));
+    float depth = map.r * 300.0f;
+    float lift = moundHeight(depth, spotNoise(In.Position.xz)) * saturate(map.g * 2.0f);
+
+    float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
+    float4 world = float4(place, 1.0f);
+    float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
+    float4 onList = float4(view.x, -view.y, view.z, 1.0f);
+
+    Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
+    Out.Tex0  = In.Tex0;
+    Out.World = float4(place, length(place - Camera.xyz));
+    Out.Down  = In.Down;
+
+    return Out;
+}

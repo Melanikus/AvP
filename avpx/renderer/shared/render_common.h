@@ -158,7 +158,7 @@ struct RenderCommon
 	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
 	class VertexDeclaration	*floodSnowDecl;         // the flood, the snow and the bridge strips in the world (AvPxFloodSnow_DrawOnCard; flood_snow_view.h's FloodSnowCorner)
 	effectID_t				floodEffect;            // floodSnow.vsh with floodSnowFlood.psh
-	effectID_t				groundSnowEffect;       // floodSnow.vsh with floodSnowSnow.psh (the snow lying on the floors; snowEffect below is the flakes)
+	effectID_t				groundSnowEffect;       // floodSnowGround.vsh with floodSnowSnow.psh (the snow lying on the floors; snowEffect below is the flakes)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)

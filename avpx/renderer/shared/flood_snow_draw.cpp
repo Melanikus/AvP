@@ -111,11 +111,12 @@ namespace
 	{
 		LayerBuffer flood;
 		LayerBuffer snow;
-		FloodSnow::SnowCellFloors cellFloors;   // which floors lie in each cell, for the snow's spots (made once per map)
-		std::vector<int> touching;                // the modules whose maps touch this one, where the snow's depth is read across its border (made with cellFloors)
-		int nearMadeForCount = -1;              // how many modules the source had when `touching` was made
+		FloodSnow::SnowCellFloors cellFloors;   // which floors lie in each cell: the ground the snow lies on (made once per map, with the snow's corners)
 		std::vector<float> light;               // the level's light at each cell's ground, 0 to 1, for the snow (MakeSnowLight)
 		unsigned lightMadeAtFrame = 0;
+		IDirect3DTexture9 *map = nullptr;       // the map's picture on the card, a texel a cell: red the snow's depth, green open to the sky, blue the light
+		unsigned mapVersion = 0xFFFFFFFFu;      // the map's version the picture was last written from
+		bool mapLightNew = false;               // the light was read again since the picture was written
 	};
 
 	// The level's light on the snow: for each cell of map mi, the game's own sum of the lights that reach its ground (30 cm over the floor its line landed
@@ -184,6 +185,62 @@ namespace
 		}
 	}
 
+	// The map's picture on the card (the snow's pixel and vertex shaders read it bilinearly; flood_snow_view.h says why): a texel a cell, red the snow's
+	// depth (0 to its full depth, 300 mm), green 255 where the cell is open to the sky with a floor (0 elsewhere, so the snow's edge ramps between
+	// cells), blue the level's light there. Made when missing or when the map's size changed; written whole each time (a map a few hundred cells a side
+	// is a few hundred KB). False when the card would not make or lock it.
+	bool WriteSnowMap(LPDIRECT3DDEVICE9 device, const FloodSnowSource &src, int mi, ModuleBuffers &mb)
+	{
+		const FloodSnowModuleView &m = src.modules[mi];
+
+		if (mb.map)
+		{
+			D3DSURFACE_DESC described;
+
+			if (FAILED(mb.map->GetLevelDesc(0, &described)) || described.Width != (UINT)m.cellsX || described.Height != (UINT)m.cellsZ)
+			{
+				mb.map->Release();
+				mb.map = nullptr;
+			}
+		}
+
+		if (!mb.map && FAILED(device->CreateTexture((UINT)m.cellsX, (UINT)m.cellsZ, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &mb.map, NULL)))
+		{
+			mb.map = nullptr;
+			return false;
+		}
+
+		D3DLOCKED_RECT locked;
+
+		if (FAILED(mb.map->LockRect(0, &locked, NULL, 0)) || !locked.pBits)
+		{
+			return false;
+		}
+
+		const bool lit = mb.light.size() == (size_t)m.cellsX * (size_t)m.cellsZ;
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			uint32_t *row = (uint32_t *)((uint8_t *)locked.pBits + (size_t)cz * (size_t)locked.Pitch);
+
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				const bool open = m.open[at] && m.floor[at] >= 0;
+				int depth = open ? (int)m.snow[at] * 255 / 300 : 0;
+				depth = depth > 255 ? 255 : depth;
+				int light = lit ? (int)(mb.light[at] * 255.0f + 0.5f) : 255;
+				light = light < 0 ? 0 : (light > 255 ? 255 : light);
+				row[cx] = 0xFF000000u | ((uint32_t)depth << 16) | ((uint32_t)(open ? 255 : 0) << 8) | (uint32_t)light;   // A8R8G8B8: alpha, red, green, blue
+			}
+		}
+
+		mb.map->UnlockRect(0);
+		mb.mapVersion = m.version;
+		mb.mapLightNew = false;
+		return true;
+	}
+
 	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
 	LayerBuffer strips;
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
@@ -213,6 +270,12 @@ namespace
 		{
 			Release(m.second.flood);
 			Release(m.second.snow);
+
+			if (m.second.map)
+			{
+				m.second.map->Release();
+				m.second.map = nullptr;
+			}
 		}
 
 		modules.clear();
@@ -337,39 +400,48 @@ void AvPxFloodSnow_DrawOnCard()
 			mb.flood.madeAtFrame = framesDrawn;
 		}
 
-		if (source->snow && m.snow && (!mb.snow.made || (mb.snow.version != m.version && framesDrawn - mb.snow.madeAtFrame >= kMakeSnowEveryFrames)))
+		if (source->snow && m.snow)
 		{
-			// the snow as spots that grow and join (flood_snow_view.h): which floors lie in each cell is worked out once per map, and the cells near the eye
-			// are cut finer, so the eye's place is read here
+			// THE SNOW (flood_snow_view.h says how): the ground it lies on is made ONCE per map (the floors in the open cells and the band beside them, cut
+			// to the cells, grown 5 cm); what changes as it builds is only the map's picture on the card, written again when the map's version moves or
+			// the light was read again. Every pixel then reads that picture bilinearly, so the snow's edges are smooth and nothing is remade per frame.
+			auto const started = std::chrono::steady_clock::now();
+			bool worked = false;
 			FloodSnow::SnowCellFloors &cf = mb.cellFloors;
 
-			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount
-				|| mb.nearMadeForCount != source->count)
+			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
-				FloodSnow::MakeSnowNear(*source, i, &mb.touching);
-				mb.nearMadeForCount = source->count;
+				made.clear();
+				FloodSnow::BuildSnowGround(m, source->floors, source->floorCount, cf, &made);
+				failed = !Fill(device, mb.snow, made) || failed;
+				mb.snow.version = m.version;
+				mb.snow.madeAtFrame = framesDrawn;
+				worked = true;
 			}
-
-			auto const started = std::chrono::steady_clock::now();
 
 			if (mb.light.size() != (size_t)m.cellsX * (size_t)m.cellsZ || framesDrawn - mb.lightMadeAtFrame >= kLightEveryFrames)
 			{
 				MakeSnowLight(*source, i, &mb.light);
 				mb.lightMadeAtFrame = framesDrawn;
+				mb.mapLightNew = true;
+				worked = true;
 			}
 
-			made.clear();
-			FloodSnow::BuildSnowSpots(*source, i, mb.touching, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &mb.light, &made);
-			failed = !Fill(device, mb.snow, made) || failed;
-			mb.snow.version = m.version;
-			mb.snow.madeAtFrame = framesDrawn;
+			if (mb.mapVersion != m.version || mb.mapLightNew || !mb.map)
+			{
+				failed = !WriteSnowMap(device, *source, i, mb) || failed;
+				worked = true;
+			}
 
-			// how long it took (the light, the corners and the card's buffer), for the log line below
-			double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-			snowBuildMsMost = ms > snowBuildMsMost ? ms : snowBuildMsMost;
-			snowBuildMsSum += ms;
-			snowBuilds++;
+			// how long it took (the ground once, the light, the picture), for the log line below
+			if (worked)
+			{
+				double const ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+				snowBuildMsMost = ms > snowBuildMsMost ? ms : snowBuildMsMost;
+				snowBuildMsSum += ms;
+				snowBuilds++;
+			}
 		}
 	}
 
@@ -486,9 +558,43 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
 		}
 
+		// each map's own picture, to both of the snow's shaders (the pixel shader's stage 0 and the vertex shader's first sampler), read bilinearly and
+		// held at its edges; the card's sampler settings are put back after
+		DWORD const samplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const samplerWanted[5] = { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD const samplers[2] = { 0, D3DVERTEXTEXTURESAMPLER0 };
+		DWORD samplerWas[2][5];
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->GetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], &samplerWas[s][k]);
+				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], samplerWanted[k]);
+			}
+		}
+
 		for (auto const &m : modules)
 		{
+			if (!m.second.map)
+			{
+				continue;
+			}
+
+			device->SetTexture(0, m.second.map);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
+		}
+
+		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->SetSamplerState(samplers[s], (D3DSAMPLERSTATETYPE)samplerStates[k], samplerWas[s][k]);
+			}
 		}
 
 		if (stencil)
