@@ -63,7 +63,11 @@ float moundHeight(float depth, float noise, float2 xz)
 
 // The map's picture at uv, blended from its four nearest texels here by hand. A card's vertex texture reads are often by the nearest texel only, whatever
 // filter is asked, and then every corner in a cell lifts by that cell's one value: the snow stands in 1 m steps. Read this way it ramps smoothly on any card.
-float4 readMap(float2 uv)
+// openRed: the same four texels' red (the snow's depth) with each counted only as much as its cell is open (green). A closed cell's depth is 0 (no snow
+// builds there), so beside an edge the plain blend pulls the snow down toward it: half its depth already at the open cell's own border. With the CUT the
+// snow's ground ends exactly at the edge, so its depth comes from the open cells alone and stands full up to the edge's shoulder (where none of the four is
+// open, the plain blend's). Keep this and floodSnowSnow.psh's the same.
+float4 readMap(float2 uv, out float openRed)
 {
     float2 t = uv * MapSize.xy - 0.5f;
     float2 f = frac(t);
@@ -72,7 +76,11 @@ float4 readMap(float2 uv)
     float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
     float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
     float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 plain = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
+    float opens = dot(weight, 1.0f);
+    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain.r;
+    return plain;
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
@@ -114,9 +122,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
-    float4 map = readMap(In.Tex0.zw);
-    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm
-    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : map.r * 600.0f;
+    float openRed;
+    float4 map = readMap(In.Tex0.zw, openRed);
+    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
+    // with the cut (FineOn.y 2), from the open cells alone (readMap)
+    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike

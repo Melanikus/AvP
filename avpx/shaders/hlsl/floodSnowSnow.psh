@@ -27,7 +27,8 @@ float4 MapSize   : register(c4);   // the map's picture: its texels across and a
 float4 TrailSize : register(c5);   // the trail map: x its texels across (and along), y 1 over that
 
 // The map's picture at uv, blended from its four nearest texels here by hand (as floodSnowGround.vsh does), so it is smooth whatever the card's filter
-float4 readMap(float2 uv)
+// openRed: the depth from the open cells alone, for the CUT (floodSnowGround.vsh's readMap says why; keep the two the same)
+float4 readMap(float2 uv, out float openRed)
 {
     float2 t = uv * MapSize.xy - 0.5f;
     float2 f = frac(t);
@@ -36,7 +37,11 @@ float4 readMap(float2 uv)
     float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
     float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
     float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 plain = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
+    float opens = dot(weight, 1.0f);
+    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain.r;
+    return plain;
 }
 
 // The weights of a smooth (cubic B-spline) blend of four texels in a row, at f (0 to 1) between the second and the third
@@ -144,9 +149,11 @@ float shoulder(float v)
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float4 map = readMap(In.Tex0.zw);
-    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm
-    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : map.r * 600.0f;
+    float openRed;
+    float4 map = readMap(In.Tex0.zw, openRed);
+    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
+    // with the cut (FineOn.y 2), from the open cells alone (readMap)
+    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
