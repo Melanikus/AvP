@@ -704,6 +704,7 @@ namespace FloodSnow
 	static const int kDrapeArc = 13;           // the points round the arc, from where it leaves the roof (0) to the underside's end (1): 12 steps of 15 degrees
 	static const int kDrapeProfile = kDrapeBack + kDrapeArc;
 
+	static const float kDrapeLeastCornice = 450.0f;   // mm: the least drop under a lip for a cornice. A step in the ground is no overhang: at less than about half a metre the ground snow just ramps over it (the cornice's size grows from nothing here to full at 80 cm: floodSnowCornice.vsh)
 	static const float kDrapeLeastDrop = 150.0f;   // mm: how far apart the two floors must be at a lip for it to be an edge, not a slope running on
 
 	// The floor of the cell at world (x, z) in map m, if it has one that faces up (else null)
@@ -733,7 +734,7 @@ namespace FloodSnow
 	}
 
 	// Is lip e a real edge (the ground parts there), not a steep slope running on? Its high and low cells' floors are read at the lip's middle. *drop (if not null)
-	// is how far the ground falls there, in mm: the two floors' difference, or 1000 where nothing lies under the lip in this map (an edge over the open)
+	// is how far the ground falls there, in mm: the two floors' difference, or the lip's own foot where nothing lies under the lip in this map (an edge over the open)
 	inline bool LipIsRealEdge(const FloodSnowSource &src, const FloodSnowModuleView &m, const FloodSnowEdgeView &e, float nx, float nz, float *drop = nullptr)
 	{
 		if (drop)
@@ -754,7 +755,8 @@ namespace FloodSnow
 		{
 			if (drop)
 			{
-				*drop = 1000.0f;
+				// no floor of this map on the low side: the lip's own foot (the build-up's footY) says how far it falls; with none (a foot not under the lip), a full edge
+				*drop = e.footY > e.lipY ? (float)(e.footY - e.lipY) : 1000.0f;
 			}
 
 			return true;   // nothing under it in this map: a roof's or a ledge's edge over the open
@@ -873,10 +875,26 @@ namespace FloodSnow
 			float room = face ? (float)(e.footY - e.lipY) : 0.0f;
 			room = room < 0.0f ? 0.0f : (room > 2000.0f ? 2000.0f : room);
 
-			// how far the ground falls here (the cornice is the smaller the lower the step: a step of a few decimetres has a small lip, not a roll lying on the
+			// how far the ground falls here (a step under kDrapeLeastCornice is no overhang: the ground snow ramps over it and the lip gets no cornice; above it the cornice grows with the drop, not a roll lying on the
 			// ground), and whether each end of the stretch has a lip to carry on to
 			drop = drop < room ? room : drop;
 			drop = drop < 0.0f ? 0.0f : (drop > 2000.0f ? 2000.0f : drop);
+
+			if (drop < kDrapeLeastCornice)
+			{
+				if (draped)
+				{
+					(*draped)--;   // counted as draped above, and it is not
+				}
+
+				if (slopes)
+				{
+					(*slopes)++;   // a step the ground snow ramps over, like a slope running on
+				}
+
+				continue;
+			}
+
 			const bool carriesLow = LipCarriesOn(src, mi, i, tx, tz, nx, nz, -1);
 			const bool carriesHigh = LipCarriesOn(src, mi, i, tx, tz, nx, nz, 1);
 			const float taperLength = (float)e.width * 0.5f < 500.0f ? (float)e.width * 0.5f : 500.0f;
