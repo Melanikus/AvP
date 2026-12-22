@@ -2177,9 +2177,11 @@ void LoadStrategy_Player(SAVE_BLOCK_STRATEGY_HEADER* header)
 		if(size != sizeof(upgraded)) return;
 
 		upgraded.header.size = (int)size;
-		upgraded.SelectedWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(block->SelectedWeaponSlot);
-		upgraded.SwapToWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(block->SwapToWeaponSlot);
-		upgraded.PreviouslySelectedWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(block->PreviouslySelectedWeaponSlot);
+		// The three slot numbers are read where the upgrade has put them. They used to be read from the older block at today's places in it, which is 3 slots further on in the file than
+		// they are there, so they were other numbers (what followed the slots), and a 64-bit build read others again.
+		upgraded.SelectedWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(upgraded.SelectedWeaponSlot);
+		upgraded.SwapToWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(upgraded.SwapToWeaponSlot);
+		upgraded.PreviouslySelectedWeaponSlot = (enum WEAPON_SLOT)Slots_FromOlderSave(upgraded.PreviouslySelectedWeaponSlot);
 		block = &upgraded;
 	}
 
