@@ -424,9 +424,29 @@ namespace FloodSnow
 	{
 		bool made = false;
 		int cellsX = 0, cellsZ = 0, originX = 0, originZ = 0, floorCount = 0;   // the map and floors it was made for (another level: made again)
+		unsigned floorsSum = 0;   // FloorsSum of the floors it was made from: another level whose map has the same size and as many floors is made again too
 		std::vector<int> start;   // cellsX * cellsZ + 1: cell i's floors are list[start[i] .. start[i + 1])
 		std::vector<int> list;
 	};
+
+	// A cheap sum over every floor's corners, so a cell list made for one level's floors is never taken for another's (see SnowCellFloors)
+	inline unsigned FloorsSum(const FloodSnowFloorView *floors, int floorCount)
+	{
+		unsigned sum = (unsigned)floorCount * 2654435761u;
+
+		for (int i = 0; floors && i < floorCount; i++)
+		{
+			const FloodSnowFloorView &f = floors[i];
+			const int n = f.corners < 0 ? 0 : (f.corners > kFloodSnowMostCorners ? kFloodSnowMostCorners : f.corners);
+
+			for (int c = 0; c < n; c++)
+			{
+				sum = sum * 31u + (unsigned)f.x[c] * 3u + (unsigned)f.y[c] * 5u + (unsigned)f.z[c] * 7u;
+			}
+		}
+
+		return sum;
+	}
 
 	inline float FloorPlaneY(const FloodSnowFloorView &f, float x, float z)
 	{
@@ -543,6 +563,7 @@ namespace FloodSnow
 		out->originX = m.originX;
 		out->originZ = m.originZ;
 		out->floorCount = floorCount;
+		out->floorsSum = FloorsSum(floors, floorCount);
 		out->made = true;
 	}
 
@@ -1012,6 +1033,116 @@ namespace FloodSnow
 	}
 
 	// The ground the snow of map m lies on (see the top of this part), made once: every floor in every cell of the band, cut to that cell, grown
+	// THE SMOOTH SLOPE FOR THE SNOW'S LIGHT: each cell's own floor's slope (its change of y over a metre along x and z), blurred over its neighbours a few
+	// times, so it runs on smoothly over a few metres. Lit from each floor's own plane, a slope made of many triangles (a hill) showed as flat triangles of
+	// different brightness. A cell with no floor takes its neighbours'; with none near, flat.
+	static const int kSlopeBlurs = 3;   // how many times the slope is blurred over each cell's 3 x 3 (about 3 m across in all)
+
+	struct SnowSlopeField
+	{
+		int cellsX = 0, cellsZ = 0;
+		std::vector<float> downX, downZ;   // per cell, mm over a metre
+	};
+
+	inline void MakeSnowSlopeField(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowSlopeField *s)
+	{
+		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		std::vector<float> weight(cells, 0.0f);
+
+		s->cellsX = m.cellsX;
+		s->cellsZ = m.cellsZ;
+		s->downX.assign(cells, 0.0f);
+		s->downZ.assign(cells, 0.0f);
+
+		for (size_t at = 0; at < cells; at++)
+		{
+			const int fi = m.floor ? m.floor[at] : -1;
+
+			if (fi >= 0 && fi < floorCount && FloorFacesUp(floors[fi]))
+			{
+				const float fy = (float)floors[fi].faceY;
+				s->downX[at] = -(float)floors[fi].faceX / fy * 1000.0f;
+				s->downZ[at] = -(float)floors[fi].faceZ / fy * 1000.0f;
+				weight[at] = 1.0f;
+			}
+		}
+
+		for (int blur = 0; blur < kSlopeBlurs; blur++)
+		{
+			std::vector<float> x2(cells, 0.0f), z2(cells, 0.0f), w2(cells, 0.0f);
+
+			for (int cz = 0; cz < m.cellsZ; cz++)
+			{
+				for (int cx = 0; cx < m.cellsX; cx++)
+				{
+					float sx = 0.0f, sz = 0.0f, sw = 0.0f;
+
+					for (int dz = -1; dz <= 1; dz++)
+					{
+						for (int dx = -1; dx <= 1; dx++)
+						{
+							const int nx = cx + dx, nz = cz + dz;
+
+							if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+							{
+								continue;
+							}
+
+							const size_t n = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+							sx += s->downX[n] * weight[n];
+							sz += s->downZ[n] * weight[n];
+							sw += weight[n];
+						}
+					}
+
+					const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+					x2[at] = sw > 0.0f ? sx / sw : 0.0f;
+					z2[at] = sw > 0.0f ? sz / sw : 0.0f;
+					w2[at] = sw > 0.0f ? 1.0f : 0.0f;
+				}
+			}
+
+			s->downX.swap(x2);
+			s->downZ.swap(z2);
+			weight.swap(w2);
+		}
+	}
+
+	// The smooth slope at (x, z): the field blended between the cells' middles
+	inline void SnowSlopeAt(const SnowSlopeField &s, const FloodSnowModuleView &m, float x, float z, float *downX, float *downZ)
+	{
+		if (s.cellsX < 1 || s.cellsZ < 1 || m.cellSize <= 0 || s.downX.size() != (size_t)s.cellsX * (size_t)s.cellsZ)
+		{
+			return;   // the corner keeps its own floor's slope
+		}
+
+		const float tx = (x - (float)m.originX) / (float)m.cellSize - 0.5f;
+		const float tz = (z - (float)m.originZ) / (float)m.cellSize - 0.5f;
+		const int cx0 = (int)floorf(tx);
+		const int cz0 = (int)floorf(tz);
+		const float fx = tx - (float)cx0;
+		const float fz = tz - (float)cz0;
+		float ax[2][2], az[2][2];
+
+		for (int j = 0; j < 2; j++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				int cx = cx0 + i, cz = cz0 + j;
+				cx = cx < 0 ? 0 : (cx >= s.cellsX ? s.cellsX - 1 : cx);
+				cz = cz < 0 ? 0 : (cz >= s.cellsZ ? s.cellsZ - 1 : cz);
+				const size_t at = (size_t)cz * (size_t)s.cellsX + (size_t)cx;
+				ax[j][i] = s.downX[at];
+				az[j][i] = s.downZ[at];
+			}
+		}
+
+		const float lowX = ax[0][0] + (ax[0][1] - ax[0][0]) * fx, highX = ax[1][0] + (ax[1][1] - ax[1][0]) * fx;
+		const float lowZ = az[0][0] + (az[0][1] - az[0][0]) * fx, highZ = az[1][0] + (az[1][1] - az[1][0]) * fx;
+		*downX = lowX + (highX - lowX) * fz;
+		*downZ = lowZ + (highZ - lowZ) * fz;
+	}
+
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
 	                            std::vector<FloodSnowCorner> *out)
 	{
@@ -1023,8 +1154,10 @@ namespace FloodSnow
 
 		const float size = (float)m.cellSize;
 		SnowRims rims;
+		SnowSlopeField slope;
 
 		BuildSnowRims(m, floors, floorCount, inCell, &rims);
+		MakeSnowSlopeField(m, floors, floorCount, &slope);
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -1153,6 +1286,7 @@ namespace FloodSnow
 						{
 							corners[c] = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
 							corners[c].v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]);
+							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corners[c].downX, &corners[c].downZ);   // the smooth slope for the light
 						}
 
 						for (int c = 2; c < piece.n; c++)
