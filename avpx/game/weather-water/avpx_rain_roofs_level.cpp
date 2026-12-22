@@ -200,39 +200,15 @@ void AvPxSkyVolumes_Build()
 
 	int64_t const perSecond = Platform_TicksPerSecond();
 	int64_t const started = Platform_Ticks();
-	FloodSnowSource const *const source = FloodSnow_Source();
+	// THE GROUND under a polygon is read from ALL the level's polygons (the highest drawn one facing up, 20 cm or more under its middle), not from the snow's floors: those are only the
+	// open cells' floors, and a roof over a closed room has none of them under it, so it would have been taken for ground and left out. A level of more than 20,000 polygons keeps
+	// the cap alone (the cost of looking is the square of the list)
+	bool const haveGround = skyPolygons.size() <= 20000;
 	SkyVolumes::GroundUnder ground;
-	bool const haveFloors = source && source->floors && source->floorCount > 0 && source->floorCount <= 200000;   // a level with more floors than this keeps the cap alone
 
-	if (haveFloors)
+	if (haveGround)
 	{
-		// the highest floor lying kLeastBelow or more under a polygon's middle (y grows down): the smallest y past the polygon's own, over (x, z) in its outline
-		ground = [source](float x, float z, float y, float *groundY)
-		{
-			bool found = false;
-			float best = 0.0f;
-
-			for (int f = 0; f < source->floorCount; f++)
-			{
-				FloodSnowFloorView const &floor = source->floors[f];
-
-				if (!FloodSnow::FloorFacesUp(floor) || !FloodSnow::PointInFloor(floor, x, z))
-				{
-					continue;
-				}
-
-				float const at = FloodSnow::FloorPlaneY(floor, x, z);
-
-				if (at >= y + SkyVolumes::kLeastBelow && (!found || at < best))
-				{
-					best = at;
-					found = true;
-				}
-			}
-
-			*groundY = best;
-			return found;
-		};
+		ground = SkyVolumes::GroundFromPolygons(skyPolygons);
 	}
 
 	SkyVolumes::Stats stats;
@@ -244,7 +220,7 @@ void AvPxSkyVolumes_Build()
 	LogString("AvPx sky volumes: " + std::to_string(stats.used) + " prisms of " + std::to_string(stats.seen) + " polygons, " + std::to_string(stats.triangles) + " triangles (" +
 	          std::to_string(AvPxSkyVolumes.size()) + " corners, " + std::to_string(AvPxSkyVolumes.size() * sizeof(FloodSnowCorner) / 1024) + " KB), made in " + std::to_string(ms) +
 	          " ms; " + std::to_string(stats.reachGround) + " end under the ground found under them, " + std::to_string(stats.reachCap) + " at the " +
-	          std::to_string((int)SkyVolumes::kCapDepth) + " mm cap (no ground found" + (haveFloors ? "" : ": the floors are not there or past 200,000") + "); left out: " +
+	          std::to_string((int)SkyVolumes::kCapDepth) + " mm cap (no ground found" + (haveGround ? "" : ": more than 20,000 polygons, so the ground is not looked for") + "); left out: " +
 	          std::to_string(stats.invisible) + " not drawn, " + std::to_string(stats.vertical) + " within 10 degrees of vertical, " + std::to_string(stats.badCorners) + " bad corner counts, " +
 	          std::to_string(stats.openDoors) + " open doors, " + std::to_string(stats.groundOnly) + " ground with nothing under it, " + std::to_string(stats.degenerate) + " degenerate, " +
 	          std::to_string(stats.refusedPolygons) + " past the polygon cap " + std::to_string(SkyVolumes::kMostPolygons) + ", " + std::to_string(stats.refusedTriangles) +
