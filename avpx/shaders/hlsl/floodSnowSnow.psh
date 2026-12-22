@@ -12,12 +12,13 @@ struct PS_INPUT
 {
     float4 Tex0  : TEXCOORD0;   // u and v in metres of world; the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
-    float2 Down  : TEXCOORD2;   // the floor's change of y over a metre (not needed: the surface's own slope is read below)
+    float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
 };
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
 float4 Eye   : register(c1);
 sampler2D Map : register(s0);   // the map's picture
+float4 Kind  : register(c2);    // x: 1 for the ground, 0 for a drape (flood_snow_draw.cpp sets it for each pass)
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
@@ -42,13 +43,13 @@ float spotNoise(float2 xz)
 float moundHeight(float depth, float noise)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return depth * 1.6f * saturate(over / 0.3f);
+    return depth * 2.4f * smoothstep(0.0f, 0.4f, over);   // rounder and taller: a spot's middle stands 2.4 times the depth (his words: "the mounds should accumulate more")
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = tex2D(Map, In.Tex0.zw);
-    float depth = map.r * 300.0f;
+    float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
     float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
     float level = map.b;                            // the level's light here
 
@@ -62,8 +63,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
     // changes from this pixel to the next (ddx, ddy: the card works on pixels in fours), so every spot has a lit side and a shaded side at the screen's
     // own fineness, with no more noise to work out.
+    // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
+    // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise);
-    float3 top = float3(In.World.x, In.World.y - mound, In.World.z);   // above is less y
+    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound;   // above is less y
+    float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
     float3 normal = normalize(cross(ddx(top), ddy(top)));
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
 
@@ -75,7 +79,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // A KEY LIGHT: low and from one side, so a slope reads; wrapped (half-Lambert) and a little sharpened, so the side away from it is shaded, not black
     float3 key = normalize(float3(0.6f, -0.5f, 0.4f));   // toward the light (y grows down: up is -y)
     float wrapped = dot(normal, key) * 0.5f + 0.5f;
-    wrapped = wrapped * wrapped;
+    wrapped = lerp(wrapped, wrapped * wrapped, 0.5f);   // a softer key light (his words, relayed: "shading looks weird"): half sharpened
 
     // HOLLOWS DARKER: where the mound is low against the spot round it (the noise is high there: the last places to fill), a little greyer and bluer;
     // and a thin darker rim at a spot's edge, so its thickness shows against the bare ground
@@ -85,8 +89,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     float3 white = float3(0.95f, 0.97f, 1.0f);
     float3 hollowBlue = float3(0.62f, 0.70f, 0.86f);
-    float3 colour = lerp(white, hollowBlue, saturate(hollowness * 0.7f + (1.0f - wrapped) * 0.5f));
-    colour *= 0.30f + 0.70f * wrapped;
+    float3 colour = lerp(white, hollowBlue, saturate(hollowness * 0.35f + (1.0f - wrapped) * 0.25f));
+    colour *= 0.62f + 0.38f * wrapped;   // the shaded side stays light: white snow, gentle shading
     colour *= 1.0f - 0.35f * edge;
 
     // a faint highlight on the tops that face the key light
@@ -95,7 +99,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour += shine;
 
     // the level's own light (the snow casts no shadow: it only takes the light that is there)
-    colour *= 0.10f + 0.90f * level;
+    colour *= 0.45f + 0.55f * level;   // snow keeps much of its own brightness in a dark place (it was mid-grey at night)
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid

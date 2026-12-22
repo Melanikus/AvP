@@ -14,6 +14,9 @@ namespace
 	std::vector<FloodSnowModuleView> views;
 	std::vector<FloodSnowEdgeView> edgeViews;
 	std::vector<FloodSnowFloorView> floorViews;
+	std::vector<FloodSnowWallView> wallViews;
+	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
+	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
 	FloodSnowSource source;
 }
 
@@ -25,6 +28,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.edges = nullptr;
 	source.floorCount = 0;
 	source.floors = nullptr;
+	source.wallCount = 0;
+	source.walls = nullptr;
 	source.flood = false;
 	source.snow = false;
 
@@ -102,12 +107,51 @@ const FloodSnowSource *FloodSnow_Source()
 		edgeViews.push_back(e);
 	}
 
+	// the walls: each corner count checked, every place copied as it is (a level is hostile input: past the cap, the rest are left out)
+	if (AvPxBuildUpWalls.data() != wallsCopiedFrom || AvPxBuildUpWalls.size() != wallsCopied)
+	{
+		wallViews.clear();
+
+		for (size_t i = 0; i < AvPxBuildUpWalls.size() && wallViews.size() < (size_t)kFloodSnowMostWalls; i++)
+		{
+			const AvPxBuildUpWall &w = AvPxBuildUpWalls[i];
+
+			if (w.corners < 3 || w.corners > kFloodSnowMostCorners)
+			{
+				continue;
+			}
+
+			FloodSnowWallView v;
+			v.corners = w.corners;
+			v.outX = w.outX;
+			v.outZ = w.outZ;
+			v.windward = w.windward;
+
+			for (int k = 0; k < kFloodSnowMostCorners; k++)
+			{
+				v.x[k] = w.x[k];
+				v.y[k] = w.y[k];
+				v.z[k] = w.z[k];
+				v.footY[k] = w.footY[k];
+				v.mapU[k] = w.mapU[k];
+				v.mapV[k] = w.mapV[k];
+			}
+
+			wallViews.push_back(v);
+		}
+
+		wallsCopiedFrom = AvPxBuildUpWalls.data();
+		wallsCopied = AvPxBuildUpWalls.size();
+	}
+
 	source.count = (int)views.size();
 	source.modules = views.data();
 	source.edgeCount = (int)edgeViews.size();
 	source.edges = edgeViews.data();
 	source.floorCount = (int)floorViews.size();
 	source.floors = floorViews.data();
+	source.wallCount = (int)wallViews.size();
+	source.walls = wallViews.data();
 	source.time = AvPxBuildUpTime;
 	source.flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
 	source.snow = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0;

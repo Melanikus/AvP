@@ -30,6 +30,7 @@ static const int kFloodSnowMostCellsAside = 512;
 static const int kFloodSnowMostEdges = 4096;
 static const int kFloodSnowMostFloors = 1 << 20;
 static const int kFloodSnowMostCorners = 8;   // a floor polygon's most corners
+static const int kFloodSnowMostWalls = 16384;
 
 // One module's map, as the build-up code gives it (cell (x, z) is at index z * cellsX + x)
 struct FloodSnowModuleView
@@ -66,6 +67,19 @@ struct FloodSnowEdgeView
 	int flow;                    // 0 to 255: how much runs over
 };
 
+// A wall the snow clings to and drifts against (the build-up code's wall list, made once), in world mm: its corners, the way out to its open side
+// (horizontal, in 1/1000), and per corner the ground's y 50 cm out in front of it and that place in the map's picture (0 to 1), so the snow on the wall
+// reads the snow lying in front of it; windward is 0 to 1, how much it faces into its module's wind (0.5: no wind of its own)
+struct FloodSnowWallView
+{
+	int corners;                 // 3 to kFloodSnowMostCorners
+	int x[kFloodSnowMostCorners], y[kFloodSnowMostCorners], z[kFloodSnowMostCorners];
+	int outX, outZ;
+	int footY[kFloodSnowMostCorners];
+	float mapU[kFloodSnowMostCorners], mapV[kFloodSnowMostCorners];
+	float windward;
+};
+
 struct FloodSnowSource
 {
 	int count;
@@ -74,6 +88,8 @@ struct FloodSnowSource
 	const FloodSnowEdgeView *edges;
 	int floorCount;
 	const FloodSnowFloorView *floors;
+	int wallCount;
+	const FloodSnowWallView *walls;
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer
@@ -654,6 +670,98 @@ namespace FloodSnow
 			}
 		}
 	}
+	// ---- THE DRAPES: SNOW CURLING OVER A ROOF'S EDGE (added 2026-12-22 for the AvP port; the snow at edges of the plan's MVP2, "small overhangs") ----
+	//
+	// Along every lip (the build-up's edges: where a cell's ground drops more than a step to the next), a strip of snow that lies on the high side, goes
+	// over the lip, out past it and down into a rounded curl: a cornice. Made ONCE, as a fixed unit profile; the drape's vertex shader
+	// (floodSnowDrape.vsh) reads the snow's depth on the high cell from the map's picture and scales the profile by it, so the drape grows with the snow
+	// on the roof and nothing is remade. The snow's own pixel shader colours it, so it has the same look, light and spots.
+	// The corner carries: x, y, z = its place on the lip's line (y the lip's), or back on the roof for the profile's first point; u = how high it stands
+	// on the profile (in shares of the depth, up is more), v = how far out (in shares of the overhang); depth, extra = the high cell's place in the
+	// picture; downX, downZ = the way out over the lip (a unit vector).
+
+	static const int kDrapeAlong = 4;   // pieces along one lip's stretch, so a drape's edge can wave
+	static const float kDrapeBack = 250.0f;   // mm: how far back on the roof the drape starts (it meets the ground snow there)
+
+	// The profile: (how far out, in shares of the overhang; how high, in shares of the depth). Over the lip, out, down, and curling back under.
+	static const float kDrapeOut[6] = { 0.0f, 0.0f, 0.55f, 1.0f, 0.85f, 0.35f };
+	static const float kDrapeUp[6] = { 1.0f, 1.0f, 0.85f, 0.35f, -0.25f, -0.35f };
+
+	inline void BuildSnowDrapes(const FloodSnowSource &src, int mi, std::vector<FloodSnowCorner> *out)   // the drapes of map mi's lips
+	{
+		if (!src.edges || src.edgeCount < 1 || src.edgeCount > kFloodSnowMostEdges || !src.modules)
+		{
+			return;
+		}
+
+		for (int i = 0; i < src.edgeCount; i++)
+		{
+			const FloodSnowEdgeView &e = src.edges[i];
+
+			if (e.module != mi || e.module < 0 || e.module >= src.count || e.width < 10 || e.width > 100000)
+			{
+				continue;
+			}
+
+			const FloodSnowModuleView &m = src.modules[e.module];
+			float nx = (float)e.nx * 0.001f;
+			float nz = (float)e.nz * 0.001f;
+			const float length = sqrtf(nx * nx + nz * nz);
+
+			if (length < 0.5f || length > 1.5f || m.cellSize <= 0 || m.cellsX < 1 || m.cellsZ < 1)
+			{
+				continue;
+			}
+
+			nx /= length;
+			nz /= length;
+
+			// along the lip (across n), its half width grown a little so two lips' drapes meet; the high cell's middle, half a cell back from the lip
+			const float tx = -nz;
+			const float tz = nx;
+			const float half = (float)e.width * 0.5f + 25.0f;
+			const float highX = (float)e.x - nx * (float)m.cellSize * 0.5f;
+			const float highZ = (float)e.z - nz * (float)m.cellSize * 0.5f;
+			const float mapU = (highX - (float)m.originX) / ((float)m.cellsX * (float)m.cellSize);
+			const float mapV = (highZ - (float)m.originZ) / ((float)m.cellsZ * (float)m.cellSize);
+
+			FloodSnowCorner grid[kDrapeAlong + 1][6];
+
+			for (int a = 0; a <= kDrapeAlong; a++)
+			{
+				const float side = -half + 2.0f * half * (float)a / (float)kDrapeAlong;
+
+				for (int p = 0; p < 6; p++)
+				{
+					FloodSnowCorner &c = grid[a][p];
+					const float back = p == 0 ? kDrapeBack : 0.0f;
+					c.x = (float)e.x + tx * side - nx * back;
+					c.z = (float)e.z + tz * side - nz * back;
+					c.y = (float)e.lipY - kLiftOffFloor;
+					c.u = kDrapeUp[p];
+					c.v = kDrapeOut[p];
+					c.depth = mapU;
+					c.extra = mapV;
+					c.downX = nx;
+					c.downZ = nz;
+				}
+			}
+
+			for (int a = 0; a < kDrapeAlong; a++)
+			{
+				for (int p = 0; p < 5; p++)
+				{
+					out->push_back(grid[a][p]);
+					out->push_back(grid[a + 1][p]);
+					out->push_back(grid[a][p + 1]);
+					out->push_back(grid[a + 1][p]);
+					out->push_back(grid[a + 1][p + 1]);
+					out->push_back(grid[a][p + 1]);
+				}
+			}
+		}
+	}
+
 }
 
 // The maps, as the build-up code keeps them (flood_snow_source.cpp); null when there are none
