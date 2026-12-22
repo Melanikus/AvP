@@ -13,6 +13,7 @@
 
 #include "save_layout_map.h"
 #include "save_layout_convert.h"
+#include "logstring.h"
 
 // ---- the maps that kinds share ---------------------------------------------------------------------------------------------------------------------
 // The dynamics block (dynblock.h), which every moving thing holds. It has one pointer, CollisionReportPtr (a pointer to the report of the last frame's
@@ -151,12 +152,62 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType)
 	return nullptr;
 }
 
+bool SaveLayout_KindsAreConsistent(std::string *why)
+{
+	for (const SaveLayoutEntry &entry : kEntries)
+	{
+		const SaveLayoutKind *const kind = entry.kind;
+
+		// an object that no file defines (with a linker told to leave out what is missing) reads as zeros
+		if (!kind || kind->fileSize == 0 || kind->nativeSize == 0 || !kind->regions)
+		{
+			*why = "the row of behaviour " + std::to_string(entry.behaviour) + " names a kind that has no size or no regions (its object is not defined where the program is linked)";
+			return false;
+		}
+
+		std::string inner;
+
+		if (!SaveLayout_KindIsConsistent(*kind, &inner))
+		{
+			*why = "the kind of behaviour " + std::to_string(entry.behaviour) + ": " + inner;
+			return false;
+		}
+	}
+
+	return true;
+}
+
+// A DEBUG BUILD of the game holds the table to itself once, at its first save or load (a mistake in a map that the compiler cannot see is then a line in the log at the
+// first save, not a block that is refused later). A release build has none of this: AVP_DEBUG_VERSION is what turns the game's own assertions on.
+#ifdef AVP_DEBUG_VERSION
+static void CheckTheKindsOnce()
+{
+	static bool done = false;
+
+	if (!done)
+	{
+		done = true;
+		std::string why;
+
+		if (!SaveLayout_KindsAreConsistent(&why))
+		{
+			LogErrorString("save layout: the table of kinds is not consistent: " + why);
+		}
+	}
+}
+#define SAVE_LAYOUT_CHECK_THE_KINDS_ONCE() CheckTheKindsOnce()
+#else
+#define SAVE_LAYOUT_CHECK_THE_KINDS_ONCE() ((void)0)
+#endif
+
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why)
 {
+	SAVE_LAYOUT_CHECK_THE_KINDS_ONCE();
 	return SaveLayout_ConvertBody(true, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, native, nativeBytes, file, why);
 }
 
 bool SaveLayout_FileToNative(const uint8_t *file, size_t fileBytes, std::vector<uint8_t> *native, std::string *why)
 {
+	SAVE_LAYOUT_CHECK_THE_KINDS_ONCE();
 	return SaveLayout_ConvertBody(false, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, file, fileBytes, native, why);
 }

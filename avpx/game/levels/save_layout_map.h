@@ -244,6 +244,11 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType);
 
 // The whole body of a save (the blocks after the level header, before it is packed and after it is unpacked), converted from the native layout to the
 // file's and back (save_layout_convert.h). Gives false, with words, when a block's size is not one a block can have, and then hands back nothing.
+// Whether every kind the table names is there (an object with a size and regions) and consistent with the kinds it holds (SaveLayout_KindIsConsistent in
+// save_layout_convert.h: the compiler cannot see another file's kind object, so this is the one place all of them are held to each other). Says what is wrong,
+// in words. A test calls it (tests/save_layout_kinds_test.cpp links every kind), and a debug build of the game calls it once, at its first save or load.
+bool SaveLayout_KindsAreConsistent(std::string *why);
+
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why);
 bool SaveLayout_FileToNative(const uint8_t *file, size_t fileBytes, std::vector<uint8_t> *native, std::string *why);
 

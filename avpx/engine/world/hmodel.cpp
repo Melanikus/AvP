@@ -4988,6 +4988,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 
 	} HIERARCHY_SAVE_BLOCK;
 	static_assert(sizeof(HIERARCHY_SAVE_BLOCK) == 76, "HIERARCHY_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its flags are one unit of bit-fields, 4 bytes, at 68, before root_section_id.
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, Computed_Position) == 36, "HIERARCHY_SAVE_BLOCK: Computed_Position is at 36 in the file");
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, AT_sequence_timer) == 64, "HIERARCHY_SAVE_BLOCK: AT_sequence_timer is at 64 in the file");
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, root_section_id) == 72, "HIERARCHY_SAVE_BLOCK: root_section_id is at 72 in the file");
 
 
 	//defines for load/save macros
@@ -5218,6 +5222,8 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 
 	} HIERARCHY_DELTA_SAVE_BLOCK;
 	static_assert(sizeof(HIERARCHY_DELTA_SAVE_BLOCK) == 36, "HIERARCHY_DELTA_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its three flags are one unit of bit-fields, 4 bytes, at 32, the last thing in it (the size says so).
+	static_assert(offsetof(HIERARCHY_DELTA_SAVE_BLOCK, timer_increment) == 28, "HIERARCHY_DELTA_SAVE_BLOCK: timer_increment is at 28 in the file");
 
 #undef SAVELOAD_BEHAV
 	//defines for load/save macros
@@ -5311,6 +5317,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 
 	} HIERARCHY_SECTION_SAVE_BLOCK;
 	static_assert(sizeof(HIERARCHY_SECTION_SAVE_BLOCK) == 168, "HIERARCHY_SECTION_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its damage block is 16 bytes (hmodel.h), with two units of bit-fields of its own.
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, current_damage) == 120, "HIERARCHY_SECTION_SAVE_BLOCK: current_damage is at 120 in the file");
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, accumulated_timer) == 136, "HIERARCHY_SECTION_SAVE_BLOCK: accumulated_timer is at 136 in the file");
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, replacement_id) == 164, "HIERARCHY_SECTION_SAVE_BLOCK: replacement_id is at 164 in the file");
 
 
 #undef SAVELOAD_BEHAV
@@ -5655,6 +5665,9 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		OBJECT_DECAL Decals[MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION];
 	} HIERARCHY_DECAL_SAVE_BLOCK;
 	static_assert(sizeof(HIERARCHY_DECAL_SAVE_BLOCK) == 1040, "HIERARCHY_DECAL_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). The decals are a row of OBJECT_DECAL, 1024 bytes.
+	static_assert(offsetof(HIERARCHY_DECAL_SAVE_BLOCK, NumberOfDecals) == 8, "HIERARCHY_DECAL_SAVE_BLOCK: NumberOfDecals is at 8 in the file");
+	static_assert(offsetof(HIERARCHY_DECAL_SAVE_BLOCK, Decals) == 16, "HIERARCHY_DECAL_SAVE_BLOCK: Decals is at 16 in the file");
 
 
 	static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
@@ -5756,6 +5769,9 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 
 	} HIERARCHY_TWEEN_SAVE_BLOCK;
 	static_assert(sizeof(HIERARCHY_TWEEN_SAVE_BLOCK) == 92, "HIERARCHY_TWEEN_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its flags are one unit of bit-fields, 4 bytes, at 88, the last thing in it (the size says so).
+	static_assert(offsetof(HIERARCHY_TWEEN_SAVE_BLOCK, omega) == 76, "HIERARCHY_TWEEN_SAVE_BLOCK: omega is at 76 in the file");
+	static_assert(offsetof(HIERARCHY_TWEEN_SAVE_BLOCK, oneovertweeninglength) == 84, "HIERARCHY_TWEEN_SAVE_BLOCK: oneovertweeninglength is at 84 in the file");
 
 	static void LoadHierarchySectionTween(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
 	{

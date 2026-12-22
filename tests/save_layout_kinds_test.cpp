@@ -570,6 +570,14 @@ int main()
 		}
 	}
 
+	// the table held to itself: every kind a row names is there, and every nested kind in it (the damage block, the dynamics block, the weapon slots, the obstruction report) has the sizes
+	// its region says. The compiler cannot see this: the inner kind is another file's object.
+	{
+		std::string why;
+		const bool consistent = SaveLayout_KindsAreConsistent(&why);   // first: the words are read after it
+		Check(consistent, "the table of kinds is consistent: every row's kind is there, and every nested kind holds the sizes its region says" + (consistent ? std::string() : " (" + why + ")"));
+	}
+
 	printf("save_layout_kinds_test: %d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
