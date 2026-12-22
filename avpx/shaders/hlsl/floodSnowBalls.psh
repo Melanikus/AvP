@@ -36,8 +36,8 @@ float4 SnowTint : register(c30);    // the developer tint (snow_tint.h): x 1 whe
 float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius; consecutive balls are neighbours along the edge
 sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
 
-static const float kRope = 0.95f;   // the rope's radius, of the radius the balls on its ends give it
-static const float kNeck = 0.65f;   // but never thinner than this of the bigger of the two balls it joins: a small ball beside a big one is no narrow neck
+static const float kRope = 0.92f;   // the rope's radius: this of the BIGGER of the two balls it joins, all along it (not a slope from one to the other): so a ball is a bulge of at most
+                                    // a twelfth on a tube as thick as its bigger neighbour, with no thin neck for a crease to lie in, whatever the balls' sizes
 static const float kBlend = 1.2f;   // the smooth union's reach, of the BIGGEST ball of the box (one reach for all of them, so a small ball melts into a big neighbour): over a whole radius
 
 // The smooth minimum of two distances (polynomial): the nearer of them, pulled in where they are within k of each other, so two shapes close together melt into one
@@ -80,7 +80,7 @@ float distanceToSnow(float3 p, int count, float blend)
                 float3 ab = b.xyz - a.xyz;
                 float3 ap = p - a.xyz;
                 float t = saturate(dot(ap, ab) / max(dot(ab, ab), 1.0f));
-                best = smin(best, length(ap - ab * t) - max(lerp(a.w, b.w, t) * kRope, max(a.w, b.w) * kNeck), blend);   // the rope to the next
+                best = smin(best, length(ap - ab * t) - max(a.w, b.w) * kRope, blend);   // the rope to the next
             }
         }
     }
