@@ -57,9 +57,29 @@ static std::string ReadSourceFile(char const *name)
 	std::string text = all.str();
 	std::string clean;
 
-	for (char c : text)
+	// without the carriage returns, and without the text of a line from its // on: a row or a case that is commented out is not one (a // inside a string would be cut
+	// too; none of the places read here has one)
+	bool inComment = false;
+
+	for (std::string::size_type i = 0; i < text.size(); i++)
 	{
-		if (c != '\r')
+		const char c = text[i];
+
+		if (c == '\r')
+		{
+			continue;
+		}
+
+		if (c == '\n')
+		{
+			inComment = false;
+		}
+		else if (!inComment && c == '/' && i + 1 < text.size() && text[i + 1] == '/')
+		{
+			inComment = true;
+		}
+
+		if (!inComment)
 		{
 			clean += c;
 		}
@@ -124,6 +144,32 @@ static const LoaderRule kLoaders[] =
 	{ "LoadStrategy_DeathVolume", "" },
 	{ "LoadStrategy_ThrownStaff", "" },
 	{ "LoadStrategy_PlacedHierarchy", "" },   // its block's size depends on the model (bh_placed_hierarchy.cpp): no fixed size to hold to
+};
+
+// the unmapped loaders' structs: each is asserted in its own file with ONE size for every build (no `sizeof(void *) == 4 ? a : b` in the assert: a block that held a pointer
+// or a long would have two sizes), which is what makes copying it as it is the same on every build. The placement check of each struct on MSVC x86 and x64 and gcc 32 and 64 (member
+// by member) says the layout is the same too; this holds the size half in the repository, in words that fail.
+struct UnmappedStruct { const char *loader; const char *file; const char *structName; int size; };
+
+static const UnmappedStruct kUnmappedStructs[] =
+{
+	{ "LoadStrategy_LiftDoor", "avpx/game/level-objects/bh_lift_door.cpp", "LIFT_DOOR_SAVE_BLOCK", 40 },
+	{ "LoadStrategy_ProxDoor", "avpx/game/level-objects/bh_types.cpp", "PROX_DOOR_SAVE_BLOCK", 44 },
+	{ "LoadStrategy_SwitchDoor", "avpx/game/level-objects/bh_switch_door.cpp", "SWITCH_DOOR_SAVE_BLOCK", 44 },
+	{ "LoadStrategy_BinarySwitch", "avpx/game/level-objects/bh_binary_switch.cpp", "BINARY_SWITCH_SAVE_BLOCK", 56 },
+	{ "LoadStrategy_LinkSwitch", "avpx/game/level-objects/bh_link_switch.cpp", "LINK_SWITCH_SAVE_BLOCK", 60 },
+	{ "LoadStrategy_Generator", "avpx/game/level-objects/bh_generator.cpp", "GENERATOR_SAVE_BLOCK", 36 },
+	{ "LoadStrategy_PlacedSound", "avpx/game/level-objects/bh_sounds.cpp", "PLACED_SOUND_SAVE_BLOCK", 24 },
+	{ "LoadStrategy_Message", "avpx/game/level-objects/bh_mission.cpp", "MESSAGE_SAVE_BLOCK", 24 },
+	{ "LoadStrategy_MissionComplete", "avpx/game/level-objects/bh_mission.cpp", "MISSION_COMPLETE_SAVE_BLOCK", 24 },
+	{ "LoadStrategy_TrackObject", "avpx/game/level-objects/bh_track.cpp", "TRACK_OBJECT_SAVE_BLOCK", 48 },
+	{ "LoadStrategy_Fan", "avpx/game/level-objects/bh_fan.cpp", "FAN_SAVE_BLOCK", 32 },
+	{ "LoadStrategy_PlacedLight", "avpx/game/level-objects/bh_light.cpp", "PLACED_LIGHT_SAVE_BLOCK", 96 },
+	{ "LoadStrategy_VideoScreen", "avpx/game/level-objects/bh_videoscreen.cpp", "VIDEO_SCREEN_SAVE_BLOCK", 44 },
+	{ "LoadStrategy_SelfDestruct", "avpx/game/level-objects/bh_self_destruct.cpp", "SELF_DESTRUCT_SAVE_BLOCK", 28 },
+	{ "LoadStrategy_ParticleGenerator", "avpx/game/level-objects/bh_particle_generator.cpp", "PARTICLE_GENERATOR_SAVE_BLOCK", 124 },
+	{ "LoadStrategy_DeathVolume", "avpx/game/level-objects/bh_death_volume.cpp", "DEATH_VOLUME_SAVE_BLOCK", 24 },
+	{ "LoadStrategy_ThrownStaff", "avpx/game/weapons/weapon_staff.cpp", "THROWN_STAFF_SAVE_BLOCK", 136 },
 };
 
 static const char *KindOfLoader(const std::string &loader, bool *known)
@@ -193,7 +239,65 @@ int main()
 		}
 	}
 
+	// the SAVE switch (`switch(sbPtr->I_SBtype)`): the same behaviours, each to the saver that goes with its loader (SaveStrategy_<name> for LoadStrategy_<name>; the three M79
+	// behaviours and the like stack their case labels on one call)
+	std::map<std::string, std::string> saverOf;   // behaviour -> saver
+	{
+		const std::string::size_type begin = saves.find("switch(sbPtr->I_SBtype)");
+		Check(begin != std::string::npos, "the saver's switch is found in savegame.cpp");
+
+		if (begin != std::string::npos)
+		{
+			const std::string::size_type end = saves.find("\n}", begin);
+			const std::string sw = saves.substr(begin, end - begin);
+			std::vector<std::string> pending;
+			std::istringstream lines(sw);
+			std::string line;
+
+			while (std::getline(lines, line))
+			{
+				// a case that is commented out is not a case
+				const std::string::size_type comment = line.find("//");
+				const std::string code = comment == std::string::npos ? line : line.substr(0, comment);
+				const std::string::size_type c = code.find("case I_Behaviour");
+
+				if (c != std::string::npos)
+				{
+					const std::string::size_type e = code.find_first_of(" :\t", c + 5);
+					pending.push_back(code.substr(c + 5, e - c - 5));
+					continue;
+				}
+
+				const std::string::size_type s = code.find("SaveStrategy_");
+
+				if (s != std::string::npos && !pending.empty())
+				{
+					const std::string::size_type e = code.find('(', s);
+					const std::string saver = code.substr(s, e - s);
+
+					for (const std::string &b : pending)
+					{
+						saverOf[b] = saver;
+					}
+
+					pending.clear();
+				}
+			}
+		}
+	}
+
 	Check(loaderOf.size() > 40, "the switch has the number of behaviours it has (read " + std::to_string(loaderOf.size()) + ")");
+
+	Check(saverOf.size() == loaderOf.size(), "the saver's switch has the behaviours of the loader's switch: " + std::to_string(saverOf.size()) + " and " + std::to_string(loaderOf.size()));
+
+	for (const auto &e : loaderOf)
+	{
+		const auto saver = saverOf.find(e.first);
+		const std::string expected = "SaveStrategy_" + e.second.substr(strlen("LoadStrategy_"));
+
+		Check(saver != saverOf.end(), e.first + " is loaded and has no case in the saver's switch");
+		Check(saver == saverOf.end() || saver->second == expected || (e.second == "LoadStrategy_M79Grenade" && saver->second == "SaveStrategy_M79Grenade"), e.first + " is loaded by " + e.second + " and saved by " + (saver == saverOf.end() ? std::string("nothing") : saver->second) + ", which is not its pair");
+	}
 
 	// the table's rows: `{ I_BehaviourX, &kSaveLayoutY },`
 	std::map<std::string, std::string> kindOf;   // behaviour -> kind
@@ -262,6 +366,37 @@ int main()
 
 		// each kind is declared in the table's own file
 		Check(table.find("extern const SaveLayoutKind " + r.second + ";") != std::string::npos, r.second + " is declared in save_layout_map.cpp");
+	}
+
+	// each unmapped loader's struct says ONE size, in its own file
+	for (const UnmappedStruct &u : kUnmappedStructs)
+	{
+		const std::string text = ReadSourceFile(u.file);
+		const std::string head = std::string("static_assert(sizeof(") + u.structName + ") == ";
+		const std::string::size_type at = text.find(head);
+		Check(at != std::string::npos, std::string(u.structName) + " has a size assert in " + u.file);
+
+		if (at != std::string::npos)
+		{
+			const std::string::size_type endOfAssert = text.find(',', at);
+			const std::string numberPart = text.substr(at + head.size(), endOfAssert - at - head.size());
+			Check(numberPart == std::to_string(u.size), std::string(u.structName) + "'s assert says " + numberPart + ", the list says " + std::to_string(u.size) + " (one number, the same on every build)");
+		}
+
+		bool listed = false;
+
+		for (const LoaderRule &rule : kLoaders)
+		{
+			listed = listed || (strcmp(rule.loader, u.loader) == 0 && rule.kind[0] == 0);
+		}
+
+		Check(listed, std::string(u.loader) + " has a struct here and is not an unmapped loader above");
+	}
+
+	// the placed hierarchy's block has no fixed size, but it is the strategy header, two ints and one int a sound: no pointer and no long (bh_placed_hierarchy.cpp), the same on every build
+	{
+		const std::string text = ReadSourceFile("avpx/game/level-objects/bh_placed_hierarchy.cpp");
+		Check(text.find("size = sizeof(SAVE_BLOCK_STRATEGY_HEADER)+(2*sizeof(int))+(sizeof(int)*ph_bhv->num_sounds);") != std::string::npos, "a placed hierarchy's block is its header and ints, as the list says");
 	}
 
 	// every mapped loader has at least one behaviour (a loader in the list that the switch lost would hide a deleted case)
