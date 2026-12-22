@@ -1248,7 +1248,9 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 				LogString("AvPx snow: the ground, indexed: " + std::to_string(ground.corners.size()) + " corners (cap " + std::to_string(FloodSnow::kMostGroundVertices) + "), " +
 				          std::to_string(ground.indices.size() / 3) + " triangles (" + std::to_string(ground.indices.size()) + " indices, cap " + std::to_string(FloodSnow::kMostGroundIndices) +
 				          "), " + std::to_string(fineStats.weldedAway) + " copies welded away, " + std::to_string(fineStats.droppedPieces) + " pieces not made for the caps, made in " +
-				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string()));
+				          std::to_string((int)groundMs) + " ms" + (fineStats.weldMismatches ? ", " + std::to_string(fineStats.weldMismatches) + " WELD MISMATCHES (a builder bug)" : std::string())
+				          + (fineStats.tJoinTriangles || fineStats.tJoinCapped ? "; the exact way's joins: " + std::to_string(fineStats.tJoinTriangles) + " triangles split for "
+				             + std::to_string(fineStats.tJoinCorners) + " corners lying on their edges (no grow), " + std::to_string(fineStats.tJoinCapped) + " left for the caps" : std::string()));
 
 				if (FloodSnow::kFineCut)
 				{
