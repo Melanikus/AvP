@@ -12,7 +12,7 @@
 //     its fall time. A short line dropped from the lip down the step says what is under it: a wall flush under the lip (a bridge strip hugs it)
 //     or nothing (the water falls free, as drips or a stream).
 //
-// WHO READS IT. The drawing of the flood and the snow (Vasquez) and the drips (Frost) read these arrays, on the game's thread, and never write them.
+// WHO READS IT. The drawing of the flood and the snow and the drips at the edges read these arrays, on the game's thread, and never write them.
 // Only this file's functions write them. Arrays are plain rows, z major: cell (x, z) is [z * cellsX + x].
 //
 // UNITS: the game's own. A world unit is 1 mm; y grows DOWN, so a water surface is at groundY - water.
@@ -48,15 +48,33 @@ struct AvPxBuildUpModule
 	std::vector<int16_t> faceX, faceY, faceZ;   // per cell: the way that ground faces, in 1/1000 (y down: flat ground is 0, -1000, 0)
 	std::vector<uint16_t> water;    // per cell: water over the ground, world units, 0 to kAvPxWaterFullDepth
 	std::vector<uint16_t> snow;     // per cell: snow over the ground, world units, 0 to kAvPxSnowFullDepth
-	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof or another module's (nothing drawn)
+	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof, another module's, or on no floor (nothing drawn)
+	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
+	                                // water and snow lie only on the level's own floors, and are drawn on them
 	unsigned version;               // goes up each time this module's depths change: a reader rebuilds only then
 };
+
+// One floor some open cells landed on: a polygon of the level facing up, copied from the level's own list as the roof maps read it (alien_ways_level.h),
+// in world units. Each module that holds cells on it has its own entry, so a floor's cells are all in one map
+int const kAvPxBuildUpFloorMostCorners = 8;   // the level list's own most corners (alien_ways_map.h kAlienWaysMostCorners)
+
+struct AvPxBuildUpFloor
+{
+	int module;                  // the map whose cells landed on it (its place in AvPxBuildUpModules)
+	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
+	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
+	int faceX, faceY, faceZ;     // the way it faces, in 1/1000 (y down: flat is 0, -1000, 0)
+	int cells;                   // how many of the map's open cells landed on it
+};
+
+extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip
 {
 	int module;                  // the module whose map holds the high cell (its place in AvPxBuildUpModules)
-	int highCell, lowCell;       // the two cells in that map (z * cellsX + x)
+	int lowModule;               // the module whose map holds the low cell: the same, or the next module's when the edge is on a border between two
+	int highCell, lowCell;       // the high cell in module's map, the low cell in lowModule's (z * cellsX + x)
 	int x, y, z;                 // the middle of the lip's stretch, world units (y: the high ground)
 	int nx, nz;                  // the way from the high cell out to the low side, flat, in 1/1000
 	int width;                   // its length along the lip, world units (one cell's side)
