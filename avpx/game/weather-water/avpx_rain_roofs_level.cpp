@@ -11,12 +11,24 @@
 #include "avpx_data.h"
 #include "avpx_rain_doors.h"
 #include "avpx_rain_roofs.h"
+#include "flood_snow_view.h"   // the build-up's floors, for the ground under a polygon (FloodSnow_Source)
+#include "sky_volumes.h"
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
 #include <string>
 
 std::vector<AvPxRoofMap> AvPxRainRoofs;
+std::vector<FloodSnowCorner> AvPxSkyVolumes;
+unsigned AvPxSkyVolumesVersion = 0;
+
+namespace
+{
+	// The level's polygons and the doors' shut faces as the roof maps list them, kept for the sky volumes (made once the build-up's floors are, a step later)
+	std::vector<AlienWaysPolygon> skyPolygons;
+	std::vector<AlienWaysPolygon> skyDoorFaces;
+	bool skyHaveDoorFaces = false;
+}
 long long AvPxRainSky = 0;
 bool AvPxRainSkyKnown = false;
 
@@ -27,6 +39,9 @@ void AvPxRain_BuildRoofs()
 	AvPxRainDoors_Keep({});
 	AvPxRainRoofs.clear();
 	AvPxRainSkyKnown = false;
+	skyPolygons.clear();
+	skyDoorFaces.clear();
+	skyHaveDoorFaces = false;
 
 	if (AvPxRainModuleCount <= 0)
 	{
@@ -83,6 +98,10 @@ void AvPxRain_BuildRoofs()
 
 		doorsWithFaces += doorFaces.size() > before ? 1 : 0;
 	}
+
+	skyPolygons = polygons;
+	skyDoorFaces = doorFaces;
+	skyHaveDoorFaces = true;
 
 	int const count = AvPxRainModuleCount < kAvPxRainMostModules ? AvPxRainModuleCount : kAvPxRainMostModules;
 	std::vector<std::vector<int> > boxes((size_t)count);
@@ -163,4 +182,78 @@ void AvPxRain_BuildRoofs()
 		          + " above its box's top: a roof over its column), " + std::to_string(counts.shut)
 		          + " under a roof or with under 1 m to fall, " + std::to_string(doorCells) + " under a door's moving face while it is shut");
 	}
+}
+
+// THE SKY'S SHADOW VOLUMES (sky_volumes.h), from the polygons the roof maps listed and the build-up's floors for the ground under each: one closed prism a polygon, built once.
+// Called at the level's start after AvPxBuildUp_Make (the floors exist then), only when the stencil way of covering the snow is asked for. The polygons kept for it are let go
+// of when it is done.
+void AvPxSkyVolumes_Build()
+{
+	AvPxSkyVolumes.clear();
+	AvPxSkyVolumesVersion++;
+
+	if (skyPolygons.empty())
+	{
+		LogString("AvPx sky volumes: none made, as the level's polygons were not listed");
+		return;
+	}
+
+	int64_t const perSecond = Platform_TicksPerSecond();
+	int64_t const started = Platform_Ticks();
+	FloodSnowSource const *const source = FloodSnow_Source();
+	SkyVolumes::GroundUnder ground;
+	bool const haveFloors = source && source->floors && source->floorCount > 0 && source->floorCount <= 200000;   // a level with more floors than this keeps the cap alone
+
+	if (haveFloors)
+	{
+		// the highest floor lying kLeastBelow or more under a polygon's middle (y grows down): the smallest y past the polygon's own, over (x, z) in its outline
+		ground = [source](float x, float z, float y, float *groundY)
+		{
+			bool found = false;
+			float best = 0.0f;
+
+			for (int f = 0; f < source->floorCount; f++)
+			{
+				FloodSnowFloorView const &floor = source->floors[f];
+
+				if (!FloodSnow::FloorFacesUp(floor) || !FloodSnow::PointInFloor(floor, x, z))
+				{
+					continue;
+				}
+
+				float const at = FloodSnow::FloorPlaneY(floor, x, z);
+
+				if (at >= y + SkyVolumes::kLeastBelow && (!found || at < best))
+				{
+					best = at;
+					found = true;
+				}
+			}
+
+			*groundY = best;
+			return found;
+		};
+	}
+
+	SkyVolumes::Stats stats;
+
+	SkyVolumes::Build(skyPolygons, skyHaveDoorFaces ? &skyDoorFaces : nullptr, ground, &AvPxSkyVolumes, &stats);
+
+	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)perSecond;
+
+	LogString("AvPx sky volumes: " + std::to_string(stats.used) + " prisms of " + std::to_string(stats.seen) + " polygons, " + std::to_string(stats.triangles) + " triangles (" +
+	          std::to_string(AvPxSkyVolumes.size()) + " corners, " + std::to_string(AvPxSkyVolumes.size() * sizeof(FloodSnowCorner) / 1024) + " KB), made in " + std::to_string(ms) +
+	          " ms; " + std::to_string(stats.reachGround) + " end under the ground found under them, " + std::to_string(stats.reachCap) + " at the " +
+	          std::to_string((int)SkyVolumes::kCapDepth) + " mm cap (no ground found" + (haveFloors ? "" : ": the floors are not there or past 200,000") + "); left out: " +
+	          std::to_string(stats.invisible) + " not drawn, " + std::to_string(stats.vertical) + " within 10 degrees of vertical, " + std::to_string(stats.badCorners) + " bad corner counts, " +
+	          std::to_string(stats.openDoors) + " open doors, " + std::to_string(stats.groundOnly) + " ground with nothing under it, " + std::to_string(stats.degenerate) + " degenerate, " +
+	          std::to_string(stats.refusedPolygons) + " past the polygon cap " + std::to_string(SkyVolumes::kMostPolygons) + ", " + std::to_string(stats.refusedTriangles) +
+	          " past the triangle cap " + std::to_string(SkyVolumes::kMostTriangles));
+
+	skyPolygons.clear();
+	skyPolygons.shrink_to_fit();
+	skyDoorFaces.clear();
+	skyDoorFaces.shrink_to_fit();
+	skyHaveDoorFaces = false;
+	AvPxSkyVolumesVersion++;
 }

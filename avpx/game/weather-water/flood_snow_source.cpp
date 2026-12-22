@@ -6,6 +6,7 @@
 #include "inline.h"
 #include "flood_snow_view.h"
 #include "avpx_weather_buildup.h"
+#include "sky_volumes.h"
 
 #include <vector>
 
@@ -33,6 +34,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.wallCount = 0;
 	source.walls = nullptr;
 	source.trail = nullptr;
+	source.skyVolumes = nullptr;
+	source.skyVolumeCorners = 0;
 	source.doorBoxCount = 0;
 	source.doorBoxes = nullptr;
 	source.flood = false;
@@ -190,6 +193,14 @@ const FloodSnowSource *FloodSnow_Source()
 		trailView.version = AvPxTrail.version;
 		source.trail = &trailView;
 	}
+	// THE SKY'S SHADOW VOLUMES (sky_volumes.h), if built: after the same kind of whole check as the other arrays: a multiple of three corners, none past the triangle cap
+	if (!AvPxSkyVolumes.empty() && AvPxSkyVolumes.size() % 3 == 0 && AvPxSkyVolumes.size() <= (size_t)3 * (size_t)SkyVolumes::kMostTriangles)
+	{
+		source.skyVolumes = AvPxSkyVolumes.data();
+		source.skyVolumeCorners = (int)AvPxSkyVolumes.size();
+	}
+
+	source.skyVolumesVersion = AvPxSkyVolumesVersion;
 	source.time = AvPxBuildUpTime;
 	source.flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
 	source.snow = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0;
