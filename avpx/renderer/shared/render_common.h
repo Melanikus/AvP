@@ -160,6 +160,7 @@ struct RenderCommon
 	effectID_t				floodEffect;            // floodSnowWater.vsh with floodSnowFlood.psh (the flood, on the snow's ground and picture)
 	effectID_t				groundSnowEffect;       // floodSnowGround.vsh with floodSnowSnow.psh (the snow lying on the floors; snowEffect below is the flakes)
 	effectID_t				drapeEffect;            // floodSnowCornice.vsh with floodSnowCornice.psh (the snow's cornice over a roof's edge; added 2026-12-22 for the AvP port)
+	effectID_t				ballsEffect;            // floodSnowBalls.vsh with floodSnowBalls.psh (the snow's balls, joined along the edges; added 2026-12-22 for the AvP port)
 	effectID_t				wallSnowEffect;         // floodSnowWall.vsh with floodSnowWall.psh (the side snow on the walls and steep faces; added 2026-12-22)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)

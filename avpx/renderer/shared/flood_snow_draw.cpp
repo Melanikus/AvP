@@ -53,6 +53,7 @@
 #include "tables.h"
 #include "particle.h"
 #include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
+#include "avpx_snow_balls.h"   // the snow's balls along the edges, and the clumps that fall (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
@@ -529,6 +530,290 @@ namespace
 			cornersDrawn += b.used;
 		}
 	}
+}
+
+// ---- THE BALLS (avpx_snow_balls.h; asked for as "several smaller balls that would grow but instead of showing little balls we join them in the pixel shader and show one smooth
+// bubbling edge as they build up and drop", in 3D) ----
+//
+// The build-up's ball step (avpx_weather_buildup.cpp) gives the balls along the edges and the clumps falling. Each stretch of up to 16 balls is drawn as a box of four balls at a time (the
+// pixel shader walks 12 steps through a box, so a box is kept near a metre long), with two balls of each side added so the fields join across boxes; a falling clump is a box of its
+// own (the ball and a neck of two smaller ones). floodSnowBalls.psh joins the balls' fields and lights the surface with the ground snow's light, and writes the depth.
+// CAPS (a level is hostile input): the nearest 256 stretches of at most kAvPxSnowBallsPerStretch balls, at most kAvPxSnowMostDrops clumps, a box at most 3 m a side, at most
+// 24 balls a box; what is past a cap is left out and counted in the log.
+namespace
+{
+	const bool kDrawBalls = true;            // the snow's balls are drawn
+	const float kBallsFarthest = 40000.0f;   // mm: a stretch farther than this from the eye is not drawn
+	const int kMostBallBoxes = 512;          // the most boxes drawn in a frame
+	const size_t kMostDrawnStretches = 256;  // the most stretches drawn in a frame: the nearest of the level's (kAvPxSnowMostStretches)
+	const float kMostBoxSide = 3000.0f;      // mm: a box larger than this on a side is left out
+
+	struct BallBox
+	{
+		float low[3], high[3];
+		int count;
+		float balls[24][4];   // each: its drawn centre x, y, z and its radius
+	};
+
+	// Adds ball (centre x, y, z, radius r) to a box under construction (its extent grows by 1.3 radii: where the joined surface can lie, and a margin)
+	void BallBoxAdd(BallBox *box, float x, float y, float z, float r, bool inExtent)
+	{
+		if (box->count >= 24 || !(r > 0.0f))
+		{
+			return;
+		}
+
+		box->balls[box->count][0] = x;
+		box->balls[box->count][1] = y;
+		box->balls[box->count][2] = z;
+		box->balls[box->count][3] = r;
+		box->count++;
+
+		if (inExtent)
+		{
+			const float c[3] = { x, y, z };
+
+			for (int a = 0; a < 3; a++)
+			{
+				box->low[a] = fminf(box->low[a], c[a] - 1.3f * r - 20.0f);
+				box->high[a] = fmaxf(box->high[a], c[a] + 1.3f * r + 20.0f);
+			}
+		}
+	}
+
+	bool BallBoxFits(const BallBox &box)
+	{
+		for (int a = 0; a < 3; a++)
+		{
+			if (!(box.high[a] - box.low[a] > 0.0f) || box.high[a] - box.low[a] > kMostBoxSide)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	BallBox BallBoxNew()
+	{
+		BallBox box = {};
+
+		for (int a = 0; a < 3; a++)
+		{
+			box.low[a] = 1e30f;
+			box.high[a] = -1e30f;
+		}
+
+		return box;
+	}
+}
+
+static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *clock, float const *eye)
+{
+	if (!kDrawBalls || !source.snow || d3d.ballsEffect == kNullEffectID)
+	{
+		return;
+	}
+
+	// the map the snow lies on (one map for the level now): its picture and where it lies
+	ModuleBuffers const *picture = nullptr;
+	FloodSnowModuleView const *view = nullptr;
+
+	for (auto const &m : modules)
+	{
+		if (m.second.map && m.first >= 0 && m.first < source.count && source.modules[m.first].cellsX >= 1 && source.modules[m.first].cellsZ >= 1)
+		{
+			picture = &m.second;
+			view = &source.modules[m.first];
+			break;
+		}
+	}
+
+	if (!picture || !view)
+	{
+		return;
+	}
+
+	std::vector<BallBox> boxes;
+	int leftOut = 0;
+
+	// THE NEAREST STRETCHES: the level has up to kAvPxSnowMostStretches; the ones within kBallsFarthest of the eye are put in order of distance and the first
+	// kMostDrawnStretches drawn (the rest are not counted as left out: they are only far)
+	std::vector<std::pair<float, size_t>> near2;
+	size_t const stretches = AvPxSnowStretches.size() < (size_t)kAvPxSnowMostStretches ? AvPxSnowStretches.size() : (size_t)kAvPxSnowMostStretches;
+
+	for (size_t s = 0; s < stretches; s++)
+	{
+		AvPxSnowStretch const &stretch = AvPxSnowStretches[s];
+		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
+
+		if (stretch.firstBall < 0 || count < 1 || (size_t)stretch.firstBall + (size_t)count > AvPxSnowBalls.size())
+		{
+			leftOut++;
+			continue;
+		}
+
+		float const dx = 0.5f * (stretch.x0 + stretch.x1) - eye[0], dy = 0.5f * (stretch.y0 + stretch.y1) - eye[1], dz = 0.5f * (stretch.z0 + stretch.z1) - eye[2];
+		float const distance2 = dx * dx + dy * dy + dz * dz;
+
+		if (distance2 <= kBallsFarthest * kBallsFarthest)
+		{
+			near2.push_back(std::make_pair(distance2, s));
+		}
+	}
+
+	std::sort(near2.begin(), near2.end());
+
+	if (near2.size() > kMostDrawnStretches)
+	{
+		leftOut += (int)(near2.size() - kMostDrawnStretches);
+		near2.resize(kMostDrawnStretches);
+	}
+
+	for (auto const &nearest : near2)
+	{
+		if (boxes.size() >= (size_t)kMostBallBoxes)
+		{
+			break;
+		}
+
+		AvPxSnowStretch const &stretch = AvPxSnowStretches[nearest.second];
+		int const count = stretch.count < kAvPxSnowBallsPerStretch ? stretch.count : kAvPxSnowBallsPerStretch;
+
+		for (int g0 = 0; g0 < count && boxes.size() < (size_t)kMostBallBoxes; g0 += 4)
+		{
+			int const g1 = g0 + 4 < count ? g0 + 4 : count;
+			BallBox box = BallBoxNew();
+
+			// the group's four, which set the box, and two of each side, which only join the fields
+			for (int b = (g0 - 2 > 0 ? g0 - 2 : 0); b < (g1 + 2 < count ? g1 + 2 : count); b++)
+			{
+				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
+
+				// the list gives the ball's centre on the snow's ground; it is drawn a little over it (0.4 of its radius, y grows down) so it rests ON the lying snow and the part beyond the edge hangs
+				BallBoxAdd(&box, ball.x + ball.outX * ball.lean, ball.y - 0.4f * ball.radius, ball.z + ball.outZ * ball.lean, ball.radius, b >= g0 && b < g1);
+			}
+
+			if (box.count < 1 || !BallBoxFits(box))
+			{
+				leftOut += box.count < 1 ? 0 : 1;
+				continue;
+			}
+
+			boxes.push_back(box);
+		}
+	}
+
+	// the clumps falling: each the ball and a neck of two smaller ones
+	size_t const drops = AvPxSnowDrops.size() < (size_t)kAvPxSnowMostDrops ? AvPxSnowDrops.size() : (size_t)kAvPxSnowMostDrops;
+
+	for (size_t d = 0; d < drops && boxes.size() < (size_t)kMostBallBoxes; d++)
+	{
+		AvPxSnowDrop const &drop = AvPxSnowDrops[d];
+		BallBox box = BallBoxNew();
+
+		BallBoxAdd(&box, drop.x, drop.y, drop.z, drop.radius, true);
+		BallBoxAdd(&box, drop.x, drop.y - 0.5f * drop.stretchY, drop.z, 0.75f * drop.radius, true);
+		BallBoxAdd(&box, drop.x, drop.y - drop.stretchY, drop.z, 0.5f * drop.radius, true);
+
+		if (box.count < 1 || !BallBoxFits(box))
+		{
+			leftOut++;
+			continue;
+		}
+
+		boxes.push_back(box);
+	}
+
+	static unsigned told = 0;
+
+	if (told++ % 600u == 0u)
+	{
+		LogString("AvPx snow balls: " + std::to_string(AvPxSnowBalls.size()) + " balls in " + std::to_string(AvPxSnowStretches.size()) + " stretches, " + std::to_string(AvPxSnowDrops.size()) +
+		          " drops; drawn in " + std::to_string(boxes.size()) + " boxes, " + std::to_string(leftOut) + " left out (a cap, a box too large, or a list that did not fit)");
+	}
+
+	if (boxes.empty())
+	{
+		return;
+	}
+
+	// THE STATE: opaque, writing depth (the pixel shader gives it), both faces of the box (a ray may start inside it), no stencil; all put back after
+	DWORD stencilWas = FALSE, cullWas = D3DCULL_NONE, samplerWas[5] = { 0, 0, 0, 0, 0 };
+	DWORD const samplerWhich[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+	DWORD const samplerWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+
+	device->GetRenderState(D3DRS_STENCILENABLE, &stencilWas);
+	device->GetRenderState(D3DRS_CULLMODE, &cullWas);
+	device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	ChangeTranslucencyMode(TRANSLUCENCY_OFF);
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+
+	for (int k = 0; k < 5; k++)
+	{
+		device->GetSamplerState(0, (D3DSAMPLERSTATETYPE)samplerWhich[k], &samplerWas[k]);
+		device->SetSamplerState(0, (D3DSAMPLERSTATETYPE)samplerWhich[k], samplerWanted[k]);
+	}
+
+	d3d.effectSystem->SetActive(d3d.ballsEffect);
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+	device->SetPixelShaderConstantF(0, clock, 1);
+	device->SetPixelShaderConstantF(1, eye, 1);
+	device->SetPixelShaderConstantF(6, ViewMatrix, 3);
+	device->SetPixelShaderConstantF(9, (const float *)&down, 4);
+
+	float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
+	float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };
+	float const tint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 1.0f, 0.1f, 0.9f };   // magenta, as the cornice had
+	device->SetPixelShaderConstantF(4, mapPlace, 1);
+	device->SetPixelShaderConstantF(5, mapSize, 1);
+	device->SetPixelShaderConstantF(30, tint, 1);
+	device->SetTexture(0, picture->map);
+
+	for (BallBox const &box : boxes)
+	{
+		float const low[4] = { box.low[0], box.low[1], box.low[2], (float)box.count };
+		float const high[4] = { box.high[0], box.high[1], box.high[2], 0.0f };
+		float balls[24][4] = {};
+
+		memcpy(balls, box.balls, sizeof(float) * 4 * (size_t)box.count);
+		device->SetPixelShaderConstantF(2, low, 1);
+		device->SetPixelShaderConstantF(3, high, 1);
+		device->SetPixelShaderConstantF(32, &balls[0][0], 24);
+
+		// the box: eight corners, twelve triangles (made here, a frame at a time: a few boxes)
+		FloodSnowCorner corners[8] = {};
+
+		for (int c = 0; c < 8; c++)
+		{
+			corners[c].x = (c & 1) ? box.high[0] : box.low[0];
+			corners[c].y = (c & 2) ? box.high[1] : box.low[1];
+			corners[c].z = (c & 4) ? box.high[2] : box.low[2];
+		}
+
+		static const int faces[36] = { 0, 1, 3, 0, 3, 2,  4, 6, 7, 4, 7, 5,  0, 2, 6, 0, 6, 4,  1, 5, 7, 1, 7, 3,  0, 4, 5, 0, 5, 1,  2, 3, 7, 2, 7, 6 };
+		FloodSnowCorner triangles[36];
+
+		for (int c = 0; c < 36; c++)
+		{
+			triangles[c] = corners[faces[c]];
+		}
+
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 12, triangles, sizeof(FloodSnowCorner));
+	}
+
+	device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE, so it matches again
+
+	for (int k = 0; k < 5; k++)
+	{
+		device->SetSamplerState(0, (D3DSAMPLERSTATETYPE)samplerWhich[k], samplerWas[k]);
+	}
+
+	device->SetRenderState(D3DRS_STENCILENABLE, stencilWas);
+	device->SetRenderState(D3DRS_CULLMODE, cullWas);
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 }
 
 void AvPxFloodSnow_DrawOnCard()
@@ -1161,6 +1446,8 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(1, eye, 1);
 		Draw(device, strips);
 	}
+
+	DrawSnowBalls(device, *source, down, clock, eye);
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);

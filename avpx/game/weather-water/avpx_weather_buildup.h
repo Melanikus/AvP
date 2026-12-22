@@ -121,6 +121,8 @@ struct AvPxTrailMap
 
 extern AvPxTrailMap AvPxTrail;
 
+#include "avpx_snow_balls.h"   // the snow's edge as balls: their list, made with the maps (avpx_weather_buildup.cpp)
+
 // THE DOORWAYS (2026-12-22): each door's box (its faces' corners), grown 1.2 m across and 1 m up and down, in world units (y down). The side snow is
 // cut away inside them per pixel, so no face that borders a doorway's opening shows snow there, however big the face
 struct AvPxBuildUpDoorBox

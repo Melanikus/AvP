@@ -232,6 +232,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnowWater.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
 	d3d.groundSnowEffect = d3d.effectSystem->Add("groundsnow", "floodSnowGround.vsh", "floodSnowSnow.psh", d3d.floodSnowDecl);
 	d3d.drapeEffect = d3d.effectSystem->Add("drape", "floodSnowCornice.vsh", "floodSnowCornice.psh", d3d.floodSnowDecl);   // the snow's cornice over a roof's edge
+	d3d.ballsEffect = d3d.effectSystem->Add("snowballs", "floodSnowBalls.vsh", "floodSnowBalls.psh", d3d.floodSnowDecl);   // the snow's balls along the edges (avpx_snow_balls.h)
 	d3d.wallSnowEffect = d3d.effectSystem->Add("wallsnow", "floodSnowWall.vsh", "floodSnowWall.psh", d3d.floodSnowDecl);   // the side snow on the walls (flood_snow_walls.h)
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
