@@ -879,12 +879,7 @@ void LoadSavedGame()
 						// the memory, and finds a zero), and this buffer has to give the same: the loaders were written to rely on it.
 						char *const nativeBuffer = (char*)AllocateMem(nativeBody.size() + HUFFMAN_SPARE_BYTES);
 
-						if (!nativeBody.empty())
-						{
-							memcpy(nativeBuffer, nativeBody.data(), nativeBody.size());
-						}
-
-						memset(nativeBuffer + nativeBody.size(), 0, HUFFMAN_SPARE_BYTES);
+						SaveLayout_CopyWithSpare(nativeBody.data(), nativeBody.size(), reinterpret_cast<uint8_t*>(nativeBuffer), HUFFMAN_SPARE_BYTES);
 
 						DeallocateMem(LoadInfo.BufferStart);
 						LoadInfo.BufferStart = nativeBuffer;

@@ -119,6 +119,63 @@ static std::vector<uint8_t> StrategyBlock(const SaveLayoutKind &kind, bool nativ
 
 int main()
 {
+	// ---- the body this build's loaders read has zeros after it
+	{
+		std::vector<uint8_t> source(100);
+
+		for (size_t i = 0; i < source.size(); i++)
+		{
+			source[i] = (uint8_t)(i + 1);
+		}
+
+		const size_t spare = 65536;
+		std::vector<uint8_t> room(source.size() + spare + 16, 0xAB);   // dirty, with 16 more bytes that must stay as they are
+		SaveLayout_CopyWithSpare(source.data(), source.size(), room.data(), spare);
+
+		bool bodyKept = memcmp(room.data(), source.data(), source.size()) == 0;
+		bool spareZero = true;
+
+		for (size_t i = source.size(); i < source.size() + spare; i++)
+		{
+			spareZero = spareZero && room[i] == 0;
+		}
+
+		bool beyondUntouched = true;
+
+		for (size_t i = source.size() + spare; i < room.size(); i++)
+		{
+			beyondUntouched = beyondUntouched && room[i] == 0xAB;
+		}
+
+		Check(bodyKept, "the converted body is copied as it is");
+		Check(spareZero, "and 65536 bytes of zeros follow it, over whatever the room held");
+		Check(beyondUntouched, "and nothing after those is written");
+
+		std::vector<uint8_t> none(spare + 4, 0xAB);
+		SaveLayout_CopyWithSpare(nullptr, 0, none.data(), spare);
+		bool emptyOk = true;
+
+		for (size_t i = 0; i < spare; i++)
+		{
+			emptyOk = emptyOk && none[i] == 0;
+		}
+
+		Check(emptyOk && none[spare] == 0xAB, "an empty body is zeros the same");
+	}
+
+	// ---- a block does not grow past kSaveLayoutMostGrowth times its own size
+	{
+		std::string why;
+		std::vector<uint8_t> out;
+		static constexpr SaveLayoutKind huge = SaveLayoutKind{ 200u, 40u, nullptr, 0u };   // a map that makes 200 bytes of 40 (not a sound kind: the cap does not ask)
+		auto hugeKindOf = [](int behaviour) -> const SaveLayoutKind * { return behaviour == kBehaviourMadeUp ? &huge : nullptr; };
+		std::vector<uint8_t> block(40, 0);
+		Put32(block, 0, kStrategyType);
+		Put32(block, 4, 40);
+		Put32(block, 8, kBehaviourMadeUp);
+		Check(!SaveLayout_ConvertBody(false, kStrategyType, hugeKindOf, block.data(), block.size(), &out, &why) && why.find("times as many") != std::string::npos && out.empty(), "a block that would be made more than twice its size is refused, in words");
+	}
+
 	// ---- the consistency of nested kinds (what the compiler cannot see: the inner kind is another file's object)
 	{
 		std::string why;

@@ -838,6 +838,14 @@ static void TestTheLoadersAsk()
 	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
 	Check(CountOf(ReadSourceFile("avpx/game/level-objects/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
 
+	// THE BODY THE LOADERS READ (savegame.cpp): the layout pass makes a new buffer, and it has to have the zeros after it that the decoder's own output has (huffman.hpp, HUFFMAN_SPARE_BYTES)
+	// that the loaders rely on: it is made with SaveLayout_CopyWithSpare, whose test is in save_layout_map_test
+	{
+		std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
+		Check(Has(saves, "AllocateMem(nativeBody.size() + HUFFMAN_SPARE_BYTES)"), "the body made for this build has room for the zeros after it");
+		Check(Has(saves, "SaveLayout_CopyWithSpare(nativeBody.data(), nativeBody.size(), reinterpret_cast<uint8_t*>(nativeBuffer), HUFFMAN_SPARE_BYTES)"), "and they are written, by the helper that has a test");
+	}
+
 	// A SAVE FROM WHEN THERE WERE 11 WEAPON SLOTS (player.cpp, weapon_slots.h): the loader makes the shorter block into today's shape, and then the three slot numbers must be read
 	// from THE UPGRADED BLOCK, where the upgrade put them, not from the shorter one at today's places (3 slots' worth too far in: other bytes, and other bytes on a 64-bit build)
 	{

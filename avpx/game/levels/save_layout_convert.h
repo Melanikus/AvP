@@ -228,6 +228,22 @@ inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string 
 	return true;
 }
 
+// The body this build's loaders read: the converted bytes, and after them `spare` bytes of zeros (HUFFMAN_SPARE_BYTES, huffman.hpp: what the decoder's own output has, so that a
+// loader that reads a name or a number past its block's end stays in the memory and finds a zero). dest has room for bytes + spare. savegame.cpp makes its buffer with this.
+inline void SaveLayout_CopyWithSpare(const uint8_t *source, size_t bytes, uint8_t *dest, size_t spare)
+{
+	if (bytes)
+	{
+		memcpy(dest, source, bytes);
+	}
+
+	memset(dest + bytes, 0, spare);
+}
+
+// A block, once converted, may be at most this many times its own size: the biggest real growth is the player's, 2372 bytes in a file and 3512 in a Linux 64-bit build's memory
+// (1.5 times). A kind that would give more is a mistake in its map or a hostile size, and is refused in words rather than made.
+static const uint32_t kSaveLayoutMostGrowth = 2;
+
 // ---- a whole body -------------------------------------------------------------------------------------------------------------------------------
 
 // the numbers of the game's block header and strategy header, which this file does not include: an int type, then an int size that counts the header
@@ -306,6 +322,13 @@ inline bool SaveLayout_ConvertBody(bool toFile, int strategyType, SaveLayoutKind
 		if (kind)
 		{
 			const uint32_t made = toFile ? kind->fileSize : kind->nativeSize;
+
+			if ((uint64_t)made > (uint64_t)size * kSaveLayoutMostGrowth)
+			{
+				*why = "block " + std::to_string(blocks) + " of the save would be " + std::to_string(made) + " bytes made from " + std::to_string(size) + ", more than " + std::to_string(kSaveLayoutMostGrowth) + " times as many";
+				return false;
+			}
+
 			out->resize(from + made);
 
 			if (toFile)
