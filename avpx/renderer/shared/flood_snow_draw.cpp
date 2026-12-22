@@ -108,6 +108,7 @@ namespace
 	{
 		LayerBuffer flood;
 		LayerBuffer snow;
+		FloodSnow::SnowCellFloors cellFloors;   // which floors lie in each cell, for the snow's spots (made once per map)
 	};
 
 	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
@@ -261,8 +262,17 @@ void AvPxFloodSnow_DrawOnCard()
 
 		if (source->snow && m.snow && (!mb.snow.made || (mb.snow.version != m.version && framesDrawn - mb.snow.madeAtFrame >= kMakeEveryFrames)))
 		{
+			// the snow as spots that grow and join (flood_snow_view.h): which floors lie in each cell is worked out once per map, and the cells near the eye
+			// are cut finer, so the eye's place is read here
+			FloodSnow::SnowCellFloors &cf = mb.cellFloors;
+
+			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
+			{
+				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
+			}
+
 			made.clear();
-			FloodSnow::BuildFloorLayer(m, i, source->floors, source->floorCount, m.snow, FloodSnow::kLeastSnow, 1.0f, &made);
+			FloodSnow::BuildSnowSpots(m, source->floors, source->floorCount, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &made);
 			failed = !Fill(device, mb.snow, made) || failed;
 			mb.snow.version = m.version;
 			mb.snow.madeAtFrame = framesDrawn;

@@ -1,11 +1,14 @@
-// floodSnowSnow.psh: the snow: a white layer over the ground that gets thicker as it builds. Written 2026-12-22 for the AvP port.
-// Soft shading from a noise of its own (a bumped look without a picture), a little blue in the hollows, and a sparkle where the light catches it.
+// floodSnowSnow.psh: the snow on the ground, as spots that grow and join until they cover it. Written 2026-12-22 for the AvP port; the spots and mounds
+// added the same day (his words, relayed: "the snow should build up multiple little spots that grow/join with others dynamically ... and covering the ground").
+// The corners come from flood_snow_view.h's BuildSnowSpots, which works out the spots from the world's fixed noise and the depth: Tex0.z is how much of
+// the place is covered (0 to 1), and Down is the slope of the snow's own top (the floor's slope with the mound's on it), so a spot is lit as a mound.
+// Here: the light from that slope, a fine noise for the snow's grain, a little blue in the hollows, a sparkle, and a spot's edge broken up a little.
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // u, v (metres), the depth in mm, the layer number
+    float4 Tex0  : TEXCOORD0;   // u, v (metres), how much is covered (0 to 1), the layer number
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
-    float2 Down  : TEXCOORD2;   // downhill (a steep roof sheds it, so it is shown thinner)
+    float2 Down  : TEXCOORD2;   // the snow top's change of y over a metre, along x and along z (y grows down)
 };
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
@@ -30,31 +33,33 @@ float noise(float2 p)
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float depth = In.Tex0.z;                       // mm
+    float cover = saturate(In.Tex0.z);
     float2 uv = In.Tex0.xy;
-    float cover = saturate(depth / 40.0f);         // it fades in over the first 4 cm, so a thin layer is a dusting, not a sheet
 
-    // a drift's own shape: two octaves of noise, the lit side and the shadow side from their slope
-    float h  = noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f + noise(uv * 13.0f) * 0.1f;
-    float hx = noise((uv + float2(0.06f, 0.0f)) * 2.3f) * 0.6f + noise((uv + float2(0.06f, 0.0f)) * 5.7f) * 0.3f - (noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f);
-    float hz = noise((uv + float2(0.0f, 0.06f)) * 2.3f) * 0.6f + noise((uv + float2(0.0f, 0.06f)) * 5.7f) * 0.3f - (noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f);
-    float3 normal = normalize(float3(-hx * 6.0f, -1.0f, -hz * 6.0f));
-    float light = saturate(dot(normal, normalize(float3(0.35f, -0.85f, 0.3f)))) * 0.5f + 0.5f;
+    // the mound's own slope, from the drawn surface itself (the corners stand up by the mound, so the triangles lean with it), with a fine grain of
+    // the snow on it. The surface's facing is turned to the upper side (y grows down), whichever way its triangle winds.
+    float grain  = noise(uv * 9.0f) * 0.7f + noise(uv * 23.0f) * 0.3f;
+    float grainX = noise((uv + float2(0.03f, 0.0f)) * 9.0f) * 0.7f + noise((uv + float2(0.03f, 0.0f)) * 23.0f) * 0.3f - grain;
+    float grainZ = noise((uv + float2(0.0f, 0.03f)) * 9.0f) * 0.7f + noise((uv + float2(0.0f, 0.03f)) * 23.0f) * 0.3f - grain;
+    float3 surface = normalize(cross(ddx(In.World.xyz), ddy(In.World.xyz)));
+    surface = surface.y > 0.0f ? -surface : surface;
+    float3 normal = normalize(surface + float3(grainX * 1.5f, 0.0f, grainZ * 1.5f));
+    float light = saturate(dot(normal, normalize(float3(0.35f, -0.85f, 0.3f)))) * 0.6f + 0.4f;
 
-    float3 white = float3(0.93f, 0.95f, 0.98f);
-    float3 hollow = float3(0.70f, 0.78f, 0.90f);
-    float3 colour = lerp(hollow, white, saturate(light * 1.15f - (1.0f - h) * 0.15f));
+    float3 white = float3(0.94f, 0.96f, 0.99f);
+    float3 hollow = float3(0.66f, 0.74f, 0.88f);
+    float3 colour = lerp(hollow, white, saturate(light * 1.1f));
 
     // a sparkle where tiny crystals catch the light: a few bright points that wink as the eye moves
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
     float twinkle = step(0.985f, hash(floor(uv * 40.0f))) * saturate(sin(Clock.x * 2.0f + hash(floor(uv * 40.0f)) * 40.0f + toEye.x * 9.0f) * 0.5f + 0.5f);
-    colour += twinkle * 0.5f;
+    colour += twinkle * 0.5f * cover;
 
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
-    // a steep slope holds less: it is thinner on it
-    float steep = saturate(length(In.Down) * 1.2f);
-    float alpha = cover * (1.0f - steep * 0.6f);
+    // a spot's edge, broken up by the grain so it is not a smooth curve; a covered place is solid
+    float edge = cover * (1.0f - cover) * 4.0f;   // 1 at the middle of an edge, 0 inside a spot and outside it
+    float alpha = saturate(cover + (grain - 0.5f) * 0.6f * edge);
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
     return float4(colour, alpha);

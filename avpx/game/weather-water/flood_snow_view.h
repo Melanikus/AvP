@@ -313,6 +313,356 @@ namespace FloodSnow
 			}
 		}
 	}
+
+	// ---- THE SNOW AS SPOTS THAT GROW AND JOIN (added 2026-12-22 for the AvP port; his words, relayed: "the snow should build up multiple little spots
+	// that grow/join with others dynamically, like water flowing will, and covering the ground", and "should already have some extra depth before they
+	// fully cover") ----
+	//
+	// HOW. A fixed noise lies over the whole world (three sizes added: about 3 m, 1.2 m and 0.5 m), a number from 0 to 1 at every place. The snow at a
+	// place shows only where its depth, as a share of kSnowCoversAt, is over the noise there. So the places where the noise is lowest are white first, as
+	// small spots; as the depth rises more places pass, and the spots grow and join until the ground is covered. Each spot is a MOUND: it stands up from
+	// its own edge by how far the depth is over the noise there, so it has thickness before it covers, and it is lit by its own slope.
+	// Near the eye (kSnowFineReach) the ground is cut into squares of a quarter of a cell (25 cm) so the spots and mounds are round; further off a cell is
+	// drawn whole, its corners still spotted. The depth between cells is blended (each corner reads the four cells round it), so nothing steps at a cell's
+	// edge. A cell draws EVERY floor that lies in it at its own ground's height, not only the one its line landed on, so no strip goes bare where two of
+	// the level's polygons meet inside a cell.
+	// The corner carries: depth = how much of it is covered, 0 to 1 (the pixel shader's alpha); extra = 1 (the snow); downX, downZ = the floor's slope (the
+	// pixel shader takes the mound's own slope from the drawn surface, for the light).
+
+	static const float kSnowCoversAt = 120.0f;      // mm of snow at which every place is covered (the full depth is 300)
+	static const float kSnowFineReach = 20000.0f;   // mm: cells this near the eye are cut into quarter cells (each map is made again every few frames while it snows)
+	static const float kSnowMoundHeight = 1.6f;     // a spot's middle stands this many times the snow's depth over the floor
+	static const float kSameGround = 600.0f;        // mm: a floor this near a cell's own ground (at the cell's middle) is drawn in it
+
+	// A number from 0 to 1 for each whole-numbered place, always the same (no table, so the same on every machine)
+	inline float SpotLattice(int32_t x, int32_t z)
+	{
+		uint32_t h = (uint32_t)x * 374761393u + (uint32_t)z * 668265263u;
+		h = (h ^ (h >> 13)) * 1274126177u;
+		h ^= h >> 16;
+		return (float)(h & 0xFFFFu) / 65535.0f;
+	}
+
+	// Smooth value noise between the whole-numbered places
+	inline float SpotValueNoise(float x, float z)
+	{
+		const float fx = floorf(x);
+		const float fz = floorf(z);
+		const int32_t ix = (int32_t)fx;
+		const int32_t iz = (int32_t)fz;
+		float tx = x - fx;
+		float tz = z - fz;
+		tx = tx * tx * (3.0f - 2.0f * tx);
+		tz = tz * tz * (3.0f - 2.0f * tz);
+		const float a = SpotLattice(ix, iz);
+		const float b = SpotLattice(ix + 1, iz);
+		const float c = SpotLattice(ix, iz + 1);
+		const float d = SpotLattice(ix + 1, iz + 1);
+		return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
+	}
+
+	// The world's fixed snow noise at (x, z) in mm: three sizes added, stretched to fill 0 to 1 (the sum crowds the middle)
+	inline float SpotNoise(float x, float z)
+	{
+		const float n = 0.55f * SpotValueNoise(x / 3000.0f, z / 3000.0f) + 0.30f * SpotValueNoise(x / 1200.0f + 17.3f, z / 1200.0f + 5.1f)
+		              + 0.15f * SpotValueNoise(x / 500.0f + 3.7f, z / 500.0f + 11.9f);
+		const float s = (n - 0.2f) / 0.6f;
+		return s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s);
+	}
+
+	// A cell's depth, or -1 when the cell is not in the map or has no snow place (closed, or on no floor)
+	inline float SnowCellDepth(const FloodSnowModuleView &m, const uint16_t *layer, int cx, int cz)
+	{
+		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		{
+			return -1.0f;
+		}
+
+		const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+		return (m.open[at] && m.floor[at] >= 0) ? (float)layer[at] : -1.0f;
+	}
+
+	// The depth at (x, z), blended from the four cells whose middles are round it; a cell with no snow place takes the depth of `own`
+	inline float SnowDepthAt(const FloodSnowModuleView &m, const uint16_t *layer, float own, float x, float z)
+	{
+		const float size = (float)m.cellSize;
+		const float gx = (x - (float)m.originX) / size - 0.5f;
+		const float gz = (z - (float)m.originZ) / size - 0.5f;
+		const float fx = floorf(gx);
+		const float fz = floorf(gz);
+		const int cx = (int)fx;
+		const int cz = (int)fz;
+		const float tx = gx - fx;
+		const float tz = gz - fz;
+		float d[4] = { SnowCellDepth(m, layer, cx, cz), SnowCellDepth(m, layer, cx + 1, cz), SnowCellDepth(m, layer, cx, cz + 1), SnowCellDepth(m, layer, cx + 1, cz + 1) };
+
+		for (int k = 0; k < 4; k++)
+		{
+			if (d[k] < 0.0f)
+			{
+				d[k] = own;
+			}
+		}
+
+		return (d[0] + (d[1] - d[0]) * tx) + ((d[2] + (d[3] - d[2]) * tx) - (d[0] + (d[1] - d[0]) * tx)) * tz;
+	}
+
+	// How much shows (0 to 1) and how high the snow's top stands over its floor (mm) at a place with this depth and this noise
+	inline void SnowSpotAt(float depth, float noise, float *cover, float *height)
+	{
+		float fill = depth / kSnowCoversAt;
+		fill = fill < 0.0f ? 0.0f : (fill > 1.0f ? 1.0f : fill);
+		const float over = fill * 1.2f - noise;   // over 0: this place is in a spot
+		float c = (over + 0.06f) / 0.12f;          // a soft edge 0.12 wide
+		c = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
+		c = c * c * (3.0f - 2.0f * c);
+		float mound = over / 0.3f;                 // 0 at the spot's edge, 1 well inside it
+		mound = mound < 0.0f ? 0.0f : (mound > 1.0f ? 1.0f : mound);
+		*cover = c;
+		*height = depth * kSnowMoundHeight * mound;
+	}
+
+	// Which floors lie in each cell of one map, made once (the level does not change): a floor is in a cell when its outline's box meets the cell's square
+	// and, at the cell's middle, its plane is within kSameGround of the plane of the floor the cell's own line landed on
+	struct SnowCellFloors
+	{
+		bool made = false;
+		int cellsX = 0, cellsZ = 0, originX = 0, originZ = 0, floorCount = 0;   // the map and floors it was made for (another level: made again)
+		std::vector<int> start;   // cellsX * cellsZ + 1: cell i's floors are list[start[i] .. start[i + 1])
+		std::vector<int> list;
+	};
+
+	inline float FloorPlaneY(const FloodSnowFloorView &f, float x, float z)
+	{
+		const float fy = (float)f.faceY;
+		return (float)f.y[0] - (float)f.faceX / fy * (x - (float)f.x[0]) - (float)f.faceZ / fy * (z - (float)f.z[0]);
+	}
+
+	inline bool FloorFacesUp(const FloodSnowFloorView &f)
+	{
+		return f.corners >= 3 && f.corners <= kFloodSnowMostCorners && f.faceY <= -100 && f.faceY >= -1000;
+	}
+
+	inline void MakeSnowCellFloors(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowCellFloors *out)
+	{
+		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		std::vector<std::vector<int>> per(cells);
+		const float size = (float)m.cellSize;
+
+		for (int fi = 0; fi < floorCount; fi++)
+		{
+			const FloodSnowFloorView &f = floors[fi];
+
+			if (!FloorFacesUp(f))
+			{
+				continue;
+			}
+
+			int x0 = f.x[0], x1 = f.x[0], z0 = f.z[0], z1 = f.z[0];
+
+			for (int k = 1; k < f.corners; k++)
+			{
+				x0 = f.x[k] < x0 ? f.x[k] : x0;
+				x1 = f.x[k] > x1 ? f.x[k] : x1;
+				z0 = f.z[k] < z0 ? f.z[k] : z0;
+				z1 = f.z[k] > z1 ? f.z[k] : z1;
+			}
+
+			int cx0 = (int)floorf(((float)x0 - (float)m.originX) / size), cx1 = (int)floorf(((float)x1 - (float)m.originX) / size);
+			int cz0 = (int)floorf(((float)z0 - (float)m.originZ) / size), cz1 = (int)floorf(((float)z1 - (float)m.originZ) / size);
+			cx0 = cx0 < 0 ? 0 : cx0;
+			cz0 = cz0 < 0 ? 0 : cz0;
+			cx1 = cx1 >= m.cellsX ? m.cellsX - 1 : cx1;
+			cz1 = cz1 >= m.cellsZ ? m.cellsZ - 1 : cz1;
+
+			for (int cz = cz0; cz <= cz1; cz++)
+			{
+				for (int cx = cx0; cx <= cx1; cx++)
+				{
+					const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+					const int own = m.floor[at];
+
+					if (!m.open[at] || own < 0 || own >= floorCount || !FloorFacesUp(floors[own]))
+					{
+						continue;
+					}
+
+					const float mx = (float)m.originX + ((float)cx + 0.5f) * size;
+					const float mz = (float)m.originZ + ((float)cz + 0.5f) * size;
+
+					if (fabsf(FloorPlaneY(f, mx, mz) - FloorPlaneY(floors[own], mx, mz)) <= kSameGround)
+					{
+						per[at].push_back(fi);
+					}
+				}
+			}
+		}
+
+		out->start.assign(cells + 1, 0);
+		out->list.clear();
+
+		for (size_t i = 0; i < cells; i++)
+		{
+			out->start[i] = (int)out->list.size();
+			out->list.insert(out->list.end(), per[i].begin(), per[i].end());
+		}
+
+		out->start[cells] = (int)out->list.size();
+		out->cellsX = m.cellsX;
+		out->cellsZ = m.cellsZ;
+		out->originX = m.originX;
+		out->originZ = m.originZ;
+		out->floorCount = floorCount;
+		out->made = true;
+	}
+
+	// Cuts the polygon (px, pz; n corners, at most 15 out) down to the square (x0, z0)-(x0 + size, z0 + size); gives back how many corners are left
+	inline int ClipToSquare(float *px, float *pz, int n, float x0, float z0, float size)
+	{
+		for (int side = 0; side < 4 && n >= 3; side++)
+		{
+			float qx[16], qz[16];
+			int q = 0;
+
+			for (int k = 0; k < n; k++)
+			{
+				const int j = (k + 1) % n;
+				const float ak = SideDistance(side, px[k], pz[k], x0, z0, size);
+				const float aj = SideDistance(side, px[j], pz[j], x0, z0, size);
+
+				if (ak >= 0.0f && q < 15)
+				{
+					qx[q] = px[k];
+					qz[q] = pz[k];
+					q++;
+				}
+
+				if ((ak >= 0.0f) != (aj >= 0.0f) && q < 15)
+				{
+					const float t = ak / (ak - aj);
+					qx[q] = px[k] + (px[j] - px[k]) * t;
+					qz[q] = pz[k] + (pz[j] - pz[k]) * t;
+					q++;
+				}
+			}
+
+			n = q;
+			memcpy(px, qx, sizeof(float) * (size_t)q);
+			memcpy(pz, qz, sizeof(float) * (size_t)q);
+		}
+
+		return n;
+	}
+
+	// One corner of the snow: on floor f at (x, z), with the blended depth, the noise, the spot and the mound. The mound's slope is not worked out here
+	// (it would take the noise twice more at every corner, and every map is made again every few frames while it snows): the pixel shader takes it from
+	// the drawn surface itself. downX, downZ carry the floor's own slope.
+	inline FloodSnowCorner SnowCorner(const FloodSnowModuleView &m, const uint16_t *layer, float own, const FloodSnowFloorView &f, float x, float z)
+	{
+		float cover, height;
+		SnowSpotAt(SnowDepthAt(m, layer, own, x, z), SpotNoise(x, z), &cover, &height);
+
+		const float fy = (float)f.faceY;
+		const float slopeX = -(float)f.faceX / fy;   // the floor's change of y along x, per mm (y grows down)
+		const float slopeZ = -(float)f.faceZ / fy;
+
+		FloodSnowCorner c;
+		c.x = x;
+		c.z = z;
+		c.y = FloorPlaneY(f, x, z) - height - kLiftOffFloor;   // above the floor is less y
+		c.u = x * 0.001f;
+		c.v = z * 0.001f;
+		c.depth = cover;
+		c.extra = 1.0f;
+		c.downX = slopeX * 1000.0f;   // the floor's change of y over a metre
+		c.downZ = slopeZ * 1000.0f;
+		return c;
+	}
+
+	// The snow of one module as spots: see the top of this part. near(X, Z): the eye's place, for which cells are cut finer.
+	inline void BuildSnowSpots(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, float nearX, float nearZ,
+	                           std::vector<FloodSnowCorner> *out)
+	{
+		if (!ModuleIsSound(m) || !m.snow || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
+			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
+		{
+			return;
+		}
+
+		const float size = (float)m.cellSize;
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				const float own = (float)m.snow[at];
+
+				if (!m.open[at] || m.floor[at] < 0 || own < kLeastSnow)
+				{
+					continue;
+				}
+
+				const float x0 = (float)m.originX + (float)cx * size;
+				const float z0 = (float)m.originZ + (float)cz * size;
+				const float dx = x0 + size * 0.5f - nearX;
+				const float dz = z0 + size * 0.5f - nearZ;
+				const int cuts = (dx * dx + dz * dz < kSnowFineReach * kSnowFineReach) ? 4 : 1;
+				const float piece = size / (float)cuts;
+
+				for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+				{
+					const int fi = inCell.list[(size_t)k];
+
+					if (fi < 0 || fi >= floorCount)
+					{
+						continue;
+					}
+
+					const FloodSnowFloorView &f = floors[fi];
+
+					for (int sz = 0; sz < cuts; sz++)
+					{
+						for (int sx = 0; sx < cuts; sx++)
+						{
+							float px[16], pz[16];
+							int n = f.corners;
+
+							for (int c = 0; c < n; c++)
+							{
+								px[c] = (float)f.x[c];
+								pz[c] = (float)f.z[c];
+							}
+
+							n = ClipToSquare(px, pz, n, x0 + (float)sx * piece, z0 + (float)sz * piece, piece);
+
+							if (n < 3)
+							{
+								continue;
+							}
+
+							FloodSnowCorner first = SnowCorner(m, m.snow, own, f, px[0], pz[0]);
+							FloodSnowCorner previous = SnowCorner(m, m.snow, own, f, px[1], pz[1]);
+
+							for (int c = 2; c < n; c++)
+							{
+								FloodSnowCorner now = SnowCorner(m, m.snow, own, f, px[c], pz[c]);
+
+								if (first.depth > 0.0f || previous.depth > 0.0f || now.depth > 0.0f)
+								{
+									out->push_back(first);
+									out->push_back(previous);
+									out->push_back(now);
+								}
+
+								previous = now;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 // The maps, as the build-up code keeps them (flood_snow_source.cpp); null when there are none
