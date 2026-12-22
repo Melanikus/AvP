@@ -475,6 +475,9 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	// high floor flat / sloped / none known] (the pair's question, data first: does "drops away" alone pick the floors' real ends?), and the lips with no
 	// ground found at their edge (no specks)
 	int hard[2][2][3] = {};
+	// (for the log, once) the lips that stream with no floor's end of the outline along them, on a sloped high floor or none known: which, and the
+	// high floor's hold (-1: none known), so a run can look at them (real edges the outline doesn't list, or steps the test let through?)
+	std::vector<std::pair<size_t, float> > noEnd;
 	int noEdgeGround = 0;
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
 	const float kEndAlong = 30.0f;   // mm: a floor's end of the outline this near the stretch's middle lies along it (for the log only)
@@ -630,6 +633,11 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		int const floorKind = (highFloor >= 0 && highFloor < source->floorCount) ? (FloodSnow::FloorHold(source->floors[highFloor]) >= 0.99f ? 0 : 1) : 2;
 		drops[found ? 0 : 1][dropKind][floorKind]++;
 		hard[r.dropsAway ? 0 : 1][endAlong ? 0 : 1][floorKind]++;
+
+		if (r.dropsAway && !endAlong && floorKind != 0)
+		{
+			noEnd.push_back(std::make_pair(out.size() - 1, floorKind == 1 ? FloodSnow::FloorHold(source->floors[highFloor]) : -1.0f));
+		}
 	}
 
 	AvPxSnowStreamLipsVersion()++;
@@ -657,6 +665,25 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	          std::to_string(hard[1][0][0] + hard[1][0][1] + hard[1][0][2] + hard[1][1][0] + hard[1][1][1] + hard[1][1][2]) + " don't (" + std::to_string(noEdgeGround) +
 	          " with no ground found at the edge); with a floor's end of the outline within " + std::to_string((int)kEndAlong) + " mm along (flat high floor / sloped / none): streaming with one " +
 	          three(hard[0][0]) + ", streaming without one " + three(hard[0][1]) + ", not streaming with one " + three(hard[1][0]) + ", not streaming without one " + three(hard[1][1]));
+
+	// each of those (at most kMostNoEndLines: a level's list is hostile input, Tao 3), its place: the stretch, its way out, the drop and the fall
+	const size_t kMostNoEndLines = 100;
+
+	for (size_t k = 0; k < noEnd.size() && k < kMostNoEndLines; k++)
+	{
+		AvPxSnowStreamLip const &l = out[noEnd[k].first];
+		float const middleY = 0.5f * (l.ay + l.by);
+
+		LogString("AvPx snow stream: streams with no floor's end along it " + std::to_string(k + 1) + " (" + (noEnd[k].second >= 0.0f ? "the high floor sloped, hold " + std::to_string(noEnd[k].second) : std::string("no high floor known")) +
+		          "): the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " + std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " + std::to_string((int)l.by) + " " +
+		          std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) + " (percent), a drop of " + std::to_string((int)(l.footY - middleY)) +
+		          " mm to the ground at y " + std::to_string((int)l.footY) + ", " + std::to_string(l.fallSeconds) + " s");
+	}
+
+	if (noEnd.size() > kMostNoEndLines)
+	{
+		LogString("AvPx snow stream: " + std::to_string(noEnd.size() - kMostNoEndLines) + " more streaming with no floor's end along them, not listed");
+	}
 }
 
 void AvPxSnowStream_MakeLips()
