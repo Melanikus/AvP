@@ -970,9 +970,23 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		AvPxSnowDrop const &drop = AvPxSnowDrops[d];
 		BallBox box = BallBoxNew();
 
-		BallBoxAdd(&box, drop.x, drop.y, drop.z, drop.radius, true);
-		BallBoxAdd(&box, drop.x, drop.y - 0.5f * drop.stretchY, drop.z, 0.75f * drop.radius, true);
-		BallBoxAdd(&box, drop.x, drop.y - drop.stretchY, drop.z, 0.5f * drop.radius, true);
+		// A clump hangs and falls OUTSIDE the wall under its lip: the list puts it at the rim line plus the ball's lean, which is often less than its radius, and then half of it (or
+		// all, drawn sunk like the lip's balls) lies inside the wall and is hidden. So it is pushed out along the way out of the ball it came from until it clears the rim by its radius
+		float outX = 0.0f, outZ = 0.0f, push = 0.0f;
+
+		if (drop.fromBall >= 0 && (size_t)drop.fromBall < AvPxSnowBalls.size())
+		{
+			AvPxSnowBall const &from = AvPxSnowBalls[(size_t)drop.fromBall];
+			float const leant = (drop.x - from.x) * from.outX + (drop.z - from.z) * from.outZ;   // how far it is out of the rim already
+
+			outX = from.outX;
+			outZ = from.outZ;
+			push = fmaxf(0.0f, 1.05f * drop.radius - leant);
+		}
+
+		BallBoxAdd(&box, drop.x + outX * push, drop.y, drop.z + outZ * push, drop.radius, true);
+		BallBoxAdd(&box, drop.x + outX * push, drop.y - 0.5f * drop.stretchY, drop.z + outZ * push, 0.75f * drop.radius, true);
+		BallBoxAdd(&box, drop.x + outX * push, drop.y - drop.stretchY, drop.z + outZ * push, 0.5f * drop.radius, true);
 
 		if (box.count < 1 || !BallBoxFits(box))
 		{
@@ -1000,16 +1014,38 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		std::string line = "AvPx snow balls: " + std::to_string(AvPxSnowDrops.size()) + " drops falling, " + std::to_string(dropsDrawn) + " drawn, " + std::to_string(dropsLeftOut) +
 		                   " left out (no box or a box over 3 m), " + std::to_string(dropsFar) + " of the drawn over 40 m from the eye";
 
-		if (!AvPxSnowDrops.empty())
-		{
-			AvPxSnowDrop const &d0 = AvPxSnowDrops[0];
-			float const ex = d0.x - eye[0], ey = d0.y - eye[1], ez = d0.z - eye[2];
+		LogString(line);
 
-			line += "; the first at " + std::to_string((int)d0.x) + " " + std::to_string((int)d0.y) + " " + std::to_string((int)d0.z) + " radius " + std::to_string((int)d0.radius) + " neck " +
-			        std::to_string((int)d0.stretchY) + " speed " + std::to_string((int)d0.speed) + ", " + std::to_string((int)sqrtf(ex * ex + ey * ey + ez * ez)) + " mm from the eye";
+		// the NEAREST clump and every clump within 10 m (at most 6 lines): its place, radius, neck and speed, the ball it came from (its place, radius, lean and way out) and the
+		// distance to the eye, so a run can be aimed at it and the place checked against the lip
+		std::vector<std::pair<float, size_t>> byDistance;
+
+		for (size_t k = 0; k < AvPxSnowDrops.size(); k++)
+		{
+			float const ex = AvPxSnowDrops[k].x - eye[0], ey = AvPxSnowDrops[k].y - eye[1], ez = AvPxSnowDrops[k].z - eye[2];
+
+			byDistance.push_back(std::make_pair(sqrtf(ex * ex + ey * ey + ez * ez), k));
 		}
 
-		LogString(line);
+		std::sort(byDistance.begin(), byDistance.end());
+
+		for (size_t k = 0; k < byDistance.size() && k < 6 && (k == 0 || byDistance[k].first < 10000.0f); k++)
+		{
+			AvPxSnowDrop const &d1 = AvPxSnowDrops[byDistance[k].second];
+			std::string from = "no ball";
+
+			if (d1.fromBall >= 0 && (size_t)d1.fromBall < AvPxSnowBalls.size())
+			{
+				AvPxSnowBall const &b = AvPxSnowBalls[(size_t)d1.fromBall];
+
+				from = "ball " + std::to_string(d1.fromBall) + " at " + std::to_string((int)b.x) + " " + std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " radius " + std::to_string((int)b.radius) +
+				       " lean " + std::to_string((int)b.lean) + " out " + std::to_string((int)(b.outX * 100.0f)) + "," + std::to_string((int)(b.outZ * 100.0f)) + " (percent)";
+			}
+
+			LogString("AvPx snow balls: drop " + std::string(k == 0 ? "(the nearest) " : "(within 10 m) ") + "at " + std::to_string((int)d1.x) + " " + std::to_string((int)d1.y) + " " + std::to_string((int)d1.z) + " radius " +
+			          std::to_string((int)d1.radius) + " neck " + std::to_string((int)d1.stretchY) + " speed " + std::to_string((int)d1.speed) + " foot " + std::to_string((int)d1.footY) + ", " +
+			          std::to_string((int)byDistance[k].first) + " mm from the eye, from " + from);
+		}
 	}
 
 	static unsigned told = 0;
