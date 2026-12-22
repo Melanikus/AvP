@@ -419,56 +419,6 @@ namespace
 		return true;
 	}
 
-	// THE DOORWAYS NEAREST THE EYE (up to 8), as boxes for a pixel shader: two lines a box, its low corner (w: 1 in use) and its high corner, each
-	// grown by `grow` mm along x and z (not y); a box not in use has 0 in w. The same choice as the side snow's (the nearest by their middles).
-	void PickDoorBoxes(const FloodSnowSource &source, const float eyeAt[3], float grow, float boxes[16][4])
-	{
-		memset(boxes, 0, sizeof(float) * 16 * 4);
-		int picked[8];
-		float pickedDistance[8];
-		int pickedCount = 0;
-
-		for (int k = 0; k < source.doorBoxCount && source.doorBoxes; k++)
-		{
-			FloodSnowDoorBoxView const &b = source.doorBoxes[k];
-			float const dx = 0.5f * (b.x0 + b.x1) - eyeAt[0], dy = 0.5f * (b.y0 + b.y1) - eyeAt[1], dz = 0.5f * (b.z0 + b.z1) - eyeAt[2];
-			float const howFar = dx * dx + dy * dy + dz * dz;
-
-			if (pickedCount < 8)
-			{
-				picked[pickedCount] = k;
-				pickedDistance[pickedCount] = howFar;
-				pickedCount++;
-				continue;
-			}
-
-			int farthest = 0;   // a nearer one takes the farthest one's place
-
-			for (int q = 1; q < 8; q++)
-			{
-				farthest = pickedDistance[q] > pickedDistance[farthest] ? q : farthest;
-			}
-
-			if (howFar < pickedDistance[farthest])
-			{
-				picked[farthest] = k;
-				pickedDistance[farthest] = howFar;
-			}
-		}
-
-		for (int q = 0; q < pickedCount; q++)
-		{
-			FloodSnowDoorBoxView const &b = source.doorBoxes[picked[q]];
-			boxes[2 * q][0] = (b.x0 < b.x1 ? b.x0 : b.x1) - grow;
-			boxes[2 * q][1] = b.y0 < b.y1 ? b.y0 : b.y1;
-			boxes[2 * q][2] = (b.z0 < b.z1 ? b.z0 : b.z1) - grow;
-			boxes[2 * q][3] = 1.0f;
-			boxes[2 * q + 1][0] = (b.x0 < b.x1 ? b.x1 : b.x0) + grow;
-			boxes[2 * q + 1][1] = b.y0 < b.y1 ? b.y1 : b.y0;
-			boxes[2 * q + 1][2] = (b.z0 < b.z1 ? b.z1 : b.z0) + grow;
-		}
-	}
-
 	void Release(LayerBuffer &b)
 	{
 		if (b.buffer)
@@ -927,19 +877,8 @@ void AvPxFloodSnow_DrawOnCard()
 		float const trailSize[4] = { trailReady ? (float)source->trail->size : 1.0f, trailReady ? 1.0f / (float)source->trail->size : 1.0f, 0.0f, 0.0f };
 		device->SetPixelShaderConstantF(3, trailPlace, 1);
 
-		// NO GROUND SNOW AGAINST A DOORWAY (floodSnowSnow.psh's DoorBox, c8 on): the doorways nearest the eye, each grown 50 cm to its sides and 1 m down
-		// from its opening's bottom, so the sloped pieces that flank a door and run down from its sill to the ground (ramps, splayed frames) take none
-		{
-			float doorBoxes[16][4];
-			PickDoorBoxes(*source, camera, 500.0f, doorBoxes);
-
-			for (int q = 0; q < 8; q++)
-			{
-				doorBoxes[2 * q + 1][1] += doorBoxes[2 * q][3] > 0.5f ? 1000.0f : 0.0f;   // y grows down
-			}
-
-			device->SetPixelShaderConstantF(8, &doorBoxes[0][0], 16);
-		}
+		// (the ground has no doorway cut: it cut a hard hole round a roof's hatch, which counts as a door, that came and went as the eye moved, the
+		// nearest 8 doorways only. The side snow keeps its own, walls only.)
 		device->SetPixelShaderConstantF(5, trailSize, 1);   // floodSnowSnow.psh's TrailSize: its texels, to blend the four nearest by hand
 		device->SetTexture(1, trailReady ? trailMap : NULL);
 
