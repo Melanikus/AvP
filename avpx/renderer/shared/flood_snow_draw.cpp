@@ -20,6 +20,7 @@
 #include <vector>
 #include <map>
 #include <unordered_set>   // the cut's mesh edges, for the torn seams' measure
+#include <unordered_map>   // the kept wall feet by square, for the side snow (WallFeetKept)
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
 #include <cmath>     // std::isfinite: the dusty stream's lips checked before they are used
@@ -294,6 +295,7 @@ namespace
 	LayerBuffer wallSnow;                     // the side snow on the walls and steep faces, made once a level (flood_snow_walls.h)
 	const FloodSnowWallView *wallsBuiltFrom = nullptr;   // the wall list it was made from, and its length: made again only for a new one
 	int wallsBuiltCount = 0;
+	unsigned wallsBuiltCut = 0;                         // the cut it took its feet from (FloodSnowSource cutGroundVersion): made again for a new one
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
@@ -531,6 +533,7 @@ namespace
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
 		wallsBuiltCount = 0;
+		wallsBuiltCut = 0;
 		buffersDevice = nullptr;
 		indices32 = 0;   // a new device is asked again
 		cardMostIndex = 0;
@@ -1540,6 +1543,115 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 }
 
+// EACH SIDE-SNOW FACE'S FOOT, KEPT OR ENDED: the cut's own answer, so the side snow's drift and the ground meet by one rule. The cut keeps the ground's
+// snow at its full height against a wall's foot where it found a wall foot (snow_area.h AvPxSnowCutOutline, kind kAvPxOutlineWallFoot) at least
+// FloodSnow::kWallHidesSnowFrom tall and the wall feet are kept (snow_cover.h AvPxSnowWallFoot_Keep): the very test flood_snow_view.h SetOutlineDistances
+// applies to the ground's corners. A face standing on such a stretch gets 1 (its drift climbs from the ground's top, floodSnowWall.psh); every other face
+// 0 (the ground's snow comes down to its floor at its foot, so no drift climbs it). A face stands on a stretch when the middle of its run along the ground
+// lies within kFaceOnFoot of it, flat, and the stretch's floor lies between the face's top and a little under its lowest corner. kept: one for each wall,
+// left empty when nothing can be kept (no cut, the feet ended, no wall list)
+static void WallFeetKept(FloodSnowSource const *source, std::vector<unsigned char> *kept)
+{
+	kept->clear();
+
+	if (!source->walls || source->wallCount < 1 || source->wallCount > kFloodSnowMostWalls || !AvPxSnowWallFoot_Keep() || AvPxSnowCutOutline.empty())
+	{
+		return;
+	}
+
+	kept->assign((size_t)source->wallCount, 0);
+	float const kFaceOnFoot = 20.0f;    // mm (ours, 2026-12-22): a wall's polygon stands on its floor's end within a few mm; 2 cm takes the slack
+	float const kUnderFoot = 50.0f;     // mm (ours): a floor's end this far under the face's lowest corner still holds it (a wall reaching a little below)
+	float const kSquare = 1000.0f;      // mm: the squares the kept stretches are listed by
+	float const kFarthest = 1.0e9f;     // mm: no level reaches this far (a place past it is skipped)
+	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+	std::unordered_map<uint64_t, std::vector<size_t> > keptBy;
+
+	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	{
+		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+
+		// (a place out past a billion mm is no level's: skipped before it is turned into a square's number, which it would overflow)
+		if (s.kind != kAvPxOutlineWallFoot || !(s.wallHeight >= FloodSnow::kWallHidesSnowFrom) || !(std::fabs(s.ax) < kFarthest) || !(std::fabs(s.az) < kFarthest) ||
+		    !(std::fabs(s.bx) < kFarthest) || !(std::fabs(s.bz) < kFarthest))
+		{
+			continue;
+		}
+
+		int const cx0 = (int)floorf((std::min(s.ax, s.bx) - kFaceOnFoot) / kSquare), cx1 = (int)floorf((std::max(s.ax, s.bx) + kFaceOnFoot) / kSquare);
+		int const cz0 = (int)floorf((std::min(s.az, s.bz) - kFaceOnFoot) / kSquare), cz1 = (int)floorf((std::max(s.az, s.bz) + kFaceOnFoot) / kSquare);
+
+		// a stretch over 4 km across is no wall's foot (the level's own numbers are hostile input: a bound, as SetOutlineDistances has)
+		for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096 && (cx1 - cx0) < 4096; cz++)
+		{
+			for (int cx = cx0; cx <= cx1; cx++)
+			{
+				keptBy[keyOf(cx, cz)].push_back(k);
+			}
+		}
+	}
+
+	for (int w = 0; w < source->wallCount; w++)
+	{
+		FloodSnowWallView const &wall = source->walls[w];
+
+		if (wall.corners < 3 || wall.corners > kFloodSnowMostCorners)
+		{
+			continue;
+		}
+
+		// the face's run along the ground: its corners lie on one line, flat (it is upright), so the middle of the two farthest along it; its top and its
+		// lowest corner (y grows down)
+		float const alongX = -(float)wall.outZ, alongZ = (float)wall.outX;
+		int lowest = 0, highest = 0;
+		float topY = (float)wall.y[0], footY = (float)wall.y[0];
+
+		for (int i = 1; i < wall.corners; i++)
+		{
+			float const at = (float)wall.x[i] * alongX + (float)wall.z[i] * alongZ;
+
+			if (at < (float)wall.x[lowest] * alongX + (float)wall.z[lowest] * alongZ)
+			{
+				lowest = i;
+			}
+
+			if (at > (float)wall.x[highest] * alongX + (float)wall.z[highest] * alongZ)
+			{
+				highest = i;
+			}
+
+			topY = std::min(topY, (float)wall.y[i]);
+			footY = std::max(footY, (float)wall.y[i]);
+		}
+
+		float const mx = 0.5f * ((float)wall.x[lowest] + (float)wall.x[highest]), mz = 0.5f * ((float)wall.z[lowest] + (float)wall.z[highest]);
+
+		if (!(std::fabs(mx) < kFarthest) || !(std::fabs(mz) < kFarthest))
+		{
+			continue;
+		}
+
+		auto const list = keptBy.find(keyOf((int)floorf(mx / kSquare), (int)floorf(mz / kSquare)));
+
+		if (list == keptBy.end())
+		{
+			continue;
+		}
+
+		for (size_t const k : list->second)
+		{
+			AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+			float const floorY = 0.5f * (s.ay + s.by);
+
+			if (FloodSnow::DistanceToSegment(mx, mz, s.ax, s.az, s.bx, s.bz) <= kFaceOnFoot && floorY >= topY && floorY <= footY + kUnderFoot)
+			{
+				(*kept)[(size_t)w] = 1;
+				break;
+			}
+		}
+	}
+}
+
 // THE LAYERS MADE: everything the flood and the snow draw from that is missing or has changed (the ground, once a map; the light and the map picture; the
 // fine open mask; the drapes; the trail picture; the side snow; the strips). Called at the level's start by AvPxFloodSnow_MakeOnCard, so the frames never
 // pay for the one-time parts, and each frame by AvPxFloodSnow_DrawOnCard, which then finds them made. countUpdate: whether the time it took counts as one of
@@ -1704,14 +1816,19 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		}
 	}
 
-	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again)
-	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
+	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again), and again when the cut is made anew (each face's foot
+	// takes the cut's answer, WallFeetKept)
+	if (source->snow && source->walls && source->wallCount > 0 &&
+	    (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || source->cutGroundVersion != wallsBuiltCut || !wallSnow.made))
 	{
 		made.clear();
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, AvPxSnowWallFoot_Keep(), &made);
+		std::vector<unsigned char> footKept;
+		WallFeetKept(source, &footKept);
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made);
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
+		wallsBuiltCut = source->cutGroundVersion;
 	}
 
 	// the strips: from the edges, whenever their number or what runs over changes (a cheap sum of both)

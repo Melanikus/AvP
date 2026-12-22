@@ -25,11 +25,10 @@ namespace FloodSnow
 	// How far the side snow floats off its face, in mm
 	static const float kWallStandOff = 8.0f;
 
-	// keepWallFeet: the cut's choice at a wall's foot (snow_cover.h AvPxSnowWallFoot_Keep). Where it keeps them, the ground's snow keeps its height against
-	// a wall at least kWallHidesSnowFrom tall over its floor (flood_snow_view.h SetOutlineDistances, from the wall feet found with the cut); elsewhere it
-	// comes down to its floor at the foot. A face takes the same rule from its own height (the lowest of its top corners over its foot, as the cut
-	// measures a wall: the lowest point of its top), so its drift stands only where the ground's snow stands full against it
-	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, bool keepWallFeet, std::vector<FloodSnowCorner> *out)
+	// footKept: one for each wall, 1 where the ground's snow keeps its full height against the face's foot, the cut's own answer (flood_snow_draw.cpp
+	// WallFeetKept: the wall feet the cut keeps, as flood_snow_view.h SetOutlineDistances keeps them for the ground's corners); null or short: none kept.
+	// Where it is not kept the ground's snow comes down to its floor at the foot, and no drift climbs the face (floodSnowWall.psh)
+	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, const std::vector<unsigned char> *footKept, std::vector<FloodSnowCorner> *out)
 	{
 		if (!walls || count < 1 || count > kFloodSnowMostWalls)
 		{
@@ -57,27 +56,7 @@ namespace FloodSnow
 			ox /= length;
 			oz /= length;
 			float const windward = wall.windward < 0.0f ? 0.0f : (wall.windward > 1.0f ? 1.0f : wall.windward);
-			// the face's height over its foot as the cut measures a wall: of the corners in its upper half, the lowest
-			float tallest = 0.0f;
-
-			for (int i = 0; i < wall.corners; i++)
-			{
-				tallest = std::fmax(tallest, (float)(wall.footY[i] - wall.y[i]));   // y grows down
-			}
-
-			float lowestTop = tallest;
-
-			for (int i = 0; i < wall.corners; i++)
-			{
-				float const over = (float)(wall.footY[i] - wall.y[i]);
-
-				if (over >= 0.5f * tallest)
-				{
-					lowestTop = std::fmin(lowestTop, over);
-				}
-			}
-
-			bool const keepsFoot = keepWallFeet && lowestTop >= kWallHidesSnowFrom;
+			bool const keepsFoot = footKept && (size_t)w < footKept->size() && (*footKept)[(size_t)w] != 0;
 			float const lean = 0.5f + 0.5f * windward + (keepsFoot ? 2.0f : 0.0f);
 
 			FloodSnowCorner corner[kFloodSnowMostCorners];

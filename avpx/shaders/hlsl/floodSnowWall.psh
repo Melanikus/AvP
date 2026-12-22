@@ -66,34 +66,20 @@ float readOpenRed(float2 uv)
     return opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain;
 }
 
-// The card's own depth (mm) read the same way, as the ground's shaders read it (floodSnowSnow.psh readDepth)
-float readDepth(float2 uv)
-{
-    float2 at = uv * Texels.xy - 0.5f;
-    float2 base = floor(at);
-    float2 f = at - base;
-    float2 corner = (base + 0.5f) * Texels.zw;
-    float a = tex2Dlod(DepthRead, float4(corner, 0.0f, 0.0f)).r;
-    float b = tex2Dlod(DepthRead, float4(corner + float2(Texels.z, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(DepthRead, float4(corner + float2(0.0f, Texels.w), 0.0f, 0.0f)).r;
-    float d = tex2Dlod(DepthRead, float4(corner + Texels.zw, 0.0f, 0.0f)).r;
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
-
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // THE GROUND AT THE FACE'S FOOT, read where the ground reads it: at this pixel's own place (the face is upright, so its foot is right under it), by
     // the ground vertex shader's own rule (floodSnowGround.vsh): the card's depth when the ground reads it, else with the cut the open cells' red, else the
     // plain red. One read, for the drift and the coat
     float2 footUv = (In.World.xz - MapPlace.xy) * MapPlace.zw;
-    float depth = Cut.y > 0.5f ? readDepth(footUv) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
+    float depth = Cut.y > 0.5f ? ReadCardDepth(DepthRead, footUv, Texels) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
     // the level's light, and (with the map's way) how open to the sky, read 50 cm out in front of the face as before (Tex0.zw); with the cut the face was
     // picked as open already (flood_snow_walls.h), and the map's 1 m green between two cells would step the coat once a cell along the face, so it isn't read
     float4 map = readMap(In.Tex0.zw);
     float open  = Cut.x > 0.5f ? 1.0f : smoothstep(0.3f, 0.7f, map.g);
     float level = map.b;
     // In.Down: the way out of the face times (0.5 + 0.5 x windward), plus 2 on its length where the ground keeps its height against the face's foot
-    // (flood_snow_walls.h keepsFoot)
+    // (flood_snow_walls.h keepsFoot, from flood_snow_draw.cpp WallFeetKept: the cut's own answer)
     float lean = length(In.Down);
     float footKept = step(2.0f, lean);
     float2 out2 = In.Down / max(lean, 0.0001f);
@@ -104,15 +90,16 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
     float2 onFace = float2(along, height) * 1000.0f;   // the face's own place, mm: along it, up it
 
-    // THE GROUND AT THE FOOT, by the ground's own sums (snowPools.fxh): its pool (over its line or not) and its top, the ground vertex shader's lift with
-    // its gate (a floor in front is flat, hold 1). Where the cut ends the ground's snow at the foot (a face under kWallHidesSnowFrom, or the foot ended
-    // by choice: flood_snow_walls.h keepsFoot), its shoulder brings it down to its floor there, so it has no top at the foot and no drift climbs the face
+    // THE GROUND AT THE FOOT, by the ground's own sums (snowPools.fxh): its pool (over its line or not) and its top, the ground vertex shader's lift
+    // (GroundLift) with its gate (PoolGate; a floor in front is flat, hold 1). Where the cut ends the ground's snow at the foot (flood_snow_draw.cpp
+    // WallFeetKept: not a kept wall foot), its shoulder there is shoulder(0) = 0, so it has no top at the foot and no drift climbs the face; where it is
+    // kept, shoulder(kShoulderReach) = 1, its full height
     float2 footSlope;
     float footNoise = spotNoiseAndSlope(In.World.xz, footSlope);
     float footOver = PoolOver(depth, footNoise, 1.0f);
-    float footGate = Cut.x > 0.5f ? smoothstep(kPoolLine, kPoolLine + 0.15f, max(footOver - length(footSlope) * Pools.x, saturate(depth / 120.0f) * 1.2f - 1.0f)) : 1.0f;
+    float footGate = Cut.x > 0.5f ? PoolGate(depth, footNoise, footSlope, 1.0f, Pools.x) : 1.0f;
     float footShoulder = Cut.x > 0.5f ? footKept : 1.0f;
-    float groundTop = MoundHeight(depth, footOver, In.World.xz) * footGate * footShoulder / 1000.0f;   // m over the foot
+    float groundTop = GroundLift(depth, footNoise, 1.0f, footShoulder * kShoulderReach, footGate, In.World.xz) / 1000.0f;   // m over the foot
     float footInPool = smoothstep(kPoolLine - 0.02f, kPoolLine + 0.02f, footOver) * footShoulder;      // the ground's snow stands at the foot here
 
     // THE DRIFT: from the foot up to a little over the ground's top, the top uneven by the pools' noise along the face (the foot's own noise: along the
