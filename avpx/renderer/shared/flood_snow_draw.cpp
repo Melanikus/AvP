@@ -465,6 +465,22 @@ namespace
 	unsigned long cardMostIndex = 0;
 	bool toldIndexFallback = false;
 
+	// The card asked once (indices32, cardMostIndex above), for every pass that draws indexed: the ground and the dusty stream. A card that won't answer
+	// takes no 32-bit indices and numbers no corner (0)
+	void AskCardIndices(LPDIRECT3DDEVICE9 device)
+	{
+		if (indices32 != 0)
+		{
+			return;
+		}
+
+		D3DCAPS9 caps;
+		bool const asked = device && SUCCEEDED(device->GetDeviceCaps(&caps));
+
+		indices32 = asked && caps.MaxVertexIndex > 0xFFFF ? 1 : -1;
+		cardMostIndex = asked ? (unsigned long)caps.MaxVertexIndex : 0;
+	}
+
 	// Whether this card's vertex shader can read a picture of 32-bit numbers (D3DFMT_R32F, the build-up's own on the card), asked once per device
 	// (ReleaseAll forgets it): 0 not asked yet, 1 yes, -1 no (the ground then reads the processor's depth, as before)
 	int cardVertexReads = 0;
@@ -597,12 +613,7 @@ namespace
 	// this many corners, or won't make the index buffer, gets the same triangles unindexed (each corner written out per triangle: Fill, as before the index)
 	bool FillIndexed(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const FloodSnow::SnowMesh &mesh)
 	{
-		if (indices32 == 0)
-		{
-			D3DCAPS9 caps;
-			indices32 = SUCCEEDED(device->GetDeviceCaps(&caps)) && caps.MaxVertexIndex > 0xFFFF ? 1 : -1;
-			cardMostIndex = indices32 == 1 ? (unsigned long)caps.MaxVertexIndex : 0;
-		}
+		AskCardIndices(device);
 
 		bool const fits = mesh.corners.size() <= (size_t)FloodSnow::Grid().groundVertices && mesh.indices.size() <= (size_t)FloodSnow::Grid().groundIndices
 			&& mesh.indices.size() % 3 == 0 && (mesh.corners.empty() || mesh.corners.size() - 1 <= (size_t)cardMostIndex);
@@ -1936,7 +1947,7 @@ namespace
 	}
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
-	// specks (kStreamSpecksALip, fewer when the lips are so many that kStreamMostSpecks would be passed: every lip keeps some); a lip that doesn't (a stretch of
+	// specks (kStreamSpecksALip, fewer when the lips are so many that the most the card numbers or kStreamMostSpecks would be passed, down to one; past that the later lips get none, counted in the log); a lip that doesn't (a stretch of
 	// no length, a number that is no number, a cell outside the map, no fall or one over 30 s, a foot not below the edge) is left out and counted. Said once
 	void MakeStream(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
 	{
@@ -1991,16 +2002,27 @@ namespace
 			}
 		}
 
-		int const each = good.empty() ? 0 : std::max(1, std::min(kStreamSpecksALip, kStreamMostSpecks / (int)std::min(good.size(), (size_t)kStreamMostSpecks)));
-		size_t const specks = std::min((size_t)kStreamMostSpecks, good.size() * (size_t)each);
+		// AS MANY SPECKS AS THE CARD CAN NUMBER: four corners a speck, numbered 0 to the card's highest corner number (D3DCAPS9.MaxVertexIndex, asked once
+		// with the ground's), in 32-bit indices where the card takes them and 16-bit ones where it doesn't (at most 65,536 corners then). A card that numbers
+		// no corner gets no stream
+		AskCardIndices(device);
+
+		bool const wide = indices32 == 1;
+		unsigned long const mostIndex = wide ? cardMostIndex : std::min(cardMostIndex, 0xFFFFul);
+		size_t const mostSpecks = std::min((size_t)kStreamMostSpecks, ((size_t)mostIndex + 1u) / 4u);   // (size_t: the card's 0xFFFFFFFF + 1 doesn't wrap)
+		int const each = good.empty() || mostSpecks == 0 ? 0 : std::max(1, std::min(kStreamSpecksALip, (int)(mostSpecks / std::min(good.size(), mostSpecks))));
+		size_t const specks = std::min(mostSpecks, good.size() * (size_t)each);
+		// past the cap (more lips than specks), the later lips get none: counted, not silent
+		size_t const lipsWithSpecks = each > 0 ? std::min(good.size(), (specks + (size_t)each - 1) / (size_t)each) : 0;
 		bool made = false;
 
 		if (specks > 0 && device)
 		{
 			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(specks * 4u * sizeof(StreamCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &streamCorners, NULL))
-				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(specks * 6u * sizeof(uint32_t)), D3DUSAGE_WRITEONLY, D3DFMT_INDEX32, D3DPOOL_MANAGED, &streamIndices, NULL));
+				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(specks * 6u * (wide ? sizeof(uint32_t) : sizeof(uint16_t))), D3DUSAGE_WRITEONLY, wide ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
+				                                       D3DPOOL_MANAGED, &streamIndices, NULL));
 			StreamCorner *corner = nullptr;
-			uint32_t *index = nullptr;
+			void *index = nullptr;
 
 			if (buffers && SUCCEEDED(streamCorners->Lock(0, 0, (void **)&corner, 0)))
 			{
@@ -2012,6 +2034,8 @@ namespace
 					for (size_t g = 0; g < good.size() && speck < specks; g++)
 					{
 						AvPxSnowStreamLip const &l = lips[good[g]];
+						// (the lip's cell was numbered on the build-up's map and is read here on the view's: the same map, as DrawStream holds it: the card's pictures
+						// are made at the build-up map's size, and the stream is drawn only when they are the view's size)
 						float const highU = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX, highV = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
 
 						for (int k = 0; k < each && speck < specks; k++, speck++)
@@ -2027,9 +2051,21 @@ namespace
 								v = { { x, y, z, phase }, { l.outX, l.outZ, l.footY, l.fallSeconds }, { highU, highV }, { l.footV, l.footHold, cornerAt[c][0], cornerAt[c][1] } };
 							}
 
+							// its square's two triangles (speck * 4 + 3 is at most the card's highest number: the specks were cut to it, above)
 							uint32_t const base = (uint32_t)(speck * 4u);
 							uint32_t const square[6] = { base, base + 1u, base + 2u, base, base + 2u, base + 3u };
-							memcpy(index + speck * 6u, square, sizeof(square));
+
+							for (int q = 0; q < 6; q++)
+							{
+								if (wide)
+								{
+									static_cast<uint32_t *>(index)[speck * 6u + (size_t)q] = square[q];
+								}
+								else
+								{
+									static_cast<uint16_t *>(index)[speck * 6u + (size_t)q] = (uint16_t)square[q];
+								}
+							}
 						}
 					}
 
@@ -2052,7 +2088,8 @@ namespace
 		}
 
 		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each ("
-			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(kStreamMostSpecks) + "); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
+			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(mostSpecks) + ": the card numbers corners up to " + std::to_string(cardMostIndex) + (wide ? ", 32-bit" : ", 16-bit")
+			+ " indices; " + std::to_string(good.size() - lipsWithSpecks) + " lips past that cap with none); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
 			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge, " + std::to_string(notHard)
 			+ " not on a hard angle (the floor doesn't drop away there: no specks)"
@@ -2228,6 +2265,8 @@ namespace
 		device->SetStreamSource(0, streamCorners, 0, sizeof(StreamCorner));
 		device->SetIndices(streamIndices);
 		device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, streamSpecks * 4u, 0, streamSpecks * 2u);
+		device->SetStreamSource(0, NULL, 0, 0);   // unbound, so a release after a lost device is held by nothing
+		device->SetIndices(NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
 
