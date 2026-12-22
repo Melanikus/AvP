@@ -44,6 +44,39 @@ namespace
 	};
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
+	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
+	double const kSnowSpread = 0.02;         // the share of a depth difference a thicker cell passes to a thinner neighbour in one step: the spots grow and join
+
+	// A number from 0 to 1 for a whole-number place, always the same for the same place (a hash: no game state, the same on every machine)
+	double Hash01(long long i, long long j)
+	{
+		unsigned long long h = (unsigned long long)i * 0x9E3779B97F4A7C15ULL ^ (unsigned long long)j * 0xC2B2AE3D27D4EB4FULL;
+		h ^= h >> 31;
+		h *= 0xBF58476D1CE4E5B9ULL;
+		h ^= h >> 29;
+		return (double)(h >> 11) / (double)(1ULL << 53);
+	}
+
+	// A smooth noise from 0 to 1 over the world's x, z, with bumps about size units apart (corners hashed, blended smoothly between them)
+	double Smooth01(double x, double z, double size)
+	{
+		double const u = x / size, v = z / size;
+		long long const i = (long long)std::floor(u), j = (long long)std::floor(v);
+		double fu = u - (double)i, fv = v - (double)j;
+		fu = fu * fu * (3.0 - 2.0 * fu);
+		fv = fv * fv * (3.0 - 2.0 * fv);
+		double const a = Hash01(i, j), b = Hash01(i + 1, j), c = Hash01(i, j + 1), d = Hash01(i + 1, j + 1);
+		return (a + (b - a) * fu) + ((c + (d - c) * fu) - (a + (b - a) * fu)) * fv;
+	}
+
+	// SPOTS THAT GROW AND JOIN (2026-12-22: the snow builds up as many little spots that grow and join, not one even sheet): how much
+	// of the snowfall lands on a cell, from a fixed noise of the world's x, z (bumps about 4 m and 1.5 m apart), 0.5 to 1.5 times the even share. The
+	// world's own place decides it, so two modules side by side agree at their border
+	float SnowShareAt(double x, double z)
+	{
+		double const n = 0.65 * Smooth01(x, z, 4000.0) + 0.35 * Smooth01(x + 7919.0, z - 3571.0, 1500.0);
+		return (float)(0.5 + n);
+	}
 	std::vector<std::deque<Falling> > falling;               // per lip
 
 	// Two cells of different maps side by side within a step: water runs between them as between two cells of one map
@@ -274,6 +307,7 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
 	waterDepth.clear();
+	snowShare.clear();
 	snowDepth.clear();
 	falling.clear();
 	links.clear();
@@ -482,6 +516,17 @@ void AvPxBuildUp_Make()
 		LogString("AvPx build-up: module " + std::to_string(r) + ": " + std::to_string(cells) + " cells, " + std::to_string(openHere) + " open");
 		waterDepth.push_back(std::vector<double>(cells, 0.0));
 		snowDepth.push_back(std::vector<double>(cells, 0.0));
+		std::vector<float> share(cells, 1.0f);
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				share[(size_t)cz * (size_t)m.cellsX + (size_t)cx] = SnowShareAt(m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize);
+			}
+		}
+
+		snowShare.push_back(std::move(share));
 		AvPxBuildUpModules.push_back(std::move(m));
 	}
 
@@ -705,7 +750,53 @@ void AvPxBuildUp_Step(double seconds)
 
 				if (snowing)
 				{
-					snow[c] = std::min<double>(snow[c] + added, kAvPxSnowFullDepth);
+					snow[c] = std::min<double>(snow[c] + added * snowShare[mi][c], kAvPxSnowFullDepth);
+				}
+			}
+
+			// THE SNOW SPREADS: a thicker cell passes a little of its difference to each thinner open neighbour within a step, so the thick spots
+			// grow outward and join (worked out first, then moved, as the water's flow)
+			if (snowing)
+			{
+				moved.assign(cells, 0.0);
+
+				for (int cz = 0; cz < m.cellsZ; cz++)
+				{
+					for (int cx = 0; cx < m.cellsX; cx++)
+					{
+						size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+						if (!m.open[c] || snow[c] <= 0.0)
+						{
+							continue;
+						}
+
+						int const sx[4] = { 1, -1, 0, 0 }, sz[4] = { 0, 0, 1, -1 };
+
+						for (int d = 0; d < 4; d++)
+						{
+							int const nx = cx + sx[d], nz = cz + sz[d];
+
+							if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+							{
+								continue;
+							}
+
+							size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+
+							if (m.open[o] && std::abs(m.groundY[o] - m.groundY[c]) <= kAvPxBuildUpStep && snow[c] > snow[o])
+							{
+								double const give = kSnowSpread * (snow[c] - snow[o]);
+								moved[c] -= give;
+								moved[o] += give;
+							}
+						}
+					}
+				}
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					snow[c] = std::min<double>(std::max(0.0, snow[c] + moved[c]), kAvPxSnowFullDepth);
 				}
 			}
 
@@ -776,6 +867,19 @@ void AvPxBuildUp_Step(double seconds)
 			for (size_t c = 0; c < cells; c++)
 			{
 				water[c] = std::min<double>(std::max(0.0, water[c] + moved[c]), kAvPxWaterFullDepth);
+			}
+		}
+
+		// THE SNOW ACROSS THE MAPS' BORDERS, as inside a map
+		if (snowing)
+		{
+			for (Link const &l : links)
+			{
+				double &sa = snowDepth[(size_t)l.m1][(size_t)l.c1];
+				double &sb = snowDepth[(size_t)l.m2][(size_t)l.c2];
+				double const give = kSnowSpread * (sa - sb);   // > 0: from a to b
+				sa = std::min<double>(std::max(0.0, sa - give), kAvPxSnowFullDepth);
+				sb = std::min<double>(std::max(0.0, sb + give), kAvPxSnowFullDepth);
 			}
 		}
 
