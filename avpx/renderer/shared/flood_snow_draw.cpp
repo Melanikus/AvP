@@ -1367,7 +1367,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// ground's snow (drawn after it, and tested only against the level) showed through it as thin bright lines. Only with the alpha test on (the stencil's
 		// case above), so a bare pixel (alpha 0) writes nothing. Its depth is pushed a hair away (a bias), so what lies on its very top (a cornice going on
 		// from it) still draws over it.
-		DWORD biasWas = 0, slopeBiasWas = 0;
+		DWORD biasWas = 0, slopeBiasWas = 0, zFuncWas = D3DCMP_LESSEQUAL;
 
 		if (stencil)
 		{
@@ -1381,6 +1381,15 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetRenderState(D3DRS_DEPTHBIAS, biasBits);
 			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slopeBiasBits);
 			ChangeZWriteEnable(ZWRITE_ENABLED);
+
+			// FOR THE GROUND THE DEPTH TAKES EACH PIXEL ONCE, NOT THE STENCIL. The stencil let the first snow drawn on a pixel take it, near or far: the ground
+			// is one mesh drawn in the map's order, so where snow farther off was drawn first, a nearer mound in front of it was left out and the far snow
+			// showed through it (a pale ghost of a mound with the far horizon through it). With the ground writing its depth, a depth test of "nearer only"
+			// keeps the nearest snow on each pixel, and where two pieces overlap at the same depth (the cells' 5 cm overlap) the second is left out as the
+			// stencil did. The stencil goes back on for the passes after the ground (they clear it first).
+			device->GetRenderState(D3DRS_ZFUNC, &zFuncWas);
+			device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESS);
+			device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
 		}
 
 		// each map's own picture, to both of the snow's shaders (the pixel shader's stage 0 and the vertex shader's first sampler), read bilinearly and
@@ -1470,6 +1479,8 @@ void AvPxFloodSnow_DrawOnCard()
 			ChangeZWriteEnable(ZWRITE_DISABLED);
 			device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
 			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slopeBiasWas);
+			device->SetRenderState(D3DRS_ZFUNC, zFuncWas);
+			device->SetRenderState(D3DRS_STENCILENABLE, TRUE);   // for the passes after the ground, as before (each clears it first)
 		}
 
 		// THE CORNICES (flood_snow_view.h BuildSnowDrapes): a rounded overhang of snow over the roofs' and ledges' edges, going on from the ground's own snow,
