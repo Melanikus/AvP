@@ -3,7 +3,8 @@
 // draws a drop: one small square with a crystal's picture on it (the atlas of 63 crystals, 8 by 8 slots of 128 pixels), made of three corners of a triangle big enough to hold the
 // square, with its place a way along its column by the time alone. Everything a flake does comes from its own two random numbers (its rank and its phase) and the clock: nothing is
 // kept for a flake on the processor.
-//   Dropping: each flake has its own fall speed, 0.7 to 1.4 metres a second.
+//   Dropping: each flake has its own fall speed, 2.5 to 4 metres a second (a storm), and only the lowest 26 metres of its column: a flake is born there and fades in, so the air
+//   round the player is full of flakes whatever the height of the sky (a column 60 metres tall would hold one flake in all its length).
 //   Spinning: each turns in its own plane at its own rate, either way.
 //   Flipping (a third of them): it tumbles about its own axis in its plane, drawn as a square squashed along the perpendicular by the cosine of the tumble, so it goes edge-on and
 //   back, brighter face-on.
@@ -62,9 +63,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float hRateA = Hash(seed + 10.0f);
     float hRateB = Hash(seed + 11.0f);
 
-    // Dropping: its own speed, 0.7 to 1.4 metres a second (a unit is a millimetre)
-    float speed = 700.0f + hSpeed * 700.0f;
-    float down  = frac(t * speed / max(fall, 1.0f) + In.Drop.y) * fall;
+    // Dropping: its own speed, 2.5 to 4 metres a second (a unit is a millimetre), down the lowest 26 metres of its column
+    float speed = 2500.0f + hSpeed * 1500.0f;
+    float band  = min(fall, 26000.0f);
+    float along01 = frac(t * speed / max(band, 1.0f) + In.Drop.y);
+    float down  = (fall - band) + along01 * band;
+    float crystal = step(Hash(seed + 12.0f), Look.w);   // a crystal, or a clump (the share is the launch word's)
 
     // Its place now: down its column (the rain's slant, so it stops where the roof map says), and what its kind adds
     float3 at = float3(In.Column.x + In.Drop.w * down, In.Column.z + down, In.Column.y + In.Door.z * down);
@@ -103,7 +107,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float spinAt = t * (hSpin - 0.5f) * 3.2f + turn;
     float2 r = float2(q.x * cos(spinAt) - q.y * sin(spinAt), q.x * sin(spinAt) + q.y * cos(spinAt));
 
-    float  size   = 38.0f + hSize * 42.0f;   // its half-width in units: 4 to 8 centimetres, big enough to see its crystal from a way off
+    // its half-width in units: a crystal 7 to 14 centimetres, so one that passes near the camera reads as a crystal; a clump 2 to 5, a snow ball
+    float  size   = lerp(22.0f + hSize * 30.0f, 70.0f + hSize * 70.0f, crystal);
     float3 right  = WorldToView[0].xyz;
     float3 up     = WorldToView[1].xyz;
     float3 here   = at + (right * r.x + up * r.y) * size;
@@ -128,11 +133,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // A tumbling flake catches a little more light face-on than edge-on
     float light = lerp(1.0f, 0.65f + 0.35f * abs(cos(tumble)), flipper);
-    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f));
+    // born and landing softly: faded in over the first of its fall in the band, out over the last of it
+    float fade = saturate(along01 / 0.06f) * saturate((1.0f - along01) / 0.03f);
+    Out.Diffuse  = float4(light, light, light, 0.95f * saturate(share * 2.0f) * fade);
     Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
     Out.Texture  = p;
     // The atlas: slots 0 to 47 are single crystals, 48 to 62 are clumps (63 is empty); each flake is a crystal or a clump by the share, then any slot of that kind
-    float crystal = step(Hash(seed + 12.0f), Look.w);
     float cellIndex = crystal * floor(hSlot * 48.0f) + (1.0f - crystal) * (48.0f + floor(hSlot * 15.0f));
     Out.Cell = float2(cellIndex - 8.0f * floor(cellIndex / 8.0f), floor(cellIndex / 8.0f));
 

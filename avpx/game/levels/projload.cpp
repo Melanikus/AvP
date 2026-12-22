@@ -5287,7 +5287,7 @@ void AvPxData_ForgetLevel()
 
 // THE WEATHER ON EVERY MODULE (-renderweather=rain|snow, the rain and snow proof of concept; added 2026-12-22 for the AvP port, avpx_weather_ask.h). When the run asked for weather,
 // every real module of the level that has no AVPXRAIN record of its own is added to AvPxRainModules after the records the level has, in the module array's order (its place - 1 as
-// its index), at the rain's own box (the module's world box), Colony's density (intensity 0) and stock's drift (windLean -1). A module whose box is empty or past the reader's
+// its index), at the rain's own box (the module's world box), the density the run asked for (-renderweatherdensity=; 1000 flakes or 150 drops for each 100 square metres of open sky when it did not) and stock's drift (windLean -1). A module whose box is empty or past the reader's
 // bounds (each side more than 0, every number within +-2^24: Tao 3) is left out and the count says so. The roof maps, the drops' shares and the drawing all read AvPxRainModules,
 // so they follow: the weather falls on every module's open cells and never under a roof.
 static void AddEveryModuleToTheWeather(char const *file)
@@ -5363,7 +5363,7 @@ static void AddEveryModuleToTheWeather(char const *file)
 		kept.xMax = (int)high[0];
 		kept.yMax = (int)high[1];
 		kept.zMax = (int)high[2];
-		kept.intensity = 0;       // Colony's density
+		kept.intensity = AvPxWeather_DensityPer100(AvPxWeather_Ask()) * 100;   // drops or flakes for each 100 square metres of open sky, in hundredths (a version 2 record's): 1 to 1000 a hundred, so 100 to 100000
 		kept.windDirection = 0;
 		kept.windLean = -1;       // stock's drift
 		kept.firstDrop = kept.drops = 0;
