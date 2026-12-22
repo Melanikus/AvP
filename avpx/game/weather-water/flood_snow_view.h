@@ -971,11 +971,15 @@ namespace FloodSnow
 
 			if (RimIsOfThisGround(floors, g, f, x, z))
 			{
-				// a corner of the 5 cm the pieces are grown past a rim lies OUTSIDE it: there the snow is nothing (distance 0), whatever its distance to the line
+				// a corner of the 5 cm the pieces are grown past a rim lies OUTSIDE it: there the snow is nothing (distance 0), whatever its distance to the line.
+				// Only within that grow of the line (kSnowGrow): a corner farther out across it is on other ground (the far side of a gap, a beam's shadow or an
+				// opening, the same height within kRimStep, or a concave floor's other arm) and takes its true distance. Without that limit every such corner
+				// within the rim's reach of its 1 m cell read 0: its snow went see-through and flat to the floor in a band stepped by the cells (fixed 2026-12-22)
 				const float ex = g.bx - g.ax, ez = g.bz - g.az;
 				const float length2 = ex * ex + ez * ez;
 				const float along = length2 > 0.0f ? ((x - g.ax) * ex + (z - g.az) * ez) / length2 : 0.0f;
-				const bool outside = along >= 0.0f && along <= 1.0f && (x - g.ax) * g.outX + (z - g.az) * g.outZ > 0.0f;
+				const float beyond = (x - g.ax) * g.outX + (z - g.az) * g.outZ;   // how far past the line (the way out is a unit length)
+				const bool outside = along >= 0.0f && along <= 1.0f && beyond > 0.0f && beyond <= kSnowGrow + 1.0f;
 				const float d = outside ? 0.0f : DistanceToSegment(x, z, g.ax, g.az, g.bx, g.bz);
 
 				best = d < best ? d : best;
