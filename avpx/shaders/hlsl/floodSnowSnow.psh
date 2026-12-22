@@ -113,17 +113,8 @@ float readFine(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
-// THE SNOW'S SPOTS AND MOUNDS: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
+// THE SNOW'S SPOTS AND MOUNDS, AND THE SHOULDER: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
 #include "snowPools.fxh"
-
-// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
-// floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
-// rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
-float shoulder(float v)
-{
-    float t = saturate(v / 360.0f);
-    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
-}
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {

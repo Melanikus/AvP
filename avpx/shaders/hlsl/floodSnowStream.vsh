@@ -8,12 +8,12 @@
 //   - in each fall it is there or not by the lip's FLOW, the snow the card shed over that lip in its last step (snowCardShed.psh): with none, none falls;
 //     at the full flow, every speck of the lip falls. So the stream is as thick as the snow crossing the edge, and its specks a little bigger and
 //     brighter as it thickens;
-//   - the snow's top at the foot is the ground's own (floodSnowGround.vsh's lift: the pools' sums of snowPools.fxh, the shoulder and the gate), read from
+//   - the snow's top at the foot is the ground's own (snowPools.fxh GroundLift, the one the ground's corners are lifted by), read from
 //     the card's depth at the lip's low cell, so a speck lands on the top that is drawn, not in it or over it.
 // A speck is a square of a few pixels whatever its distance. One that is not falling, or past the farthest drawn, is put behind the eye (drawn nowhere).
 // Nothing is read back: only the time moves, and the card's pictures are read here.
 
-#include "snowPools.fxh"   // the pools and mounds, the same sums as the ground's (keep the two reading the same file)
+#include "snowPools.fxh"   // the pools, mounds, shoulder, gate and lift: the ground's own (keep the two reading the same file)
 
 struct VS_INPUT
 {
@@ -37,13 +37,6 @@ float4 Stream            : register(c13);   // x: the flow (mm a second) at whic
 float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z: how far a speck drifts out over its fall (mm); w: 1 when the card's depth is there to read
 sampler2D Shed           : register(s0);    // the vertex shader's first sampler: the card's flow over each lip (AvPxSnowCard_Shed), mm a second
 sampler2D DepthRead      : register(s1);    // its second: the card's snow depth, mm (AvPxSnowCard_Read)
-
-// THE SHOULDER: floodSnowGround.vsh's (keep the two the same): 0 at the snow's end, a quarter circle, the full height 36 cm in
-float shoulder(float v)
-{
-    float t = saturate(v / 360.0f);
-    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
-}
 
 // Whether a place in a picture lies inside it (a place from outside the picture, from a hostile level's list, reads as nothing: Tao 3)
 float InPicture(float2 uv)
@@ -71,10 +64,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(foot, noiseSlope);
     float hold = saturate(In.Foot.y);
-    float overPool = PoolOver(depth, noise, hold);
-    float lowest = max(overPool - hold * length(noiseSlope) * Pools.x, saturate(depth / 120.0f) * 1.2f - hold);
-    float gate = smoothstep(kPoolLine, kPoolLine + 0.15f, lowest);
-    float lift = MoundHeight(depth, PoolOver(depth, noise, 1.0f), foot) * hold * shoulder(In.Foot.x) * gate;
+    float gate = PoolGate(depth, noise, noiseSlope, hold, Pools.x);
+    float lift = GroundLift(depth, noise, hold, In.Foot.x, gate, foot);   // the ground's own top there (snowPools.fxh), not a copy
     float landY = In.Fall.z - StreamMore.x - lift;       // above is less y
 
     // THE FALL: from rest at the lip to the snow's top in the fall's time, drifting out over the drop

@@ -61,9 +61,6 @@ float4 readMap(float2 uv, out float openRed)
     return plain;
 }
 
-// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
-// floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
-// rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
 // The fine mask at uv (0 to 1 across the map), blended from its four nearest texels by hand, as readMap (floodSnowSnow.psh has the same)
 // The card's own depth (mm) at uv, blended from its four nearest texels by hand, as readMap (a card's vertex reads of a float picture are nearest only)
 float readDepth(float2 uv)
@@ -88,12 +85,6 @@ float readFine(float2 uv)
     float c = tex2Dlod(Fine, float4(low + float2(0.0f, FineSize.w), 0.0f, 0.0f)).r;
     float d = tex2Dlod(Fine, float4(low + FineSize.zw, 0.0f, 0.0f)).r;
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
-
-float shoulder(float v)
-{
-    float t = saturate(v / 360.0f);
-    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
 }
 
 VS_OUTPUT vs_main(in VS_INPUT In)
@@ -122,19 +113,13 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // smooth curve) OR where the corners' Pool, laid straight across the triangle, is 1 mm or more; anywhere else it leaves the pixel out and the floor
     // shows. So at any edge of what is drawn Pool is at most 1 mm, and the lift (never over Pool) too: the sheet's edge lies on its floor, never hanging,
     // on any size of triangle. Pool is the lift with the slope's hold in the noise (a steep floor keeps its thin coat).
-    // THE GATE: a corner is lifted (its Pool and its lift alike) only where no pool's line can come within a piece of the cut's width of it (Pools.x:
-    // its grid cell x 1.42). How low `over` can be that near is worked out from how fast the noise changes here (to the first order), and is never under
-    // its value where the noise is at its highest (1). Then the corner's triangles lie inside the curve, and the curve is the outline that shows, not a
-    // triangle's straight side. Near its outline a pool lies flat on its floor and the pixel shader's own mound lights it round; it rises where it is
-    // wider than about two pieces' width, and when the last bare place has closed the gate opens everywhere over the next 15 mm or so of depth. With the
-    // map's way or the stencil there is no gate
+    // THE GATE: a corner is lifted (its Pool and its lift alike) only where no pool's line can come within a piece of the cut's width of it (snowPools.fxh
+    // PoolGate says how and why). With the map's way or the stencil there is no gate
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
-    float overPool = PoolOver(depth, noise, hold);
-    float lowest = max(overPool - hold * length(noiseSlope) * Pools.x, saturate(depth / 120.0f) * 1.2f - hold);
-    float gate = FineOn.y > 1.5f ? smoothstep(kPoolLine, kPoolLine + 0.15f, lowest) : 1.0f;
-    float pool = MoundHeight(depth, overPool, In.Position.xz) * cover * shoulder(rimDistance) * gate;
-    float lift = MoundHeight(depth, PoolOver(depth, noise, 1.0f), In.Position.xz) * cover * hold * shoulder(rimDistance) * gate;
+    float gate = FineOn.y > 1.5f ? PoolGate(depth, noise, noiseSlope, hold, Pools.x) : 1.0f;
+    float pool = MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz) * cover * shoulder(rimDistance) * gate;
+    float lift = GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz) * cover;
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
