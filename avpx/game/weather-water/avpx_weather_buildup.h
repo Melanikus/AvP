@@ -1,9 +1,11 @@
 // avpx_weather_buildup.h: THE BUILD-UP MAPS of AvPx's rain and snow proof (2026-12-22): how deep the water and the snow lie on each open cell of every
 // weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 by Melanikus for the AvP port.
 //
-// WHAT IT IS. Every weathered module (the launch words: avpx_weather_ask.h) has one map, on its roof map's cells (avpx_rain_roofs.h: 1 m squares
-// of the module's x, z). A cell whose roof-map line meets a face up inside the module (its ground, a roof's top, a ledge) is OPEN and holds a depth
-// of water and of snow; a cell under a roof is COVERED and holds nothing. Its ground is the roof map's stop: where a drop dies.
+// WHAT IT IS. ONE map for the whole level (since 2026-12-22: one connected thing, no seams between modules), in 1 m squares lined up with the world,
+// over every weathered module (the launch words: avpx_weather_ask.h). Each cell drops a line from the level's sky, a few units off its middle, and
+// the first face it meets is its ground: a floor, a roof's top, or the back of a one-sided roof. When that face lies inside a weathered module's
+// box the cell is OPEN and holds a depth of water and of snow; a cell with nothing under the sky holds nothing. AvPxBuildUpModules holds that
+// one map (its module is -1); the readers may still loop over it.
 //   - SNOW rises on every open cell at the build-up's rate (full depth in 3600 / N seconds, N the multiplier). At an edge, past
 //     kAvPxSnowLipHold, the excess falls off as a clump to the cell below.
 //   - WATER rises at the same rate and runs to lower neighbours by the height of its surface (its ground less its depth: y grows down), so
@@ -40,7 +42,7 @@ enum AvPxBuildUpLayer
 // One module's map
 struct AvPxBuildUpModule
 {
-	int module;                  // the weathered module's place in AvPxRainModules (and in AvPxRainRoofs, whose map this is built on)
+	int module;                  // -1: the one map of the whole level
 	int cellsX, cellsZ;          // cells across x, along z
 	int originX, originZ;        // world x, z of the low corner of cell (0, 0) (the module's xMin, zMin)
 	int cellSize;                // a cell's side, world units (the roof map's: 1000)
