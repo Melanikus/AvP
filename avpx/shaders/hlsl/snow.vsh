@@ -3,7 +3,7 @@
 // draws a drop: one small square with a crystal's picture on it (the atlas of 63 crystals, 8 by 8 slots of 128 pixels), made of three corners of a triangle big enough to hold the
 // square, with its place a way along its column by the time alone. Everything a flake does comes from its own two random numbers (its rank and its phase) and the clock: nothing is
 // kept for a flake on the processor.
-//   Dropping: each flake has its own fall speed, 2.5 to 4 metres a second (a storm), and only the lowest 26 metres of its column: a flake is born there and fades in, so the air
+//   Dropping: each flake has its own fall speed, 2.5 to 4 metres a second (a storm), and only the lowest 12 metres of its column: a flake is born there and fades in, so the air
 //   round the player is full of flakes whatever the height of the sky (a column 60 metres tall would hold one flake in all its length).
 //   Spinning: each turns in its own plane at its own rate, either way.
 //   Flipping (a third of them): it tumbles about its own axis in its plane, drawn as a square squashed along the perpendicular by the cosine of the tumble, so it goes edge-on and
@@ -63,9 +63,9 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float hRateA = Hash(seed + 10.0f);
     float hRateB = Hash(seed + 11.0f);
 
-    // Dropping: its own speed, 2.5 to 4 metres a second (a unit is a millimetre), down the lowest 26 metres of its column
+    // Dropping: its own speed, 2.5 to 4 metres a second (a unit is a millimetre), down the lowest 12 metres of its column
     float speed = 2500.0f + hSpeed * 1500.0f;
-    float band  = min(fall, 26000.0f);
+    float band  = min(fall, 12000.0f);
     float along01 = frac(t * speed / max(band, 1.0f) + In.Drop.y);
     float down  = (fall - band) + along01 * band;
     float crystal = step(Hash(seed + 12.0f), Look.w);   // a crystal, or a clump (the share is the launch word's)

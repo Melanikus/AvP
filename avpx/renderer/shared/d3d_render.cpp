@@ -5563,8 +5563,8 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 
 	// A STORM ROUND THE EYE (the rain and snow proof of concept, 2026-12-22): when the run asked for weather on every module, the pool is not shared out by open area alone, which would
 	// give a level's far corners the flakes the player stands in. Each module's intensity is weighted by how far its box is from the camera, the player's place when this is first made:
-	// whole within 60 metres, down to a twentieth at 200 metres and more. The pool is the same; most of it falls where he is
-	std::vector<char> nearEye((size_t)count, 0);   // the modules within 60 metres of the eye, for the log
+	// whole within 35 metres, down to a twentieth at 120 metres and more. The pool is the same; most of it falls where he is
+	std::vector<char> nearEye((size_t)count, 0);   // the modules within 35 metres of the eye, for the log
 
 	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
 	{
@@ -5576,10 +5576,10 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 			double const dx = eyeX < box.xMin ? box.xMin - eyeX : (eyeX > box.xMax ? eyeX - box.xMax : 0.0);
 			double const dz = eyeZ < box.zMin ? box.zMin - eyeZ : (eyeZ > box.zMax ? eyeZ - box.zMax : 0.0);
 			double const away = sqrt(dx * dx + dz * dz);
-			double const weight = away <= 60000.0 ? 1.0 : (away >= 200000.0 ? 0.05 : 1.0 - 0.95 * (away - 60000.0) / 140000.0);
+			double const weight = away <= 35000.0 ? 1.0 : (away >= 120000.0 ? 0.05 : 1.0 - 0.95 * (away - 35000.0) / 85000.0);
 
 			intensities[(size_t)r] = intensities[(size_t)r] > 0 ? (int)(intensities[(size_t)r] * weight) + 1 : 0;
-			nearEye[(size_t)r] = away <= 60000.0 ? 1 : 0;
+			nearEye[(size_t)r] = away <= 35000.0 ? 1 : 0;
 		}
 	}
 
@@ -5597,7 +5597,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 
 	rainWorldPool = pool;
 
-	// THE STORM, in numbers, for the log: the flakes within 60 metres of the eye, the open sky they fall from, and what that makes in the air (their column is the lowest 26 metres of the fall)
+	// THE STORM, in numbers, for the log: the flakes within 35 metres of the eye, the open sky they fall from, and what that makes in the air (their column is the lowest 12 metres of the fall)
 	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
 	{
 		long long nearDrops = 0, nearArea = 0;
@@ -5613,10 +5613,10 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 
 		double const squareMetres = (double)nearArea / 1000000.0;
 
-		LogString("AvPx weather: " + std::to_string(pool) + " " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "flakes" : "drops") + " in the level; within 60 metres of the eye "
+		LogString("AvPx weather: " + std::to_string(pool) + " " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "flakes" : "drops") + " in the level; within 35 metres of the eye "
 		          + std::to_string(nearDrops) + " from " + std::to_string((long long)squareMetres) + " square metres of open sky: "
 		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres : 0.0) + " for each square metre, about "
-		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres / 26.0 : 0.0) + " for each cubic metre of air above it");
+		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres / 12.0 : 0.0) + " for each cubic metre of air above it");
 	}
 
 	if (pool <= 0)
