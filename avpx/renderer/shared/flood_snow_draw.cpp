@@ -1810,7 +1810,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
 	{
 		made.clear();
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &made);
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, AvPxSnowWallFoot_Keep(), &made);
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
@@ -2575,13 +2575,36 @@ void AvPxFloodSnow_DrawOnCard()
 
 				// the picture's size, for the shader's own blend of the four nearest texels (c20: texels across and along, and one over each); the card
 				// does not filter a 16-bit picture
+				// THE SAME DEPTH AND POOLS AS THE GROUND (floodSnowWall.psh): the card's own depth when the ground reads it for this map (the same test as
+				// the ground's, above), and the ground's gate width, so the side snow works out the ground's pools and top with the ground's own sums
+				// (c23, MapPlace: the map's corner in the world and 1 over its width and length in mm, so the shader reads the ground at the pixel's own place,
+				// the face's foot line, where the ground's corners there read it; all 0 when the map has no size, which reads its first texel)
+				bool wallDepthFromCard = false;
+				float wallMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
 				if (m.first >= 0 && m.first < source->count)
 				{
 					FloodSnowModuleView const &mv = source->modules[m.first];
 					float const texels[4] = { (float)mv.cellsX, (float)mv.cellsZ, mv.cellsX > 0 ? 1.0f / mv.cellsX : 0.0f, mv.cellsZ > 0 ? 1.0f / mv.cellsZ : 0.0f };
 					device->SetPixelShaderConstantF(20, texels, 1);
+					wallDepthFromCard = byCut && cardDepth && cardDepthX == (UINT)mv.cellsX && cardDepthZ == (UINT)mv.cellsZ;
+
+					if (mv.cellsX > 0 && mv.cellsZ > 0 && mv.cellSize > 0)
+					{
+						wallMapPlace[0] = (float)mv.originX;
+						wallMapPlace[1] = (float)mv.originZ;
+						wallMapPlace[2] = 1.0f / ((float)mv.cellsX * (float)mv.cellSize);
+						wallMapPlace[3] = 1.0f / ((float)mv.cellsZ * (float)mv.cellSize);
+					}
 				}
 
+				device->SetPixelShaderConstantF(23, wallMapPlace, 1);
+
+				float const wallDepth[4] = { byCut ? 1.0f : 0.0f, wallDepthFromCard ? 1.0f : 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Cut: x the cut, y the card's depth
+				device->SetPixelShaderConstantF(21, wallDepth, 1);
+				float const wallPools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Pools (the ground's c12)
+				device->SetPixelShaderConstantF(22, wallPools, 1);
+				device->SetTexture(3, wallDepthFromCard ? cardDepth : NULL);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 
@@ -2597,7 +2620,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 				Draw(device, wallSnow);
 				device->SetRenderState(D3DRS_ALPHABLENDENABLE, wallBlendWas);
-				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth and open beside each from the 1 m map (red, green)");
+				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth beside each from the card where the ground reads it, else the 1 m map (red), and the ground's own pools (snowPools.fxh)");
 				break;
 			}
 		}
