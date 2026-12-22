@@ -200,6 +200,30 @@ static std::vector<std::pair<std::string, std::string> > WordsForThePicture(cons
 	return items;
 }
 
+// The words of the XMP packet, which Windows' file Properties shows (Title, Tags, Program name): the mark's number, time, level, place and view as the title, the level,
+// the species and the build as tags, and the program with its build. Only numbers and the level's and build's own names: nothing of the player (added 2026-12-22).
+static void XmpForThePicture(std::string *title, std::vector<std::string> *tags, std::string *tool)
+{
+	std::string build = BuildIdentity_Lines();
+	size_t const end = build.find('\n');
+
+	if (end != std::string::npos)
+	{
+		build.erase(end);
+	}
+
+	char text[300];
+	_snprintf(text, sizeof(text) - 1, "MARK %d at %02d:%02d:%02d: %s, (%d,%d,%d), facing %d, pitch %d", moment.number, moment.hours, moment.minutes, moment.seconds,
+		moment.level ? moment.level : "", moment.x, moment.y, moment.z, moment.facing, moment.pitch);
+	text[sizeof(text) - 1] = '\0';
+	*title = text;
+	tags->clear();
+	tags->push_back(std::string(moment.level ? moment.level : ""));
+	tags->push_back(std::string(moment.species ? moment.species : ""));
+	tags->push_back(build);
+	*tool = "AvPx, " + build;
+}
+
 // The frame as it is now, as a PNG in memory, from the game's own picture of it: never the desktop. Gives back NULL if it can't be made.
 static ID3DXBuffer *PictureOfThisFrame(LPDIRECT3DDEVICE9 device)
 {
@@ -264,7 +288,14 @@ void Mark_EndFrame(LPDIRECT3DDEVICE9 device)
 
 			if (!moment.page && MarkPng_AddText(bytes, (size_t)picture->GetBufferSize(), WordsForThePicture(lineForThePicture), &withWords))
 			{
-				saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), withWords.data(), (unsigned long)withWords.size());
+				// and the XMP packet, so that Windows' Properties shows the mark; if it cannot be added, the picture goes with its text chunks only
+				std::string xmpTitle;
+				std::vector<std::string> xmpTags;
+				std::string xmpTool;
+				std::vector<uint8_t> withXmp;
+				XmpForThePicture(&xmpTitle, &xmpTags, &xmpTool);
+				std::vector<uint8_t> const &toWrite = MarkPng_AddXmp(withWords.data(), withWords.size(), xmpTitle, xmpTags, xmpTool, &withXmp) ? withXmp : withWords;
+				saved = Mark_WritePicture(Mark_PictureName(folder, moment.number), toWrite.data(), (unsigned long)toWrite.size());
 			}
 			else
 			{
