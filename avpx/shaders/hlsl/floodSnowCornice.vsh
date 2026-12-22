@@ -15,7 +15,8 @@ struct VS_INPUT
 {
     float3 Position : POSITION;    // on the lip's line, at the lip's height
     float4 Tex0     : TEXCOORD0;   // x: below 0, a point back on the roof (minus its share of the way back); from 0 up, an arc point (how far round the arc, 0 to 1)
-                                   // z: how far down the face may go, mm (0 where nothing stands under the lip); w: 1 where a wall stands right under the lip
+                                   // y: how far the ground falls at the lip, mm; z: how far down the face may go, mm (0 where nothing stands under the lip)
+                                   // w: the taper at the stretch's ends (0 at a lone end, 1 further in), plus 2 where a wall stands right under the lip
     float2 Down     : TEXCOORD1;   // the way out over the lip, a unit vector in x and z
 };
 
@@ -103,16 +104,22 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float2 roofUv;
     float roofTop = groundLift(In.Position.xz - down * 500.0f, roofUv);
 
-    // along the lip a slow noise, so the overhang is not an even bar: more here, less there
-    float rag = 0.6f + 0.4f * valueNoise(In.Position.xz / 380.0f + float2(7.1f, 2.3f));
+    // along the lip a slow noise (a metre or more between its highs), so the overhang is not an even bar: a little more here, a little less there
+    float rag = 0.75f + 0.25f * valueNoise(In.Position.xz / 1100.0f + float2(7.1f, 2.3f));
+
+    // how big the cornice is at all: smaller the lower the step (a step of a few decimetres has a small lip, not a roll), and tapering away at an end of the stretch
+    // that no other lip carries on from, so it does not stop short as a cut roll
+    bool face = In.Tex0.w >= 1.5f;
+    float taper = In.Tex0.w - (face ? 2.0f : 0.0f);
+    float size = taper * (0.25f + 0.75f * smoothstep(150.0f, 500.0f, In.Tex0.y));
 
     // the body of the cornice is the roof's snow, a half cell back from the lip, where the ground's own coat has not yet thinned toward the edge; the thickness is held to
     // the snow at the lip (its underside never hangs far under the lip's level), so it is a lip of snow that rounds over, not a sheet that hangs
     float body = max(lipTop, roofTop * 0.6f);
-    float reach = min(body * 0.55f, 300.0f) * rag;
-    float thick = min(min(body * 1.15f, 450.0f) * (0.8f + 0.2f * rag), lipTop * 1.2f + 15.0f);
+    float reach = min(body * 0.55f, 300.0f) * rag * size;
+    float thick = min(min(body * 1.15f, 450.0f) * (0.8f + 0.2f * rag), lipTop * 1.2f + 15.0f) * size;
     float room = In.Tex0.z;
-    thick = In.Tex0.w > 0.5f ? min(thick, lipTop + room) : thick;   // with a wall under the lip, never past its foot
+    thick = face ? min(thick, lipTop + room) : thick;   // with a wall under the lip, never past its foot
 
     // THE ARC: a half ellipse over the lip, level where it leaves the roof, a rounded nose, and back under
     float angle = max(code, 0.0f) * 3.14159265f;
@@ -144,7 +151,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // how much cornice there is: none where the snow is a few mm deep; and, along the back, none at the first point, growing to all of it where the arc starts, so the
     // cornice comes out of the ground's snow and shows no seam
     float backFade = back ? saturate(1.0f + code * 1.0f) : 1.0f;
-    Out.Under = float4(back ? 0.0f : smoothstep(0.45f, 1.0f, code), saturate(lipTop / 30.0f) * backFade, 0.0f, 0.0f);
+    Out.Under = float4(back ? 0.0f : smoothstep(0.45f, 1.0f, code), saturate(lipTop / 30.0f) * saturate(size * 3.0f) * backFade, 0.0f, 0.0f);
 
     return Out;
 }
