@@ -31,6 +31,7 @@ std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 AvPxTrailMap AvPxTrail;
+std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 
@@ -733,6 +734,7 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
 	AvPxBuildUpWalls.clear();
+	AvPxBuildUpDoorBoxes.clear();
 	snowCap.clear();
 	waterDepth.clear();
 	snowShare.clear();
@@ -1083,6 +1085,7 @@ void AvPxBuildUp_Make()
 		b.y0 -= 1000.0;
 		b.y1 += 1000.0;
 		doorBoxes.push_back(b);
+		AvPxBuildUpDoorBoxes.push_back({ (float)b.x0, (float)b.y0, (float)b.z0, (float)b.x1, (float)b.y1, (float)b.z1 });
 	}
 
 	// TWO PLACES TO LOOK FROM, for the runs that film the side snow (said in the log): the tall wall nearest the map's middle with open ground 6 m in front

@@ -120,6 +120,15 @@ struct AvPxTrailMap
 
 extern AvPxTrailMap AvPxTrail;
 
+// THE DOORWAYS (2026-12-22): each door's box (its faces' corners), grown 1.2 m across and 1 m up and down, in world units (y down). The side snow is
+// cut away inside them per pixel, so no face that borders a doorway's opening shows snow there, however big the face
+struct AvPxBuildUpDoorBox
+{
+	float x0, y0, z0, x1, y1, z1;
+};
+
+extern std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
+
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip
 {
