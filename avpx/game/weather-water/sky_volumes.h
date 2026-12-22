@@ -529,4 +529,7 @@ extern std::vector<FloodSnowCorner> AvPxSkyVolumes;
 extern unsigned AvPxSkyVolumesVersion;
 void AvPxSkyVolumes_Build();
 
+// The level's polygons with its doors SHUT (see avpx_rain_roofs_level.cpp): for whoever needs the floors and roofs as they stand while every door is shut
+std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons();
+
 #endif

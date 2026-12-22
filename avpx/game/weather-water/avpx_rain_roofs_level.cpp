@@ -244,6 +244,14 @@ void AvPxRain_BuildRoofs()
 // THE SKY'S SHADOW VOLUMES (sky_volumes.h), from the polygons the roof maps listed and the build-up's floors for the ground under each: one closed prism a polygon, built once.
 // Called at the level's start after AvPxBuildUp_Make (the floors exist then), only when the stencil way of covering the snow is asked for. The polygons kept for it are let go
 // of when it is done.
+// The level as the sky volumes and the exact cut see it: the main list with every door whose shut shape could be read replaced by that shape (all of its polygons, only the moving faces carrying
+// the door's number): the doors SHUT, as every door starts. Whoever lays or reads something on the level's floors (the build-up's floors and sky lines) should read it from here, so it sees a shut hatch
+// as the floor and roof it is. Empty until AvPxRain_BuildRoofs has listed the level.
+std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons()
+{
+	return skyPolygons;
+}
+
 void AvPxSkyVolumes_Build()
 {
 	AvPxSkyVolumes.clear();
