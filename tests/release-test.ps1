@@ -4444,22 +4444,23 @@ function Get-WorkflowJob([string]$text, [string]$id)
 }
 
 $unitJob = Get-WorkflowJob $testsWorkflow 'unit-tests'
-$unitChecks = Get-WorkflowJob $testsWorkflow 'unit-tests-checks'
 $unitBuild = Get-WorkflowJob $testsWorkflow 'unit-tests-build'
+$unitChecks = $unitBuild   # the checks before the tests are steps of the build job since 2026-12-22 (one compiler install for both)
 $unitParts = Get-WorkflowJob $testsWorkflow 'unit-tests-part'
 $unitRelease = Get-WorkflowJob $testsWorkflow 'unit-tests-release-checks'
 Check ($unitJob -match '(?m)^    name: Unit tests\n') 'the required Unit tests check is one job, by that name'
-Check ($unitJob -match '(?m)^    needs: \[proven, unit-tests-checks, unit-tests-build, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks, the build of the tests, every part of the tests and the release checks (and the first job, which says whether the pull request proved this code)'
+Check ($unitJob -match '(?m)^    needs: \[proven, unit-tests-build, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks and the build of the tests (one job), every part of the tests and the release checks (and the first job, which says whether the pull request proved this code)'
 Check ($unitJob -match '(?m)^    if: always\(\)\n') 'and it runs even when one of them failed (a required check that was skipped would count as passed)'
-Check ($unitJob.Contains('CHECKS: ${{ needs.unit-tests-checks.result }}') -and $unitJob.Contains('PARTS: ${{ needs.unit-tests-part.result }}') -and
+Check (-not $unitJob.Contains('unit-tests-checks') -and $unitJob.Contains('PARTS: ${{ needs.unit-tests-part.result }}') -and
     $unitJob.Contains('RELEASE: ${{ needs.unit-tests-release-checks.result }}') -and $unitJob.Contains('BUILD: ${{ needs.unit-tests-build.result }}') -and
-    $unitJob.Contains('if [ "$CHECKS" != "success" ]') -and $unitJob.Contains('if [ "$BUILD" != "success" ]') -and
+    $unitJob.Contains('if [ "$BUILD" != "success" ]') -and
     $unitJob.Contains('if [ "$PARTS" != "success" ]') -and $unitJob.Contains('if [ "$RELEASE" != "success" ]')) 'and it fails unless each of them passed'
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-hudson-asleep\.ps1\s') 'and its checks refuse any way a player''s game could run Hudson'
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-online-play\.ps1\s') 'and any way a player''s game could play online but the safe way'
 # The tests are built once, in one job (the compiler and the libraries are installed and built there, once), and the parts only run them (step A of the plan to spend fewer CI minutes, 2026-12-21)
-Check ($unitBuild -match '(?m)^    name: Unit tests, build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1 -Jobs \(\[Math\]::Min\(8, \[Environment\]::ProcessorCount\)\)\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
+Check ($unitBuild -match '(?m)^    name: Unit tests, the checks and build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1 -Jobs \(\[Math\]::Min\(8, \[Environment\]::ProcessorCount\)\)\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
     $unitBuild.Contains('sums: ${{ steps.keep.outputs.sums }}') -and $unitBuild.Contains('name: unit-test-programs') -and $unitBuild.Contains('retention-days: 1')) 'every test is built once, in one job, which says the sum of the list of its files and keeps them for this run only'
+Check ($unitBuild.IndexOf('./tools/check-hudson-asleep.ps1') -gt $unitBuild.IndexOf('install-msvc-pin.ps1') -and $unitBuild.IndexOf('./tools/check-hudson-asleep.ps1') -lt $unitBuild.IndexOf('uses: ./.github/actions/fetch-test-libraries') -and $unitBuild.IndexOf('./tests/compile-shaders.ps1') -lt $unitBuild.IndexOf('./tests/build.ps1 -Jobs')) 'the checks before the tests are steps of the build job, after the one compiler is installed and before the libraries are fetched and the tests built (one compiler install for both; they were a job of their own)'
 Check ($unitBuild.Contains('VC\Redist\MSVC\$pin\x86') -and $unitBuild.Contains("-Filter 'Microsoft.VC*.CRT'") -and $unitBuild.Contains('Get-MsvcPinVersion (Get-Location)')) 'and it keeps the pinned compiler''s own C++ runtime beside the programs, so a part, which installs no compiler, runs them on that runtime and not on the runner image''s'
 Check ($unitParts -match '(?m)^    needs: \[proven, unit-tests-build\]\n' -and $unitParts -match '(?m)^      fail-fast: false\b' -and $unitParts.Contains('PART: ${{ strategy.job-index }}') -and $unitParts.Contains('PARTS: ${{ strategy.job-total }}') -and
     $unitParts.Contains('SUMS: ${{ needs.unit-tests-build.outputs.sums }}') -and $unitParts.Contains('name: unit-test-programs')) 'every part takes those programs, checks each against the sum the build job gave, and runs its own share of the tests, numbered by GitHub, and one part failing stops no other'
@@ -4479,7 +4480,7 @@ foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Uni
     Check ($first.Contains('bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main ' + $place.Words) -and $first.Contains('if [ "$EVENT" = "push" ]') -and $first.Contains('GITHUB_STEP_SUMMARY')) "$($place.Name): its first job asks the proof only on a push, names what it lets skip, and writes the answer to the run's summary"
     Check ($first -match '(?m)^    permissions:\n      contents: read\n      pull-requests: read.*\n      checks: read' -and -not $first.Contains('write')) "$($place.Name): and it can only read"
 }
-Check ((Get-WorkflowJob $testsWorkflow 'unit-tests-checks').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitBuild.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests (the build job and the checks) and the sanitizer skip only when proven, and run when the first job failed or said nothing'
+Check ((Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitBuild.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests (the build job and the checks) and the sanitizer skip only when proven, and run when the first job failed or said nothing'
 # The parts skip when proven too, and also when the build job didn't succeed: !cancelled() would run them after a failed build, with no programs to run
 Check ($unitParts.Contains('    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' && needs.unit-tests-build.result == ''success'' }}')) 'tests.yml: a part of the unit tests skips when proven, and when the build job didn''t succeed'
 foreach ($id in @('build-the-game', 'build-the-windows-opengl-program', 'build-the-64-bit-libraries', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
