@@ -28,8 +28,15 @@ namespace FloodSnow
 	// footKept: one for each wall, 1 where the ground's snow keeps its full height against the face's foot, the cut's own answer (flood_snow_draw.cpp
 	// WallFeetKept: the wall feet the cut keeps, as flood_snow_view.h SetOutlineDistances keeps them for the ground's corners); null or short: none kept.
 	// Where it is not kept the ground's snow comes down to its floor at the foot, and no drift climbs the face (floodSnowWall.psh)
-	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, const std::vector<unsigned char> *footKept, std::vector<FloodSnowCorner> *out)
+	// windingSign: the ground's winding (GroundWinding, +1 or -1), or 0 when the passes are not culled (then every fan keeps the polygon's order). With it, a face whose snow side is the polygon's BACK
+	// (its order faces the other way) has its fan reversed so the coat's front faces out, over the open side; *reversed counts them.
+	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, const std::vector<unsigned char> *footKept, std::vector<FloodSnowCorner> *out, float windingSign = 0.0f, int *reversed = nullptr)
 	{
+		if (reversed)
+		{
+			*reversed = 0;
+		}
+
 		if (!walls || count < 1 || count > kFloodSnowMostWalls)
 		{
 			return;
@@ -75,12 +82,36 @@ namespace FloodSnow
 				c.downZ = oz * lean;
 			}
 
+			// its front: windingSign times the normal of the polygon's order (the fan's triangles summed, in x, y, z), against the way out. Turned round when it faces in
+			bool turn = false;
+
+			if (windingSign != 0.0f)
+			{
+				double nx = 0.0, nz = 0.0;
+
+				for (int i = 1; i + 1 < wall.corners; i++)
+				{
+					const double ux = (double)corner[i].x - corner[0].x, uy = (double)corner[i].y - corner[0].y, uz = (double)corner[i].z - corner[0].z;
+					const double vx = (double)corner[i + 1].x - corner[0].x, vy = (double)corner[i + 1].y - corner[0].y, vz = (double)corner[i + 1].z - corner[0].z;
+
+					nx += uy * vz - uz * vy;
+					nz += ux * vy - uy * vx;
+				}
+
+				turn = (double)windingSign * (nx * (double)ox + nz * (double)oz) < 0.0;
+
+				if (turn && reversed)
+				{
+					(*reversed)++;
+				}
+			}
+
 			// a fan from the first corner (the level's polygons are convex)
 			for (int i = 1; i + 1 < wall.corners; i++)
 			{
 				out->push_back(corner[0]);
-				out->push_back(corner[i]);
-				out->push_back(corner[i + 1]);
+				out->push_back(turn ? corner[i + 1] : corner[i]);
+				out->push_back(turn ? corner[i] : corner[i + 1]);
 			}
 		}
 	}

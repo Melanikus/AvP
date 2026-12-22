@@ -1652,6 +1652,28 @@ namespace FloodSnow
 		size_t triangle;
 	};
 
+	// THE WINDING OF THE GROUND: +1 when its triangles turn positive seen from above (the exact cut's pieces always do: SnowArea makes them so), -1 when the other way, by the sum of the
+	// triangles' turns (x right, z up the page: the sign SkyVolumes::TurnXZ gives). A triangle's FRONT is then up when the game's culling is set to the value that goes with this sign, and
+	// the front of any other triangle of the mesh is sigma times its normal (cross of its edges in x, y, z): n_y = - turn, so sigma n points up for a ground triangle. +1 when the mesh has no area.
+	inline float GroundWinding(const FloodSnowCorner *corners, size_t cornerCount, const uint32_t *indices, size_t indexCount)
+	{
+		double sum = 0.0;
+
+		for (size_t t = 0; corners && indices && t + 2 < indexCount; t += 3)
+		{
+			if (indices[t] >= cornerCount || indices[t + 1] >= cornerCount || indices[t + 2] >= cornerCount)
+			{
+				continue;
+			}
+
+			const FloodSnowCorner &a = corners[indices[t]], &b = corners[indices[t + 1]], &c = corners[indices[t + 2]];
+
+			sum += ((double)b.x - a.x) * ((double)c.z - a.z) - ((double)b.z - a.z) * ((double)c.x - a.x);
+		}
+
+		return sum < 0.0 ? -1.0f : 1.0f;
+	}
+
 	// The mesh's open edges: the edges of one triangle only (an edge of three or more triangles counts as shared too)
 	inline void FindOpenEdges(const SnowMesh &mesh, std::vector<SnowOpenEdge> *open)
 	{
@@ -1978,7 +2000,11 @@ namespace FloodSnow
 			// the skirt: this edge (a, b) and the one across (acrossA under a, acrossB under b), two triangles
 			uint32_t const ia = open[i].a, ib = open[i].b;
 			uint32_t const ja = flipped ? open[match].b : open[match].a, jb = flipped ? open[match].a : open[match].b;
-			uint32_t const skirt[6] = { ia, ib, jb, ia, jb, ja };
+			// ITS FRONT TOWARD THE LOW SIDE (asked: the snow's back faces culled, the skirt's front facing out over the drop, not in under the high floor). The order (ia, ib, jb) has its front toward
+			// the HIGH floor, whichever of the two edges is found first and whichever way the ground is wound (an open edge is directed with its own floor on one fixed side, and the third corner
+			// lies below the edge's end when the edge is the high one and above it when it is the low one: the flips cancel; the pure test turns every variant of piece order, high side and
+			// winding over), so the two triangles are always turned
+			uint32_t const skirt[6] = { ia, jb, ib, ia, ja, jb };
 			mesh->indices.insert(mesh->indices.end(), skirt, skirt + 6);
 			used[i] = 1;
 			used[match] = 1;

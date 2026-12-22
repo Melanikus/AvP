@@ -296,6 +296,7 @@ namespace
 	const FloodSnowWallView *wallsBuiltFrom = nullptr;   // the wall list it was made from, and its length: made again only for a new one
 	int wallsBuiltCount = 0;
 	unsigned wallsBuiltCut = 0;                         // the cut it took its feet from (FloodSnowSource cutGroundVersion): made again for a new one
+	float groundWinding = 0.0f;                         // the cut's ground's winding (FloodSnow::GroundWinding, +1 or -1), measured once for each cut made; 0: no cut's ground is on the card
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
@@ -1812,6 +1813,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			mesh.indices.assign(source->cutGroundIndices, source->cutGroundIndices + source->cutGroundIndexCount);
 			failed = !FillIndexed(device, cutGroundLayer, mesh) || failed;
 			cutGroundOnCard = source->cutGroundVersion;
+			groundWinding = FloodSnow::GroundWinding(mesh.corners.data(), mesh.corners.size(), mesh.indices.data(), mesh.indices.size());
 			TellEdgeDistances(mesh);
 		}
 	}
@@ -1824,7 +1826,10 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		made.clear();
 		std::vector<unsigned char> footKept;
 		WallFeetKept(source, &footKept);
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made);
+		int wallsTurned = 0;
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made, groundWinding, &wallsTurned);
+		LogString("AvPx snow culling: the side snow's faces: " + std::to_string(wallsTurned) + " of " + std::to_string(source->wallCount) + " walls had their order turned so the coat's front faces out over the open side (the ground's winding " +
+		          (groundWinding > 0.0f ? "+1" : (groundWinding < 0.0f ? "-1" : "unknown: no cut's ground, so none turned")) + ")");
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
@@ -2248,6 +2253,39 @@ namespace
 	}
 }
 
+// THE CULL FOR THE GROUND AND THE SIDE SNOW (snow_cover.h AvPxSnowCull_Mode): with the cut, only the front of their triangles is drawn in the normal view; the colour views (the alpha test, the tint) keep
+// the back faces (green) unless the mode says test. Nothing else is culled. The cut's triangles turn positive seen from above (winding +1), and the game's front faces are the clockwise ones
+// on screen (the shadow pass counts its fronts with D3DCULL_CCW: d3d_render.cpp ToyCountFragments), so winding +1 is culled with D3DCULL_CCW; a ground wound the other way takes the other value.
+// testflip swaps the value, for a run to tell a wrong one (the front's pixels drop at once). Says once for each pass what it set
+static DWORD SnowCullValue(bool byCut, bool ground)
+{
+	int const mode = AvPxSnowCull_Mode();
+	bool const colourView = AvPxSnowAlphaTest_On() || AvPxSnowTint_On();
+	DWORD value = D3DCULL_NONE;
+
+	if (byCut && mode != kAvPxSnowCullOff && groundWinding != 0.0f && !(colourView && mode == kAvPxSnowCullNormal))
+	{
+		value = groundWinding > 0.0f ? D3DCULL_CCW : D3DCULL_CW;
+
+		if (mode == kAvPxSnowCullTestFlip)
+		{
+			value = value == D3DCULL_CCW ? D3DCULL_CW : D3DCULL_CCW;
+		}
+	}
+
+	static DWORD told[2][2] = { { 99, 99 }, { 99, 99 } };   // [ground, side snow][normal view, colour view]: the last value said
+	DWORD &seen = told[ground ? 0 : 1][colourView ? 1 : 0];
+
+	if (seen != value)
+	{
+		seen = value;
+		LogString(std::string("AvPx snow culling: ") + (ground ? "the ground" : "the side snow") + " in the " + (colourView ? "colour view" : "normal view") + ": " + (value == D3DCULL_NONE ? "no culling" : (value == D3DCULL_CCW ? "D3DCULL_CCW" : "D3DCULL_CW")) +
+		          " (mode " + std::to_string(mode) + ", the ground's winding " + std::to_string((int)groundWinding) + ")");
+	}
+
+	return value;
+}
+
 void AvPxFloodSnow_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -2596,6 +2634,8 @@ void AvPxFloodSnow_DrawOnCard()
 		// Every map's ground, once (the stencil's way draws it more than once, with the card set between): its pictures, their sizes and the cover's mode
 		auto const drawGround = [&]()
 		{
+			device->SetRenderState(D3DRS_CULLMODE, SnowCullValue(byCut, true));
+
 			for (auto const &m : modules)
 			{
 				if (!m.second.map || !source->snow || m.first < 0 || m.first >= source->count)   // a run with rain only has no snow to draw
@@ -2669,6 +2709,8 @@ void AvPxFloodSnow_DrawOnCard()
 				TellPassOnce(kSnowPassGround, TrianglesOf(m.second.snow), std::string("each map's own ground (1 m cells grown 5 cm); depth, open and light from the 1 m map") +
 					(fine ? ", its edge from the 25 cm mask" : "") + (byStencil ? ", where from the stencil" : ""));
 			}
+
+			device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);   // everything after the ground is drawn uncut, as before
 		};
 
 		if (!byStencil && byCut)
@@ -2997,7 +3039,9 @@ void AvPxFloodSnow_DrawOnCard()
 					device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 				}
 
+				device->SetRenderState(D3DRS_CULLMODE, SnowCullValue(byCut, false));
 				Draw(device, wallSnow);
+				device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 				device->SetRenderState(D3DRS_ALPHABLENDENABLE, wallBlendWas);
 				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth beside each from the card where the ground reads it, else the 1 m map (red), and the ground's own pools (snowPools.fxh)");
 				break;

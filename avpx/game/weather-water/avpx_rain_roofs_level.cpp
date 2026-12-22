@@ -939,6 +939,37 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
 
+	// THE WINDING, for the snow's culling (snow_cover.h AvPxSnowCull_Mode): the skirts of the steps are made facing the low side (flood_snow_view.h JoinSteps), and the level's own up-facing floors are
+	// counted by how they turn seen from above (the cut's pieces always turn positive), so a run says whether the ground is wound as the level's own floors are
+	{
+		long long positive = 0, negative = 0;
+
+		for (int f = 0; f < source->floorCount; f++)
+		{
+			FloodSnowFloorView const &floor = source->floors[f];
+
+			if (floor.corners < 3 || floor.corners > kFloodSnowMostCorners || !FloodSnow::FloorFacesUp(floor))
+			{
+				continue;
+			}
+
+			double turn = 0.0;
+
+			for (int c = 0; c < floor.corners; c++)
+			{
+				int const d = (c + 1) % floor.corners;
+
+				turn += (double)floor.x[c] * (double)floor.z[d] - (double)floor.x[d] * (double)floor.z[c];
+			}
+
+			positive += turn > 0.0 ? 1 : 0;
+			negative += turn < 0.0 ? 1 : 0;
+		}
+
+		LogString("AvPx snow culling: " + std::to_string(fine.stepSkirts) + " skirts of steps made with their front toward the low side; the level's up-facing floors turn " + std::to_string(positive) +
+		          " positive and " + std::to_string(negative) + " negative seen from above (the cut's pieces all turn positive)");
+	}
+
 	MakeStreamLips(source);
 	TellSnowBreaks();
 }

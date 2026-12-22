@@ -967,6 +967,42 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
 			}
 		}
+		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so
+		// (added 2026-12-22 for the AvP port; a measure's switch, ours)
+		if (char const *const cullSwitch = devNumber("-rendersnowcull="))
+		{
+			char const *const value = cullSwitch + strlen("-rendersnowcull=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 3 && strncmp(value, "off", 3) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullOff;
+				LogString("snow culling: off (-rendersnowcull=off): no culling in any pass, as before");
+			}
+			else if (length == 4 && strncmp(value, "test", 4) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullTest;
+				LogString("snow culling: test (-rendersnowcull=test): the ground and the side snow cull their back faces in the colour views too");
+			}
+			else if (length == 8 && strncmp(value, "testflip", 8) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullTestFlip;
+				LogString("snow culling: testflip (-rendersnowcull=testflip): as test, with the OTHER D3D cull value");
+			}
+			else if (length == 6 && strncmp(value, "normal", 6) == 0)
+			{
+				LogString("snow culling: normal (-rendersnowcull=normal): the ground and the side snow cull their back faces in the normal view only");
+			}
+			else
+			{
+				LogString("snow culling: -rendersnowcull= takes normal, test, testflip or off, so it stays normal");
+			}
+		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
 		// so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
 		if (char const *const fogSwitch = devNumber("-renderfog="))
