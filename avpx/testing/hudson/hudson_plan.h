@@ -290,6 +290,9 @@ struct HudsonPlan
 	int loadAtSeconds;    // loadat=: this many seconds in, once in the run, the save save= made is loaded as the console's QUICKLOAD loads it (after
 	                      // save='s time, up to 3600), for trying a save's round trip, a custom map's included (AvP #419; added 2026-12-08 for the
 	                      // AvP port). 0: nothing is loaded
+	int saveAfterLoadSeconds; // saveafterload=: this many seconds after loadat='s load has ended, once in the run, a second save, into the second slot (a file of its
+	                      // own, never over save='s), so the state a load made can be read (1 to 3600; needs loadat=; added 2026-12-22 for the AvP port, saves
+	                      // everywhere). 0: no second save
 	int restartAtSeconds; // restartat=: this many seconds in (1 to 3600), once in the run, the level starts again as the in-game menu's Restart Level
 	                      // starts it (hudson.cpp, RestartIfItIsTime; added 2026-12-18 for the AvP port, AvP #468). Single player only. 0: no restart
 	int crouchAtSeconds;  // crouchat=: from this many seconds after his first frame he holds crouch and stays crouched (1 to 600), as a player holding
@@ -625,6 +628,8 @@ extern const char *const kHudsonRefusedSayAtWithoutHost;
 extern const char *const kHudsonRefusedSaveNotANumber;
 extern const char *const kHudsonRefusedSaveInANetGame;
 extern const char *const kHudsonRefusedLoadAtWithoutSave;
+extern const char *const kHudsonRefusedSaveAfterLoadNotANumber;
+extern const char *const kHudsonRefusedSaveAfterLoadWithoutLoad;
 extern const char *const kHudsonRefusedRestartAtNotANumber;
 extern const char *const kHudsonRefusedRestartAtInANetGame;
 extern const char *const kHudsonRefusedSaveInASkirmish;
