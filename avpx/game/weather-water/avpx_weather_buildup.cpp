@@ -494,21 +494,21 @@ namespace
 			case I_BehaviourMarine:
 			case I_BehaviourPredator:
 			case I_BehaviourNetGhost:
-				*gait = { 700.0, 300.0, 120.0, 150.0 };
+				*gait = { 700.0, 340.0, 190.0, 160.0 };   // a boot in snow leaves a print wider than the boot
 				return true;
 			case I_BehaviourAlienPlayer:
 			case I_BehaviourAlien:
 			case I_BehaviourPredatorAlien:
-				*gait = { 500.0, 220.0, 120.0, 180.0 };
+				*gait = { 500.0, 260.0, 170.0, 180.0 };
 				return true;
 			case I_BehaviourQueenAlien:
-				*gait = { 1400.0, 600.0, 300.0, 600.0 };
+				*gait = { 1400.0, 700.0, 400.0, 600.0 };
 				return true;
 			case I_BehaviourXenoborg:
-				*gait = { 900.0, 350.0, 200.0, 300.0 };
+				*gait = { 900.0, 420.0, 260.0, 300.0 };
 				return true;
 			case I_BehaviourFaceHugger:
-				*gait = { 150.0, 60.0, 60.0, 40.0 };
+				*gait = { 150.0, 90.0, 90.0, 40.0 };
 				return true;
 			default:
 				return false;
@@ -549,10 +549,10 @@ namespace
 				double const e = std::sqrt((u / a) * (u / a) + (v / b) * (v / b));
 				float &change = trailChange[(size_t)tz * (size_t)size + (size_t)tx];
 
-				// A SOFT PRINT: a bowl a little deeper at its middle, its wall easing up from 75% of the way out to the edge, and the snow pushed up round it
+				// A SOFT PRINT: a bowl a little deeper at its middle, its wall easing up from 55% of the way out to the edge, and the snow pushed up round it
 				// in a rounded rim, highest just past the edge; one smooth profile, so up close a print is no blob of texels
 				auto ease = [](double from, double to, double at) { double s = (at - from) / (to - from); s = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s); return s * s * (3.0 - 2.0 * s); };
-				double const value = -press * (1.0 - 0.25 * e * e) * (1.0 - ease(0.75, 1.0, e)) + rim * ease(0.85, 1.05, e) * (1.0 - ease(1.05, 1.0 + rimShare, e));
+				double const value = -press * (1.0 - 0.25 * e * e) * (1.0 - ease(0.55, 1.0, e)) + rim * ease(0.8, 1.05, e) * (1.0 - ease(1.05, 1.0 + rimShare, e));
 
 				if (value < 0.0)
 				{
@@ -1169,9 +1169,10 @@ void AvPxBuildUp_Make()
 		{
 			long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
 
-			// the ground in front lies across the face: anywhere from its top down to 50 cm below its lowest edge (a rock sunk into the ground has its
-			// lowest edge under the ground in front of it)
-			if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] <= bottom + 500 && m.groundY[(size_t)c] >= faceTop - 500)
+			// the face STANDS UP OUT OF the ground in front: that ground lies at least 20 cm below the face's top and no more than 50 cm below its lowest
+			// edge (a rock sunk into the ground has its lowest edge under the ground in front of it). A face under an overhang fails: the sky line in
+			// front of it lands on the roof over it, at or above its top, and a sheltered face holds no snow
+			if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] <= bottom + 500 && m.groundY[(size_t)c] >= faceTop + 200)
 			{
 				side = s;
 				front = c;

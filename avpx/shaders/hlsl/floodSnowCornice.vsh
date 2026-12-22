@@ -8,7 +8,7 @@
 //   - OVER THE LIP the points follow a rounded arc: the top runs level out of the roof's surface, bends over a nose and comes back under, as a half ellipse. Its reach out
 //     grows with the roof's snow (about half its depth, at most 30 cm) and its thickness with the snow at the lip (at most 45 cm), each a little more or less along the lip
 //     by a slow noise, so it is not an even bar;
-//   - THE NORMAL of the arc is worked out here from the same curve, so the pixel shader lights a round surface, not flat pieces. The ragged underside is the pixel shader's.
+//   - THE NORMAL of the arc is worked out here from the same curve, so the pixel shader lights a round surface, not flat pieces. The underside is a smooth curl closing under the lip: nothing is cut out of it.
 // Where no snow lies, the arc has no height and no reach: nothing is drawn.
 
 struct VS_INPUT
