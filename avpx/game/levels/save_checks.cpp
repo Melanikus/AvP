@@ -229,22 +229,26 @@ bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLeng
 	return Save_NameFillsBlock(blockSize, fixedSize, nameLength, field) && Save_TakeName(field, (size_t)*nameLength, name);
 }
 
+// Neither compare measures own with strlen: each reads own only as far as name's length (strncmp stops at own's 0 too), and own's byte at that length
+// only once everything before it was the same, so it lies inside own
 bool SaveName_Is(const SaveName &name, const char *own)
 {
-	return strlen(own) == name.length && memcmp(name.text, own, name.length) == 0;
+	return strncmp(own, name.text, name.length) == 0 && own[name.length] == '\0';
 }
 
 bool SaveName_IsIgnoringCase(const SaveName &name, const char *own)
 {
-	if (strlen(own) != name.length)
-	{
-		return false;
-	}
-
 	for (size_t i = 0; i < name.length; i++)
 	{
 		unsigned char a = (unsigned char)name.text[i];
 		unsigned char b = (unsigned char)own[i];
+
+		// own ends before name does (a name taken has no 0 inside its length): not the same, and nothing past own's end is read
+		if (b == '\0')
+		{
+			return false;
+		}
+
 		a = (a >= 'A' && a <= 'Z') ? (unsigned char)(a - 'A' + 'a') : a;
 		b = (b >= 'A' && b <= 'Z') ? (unsigned char)(b - 'A' + 'a') : b;
 
@@ -254,7 +258,7 @@ bool SaveName_IsIgnoringCase(const SaveName &name, const char *own)
 		}
 	}
 
-	return true;
+	return own[name.length] == '\0';
 }
 
 // A morph's frame number holds which frame it's on in its top half, which picks an entry in the morph's list of frames, and how far on it is in

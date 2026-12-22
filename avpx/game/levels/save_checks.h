@@ -47,8 +47,8 @@ bool Save_TakeName(const char *field, size_t room, SaveName *name);
 // then the name taken as Save_TakeName takes it. False, counted as "a name in its block", when either refuses.
 bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLength, const char *field, SaveName *name);
 
-// Whether a taken name is the same as one of the game's own (own ends with a 0, as the game's own strings do): the same length and the same bytes,
-// which is what strcmp(name, own) == 0 said
+// Whether a taken name is the same as one of the game's own (own ends with a 0, as the game's own strings do): the same bytes and own ending where the
+// name does, which is what strcmp(name, own) == 0 said. own is read only as far as name's length, never measured
 bool SaveName_Is(const SaveName &name, const char *own);
 
 // The same for a file's name, where case doesn't count (A to Z are a to z, nothing else folded): what _stricmp(name, own) == 0 said
