@@ -556,12 +556,15 @@ namespace
 	};
 
 	// Adds ball (centre x, y, z, radius r) to a box under construction (its extent grows by 1.3 radii: where the joined surface can lie, and a margin)
+	// A ball with no radius yet is put in too (radius 0): it breaks the chain of neighbours, so no rope runs across a place with no snow
 	void BallBoxAdd(BallBox *box, float x, float y, float z, float r, bool inExtent)
 	{
-		if (box->count >= 24 || !(r > 0.0f))
+		if (box->count >= 24)
 		{
 			return;
 		}
+
+		r = r > 0.0f ? r : 0.0f;
 
 		box->balls[box->count][0] = x;
 		box->balls[box->count][1] = y;
@@ -569,7 +572,7 @@ namespace
 		box->balls[box->count][3] = r;
 		box->count++;
 
-		if (inExtent)
+		if (inExtent && r > 0.0f)
 		{
 			const float c[3] = { x, y, z };
 
@@ -706,8 +709,13 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 			{
 				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)stretch.firstBall + (size_t)b];
 
-				// the list gives the ball's centre on the snow's ground; it is drawn a little over it (0.4 of its radius, y grows down) so it rests ON the lying snow and the part beyond the edge hangs
-				BallBoxAdd(&box, ball.x + ball.outX * ball.lean, ball.y - 0.4f * ball.radius, ball.z + ball.outZ * ball.lean, ball.radius, b >= g0 && b < g1);
+				// The list gives the ball's centre on the rim, at the floor. It is drawn IN THE WEDGE the lying snow makes at the rim (thickness 0 at the rim, its full height 36 cm in):
+				// 0.6 of its radius over the floor (y grows down), a little out over the edge (0.4 of the lean the list gives), and its radius varied by a hash of its place (a fifth
+				// each way), so the lip is not even and is the same on every run (the ball's place, to a decimetre, seeds it)
+				float const seed = sinf((float)(int)(ball.x * 0.01f) * 12.9898f + (float)(int)(ball.z * 0.01f) * 78.233f) * 43758.5453f;
+				float const variety = 0.8f + 0.4f * (seed - floorf(seed));
+
+				BallBoxAdd(&box, ball.x + ball.outX * ball.lean * 0.4f, ball.y - 0.6f * ball.radius, ball.z + ball.outZ * ball.lean * 0.4f, ball.radius * variety, b >= g0 && b < g1);
 			}
 
 			if (box.count < 1 || !BallBoxFits(box))
