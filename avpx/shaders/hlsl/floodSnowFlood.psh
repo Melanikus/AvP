@@ -1,69 +1,81 @@
-// floodSnowFlood.psh: the flood: see-through, wet and shiny water over the ground, with rings where drops land on a flat, sheets running downhill on a slope.
-// Written 2026-12-22 for the AvP port. The look is all in numbers made here from the world place of each pixel, so it needs no picture: a cell's own
-// jittered drop, a ring that spreads from it and fades, and a moving noise that is pulled along the downhill direction (Down) as it steepens.
+// floodSnowFlood.psh: the flood: see-through, darker and shiny water over the ground, in puddles that grow and join as it rains. Written 2026-12-22 for
+// the AvP port (the rain and snow proof of concept).
+// The map's picture (flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: alpha the water's depth (0 to 500 mm), green open to the sky, blue the
+// level's light. So:
+//   - where: water where its depth passes a small threshold of its own noise (0.7 m bumps), so a puddle's edge is a soft, uneven curve, not the
+//     map's squares; nothing where the sky closes;
+//   - the surface: two noise layers scroll at their own speeds and pull downhill on a slope, and tilt the water's normal, so it moves without rings
+//     (the drop rings stay out: D3DX's x64 compiler stopped on them);
+//   - the look: darker and more there where it is deep, a thin gloss where it is shallow, the sky's glint off the tilted normal, all in the level's own
+//     light there (as the snow takes it).
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // u, v (metres), the depth in mm, the layer number
-    float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float4 Tex0  : TEXCOORD0;   // u, v (metres of world); the place in the map's picture, 0 to 1 across and along
+    float4 World : TEXCOORD1;   // world x, y, z (the water's surface); the distance from the eye
     float2 Down  : TEXCOORD2;   // downhill: the ground's change of y over a metre, along x and along z
 };
 
-float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day); z, w: not used
-float4 Eye   : register(c1);    // the eye's x, y, z in the world (the sun's glint is made from it)
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
+float4 Eye   : register(c1);    // the eye's x, y, z in the world (the glint is made from it)
+sampler2D Map : register(s0);   // the map's picture
 
+// a number from 0 to 1 for a place, with no sine (one sine is many instructions in this model, and the old compiler is short of room)
 float hash(float2 p)
 {
-    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+    float3 p3 = frac(float3(p.xyx) * 0.1031f);
+    p3 += dot(p3, p3.yzx + 33.33f);
+    return frac((p3.x + p3.y) * p3.z);
 }
 
-float noise(float2 p)
+float valueNoise(float2 p)
 {
     float2 i = floor(p);
     float2 f = frac(p);
     f = f * f * (3.0f - 2.0f * f);
-    float a = hash(i);
-    float b = hash(i + float2(1.0f, 0.0f));
-    float c = hash(i + float2(0.0f, 1.0f));
-    float d = hash(i + float2(1.0f, 1.0f));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
 }
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float depth = In.Tex0.z;                                    // mm
+    float4 map = tex2D(Map, In.Tex0.zw);
+    float depth = map.a * 500.0f;                   // mm
+    float open  = smoothstep(0.3f, 0.7f, map.g);    // where the sky closes, the water ends in a smooth curve
+    float level = map.b;                            // the level's light here
+
+    // WHERE: a puddle's own uneven edge. The water shows where its depth passes 2 to 14 mm, by a fixed noise of the world (0.7 m bumps), and fades in
+    // over 6 mm past that, so the first puddles are small, round-edged and separate, and they grow and join as the depth rises
+    float threshold = 2.0f + 12.0f * valueNoise(In.World.xz / 700.0f + float2(5.3f, 1.9f));
+    float edge = saturate((depth - threshold) / 6.0f) * open;
+
+    // THE SURFACE: two noise layers scrolling at their own speeds; on a slope both are pulled downhill, faster as it steepens
     float2 uv = In.Tex0.xy;
     float time = Clock.x;
-    float slope = saturate(length(In.Down) * 1.5f);             // 0: flat, 1: about 33 degrees and over
+    float slope = saturate(length(In.Down) * 1.5f);
     float2 downhill = In.Down / max(length(In.Down), 0.0001f);
+    float2 flowing = downhill * time * (0.2f + slope * 1.8f);
+    float a = valueNoise(uv * 1.3f + float2(time * 0.11f, time * 0.07f) - flowing);
+    float b = valueNoise(uv.yx * 2.9f - float2(time * 0.05f, time * 0.13f) - flowing * 1.7f);
+    float2 tilt = float2(a - 0.5f, b - 0.5f) * (0.22f + slope * 0.3f);
 
-    // the surface's tilt: rings on a flat; on a slope a noise that runs downhill, stretched along it
-    float2 along = float2(dot(uv, downhill), dot(uv, float2(-downhill.y, downhill.x)));
-    float sheet = noise(float2(along.x * 2.0f - time * (1.0f + slope * 3.0f), along.y * 6.0f)) - 0.5f;
-    float ring = frac(uv.x * 0.7f + uv.y * 0.5f - time * 0.3f) - 0.5f;   // a slow travelling wave for now (the drop rings come back once D3DX can compile them)
-    float2 tilt = float2(ring * 0.25f + sheet * slope * 0.8f, ring * 0.25f + sheet * slope * 0.4f);
-    tilt += (float2(noise(uv * 1.7f + time * 0.15f), noise(uv * 1.9f - time * 0.13f)) - 0.5f) * 0.18f;   // a ripple of the wind everywhere
-
-    // the glint of the sky on it: its normal leans by tilt, and the light that is seen is the one off the eye's side
+    // the sky's glint off the tilted normal, and more of the sky's colour at a low angle (fresnel)
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
-    float3 up = float3(0.0f, -1.0f, 0.0f);
-    float3 normal = normalize(up + float3(tilt.x, 0.0f, tilt.y));
-    float shine = pow(saturate(dot(reflect(-toEye, normal), normalize(float3(0.3f, -0.8f, 0.4f)))), 22.0f);
+    float3 normal = normalize(float3(tilt.x, -1.0f, tilt.y));   // up is less y
+    float shine = pow(saturate(dot(reflect(-toEye, normal), normalize(float3(0.3f, -0.8f, 0.4f)))), 24.0f);
     float fresnel = pow(1.0f - saturate(dot(toEye, normal)), 3.0f);
 
-    // deeper is darker and more there; the edge of it fades to nothing so it has no line
-    float body = saturate(depth / 90.0f);
-    float3 shallow = float3(0.17f, 0.30f, 0.34f);
-    float3 deep = float3(0.04f, 0.11f, 0.18f);
-    float3 colour = lerp(shallow, deep, saturate(depth / 380.0f));
-    colour += (fresnel * 0.35f + shine * 1.1f) * Clock.y;
-    colour += ring * 0.05f;
+    // THE LOOK: deeper is darker and more there; a thin gloss where it is shallow; all of it in the level's own light
+    float3 shallow = float3(0.20f, 0.27f, 0.30f);
+    float3 deep = float3(0.05f, 0.10f, 0.15f);
+    float3 colour = lerp(shallow, deep, saturate(depth / 250.0f));
+    colour += float3(0.55f, 0.60f, 0.65f) * fresnel * 0.5f * Clock.y;
+    colour *= 0.10f + 0.90f * level;
+    colour += float3(1.0f, 1.0f, 0.95f) * shine * (0.25f + 0.75f * level) * Clock.y;
 
-    // see-through: more of it where it is deep, and it thins to a wet gloss where it is shallow
-    float alpha = saturate(0.18f + body * 0.62f + fresnel * 0.2f);
+    float alpha = saturate(0.30f + saturate(depth / 150.0f) * 0.50f + fresnel * 0.2f + shine * 0.5f) * edge;
 
     // fade out far away so the flood does not shimmer in the distance
-    alpha *= saturate((60000.0f - In.World.w) / 20000.0f);
+    alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
     return float4(colour, alpha);
 }
