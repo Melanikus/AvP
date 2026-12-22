@@ -330,9 +330,11 @@ namespace FloodSnow
 	// pixel shader takes the mound's own slope from the drawn surface, for the light).
 
 	static const float kSnowCoversAt = 120.0f;      // mm of snow at which every place is covered (the full depth is 300)
-	static const float kSnowFineReach = 20000.0f;   // mm: cells this touching the eye are cut into quarter cells (each map is made again every few frames while it snows)
+	static const float kSnowFineReach = 20000.0f;   // mm: cells this near the eye are cut into quarter cells (each map is made again every few frames while it snows)
 	static const float kSnowMoundHeight = 1.6f;     // a spot's middle stands this many times the snow's depth over the floor
-	static const float kSameGround = 600.0f;        // mm: a floor this touching a cell's own ground (at the cell's middle) is drawn in it
+	static const float kSameGround = 600.0f;        // mm: a floor this near a cell's own ground (at the cell's middle) is drawn in it
+	static const float kSnowGrow = 60.0f;           // mm: each floor is grown outward this much in its own plane, so a crack or a small step between two of the
+	                                                // level's polygons (his words: "imperfections on the underlying geometry show as gaps") is covered; white on white, the overlap does not show
 
 	// A number from 0 to 1 for each whole-numbered place, always the same (no table, so the same on every machine)
 	inline float SpotLattice(int32_t x, int32_t z)
@@ -508,8 +510,8 @@ namespace FloodSnow
 				z1 = f.z[k] > z1 ? f.z[k] : z1;
 			}
 
-			int cx0 = (int)floorf(((float)x0 - (float)m.originX) / size), cx1 = (int)floorf(((float)x1 - (float)m.originX) / size);
-			int cz0 = (int)floorf(((float)z0 - (float)m.originZ) / size), cz1 = (int)floorf(((float)z1 - (float)m.originZ) / size);
+			int cx0 = (int)floorf(((float)x0 - kSnowGrow - (float)m.originX) / size), cx1 = (int)floorf(((float)x1 + kSnowGrow - (float)m.originX) / size);
+			int cz0 = (int)floorf(((float)z0 - kSnowGrow - (float)m.originZ) / size), cz1 = (int)floorf(((float)z1 + kSnowGrow - (float)m.originZ) / size);
 			cx0 = cx0 < 0 ? 0 : cx0;
 			cz0 = cz0 < 0 ? 0 : cz0;
 			cx1 = cx1 >= m.cellsX ? m.cellsX - 1 : cx1;
@@ -554,6 +556,40 @@ namespace FloodSnow
 		out->originZ = m.originZ;
 		out->floorCount = floorCount;
 		out->made = true;
+	}
+
+	// Grows the polygon (px, pz; n corners) outward by `grow` mm: each corner moves away from the polygon's middle by that much, so every edge moves out
+	// by about as much (the level's floors are convex, at most 8 corners). Its height is read from the floor's plane afterwards, so it stays in that plane.
+	inline void GrowFloor(float *px, float *pz, int n, float grow)
+	{
+		if (n < 3)
+		{
+			return;
+		}
+
+		float mx = 0.0f, mz = 0.0f;
+
+		for (int k = 0; k < n; k++)
+		{
+			mx += px[k];
+			mz += pz[k];
+		}
+
+		mx /= (float)n;
+		mz /= (float)n;
+
+		for (int k = 0; k < n; k++)
+		{
+			const float dx = px[k] - mx;
+			const float dz = pz[k] - mz;
+			const float length = sqrtf(dx * dx + dz * dz);
+
+			if (length > 1.0f)
+			{
+				px[k] += dx / length * grow;
+				pz[k] += dz / length * grow;
+			}
+		}
 	}
 
 	// Cuts the polygon (px, pz; n corners, at most 15 out) down to the square (x0, z0)-(x0 + size, z0 + size); gives back how many corners are left
@@ -714,6 +750,7 @@ namespace FloodSnow
 								pz[c] = (float)f.z[c];
 							}
 
+							GrowFloor(px, pz, n, kSnowGrow);
 							n = ClipToSquare(px, pz, n, x0 + (float)sx * piece, z0 + (float)sz * piece, piece);
 
 							if (n < 3)
