@@ -359,8 +359,31 @@ namespace
 	// hair, and the line falls to the box's bottom though the ground is plainly there (a checker of bare cells). This drops the line again a few
 	// units off the middle and takes the first face it meets from lineStart down to the box's bottom: a floor, or the back of a one-sided roof; a face
 	// up wins at the same height. Its place in polygons, with its height, its facing and fromBelow; -1 when it meets nothing there either
+	// A MODULE'S LID (2026-12-22): a flat face looking down that lies on a weathered module's box top over this point. A level closes some modules
+	// with one (kens-co-op's bunker modules have one each, 14 m over the roof), and from the sky it was met first: the snow went on the lid, not on
+	// the roof under it. Such a face is the box's lid, not ground; the line goes on down past it. A face looking up there is a real roof's top
+	bool IsModuleLid(double x, double z, double y, bool up)
+	{
+		if (up)
+		{
+			return false;
+		}
+
+		for (int r = 0; r < AvPxRainModuleCount; r++)
+		{
+			AvPxRainModule const &rain = AvPxRainModules[r];
+
+			if (x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && std::fabs(y - (double)rain.yMin) <= 20.0)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	int TopFaceAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double lineStart, double bottom,
-		double *groundY, int16_t face[3], bool *fromBelow)
+		double *groundY, int16_t face[3], bool *fromBelow, long long *lids)
 	{
 		int found = -1;
 		bool foundUp = false;
@@ -388,6 +411,12 @@ namespace
 
 			if (y < lineStart - 2.0 || y > bottom)
 			{
+				continue;
+			}
+
+			if (IsModuleLid(x, z, y, up))
+			{
+				(*lids)++;
 				continue;
 			}
 
@@ -461,6 +490,7 @@ void AvPxBuildUp_Make()
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
 	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
 	int floorsFromBelow = 0;
+	long long lidsPassed = 0;   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
@@ -557,7 +587,7 @@ void AvPxBuildUp_Make()
 			double ground = 0.0;
 			int16_t face[3];
 			bool fromBelow = false;
-			int const k = TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow);
+			int const k = TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow, &lidsPassed);
 
 			if (k < 0)
 			{
@@ -1070,7 +1100,7 @@ void AvPxBuildUp_Make()
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
-		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
+		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
