@@ -20,6 +20,22 @@ float4 Clock : register(c0);    // x: the time in seconds; y: the strength of th
 float4 Eye   : register(c1);
 float4 DoorBox[16] : register(c4);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down)
 sampler2D Map : register(s0);   // the map's picture
+float4 Texels : register(c20);  // the picture's texels across and along, and one over each
+
+// The picture read between its texels: the four nearest blended by hand (the card does not filter a 16-bit picture, so one read would step a
+// whole cell at a time)
+float4 readMap(float2 uv)
+{
+    float2 at = uv * Texels.xy - 0.5f;
+    float2 base = floor(at);
+    float2 f = at - base;
+    float2 corner = (base + 0.5f) * Texels.zw;
+    float4 a = tex2D(Map, corner);
+    float4 b = tex2D(Map, corner + float2(Texels.z, 0.0f));
+    float4 c = tex2D(Map, corner + float2(0.0f, Texels.w));
+    float4 d = tex2D(Map, corner + Texels.zw);
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
 
 // a number from 0 to 1 for a place, with no sine (light for the old compiler)
 float hash(float2 p)
@@ -39,7 +55,7 @@ float valueNoise(float2 p)
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float4 map = tex2D(Map, In.Tex0.zw);
+    float4 map = readMap(In.Tex0.zw);
     float depth = map.r * 600.0f;                   // the snow lying in front of the face, mm
     float open  = smoothstep(0.3f, 0.7f, map.g);    // the ground in front is open to the sky
     float level = map.b;                            // the level's light there
