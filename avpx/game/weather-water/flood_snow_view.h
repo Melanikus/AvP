@@ -1192,7 +1192,11 @@ namespace FloodSnow
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
 		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
 		// whole level the size of Stranded, the ground came to about 5.7 million corners, more than the card's buffer takes (kMostLayerCorners).
-		auto needsFineCut = [&m](int cx, int cz) -> bool
+		// The snow's outer edges are cut too: a cell that a rim (a floor's end over a drop, BuildSnowRims) reaches, or a neighbour of one, so the bevel down
+		// to where the snow ends, and the place where the balls' rope meets the snow, have the 25 cm pieces within about a metre of the edge.
+		const bool rimsMade = rims.start.size() == (size_t)m.cellsX * (size_t)m.cellsZ + 1;
+
+		auto needsFineCut = [&m, &rims, rimsMade](int cx, int cz) -> bool
 		{
 			if (!m.open)
 			{
@@ -1212,9 +1216,16 @@ namespace FloodSnow
 						continue;
 					}
 
-					if ((m.open[(size_t)nz * (size_t)m.cellsX + (size_t)nx] ? 1 : 0) != mine)
+					const size_t nearCell = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+
+					if ((m.open[nearCell] ? 1 : 0) != mine)
 					{
 						return true;
+					}
+
+					if (rimsMade && rims.start[nearCell + 1] > rims.start[nearCell])
+					{
+						return true;   // a rim (an outer edge) within about a metre
 					}
 				}
 			}

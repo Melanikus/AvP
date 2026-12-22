@@ -941,7 +941,8 @@ void AvPxFloodSnow_DrawOnCard()
 				if (FloodSnow::kFineCut)
 				{
 					LogString("AvPx snow: the fine cut (25 cm) where the sky's edge runs: " + std::to_string(fineStats.cutPieces) + " pieces of ground cut into " + std::to_string(fineStats.madePieces) +
-					          ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round), " + std::to_string(made.size()) + " corners in all, " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
+					          ", " + std::to_string(fineStats.smoothPieces) + " left whole (the same open sky all round, no rim near), " + std::to_string(made.size()) + " corners in all (the cut stops at " +
+					          std::to_string(FloodSnow::kMostFineCorners) + "), " + std::to_string(fineStats.refusedPieces) + " left uncut for passing " + std::to_string(FloodSnow::kMostFinePieces) + " pieces" +
 					          (fineStats.refusedCorners ? ", the corner cap (" + std::to_string(FloodSnow::kMostFineCorners) + ") was reached" : ""));
 				}
 
