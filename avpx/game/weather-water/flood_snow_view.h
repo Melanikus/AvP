@@ -716,14 +716,15 @@ namespace FloodSnow
 	// in the air with the floor showing under it. It is the ground's own surface, so it has no ends to close, no corners to join and nothing that can come apart.
 	//
 	// A RIM is a stretch of the edge of a floor (at most half a metre long) where, just outside it, there is no other floor of the ground's cells, or only ground that lies
-	// lower by more than kRimStep: a rock's top, a roof's edge, a kerb. (Ground next to one that is HIGHER is no rim: a wall or a step up has the snow lying against
+	// lower by more than kRimDrop: a rock's top, a roof's edge, a kerb. (Ground next to one that is HIGHER is no rim: a wall or a step up has the snow lying against
 	// it.) Every corner of the ground carries, in v, its distance to the nearest rim of the same ground in mm (kRimFar from a metre out, or where there is none); the
 	// vertex shader lowers the snow's lift and the pixel shader its lit height by shoulder(v) (floodSnowGround.vsh, floodSnowSnow.psh: keep the two the same, and this):
 	//     shoulder(v) = v >= kShoulder ? 1 : sqrt(1 - (1 - v / kShoulder)^2)      0 at the rim, a quarter circle, the full coat kShoulder in.
 	// So that the lift can follow that curve, a piece of ground beside a rim is cut into bands parallel to it at kShoulderRows' distances (close together near the rim,
 	// where the curve is steepest), made once with the rest of the ground.
 
-	static const float kRimStep = 120.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim
+	static const float kRimStep = 120.0f;      // mm: ground within this of a floor's plane counts as the same ground
+	static const float kRimDrop = 450.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim: a step lower than this is buried by the snow, not an end of it
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
 	static const float kRimPiece = 500.0f;     // mm: an edge is judged in stretches of about this length
 	static const int kMostRimPieces = 256;      // the most stretches one edge is judged in (an edge over 128 m: longer stretches)
@@ -766,7 +767,7 @@ namespace FloodSnow
 		return inside;
 	}
 
-	// Is there ground at (x, z) that is no lower than ourY plus kRimStep (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
+	// Is there ground at (x, z) that is no lower than ourY plus kRimDrop (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
 	inline bool GroundJoinsAt(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float z,
 	                          float ourY)
 	{
@@ -792,7 +793,7 @@ namespace FloodSnow
 
 			const FloodSnowFloorView &g = floors[gi];
 
-			if (PointInFloor(g, x, z) && FloorPlaneY(g, x, z) <= ourY + kRimStep)
+			if (PointInFloor(g, x, z) && FloorPlaneY(g, x, z) <= ourY + kRimDrop)
 			{
 				return true;
 			}
