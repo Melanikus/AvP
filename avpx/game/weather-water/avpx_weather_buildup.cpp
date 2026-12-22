@@ -13,6 +13,10 @@
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
 
+#include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
+#include "dynblock.h"
+#include "gamedef.h"        // Player
+
 #include "platform_time.h"   // Platform_Ticks: the log's times
 
 #include <algorithm>
@@ -26,6 +30,7 @@ std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
+AvPxTrailMap AvPxTrail;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 
@@ -457,6 +462,246 @@ namespace
 	}
 }
 
+namespace
+{
+	// THE TRAILS' OWN STATE: each texel's change to the snow's top in mm (less than 0: pressed in; more: a rim), and each walker's last print
+	std::vector<float> trailChange;
+
+	struct Walker
+	{
+		double x = 0.0, z = 0.0;   // where its last print was made
+		bool left = false;         // which foot is next
+		unsigned seen = 0;         // the frame it was last seen on the ground
+	};
+
+	std::map<void const *, Walker> walkers;
+	unsigned trailFrames = 0;
+
+	// How each kind of character walks: the length of its stride, its foot's length and width, how far a foot is to the side of its middle (mm)
+	struct Gait
+	{
+		double stride, length, width, side;
+	};
+
+	bool GaitOf(int type, Gait *gait)
+	{
+		switch (type)
+		{
+			case I_BehaviourMarinePlayer:
+			case I_BehaviourPredatorPlayer:
+			case I_BehaviourMarine:
+			case I_BehaviourPredator:
+			case I_BehaviourNetGhost:
+				*gait = { 700.0, 300.0, 120.0, 150.0 };
+				return true;
+			case I_BehaviourAlienPlayer:
+			case I_BehaviourAlien:
+			case I_BehaviourPredatorAlien:
+				*gait = { 500.0, 220.0, 120.0, 180.0 };
+				return true;
+			case I_BehaviourQueenAlien:
+				*gait = { 1400.0, 600.0, 300.0, 600.0 };
+				return true;
+			case I_BehaviourXenoborg:
+				*gait = { 900.0, 350.0, 200.0, 300.0 };
+				return true;
+			case I_BehaviourFaceHugger:
+				*gait = { 150.0, 60.0, 60.0, 40.0 };
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	// The snow lying at a place of the world (mm), from the build-up's cell there
+	double SnowAt(double x, double z)
+	{
+		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
+		{
+			int const cx = (int)std::floor((x - m.originX) / m.cellSize), cz = (int)std::floor((z - m.originZ) / m.cellSize);
+
+			if (cx >= 0 && cz >= 0 && cx < m.cellsX && cz < m.cellsZ && m.open[(size_t)cz * (size_t)m.cellsX + (size_t)cx])
+			{
+				return m.snow[(size_t)cz * (size_t)m.cellsX + (size_t)cx];
+			}
+		}
+
+		return 0.0;
+	}
+
+	// One foot pressed into the snow: an ellipse along the way it walks (dirX, dirZ: unit), pressed in by press mm, with a rim rim mm high round it
+	void StampFoot(double x, double z, double dirX, double dirZ, double length, double width, double press, double rim)
+	{
+		int const size = AvPxTrail.size;
+		double const cell = AvPxTrail.cellSize, a = length * 0.5, b = width * 0.5, rimShare = 0.45;
+		double const reach = (a > b ? a : b) * (1.0 + rimShare) + cell;
+		int const tx0 = (int)std::floor((x - reach - AvPxTrail.originX) / cell), tx1 = (int)std::floor((x + reach - AvPxTrail.originX) / cell);
+		int const tz0 = (int)std::floor((z - reach - AvPxTrail.originZ) / cell), tz1 = (int)std::floor((z + reach - AvPxTrail.originZ) / cell);
+
+		for (int tz = std::max(0, tz0); tz <= std::min(size - 1, tz1); tz++)
+		{
+			for (int tx = std::max(0, tx0); tx <= std::min(size - 1, tx1); tx++)
+			{
+				double const px = AvPxTrail.originX + (tx + 0.5) * cell - x, pz = AvPxTrail.originZ + (tz + 0.5) * cell - z;
+				double const u = px * dirX + pz * dirZ, v = -px * dirZ + pz * dirX;
+				double const e = std::sqrt((u / a) * (u / a) + (v / b) * (v / b));
+				float &change = trailChange[(size_t)tz * (size_t)size + (size_t)tx];
+
+				if (e <= 1.0)
+				{
+					// a flat-bottomed print, a little deeper at its middle
+					change = (float)std::min((double)change, -press * (1.0 - 0.25 * e * e));
+				}
+				else if (e <= 1.0 + rimShare && change >= 0.0f)
+				{
+					// the snow pushed up round it, highest at the print's edge
+					change = (float)std::max((double)change, rim * (1.0 - (e - 1.0) / rimShare));
+				}
+			}
+		}
+	}
+
+	// Each frame: the window follows the player, every character on the ground leaves a print at each stride, and the prints fill back with the
+	// snowfall (rate: mm a second). The values the readers see are written when anything moved
+	void TrailFrame(double seconds)
+	{
+		int const size = AvPxTrail.size;
+
+		if (size <= 0 || trailChange.size() != (size_t)size * (size_t)size || !(AvPxBuildUpLayers & kAvPxBuildUpSnow))
+		{
+			return;
+		}
+
+		trailFrames++;
+		bool moved = false;
+		double const cell = AvPxTrail.cellSize, half = 0.5 * size * cell;
+
+		// THE WINDOW follows the player: once he is within 5 m of an edge, the window is centred on him again, by whole texels
+		if (Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr)
+		{
+			double const px = Player->ObStrategyBlock->DynPtr->Position.vx, pz = Player->ObStrategyBlock->DynPtr->Position.vz;
+
+			if (std::fabs(px - (AvPxTrail.originX + half)) > half - 5000.0 || std::fabs(pz - (AvPxTrail.originZ + half)) > half - 5000.0)
+			{
+				int const newX = (int)(std::floor((px - half) / cell) * cell), newZ = (int)(std::floor((pz - half) / cell) * cell);
+				int const shiftX = (newX - AvPxTrail.originX) / (int)cell, shiftZ = (newZ - AvPxTrail.originZ) / (int)cell;
+				std::vector<float> shifted((size_t)size * (size_t)size, 0.0f);
+
+				for (int tz = 0; tz < size; tz++)
+				{
+					int const from = tz + shiftZ;
+
+					if (from < 0 || from >= size)
+					{
+						continue;
+					}
+
+					for (int tx = 0; tx < size; tx++)
+					{
+						int const fromX = tx + shiftX;
+
+						if (fromX >= 0 && fromX < size)
+						{
+							shifted[(size_t)tz * (size_t)size + (size_t)tx] = trailChange[(size_t)from * (size_t)size + (size_t)fromX];
+						}
+					}
+				}
+
+				trailChange.swap(shifted);
+				AvPxTrail.originX = newX;
+				AvPxTrail.originZ = newZ;
+				moved = true;
+			}
+		}
+
+		// THE PRINTS: every character standing on the ground, at each stride, one foot after the other, to the side of its way
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+			Gait gait;
+
+			if (!sb || !sb->DynPtr || !GaitOf((int)sb->I_SBtype, &gait) || !sb->DynPtr->IsInContactWithFloor)
+			{
+				continue;
+			}
+
+			double const x = sb->DynPtr->Position.vx, z = sb->DynPtr->Position.vz;
+			Walker &w = walkers[(void const *)sb];
+
+			if (w.seen == 0 || trailFrames - w.seen > 30)
+			{
+				w.x = x;   // new, or back on the ground after a while: its first print is a stride on
+				w.z = z;
+			}
+
+			w.seen = trailFrames;
+			double const dx = x - w.x, dz = z - w.z, travelled = std::sqrt(dx * dx + dz * dz);
+
+			if (travelled < gait.stride)
+			{
+				continue;
+			}
+
+			double const dirX = dx / travelled, dirZ = dz / travelled, side = w.left ? -1.0 : 1.0;
+			double const footX = x - dirZ * side * gait.side, footZ = z + dirX * side * gait.side;
+			double const snow = SnowAt(footX, footZ);
+
+			if (snow > 4.0)
+			{
+				StampFoot(footX, footZ, dirX, dirZ, gait.length, gait.width, snow * 0.85, std::min(30.0, snow * 0.12));
+				moved = true;
+			}
+
+			w.left = !w.left;
+			w.x = x;
+			w.z = z;
+		}
+
+		// the walkers gone for a long while are let go
+		for (auto it = walkers.begin(); it != walkers.end();)
+		{
+			if (trailFrames - it->second.seen > 600)
+			{
+				it = walkers.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
+
+		// THEY FILL BACK with the snowfall (a print at the snowfall's rate, a rim settling at half that)
+		double const fill = rate * seconds;
+		bool filled = false;
+
+		for (float &change : trailChange)
+		{
+			if (change < 0.0f)
+			{
+				change = (float)std::min(0.0, change + fill);
+				filled = true;
+			}
+			else if (change > 0.0f)
+			{
+				change = (float)std::max(0.0, change - fill * 0.5);
+				filled = true;
+			}
+		}
+
+		// what the readers see: on a print or a move at once, the filling back every 4 frames
+		if (moved || (filled && (trailFrames % 4u) == 0u))
+		{
+			for (size_t k = 0; k < trailChange.size(); k++)
+			{
+				long const value = std::lround(trailChange[k]) + kAvPxTrailNoChange;
+				AvPxTrail.top[k] = (uint16_t)(value < 0 ? 0 : (value > 65535 ? 65535 : value));
+			}
+
+			AvPxTrail.version++;
+		}
+	}
+}
+
 void AvPxBuildUp_Make()
 {
 	AvPxBuildUpModules.clear();
@@ -485,6 +730,25 @@ void AvPxBuildUp_Make()
 	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = fullDepth * multiplier / 3600.0;
+
+	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged
+	AvPxTrail = AvPxTrailMap();
+	trailChange.clear();
+	walkers.clear();
+
+	if (AvPxBuildUpLayers & kAvPxBuildUpSnow)
+	{
+		AvPxTrail.size = kAvPxTrailSize;
+		AvPxTrail.cellSize = kAvPxTrailCell;
+		AvPxTrail.top.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, (uint16_t)kAvPxTrailNoChange);
+		trailChange.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, 0.0f);
+		double const half = 0.5 * kAvPxTrailSize * kAvPxTrailCell;
+		double const px = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0;
+		double const pz = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
+		AvPxTrail.originX = (int)(std::floor((px - half) / kAvPxTrailCell) * kAvPxTrailCell);
+		AvPxTrail.originZ = (int)(std::floor((pz - half) / kAvPxTrailCell) * kAvPxTrailCell);
+		AvPxTrail.version = 1;
+	}
 	meanSnow = 0.0;
 	meanWater = 0.0;
 
@@ -1560,6 +1824,7 @@ void AvPxBuildUp_Step(double seconds)
 
 	int64_t const started = Platform_Ticks();
 	StepNow(seconds);
+	TrailFrame(seconds);
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)Platform_TicksPerSecond();
 	totalMs += ms;
 	worstMs = std::max(worstMs, ms);

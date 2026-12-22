@@ -98,6 +98,25 @@ struct AvPxBuildUpWall
 
 extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 
+// THE TRAILS (2026-12-22: the snow takes footprints and trails where the characters walk, and they fill back with the snowfall). A fine map around the
+// player, far finer than the build-up's cells: for each texel, the change to the snow's top there in mm, offset by kAvPxTrailNoChange so it is never
+// below 0 (1000: no change; less: pressed in by a foot; more: the raised rim round a print). The window follows the player and moves by whole texels,
+// so a print stays where it was made. Made at the level's start, stamped and filled back each frame (AvPxBuildUp_Step)
+int const kAvPxTrailSize = 512;              // texels across and along (30.7 m at 60 mm)
+int const kAvPxTrailCell = 60;               // a texel's side, world units (6 cm)
+int const kAvPxTrailNoChange = 1000;         // the value of a texel with no change to the snow's top
+
+struct AvPxTrailMap
+{
+	int originX = 0, originZ = 0;   // world x, z of the low corner of texel (0, 0)
+	int cellSize = kAvPxTrailCell;
+	int size = 0;                   // texels across and along; 0: no trail map (no snow in this run)
+	std::vector<uint16_t> top;      // per texel (z * size + x): the change to the snow's top, mm + kAvPxTrailNoChange
+	unsigned version = 0;           // goes up each time the values or the window move
+};
+
+extern AvPxTrailMap AvPxTrail;
+
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip
 {
