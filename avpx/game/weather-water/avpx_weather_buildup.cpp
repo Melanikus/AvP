@@ -3156,9 +3156,13 @@ static void TellBuildUpCurve()
 			if (cx >= 0 && cz >= 0 && cx < m.cellsX && cz < m.cellsZ)
 			{
 				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-				eyeDepth = snow[c];
-				eyeCap = snowCap[mi][c];
-				eyeShare = snowShare[mi][c];
+
+				if (c < cells)   // (so by the module's making, cells = cellsX * cellsZ; held here too)
+				{
+					eyeDepth = snow[c];
+					eyeCap = snowCap[mi][c];
+					eyeShare = snowShare[mi][c];
+				}
 			}
 		}
 	}
