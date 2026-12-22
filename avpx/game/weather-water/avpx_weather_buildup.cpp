@@ -47,6 +47,7 @@ namespace
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
+	std::vector<std::vector<float> > relief;                  // per module, per cell: the ground's small unevenness for the water, -50 to +50 units, fixed
 	double const kSnowSpreadAtAMetre = 0.02;   // the share of a depth difference a thicker cell passes to a thinner neighbour in one step, with 1 m cells:
 	                                           // the spots grow and join. Finer cells pass more, so the spots grow as fast in metres (held under 0.25: stable)
 	double kSnowSpread = 0.02;
@@ -417,6 +418,7 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpFloors.clear();
 	waterDepth.clear();
 	snowShare.clear();
+	relief.clear();
 	snowDepth.clear();
 	falling.clear();
 	links.clear();
@@ -698,6 +700,24 @@ void AvPxBuildUp_Make()
 	waterDepth.push_back(std::vector<double>(cells, 0.0));
 	snowDepth.push_back(std::vector<double>(cells, 0.0));
 	snowShare.push_back(std::move(share));
+
+	// PUDDLES FIRST IN THE LOW PLACES (2026-12-22): the level's floors are flat at the scale of a puddle, so rain falling evenly would rise as one even
+	// sheet. Each cell's ground has a small fixed unevenness for the water alone (a smooth world noise, bumps about 3 m and 1 m apart, -50 to +50
+	// units; y grows down, so + is lower): the water runs into the small hollows first, and the puddles grow and join as it floods. It moves no
+	// drawn ground and nothing else reads it
+	std::vector<float> uneven(cells, 0.0f);
+
+	for (int cz = 0; cz < m.cellsZ; cz++)
+	{
+		for (int cx = 0; cx < m.cellsX; cx++)
+		{
+			double const x = originX + (cx + 0.5) * (double)cell, z = originZ + (cz + 0.5) * (double)cell;
+			double const n = 0.65 * Smooth01(x - 2311.0, z + 977.0, 3000.0) + 0.35 * Smooth01(x + 4561.0, z - 1213.0, 1000.0);
+			uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);
+		}
+	}
+
+	relief.push_back(std::move(uneven));
 	AvPxBuildUpModules.push_back(std::move(m));
 
 	// THE NEIGHBOURS AND THE EDGES, over every map at once, so water crosses from one module's map to the next. For each open cell and each of its
@@ -991,7 +1011,8 @@ static void StepNow(double seconds)
 						continue;
 					}
 
-					double const surface = m.groundY[c] - water[c];
+					std::vector<float> const &bumps = relief[mi];
+					double const surface = m.groundY[c] + bumps[c] - water[c];
 					size_t to[4];
 					double give[4];
 					int n = 0;
@@ -1014,7 +1035,7 @@ static void StepNow(double seconds)
 							continue;
 						}
 
-						double const lower = (m.groundY[o] - water[o]) - surface;
+						double const lower = (m.groundY[o] + bumps[o] - water[o]) - surface;
 
 						if (lower > 0.0)
 						{
@@ -1064,7 +1085,7 @@ static void StepNow(double seconds)
 				AvPxBuildUpModule const &b = AvPxBuildUpModules[(size_t)l.m2];
 				double &wa = waterDepth[(size_t)l.m1][(size_t)l.c1];
 				double &wb = waterDepth[(size_t)l.m2][(size_t)l.c2];
-				double const lower = (b.groundY[(size_t)l.c2] - wb) - (a.groundY[(size_t)l.c1] - wa);   // > 0: b's surface is lower (y grows down)
+				double const lower = (b.groundY[(size_t)l.c2] + relief[(size_t)l.m2][(size_t)l.c2] - wb) - (a.groundY[(size_t)l.c1] + relief[(size_t)l.m1][(size_t)l.c1] - wa);   // > 0: b's surface is lower (y grows down)
 				double const move = lower > 0.0 ? std::min(wa, kSpread * lower) : -std::min(wb, -kSpread * lower);
 				wa = std::min<double>(std::max(0.0, wa - move), kAvPxWaterFullDepth);
 				wb = std::min<double>(std::max(0.0, wb + move), kAvPxWaterFullDepth);
