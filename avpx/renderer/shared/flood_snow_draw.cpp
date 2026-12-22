@@ -59,6 +59,7 @@
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
+#include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
@@ -761,6 +762,134 @@ namespace
 		toldPass[pass] = true;
 		LogString(std::string("AvPx snow pass: ") + AvPxSnowPassName(pass) + " drawn" + (triangles >= 0 ? ": " + std::to_string(triangles) + " triangles" : "") +
 			", reads " + reads + " (said once)");
+	}
+
+	// THE DEPTH ALONG THE CUT'S EDGES, MEASURED (asked: does the depth by an edge still step from one 1 m cell to the next?). Along every rim of the cut's
+	// ground, every 25 cm, the processor's depth 20 cm inside the rim, read as the cut's ground reads it (its four nearest cells, the open ones only;
+	// the card's own is the same, as the little map's check shows, and is never read back for this); then how much it changes from one sample to the
+	// next (25 cm on) and to the one a metre on: the mean, the 95th of every 100 and the most, in mm, with where the most is. Said at the frames asked.
+	void TellEdgeDepths(FloodSnowSource const &source, unsigned frame)
+	{
+		FloodSnowModuleView const *m = nullptr;
+
+		for (int i = 0; i < source.count && i < kFloodSnowMostModules && !m; i++)
+		{
+			FloodSnowModuleView const &v = source.modules[i];
+			m = (v.snow && v.open && v.floor && v.cellsX > 0 && v.cellsZ > 0 && v.cellSize > 0) ? &v : nullptr;   // the level's map (the cut lies on the first)
+		}
+
+		if (!m || AvPxSnowCutRims.empty())
+		{
+			LogString("AvPx snow edge depths: nothing to measure (no map, or the cut has no rims)");
+			return;
+		}
+
+		auto depthAt = [m](float x, float z, bool *anyOpen) -> float
+		{
+			float const u = (x - (float)m->originX) / (float)m->cellSize - 0.5f, w = (z - (float)m->originZ) / (float)m->cellSize - 0.5f;
+			float const fu = floorf(u), fw = floorf(w);
+			float sum = 0.0f, weights = 0.0f;
+
+			for (int k = 0; k < 4; k++)
+			{
+				int cx = (int)fu + (k & 1), cz = (int)fw + (k >> 1);
+				cx = cx < 0 ? 0 : (cx >= m->cellsX ? m->cellsX - 1 : cx);
+				cz = cz < 0 ? 0 : (cz >= m->cellsZ ? m->cellsZ - 1 : cz);
+				size_t const at = (size_t)cz * (size_t)m->cellsX + (size_t)cx;
+				float const weight = ((k & 1) ? u - fu : 1.0f - (u - fu)) * ((k >> 1) ? w - fw : 1.0f - (w - fw));
+
+				if (m->open[at] && m->floor[at] >= 0)
+				{
+					sum += weight * (float)m->snow[at];
+					weights += weight;
+				}
+			}
+
+			*anyOpen = weights > 0.001f;
+			return *anyOpen ? sum / weights : 0.0f;
+		};
+
+		std::vector<float> steps, metres;
+		double depthSum = 0.0;
+		long long samples = 0, noOpen = 0;
+		float worstMetre = -1.0f, worstX = 0.0f, worstZ = 0.0f;
+		const long long kMostSamples = 400000;
+
+		for (FloodSnow::SnowRimSeg const &r : AvPxSnowCutRims)
+		{
+			float const dx = r.bx - r.ax, dz = r.bz - r.az, length = sqrtf(dx * dx + dz * dz);
+			float const outLength = sqrtf(r.outX * r.outX + r.outZ * r.outZ);
+
+			if (!(length > 1.0f) || !(outLength > 0.0f) || samples >= kMostSamples)
+			{
+				continue;
+			}
+
+			int const count = (int)(length / 250.0f) + 1;
+			std::vector<float> along;
+
+			for (int s = 0; s <= count && samples < kMostSamples; s++)
+			{
+				float const t = (float)s / (float)count;
+				bool open = false;
+				float const d = depthAt(r.ax + dx * t - r.outX / outLength * 200.0f, r.az + dz * t - r.outZ / outLength * 200.0f, &open);
+				samples++;
+
+				if (!open)
+				{
+					noOpen++;
+					along.push_back(-1.0f);
+					continue;
+				}
+
+				depthSum += d;
+				along.push_back(d);
+				size_t const n = along.size();
+
+				if (n >= 2 && along[n - 2] >= 0.0f)
+				{
+					steps.push_back(fabsf(d - along[n - 2]));
+				}
+
+				if (n >= 5 && along[n - 5] >= 0.0f)
+				{
+					float const change = fabsf(d - along[n - 5]);
+					metres.push_back(change);
+
+					if (change > worstMetre)
+					{
+						worstMetre = change;
+						worstX = r.ax + dx * t;
+						worstZ = r.az + dz * t;
+					}
+				}
+			}
+		}
+
+		auto spread = [](std::vector<float> &v) -> std::string
+		{
+			if (v.empty())
+			{
+				return "none";
+			}
+
+			double sum = 0.0;
+
+			for (float x : v)
+			{
+				sum += x;
+			}
+
+			std::sort(v.begin(), v.end());
+			return "mean " + std::to_string((int)(sum / (double)v.size() + 0.5)) + ", 95% under " + std::to_string((int)(v[(v.size() * 95) / 100] + 0.5f)) + ", most " +
+				std::to_string((int)(v.back() + 0.5f));
+		};
+
+		long long const withDepth = samples - noOpen;
+		LogString("AvPx snow edge depths at frame " + std::to_string(frame) + ": " + std::to_string(samples) + " samples 20 cm inside " + std::to_string(AvPxSnowCutRims.size()) +
+			" rims of the cut (" + std::to_string(noOpen) + " with no open cell near); depth there mean " +
+			std::to_string(withDepth > 0 ? (int)(depthSum / (double)withDepth + 0.5) : 0) + " mm; change over 25 cm: " + spread(steps) + " mm; over 1 m: " + spread(metres) +
+			" mm, the most at " + std::to_string((int)worstX) + " " + std::to_string((int)worstZ));
 	}
 
 	long long TrianglesOf(LayerBuffer const &b)
@@ -1491,6 +1620,12 @@ void AvPxFloodSnow_DrawOnCard()
 	bool const trailReady = MakeLayers(device, source, true);
 
 	// what is drawn
+	// the depth along the cut's edges, measured with the cut on (TellEdgeDepths): a little after the start, and once the snow has built up more
+	if (AvPxSnowCover_Cut() && (framesDrawn == 900 || framesDrawn == 3600))
+	{
+		TellEdgeDepths(*source, framesDrawn);
+	}
+
 	if (framesDrawn == 200 || framesDrawn == 800)
 	{
 		FloodSnow::Turned const &t = FloodSnow::Counts();
