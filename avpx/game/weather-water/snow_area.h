@@ -53,12 +53,23 @@ namespace SnowArea
 	{
 		double nx, ny, nz, d;     // its plane: nx x + ny y + nz z = d
 		float area = 0.0f;        // its triangles' area seen from above (mm2): the largest are used first
+		int polygon = -1;         // its place in the list given to MakeOccluders (the main list, then the door faces)
+		int door = 0;             // the polygon's door number, 0 when it is part of no door
 		float low[2], high[2];    // its box in x, z
 		std::vector<float> tris;  // 6 numbers a triangle: x, z of each corner, the turn positive
 	};
 
+	// One cut, for a log that says what cut a floor: which floor, which occluder, where the overlap's middle is and the two y's there (y grows down: the occluder's is smaller when it is above)
+	struct DebugCut
+	{
+		int floor, occluder;
+		float x, z, occluderY, floorY;
+	};
+
 	struct Stats
 	{
+		std::vector<DebugCut> *notes = nullptr;   // when given, the first debugLimit cuts are noted here
+		size_t debugLimit = 0;
 		int occluders = 0;          // polygons that can cover a floor (drawn, not vertical, doors as shut)
 		int floors = 0;             // floors given
 		int cutFloors = 0;          // floors an occluder was cut out of
@@ -141,6 +152,8 @@ namespace SnowArea
 
 				Occluder o;
 
+				o.polygon = (int)i + (pass == 1 ? (int)polygons.size() : 0);
+				o.door = p.door;
 				o.nx = nx;
 				o.ny = ny;
 				o.nz = nz;
@@ -256,7 +269,7 @@ namespace SnowArea
 
 	// Cuts floor f by the occluders into *out (its pieces, appended) and counts. Gives back false when a cap was passed (nothing of this floor is appended then: the caller keeps it
 	// whole); *changed is whether any occluder was cut out of it. The pieces are the turn positive.
-	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats)
+	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1)
 	{
 		*changed = false;
 		*noSnow = false;
@@ -406,6 +419,12 @@ namespace SnowArea
 
 					changedNow = true;
 					cuts++;
+
+					if (stats && stats->notes && stats->notes->size() < stats->debugLimit)
+					{
+						DebugCut note = { floorNumber, (int)candidates[ci], mx, mz, OccluderY(occ, mx, mz), FloodSnow::FloorPlaneY(f, mx, mz) };
+						stats->notes->push_back(note);
+					}
 
 					for (int k = 0; k < 3; k++)
 					{
@@ -648,7 +667,7 @@ namespace SnowArea
 			std::vector<Piece> pieces;
 			bool changed = false, noSnow = false;
 
-			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s))
+			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i))
 			{
 				continue;   // refused (whole): the floor's outline is used
 			}

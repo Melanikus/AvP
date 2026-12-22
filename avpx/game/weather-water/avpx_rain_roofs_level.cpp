@@ -327,7 +327,92 @@ void AvPxSnowCut_Make()
 	SnowArea::Stats stats;
 
 	SnowArea::MakeOccluders(skyPolygons, skyHaveDoorFaces ? &skyDoorFaces : nullptr, &occluders, &stats);
+
+	// WHAT CUTS THE FLOORS BY A DOOR: the box of every polygon that carries a door's number (the moving faces of a morph door); every floor whose box meets it is a floor of a door, and each
+	// cut of one (or by one) is noted: which floor, which occluder (its place in the level's list, its door number, its corners' y), where, and the two y's there
+	float doorLow[2] = { 1e30f, 1e30f }, doorHigh[2] = { -1e30f, -1e30f };
+	int doorPolygons = 0;
+
+	for (AlienWaysPolygon const &p : skyPolygons)
+	{
+		if (p.door > 0 && p.corners >= 3 && p.corners <= kAlienWaysMostCorners)
+		{
+			doorPolygons++;
+
+			for (int c = 0; c < p.corners; c++)
+			{
+				doorLow[0] = fminf(doorLow[0], (float)p.x[c]);
+				doorHigh[0] = fmaxf(doorHigh[0], (float)p.x[c]);
+				doorLow[1] = fminf(doorLow[1], (float)p.z[c]);
+				doorHigh[1] = fmaxf(doorHigh[1], (float)p.z[c]);
+			}
+		}
+	}
+
+	std::vector<SnowArea::DebugCut> notes;
+
+	stats.notes = &notes;
+	stats.debugLimit = 4000;
 	SnowArea::Build(source->floors, source->floorCount, occluders, &area, &stats);
+	stats.notes = nullptr;
+
+	{
+		auto const overDoors = [&](FloodSnowFloorView const &f)
+		{
+			float lowX = 1e30f, highX = -1e30f, lowZ = 1e30f, highZ = -1e30f;
+
+			for (int c = 0; c < f.corners; c++)
+			{
+				lowX = fminf(lowX, (float)f.x[c]);
+				highX = fmaxf(highX, (float)f.x[c]);
+				lowZ = fminf(lowZ, (float)f.z[c]);
+				highZ = fmaxf(highZ, (float)f.z[c]);
+			}
+
+			return doorPolygons > 0 && !(highX < doorLow[0] || lowX > doorHigh[0] || highZ < doorLow[1] || lowZ > doorHigh[1]);
+		};
+
+		int doorFloors = 0, doorFloorsCut = 0, doorFloorsNoPieces = 0, said = 0;
+
+		for (int f = 0; f < source->floorCount; f++)
+		{
+			if (!overDoors(source->floors[f]))
+			{
+				continue;
+			}
+
+			doorFloors++;
+			doorFloorsCut += area.cut[(size_t)f];
+			doorFloorsNoPieces += (area.cut[(size_t)f] && area.start[(size_t)f + 1] == area.start[(size_t)f]) ? 1 : 0;
+		}
+
+		LogString("AvPx snow cut: the doors' faces (" + std::to_string(doorPolygons) + " polygons, box x " + std::to_string((int)doorLow[0]) + ".." + std::to_string((int)doorHigh[0]) + " z " +
+		          std::to_string((int)doorLow[1]) + ".." + std::to_string((int)doorHigh[1]) + "): " + std::to_string(doorFloors) + " floors meet it, " + std::to_string(doorFloorsCut) + " cut, " +
+		          std::to_string(doorFloorsNoPieces) + " of them left with no piece");
+
+		for (SnowArea::DebugCut const &n : notes)
+		{
+			if (said >= 60 || n.floor < 0 || n.floor >= source->floorCount)
+			{
+				continue;
+			}
+
+			SnowArea::Occluder const &o = occluders[(size_t)n.occluder];
+			FloodSnowFloorView const &f = source->floors[n.floor];
+
+			if (!overDoors(f) && o.door == 0)
+			{
+				continue;
+			}
+
+			said++;
+			LogString("AvPx snow cut: floor " + std::to_string(n.floor) + " (corner 0 at " + std::to_string(f.x[0]) + " " + std::to_string(f.y[0]) + " " + std::to_string(f.z[0]) + ", " + std::to_string(f.corners) +
+			          " corners, face " + std::to_string(f.faceX) + " " + std::to_string(f.faceY) + " " + std::to_string(f.faceZ) + ") is cut by polygon " + std::to_string(o.polygon) + " (door " +
+			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above) over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
+			          std::to_string((int)n.occluderY) + ", the floor's " + std::to_string((int)n.floorY));
+		}
+	}
+
 	AvPxSnowCutCoverEdges = area.edges;
 
 	int mapsMade = 0, cappedMaps = 0;
