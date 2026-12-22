@@ -727,7 +727,9 @@ namespace FloodSnow
 					}
 
 					GrowFloor(px, pz, n, kSnowGrow);
-					n = ClipToSquare(px, pz, n, x0, z0, size);
+					// cut to the cell grown by kSnowGrow on every side: the next cell's pieces are cut the same way, so the two overlap by that much and no
+					// hairline crack is left where their corners along the shared side don't line up (the stencil keeps the overlap from drawing twice)
+					n = ClipToSquare(px, pz, n, x0 - kSnowGrow, z0 - kSnowGrow, size + 2.0f * kSnowGrow);
 
 					if (n < 3)
 					{

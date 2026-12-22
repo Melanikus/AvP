@@ -18,6 +18,7 @@ struct PS_INPUT
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
 float4 Eye   : register(c1);    // the eye's x, y, z in the world (the glint is made from it)
+float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour (cyan)
 sampler2D Map : register(s0);   // the map's picture
 
 // a number from 0 to 1 for a place, with no sine (one sine is many instructions in this model, and the old compiler is short of room)
@@ -77,5 +78,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // fade out far away so the flood does not shimmer in the distance
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
+    colour = SnowTint.x > 0.5f ? SnowTint.yzw : colour;   // the developer tint (-rendersnowtint); nothing changes when it is off
     return float4(colour, alpha);
 }

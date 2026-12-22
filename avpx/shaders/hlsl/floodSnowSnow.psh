@@ -76,6 +76,8 @@ float readPrint(float2 uv)
 sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m)
+float4 DoorBox[16] : register(c8);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down; grown round the opening)
+float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
 float readFine(float2 uv)
 {
@@ -137,7 +139,17 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
-    float cover = smoothstep(-0.06f, 0.06f, over) * open;
+    // NO SNOW AGAINST A DOORWAY: cut away inside each doorway's (grown) box, easing in over 30 cm from its sides
+    float doorway = 1.0f;
+
+    for (int k = 0; k < 8; k++)
+    {
+        float3 outside3 = max(DoorBox[2 * k].xyz - In.World.xyz, In.World.xyz - DoorBox[2 * k + 1].xyz);
+        float outside = max(outside3.x, max(outside3.y, outside3.z));
+        doorway = min(doorway, lerp(1.0f, saturate(outside / 300.0f), DoorBox[2 * k].w));
+    }
+
+    float cover = smoothstep(-0.06f, 0.06f, over) * open * doorway;
 
     // LIGHTING THAT SHOWS THE HEIGHT (his words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
@@ -146,7 +158,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
     // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise, xz) * hold;
-    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound - change;   // above is less y (a print lowers the top: its walls catch the light)
+    // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
+    // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
+    // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
+    float bury = 0.7f * saturate(mound / 400.0f);
+    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f * (1.0f - bury) - mound - change * 0.4f;
     float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
     float3 normal = normalize(cross(ddx(top), ddy(top)));
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
@@ -187,6 +203,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
     float alpha = saturate(cover + (grain - 0.5f) * 0.6f * edge);
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
+
+    // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
+    // steep floor orange and a footprint yellow. Nothing changes when it is off.
+    if (SnowTint.x > 0.5f)
+    {
+        colour = change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw);
+    }
 
     return float4(colour, alpha);
 }

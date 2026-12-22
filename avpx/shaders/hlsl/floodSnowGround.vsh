@@ -83,7 +83,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * saturate(map.g * 2.0f) * hold;
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
-    float4 world = float4(place, 1.0f);
+    // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
+    // the distance. The corner is drawn pulled toward the eye by a thousandth of its distance (10 cm at 100 m, half a mm at 50 cm): only where it is
+    // drawn, not where it is lit (World below is the true place).
+    float4 world = float4(place + (Camera.xyz - place) * 0.001f, 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 
