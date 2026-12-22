@@ -1,4 +1,4 @@
-// snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, with their shoulder, gate and lift, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, with their shoulder, gate and lift and the card's depth read, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
 // Thin snow lies in POOLS on the floor that grow and join as it deepens: a fixed noise over the world (spotNoise) against the snow's depth. Where the
 // depth is over the noise there is snow, so the lowest places of the noise are white first. The ground's vertex shader (floodSnowGround.vsh) works it
@@ -77,6 +77,22 @@ float MoundHeight(float depth, float over, float2 xz)
 {
     float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));
     return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
+}
+
+// THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
+// picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
+// snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
+// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) read it with this
+float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float a = tex2Dlod(pic, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(pic, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(pic, float4(low + float2(0.0f, size.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(pic, float4(low + size.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the

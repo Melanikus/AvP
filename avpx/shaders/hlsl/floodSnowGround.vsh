@@ -59,19 +59,6 @@ float4 readMap(float2 uv, out float openRed)
 }
 
 // The fine mask at uv (0 to 1 across the map), blended from its four nearest texels by hand, as readMap (floodSnowSnow.psh has the same)
-// The card's own depth (mm) at uv, blended from its four nearest texels by hand, as readMap (a card's vertex reads of a float picture are nearest only)
-float readDepth(float2 uv)
-{
-    float2 t = uv * MapSize.xy - 0.5f;
-    float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * MapSize.zw;
-    float a = tex2Dlod(DepthRead, float4(low, 0.0f, 0.0f)).r;
-    float b = tex2Dlod(DepthRead, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(DepthRead, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f)).r;
-    float d = tex2Dlod(DepthRead, float4(low + MapSize.zw, 0.0f, 0.0f)).r;
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
-
 float readFine(float2 uv)
 {
     float2 t = uv * FineSize.xy - 0.5f;
@@ -92,7 +79,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float4 map = readMap(In.Tex0.zw, openRed);
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
-    float depth = FineOn.w > 0.5f ? readDepth(In.Tex0.zw) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    float depth = FineOn.w > 0.5f ? ReadCardDepth(DepthRead, In.Tex0.zw, MapSize) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike

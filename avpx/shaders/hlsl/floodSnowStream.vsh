@@ -8,8 +8,8 @@
 //   - in each fall it is there or not by the lip's FLOW, the snow the card shed over that lip in its last step (snowCardShed.psh): with none, none falls;
 //     at the full flow, every speck of the lip falls. So the stream is as thick as the snow crossing the edge, and its specks a little bigger and
 //     brighter as it thickens;
-//   - the snow's top at the foot is the ground's own (snowPools.fxh GroundLift, the one the ground's corners are lifted by), read from
-//     the card's depth at the lip's low cell, so a speck lands on the top that is drawn, not in it or over it.
+//   - the snow's top at the foot is the ground's own (snowPools.fxh GroundLift, the one the ground's corners are lifted by), from the card's depth
+//     read at the foot's own place the way the ground reads it (ReadCardDepth), so a speck lands on the top that is drawn, not in it or over it.
 // A speck is a square of a few pixels whatever its distance. One that is not falling, or past the farthest drawn, is put behind the eye (drawn nowhere).
 // Nothing is read back: only the time moves, and the card's pictures are read here.
 
@@ -19,7 +19,7 @@ struct VS_INPUT
 {
     float4 Start : POSITION0;   // x, y, z: where the speck leaves the lip's edge (world mm, y down); w: its phase, 0 to 1 (which part of a fall it is in at time 0)
     float4 Fall  : TEXCOORD0;   // x, y: the way out over the drop (unit, flat: the world's x and z); z: the y of the ground at the foot; w: the fall's time, seconds
-    float4 Cells : TEXCOORD1;   // x, y: the lip's high cell's place in the card's pictures (its flow); z, w: the low cell's (its depth), 0 to 1 each
+    float2 Cells : TEXCOORD1;   // the lip's high cell's place in the card's pictures (its flow), 0 to 1 each
     float4 Foot  : TEXCOORD2;   // x: the foot's distance to the cut's outline (mm, as a ground corner's v); y: its hold (0 to 1); z, w: which corner of the square (-1 or 1)
 };
 
@@ -34,9 +34,11 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (floodSnowGround.vsh's gate: the same)
 float4 Stream            : register(c13);   // x: the flow (mm a second) at which a lip's stream is whole; y: a speck's size, pixels; z, w: 2 over the screen's width and height
-float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z: how far a speck drifts out over its fall (mm); w: 1 when the card's depth is there to read
+float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z: how far a speck drifts out over its fall (mm)
 sampler2D Shed           : register(s0);    // the vertex shader's first sampler: the card's flow over each lip (AvPxSnowCard_Shed), mm a second
 sampler2D DepthRead      : register(s1);    // its second: the card's snow depth, mm (AvPxSnowCard_Read)
+float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
+float4 MapSize           : register(c16);   // the card's pictures' texels across and along (the map's cells), and one over each
 
 // Whether a place in a picture lies inside it (a place from outside the picture, from a hostile level's list, reads as nothing: Tao 3)
 float InPicture(float2 uv)
@@ -56,11 +58,13 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // THE LIP'S FLOW, and whether this speck is in this fall: in each fall a speck is there when a number of its own for that fall is under the flow's share
     float flow = InPicture(In.Cells.xy) > 0.5f ? max(0.0f, tex2Dlod(Shed, float4(In.Cells.xy, 0.0f, 0.0f)).r) : 0.0f;
     float whole = saturate(flow / max(Stream.x, 0.001f));
-    float there = step(hash(float2(In.Start.w * 7919.0f, fall)), whole) * step(0.0001f, whole);
+    // (the fall's number kept under 1024 for the hash: it grows without end, and a sine of a number in the hundred thousands has few digits left)
+    float there = step(hash(float2(In.Start.w * 7919.0f, frac(fall / 1024.0f) * 1024.0f)), whole) * step(0.0001f, whole);
 
-    // WHERE IT LANDS: the snow's drawn top at its foot (the ground's lift there, floodSnowGround.vsh's sums)
+    // WHERE IT LANDS: the snow's drawn top at its foot (the ground's own lift there, snowPools.fxh, from the depth read where the ground reads it)
     float2 foot = In.Start.xz + In.Fall.xy * StreamMore.z;
-    float depth = (StreamMore.w > 0.5f && InPicture(In.Cells.zw) > 0.5f) ? max(0.0f, tex2Dlod(DepthRead, float4(In.Cells.zw, 0.0f, 0.0f)).r) : 0.0f;
+    float2 footUv = (foot - MapPlace.xy) * MapPlace.zw;
+    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepth(DepthRead, footUv, MapSize)) : 0.0f;
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(foot, noiseSlope);
     float hold = saturate(In.Foot.y);

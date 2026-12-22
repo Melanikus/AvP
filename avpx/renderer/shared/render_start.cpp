@@ -129,12 +129,12 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.floodSnowDecl->Create();
 
-	// the dusty stream's specks (2026-12-22): where one starts and its phase; its way out, its foot and its fall's time; its two cells' places in the card's
+	// the dusty stream's specks (2026-12-22): where one starts and its phase; its way out, its foot and its fall's time; its high cell's place in the card's
 	// pictures; the foot's v and hold and which corner of the speck's square (flood_snow_draw.cpp StreamCorner)
 	d3d.snowStreamDecl = new VertexDeclaration;
 	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
-	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
 	d3d.snowStreamDecl->Create();
 
