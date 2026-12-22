@@ -851,6 +851,16 @@ namespace FloodSnow
 				mx /= (float)f.corners;
 				mz /= (float)f.corners;
 
+				// which side of its edges the floor lies, from the outline's winding (twice its signed area seen from above): positive, the floor is on the left of each edge
+				// (x right, z up the page). That holds for a concave quad too, where the middle's side is wrong at the notch. With no area (a sliver, a line) the middle decides.
+				double windingArea = 0.0;
+
+				for (int c = 0; c < f.corners; c++)
+				{
+					const int d = (c + 1) % f.corners;
+					windingArea += (double)f.x[c] * (double)f.z[d] - (double)f.x[d] * (double)f.z[c];
+				}
+
 				for (int c = 0; c < f.corners; c++)
 				{
 					const int d = (c + 1) % f.corners;
@@ -863,10 +873,18 @@ namespace FloodSnow
 						continue;
 					}
 
-					// the way out of the floor across this edge: the edge's normal on the side away from the floor's middle
-					float ox = -ez / length, oz = ex / length;
+					// the way out of the floor across this edge: the edge's normal on the side away from the floor (by the outline's winding, else away from its middle)
+					float ox = -ez / length, oz = ex / length;   // the left normal
 
-					if (ox * (ax - mx) + oz * (az - mz) < 0.0f)
+					if (windingArea > 1.0 || windingArea < -1.0)
+					{
+						if (windingArea > 0.0)
+						{
+							ox = -ox;   // the floor is on the left, so out is the right normal
+							oz = -oz;
+						}
+					}
+					else if (ox * (ax - mx) + oz * (az - mz) < 0.0f)
 					{
 						ox = -ox;
 						oz = -oz;
