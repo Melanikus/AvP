@@ -119,6 +119,7 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -794,6 +795,18 @@ int Game_Main(char *lpCmdLine)
 			{
 				LevelSky_LaunchWordTook(word.c_str());   // the level's own choice under it is left unused (level_sky.h)
 			}
+			for (const std::string &line : words.lines)
+			{
+				LogString(line);
+			}
+		}
+		// THE WEATHER'S LAUNCH WORDS, -renderweather=rain|snow and -renderweatherbuildup=<1 to 3600>: weather on every module of the level, and how fast it builds
+		// up (added 2026-12-22 for the AvP port, the rain and snow proof of concept). Read in weather_launch_words.h; the answer is kept in AvPxWeather_Ask()
+		{
+			WeatherLaunchWords::Answer const words = WeatherLaunchWords::Read(devNumber);
+
+			AvPxWeather_AskToSet() = words.ask;
+
 			for (const std::string &line : words.lines)
 			{
 				LogString(line);

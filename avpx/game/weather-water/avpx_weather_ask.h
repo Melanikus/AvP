@@ -1,0 +1,40 @@
+// avpx_weather_ask.h: WHAT THE RUN ASKED OF THE FALLING WEATHER, kept in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// Two launch words (weather_launch_words.h reads them once, in winmain.cpp, before the first level loads) say that every module of the level has weather and how fast
+// it builds up:
+//   -renderweather=rain | snow    every module is a weathered module, whether or not the level has a rain record
+//   -renderweatherbuildup=N       the build-up multiplier, 1 to 3600: x1 reaches full depth in 3600 seconds, xN in 3600 / N seconds (x120: 30 seconds)
+// Everything that needs to know asks AvPxWeather_Ask() here: the falling rain and snow, the build-up maps and the flood and snow layers. Nothing else reads the
+// command line for weather.
+
+#ifndef AVPX_WEATHER_ASK_H
+#define AVPX_WEATHER_ASK_H
+
+struct AvPxWeatherAsk
+{
+	enum Kind { None = 0, Rain = 1, Snow = 2 };
+
+	Kind kind;
+	int buildUp;    // the multiplier, 1 to 3600; 1 when none was asked for
+	AvPxWeatherAsk() : kind(None), buildUp(1) {}
+};
+
+// The ask, to be read. None until the launch words have been read.
+inline AvPxWeatherAsk &AvPxWeather_AskToSet()
+{
+	static AvPxWeatherAsk ask;
+	return ask;
+}
+
+inline const AvPxWeatherAsk &AvPxWeather_Ask()
+{
+	return AvPxWeather_AskToSet();
+}
+
+// The seconds a build-up takes to reach its full depth, at this multiplier (3600 for x1)
+inline double AvPxWeather_SecondsToFull(const AvPxWeatherAsk &ask)
+{
+	return 3600.0 / (double)(ask.buildUp < 1 ? 1 : ask.buildUp);
+}
+
+#endif
