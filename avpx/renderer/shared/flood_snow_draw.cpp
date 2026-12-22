@@ -115,6 +115,8 @@ namespace
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
+	bool toldSource = false;
+	unsigned toldCorners = 0;   // the corners made last told
 	unsigned long long cornersDrawn = 0;
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
@@ -212,6 +214,12 @@ void AvPxFloodSnow_DrawOnCard()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	FloodSnowSource const *const source = FloodSnow_Source();
 
+	if (!toldSource && source)
+	{
+		toldSource = true;
+		LogString("AvPx flood and snow: " + std::to_string(source->count) + " maps, " + std::to_string(source->floorCount) + " floors, " + std::to_string(source->edgeCount) + " edges, flood " + std::to_string((int)source->flood) + ", snow " + std::to_string((int)source->snow));
+	}
+
 	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
 	{
 		return;
@@ -296,6 +304,18 @@ void AvPxFloodSnow_DrawOnCard()
 
 	// what is drawn
 	bool any = false;
+	unsigned long long snowCorners = 0;
+
+	for (auto const &m : modules)
+	{
+		snowCorners += m.second.snow.used;
+	}
+
+	if (snowCorners / 600u != toldCorners / 600u || (toldCorners == 0 && snowCorners > 0))
+	{
+		LogString("AvPx flood and snow: " + std::to_string(snowCorners) + " corners of snow on the floors now");
+		toldCorners = (unsigned)snowCorners;
+	}
 
 	for (auto const &m : modules)
 	{
