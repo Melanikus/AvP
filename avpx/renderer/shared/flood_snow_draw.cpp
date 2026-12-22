@@ -2052,6 +2052,22 @@ namespace
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
 			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge"
 			+ (specks > 0 && !made ? "; the card wouldn't make its buffers, so no stream" : ""));
+
+		// THE LONGEST FALLS THAT HAVE A STREAM (at most 6), and where they are, so a run can stand beside one and watch it: the edge's two ends, its way out
+		// over the drop, the ground's y at its foot and how long a speck takes
+		std::vector<size_t> byFall(good);
+		std::sort(byFall.begin(), byFall.end(), [&lips](size_t a, size_t b) { return lips[a].fallSeconds > lips[b].fallSeconds; });
+
+		for (size_t k = 0; k < byFall.size() && k < 6; k++)
+		{
+			AvPxSnowStreamLip const &l = lips[byFall[k]];
+			float const middleY = 0.5f * (l.ay + l.by);
+
+			LogString("AvPx snow stream: long fall " + std::to_string(k + 1) + ": " + std::to_string(l.fallSeconds) + " s, a drop of " + std::to_string((int)(l.footY - middleY)) +
+			          " mm; the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " + std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " +
+			          std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) +
+			          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY));
+		}
 	}
 
 	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks blend over what is behind them, test the depth and write none

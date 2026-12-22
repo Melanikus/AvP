@@ -1,7 +1,8 @@
 // floodSnowStream.psh: THE DUSTY STREAM, one speck. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // A soft round speck of snow in its small square (floodSnowStream.vsh says where it is and how thick its stream is): white, as bright and as thick as
-// the stream it falls in, fading to nothing at its rim. With the developer tint on (-rendersnowtint), plain yellow, so the stream can be told from the
-// snow lying (the colour test view leaves the stream out altogether: flood_snow_draw.cpp).
+// the stream it falls in, fading to nothing at its rim. With the developer tint on (-dev -rendersnowtint), pure yellow (255, 255, 0) and solid: no other
+// layer is that colour (a footprint is 255, 230, 26) and nothing is blended into it, so a picture's specks can be counted by their colour alone. (The
+// colour test view leaves the stream out altogether: flood_snow_draw.cpp.)
 
 struct PS_INPUT
 {
@@ -14,6 +15,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float r2 = dot(In.Tex0.xy, In.Tex0.xy);
     clip(1.0f - r2);   // round
-    float3 colour = SnowTint.x > 0.5f ? float3(1.0f, 0.9f, 0.1f) : float3(0.93f, 0.95f, 0.98f) * In.Tex0.z;
-    return float4(colour, In.Tex0.w * (1.0f - r2));
+    float3 colour = SnowTint.x > 0.5f ? float3(1.0f, 1.0f, 0.0f) : float3(0.93f, 0.95f, 0.98f) * In.Tex0.z;
+    return float4(colour, SnowTint.x > 0.5f ? 1.0f : In.Tex0.w * (1.0f - r2));
 }
