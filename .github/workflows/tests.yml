@@ -263,7 +263,10 @@ jobs:
       # library the game does, the network tests link the game's ENet, and the post-quantum tests (pq_mlkem_test, pq_mldsa_test) link
       # mlkem-native and mldsa-native, so all of them come before the tests are built. The action says how they're made, the same way as
       # a real build, and the Take-outs check uses it too.
+      # Runs even when a check above failed (the job still fails then): a pull request whose check fails still learns whether the tests build, as when the checks were a job of their own
       - name: Fetch the game's shader compiler, ENet and the post-quantum libraries
+        id: libraries
+        if: ${{ !cancelled() }}
         uses: ./.github/actions/fetch-test-libraries
         with:
           ports: dxsdk-d3dx enet mldsa-native mlkem-native
@@ -271,6 +274,8 @@ jobs:
       # The tests are compiled side by side, as many at a time as the machine has processors (GitHub's runner has four), up to 8: each in its own folders, and looked at in the order of
       # the tests, so the log reads the same. MEASURED before this (the first run of the job): 19 minutes, one after the other, and the parts waited for it.
       - name: Build every test
+        id: build
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
         shell: pwsh
         run: ./tests/build.ps1 -Jobs ([Math]::Min(8, [Environment]::ProcessorCount))
 
@@ -281,6 +286,7 @@ jobs:
       # order, and that file's own sum is this job's output.
       - name: Gather the programs and the libraries they load, and sum each file
         id: keep
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $built = Join-Path $env:RUNNER_TEMP 'avp-tests'
@@ -319,6 +325,7 @@ jobs:
           "sums=$sums" >> $env:GITHUB_OUTPUT
 
       - name: Keep them for the parts of this run
+        if: ${{ !cancelled() && steps.keep.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-programs
