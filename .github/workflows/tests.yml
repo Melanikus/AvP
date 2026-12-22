@@ -528,8 +528,8 @@ jobs:
           platform: ${{ matrix.platform }}
 
       # Each test is built and run by sanitize.ps1 in a PowerShell of its own, so nothing one test's run leaves behind reaches the next.
-      # Every test of the part is run, even after one fails, and then the step fails, naming each one that didn't pass. sanitize.ps1 gives
-      # back 1 when the test failed or the sanitizer stopped it, and 2 when it couldn't be run at all, and its own lines say why.
+      # Every test of the part is built, and every test that built is run, even after one fails (to build or to pass), and then the step fails, naming each one that didn't
+      # pass. sanitize.ps1 gives back 1 when the test failed to build, failed, or the sanitizer stopped it, and 2 when it couldn't be run at all, and its own lines say why.
       - name: Run this part's tests under the sanitizer
         shell: pwsh
         env:
@@ -576,23 +576,25 @@ jobs:
 
           $pwsh = Join-Path $PSHOME 'pwsh.exe'
           $notPassed = [System.Collections.Generic.List[string]]::new()
+          $didNotBuild = [System.Collections.Generic.HashSet[string]]::new()   # the tests whose build failed: they are not run
 
           # PHASE 1, THE BUILDS, SIDE BY SIDE (2026-12-21). MEASURED on the run before this one: of a part's 20 minutes, the builds and the checks around them took about half, one test after
           # the other on a machine with four processors. Each test is still built by sanitize.ps1 -Mode build in a PowerShell of its own and a folder of its own, as many at a time as the
-          # machine has processors (at most 4); what each said is shown in the order of the tests; the first build that fails stops the part, with its words, and the builds still running
-          # are stopped. The tests are only built here: nothing runs while they are being compiled.
+          # machine has processors (at most 4); what each said is shown in the order of the tests; a build that fails is named, with its words, and its run is skipped, and the other builds
+          # finish, so a run shows every test that needs work. The tests are only built here: nothing runs while they are being compiled.
           $width = [Math]::Min(4, [Environment]::ProcessorCount)
           $logs = Join-Path $env:RUNNER_TEMP "avp-sanitize-logs-$env:PLATFORM"
           New-Item -ItemType Directory -Force $logs | Out-Null
           $running = [System.Collections.Generic.List[object]]::new()
 
-          function Complete-Build($item, $others) {
+          function Complete-Build($item) {
             $item.Process.WaitForExit()
             "===== building $($item.Test)"
             Get-Content -LiteralPath $item.Log, "$($item.Log).errors" -ErrorAction SilentlyContinue
             if ($item.Process.ExitCode -ne 0) {
-              foreach ($other in $others) { try { if (-not $other.HasExited) { $other.Kill($true) } } catch { } }
-              throw "$($item.Test) didn't build under the sanitizer (sanitize.ps1 gave back $($item.Process.ExitCode)); its own lines above say why, and the part stops here"
+              [void]$didNotBuild.Add($item.Test)
+              $notPassed.Add("$($item.Test) (it didn't build: sanitize.ps1 gave back $($item.Process.ExitCode))")
+              "$($item.Test) didn't build under the sanitizer (sanitize.ps1 gave back $($item.Process.ExitCode)); its own lines above say why, and it is not run"
             }
           }
 
@@ -601,7 +603,7 @@ jobs:
             while ($running.Count -ge $width) {
               $oldest = $running[0]
               $running.RemoveAt(0)
-              Complete-Build $oldest @($running | ForEach-Object { $_.Process })
+              Complete-Build $oldest
             }
             $log = Join-Path $logs "$test.txt"
             $started = Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile', '-NonInteractive', '-File', './tests/takeouts/sanitize.ps1', $test, '-Platform', $env:PLATFORM, '-Mode', 'build') `
@@ -612,23 +614,24 @@ jobs:
           while ($running.Count -gt 0) {
             $oldest = $running[0]
             $running.RemoveAt(0)
-            Complete-Build $oldest @($running | ForEach-Object { $_.Process })
+            Complete-Build $oldest
           }
-          "All $($mine.Count) tests built, $width at a time, in $([math]::Round($phase.Elapsed.TotalMinutes, 1)) minutes"
+          "$($mine.Count - $didNotBuild.Count) of the part's $($mine.Count) tests built, $width at a time, in $([math]::Round($phase.Elapsed.TotalMinutes, 1)) minutes"
 
-          # PHASE 2, THE RUNS, ONE AFTER THE OTHER, each by sanitize.ps1 -Mode run in a PowerShell of its own: a test that watches the clock never shares the machine with a compile. Every test of
-          # the part is run, even after one fails, and then the step fails, naming each one that didn't pass.
+          # PHASE 2, THE RUNS, ONE AFTER THE OTHER, each by sanitize.ps1 -Mode run in a PowerShell of its own: a test that watches the clock never shares the machine with a compile. Every test that
+          # built is run, even after one fails, and then the step fails, naming each one that didn't pass or didn't build.
           $phase = [System.Diagnostics.Stopwatch]::StartNew()
           foreach ($test in $mine) {
+            if ($didNotBuild.Contains($test)) { continue }
             "===== $test"
             $wall = [System.Diagnostics.Stopwatch]::StartNew()
             & $pwsh -NoProfile -NonInteractive -File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run
             "${test}: its PowerShell took $([math]::Round($wall.Elapsed.TotalSeconds, 1)) s in all, from its start to its end"
             if ($LASTEXITCODE -ne 0) { $notPassed.Add("$test (sanitize.ps1 gave back $LASTEXITCODE)") }
           }
-          "All $($mine.Count) tests run, one after the other, in $([math]::Round($phase.Elapsed.TotalMinutes, 1)) minutes"
+          "$($mine.Count - $didNotBuild.Count) tests run, one after the other, in $([math]::Round($phase.Elapsed.TotalMinutes, 1)) minutes"
 
-          if ($notPassed.Count -gt 0) { throw "$($notPassed.Count) of this part's $($mine.Count) tests didn't pass under the sanitizer: $($notPassed -join ', '). Each one's own lines above say why" }
+          if ($notPassed.Count -gt 0) { throw "$($notPassed.Count) of this part's $($mine.Count) tests didn't build or pass under the sanitizer: $($notPassed -join ', '). Each one's own lines above say why" }
           "All $($mine.Count) of this part's tests pass under the address sanitizer, as $env:PLATFORM programs"
 
   # sanitize.ps1's own refusals, made to happen on purpose, each checked for its reason. SANITIZE-RUN-1's probe ran it four times from one

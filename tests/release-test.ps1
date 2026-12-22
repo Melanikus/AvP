@@ -4497,6 +4497,29 @@ $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem
 Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
 Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+# A BUILD THAT FAILS DOES NOT STOP THE PART (2026-12-21): its test is named and its run is skipped, and the other builds finish, so a run shows every test that needs work.
+# The step's own function Complete-Build is taken out of tests.yml and tried on a build that failed and on one that passed (a stand-in for each process; nothing is built or killed).
+$completeBuild = [regex]::Match($sanitizerJob, '(?ms)^ {10}function Complete-Build.*?^ {10}\}\n').Value
+$buildsSaid = & {
+    $notPassed = [System.Collections.Generic.List[string]]::new()
+    $didNotBuild = [System.Collections.Generic.HashSet[string]]::new()
+    $standIn = { param($test, $exitCode) $process = [pscustomobject]@{ ExitCode = $exitCode; HasExited = $false; Killed = $false }; Add-Member -InputObject $process -MemberType ScriptMethod -Name WaitForExit -Value { } ; Add-Member -InputObject $process -MemberType ScriptMethod -Name Kill -Value { param($tree) $this.Killed = $true }; @{ Test = $test; Log = (Join-Path ([System.IO.Path]::GetTempPath()) 'no-such-build-log.txt'); Process = $process } }
+    $answer = @{ Stopped = $false }
+    if ($completeBuild -ne '')
+    {
+        Invoke-Expression $completeBuild
+        $bad = & $standIn 'bad_test' 1
+        $other = & $standIn 'other_test' 0
+        $good = & $standIn 'good_test' 0
+        try { Complete-Build $bad @($other.Process) | Out-Null; Complete-Build $good @() | Out-Null } catch { $answer.Stopped = $true }
+        $answer.NotPassed = @($notPassed)
+        $answer.DidNotBuild = @($didNotBuild)
+        $answer.OtherKilled = $other.Process.Killed
+    }
+    $answer
+}
+Check ($completeBuild -ne '' -and -not $buildsSaid.Stopped -and @($buildsSaid.NotPassed).Count -eq 1 -and $buildsSaid.NotPassed[0].StartsWith('bad_test (') -and @($buildsSaid.DidNotBuild) -ceq 'bad_test' -and -not $buildsSaid.OtherKilled) 'a build that fails is named in the list of tests that did not pass and in the list of tests that did not build, and neither stops the part nor stops another build; one that builds is in neither'
+Check ($sanitizerJob.Contains('if ($didNotBuild.Contains($test)) { continue }') -and -not $sanitizerJob.Contains('the part stops here') -and -not $sanitizerJob.Contains('.Kill($true)') -and $sanitizerJob.Contains('Every test of the part is built, and every test that built is run, even after one fails')) 'and the runs skip a test that did not build, and the step says what it does (it no longer stops at the first build that fails)'
 # A TEST BUILT BY A PART DOES NOT INSTALL THE COMPILER AGAIN (2026-12-21): the workflow's step before the part's tests installs it once; sanitize.ps1 -Mode build only reads it, and Get-MsvcPinFolder stops it, saying why, if it isn't there
 $installCall = '& (Join-Path $repository ''tools/install-msvc-pin.ps1'')'
 Check ($sanitizerText.Contains('$installsHere = ($env:GITHUB_ACTIONS -eq ''true'') -and ($Mode -cne ''build'')') -and ([regex]::Matches($sanitizerText, [regex]::Escape($installCall))).Count -eq 1 -and $sanitizerText -match ('(?s)if \(\$installsHere\)\s*\{\s*' + [regex]::Escape($installCall)) -and $sanitizerText.IndexOf($installCall) -lt $sanitizerText.IndexOf('Get-MsvcPinFolder $visualStudio $msvcPin')) 'sanitize.ps1 -Mode build does not run the compiler installer again for each test: its one call is behind $installsHere, and the pinned compiler is still looked for after it'
