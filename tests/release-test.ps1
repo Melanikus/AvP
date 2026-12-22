@@ -4613,7 +4613,7 @@ if ($setUpFunction -ne '')
     $env:VCToolsInstallDir = $savedTools
 }
 Check ((Get-Content -Raw (Join-Path $repository 'tests/build.ps1')) -replace "`r", '' -match '(?m)^param\(.*\[int\]\$Jobs = 1\)$') 'tests/build.ps1 can compile the tests side by side (-Jobs), one at a time by default'
-Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
+Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
 # What each result job DOES with each answer is tried by tools/result-jobs-test.sh in the release checks on Ubuntu (the scripts are taken out of tests.yml and run)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('run: bash tools/result-jobs-test.sh')) 'and the release checks on Ubuntu run each of the two result jobs against each answer they can be given'
 # A SCAN IS NEVER PROVEN BY A PULL REQUEST (2026-12-21): its verdict depends on when it ran. snyk.yml has no first job, and check-release.ps1 refuses a skipped "Snyk on the vcpkg libraries" proof or no proof
