@@ -12,12 +12,13 @@ struct PS_INPUT
 {
     float4 Tex0  : TEXCOORD0;   // u and v in metres of world; the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
-    float2 Down  : TEXCOORD2;   // the floor's change of y over a metre (not needed: the surface's own slope is read below)
+    float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
 };
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
 float4 Eye   : register(c1);
 sampler2D Map : register(s0);   // the map's picture
+float4 Kind  : register(c2);    // x: 1 for the ground, 0 for a drape (flood_snow_draw.cpp sets it for each pass)
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
@@ -48,7 +49,7 @@ float moundHeight(float depth, float noise)
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = tex2D(Map, In.Tex0.zw);
-    float depth = map.r * 300.0f;
+    float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
     float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
     float level = map.b;                            // the level's light here
 
@@ -62,8 +63,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
     // changes from this pixel to the next (ddx, ddy: the card works on pixels in fours), so every spot has a lit side and a shaded side at the screen's
     // own fineness, with no more noise to work out.
+    // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
+    // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise);
-    float3 top = float3(In.World.x, In.World.y - mound, In.World.z);   // above is less y
+    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound;   // above is less y
+    float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
     float3 normal = normalize(cross(ddx(top), ddy(top)));
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
 

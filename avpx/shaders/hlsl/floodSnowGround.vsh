@@ -57,7 +57,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     VS_OUTPUT Out;
 
     float4 map = tex2Dlod(Map, float4(In.Tex0.zw, 0.0f, 0.0f));
-    float depth = map.r * 300.0f;
+    float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
     float lift = moundHeight(depth, spotNoise(In.Position.xz)) * saturate(map.g * 2.0f);
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y

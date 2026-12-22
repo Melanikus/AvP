@@ -117,6 +117,8 @@ namespace
 		IDirect3DTexture9 *map = nullptr;       // the map's picture on the card, a texel a cell: red the snow's depth, green open to the sky, blue the light
 		unsigned mapVersion = 0xFFFFFFFFu;      // the map's version the picture was last written from
 		bool mapLightNew = false;               // the light was read again since the picture was written
+		LayerBuffer drapes;                     // the snow curling over this map's lips (BuildSnowDrapes), made once
+		int drapesMadeForEdges = -1;            // how many edges the source had when they were made
 	};
 
 	// The level's light on the snow: for each cell of map mi, the game's own sum of the lights that reach its ground (30 cm over the floor its line landed
@@ -186,9 +188,11 @@ namespace
 	}
 
 	// The map's picture on the card (the snow's pixel and vertex shaders read it bilinearly; flood_snow_view.h says why): a texel a cell, red the snow's
-	// depth (0 to its full depth, 300 mm), green 255 where the cell is open to the sky with a floor (0 elsewhere, so the snow's edge ramps between
+	// depth (0 to kSnowPictureTop, 600 mm: the build-up's kAvPxSnowDriftDepth, the deepest a drift against a wall grows), green 255 where the cell is open to the sky with a floor (0 elsewhere, so the snow's edge ramps between
 	// cells), blue the level's light there, alpha the FLOOD's depth (0 to 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). Made when missing or when the map's size changed; written whole each time (a map a few hundred cells a side
 	// is a few hundred KB). False when the card would not make or lock it.
+	const int kSnowPictureTop = 600;   // mm of snow at red 255 (the shaders read red back x600: floodSnowGround.vsh, floodSnowSnow.psh)
+
 	bool WriteSnowMap(LPDIRECT3DDEVICE9 device, const FloodSnowSource &src, int mi, ModuleBuffers &mb)
 	{
 		const FloodSnowModuleView &m = src.modules[mi];
@@ -227,7 +231,7 @@ namespace
 			{
 				const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
 				const bool open = m.open[at] && m.floor[at] >= 0;
-				int depth = (open && m.snow) ? (int)m.snow[at] * 255 / 300 : 0;
+				int depth = (open && m.snow) ? (int)m.snow[at] * 255 / kSnowPictureTop : 0;   // 0 to 600 mm: a drift against a wall builds past the ground's 300
 				int water = (open && m.water) ? (int)m.water[at] * 255 / 500 : 0;   // the flood's depth, 0 to 500 mm (kAvPxWaterFullDepth), about 2 mm a step
 				water = water > 255 ? 255 : water;
 				depth = depth > 255 ? 255 : depth;
@@ -271,6 +275,7 @@ namespace
 		{
 			Release(m.second.flood);
 			Release(m.second.snow);
+			Release(m.second.drapes);
 
 			if (m.second.map)
 			{
@@ -428,6 +433,16 @@ void AvPxFloodSnow_DrawOnCard()
 				worked = true;
 			}
 
+			// the drapes over this map's lips (flood_snow_view.h BuildSnowDrapes): a fixed profile, made once, sized on the card from the picture
+			if (source->snow && (!mb.drapes.made || mb.drapesMadeForEdges != source->edgeCount))
+			{
+				made.clear();
+				FloodSnow::BuildSnowDrapes(*source, i, &made);
+				failed = !Fill(device, mb.drapes, made) || failed;
+				mb.drapesMadeForEdges = source->edgeCount;
+				worked = true;
+			}
+
 			// how long it took (the ground once, the light, the picture), for the log line below
 			if (worked)
 			{
@@ -568,6 +583,9 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 		}
 
+		float const groundKind[4] = { 1.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Kind: the ground
+		device->SetPixelShaderConstantF(2, groundKind, 1);
+
 		for (auto const &m : modules)
 		{
 			if (!m.second.map || !source->snow)   // a run with rain only has the ground and the picture for the flood, and no snow to draw
@@ -578,6 +596,33 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
+		}
+
+		// THE DRAPES (flood_snow_view.h BuildSnowDrapes): the snow curling over the roofs' edges, drawn after the ground with the same picture, by the
+		// drape's own vertex shader and the snow's pixel shader (Kind 0: its slope is read as drawn). The stencil goes on from the ground's, so where a
+		// drape lies on the roof's snow each pixel still takes the snow once.
+		if (source->snow && d3d.drapeEffect != kNullEffectID)
+		{
+			d3d.effectSystem->SetActive(d3d.drapeEffect);
+			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+			device->SetVertexShaderConstantF(7, camera, 1);
+			device->SetPixelShaderConstantF(0, clock, 1);
+			device->SetPixelShaderConstantF(1, eye, 1);
+			float const drapeKind[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			device->SetPixelShaderConstantF(2, drapeKind, 1);
+
+			for (auto const &m : modules)
+			{
+				if (!m.second.map || m.second.drapes.used < 3)
+				{
+					continue;
+				}
+
+				device->SetTexture(0, m.second.map);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+				Draw(device, m.second.drapes);
+			}
 		}
 
 		// THE FLOOD (2026-12-22): the same ground and the same picture as the snow, its water in the picture's alpha. Its vertex shader lifts each corner
