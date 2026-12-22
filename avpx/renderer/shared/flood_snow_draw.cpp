@@ -289,6 +289,59 @@ namespace
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 
+	// FOOTPRINTS AND TRAILS: the build-up's trail map round the player (FloodSnowTrailView), as a picture on the card for the snow's pixel shader
+	// (floodSnowSnow.psh's Prints, stage 1): a texel the change to the snow's top in mm, + 1000 (1000: none), 16 bits (L16: a card without it draws no prints, and
+	// the snow as before). Written whole when the trail's version moves (512 x 512 x 2 bytes).
+	IDirect3DTexture9 *trailMap = nullptr;
+	unsigned trailVersion = 0xFFFFFFFFu;
+
+	bool WriteTrailMap(LPDIRECT3DDEVICE9 device, const FloodSnowTrailView &trail)
+	{
+		// the view is checked before a byte is copied: values, a size inside the cap and a texel with a side
+		if (!trail.change || trail.size <= 0 || trail.size > kFloodSnowMostTrailSize || trail.cellSize <= 0)
+		{
+			return false;
+		}
+
+		D3DSURFACE_DESC described;
+
+		if (trailMap && (FAILED(trailMap->GetLevelDesc(0, &described)) || described.Width != (UINT)trail.size || described.Height != (UINT)trail.size))
+		{
+			trailMap->Release();
+			trailMap = nullptr;
+		}
+
+		if (!trailMap && FAILED(device->CreateTexture((UINT)trail.size, (UINT)trail.size, 1, 0, D3DFMT_L16, D3DPOOL_MANAGED, &trailMap, NULL)))
+		{
+			trailMap = nullptr;
+			return false;
+		}
+
+		if (FAILED(trailMap->GetLevelDesc(0, &described)))
+		{
+			return false;
+		}
+
+		D3DLOCKED_RECT locked;
+
+		if (FAILED(trailMap->LockRect(0, &locked, NULL, 0)) || !locked.pBits)
+		{
+			return false;
+		}
+
+		for (int z = 0; z < trail.size; z++)
+		{
+			uint8_t *row = (uint8_t *)locked.pBits + (size_t)z * (size_t)locked.Pitch;
+			const uint16_t *from = trail.change + (size_t)z * (size_t)trail.size;
+
+			memcpy(row, from, (size_t)trail.size * sizeof(uint16_t));
+		}
+
+		trailMap->UnlockRect(0);
+		trailVersion = trail.version;
+		return true;
+	}
+
 	void Release(LayerBuffer &b)
 	{
 		if (b.buffer)
@@ -315,6 +368,14 @@ namespace
 		}
 
 		modules.clear();
+
+		if (trailMap)
+		{
+			trailMap->Release();
+			trailMap = nullptr;
+		}
+
+		trailVersion = 0xFFFFFFFFu;
 		Release(strips);
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
@@ -495,6 +556,19 @@ void AvPxFloodSnow_DrawOnCard()
 		}
 	}
 
+	// THE FOOTPRINTS: the trail map's picture, written again when its version moves (a card that can't take it draws the snow without prints)
+	bool trailReady = false;
+
+	if (source->snow && source->trail)
+	{
+		trailReady = trailMap && source->trail->version == trailVersion;
+
+		if (!trailReady)
+		{
+			trailReady = WriteTrailMap(device, *source->trail);
+		}
+	}
+
 	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again)
 	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
 	{
@@ -580,6 +654,7 @@ void AvPxFloodSnow_DrawOnCard()
 	DWORD cull = D3DCULL_NONE;
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
 	R_SetTexture(0, NO_TEXTURE);
+	R_SetTexture(1, NO_TEXTURE);   // stage 1 takes the trail map below and is left empty after, so the game's record of it says empty too
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -640,10 +715,11 @@ void AvPxFloodSnow_DrawOnCard()
 		// held at its edges; the card's sampler settings are put back after
 		DWORD const samplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
 		DWORD const samplerWanted[5] = { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
-		DWORD const samplers[2] = { 0, D3DVERTEXTEXTURESAMPLER0 };
-		DWORD samplerWas[2][5];
+		// (and the trail map's, stage 1, read the same way)
+		DWORD const samplers[3] = { 0, D3DVERTEXTEXTURESAMPLER0, 1 };
+		DWORD samplerWas[3][5];
 
-		for (int s = 0; s < 2; s++)
+		for (int s = 0; s < 3; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
@@ -654,6 +730,20 @@ void AvPxFloodSnow_DrawOnCard()
 
 		float const groundKind[4] = { 1.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Kind: the ground
 		device->SetPixelShaderConstantF(2, groundKind, 1);
+		// floodSnowSnow.psh's Trail: the trail map's low corner in world mm, 1 / its side in mm, and 1 to read it (0: no trail, nothing read)
+		float trailPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+		if (trailReady)
+		{
+			FloodSnowTrailView const &t = *source->trail;
+			trailPlace[0] = (float)t.originX;
+			trailPlace[1] = (float)t.originZ;
+			trailPlace[2] = 1.0f / ((float)t.size * (float)t.cellSize);
+			trailPlace[3] = 1.0f;
+		}
+
+		device->SetPixelShaderConstantF(3, trailPlace, 1);
+		device->SetTexture(1, trailReady ? trailMap : NULL);
 
 		for (auto const &m : modules)
 		{
@@ -757,8 +847,9 @@ void AvPxFloodSnow_DrawOnCard()
 
 		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+		device->SetTexture(1, NULL);
 
-		for (int s = 0; s < 2; s++)
+		for (int s = 0; s < 3; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{

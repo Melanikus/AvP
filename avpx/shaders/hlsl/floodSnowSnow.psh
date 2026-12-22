@@ -19,6 +19,8 @@ float4 Clock : register(c0);    // x: the time in seconds; y: the strength of th
 float4 Eye   : register(c1);
 sampler2D Map : register(s0);   // the map's picture
 float4 Kind  : register(c2);    // x: 1 for the ground, 0 for a drape (flood_snow_draw.cpp sets it for each pass)
+float4 Trail : register(c3);    // FOOTPRINTS AND TRAILS (the build-up's trail map): xy the world x, z of texel 0's corner, z 1 over its width in mm, w 1 when there is one
+sampler2D Prints : register(s1);   // the trail map: the change to the snow's top in mm, + 1000 (1000: none), 16 bits
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
@@ -50,6 +52,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = tex2D(Map, In.Tex0.zw);
     float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
+
+    // a footprint or a trail here: the snow's top lowered by it (a print), or raised a little (its rim); read always, and weighed by Trail.w (0: none)
+    float change = Trail.w * (tex2D(Prints, (In.World.xz - Trail.xy) * Trail.z).r * 65535.0f - 1000.0f);
+    depth = max(0.0f, depth + change);
     float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
     float level = map.b;                            // the level's light here
 
@@ -66,7 +72,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
     // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise);
-    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound;   // above is less y
+    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound - change;   // above is less y (a print lowers the top: its walls catch the light)
     float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
     float3 normal = normalize(cross(ddx(top), ddy(top)));
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
