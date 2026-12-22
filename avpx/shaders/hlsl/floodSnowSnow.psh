@@ -2,11 +2,11 @@
 // added the same day (his words, relayed: "the snow should build up multiple little spots that grow/join with others dynamically ... and covering the ground").
 // The corners come from flood_snow_view.h's BuildSnowSpots, which works out the spots from the world's fixed noise and the depth: Tex0.z is how much of
 // the place is covered (0 to 1), and Down is the slope of the snow's own top (the floor's slope with the mound's on it), so a spot is lit as a mound.
-// Here: the light from that slope, a fine noise for the snow's grain, a little blue in the hollows, a sparkle, and a spot's edge broken up a little.
+// Here: the level's light (Tex0.w), the shading from the drawn surface's own slope, a fine noise for the snow's grain, a little blue in the hollows, and a spot's edge broken up a little.
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // u, v (metres), how much is covered (0 to 1), the layer number
+    float4 Tex0  : TEXCOORD0;   // u, v (metres), how much is covered (0 to 1), the level's light here (0 to 1)
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down  : TEXCOORD2;   // the snow top's change of y over a metre, along x and along z (y grows down)
 };
@@ -50,10 +50,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 hollow = float3(0.66f, 0.74f, 0.88f);
     float3 colour = lerp(hollow, white, saturate(light * 1.1f));
 
-    // a sparkle where tiny crystals catch the light: a few bright points that wink as the eye moves
-    float3 toEye = normalize(Eye.xyz - In.World.xyz);
-    float twinkle = step(0.985f, hash(floor(uv * 40.0f))) * saturate(sin(Clock.x * 2.0f + hash(floor(uv * 40.0f)) * 40.0f + toEye.x * 9.0f) * 0.5f + 0.5f);
-    colour += twinkle * 0.5f * cover;
+    // THE LEVEL'S LIGHT (his words, relayed: "can the snow shader get lighting? ... just a big white field"; no shadows from the snow): Tex0.w is the
+    // game's own sum of the lights at this place, 0 to 1 (flood_snow_view.h SnowLightAt, from LightIntensityAtPoint), so a dark place stays dark and a
+    // pool of light shows the spots and mounds in it. The slope's shading above stays on top, so a mound reads as a shape in any light; a soft white
+    // highlight where the light is strong and the slope faces it. (The sparkle is gone: "no sparkle needed yet".)
+    float level = saturate(In.Tex0.w);
+    colour *= 0.08f + 0.92f * level;
+    colour += float3(0.10f, 0.10f, 0.10f) * level * level * saturate(light * 1.4f - 0.6f);
 
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
