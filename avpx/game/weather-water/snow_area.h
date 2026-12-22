@@ -1203,6 +1203,164 @@ struct AvPxSnowOutlineSeg
 extern std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;
 void AvPxSnowCut_Make();
 
+// THE DUSTY STREAM'S LIPS (snow_stream.h): made at the end of AvPxSnowCut_Make, once the outline exists, from the build-up's lips (AvPxBuildUpLips): the stretch is the floor's real end
+// where the outline has one in the lip's high cell (SnowArea::SnapToFloorEnd), else the lip's own; the foot's v is its distance to the same outline the mesh's corners are measured to.
+// Empty with no snow or no cut. Called again by nobody else: the list is the cut's.
+void AvPxSnowStream_MakeLips();
+
+// THE STRETCH OF A FLOOR'S END INSIDE A CELL, for the dusty stream's lips (snow_stream.h): the build-up's lip is a whole cell's side, but the real edge is where the floor ends. Given the
+// cut's outline segments of ONE floor (the floor ends among them), the cell's square (x0..x1, z0..z1) and the way out the lip looks, gives back the stretch of the floor's real end that
+// lies in the square: of the segments that look the same way (their way out within about 45 degrees of it), cut to the square, the one nearest the lip's middle (lipX, lipZ), then every
+// segment that continues it on one line (a stretch of the same floor's end, within 5 mm across, looking the same way) joined to it, the stretch running from the first end to the last
+// that lies in the square. Each end's y is the segment's own y there (the floor's plane). False when none of them lies in the square, or looks the right way, or is as long as 10 mm.
+namespace SnowArea
+{
+	// The part of the segment (ax, az)-(bx, bz) inside the box, as the two parameters t0 < t1 along it (0 at a, 1 at b); false when none lies inside
+	inline bool ClipSegmentToBox(float ax, float az, float bx, float bz, float x0, float z0, float x1, float z1, float *t0, float *t1)
+	{
+		float lo = 0.0f, hi = 1.0f;
+		const float d[2] = { bx - ax, bz - az };
+		const float from[2] = { ax, az };
+		const float low[2] = { x0, z0 }, high[2] = { x1, z1 };
+
+		for (int k = 0; k < 2; k++)
+		{
+			if (fabsf(d[k]) < 1e-6f)
+			{
+				if (from[k] < low[k] || from[k] > high[k])
+				{
+					return false;
+				}
+
+				continue;
+			}
+
+			float a = (low[k] - from[k]) / d[k], b = (high[k] - from[k]) / d[k];
+
+			if (a > b)
+			{
+				const float swap = a;
+
+				a = b;
+				b = swap;
+			}
+
+			lo = a > lo ? a : lo;
+			hi = b < hi ? b : hi;
+		}
+
+		if (!(lo < hi))
+		{
+			return false;
+		}
+
+		*t0 = lo;
+		*t1 = hi;
+		return true;
+	}
+
+	inline bool SnapToFloorEnd(const AvPxSnowOutlineSeg *const *ends, int endCount, float x0, float z0, float x1, float z1, float outX, float outZ, float lipX, float lipZ, AvPxSnowOutlineSeg *result)
+	{
+		const float kLookSame = 0.7f;      // the dot of two ways out: about 45 degrees
+		const float kLeast = 10.0f;        // mm: a stretch shorter than this is none
+		const float kOnLine = 5.0f;        // mm: a segment this close across (both ends) continues the line
+		const float kSameWay = 0.99f;      // the dot of the ways out of two segments of one line
+
+		if (!ends || endCount < 1)
+		{
+			return false;
+		}
+
+		int best = -1;
+		float bestDistance = 1e30f;
+
+		for (int i = 0; i < endCount; i++)
+		{
+			const AvPxSnowOutlineSeg &e = *ends[i];
+			float t0, t1;
+
+			if (e.outX * outX + e.outZ * outZ < kLookSame || !ClipSegmentToBox(e.ax, e.az, e.bx, e.bz, x0, z0, x1, z1, &t0, &t1))
+			{
+				continue;
+			}
+
+			const float ex = e.bx - e.ax, ez = e.bz - e.az;
+
+			if ((t1 - t0) * sqrtf(ex * ex + ez * ez) < kLeast)
+			{
+				continue;
+			}
+
+			const float px = e.ax + ex * t0, pz = e.az + ez * t0, qx = e.ax + ex * t1, qz = e.az + ez * t1;
+			const float lx = qx - px, lz = qz - pz, length2 = lx * lx + lz * lz;
+			float at = length2 > 0.0f ? ((lipX - px) * lx + (lipZ - pz) * lz) / length2 : 0.0f;
+
+			at = at < 0.0f ? 0.0f : (at > 1.0f ? 1.0f : at);
+
+			const float dx = lipX - (px + lx * at), dz = lipZ - (pz + lz * at), d2 = dx * dx + dz * dz;
+
+			if (d2 < bestDistance)
+			{
+				bestDistance = d2;
+				best = i;
+			}
+		}
+
+		if (best < 0)
+		{
+			return false;
+		}
+
+		const AvPxSnowOutlineSeg &line = *ends[best];
+		const float lx = line.bx - line.ax, lz = line.bz - line.az, lineLength = sqrtf(lx * lx + lz * lz);
+		const float ux = lx / lineLength, uz = lz / lineLength;
+		float from = 1e30f, to = -1e30f;   // along the line from line's a, mm
+
+		for (int i = 0; i < endCount; i++)
+		{
+			const AvPxSnowOutlineSeg &e = *ends[i];
+			float t0, t1;
+
+			if (e.outX * line.outX + e.outZ * line.outZ < kSameWay || !ClipSegmentToBox(e.ax, e.az, e.bx, e.bz, x0, z0, x1, z1, &t0, &t1))
+			{
+				continue;
+			}
+
+			const float acrossA = fabsf((e.ax - line.ax) * -uz + (e.az - line.az) * ux), acrossB = fabsf((e.bx - line.ax) * -uz + (e.bz - line.az) * ux);
+
+			if (acrossA > kOnLine || acrossB > kOnLine)
+			{
+				continue;
+			}
+
+			for (int k = 0; k < 2; k++)
+			{
+				const float t = k == 0 ? t0 : t1;
+				const float along = ((e.ax + (e.bx - e.ax) * t) - line.ax) * ux + ((e.az + (e.bz - e.az) * t) - line.az) * uz;
+
+				from = along < from ? along : from;
+				to = along > to ? along : to;
+			}
+		}
+
+		if (!(to - from >= kLeast))
+		{
+			return false;
+		}
+
+		const float yAt = lineLength > 0.0f ? 1.0f / lineLength : 0.0f;   // t of the line per mm along it
+
+		*result = line;
+		result->ax = line.ax + ux * from;
+		result->az = line.az + uz * from;
+		result->ay = line.ay + (line.by - line.ay) * (from * yAt);
+		result->bx = line.ax + ux * to;
+		result->bz = line.az + uz * to;
+		result->by = line.ay + (line.by - line.ay) * (to * yAt);
+		return true;
+	}
+}
+
 // THE CUT OF SOME FLOORS AGAINST A LEVEL LIST OF THE CALLER'S (a morph door in another state): AvPxSnowCut_ClipFloors cuts just the floors "floors" names (their numbers in FloodSnow_Source()'s list)
 // against "level", and *out then holds the cut with every number in the whole list's places, empty for the others. "level" is a whole level list, as AvPxSkyLevelPolygons() gives it, with the
 // faces of the doors in the state wanted: AvPxSkyLevelWithDoor takes that list and puts the given faces (their door number set) in place of every face carrying that door's number.

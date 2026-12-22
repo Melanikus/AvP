@@ -11,16 +11,19 @@
 #include "avpx_data.h"
 #include "avpx_rain_doors.h"
 #include "avpx_rain_roofs.h"
+#include "avpx_weather_buildup.h"   // AvPxBuildUpLips: the lips the dusty stream is made from
 #include "flood_snow_view.h"   // the build-up's floors, for the ground under a polygon (FloodSnow_Source)
 #include "sky_volumes.h"
 #include "snow_area.h"
 #include "snow_cover.h"   // AvPxSnowWallFoot_Keep: whether the snow keeps its height at a wall's foot
+#include "snow_stream.h"  // the dusty stream's lips, made after the cut
 #include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <set>
 #include <string.h>
@@ -369,6 +372,236 @@ bool AvPxSnowCutSize_Set(long millimetres)
 
 static void TellSnowBreaks();   // below: the breaks in the snow's mesh, counted at load
 
+// THE DUSTY STREAM'S LIPS (snow_stream.h), made from the build-up's lips once the cut's outline exists. For each lip: its stretch (the floor's real end in the lip's high cell, else the lip's
+// own, a cell's side), the way out, the foot (the stretch's middle 100 mm out, at the low cell's y) with the foot's hold and its distance to the outline the ground's corners are measured to
+// (the same outline as SetOutlineDistances: the floor ends and cover edges, a wall's foot only where the wall is too low to hide the snow kept against it, and not the floor ends a skirt
+// joins). A lip that does not hold together is left out and counted: a module or cell outside the maps, no length, a fall of no time, no floor under the foot.
+static void MakeStreamLips(FloodSnowSource const *source)
+{
+	std::vector<AvPxSnowStreamLip> &out = AvPxSnowStreamLips();
+
+	out.clear();
+
+	if (!source || !source->snow || !source->floors || source->floorCount < 1 || !source->modules || source->count < 1 || AvPxBuildUpLips.empty())
+	{
+		AvPxSnowStreamLipsVersion()++;
+		LogString("AvPx snow stream: no lips made (no snow, floors, maps or lips)");
+		return;
+	}
+
+	const float kFoot = 100.0f;                 // mm: the foot lies this far out from the stretch's middle
+	const float kSquare = 1000.0f;              // mm: the squares the outline is listed in
+	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+
+	// the floors' real ends, by floor
+	std::map<int, std::vector<const AvPxSnowOutlineSeg *> > endsOfFloor;
+
+	// the skirts' stretches by square, and the outline the foot's v is measured to by square
+	std::unordered_map<uint64_t, std::vector<size_t> > skirtsBy;
+
+	for (size_t k = 0; k < AvPxSnowCutSkirts.size(); k++)
+	{
+		FloodSnow::SnowSkirt const &s = AvPxSnowCutSkirts[k];
+
+		skirtsBy[keyOf((int)floorf(0.5f * (s.ax + s.bx) / kSquare), (int)floorf(0.5f * (s.az + s.bz) / kSquare))].push_back(k);
+	}
+
+	auto const skirted = [&](AvPxSnowOutlineSeg const &g) -> bool
+	{
+		float const mx = 0.5f * (g.ax + g.bx), mz = 0.5f * (g.az + g.bz);
+
+		for (int dz = -1; dz <= 1; dz++)
+		{
+			for (int dx = -1; dx <= 1; dx++)
+			{
+				auto const list = skirtsBy.find(keyOf((int)floorf(mx / kSquare) + dx, (int)floorf(mz / kSquare) + dz));
+
+				if (list == skirtsBy.end())
+				{
+					continue;
+				}
+
+				for (size_t const k : list->second)
+				{
+					FloodSnow::SnowSkirt const &s = AvPxSnowCutSkirts[k];
+
+					if (s.high == g.floor && FloodSnow::DistanceToSegment(mx, mz, s.ax, s.az, s.bx, s.bz) <= 2.0f)
+					{
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
+	};
+
+	std::unordered_map<uint64_t, std::vector<uint32_t> > outlineBy;
+	size_t outlineCount = 0;
+
+	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	{
+		AvPxSnowOutlineSeg const &g = AvPxSnowCutOutline[k];
+
+		if (g.kind == kAvPxOutlineFloorEnd)
+		{
+			endsOfFloor[g.floor].push_back(&g);
+		}
+
+		if ((g.kind == kAvPxOutlineWallFoot && AvPxSnowWallFoot_Keep() && g.wallHeight >= FloodSnow::kWallHidesSnowFrom) || (g.kind == kAvPxOutlineFloorEnd && skirted(g)))
+		{
+			continue;   // not an end of the snow: the mesh has no open edge there
+		}
+
+		outlineCount++;
+
+		int const cx0 = (int)floorf((fminf(g.ax, g.bx) - FloodSnow::kOutlineReach) / kSquare), cx1 = (int)floorf((fmaxf(g.ax, g.bx) + FloodSnow::kOutlineReach) / kSquare);
+		int const cz0 = (int)floorf((fminf(g.az, g.bz) - FloodSnow::kOutlineReach) / kSquare), cz1 = (int)floorf((fmaxf(g.az, g.bz) + FloodSnow::kOutlineReach) / kSquare);
+
+		for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
+		{
+			for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+			{
+				outlineBy[keyOf(cx, cz)].push_back((uint32_t)k);
+			}
+		}
+	}
+
+	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
+
+	out.reserve(AvPxBuildUpLips.size());
+
+	for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+	{
+		bool const modulesOk = lip.module >= 0 && lip.module < source->count && lip.lowModule >= 0 && lip.lowModule < source->count;
+
+		if (!modulesOk)
+		{
+			leftOut++;
+			badPlace++;
+			continue;
+		}
+
+		FloodSnowModuleView const &hm = source->modules[lip.module], &lm = source->modules[lip.lowModule];
+		long long const highCells = (long long)(hm.cellsX > 0 ? hm.cellsX : 0) * (hm.cellsZ > 0 ? hm.cellsZ : 0), lowCells = (long long)(lm.cellsX > 0 ? lm.cellsX : 0) * (lm.cellsZ > 0 ? lm.cellsZ : 0);
+
+		if (!hm.floor || !lm.floor || hm.cellSize < 1 || lm.cellSize < 1 || lip.highCell < 0 || lip.highCell >= highCells || lip.lowCell < 0 || lip.lowCell >= lowCells)
+		{
+			leftOut++;
+			badPlace++;
+			continue;
+		}
+
+		float const length = sqrtf((float)lip.nx * (float)lip.nx + (float)lip.nz * (float)lip.nz);
+
+		if (!(lip.width > 0) || !(length > 0.0f))
+		{
+			leftOut++;
+			badLength++;
+			continue;
+		}
+
+		if (!(lip.fallSeconds > 0.0f) || !std::isfinite(lip.fallSeconds))
+		{
+			leftOut++;
+			badFall++;
+			continue;
+		}
+
+		int const lowFloor = lm.floor[lip.lowCell];
+
+		if (lowFloor < 0 || lowFloor >= source->floorCount)
+		{
+			leftOut++;
+			noFloor++;
+			continue;
+		}
+
+		float outX = (float)lip.nx / length, outZ = (float)lip.nz / length;
+		AvPxSnowStreamLip r = {};
+
+		// the stretch: the floor's real end in the high cell, else the lip's own (the middle of the cell's side, a cell wide across the way out)
+		AvPxSnowOutlineSeg end = {};
+		int const highFloor = hm.floor[lip.highCell];
+		bool found = false;
+
+		if (highFloor >= 0 && highFloor < source->floorCount)
+		{
+			auto const list = endsOfFloor.find(highFloor);
+
+			if (list != endsOfFloor.end())
+			{
+				float const x0 = (float)hm.originX + (float)(lip.highCell % hm.cellsX) * (float)hm.cellSize, z0 = (float)hm.originZ + (float)(lip.highCell / hm.cellsX) * (float)hm.cellSize;
+
+				found = SnowArea::SnapToFloorEnd(list->second.data(), (int)list->second.size(), x0 - 1.0f, z0 - 1.0f, x0 + (float)hm.cellSize + 1.0f, z0 + (float)hm.cellSize + 1.0f, outX, outZ, (float)lip.x, (float)lip.z, &end);
+			}
+		}
+
+		if (found)
+		{
+			r.ax = end.ax;
+			r.ay = end.ay;
+			r.az = end.az;
+			r.bx = end.bx;
+			r.by = end.by;
+			r.bz = end.bz;
+			outX = end.outX;
+			outZ = end.outZ;
+			snapped++;
+		}
+		else
+		{
+			float const half = 0.5f * (float)lip.width;
+
+			r.ax = (float)lip.x - outZ * half;
+			r.az = (float)lip.z + outX * half;
+			r.bx = (float)lip.x + outZ * half;
+			r.bz = (float)lip.z - outX * half;
+			r.ay = r.by = (float)lip.y;
+			own++;
+		}
+
+		r.outX = outX;
+		r.outZ = outZ;
+		r.footY = (float)lip.footY;
+		r.fallSeconds = lip.fallSeconds;
+		r.highCell = lip.highCell;
+		r.lowCell = lip.lowCell;
+
+		// the foot: the stretch's middle, out a little, at the low cell's y
+		float const fx = 0.5f * (r.ax + r.bx) + outX * kFoot, fz = 0.5f * (r.az + r.bz) + outZ * kFoot;
+
+		r.footHold = FloodSnow::PlaceHold(lm, source->floors, source->floorCount, fx, fz, FloodSnow::FloorHold(source->floors[lowFloor]));
+
+		float best = FloodSnow::kRimFar;
+		auto const nearSquare = outlineBy.find(keyOf((int)floorf(fx / kSquare), (int)floorf(fz / kSquare)));
+
+		if (nearSquare != outlineBy.end())
+		{
+			for (uint32_t const k : nearSquare->second)
+			{
+				AvPxSnowOutlineSeg const &g = AvPxSnowCutOutline[k];
+				float const d = FloodSnow::DistanceToSegment(fx, fz, g.ax, g.az, g.bx, g.bz);
+
+				best = d < best ? d : best;
+			}
+		}
+
+		r.footV = best <= FloodSnow::kOutlineReach ? best : FloodSnow::kRimFar;
+		out.push_back(r);
+	}
+
+	AvPxSnowStreamLipsVersion()++;
+	LogString("AvPx snow stream: " + std::to_string(out.size()) + " lips of " + std::to_string(AvPxBuildUpLips.size()) + " build-up lips (" + std::to_string(snapped) + " on the floor's real end in the high cell, " + std::to_string(own) +
+	          " on the lip's own stretch); left out " + std::to_string(leftOut) + " (" + std::to_string(badPlace) + " module or cell outside the maps, " + std::to_string(badLength) + " no length, " + std::to_string(badFall) +
+	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
+}
+
+void AvPxSnowStream_MakeLips()
+{
+	MakeStreamLips(FloodSnow_Source());
+}
+
 void AvPxSnowCut_Make()
 {
 	AvPxSnowCutCorners.clear();
@@ -378,6 +611,8 @@ void AvPxSnowCut_Make()
 	AvPxSnowCutSkirts.clear();
 	AvPxSnowCutOutline.clear();
 	AvPxSnowCutVersion++;
+	AvPxSnowStreamLips().clear();
+	AvPxSnowStreamLipsVersion()++;   // the stream's lips go with the cut: empty here, made again at the end below
 
 	FloodSnowSource const *const source = FloodSnow_Source();
 
@@ -642,6 +877,7 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
 
+	MakeStreamLips(source);
 	TellSnowBreaks();
 }
 
