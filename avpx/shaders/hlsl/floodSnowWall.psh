@@ -67,7 +67,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
 
     // THE DRIFT: the face is covered from its foot up to about 1.4 times the snow in front, the top uneven by a noise along the face
-    float driftTop = depth * 1.4f / 1000.0f + (valueNoise(float2(along * 2.5f, 3.7f)) - 0.5f) * 0.12f * fallen;
+    // THE GROUND'S SNOW TOP beside the face (the ground's own mound, floodSnowGround.vsh: d + 1.4 d / (1 + d / 150), mm): the ground's snow hides what
+    // lies under it (it writes depth), so the side snow's lower edge is drawn just above that top, soft, and never follows the ground's mesh
+    float groundTop = (depth + 1.4f * depth / (1.0f + depth / 150.0f)) / 1000.0f;   // m over the foot
+    float fromGround = smoothstep(groundTop - 0.02f, groundTop + 0.06f, height) * step(0.001f, depth) + (1.0f - step(0.001f, depth));
+    float driftTop = groundTop + 0.10f * fallen + (valueNoise(float2(along * 2.5f, 3.7f)) - 0.5f) * 0.12f * fallen;
     float drift = (1.0f - smoothstep(driftTop - 0.05f, driftTop + 0.05f, height)) * step(0.0f, height + 0.05f) * saturate(depth / 20.0f);
 
     // THE COAT: round patches (80 cm and 30 cm bumps, the same across as down) that the snow fills, thicker low on the face and into the wind
@@ -93,7 +97,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         doorway = min(doorway, lerp(1.0f, saturate(outside / 150.0f), DoorBox[2 * k].w));
     }
 
-    float cover = max(max(drift, plaster), underLip) * open * doorway;
+    float cover = max(max(drift, plaster) * fromGround, underLip) * open * doorway;
 
     // the look: as the ground's snow, white with blue hollows where it is thin (the streaks' edges), in the level's light
     float3 white = float3(0.94f, 0.96f, 0.99f);
