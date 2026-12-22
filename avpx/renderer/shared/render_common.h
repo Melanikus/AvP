@@ -172,6 +172,9 @@ struct RenderCommon
 	effectID_t				snowCardSeedEffect;     // snowCardSeed.psh
 	effectID_t				snowCardCheckEffect;    // snowCardCheck.psh
 	effectID_t				snowCardTrailEffect;    // snowCardTrail.psh (the prints and the objects' places on the card)
+	effectID_t				snowCardShedEffect;     // snowCardShed.psh (the snow shed over each lip in a step, as a flow: the dusty stream's)
+	class VertexDeclaration	*snowStreamDecl;        // the dusty stream's specks (flood_snow_draw.cpp THE DUSTY STREAM): four float4s a corner
+	effectID_t				snowStreamEffect;       // floodSnowStream.vsh with floodSnowStream.psh (the dusty stream over the lips; added 2026-12-22)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)

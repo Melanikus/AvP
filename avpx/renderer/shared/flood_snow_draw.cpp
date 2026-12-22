@@ -22,6 +22,7 @@
 #include <unordered_set>   // the cut's mesh edges, for the torn seams' measure
 #include <algorithm>
 #include <climits>   // INT_MAX: AvPx water's view reach is held at it
+#include <cmath>     // std::isfinite: the dusty stream's lips checked before they are used
 #include <chrono>    // the snow's remake time, for the log
 #include "logstring.h"
 #include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
@@ -59,6 +60,7 @@
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
+#include "snow_stream.h"     // the dusty stream's lips (THE DUSTY STREAM below)
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
 #include "height_fog.h"      // the alpha test's level red by its distance, read from the fog's readable depth
@@ -481,8 +483,12 @@ namespace
 		b = LayerBuffer();
 	}
 
+	void ReleaseStream();   // THE DUSTY STREAM's buffers (below)
+
 	void ReleaseAll()
 	{
+		ReleaseStream();
+
 		for (auto &m : modules)
 		{
 			Release(m.second.flood);
@@ -1869,6 +1875,264 @@ void AvPxFloodSnow_MakeOnCard()
 	LogString("AvPx flood and snow: made at the level's start in " + std::to_string((int)ms) + " ms (the ground, its light and picture, the masks, the side snow)");
 }
 
+// ---- THE DUSTY STREAM (added 2026-12-22 for the AvP port; asked for in these words, relayed: "put a little particle system on the edge (will work for
+// water) and drip pixels to the next layer intesnifying with how many (pixels!) are transfered right, let's replace the huge dropping balls with a little
+// dusty stream") ----
+//
+// Over each lip (snow_stream.h: where the snow is shed over an edge to the ground below), a thin stream of small specks falls, as thick as the snow the
+// card sheds over that lip each second (snow_card_draw.h AvPxSnowCard_Shed), and lands on the snow's drawn top below (floodSnowStream.vsh). The specks
+// are corners of small squares in ONE buffer, made once a level from the lips (MakeStream); the vertex shader moves them, so each frame only the time and
+// the card's pictures are read. Nothing is read back. Only with the card stepping the snow (the cut's way), and never in the colour test view (it judges
+// the snow lying; the stream is plain yellow under the developer tint instead).
+namespace
+{
+	struct StreamCorner
+	{
+		float start[4];   // where the speck leaves the lip's edge (world mm, y down); its phase, 0 to 1
+		float fall[4];    // the way out over the drop (x, z, unit); the ground's y at the foot; the fall's time, seconds
+		float cells[4];   // the lip's high cell's place in the card's pictures (u, v); the low cell's
+		float foot[4];    // the foot's v (mm) and hold; which corner of the speck's square (-1 or 1 across, -1 or 1 along)
+	};
+
+	const int kStreamMostSpecks = 65536;      // the most specks in all: a level's lips share them (Tao 3: a level's own list is hostile input)
+	const int kStreamSpecksALip = 24;         // a lip's specks while the lips are few enough (ours, 2026-12-22)
+	const float kStreamWholeFlow = 5.0f;      // mm a second shed over a lip at which every speck of its stream falls (ours, 2026-12-22)
+	const float kStreamSpeckPixels = 3.0f;    // a speck's size, pixels ("pixels!" is his word; the size is ours)
+	const float kStreamFarthest = 40000.0f;   // mm: farther specks are not drawn (as the balls' 40 m)
+	const float kStreamDrift = 120.0f;        // mm: how far a speck drifts out over the drop in its fall (ours)
+
+	IDirect3DVertexBuffer9 *streamCorners = nullptr;
+	IDirect3DIndexBuffer9 *streamIndices = nullptr;
+	unsigned streamVersion = 0;   // the lips' version the buffer was made for (0: never made)
+	UINT streamSpecks = 0;
+
+	void ReleaseStream()
+	{
+		if (streamCorners) { streamCorners->Release(); streamCorners = nullptr; }
+		if (streamIndices) { streamIndices->Release(); streamIndices = nullptr; }
+		streamSpecks = 0;
+		streamVersion = 0;
+	}
+
+	// A number from 0 to 1 for each pair of whole numbers, the same every time (a mixing of their bits)
+	float StreamNumber(uint32_t a, uint32_t b)
+	{
+		uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u + (a << 6) + (a >> 2));
+		h ^= h >> 16;
+		h *= 0x85EBCA6Bu;
+		h ^= h >> 13;
+		h *= 0xC2B2AE35u;
+		h ^= h >> 16;
+		return (float)(h & 0xFFFFFFu) / 16777216.0f;
+	}
+
+	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
+	// specks (kStreamSpecksALip, fewer when the lips are so many that kStreamMostSpecks would be passed: every lip keeps some); a lip that doesn't (a stretch of
+	// no length, a number that is no number, a cell outside the map, no fall or one over 30 s, a foot not below the edge) is left out and counted. Said once
+	void MakeStream(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
+	{
+		ReleaseStream();
+		streamVersion = AvPxSnowStreamLipsVersion();
+
+		std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
+		long long const cells = (long long)cellsX * (long long)cellsZ;
+		std::vector<size_t> good;
+		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0;
+
+		for (size_t i = 0; i < lips.size(); i++)
+		{
+			AvPxSnowStreamLip const &l = lips[i];
+			float const numbers[13] = { l.ax, l.ay, l.az, l.bx, l.by, l.bz, l.outX, l.outZ, l.footY, l.footV, l.footHold, l.fallSeconds, 0.0f };
+			bool finite = true;
+
+			for (float const n : numbers)
+			{
+				finite = finite && std::isfinite(n) && fabsf(n) < 1.0e8f;
+			}
+
+			float const length = finite ? sqrtf((l.bx - l.ax) * (l.bx - l.ax) + (l.bz - l.az) * (l.bz - l.az)) : 0.0f;
+
+			if (!finite)
+			{
+				notNumbers++;
+			}
+			else if (!(length >= 1.0f))
+			{
+				noLength++;
+			}
+			else if (cells <= 0 || l.highCell < 0 || l.lowCell < 0 || (long long)l.highCell >= cells || (long long)l.lowCell >= cells)
+			{
+				offMap++;
+			}
+			else if (!(l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f))
+			{
+				noFall++;
+			}
+			else if (!(l.footY > 0.5f * (l.ay + l.by)))
+			{
+				notBelow++;
+			}
+			else
+			{
+				good.push_back(i);
+			}
+		}
+
+		int const each = good.empty() ? 0 : std::max(1, std::min(kStreamSpecksALip, kStreamMostSpecks / (int)std::min(good.size(), (size_t)kStreamMostSpecks)));
+		size_t const specks = std::min((size_t)kStreamMostSpecks, good.size() * (size_t)each);
+		bool made = false;
+
+		if (specks > 0 && device)
+		{
+			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(specks * 4u * sizeof(StreamCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &streamCorners, NULL))
+				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(specks * 6u * sizeof(uint32_t)), D3DUSAGE_WRITEONLY, D3DFMT_INDEX32, D3DPOOL_MANAGED, &streamIndices, NULL));
+			StreamCorner *corner = nullptr;
+			uint32_t *index = nullptr;
+
+			if (buffers && SUCCEEDED(streamCorners->Lock(0, 0, (void **)&corner, 0)))
+			{
+				if (SUCCEEDED(streamIndices->Lock(0, 0, (void **)&index, 0)))
+				{
+					float const cornerAt[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+					size_t speck = 0;
+
+					for (size_t g = 0; g < good.size() && speck < specks; g++)
+					{
+						AvPxSnowStreamLip const &l = lips[good[g]];
+						float const highU = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX, highV = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+						float const lowU = ((float)(l.lowCell % cellsX) + 0.5f) / (float)cellsX, lowV = ((float)(l.lowCell / cellsX) + 0.5f) / (float)cellsZ;
+
+						for (int k = 0; k < each && speck < specks; k++, speck++)
+						{
+							// its place along the stretch: evenly, each a little off its even place; its phase: its own
+							float const along = std::min(1.0f, std::max(0.0f, ((float)k + 0.5f + 0.8f * (StreamNumber((uint32_t)good[g], (uint32_t)k) - 0.5f)) / (float)each));
+							float const phase = StreamNumber((uint32_t)good[g] + 0x51u, (uint32_t)k + 0x9Bu);
+							float const x = l.ax + (l.bx - l.ax) * along, y = l.ay + (l.by - l.ay) * along, z = l.az + (l.bz - l.az) * along;
+
+							for (int c = 0; c < 4; c++)
+							{
+								StreamCorner &v = corner[speck * 4u + (size_t)c];
+								v = { { x, y, z, phase }, { l.outX, l.outZ, l.footY, l.fallSeconds }, { highU, highV, lowU, lowV }, { l.footV, l.footHold, cornerAt[c][0], cornerAt[c][1] } };
+							}
+
+							uint32_t const base = (uint32_t)(speck * 4u);
+							uint32_t const square[6] = { base, base + 1u, base + 2u, base, base + 2u, base + 3u };
+							memcpy(index + speck * 6u, square, sizeof(square));
+						}
+					}
+
+					streamIndices->Unlock();
+					made = true;
+				}
+
+				streamCorners->Unlock();
+			}
+		}
+
+		if (!made)
+		{
+			ReleaseStream();
+			streamVersion = AvPxSnowStreamLipsVersion();
+		}
+		else
+		{
+			streamSpecks = (UINT)specks;
+		}
+
+		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each ("
+			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(kStreamMostSpecks) + "); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
+			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
+			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge"
+			+ (specks > 0 && !made ? "; the card wouldn't make its buffers, so no stream" : ""));
+	}
+
+	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks blend over what is behind them, test the depth and write none
+	void DrawStream(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *camera)
+	{
+		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
+		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
+
+		if (AvPxSnowAlphaTest_On() || !shed || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
+		{
+			return;
+		}
+
+		// the map the build-up steps (one for the level): its cells, the card's pictures' texels
+		FloodSnowModuleView const *view = nullptr;
+
+		for (auto const &m : modules)
+		{
+			if (m.second.map && m.first >= 0 && m.first < source.count && source.modules[m.first].cellsX >= 1 && source.modules[m.first].cellsZ >= 1)
+			{
+				view = &source.modules[m.first];
+				break;
+			}
+		}
+
+		if (!view)
+		{
+			return;
+		}
+
+		if (streamVersion != AvPxSnowStreamLipsVersion() || (streamVersion == 0 && !streamCorners))
+		{
+			MakeStream(device, view->cellsX, view->cellsZ);
+		}
+
+		if (!streamCorners || !streamIndices || streamSpecks == 0 || !d3d.snowStreamDecl->Set())
+		{
+			return;
+		}
+
+		d3d.effectSystem->SetActive(d3d.snowStreamEffect);
+		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+		device->SetVertexShaderConstantF(7, camera, 1);
+
+		D3DVIEWPORT9 port = {};
+		device->GetViewport(&port);
+		float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // (the ground's gate width: flood_snow_draw.cpp's ground pass, the same)
+		float const stream[4] = { kStreamWholeFlow, kStreamSpeckPixels, 2.0f / (float)std::max<DWORD>(1, port.Width), 2.0f / (float)std::max<DWORD>(1, port.Height) };
+		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, kStreamDrift, depth ? 1.0f : 0.0f };
+		float const tint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+		device->SetVertexShaderConstantF(12, pools, 1);
+		device->SetVertexShaderConstantF(13, stream, 1);
+		device->SetVertexShaderConstantF(14, more, 1);
+		device->SetPixelShaderConstantF(30, tint, 1);
+
+		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; put back after
+		DWORD const samplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+		D3DSAMPLERSTATETYPE const states[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const wanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD was[2][5];
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->GetSamplerState(samplers[s], states[k], &was[s][k]);
+				device->SetSamplerState(samplers[s], states[k], wanted[k]);
+			}
+		}
+
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, shed);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, depth);
+		device->SetStreamSource(0, streamCorners, 0, sizeof(StreamCorner));
+		device->SetIndices(streamIndices);
+		device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, streamSpecks * 4u, 0, streamSpecks * 2u);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->SetSamplerState(samplers[s], states[k], was[s][k]);
+			}
+		}
+	}
+}
+
 void AvPxFloodSnow_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -2684,6 +2948,12 @@ void AvPxFloodSnow_DrawOnCard()
 		DrawSnowBalls(device, *source, down, clock, eye);
 		TellPassOnce(kSnowPassBalls, -1, "(its pass ran; what it drew is in its own lines) the balls' boxes along the build-up's edge stretches (avpx_snow_balls.h)");
 	}
+
+	// THE DUSTY STREAM over the lips (above), after the snow lying it lands on: blended, depth tested, writing none (the translucency and the depth's
+	// writing are still as the snow's passes set them)
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+	DrawStream(device, *source, down, camera);
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);
