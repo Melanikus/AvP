@@ -64,6 +64,15 @@ extern const SaveLayoutKind kSaveLayoutQueen;
 extern const SaveLayoutKind kSaveLayoutXenoborg;
 
 // the grenades and rockets group: GRENADE, CLUSTER_GRENADE, FLARE_GRENADE, PROX_GRENADE, ROCKET, PPPLASMA, PULSE_GRENADE (also the molotov), M79_GRENADE
+// (bh_weapon.cpp and weapon_m79.cpp: each is 356 bytes in the file, the strategy header, two ints, the dynamics block at 28)
+extern const SaveLayoutKind kSaveLayoutGrenade;
+extern const SaveLayoutKind kSaveLayoutClusterGrenade;
+extern const SaveLayoutKind kSaveLayoutFlareGrenade;
+extern const SaveLayoutKind kSaveLayoutProxGrenade;
+extern const SaveLayoutKind kSaveLayoutRocket;
+extern const SaveLayoutKind kSaveLayoutPPPlasma;
+extern const SaveLayoutKind kSaveLayoutPulseGrenade;
+extern const SaveLayoutKind kSaveLayoutM79Grenade;
 
 // the rest: PREDATOR_ENERGY_BOLT, PREDATOR_DISC, SPEAR_BOLT, FRISBEE, GRAPPLE, DEBRIS, HIER_DEBRIS, INANIMATE_OBJECT, PLATFORM_LIFT
 
@@ -87,7 +96,18 @@ static const SaveLayoutEntry kEntries[] =
 	{ I_BehaviourQueenAlien, &kSaveLayoutQueen },
 	{ I_BehaviourXenoborg, &kSaveLayoutXenoborg },
 
-	// the grenades and rockets group
+	// the grenades and rockets group: each behaviour that savegame.cpp's switch sends to one of their loaders
+	{ I_BehaviourGrenade, &kSaveLayoutGrenade },
+	{ I_BehaviourClusterGrenade, &kSaveLayoutClusterGrenade },
+	{ I_BehaviourFlareGrenade, &kSaveLayoutFlareGrenade },
+	{ I_BehaviourProximityGrenade, &kSaveLayoutProxGrenade },
+	{ I_BehaviourRocket, &kSaveLayoutRocket },
+	{ I_BehaviourPPPlasmaBolt, &kSaveLayoutPPPlasma },
+	{ I_BehaviourPulseGrenade, &kSaveLayoutPulseGrenade },
+	{ I_BehaviourMolotov, &kSaveLayoutPulseGrenade },        // LoadStrategy_Molotov reads a PULSE_GRENADE_SAVE_BLOCK
+	{ I_BehaviourM79Grenade, &kSaveLayoutM79Grenade },
+	{ I_BehaviourM79FireGrenade, &kSaveLayoutM79Grenade },
+	{ I_BehaviourM79FragGrenade, &kSaveLayoutM79Grenade },
 
 	// the rest
 };

@@ -55,6 +55,7 @@
 #include "pldghost.h"
 #include "pldnet.h"
 #include "npc_ghosts.h"
+#include "save_layout_map.h"   // the save file's layout of the thrown weapons' blocks (added 2026-12-22 for the AvP port)
 
 #define FLAMETHROWER_PARTICLES_PER_FRAME (MUL_FIXED(120,NormalFrameTime))
 #define PREDPISTOLFLECHETTES_PARTICLES_PER_FRAME (MUL_FIXED(50,NormalFrameTime))
@@ -4498,6 +4499,10 @@ typedef struct grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }GRENADE_SAVE_BLOCK;
 static_assert(sizeof(GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// THE SAVE FILE'S LAYOUT of this block and of the six below it (save_layout_map.h), added 2026-12-22 for the AvP port: the Windows 32-bit one, 356 bytes, on every
+// build. Each is the strategy header, two ints and the dynamics block at 28; the only thing that differs on a 64-bit build is the dynamics block (its collision
+// pointer) and the 4 bytes of padding in front of it. Offsets: MSVC x86, /d1reportAllClassLayout (the save-layout probe), and the same on gcc's 32-bit Linux build.
+SAVE_LAYOUT_DYNAMICS_ONLY(Grenade, GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -4556,6 +4561,7 @@ typedef struct cluster_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }CLUSTER_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(CLUSTER_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "CLUSTER_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(ClusterGrenade, CLUSTER_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 
 void LoadStrategy_ClusterGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
@@ -4611,6 +4617,7 @@ typedef struct flare_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }FLARE_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(FLARE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "FLARE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(FlareGrenade, FLARE_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 void LoadStrategy_FlareGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4668,6 +4675,7 @@ typedef struct prox_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }PROX_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(PROX_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PROX_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(ProxGrenade, PROX_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 void LoadStrategy_ProxGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4725,6 +4733,7 @@ typedef struct rocket_save_block
 	DYNAMICSBLOCK dynamics;
 }ROCKET_SAVE_BLOCK;
 static_assert(sizeof(ROCKET_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "ROCKET_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(Rocket, ROCKET_SAVE_BLOCK, 356, dynamics, 28);
 
 void LoadStrategy_Rocket(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4779,6 +4788,7 @@ typedef struct ppplasma_save_block
 	DYNAMICSBLOCK dynamics;
 }PPPLASMA_SAVE_BLOCK;
 static_assert(sizeof(PPPLASMA_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PPPLASMA_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(PPPlasma, PPPLASMA_SAVE_BLOCK, 356, dynamics, 28);
 
 void LoadStrategy_PPPlasmaBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -4897,6 +4907,7 @@ typedef struct pulse_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }PULSE_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(PULSE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PULSE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+SAVE_LAYOUT_DYNAMICS_ONLY(PulseGrenade, PULSE_GRENADE_SAVE_BLOCK, 356, dynamics, 28);   // the molotov is saved in this block too (SaveStrategy_Molotov)
 
 void LoadStrategy_PulseGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
