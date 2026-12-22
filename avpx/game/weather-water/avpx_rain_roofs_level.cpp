@@ -13,6 +13,7 @@
 #include "avpx_rain_roofs.h"
 #include "flood_snow_view.h"   // the build-up's floors, for the ground under a polygon (FloodSnow_Source)
 #include "sky_volumes.h"
+#include "snow_area.h"
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
@@ -226,10 +227,88 @@ void AvPxSkyVolumes_Build()
 	          std::to_string(stats.refusedPolygons) + " past the polygon cap " + std::to_string(SkyVolumes::kMostPolygons) + ", " + std::to_string(stats.refusedTriangles) +
 	          " past the triangle cap " + std::to_string(SkyVolumes::kMostTriangles));
 
-	skyPolygons.clear();
-	skyPolygons.shrink_to_fit();
-	skyDoorFaces.clear();
-	skyDoorFaces.shrink_to_fit();
-	skyHaveDoorFaces = false;
-	AvPxSkyVolumesVersion++;
+	AvPxSkyVolumesVersion++;   // (the polygons stay for the exact cut below; the next level's roof maps let them go)
+}
+
+// THE EXACT CUT (snow_area.h): every snowed floor cut by the polygons above it, and the ground's mesh made from those pieces with the cover edges as rims: one indexed mesh for the
+// whole level (all the maps' ground one after another), each corner's v the exact distance to the nearest end of the snow, no flag and no map read for where
+std::vector<FloodSnowCorner> AvPxSnowCutCorners;
+std::vector<uint32_t> AvPxSnowCutIndices;
+unsigned AvPxSnowCutVersion = 0;
+std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that ground: the floors' own ends over a drop and the cover edges (segment, the way out, the floor)
+std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
+
+void AvPxSnowCut_Make()
+{
+	AvPxSnowCutCorners.clear();
+	AvPxSnowCutIndices.clear();
+	AvPxSnowCutRims.clear();
+	AvPxSnowCutCoverEdges.clear();
+	AvPxSnowCutVersion++;
+
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (skyPolygons.empty() || !source || !source->snow || !source->floors || source->floorCount < 1 || !source->modules || source->count < 1)
+	{
+		LogString("AvPx snow cut: none made (no polygons listed, or no snow, floors or maps)");
+		return;
+	}
+
+	int64_t const perSecond = Platform_TicksPerSecond();
+	int64_t const started = Platform_Ticks();
+	std::vector<SnowArea::Occluder> occluders;
+	SnowArea::Area area;
+	SnowArea::Stats stats;
+
+	SnowArea::MakeOccluders(skyPolygons, skyHaveDoorFaces ? &skyDoorFaces : nullptr, &occluders, &stats);
+	SnowArea::Build(source->floors, source->floorCount, occluders, &area, &stats);
+	AvPxSnowCutCoverEdges = area.edges;
+
+	int mapsMade = 0, cappedMaps = 0;
+	size_t rimsTotal = 0;
+	FloodSnow::SnowFineStats fine;
+
+	for (int i = 0; i < source->count; i++)
+	{
+		FloodSnowModuleView const &view = source->modules[i];
+		FloodSnow::SnowCellFloors cells;
+		FloodSnow::SnowMesh mesh;
+		std::vector<FloodSnow::SnowRimSeg> rims;
+
+		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells);
+		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims);
+
+		if (mesh.corners.empty())
+		{
+			continue;
+		}
+
+		if (AvPxSnowCutCorners.size() + mesh.corners.size() > (size_t)kAvPxSnowCutMostCorners || AvPxSnowCutIndices.size() + mesh.indices.size() > (size_t)kAvPxSnowCutMostIndices)
+		{
+			cappedMaps++;   // this map's ground would pass the caps: it is left out (the map's way keeps it)
+			continue;
+		}
+
+		uint32_t const base = (uint32_t)AvPxSnowCutCorners.size();
+
+		AvPxSnowCutCorners.insert(AvPxSnowCutCorners.end(), mesh.corners.begin(), mesh.corners.end());
+
+		for (uint32_t index : mesh.indices)
+		{
+			AvPxSnowCutIndices.push_back(base + index);
+		}
+
+		rimsTotal += rims.size();
+		AvPxSnowCutRims.insert(AvPxSnowCutRims.end(), rims.begin(), rims.end());
+		mapsMade++;
+	}
+
+	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)perSecond;
+
+	LogString("AvPx snow cut: " + std::to_string(stats.cutFloors) + " of " + std::to_string(stats.floors) + " floors cut by " + std::to_string(stats.occluders) + " polygons above them (" +
+	          std::to_string(stats.cuts) + " cuts, " + std::to_string(stats.pairsTested) + " floor-and-polygon pairs near), " + std::to_string(stats.pieces) + " pieces, " + std::to_string(stats.coverEdges) +
+	          " cover edges, " + std::to_string(rimsTotal) + " rims in all; the ground: " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " + std::to_string(AvPxSnowCutIndices.size() / 3) +
+	          " triangles from " + std::to_string(mapsMade) + " maps, 0 skirts; caps: " + std::to_string(stats.refusedFloors) + " floors left whole (" + std::to_string(stats.refusedCorners) +
+	          " for a piece's corners), " + std::to_string(stats.droppedPieces) + " slivers dropped, " + std::to_string(cappedMaps) + " maps past the mesh's cap (" + std::to_string(kAvPxSnowCutMostCorners) +
+	          " corners, " + std::to_string(kAvPxSnowCutMostIndices) + " indices), " + std::to_string(fine.refusedPieces) + " pieces past the cut's cap; made in " + std::to_string(ms) + " ms");
 }

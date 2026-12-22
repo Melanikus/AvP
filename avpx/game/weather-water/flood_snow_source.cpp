@@ -7,6 +7,7 @@
 #include "flood_snow_view.h"
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"
+#include "snow_area.h"
 
 #include <vector>
 
@@ -36,6 +37,10 @@ const FloodSnowSource *FloodSnow_Source()
 	source.trail = nullptr;
 	source.skyVolumes = nullptr;
 	source.skyVolumeCorners = 0;
+	source.cutGround = nullptr;
+	source.cutGroundCorners = 0;
+	source.cutGroundIndices = nullptr;
+	source.cutGroundIndexCount = 0;
 	source.doorBoxCount = 0;
 	source.doorBoxes = nullptr;
 	source.flood = false;
@@ -201,6 +206,40 @@ const FloodSnowSource *FloodSnow_Source()
 		source.skyVolumeCorners = (int)AvPxSkyVolumes.size();
 	}
 
+	// THE CUT GROUND (snow_area.h), if made: after the same kind of whole check: the indices a multiple of three and each under the corners, both within their caps
+	if (!AvPxSnowCutCorners.empty() && !AvPxSnowCutIndices.empty() && AvPxSnowCutIndices.size() % 3 == 0 && AvPxSnowCutCorners.size() <= (size_t)kAvPxSnowCutMostCorners &&
+	    AvPxSnowCutIndices.size() <= (size_t)kAvPxSnowCutMostIndices)
+	{
+		static const uint32_t *checkedFor = nullptr;   // the indices are looked through once for each time the mesh is made, not each frame
+		static size_t checkedSize = 0;
+		static bool checkedGood = false;
+
+		if (checkedFor != AvPxSnowCutIndices.data() || checkedSize != AvPxSnowCutIndices.size())
+		{
+			checkedFor = AvPxSnowCutIndices.data();
+			checkedSize = AvPxSnowCutIndices.size();
+			checkedGood = true;
+
+			for (uint32_t index : AvPxSnowCutIndices)
+			{
+				if (index >= AvPxSnowCutCorners.size())
+				{
+					checkedGood = false;
+					break;
+				}
+			}
+		}
+
+		if (checkedGood)
+		{
+			source.cutGround = AvPxSnowCutCorners.data();
+			source.cutGroundCorners = (int)AvPxSnowCutCorners.size();
+			source.cutGroundIndices = AvPxSnowCutIndices.data();
+			source.cutGroundIndexCount = (int)AvPxSnowCutIndices.size();
+		}
+	}
+
+	source.cutGroundVersion = AvPxSnowCutVersion;
 	source.skyVolumesVersion = AvPxSkyVolumesVersion;
 	source.time = AvPxBuildUpTime;
 	source.flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
