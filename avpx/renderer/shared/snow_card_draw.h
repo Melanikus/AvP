@@ -22,6 +22,11 @@ IDirect3DTexture9 *AvPxSnowCard_Trail();
 // elsewhere), 32-bit numbers (D3DFMT_R32F), read without filtering (snowCardShed.psh). Null when the card isn't stepping the snow, has made no step since
 // its start, or couldn't make the picture; then no stream is drawn. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Shed();
+
+// THE CELLS THE CARD WAS SENT: a texel a cell of the build-up's map, four 32-bit numbers (D3DFMT_A32B32G32R32F, read without filtering): r open to the sky (1 or 0), g its share of the
+// snowfall, b the most it holds (mm), a its ground's y (world mm, y down). The drawing reads the ground y to take the card's depth only from the cells that lie on a place's own floor
+// (snowPools.fxh ReadCardDepthOnGround). Null when the card isn't stepping the snow (as AvPxSnowCard_Read); the drawing then reads the depth plain. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Cells();
 #endif
 
 #endif
