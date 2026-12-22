@@ -25,6 +25,9 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
 float4 MapSize          : register(c8);    // the picture's texels across and along; 1 over each
+sampler2D Fine           : register(s1);    // the fine open mask (25 cm a texel), the vertex shader's second sampler: read for the pieces of the fine cut (flood_snow_view.h)
+float4 FineSize          : register(c9);    // its texels across and along; 1 over each
+float4 FineOn            : register(c10);   // x: 1 when there is one
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
 float hash(float2 p)
@@ -74,6 +77,19 @@ float4 readMap(float2 uv)
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
 // floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
 // rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
+// The fine mask at uv (0 to 1 across the map), blended from its four nearest texels by hand, as readMap (floodSnowSnow.psh has the same)
+float readFine(float2 uv)
+{
+    float2 t = uv * FineSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * FineSize.zw;
+    float a = tex2Dlod(Fine, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(Fine, float4(low + float2(FineSize.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(Fine, float4(low + float2(0.0f, FineSize.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(Fine, float4(low + FineSize.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
 float shoulder(float v)
 {
     float t = saturate(v / 360.0f);
@@ -89,7 +105,13 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike
-    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * saturate(map.g * 2.0f) * hold * shoulder(In.Tex0.y);   // In.Tex0.y: the distance to the nearest rim, mm
+    // In.Tex0.y: the distance to the nearest rim in mm, plus 4096 for a corner of the fine cut (flood_snow_view.h kFineFlag). Those corners (every 25 cm) lift by the 25 cm
+    // open mask, the same coverage the pixel shader uses (smoothstep over 0.3 to 0.7), so where the sky closes the coat falls to nothing on the vertices themselves;
+    // the rest keep the picture's green, a cell's 1 m, as before
+    float fineFlag = step(2048.0f, In.Tex0.y);
+    float rimDistance = In.Tex0.y - fineFlag * 4096.0f;
+    float cover = lerp(saturate(map.g * 2.0f), smoothstep(0.3f, 0.7f, readFine(In.Tex0.zw)), fineFlag * FineOn.x);
+    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * cover * hold * shoulder(rimDistance);
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
