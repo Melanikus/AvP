@@ -1962,6 +1962,11 @@ void AvPxFloodSnow_DrawOnCard()
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetPixelShaderConstantF(0, clock, 1);
 	device->SetPixelShaderConstantF(1, eye, 1);
+	// floodSnowGround.vsh's Pull (snow_cover.h AvPxSnowPull_Mode): with "depth", kSnowPullSteps of the depth buffer's steps at the corner's distance z, which are
+	// z^2 / (zNear x 2^24) for a 24-bit buffer (d3d_render.cpp's zNear, 64 mm; keep the two the same)
+	static float const kSnowPullSteps = 4.0f, kSnowPullNearMm = 64.0f;
+	float const pull[4] = { (float)AvPxSnowPull_Mode(), kSnowPullSteps / (kSnowPullNearMm * 16777216.0f), 0.0f, 0.0f };
+	device->SetVertexShaderConstantF(11, pull, 1);
 
 	DWORD cull = D3DCULL_NONE;
 	device->GetRenderState(D3DRS_CULLMODE, &cull);

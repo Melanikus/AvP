@@ -29,6 +29,9 @@ float4 MapSize          : register(c8);    // the picture's texels across and al
 sampler2D Fine           : register(s1);    // the fine open mask (25 cm a texel), the vertex shader's second sampler: read for the pieces of the fine cut (flood_snow_view.h)
 float4 FineSize          : register(c9);    // its texels across and along; 1 over each
 float4 FineOn            : register(c10);   // x: 1 when there is one; y: 1 with the stencil's cover; z: 1 when the sampler holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
+float4 Pull              : register(c11);   // HOW FAR A CORNER IS DRAWN TOWARD THE EYE (-dev -rendersnowpull, a test's switch, 2026-12-22): x 2 the old thousandth of its distance; x 1 by
+                                            // the depth buffer's own steps, y mm for each mm squared of distance (a few steps' worth, so far snow doesn't flicker with the floor, and near snow
+                                            // isn't drawn through a wall it lies just behind: the old pull put 1 cm of it through at 10 m); x 0 none
 sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
@@ -153,7 +156,9 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
     // the distance. The corner is drawn pulled toward the eye by a thousandth of its distance (10 cm at 100 m, half a mm at 50 cm): only where it is
     // drawn, not where it is lit (World below is the true place).
-    float4 world = float4(place + (Camera.xyz - place) * 0.001f, 1.0f);
+    float  eyeGap = length(Camera.xyz - place);
+    float  pullMm = Pull.x > 1.5f ? eyeGap * 0.001f : (Pull.x > 0.5f ? eyeGap * eyeGap * Pull.y : 0.0f);   // (Pull, above: which pull, and how much)
+    float4 world = float4(place + (Camera.xyz - place) * (pullMm / max(eyeGap, 1.0f)), 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 

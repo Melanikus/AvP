@@ -967,6 +967,37 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
 			}
 		}
+		// HOW FAR THE GROUND'S SNOW IS DRAWN TOWARD THE EYE, -dev -rendersnowpull=0 | depth | old (snow_cover.h; old when not said), a test's switch to choose
+		// by runs. Only those words, whole; anything else leaves old and says so (added 2026-12-22 for the AvP port)
+		if (char const *const pullSwitch = devNumber("-rendersnowpull="))
+		{
+			char const *const value = pullSwitch + strlen("-rendersnowpull=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 1 && value[0] == '0')
+			{
+				AvPxSnowPull_Mode() = 0;
+				LogString("snow pull: none (-rendersnowpull=0): the ground's snow is drawn where it is");
+			}
+			else if (length == 5 && strncmp(value, "depth", 5) == 0)
+			{
+				AvPxSnowPull_Mode() = 1;
+				LogString("snow pull: by the depth buffer's steps (-rendersnowpull=depth): a few steps toward the eye at the snow's distance (0.4 mm at 10 m, 37 mm at 100 m)");
+			}
+			else if (length == 3 && strncmp(value, "old", 3) == 0)
+			{
+				LogString("snow pull: the old thousandth of the distance (-rendersnowpull=old): 1 cm toward the eye at 10 m");
+			}
+			else
+			{
+				LogString("snow pull: -rendersnowpull= takes 0, depth or old, so it stays old");
+			}
+		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
 		// so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
 		if (char const *const fogSwitch = devNumber("-renderfog="))
