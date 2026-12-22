@@ -21,6 +21,34 @@ sampler2D Map : register(s0);   // the map's picture
 float4 Kind  : register(c2);    // x: 1 for the ground, 0 for a drape (flood_snow_draw.cpp sets it for each pass)
 float4 Trail : register(c3);    // FOOTPRINTS AND TRAILS (the build-up's trail map): xy the world x, z of texel 0's corner, z 1 over its width in mm, w 1 when there is one
 sampler2D Prints : register(s1);   // the trail map: the change to the snow's top in mm, + 1000 (1000: none), 16 bits
+float4 MapSize   : register(c4);   // the map's picture: its texels across and along; 1 over each
+float4 TrailSize : register(c5);   // the trail map: x its texels across (and along), y 1 over that
+
+// The map's picture at uv, blended from its four nearest texels here by hand (as floodSnowGround.vsh does), so it is smooth whatever the card's filter
+float4 readMap(float2 uv)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float4 a = tex2Dlod(Map, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// The trail map at uv, the same way: its four nearest texels blended by hand
+float readPrint(float2 uv)
+{
+    float2 t = uv * TrailSize.x - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * TrailSize.y;
+    float a = tex2Dlod(Prints, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(Prints, float4(low + float2(TrailSize.y, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(Prints, float4(low + float2(0.0f, TrailSize.y), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(Prints, float4(low + TrailSize.yy, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
@@ -51,12 +79,14 @@ float moundHeight(float depth, float noise, float2 xz)
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
-    float4 map = tex2D(Map, In.Tex0.zw);
+    float4 map = readMap(In.Tex0.zw);
     float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
 
-    // a footprint or a trail here: the snow's top lowered by it (a print), or raised a little (its rim); read always, and weighed by Trail.w (0: none)
-    float change = Trail.w * (tex2D(Prints, (In.World.xz - Trail.xy) * Trail.z).r * 65535.0f - 1000.0f);
-    depth = max(0.0f, depth + change);
+    // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
+    // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
+    // snow away down to the ground, where the trail map's 6 cm texels would show as a hole with square edges. So the snow lying here (its depth, its
+    // spot, its mound) is the snow before the print, and only its top is lowered.
+    float change = Trail.w * (readPrint((In.World.xz - Trail.xy) * Trail.z) * 65535.0f - 1000.0f);
     float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
     float level = map.b;                            // the level's light here
 
@@ -109,6 +139,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour += shine;
 
     // the level's own light (the snow casts no shadow: it only takes the light that is there)
+    colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
     colour *= 0.45f + 0.55f * level;   // snow keeps much of its own brightness in a dark place (it was mid-grey at night)
     colour *= lerp(0.55f, 1.0f, Clock.y);
 
