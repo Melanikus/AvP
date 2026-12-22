@@ -869,6 +869,10 @@ namespace
 	std::vector<int> clumpedLips;
 	std::vector<float> ballFootY, ballGrow, ballLeanShare, ballLastDrop, ballNextDrop, ballDropStep;
 	long long dropsMade = 0, dropsPastCap = 0;
+	long long ballFrames = 0;   // frames the balls have been stepped this level, and the seconds (for the drops' log lines)
+	double ballClock = 0.0;
+	double const kDropHangSeconds = 0.7;   // how long a drop hangs from the lip, pinching off, before it falls: long enough to be seen
+	long long const kDropsLogged = 8;      // the first drops of a level, logged as they pinch off and as they land
 
 	// THE FLOATING GUARD (made once with the balls): the ground found straight under each ball, 10 cm in on its snow's side, and whether that ground lies
 	// more than kBallMostAboveGround below the ball. Such a ball would hang in the air (an end ball at a slot in a roof takes its cell's roof height), so it
@@ -895,6 +899,8 @@ namespace
 		}
 
 		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+		ballFrames++;
+		ballClock += seconds;
 
 		for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
 		{
@@ -936,34 +942,70 @@ namespace
 					continue;
 				}
 
+				// it starts to PINCH OFF: it hangs from the lip for kDropHangSeconds, its neck stretching from nothing to one and a half times its size
+				// while it sags below the lip, and only then lets go (a drop that fell at once was gone in a third of a second, too quick to be seen)
 				AvPxSnowDrop d;
 				d.x = ball.x + ball.outX * ball.lean;
+				d.topY = ball.y;
 				d.y = ball.y;
 				d.z = ball.z + ball.outZ * ball.lean;
 				d.radius = std::max(40.0f, ball.radius * 0.8f);
-				d.stretchY = d.radius * 1.5f;   // it pinches off: a neck as long as one and a half times itself
+				d.stretchY = 0.0f;
 				d.speed = 0.0f;
 				d.footY = ballFootY[b];
 				d.fromBall = (int)b;
+				d.hold = (float)kDropHangSeconds;
+				d.age = 0.0f;
+				d.number = (int)(dropsMade + 1);
 				AvPxSnowDrops.push_back(d);
 				dropsMade++;
+
+				// the first few drops of the level in the log, so a run can be aimed at them: when, where, how big, and how long it will take
+				if (dropsMade <= kDropsLogged)
+				{
+					double const sag = 1.5 * d.radius;
+					double const fall = std::sqrt(std::max(0.0, 2.0 * (d.footY - (d.topY + sag)) / 9810.0));
+					LogString("AvPx drop " + std::to_string(dropsMade) + ": begins to pinch off at frame " + std::to_string(ballFrames) + " (" + std::to_string(ballClock)
+						+ " s), at " + std::to_string((long long)d.x) + " " + std::to_string((long long)d.y) + " " + std::to_string((long long)d.z) + ", radius "
+						+ std::to_string((long long)d.radius) + " mm; it hangs " + std::to_string(kDropHangSeconds) + " s, then falls " + std::to_string((long long)(d.footY - d.topY - sag))
+						+ " mm in " + std::to_string(fall) + " s (" + std::to_string(kDropHangSeconds + fall) + " s seen in all)");
+				}
 				ballLastDrop[b] = (float)snow;
 				ballNextDrop[b] = (float)snow + ballDropStep[b];
 			}
 		}
 
-		// the drops fall (gravity), their necks shortening, and are gone where they land
+		// the drops: one that still hangs stretches its neck and sags (its neck's top stays at the lip); one that has let go falls (gravity), its neck
+		// shortening, and is gone where it lands
 		double const g = 9810.0;
 
 		for (auto it = AvPxSnowDrops.begin(); it != AvPxSnowDrops.end();)
 		{
+			it->age += (float)seconds;
+
+			if (it->hold > 0.0f)
+			{
+				it->hold = std::max(0.0f, it->hold - (float)seconds);
+				float const pinched = 1.0f - it->hold / (float)kDropHangSeconds;   // 0 as it begins, 1 as it lets go
+				it->stretchY = 1.5f * it->radius * pinched;
+				it->y = it->topY + it->stretchY;
+				++it;
+				continue;
+			}
+
 			it->speed += (float)(g * seconds);
 			it->y += (float)(it->speed * seconds);
 			it->stretchY = std::max(0.0f, it->stretchY - (float)(seconds * 4.0 * it->radius));
 
 			if (it->y >= it->footY)
 			{
-								it = AvPxSnowDrops.erase(it);
+				if (it->number <= kDropsLogged)
+				{
+					LogString("AvPx drop " + std::to_string(it->number) + ": landed at frame " + std::to_string(ballFrames) + " (" + std::to_string(ballClock) + " s), "
+						+ std::to_string(it->age) + " s after it began to pinch off");
+				}
+
+				it = AvPxSnowDrops.erase(it);
 			}
 			else
 			{
@@ -2154,6 +2196,8 @@ void AvPxBuildUp_Make()
 		ballLip.clear();
 		clumpedLips.clear();
 		dropsMade = dropsPastCap = 0;
+		ballFrames = 0;
+		ballClock = 0.0;
 		long long stretchesPastCap = 0;
 		AvPxBuildUpModule const &mm = AvPxBuildUpModules[0];
 

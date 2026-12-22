@@ -35,6 +35,10 @@ struct AvPxSnowDrop
 	float speed;          // mm a second, downward
 	float footY;          // where it lands
 	int fromBall;         // the ball it came from
+	float hold;           // seconds it still hangs from the lip, its neck stretching, before it lets go (0: falling)
+	float topY;           // where its neck is fixed at the lip while it hangs (its centre then sags below it as the neck stretches)
+	float age;            // seconds since it began to pinch off
+	int number;           // which drop of the level it is (1 the first), for the log
 };
 
 struct AvPxSnowStretch
