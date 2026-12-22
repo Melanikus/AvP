@@ -50,6 +50,24 @@ float readPrint(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// THE SNOW'S EDGE AT 25 CM (the build-up's fine open mask, flood_snow_draw.cpp WriteOpenFine): open to the sky, 0 to 1, read the same way. It spans
+// the same ground as the map's picture, so the same place (uv) is read in it.
+sampler2D Fine   : register(s2);
+float4 FineSize  : register(c6);   // its texels across and along; 1 over each
+float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m)
+
+float readFine(float2 uv)
+{
+    float2 t = uv * FineSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * FineSize.zw;
+    float a = tex2Dlod(Fine, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(Fine, float4(low + float2(FineSize.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(Fine, float4(low + float2(0.0f, FineSize.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(Fine, float4(low + FineSize.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowGround.vsh (keep the two the same)
 float hash(float2 p)
 {
@@ -87,7 +105,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // snow away down to the ground, where the trail map's 6 cm texels would show as a hole with square edges. So the snow lying here (its depth, its
     // spot, its mound) is the snow before the print, and only its top is lowered.
     float change = Trail.w * (readPrint((In.World.xz - Trail.xy) * Trail.z) * 65535.0f - 1000.0f);
-    float open  = smoothstep(0.3f, 0.7f, map.g);   // where the sky closes, the snow ends in a smooth curve
+    float sky = FineOn.x > 0.5f ? readFine(In.Tex0.zw) : map.g;   // open to the sky here: from the 25 cm mask when there is one, else the cells' 1 m
+    float open  = smoothstep(0.3f, 0.7f, sky);   // where the sky closes, the snow ends in a smooth curve
     float level = map.b;                            // the level's light here
 
     // the spot: where the depth is over the noise, with a soft edge
