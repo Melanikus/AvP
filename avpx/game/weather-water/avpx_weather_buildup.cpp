@@ -32,6 +32,10 @@ std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 AvPxTrailMap AvPxTrail;
+std::vector<AvPxSnowBall> AvPxSnowBalls;
+std::vector<AvPxSnowDrop> AvPxSnowDrops;
+std::vector<AvPxSnowStretch> AvPxSnowStretches;
+unsigned AvPxSnowBallsVersion = 0;
 std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
@@ -851,6 +855,138 @@ namespace
 			}
 
 			AvPxTrail.version++;
+		}
+	}
+}
+
+namespace
+{
+	// THE BALLS' OWN STATE: for each ball the map cell whose snow it follows and, for a lip ball, its lip; the lips that dropped a clump this step
+	std::vector<size_t> ballCell;
+	std::vector<int> ballLip;
+	std::vector<int> clumpedLips;
+	long long dropsMade = 0, dropsPastCap = 0;
+
+	// Each frame: each ball's size and lean from the snow on its cell, the drops born from this step's clumps, and the drops falling
+	void BallsFrame(double seconds)
+	{
+		if (AvPxSnowBalls.empty() || AvPxBuildUpModules.empty() || !(AvPxBuildUpLayers & kAvPxBuildUpSnow))
+		{
+			clumpedLips.clear();
+			return;
+		}
+
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+
+		for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
+		{
+			AvPxSnowBall &ball = AvPxSnowBalls[b];
+			double const snow = ballCell[b] < m.snow.size() ? m.snow[ballCell[b]] : 0.0;
+
+			if (ball.kind == kAvPxSnowBallLip)
+			{
+				ball.radius = (float)std::min(250.0, snow * 0.55);
+				ball.lean = (float)std::min(300.0, snow * 0.45);
+			}
+			else
+			{
+				ball.radius = (float)std::min(200.0, snow * 0.5);
+				ball.lean = 0.0f;
+			}
+		}
+
+		// a clump off a lip: its middle ball pinches off and falls
+		for (int li : clumpedLips)
+		{
+			for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
+			{
+				if (ballLip[b] != li)
+				{
+					continue;
+				}
+
+				// the second of its four balls: near the lip's middle
+				if (b + 1 < AvPxSnowBalls.size() && ballLip[b + 1] == li)
+				{
+					b++;
+				}
+
+				AvPxSnowBall const &ball = AvPxSnowBalls[b];
+
+				if ((int)AvPxSnowDrops.size() >= kAvPxSnowMostDrops)
+				{
+					dropsPastCap++;
+					break;
+				}
+
+				AvPxBuildUpLip const &lip = AvPxBuildUpLips[(size_t)li];
+				AvPxSnowDrop drop;
+				drop.x = ball.x + ball.outX * ball.lean;
+				drop.y = ball.y;
+				drop.z = ball.z + ball.outZ * ball.lean;
+				drop.radius = std::max(40.0f, ball.radius * 0.8f);
+				drop.stretchY = drop.radius * 1.5f;   // it pinches off: a neck as long as one and a half times itself
+				drop.speed = 0.0f;
+				drop.footY = (float)lip.footY;
+				drop.fromBall = (int)b;
+				AvPxSnowDrops.push_back(drop);
+				dropsMade++;
+				break;
+			}
+		}
+
+		clumpedLips.clear();
+
+		// the drops fall (gravity), their necks shortening, and are gone where they land
+		double const g = 9810.0;
+
+		for (auto it = AvPxSnowDrops.begin(); it != AvPxSnowDrops.end();)
+		{
+			it->speed += (float)(g * seconds);
+			it->y += (float)(it->speed * seconds);
+			it->stretchY = std::max(0.0f, it->stretchY - (float)(seconds * 4.0 * it->radius));
+
+			if (it->y >= it->footY)
+			{
+				it = AvPxSnowDrops.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
+
+		// each stretch's box, as its balls are now
+		for (AvPxSnowStretch &s : AvPxSnowStretches)
+		{
+			bool first = true;
+
+			for (int b = s.firstBall; b < s.firstBall + s.count; b++)
+			{
+				AvPxSnowBall const &ball = AvPxSnowBalls[(size_t)b];
+				float const reach = ball.radius + 20.0f;
+				float const cx = ball.x + ball.outX * ball.lean, cz = ball.z + ball.outZ * ball.lean;
+				float const x0 = std::min(ball.x, cx) - reach, x1 = std::max(ball.x, cx) + reach;
+				float const z0 = std::min(ball.z, cz) - reach, z1 = std::max(ball.z, cz) + reach;
+				float const y0 = ball.y - reach, y1 = ball.y + reach;
+				s.x0 = first ? x0 : std::min(s.x0, x0);
+				s.y0 = first ? y0 : std::min(s.y0, y0);
+				s.z0 = first ? z0 : std::min(s.z0, z0);
+				s.x1 = first ? x1 : std::max(s.x1, x1);
+				s.y1 = first ? y1 : std::max(s.y1, y1);
+				s.z1 = first ? z1 : std::max(s.z1, z1);
+				first = false;
+			}
+		}
+
+		AvPxSnowBallsVersion++;
+
+		static unsigned frames = 0;
+
+		if ((++frames % 300u) == 0u)
+		{
+			LogString("AvPx balls: " + std::to_string(AvPxSnowBalls.size()) + " balls, " + std::to_string(AvPxSnowDrops.size()) + " drops falling now, " + std::to_string(dropsMade)
+				+ " dropped so far, " + std::to_string(dropsPastCap) + " past the cap of drops");
 		}
 	}
 }
@@ -1898,6 +2034,134 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	// THE BALLS ALONG THE SNOW'S EDGE: lip balls on every lip that drops 45 cm or more (four along it, 25 cm apart, each lip its own stretch), then end
+	// balls where the 25 cm open mask meets a closed subcell (one at each such side, grouped per cell, up to kAvPxSnowBallsPerStretch a stretch); all
+	// capped (kAvPxSnowMostStretches, kAvPxSnowMostBalls), and counted in the log
+	{
+		AvPxSnowBalls.clear();
+		AvPxSnowDrops.clear();
+		AvPxSnowStretches.clear();
+		ballCell.clear();
+		ballLip.clear();
+		clumpedLips.clear();
+		dropsMade = dropsPastCap = 0;
+		long long stretchesPastCap = 0;
+		AvPxBuildUpModule const &mm = AvPxBuildUpModules[0];
+
+		for (size_t li = 0; li < AvPxBuildUpLips.size(); li++)
+		{
+			AvPxBuildUpLip const &lip = AvPxBuildUpLips[li];
+
+			if (lip.footY - lip.y < 450 || lip.module != 0)
+			{
+				continue;
+			}
+
+			if ((int)AvPxSnowStretches.size() >= kAvPxSnowMostStretches)
+			{
+				stretchesPastCap++;
+				continue;
+			}
+
+			AvPxSnowStretch s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
+			float const ox = lip.nx / 1000.0f, oz = lip.nz / 1000.0f, ax = -oz, az = ox;
+
+			for (int k = 0; k < 4; k++)
+			{
+				float const along = (k - 1.5f) * (lip.width / 4.0f);
+				AvPxSnowBall ball = { lip.x + ax * along, (float)lip.y, lip.z + az * along, 0.0f, ox, oz, 0.0f, kAvPxSnowBallLip, (int)AvPxSnowStretches.size() };
+				AvPxSnowBalls.push_back(ball);
+				ballCell.push_back((size_t)lip.highCell);
+				ballLip.push_back((int)li);
+				s.count++;
+			}
+
+			AvPxSnowStretches.push_back(s);
+		}
+
+		if (mm.fine > 0 && mm.openFine.size() == (size_t)mm.cellsX * mm.cellsZ * mm.fine * mm.fine)
+		{
+			int const fine = mm.fine, rowLength = mm.cellsX * fine;
+			double const sub = (double)mm.cellSize / fine;
+
+			for (int cz = 0; cz < mm.cellsZ; cz++)
+			{
+				for (int cx = 0; cx < mm.cellsX; cx++)
+				{
+					size_t const c = (size_t)cz * (size_t)mm.cellsX + (size_t)cx;
+
+					if (!mm.open[c])
+					{
+						continue;
+					}
+
+					AvPxSnowStretch s = { (int)AvPxSnowBalls.size(), 0, 0, 0, 0, 0, 0, 0 };
+
+					for (int j = 0; j < fine; j++)
+					{
+						for (int i = 0; i < fine; i++)
+						{
+							int const fx = cx * fine + i, fz = cz * fine + j;
+
+							if (!mm.openFine[(size_t)fz * rowLength + fx])
+							{
+								continue;
+							}
+
+							int const sideX[4] = { 1, -1, 0, 0 }, sideZ[4] = { 0, 0, 1, -1 };
+
+							for (int d = 0; d < 4 && s.count < kAvPxSnowBallsPerStretch; d++)
+							{
+								int const nx = fx + sideX[d], nz = fz + sideZ[d];
+								bool const closed = nx < 0 || nz < 0 || nx >= rowLength || nz >= mm.cellsZ * fine || !mm.openFine[(size_t)nz * rowLength + nx];
+
+								if (!closed)
+								{
+									continue;
+								}
+
+								float const x = (float)(mm.originX + (fx + 0.5 + 0.5 * sideX[d]) * sub), z = (float)(mm.originZ + (fz + 0.5 + 0.5 * sideZ[d]) * sub);
+								AvPxSnowBall ball = { x, (float)mm.groundY[c], z, 0.0f, (float)sideX[d], (float)sideZ[d], 0.0f, kAvPxSnowBallEnd, (int)AvPxSnowStretches.size() };
+								AvPxSnowBalls.push_back(ball);
+								ballCell.push_back(c);
+								ballLip.push_back(-1);
+								s.count++;
+							}
+						}
+					}
+
+					if (s.count == 0)
+					{
+						continue;
+					}
+
+					if ((int)AvPxSnowStretches.size() >= kAvPxSnowMostStretches)
+					{
+						AvPxSnowBalls.resize((size_t)s.firstBall);
+						ballCell.resize((size_t)s.firstBall);
+						ballLip.resize((size_t)s.firstBall);
+						stretchesPastCap++;
+						continue;
+					}
+
+					AvPxSnowStretches.push_back(s);
+				}
+			}
+		}
+
+		long long lipBalls = 0;
+
+		for (AvPxSnowBall const &ball : AvPxSnowBalls)
+		{
+			lipBalls += ball.kind == kAvPxSnowBallLip ? 1 : 0;
+		}
+
+		AvPxSnowBallsVersion = 1;
+		LogString("AvPx build-up: the snow's edge as balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(lipBalls) + " on lips that drop, "
+			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, "
+			+ std::to_string(stretchesPastCap) + " stretches past the cap");
+	}
+
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
@@ -2126,6 +2390,12 @@ static void StepNow(double seconds)
 			{
 				off.snow = snow[(size_t)lip.highCell] - kAvPxSnowLipHold;
 				snow[(size_t)lip.highCell] = kAvPxSnowLipHold;
+
+				// a clump worth seeing falls as a ball (BallsFrame): at least 2 cm of snow off at once
+				if (off.snow >= 20.0)
+				{
+					clumpedLips.push_back((int)li);
+				}
 			}
 
 			double const litres = off.water * litresPerUnitDepth / kSubStep;
@@ -2224,6 +2494,7 @@ void AvPxBuildUp_Step(double seconds)
 	int64_t const started = Platform_Ticks();
 	StepNow(seconds);
 	TrailFrame(seconds);
+	BallsFrame(seconds);
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)Platform_TicksPerSecond();
 	totalMs += ms;
 	worstMs = std::max(worstMs, ms);
