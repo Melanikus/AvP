@@ -56,7 +56,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // THE PLASTER: streaks, the noise stretched downward (fine across, long down), thicker low on the face and into the wind
     float streak = valueNoise(float2(along / 0.22f, height / 1.3f)) * 0.7f + valueNoise(float2(along / 0.08f + 11.3f, height / 0.45f)) * 0.3f;
     float low = saturate(1.0f - height / 4.0f);
-    float amount = fallen * (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
+    float amount = sqrt(fallen) * (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;   // sqrt: it shows early, as the first snow sticks
     float plaster = saturate((amount - streak * 0.85f) / 0.10f) * saturate((30000.0f - In.World.w) / 10000.0f);
 
     // UNDER A LIP: a band down from the top, up to 30 cm deep with the snow, its lower edge uneven along the face
