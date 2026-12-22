@@ -1,0 +1,81 @@
+// avpx_weather_buildup.h: THE BUILD-UP MAPS of AvPx's rain and snow proof (2026-12-22): how deep the water and the snow lie on each open cell of every
+// weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 by Melanikus (Drake) for the AvP port.
+//
+// WHAT IT IS. Every weathered module (the launch words: avpx_weather_ask.h) has one map, on its roof map's cells (avpx_rain_roofs.h: 1 m squares
+// of the module's x, z). A cell whose roof-map line meets a face up inside the module (its ground, a roof's top, a ledge) is OPEN and holds a depth
+// of water and of snow; a cell under a roof is COVERED and holds nothing. Its ground is the roof map's stop: where a drop dies.
+//   - SNOW rises on every open cell at the build-up's rate (full depth in 3600 / N seconds, N the multiplier). At an edge, past
+//     kAvPxSnowLipHold, the excess falls off as a clump to the cell below.
+//   - WATER rises at the same rate and runs to lower neighbours by the height of its surface (its ground less its depth: y grows down), so
+//     puddles form in low places and the place floods. It never spreads across an EDGE.
+//   - AN EDGE (a lip) is two neighbouring cells whose grounds differ by more than kAvPxBuildUpStep. What runs over it reaches the lower cell after
+//     its fall time. A short line dropped from the lip down the step says what is under it: a wall flush under the lip (a bridge strip hugs it)
+//     or nothing (the water falls free, as drips or a stream).
+//
+// WHO READS IT. The drawing of the flood and the snow (Vasquez) and the drips (Frost) read these arrays, on the game's thread, and never write them.
+// Only this file's functions write them. Arrays are plain rows, z major: cell (x, z) is [z * cellsX + x].
+//
+// UNITS: the game's own. A world unit is 1 mm; y grows DOWN, so a water surface is at groundY - water.
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+int const kAvPxBuildUpStep = 300;          // neighbours whose grounds differ by more than this (30 cm) are an edge, not a slope
+int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over its ground (50 cm): the top of the flood's scale
+int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
+int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
+int const kAvPxBuildUpMostModules = 64;    // modules with a map; past this a module gets none (its weather still falls)
+int const kAvPxBuildUpMostCells = 512 * 512;   // one module's cells; a bigger map is not made
+int const kAvPxBuildUpMostLips = 4096;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
+
+// Which layers the run shows, from the launch words (-renderweather=rain: the flood; =snow: the snow)
+enum AvPxBuildUpLayer
+{
+	kAvPxBuildUpNone = 0,
+	kAvPxBuildUpFlood = 1,
+	kAvPxBuildUpSnow = 2
+};
+
+// One module's map
+struct AvPxBuildUpModule
+{
+	int module;                  // the level's module number
+	int cellsX, cellsZ;          // cells across x, along z
+	int originX, originZ;        // world x, z of the low corner of cell (0, 0) (the module's xMin, zMin)
+	int cellSize;                // a cell's side, world units (the roof map's: 1000)
+	std::vector<int32_t> groundY;   // per cell: the y of the ground a drop meets (the roof map's stop); meaningful only where open is 1
+	std::vector<int16_t> faceX, faceY, faceZ;   // per cell: the way that ground faces, in 1/1000 (y down: flat ground is 0, -1000, 0)
+	std::vector<uint16_t> water;    // per cell: water over the ground, world units, 0 to kAvPxWaterFullDepth
+	std::vector<uint16_t> snow;     // per cell: snow over the ground, world units, 0 to kAvPxSnowFullDepth
+	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof or another module's (nothing drawn)
+	unsigned version;               // goes up each time this module's depths change: a reader rebuilds only then
+};
+
+// One edge, where water runs over and snow falls off
+struct AvPxBuildUpLip
+{
+	int module;                  // the module whose map holds the high cell (its place in AvPxBuildUpModules)
+	int highCell, lowCell;       // the two cells in that map (z * cellsX + x)
+	int x, y, z;                 // the middle of the lip's stretch, world units (y: the high ground)
+	int nx, nz;                  // the way from the high cell out to the low side, flat, in 1/1000
+	int width;                   // its length along the lip, world units (one cell's side)
+	int footY;                   // the y of the ground below it (the low cell's)
+	int flush;                   // 1: a wall right under the lip (a bridge strip goes on it); 0: nothing under it, the water falls free
+	float fallSeconds;           // how long a drop takes from the lip to the foot
+	float litresPerSecond;       // the water running over it now (a litre is 1,000,000 cubic units)
+	int flow;                    // the same, 0 to 255, for the drawing (255: a full stream)
+	float snowClumpLitres;       // snow that fell off it in the last step (0: none)
+};
+
+// Every map, in the order of the level's weathered modules that got one, and every edge. Made at the level's start, stepped each frame
+extern std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
+extern std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
+extern int AvPxBuildUpLayers;    // AvPxBuildUpLayer bits on in this run
+extern double AvPxBuildUpTime;   // seconds of build-up so far in this level (paused when the game is)
+
+// At the level's start, after the roof maps (game.cpp), on the game's thread: a map for every weathered module and its edges, all dry
+void AvPxBuildUp_Make();
+
+// Each frame, on the game's thread: seconds of game time. Fills, runs off and drops at edges; bumps version on each module that changed
+void AvPxBuildUp_Step(double seconds);
