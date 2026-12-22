@@ -1043,7 +1043,44 @@ void AvPxBuildUp_Make()
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
 	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
-	int wallsPastCap = 0;
+	int wallsPastCap = 0, wallsByADoor = 0;
+
+	// THE DOORWAYS: each door's box (its faces' corners), grown 1.2 m across and 1 m up and down. A face whose middle lies in one borders a doorway's
+	// opening (its frame, the lintel, the corners round it): no side snow there, which hung in a doorway as white blocks and bars
+	struct DoorBox
+	{
+		double x0, y0, z0, x1, y1, z1;
+	};
+
+	std::vector<DoorBox> doorBoxes;
+
+	for (AlienWaysPolygon const &d : polygons)
+	{
+		if (d.door == 0 || d.corners < 3 || d.corners > kAlienWaysMostCorners)
+		{
+			continue;
+		}
+
+		DoorBox b = { (double)d.x[0], (double)d.y[0], (double)d.z[0], (double)d.x[0], (double)d.y[0], (double)d.z[0] };
+
+		for (int i = 1; i < d.corners; i++)
+		{
+			b.x0 = std::min(b.x0, (double)d.x[i]);
+			b.y0 = std::min(b.y0, (double)d.y[i]);
+			b.z0 = std::min(b.z0, (double)d.z[i]);
+			b.x1 = std::max(b.x1, (double)d.x[i]);
+			b.y1 = std::max(b.y1, (double)d.y[i]);
+			b.z1 = std::max(b.z1, (double)d.z[i]);
+		}
+
+		b.x0 -= 1200.0;
+		b.z0 -= 1200.0;
+		b.x1 += 1200.0;
+		b.z1 += 1200.0;
+		b.y0 -= 1000.0;
+		b.y1 += 1000.0;
+		doorBoxes.push_back(b);
+	}
 
 	// TWO PLACES TO LOOK FROM, for the runs that film the side snow (said in the log): the tall wall nearest the map's middle with open ground 6 m in front
 	// of it, and the biggest steep face with open ground 8 m in front; each as where to stand (on that ground) and where to look (the wall's foot, the
@@ -1139,6 +1176,38 @@ void AvPxBuildUp_Make()
 		if (front < 0)
 		{
 			continue;
+		}
+
+		// borders a doorway's opening: no side snow
+		{
+			double mx = 0.0, my = 0.0, mz = 0.0;
+
+			for (int i = 0; i < p.corners; i++)
+			{
+				mx += p.x[i];
+				my += p.y[i];
+				mz += p.z[i];
+			}
+
+			mx /= p.corners;
+			my /= p.corners;
+			mz /= p.corners;
+			bool byADoor = false;
+
+			for (DoorBox const &b : doorBoxes)
+			{
+				if (mx >= b.x0 && mx <= b.x1 && my >= b.y0 && my <= b.y1 && mz >= b.z0 && mz <= b.z1)
+				{
+					byADoor = true;
+					break;
+				}
+			}
+
+			if (byADoor)
+			{
+				wallsByADoor++;
+				continue;
+			}
 		}
 
 		if ((int)AvPxBuildUpWalls.size() >= kAvPxBuildUpMostWalls)
@@ -1538,7 +1607,7 @@ void AvPxBuildUp_Make()
 		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(steepCells) + " cells on a steep face (side snow), " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
-		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
+		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsByADoor) + " left bare by a doorway (of " + std::to_string(doorBoxes.size()) + " door faces), " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 }
 
