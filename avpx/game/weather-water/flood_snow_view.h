@@ -704,7 +704,7 @@ namespace FloodSnow
 	// starts back on the high side at the ground snow's own top, runs level out of the roof's surface, bends over the lip in a half-ellipse nose and comes back under it.
 	// Made ONCE, as a fixed row of points across the edge, finely cut (kDrapeBack points back on the roof, then kDrapeArc points round the arc) and in short pieces along
 	// the lip; the vertex shader (floodSnowCornice.vsh) reads the snow from the map's picture and puts each point on the curve and gives it its normal, so the cornice
-	// grows with the snow on the roof and nothing is remade. The pixel shader (floodSnowCornice.psh) lights it round and tears its underside into ragged teeth.
+	// grows with the snow on the roof and nothing is remade. The pixel shader (floodSnowCornice.psh) lights it round; its underside is a smooth curl, with nothing cut out of it.
 	// The corner carries: x, y, z = its place on the lip's line at the lip's height; u = below 0, a point back on the roof (minus its share of the way back, so -1 is the
 	// far one); from 0 up, how far round the arc it is, 0 to 1; v = how far the ground falls at the lip, mm (0 to 2000); depth = how far down the face under the lip may
 	// go, mm (the face's own height; 0 where nothing stands under the lip); extra = the taper at the stretch's ends (0 at a lone end, 1 from a little in, 1 all along where
