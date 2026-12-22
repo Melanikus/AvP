@@ -1,20 +1,25 @@
-// floodSnowDrape.vsh: the snow curling over a roof's edge (a cornice). Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
-// The corners are a fixed unit profile along each lip (flood_snow_view.h BuildSnowDrapes): over the lip, out, down and curling back under. Here the
-// snow's depth on the high cell is read from the map's picture (red, 0 to 600 mm; green, open to the sky), and the profile is scaled by it: it stands
-// as high as the snow is deep, and reaches out by about seven tenths of that, more or less along the lip by a noise, so the edge waves. So the drape
-// grows with the snow on the roof and nothing is remade. The snow's own pixel shader (floodSnowSnow.psh) colours it.
+// floodSnowDrape.vsh: the snow over a roof's or a ledge's edge. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// The corners are a fixed unit profile along each lip (flood_snow_view.h BuildSnowDrapes): back on the roof, over the lip, a small nose, and down
+// the face under it (or curling under, where nothing stands there). Here the snow is read from the map's picture (red, 0 to 600 mm; green, open to
+// the sky) and the profile is sized by it:
+//   - its top (the points at and behind the lip) stands at the GROUND's own snow top there, worked out with the ground's own sums
+//     (floodSnowGround.vsh, keep the two the same), so the drape goes on from the ground's snow and never stands over it as a sheet;
+//   - the nose and the hang are sized by the roof's snow just behind the lip: the nose reaches out about four tenths of that mound (at most 25 cm),
+//     and the hang goes down the face one and a half times it, never past the face's own height.
+// So it grows with the snow on the roof and nothing is remade. The snow's own pixel shader (floodSnowSnow.psh) colours it, from the roof's place in
+// the picture, so it has the roof's spots and light.
 
 struct VS_INPUT
 {
     float3 Position : POSITION;    // on the lip's line, at the lip's height (or back on the roof, for the profile's first point)
-    float4 Tex0     : TEXCOORD0;   // x: how high on the profile (in shares of the depth); y: how far out (in shares of the overhang); zw: the high cell in the picture
+    float4 Tex0     : TEXCOORD0;   // x: how high (shares of the mound); y: how far out (shares of the nose's reach); z: how far down the face may go, mm
     float2 Down     : TEXCOORD1;   // the way out over the lip, a unit vector in x and z
 };
 
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
-    float4 Tex0     : TEXCOORD0;   // world x and z in metres (the pixel shader's grain); the high cell in the picture
+    float4 Tex0     : TEXCOORD0;   // world x and z in metres (the pixel shader's grain); the roof's place in the picture, just behind the lip
     float4 World    : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down     : TEXCOORD2;
 };
@@ -22,8 +27,10 @@ struct VS_OUTPUT
 float4 WorldToView[3]    : register(c0);
 float4 ProjectionDown[4] : register(c3);
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
+float4 MapPlace          : register(c8);    // the map's low corner in world x, z (mm); 1 over its width along x and along z (mm)
 sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
 
+// THE SNOW'S SPOTS AND MOUNDS: the same noise and sums as floodSnowGround.vsh and floodSnowSnow.psh (keep the three the same)
 float hash(float2 p)
 {
     return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
@@ -37,25 +44,52 @@ float valueNoise(float2 p)
     return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
 }
 
+float spotNoise(float2 xz)
+{
+    float n = 0.55f * valueNoise(xz / 3000.0f) + 0.30f * valueNoise(xz / 1200.0f + float2(17.3f, 5.1f)) + 0.15f * valueNoise(xz / 500.0f + float2(3.7f, 11.9f));
+    return saturate((n - 0.2f) / 0.6f);
+}
+
+float moundHeight(float depth, float noise)
+{
+    float over = saturate(depth / 120.0f) * 1.2f - noise;
+    return depth * 2.4f * smoothstep(0.0f, 0.4f, over);
+}
+
+// the ground snow's lift at a place, as floodSnowGround.vsh works it out (a place in the world, read in the map's picture)
+float groundLift(float2 xz, out float2 uv)
+{
+    uv = (xz - MapPlace.xy) * MapPlace.zw;
+    float4 map = tex2Dlod(Map, float4(uv, 0.0f, 0.0f));
+    return moundHeight(map.r * 600.0f, spotNoise(xz)) * saturate(map.g * 2.0f);
+}
+
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
-    float4 map = tex2Dlod(Map, float4(In.Tex0.zw, 0.0f, 0.0f));
-    float depth = map.r * 600.0f * saturate(map.g * 2.0f);   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop)
-    float wave = 0.7f + 0.6f * valueNoise(In.Position.xz / 800.0f);   // the overhang, more or less along the lip
-    float overhang = depth * 0.7f * wave;
+    // the top: the ground's own snow at this point of the lip's line (for the first point, back on the roof, at that point)
+    float2 here;
+    float top = groundLift(In.Position.xz, here);
+
+    // the roof's snow 30 cm behind the lip, for the nose and the hang (and the pixel shader's colour, from that place)
+    float2 roof;
+    float roofMound = groundLift(In.Position.xz - In.Down * 300.0f, roof);
+
+    float reach = min(roofMound * 0.4f, 250.0f);
+    float out1 = In.Tex0.y > 0.001f ? In.Tex0.y * reach + 8.0f : 0.0f;   // 8 mm off the face, so the hang never sinks into it
+    float up = In.Tex0.x >= 0.0f ? In.Tex0.x * top : max(In.Tex0.x * roofMound, -In.Tex0.z);
 
     float3 place = In.Position;
-    place.xz += In.Down * (In.Tex0.y * overhang);
-    place.y -= In.Tex0.x * depth;   // above is less y
+    place.xz += In.Down * out1;
+    place.y -= up;   // above is less y
 
     float4 world = float4(place, 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 
     Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
-    Out.Tex0  = float4(place.x * 0.001f, place.z * 0.001f, In.Tex0.zw);
+    Out.Tex0  = float4(place.x * 0.001f, place.z * 0.001f, roof);
     Out.World = float4(place, length(place - Camera.xyz));
     Out.Down  = In.Down;
 

@@ -285,7 +285,7 @@ namespace
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
-	const bool kDrawDrapes = false;   // the drapes over roof edges (BuildSnowDrapes): OFF until he has seen the side snow (his words: "weird shapes make it weird")
+	const bool kDrawDrapes = true;   // the drapes over roof and ledge edges (BuildSnowDrapes): a short lip, from the ground's own snow top
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 
@@ -757,11 +757,17 @@ void AvPxFloodSnow_DrawOnCard()
 			Draw(device, m.second.snow);
 		}
 
-		// THE DRAPES (flood_snow_view.h BuildSnowDrapes): the snow curling over the roofs' edges, drawn after the ground with the same picture, by the
-		// drape's own vertex shader and the snow's pixel shader (Kind 0: its slope is read as drawn). The stencil goes on from the ground's, so where a
-		// drape lies on the roof's snow each pixel still takes the snow once.
+		// THE DRAPES (flood_snow_view.h BuildSnowDrapes): a short lip of snow over the roofs' and ledges' edges and down the face under them, drawn after
+		// the ground with the same picture, by the drape's own vertex shader and the snow's pixel shader (Kind 0: its slope is read as drawn). A pass of
+		// its own: the stencil is cleared for it, as for the walls, so snow on the ground far behind a lip never cuts holes in it; two drapes where lips
+		// meet still take each pixel once.
 		if (kDrawDrapes && source->snow && d3d.drapeEffect != kNullEffectID)
 		{
+			if (stencil)
+			{
+				device->Clear(0, NULL, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+			}
+
 			d3d.effectSystem->SetActive(d3d.drapeEffect);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
@@ -773,11 +779,22 @@ void AvPxFloodSnow_DrawOnCard()
 
 			for (auto const &m : modules)
 			{
-				if (!m.second.map || m.second.drapes.used < 3)
+				if (!m.second.map || m.second.drapes.used < 3 || m.first < 0 || m.first >= source->count)
 				{
 					continue;
 				}
 
+				// floodSnowDrape.vsh's MapPlace: where this map lies, so the drape reads the ground's snow at its own corners
+				FloodSnowModuleView const &view = source->modules[m.first];
+
+				if (view.cellSize <= 0 || view.cellsX < 1 || view.cellsZ < 1)
+				{
+					continue;
+				}
+
+				float const mapPlace[4] = { (float)view.originX, (float)view.originZ, 1.0f / ((float)view.cellsX * (float)view.cellSize),
+					1.0f / ((float)view.cellsZ * (float)view.cellSize) };
+				device->SetVertexShaderConstantF(8, mapPlace, 1);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.drapes);
