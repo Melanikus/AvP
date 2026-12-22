@@ -18,8 +18,10 @@
 // RED BEFORE THE FIX: on the code as it was, the first InitHModelSequence on the empty controller ends the test with the segmentation fault (no line after "empty controller" is printed).
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -32,6 +34,7 @@
 #include "strategy_def.h"
 #include "level_numbers.h"
 #include "logstring.h"
+#include "save_checks.h"   // Save_TakeName and SaveName: a delta named by a name taken out of a save (added 2026-12-22 for the AvP port)
 
 static int checksFailed = 0;
 static int checksRun = 0;
@@ -60,6 +63,13 @@ int DIV_FIXED(int a, int b)
 {
 	return b ? (int)(((long long)a << 16) / b) : 0;
 }
+
+// the game's memory calls (mem3dc.h declares them C; the game's own are in the memory files, which this test does not build): malloc and free, each COUNTED, so the
+// delta rows can say a repeat load allocates nothing and a removed delta frees all it took (added 2026-12-22 for the AvP port)
+static int allocations = 0;
+static int frees = 0;
+extern "C" void *AllocMem(size_t size) { allocations++; return malloc(size ? size : 1); }
+extern "C" void DeallocMem(void *at) { if (at) { frees++; } free(at); }
 
 static KEYFRAME_DATA oneFrame;
 
@@ -282,6 +292,69 @@ int main()
 	size_t const loggedBefore = logged.size();
 	InitHModelSequence(&ok, 10, 3, ONE_FIXED);
 	Check(ok.Playing == 1 && ok.Sequence_Type == 10 && ok.Sub_Sequence == 3 && okData.current_sequence == &playable[0] && logged.size() == loggedBefore, "a model that can play starts its sequence and says nothing");
+
+	// ---- a delta sequence named by a name taken out of a save (added 2026-12-22 for the AvP port): LoadHierarchyDelta takes the name once, with its length
+	// (Save_TakeName), then looks it up and copies it by that length, never as a string; a load of a delta the controller has already finds it, so it is not
+	// added, nor its name stored, a second time
+	puts("A delta named by a save's name:");
+	{
+		HMODELCONTROLLER deltas;
+		memset(&deltas, 0, sizeof(deltas));
+		deltas.Root_Section = &playableSection;
+
+		char const field[] = { 'G', 'u', 'n', 'P', 'a', 'n', 0, 'x', 'y', 'z' };   // a save block's bytes: the name, its 0, and more of the block after it
+		SaveName id;
+		Check(Save_TakeName(field, sizeof(field), &id) && id.text == field && id.length == 6, "the name is taken with its length, up to its 0");
+
+		int const allocationsBefore = allocations;
+		int const freesBefore = frees;
+		DELTA_CONTROLLER *const added = Add_Delta_Sequence(&deltas, id, 10, 3, ONE_FIXED);
+		int const allocationsOfOne = allocations - allocationsBefore;
+		Check(added != NULL && deltas.Deltas == added && strcmp(added->id, "GunPan") == 0, "a delta added by it holds exactly the name and a 0 of its own, nothing of the block after the 0");
+		Check(Get_Delta_Sequence(&deltas, id) == added, "and is found by it");
+
+		SaveName const shorter = { field, 5 };   // "GunPa"
+		char const longerField[] = "GunPanX";
+		SaveName longer;
+		Check(Save_TakeName(longerField, sizeof(longerField), &longer) && Get_Delta_Sequence(&deltas, shorter) == NULL && Get_Delta_Sequence(&deltas, longer) == NULL,
+			"a shorter name and a longer one are other names: neither finds it");
+
+		char gamesOwn[] = "GunPan";
+		Check(Get_Delta_Sequence(&deltas, gamesOwn) == added, "the game's own name finds the same delta (the char * lookup, unchanged)");
+
+		// a load done twice, as LoadHierarchyDelta does it: look the name up, add it only if there is none
+		int const allocationsBeforeLoads = allocations;
+		for (int load = 0; load < 2; load++)
+		{
+			if (!Get_Delta_Sequence(&deltas, id))
+			{
+				Add_Delta_Sequence(&deltas, id, 10, 3, ONE_FIXED);
+			}
+		}
+
+		int count = 0;
+		for (DELTA_CONTROLLER *delta = deltas.Deltas; delta; delta = delta->next_controller)
+		{
+			count++;
+		}
+		Check(count == 1 && deltas.Deltas == added && strcmp(added->id, "GunPan") == 0 && allocations == allocationsBeforeLoads,
+			"a repeat load finds that delta: none is added, its name is not stored again, and nothing is allocated");
+
+		Remove_Delta_Sequence(&deltas, gamesOwn);
+		Check(deltas.Deltas == NULL && allocationsOfOne == 2 && allocations - allocationsBefore == 2 && frees - freesBefore == 2,
+			"removing it frees both things adding it took (the delta and its name): nothing is left behind");
+
+		// SOURCE: LoadHierarchyDelta takes the name once and uses only what it took
+		std::string hmodel = ReadSourceFile("avpx/engine/world/hmodel.cpp");
+		hmodel.erase(std::remove(hmodel.begin(), hmodel.end(), '\r'), hmodel.end());   // a Windows checkout ends its lines with \r\n: read the same either way
+		size_t const loaderAt = hmodel.find("static void LoadHierarchyDelta(SAVE_BLOCK_HEADER *header, HMODELCONTROLLER *controller)\n");
+		size_t const loaderEnd = loaderAt == std::string::npos ? std::string::npos : hmodel.find("\n\t}\n", loaderAt);
+		std::string const loader = loaderEnd == std::string::npos ? std::string() : hmodel.substr(loaderAt, loaderEnd - loaderAt);
+		Check(loader.find("Save_TakeName((const char *)(block + 1), header->size - sizeof(*block), &id)") != std::string::npos &&
+			loader.find("Get_Delta_Sequence(controller, id)") != std::string::npos && loader.find("Add_Delta_Sequence(controller, id,") != std::string::npos &&
+			loader.find("memchr(") == std::string::npos && loader.find("char *name") == std::string::npos,
+			"SOURCE: LoadHierarchyDelta takes the name with Save_TakeName and looks it up and adds it by what it took, with no memchr and no raw name left");
+	}
 
 	printf("%d checks run, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;

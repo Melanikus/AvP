@@ -28,6 +28,32 @@ int Save_PlaceInListOrNone(int place, int count);
 // if the block is big enough to hold it.
 bool Save_NameFillsBlock(int blockSize, int fixedSize, const int *nameLength, const char *name);
 
+// A NAME TAKEN OUT OF A SAVE BLOCK (added 2026-12-22 for the AvP port). The save file is hostile input (AvP Tao 3): a name in it has no end until one
+// is found inside the bytes its block gives it. So a loader takes it once, with Save_TakeName, which finds that end and hands back the name WITH ITS
+// LENGTH; from then on the name is compared by that length (SaveName_Is: the same as strcmp(...) == 0, ordering never used) and copied by it, and
+// nothing reads the save's bytes as a string that could run past the block. The bound travels with the name, so a later caller can't lose it.
+// text points into the save's bytes and is NOT 0-terminated as far as anything should care: use length.
+struct SaveName
+{
+	const char *text;
+	size_t length;
+};
+
+// The name in the first room bytes of field, up to its first 0: true, with name set, when a 0 lies inside them; false (name left as it was), counted
+// as "a name in its block", when none does, room 0 included.
+bool Save_TakeName(const char *field, size_t room, SaveName *name);
+
+// A sound's name (psnd.cpp's blocks): Save_NameFillsBlock's format check first (its length field is the rest of the block, its last byte the end mark),
+// then the name taken as Save_TakeName takes it. False, counted as "a name in its block", when either refuses.
+bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLength, const char *field, SaveName *name);
+
+// Whether a taken name is the same as one of the game's own (own ends with a 0, as the game's own strings do): the same bytes and own ending where the
+// name does, which is what strcmp(name, own) == 0 said. own is read only as far as name's length, never measured
+bool SaveName_Is(const SaveName &name, const char *own);
+
+// The same for a file's name, where case doesn't count (A to Z are a to z, nothing else folded): what _stricmp(name, own) == 0 said
+bool SaveName_IsIgnoringCase(const SaveName &name, const char *own);
+
 // The frame a morph should be on: the saved one, or its own if the saved one isn't between 0 and maxFrames.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames);
 
@@ -55,6 +81,14 @@ bool Save_NumberIsInRange(int number, int lowest, int highest);
 // is counted so too: its slide can't go on after a load, as the alien ways keep nothing in a save.
 enum { kSaveHoldsNeitherOff = 0, kSaveHoldsGravityOff = 1, kSaveHoldsWallsAndGravityOff = 3 };
 void Save_RestoreDynamics(struct dynamicsblock *live, const struct dynamicsblock *saved, int canHold);
+
+// WHAT A SAVE TAKES OF A DAMAGE BLOCK (added 2026-12-22 for the AvP port): into is made all 0, then each member is copied, one by one. A damage block has
+// two words of bit-fields (IsOnFire, and the eight flags of SB_H_flags), and the other bits of those words are not members: a copy of the whole struct takes
+// them along with whatever they hold in memory (a level file gives an object its damage block), and nothing the save does not mean to keep may reach the
+// file. For a block that goes into the file as it is (its kind has no save layout map: a placed light, a track object, a video screen, a hierarchy's
+// section); a kind with a map has those bits cleared by its map.
+struct damageblock;
+void Save_PutDamageBlock(struct damageblock *into, const struct damageblock *from);
 
 // THE LEVEL'S REACH: THE PLACES, TURNS AND SPEEDS A SAVE GIVES BACK. Added 2026-11-30 by Melanikus (Drake) for the AvP port.
 // The game does its sums with places, distances, turns and speeds in whole numbers. Every place a level file gives is held to the level's

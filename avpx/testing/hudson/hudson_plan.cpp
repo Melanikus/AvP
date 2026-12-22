@@ -193,6 +193,8 @@ const char *const kHudsonRefusedSayAtWithoutHost = "say= is the host's chat line
 const char *const kHudsonRefusedSaveNotANumber = "save= isn't a number of seconds from 1 to 3600";
 const char *const kHudsonRefusedSaveInANetGame = "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)";
 const char *const kHudsonRefusedLoadAtWithoutSave = "loadat= loads the save save= made: it needs save=, and a time after save='s, up to 3600 seconds";
+const char *const kHudsonRefusedSaveAfterLoadNotANumber = "saveafterload= isn't a number of seconds from 1 to 3600";
+const char *const kHudsonRefusedSaveAfterLoadWithoutLoad = "saveafterload= saves again after loadat='s load: it needs loadat= (and so save=)";
 const char *const kHudsonRefusedSaveInASkirmish = "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in";
 const char *const kHudsonRefusedLevelFilmsNotYes = "levelfilms= can only be yes";
 const char *const kHudsonRefusedScreenWord = "screen= is second, main or away";
@@ -915,6 +917,20 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->loadAtSeconds) || plan->loadAtSeconds < 1 || plan->loadAtSeconds > 3600)
 		{
 			return kHudsonRefusedLoadAtWithoutSave;
+		}
+	}
+	else if (WordIs(place, nameLength, "saveafterload"))
+	{
+		// saveafterload=: this many seconds after loadat='s load has ended, a second save into the second slot (hudson.cpp, SaveAfterLoadIfItIsTime; added
+		// 2026-12-22 for the AvP port, so the state a load made can be compared with the save it loaded). It needs loadat=, checked once the whole line is read
+		if (plan->saveAfterLoadSeconds != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->saveAfterLoadSeconds) || plan->saveAfterLoadSeconds < 1 || plan->saveAfterLoadSeconds > 3600)
+		{
+			return kHudsonRefusedSaveAfterLoadNotANumber;
 		}
 	}
 	else if (WordIs(place, nameLength, "restartat"))
@@ -3264,7 +3280,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 	else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
+		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "saveafterload") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
 		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
@@ -3766,6 +3782,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->loadAtSeconds != 0 && (plan->saveAtSeconds == 0 || plan->loadAtSeconds <= plan->saveAtSeconds))
 	{
 		return kHudsonRefusedLoadAtWithoutSave;
+	}
+
+	// saveafterload= saves again after loadat='s load, so without loadat= there is nothing to save after
+	if (plan->saveAfterLoadSeconds != 0 && plan->loadAtSeconds == 0)
+	{
+		return kHudsonRefusedSaveAfterLoadWithoutLoad;
 	}
 
 	// restartat= is the in-game menu's Restart Level, which only single player has

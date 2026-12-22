@@ -40,8 +40,8 @@ typedef enum save_block_type
 	// The level record: which level the save was made on, first in a new save's body (save_level_record.h). Last, so every block an older
 	// save holds keeps its number.
 	SaveBlock_LevelIdentity,
-	// The layout stamp: which kind of build made the save, right after the level record, written only by a build that isn't the Windows 32-bit
-	// one (save_layout.h). Last again, so every block an older save holds keeps its number.
+	// The layout stamp: which kind of build made the save. Only test builds of ours wrote one, and none does now (every build writes the one layout of
+	// save_layout_map.h); a save that has one is refused. The number stays, so every block an older save holds keeps its number.
 	SaveBlock_LayoutStamp,
 }SAVE_BLOCK_TYPE;
 

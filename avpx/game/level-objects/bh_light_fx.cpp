@@ -542,6 +542,7 @@ void LightFXBehaveFun (STRATEGYBLOCK* sbptr)
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"
 typedef struct light_fx_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -556,6 +557,19 @@ typedef struct light_fx_save_block
 // The three sizes: a 32-bit build 40 bytes; a 64-bit Windows build 40, where a long stays 4 bytes; a 64-bit Linux build 56, where a
 // long is 8 (the Windows one added 2026-12-18 for the AvP port, measured with the pinned compiler, MSVC 14.51.36231)
 static_assert(sizeof(LIGHT_FX_SAVE_BLOCK) == (sizeof(void *) == 4 ? 40 : sizeof(long) == 4 ? 40 : 56), "LIGHT_FX_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 40 bytes, on every build. The four longs are 4 bytes in the file (8 each on a
+// 64-bit Linux build, where they are written as their low four bytes); nothing else differs and nothing is padding.
+static constexpr SaveLayoutRegion kLightFxRegions[] =
+{
+	SAVE_LAYOUT_SIGNED(LIGHT_FX_SAVE_BLOCK, multiplier, 24),
+	SAVE_LAYOUT_UNSIGNED(LIGHT_FX_SAVE_BLOCK, timer, 28),
+	SAVE_LAYOUT_UNSIGNED(LIGHT_FX_SAVE_BLOCK, timer2, 32),
+	SAVE_LAYOUT_SIGNED(LIGHT_FX_SAVE_BLOCK, time_to_next_flicker_state, 36),
+};
+static constexpr SaveLayoutKind kSaveLayoutLightFxLocal = SAVE_LAYOUT_KIND(LIGHT_FX_SAVE_BLOCK, 40, kLightFxRegions);
+extern const SaveLayoutKind kSaveLayoutLightFx = kSaveLayoutLightFxLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutLightFxLocal), "LIGHT_FX_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

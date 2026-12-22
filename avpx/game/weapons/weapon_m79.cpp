@@ -36,6 +36,7 @@
 #include "weapon_m79.h"
 #include "load_shape.h"
 #include "pldnet.h"
+#include "save_layout_map.h"   // the save file's layout of the grenade's block (added 2026-12-22 for the AvP port)
 
 #define UseLocalAssert FALSE
 #include "ourasert.h"
@@ -555,6 +556,9 @@ typedef struct
 	DYNAMICSBLOCK dynamics;
 } M79_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(M79_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "M79_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h), added 2026-12-22 for the AvP port: the Windows 32-bit one, 356 bytes, on every build, as the other
+// thrown grenades' (bh_weapon.cpp): the strategy header, two ints and the dynamics block at 28. Offsets: MSVC x86, /d1reportAllClassLayout (the save-layout probe).
+SAVE_LAYOUT_DYNAMICS_ONLY(M79Grenade, M79_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 void LoadStrategy_M79Grenade(SAVE_BLOCK_STRATEGY_HEADER *header)
 {

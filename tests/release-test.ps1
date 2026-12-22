@@ -4340,10 +4340,16 @@ Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when
 $libraryFilesRegex = [regex]::Match($snykWorkflow, "library_files='([^']+)'").Groups[1].Value
 $linuxJobText = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
 $linuxJobCode = (($linuxJobText -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$namesRead = @([regex]::Matches($linuxJobCode, '(?:tools|cmake|vcpkg-overlay-ports)/[A-Za-z0-9._/-]*[A-Za-z0-9_]') | ForEach-Object { $_.Value } | Sort-Object -Unique) + @('CMakeLists.txt', 'cmake/avp_sources.cmake')
+$namesRead = @([regex]::Matches($linuxJobCode, '(?:tools|cmake|vcpkg-overlay-ports)/[A-Za-z0-9._/-]*[A-Za-z0-9_]') | ForEach-Object { $_.Value } | Sort-Object -Unique) + @('CMakeLists.txt', 'cmake/openal_soft.cmake', 'cmake/pinned_port_reader.cmake')
 $notOnTheList = @($namesRead | Where-Object { $_ -cnotmatch $libraryFilesRegex })
 Check ($libraryFilesRegex.Length -gt 0 -and $namesRead.Count -ge 5 -and $notOnTheList.Count -eq 0) "every file the Linux source job reads is on the list that decides a full library scan (not on it: $($notOnTheList -join ', '))"
 Check ('tools/zzz-not-read.sh' -cnotmatch $libraryFilesRegex -and 'tools/linux-library-scan-set-test.sh' -cmatch $libraryFilesRegex) 'and the list is not a pattern that takes every file (a file nothing reads is not on it)'
+# The game's list of its own files (cmake/avp_sources.cmake) changes with nearly every pull request, and the library job doesn't read it: CMakeLists.txt takes it in only
+# after the switch that configures the libraries alone has returned. So it is taken out of the changed files by name before the list is matched, and a change to it alone doesn't
+# rebuild and rescan every library; every other file of cmake/, a new one too, is on the list, so nothing the library build reads can be missed by a list of names (changed 2026-12-22 for the AvP port)
+$cmakeLists = (Get-Content -Raw (Join-Path $repository 'CMakeLists.txt')) -replace "`r", ''
+Check ($snykWorkflow.Contains('| grep -vx ''cmake/avp_sources\.cmake'' | grep -E "$library_files" || true)') -and 'cmake/openal_soft.cmake' -cmatch $libraryFilesRegex -and 'cmake/pinned_port_reader.cmake' -cmatch $libraryFilesRegex -and 'cmake/zzz-new.cmake' -cmatch $libraryFilesRegex) 'the game''s list of its own files is taken out by name before the list is matched, and every other file of cmake/ (a new one too) is on it'
+Check-Order $cmakeLists "if(AVP_THIRD_PARTY_ONLY)`n`treturn()`nendif()" 'include(cmake/avp_sources.cmake)' 'because CMakeLists.txt takes the game''s list in only after the libraries-only build has returned, so the library job never reads it'
 # THE LINUX BUILD'S OWN SOURCE OF OPENAL SOFT is scanned too (2026-12-21): the Windows copy has the Linux-only code deleted, so a job builds OpenAL Soft as the Linux game does and hands the files the compiler read to the scan
 $linuxJob = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
 Check ($linuxJob.Length -gt 0 -and $linuxJob -match '(?m)^    needs: \[vcpkg-changes, vcpkg-sources\]$' -and $linuxJob -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'the Linux source job runs only when the libraries are scanned in full, after the Windows job'
