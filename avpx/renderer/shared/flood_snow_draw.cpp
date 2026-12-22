@@ -109,6 +109,8 @@ namespace
 		LayerBuffer flood;
 		LayerBuffer snow;
 		FloodSnow::SnowCellFloors cellFloors;   // which floors lie in each cell, for the snow's spots (made once per map)
+		std::vector<int> touching;                // the modules whose maps touch this one, where the snow's depth is read across its border (made with cellFloors)
+		int nearMadeForCount = -1;              // how many modules the source had when `touching` was made
 	};
 
 	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
@@ -266,13 +268,16 @@ void AvPxFloodSnow_DrawOnCard()
 			// are cut finer, so the eye's place is read here
 			FloodSnow::SnowCellFloors &cf = mb.cellFloors;
 
-			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
+			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount
+				|| mb.nearMadeForCount != source->count)
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
+				FloodSnow::MakeSnowNear(*source, i, &mb.touching);
+				mb.nearMadeForCount = source->count;
 			}
 
 			made.clear();
-			FloodSnow::BuildSnowSpots(m, source->floors, source->floorCount, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &made);
+			FloodSnow::BuildSnowSpots(*source, i, mb.touching, cf, (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vz, &made);
 			failed = !Fill(device, mb.snow, made) || failed;
 			mb.snow.version = m.version;
 			mb.snow.madeAtFrame = framesDrawn;
