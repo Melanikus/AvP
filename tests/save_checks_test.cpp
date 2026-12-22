@@ -838,6 +838,16 @@ static void TestTheLoadersAsk()
 	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
 	Check(CountOf(ReadSourceFile("avpx/game/level-objects/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
 
+	// A SAVE FROM WHEN THERE WERE 11 WEAPON SLOTS (player.cpp, weapon_slots.h): the loader makes the shorter block into today's shape, and then the three slot numbers must be read
+	// from THE UPGRADED BLOCK, where the upgrade put them, not from the shorter one at today's places (3 slots' worth too far in: other bytes, and other bytes on a 64-bit build)
+	{
+		std::string const player = ReadSourceFile("avpx/game/player/player.cpp");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.SelectedWeaponSlot)"), "an older save's selected slot number is read from the upgraded block");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.SwapToWeaponSlot)"), "and its swap-to slot number");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.PreviouslySelectedWeaponSlot)"), "and its previous slot number");
+		Check(!Has(player, "Slots_FromOlderSave(block->"), "and none of them is read from the shorter block");
+	}
+
 	// THE WALLS AND GRAVITY A SAVE CAN HOLD (save_checks.h; added 2026-11-11 by Melanikus (Third) for the AvP port, #109, SAVE-HOSTILE-1):
 	// each loader says what its kind's own code turns off. Only the queen can be saved with the level's walls off.
 	struct Holds { const char *name; const char *says; int count; };
