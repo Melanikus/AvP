@@ -471,6 +471,13 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	// HOW FAR THE LIPS DROP, for the log (data for which of them should give a stream): [snapped to a real end, or on the lip's own stretch][the drop under
 	// 5 cm, 5 to 45 cm, 45 cm or more][the high floor flat (hold 1), sloped (hold under 1: past about 22 degrees), or no floor known]
 	int drops[2][3][3] = {};
+	// THE HARD ANGLES, for the log: [streams (dropsAway) or not][a floor's end of the cut's outline within kEndAlong of the stretch's middle, or not][the
+	// high floor flat / sloped / none known] (the pair's question, data first: does "drops away" alone pick the floors' real ends?), and the lips with no
+	// ground found at their edge (no specks)
+	int hard[2][2][3] = {};
+	int noEdgeGround = 0;
+	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
+	const float kEndAlong = 30.0f;   // mm: a floor's end of the outline this near the stretch's middle lies along it (for the log only)
 
 	out.reserve(AvPxBuildUpLips.size());
 
@@ -591,12 +598,38 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		}
 
 		r.footV = best <= FloodSnow::kOutlineReach ? best : FloodSnow::kRimFar;
+
+		// A HARD ANGLE? (snow_stream.h: only these get specks): the edge's own height at the stretch's middle (a snapped end lies on its floor's plane; an own
+		// stretch is the cell's side, where the high floor is found kEdgeIn in, never the cell's ground, which on a slope sits half a cell up), then the one
+		// test the balls ask (AvPxBuildUp_DropsAway, on the same ground). No ground found at the edge: no specks, counted
+		float const midX = 0.5f * (r.ax + r.bx), midZ = 0.5f * (r.az + r.bz);
+		double edgeY = 0.5 * ((double)r.ay + (double)r.by);
+		bool const edgeFound = found || AvPxBuildUp_GroundAt((double)(midX - outX * kEdgeIn), (double)(midZ - outZ * kEdgeIn), &edgeY);
+
+		r.dropsAway = (edgeFound && AvPxBuildUp_DropsAway((double)midX, (double)midZ, edgeY, (double)outX, (double)outZ)) ? 1 : 0;
+		noEdgeGround += edgeFound ? 0 : 1;
+
+		// (for the log only) a floor's end of the cut's outline along the stretch: within kEndAlong of its middle
+		bool endAlong = false;
+		auto const endSquare = outlineBy.find(keyOf((int)floorf(midX / kSquare), (int)floorf(midZ / kSquare)));
+
+		if (endSquare != outlineBy.end())
+		{
+			for (uint32_t const k : endSquare->second)
+			{
+				AvPxSnowOutlineSeg const &g = AvPxSnowCutOutline[k];
+
+				endAlong = endAlong || (g.kind == kAvPxOutlineFloorEnd && FloodSnow::DistanceToSegment(midX, midZ, g.ax, g.az, g.bx, g.bz) <= kEndAlong);
+			}
+		}
+
 		out.push_back(r);
 
 		int const drop = lip.footY - lip.y;
 		int const dropKind = drop < 50 ? 0 : (drop < 450 ? 1 : 2);
 		int const floorKind = (highFloor >= 0 && highFloor < source->floorCount) ? (FloodSnow::FloorHold(source->floors[highFloor]) >= 0.99f ? 0 : 1) : 2;
 		drops[found ? 0 : 1][dropKind][floorKind]++;
+		hard[r.dropsAway ? 0 : 1][endAlong ? 0 : 1][floorKind]++;
 	}
 
 	AvPxSnowStreamLipsVersion()++;
@@ -616,6 +649,14 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 		LogString(line);
 	}
+
+	auto const three = [](int const *n) { return std::to_string(n[0]) + " / " + std::to_string(n[1]) + " / " + std::to_string(n[2]); };
+
+	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
+	          std::to_string(hard[0][0][0] + hard[0][0][1] + hard[0][0][2] + hard[0][1][0] + hard[0][1][1] + hard[0][1][2]) + " lips stream, " +
+	          std::to_string(hard[1][0][0] + hard[1][0][1] + hard[1][0][2] + hard[1][1][0] + hard[1][1][1] + hard[1][1][2]) + " don't (" + std::to_string(noEdgeGround) +
+	          " with no ground found at the edge); with a floor's end of the outline within " + std::to_string((int)kEndAlong) + " mm along (flat high floor / sloped / none): streaming with one " +
+	          three(hard[0][0]) + ", streaming without one " + three(hard[0][1]) + ", not streaming with one " + three(hard[1][0]) + ", not streaming without one " + three(hard[1][1]));
 }
 
 void AvPxSnowStream_MakeLips()

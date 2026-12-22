@@ -28,6 +28,10 @@ int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over i
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
 int const kAvPxSnowDriftDepth = 600;       // the most snow a cell holds in a drift against a wall (60 cm): the top of the snow's scale for the drawing
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
+// A HARD ANGLE: an edge where the floor really drops away. Read this far out (mm) from the edge, the ground must lie this far (mm) or more below the
+// edge's own height (AvPxBuildUp_DropsAway). The numbers are the snow balls' own from their first day (ours, 2026-12-22); the dusty stream asks the same
+int const kAvPxEdgeLookOut = 300;
+int const kAvPxEdgeDropsFrom = 450;
 int const kAvPxSnowTaper = 600;            // mm: how far in from a cover line the snow's thickness takes to reach its full (openTaper)
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
@@ -217,6 +221,16 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell);
 float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
+
+// THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
+// first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
+// face there)
+bool AvPxBuildUp_GroundAt(double x, double z, double *groundY);
+
+// Whether the floor really drops away at an edge (x, z) whose own height is edgeY, going out along the flat unit way (outX, outZ): the ground
+// kAvPxEdgeLookOut out lies kAvPxEdgeDropsFrom or more below edgeY. False where no ground is found out there. The balls (their lip balls) and the
+// dusty stream's lips (snow_stream.h) ask this one test, on this one ground
+bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double outZ);
 
 // Each frame, on the game's thread: seconds of game time. Fills, runs off and drops at edges; bumps version on each module that changed
 void AvPxBuildUp_Step(double seconds);

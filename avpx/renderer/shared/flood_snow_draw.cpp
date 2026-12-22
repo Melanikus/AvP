@@ -1946,7 +1946,7 @@ namespace
 		std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
 		long long const cells = (long long)cellsX * (long long)cellsZ;
 		std::vector<size_t> good;
-		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0;
+		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0;
 
 		for (size_t i = 0; i < lips.size(); i++)
 		{
@@ -1980,6 +1980,10 @@ namespace
 			else if (!(l.footY > 0.5f * (l.ay + l.by)))
 			{
 				notBelow++;
+			}
+			else if (l.dropsAway != 1)
+			{
+				notHard++;   // no hard angle there (snow_stream.h): the snow moves on the card, no specks fall
 			}
 			else
 			{
@@ -2050,7 +2054,8 @@ namespace
 		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each ("
 			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(kStreamMostSpecks) + "); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
-			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge"
+			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge, " + std::to_string(notHard)
+			+ " not on a hard angle (the floor doesn't drop away there: no specks)"
 			+ (specks > 0 && !made ? "; the card wouldn't make its buffers, so no stream" : ""));
 
 		// THE LONGEST FALLS THAT HAVE A STREAM (at most 6), and where they are, so a run can stand beside one and watch it: the edge's two ends, its way out
@@ -2161,7 +2166,7 @@ namespace
 				LogString("AvPx snow stream: near fall " + std::to_string(k + 1) + ": " + std::to_string(l.fallSeconds) + " s, a drop of " + std::to_string((int)(l.footY - middleY)) +
 				          " mm; the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " + std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " +
 				          std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) +
-				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY));
+				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY) + (l.dropsAway == 1 ? "; a hard angle: it streams" : "; no hard angle: no specks"));
 			}
 		}
 

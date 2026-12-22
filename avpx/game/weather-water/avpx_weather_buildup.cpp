@@ -478,6 +478,69 @@ namespace
 
 		return found;
 	}
+
+	// THE GROUND UNDER THE SKY, ONE LOOKUP FOR THE BALLS AND THE DUSTY STREAM: the first face a line from the sky meets going down at (x, z) (TopFaceAt),
+	// over the level's polygons and the map's per-cell lists of the polygons near each cell. During the make it reads the make's own lists; at the
+	// make's end they are kept (moved, not copied) for the level, so the stream's lips, made later with the cut, ask the very same ground as the balls
+	// (one source: the two can't disagree on an edge). Freed when the next level's make starts, as the build-up's own lists are; held until then.
+	struct GroundView
+	{
+		std::vector<AlienWaysPolygon> const *polygons;
+		std::vector<std::vector<int> > const *buckets;   // per cell (z * cellsX + x): the polygons near it
+		double originX, originZ, cell;
+		long long cellsX, cellsZ;
+		double lineStart, bottom;                         // the line goes from the sky (lineStart) down to bottom (y grows down)
+	};
+
+	std::vector<AlienWaysPolygon> keptPolygons;
+	std::vector<std::vector<int> > keptBuckets;
+	GroundView keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
+
+	// The ground's y at (x, z) by view v: false where there is none to find (no lists, a place that is no number or off the map, no face under the
+	// sky there). The place is checked before it becomes a cell (Tao 3: a caller's numbers are not trusted)
+	bool GroundAtIn(GroundView const &v, double x, double z, double *groundY)
+	{
+		if (!v.polygons || !v.buckets || !groundY || !(v.cell > 0.0) || !std::isfinite(x) || !std::isfinite(z))
+		{
+			return false;
+		}
+
+		double const fx = std::floor((x - v.originX) / v.cell), fz = std::floor((z - v.originZ) / v.cell);
+
+		if (!(fx >= 0.0 && fz >= 0.0 && fx < (double)v.cellsX && fz < (double)v.cellsZ))
+		{
+			return false;
+		}
+
+		size_t const c = (size_t)((long long)fz * v.cellsX + (long long)fx);
+
+		if (c >= v.buckets->size())
+		{
+			return false;
+		}
+
+		int16_t face[3];
+		bool fromBelow = false;
+		long long lids = 0;
+
+		return TopFaceAt(*v.polygons, (*v.buckets)[c], x, z, v.lineStart, v.bottom, groundY, face, &fromBelow, &lids) >= 0;
+	}
+
+	// DOES THE FLOOR REALLY DROP AWAY at an edge (x, z) whose own height is edgeY, going out along (outX, outZ): the ground kAvPxEdgeLookOut out is
+	// kAvPxEdgeDropsFrom or more below the edge. No ground found out there is no drop. On the floor's own height a smooth run of ground floors can't pass
+	// (a floor is at most about 55 degrees, kSteepUp; this needs about 56): what passes is a hard angle, a floor's end over a drop
+	bool DropsAwayIn(GroundView const &v, double x, double z, double edgeY, double outX, double outZ, double *footY)
+	{
+		double foot = 0.0;
+		bool const found = GroundAtIn(v, x + outX * (double)kAvPxEdgeLookOut, z + outZ * (double)kAvPxEdgeLookOut, &foot);
+
+		if (footY)
+		{
+			*footY = foot;
+		}
+
+		return found && foot - edgeY >= (double)kAvPxEdgeDropsFrom;
+	}
 }
 
 namespace
@@ -1150,6 +1213,10 @@ namespace
 
 void AvPxBuildUp_Make()
 {
+	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
+	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
+	std::vector<AlienWaysPolygon>().swap(keptPolygons);
+	std::vector<std::vector<int> >().swap(keptBuckets);
 	AvPxBuildUpModules.clear();
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
@@ -2345,6 +2412,7 @@ void AvPxBuildUp_Make()
 		ballLeanShare.clear();
 		std::vector<std::vector<int> > const &edgeBuckets = allBuckets[0];
 		double const ballLineStart = AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow;
+		GroundView const makeGround = { &polygons, &edgeBuckets, (double)originX, (double)originZ, (double)cell, cellsX, cellsZ, ballLineStart, (double)yHigh };
 
 		for (size_t fi = 0; fi < AvPxBuildUpFloors.size(); fi++)
 		{
@@ -2397,17 +2465,10 @@ void AvPxBuildUp_Make()
 					double const t = (k + 0.5 + (Hash01(seedA, seedB) - 0.5) * 0.3) / count;
 					double const x = f.x[i] + ex * t, z = f.z[i] + ez * t, y = f.y[i] + (f.y[j] - f.y[i]) * t;
 
-					// the ground 30 cm out: does the floor really drop away here?
-					double const px = x + ox * 300.0, pz = z + oz * 300.0;
-					long long const pcx = (long long)std::floor((px - originX) / (double)cell), pcz = (long long)std::floor((pz - originZ) / (double)cell);
+					// the ground 30 cm out: does the floor really drop away here? (DropsAwayIn: the same test the dusty stream's lips are given)
 					double foot = 0.0;
-					int16_t face[3];
-					bool fromBelow = false;
-					long long lidsHere = 0;
-					bool const found = pcx >= 0 && pcz >= 0 && pcx < cellsX && pcz < cellsZ
-						&& TopFaceAt(polygons, edgeBuckets[(size_t)(pcz * cellsX + pcx)], px, pz, ballLineStart, (double)yHigh, &foot, face, &fromBelow, &lidsHere) >= 0;
 
-					if (!found || foot - y < 450.0)
+					if (!DropsAwayIn(makeGround, x, z, y, ox, oz, &foot))
 					{
 						// no drop here: the chain breaks (its balls so far are one stretch)
 						if (s.count > 0)
@@ -2625,6 +2686,25 @@ void AvPxBuildUp_Make()
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 
 	MakeCardInputs();
+
+	// THE GROUND LOOKUP KEPT FOR THE LEVEL (above): the make's own lists, moved, with the map's place and the line's ends, so the stream's lips read the
+	// same ground as the balls
+	if (!allBuckets.empty())
+	{
+		keptPolygons = std::move(polygons);
+		keptBuckets = std::move(allBuckets[0]);
+		keptGround = { &keptPolygons, &keptBuckets, (double)originX, (double)originZ, (double)cell, cellsX, cellsZ, AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow, (double)yHigh };
+	}
+}
+
+bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
+{
+	return GroundAtIn(keptGround, x, z, groundY);
+}
+
+bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double outZ)
+{
+	return DropsAwayIn(keptGround, x, z, edgeY, outX, outZ, nullptr);
 }
 
 // The step itself; AvPxBuildUp_Step (at the end) times it for the log
