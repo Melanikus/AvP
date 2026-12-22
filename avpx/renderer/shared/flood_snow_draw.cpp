@@ -900,6 +900,20 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetPixelShaderConstantF(0, clock, 1);
 			device->SetPixelShaderConstantF(1, eye, 1);
 
+			// The cornice goes on from the ground's snow top and lies over it for a quarter of a metre, but the ground is a mesh of 1 m cells that rises and falls linearly
+			// between its corners, while the cornice follows the snow's exact height, so the two cross each other by a few centimetres and the ground (which writes its
+			// depth) cuts the cornice's back into a row of fine ticks. So the cornice is pulled a hair toward the eye (a negative bias, twice what the ground is pushed away
+			// by), and wins where they cross; the card takes these floats' bits as its DWORD settings.
+			DWORD cornBiasWas = 0, cornSlopeWas = 0;
+			device->GetRenderState(D3DRS_DEPTHBIAS, &cornBiasWas);
+			device->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &cornSlopeWas);
+			float const cornBias = -0.00004f, cornSlope = -4.0f;
+			DWORD cornBiasBits = 0, cornSlopeBits = 0;
+			memcpy(&cornBiasBits, &cornBias, sizeof(cornBiasBits));
+			memcpy(&cornSlopeBits, &cornSlope, sizeof(cornSlopeBits));
+			device->SetRenderState(D3DRS_DEPTHBIAS, cornBiasBits);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, cornSlopeBits);
+
 			for (auto const &m : modules)
 			{
 				if (!m.second.map || m.second.drapes.used < 3 || m.first < 0 || m.first >= source->count)
@@ -925,6 +939,9 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.drapes);
 			}
+
+			device->SetRenderState(D3DRS_DEPTHBIAS, cornBiasWas);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, cornSlopeWas);
 		}
 
 		// THE SIDE SNOW (2026-12-22): on the walls and steep faces themselves, per pixel (floodSnowWall.psh), from the snow lying in front of each in the
