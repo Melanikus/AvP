@@ -123,6 +123,11 @@ struct FloodSnowSource
 	const struct FloodSnowCorner *skyVolumes;   // the sky's shadow volumes (snow_cover.h): closed prisms as triangles, made once at load; null when not made
 	int skyVolumeCorners;                       // how many corners (three a triangle)
 	unsigned skyVolumesVersion;                 // changes when they are made again
+	const struct FloodSnowCorner *cutGround;    // the cut's ground (snow_cover.h): the level's open area, exact, cut at 25 cm, made once at load; null when not made
+	int cutGroundCorners;                       // how many corners
+	const uint32_t *cutGroundIndices;           // three a triangle, each under cutGroundCorners
+	int cutGroundIndexCount;                    // how many indices
+	unsigned cutGroundVersion;                  // changes when it is made again
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer
@@ -732,6 +737,7 @@ namespace FloodSnow
 	static const float kRimStep = 120.0f;      // mm: ground within this of a floor's plane counts as the same ground
 	static const float kRimDrop = 450.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim: a step lower than this is buried by the snow, not an end of it
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
+	static const int kMostRimSegments = 2000000;   // rims in all, a floor's own and the cover edges together
 	static const float kRimPiece = 500.0f;     // mm: an edge is judged in stretches of about this length
 	static const int kMostRimPieces = 256;      // the most stretches one edge is judged in (an edge over 128 m: longer stretches)
 	static const float kShoulder = 360.0f;     // mm: how far in from a rim the snow reaches its full height
@@ -808,7 +814,10 @@ namespace FloodSnow
 		return false;
 	}
 
-	inline void BuildSnowRims(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, SnowRims *rims)
+	// `extra`: more rims to take with the floors' own: the COVER EDGES of snow_area.h (where a roof or a beam over a floor cuts its snow), each a stretch with the way out of the snow
+	// and the number of its floor in `floors`, so the shoulder, the bands and the distances treat them as the end of the snow, exactly as they treat a floor's end over a drop
+	inline void BuildSnowRims(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, SnowRims *rims,
+	                          const std::vector<SnowRimSeg> *extra = nullptr)
 	{
 		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
 		const float size = (float)m.cellSize;
@@ -878,6 +887,17 @@ namespace FloodSnow
 							rims->segs.push_back(seg);
 						}
 					}
+				}
+			}
+		}
+
+		if (extra)
+		{
+			for (SnowRimSeg const &g : *extra)
+			{
+				if (g.floor >= 0 && g.floor < floorCount && (int)rims->segs.size() < kMostRimSegments)
+				{
+					rims->segs.push_back(g);
 				}
 			}
 		}
@@ -969,6 +989,16 @@ namespace FloodSnow
 	{
 		float x[kMostPoly], z[kMostPoly];
 		int n;
+	};
+
+	// THE SNOWED AREA CUT EXACTLY (snow_area.h): for each floor, either nothing (cut 0: its outline is used, as it is without this) or the convex pieces left of it when every polygon
+	// above it has cut its shadow out, and the cover edges those cuts made (as rims: the way out of the snow, the floor's number). Pieces are at most 15 corners.
+	struct SnowCutArea
+	{
+		std::vector<SnowPoly> pieces;
+		std::vector<int> start;           // floors + 1: floor i's pieces are pieces[start[i] .. start[i + 1])
+		std::vector<unsigned char> cut;   // per floor: 1 when its pieces replace its outline
+		std::vector<SnowRimSeg> edges;    // the cover edges
 	};
 
 	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
@@ -1197,7 +1227,7 @@ namespace FloodSnow
 	}
 
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
-	                            SnowMesh *out, SnowFineStats *fine = nullptr)
+	                            SnowMesh *out, SnowFineStats *fine = nullptr, const SnowCutArea *cut = nullptr, std::vector<SnowRimSeg> *rimsOut = nullptr)
 	{
 		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
@@ -1212,8 +1242,9 @@ namespace FloodSnow
 		SnowRims rims;
 		SnowSlopeField slope;
 
-		BuildSnowRims(m, floors, floorCount, inCell, &rims);
+		BuildSnowRims(m, floors, floorCount, inCell, &rims, cut ? &cut->edges : nullptr);
 		MakeSnowSlopeField(m, floors, floorCount, &slope);
+		const bool exact = cut != nullptr && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;   // THE EXACT WAY: no flag, no mask: v is read straight
 
 		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
@@ -1305,13 +1336,41 @@ namespace FloodSnow
 					}
 
 					const FloodSnowFloorView &f = floors[fi];
+
+					// the floor's polygons to lay snow on: its outline, or (the exact way, and a roof or beam lies over it) the convex pieces left of it
+					std::vector<SnowPoly> sources;
+
+					if (exact && cut->cut[(size_t)fi])
+					{
+						for (int pi = cut->start[(size_t)fi]; pi < cut->start[(size_t)fi + 1]; pi++)
+						{
+							sources.push_back(cut->pieces[(size_t)pi]);
+						}
+					}
+					else
+					{
+						SnowPoly whole = {};
+
+						whole.n = f.corners < kFloodSnowMostCorners ? f.corners : kFloodSnowMostCorners;
+
+						for (int c = 0; c < whole.n; c++)
+						{
+							whole.x[c] = (float)f.x[c];
+							whole.z[c] = (float)f.z[c];
+						}
+
+						sources.push_back(whole);
+					}
+
+					for (SnowPoly const &source : sources)
+					{
 					float px[16], pz[16];
-					int n = f.corners;
+					int n = source.n < 15 ? source.n : 15;
 
 					for (int c = 0; c < n; c++)
 					{
-						px[c] = (float)f.x[c];
-						pz[c] = (float)f.z[c];
+						px[c] = source.x[c];
+						pz[c] = source.z[c];
 					}
 
 					GrowFloor(px, pz, n, kSnowGrow);
@@ -1535,7 +1594,7 @@ namespace FloodSnow
 									// the check that welding changes nothing: the copy, made in full, must match the corner kept in every value (a mismatch is a
 									// bug in this builder, counted for the log, never averaged away)
 									FloodSnowCorner copy = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-									copy.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
+									copy.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut && !exact ? kFineFlag : 0.0f);
 									SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &copy.downX, &copy.downZ);
 									FloodSnowCorner const &kept = out->corners[found->second];
 
@@ -1551,7 +1610,7 @@ namespace FloodSnow
 							}
 
 							FloodSnowCorner corner = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-							corner.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
+							corner.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut && !exact ? kFineFlag : 0.0f);
 							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light
 							ids[c] = (uint32_t)out->corners.size();
 							out->corners.push_back(corner);
@@ -1565,8 +1624,14 @@ namespace FloodSnow
 							out->indices.push_back(ids[c]);
 						}
 					}
+					}   // the floor's polygons
 				}
 			}
+		}
+
+		if (rimsOut)
+		{
+			*rimsOut = rims.segs;   // every rim the ground used, the floors' own and the cover edges, for whoever puts something along the snow's end
 		}
 	}
 	// ---- THE CORNICES: SNOW OVER A ROOF'S OR A LEDGE'S EDGE (added 2026-12-22 for the AvP port; the snow at edges of the plan's MVP2, "small overhangs"; the first

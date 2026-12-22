@@ -23,6 +23,7 @@
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
 #include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
 #include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
+#include "snow_area.h"     // the exact cut of the snowed ground, and its mesh (2026-12-22)
 #include "snow_cover.h"    // whether the stencil decides where the snow lies
 #include "avpx_weather_ask.h"   // whether the level snows
 #include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
@@ -290,6 +291,13 @@ void StartGame(void)
 	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow)
 	{
 		AvPxSkyVolumes_Build();
+	}
+
+	// and the exact cut of the snowed ground (snow_area.h): each snowed floor cut by the polygons above it, the ground's mesh from the pieces, made once whenever the level snows,
+	// so the cut way of covering the snow can be turned on while playing
+	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow)
+	{
+		AvPxSnowCut_Make();
 	}
 	// and the flood's and the snow's one-time parts on the card (their ground, light and pictures), from those maps, while the level loads
 	AvPxFloodSnow_MakeOnCard();
