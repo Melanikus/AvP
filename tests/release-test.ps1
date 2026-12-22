@@ -4493,6 +4493,15 @@ Check ((Get-WorkflowJob $testsWorkflow 'unit-tests-checks').Contains($skipIf) -a
 # The parts skip when proven too, and also when the build job didn't succeed: !cancelled() would run them after a failed build, with no programs to run
 Check ($unitParts.Contains('    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' && needs.unit-tests-build.result == ''success'' }}')) 'tests.yml: a part of the unit tests skips when proven, and when the build job didn''t succeed'
 foreach ($id in @('build-the-game', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+# THE LINUX JOBS DON'T WAIT FOR THE WINDOWS ONE (2026-12-22): each makes its pinned sources itself (cmake/linux_pinned_inputs.cmake), needs only the first job, skips
+# only when proven, and downloads nothing the Windows job kept; a job of its own makes them once more and compares them with the Windows job's, file by file
+foreach ($id in @('build-on-linux', 'build-the-linux-64-bit-package'))
+{
+    $linuxJob = Get-WorkflowJob $gameBuildText $id
+    Check ($linuxJob.Contains("    needs: proven`n") -and $linuxJob.Contains($skipIf) -and -not $linuxJob.Contains('download-artifact') -and $linuxJob.Contains(' -P cmake/linux_pinned_inputs.cmake')) "game-build.yml: $id needs only the first job, skips only when proven, and makes its pinned sources itself"
+}
+$compareJob = Get-WorkflowJob $gameBuildText 'linux-inputs-are-the-windows-ones'
+Check ($compareJob.Contains("    needs: build-the-game`n") -and $compareJob.Contains('          name: pinned-sources') -and $compareJob.Contains('          name: package-licences') -and $compareJob.Contains(' -P cmake/linux_pinned_inputs.cmake') -and $compareJob.Contains('exit "$bad"')) 'game-build.yml: a job of its own makes the Linux inputs again and compares them with the Windows job''s, file by file'
 $sanitizerResult = Get-WorkflowJob $testsWorkflow 'sanitizer-result'
 # No workflow has a key twice in one mapping (GitHub refuses such a file and runs nothing): tools/check-workflow-keys.js, with its test, run in the release checks on Ubuntu (2026-12-21)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys.js') -and (Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys-test.js')) 'the release checks on Ubuntu refuse a workflow with a key twice in one mapping, and try each refusal'
