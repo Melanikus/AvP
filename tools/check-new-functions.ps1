@@ -17,7 +17,7 @@ in the game's own code or in the editor's. The folder's tests are in tests, whic
 
 The editor counts too (the owner's ruling, 2026-12-01: "Editor counts"). Open Inteng builds the game's code into itself and calls it, so a
 function only the editor calls is used. Given -Editor, a git checkout of the editor's code, the same rules are applied to the editor's own
-code, its src folder, at that checkout's newest commit. The editor's tests don't count, the same as the game's, and nor does its avpx
+code, its openinteng folder (src before the editor's code moved there in 2026-12), at that checkout's newest commit. The editor's tests don't count, the same as the game's, and nor does its avpx
 folder, which is this game again. release.yml checks the editor's public code out for this, read only.
 
 Why from a fixed commit: the 1999 code has plenty of unused functions of its own, and those are a job of their own. This stops any more
@@ -50,9 +50,10 @@ if (-not $Repository)
 # The game's own code is $GameFolders, the folders tools/game-folders.txt names for this check in this commit (read below; posix, the Linux game's folder, added
 # 2026-12-18: see the top). dependencies isn't here: those are other people's libraries, and they keep functions we don't happen to call.
 
-# The editor's own code: only src. Its tests don't count, and its avpx folder is this game again. Written as a list even with one name in
-# it: @ on a single word would hand git its letters, s, r and c, each as a folder of its own, and the search would find nothing.
-$editorFolders = @('src')
+# The editor's own code: openinteng, where it has lived since 2026-12, and src, where it lived before (an older checkout still counts; a folder a
+# checkout doesn't have is simply found empty). Its tests don't count, and its avpx folder is this game again. Kept as a list: @ on a single word
+# would hand git its letters, each as a folder of its own, and the search would find nothing.
+$editorFolders = @('openinteng', 'src')
 
 function Stop-Check([string]$why)
 {
