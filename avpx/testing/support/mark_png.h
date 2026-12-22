@@ -8,6 +8,10 @@
 // WHAT IT DOES: puts a few "key = value" lines into a PNG in memory, right after its header chunk (IHDR), each as a tEXt chunk with its own CRC-32, and
 // reads them back. It only ever adds chunks: the picture's own bytes after the header are copied whole, never looked into or changed.
 //
+// THE XMP PACKET (added 2026-12-22): Windows' file Properties show none of the text chunks above, but they do show an XMP packet (an iTXt chunk named
+// "XML:com.adobe.xmp") as Title, Tags and Program name. MarkPng_AddXmp puts one in beside the text chunks, so a tester can see the mark's line without any tool.
+// The text chunks stay as they are: mark-to-hudson.js reads them.
+//
 // THE INPUT IS HOSTILE: the picture comes from the card's saver, but this reads it as bytes anyway: the PNG signature and a header chunk of exactly 13 bytes
 // must be there first, and every length is checked against the bytes left before it is used. The words are cut to fixed caps (kMarkPngMost...), and
 // anything that is not printable plain ASCII is turned into a "?", so a name or a path that got into a value cannot carry control characters or
@@ -29,6 +33,12 @@
 static const size_t kMarkPngMostChunks = 16;
 static const size_t kMarkPngMostKeyBytes = 79;
 static const size_t kMarkPngMostValueBytes = 900;
+
+// The XMP packet's caps: the title, each tag, the program name, and how many tags. The packet stays under 2 KB.
+static const size_t kMarkPngMostXmpTitleBytes = 300;
+static const size_t kMarkPngMostXmpTagBytes = 120;
+static const size_t kMarkPngMostXmpToolBytes = 120;
+static const size_t kMarkPngMostXmpTags = 8;
 
 // The biggest picture a mark is put into. A picture of a 2560 x 1440 screen is about 8 MB; the cap leaves room, and a surprise is left alone.
 static const size_t kMarkPngMostPictureBytes = 128u * 1024u * 1024u;
@@ -157,6 +167,87 @@ inline bool MarkPng_AddText(const uint8_t *png, size_t size, const std::vector<s
 		MarkPng_WriteBigEndian(&added, MarkPng_Crc32(typeAndData.data(), typeAndData.size()));
 		chunks++;
 	}
+
+	out->reserve(size + added.size());
+	out->insert(out->end(), png, png + afterHeader);
+	out->insert(out->end(), added.begin(), added.end());
+	out->insert(out->end(), png + afterHeader, png + size);
+	return true;
+}
+
+// Plain ASCII text made safe to sit inside an XML element: & < > " ' become their entities. Control bytes and anything over 126 are already "?" (MarkPng_Plain).
+inline std::string MarkPng_XmlSafe(const std::string &words, size_t most)
+{
+	std::string const plain = MarkPng_Plain(words, most);
+	std::string safe;
+
+	for (size_t i = 0; i < plain.size(); i++)
+	{
+		switch (plain[i])
+		{
+		case '&': safe += "&amp;"; break;
+		case '<': safe += "&lt;"; break;
+		case '>': safe += "&gt;"; break;
+		case '"': safe += "&quot;"; break;
+		case '\'': safe += "&apos;"; break;
+		default: safe.push_back(plain[i]); break;
+		}
+	}
+
+	return safe;
+}
+
+// Puts one XMP packet into the picture, as an iTXt chunk named XML:com.adobe.xmp right after its header (the 13-byte header chunk is checked first), into out.
+// Windows' Properties shows the title as Title, the tags as Tags and the tool as Program name. Everything is made plain and XML-safe and cut to the caps above;
+// a tag that comes out empty is left out. False (and out left empty) when the bytes are not a PNG with a header first, or are bigger than the cap.
+// The chunk is: the keyword, 0, compression flag 0, compression method 0, an empty language tag and 0, an empty translated keyword and 0, then the packet in UTF-8
+// (which plain ASCII already is).
+inline bool MarkPng_AddXmp(const uint8_t *png, size_t size, const std::string &title, const std::vector<std::string> &tags, const std::string &tool, std::vector<uint8_t> *out)
+{
+	out->clear();
+
+	if (!MarkPng_HasHeader(png, size))
+	{
+		return false;
+	}
+
+	std::string packet = "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+		"<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">";
+	packet += "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + MarkPng_XmlSafe(title, kMarkPngMostXmpTitleBytes) + "</rdf:li></rdf:Alt></dc:title>";
+	packet += "<dc:subject><rdf:Bag>";
+
+	size_t used = 0;
+
+	for (size_t i = 0; i < tags.size() && used < kMarkPngMostXmpTags; i++)
+	{
+		std::string const tag = MarkPng_XmlSafe(tags[i], kMarkPngMostXmpTagBytes);
+
+		if (!tag.empty())
+		{
+			packet += "<rdf:li>" + tag + "</rdf:li>";
+			used++;
+		}
+	}
+
+	packet += "</rdf:Bag></dc:subject>";
+	packet += "<xmp:CreatorTool>" + MarkPng_XmlSafe(tool, kMarkPngMostXmpToolBytes) + "</xmp:CreatorTool>";
+	packet += "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+
+	static const char keyword[] = "XML:com.adobe.xmp";
+	std::vector<uint8_t> typeAndData;
+	typeAndData.push_back('i');
+	typeAndData.push_back('T');
+	typeAndData.push_back('X');
+	typeAndData.push_back('t');
+	typeAndData.insert(typeAndData.end(), keyword, keyword + sizeof(keyword) - 1);
+	typeAndData.insert(typeAndData.end(), 5, 0);   // the keyword's end, the two compression bytes, the empty language tag's end, the empty translated keyword's end
+	typeAndData.insert(typeAndData.end(), packet.begin(), packet.end());
+
+	size_t const afterHeader = 8 + 25;
+	std::vector<uint8_t> added;
+	MarkPng_WriteBigEndian(&added, (uint32_t)(typeAndData.size() - 4));
+	added.insert(added.end(), typeAndData.begin(), typeAndData.end());
+	MarkPng_WriteBigEndian(&added, MarkPng_Crc32(typeAndData.data(), typeAndData.size()));
 
 	out->reserve(size + added.size());
 	out->insert(out->end(), png, png + afterHeader);
