@@ -4497,6 +4497,36 @@ $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem
 Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
 Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+# THE 64-BIT COMPILER IS THE PINNED BUILD TOO (2026-12-21): Get-MsvcPinFolder read the 32-bit compiler and linker only, and the 64-bit game and the sanitizer's 64-bit run are made by Hostx64\x64.
+# A stand-in Visual Studio folder with the four programs (empty files) and the build of each said by a stand-in of Get-MsvcToolBuild (the real one reads a program's version): nothing is installed or run.
+$pinFolderSaid = & {
+    . (Join-Path $repository 'tools/msvc-pin-version.ps1')
+    $pinnedBuild = Get-MsvcPinBuild $repository
+    $buildOf = @{}
+    function Get-MsvcToolBuild([string]$program) { return $buildOf[$program] }
+    $fakeVs = Join-Path ([System.IO.Path]::GetTempPath()) ('fake-vs-' + [guid]::NewGuid().ToString('N'))
+    $toolsFolder = Join-Path $fakeVs 'VC\Tools\MSVC\14.99.99999\bin'
+    $programs = @{ x86cl = 'Hostx64\x86\cl.exe'; x86link = 'Hostx64\x86\link.exe'; x64cl = 'Hostx64\x64\cl.exe'; x64link = 'Hostx64\x64\link.exe' }
+    foreach ($relative in $programs.Values) { New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $toolsFolder $relative)) | Out-Null; [System.IO.File]::WriteAllText((Join-Path $toolsFolder $relative), '') }
+    function Try-Folder([string]$x64Compiler, [string]$onGitHub) {
+        foreach ($name in $programs.Keys) { $buildOf[(Join-Path $toolsFolder $programs[$name])] = $pinnedBuild }
+        $buildOf[(Join-Path $toolsFolder $programs.x64cl)] = $x64Compiler
+        $kept = $env:GITHUB_ACTIONS
+        $env:GITHUB_ACTIONS = $onGitHub
+        try { $folder = Get-MsvcPinFolder $fakeVs '14.99.99999' 3>$null; @{ Threw = $false; Said = [string]$folder } } catch { @{ Threw = $true; Said = $_.Exception.Message } } finally { $env:GITHUB_ACTIONS = $kept }
+    }
+    $answer = @{}
+    $answer.Whole = Try-Folder $pinnedBuild 'true'
+    $answer.Other64OnGitHub = Try-Folder '1' 'true'
+    $answer.Other64Here = Try-Folder '1' ''
+    Remove-Item -LiteralPath (Join-Path $toolsFolder 'Hostx64\x64') -Recurse -Force
+    $answer.NoSixtyFour = Try-Folder $pinnedBuild 'true'
+    Remove-Item -LiteralPath $fakeVs -Recurse -Force
+    $answer
+}
+Check (-not $pinFolderSaid.Whole.Threw -and -not $pinFolderSaid.Other64Here.Threw) 'Get-MsvcPinFolder takes a toolset whose 32-bit and 64-bit compilers and linkers are all the pinned build, and on a machine of ours goes on (with a warning) when the 64-bit compiler is another build'
+Check ($pinFolderSaid.Other64OnGitHub.Threw -and $pinFolderSaid.Other64OnGitHub.Said.Contains('x64 compiler build 1') -and $pinFolderSaid.Other64OnGitHub.Said.Contains('Microsoft re-serviced the toolset')) 'and on GitHub it stops when only the 64-bit compiler is another build, naming it'
+Check (-not $pinFolderSaid.NoSixtyFour.Threw) 'and a folder with no 64-bit programs is read as before (install-msvc-pin.ps1 is the one that asks for them)'
 # A RUN TAKES ONLY A FINISHED BUILD (2026-12-21): -Mode run needs the program, the sanitizer's library and build-seconds.txt, which a build writes last, after every check of it.
 # sanitize.ps1 -Mode run is started on a folder that has the first two and not the third (no compiler is used: the refusal comes before anything is set up), then on one with all three but no program
 $runFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('sanitize-run-' + [guid]::NewGuid().ToString('N'))
