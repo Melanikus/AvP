@@ -540,6 +540,15 @@ void AvPxFloodSnow_DrawOnCard()
 	{
 		toldSource = true;
 		LogString("AvPx flood and snow: " + std::to_string(source->count) + " maps, " + std::to_string(source->floorCount) + " floors, " + std::to_string(source->edgeCount) + " edges, flood " + std::to_string((int)source->flood) + ", snow " + std::to_string((int)source->snow));
+
+		// where each doorway's box is (its middle and its size, world mm, y down), so a test can stand by one and look (at most the first 16)
+		for (int k = 0; k < source->doorBoxCount && k < 16 && source->doorBoxes; k++)
+		{
+			FloodSnowDoorBoxView const &b = source->doorBoxes[k];
+			LogString("AvPx flood and snow: doorway " + std::to_string(k) + " at " + std::to_string((int)(0.5f * (b.x0 + b.x1))) + " " + std::to_string((int)(0.5f * (b.y0 + b.y1)))
+				+ " " + std::to_string((int)(0.5f * (b.z0 + b.z1))) + ", " + std::to_string((int)fabsf(b.x1 - b.x0)) + " x " + std::to_string((int)fabsf(b.y1 - b.y0)) + " x "
+				+ std::to_string((int)fabsf(b.z1 - b.z0)) + " mm");
+		}
 	}
 
 	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
