@@ -745,7 +745,9 @@ void AvPxFloodSnow_DrawOnCard()
 			trailPlace[3] = 1.0f;
 		}
 
+		float const trailSize[4] = { trailReady ? (float)source->trail->size : 1.0f, trailReady ? 1.0f / (float)source->trail->size : 1.0f, 0.0f, 0.0f };
 		device->SetPixelShaderConstantF(3, trailPlace, 1);
+		device->SetPixelShaderConstantF(5, trailSize, 1);   // floodSnowSnow.psh's TrailSize: its texels, to blend the four nearest by hand
 		device->SetTexture(1, trailReady ? trailMap : NULL);
 
 		for (auto const &m : modules)
@@ -765,6 +767,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 			float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
 			device->SetVertexShaderConstantF(8, mapSize, 1);
+			device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
@@ -808,6 +811,7 @@ void AvPxFloodSnow_DrawOnCard()
 				float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
 				device->SetVertexShaderConstantF(8, mapPlace, 1);
 				device->SetVertexShaderConstantF(9, mapSize, 1);
+				device->SetPixelShaderConstantF(4, mapSize, 1);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.drapes);
