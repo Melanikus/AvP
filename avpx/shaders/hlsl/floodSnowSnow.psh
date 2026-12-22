@@ -169,9 +169,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // was lit as flat triangles of different brightness. The snow's own detail on it (the mound and the prints) is read from how it changes between
     // this pixel and the next (ddx, ddy), turned into a change over the world's x and z.
     // (both ways are worked out and one is taken, so the card's change-to-the-next-pixel reads are never inside a branch)
-    float detail = mound + change * 0.4f;                         // mm the snow's top stands over the smooth ground here (a print lowers it by four tenths)
+    // The detail's change is the per-pixel mound's change times what the corners hand down (the slope's hold and the shoulder), plus the print's. The
+    // corners' part is interpolated straight across each triangle, so its own change is the same over a triangle and jumps at its edges: taken into the
+    // light, every triangle (and every band of a shoulder) was lit as a flat facet of its own. So it scales the mound's slope but adds none of its own.
+    float moundRaw = moundHeight(depth, noise, xz);
+    float handedDown = moundRaw > 0.01f ? mound / moundRaw : 0.0f;   // hold x shoulder here
     float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
-    float hx = ddx(detail), hy = ddy(detail);
+    float hx = ddx(moundRaw) * handedDown + ddx(change) * 0.4f, hy = ddy(moundRaw) * handedDown + ddy(change) * 0.4f;
     float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
     float2 grad = abs(det) > 0.001f ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
     float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
