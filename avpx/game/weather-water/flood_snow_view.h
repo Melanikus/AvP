@@ -1113,6 +1113,15 @@ namespace FloodSnow
 		int n;
 	};
 
+	// A WALL'S FOOT along a floor's outline (snow_area.h FindWallFeet): a stretch of the floor's end with a wall standing on it, whole (not cut to cells), split where the standing polygon starts
+	// or ends along it (so a doorway is not a wall foot); height is the wall's height over the floor's plane there, in mm: the lowest point of the polygon's top above it along the stretch
+	struct SnowWallFoot
+	{
+		float ax, az, bx, bz;
+		int floor;
+		float height;
+	};
+
 	// THE SNOWED AREA CUT EXACTLY (snow_area.h): for each floor, either nothing (cut 0: its outline is used, as it is without this) or the convex pieces left of it when every polygon
 	// above it has cut its shadow out, and the cover edges those cuts made (as rims: the way out of the snow, the floor's number). Pieces are at most 15 corners.
 	struct SnowCutArea
@@ -1121,6 +1130,7 @@ namespace FloodSnow
 		std::vector<int> start;           // floors + 1: floor i's pieces are pieces[start[i] .. start[i + 1])
 		std::vector<unsigned char> cut;   // per floor: 1 when its pieces replace its outline
 		std::vector<SnowRimSeg> edges;    // the cover edges
+		std::vector<SnowWallFoot> walls;  // the wall feet along the floors' outlines (FindWallFeet), found with the cut and before the ground is built
 	};
 
 	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
