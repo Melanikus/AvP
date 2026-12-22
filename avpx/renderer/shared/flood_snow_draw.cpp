@@ -980,6 +980,15 @@ void AvPxFloodSnow_DrawOnCard()
 					continue;
 				}
 
+				// the picture's size, for the shader's own blend of the four nearest texels (c20: texels across and along, and one over each); the card
+				// does not filter a 16-bit picture
+				if (m.first >= 0 && m.first < source->count)
+				{
+					FloodSnowModuleView const &mv = source->modules[m.first];
+					float const texels[4] = { (float)mv.cellsX, (float)mv.cellsZ, mv.cellsX > 0 ? 1.0f / mv.cellsX : 0.0f, mv.cellsZ > 0 ? 1.0f / mv.cellsZ : 0.0f };
+					device->SetPixelShaderConstantF(20, texels, 1);
+				}
+
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, wallSnow);
