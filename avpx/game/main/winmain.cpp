@@ -941,6 +941,32 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
 			}
 		}
+		// THE SNOW AT A WALL'S FOOT with the cut, -dev -rendersnowwallfoot=keep | end (snow_cover.h; keep when not said). Only those words, whole; anything
+		// else leaves keep and says so (added 2026-12-22 for the AvP port, a choice to be made by look)
+		if (char const *const wallSwitch = devNumber("-rendersnowwallfoot="))
+		{
+			char const *const value = wallSwitch + strlen("-rendersnowwallfoot=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 3 && strncmp(value, "end", 3) == 0)
+			{
+				AvPxSnowWallFoot_Keep() = false;
+				LogString("snow at a wall's foot: end (-rendersnowwallfoot=end): the snow comes down to its floor at every end of it, a wall's foot too");
+			}
+			else if (length == 4 && strncmp(value, "keep", 4) == 0)
+			{
+				LogString("snow at a wall's foot: keep (-rendersnowwallfoot=keep): against a wall tall enough to hide it, the snow keeps its height");
+			}
+			else
+			{
+				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
+			}
+		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
 		// so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
 		if (char const *const fogSwitch = devNumber("-renderfog="))

@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <unordered_map>
 #include <vector>
 
@@ -736,6 +737,7 @@ namespace FloodSnow
 	// where the curve is steepest), made once with the rest of the ground.
 
 	static const float kRimStep = 120.0f;      // mm: ground within this of a floor's plane counts as the same ground
+	static const float kSeamHeight = 2.0f;     // mm: two floors' corners at one place within this height lie on one shared edge (a seam); more is a step
 	static const float kRimDrop = 450.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim: a step lower than this is buried by the snow, not an end of it
 	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
 	static const int kMostRimSegments = 2000000;   // rims in all, a floor's own and the cover edges together
@@ -1295,6 +1297,13 @@ namespace FloodSnow
 		long long tJoinTriangles = 0;   // the exact way: triangles split for the corners lying on their edges (CloseTJoins)
 		long long tJoinCorners = 0;     // and those corners
 		long long tJoinCapped = 0;      // triangles left as they were for the caps (kMostGroundVertices, kMostGroundIndices)
+		long long weldedAcrossFloors = 0;   // the exact way: a corner of one floor made one with another floor's at the same place (BuildSnowGround's weld across floors)
+		long long stepCorners = 0;          // corners given to an open edge across a step, at that edge's own height (JoinSteps)
+		long long stepSkirts = 0;           // open edges joined to the edge across a step by a skirt (JoinSteps): two triangles each
+		long long stepsCapped = 0;          // triangles or skirts JoinSteps left as they were for the ground's caps
+		long long outlineEdges = 0;         // the mesh's open edges left: where the snow ends (SetOutlineDistances)
+		double outlineMm = 0.0;             // their length in all
+		long long wallFootEdges = 0;        // of those, the ones along a wall's foot that keep the snow's height (not measured to)
 	};
 
 	// THE CRACKS CLOSED WHERE A CORNER LIES ON ANOTHER PIECE'S EDGE (the exact way, 2026-12-22: the ground's pieces then share their corners with no
@@ -1305,8 +1314,8 @@ namespace FloodSnow
 	// the floor's surface stays where it was; lifted, the middle takes its own shoulder and spots, so near a rim it stands a little higher than the flat
 	// mean, as a 25 cm cell beside a metre one does), through every corner on its edges. A corner is on an edge when it lies within kOnEdge of it, more
 	// than 1 mm from either end, and at the edge's own height there within kOnEdgeHeight: on it in 3D (the same floor, or the level's floors sharing that
-	// edge). A kerb whose two floors' edges coincide seen from above is a step, not a T-join, and is left alone. Found through a grid of kBucket squares;
-	// capped by the ground's caps (a triangle past them is left as it was, counted)
+	// edge). A kerb whose two floors' edges coincide seen from above is a step, not a T-join: JoinSteps (below) joins those. Found through a grid of
+	// kBucket squares; capped by the ground's caps (a triangle past them is left as it was, counted)
 	inline void CloseTJoins(SnowMesh *mesh, SnowFineStats *stats)
 	{
 		const float kBucket = 250.0f;   // mm
@@ -1583,220 +1592,512 @@ namespace FloodSnow
 		*downZ = lowZ + (highZ - lowZ) * fz;
 	}
 
-	// ---- THE SKIRTS: A STEP OF 12 TO 45 CM (the exact cut's way) ----
+	// ---- THE STEPS AND THE OUTLINE: THE EXACT WAY'S EDGES TAKEN FROM ITS OWN MESH (2026-12-22) ----
 	//
-	// Where one snowed floor ends over another that lies 12 to 45 cm lower (a kerb, a ledge), the edge is no rim (the snow runs over a step that low: kRimDrop), and the two floors' snow tops,
-	// each lifted by the same map at the same (x, z), stand a step apart with a hole between them. The SKIRT fills it: for each stretch of the step (at most half a metre), two triangles,
-	// the top corners on the high floor's plane and the bottom corners on the low floor's, at the same (x, z); each corner is made as the ground's are (the hold, the exact distance to the
-	// nearest end of the snow, the picture's place, the smooth slope), and nothing marks it: it is ground. A stretch under a roof or beam (outside the pieces the cut left of its floor) has
-	// no snow and gets no skirt. The stretches are given back for whoever treats a step's side differently (the side snow on a wall there).
+	// Asked in these words, relayed: "whole poly should be projected and cut precisely using like a shadow stencil algorithm and we still have these
+	// impossible geometry". The exact way cuts the snow's area exactly; its height must then come from that same area and from nothing else. The mesh's
+	// OPEN EDGES (an edge of one triangle only) are exactly where the sheet ends.
+	//   - Two open edges can lie on one another seen from above, a little apart in height: a STEP (a kerb, a ledge, from kSeamHeight to kRimDrop) between
+	//     two floors, where the snow goes on over the step. JoinSteps joins them with a SKIRT: two triangles from the four corners already there, a face of
+	//     snow standing up the step, each side on its own floor.
+	//   - The open edges left are the OUTLINE. SetOutlineDistances gives every corner its exact distance to it seen from above (v): a corner on it gets 0,
+	//     so the snow there lies on its own floor with no lift (the shoulder, floodSnowGround.vsh); a corner farther in, its true distance, up to
+	//     kOutlineReach (past it the shoulder and the band are full: kRimFar).
+	// Nothing is looked for anywhere else: no rim lists, no 12 cm rule. An opening the mesh was left with by mistake is outline too, so the snow comes
+	// down to the floor along it (a groove in the snow), and no edge of the sheet ever hangs in the air with its underside to be seen.
+	// One choice is left to the caller: the open edges along a wall's foot may keep the snow's height (walls, kept from a height): the wall hides the sheet's end there.
+
+	static const float kOutlineReach = 650.0f;   // mm: v is measured up to this (the shoulder's 360 mm, the spots' return over the next 240: floodSnowGround.vsh; and a margin)
+	static const float kOnStep = 1.0f;           // mm: seen from above, a corner this near an open edge of the other side of a step is on it
+	static const float kWallHidesSnowFrom = 1200.0f;   // mm: a wall at least this tall over its floor hides the snow kept against it (ours, 2026-12-22: the highest the snow stands, 600 mm deep x heap 1.5 = 1152 mm; he may change it)
+
+	// A step joined by a skirt: the stretch along the high side's edge, given back for whoever treats a step's side differently
 	struct SnowSkirt
 	{
-		float ax, az, bx, bz;   // the stretch along the high floor's end
-		int high, low;          // the floors: the high one and the lower one across it
-		float drop;             // mm: how far the low floor lies below the high one there
+		float ax, az, bx, bz;   // the stretch, along the high floor's end
+		int high, low;          // the floors: the high one and the lower one across it (-1 where the corner is two floors' seam or made by a join)
+		float drop;             // mm: how far the low side lies below the high one there (the mean of the two ends)
 	};
 
-	static const int kMostSkirts = 200000;
-
-	inline bool InsideSnowPoly(const SnowPoly &p, float x, float z)
+	// An open edge of the mesh: its two corners in the order its triangle goes round, and that triangle (the place of its first index)
+	struct SnowOpenEdge
 	{
-		float area = 0.0f;
+		uint32_t a, b;
+		size_t triangle;
+	};
 
-		for (int k = 0, j = p.n - 1; k < p.n; j = k++)
+	// The mesh's open edges: the edges of one triangle only (an edge of three or more triangles counts as shared too)
+	inline void FindOpenEdges(const SnowMesh &mesh, std::vector<SnowOpenEdge> *open)
+	{
+		open->clear();
+
+		std::vector<std::pair<uint64_t, size_t> > edges;   // the edge's two corners (the lower number first), and its place in the indices
+		edges.reserve(mesh.indices.size());
+
+		for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
 		{
-			area += p.x[j] * p.z[k] - p.x[k] * p.z[j];
-		}
-
-		const float turn = area >= 0.0f ? 1.0f : -1.0f;
-
-		for (int k = 0; k < p.n; k++)
-		{
-			const int j = (k + 1) % p.n;
-			const float ex = p.x[j] - p.x[k], ez = p.z[j] - p.z[k];
-			const float length = sqrtf(ex * ex + ez * ez);
-
-			if (length > 0.0f && turn * ((ex * (z - p.z[k]) - ez * (x - p.x[k])) / length) < -1.0f)
+			for (size_t e = 0; e < 3; e++)
 			{
-				return false;
+				uint32_t const a = mesh.indices[t + e], b = mesh.indices[t + (e + 1) % 3];
+
+				if (a != b)
+				{
+					edges.push_back({ a < b ? ((uint64_t)a << 32) | (uint64_t)b : ((uint64_t)b << 32) | (uint64_t)a, t + e });
+				}
 			}
 		}
 
-		return true;
+		std::sort(edges.begin(), edges.end());
+
+		for (size_t i = 0; i < edges.size();)
+		{
+			size_t j = i + 1;
+
+			while (j < edges.size() && edges[j].first == edges[i].first)
+			{
+				j++;
+			}
+
+			if (j - i == 1)
+			{
+				size_t const at = edges[i].second, t = at - at % 3;
+				open->push_back({ mesh.indices[at], mesh.indices[t + (at - t + 1) % 3], t });
+			}
+
+			i = j;
+		}
 	}
 
-	inline void AppendSkirts(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, const SnowRims &rims,
-	                         const SnowSlopeField &slope, const SnowCutArea *cut, SnowMesh *out, std::vector<SnowSkirt> *list)
+	// Joins the steps (see the top of this part), in two passes:
+	//   1. a corner of an open edge that lies on another open edge seen from above (within kOnStep, more than 1 mm from its ends), kSeamHeight to
+	//      kRimDrop from that edge's height there, is given to that edge as a corner of its own, at the same place and the edge's height (its triangle is
+	//      made again as a fan round its middle, as CloseTJoins does), so both sides of a step have their corners at the same places;
+	//   2. an open edge whose two ends lie on the two ends of another open edge seen from above (within kOnStep), kSeamHeight to kRimDrop from it in
+	//      height at both ends and the same side higher at both, is joined to it by a skirt.
+	// cornerFloor: the floor that made each corner (-1, or past its end: none); for the stretches given back. Capped by the ground's caps (counted)
+	inline void JoinSteps(SnowMesh *mesh, SnowFineStats *stats, const std::vector<int> &cornerFloor, std::vector<SnowSkirt> *skirtsOut)
 	{
-		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
-		const float size = (float)m.cellSize;
-		std::vector<char> done((size_t)floorCount, 0);
-		auto const cellAt = [&m, size](float x, float z) -> size_t
-		{
-			int cx = (int)floorf((x - (float)m.originX) / size), cz = (int)floorf((z - (float)m.originZ) / size);
+		const float kBucket = 250.0f;   // mm
+		std::vector<FloodSnowCorner> &corners = mesh->corners;
+		auto const keyOf = [](int bx, int bz) -> uint64_t { return ((uint64_t)(uint32_t)bx << 32) | (uint64_t)(uint32_t)bz; };
+		auto const floorOf = [&cornerFloor](uint32_t id) -> int { return id < cornerFloor.size() ? cornerFloor[id] : -1; };
+		std::vector<SnowOpenEdge> open;
 
-			cx = cx < 0 ? 0 : (cx >= m.cellsX ? m.cellsX - 1 : cx);
-			cz = cz < 0 ? 0 : (cz >= m.cellsZ ? m.cellsZ - 1 : cz);
-			return (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-		};
-		const bool exact = cut != nullptr && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;
-		int made = 0;
+		// 1. the corners across a step given to the edge they lie on
+		FindOpenEdges(*mesh, &open);
 
-		for (size_t at = 0; at < cells; at++)
 		{
-			for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+			std::unordered_map<uint64_t, std::vector<uint32_t> > buckets;   // the open edges' corners, by kBucket square
+
+			for (SnowOpenEdge const &o : open)
 			{
-				const int fi = inCell.list[(size_t)k];
+				for (uint32_t const id : { o.a, o.b })
+				{
+					buckets[keyOf((int)floorf(corners[id].x / kBucket), (int)floorf(corners[id].z / kBucket))].push_back(id);
+				}
+			}
 
-				if (fi < 0 || fi >= floorCount || done[(size_t)fi])
+			struct OnEdge
+			{
+				float along;
+				uint32_t corner;   // the new corner, on the edge
+			};
+
+			std::unordered_map<size_t, std::array<std::vector<OnEdge>, 3> > byTriangle;   // the triangles to be made again: the new corners on each of their three edges
+
+			for (SnowOpenEdge const &o : open)
+			{
+				FloodSnowCorner const a = corners[o.a], b = corners[o.b];
+				float const ex = b.x - a.x, ez = b.z - a.z, length2 = ex * ex + ez * ez;
+
+				if (length2 < 4.0f)
 				{
 					continue;
 				}
 
-				done[(size_t)fi] = 1;
+				float const length = sqrtf(length2);
+				int const bx0 = (int)floorf((fminf(a.x, b.x) - kOnStep) / kBucket), bx1 = (int)floorf((fmaxf(a.x, b.x) + kOnStep) / kBucket);
+				int const bz0 = (int)floorf((fminf(a.z, b.z) - kOnStep) / kBucket), bz1 = (int)floorf((fmaxf(a.z, b.z) + kOnStep) / kBucket);
+				std::vector<std::pair<float, uint32_t> > found;   // along, and the corner across the step
 
-				const FloodSnowFloorView &f = floors[fi];
+				for (int bz = bz0; bz <= bz1; bz++)
+				{
+					for (int bx = bx0; bx <= bx1; bx++)
+					{
+						auto const list = buckets.find(keyOf(bx, bz));
 
-				if (!FloorFacesUp(f))
+						if (list == buckets.end())
+						{
+							continue;
+						}
+
+						for (uint32_t const id : list->second)
+						{
+							FloodSnowCorner const &p = corners[id];
+							float const along = ((p.x - a.x) * ex + (p.z - a.z) * ez) / length2;
+
+							if (id == o.a || id == o.b || along * length < 1.0f || (1.0f - along) * length < 1.0f)
+							{
+								continue;
+							}
+
+							float const offX = a.x + along * ex - p.x, offZ = a.z + along * ez - p.z, step = fabsf(p.y - (a.y + along * (b.y - a.y)));
+
+							if (offX * offX + offZ * offZ <= kOnStep * kOnStep && step > kSeamHeight && step <= kRimDrop)
+							{
+								found.push_back({ along, id });
+							}
+						}
+					}
+				}
+
+				if (found.empty())
 				{
 					continue;
 				}
 
-				float mx = 0.0f, mz = 0.0f;
+				std::sort(found.begin(), found.end());
+				size_t const e = (size_t)(std::find(mesh->indices.begin() + (std::ptrdiff_t)o.triangle, mesh->indices.begin() + (std::ptrdiff_t)o.triangle + 3, o.a) -
+				                          (mesh->indices.begin() + (std::ptrdiff_t)o.triangle));
 
-				for (int c = 0; c < f.corners; c++)
+				for (size_t k = 0; k < found.size() && e < 3; k++)
 				{
-					mx += (float)f.x[c];
-					mz += (float)f.z[c];
+					if (k > 0 && found[k].first - found[k - 1].first < 0.5f / length)
+					{
+						continue;   // the same place twice (a corner of two edges, or two corners at one place across the step)
+					}
+
+					if (corners.size() + 1u > (size_t)kMostGroundVertices)
+					{
+						if (stats)
+						{
+							stats->stepsCapped++;
+						}
+
+						break;
+					}
+
+					// the new corner: at the corner's place across the step, on this edge's height; the hold from along this edge, the rest the place's own
+					float const along = found[k].first;
+					FloodSnowCorner const &p = corners[found[k].second];
+					FloodSnowCorner made = p;
+					made.y = a.y + along * (b.y - a.y);
+					made.u = a.u + along * (b.u - a.u);
+					made.v = kRimFar;   // (measured from the outline later)
+					byTriangle[o.triangle][e].push_back({ along, (uint32_t)corners.size() });
+					corners.push_back(made);
+
+					if (stats)
+					{
+						stats->stepCorners++;
+					}
+				}
+			}
+
+			if (!byTriangle.empty())
+			{
+				std::vector<uint32_t> made;
+				std::vector<uint32_t> loop;
+				made.reserve(mesh->indices.size() + mesh->indices.size() / 16u);
+
+				for (size_t t = 0; t + 2 < mesh->indices.size(); t += 3)
+				{
+					auto const again = byTriangle.find(t);
+					uint32_t const ids[3] = { mesh->indices[t], mesh->indices[t + 1], mesh->indices[t + 2] };
+
+					if (again == byTriangle.end() || made.size() + 3u * 12u + (mesh->indices.size() - t) > (size_t)kMostGroundIndices ||
+					    corners.size() + 1u > (size_t)kMostGroundVertices)
+					{
+						if (again != byTriangle.end() && stats)
+						{
+							stats->stepsCapped++;
+						}
+
+						made.insert(made.end(), ids, ids + 3);
+						continue;
+					}
+
+					loop.clear();
+
+					for (int e = 0; e < 3; e++)
+					{
+						loop.push_back(ids[e]);
+
+						for (OnEdge const &n : again->second[e])
+						{
+							loop.push_back(n.corner);
+						}
+					}
+
+					// its middle: the mean of its three corners in every number, so the snow's surface over the triangle is where it was
+					FloodSnowCorner const &c0 = corners[ids[0]], &c1 = corners[ids[1]], &c2 = corners[ids[2]];
+					FloodSnowCorner middle;
+					middle.x = (c0.x + c1.x + c2.x) / 3.0f;
+					middle.y = (c0.y + c1.y + c2.y) / 3.0f;
+					middle.z = (c0.z + c1.z + c2.z) / 3.0f;
+					middle.u = (c0.u + c1.u + c2.u) / 3.0f;
+					middle.v = kRimFar;
+					middle.depth = (c0.depth + c1.depth + c2.depth) / 3.0f;
+					middle.extra = (c0.extra + c1.extra + c2.extra) / 3.0f;
+					middle.downX = (c0.downX + c1.downX + c2.downX) / 3.0f;
+					middle.downZ = (c0.downZ + c1.downZ + c2.downZ) / 3.0f;
+					uint32_t const middleId = (uint32_t)corners.size();
+					corners.push_back(middle);
+
+					for (size_t k = 0; k < loop.size(); k++)
+					{
+						made.push_back(middleId);
+						made.push_back(loop[k]);
+						made.push_back(loop[(k + 1) % loop.size()]);
+					}
 				}
 
-				mx /= (float)f.corners;
-				mz /= (float)f.corners;
+				mesh->indices.swap(made);
+			}
+		}
 
-				for (int c = 0; c < f.corners; c++)
+		// 2. the skirts: each open edge with its match across the step
+		FindOpenEdges(*mesh, &open);
+
+		std::unordered_map<uint64_t, std::vector<size_t> > byEnd;   // the open edges, by the kBucket square of each of their two ends
+		std::vector<char> used(open.size(), 0);
+
+		for (size_t i = 0; i < open.size(); i++)
+		{
+			for (uint32_t const id : { open[i].a, open[i].b })
+			{
+				byEnd[keyOf((int)floorf(corners[id].x / kBucket), (int)floorf(corners[id].z / kBucket))].push_back(i);
+			}
+		}
+
+		auto const samePlace = [&corners](uint32_t p, uint32_t q) -> bool
+		{
+			float const dx = corners[p].x - corners[q].x, dz = corners[p].z - corners[q].z;
+			return dx * dx + dz * dz <= kOnStep * kOnStep;
+		};
+
+		for (size_t i = 0; i < open.size(); i++)
+		{
+			if (used[i])
+			{
+				continue;
+			}
+
+			FloodSnowCorner const &a = corners[open[i].a];
+			int const bx = (int)floorf(a.x / kBucket), bz = (int)floorf(a.z / kBucket);
+			size_t match = open.size();
+			bool flipped = false;
+
+			for (int dz = -1; dz <= 1 && match == open.size(); dz++)
+			{
+				for (int dx = -1; dx <= 1 && match == open.size(); dx++)
 				{
-					const int d = (c + 1) % f.corners;
-					const float ax = (float)f.x[c], az = (float)f.z[c], ex = (float)f.x[d] - ax, ez = (float)f.z[d] - az;
-					const float length = sqrtf(ex * ex + ez * ez);
+					auto const list = byEnd.find(keyOf(bx + dx, bz + dz));
 
-					if (length < 10.0f)
+					if (list == byEnd.end())
 					{
 						continue;
 					}
 
-					float ox = -ez / length, oz = ex / length;
-
-					if (ox * (ax - mx) + oz * (az - mz) < 0.0f)
+					for (size_t const j : list->second)
 					{
-						ox = -ox;
-						oz = -oz;
-					}
-
-					const int wanted = (int)(length / kRimPiece) + 1;
-					const int stretches = wanted < kMostRimPieces ? wanted : kMostRimPieces;   // at most kMostRimPieces an edge (a hostile level's huge polygon)
-
-					for (int p = 0; p < stretches; p++)
-					{
-						const float t0 = (float)p / (float)stretches, t1 = (float)(p + 1) / (float)stretches, tm = 0.5f * (t0 + t1);
-						const float sx = ax + ex * tm, sz = az + ez * tm;                    // the stretch's middle
-						const float px = sx + ox * kRimProbe, pz = sz + oz * kRimProbe;      // just across it
-						const float ourY = FloorPlaneY(f, sx, sz);
-						const int cx = (int)floorf((px - (float)m.originX) / size), cz = (int)floorf((pz - (float)m.originZ) / size);
-
-						if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+						if (j == i || used[j])
 						{
 							continue;
 						}
 
-						const size_t pat = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-						int low = -1;
-						float lowDrop = 1e30f;
-						bool same = false;
+						// its two ends on this edge's two ends, either way round
+						bool const straight = samePlace(open[j].a, open[i].a) && samePlace(open[j].b, open[i].b);
+						bool const turned = !straight && samePlace(open[j].a, open[i].b) && samePlace(open[j].b, open[i].a);
 
-						for (int q = inCell.start[pat]; q < inCell.start[pat + 1] && !same; q++)
-						{
-							const int gi = inCell.list[(size_t)q];
-
-							if (gi < 0 || gi >= floorCount || gi == fi || !PointInFloor(floors[gi], px, pz))
-							{
-								continue;
-							}
-
-							const float step = FloorPlaneY(floors[gi], px, pz) - ourY;   // y grows down: how far lower it lies
-
-							if (step <= kRimStep)
-							{
-								same = true;   // at the same ground, or higher: no step here (a higher one's own skirt looks down at us)
-							}
-							else if (step <= kRimDrop && step < lowDrop)
-							{
-								lowDrop = step;
-								low = gi;
-							}
-						}
-
-						if (same || low < 0 || (int)list->size() >= kMostSkirts)
+						if (!straight && !turned)
 						{
 							continue;
 						}
 
-						// no skirt where the cut left no snow on this stretch (under a roof or a beam)
-						if (exact && cut->cut[(size_t)fi])
+						uint32_t const acrossA = turned ? open[j].b : open[j].a, acrossB = turned ? open[j].a : open[j].b;
+						float const stepA = corners[acrossA].y - a.y, stepB = corners[acrossB].y - corners[open[i].b].y;   // + : the other side lower (above is less y)
+
+						if (fabsf(stepA) > kSeamHeight && fabsf(stepA) <= kRimDrop && fabsf(stepB) > kSeamHeight && fabsf(stepB) <= kRimDrop && (stepA > 0.0f) == (stepB > 0.0f))
 						{
-							bool inside = false;
-
-							for (int pi = cut->start[(size_t)fi]; pi < cut->start[(size_t)fi + 1] && !inside; pi++)
-							{
-								inside = InsideSnowPoly(cut->pieces[(size_t)pi], sx - ox * 5.0f, sz - oz * 5.0f);   // 5 mm into the floor from the stretch's middle
-							}
-
-							if (!inside)
-							{
-								continue;
-							}
+							match = j;
+							flipped = turned;
+							break;
 						}
-
-						const float xs[2] = { ax + ex * t0, ax + ex * t1 }, zs[2] = { az + ez * t0, az + ez * t1 };
-						FloodSnowCorner top[2], bottom[2];
-
-						for (int e = 0; e < 2; e++)
-						{
-							const size_t cell = cellAt(xs[e], zs[e]);
-
-							top[e] = SnowGroundCorner(m, floors, floorCount, f, xs[e], zs[e]);
-							top[e].v = RimDistance(rims, floors, f, cell, xs[e], zs[e]);
-							SnowSlopeAt(slope, m, xs[e], zs[e], &top[e].downX, &top[e].downZ);
-							bottom[e] = SnowGroundCorner(m, floors, floorCount, floors[low], xs[e], zs[e]);
-							bottom[e].v = RimDistance(rims, floors, floors[low], cell, xs[e], zs[e]);
-							SnowSlopeAt(slope, m, xs[e], zs[e], &bottom[e].downX, &bottom[e].downZ);
-						}
-
-						const uint32_t base = (uint32_t)out->corners.size();
-
-						out->corners.push_back(top[0]);
-						out->corners.push_back(top[1]);
-						out->corners.push_back(bottom[1]);
-						out->corners.push_back(bottom[0]);
-
-						const uint32_t order[6] = { 0, 1, 2, 0, 2, 3 };
-
-						for (uint32_t index : order)
-						{
-							out->indices.push_back(base + index);
-						}
-
-						SnowSkirt skirt = { xs[0], zs[0], xs[1], zs[1], fi, low, lowDrop };
-						list->push_back(skirt);
-						made++;
 					}
 				}
 			}
+
+			if (match == open.size())
+			{
+				continue;
+			}
+
+			if (mesh->indices.size() + 6u > (size_t)kMostGroundIndices)
+			{
+				if (stats)
+				{
+					stats->stepsCapped++;
+				}
+
+				continue;
+			}
+
+			// the skirt: this edge (a, b) and the one across (acrossA under a, acrossB under b), two triangles
+			uint32_t const ia = open[i].a, ib = open[i].b;
+			uint32_t const ja = flipped ? open[match].b : open[match].a, jb = flipped ? open[match].a : open[match].b;
+			uint32_t const skirt[6] = { ia, ib, jb, ia, jb, ja };
+			mesh->indices.insert(mesh->indices.end(), skirt, skirt + 6);
+			used[i] = 1;
+			used[match] = 1;
+
+			if (stats)
+			{
+				stats->stepSkirts++;
+			}
+
+			if (skirtsOut)
+			{
+				bool const thisHigh = corners[ja].y > corners[ia].y;   // this side higher (above is less y)
+				uint32_t const highA = thisHigh ? ia : ja, highB = thisHigh ? ib : jb, lowA = thisHigh ? ja : ia;
+				float const drop = 0.5f * (fabsf(corners[ja].y - corners[ia].y) + fabsf(corners[jb].y - corners[ib].y));
+				SnowSkirt const s = { corners[highA].x, corners[highA].z, corners[highB].x, corners[highB].z, floorOf(highA), floorOf(lowA), drop };
+				skirtsOut->push_back(s);
+			}
+		}
+	}
+
+	// Every corner's v: its exact distance seen from above to the mesh's outline (its open edges), up to kOutlineReach (kRimFar past it); see the top of
+	// this part. walls: the wall feet found with the cut (snow_area.h FindWallFeet); the open edges along one whose wall rises keepFrom or more over its floor
+	// are left out of the outline, so the snow keeps its height against it (null: none kept). An open edge is along one when both its ends lie within 2 mm
+	// of it seen from above. Run once the mesh is whole
+	inline void SetOutlineDistances(SnowMesh *mesh, SnowFineStats *stats, const std::vector<SnowWallFoot> *walls, float keepFrom)
+	{
+		const float kCell = 1000.0f;   // mm: the squares the outline is listed in
+		const float kAlongWall = 2.0f;   // mm
+		std::vector<FloodSnowCorner> &corners = mesh->corners;
+		auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+		std::vector<SnowOpenEdge> open;
+		FindOpenEdges(*mesh, &open);
+
+		// the stretches that keep the snow's height, listed by square
+		std::unordered_map<uint64_t, std::vector<size_t> > keepBy;
+
+		if (walls)
+		{
+			for (size_t k = 0; k < walls->size(); k++)
+			{
+				SnowWallFoot const &w = (*walls)[k];
+
+				if (!(w.height >= keepFrom))
+				{
+					continue;   // a wall too low to hide the snow's end: its foot is outline
+				}
+
+				int const cx0 = (int)floorf((fminf(w.ax, w.bx) - kAlongWall) / kCell), cx1 = (int)floorf((fmaxf(w.ax, w.bx) + kAlongWall) / kCell);
+				int const cz0 = (int)floorf((fminf(w.az, w.bz) - kAlongWall) / kCell), cz1 = (int)floorf((fmaxf(w.az, w.bz) + kAlongWall) / kCell);
+
+				for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
+				{
+					for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+					{
+						keepBy[keyOf(cx, cz)].push_back(k);
+					}
+				}
+			}
+		}
+
+		auto const alongAWall = [&](FloodSnowCorner const &a, FloodSnowCorner const &b) -> bool
+		{
+			auto const list = keepBy.find(keyOf((int)floorf(a.x / kCell), (int)floorf(a.z / kCell)));
+
+			if (list == keepBy.end())
+			{
+				return false;
+			}
+
+			for (size_t const k : list->second)
+			{
+				SnowWallFoot const &w = (*walls)[k];
+
+				if (DistanceToSegment(a.x, a.z, w.ax, w.az, w.bx, w.bz) <= kAlongWall && DistanceToSegment(b.x, b.z, w.ax, w.az, w.bx, w.bz) <= kAlongWall)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		};
+
+		// the outline, each edge listed in every square its box (grown by kOutlineReach) touches
+		std::vector<std::pair<uint32_t, uint32_t> > outline;
+		std::unordered_map<uint64_t, std::vector<uint32_t> > outlineBy;
+
+		for (SnowOpenEdge const &o : open)
+		{
+			FloodSnowCorner const &a = corners[o.a], &b = corners[o.b];
+
+			if (alongAWall(a, b))
+			{
+				if (stats)
+				{
+					stats->wallFootEdges++;
+				}
+
+				continue;
+			}
+
+			uint32_t const index = (uint32_t)outline.size();
+			outline.push_back({ o.a, o.b });
+
+			if (stats)
+			{
+				stats->outlineEdges++;
+				stats->outlineMm += (double)sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z));
+			}
+
+			int const cx0 = (int)floorf((fminf(a.x, b.x) - kOutlineReach) / kCell), cx1 = (int)floorf((fmaxf(a.x, b.x) + kOutlineReach) / kCell);
+			int const cz0 = (int)floorf((fminf(a.z, b.z) - kOutlineReach) / kCell), cz1 = (int)floorf((fmaxf(a.z, b.z) + kOutlineReach) / kCell);
+
+			for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
+			{
+				for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+				{
+					outlineBy[keyOf(cx, cz)].push_back(index);
+				}
+			}
+		}
+
+		// every corner: its distance to the nearest edge of the outline listed in its square (all within kOutlineReach of it are)
+		for (FloodSnowCorner &c : corners)
+		{
+			float best = kRimFar;
+			auto const list = outlineBy.find(keyOf((int)floorf(c.x / kCell), (int)floorf(c.z / kCell)));
+
+			if (list != outlineBy.end())
+			{
+				for (uint32_t const index : list->second)
+				{
+					FloodSnowCorner const &a = corners[outline[index].first], &b = corners[outline[index].second];
+					float const d = DistanceToSegment(c.x, c.z, a.x, a.z, b.x, b.z);
+					best = d < best ? d : best;
+				}
+			}
+
+			c.v = best <= kOutlineReach ? best : kRimFar;
+		}
+
+		// a corner of the outline is on it exactly (no rounding in the sums above)
+		for (std::pair<uint32_t, uint32_t> const &e : outline)
+		{
+			corners[e.first].v = 0.0f;
+			corners[e.second].v = 0.0f;
 		}
 	}
 
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
 	                            SnowMesh *out, SnowFineStats *fine = nullptr, const SnowCutArea *cut = nullptr, std::vector<SnowRimSeg> *rimsOut = nullptr,
-	                            std::vector<SnowSkirt> *skirtsOut = nullptr)
+	                            std::vector<SnowSkirt> *skirtsOut = nullptr, bool wallsKeepHeight = true)
 	{
 		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
@@ -1821,6 +2122,58 @@ namespace FloodSnow
 		// drawn twice, and no white strip shows past a cover's exact edge. The map's way keeps its grow and its welding per cell, as it was
 		const float grow = exact ? 0.0f : kSnowGrow;
 		std::vector<std::unordered_map<uint64_t, uint32_t> > weldedByFloor(exact ? (size_t)floorCount : 0u);
+
+		// THE EXACT WAY'S WELD ACROSS FLOORS (2026-12-22, asked in these words, relayed: "There should be zero green everywhere"; the thin green slivers on the
+		// floor "look like cracks"). Two floors that meet along a shared edge (a seam) each made their own corner at the same place, and each corner was lifted
+		// by its own numbers (its hold u, its distance to where the snow ends v). Where those differed, the snow tore open along the seam and its far side
+		// showed through. So a corner of one floor is made ONE with another floor's corner at the same place (within 1 mm seen from above) when they lie at the
+		// same height (within kSeamHeight: the same edge in 3D). The one corner keeps the higher height and the smaller hold (the steeper floor's; PlaceHold
+		// gives both the same wherever both cells round the place have a floor); its v is measured later, from the mesh's own outline (SetOutlineDistances).
+		// Two floors meeting at a step (more than kSeamHeight apart) are not made one here: JoinSteps joins their two edges with a skirt.
+		// The places are found through a grid of kPlaceCell squares (a corner within 1 mm of a square's side is looked for in the square beside it too)
+		static const uint32_t kNoCorner = 0xFFFFFFFFu;
+		static const float kPlaceCell = 4.0f;   // mm
+		std::unordered_map<uint64_t, uint32_t> firstAtPlace;   // the first corner made in each square of the grid
+		std::vector<uint32_t> nextAtPlace(exact ? out->corners.size() : 0u, kNoCorner);   // per corner: the next one made in the same square
+		std::vector<int> madeByFloor(exact ? out->corners.size() : 0u, -1);   // per corner: the floor that made it; -1 once another floor's was made one with it
+		auto const placeKey = [](int sx, int sz) -> uint64_t { return ((uint64_t)(uint32_t)sx << 32) | (uint64_t)(uint32_t)sz; };
+
+		// The corner already made at (x, z) by ANOTHER floor that this one (of floor fi, at height y) is made one with, or kNoCorner: the nearest in height
+		auto const seamCorner = [&](float x, float z, float y, int fi) -> uint32_t
+		{
+			int const sx = (int)floorf(x / kPlaceCell), sz = (int)floorf(z / kPlaceCell);
+			int const fromX = x - (float)sx * kPlaceCell <= 1.0f ? sx - 1 : sx, toX = (float)(sx + 1) * kPlaceCell - x <= 1.0f ? sx + 1 : sx;
+			int const fromZ = z - (float)sz * kPlaceCell <= 1.0f ? sz - 1 : sz, toZ = (float)(sz + 1) * kPlaceCell - z <= 1.0f ? sz + 1 : sz;
+			uint32_t best = kNoCorner;
+			float bestStep = 0.0f;
+
+			for (int qz = fromZ; qz <= toZ; qz++)
+			{
+				for (int qx = fromX; qx <= toX; qx++)
+				{
+					auto const first = firstAtPlace.find(placeKey(qx, qz));
+
+					for (uint32_t id = first == firstAtPlace.end() ? kNoCorner : first->second; id != kNoCorner; id = nextAtPlace[id])
+					{
+						FloodSnowCorner const &kept = out->corners[id];
+						float const dx = kept.x - x, dz = kept.z - z, step = fabsf(kept.y - y);
+
+						if (madeByFloor[id] == fi || dx * dx + dz * dz > 1.0f || step > kSeamHeight)
+						{
+							continue;   // this floor's own (its own weld above takes those), elsewhere, or a step (JoinSteps)
+						}
+
+						if (best == kNoCorner || step < bestStep)
+						{
+							best = id;
+							bestStep = step;
+						}
+					}
+				}
+			}
+
+			return best;
+		};
 
 		// WHERE THE FINE CUT IS NEEDED: only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
@@ -2181,11 +2534,13 @@ namespace FloodSnow
 									// the check that welding changes nothing: the copy, made in full, must match the corner kept in every value (a mismatch is a
 									// bug in this builder, counted for the log, never averaged away)
 									FloodSnowCorner copy = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-									copy.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut && !exact ? kFineFlag : 0.0f);
+									copy.v = exact ? kRimFar : RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
 									SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &copy.downX, &copy.downZ);
 									FloodSnowCorner const &kept = out->corners[found->second];
+									// (a corner another floor's was made one with keeps the place's own numbers only: its height, hold and v are the pair's, see above)
+									bool const stillOwn = !exact || madeByFloor[found->second] == fi;
 
-									if (fabsf(copy.y - kept.y) > 1.0f || fabsf(copy.u - kept.u) > 0.01f || fabsf(copy.v - kept.v) > 1.0f || fabsf(copy.depth - kept.depth) > 0.0001f
+									if ((stillOwn && (fabsf(copy.y - kept.y) > 1.0f || fabsf(copy.u - kept.u) > 0.01f || fabsf(copy.v - kept.v) > 1.0f)) || fabsf(copy.depth - kept.depth) > 0.0001f
 									    || fabsf(copy.extra - kept.extra) > 0.0001f || fabsf(copy.downX - kept.downX) > 1.0f || fabsf(copy.downZ - kept.downZ) > 1.0f)
 									{
 										fine->weldMismatches++;
@@ -2197,11 +2552,46 @@ namespace FloodSnow
 							}
 
 							FloodSnowCorner corner = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
-							corner.v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut && !exact ? kFineFlag : 0.0f);
+							// (the exact way's v is measured from the mesh's own outline once it is whole: SetOutlineDistances; kRimFar until then)
+							corner.v = exact ? kRimFar : RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
 							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light
+
+							// the exact way: made one with another floor's corner at this place, on the same edge (THE EXACT WAY'S WELD ACROSS FLOORS above)
+							if (exact)
+							{
+								uint32_t const into = seamCorner(corner.x, corner.z, corner.y, fi);
+
+								if (into != kNoCorner)
+								{
+									FloodSnowCorner &kept = out->corners[into];
+
+									if (fine)
+									{
+										fine->weldedAcrossFloors++;
+									}
+
+									kept.y = corner.y < kept.y ? corner.y : kept.y;   // the higher (above is less y), within kSeamHeight
+									kept.u = corner.u < kept.u ? corner.u : kept.u;
+									madeByFloor[into] = -1;
+									ids[c] = into;
+									weldInto.emplace(key, into);
+									continue;
+								}
+							}
+
 							ids[c] = (uint32_t)out->corners.size();
 							out->corners.push_back(corner);
 							weldInto.emplace(key, ids[c]);
+
+							if (exact)
+							{
+								// its place in the grid, for the other floors' corners to find (THE EXACT WAY'S WELD ACROSS FLOORS above)
+								uint64_t const place = placeKey((int)floorf(corner.x / kPlaceCell), (int)floorf(corner.z / kPlaceCell));
+								auto const first = firstAtPlace.find(place);
+								nextAtPlace.push_back(first == firstAtPlace.end() ? kNoCorner : first->second);
+								madeByFloor.push_back(fi);
+								firstAtPlace[place] = ids[c];
+							}
 						}
 
 						for (int c = 2; c < piece.n; c++)
@@ -2216,17 +2606,14 @@ namespace FloodSnow
 			}
 		}
 
-		// the exact way: the corners lying on a neighbour piece's edge given to that edge (CloseTJoins), before the skirts are added, so only the ground's own
-		// pieces are joined
+		// the exact way: the corners lying on a neighbour piece's edge given to that edge (CloseTJoins); then the steps joined by skirts and every corner's v
+		// measured from the mesh's own outline (THE STEPS AND THE OUTLINE, above). With wallsKeepHeight, the snow keeps its height at the foot of a wall at
+		// least kWallHidesSnowFrom tall (the wall feet found with the cut)
 		if (exact)
 		{
 			CloseTJoins(out, fine);
-		}
-
-		// THE SKIRTS of the exact cut: a step of 12 to 45 cm between two floors, its stretches given back for whoever treats a step's side differently
-		if (exact && skirtsOut)
-		{
-			AppendSkirts(m, floors, floorCount, inCell, rims, slope, cut, out, skirtsOut);
+			JoinSteps(out, fine, madeByFloor, skirtsOut);
+			SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
 		}
 
 		if (rimsOut)
