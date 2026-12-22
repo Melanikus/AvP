@@ -11,8 +11,9 @@
 // lid), a polygon within about 10 degrees of vertical (a wall: it shadows no sky straight down), one with fewer than 3 or more than kAlienWaysMostCorners corners, and, when
 // there are doorFaces, every door polygon of the main list (the main list holds a door where it stands open; the doors' faces at their SHUT place, doorFaces, take its place).
 //
-// HOW FAR DOWN. Only to where it matters, because the volumes' fill is the cost: to the ground under the polygon's middle (the highest floor lying more than 20 cm below the
-// polygon there) plus kBelowGround (1.5 m: the snow stands up to about a metre over the ground, so it must lie inside a prism under a roof), or, with no ground found, the
+// HOW FAR DOWN. Only to where it matters, because the volumes' fill is the cost: to the ground under the polygon's middle (the highest drawn polygon facing up that lies more than 20 cm
+// below the polygon there, of ALL the level's polygons: the snow's own floors are only the open ones, and a roof over a closed room has none of those under it) plus kBelowGround (1.5 m:
+// the snow stands up to about a metre over the ground, so it must lie inside a prism under a roof), or, with no ground found, the
 // polygon's own bottom plus kCapDepth (20 m) for a polygon that faces down (a roof's underside shadows what is under it). A polygon that faces up with nothing under it is the
 // ground itself (or a bridge over a pit): its prism would shadow only what is below the ground, so it is left out, and counted.
 //
@@ -46,6 +47,74 @@ namespace SkyVolumes
 
 	// The ground under a place: the highest floor lying more than kLeastBelow below y at (x, z), its y in *groundY; false when there is none. y grows down.
 	typedef std::function<bool(float x, float z, float y, float *groundY)> GroundUnder;
+
+	// Where a polygon's plane is at (x, z) if (x, z) is inside its outline seen from above: its y (the plane worked out from the outline by Newell's sums). False when it is outside, or
+	// the polygon is within 10 degrees of vertical (no plane to read a y from)
+	inline bool PolygonYAt(const AlienWaysPolygon &p, float x, float z, float *y)
+	{
+		if (p.corners < 3 || p.corners > kAlienWaysMostCorners)
+		{
+			return false;
+		}
+
+		bool inside = false;
+		double nx = 0.0, ny = 0.0, nz = 0.0;
+
+		for (int k = 0, j = p.corners - 1; k < p.corners; j = k++)
+		{
+			const double xk = p.x[k], yk = p.y[k], zk = p.z[k], xj = p.x[j], yj = p.y[j], zj = p.z[j];
+
+			if (((zk > z) != (zj > z)) && (x < (xj - xk) * (z - zk) / (zj - zk) + xk))
+			{
+				inside = !inside;
+			}
+
+			nx += (yj - yk) * (zj + zk);
+			ny += (zj - zk) * (xj + xk);
+			nz += (xj - xk) * (yj + yk);
+		}
+
+		const double length = sqrt(nx * nx + ny * ny + nz * nz);
+
+		if (!inside || !(length > 0.0) || fabs(ny) / length < (double)kLeastUp)
+		{
+			return false;
+		}
+
+		*y = (float)((nx * p.x[0] + ny * p.y[0] + nz * p.z[0] - nx * x - nz * z) / ny);
+		return true;
+	}
+
+	// The ground under a place from the level's own polygons: the highest drawn polygon that faces up (up over kLeastUp) and is no door and no lid, lying kLeastBelow or more under y at
+	// (x, z). Holds a reference to the list: it must outlive the function. A polygon is looked at once a call: the cost of a call is the list's.
+	inline GroundUnder GroundFromPolygons(const std::vector<AlienWaysPolygon> &polygons)
+	{
+		return [&polygons](float x, float z, float y, float *groundY)
+		{
+			bool found = false;
+			float best = 0.0f;
+
+			for (size_t i = 0; i < polygons.size(); i++)
+			{
+				const AlienWaysPolygon &p = polygons[i];
+				float at = 0.0f;
+
+				if (p.invisible || p.door > 0 || p.up <= kLeastUp || !PolygonYAt(p, x, z, &at))
+				{
+					continue;
+				}
+
+				if (at >= y + kLeastBelow && (!found || at < best))
+				{
+					best = at;
+					found = true;
+				}
+			}
+
+			*groundY = best;
+			return found;
+		};
+	}
 
 	struct Stats
 	{
