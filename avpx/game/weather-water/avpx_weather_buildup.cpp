@@ -13,6 +13,8 @@
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
 
+#include "platform_time.h"   // Platform_Ticks: the log's times
+
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -407,6 +409,7 @@ void AvPxBuildUp_Make()
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = fullDepth * multiplier / 3600.0;
 
+	int64_t const makeStarted = Platform_Ticks();
 	std::vector<AlienWaysPolygon> polygons;
 	std::vector<AlienWaysRange> ranges;
 	std::vector<AlienWaysLevelDoor> doors;
@@ -839,10 +842,12 @@ void AvPxBuildUp_Make()
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
 		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
-		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), full depth in " + std::to_string(3600 / multiplier) + " s");
+		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), full depth in " + std::to_string(3600 / multiplier) + " s; made in "
+		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 }
 
-void AvPxBuildUp_Step(double seconds)
+// The step itself; AvPxBuildUp_Step (at the end) times it for the log
+static void StepNow(double seconds)
 {
 	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty() || !(seconds > 0.0))
 	{
@@ -1088,5 +1093,41 @@ void AvPxBuildUp_Step(double seconds)
 
 			m.version++;
 		}
+	}
+}
+
+// HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log
+// every 300 frames as the average and the worst, with the cells it stepped
+void AvPxBuildUp_Step(double seconds)
+{
+	static int frames = 0;
+	static double totalMs = 0.0, worstMs = 0.0;
+
+	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty())
+	{
+		return;
+	}
+
+	int64_t const started = Platform_Ticks();
+	StepNow(seconds);
+	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)Platform_TicksPerSecond();
+	totalMs += ms;
+	worstMs = std::max(worstMs, ms);
+
+	if (++frames >= 300)
+	{
+		long long cells = 0;
+
+		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
+		{
+			cells += (long long)m.cellsX * m.cellsZ;
+		}
+
+		LogString("AvPx build-up: the step took " + std::to_string(totalMs / frames) + " ms a frame on average and " + std::to_string(worstMs)
+			+ " ms at worst, over " + std::to_string(frames) + " frames, for " + std::to_string(cells) + " cells of " + std::to_string(AvPxBuildUpModules[0].cellSize)
+			+ " units");
+		frames = 0;
+		totalMs = 0.0;
+		worstMs = 0.0;
 	}
 }
