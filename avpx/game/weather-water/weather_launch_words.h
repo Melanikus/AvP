@@ -3,6 +3,8 @@
 //   -renderweather=rain      every module of the level is a raining module, a level record or not
 //   -renderweather=snow      every module is a snowing module
 //   -renderweatherbuildup=N  the build-up multiplier, a whole number 1 to 3600: x1 takes 3600 seconds to reach full depth, xN takes 3600 / N (x120: 30 seconds)
+//   -renderweatherdensity=N  drops or flakes for each 100 square metres of open sky, a whole number 1 to 1000 (1000 for snow and 150 for rain when not said); anything else
+//                            leaves it at that and says so; with no kind it does nothing
 //   -renderweathercrystals=N for snow: the share of the flakes that are single crystals, a whole number 0 to 100, the rest clumps (30 when not said: heavy snow); anything else
 //                            leaves it at 30 and says so; it does nothing for rain, and the log says that
 //
@@ -85,6 +87,28 @@ namespace WeatherLaunchWords
 			{
 				answer.ask.buildUp = (int)number;
 				answer.lines.push_back("weather: the build-up is x" + std::to_string(number) + ", full depth in " + std::to_string(3600 / number) + " seconds (-renderweatherbuildup)");
+			}
+		}
+
+		char const *const densityName = "-renderweatherdensity=";
+		char const *const densitySwitch = find(densityName);
+
+		if (densitySwitch)
+		{
+			long number = 0;
+
+			if (!CommandLineWholeNumber(densitySwitch + strlen(densityName), &number) || number < 1 || number > 1000)
+			{
+				answer.lines.push_back("weather: -renderweatherdensity= takes a whole number, 1 to 1000, so the weather keeps its own density");
+			}
+			else if (answer.ask.kind == AvPxWeatherAsk::None)
+			{
+				answer.lines.push_back("weather: -renderweatherdensity= has no weather to thicken (it goes with -renderweather=), so it does nothing");
+			}
+			else
+			{
+				answer.ask.density = (int)number;
+				answer.lines.push_back("weather: " + std::to_string(number) + " for each 100 square metres of open sky (-renderweatherdensity)");
 			}
 		}
 
