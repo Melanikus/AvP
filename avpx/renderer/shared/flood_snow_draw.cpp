@@ -393,14 +393,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 		ModuleBuffers &mb = modules[i];
 
-		if (source->flood && m.water && (!mb.flood.made || (mb.flood.version != m.version && framesDrawn - mb.flood.madeAtFrame >= kMakeEveryFrames)))
-		{
-			made.clear();
-			FloodSnow::BuildFloorLayer(m, i, source->floors, source->floorCount, m.water, FloodSnow::kLeastWater, 0.0f, &made);
-			failed = !Fill(device, mb.flood, made) || failed;
-			mb.flood.version = m.version;
-			mb.flood.madeAtFrame = framesDrawn;
-		}
+		// (the flood is no layer of its own any more: it is drawn on the snow's ground, from the water in the map's picture, below)
 
 		if ((source->snow && m.snow) || (source->flood && m.water))   // the flood draws on the same ground with the same picture (its water in alpha)
 		{
@@ -512,7 +505,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 	if (declared)
 	{
-		// the snow first (it is the ground's own), then the flood over it, then the strips on the walls
+		// the snow first (it is the ground's own), then the flood over it (both on the snow's ground, with the map's picture), then the strips on the walls
 		d3d.effectSystem->SetActive(d3d.groundSnowEffect);
 		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
@@ -588,6 +581,36 @@ void AvPxFloodSnow_DrawOnCard()
 			Draw(device, m.second.snow);
 		}
 
+		// THE FLOOD (2026-12-22): the same ground and the same picture as the snow, its water in the picture's alpha. Its vertex shader lifts each corner
+		// to the water's surface and its pixel shader draws the water per pixel, so nothing is remade per frame: only the picture moves. Each pixel takes
+		// the water once (the stencil, cleared again for it), as the snow does
+		if (source->flood)
+		{
+			if (stencil)
+			{
+				device->Clear(0, NULL, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+			}
+
+			d3d.effectSystem->SetActive(d3d.floodEffect);
+			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+			device->SetVertexShaderConstantF(7, camera, 1);
+			device->SetPixelShaderConstantF(0, clock, 1);
+			device->SetPixelShaderConstantF(1, eye, 1);
+
+			for (auto const &m : modules)
+			{
+				if (!m.second.map)
+				{
+					continue;
+				}
+
+				device->SetTexture(0, m.second.map);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+				Draw(device, m.second.snow);
+			}
+		}
+
 		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 
@@ -605,18 +628,6 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, alphaTest);
 			device->SetRenderState(D3DRS_ALPHAREF, alphaRef);
 			device->SetRenderState(D3DRS_ALPHAFUNC, alphaFunc);
-		}
-
-		d3d.effectSystem->SetActive(d3d.floodEffect);
-		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
-		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
-		device->SetVertexShaderConstantF(7, camera, 1);
-		device->SetPixelShaderConstantF(0, clock, 1);
-		device->SetPixelShaderConstantF(1, eye, 1);
-
-		for (auto const &m : modules)
-		{
-			Draw(device, m.second.flood);
 		}
 
 		d3d.effectSystem->SetActive(d3d.stripEffect);
