@@ -51,10 +51,11 @@ float spotNoise(float2 xz)
     return saturate((n - 0.2f) / 0.6f);
 }
 
-float moundHeight(float depth, float noise)
+float moundHeight(float depth, float noise, float2 xz)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * smoothstep(0.0f, 0.4f, over);
+    float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));   // deep snow in uneven heaps, a few metres across
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
 }
 
 // the map's picture at uv, blended from its four nearest texels by hand (floodSnowGround.vsh's readMap: a card's vertex reads are often nearest-texel only)
@@ -75,7 +76,7 @@ float groundLift(float2 xz, out float2 uv)
 {
     uv = (xz - MapPlace.xy) * MapPlace.zw;
     float4 map = readMap(uv);
-    return moundHeight(map.r * 600.0f, spotNoise(xz)) * saturate(map.g * 2.0f);
+    return moundHeight(map.r * 600.0f, spotNoise(xz), xz) * saturate(map.g * 2.0f);
 }
 
 VS_OUTPUT vs_main(in VS_INPUT In)

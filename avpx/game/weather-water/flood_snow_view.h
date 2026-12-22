@@ -709,7 +709,57 @@ namespace FloodSnow
 	static const float kDrapeOutFree[6] = { 0.0f, 0.0f, 0.65f, 0.85f, 0.6f, 0.3f };
 	static const float kDrapeUpFree[6] = { 1.0f, 1.0f, 0.8f, 0.35f, 0.0f, -0.3f };
 
-	inline void BuildSnowDrapes(const FloodSnowSource &src, int mi, std::vector<FloodSnowCorner> *out)   // the drapes of map mi's lips
+	static const float kDrapeLeastDrop = 150.0f;   // mm: how far apart the two floors must be at a lip for it to be an edge, not a slope running on
+
+	// The floor of the cell at world (x, z) in map m, if it has one that faces up (else null)
+	inline const FloodSnowFloorView *CellFloorAt(const FloodSnowSource &src, const FloodSnowModuleView &m, float x, float z)
+	{
+		if (!m.floor || !src.floors || m.cellSize <= 0 || m.cellsX < 1 || m.cellsZ < 1)
+		{
+			return nullptr;
+		}
+
+		const int cx = (int)floorf((x - (float)m.originX) / (float)m.cellSize);
+		const int cz = (int)floorf((z - (float)m.originZ) / (float)m.cellSize);
+
+		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		{
+			return nullptr;
+		}
+
+		const int fi = m.floor[(size_t)cz * (size_t)m.cellsX + (size_t)cx];
+
+		if (fi < 0 || fi >= src.floorCount || !FloorFacesUp(src.floors[fi]))
+		{
+			return nullptr;
+		}
+
+		return &src.floors[fi];
+	}
+
+	// Is lip e a real edge (the ground parts there), not a steep slope running on? Its high and low cells' floors are read at the lip's middle
+	inline bool LipIsRealEdge(const FloodSnowSource &src, const FloodSnowModuleView &m, const FloodSnowEdgeView &e, float nx, float nz)
+	{
+		const float half = (float)m.cellSize * 0.5f;
+		const FloodSnowFloorView *high = CellFloorAt(src, m, (float)e.x - nx * half, (float)e.z - nz * half);
+		const FloodSnowFloorView *low = CellFloorAt(src, m, (float)e.x + nx * half, (float)e.z + nz * half);
+
+		if (!high)
+		{
+			return false;   // no floor on the high side to hold the snow
+		}
+
+		if (!low)
+		{
+			return true;   // nothing under it in this map: a roof's or a ledge's edge over the open
+		}
+
+		const float drop = FloorPlaneY(*low, (float)e.x, (float)e.z) - FloorPlaneY(*high, (float)e.x, (float)e.z);   // y grows down
+		return drop >= kDrapeLeastDrop;
+	}
+
+	// the drapes of map mi's lips; counts, for the log, the lips draped and those passed as slopes running on (either count may be null)
+	inline void BuildSnowDrapes(const FloodSnowSource &src, int mi, std::vector<FloodSnowCorner> *out, int *draped, int *slopes)
 	{
 		if (!src.edges || src.edgeCount < 1 || src.edgeCount > kFloodSnowMostEdges || !src.modules)
 		{
@@ -736,6 +786,25 @@ namespace FloodSnow
 
 			nx /= length;
 			nz /= length;
+
+			// ONLY A REAL EDGE: the build-up marks a lip wherever the next cell's ground is more than a step lower, and on a steep slope that is every
+			// cell. There the two cells' floors meet at the lip and the ground runs on, so a lip of snow there would stand as a ledge every metre down
+			// the slope. So the two floors are read at the lip itself: a drape only where they part there by kDrapeLeastDrop or more (or no floor lies
+			// on the low side in this map: a roof's edge over the open).
+			if (!LipIsRealEdge(src, src.modules[e.module], e, nx, nz))
+			{
+				if (slopes)
+				{
+					(*slopes)++;
+				}
+
+				continue;
+			}
+
+			if (draped)
+			{
+				(*draped)++;
+			}
 
 			// along the lip (across n), its half width grown a little so two lips' drapes meet, in pieces of about kDrapePiece
 			const float tx = -nz;
