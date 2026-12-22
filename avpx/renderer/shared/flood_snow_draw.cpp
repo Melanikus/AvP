@@ -385,9 +385,57 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(0, clock, 1);
 		device->SetPixelShaderConstantF(1, eye, 1);
 
+		// EACH PIXEL TAKES THE SNOW ONCE (his words: the overlay "shows white lines/brither lines as the snow builds up"). Each floor is grown a little so
+		// the level's cracks are covered (flood_snow_view.h kSnowGrow), so where two floors meet both draw their see-through snow on the same pixels,
+		// which would be brighter there. With the stencil buffer, the first snow drawn on a pixel marks it and any other is left out. A pixel with
+		// nothing showing (alpha 0) marks nothing. Only when the depth buffer has a stencil (the game asks for D24S8); else it draws as before.
+		bool stencil = false;
+		IDirect3DSurface9 *depthSurface = nullptr;
+
+		if (SUCCEEDED(device->GetDepthStencilSurface(&depthSurface)) && depthSurface)
+		{
+			D3DSURFACE_DESC described;
+
+			if (SUCCEEDED(depthSurface->GetDesc(&described)))
+			{
+				stencil = described.Format == D3DFMT_D24S8 || described.Format == D3DFMT_D24FS8 || described.Format == D3DFMT_D24X4S4 || described.Format == D3DFMT_D15S1;
+			}
+
+			depthSurface->Release();
+		}
+
+		DWORD alphaTest = FALSE, alphaRef = 0, alphaFunc = D3DCMP_ALWAYS;
+
+		if (stencil)
+		{
+			device->GetRenderState(D3DRS_ALPHATESTENABLE, &alphaTest);
+			device->GetRenderState(D3DRS_ALPHAREF, &alphaRef);
+			device->GetRenderState(D3DRS_ALPHAFUNC, &alphaFunc);
+			device->Clear(0, NULL, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+			device->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+			device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+			device->SetRenderState(D3DRS_STENCILREF, 0);
+			device->SetRenderState(D3DRS_STENCILMASK, 0xFF);
+			device->SetRenderState(D3DRS_STENCILWRITEMASK, 0xFF);
+			device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_INCRSAT);
+			device->SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+			device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+			device->SetRenderState(D3DRS_ALPHAREF, 1);
+			device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+		}
+
 		for (auto const &m : modules)
 		{
 			Draw(device, m.second.snow);
+		}
+
+		if (stencil)
+		{
+			device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, alphaTest);
+			device->SetRenderState(D3DRS_ALPHAREF, alphaRef);
+			device->SetRenderState(D3DRS_ALPHAFUNC, alphaFunc);
 		}
 
 		d3d.effectSystem->SetActive(d3d.floodEffect);
