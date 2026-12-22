@@ -107,11 +107,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // along the lip a slow noise (a metre or more between its highs), so the overhang is not an even bar: a little more here, a little less there
     float rag = 0.75f + 0.25f * valueNoise(In.Position.xz / 1100.0f + float2(7.1f, 2.3f));
 
-    // how big the cornice is at all: smaller the lower the step (a step of a few decimetres has a small lip, not a roll), and tapering away at an end of the stretch
+    // how big the cornice is at all: none at a step of 45 cm or less (the builder leaves those out), full from 80 cm, and tapering away at an end of the stretch
     // that no other lip carries on from, so it does not stop short as a cut roll
     bool face = In.Tex0.w >= 1.5f;
     float taper = In.Tex0.w - (face ? 2.0f : 0.0f);
-    float size = taper * (0.25f + 0.75f * smoothstep(150.0f, 500.0f, In.Tex0.y));
+    float size = taper * smoothstep(450.0f, 800.0f, In.Tex0.y);
 
     // the body of the cornice is the roof's snow, a half cell back from the lip, where the ground's own coat has not yet thinned toward the edge; the thickness is held to
     // the snow at the lip (its underside never hangs far under the lip's level), so it is a lip of snow that rounds over, not a sheet that hangs
