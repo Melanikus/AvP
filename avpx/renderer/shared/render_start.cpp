@@ -235,6 +235,11 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.ballsEffect = d3d.effectSystem->Add("snowballs", "floodSnowBalls.vsh", "floodSnowBalls.psh", d3d.floodSnowDecl);   // the snow's balls along the edges (avpx_snow_balls.h)
 	d3d.skyVolumeEffect = d3d.effectSystem->Add("skyvolume", "floodSnowVolume.vsh", "floodSnowVolume.psh", d3d.floodSnowDecl);   // the sky's shadow volumes, for the snow's cover by the stencil (snow_cover.h)
 	d3d.wallSnowEffect = d3d.effectSystem->Add("wallsnow", "floodSnowWall.vsh", "floodSnowWall.psh", d3d.floodSnowDecl);   // the side snow on the walls (flood_snow_walls.h)
+#ifdef USE_D3D9
+	d3d.heightFogEffect = d3d.effectSystem->Add("heightfog", "shadowBlur.vsh", "floodSnowFog.psh", d3d.mainDecl);   // the height fog (height_fog.h): one rectangle over the screen, as the light passes draw
+#else
+	d3d.heightFogEffect = kNullEffectID;   // Direct3D 9 draws the fog alone, for now (it reads the frame's depth as a picture, INTZ)
+#endif
 	// the snow's build-up on the card (snow_card_draw.cpp): passes over pictures a texel a cell, drawn as one rectangle as the light passes are; a folder or a
 	// card without them: the build-up stays on the processor, and the log says so
 	d3d.snowCardFallEffect = d3d.effectSystem->Add("snowCardFall", "shadowBlur.vsh", "snowCardFall.psh", d3d.mainDecl);

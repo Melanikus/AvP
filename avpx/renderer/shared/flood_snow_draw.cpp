@@ -1540,7 +1540,9 @@ void AvPxFloodSnow_DrawOnCard()
 
 			if (SUCCEEDED(depthSurface->GetDesc(&described)))
 			{
-				stencil = described.Format == D3DFMT_D24S8 || described.Format == D3DFMT_D24FS8 || described.Format == D3DFMT_D24X4S4 || described.Format == D3DFMT_D15S1;
+				// (INTZ: the height fog's depth buffer the card reads as a picture, height_fog_draw.cpp, which has the same 8 bits of stencil)
+				stencil = described.Format == D3DFMT_D24S8 || described.Format == D3DFMT_D24FS8 || described.Format == D3DFMT_D24X4S4 || described.Format == D3DFMT_D15S1 ||
+					described.Format == (D3DFORMAT)MAKEFOURCC('I', 'N', 'T', 'Z');
 			}
 
 			depthSurface->Release();

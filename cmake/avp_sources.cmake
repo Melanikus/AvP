@@ -315,13 +315,14 @@ set(AVP_SOURCES_PORTABLE
 	avpx/renderer/shared/VertexBuffer.cpp
 	avpx/renderer/shared/VertexDeclaration.cpp
 	avpx/renderer/shared/d3d_render.cpp
-	avpx/renderer/shared/flood_snow_draw.cpp
 	avpx/renderer/shared/debug_view.cpp
 	avpx/renderer/shared/device_reset_hooks.cpp
 	avpx/renderer/shared/flicker_meter.cpp
+	avpx/renderer/shared/flood_snow_draw.cpp
 	avpx/renderer/shared/frame_timing.cpp
 	avpx/renderer/shared/frustum.cpp
 	avpx/renderer/shared/gammacontrol.cpp
+	avpx/renderer/shared/height_fog_draw.cpp
 	avpx/renderer/shared/kshape.cpp
 	avpx/renderer/shared/kzsort.cpp
 	avpx/renderer/shared/light_choice.cpp

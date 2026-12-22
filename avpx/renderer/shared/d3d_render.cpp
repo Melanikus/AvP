@@ -234,6 +234,7 @@
 #include "normal_lines.h"
 #include "snow_tint.h"   // J's SNOW PASSES place: the snow's layers each in a colour of their own
 #include "snow_cover.h"   // J's SNOW CUT place: the snow's cover by the cut
+#include "height_fog.h"   // J's FOG place, and the fog's pass after the snow (height_fog_draw.cpp)
 #include "avpx_snow_balls.h"   // J's SNOW NO BALLS place: the snow's edge drawn without its balls
 #include "alien_ways.h"
 #include "alien_ways_view.h"
@@ -530,6 +531,10 @@ static int SnowPassesViewOn = 0;
 static bool SnowCoverAtStart = false;
 // (3: SNOW NO BALLS, J's place after that: the picture as the run started it but without the snow's balls; whether they were drawn before it, to put back)
 static bool SnowBallsAtStart = true;
+// (4: FOG, J's place after that: the balls back and the height fog on (height_fog.h); whether it was on before, to put it back)
+static bool HeightFogAtStart = false;
+
+static int SkyLook_Colour();   // the backdrop's fill (below, with the sky's look): the height fog's colour starts from it
 
 struct NormalLinesPolygon
 {
@@ -1299,6 +1304,7 @@ static bool ExecuteBuffer()
 		FrameTiming_Mark(kStageWater);
 		AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
 		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
+		HeightFog_DrawOnCard(SkyLook_Colour());   // the height fog over all of it (height_fog_draw.cpp), the backdrop's colour its own; the flakes fade into it themselves
 		AvPxRain_DrawOnCard();
 		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
 		AvPxSnowCard_DrawCheck();     // and the corner view that checks the card's snow against the processor's (the same switch)
@@ -6177,6 +6183,11 @@ void AvPxRain_DrawOnCard()
 			}
 
 			device->SetVertexShaderConstantF(41, slotHalf, 16);
+
+			// the height fog the flakes fade into (height_fog.h): every frame, so with the fog off c58 says none and nothing old is read
+			float fogLook[8];
+			HeightFog_FlakeLook(fogLook);
+			device->SetVertexShaderConstantF(57, fogLook, 2);
 
 			device->SetPixelShaderConstantF(0, useAtlas, 1);
 
@@ -15602,6 +15613,16 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		AvPxSnowCover_Cut() = SnowCoverAtStart;   // J's SNOW CUT place undone: the cover as the run started
 	}
 
+	if (SnowPassesViewOn == 3)
+	{
+		AvPxSnowBallsDrawn() = SnowBallsAtStart;   // J's SNOW NO BALLS place undone: the balls as the run started
+	}
+
+	if (SnowPassesViewOn == 4)
+	{
+		HeightFog_On() = HeightFogAtStart;   // J's FOG place undone: the fog as the run started
+	}
+
 	if (SnowPassesViewOn || AvPxSnowTint_On())
 	{
 		SnowPassesViewOn = 0;
@@ -17338,17 +17359,26 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// After the lines come two more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
+		// After the lines come four more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
 		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW CUT, the real picture with the snow's
 		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
-		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them. J from there puts the balls back and comes round to OFF.
+		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them; then FOG, the balls back as the run started and the
+		// height fog on (height_fog.h), to compare with it off at the same spot. J from there puts the fog back as the run started it and comes round to OFF.
 		bool const linesWereOn = NormalLinesOn != 0;
 
-		if (SnowPassesViewOn == 3)
+		if (SnowPassesViewOn == 4)
 		{
 			SnowPassesViewOn = 0;
-			AvPxSnowBallsDrawn() = SnowBallsAtStart;
+			HeightFog_On() = HeightFogAtStart;
 			ToyShadowsMode = kToyViewOff;
+		}
+		else if (SnowPassesViewOn == 3)
+		{
+			SnowPassesViewOn = 4;
+			AvPxSnowBallsDrawn() = SnowBallsAtStart;
+			HeightFogAtStart = HeightFog_On();
+			HeightFog_On() = true;
+			ToyShadowsMode = kToyViewFinal;
 		}
 		else if (SnowPassesViewOn == 2)
 		{
@@ -17400,7 +17430,12 @@ static void ToyShadows_Draw()
 		{
 			_snprintf(message, sizeof(message) - 1, AvPxSnowBallsDrawn() ? "VIEW: SNOW BALLS ON" : "VIEW: SNOW NO BALLS");
 			LogString(std::string("snow balls: ") + (AvPxSnowBallsDrawn() ? "drawn" : "not drawn") + " (J), the other way from how the run started, the cover back as "
-				"it started; J again puts them back and comes round to OFF");
+				"it started; J again puts them back and turns the height fog on");
+		}
+		else if (SnowPassesViewOn == 4)
+		{
+			_snprintf(message, sizeof(message) - 1, "VIEW: FOG");
+			LogString("height fog: on (J), to compare with it off at the same spot; the snow's balls back as the run started; J again puts the fog back as the run started");
 		}
 
 		message[sizeof(message) - 1] = 0;
