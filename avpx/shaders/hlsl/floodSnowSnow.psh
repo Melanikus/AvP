@@ -243,11 +243,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
-    // WITH THE CUT, THE SNOW IS NEVER SEE-THROUGH EXCEPT ITS LAST 2 CM AT AN EDGE (our rule, 12-22; the test's map showed a see-through band along every
-    // near rim, where the 1 m depth read under 1 cm, stepping with its cells): the alpha is the edge's fade (open, the corner's exact v) alone. No depth,
-    // spot or grain term touches it; they only shade (above). Where the cut's mesh is, there is snow, as high as its depth and shoulder make it
-    float alpha = byCut ? open : saturate(cover + (grain - 0.5f) * 0.6f * edge);
-    alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
+    // WITH THE CUT, THE SNOW IS OPAQUE (asked for in these words, relayed: "We should see no pink at all right, the alpha was a temp solution for bad
+    // extrusions because AVP polygons don't share vertices"). The cut's mesh is welded and its T-joins closed, and the shoulder brings its height to the
+    // floor at every edge, so no fade is needed: alpha 1 everywhere, and the pass is drawn with blending and the alpha test off (flood_snow_draw.cpp).
+    // No depth, spot or grain term and no distance touches it (the height fog gives the far look); the spots only shade (above). Where the cut's mesh is,
+    // there is snow, as high as its depth and shoulder make it. The map's way keeps its alpha.
+    float alpha = byCut ? 1.0f : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
     // steep floor orange and a footprint yellow. Nothing changes when it is off.

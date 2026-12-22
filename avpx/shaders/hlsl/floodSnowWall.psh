@@ -138,11 +138,17 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f - streak * 0.12f * plaster));
     colour *= 0.08f + 0.92f * level;
 
-    // WITH THE CUT, NO SEE-THROUGH SIDE SNOW (asked for in these words, relayed: "the only thing wrong with it is the damn alpha, which looks to be the
-    // 50mm / game units alpha"): the drift's top fades over 50 mm each way (driftTop +/- 0.05 m) and the coat's patches and the streaks over their own
-    // soft edges, which left a mound against a wall half see-through. With the cut the coat is solid: its soft edges a tenth as wide (the drift's top
-    // about a centimetre), and the streaks only shade it
-    float alpha = (Cut.x > 0.5f ? saturate((cover - 0.5f) * 10.0f + 0.5f) : cover * (1.0f - streak * 0.15f * plaster)) * saturate((70000.0f - In.World.w) / 20000.0f);
+    // WITH THE CUT, THE SIDE SNOW IS OPAQUE (asked for in these words, relayed: "the only thing wrong with it is the damn alpha, which looks to be the
+    // 50mm / game units alpha", then "We should see no pink at all"): the drift's top faded over 50 mm each way (driftTop +/- 0.05 m) and the coat's
+    // patches and streaks over their own soft edges, which left a mound against a wall half see-through. The face's mesh is the whole face and the coat
+    // only part of it, so with the cut a pixel is either coat, solid, or nothing: left out where the cover is under a half (clip), alpha 1, drawn with
+    // blending off (flood_snow_draw.cpp); no distance fade (the height fog gives the far look); the streaks only shade it. The map's way keeps its alpha.
+    if (Cut.x > 0.5f)
+    {
+        clip(cover - 0.5f);
+    }
+
+    float alpha = Cut.x > 0.5f ? 1.0f : cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
     // (x 2: the alpha test: blue, or GREEN where the coat is seen from behind its face, the eye on the wall's inner side)
     colour = SnowTint.x > 0.5f ? (SnowTint.x > 1.5f && dot(Eye.xz - In.World.xz, In.Down) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw) : colour;
     return float4(colour, alpha);

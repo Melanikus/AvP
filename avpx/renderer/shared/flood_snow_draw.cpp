@@ -2265,7 +2265,23 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 		};
 
-		if (!byStencil)
+		if (!byStencil && byCut)
+		{
+			// WITH THE CUT THE GROUND IS A PLAIN OPAQUE PASS (floodSnowSnow.psh says why): blending and the alpha test off, its depth written, each one put
+			// back after as it was (the game's own record of them stays true)
+			DWORD blendWas = TRUE, testWas = FALSE, zWriteWas = TRUE;
+			device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blendWas);
+			device->GetRenderState(D3DRS_ALPHATESTENABLE, &testWas);
+			device->GetRenderState(D3DRS_ZWRITEENABLE, &zWriteWas);
+			device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+			device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+			drawGround();   // the cut's ground (and with it each door's own), opaque
+			device->SetRenderState(D3DRS_ALPHABLENDENABLE, blendWas);
+			device->SetRenderState(D3DRS_ALPHATESTENABLE, testWas);
+			device->SetRenderState(D3DRS_ZWRITEENABLE, zWriteWas);
+		}
+		else if (!byStencil)
 		{
 			drawGround();   // the maps decide where the snow lies, as before
 		}
@@ -2532,7 +2548,19 @@ void AvPxFloodSnow_DrawOnCard()
 
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+
+				// with the cut the side snow is opaque: its pixel shader leaves out where there is no coat (clip) and the rest is drawn with blending off,
+				// put back after as it was (floodSnowWall.psh says why)
+				DWORD wallBlendWas = TRUE;
+				device->GetRenderState(D3DRS_ALPHABLENDENABLE, &wallBlendWas);
+
+				if (byCut)
+				{
+					device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+				}
+
 				Draw(device, wallSnow);
+				device->SetRenderState(D3DRS_ALPHABLENDENABLE, wallBlendWas);
 				TellPassOnce(kSnowPassWalls, TrianglesOf(wallSnow), "the side snow's faces (flood_snow_walls.h); the ground's depth and open beside each from the 1 m map (red, green)");
 				break;
 			}
