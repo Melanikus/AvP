@@ -7,14 +7,14 @@
 struct VS_INPUT
 {
     float3 Position : POSITION;    // world x, y, z (y grows down), on the floor
-    float4 Tex0     : TEXCOORD0;   // u and v in metres of world; the place in the map's picture, 0 to 1 across and along
+    float4 Tex0     : TEXCOORD0;   // u, v: not read (the ground's corner carries its hold in u); the place in the map's picture, 0 to 1
     float2 Down     : TEXCOORD1;   // the floor's change of y over a metre, along x and along z
 };
 
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
-    float4 Tex0     : TEXCOORD0;   // as it came
+    float4 Tex0     : TEXCOORD0;   // u and v in metres of world (from the position); the place in the picture
     float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
     float2 Down     : TEXCOORD2;
 };
@@ -37,7 +37,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 
     Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
-    Out.Tex0  = In.Tex0;
+    Out.Tex0  = float4(In.Position.xz * 0.001f, In.Tex0.zw);   // the world in metres (the ground's corner carries its snow's hold in u), the place in the picture
     Out.World = float4(place, length(place - Camera.xyz));
     Out.Down  = In.Down;
 

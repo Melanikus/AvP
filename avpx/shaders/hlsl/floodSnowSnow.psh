@@ -10,7 +10,7 @@
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // u and v in metres of world; the place in the map's picture
+    float4 Tex0  : TEXCOORD0;   // on the ground, u: the snow's hold on the slope (0 to 1); the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
 };
@@ -37,17 +37,38 @@ float4 readMap(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
-// The trail map at uv, the same way: its four nearest texels blended by hand
+// The weights of a smooth (cubic B-spline) blend of four texels in a row, at f (0 to 1) between the second and the third
+float4 splineWeights(float f)
+{
+    float f2 = f * f;
+    float f3 = f2 * f;
+    return float4((1.0f - f) * (1.0f - f) * (1.0f - f), 4.0f - 6.0f * f2 + 3.0f * f3, 1.0f + 3.0f * f + 3.0f * f2 - 3.0f * f3, f3) / 6.0f;
+}
+
+// The trail map at uv, blended SMOOTHLY from its sixteen nearest texels (a cubic B-spline). With four texels blended straight, a print's slope changed
+// at every texel's edge, so up close its dent was lit as little square facets; with this, its slope turns smoothly and a print is a round soft dent.
 float readPrint(float2 uv)
 {
     float2 t = uv * TrailSize.x - 0.5f;
     float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * TrailSize.y;
-    float a = tex2Dlod(Prints, float4(low, 0.0f, 0.0f)).r;
-    float b = tex2Dlod(Prints, float4(low + float2(TrailSize.y, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(Prints, float4(low + float2(0.0f, TrailSize.y), 0.0f, 0.0f)).r;
-    float d = tex2Dlod(Prints, float4(low + TrailSize.yy, 0.0f, 0.0f)).r;
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float2 at = (t - f + 0.5f) * TrailSize.y;   // the middle of the texel at or below uv
+    float4 wx = splineWeights(f.x);
+    float4 wz = splineWeights(f.y);
+    float sum = 0.0f;
+
+    for (int j = 0; j < 4; j++)
+    {
+        float row = 0.0f;
+
+        for (int i = 0; i < 4; i++)
+        {
+            row += wx[i] * tex2Dlod(Prints, float4(at + float2((float)(i - 1), (float)(j - 1)) * TrailSize.y, 0.0f, 0.0f)).r;
+        }
+
+        sum += wz[j] * row;
+    }
+
+    return sum;
 }
 
 // THE SNOW'S EDGE AT 25 CM (the build-up's fine open mask, flood_snow_draw.cpp WriteOpenFine): open to the sky, 0 to 1, read the same way. It spans
@@ -112,7 +133,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the spot: where the depth is over the noise, with a soft edge
     // ON A SLOPE ONE CONTINUOUS COAT: on a steep floor (past about 22 degrees) the spots give way to an even thin coat as soon as any snow lies there,
     // so a sloped roof is never left bare between spots (hold: 1 on flat ground, 0 past 45 degrees; the same as the mound's below)
-    float hold = Kind.x > 0.5f ? saturate((1000.0f - length(In.Down)) / 600.0f) : 1.0f;
+    float hold = Kind.x > 0.5f ? saturate(In.Tex0.x) : 1.0f;   // the ground's hold, per place (flood_snow_view.h PlaceHold)
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     float over = saturate(depth / 120.0f) * 1.2f - noise * hold;
@@ -131,7 +152,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
 
     // the snow's fine grain on it
-    float2 uv = In.Tex0.xy;
+    float2 uv = In.World.xz * 0.001f;   // the world in metres, for the grain
     float grain = valueNoise(uv * 9.0f);
     float grainAcross = valueNoise(uv * 9.0f + float2(5.3f, 9.1f));   // a second smooth noise for the other way (a frac of the first cut it into rings)
     normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (grainAcross - 0.5f) * 0.08f));
