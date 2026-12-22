@@ -55,6 +55,9 @@ struct AvPxBuildUpModule
 	std::vector<uint16_t> water;    // per cell: water over the ground, world units, 0 to kAvPxWaterFullDepth
 	std::vector<uint16_t> snow;     // per cell: snow over the ground, world units, 0 to kAvPxSnowFullDepth
 	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof, another module's, or on no floor (nothing drawn)
+	int fine;                       // the fine open mask's subcells along each side of a cell (4: 25 cm)
+	std::vector<uint8_t> openFine;  // per subcell ((z * fine + j) * cellsX * fine + x * fine + i): 255 open to the sky on a face inside a weathered
+	                                // module's box, 0 not (its own sky line, at its middle): the snow's edge follows a roof's outline finer than a cell
 	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
 	                                // water and snow lie only on the level's own floors, and are drawn on them
 	unsigned version;               // goes up only when some cell's water or snow above moved by kAvPxBuildUpShownStep or more: a reader rebuilds only then
@@ -116,6 +119,15 @@ struct AvPxTrailMap
 };
 
 extern AvPxTrailMap AvPxTrail;
+
+// THE DOORWAYS (2026-12-22): each door's box (its faces' corners), grown 1.2 m across and 1 m up and down, in world units (y down). The side snow is
+// cut away inside them per pixel, so no face that borders a doorway's opening shows snow there, however big the face
+struct AvPxBuildUpDoorBox
+{
+	float x0, y0, z0, x1, y1, z1;
+};
+
+extern std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip

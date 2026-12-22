@@ -834,6 +834,63 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetPixelShaderConstantF(0, clock, 1);
 			device->SetPixelShaderConstantF(1, eye, 1);
 
+			// THE DOORWAYS NEAREST THE EYE (up to 8): their boxes to the pixel shader (c4 on, two a box: its low corner with 1 for in use, its high
+			// corner), which cuts the side snow away inside them; a box not in use has 0 there
+			{
+				float boxes[16][4] = {};
+				int picked[8];
+				int pickedCount = 0;
+
+				for (int k = 0; k < source->doorBoxCount && source->doorBoxes; k++)
+				{
+					FloodSnowDoorBoxView const &b = source->doorBoxes[k];
+					float const dx = 0.5f * (b.x0 + b.x1) - camera[0], dy = 0.5f * (b.y0 + b.y1) - camera[1], dz = 0.5f * (b.z0 + b.z1) - camera[2];
+					float const howFar = dx * dx + dy * dy + dz * dz;
+					int at = pickedCount < 8 ? pickedCount++ : -1;
+
+					if (at < 0)
+					{
+						// the farthest picked one gives way to a nearer one
+						int farthest = 0;
+						float farthestDistance = -1.0f;
+
+						for (int q = 0; q < 8; q++)
+						{
+							FloodSnowDoorBoxView const &o = source->doorBoxes[picked[q]];
+							float const ox = 0.5f * (o.x0 + o.x1) - camera[0], oy = 0.5f * (o.y0 + o.y1) - camera[1], oz = 0.5f * (o.z0 + o.z1) - camera[2];
+							float const od = ox * ox + oy * oy + oz * oz;
+
+							if (od > farthestDistance)
+							{
+								farthestDistance = od;
+								farthest = q;
+							}
+						}
+
+						at = howFar < farthestDistance ? farthest : -1;
+					}
+
+					if (at >= 0)
+					{
+						picked[at] = k;
+					}
+				}
+
+				for (int q = 0; q < pickedCount; q++)
+				{
+					FloodSnowDoorBoxView const &b = source->doorBoxes[picked[q]];
+					boxes[2 * q][0] = b.x0;
+					boxes[2 * q][1] = b.y0;
+					boxes[2 * q][2] = b.z0;
+					boxes[2 * q][3] = 1.0f;
+					boxes[2 * q + 1][0] = b.x1;
+					boxes[2 * q + 1][1] = b.y1;
+					boxes[2 * q + 1][2] = b.z1;
+				}
+
+				device->SetPixelShaderConstantF(4, &boxes[0][0], 16);
+			}
+
 			// one map for the whole level: the first module's picture (the walls' places in it are that map's)
 			for (auto const &m : modules)
 			{

@@ -43,6 +43,8 @@ struct FloodSnowModuleView
 	const uint16_t *water;       // water depth on each cell, in mm; 0: none
 	const uint16_t *snow;        // snow depth on each cell, in mm; 0: none
 	const uint8_t *open;         // 1: open to the sky; 0: under a roof or on no floor (nothing is drawn there)
+	int fine;                    // the fine open mask's subcells along a cell's side (4: 25 cm); 0 when there is none
+	const uint8_t *openFine;     // (cellsX x fine) x (cellsZ x fine) values, 255 open, 0 not, row by row; null when there is none
 	const int32_t *floor;        // per cell: its place in the source's floors, or -1 for none
 	unsigned version;            // changes when the depths change, so the corners are made again only then
 };
@@ -94,6 +96,14 @@ struct FloodSnowTrailView
 	unsigned version;            // changes when the values or the window move
 };
 
+// A doorway's box, grown round the opening (the build-up code's door boxes), in world mm, y down: the side snow is cut away inside it
+static const int kFloodSnowMostDoorBoxes = 4096;
+
+struct FloodSnowDoorBoxView
+{
+	float x0, y0, z0, x1, y1, z1;
+};
+
 struct FloodSnowSource
 {
 	int count;
@@ -104,6 +114,8 @@ struct FloodSnowSource
 	const FloodSnowFloorView *floors;
 	int wallCount;
 	const FloodSnowWallView *walls;
+	int doorBoxCount;
+	const FloodSnowDoorBoxView *doorBoxes;
 	const FloodSnowTrailView *trail;   // null when there is none (no snow, or a size past the cap)
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
