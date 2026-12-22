@@ -283,7 +283,7 @@ namespace
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
-	const bool kDrawDrapes = false;   // the drapes over roof and ledge edges (BuildSnowDrapes): OFF, they stood as boxy slabs; back only when a drape looks like soft snow
+	const bool kDrawDrapes = true;   // the cornices over roof and ledge edges (BuildSnowDrapes): the first drapes stood as boxy slabs and were off; this rounded cornice is on, to be judged by eye
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 
@@ -742,10 +742,10 @@ void AvPxFloodSnow_DrawOnCard()
 			Draw(device, m.second.snow);
 		}
 
-		// THE DRAPES (flood_snow_view.h BuildSnowDrapes): a short lip of snow over the roofs' and ledges' edges and down the face under them, drawn after
-		// the ground with the same picture, by the drape's own vertex shader and the snow's pixel shader (Kind 0: its slope is read as drawn). A pass of
-		// its own: the stencil is cleared for it, as for the walls, so snow on the ground far behind a lip never cuts holes in it; two drapes where lips
-		// meet still take each pixel once.
+		// THE CORNICES (flood_snow_view.h BuildSnowDrapes): a rounded overhang of snow over the roofs' and ledges' edges, going on from the ground's own snow,
+		// drawn after the ground with the same picture, by the cornice's own vertex shader (the curve and its normals) and pixel shader (the light, and the
+		// ragged underside). A pass of its own: the stencil is cleared for it, as for the walls, so snow on the ground far behind a lip never cuts holes in it;
+		// two cornices where lips meet still take each pixel once.
 		if (kDrawDrapes && source->snow && d3d.drapeEffect != kNullEffectID)
 		{
 			if (stencil)
@@ -759,8 +759,6 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetVertexShaderConstantF(7, camera, 1);
 			device->SetPixelShaderConstantF(0, clock, 1);
 			device->SetPixelShaderConstantF(1, eye, 1);
-			float const drapeKind[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-			device->SetPixelShaderConstantF(2, drapeKind, 1);
 
 			for (auto const &m : modules)
 			{
@@ -769,7 +767,7 @@ void AvPxFloodSnow_DrawOnCard()
 					continue;
 				}
 
-				// floodSnowDrape.vsh's MapPlace: where this map lies, so the drape reads the ground's snow at its own corners
+				// floodSnowCornice.vsh's MapPlace: where this map lies, so the cornice reads the ground's snow at its own corners
 				FloodSnowModuleView const &view = source->modules[m.first];
 
 				if (view.cellSize <= 0 || view.cellsX < 1 || view.cellsZ < 1)

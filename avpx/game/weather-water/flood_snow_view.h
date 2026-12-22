@@ -649,29 +649,23 @@ namespace FloodSnow
 			}
 		}
 	}
-	// ---- THE DRAPES: SNOW OVER A ROOF'S OR A LEDGE'S EDGE (added 2026-12-22 for the AvP port; the snow at edges of the plan's MVP2, "small overhangs") ----
+	// ---- THE CORNICES: SNOW OVER A ROOF'S OR A LEDGE'S EDGE (added 2026-12-22 for the AvP port; the snow at edges of the plan's MVP2, "small overhangs"; the first
+	// drapes, a coarse profile of six points with a flat hang down the face, stood along a roof's edge as stacked boxy slabs, so this takes their place) ----
 	//
-	// Along every lip (the build-up's edges: where a cell's ground drops more than a step to the next), a short lip of snow: it starts back on the high
-	// side at the ground snow's own top, rounds over the edge in a small nose, and, where a wall stands right under the lip (the edge's flush), hangs a
-	// little way down that face; where nothing stands under it, the nose only curls under. Made ONCE, as a fixed unit profile; the drape's vertex shader
-	// (floodSnowDrape.vsh) reads the snow from the map's picture and sizes the profile by it, so the lip grows with the snow on the roof and nothing is
-	// remade. Its top is worked out with the ground's own sums at the same place, so it goes on from the ground's snow and never stands over it as a
-	// sheet. The snow's own pixel shader colours it, so it has the same look, light and spots.
-	// The corner carries: x, y, z = its place on the lip's line at the lip's height (or back on the roof, for the profile's first point); u = how high
-	// it stands (above 0, in shares of the ground's mound at the lip; below 0, in shares of the hang down the face); v = how far out (in shares
-	// of the nose's reach); depth = how far down the face it may go, mm (the face's own height; 0 where nothing stands under the lip); extra = 0;
-	// downX, downZ = the way out over the lip (a unit vector).
+	// Along every real lip (the build-up's edges: where a cell's ground drops more than a step to the next), a rounded overhang that goes on from the roof's snow: it
+	// starts back on the high side at the ground snow's own top, runs level out of the roof's surface, bends over the lip in a half-ellipse nose and comes back under it.
+	// Made ONCE, as a fixed row of points across the edge, finely cut (kDrapeBack points back on the roof, then kDrapeArc points round the arc) and in short pieces along
+	// the lip; the vertex shader (floodSnowCornice.vsh) reads the snow from the map's picture and puts each point on the curve and gives it its normal, so the cornice
+	// grows with the snow on the roof and nothing is remade. The pixel shader (floodSnowCornice.psh) lights it round and tears its underside into ragged teeth.
+	// The corner carries: x, y, z = its place on the lip's line at the lip's height; u = below 0, a point back on the roof (minus its share of the way back, so -1 is the
+	// far one); from 0 up, how far round the arc it is, 0 to 1; v = 0; depth = how far down the face under the lip may go, mm (the face's own height; 0 where nothing
+	// stands under the lip); extra = 1 where a wall stands right under the lip; downX, downZ = the way out over the lip (a unit vector).
 
-	static const int kDrapeMostAlong = 16;   // the most pieces along one lip's stretch
-	static const float kDrapePiece = 250.0f;   // mm: about how long a piece is along the lip, so the lip follows the snow's spots
-	static const float kDrapeBack = 250.0f;   // mm: how far back on the roof the drape starts (it meets the ground snow there)
-
-	// The profiles: (how far out, in shares of the nose's reach; how high). With a wall under the lip: over, round, and down the face. With nothing
-	// under it: over, round, and curling a little under.
-	static const float kDrapeOutFace[6] = { 0.0f, 0.0f, 0.65f, 0.85f, 0.55f, 0.15f };
-	static const float kDrapeUpFace[6] = { 1.0f, 1.0f, 0.8f, 0.35f, -0.35f, -1.0f };
-	static const float kDrapeOutFree[6] = { 0.0f, 0.0f, 0.65f, 0.85f, 0.6f, 0.3f };
-	static const float kDrapeUpFree[6] = { 1.0f, 1.0f, 0.8f, 0.35f, 0.0f, -0.3f };
+	static const int kDrapeMostAlong = 40;     // the most pieces along one lip's stretch
+	static const float kDrapePiece = 125.0f;   // mm: about how long a piece is along the lip, so the nose follows the snow's spots and its normals read as round
+	static const int kDrapeBack = 3;           // the points back on the roof, from the far one to just behind the lip (the far one is shader's kBack, 250 mm, back)
+	static const int kDrapeArc = 13;           // the points round the arc, from where it leaves the roof (0) to the underside's end (1): 12 steps of 15 degrees
+	static const int kDrapeProfile = kDrapeBack + kDrapeArc;
 
 	static const float kDrapeLeastDrop = 150.0f;   // mm: how far apart the two floors must be at a lip for it to be an edge, not a slope running on
 
@@ -781,26 +775,36 @@ namespace FloodSnow
 			const bool face = e.flush != 0;
 			float room = face ? (float)(e.footY - e.lipY) : 0.0f;
 			room = room < 0.0f ? 0.0f : (room > 2000.0f ? 2000.0f : room);
-			const float *outShare = face ? kDrapeOutFace : kDrapeOutFree;
-			const float *upShare = face ? kDrapeUpFace : kDrapeUpFree;
 
-			FloodSnowCorner grid[kDrapeMostAlong + 1][6];
+			// the places in the row across the edge: back on the roof (u below 0), then round the arc (u from 0 to 1)
+			float place[kDrapeProfile];
+
+			for (int p = 0; p < kDrapeBack; p++)
+			{
+				place[p] = -1.0f + (float)p / (float)kDrapeBack;
+			}
+
+			for (int p = 0; p < kDrapeArc; p++)
+			{
+				place[kDrapeBack + p] = (float)p / (float)(kDrapeArc - 1);
+			}
+
+			FloodSnowCorner grid[kDrapeMostAlong + 1][kDrapeProfile];
 
 			for (int a = 0; a <= along; a++)
 			{
 				const float side = -half + 2.0f * half * (float)a / (float)along;
 
-				for (int p = 0; p < 6; p++)
+				for (int p = 0; p < kDrapeProfile; p++)
 				{
 					FloodSnowCorner &c = grid[a][p];
-					const float back = p == 0 ? kDrapeBack : 0.0f;
-					c.x = (float)e.x + tx * side - nx * back;
-					c.z = (float)e.z + tz * side - nz * back;
+					c.x = (float)e.x + tx * side;
+					c.z = (float)e.z + tz * side;
 					c.y = (float)e.lipY - kLiftOffFloor;
-					c.u = upShare[p];
-					c.v = outShare[p];
+					c.u = place[p];
+					c.v = 0.0f;
 					c.depth = room;
-					c.extra = 0.0f;
+					c.extra = face ? 1.0f : 0.0f;
 					c.downX = nx;
 					c.downZ = nz;
 				}
@@ -808,7 +812,7 @@ namespace FloodSnow
 
 			for (int a = 0; a < along; a++)
 			{
-				for (int p = 0; p < 5; p++)
+				for (int p = 0; p < kDrapeProfile - 1; p++)
 				{
 					out->push_back(grid[a][p]);
 					out->push_back(grid[a + 1][p]);
