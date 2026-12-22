@@ -146,7 +146,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
     // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
     float mound = moundHeight(depth, noise, xz) * hold;
-    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound - change;   // above is less y (a print lowers the top: its walls catch the light)
+    // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
+    float groundY = (In.Down.x * In.World.x + In.Down.y * In.World.z) * 0.001f - mound - change * 0.4f;
     float3 top = Kind.x > 0.5f ? float3(In.World.x, groundY, In.World.z) : In.World.xyz;
     float3 normal = normalize(cross(ddx(top), ddy(top)));
     normal = normal.y > 0.0f ? -normal : normal;                       // the upper side
