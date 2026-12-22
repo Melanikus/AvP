@@ -2464,6 +2464,7 @@ STRATEGYBLOCK* Create_Pred_Disc_Pickup_For_Load()
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
 typedef struct inanimate_object_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -2480,6 +2481,15 @@ typedef struct inanimate_object_save_block
 	DYNAMICSBLOCK dynamics;
 }INANIMATE_OBJECT_SAVE_BLOCK;
 static_assert(sizeof(INANIMATE_OBJECT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 384 : 392), "INANIMATE_OBJECT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 384 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); the damage block has unused bits in its bit-field units (save_layout_map.cpp).
+static constexpr SaveLayoutRegion kInanimateObjectRegions[] =
+{
+	SAVE_LAYOUT_NEST(INANIMATE_OBJECT_SAVE_BLOCK, SBDamageBlock, 40, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(INANIMATE_OBJECT_SAVE_BLOCK, dynamics, 56),
+};
+extern constexpr SaveLayoutKind kSaveLayoutInanimateObject = SAVE_LAYOUT_KIND(INANIMATE_OBJECT_SAVE_BLOCK, 384, kInanimateObjectRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutInanimateObject), "INANIMATE_OBJECT_SAVE_BLOCK's save layout map is not sound");
 
 
 //defines for load/save macros

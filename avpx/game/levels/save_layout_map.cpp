@@ -80,6 +80,15 @@ extern const SaveLayoutKind kSaveLayoutPulseGrenade;
 extern const SaveLayoutKind kSaveLayoutM79Grenade;
 
 // the rest: PREDATOR_ENERGY_BOLT, PREDATOR_DISC, SPEAR_BOLT, FRISBEE, GRAPPLE, DEBRIS, HIER_DEBRIS, INANIMATE_OBJECT, PLATFORM_LIFT
+extern const SaveLayoutKind kSaveLayoutPredatorEnergyBolt;
+extern const SaveLayoutKind kSaveLayoutPredatorDisc;
+extern const SaveLayoutKind kSaveLayoutSpearBolt;
+extern const SaveLayoutKind kSaveLayoutFrisbee;
+extern const SaveLayoutKind kSaveLayoutGrapple;
+extern const SaveLayoutKind kSaveLayoutDebris;
+extern const SaveLayoutKind kSaveLayoutHierDebris;
+extern const SaveLayoutKind kSaveLayoutInanimateObject;
+extern const SaveLayoutKind kSaveLayoutPlatformLift;
 
 struct SaveLayoutEntry
 {
@@ -116,7 +125,17 @@ static const SaveLayoutEntry kEntries[] =
 	{ I_BehaviourM79FireGrenade, &kSaveLayoutM79Grenade },
 	{ I_BehaviourM79FragGrenade, &kSaveLayoutM79Grenade },
 
-	// the rest
+	// the rest (the frisbee's energy bolt is saved in a predator energy bolt's block)
+	{ I_BehaviourPredatorEnergyBolt, &kSaveLayoutPredatorEnergyBolt },
+	{ I_BehaviourFrisbeeEnergyBolt, &kSaveLayoutPredatorEnergyBolt },
+	{ I_BehaviourPredatorDisc_SeekTrack, &kSaveLayoutPredatorDisc },
+	{ I_BehaviourSpeargunBolt, &kSaveLayoutSpearBolt },
+	{ I_BehaviourFrisbee, &kSaveLayoutFrisbee },
+	{ I_BehaviourGrapplingHook, &kSaveLayoutGrapple },
+	{ I_BehaviourFragment, &kSaveLayoutDebris },
+	{ I_BehaviourHierarchicalFragment, &kSaveLayoutHierDebris },
+	{ I_BehaviourInanimateObject, &kSaveLayoutInanimateObject },
+	{ I_BehaviourPlatform, &kSaveLayoutPlatformLift },
 };
 
 const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType)

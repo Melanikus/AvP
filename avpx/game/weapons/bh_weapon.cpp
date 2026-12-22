@@ -4835,6 +4835,7 @@ void SaveStrategy_PPPlasmaBolt(STRATEGYBLOCK* sbPtr)
 /*-------------------**
 ** Load/Save energy bolt **
 **-------------------*/
+#include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
 typedef struct pred_energy_bolt_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -4847,6 +4848,15 @@ typedef struct pred_energy_bolt_save_block
 	DYNAMICSBLOCK dynamics;
 }PREDATOR_ENERGY_BOLT_SAVE_BLOCK;
 static_assert(sizeof(PREDATOR_ENERGY_BOLT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 380 : 392), "PREDATOR_ENERGY_BOLT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 380 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); the damage profile's bit-fields keep their 11 member bits (the other bits of the unit are padding, 0 in the file). The frisbee's bolt is saved in this block too.
+static constexpr SaveLayoutRegion kPredatorEnergyBoltRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, damage.Acid, 40, 0x7FFu),
+	SAVE_LAYOUT_DYNAMICS(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, dynamics, 52),
+};
+extern constexpr SaveLayoutKind kSaveLayoutPredatorEnergyBolt = SAVE_LAYOUT_KIND(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, 380, kPredatorEnergyBoltRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorEnergyBolt), "PREDATOR_ENERGY_BOLT_SAVE_BLOCK's save layout map is not sound");
 
 void LoadStrategy_PredatorEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -5048,6 +5058,16 @@ typedef struct predator_disc_save_block
 }PREDATOR_DISC_SAVE_BLOCK;
 static_assert(sizeof(PREDATOR_DISC_SAVE_BLOCK) == (sizeof(void *) == 4 ? 404 : 416), "PREDATOR_DISC_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 404 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); the three flags (Destruct, Stuck, Bounced) are the member bits of the unit after counter.
+static constexpr SaveLayoutRegion kPredatorDiscRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(PREDATOR_DISC_SAVE_BLOCK, counter, 24, 0x7u),
+	SAVE_LAYOUT_NEST(PREDATOR_DISC_SAVE_BLOCK, SBDamageBlock, 60, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(PREDATOR_DISC_SAVE_BLOCK, dynamics, 76),
+};
+extern constexpr SaveLayoutKind kSaveLayoutPredatorDisc = SAVE_LAYOUT_KIND(PREDATOR_DISC_SAVE_BLOCK, 404, kPredatorDiscRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorDisc), "PREDATOR_DISC_SAVE_BLOCK's save layout map is not sound");
+
 void LoadStrategy_PredatorDisc(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5158,6 +5178,15 @@ typedef struct spear_bolt_save_block
 }SPEAR_BOLT_SAVE_BLOCK;
 static_assert(sizeof(SPEAR_BOLT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 420 : 432), "SPEAR_BOLT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 420 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); Stuck is the one member bit of the unit after SpearThroughFragment.
+static constexpr SaveLayoutRegion kSpearBoltRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(SPEAR_BOLT_SAVE_BLOCK, SpearThroughFragment, 88, 0x1u),
+	SAVE_LAYOUT_DYNAMICS(SPEAR_BOLT_SAVE_BLOCK, dynamics, 92),
+};
+extern constexpr SaveLayoutKind kSaveLayoutSpearBolt = SAVE_LAYOUT_KIND(SPEAR_BOLT_SAVE_BLOCK, 420, kSpearBoltRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutSpearBolt), "SPEAR_BOLT_SAVE_BLOCK's save layout map is not sound");
+
 
 void LoadStrategy_SpearBolt(/*SAVE_BLOCK_HEADER*/SAVE_BLOCK_STRATEGY_HEADER* header)
 {
@@ -5242,6 +5271,16 @@ typedef struct frisbee_save_block
 	DYNAMICSBLOCK dynamics;
 } FRISBEE_SAVE_BLOCK;
 static_assert(sizeof(FRISBEE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 380 : 392), "FRISBEE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 380 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); Bounced is the one member bit of the unit after counter.
+static constexpr SaveLayoutRegion kFrisbeeRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(FRISBEE_SAVE_BLOCK, counter, 24, 0x1u),
+	SAVE_LAYOUT_NEST(FRISBEE_SAVE_BLOCK, SBDamageBlock, 36, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(FRISBEE_SAVE_BLOCK, dynamics, 52),
+};
+extern constexpr SaveLayoutKind kSaveLayoutFrisbee = SAVE_LAYOUT_KIND(FRISBEE_SAVE_BLOCK, 380, kFrisbeeRegions);
+static_assert(SaveLayout_KindIsSound(kSaveLayoutFrisbee), "FRISBEE_SAVE_BLOCK's save layout map is not sound");
 
 void LoadStrategy_Frisbee(SAVE_BLOCK_STRATEGY_HEADER* header)
 {

@@ -807,6 +807,7 @@ static void Lift_FollowTheHostsCar(STRATEGYBLOCK *sbPtr)
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
 typedef struct platform_lift_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -822,6 +823,9 @@ typedef struct platform_lift_save_block
 
 }PLATFORM_LIFT_SAVE_BLOCK;
 static_assert(sizeof(PLATFORM_LIFT_SAVE_BLOCK) == (sizeof(void *) == 4 ? 364 : 376), "PLATFORM_LIFT_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 364 bytes, on every build. What differs on a 64-bit build is the dynamics block only (its collision pointer, the padding that comes in front of it, because it is at 20 in the file, and the padding after it).
+SAVE_LAYOUT_DYNAMICS_ONLY(PlatformLift, PLATFORM_LIFT_SAVE_BLOCK, 364, dynamics, 20);
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
