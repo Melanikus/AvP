@@ -26,6 +26,7 @@
 int const kAvPxBuildUpStep = 300;          // neighbours whose grounds differ by more than this (30 cm) are an edge, not a slope
 int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over its ground (50 cm): the top of the flood's scale
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
+int const kAvPxSnowDriftDepth = 600;       // the most snow a cell holds in a drift against a wall (60 cm): the top of the snow's scale for the drawing
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
 int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
@@ -78,6 +79,22 @@ struct AvPxBuildUpFloor
 };
 
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
+
+// One wall the snow can cling to and drift against: a polygon of the level standing up (a wall, by the alien ways' kinds), whose foot stands on an
+// open cell: the cell 50 cm out in front of its lowest edge is open, with its ground within 50 cm of that edge. Made once, at the level's start
+int const kAvPxBuildUpMostWalls = 16384;
+
+struct AvPxBuildUpWall
+{
+	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
+	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];   // world units, y down
+	int outX, outZ;               // the way out of it toward its open side, flat, in 1/1000
+	int footY[kAvPxBuildUpFloorMostCorners];   // per corner: the ground's y 50 cm out in front of it (a corner high up takes the ground under it)
+	float mapU[kAvPxBuildUpFloorMostCorners], mapV[kAvPxBuildUpFloorMostCorners];   // per corner: that place in the map's picture, 0 to 1 across and along
+	float windward;              // 0 to 1: how much it faces into its module's wind (0.5 where the module has no wind of its own)
+};
+
+extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 
 // One edge, where water runs over and snow falls off
 struct AvPxBuildUpLip
