@@ -113,6 +113,10 @@ namespace FloodSnow
 	// How far a layer floats over its floor so the two never fight for the same depth, in mm
 	static const float kLiftOffFloor = 8.0f;
 
+	// How far each cell's square is grown when it cuts the floor out, in mm: neighbouring cells overlap a little, so the rounding of two cuts along one line
+	// never leaves a hair-thin crack between them
+	static const float kCellOverlap = 3.0f;
+
 	// How far a point is inside one side of a cell's square (0..3: low x, high x, low z, high z): 0 or more is inside
 	inline float SideDistance(int side, float x, float z, float x0, float z0, float size)
 	{
@@ -187,8 +191,9 @@ namespace FloodSnow
 				}
 
 				const float depth = (float)layer[at];
-				const float x0 = (float)m.originX + (float)cx * size;
-				const float z0 = (float)m.originZ + (float)cz * size;
+				const float x0 = (float)m.originX + (float)cx * size - kCellOverlap;
+				const float z0 = (float)m.originZ + (float)cz * size - kCellOverlap;
+				const float grown = size + 2.0f * kCellOverlap;   // the grown square's side
 
 				// the polygon, cut by the cell's four sides in turn (a convex clipper over any polygon): at most 8 + 4 corners
 				float px[16], pz[16];
@@ -200,7 +205,7 @@ namespace FloodSnow
 					pz[k] = (float)f.z[k];
 				}
 
-				for (int side = 0; side < 4 && n >= 3; side++)
+				for (int sideAt = 0; sideAt < 4 && n >= 3; sideAt++)
 				{
 					float qx[16], qz[16];
 					int q = 0;
@@ -208,8 +213,8 @@ namespace FloodSnow
 					for (int k = 0; k < n; k++)
 					{
 						const int j = (k + 1) % n;
-						const float ak = SideDistance(side, px[k], pz[k], x0, z0, size);
-						const float aj = SideDistance(side, px[j], pz[j], x0, z0, size);
+						const float ak = SideDistance(sideAt, px[k], pz[k], x0, z0, grown);
+						const float aj = SideDistance(sideAt, px[j], pz[j], x0, z0, grown);
 
 						if (ak >= 0.0f && q < 15)
 						{
