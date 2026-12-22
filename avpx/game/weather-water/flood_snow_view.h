@@ -618,7 +618,59 @@ namespace FloodSnow
 	}
 
 	// One corner of the ground under the snow: on floor f at (x, z), a little over it, with its place in the map's picture
-	inline FloodSnowCorner SnowGroundCorner(const FloodSnowModuleView &m, const FloodSnowFloorView &f, float x, float z)
+	// HOW MUCH THE SNOW MAY STAND ON A FLOOR'S SLOPE, 0 to 1: 1 on flat ground and up to about 22 degrees, none past 45 (there it lies as a thin coat,
+	// not lifted off the slope as a sheet). Read from the floor's facing: its change of y over a metre is faceX, faceZ over faceY.
+	inline float FloorHold(const FloodSnowFloorView &f)
+	{
+		const float fy = fabsf((float)f.faceY);
+
+		if (fy < 1.0f)
+		{
+			return 0.0f;
+		}
+
+		const float down = sqrtf((float)f.faceX * (float)f.faceX + (float)f.faceZ * (float)f.faceZ) / fy * 1000.0f;   // mm over a metre
+		const float hold = (1000.0f - down) / 600.0f;
+		return hold < 0.0f ? 0.0f : (hold > 1.0f ? 1.0f : hold);
+	}
+
+	// The hold at a PLACE, the same for every floor that touches it: each cell's own floor's hold, blended between the cells' middles. Taken per floor,
+	// two floors of different slopes that meet (a flat roof and its sloped edge) lifted their snow by different heights along the line they share, and
+	// the roof showed through the crack between them as a long thin dark line. A cell with no floor of its own takes `fallback` (the floor drawn there).
+	inline float PlaceHold(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, float x, float z, float fallback)
+	{
+		if (!m.floor || !floors || m.cellSize <= 0 || m.cellsX < 1 || m.cellsZ < 1)
+		{
+			return fallback;
+		}
+
+		const float tx = (x - (float)m.originX) / (float)m.cellSize - 0.5f;
+		const float tz = (z - (float)m.originZ) / (float)m.cellSize - 0.5f;
+		const int cx0 = (int)floorf(tx);
+		const int cz0 = (int)floorf(tz);
+		const float fx = tx - (float)cx0;
+		const float fz = tz - (float)cz0;
+		float at[2][2];
+
+		for (int j = 0; j < 2; j++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				int cx = cx0 + i, cz = cz0 + j;
+				cx = cx < 0 ? 0 : (cx >= m.cellsX ? m.cellsX - 1 : cx);
+				cz = cz < 0 ? 0 : (cz >= m.cellsZ ? m.cellsZ - 1 : cz);
+				const int fi = m.floor[(size_t)cz * (size_t)m.cellsX + (size_t)cx];
+				at[j][i] = (fi >= 0 && fi < floorCount && FloorFacesUp(floors[fi])) ? FloorHold(floors[fi]) : fallback;
+			}
+		}
+
+		const float low = at[0][0] + (at[0][1] - at[0][0]) * fx;
+		const float high = at[1][0] + (at[1][1] - at[1][0]) * fx;
+		return low + (high - low) * fz;
+	}
+
+	inline FloodSnowCorner SnowGroundCorner(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const FloodSnowFloorView &f,
+	                                        float x, float z)
 	{
 		const float fy = (float)f.faceY;
 
@@ -626,8 +678,8 @@ namespace FloodSnow
 		c.x = x;
 		c.z = z;
 		c.y = FloorPlaneY(f, x, z) - kLiftOffFloor;   // above the floor is less y; the vertex shader lifts it by the snow's depth
-		c.u = x * 0.001f;
-		c.v = z * 0.001f;
+		c.u = PlaceHold(m, floors, floorCount, x, z, FloorHold(f));   // how much the snow may stand here (the shaders take the world's metres from x, z)
+		c.v = 0.0f;
 		c.depth = (x - (float)m.originX) / ((float)m.cellsX * (float)m.cellSize);   // across the picture, 0 to 1 (a texel's middle is a cell's)
 		c.extra = (z - (float)m.originZ) / ((float)m.cellsZ * (float)m.cellSize);
 		c.downX = -(float)f.faceX / fy * 1000.0f;   // the floor's change of y over a metre
@@ -682,12 +734,12 @@ namespace FloodSnow
 						continue;
 					}
 
-					const FloodSnowCorner first = SnowGroundCorner(m, f, px[0], pz[0]);
-					FloodSnowCorner previous = SnowGroundCorner(m, f, px[1], pz[1]);
+					const FloodSnowCorner first = SnowGroundCorner(m, floors, floorCount, f, px[0], pz[0]);
+					FloodSnowCorner previous = SnowGroundCorner(m, floors, floorCount, f, px[1], pz[1]);
 
 					for (int c = 2; c < n; c++)
 					{
-						const FloodSnowCorner now = SnowGroundCorner(m, f, px[c], pz[c]);
+						const FloodSnowCorner now = SnowGroundCorner(m, floors, floorCount, f, px[c], pz[c]);
 						out->push_back(first);
 						out->push_back(previous);
 						out->push_back(now);
