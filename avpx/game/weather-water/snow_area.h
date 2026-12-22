@@ -55,6 +55,7 @@ namespace SnowArea
 		float area = 0.0f;        // its triangles' area seen from above (mm2): the largest are used first
 		int polygon = -1;         // its place in the list given to MakeOccluders (the main list, then the door faces)
 		int door = 0;             // the polygon's door number, 0 when it is part of no door
+		float up = 0.0f;          // how much it faces up, from 1 (flat, facing up) to -1 (facing down): for the log of what cuts a floor
 		float low[2], high[2];    // its box in x, z
 		std::vector<float> tris;  // 6 numbers a triangle: x, z of each corner, the turn positive
 	};
@@ -154,6 +155,7 @@ namespace SnowArea
 
 				o.polygon = (int)i + (pass == 1 ? (int)polygons.size() : 0);
 				o.door = p.door;
+				o.up = p.up;
 				o.nx = nx;
 				o.ny = ny;
 				o.nz = nz;

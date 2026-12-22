@@ -408,7 +408,7 @@ void AvPxSnowCut_Make()
 			said++;
 			LogString("AvPx snow cut: floor " + std::to_string(n.floor) + " (corner 0 at " + std::to_string(f.x[0]) + " " + std::to_string(f.y[0]) + " " + std::to_string(f.z[0]) + ", " + std::to_string(f.corners) +
 			          " corners, face " + std::to_string(f.faceX) + " " + std::to_string(f.faceY) + " " + std::to_string(f.faceZ) + ") is cut by polygon " + std::to_string(o.polygon) + " (door " +
-			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above) over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
+			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above, faces " + (o.up > 0.0f ? "up" : "DOWN") + " " + std::to_string((int)(o.up * 100.0f)) + "%, box x " + std::to_string((int)o.low[0]) + ".." + std::to_string((int)o.high[0]) + " z " + std::to_string((int)o.low[1]) + ".." + std::to_string((int)o.high[1]) + ") over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
 			          std::to_string((int)n.occluderY) + ", the floor's " + std::to_string((int)n.floorY));
 		}
 	}
