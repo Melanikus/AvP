@@ -28,8 +28,11 @@ int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over i
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
-int const kAvPxBuildUpMostCells = 512 * 512;   // one module's cells; a bigger map is not made
-int const kAvPxBuildUpMostLips = 4096;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
+int const kAvPxBuildUpShownStep = 4;      // a cell's water or snow above is moved only when it has changed this much (4 mm), so a reader isn't sent
+                                           // a new version for every small rise of the whole map
+int const kAvPxBuildUpCell = 1000;         // a cell's side, world units: 1 m (25 cm was tried: 16 times the cells, to be chosen by the timings)
+int const kAvPxBuildUpMostCells = 1 << 21;   // the map's cells (2,097,152); past this its cells grow, twice as wide each time, until it fits
+int const kAvPxBuildUpMostLips = 32768;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
 
 // Which layers the run shows, from the launch words (-renderweather=rain: the flood; =snow: the snow)
 enum AvPxBuildUpLayer
@@ -53,7 +56,9 @@ struct AvPxBuildUpModule
 	std::vector<uint8_t> open;      // per cell: 1 open to the sky (this module's ground), 0 under a roof, another module's, or on no floor (nothing drawn)
 	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
 	                                // water and snow lie only on the level's own floors, and are drawn on them
-	unsigned version;               // goes up each time this module's depths change: a reader rebuilds only then
+	unsigned version;               // goes up only when some cell's water or snow above moved by kAvPxBuildUpShownStep or more: a reader rebuilds only then
+	int changedX0, changedZ0, changedX1, changedZ1;   // the cells that moved at the last version, x and z from the 0s to the 1s inclusive (a reader may
+	                                                 // rebuild only what lies over them); changedX1 < changedX0 when none did
 };
 
 // One floor some open cells landed on: a polygon of the level facing up, copied from the level's own list as the roof maps read it (alien_ways_level.h),
