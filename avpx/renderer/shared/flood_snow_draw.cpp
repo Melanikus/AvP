@@ -719,11 +719,21 @@ void AvPxFloodSnow_DrawOnCard()
 
 		for (auto const &m : modules)
 		{
-			if (!m.second.map || !source->snow)   // a run with rain only has the ground and the picture for the flood, and no snow to draw
+			if (!m.second.map || !source->snow || m.first < 0 || m.first >= source->count)   // a run with rain only has no snow to draw
 			{
 				continue;
 			}
 
+			// floodSnowGround.vsh's MapSize: the picture's texels, so it blends the four nearest by hand (a card's vertex reads may be nearest only)
+			FloodSnowModuleView const &view = source->modules[m.first];
+
+			if (view.cellsX < 1 || view.cellsZ < 1)
+			{
+				continue;
+			}
+
+			float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
+			device->SetVertexShaderConstantF(8, mapSize, 1);
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
@@ -766,7 +776,9 @@ void AvPxFloodSnow_DrawOnCard()
 
 				float const mapPlace[4] = { (float)view.originX, (float)view.originZ, 1.0f / ((float)view.cellsX * (float)view.cellSize),
 					1.0f / ((float)view.cellsZ * (float)view.cellSize) };
+				float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
 				device->SetVertexShaderConstantF(8, mapPlace, 1);
+				device->SetVertexShaderConstantF(9, mapSize, 1);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.drapes);

@@ -5,7 +5,7 @@
 //   - its top (the points at and behind the lip) stands at the GROUND's own snow top there, worked out with the ground's own sums
 //     (floodSnowGround.vsh, keep the two the same), so the drape goes on from the ground's snow and never stands over it as a sheet;
 //   - the nose and the hang are sized by the roof's snow just behind the lip: the nose reaches out about four tenths of that mound (at most 25 cm),
-//     and the hang goes down the face one and a half times it, never past the face's own height.
+//     and the hang goes a little way down the face (at most 30 cm, ragged along the lip), never past the face's own height.
 // So it grows with the snow on the roof and nothing is remade. The snow's own pixel shader (floodSnowSnow.psh) colours it, from the roof's place in
 // the picture, so it has the roof's spots and light.
 
@@ -28,6 +28,7 @@ float4 WorldToView[3]    : register(c0);
 float4 ProjectionDown[4] : register(c3);
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 float4 MapPlace          : register(c8);    // the map's low corner in world x, z (mm); 1 over its width along x and along z (mm)
+float4 MapSize           : register(c9);    // the picture's texels across and along; 1 over each
 sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
 
 // THE SNOW'S SPOTS AND MOUNDS: the same noise and sums as floodSnowGround.vsh and floodSnowSnow.psh (keep the three the same)
@@ -53,14 +54,27 @@ float spotNoise(float2 xz)
 float moundHeight(float depth, float noise)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return depth * 2.4f * smoothstep(0.0f, 0.4f, over);
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * smoothstep(0.0f, 0.4f, over);
+}
+
+// the map's picture at uv, blended from its four nearest texels by hand (floodSnowGround.vsh's readMap: a card's vertex reads are often nearest-texel only)
+float4 readMap(float2 uv)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float4 a = tex2Dlod(Map, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
 // the ground snow's lift at a place, as floodSnowGround.vsh works it out (a place in the world, read in the map's picture)
 float groundLift(float2 xz, out float2 uv)
 {
     uv = (xz - MapPlace.xy) * MapPlace.zw;
-    float4 map = tex2Dlod(Map, float4(uv, 0.0f, 0.0f));
+    float4 map = readMap(uv);
     return moundHeight(map.r * 600.0f, spotNoise(xz)) * saturate(map.g * 2.0f);
 }
 
@@ -76,9 +90,14 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float2 roof;
     float roofMound = groundLift(In.Position.xz - In.Down * 300.0f, roof);
 
+    // the hang down the face: short (six tenths of the roof's mound, at most 30 cm) and ragged, longer and shorter along the lip by a noise, so it is
+    // no flat even bar; never past the face's own height
+    float ragged = 0.45f + 0.55f * valueNoise(In.Position.xz / 600.0f + float2(7.1f, 2.3f));
+    float hang = min(roofMound * 0.6f, 300.0f) * ragged;
+
     float reach = min(roofMound * 0.4f, 250.0f);
     float out1 = In.Tex0.y > 0.001f ? In.Tex0.y * reach + 8.0f : 0.0f;   // 8 mm off the face, so the hang never sinks into it
-    float up = In.Tex0.x >= 0.0f ? In.Tex0.x * top : max(In.Tex0.x * roofMound, -In.Tex0.z);
+    float up = In.Tex0.x >= 0.0f ? In.Tex0.x * top : max(In.Tex0.x * hang, -In.Tex0.z);
 
     float3 place = In.Position;
     place.xz += In.Down * out1;

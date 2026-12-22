@@ -1,6 +1,7 @@
 // floodSnowGround.vsh: the snow lying on the ground, where it is and how high. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // The corners are the ground the snow lies on, made once (flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's picture
-// (flood_snow_draw.cpp WriteSnowMap: red the snow's depth, green open to the sky, blue the light) is read here bilinearly at each corner, and the corner is
+// (flood_snow_draw.cpp WriteSnowMap: red the snow's depth, green open to the sky, blue the light) is read here at each corner, blended by hand from its four
+// nearest texels (readMap), and the corner is
 // lifted by the snow's mound there: the same sums as the pixel shader's (floodSnowSnow.psh), so a spot's height and its look agree, and two floors that
 // meet at a corner lift to the same height there. The rest goes on to the pixel shader as it came.
 
@@ -23,6 +24,7 @@ float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for
 float4 ProjectionDown[4] : register(c3);    // the game's projection, read down its columns
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
+float4 MapSize          : register(c8);    // the picture's texels across and along; 1 over each
 
 // THE SNOW'S SPOTS: the same noise and sums as floodSnowSnow.psh (keep the two the same)
 float hash(float2 p)
@@ -45,18 +47,34 @@ float spotNoise(float2 xz)
     return saturate((n - 0.2f) / 0.6f);
 }
 
-// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`: a spot's middle stands 2.4 times the depth
+// How high the snow's top stands over its floor (mm) where the depth is `depth` (mm) and the noise `noise`. A thin spot's middle stands about 2.4
+// times the depth (rounder and taller, as asked: "the mounds should accumulate more"); deep snow stands not much over its own depth (600 mm of drift:
+// about 77 cm, where 2.4 times would be 1.4 m and push through the walls and the hulls next to it).
 float moundHeight(float depth, float noise)
 {
     float over = saturate(depth / 120.0f) * 1.2f - noise;
-    return depth * 2.4f * smoothstep(0.0f, 0.4f, over);   // rounder and taller: a spot's middle stands 2.4 times the depth (his words: "the mounds should accumulate more")
+    return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * smoothstep(0.0f, 0.4f, over);
+}
+
+// The map's picture at uv, blended from its four nearest texels here by hand. A card's vertex texture reads are often by the nearest texel only, whatever
+// filter is asked, and then every corner in a cell lifts by that cell's one value: the snow stands in 1 m steps. Read this way it ramps smoothly on any card.
+float4 readMap(float2 uv)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;   // the lower texel's middle
+    float4 a = tex2Dlod(Map, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
-    float4 map = tex2Dlod(Map, float4(In.Tex0.zw, 0.0f, 0.0f));
+    float4 map = readMap(In.Tex0.zw);
     float depth = map.r * 600.0f;   // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300)
     float lift = moundHeight(depth, spotNoise(In.Position.xz)) * saturate(map.g * 2.0f);
 
