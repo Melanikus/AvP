@@ -1304,7 +1304,9 @@ static bool ExecuteBuffer()
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
 		AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
+		AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
 		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
+		AvPxSnowAlphaTest_KeepTheFrame();   // (the alpha test only: the frame as it stands now, put back at the frame's end over all that follows)
 		HeightFog_DrawOnCard(SkyLook_Colour());   // the height fog over all of it (height_fog_draw.cpp), the backdrop's colour its own; the flakes fade into it themselves
 		AvPxRain_DrawOnCard();
 		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)

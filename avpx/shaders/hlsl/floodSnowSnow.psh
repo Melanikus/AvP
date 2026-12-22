@@ -246,7 +246,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // steep floor orange and a footprint yellow. Nothing changes when it is off.
     if (SnowTint.x > 0.5f)
     {
-        colour = change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw);
+        colour = SnowTint.x > 1.5f ? SnowTint.yzw : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));   // (x 2: the alpha test, one flat colour)
     }
 
     return float4(colour, alpha);

@@ -14,4 +14,25 @@ inline bool &AvPxSnowTint_On()
 	return on;
 }
 
+// THE SNOW'S ALPHA TEST (-dev -rendersnowalphatest; added 2026-12-22, to prove where the snow is see-through): the level is painted flat pure RED just
+// before the snow is drawn (its depth kept, so the snow is still hidden where the level is in front of it), every snow pass is drawn flat pure BLUE
+// with its OWN alpha and blend unchanged, and nothing drawn after the snow shows (the fog, the flakes, the drips, the particles, the gun, the HUD): the
+// frame as it stood right after the snow is put back at the frame's end. So a picture reads blue where the snow is solid, red where there is none,
+// and magenta where it is see-through. Off, nothing changes.
+inline bool &AvPxSnowAlphaTest_On()
+{
+	static bool on = false;
+	return on;
+}
+
+#ifdef USE_D3D9
+void AvPxSnowAlphaTest_PaintTheLevelRed();    // d3d_render.cpp, just before the snow (flood_snow_draw.cpp)
+void AvPxSnowAlphaTest_KeepTheFrame();        // just after the snow
+void AvPxSnowAlphaTest_PutTheFrameBack();     // d3_func.cpp R_EndScene, before the scene ends
+#else
+inline void AvPxSnowAlphaTest_PaintTheLevelRed() {}
+inline void AvPxSnowAlphaTest_KeepTheFrame() {}
+inline void AvPxSnowAlphaTest_PutTheFrameBack() {}
+#endif
+
 #endif

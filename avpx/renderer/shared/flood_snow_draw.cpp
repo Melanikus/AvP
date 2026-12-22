@@ -60,6 +60,7 @@
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
+#include "device_reset_hooks.h"   // the alpha test's kept frame, let go before a device reset
 #include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
 #include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
 #include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
@@ -1295,13 +1296,13 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 
 	float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
 	float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };
-	float const tint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 1.0f, 0.1f, 0.9f };   // magenta, as the cornice had
+	float const tint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, AvPxSnowAlphaTest_On() ? 0.0f : 1.0f, AvPxSnowAlphaTest_On() ? 0.0f : 0.1f, AvPxSnowAlphaTest_On() ? 1.0f : 0.9f };   // magenta, as the cornice had
 	device->SetPixelShaderConstantF(4, mapPlace, 1);
 	device->SetPixelShaderConstantF(5, mapSize, 1);
 	device->SetPixelShaderConstantF(30, tint, 1);
 	device->SetTexture(0, picture->map);
 
-	float const clumpTint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 1.0f, 0.85f, 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
+	float const clumpTint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, AvPxSnowAlphaTest_On() ? 0.0f : 1.0f, AvPxSnowAlphaTest_On() ? 0.0f : 0.85f, AvPxSnowAlphaTest_On() ? 1.0f : 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
 
 	// (The first run of the clump's colour drew it without the depth test, an x-ray, to find where it is: it was where the list says, and hidden by the lip's tube. Now it is yellow and
 	// depth-tested like the snow, so a run in the tint shows what is really seen of it.)
@@ -1787,8 +1788,9 @@ void AvPxFloodSnow_DrawOnCard()
 		}
 
 		// THE DEVELOPER TINT (snow_tint.h), to every layer's pixel shader in c30: x 1 when on, y z w its colour (each layer sets its own below)
-		float const tintOn = AvPxSnowTint_On() ? 1.0f : 0.0f;
-		float const groundTint[4] = { tintOn, 0.15f, 0.3f, 1.0f };   // blue (floodSnowSnow.psh makes a steep floor orange and a footprint yellow)
+		float const tintOn = (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f;
+		bool const snowAlphaTest = AvPxSnowAlphaTest_On();   // the alpha test (snow_tint.h): every pass flat pure blue, its alpha unchanged
+		float const groundTint[4] = { snowAlphaTest ? 2.0f : tintOn, snowAlphaTest ? 0.0f : 0.15f, snowAlphaTest ? 0.0f : 0.3f, 1.0f };   // blue (floodSnowSnow.psh makes a steep floor orange and a footprint yellow; x 2, the alpha test: pure blue everywhere)
 		device->SetPixelShaderConstantF(30, groundTint, 1);
 		float const groundKind[4] = { 1.0f, 0.0f, 0.0f, 0.0f };   // floodSnowSnow.psh's Kind: the ground
 		device->SetPixelShaderConstantF(2, groundKind, 1);
@@ -2076,7 +2078,7 @@ void AvPxFloodSnow_DrawOnCard()
 			drawGround();
 
 			// 4. the tint's purple on the covered snow
-			if (AvPxSnowTint_On())
+			if (AvPxSnowTint_On() && !AvPxSnowAlphaTest_On())
 			{
 				float const coveredTint[4] = { 1.0f, 0.6f, 0.2f, 1.0f };   // purple: snow the sky's shadow volumes cut away
 				device->SetPixelShaderConstantF(30, coveredTint, 1);
@@ -2115,7 +2117,7 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.drapeEffect);
-			float const corniceTint[4] = { tintOn, 1.0f, 0.15f, 0.15f };   // red
+			float const corniceTint[4] = { tintOn, snowAlphaTest ? 0.0f : 1.0f, snowAlphaTest ? 0.0f : 0.15f, snowAlphaTest ? 1.0f : 0.15f };   // red
 			device->SetPixelShaderConstantF(30, corniceTint, 1);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
@@ -2177,7 +2179,7 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.wallSnowEffect);
-			float const wallTint[4] = { tintOn, 0.1f, 0.9f, 0.1f };   // green
+			float const wallTint[4] = { tintOn, snowAlphaTest ? 0.0f : 0.1f, snowAlphaTest ? 0.0f : 0.9f, snowAlphaTest ? 1.0f : 0.1f };   // green
 			device->SetPixelShaderConstantF(30, wallTint, 1);
 			float const wallCut[4] = { byCut ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Cut: with the cut the side snow is solid, and not stepped by the 1 m map's green
 			device->SetPixelShaderConstantF(21, wallCut, 1);
@@ -2280,7 +2282,7 @@ void AvPxFloodSnow_DrawOnCard()
 			}
 
 			d3d.effectSystem->SetActive(d3d.floodEffect);
-			float const floodTint[4] = { tintOn, 0.1f, 0.9f, 0.9f };   // cyan
+			float const floodTint[4] = { tintOn, snowAlphaTest ? 0.0f : 0.1f, snowAlphaTest ? 0.0f : 0.9f, snowAlphaTest ? 1.0f : 0.9f };   // cyan
 			device->SetPixelShaderConstantF(30, floodTint, 1);
 			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
@@ -2387,6 +2389,122 @@ void AvPxFloodSnow_DrawOnCard()
 
 			LogString(line);
 		}
+	}
+}
+
+// ---- THE SNOW'S ALPHA TEST (snow_tint.h, -dev -rendersnowalphatest): the level red, the snow blue with its own alpha, nothing after the snow
+namespace
+{
+	IDirect3DSurface9 *alphaTestFrame = nullptr;   // the frame right after the snow, a picture on the card alone (let go before a reset)
+	bool alphaTestFrameKept = false;               // kept this frame, to be put back at its end
+	bool alphaTestHookAdded = false;
+	int alphaTestHolder = 0;
+	bool toldAlphaTest = false;
+
+	void LetGoOfTheAlphaTestFrame(void *)
+	{
+		if (alphaTestFrame)
+		{
+			alphaTestFrame->Release();
+			alphaTestFrame = nullptr;
+		}
+
+		alphaTestFrameKept = false;
+	}
+}
+
+void AvPxSnowAlphaTest_PaintTheLevelRed()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!AvPxSnowAlphaTest_On() || !device)
+	{
+		return;
+	}
+
+	// the colour only: the level's depth stays, so the snow is still hidden where the level is in front of it
+	device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 0), 1.0f, 0);
+
+	if (!toldAlphaTest)
+	{
+		LogString("snow alpha test: on (-rendersnowalphatest): the level red, every snow pass blue with its own alpha (magenta where it is see-through), "
+			"nothing after the snow (fog, flakes, drips, particles, gun, HUD)");
+		toldAlphaTest = true;
+	}
+}
+
+void AvPxSnowAlphaTest_KeepTheFrame()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	alphaTestFrameKept = false;
+
+	if (!AvPxSnowAlphaTest_On() || !device)
+	{
+		return;
+	}
+
+	IDirect3DSurface9 *target = nullptr;
+	D3DSURFACE_DESC size;
+
+	if (FAILED(device->GetRenderTarget(0, &target)) || !target || FAILED(target->GetDesc(&size)))
+	{
+		if (target)
+		{
+			target->Release();
+		}
+
+		return;
+	}
+
+	D3DSURFACE_DESC kept;
+
+	if (alphaTestFrame && (FAILED(alphaTestFrame->GetDesc(&kept)) || kept.Width != size.Width || kept.Height != size.Height || kept.Format != size.Format))
+	{
+		LetGoOfTheAlphaTestFrame(nullptr);
+	}
+
+	if (!alphaTestFrame && FAILED(device->CreateRenderTarget(size.Width, size.Height, size.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &alphaTestFrame, NULL)))
+	{
+		alphaTestFrame = nullptr;
+	}
+
+	if (alphaTestFrame && !alphaTestHookAdded)
+	{
+		alphaTestHookAdded = DeviceReset_Add(&alphaTestHolder, LetGoOfTheAlphaTestFrame);
+	}
+
+	// with no hook a reset would find it still held and be refused (device_reset_hooks.h), so none is kept
+	if (alphaTestFrame && !alphaTestHookAdded)
+	{
+		LetGoOfTheAlphaTestFrame(nullptr);
+	}
+
+	alphaTestFrameKept = alphaTestFrame && SUCCEEDED(device->StretchRect(target, NULL, alphaTestFrame, NULL, D3DTEXF_NONE));
+	target->Release();
+}
+
+void AvPxSnowAlphaTest_PutTheFrameBack()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!alphaTestFrameKept || !alphaTestFrame || !device)
+	{
+		return;
+	}
+
+	alphaTestFrameKept = false;
+	IDirect3DSurface9 *screen = nullptr;
+
+	if (SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen)) && screen)
+	{
+		D3DSURFACE_DESC size, kept;
+
+		if (SUCCEEDED(screen->GetDesc(&size)) && SUCCEEDED(alphaTestFrame->GetDesc(&kept)) && size.Width == kept.Width && size.Height == kept.Height)
+		{
+			device->StretchRect(alphaTestFrame, NULL, screen, NULL, D3DTEXF_NONE);
+		}
+
+		screen->Release();
 	}
 }
 

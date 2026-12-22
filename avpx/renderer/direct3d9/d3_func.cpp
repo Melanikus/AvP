@@ -71,6 +71,7 @@
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
 #include "height_fog.h"   // the height fog's readable depth buffer, set at a frame's start (added 2026-12-22 for the AvP port)
+#include "snow_tint.h"    // the snow's alpha test: the frame right after the snow, put back at the scene's end (added 2026-12-22 for the AvP port)
 #include "hudson.h"
 #include "window_slot.h"
 #include "surface_normals.h"
@@ -826,6 +827,10 @@ bool R_EndScene()
 	{
 		return true;
 	}
+
+	// The snow's alpha test (snow_tint.h, -dev -rendersnowalphatest): the frame as it stood right after the snow, put back over all that was drawn
+	// after it (the fog, the flakes, the particles, the gun, the HUD), so the picture shows only the red level and the blue snow. Nothing otherwise
+	AvPxSnowAlphaTest_PutTheFrameBack();
 
 	LastError = d3d.lpD3DDevice->EndScene();
 	if (FAILED(LastError))
