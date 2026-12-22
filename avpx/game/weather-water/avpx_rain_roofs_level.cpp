@@ -468,6 +468,9 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	}
 
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
+	// HOW FAR THE LIPS DROP, for the log (data for which of them should give a stream): [snapped to a real end, or on the lip's own stretch][the drop under
+	// 5 cm, 5 to 45 cm, 45 cm or more][the high floor flat (hold 1), sloped (hold under 1: past about 22 degrees), or no floor known]
+	int drops[2][3][3] = {};
 
 	out.reserve(AvPxBuildUpLips.size());
 
@@ -589,12 +592,30 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 		r.footV = best <= FloodSnow::kOutlineReach ? best : FloodSnow::kRimFar;
 		out.push_back(r);
+
+		int const drop = lip.footY - lip.y;
+		int const dropKind = drop < 50 ? 0 : (drop < 450 ? 1 : 2);
+		int const floorKind = (highFloor >= 0 && highFloor < source->floorCount) ? (FloodSnow::FloorHold(source->floors[highFloor]) >= 0.99f ? 0 : 1) : 2;
+		drops[found ? 0 : 1][dropKind][floorKind]++;
 	}
 
 	AvPxSnowStreamLipsVersion()++;
 	LogString("AvPx snow stream: " + std::to_string(out.size()) + " lips of " + std::to_string(AvPxBuildUpLips.size()) + " build-up lips (" + std::to_string(snapped) + " on the floor's real end in the high cell, " + std::to_string(own) +
 	          " on the lip's own stretch); left out " + std::to_string(leftOut) + " (" + std::to_string(badPlace) + " module or cell outside the maps, " + std::to_string(badLength) + " no length, " + std::to_string(badFall) +
 	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
+
+	for (int k = 0; k < 2; k++)
+	{
+		std::string line = std::string("AvPx snow stream: the drops of the lips ") + (k == 0 ? "on a floor's real end" : "on their own stretch") + " (flat high floor / sloped / no floor):";
+		char const *const kinds[3] = { " under 5 cm ", ", 5 to 45 cm ", ", 45 cm or more " };
+
+		for (int d = 0; d < 3; d++)
+		{
+			line += kinds[d] + std::to_string(drops[k][d][0]) + " / " + std::to_string(drops[k][d][1]) + " / " + std::to_string(drops[k][d][2]);
+		}
+
+		LogString(line);
+	}
 }
 
 void AvPxSnowStream_MakeLips()
