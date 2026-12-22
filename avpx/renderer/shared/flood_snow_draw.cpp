@@ -664,11 +664,18 @@ namespace
 			b.indexCapacity = 0;
 		}
 
+		// at most one past the unindexed cap: Fill then refuses it and says so, without this growing the copy further first
+		size_t const most = (size_t)FloodSnow::kMostLayerCorners + 1u;
 		std::vector<FloodSnowCorner> flat;
-		flat.reserve(mesh.indices.size() <= (size_t)FloodSnow::kMostLayerCorners ? mesh.indices.size() : 0);
+		flat.reserve(mesh.indices.size() < most ? mesh.indices.size() : most);
 
 		for (uint32_t const index : mesh.indices)
 		{
+			if (flat.size() >= most)
+			{
+				break;
+			}
+
 			if (index < mesh.corners.size())
 			{
 				flat.push_back(mesh.corners[index]);
