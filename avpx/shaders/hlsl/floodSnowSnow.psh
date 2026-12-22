@@ -183,8 +183,15 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float handedDown = moundRaw > 0.01f ? mound / moundRaw : 0.0f;   // hold x shoulder here
     float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
     float hx = ddx(moundRaw) * handedDown + ddx(change) * 0.4f, hy = ddy(moundRaw) * handedDown + ddy(change) * 0.4f;
+    // ONLY WHERE THE PIXEL'S PATCH OF FLOOR IS NOT A SLIVER (measured: grey static on a near-upright face, the snow over a beam's break, one random
+    // shade per 2 x 2 pixels, the card's ddx/ddy groups). Seen nearly edge-on, a pixel and its neighbours cover a sliver of the world's x and z, the
+    // turn from screen to world (det) is near 0, and dividing by it blew each group's small differences up into a random slope. So the snow's own
+    // detail is read only where the sliver is no thinner than about 1 to 20 against its own size; elsewhere the smooth slope (In.Down) lights it. And
+    // a slope is never taken steeper than 2 (about 63 degrees), as a last guard
     float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
-    float2 grad = abs(det) > 0.001f ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
+    bool wellSeen = abs(det) > 0.05f * (dot(acrossX, acrossX) + dot(acrossY, acrossY));
+    float2 grad = wellSeen ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
+    grad *= min(1.0f, 2.0f / max(length(grad), 0.0001f));
     float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
     float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
 
