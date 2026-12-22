@@ -12677,7 +12677,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
 
 	// walkburst=N: N pictures, one every 200 ms from his arrival, in place of the two (walk-b01.png and on); the run ends 1 s after the last, or as walklook= says if later
-	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= (DWORD)walkBurstTaken * 200u)
+	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= (DWORD)walkBurstTaken * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200))
 	{
 		walkBurstTaken++;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "b%02d", walkBurstTaken);
@@ -12695,7 +12695,7 @@ static void WalkHim(PLAYER_STATUS *status)
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "low" : "5s");
 		pictureIsDue = true;
 	}
-	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? (DWORD)plan.walkBurst * 200u + 1000u : 6000))
+	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? (DWORD)plan.walkBurst * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200) + 1000u : 6000))
 	{
 		// he has looked for looksun='s seconds, or walklook='s, or 6 when neither was said (the plan refuses the two together)
 		walkStage = kWalkDone;

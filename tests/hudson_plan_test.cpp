@@ -1287,6 +1287,9 @@ static void TestWallPlans()
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=31", &plan) != 0, "but not 31");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkburst=5", &plan) != 0, "nor without record=pictures");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 record=pictures walkburst=5", &plan) != 0, "nor without a walk");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=100", &plan) == 0 && plan.walkBurstStepMs == 100, "a step between them of 100 ms");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=10", &plan) != 0, "but not under 50");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburststep=100", &plan) != 0, "nor without walkburst");
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=5", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=601", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=ten", kHudsonRefusedWalkLookNotANumber);

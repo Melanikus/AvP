@@ -273,6 +273,8 @@ const char *const kHudsonRefusedCrouchAtWithPlay = "crouchat= holds crouch from 
 // taken 2 and 5 seconds after he gets there are still taken
 const char *const kHudsonRefusedWalkLookNotANumber = "walklook= isn't a number of seconds from 6 to 600";
 const char *const kHudsonRefusedWalkBurstNotANumber = "walkburst= isn't a number of pictures from 1 to 30";
+const char *const kHudsonRefusedWalkBurstStepNotANumber = "walkburststep= isn't a number of milliseconds from 50 to 1000";
+const char *const kHudsonRefusedWalkBurstStepWithoutBurst = "walkburststep= is the time between walkburst='s pictures, so it needs walkburst=";
 const char *const kHudsonRefusedWalkBurstWithoutWalk = "walkburst= takes its pictures once he has walked, so it needs walkfrom=, walkto= and record=pictures";
 const char *const kHudsonRefusedWalkLookWithoutWalk = "walklook= is how long he looks once he has walked, so it needs walkfrom= and walkto=";
 // watchmost=S (added 2026-11-20 by Melanikus (Frost) for the AvP port: the full Genshd1 run, as long as the level takes)
@@ -944,6 +946,18 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		if (!ReadNumber(value, valueLength, &plan->crouchAtSeconds) || plan->crouchAtSeconds < 1 || plan->crouchAtSeconds > 600)
 		{
 			return kHudsonRefusedCrouchAtNotANumber;
+		}
+	}
+	else if (WordIs(place, nameLength, "walkburststep"))
+	{
+		if (plan->walkBurstStepMs != 0)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->walkBurstStepMs) || plan->walkBurstStepMs < 50 || plan->walkBurstStepMs > 1000)
+		{
+			return kHudsonRefusedWalkBurstStepNotANumber;
 		}
 	}
 	else if (WordIs(place, nameLength, "walkburst"))
@@ -3280,7 +3294,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
 		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
-		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "walkburst") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
+		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "walkburst") || WordIs(place, nameLength, "walkburststep") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
 		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
 		const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
@@ -4113,6 +4127,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenLookAt && !plan->walkSaid)
 	{
 		return kHudsonRefusedLookAtWithoutWalk;
+	}
+
+	if (plan->walkBurstStepMs != 0 && plan->walkBurst == 0)
+	{
+		return kHudsonRefusedWalkBurstStepWithoutBurst;
 	}
 
 	if (plan->walkBurst != 0 && (!plan->walkSaid || !plan->pictures))
