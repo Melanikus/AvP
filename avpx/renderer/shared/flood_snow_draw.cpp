@@ -2128,6 +2128,43 @@ namespace
 			return;
 		}
 
+		// ONCE, the 300th frame it is drawn (about five seconds in, the eye where a run stands it by then): the longest falls within kStreamFarthest of the
+		// eye (at most 6), as the long falls when it was made (MakeStream), so a run can pick one it can stand beside and see
+		static unsigned streamFrames = 0;
+
+		if (++streamFrames == 300u)
+		{
+			std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
+			std::vector<std::pair<float, size_t> > nearby;
+
+			for (size_t i = 0; i < lips.size(); i++)
+			{
+				AvPxSnowStreamLip const &l = lips[i];
+				float const mx = 0.5f * (l.ax + l.bx) - camera[0], my = 0.5f * (l.ay + l.by) - camera[1], mz = 0.5f * (l.az + l.bz) - camera[2];
+				float const away = sqrtf(mx * mx + my * my + mz * mz);
+
+				if (std::isfinite(away) && away <= kStreamFarthest && l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f)
+				{
+					nearby.push_back(std::make_pair(-l.fallSeconds, i));
+				}
+			}
+
+			std::sort(nearby.begin(), nearby.end());
+			LogString("AvPx snow stream: " + std::to_string(nearby.size()) + " lips within " + std::to_string((int)kStreamFarthest) + " mm of the eye at " + std::to_string((int)camera[0]) + " " +
+			          std::to_string((int)camera[1]) + " " + std::to_string((int)camera[2]) + "; their longest falls:");
+
+			for (size_t k = 0; k < nearby.size() && k < 6; k++)
+			{
+				AvPxSnowStreamLip const &l = lips[nearby[k].second];
+				float const middleY = 0.5f * (l.ay + l.by);
+
+				LogString("AvPx snow stream: near fall " + std::to_string(k + 1) + ": " + std::to_string(l.fallSeconds) + " s, a drop of " + std::to_string((int)(l.footY - middleY)) +
+				          " mm; the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " + std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " +
+				          std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) +
+				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY));
+			}
+		}
+
 		d3d.effectSystem->SetActive(d3d.snowStreamEffect);
 		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
