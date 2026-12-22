@@ -92,6 +92,8 @@ struct AvPxBuildUpWall
 	int footY[kAvPxBuildUpFloorMostCorners];   // per corner: the ground's y 50 cm out in front of it (a corner high up takes the ground under it)
 	float mapU[kAvPxBuildUpFloorMostCorners], mapV[kAvPxBuildUpFloorMostCorners];   // per corner: that place in the map's picture, 0 to 1 across and along
 	float windward;              // 0 to 1: how much it faces into its module's wind (0.5 where the module has no wind of its own)
+	int topY;                    // its highest corner's y
+	int topLip;                  // 1: an edge's lip runs along its top (a roof's or a ledge's, flush with it or reaching out over it): snow builds under it
 };
 
 extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
