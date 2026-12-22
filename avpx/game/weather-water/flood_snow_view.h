@@ -333,7 +333,7 @@ namespace FloodSnow
 	static const float kSnowFineReach = 20000.0f;   // mm: cells this near the eye are cut into quarter cells (each map is made again every few frames while it snows)
 	static const float kSnowMoundHeight = 1.6f;     // a spot's middle stands this many times the snow's depth over the floor
 	static const float kSameGround = 600.0f;        // mm: a floor this near a cell's own ground (at the cell's middle) is drawn in it
-	static const float kSnowGrow = 60.0f;           // mm: each floor is grown outward this much in its own plane, so a crack or a small step between two of the
+	static const float kSnowGrow = 15.0f;           // mm: each floor is grown outward this much in its own plane, so a crack or a small step between two of the
 	                                                // level's polygons (his words: "imperfections on the underlying geometry show as gaps") is covered; white on white, the overlap does not show
 
 	// A number from 0 to 1 for each whole-numbered place, always the same (no table, so the same on every machine)
