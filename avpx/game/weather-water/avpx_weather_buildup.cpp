@@ -534,6 +534,10 @@ void AvPxBuildUp_Make()
 	m.open.assign(cells, 0);
 	m.floor.assign(cells, -1);
 	m.version = 1;
+	m.changedX0 = 0;
+	m.changedZ0 = 0;
+	m.changedX1 = m.cellsX - 1;
+	m.changedZ1 = m.cellsZ - 1;
 
 	std::vector<std::vector<int> > buckets;
 	Bucket(polygons, m, &buckets);
@@ -1110,7 +1114,8 @@ static void StepNow(double seconds)
 			}
 		}
 
-		// What the readers see: whole units, and a new version for every map
+		// What the readers see: whole units, moved only where a cell changed by kAvPxBuildUpShownStep or more (or reached its cap, or 0), with the
+		// rectangle of the cells that moved; a new version only when one did
 		for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
 		{
 			AvPxBuildUpModule &m = AvPxBuildUpModules[mi];
@@ -1118,10 +1123,32 @@ static void StepNow(double seconds)
 			double snowSum = 0.0, waterSum = 0.0;
 			long long openCells = 0;
 
+			int x0 = m.cellsX, z0 = m.cellsZ, x1 = -1, z1 = -1;
+
 			for (size_t c = 0; c < m.water.size(); c++)
 			{
-				m.water[c] = (uint16_t)std::lround(waterDepth[mi][c]);
-				m.snow[c] = (uint16_t)std::lround(snowDepth[mi][c]);
+				long const water = std::lround(waterDepth[mi][c]), snow = std::lround(snowDepth[mi][c]);
+				bool const waterMoved = std::labs(water - (long)m.water[c]) >= kAvPxBuildUpShownStep || (water != (long)m.water[c] && (water == 0 || water == kAvPxWaterFullDepth));
+				bool const snowMoved = std::labs(snow - (long)m.snow[c]) >= kAvPxBuildUpShownStep || (snow != (long)m.snow[c] && (snow == 0 || snow == kAvPxSnowFullDepth));
+
+				if (waterMoved || snowMoved)
+				{
+					if (waterMoved)
+					{
+						m.water[c] = (uint16_t)water;
+					}
+
+					if (snowMoved)
+					{
+						m.snow[c] = (uint16_t)snow;
+					}
+
+					int const cx = (int)(c % (size_t)m.cellsX), cz = (int)(c / (size_t)m.cellsX);
+					x0 = std::min(x0, cx);
+					z0 = std::min(z0, cz);
+					x1 = std::max(x1, cx);
+					z1 = std::max(z1, cz);
+				}
 
 				if (m.open[c])
 				{
@@ -1137,7 +1164,14 @@ static void StepNow(double seconds)
 				meanWater = waterSum / (double)openCells;
 			}
 
-			m.version++;
+			if (x1 >= 0)
+			{
+				m.changedX0 = x0;
+				m.changedZ0 = z0;
+				m.changedX1 = x1;
+				m.changedZ1 = z1;
+				m.version++;
+			}
 		}
 	}
 }
