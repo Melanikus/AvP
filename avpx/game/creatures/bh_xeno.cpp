@@ -5136,8 +5136,9 @@ static constexpr SaveLayoutRegion kXenoborgRegions[] =
 	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, SBDamageBlock, 348, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(XENOBORG_SAVE_BLOCK, dynamics, 364),
 };
-extern constexpr SaveLayoutKind kSaveLayoutXenoborg = SAVE_LAYOUT_KIND(XENOBORG_SAVE_BLOCK, 692, kXenoborgRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutXenoborg), "XENOBORG_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutXenoborgLocal = SAVE_LAYOUT_KIND(XENOBORG_SAVE_BLOCK, 692, kXenoborgRegions);
+extern const SaveLayoutKind kSaveLayoutXenoborg = kSaveLayoutXenoborgLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutXenoborgLocal), "XENOBORG_SAVE_BLOCK's save layout map is not sound");
 
 
 

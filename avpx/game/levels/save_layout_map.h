@@ -61,6 +61,7 @@ struct SaveLayoutKind
 	uint32_t fileSize;
 	const SaveLayoutRegion *regions;
 	uint32_t regionCount;
+	const SaveLayoutKind *older;   // the kind as an older save held it, when the game still reads that (the player's block, from when there were 11 weapon slots): used only to read
 };
 
 // A pointer and an integer that goes into 4 bytes, for the macros below.
@@ -118,10 +119,13 @@ static const uint32_t kSaveLayoutDynamicsFileSize = 328;
 	SaveLayoutKind{ (uint32_t)sizeof(Struct), (uint32_t)(fileSizeBytes), regionsArray, (uint32_t)(sizeof(regionsArray) / sizeof((regionsArray)[0])) }
 
 // The one-line kind, for a block that differs only by its dynamics block: the map, the check, and the object the table in save_layout_map.cpp names.
+// A kind is a local constexpr (what the check reads) and an object made from it with an explicit extern: MSVC gives an extern constexpr internal linkage unless a
+// switch the game's projects do not set is on, and the table could not find it. Write every kind that way (the export-kinds script in the save-layout tools does it).
 #define SAVE_LAYOUT_DYNAMICS_ONLY(Name, Struct, fileSizeBytes, member, fileOffset) \
 	static constexpr SaveLayoutRegion Name##Regions[] = { SAVE_LAYOUT_DYNAMICS(Struct, member, fileOffset) }; \
-	extern constexpr SaveLayoutKind kSaveLayout##Name = SAVE_LAYOUT_KIND(Struct, fileSizeBytes, Name##Regions); \
-	static_assert(SaveLayout_KindIsSound(kSaveLayout##Name), #Struct "'s save layout map is not sound")
+	static constexpr SaveLayoutKind kSaveLayout##Name##Local = SAVE_LAYOUT_KIND(Struct, fileSizeBytes, Name##Regions); \
+	static_assert(SaveLayout_KindIsSound(kSaveLayout##Name##Local), #Struct "'s save layout map is not sound"); \
+	extern const SaveLayoutKind kSaveLayout##Name = kSaveLayout##Name##Local
 
 // ---- the check: a map is sound or the program does not build (every kind's own file asserts it) ---------------------------------------------------
 

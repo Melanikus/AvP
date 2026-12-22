@@ -18462,8 +18462,9 @@ static constexpr SaveLayoutRegion kMarineRegions[] =
 	SAVE_LAYOUT_NEST(MARINE_SAVE_BLOCK, SBDamageBlock, 296, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(MARINE_SAVE_BLOCK, dynamics, 312),
 };
-extern constexpr SaveLayoutKind kSaveLayoutMarine = SAVE_LAYOUT_KIND(MARINE_SAVE_BLOCK, 640, kMarineRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutMarine), "MARINE_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutMarineLocal = SAVE_LAYOUT_KIND(MARINE_SAVE_BLOCK, 640, kMarineRegions);
+extern const SaveLayoutKind kSaveLayoutMarine = kSaveLayoutMarineLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutMarineLocal), "MARINE_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

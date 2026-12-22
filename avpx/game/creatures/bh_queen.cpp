@@ -5223,8 +5223,9 @@ static constexpr SaveLayoutRegion kQueenRegions[] =
 	SAVE_LAYOUT_NEST(QUEEN_SAVE_BLOCK, SBDamageBlock, 264, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(QUEEN_SAVE_BLOCK, dynamics, 280),
 };
-extern constexpr SaveLayoutKind kSaveLayoutQueen = SAVE_LAYOUT_KIND(QUEEN_SAVE_BLOCK, 608, kQueenRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutQueen), "QUEEN_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutQueenLocal = SAVE_LAYOUT_KIND(QUEEN_SAVE_BLOCK, 608, kQueenRegions);
+extern const SaveLayoutKind kSaveLayoutQueen = kSaveLayoutQueenLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutQueenLocal), "QUEEN_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

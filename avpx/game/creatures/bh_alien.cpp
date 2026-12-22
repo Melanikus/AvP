@@ -2323,14 +2323,18 @@ static_assert(sizeof(ALIEN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 480 : 488), "AL
 // THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 480 bytes, on every build. What differs on a 64-bit build is the dynamics block
 // (its collision pointer) and the padding that goes with it; what is padding on every build is a 3-byte gap after the signed char Health, and the unused bits of
 // the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of alien_save_block (the save-layout probe tool).
+// where the padding is, from the struct's own members (the gap between Health and the next member), so a map that sits on a member's byte does not build
+static constexpr size_t kAlienPadAt = offsetof(ALIEN_SAVE_BLOCK, Health) + sizeof(((ALIEN_SAVE_BLOCK *)0)->Health);
+static constexpr size_t kAlienPadBytes = offsetof(ALIEN_SAVE_BLOCK, GibbFactor) - kAlienPadAt;
 static constexpr SaveLayoutRegion kAlienRegions[] =
 {
-	SAVE_LAYOUT_PAD(offsetof(ALIEN_SAVE_BLOCK, Health) + 1, 25, 3),
+	SAVE_LAYOUT_PAD(kAlienPadAt, 25, kAlienPadBytes),
 	SAVE_LAYOUT_NEST(ALIEN_SAVE_BLOCK, SBDamageBlock, 136, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(ALIEN_SAVE_BLOCK, dynamics, 152),
 };
-extern constexpr SaveLayoutKind kSaveLayoutAlien = SAVE_LAYOUT_KIND(ALIEN_SAVE_BLOCK, 480, kAlienRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutAlien), "ALIEN_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutAlienLocal = SAVE_LAYOUT_KIND(ALIEN_SAVE_BLOCK, 480, kAlienRegions);
+extern const SaveLayoutKind kSaveLayoutAlien = kSaveLayoutAlienLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutAlienLocal), "ALIEN_SAVE_BLOCK's save layout map is not sound");
 
 
 

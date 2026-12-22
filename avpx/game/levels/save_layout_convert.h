@@ -220,7 +220,13 @@ inline bool SaveLayout_ConvertBody(bool toFile, int strategyType, SaveLayoutKind
 
 		const SaveLayoutKind *kind = nullptr;
 
-		if (type == strategyType && (size_t)size >= kSaveLayoutStrategyHeaderBytes)
+		if (type == strategyType && (size_t)size < kSaveLayoutStrategyHeaderBytes)
+		{
+			*why = "block " + std::to_string(blocks) + " of the save is a strategy block of " + std::to_string(size) + " bytes, which cannot hold a strategy block's own header";
+			return false;
+		}
+
+		if (type == strategyType)
 		{
 			int32_t behaviour;
 			memcpy(&behaviour, body + at + kSaveLayoutBehaviourTypeAt, 4);
@@ -230,7 +236,12 @@ inline bool SaveLayout_ConvertBody(bool toFile, int strategyType, SaveLayoutKind
 			{
 				const uint32_t wanted = toFile ? kind->nativeSize : kind->fileSize;
 
-				if ((uint32_t)size != wanted)
+				// a save from an older version, which the game still reads, holds the block at its older size: it is read with the older map
+				if ((uint32_t)size != wanted && !toFile && kind->older && (uint32_t)size == kind->older->fileSize)
+				{
+					kind = kind->older;
+				}
+				else if ((uint32_t)size != wanted)
 				{
 					*why = "block " + std::to_string(blocks) + " of the save (behaviour " + std::to_string(behaviour) + ") is " + std::to_string(size) + " bytes, and a block of its kind is " +
 						std::to_string(wanted) + " bytes " + (toFile ? "in this build" : "in a save");

@@ -34,6 +34,7 @@ so player.c is looking a bit bare at the moment. */
 #include "gameplat.h"
 #include "dynblock.h"
 #include "save_checks.h"
+#include "save_layout_map.h"
 #include "dynamics.h"
 #include "compiled_shapes.h"
 #include "weapons.h"
@@ -1966,6 +1967,75 @@ typedef struct player_save_block
 // The three sizes: a 32-bit build 2372 bytes; a 64-bit Windows build 2840, where a long stays 4 bytes; a 64-bit Linux build 3512,
 // where a long is 8 (the Windows one added 2026-12-18 for the AvP port, measured with the pinned compiler, MSVC 14.51.36231)
 static_assert(sizeof(PLAYER_SAVE_BLOCK) == (sizeof(void *) == 4 ? 2372 : sizeof(long) == 4 ? 2840 : 3512), "PLAYER_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 2372 bytes, on every build. Offsets: MSVC x86, /d1reportSingleClassLayout of
+// player_save_block and player_weapon_data (the save-layout probe tool); every place that is padding or unused is taken from the structs' own members, so a map that
+// sits on a member's byte does not build.
+//  - a weapon slot (128 bytes in the file): the animation state and the pointer after the position and direction (SHAPEANIMATIONCONTROLLER and TXACTRLBLK *: 72 + 4
+//    bytes in the file, more on a 64-bit build) are never saved and never loaded, so the file holds 0 there; then the unit of bit-fields that holds Possessed, 2 bits
+//  - the rest of the block is plain ints, except two units of bit-fields (11 flags, then cloakOn and cloakPositionGivenAway), the encumberance's unit (2 bits), the
+//    grenade launcher's 3 padding bytes after each of its four unsigned chars, the dynamics block (collision pointer) and the damage block
+static constexpr size_t kSlotNeverSavedAt = offsetof(PLAYER_WEAPON_DATA, ShpAnimCtrl);
+static constexpr size_t kSlotNeverSavedBytes = offsetof(PLAYER_WEAPON_DATA, TxAnimCtrl) + sizeof(((PLAYER_WEAPON_DATA *)0)->TxAnimCtrl) - kSlotNeverSavedAt;
+static constexpr SaveLayoutRegion kPlayerWeaponSlotRegions[] =
+{
+	SAVE_LAYOUT_ZERO(kSlotNeverSavedAt, kSlotNeverSavedBytes, 48, 76),
+	SAVE_LAYOUT_BITS_AFTER(PLAYER_WEAPON_DATA, TxAnimCtrl, 124, 0x3u),
+};
+static constexpr SaveLayoutKind kPlayerWeaponSlotKind = SAVE_LAYOUT_KIND(PLAYER_WEAPON_DATA, 128, kPlayerWeaponSlotRegions);
+static_assert(SaveLayout_KindIsSound(kPlayerWeaponSlotKind), "PLAYER_WEAPON_DATA's save layout map is not sound");
+
+static constexpr SaveLayoutRegion kPlayerEncumberanceRegions[] =
+{
+	SAVE_LAYOUT_BITS_AFTER(ENCUMBERANCE_STATE, JumpingMultiple, 12, 0x3u),
+};
+static constexpr SaveLayoutKind kPlayerEncumberanceKind = SAVE_LAYOUT_KIND(ENCUMBERANCE_STATE, 16, kPlayerEncumberanceRegions);
+static_assert(SaveLayout_KindIsSound(kPlayerEncumberanceKind), "ENCUMBERANCE_STATE's save layout map is not sound");
+
+// each unsigned char of the grenade launcher's data is followed by padding up to the next unsigned int (and the last, to the end of the struct)
+static constexpr size_t kGlStandardPadAt = offsetof(GRENADE_LAUNCHER_DATA, StandardMagazinesRemaining) + sizeof(unsigned char);
+static constexpr size_t kGlFlarePadAt = offsetof(GRENADE_LAUNCHER_DATA, FlareMagazinesRemaining) + sizeof(unsigned char);
+static constexpr size_t kGlProximityPadAt = offsetof(GRENADE_LAUNCHER_DATA, ProximityMagazinesRemaining) + sizeof(unsigned char);
+static constexpr size_t kGlFragmentationPadAt = offsetof(GRENADE_LAUNCHER_DATA, FragmentationMagazinesRemaining) + sizeof(unsigned char);
+static constexpr SaveLayoutRegion kPlayerGrenadeLauncherRegions[] =
+{
+	SAVE_LAYOUT_PAD(kGlStandardPadAt, 9, offsetof(GRENADE_LAUNCHER_DATA, FlareRoundsRemaining) - kGlStandardPadAt),
+	SAVE_LAYOUT_PAD(kGlFlarePadAt, 17, offsetof(GRENADE_LAUNCHER_DATA, ProximityRoundsRemaining) - kGlFlarePadAt),
+	SAVE_LAYOUT_PAD(kGlProximityPadAt, 25, offsetof(GRENADE_LAUNCHER_DATA, FragmentationRoundsRemaining) - kGlProximityPadAt),
+	SAVE_LAYOUT_PAD(kGlFragmentationPadAt, 33, sizeof(GRENADE_LAUNCHER_DATA) - kGlFragmentationPadAt),
+};
+static constexpr SaveLayoutKind kPlayerGrenadeLauncherKind = SAVE_LAYOUT_KIND(GRENADE_LAUNCHER_DATA, 36, kPlayerGrenadeLauncherRegions);
+static_assert(SaveLayout_KindIsSound(kPlayerGrenadeLauncherKind), "GRENADE_LAUNCHER_DATA's save layout map is not sound");
+
+// the older block (from when there were 11 weapon slots, 3 slots, 384 bytes in the file, fewer): every place after the slots is that much earlier, here and in the file
+static constexpr size_t kPlayerOlderNativeCut = kSlotsAddedSinceOlderSaves * sizeof(PLAYER_WEAPON_DATA);
+static constexpr uint32_t kPlayerOlderFileCut = kSlotsAddedSinceOlderSaves * 128;
+static constexpr SaveLayoutRegion kPlayerOlderRegions[] =
+{
+	SaveLayoutRegion{ (uint32_t)offsetof(PLAYER_SAVE_BLOCK, WeaponSlot), (uint32_t)(kSlotsInOlderSaves * sizeof(PLAYER_WEAPON_DATA)), 20u, kSlotsInOlderSaves * 128u, kSaveLayoutNested, &kPlayerWeaponSlotKind, 0, kSlotsInOlderSaves },
+	SAVE_LAYOUT_BITS_PLAIN(offsetof(PLAYER_SAVE_BLOCK, securityClearances) + sizeof(unsigned int) - kPlayerOlderNativeCut, 1860 - kPlayerOlderFileCut, 0x7FFu),
+	SAVE_LAYOUT_BITS_PLAIN(offsetof(PLAYER_SAVE_BLOCK, MTrackerType) + sizeof(unsigned int) - kPlayerOlderNativeCut, 1868 - kPlayerOlderFileCut, 0x3u),
+	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, Encumberance) - kPlayerOlderNativeCut), (uint32_t)sizeof(ENCUMBERANCE_STATE), 1888u - kPlayerOlderFileCut, 16u, kSaveLayoutNested, &kPlayerEncumberanceKind, 0 },
+	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, GrenadeLauncherData) - kPlayerOlderNativeCut), (uint32_t)sizeof(GRENADE_LAUNCHER_DATA), 1988u - kPlayerOlderFileCut, 36u, kSaveLayoutNested, &kPlayerGrenadeLauncherKind, 0 },
+	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, dynamics) - kPlayerOlderNativeCut), (uint32_t)sizeof(DYNAMICSBLOCK), 2024u - kPlayerOlderFileCut, kSaveLayoutDynamicsFileSize, kSaveLayoutNested, &kSaveLayoutDynamicsKind, 0 },
+	SaveLayoutRegion{ (uint32_t)(offsetof(PLAYER_SAVE_BLOCK, SBDamageBlock) - kPlayerOlderNativeCut), (uint32_t)sizeof(DAMAGEBLOCK), 2356u - kPlayerOlderFileCut, kSaveLayoutDamageFileSize, kSaveLayoutNested, &kSaveLayoutDamageKind, 0 },
+};
+static constexpr SaveLayoutKind kPlayerOlderKind = SaveLayoutKind{ (uint32_t)(sizeof(PLAYER_SAVE_BLOCK) - kPlayerOlderNativeCut), 2372u - kPlayerOlderFileCut, kPlayerOlderRegions, (uint32_t)(sizeof(kPlayerOlderRegions) / sizeof(kPlayerOlderRegions[0])), nullptr };
+static_assert(SaveLayout_KindIsSound(kPlayerOlderKind), "the older PLAYER_SAVE_BLOCK's save layout map is not sound");
+
+static constexpr SaveLayoutRegion kPlayerRegions[] =
+{
+	SAVE_LAYOUT_NEST_ARRAY(PLAYER_SAVE_BLOCK, WeaponSlot, 20, kPlayerWeaponSlotKind, MAX_NO_OF_WEAPON_SLOTS, MAX_NO_OF_WEAPON_SLOTS * 128),
+	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, securityClearances, 1860, 0x7FFu),
+	SAVE_LAYOUT_BITS_AFTER(PLAYER_SAVE_BLOCK, MTrackerType, 1868, 0x3u),
+	SAVE_LAYOUT_NEST(PLAYER_SAVE_BLOCK, Encumberance, 1888, kPlayerEncumberanceKind, 16),
+	SAVE_LAYOUT_NEST(PLAYER_SAVE_BLOCK, GrenadeLauncherData, 1988, kPlayerGrenadeLauncherKind, 36),
+	SAVE_LAYOUT_DYNAMICS(PLAYER_SAVE_BLOCK, dynamics, 2024),
+	SAVE_LAYOUT_NEST(PLAYER_SAVE_BLOCK, SBDamageBlock, 2356, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+};
+static constexpr SaveLayoutKind kSaveLayoutPlayerLocal = SaveLayoutKind{ (uint32_t)sizeof(PLAYER_SAVE_BLOCK), 2372u, kPlayerRegions, (uint32_t)(sizeof(kPlayerRegions) / sizeof(kPlayerRegions[0])), &kPlayerOlderKind };
+extern const SaveLayoutKind kSaveLayoutPlayer = kSaveLayoutPlayerLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutPlayerLocal), "PLAYER_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

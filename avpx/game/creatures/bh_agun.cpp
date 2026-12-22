@@ -1681,8 +1681,9 @@ static constexpr SaveLayoutRegion kAutogunRegions[] =
 	SAVE_LAYOUT_NEST(AGUN_SAVE_BLOCK, SBDamageBlock, 96, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(AGUN_SAVE_BLOCK, dynamics, 112),
 };
-extern constexpr SaveLayoutKind kSaveLayoutAutogun = SAVE_LAYOUT_KIND(AGUN_SAVE_BLOCK, 440, kAutogunRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutAutogun), "AGUN_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutAutogunLocal = SAVE_LAYOUT_KIND(AGUN_SAVE_BLOCK, 440, kAutogunRegions);
+extern const SaveLayoutKind kSaveLayoutAutogun = kSaveLayoutAutogunLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutAutogunLocal), "AGUN_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

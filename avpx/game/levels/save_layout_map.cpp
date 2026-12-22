@@ -24,9 +24,10 @@ static constexpr SaveLayoutRegion kDynamicsRegions[] =
 	SAVE_LAYOUT_PTR(DYNAMICSBLOCK, CollisionReportPtr, 168),
 	SAVE_LAYOUT_BITS_AFTER(DYNAMICSBLOCK, ToppleForce, 208, 0x0003FFFFu),
 };
-extern constexpr SaveLayoutKind kSaveLayoutDynamicsKind = SAVE_LAYOUT_KIND(DYNAMICSBLOCK, 328, kDynamicsRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutDynamicsKind), "the dynamics block's save layout map is not sound");
-static_assert(kSaveLayoutDynamicsKind.fileSize == kSaveLayoutDynamicsFileSize, "the dynamics block's file size is the one the macros use");
+static constexpr SaveLayoutKind kSaveLayoutDynamicsKindLocal = SAVE_LAYOUT_KIND(DYNAMICSBLOCK, 328, kDynamicsRegions);
+extern const SaveLayoutKind kSaveLayoutDynamicsKind = kSaveLayoutDynamicsKindLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDynamicsKindLocal), "the dynamics block's save layout map is not sound");
+static_assert(kSaveLayoutDynamicsKindLocal.fileSize == kSaveLayoutDynamicsFileSize, "the dynamics block's file size is the one the macros use");
 
 // The damage block (hmodel.h): Health, Armour, one bit (IsOnFire), then SBHEALTHFLAGS, eight bits (AcidResistant ... Indestructable). 16 bytes, the same on every
 // build, but its two bit-field units have unused bits.
@@ -35,16 +36,18 @@ static constexpr SaveLayoutRegion kDamageRegions[] =
 	SAVE_LAYOUT_BITS_AFTER(DAMAGEBLOCK, Armour, 8, 0x1u),
 	SAVE_LAYOUT_BITS_AT(DAMAGEBLOCK, SB_H_flags, 12, 0xFFu),
 };
-extern constexpr SaveLayoutKind kSaveLayoutDamageKind = SAVE_LAYOUT_KIND(DAMAGEBLOCK, 16, kDamageRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutDamageKind), "the damage block's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutDamageKindLocal = SAVE_LAYOUT_KIND(DAMAGEBLOCK, 16, kDamageRegions);
+extern const SaveLayoutKind kSaveLayoutDamageKind = kSaveLayoutDamageKindLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDamageKindLocal), "the damage block's save layout map is not sound");
 
 // What a walking creature ran into (bh_ais.h): four bits in one unit, 4 bytes.
 static constexpr SaveLayoutRegion kObstructionRegions[] =
 {
 	SaveLayoutRegion{ 0u, 4u, 0u, 4u, kSaveLayoutBits, nullptr, 0xFu },
 };
-extern constexpr SaveLayoutKind kSaveLayoutObstructionKind = SAVE_LAYOUT_KIND(NPC_OBSTRUCTIONREPORT, 4, kObstructionRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutObstructionKind), "the obstruction report's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutObstructionKindLocal = SAVE_LAYOUT_KIND(NPC_OBSTRUCTIONREPORT, 4, kObstructionRegions);
+extern const SaveLayoutKind kSaveLayoutObstructionKind = kSaveLayoutObstructionKindLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutObstructionKindLocal), "the obstruction report's save layout map is not sound");
 
 // ---- the kinds, in groups: each kind's object is defined beside its struct (the structs are defined in the game's .cpp files) ----------------------
 // A group's commit adds its lines to its own section here (the object, and the table row). The behaviour type of a strategy block names its kind: the struct
@@ -53,6 +56,8 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutObstructionKind), "the obstructi
 
 // the first group: the layer's own: the example, and the odd ones (a long, a lot of pointers)
 extern const SaveLayoutKind kSaveLayoutAlien;
+extern const SaveLayoutKind kSaveLayoutPlayer;      // player.cpp: the player's block (weapon slots, and the older block from when there were 11)
+extern const SaveLayoutKind kSaveLayoutLightFx;     // bh_light_fx.cpp: four longs
 
 // the creatures group: AGUN, CORPSE, FACE_HUGGER, MARINE, PREDATOR, QUEEN, XENOBORG
 extern const SaveLayoutKind kSaveLayoutAutogun;
@@ -86,6 +91,8 @@ static const SaveLayoutEntry kEntries[] =
 {
 	// the layer's own
 	{ I_BehaviourAlien, &kSaveLayoutAlien },
+	{ I_BehaviourMarinePlayer, &kSaveLayoutPlayer },
+	{ I_BehaviourLightFX, &kSaveLayoutLightFx },
 
 	// the creatures group
 	{ I_BehaviourAutoGun, &kSaveLayoutAutogun },

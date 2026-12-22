@@ -1427,8 +1427,9 @@ static constexpr SaveLayoutRegion kFaceHuggerRegions[] =
 	SAVE_LAYOUT_NEST(FACE_HUGGER_SAVE_BLOCK, SBDamageBlock, 56, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(FACE_HUGGER_SAVE_BLOCK, dynamics, 72),
 };
-extern constexpr SaveLayoutKind kSaveLayoutFaceHugger = SAVE_LAYOUT_KIND(FACE_HUGGER_SAVE_BLOCK, 400, kFaceHuggerRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutFaceHugger), "FACE_HUGGER_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutFaceHuggerLocal = SAVE_LAYOUT_KIND(FACE_HUGGER_SAVE_BLOCK, 400, kFaceHuggerRegions);
+extern const SaveLayoutKind kSaveLayoutFaceHugger = kSaveLayoutFaceHuggerLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutFaceHuggerLocal), "FACE_HUGGER_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

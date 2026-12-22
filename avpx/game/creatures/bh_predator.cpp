@@ -7163,8 +7163,9 @@ static constexpr SaveLayoutRegion kPredatorRegions[] =
 	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, SBDamageBlock, 272, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(PREDATOR_SAVE_BLOCK, dynamics, 288),
 };
-extern constexpr SaveLayoutKind kSaveLayoutPredator = SAVE_LAYOUT_KIND(PREDATOR_SAVE_BLOCK, 616, kPredatorRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutPredator), "PREDATOR_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutPredatorLocal = SAVE_LAYOUT_KIND(PREDATOR_SAVE_BLOCK, 616, kPredatorRegions);
+extern const SaveLayoutKind kSaveLayoutPredator = kSaveLayoutPredatorLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorLocal), "PREDATOR_SAVE_BLOCK's save layout map is not sound");
 
 
 //defines for load/save macros

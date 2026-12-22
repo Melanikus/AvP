@@ -906,8 +906,9 @@ static constexpr SaveLayoutRegion kCorpseRegions[] =
 	SAVE_LAYOUT_NEST(CORPSE_SAVE_BLOCK, SBDamageBlock, 88, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(CORPSE_SAVE_BLOCK, dynamics, 104),
 };
-extern constexpr SaveLayoutKind kSaveLayoutCorpse = SAVE_LAYOUT_KIND(CORPSE_SAVE_BLOCK, 432, kCorpseRegions);
-static_assert(SaveLayout_KindIsSound(kSaveLayoutCorpse), "CORPSE_SAVE_BLOCK's save layout map is not sound");
+static constexpr SaveLayoutKind kSaveLayoutCorpseLocal = SAVE_LAYOUT_KIND(CORPSE_SAVE_BLOCK, 432, kCorpseRegions);
+extern const SaveLayoutKind kSaveLayoutCorpse = kSaveLayoutCorpseLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutCorpseLocal), "CORPSE_SAVE_BLOCK's save layout map is not sound");
 
 
 

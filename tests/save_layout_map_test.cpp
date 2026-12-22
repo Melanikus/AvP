@@ -88,6 +88,16 @@ static constexpr SaveLayoutRegion kSameRegions[] =
 static constexpr SaveLayoutKind kSame = SaveLayoutKind{ 32u, 32u, kSameRegions, 2u };
 static_assert(SaveLayout_KindIsSound(kSame), "the same-size made-up kind is sound");
 
+// a made-up kind with bytes the save never writes (8 here, 4 in the file) and a row of three of the inner kind: native 20..28 zero (file 20..24), native 28..76 the row (file 24..48)
+static constexpr SaveLayoutRegion kRowRegions[] =
+{
+	SaveLayoutRegion{ 20u, 8u, 20u, 4u, kSaveLayoutPad, nullptr, 0 },
+	SaveLayoutRegion{ 28u, 48u, 24u, 24u, kSaveLayoutNested, &kInner, 0, 3u },
+};
+static constexpr SaveLayoutKind kRow = SaveLayoutKind{ 76u, 48u, kRowRegions, 2u };
+static_assert(sizeof(void *) == 4 || SaveLayout_KindIsSound(kRow), "on a 64-bit build the made-up row kind is a sound map");
+static const int kBehaviourRow = 79;
+
 static const int kBehaviourMadeUp = 77;
 static const int kBehaviourSame = 78;
 static const int kStrategyType = 5;
@@ -252,11 +262,63 @@ int main()
 		}
 
 		{
-			// a strategy block too short to hold its behaviour type is not a block of any kind: it is copied as it is
+			// a strategy block too short to hold its own header (and so its behaviour type) is refused, in words, and nothing is handed back
 			std::vector<uint8_t> b(12, 0);
 			Put32(b, 0, kStrategyType);
 			Put32(b, 4, 12);
-			Check(SaveLayout_ConvertBody(true, kStrategyType, &KindOf, b.data(), b.size(), &out, &why) && out == b, "a strategy block with no room for a behaviour type is copied as it is");
+			Check(!SaveLayout_ConvertBody(true, kStrategyType, &KindOf, b.data(), b.size(), &out, &why) && why.find("strategy block") != std::string::npos && out.empty(), "a strategy block with no room for its own header is refused, in words");
+		}
+
+		// the row kind (64-bit layouts only: on a 32-bit build native and file are one, and this kind has two sizes)
+		if (sizeof(void *) == 8)
+		{
+			std::vector<uint8_t> native(kRow.nativeSize, 0xFF);
+			Put32(native, 0, kStrategyType);
+			Put32(native, 4, (int32_t)native.size());
+			Put32(native, 8, kBehaviourRow);
+			auto rowKindOf = [](int behaviour) -> const SaveLayoutKind * { return behaviour == kBehaviourRow ? &kRow : nullptr; };
+			std::vector<uint8_t> toFile;
+			std::vector<uint8_t> back;
+
+			Check(SaveLayout_ConvertBody(true, kStrategyType, rowKindOf, native.data(), native.size(), &toFile, &why) && toFile.size() == 48 && Get32(toFile, 4) == 48, "a kind with a row converts to its file size");
+
+			bool zeroed = toFile.size() == 48 && toFile[20] == 0 && toFile[21] == 0 && toFile[22] == 0 && toFile[23] == 0;
+			bool rowKept = toFile.size() == 48;
+
+			for (size_t k = 0; rowKept && k < 3; k++)
+			{
+				const size_t at = 24 + k * 8;
+				rowKept = toFile[at] == 0xFF && toFile[at + 1] == 0xFF && toFile[at + 2] == 0xFF && toFile[at + 3] == 0xFF && toFile[at + 4] == 0 && toFile[at + 5] == 0 && toFile[at + 6] == 0 && toFile[at + 7] == 0;
+			}
+
+			Check(zeroed, "bytes the save never writes are 0 in the file");
+			Check(rowKept, "each member of a row is converted by the inner map: its int kept, its pointer 0");
+
+			Check(SaveLayout_ConvertBody(false, kStrategyType, rowKindOf, toFile.data(), toFile.size(), &back, &why) && back.size() == 76, "a file of the row kind converts back to the native size");
+
+			bool backGood = back.size() == 76 && Get32(back, 4) == 76;
+
+			for (size_t i = 20; backGood && i < 28; i++)
+			{
+				backGood = back[i] == 0;
+			}
+
+			for (size_t k = 0; backGood && k < 3; k++)
+			{
+				const size_t at = 28 + k * 16;
+				backGood = back[at] == 0xFF && back[at + 3] == 0xFF;
+
+				for (size_t i = 4; backGood && i < 16; i++)
+				{
+					backGood = back[at + i] == 0;
+				}
+			}
+
+			Check(backGood, "read back, the row has its ints and 0 in every pointer and every byte the file does not hold");
+
+			std::vector<uint8_t> shortRow(toFile.begin(), toFile.end() - 8);
+			Put32(shortRow, 4, (int32_t)shortRow.size());
+			Check(!SaveLayout_ConvertBody(false, kStrategyType, rowKindOf, shortRow.data(), shortRow.size(), &back, &why), "a row cut short is refused");
 		}
 
 		// random bytes: refused or converted, never read past the end (the sanitizers watch this), and never a hang
