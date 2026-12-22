@@ -251,7 +251,6 @@ namespace
 	unsigned long long cornersDrawn = 0;
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
-	const unsigned kMakeSnowEveryFrames = 12;   // the snow, at most this often: with ONE map for the whole level every remake is the whole level's
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
@@ -634,7 +633,7 @@ void AvPxFloodSnow_DrawOnCard()
 	if ((++framesDrawn % 600u) == 1u)
 	{
 		LogString("AvPx flood and snow: " + std::to_string(cornersDrawn / framesDrawn) + " corners a frame so far, over " + std::to_string(framesDrawn) + " frames");
-		LogString("AvPx snow: " + std::to_string(snowBuilds) + " remakes so far, " + std::to_string(snowBuilds ? snowBuildMsSum / snowBuilds : 0.0) + " ms each on average, the longest " + std::to_string(snowBuildMsMost) + " ms (the light, the corners and the buffer; at most every " + std::to_string(kMakeSnowEveryFrames) + " frames)");
+		LogString("AvPx snow: " + std::to_string(snowBuilds) + " updates so far, " + std::to_string(snowBuilds ? snowBuildMsSum / snowBuilds : 0.0) + " ms each on average, the longest " + std::to_string(snowBuildMsMost) + " ms (the ground once, the light, the map's picture)");
 		snowBuildMsMost = 0.0;
 	}
 }
