@@ -1298,6 +1298,7 @@ namespace FloodSnow
 		long long tJoinCorners = 0;     // and those corners
 		long long tJoinCapped = 0;      // triangles left as they were for the caps (kMostGroundVertices, kMostGroundIndices)
 		long long weldedAcrossFloors = 0;   // the exact way: a corner of one floor made one with another floor's at the same place (BuildSnowGround's weld across floors)
+		long long weldedWithinMm = 0;       // and a floor's own corner made one with its own within 1 mm, not at the same quarter of a millimetre (the same weld)
 		long long stepCorners = 0;          // corners given to an open edge across a step, at that edge's own height (JoinSteps)
 		long long stepSkirts = 0;           // open edges joined to the edge across a step by a skirt (JoinSteps): two triangles each
 		long long stepsCapped = 0;          // triangles or skirts JoinSteps left as they were for the ground's caps
@@ -2136,6 +2137,10 @@ namespace FloodSnow
 		// same height (within kSeamHeight: the same edge in 3D). The one corner keeps the higher height and the smaller hold (the steeper floor's; PlaceHold
 		// gives both the same wherever both cells round the place have a floor); its v is measured later, from the mesh's own outline (SetOutlineDistances).
 		// Two floors meeting at a step (more than kSeamHeight apart) are not made one here: JoinSteps joins their two edges with a skirt.
+		// ONE FLOOR'S OWN CORNERS within 1 mm are made one the same way. Its weld by place (above) takes only the same place to a quarter of a millimetre,
+		// and a corner on a cell's side is worked out by each of the two cells' clips: the two answers fell a hair either side of a quarter-millimetre
+		// step often enough to leave two corners under 1 mm apart, neither on the other's edge (CloseTJoins takes none within 1 mm of an edge's end), so
+		// the edges along the cell's side up to the next shared corner were open: a break 1 to 130 mm long (measured 2026-12-22 at the weld's first run).
 		// The places are found through a grid of kPlaceCell squares (a corner within 1 mm of a square's side is looked for in the square beside it too)
 		static const uint32_t kNoCorner = 0xFFFFFFFFu;
 		static const float kPlaceCell = 4.0f;   // mm
@@ -2144,8 +2149,8 @@ namespace FloodSnow
 		std::vector<int> madeByFloor(exact ? out->corners.size() : 0u, -1);   // per corner: the floor that made it; -1 once another floor's was made one with it
 		auto const placeKey = [](int sx, int sz) -> uint64_t { return ((uint64_t)(uint32_t)sx << 32) | (uint64_t)(uint32_t)sz; };
 
-		// The corner already made at (x, z) by ANOTHER floor that this one (of floor fi, at height y) is made one with, or kNoCorner: the nearest in height
-		auto const seamCorner = [&](float x, float z, float y, int fi) -> uint32_t
+		// The corner already made within 1 mm of (x, z) that this one (at height y) is made one with, or kNoCorner: the nearest in height, of this floor or another
+		auto const seamCorner = [&](float x, float z, float y) -> uint32_t
 		{
 			int const sx = (int)floorf(x / kPlaceCell), sz = (int)floorf(z / kPlaceCell);
 			int const fromX = x - (float)sx * kPlaceCell <= 1.0f ? sx - 1 : sx, toX = (float)(sx + 1) * kPlaceCell - x <= 1.0f ? sx + 1 : sx;
@@ -2164,9 +2169,9 @@ namespace FloodSnow
 						FloodSnowCorner const &kept = out->corners[id];
 						float const dx = kept.x - x, dz = kept.z - z, step = fabsf(kept.y - y);
 
-						if (madeByFloor[id] == fi || dx * dx + dz * dz > 1.0f || step > kSeamHeight)
+						if (dx * dx + dz * dz > 1.0f || step > kSeamHeight)
 						{
-							continue;   // this floor's own (its own weld above takes those), elsewhere, or a step (JoinSteps)
+							continue;   // elsewhere, or a step (JoinSteps)
 						}
 
 						if (best == kNoCorner || step < bestStep)
@@ -2565,20 +2570,22 @@ namespace FloodSnow
 							// the exact way: made one with another floor's corner at this place, on the same edge (THE EXACT WAY'S WELD ACROSS FLOORS above)
 							if (exact)
 							{
-								uint32_t const into = seamCorner(corner.x, corner.z, corner.y, fi);
+								uint32_t const into = seamCorner(corner.x, corner.z, corner.y);
 
 								if (into != kNoCorner)
 								{
 									FloodSnowCorner &kept = out->corners[into];
+									bool const ownFloor = madeByFloor[into] == fi;
 
 									if (fine)
 									{
-										fine->weldedAcrossFloors++;
+										fine->weldedAcrossFloors += ownFloor ? 0 : 1;
+										fine->weldedWithinMm += ownFloor ? 1 : 0;
 									}
 
 									kept.y = corner.y < kept.y ? corner.y : kept.y;   // the higher (above is less y), within kSeamHeight
 									kept.u = corner.u < kept.u ? corner.u : kept.u;
-									madeByFloor[into] = -1;
+									madeByFloor[into] = ownFloor ? fi : -1;
 									ids[c] = into;
 									weldInto.emplace(key, into);
 									continue;
