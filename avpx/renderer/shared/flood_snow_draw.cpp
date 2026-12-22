@@ -2262,9 +2262,10 @@ namespace
 }
 
 // THE CULL FOR THE GROUND AND THE SIDE SNOW (snow_cover.h AvPxSnowCull_Mode): with the cut, only the front of their triangles is drawn in the normal view; the colour views (the alpha test, the tint) keep
-// the back faces (green) unless the mode says test. Nothing else is culled. The cut's triangles turn positive seen from above (winding +1), and the game's front faces are the clockwise ones
-// on screen (the shadow pass counts its fronts with D3DCULL_CCW: d3d_render.cpp ToyCountFragments), so winding +1 is culled with D3DCULL_CCW; a ground wound the other way takes the other value.
-// testflip swaps the value, for a run to tell a wrong one (the front's pixels drop at once). Says once for each pass what it set
+// the back faces (green) unless the mode says test. Nothing else is culled. The cut's triangles turn positive seen from above (winding +1), and a ground wound so is culled with D3DCULL_CW; a ground wound
+// the other way takes D3DCULL_CCW. MEASURED, not read: the colour-view runs with D3DCULL_CCW (the value the shadow pass's front count suggested) dropped the front's pixels to about nothing at all five
+// stands, and with D3DCULL_CW kept them (within 0.05% of no culling) and took the green to 0 at four; these passes' vertex shaders flip y (floodSnowGround.vsh: onList) before the projection, so its screen winding is
+// the shadow pass's turned over. testflip swaps the value, for a run to tell a wrong one (the front's pixels drop at once). Says once for each pass what it set
 static DWORD SnowCullValue(bool byCut, bool ground)
 {
 	int const mode = AvPxSnowCull_Mode();
@@ -2273,7 +2274,7 @@ static DWORD SnowCullValue(bool byCut, bool ground)
 
 	if (byCut && mode != kAvPxSnowCullOff && groundWinding != 0.0f && !(colourView && mode == kAvPxSnowCullNormal))
 	{
-		value = groundWinding > 0.0f ? D3DCULL_CCW : D3DCULL_CW;
+		value = groundWinding > 0.0f ? D3DCULL_CW : D3DCULL_CCW;
 
 		if (mode == kAvPxSnowCullTestFlip)
 		{
