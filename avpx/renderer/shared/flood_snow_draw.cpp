@@ -89,6 +89,7 @@
 #include "sun_light.h"
 #include "star_globe.h"    // StarGlobe_Draw: the level editor's views of a level with no star system (D3D_DrawBackdrop)
 #include "flood_snow_view.h"
+#include "flood_snow_walls.h"   // the side snow's corners (made once a level)
 
 extern float ViewMatrix[12];                 // the camera's view of the level for this frame (kshape.cpp)
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
@@ -249,6 +250,9 @@ namespace
 
 	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
 	LayerBuffer strips;
+	LayerBuffer wallSnow;                     // the side snow on the walls and steep faces, made once a level (flood_snow_walls.h)
+	const FloodSnowWallView *wallsBuiltFrom = nullptr;   // the wall list it was made from, and its length: made again only for a new one
+	int wallsBuiltCount = 0;
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
@@ -286,6 +290,9 @@ namespace
 
 		modules.clear();
 		Release(strips);
+		Release(wallSnow);
+		wallsBuiltFrom = nullptr;
+		wallsBuiltCount = 0;
 		buffersDevice = nullptr;
 	}
 
@@ -454,6 +461,16 @@ void AvPxFloodSnow_DrawOnCard()
 		}
 	}
 
+	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again)
+	if (source->snow && source->walls && source->wallCount > 0 && (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || !wallSnow.made))
+	{
+		made.clear();
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &made);
+		failed = !Fill(device, wallSnow, made) || failed;
+		wallsBuiltFrom = source->walls;
+		wallsBuiltCount = source->wallCount;
+	}
+
 	// the strips: from the edges, whenever their number or what runs over changes (a cheap sum of both)
 	if (source->flood && source->edgeCount > 0 && source->edges)
 	{
@@ -487,7 +504,7 @@ void AvPxFloodSnow_DrawOnCard()
 		any = any || m.second.flood.used > 2 || m.second.snow.used > 2;
 	}
 
-	any = any || strips.used > 2;
+	any = any || strips.used > 2 || wallSnow.used > 2;
 
 	if (!any)
 	{
@@ -622,6 +639,37 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 				Draw(device, m.second.drapes);
+			}
+		}
+
+		// THE SIDE SNOW (2026-12-22): on the walls and steep faces themselves, per pixel (floodSnowWall.psh), from the snow lying in front of each in the
+		// same picture, so it grows with the ground's and nothing is remade. Each pixel takes it once (the stencil, cleared again for it)
+		if (source->snow && d3d.wallSnowEffect != kNullEffectID && wallSnow.used > 2)
+		{
+			if (stencil)
+			{
+				device->Clear(0, NULL, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+			}
+
+			d3d.effectSystem->SetActive(d3d.wallSnowEffect);
+			device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+			device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+			device->SetVertexShaderConstantF(7, camera, 1);
+			device->SetPixelShaderConstantF(0, clock, 1);
+			device->SetPixelShaderConstantF(1, eye, 1);
+
+			// one map for the whole level: the first module's picture (the walls' places in it are that map's)
+			for (auto const &m : modules)
+			{
+				if (!m.second.map)
+				{
+					continue;
+				}
+
+				device->SetTexture(0, m.second.map);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+				Draw(device, wallSnow);
+				break;
 			}
 		}
 
