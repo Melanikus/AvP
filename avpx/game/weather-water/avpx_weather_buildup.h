@@ -55,16 +55,19 @@ struct AvPxBuildUpModule
 };
 
 // One floor some open cells landed on: a polygon of the level facing up, copied from the level's own list as the roof maps read it (alien_ways_level.h),
-// in world units. Each module that holds cells on it has its own entry, so a floor's cells are all in one map
+// in world units. ONE entry per polygon for the whole level: a floor that spans two modules is drawn once, and its cells may lie in either map
+// (AvPxBuildUp_DepthAt finds them)
 int const kAvPxBuildUpFloorMostCorners = 8;   // the level list's own most corners (alien_ways_map.h kAlienWaysMostCorners)
 
 struct AvPxBuildUpFloor
 {
-	int module;                  // the map whose cells landed on it (its place in AvPxBuildUpModules)
+	int module;                  // the first map whose cells landed on it (its place in AvPxBuildUpModules)
 	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
 	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
 	int faceX, faceY, faceZ;     // the way it faces, in 1/1000 (y down: flat is 0, -1000, 0)
-	int cells;                   // how many of the map's open cells landed on it
+	int cells;                   // how many open cells, in every map, landed on it
+	int seenFromBelow;           // 1: a one-sided roof met on its back (the game draws it only from below; its corners wind the other way): the
+	                             // facing above is still its top side's, and the water or snow on it must be drawn on that top side
 };
 
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
@@ -93,6 +96,11 @@ extern int AvPxBuildUpLayers;    // AvPxBuildUpLayer bits on in this run
 extern double AvPxBuildUpTime;   // seconds of build-up so far in this level (paused when the game is)
 
 // At the level's start, after the roof maps (game.cpp), on the game's thread: a map for every weathered module and its edges, all dry
+// The water or snow (layer: kAvPxBuildUpFlood or kAvPxBuildUpSnow) over a point (x, z, world units) of a floor (its place in AvPxBuildUpFloors),
+// in world units: the cell under it, in whichever map holds it, when that cell landed on this floor; at the floor's edge, the nearest side cell that
+// did. 0 when none did. For the drawing, at each corner of a floor (it reads every map: call it when a version changed, not per pixel)
+float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
+
 void AvPxBuildUp_Make();
 
 // Each frame, on the game's thread: seconds of game time. Fills, runs off and drops at edges; bumps version on each module that changed

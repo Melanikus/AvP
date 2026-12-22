@@ -177,17 +177,28 @@ namespace
 
 	// The floor an open cell's line landed on: the polygon facing up whose plane is at the cell's stop under its middle, and the way it faces. Its
 	// place in polygons, or -1 when the line met none there (it fell to the module's bottom: no floor, so the cell holds nothing)
-	int FacingAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double groundY, int16_t face[3])
+	int FacingAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double groundY, int16_t face[3], bool *fromBelow)
 	{
 		face[0] = 0;
 		face[1] = -1000;
 		face[2] = 0;
 
+		if (fromBelow)
+		{
+			*fromBelow = false;
+		}
+
+		// The roof map's own rule (avpx_rain_roofs.cpp RoofsMake, FROM THE SKY): the first face met is the landing, whichever way it faces, so a face
+		// down there is the back of a one-sided roof (drawn only from below) and holds snow on its top all the same. A face up wins at the same height
+		// (a slab's top), as the roof map has it
+		int found = -1;
+		bool foundUp = false;
+
 		for (int k : nearby)
 		{
 			AlienWaysPolygon const &p = polygons[(size_t)k];
 
-			if (p.up <= 0.1f || !InsideFromAbove(p, x, z))
+			if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
 			{
 				continue;
 			}
@@ -201,19 +212,60 @@ namespace
 			}
 
 			double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
+			bool const up = p.up > 0.0f;
 
-			if (std::fabs(y - groundY) <= 3.0)
+			if (std::fabs(y - groundY) <= 3.0 && (found < 0 || (up && !foundUp)))
 			{
-				double const s = n[1] > 0.0 ? -1.0 : 1.0;   // facing up is y < 0 (y grows down)
+				double const s = n[1] > 0.0 ? -1.0 : 1.0;   // the way out of its top side: y < 0 (y grows down)
 				face[0] = (int16_t)std::lround(s * n[0] * 1000.0);
 				face[1] = (int16_t)std::lround(s * n[1] * 1000.0);
 				face[2] = (int16_t)std::lround(s * n[2] * 1000.0);
-				return k;
+				found = k;
+				foundUp = up;
 			}
 		}
 
-		return -1;
+		if (found >= 0 && fromBelow)
+		{
+			*fromBelow = !foundUp;
+		}
+
+		return found;
 	}
+}
+
+float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer)
+{
+	// The cell under (x, z) in each map that holds one, taken when it lies on this floor; a point on the floor's edge, whose cell landed on another
+	// floor, takes the nearest of its four side neighbours that is on this one. 0 when none is
+	if (floor < 0 || (size_t)floor >= AvPxBuildUpFloors.size())
+	{
+		return 0.0f;
+	}
+
+	int const sideX[5] = { 0, 1, -1, 0, 0 }, sideZ[5] = { 0, 0, 0, 1, -1 };
+
+	for (int s = 0; s < 5; s++)
+	{
+		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
+		{
+			int const cx = (int)std::floor((x - m.originX) / m.cellSize) + sideX[s], cz = (int)std::floor((z - m.originZ) / m.cellSize) + sideZ[s];
+
+			if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+			{
+				continue;
+			}
+
+			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+			if (m.open[c] && m.floor[c] == floor)
+			{
+				return (float)((layer & kAvPxBuildUpSnow) ? m.snow[c] : m.water[c]);
+			}
+		}
+	}
+
+	return 0.0f;
 }
 
 void AvPxBuildUp_Make()
@@ -256,7 +308,9 @@ void AvPxBuildUp_Make()
 	int const count = std::min(AvPxRainModuleCount, (int)AvPxRainRoofs.size());
 	long long totalOpen = 0, leftToAnother = 0;
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
-	long long noFloor = 0;
+	long long noFloorNothing = 0, noFloorMissed = 0;
+	int floorsFromBelow = 0;
+	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors, whichever maps hold its cells
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
 	// THE RAIN'S OVERLAP RULE, the same one (avpx_rain_world.h CellOwnedByAnother, d3d_render.cpp): where two modules' boxes share an x, z, a landing
@@ -354,7 +408,6 @@ void AvPxBuildUp_Make()
 		Bucket(polygons, m, &buckets);
 		int openHere = 0;
 		int const place = (int)AvPxBuildUpModules.size();
-		std::map<int, int> floorOf;   // the level's polygon -> its entry in AvPxBuildUpFloors, for this map
 		m.floor.assign(cells, -1);
 
 		// MAP THE MAP: an open cell holds water and snow only when its line landed on a real floor; the floor is kept, for the drawing
@@ -370,12 +423,15 @@ void AvPxBuildUp_Make()
 				}
 
 				int16_t face[3];
-				int const k = FacingAt(polygons, buckets[c], m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize, m.groundY[c], face);
+				bool fromBelow = false;
+				int const k = FacingAt(polygons, buckets[c], m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize, m.groundY[c], face,
+					&fromBelow);
 
+				// no floor: the line met nothing in the box (it fell to the bottom), or a face the lookup could not find again (said apart in the log)
 				if (k < 0)
 				{
 					m.open[c] = 0;
-					noFloor++;
+					(roof.lands[c] == kAvPxRoofLandsBottom ? noFloorNothing : noFloorMissed)++;
 					continue;
 				}
 
@@ -404,6 +460,8 @@ void AvPxBuildUp_Make()
 					f.faceY = face[1];
 					f.faceZ = face[2];
 					f.cells = 0;
+					f.seenFromBelow = fromBelow ? 1 : 0;
+					floorsFromBelow += fromBelow ? 1 : 0;
 					entry = (int)AvPxBuildUpFloors.size();
 					floorOf[k] = entry;
 					AvPxBuildUpFloors.push_back(f);
@@ -602,8 +660,8 @@ void AvPxBuildUp_Make()
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", "
 		+ std::to_string(AvPxBuildUpModules.size()) + " maps, " + std::to_string(totalOpen) + " open cells, " + std::to_string(AvPxBuildUpLips.size())
 		+ " edges (" + std::to_string(flushLips) + " with a wall under them, " + std::to_string(acrossLips) + " onto another module), "
-		+ std::to_string(links.size()) + " links between modules, " + std::to_string(AvPxBuildUpFloors.size()) + " floors, "
-		+ std::to_string(noFloor) + " open cells on no floor (left dry), " + std::to_string(leftToAnother) + " open cells left to another room by the rain's overlap rule, "
+		+ std::to_string(links.size()) + " links between modules, " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back), "
+		+ std::to_string(noFloorNothing) + " open cells whose line met nothing (left dry), " + std::to_string(noFloorMissed) + " whose face was not found again (left dry), " + std::to_string(leftToAnother) + " open cells left to another room by the rain's overlap rule, "
 		+ std::to_string(pastCap) + " modules past the cap of maps, full depth in " + std::to_string(3600 / multiplier) + " s");
 }
 
