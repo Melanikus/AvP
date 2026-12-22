@@ -648,6 +648,9 @@ namespace SnowArea
 	{
 		Stats s;
 
+		s.notes = stats ? stats->notes : nullptr;   // the notes of the cuts go on into the counts below
+		s.debugLimit = stats ? stats->debugLimit : 0;
+
 		out->pieces.clear();
 		out->edges.clear();
 		out->start.assign((size_t)(floorCount > 0 ? floorCount : 0) + 1, 0);
