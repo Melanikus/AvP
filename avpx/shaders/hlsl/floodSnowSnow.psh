@@ -230,8 +230,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // HOLLOWS DARKER: where the mound is low against the spot round it (the noise is high there: the last places to fill), a little greyer and bluer;
     // and a thin darker rim at a spot's edge, so its thickness shows against the bare ground
     float inside = lerp(saturate(over / 0.3f), 1.0f, nearEdge);   // 0 at a spot's edge, 1 well inside it (and in the cut's solid band by an edge: no hollows there)
-    float hollowness = (1.0f - inside) * cover;
-    float edge = cover * (1.0f - cover) * 4.0f;          // 1 at the middle of an edge, 0 inside a spot and outside it
+    // (with the cut the snow is solid everywhere, so a place between the spots is drawn as a hollow, greyer and bluer, not left out: the spots shade it)
+    bool byCut = FineOn.y > 1.5f;
+    float hollowness = byCut ? 1.0f - inside : (1.0f - inside) * cover;
+    float edge = byCut ? spots * (1.0f - spots) * 4.0f : cover * (1.0f - cover) * 4.0f;   // 1 at the middle of a spot's edge, 0 inside a spot and outside it
 
     // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
@@ -239,7 +241,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
-    float alpha = saturate(cover + (grain - 0.5f) * 0.6f * edge);
+    // WITH THE CUT, THE SNOW IS NEVER SEE-THROUGH EXCEPT ITS LAST 2 CM AT AN EDGE (our rule, 12-22; the test's map showed a see-through band along every
+    // near rim, where the 1 m depth read under 1 cm, stepping with its cells): the alpha is the edge's fade (open, the corner's exact v) alone. No depth,
+    // spot or grain term touches it; they only shade (above). Where the cut's mesh is, there is snow, as high as its depth and shoulder make it
+    float alpha = byCut ? open : saturate(cover + (grain - 0.5f) * 0.6f * edge);
     alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
 
     // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
