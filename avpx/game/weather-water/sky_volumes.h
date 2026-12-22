@@ -85,7 +85,7 @@ namespace SkyVolumes
 		return true;
 	}
 
-	// The ground under a place from the level's own polygons: the highest drawn polygon that faces up (up over kLeastUp) and is no door and no lid, lying kLeastBelow or more under y at
+	// The ground under a place from the level's own polygons: the highest drawn polygon that faces up (up over kLeastUp) and is no lid, lying kLeastBelow or more under y at
 	// (x, z). Holds a reference to the list: it must outlive the function. A polygon is looked at once a call: the cost of a call is the list's.
 	inline GroundUnder GroundFromPolygons(const std::vector<AlienWaysPolygon> &polygons)
 	{
@@ -99,7 +99,7 @@ namespace SkyVolumes
 				const AlienWaysPolygon &p = polygons[i];
 				float at = 0.0f;
 
-				if (p.invisible || p.door > 0 || p.up <= kLeastUp || !PolygonYAt(p, x, z, &at))
+				if (p.invisible || p.up <= kLeastUp || !PolygonYAt(p, x, z, &at))   // (a door's face is ground when it is the shut shape in the list: a hatch that is shut is a floor)
 				{
 					continue;
 				}

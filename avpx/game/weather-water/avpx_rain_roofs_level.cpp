@@ -17,6 +17,7 @@
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
+#include <string.h>
 #include <string>
 
 std::vector<AvPxRoofMap> AvPxRainRoofs;
@@ -26,6 +27,7 @@ unsigned AvPxSkyVolumesVersion = 0;
 namespace
 {
 	// The level's polygons and the doors' shut faces as the roof maps list them, kept for the sky volumes (made once the build-up's floors are, a step later)
+	// (the level as the sky volumes and the exact cut see it: see the doors' part of AvPxRain_BuildRoofs)
 	std::vector<AlienWaysPolygon> skyPolygons;
 	std::vector<AlienWaysPolygon> skyDoorFaces;
 	bool skyHaveDoorFaces = false;
@@ -76,6 +78,15 @@ void AvPxRain_BuildRoofs()
 	std::vector<AlienWaysPolygon> doorFaces;
 	int doorsWithFaces = 0;
 
+	// THE DOORS' OWN MODULES AT THEIR SHUT SHAPE, for the sky volumes and the exact cut (a morph door's whole module is the door in the listing: every one of its polygons carries the
+	// door's number, its static floor, walls and roof ring as well as the faces that move, and the listing holds it in whatever shape it stood in at the level's start). The rain
+	// above wants only the moving faces (a door's frame is a room like any other). The volumes and the cut want the module as it IS: SHUT, as every door starts, so a hatch that is
+	// shut is a floor that takes snow and a roof that shadows what is under it, and its static polygons keep casting. For each door whose shut shape can be read, its polygons in
+	// the main list are replaced by that shape's polygons, all of them; of those only the moving faces carry the door's number
+	std::vector<AlienWaysPolygon> shutModules;
+	std::vector<char> replaced(doors.size() + 2, 0);
+	int shutPolygons = 0;
+
 	for (size_t d = 0; d < doors.size(); d++)
 	{
 		int const slot = AvPxRainDoors::Slot((long long)d + 1);
@@ -98,11 +109,56 @@ void AvPxRain_BuildRoofs()
 		}
 
 		doorsWithFaces += doorFaces.size() > before ? 1 : 0;
+
+		std::vector<AlienWaysPolygon> whole;
+
+		AlienWaysLevel_ModuleShapePolygons(doors[d].module, shutShape, nullptr, &whole);
+
+		for (AlienWaysPolygon &p : whole)
+		{
+			bool moves = false;
+
+			for (size_t q = before; q < doorFaces.size() && !moves; q++)
+			{
+				AlienWaysPolygon const &m = doorFaces[q];
+
+				moves = m.corners == p.corners && memcmp(m.x, p.x, sizeof(p.x)) == 0 && memcmp(m.y, p.y, sizeof(p.y)) == 0 && memcmp(m.z, p.z, sizeof(p.z)) == 0;
+			}
+
+			p.door = moves ? slot : 0;
+		}
+
+		if (!whole.empty())
+		{
+			replaced[d + 1] = 1;
+			shutPolygons += (int)whole.size();
+			shutModules.insert(shutModules.end(), whole.begin(), whole.end());
+		}
 	}
 
-	skyPolygons = polygons;
-	skyDoorFaces = doorFaces;
-	skyHaveDoorFaces = true;
+	// the level for the volumes and the cut: the main list less the polygons of every door whose shut shape was read, plus those shut shapes
+	skyPolygons.clear();
+	skyPolygons.reserve(polygons.size() + shutModules.size());
+
+	int replacedPolygons = 0;
+
+	for (AlienWaysPolygon const &p : polygons)
+	{
+		if (p.door > 0 && (size_t)p.door < replaced.size() && replaced[(size_t)p.door])
+		{
+			replacedPolygons++;
+			continue;
+		}
+
+		skyPolygons.push_back(p);
+	}
+
+	skyPolygons.insert(skyPolygons.end(), shutModules.begin(), shutModules.end());
+	skyDoorFaces.clear();
+	skyHaveDoorFaces = false;   // nothing is left out as an open door any more: the doors are in as they are shut
+	LogString("AvPx sky: the level for the volumes and the cut: " + std::to_string(skyPolygons.size()) + " polygons, of the " + std::to_string(polygons.size()) + " listed " +
+	          std::to_string(replacedPolygons) + " belonging to doors replaced by those doors' " + std::to_string(shutPolygons) + " polygons at their shut shape (" +
+	          std::to_string(doorFaces.size()) + " of them moving faces), from " + std::to_string(doorsWithFaces) + " of the level's " + std::to_string(doors.size()) + " doors");
 
 	int const count = AvPxRainModuleCount < kAvPxRainMostModules ? AvPxRainModuleCount : kAvPxRainMostModules;
 	std::vector<std::vector<int> > boxes((size_t)count);
