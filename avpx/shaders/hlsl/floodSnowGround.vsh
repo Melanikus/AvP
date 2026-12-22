@@ -8,7 +8,7 @@
 struct VS_INPUT
 {
     float3 Position : POSITION;    // world x, y, z (y grows down), on the floor
-    float4 Tex0     : TEXCOORD0;   // u: how much the snow may stand here (its hold on the slope, 0 to 1); v: 0; the place in the map's picture, 0 to 1
+    float4 Tex0     : TEXCOORD0;   // u: how much the snow may stand here (its hold on the slope, 0 to 1); v: how far the nearest rim is, mm (the shoulder); the place in the map's picture, 0 to 1
     float2 Down     : TEXCOORD1;   // the floor's change of y over a metre, along x and along z
 };
 
@@ -71,6 +71,15 @@ float4 readMap(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
+// floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
+// rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
+float shoulder(float v)
+{
+    float t = saturate(v / 360.0f);
+    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
+}
+
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
@@ -80,7 +89,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike
-    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * saturate(map.g * 2.0f) * hold;
+    float lift = moundHeight(depth, spotNoise(In.Position.xz), In.Position.xz) * saturate(map.g * 2.0f) * hold * shoulder(In.Tex0.y);   // In.Tex0.y: the distance to the nearest rim, mm
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in

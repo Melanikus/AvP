@@ -154,6 +154,7 @@ namespace FloodSnow
 	static const float kStripStandOff = 40.0f;
 
 	// How far a layer floats over its floor so the two never fight for the same depth, in mm
+	static const float kRimFar = 1000.0f;   // mm: a corner of the ground this far from every rim (or with none near it) has the snow's full height (the shoulder, below)
 	static const float kLiftOffFloor = 8.0f;
 
 	// How far each cell's square is grown when it cuts the floor out, in mm: neighbouring cells overlap a little, so the rounding of two cuts along one line
@@ -679,12 +680,332 @@ namespace FloodSnow
 		c.z = z;
 		c.y = FloorPlaneY(f, x, z) - kLiftOffFloor;   // above the floor is less y; the vertex shader lifts it by the snow's depth
 		c.u = PlaceHold(m, floors, floorCount, x, z, FloorHold(f));   // how much the snow may stand here (the shaders take the world's metres from x, z)
-		c.v = 0.0f;
+		c.v = kRimFar;   // how far this corner is from where the snow ends (a rim), in mm: far unless BuildSnowGround finds a rim near it
 		c.depth = (x - (float)m.originX) / ((float)m.cellsX * (float)m.cellSize);   // across the picture, 0 to 1 (a texel's middle is a cell's)
 		c.extra = (z - (float)m.originZ) / ((float)m.cellsZ * (float)m.cellSize);
 		c.downX = -(float)f.faceX / fy * 1000.0f;   // the floor's change of y over a metre
 		c.downZ = -(float)f.faceZ / fy * 1000.0f;
 		return c;
+	}
+
+	// ---- THE SHOULDER: WHERE THE SNOW ENDS IT ENDS ON THE FLOOR (added 2026-12-22 for the AvP port) ----
+	//
+	// His words (relayed): "in real world snow is thinner when it meets the edge right ... the falloff should touch the mesh". So wherever the snowed ground ends, the
+	// snow's thickness goes to nothing exactly at the end, the surface meeting the floor, and the last 36 cm of it are a rounded shoulder: never a lifted sheet ending
+	// in the air with the floor showing under it. It is the ground's own surface, so it has no ends to close, no corners to join and nothing that can come apart.
+	//
+	// A RIM is a stretch of the edge of a floor (at most half a metre long) where, just outside it, there is no other floor of the ground's cells, or only ground that lies
+	// lower by more than kRimStep: a rock's top, a roof's edge, a kerb. (Ground next to one that is HIGHER is no rim: a wall or a step up has the snow lying against
+	// it.) Every corner of the ground carries, in v, its distance to the nearest rim of the same ground in mm (kRimFar from a metre out, or where there is none); the
+	// vertex shader lowers the snow's lift and the pixel shader its lit height by shoulder(v) (floodSnowGround.vsh, floodSnowSnow.psh: keep the two the same, and this):
+	//     shoulder(v) = v >= kShoulder ? 1 : sqrt(1 - (1 - v / kShoulder)^2)      0 at the rim, a quarter circle, the full coat kShoulder in.
+	// So that the lift can follow that curve, a piece of ground beside a rim is cut into bands parallel to it at kShoulderRows' distances (close together near the rim,
+	// where the curve is steepest), made once with the rest of the ground.
+
+	static const float kRimStep = 120.0f;      // mm: ground that lies lower than the floor's by more than this just outside its edge makes that edge a rim
+	static const float kRimProbe = 100.0f;     // mm: how far outside an edge the ground is looked for
+	static const float kRimPiece = 500.0f;     // mm: an edge is judged in stretches of about this length
+	static const float kShoulder = 360.0f;     // mm: how far in from a rim the snow reaches its full height
+	static const float kShoulderRows[9] = { 0.0f, 5.0f, 20.0f, 45.0f, 85.0f, 135.0f, 195.0f, 265.0f, 360.0f };
+	static const int kMostPoly = 32;           // the most corners of a piece while it is cut into bands
+	static const int kMostRimsAPiece = 4;      // the most rims a piece is cut along (the nearest; a piece in a corner of a floor meets two)
+
+	// A stretch of rim, the way out of the floor across it (a unit vector), and the floor whose edge it is
+	struct SnowRimSeg
+	{
+		float ax, az, bx, bz;
+		float outX, outZ;
+		int floor;
+	};
+
+	// For one map: every rim, and for each cell the rims that come within reach of it (kShoulder and the grow past its square)
+	struct SnowRims
+	{
+		std::vector<SnowRimSeg> segs;
+		std::vector<int> start;   // cellsX * cellsZ + 1: cell i's rims are list[start[i] .. start[i + 1])
+		std::vector<int> list;
+	};
+
+	// Whether (x, z) lies inside floor f's outline (a crossing count; the outline is at most kFloodSnowMostCorners corners)
+	inline bool PointInFloor(const FloodSnowFloorView &f, float x, float z)
+	{
+		bool inside = false;
+
+		for (int k = 0, j = f.corners - 1; k < f.corners && f.corners <= kFloodSnowMostCorners; j = k++)
+		{
+			const float xk = (float)f.x[k], zk = (float)f.z[k], xj = (float)f.x[j], zj = (float)f.z[j];
+
+			if (((zk > z) != (zj > z)) && (x < (xj - xk) * (z - zk) / (zj - zk) + xk))
+			{
+				inside = !inside;
+			}
+		}
+
+		return inside;
+	}
+
+	// Is there ground at (x, z) that is no lower than ourY plus kRimStep (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
+	inline bool GroundJoinsAt(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float z,
+	                          float ourY)
+	{
+		const float size = (float)m.cellSize;
+		const int cx = (int)floorf((x - (float)m.originX) / size);
+		const int cz = (int)floorf((z - (float)m.originZ) / size);
+
+		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		{
+			return false;
+		}
+
+		const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+		for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+		{
+			const int gi = inCell.list[(size_t)k];
+
+			if (gi < 0 || gi >= floorCount || gi == self)
+			{
+				continue;
+			}
+
+			const FloodSnowFloorView &g = floors[gi];
+
+			if (PointInFloor(g, x, z) && FloorPlaneY(g, x, z) <= ourY + kRimStep)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	inline void BuildSnowRims(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, SnowRims *rims)
+	{
+		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		const float size = (float)m.cellSize;
+		std::vector<char> done((size_t)floorCount, 0);
+
+		rims->segs.clear();
+
+		for (size_t at = 0; at < cells; at++)
+		{
+			for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+			{
+				const int fi = inCell.list[(size_t)k];
+
+				if (fi < 0 || fi >= floorCount || done[(size_t)fi])
+				{
+					continue;
+				}
+
+				done[(size_t)fi] = 1;
+
+				const FloodSnowFloorView &f = floors[fi];
+				float mx = 0.0f, mz = 0.0f;
+
+				for (int c = 0; c < f.corners; c++)
+				{
+					mx += (float)f.x[c];
+					mz += (float)f.z[c];
+				}
+
+				mx /= (float)f.corners;
+				mz /= (float)f.corners;
+
+				for (int c = 0; c < f.corners; c++)
+				{
+					const int d = (c + 1) % f.corners;
+					const float ax = (float)f.x[c], az = (float)f.z[c], bx = (float)f.x[d], bz = (float)f.z[d];
+					const float ex = bx - ax, ez = bz - az;
+					const float length = sqrtf(ex * ex + ez * ez);
+
+					if (length < 10.0f)
+					{
+						continue;
+					}
+
+					// the way out of the floor across this edge: the edge's normal on the side away from the floor's middle
+					float ox = -ez / length, oz = ex / length;
+
+					if (ox * (ax - mx) + oz * (az - mz) < 0.0f)
+					{
+						ox = -ox;
+						oz = -oz;
+					}
+
+					const int pieces = (int)(length / kRimPiece) + 1;
+
+					for (int p = 0; p < pieces; p++)
+					{
+						const float t0 = (float)p / (float)pieces, t1 = (float)(p + 1) / (float)pieces;
+						const float tm = (t0 + t1) * 0.5f;
+						const float px = ax + ex * tm + ox * kRimProbe, pz = az + ez * tm + oz * kRimProbe;
+
+						if (!GroundJoinsAt(m, floors, floorCount, inCell, fi, px, pz, FloorPlaneY(f, ax + ex * tm, az + ez * tm)))
+						{
+							SnowRimSeg seg = { ax + ex * t0, az + ez * t0, ax + ex * t1, az + ez * t1, ox, oz, fi };
+							rims->segs.push_back(seg);
+						}
+					}
+				}
+			}
+		}
+
+		// for each cell, the rims that can reach into its grown square: each rim is put in the cells its box (grown by the reach) covers
+		const float reach = kShoulder + kSnowGrow;
+		std::vector<std::vector<int>> perCell(cells);
+
+		for (size_t i = 0; i < rims->segs.size(); i++)
+		{
+			const SnowRimSeg &g = rims->segs[i];
+			const float lowX = (g.ax < g.bx ? g.ax : g.bx) - reach, highX = (g.ax < g.bx ? g.bx : g.ax) + reach;
+			const float lowZ = (g.az < g.bz ? g.az : g.bz) - reach, highZ = (g.az < g.bz ? g.bz : g.az) + reach;
+			int cx0 = (int)floorf((lowX - (float)m.originX) / size), cx1 = (int)floorf((highX - (float)m.originX) / size);
+			int cz0 = (int)floorf((lowZ - (float)m.originZ) / size), cz1 = (int)floorf((highZ - (float)m.originZ) / size);
+
+			cx0 = cx0 < 0 ? 0 : cx0;
+			cz0 = cz0 < 0 ? 0 : cz0;
+			cx1 = cx1 >= m.cellsX ? m.cellsX - 1 : cx1;
+			cz1 = cz1 >= m.cellsZ ? m.cellsZ - 1 : cz1;
+
+			for (int cz = cz0; cz <= cz1; cz++)
+			{
+				for (int cx = cx0; cx <= cx1; cx++)
+				{
+					perCell[(size_t)cz * (size_t)m.cellsX + (size_t)cx].push_back((int)i);
+				}
+			}
+		}
+
+		rims->start.assign(cells + 1, 0);
+		rims->list.clear();
+
+		for (size_t at = 0; at < cells; at++)
+		{
+			rims->start[at] = (int)rims->list.size();
+			rims->list.insert(rims->list.end(), perCell[at].begin(), perCell[at].end());
+		}
+
+		rims->start[cells] = (int)rims->list.size();
+	}
+
+	// The distance from (x, z) to the segment (ax, az)-(bx, bz), mm
+	inline float DistanceToSegment(float x, float z, float ax, float az, float bx, float bz)
+	{
+		const float dx = bx - ax, dz = bz - az;
+		const float length2 = dx * dx + dz * dz;
+		float t = length2 > 0.0f ? ((x - ax) * dx + (z - az) * dz) / length2 : 0.0f;
+
+		t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+
+		const float ex = x - (ax + dx * t), ez = z - (az + dz * t);
+		return sqrtf(ex * ex + ez * ez);
+	}
+
+	// Whether rim g is the edge of ground that is the same as floor f's at (x, z): its floor's plane there is within kRimStep of f's
+	inline bool RimIsOfThisGround(const FloodSnowFloorView *floors, const SnowRimSeg &g, const FloodSnowFloorView &f, float x, float z)
+	{
+		return g.floor == (int)(&f - floors) || fabsf(FloorPlaneY(floors[g.floor], x, z) - FloorPlaneY(f, x, z)) <= kRimStep;
+	}
+
+	// How far (x, z) is from the nearest rim of the same ground as floor f, for a corner of a piece in cell at: kRimFar if none is near
+	inline float RimDistance(const SnowRims &rims, const FloodSnowFloorView *floors, const FloodSnowFloorView &f, size_t at, float x, float z)
+	{
+		float best = kRimFar;
+
+		for (int k = rims.start[at]; k < rims.start[at + 1]; k++)
+		{
+			const SnowRimSeg &g = rims.segs[(size_t)rims.list[(size_t)k]];
+
+			if (RimIsOfThisGround(floors, g, f, x, z))
+			{
+				// a corner of the 5 cm the pieces are grown past a rim lies OUTSIDE it: there the snow is nothing (distance 0), whatever its distance to the line
+				const float ex = g.bx - g.ax, ez = g.bz - g.az;
+				const float length2 = ex * ex + ez * ez;
+				const float along = length2 > 0.0f ? ((x - g.ax) * ex + (z - g.az) * ez) / length2 : 0.0f;
+				const bool outside = along >= 0.0f && along <= 1.0f && (x - g.ax) * g.outX + (z - g.az) * g.outZ > 0.0f;
+				const float d = outside ? 0.0f : DistanceToSegment(x, z, g.ax, g.az, g.bx, g.bz);
+
+				best = d < best ? d : best;
+			}
+		}
+
+		return best;
+	}
+
+	// A piece of ground while it is cut into bands
+	struct SnowPoly
+	{
+		float x[kMostPoly], z[kMostPoly];
+		int n;
+	};
+
+	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
+	// with fewer than 3 corners is left with n of 0. Gives back false when the line does not cross the piece (nothing is cut)
+	inline bool CutPoly(const SnowPoly &p, float nx, float nz, float level, SnowPoly *below, SnowPoly *above)
+	{
+		float lowest = 1e30f, highest = -1e30f;
+
+		for (int k = 0; k < p.n; k++)
+		{
+			const float c = nx * p.x[k] + nz * p.z[k];
+			lowest = c < lowest ? c : lowest;
+			highest = c > highest ? c : highest;
+		}
+
+		if (!(lowest < level - 0.01f && highest > level + 0.01f))
+		{
+			return false;
+		}
+
+		below->n = 0;
+		above->n = 0;
+
+		for (int k = 0; k < p.n; k++)
+		{
+			const int j = (k + 1) % p.n;
+			const float ck = nx * p.x[k] + nz * p.z[k] - level;
+			const float cj = nx * p.x[j] + nz * p.z[j] - level;
+
+			if (ck <= 0.0f && below->n < kMostPoly)
+			{
+				below->x[below->n] = p.x[k];
+				below->z[below->n] = p.z[k];
+				below->n++;
+			}
+
+			if (ck >= 0.0f && above->n < kMostPoly)
+			{
+				above->x[above->n] = p.x[k];
+				above->z[above->n] = p.z[k];
+				above->n++;
+			}
+
+			if ((ck < 0.0f && cj > 0.0f) || (ck > 0.0f && cj < 0.0f))
+			{
+				const float t = ck / (ck - cj);
+				const float ix = p.x[k] + (p.x[j] - p.x[k]) * t;
+				const float iz = p.z[k] + (p.z[j] - p.z[k]) * t;
+
+				if (below->n < kMostPoly)
+				{
+					below->x[below->n] = ix;
+					below->z[below->n] = iz;
+					below->n++;
+				}
+
+				if (above->n < kMostPoly)
+				{
+					above->x[above->n] = ix;
+					above->z[above->n] = iz;
+					above->n++;
+				}
+			}
+		}
+
+		below->n = below->n < 3 ? 0 : below->n;
+		above->n = above->n < 3 ? 0 : above->n;
+		return true;
 	}
 
 	// The ground the snow of map m lies on (see the top of this part), made once: every floor in every cell of the band, cut to that cell, grown
@@ -698,6 +1019,9 @@ namespace FloodSnow
 		}
 
 		const float size = (float)m.cellSize;
+		SnowRims rims;
+
+		BuildSnowRims(m, floors, floorCount, inCell, &rims);
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -736,16 +1060,104 @@ namespace FloodSnow
 						continue;
 					}
 
-					const FloodSnowCorner first = SnowGroundCorner(m, floors, floorCount, f, px[0], pz[0]);
-					FloodSnowCorner previous = SnowGroundCorner(m, floors, floorCount, f, px[1], pz[1]);
+					// THE SHOULDER'S BANDS: a piece beside a rim of its own ground is cut into bands parallel to it (kShoulderRows from it, inward, on the floor's
+					// side), so the lift can follow the shoulder's curve; every corner then carries its distance to the nearest rim (RimDistance)
+					std::vector<SnowPoly> pieces(1);
 
-					for (int c = 2; c < n; c++)
+					pieces[0].n = n;
+					memcpy(pieces[0].x, px, sizeof(float) * (size_t)n);
+					memcpy(pieces[0].z, pz, sizeof(float) * (size_t)n);
+
 					{
-						const FloodSnowCorner now = SnowGroundCorner(m, floors, floorCount, f, px[c], pz[c]);
-						out->push_back(first);
-						out->push_back(previous);
-						out->push_back(now);
-						previous = now;
+						float cx0 = 0.0f, cz0 = 0.0f;
+
+						for (int c = 0; c < n; c++)
+						{
+							cx0 += px[c];
+							cz0 += pz[c];
+						}
+
+						cx0 /= (float)n;
+						cz0 /= (float)n;
+
+						int cutAlong = 0;
+
+						for (int r = rims.start[at]; r < rims.start[at + 1] && cutAlong < kMostRimsAPiece; r++)
+						{
+							const SnowRimSeg &g = rims.segs[(size_t)rims.list[(size_t)r]];
+
+							if (!RimIsOfThisGround(floors, g, f, cx0, cz0) || DistanceToSegment(cx0, cz0, g.ax, g.az, g.bx, g.bz) > size)
+							{
+								continue;
+							}
+
+							const float ex = g.bx - g.ax, ez = g.bz - g.az;
+							const float length = sqrtf(ex * ex + ez * ez);
+
+							if (length < 1.0f)
+							{
+								continue;
+							}
+
+							// the line's unit normal, pointing from the rim into the floor (toward the piece's middle)
+							float lx = -ez / length, lz = ex / length;
+
+							if (lx * (cx0 - g.ax) + lz * (cz0 - g.az) < 0.0f)
+							{
+								lx = -lx;
+								lz = -lz;
+							}
+
+							const float base = lx * g.ax + lz * g.az;
+
+							for (float const row : kShoulderRows)
+							{
+								std::vector<SnowPoly> cuts;
+
+								for (SnowPoly const &piece : pieces)
+								{
+									SnowPoly below, above;
+
+									if (!CutPoly(piece, lx, lz, base + row, &below, &above))
+									{
+										cuts.push_back(piece);
+										continue;
+									}
+
+									if (below.n >= 3)
+									{
+										cuts.push_back(below);
+									}
+
+									if (above.n >= 3)
+									{
+										cuts.push_back(above);
+									}
+								}
+
+								pieces.swap(cuts);
+							}
+
+							cutAlong++;
+						}
+					}
+
+					for (SnowPoly const &piece : pieces)
+					{
+						FloodSnowCorner corners[kMostPoly];
+
+						for (int c = 0; c < piece.n; c++)
+						{
+							corners[c] = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
+							corners[c].v = RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]);
+						}
+
+						for (int c = 2; c < piece.n; c++)
+						{
+							out->push_back(corners[0]);
+							out->push_back(corners[c - 1]);
+							out->push_back(corners[c]);
+						}
 					}
 				}
 			}

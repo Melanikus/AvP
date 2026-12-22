@@ -288,7 +288,7 @@ namespace
 	unsigned framesDrawn = 0;
 	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
 	const unsigned kLightEveryFrames = 30;      // the level's light on the snow is read again at most this often (lights flicker and move, slowly)
-	const bool kDrawDrapes = true;   // the cornices over roof and ledge edges (BuildSnowDrapes): the first drapes stood as boxy slabs and were off; this rounded cornice is on, to be judged by eye
+	const bool kDrawDrapes = false;   // the cornices over roof and ledge edges (BuildSnowDrapes): OFF. Separate edge pieces (the drapes, then the cornices) kept coming apart at their ends and corners; the edge is now the ground snow itself, rounded down to the floor (the shoulder, flood_snow_view.h). The cornice code stays
 	double snowBuildMsMost = 0.0, snowBuildMsSum = 0.0;   // how long the snow's remakes took, for the log
 	unsigned snowBuilds = 0;
 
