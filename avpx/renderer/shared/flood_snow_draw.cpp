@@ -296,6 +296,7 @@ namespace
 	const FloodSnowWallView *wallsBuiltFrom = nullptr;   // the wall list it was made from, and its length: made again only for a new one
 	int wallsBuiltCount = 0;
 	unsigned wallsBuiltCut = 0;                         // the cut it took its feet from (FloodSnowSource cutGroundVersion): made again for a new one
+	float wallsBuiltWinding = 0.0f;                     // the ground's winding the coat's fans were turned by: made again when it changes (the cut cover switched on or off by J)
 	float groundWinding = 0.0f;                         // the cut's ground's winding (FloodSnow::GroundWinding, +1 or -1), measured once for each cut made; 0: no cut's ground is on the card
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
@@ -530,11 +531,13 @@ namespace
 		skyVolumesOnCard = 0xFFFFFFFFu;
 		Release(cutGroundLayer);
 		cutGroundOnCard = 0xFFFFFFFFu;
+		groundWinding = 0.0f;
 		Release(strips);
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
 		wallsBuiltCount = 0;
 		wallsBuiltCut = 0;
+		wallsBuiltWinding = 0.0f;
 		buffersDevice = nullptr;
 		indices32 = 0;   // a new device is asked again
 		cardMostIndex = 0;
@@ -1817,11 +1820,15 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			TellEdgeDistances(mesh);
 		}
 	}
+	else
+	{
+		groundWinding = 0.0f;   // no cut ground on the card (no cut, or capped): nothing is culled and no wall is turned
+	}
 
 	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again), and again when the cut is made anew (each face's foot
 	// takes the cut's answer, WallFeetKept)
 	if (source->snow && source->walls && source->wallCount > 0 &&
-	    (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || source->cutGroundVersion != wallsBuiltCut || !wallSnow.made))
+	    (source->walls != wallsBuiltFrom || source->wallCount != wallsBuiltCount || source->cutGroundVersion != wallsBuiltCut || wallsBuiltWinding != groundWinding || !wallSnow.made))
 	{
 		made.clear();
 		std::vector<unsigned char> footKept;
@@ -1834,6 +1841,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
 		wallsBuiltCut = source->cutGroundVersion;
+		wallsBuiltWinding = groundWinding;
 	}
 
 	// the strips: from the edges, whenever their number or what runs over changes (a cheap sum of both)
