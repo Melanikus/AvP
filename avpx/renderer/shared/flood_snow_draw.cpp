@@ -784,6 +784,26 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
 		}
 
+		// THE GROUND'S SNOW WRITES ITS DEPTH: what lies under its top is hidden by it. Without this, the side snow on a small step or seam buried under the
+		// ground's snow (drawn after it, and tested only against the level) showed through it as thin bright lines. Only with the alpha test on (the stencil's
+		// case above), so a bare pixel (alpha 0) writes nothing. Its depth is pushed a hair away (a bias), so what lies on its very top (a cornice going on
+		// from it) still draws over it.
+		DWORD biasWas = 0, slopeBiasWas = 0;
+
+		if (stencil)
+		{
+			device->GetRenderState(D3DRS_DEPTHBIAS, &biasWas);
+			device->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slopeBiasWas);
+			float const bias = 0.00002f, slopeBias = 2.0f;   // the card takes these floats' bits as its DWORD settings
+			DWORD biasBits = 0, slopeBiasBits = 0;
+			static_assert(sizeof(DWORD) == sizeof(float), "a render state holds a float's bits");
+			memcpy(&biasBits, &bias, sizeof(biasBits));
+			memcpy(&slopeBiasBits, &slopeBias, sizeof(slopeBiasBits));
+			device->SetRenderState(D3DRS_DEPTHBIAS, biasBits);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slopeBiasBits);
+			ChangeZWriteEnable(ZWRITE_ENABLED);
+		}
+
 		// each map's own picture, to both of the snow's shaders (the pixel shader's stage 0 and the vertex shader's first sampler), read bilinearly and
 		// held at its edges; the card's sampler settings are put back after
 		DWORD const samplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
@@ -852,6 +872,14 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
+		}
+
+		// the ground's snow back to writing no depth (the passes after it draw as before), and the bias it had put back
+		if (stencil)
+		{
+			ChangeZWriteEnable(ZWRITE_DISABLED);
+			device->SetRenderState(D3DRS_DEPTHBIAS, biasWas);
+			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, slopeBiasWas);
 		}
 
 		// THE CORNICES (flood_snow_view.h BuildSnowDrapes): a rounded overhang of snow over the roofs' and ledges' edges, going on from the ground's own snow,

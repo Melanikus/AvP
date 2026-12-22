@@ -133,7 +133,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the snow's fine grain on it
     float2 uv = In.Tex0.xy;
     float grain = valueNoise(uv * 9.0f);
-    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (frac(grain * 7.0f) - 0.5f) * 0.08f));
+    float grainAcross = valueNoise(uv * 9.0f + float2(5.3f, 9.1f));   // a second smooth noise for the other way (a frac of the first cut it into rings)
+    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (grainAcross - 0.5f) * 0.08f));
 
     // A KEY LIGHT: low and from one side, so a slope reads; wrapped (half-Lambert) and a little sharpened, so the side away from it is shaded, not black
     float3 key = normalize(float3(0.6f, -0.5f, 0.4f));   // toward the light (y grows down: up is -y)
