@@ -118,6 +118,8 @@ namespace
 		IDirect3DTexture9 *map = nullptr;       // the map's picture on the card, a texel a cell: red the snow's depth, green open to the sky, blue the light
 		unsigned mapVersion = 0xFFFFFFFFu;      // the map's version the picture was last written from
 		bool mapLightNew = false;               // the light was read again since the picture was written
+		IDirect3DTexture9 *openFine = nullptr;  // the fine open mask on the card (25 cm a texel; WriteOpenFine), for the snow's edge; null: the picture's green
+		bool openFineTried = false;             // written (or found unusable) once: the mask is made once per map
 		LayerBuffer drapes;                     // the snow curling over this map's lips (BuildSnowDrapes), made once
 		int drapesMadeForEdges = -1;            // how many edges the source had when they were made
 	};
@@ -324,8 +326,14 @@ namespace
 
 		D3DLOCKED_RECT locked;
 
-		if (FAILED(trailMap->LockRect(0, &locked, NULL, 0)) || !locked.pBits)
+		if (FAILED(trailMap->LockRect(0, &locked, NULL, 0)))
 		{
+			return false;
+		}
+
+		if (!locked.pBits || locked.Pitch < (INT)((size_t)trail.size * sizeof(uint16_t)))   // a row must hold a row of the trail
+		{
+			trailMap->UnlockRect(0);
 			return false;
 		}
 
@@ -339,6 +347,53 @@ namespace
 
 		trailMap->UnlockRect(0);
 		trailVersion = trail.version;
+		return true;
+	}
+
+	// THE SNOW'S EDGE AT 25 CM: the build-up's fine open mask (each 25 cm of the map, open to the sky or not), as an 8-bit picture on the card for the
+	// snow's pixel shader (floodSnowSnow.psh's Fine, stage 2). Where the sky closes along a line off the map's 1 m grid (a roof's diagonal edge), the
+	// cells' own open flag made the snow's edge a staircase of 1 m teeth; read from this, the teeth are 25 cm and blended away. Written once per map.
+	// A map without a mask, or a card without L8, keeps the picture's green (the 1 m edge).
+	static const int kMostFineSide = 4096;   // texels: the most along either side the mask may have (a card's own limit is about there)
+
+	bool WriteOpenFine(LPDIRECT3DDEVICE9 device, const FloodSnowModuleView &m, ModuleBuffers &mb)
+	{
+		// the view is checked before a byte is copied: a mask, 1 to 8 subcells a cell, and a size inside the limit
+		if (!m.openFine || m.fine < 1 || m.fine > 8 || m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kMostFineSide / m.fine || m.cellsZ > kMostFineSide / m.fine)
+		{
+			return false;
+		}
+
+		const UINT width = (UINT)(m.cellsX * m.fine);
+		const UINT height = (UINT)(m.cellsZ * m.fine);
+
+		if (mb.openFine)
+		{
+			mb.openFine->Release();
+			mb.openFine = nullptr;
+		}
+
+		if (FAILED(device->CreateTexture(width, height, 1, 0, D3DFMT_L8, D3DPOOL_MANAGED, &mb.openFine, NULL)))
+		{
+			mb.openFine = nullptr;
+			return false;
+		}
+
+		D3DLOCKED_RECT locked;
+
+		if (FAILED(mb.openFine->LockRect(0, &locked, NULL, 0)) || !locked.pBits || locked.Pitch < (INT)width)
+		{
+			mb.openFine->Release();
+			mb.openFine = nullptr;
+			return false;
+		}
+
+		for (UINT z = 0; z < height; z++)
+		{
+			memcpy((uint8_t *)locked.pBits + (size_t)z * (size_t)locked.Pitch, m.openFine + (size_t)z * (size_t)width, (size_t)width);
+		}
+
+		mb.openFine->UnlockRect(0);
 		return true;
 	}
 
@@ -364,6 +419,12 @@ namespace
 			{
 				m.second.map->Release();
 				m.second.map = nullptr;
+			}
+
+			if (m.second.openFine)
+			{
+				m.second.openFine->Release();
+				m.second.openFine = nullptr;
 			}
 		}
 
@@ -535,6 +596,14 @@ void AvPxFloodSnow_DrawOnCard()
 				worked = true;
 			}
 
+			// the fine open mask, once (a map without one, or a card that won't take it, keeps the picture's green for the edge)
+			if (!mb.openFineTried)
+			{
+				mb.openFineTried = true;
+				WriteOpenFine(device, m, mb);
+				worked = true;
+			}
+
 			// the drapes over this map's lips (flood_snow_view.h BuildSnowDrapes): a fixed profile, made once, sized on the card from the picture
 			if (kDrawDrapes && source->snow && (!mb.drapes.made || mb.drapesMadeForEdges != source->edgeCount))
 			{
@@ -658,6 +727,7 @@ void AvPxFloodSnow_DrawOnCard()
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
 	R_SetTexture(0, NO_TEXTURE);
 	R_SetTexture(1, NO_TEXTURE);   // stage 1 takes the trail map below and is left empty after, so the game's record of it says empty too
+	R_SetTexture(2, NO_TEXTURE);   // stage 2 the fine open mask, the same way
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -718,11 +788,11 @@ void AvPxFloodSnow_DrawOnCard()
 		// held at its edges; the card's sampler settings are put back after
 		DWORD const samplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
 		DWORD const samplerWanted[5] = { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
-		// (and the trail map's, stage 1, read the same way)
-		DWORD const samplers[3] = { 0, D3DVERTEXTEXTURESAMPLER0, 1 };
-		DWORD samplerWas[3][5];
+		// (and the trail map's, stage 1, and the fine open mask's, stage 2, read the same way)
+		DWORD const samplers[4] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2 };
+		DWORD samplerWas[4][5];
 
-		for (int s = 0; s < 3; s++)
+		for (int s = 0; s < 4; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
@@ -768,6 +838,17 @@ void AvPxFloodSnow_DrawOnCard()
 			float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
 			device->SetVertexShaderConstantF(8, mapSize, 1);
 			device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
+
+			// floodSnowSnow.psh's FineSize and FineOn: the fine open mask's texels, and 1 to read the snow's edge from it (0: from the picture's green)
+			const bool fine = m.second.openFine != nullptr && view.fine >= 1;
+			float const fineX = fine ? (float)(view.cellsX * view.fine) : 1.0f;
+			float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
+			float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
+			float const fineOn[4] = { fine ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+			device->SetPixelShaderConstantF(6, fineSize, 1);
+			device->SetPixelShaderConstantF(7, fineOn, 1);
+			device->SetTexture(2, fine ? m.second.openFine : NULL);
+
 			device->SetTexture(0, m.second.map);
 			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 			Draw(device, m.second.snow);
@@ -939,8 +1020,9 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE (set above), so it matches again
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(1, NULL);
+		device->SetTexture(2, NULL);
 
-		for (int s = 0; s < 3; s++)
+		for (int s = 0; s < 4; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
