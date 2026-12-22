@@ -61,6 +61,7 @@
 #include "save_checks.h"
 #include "save_level_record.h"
 #include "save_layout_map.h"   // the save file's one layout, on every build (added 2026-12-22 for the AvP port)
+#include "save_layout_convert.h"   // SaveLayout_CopyWithSpare
 #include "huffman.hpp"
 #include "FmvCutscenes.h"
 #define UseLocalAssert TRUE
