@@ -15,14 +15,17 @@
 #include "sky_volumes.h"
 #include "snow_area.h"
 #include "snow_cover.h"   // AvPxSnowWallFoot_Keep: whether the snow keeps its height at a wall's foot
+#include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <set>
 #include <string.h>
 #include <string>
+#include <unordered_map>
 
 std::vector<AvPxRoofMap> AvPxRainRoofs;
 std::vector<FloodSnowCorner> AvPxSkyVolumes;
@@ -364,6 +367,8 @@ bool AvPxSnowCutSize_Set(long millimetres)
 	return FloodSnow::SetGridCell((float)millimetres);
 }
 
+static void TellSnowBreaks();   // below: the breaks in the snow's mesh, counted at load
+
 void AvPxSnowCut_Make()
 {
 	AvPxSnowCutCorners.clear();
@@ -628,9 +633,111 @@ void AvPxSnowCut_Make()
 
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
-	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam, " + std::to_string(fine.stepCorners) +
+	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +
+	          " of one floor within 1 mm), " + std::to_string(fine.stepCorners) +
 	          " corners given across a step and " + std::to_string(fine.stepSkirts) + " skirts up the steps (2 to 45 cm), " + std::to_string(fine.stepsCapped) + " left for the caps; the outline: " +
 	          std::to_string(fine.outlineEdges) + " open edges (" + std::to_string((long long)(fine.outlineMm / 1000.0)) + " m), every corner's v measured to them, the snow on them lying on its floor; " +
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
+
+	TellSnowBreaks();
+}
+
+// THE BREAKS IN THE SNOW'S MESH, COUNTED (asked: "There should be zero green everywhere"; a break is where the mesh opens where the cut's area does not end).
+// Every open edge of the ground made (an edge of one triangle only) is held against the cut's own outline (AvPxSnowCutOutline: the floors' ends, the cover
+// edges, the wall feet): one lying on a segment of it (both ends within kOnOutline seen from above) is where the snow really ends; any other is a break the
+// mesh made by itself (two pieces not joined). Once, at load: how many and how long, how many stand straight up (no length seen from above: a corner pair
+// at one place), and the nearest to the probe's place when it is set (-rendersnowprobe), else the longest, up to 12, each with its ends. A log only.
+static void TellSnowBreaks()
+{
+	static const float kOnOutline = 2.0f;   // mm
+	static const float kCell = 1000.0f;     // mm: the squares the outline is listed in
+
+	FloodSnow::SnowMesh mesh;
+	mesh.corners = AvPxSnowCutCorners;
+	mesh.indices = AvPxSnowCutIndices;
+
+	std::vector<FloodSnow::SnowOpenEdge> open;
+	FloodSnow::FindOpenEdges(mesh, &open);
+
+	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+	std::unordered_map<uint64_t, std::vector<size_t> > outlineBy;
+
+	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
+	{
+		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+		int const cx0 = (int)floorf((fminf(s.ax, s.bx) - kOnOutline) / kCell), cx1 = (int)floorf((fmaxf(s.ax, s.bx) + kOnOutline) / kCell);
+		int const cz0 = (int)floorf((fminf(s.az, s.bz) - kOnOutline) / kCell), cz1 = (int)floorf((fmaxf(s.az, s.bz) + kOnOutline) / kCell);
+
+		for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
+		{
+			for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+			{
+				outlineBy[keyOf(cx, cz)].push_back(k);
+			}
+		}
+	}
+
+	struct Break
+	{
+		float score;   // the distance to the probe's place (when set), else minus the length: the smallest first
+		size_t edge;
+	};
+
+	std::vector<Break> breaks;
+	long long onOutline = 0, upright = 0;
+	double breakMm = 0.0;
+	bool const probing = AvPxSnowProbe().set;
+
+	for (size_t i = 0; i < open.size(); i++)
+	{
+		FloodSnowCorner const &a = mesh.corners[open[i].a], &b = mesh.corners[open[i].b];
+		float const length = sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z));
+		bool on = false;
+		auto const list = outlineBy.find(keyOf((int)floorf(a.x / kCell), (int)floorf(a.z / kCell)));
+
+		if (list != outlineBy.end())
+		{
+			for (size_t const k : list->second)
+			{
+				AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
+
+				if (FloodSnow::DistanceToSegment(a.x, a.z, s.ax, s.az, s.bx, s.bz) <= kOnOutline && FloodSnow::DistanceToSegment(b.x, b.z, s.ax, s.az, s.bx, s.bz) <= kOnOutline)
+				{
+					on = true;
+					break;
+				}
+			}
+		}
+
+		if (on)
+		{
+			onOutline++;
+			continue;
+		}
+
+		if (length < 0.5f)
+		{
+			upright++;
+			continue;
+		}
+
+		breakMm += (double)length;
+		float const mx = 0.5f * (a.x + b.x) - AvPxSnowProbe().x, mz = 0.5f * (a.z + b.z) - AvPxSnowProbe().z;
+		breaks.push_back({ probing ? sqrtf(mx * mx + mz * mz) : -length, i });
+	}
+
+	LogString("AvPx snow breaks: " + std::to_string(open.size()) + " open edges in the ground, " + std::to_string(onOutline) + " on the cut's outline (where the snow ends), " +
+	          std::to_string(breaks.size()) + " BREAKS off it (" + std::to_string((long long)breakMm) + " mm in all: two pieces not joined), " + std::to_string(upright) +
+	          " standing straight up (a corner pair at one place)" + (breaks.empty() ? "" : std::string("; ") + (probing ? "the nearest to the probe:" : "the longest:")));
+
+	size_t const shown = breaks.size() < 12 ? breaks.size() : 12;
+	std::partial_sort(breaks.begin(), breaks.begin() + (std::ptrdiff_t)shown, breaks.end(), [](Break const &l, Break const &r) { return l.score < r.score; });
+
+	for (size_t k = 0; k < shown; k++)
+	{
+		FloodSnowCorner const &a = mesh.corners[open[breaks[k].edge].a], &b = mesh.corners[open[breaks[k].edge].b];
+		LogString("AvPx snow breaks: " + std::to_string((int)a.x) + " " + std::to_string((int)a.y) + " " + std::to_string((int)a.z) + " to " + std::to_string((int)b.x) + " " +
+		          std::to_string((int)b.y) + " " + std::to_string((int)b.z) + " (" + std::to_string((int)sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z))) + " mm)");
+	}
 }
