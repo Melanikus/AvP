@@ -5,7 +5,8 @@
 # projects/windows/msvc-pin.props, so the version is written in one place only. Get-MsvcPinBuild <the repository's root> gives the compiler's pinned build
 # (as 36263, AvpxMsvcBuild there: Microsoft re-services a toolset under the same folder name, so the folder alone doesn't pin the compiler).
 # Get-MsvcPinFolder <Visual Studio's folder> <version> gives that MSVC's folder (VC\Tools\MSVC\<version>) and stops the script if it isn't
-# installed, or if its compiler or linker is another build than the pinned one: nothing ever falls back to another compiler.
+# installed, or if its compiler or linker is another build than the pinned one (the 32-bit ones, Hostx64\x86, and the 64-bit ones, Hostx64\x64, when they are there): nothing ever falls
+# back to another compiler.
 #
 # Install-PinnedVcpkgProgram <vcpkg's folder> fetches the vcpkg program and lets it run only if its SHA-256 is the pinned one and it carries Microsoft's valid
 # signature (it says, below, why vcpkg's own bootstrap isn't used: it checks neither). Added 2026-12-21 for the AvP port, from the branch of 2026-12-05.
@@ -44,10 +45,18 @@ function Get-MsvcPinFolder([string]$visualStudio, [string]$version)
     # The pinned build is read from the msvc-pin.props of the repository this file is in (it is that repository's tools folder), so no caller
     # passes it and none can pass another
     $build = Get-MsvcPinBuild (Split-Path -Parent $PSScriptRoot)
-    $have = "compiler build $(Get-MsvcToolBuild $compiler), linker build $(Get-MsvcToolBuild $linker)"
+    # The 64-bit compiler and linker (Hostx64\x64) build the 64-bit programs (the 64-bit game, the sanitizer's 64-bit run) and vcpkg's own tools. They are one build with the 32-bit
+    # ones when Microsoft serves the toolset whole, and nothing here said so: when they are there they are read the same way, so a toolset with two builds in it is caught too
+    $programs = @(
+        @{ what = 'compiler'; path = $compiler },
+        @{ what = 'linker'; path = $linker },
+        @{ what = 'x64 compiler'; path = (Join-Path $folder 'bin\Hostx64\x64\cl.exe') },
+        @{ what = 'x64 linker'; path = (Join-Path $folder 'bin\Hostx64\x64\link.exe') }
+    ) | Where-Object { Test-Path -LiteralPath $_.path -PathType Leaf }
+    $have = (@($programs | ForEach-Object { "$($_.what) build $(Get-MsvcToolBuild $_.path)" }) -join ', ')
     # On GitHub (GITHUB_ACTIONS "true"), where what ships is built, another build stops the script; on a machine of ours it is a warning, and the
     # script goes on (projects/windows/msvc-pin.props says why: the owner's "enforce on CI, warn locally")
-    if ((Get-MsvcToolBuild $compiler) -ne $build -or (Get-MsvcToolBuild $linker) -ne $build)
+    if (@($programs | Where-Object { (Get-MsvcToolBuild $_.path) -ne $build }).Count -gt 0)
     {
         if ($env:GITHUB_ACTIONS -ceq 'true')
         {

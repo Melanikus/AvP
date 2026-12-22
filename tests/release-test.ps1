@@ -4497,6 +4497,87 @@ $setUpFunction = [regex]::Match($sanitizerText, '(?ms)^function Get-SetUpProblem
 Check ($sanitizerText.Contains('[ValidateSet(''both'', ''build'', ''run'', IgnoreCase = $false)][string]$Mode = ''both''') -and $sanitizerText.Contains('if ($Mode -ceq ''build'')') -and $sanitizerText.Contains('if ($Mode -ceq ''run'')')) 'sanitize.ps1 can build a test and run it as two steps, and does both when no mode is given'
 Check ($sanitizerJob.Contains('''-Platform'', $env:PLATFORM, ''-Mode'', ''build'')') -and $sanitizerJob.Contains('-File ./tests/takeouts/sanitize.ps1 $test -Platform $env:PLATFORM -Mode run') -and $sanitizerJob.Contains('$width = [Math]::Min(4, [Environment]::ProcessorCount)') -and ($sanitizerJob.IndexOf('''-Mode'', ''build'')') -lt $sanitizerJob.IndexOf('-Mode run'))) 'tests.yml: a part of the sanitizer tests builds its tests side by side first (at most four), then runs them one after the other, each in a PowerShell of its own'
 Check ($setUpFunction -ne '') 'sanitize.ps1 has the function that says whether this window is set up'
+# THE 64-BIT COMPILER IS THE PINNED BUILD TOO (2026-12-21): Get-MsvcPinFolder read the 32-bit compiler and linker only, and the 64-bit game and the sanitizer's 64-bit run are made by Hostx64\x64.
+# A stand-in Visual Studio folder with the four programs (empty files) and the build of each said by a stand-in of Get-MsvcToolBuild (the real one reads a program's version): nothing is installed or run.
+$pinFolderSaid = & {
+    . (Join-Path $repository 'tools/msvc-pin-version.ps1')
+    $pinnedBuild = Get-MsvcPinBuild $repository
+    $buildOf = @{}
+    function Get-MsvcToolBuild([string]$program) { return $buildOf[$program] }
+    $fakeVs = Join-Path ([System.IO.Path]::GetTempPath()) ('fake-vs-' + [guid]::NewGuid().ToString('N'))
+    $toolsFolder = Join-Path $fakeVs 'VC\Tools\MSVC\14.99.99999\bin'
+    $programs = @{ x86cl = 'Hostx64\x86\cl.exe'; x86link = 'Hostx64\x86\link.exe'; x64cl = 'Hostx64\x64\cl.exe'; x64link = 'Hostx64\x64\link.exe' }
+    foreach ($relative in $programs.Values) { New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $toolsFolder $relative)) | Out-Null; [System.IO.File]::WriteAllText((Join-Path $toolsFolder $relative), '') }
+    function Try-Folder([string]$x64Compiler, [string]$onGitHub) {
+        foreach ($name in $programs.Keys) { $buildOf[(Join-Path $toolsFolder $programs[$name])] = $pinnedBuild }
+        $buildOf[(Join-Path $toolsFolder $programs.x64cl)] = $x64Compiler
+        $kept = $env:GITHUB_ACTIONS
+        $env:GITHUB_ACTIONS = $onGitHub
+        try { $folder = Get-MsvcPinFolder $fakeVs '14.99.99999' 3>$null; @{ Threw = $false; Said = [string]$folder } } catch { @{ Threw = $true; Said = $_.Exception.Message } } finally { $env:GITHUB_ACTIONS = $kept }
+    }
+    $answer = @{}
+    $answer.Whole = Try-Folder $pinnedBuild 'true'
+    $answer.Other64OnGitHub = Try-Folder '1' 'true'
+    $answer.Other64Here = Try-Folder '1' ''
+    Remove-Item -LiteralPath (Join-Path $toolsFolder 'Hostx64\x64') -Recurse -Force
+    $answer.NoSixtyFour = Try-Folder $pinnedBuild 'true'
+    Remove-Item -LiteralPath $fakeVs -Recurse -Force
+    $answer
+}
+Check (-not $pinFolderSaid.Whole.Threw -and -not $pinFolderSaid.Other64Here.Threw) 'Get-MsvcPinFolder takes a toolset whose 32-bit and 64-bit compilers and linkers are all the pinned build, and on a machine of ours goes on (with a warning) when the 64-bit compiler is another build'
+Check ($pinFolderSaid.Other64OnGitHub.Threw -and $pinFolderSaid.Other64OnGitHub.Said.Contains('x64 compiler build 1') -and $pinFolderSaid.Other64OnGitHub.Said.Contains('Microsoft re-serviced the toolset')) 'and on GitHub it stops when only the 64-bit compiler is another build, naming it'
+Check (-not $pinFolderSaid.NoSixtyFour.Threw) 'and a folder with no 64-bit programs is read as before (install-msvc-pin.ps1 is the one that asks for them)'
+# A RUN TAKES ONLY A FINISHED BUILD (2026-12-21): -Mode run needs the program, the sanitizer's library and build-seconds.txt, which a build writes last, after every check of it.
+# sanitize.ps1 -Mode run is started on a folder that has the first two and not the third (no compiler is used: the refusal comes before anything is set up), then on one with all three but no program
+$runFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('sanitize-run-' + [guid]::NewGuid().ToString('N'))
+$keptRunnerTemp = $env:RUNNER_TEMP
+$env:RUNNER_TEMP = $runFolder
+$runOut = Join-Path $runFolder 'avp-sanitize\fail_test'
+New-Item -ItemType Directory -Path $runOut -Force | Out-Null
+foreach ($file in 't.exe', 'clang_rt.asan_dynamic-i386.dll') { [System.IO.File]::WriteAllText((Join-Path $runOut $file), '') }
+$powershellProgram = (Get-Process -Id $PID).Path
+$unfinishedSaid = (& $powershellProgram -NoProfile -NonInteractive -File (Join-Path $repository 'tests/takeouts/sanitize.ps1') fail_test -Mode run 2>&1 | Out-String)
+$unfinishedCode = $LASTEXITCODE
+Remove-Item -LiteralPath (Join-Path $runOut 't.exe') -Force
+[System.IO.File]::WriteAllText((Join-Path $runOut 'build-seconds.txt'), '1')
+$noProgramSaid = (& $powershellProgram -NoProfile -NonInteractive -File (Join-Path $repository 'tests/takeouts/sanitize.ps1') fail_test -Mode run 2>&1 | Out-String)
+$noProgramCode = $LASTEXITCODE
+$env:RUNNER_TEMP = $keptRunnerTemp
+Remove-Item -LiteralPath $runFolder -Recurse -Force
+Check ($unfinishedCode -eq 2 -and $unfinishedSaid.Contains('there is no build of fail_test to run: build-seconds.txt isn''t in')) 'sanitize.ps1 -Mode run refuses a folder with a program and the sanitizer''s library but no build-seconds.txt (a build that stopped part way), and gives back 2'
+Check ($noProgramCode -eq 2 -and $noProgramSaid.Contains('there is no build of fail_test to run: t.exe isn''t in')) 'and one with no program, and gives back 2'
+# A BUILD THAT FAILS DOES NOT STOP THE PART (2026-12-21): its test is named and its run is skipped, and the other builds finish, so a run shows every test that needs work.
+# The step's own function Complete-Build is taken out of tests.yml and tried on a build that failed and on one that passed (a stand-in for each process; nothing is built or killed).
+$completeBuild = [regex]::Match($sanitizerJob, '(?ms)^ {10}function Complete-Build.*?^ {10}\}\n').Value
+$buildsSaid = & {
+    $notPassed = [System.Collections.Generic.List[string]]::new()
+    $didNotBuild = [System.Collections.Generic.HashSet[string]]::new()
+    $standIn = { param($test, $exitCode) $process = [pscustomobject]@{ ExitCode = $exitCode; HasExited = $false; Killed = $false }; Add-Member -InputObject $process -MemberType ScriptMethod -Name WaitForExit -Value { } ; Add-Member -InputObject $process -MemberType ScriptMethod -Name Kill -Value { param($tree) $this.Killed = $true }; @{ Test = $test; Log = (Join-Path ([System.IO.Path]::GetTempPath()) 'no-such-build-log.txt'); Process = $process } }
+    $answer = @{ Stopped = $false }
+    if ($completeBuild -ne '')
+    {
+        Invoke-Expression $completeBuild
+        $bad = & $standIn 'bad_test' 1
+        $other = & $standIn 'other_test' 0
+        $good = & $standIn 'good_test' 0
+        try { Complete-Build $bad @($other.Process) | Out-Null; Complete-Build $good @() | Out-Null } catch { $answer.Stopped = $true }
+        $answer.NotPassed = @($notPassed)
+        $answer.DidNotBuild = @($didNotBuild)
+        $answer.OtherKilled = $other.Process.Killed
+    }
+    $answer
+}
+Check ($completeBuild -ne '' -and -not $buildsSaid.Stopped -and @($buildsSaid.NotPassed).Count -eq 1 -and $buildsSaid.NotPassed[0].StartsWith('bad_test (') -and @($buildsSaid.DidNotBuild) -ceq 'bad_test' -and -not $buildsSaid.OtherKilled) 'a build that fails is named in the list of tests that did not pass and in the list of tests that did not build, and neither stops the part nor stops another build; one that builds is in neither'
+Check ($sanitizerJob.Contains('if ($didNotBuild.Contains($test)) { continue }') -and -not $sanitizerJob.Contains('the part stops here') -and -not $sanitizerJob.Contains('.Kill($true)') -and $sanitizerJob.Contains('Every test of the part is built, and every test that built is run, even after one fails')) 'and the runs skip a test that did not build, and the step says what it does (it no longer stops at the first build that fails)'
+# A TEST BUILT BY A PART DOES NOT INSTALL THE COMPILER AGAIN (2026-12-21): the workflow's step before the part's tests installs it once; sanitize.ps1 -Mode build only reads it, and Get-MsvcPinFolder stops it, saying why, if it isn't there
+$installCall = '& (Join-Path $repository ''tools/install-msvc-pin.ps1'')'
+Check ($sanitizerText.Contains('$installsHere = ($env:GITHUB_ACTIONS -eq ''true'') -and ($Mode -cne ''build'')') -and ([regex]::Matches($sanitizerText, [regex]::Escape($installCall))).Count -eq 1 -and $sanitizerText -match ('(?s)if \(\$installsHere\)\s*\{\s*' + [regex]::Escape($installCall)) -and $sanitizerText.IndexOf($installCall) -lt $sanitizerText.IndexOf('Get-MsvcPinFolder $visualStudio $msvcPin')) 'sanitize.ps1 -Mode build does not run the compiler installer again for each test: its one call is behind $installsHere, and the pinned compiler is still looked for after it'
+Check ($sanitizerText.Contains('Add-Lap ''looking for Visual Studio (vswhere)''') -and $sanitizerText.Contains('the pinned compiler: reading it') -and $sanitizerText.Contains('the pinned compiler: installing it again, and reading it')) 'and its stage lines split the lookup in two: vswhere, and the pinned compiler'
+$noPinHere = Join-Path ([System.IO.Path]::GetTempPath()) ('no-pin-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $noPinHere | Out-Null
+$noPinSaid = try { & { . (Join-Path $repository 'tools/msvc-pin-version.ps1'); Get-MsvcPinFolder $noPinHere '14.99.99999' } } catch { $_.Exception.Message }
+Remove-Item -LiteralPath $noPinHere -Recurse -Force
+Check ([string]$noPinSaid -like 'MSVC 14.99.99999, the one this project builds with*is not installed in*tools/install-msvc-pin.ps1 installs it.') 'Get-MsvcPinFolder, which every test still runs, stops and says so when the pinned compiler is not installed'
 if ($setUpFunction -ne '')
 {
     Invoke-Expression $setUpFunction
