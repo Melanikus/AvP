@@ -28,8 +28,9 @@ int const kAvPxWaterFullDepth = 500;       // the most water a cell holds over i
 int const kAvPxSnowFullDepth = 300;        // the snow's full depth (30 cm): the top of its scale
 int const kAvPxSnowLipHold = 150;          // snow deeper than this at an edge falls off as a clump
 int const kAvPxBuildUpMostModules = 1024;  // modules with a map (the rain's own kAvPxRainMostModules); past this a module gets none (its weather still falls)
-int const kAvPxBuildUpMostCells = 512 * 512;   // one module's cells; a bigger map is not made
-int const kAvPxBuildUpMostLips = 4096;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
+int const kAvPxBuildUpCell = 250;          // a cell's side, world units: 25 cm (it was 1 m; finer so an edge of the snow is no row of bare squares)
+int const kAvPxBuildUpMostCells = 1 << 21;   // the map's cells (2,097,152); past this its cells grow, twice as wide each time, until it fits
+int const kAvPxBuildUpMostLips = 32768;     // every module's edges together; past this an edge is not listed (its water stays on the high cell)
 
 // Which layers the run shows, from the launch words (-renderweather=rain: the flood; =snow: the snow)
 enum AvPxBuildUpLayer

@@ -47,7 +47,10 @@ namespace
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
-	double const kSnowSpread = 0.02;         // the share of a depth difference a thicker cell passes to a thinner neighbour in one step: the spots grow and join
+	double const kSnowSpreadAtAMetre = 0.02;   // the share of a depth difference a thicker cell passes to a thinner neighbour in one step, with 1 m cells:
+	                                           // the spots grow and join. Finer cells pass more, so the spots grow as fast in metres (held under 0.25: stable)
+	double kSnowSpread = 0.02;
+	double meanSnow = 0.0, meanWater = 0.0;   // over the open cells, after each step: the depth of a floor with no cell near it
 
 	// A number from 0 to 1 for a whole-number place, always the same for the same place (a hash: no game state, the same on every machine)
 	double Hash01(long long i, long long j)
@@ -296,30 +299,54 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer)
 	double const floorY = f.y[0] - (n[0] * (x - f.x[0]) + n[2] * (z - f.z[0])) / n[1];
 
 	// THE DEPTH BELONGS TO THE CELLS, not to a floor: the cell under the point, whichever floor its line landed on, when its ground is within a
-	// step of this floor's height there (a spot runs across two floors that meet); if not, the nearest of its four side cells that is. 0 when none
-	int const sideX[5] = { 0, 1, -1, 0, 0 }, sideZ[5] = { 0, 0, 0, 1, -1 };
+	// step of this floor's height there (a spot runs across two floors that meet). A FLOOR IS NEVER BARE FOR WANT OF A CELL: when the cell under it
+	// isn't one, the nearest that is, in squares out to kReach cells, and past those the mean depth of every open cell
+	int const kReach = 6;
 
-	for (int s = 0; s < 5; s++)
+	for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
 	{
-		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
-		{
-			int const cx = (int)std::floor((x - m.originX) / m.cellSize) + sideX[s], cz = (int)std::floor((z - m.originZ) / m.cellSize) + sideZ[s];
+		int const cx0 = (int)std::floor((x - m.originX) / m.cellSize), cz0 = (int)std::floor((z - m.originZ) / m.cellSize);
 
-			if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		for (int ring = 0; ring <= kReach; ring++)
+		{
+			long long bestDistance = -1;
+			size_t best = 0;
+
+			for (int dz = -ring; dz <= ring; dz++)
 			{
-				continue;
+				for (int dx = -ring; dx <= ring; dx++)
+				{
+					if (std::max(std::abs(dx), std::abs(dz)) != ring)
+					{
+						continue;   // only the square's rim: the inside was read at a smaller ring
+					}
+
+					int const cx = cx0 + dx, cz = cz0 + dz;
+
+					if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+					{
+						continue;
+					}
+
+					size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+					long long const distance = (long long)dx * dx + (long long)dz * dz;
+
+					if (m.open[c] && std::fabs((double)m.groundY[c] - floorY) <= kAvPxBuildUpStep && (bestDistance < 0 || distance < bestDistance))
+					{
+						bestDistance = distance;
+						best = c;
+					}
+				}
 			}
 
-			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-
-			if (m.open[c] && std::fabs((double)m.groundY[c] - floorY) <= kAvPxBuildUpStep)
+			if (bestDistance >= 0)
 			{
-				return (float)((layer & kAvPxBuildUpSnow) ? m.snow[c] : m.water[c]);
+				return (float)((layer & kAvPxBuildUpSnow) ? m.snow[best] : m.water[best]);
 			}
 		}
 	}
 
-	return 0.0f;
+	return (float)((layer & kAvPxBuildUpSnow) ? meanSnow : meanWater);
 }
 
 namespace
@@ -408,6 +435,8 @@ void AvPxBuildUp_Make()
 	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = fullDepth * multiplier / 3600.0;
+	meanSnow = 0.0;
+	meanWater = 0.0;
 
 	int64_t const makeStarted = Platform_Ticks();
 	std::vector<AlienWaysPolygon> polygons;
@@ -463,7 +492,7 @@ void AvPxBuildUp_Make()
 	}
 
 	// the cells: 1 m, twice as wide each time until the map fits its cap (as the roof maps grow theirs), lined up with the world's own metres
-	long long cell = kAvPxRoofCell, originX = 0, originZ = 0, cellsX = 0, cellsZ = 0;
+	long long cell = kAvPxBuildUpCell, originX = 0, originZ = 0, cellsX = 0, cellsZ = 0;
 
 	for (;;)
 	{
@@ -487,6 +516,7 @@ void AvPxBuildUp_Make()
 	}
 
 	double const lineStart = AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow;
+	kSnowSpread = std::min(0.2, kSnowSpreadAtAMetre * (1000.0 / (double)cell) * (1000.0 / (double)cell));
 	size_t const cells = (size_t)(cellsX * cellsZ);
 	AvPxBuildUpModule m;
 	m.module = -1;   // the whole level
@@ -1085,10 +1115,26 @@ static void StepNow(double seconds)
 		{
 			AvPxBuildUpModule &m = AvPxBuildUpModules[mi];
 
+			double snowSum = 0.0, waterSum = 0.0;
+			long long openCells = 0;
+
 			for (size_t c = 0; c < m.water.size(); c++)
 			{
 				m.water[c] = (uint16_t)std::lround(waterDepth[mi][c]);
 				m.snow[c] = (uint16_t)std::lround(snowDepth[mi][c]);
+
+				if (m.open[c])
+				{
+					snowSum += snowDepth[mi][c];
+					waterSum += waterDepth[mi][c];
+					openCells++;
+				}
+			}
+
+			if (openCells > 0)
+			{
+				meanSnow = snowSum / (double)openCells;
+				meanWater = waterSum / (double)openCells;
 			}
 
 			m.version++;
