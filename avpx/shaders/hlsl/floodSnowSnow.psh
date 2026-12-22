@@ -10,7 +10,7 @@
 
 struct PS_INPUT
 {
-    float4 Tex0  : TEXCOORD0;   // on the ground, u: the snow's hold on the slope (0 to 1); the place in the map's picture
+    float4 Tex0  : TEXCOORD0;   // on the ground, u: the snow's hold on the slope (0 to 1); v: how far the nearest rim is, mm (the shoulder); the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
 };
@@ -118,6 +118,15 @@ float moundHeight(float depth, float noise, float2 xz)
     return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);   // as floodSnowGround.vsh: about 2.4 times a thin spot's depth, not much over deep snow's
 }
 
+// THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the floor and the
+// floor never shows under a lifted sheet. v is the corner's distance to the nearest rim in mm (flood_snow_view.h: 1000 where there is none). A quarter circle: 0 at the
+// rim, the full height 36 cm in (flood_snow_view.h kShoulder; keep this, floodSnowSnow.psh and that the same).
+float shoulder(float v)
+{
+    float t = saturate(v / 360.0f);
+    return sqrt(saturate(1.0f - (1.0f - t) * (1.0f - t)));
+}
+
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = readMap(In.Tex0.zw);
@@ -157,7 +166,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // own fineness, with no more noise to work out.
     // On the GROUND (Kind.x 1) the top is the floor's own plane (its slope is Down, the change of y over a metre) with the mound on it, both smooth, so
     // the triangles of the lifted ground (a cell wide) do not show as facets. On a DRAPE (Kind.x 0) the drawn surface is the shape, so it is read as drawn.
-    float mound = moundHeight(depth, noise, xz) * hold;
+    float mound = moundHeight(depth, noise, xz) * hold * (Kind.x > 0.5f ? shoulder(In.Tex0.y) : 1.0f);   // on the ground, In.Tex0.y is the distance to the nearest rim, mm
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
     // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
