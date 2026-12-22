@@ -490,7 +490,9 @@ void AvPxBuildUp_Make()
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
 	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
 	int floorsFromBelow = 0;
-	long long lidsPassed = 0;   // times a line went on past a module's lid
+	long long lidsPassed = 0;
+	long long steepCells = 0;   // open cells on a face too steep to lay snow on
+	int const kSteepUp = 800;   // a face whose up part (in 1/1000) is under this is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
@@ -610,6 +612,20 @@ void AvPxBuildUp_Make()
 				continue;
 			}
 
+			// A STEEP FACE (more than about 37 degrees: its facing's up part under 0.8) is no floor to lay snow on: the snow on it is the side snow, drawn on the
+			// face itself (it is in the wall list, below). The cell still holds its depth, which the side snow reads; it gives the ground's drawing no floor
+			if (face[1] > -kSteepUp)
+			{
+				m.open[c] = 1;
+				m.groundY[c] = (int32_t)std::lround(ground);
+				m.faceX[c] = face[0];
+				m.faceY[c] = face[1];
+				m.faceZ[c] = face[2];
+				steepCells++;
+				totalOpen++;
+				continue;
+			}
+
 			std::map<int, int>::iterator const known = floorOf.find(k);
 			int entry;
 
@@ -676,7 +692,7 @@ void AvPxBuildUp_Make()
 			{
 				AlienWaysPolygon const &p = polygons[(size_t)k];
 
-				if (p.invisible || AlienWays_KindOf(p.up) != kAlienWaysFloor || floorOf.count(k))
+				if (p.invisible || AlienWays_KindOf(p.up) != kAlienWaysFloor || p.up < kSteepUp / 1000.0f || floorOf.count(k))
 				{
 					continue;
 				}
@@ -731,7 +747,10 @@ void AvPxBuildUp_Make()
 	{
 		AlienWaysPolygon const &p = polygons[k];
 
-		if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || AlienWays_KindOf(p.up) != kAlienWaysWall)
+		// a wall, or a floor too steep to hold snow lying on it (the side snow goes on both)
+		AlienWaysKind const kind = AlienWays_KindOf(p.up);
+
+		if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || !(kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f)))
 		{
 			continue;
 		}
@@ -1100,7 +1119,7 @@ void AvPxBuildUp_Make()
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
-		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
+		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(steepCells) + " cells on a steep face (side snow), " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
