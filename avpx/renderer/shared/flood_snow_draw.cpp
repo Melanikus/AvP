@@ -779,6 +779,7 @@ namespace
 	{
 		float low[3], high[3];
 		int count;
+		int clump;            // 1 for a falling clump's box (the developer tint gives it a colour of its own)
 		float balls[24][4];   // each: its drawn centre x, y, z and its radius
 	};
 
@@ -989,6 +990,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		BallBoxAdd(&box, drop.x + outX * push, drop.y, drop.z + outZ * push, drop.radius, true);
 		BallBoxAdd(&box, drop.x + outX * push, drop.y - 0.5f * drop.stretchY, drop.z + outZ * push, 0.75f * drop.radius, true);
 		BallBoxAdd(&box, drop.x + outX * push, drop.y - drop.stretchY, drop.z + outZ * push, 0.5f * drop.radius, true);
+		box.clump = 1;
 
 		if (box.count < 1 || !BallBoxFits(box))
 		{
@@ -1110,8 +1112,19 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 	device->SetPixelShaderConstantF(30, tint, 1);
 	device->SetTexture(0, picture->map);
 
+	float const clumpTint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 1.0f, 0.85f, 0.05f };   // yellow: a falling clump, in the developer tint, against the lip's magenta
+
+	// IN THE DEVELOPER TINT a falling clump is drawn WITHOUT the depth test (an x-ray), so it shows wherever it is, even behind a wall or inside the lip's tube: a run that looks for it
+	// then sees where the card draws it. Without the tint it is drawn as the snow it is.
+	DWORD zEnableWas = TRUE;
+
+	device->GetRenderState(D3DRS_ZENABLE, &zEnableWas);
+
 	for (BallBox const &box : boxes)
 	{
+		device->SetPixelShaderConstantF(30, box.clump ? clumpTint : tint, 1);
+		device->SetRenderState(D3DRS_ZENABLE, (box.clump && AvPxSnowTint_On()) ? D3DZB_FALSE : zEnableWas);
+
 		float const low[4] = { box.low[0], box.low[1], box.low[2], (float)box.count };
 		float const high[4] = { box.high[0], box.high[1], box.high[2], 0.0f };
 		float balls[24][4] = {};
@@ -1142,6 +1155,7 @@ static void DrawSnowBalls(LPDIRECT3DDEVICE9 device, FloodSnowSource const &sourc
 		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 12, triangles, sizeof(FloodSnowCorner));
 	}
 
+	device->SetRenderState(D3DRS_ZENABLE, zEnableWas);
 	device->SetTexture(0, NULL);   // the game's own record of stage 0 is NO_TEXTURE, so it matches again
 
 	for (int k = 0; k < 5; k++)
