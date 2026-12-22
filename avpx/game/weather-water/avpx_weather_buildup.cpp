@@ -476,6 +476,7 @@ namespace
 
 	std::map<void const *, Walker> walkers;
 	unsigned trailFrames = 0;
+	long long printsMade = 0, printsOnNoSnow = 0, walkersSeen = 0, playerOnFloor = 0, playerSeen = 0;   // for the log, every 300 frames
 
 	// How each kind of character walks: the length of its stride, its foot's length and width, how far a foot is to the side of its middle (mm)
 	struct Gait
@@ -620,10 +621,18 @@ namespace
 			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
 			Gait gait;
 
+			if (sb && Player && sb == Player->ObStrategyBlock)
+			{
+				playerSeen++;
+				playerOnFloor += sb->DynPtr && sb->DynPtr->IsInContactWithFloor ? 1 : 0;
+			}
+
 			if (!sb || !sb->DynPtr || !GaitOf((int)sb->I_SBtype, &gait) || !sb->DynPtr->IsInContactWithFloor)
 			{
 				continue;
 			}
+
+			walkersSeen++;
 
 			double const x = sb->DynPtr->Position.vx, z = sb->DynPtr->Position.vz;
 			Walker &w = walkers[(void const *)sb];
@@ -650,6 +659,11 @@ namespace
 			{
 				StampFoot(footX, footZ, dirX, dirZ, gait.length, gait.width, snow * 0.85, std::min(30.0, snow * 0.12));
 				moved = true;
+				printsMade++;
+			}
+			else
+			{
+				printsOnNoSnow++;
 			}
 
 			w.left = !w.left;
@@ -670,8 +684,9 @@ namespace
 			}
 		}
 
-		// THEY FILL BACK with the snowfall (a print at the snowfall's rate, a rim settling at half that)
-		double const fill = rate * seconds;
+		// THEY FILL BACK slowly: snow falls into a print as fast as round it, so a print keeps its depth under the snow; the wind smooths it, at 15% of
+		// the snowfall's rate (a rim settles at 10%)
+		double const fill = 0.15 * rate * seconds;
 		bool filled = false;
 
 		for (float &change : trailChange)
@@ -683,9 +698,16 @@ namespace
 			}
 			else if (change > 0.0f)
 			{
-				change = (float)std::max(0.0, change - fill * 0.5);
+				change = (float)std::max(0.0, change - fill * (0.10 / 0.15));
 				filled = true;
 			}
+		}
+
+		if ((trailFrames % 300u) == 0u)
+		{
+			LogString("AvPx trail: " + std::to_string(printsMade) + " prints made so far, " + std::to_string(printsOnNoSnow) + " strides on too little snow to print, "
+				+ std::to_string(walkersSeen) + " walker-frames on the floor; the player on the floor " + std::to_string(playerOnFloor) + " of " + std::to_string(playerSeen)
+				+ " frames; the window at " + std::to_string(AvPxTrail.originX) + ", " + std::to_string(AvPxTrail.originZ));
 		}
 
 		// what the readers see: on a print or a move at once, the filling back every 4 frames
@@ -735,6 +757,7 @@ void AvPxBuildUp_Make()
 	AvPxTrail = AvPxTrailMap();
 	trailChange.clear();
 	walkers.clear();
+	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = 0;
 
 	if (AvPxBuildUpLayers & kAvPxBuildUpSnow)
 	{
@@ -771,7 +794,7 @@ void AvPxBuildUp_Make()
 	int floorsFromBelow = 0;
 	long long lidsPassed = 0;
 	long long steepCells = 0;   // open cells on a face too steep to lay snow on
-	int const kSteepUp = 800;   // a face whose up part (in 1/1000) is under this is steep: the side snow's, not the ground's   // times a line went on past a module's lid
+	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
@@ -1018,7 +1041,7 @@ void AvPxBuildUp_Make()
 	// THE WALLS AND THE DRIFTS AGAINST THEM (2026-12-22: snow on the walls, and a drift at their foot). Each wall-kind polygon whose foot stands on an
 	// open cell is listed for the drawing (AvPxBuildUpWall), and the open cells in front of it, out to kDriftReach, take a bigger share of the snowfall
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
-	double const kDriftReach = 1500.0;
+	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
 	int wallsPastCap = 0;
 
@@ -1081,6 +1104,12 @@ void AvPxBuildUp_Make()
 
 		bx /= low;
 		bz /= low;
+		int faceTop = p.y[0];
+
+		for (int i = 1; i < p.corners; i++)
+		{
+			faceTop = std::min(faceTop, p.y[i]);
+		}
 
 		// its open side: the cell 50 cm out on either side of the lowest edge, open, with its ground within 50 cm of that edge
 		auto cellAt = [&](double x, double z) -> long long
@@ -1096,7 +1125,9 @@ void AvPxBuildUp_Make()
 		{
 			long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
 
-			if (c >= 0 && m.open[(size_t)c] && std::abs((long long)m.groundY[(size_t)c] - bottom) <= 500)
+			// the ground in front lies across the face: anywhere from its top down to 50 cm below its lowest edge (a rock sunk into the ground has its
+			// lowest edge under the ground in front of it)
+			if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] <= bottom + 500 && m.groundY[(size_t)c] >= faceTop - 500)
 			{
 				side = s;
 				front = c;
@@ -1241,7 +1272,8 @@ void AvPxBuildUp_Make()
 					continue;
 				}
 
-				boost[c] = std::max(boost[c], (float)((1.0 - away / kDriftReach) * lean));
+				double const fall = 1.0 - away / kDriftReach;
+				boost[c] = std::max(boost[c], (float)(fall * fall * (3.0 - 2.0 * fall) * lean));   // a smooth ramp, steepest half way
 			}
 		}
 	}
