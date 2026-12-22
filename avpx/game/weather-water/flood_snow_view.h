@@ -30,6 +30,7 @@ static const int kFloodSnowMostCellsAside = 512;
 static const int kFloodSnowMostEdges = 4096;
 static const int kFloodSnowMostFloors = 1 << 20;
 static const int kFloodSnowMostCorners = 8;   // a floor polygon's most corners
+static const int kFloodSnowMostWalls = 16384;
 
 // One module's map, as the build-up code gives it (cell (x, z) is at index z * cellsX + x)
 struct FloodSnowModuleView
@@ -66,6 +67,19 @@ struct FloodSnowEdgeView
 	int flow;                    // 0 to 255: how much runs over
 };
 
+// A wall the snow clings to and drifts against (the build-up code's wall list, made once), in world mm: its corners, the way out to its open side
+// (horizontal, in 1/1000), and per corner the ground's y 50 cm out in front of it and that place in the map's picture (0 to 1), so the snow on the wall
+// reads the snow lying in front of it; windward is 0 to 1, how much it faces into its module's wind (0.5: no wind of its own)
+struct FloodSnowWallView
+{
+	int corners;                 // 3 to kFloodSnowMostCorners
+	int x[kFloodSnowMostCorners], y[kFloodSnowMostCorners], z[kFloodSnowMostCorners];
+	int outX, outZ;
+	int footY[kFloodSnowMostCorners];
+	float mapU[kFloodSnowMostCorners], mapV[kFloodSnowMostCorners];
+	float windward;
+};
+
 struct FloodSnowSource
 {
 	int count;
@@ -74,6 +88,8 @@ struct FloodSnowSource
 	const FloodSnowEdgeView *edges;
 	int floorCount;
 	const FloodSnowFloorView *floors;
+	int wallCount;
+	const FloodSnowWallView *walls;
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer

@@ -25,6 +25,7 @@
 std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
+std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 
@@ -47,6 +48,7 @@ namespace
 
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
+	std::vector<std::vector<float> > snowCap;                 // per module, per cell: the most snow it holds (more in a drift against a wall)
 	std::vector<std::vector<float> > relief;                  // per module, per cell: the ground's small unevenness for the water, -50 to +50 units, fixed
 	double const kSnowSpreadAtAMetre = 0.02;   // the share of a depth difference a thicker cell passes to a thinner neighbour in one step, with 1 m cells:
 	                                           // the spots grow and join. Finer cells pass more, so the spots grow as fast in metres (held under 0.25: stable)
@@ -357,8 +359,31 @@ namespace
 	// hair, and the line falls to the box's bottom though the ground is plainly there (a checker of bare cells). This drops the line again a few
 	// units off the middle and takes the first face it meets from lineStart down to the box's bottom: a floor, or the back of a one-sided roof; a face
 	// up wins at the same height. Its place in polygons, with its height, its facing and fromBelow; -1 when it meets nothing there either
+	// A MODULE'S LID (2026-12-22): a flat face looking down that lies on a weathered module's box top over this point. A level closes some modules
+	// with one (kens-co-op's bunker modules have one each, 14 m over the roof), and from the sky it was met first: the snow went on the lid, not on
+	// the roof under it. Such a face is the box's lid, not ground; the line goes on down past it. A face looking up there is a real roof's top
+	bool IsModuleLid(double x, double z, double y, bool up)
+	{
+		if (up)
+		{
+			return false;
+		}
+
+		for (int r = 0; r < AvPxRainModuleCount; r++)
+		{
+			AvPxRainModule const &rain = AvPxRainModules[r];
+
+			if (x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && std::fabs(y - (double)rain.yMin) <= 20.0)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	int TopFaceAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double lineStart, double bottom,
-		double *groundY, int16_t face[3], bool *fromBelow)
+		double *groundY, int16_t face[3], bool *fromBelow, long long *lids)
 	{
 		int found = -1;
 		bool foundUp = false;
@@ -389,6 +414,12 @@ namespace
 				continue;
 			}
 
+			if (IsModuleLid(x, z, y, up))
+			{
+				(*lids)++;
+				continue;
+			}
+
 			if (found < 0 || y < best - 0.5 || (std::fabs(y - best) <= 0.5 && up && !foundUp))
 			{
 				double const s = n[1] > 0.0 ? -1.0 : 1.0;
@@ -416,6 +447,8 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpModules.clear();
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
+	AvPxBuildUpWalls.clear();
+	snowCap.clear();
 	waterDepth.clear();
 	snowShare.clear();
 	relief.clear();
@@ -457,6 +490,7 @@ void AvPxBuildUp_Make()
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
 	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
 	int floorsFromBelow = 0;
+	long long lidsPassed = 0;   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 
@@ -553,7 +587,7 @@ void AvPxBuildUp_Make()
 			double ground = 0.0;
 			int16_t face[3];
 			bool fromBelow = false;
-			int const k = TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow);
+			int const k = TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow, &lidsPassed);
 
 			if (k < 0)
 			{
@@ -686,13 +720,184 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	// THE WALLS AND THE DRIFTS AGAINST THEM (2026-12-22: snow on the walls, and a drift at their foot). Each wall-kind polygon whose foot stands on an
+	// open cell is listed for the drawing (AvPxBuildUpWall), and the open cells in front of it, out to kDriftReach, take a bigger share of the snowfall
+	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
+	double const kDriftReach = 1500.0;
+	std::vector<float> boost(cells, 0.0f);
+	int wallsPastCap = 0;
+
+	for (size_t k = 0; k < polygons.size(); k++)
+	{
+		AlienWaysPolygon const &p = polygons[k];
+
+		if (p.invisible || p.corners < 3 || p.corners > kAlienWaysMostCorners || AlienWays_KindOf(p.up) != kAlienWaysWall)
+		{
+			continue;
+		}
+
+		double n[3];
+		FaceOf(p, n);
+		double const flat = std::sqrt(n[0] * n[0] + n[2] * n[2]);
+
+		if (flat < 0.5)
+		{
+			continue;
+		}
+
+		double const nx = n[0] / flat, nz = n[2] / flat;
+
+		// its lowest edge: the corners within 50 units of its lowest y (the largest), and their middle
+		int bottom = p.y[0];
+
+		for (int i = 1; i < p.corners; i++)
+		{
+			bottom = std::max(bottom, p.y[i]);
+		}
+
+		double bx = 0.0, bz = 0.0;
+		int low = 0;
+
+		for (int i = 0; i < p.corners; i++)
+		{
+			if (bottom - p.y[i] <= 50)
+			{
+				bx += p.x[i];
+				bz += p.z[i];
+				low++;
+			}
+		}
+
+		bx /= low;
+		bz /= low;
+
+		// its open side: the cell 50 cm out on either side of the lowest edge, open, with its ground within 50 cm of that edge
+		auto cellAt = [&](double x, double z) -> long long
+		{
+			long long const cx = (long long)std::floor((x - originX) / (double)cell), cz = (long long)std::floor((z - originZ) / (double)cell);
+			return cx < 0 || cz < 0 || cx >= cellsX || cz >= cellsZ ? -1 : cz * cellsX + cx;
+		};
+
+		double side = 0.0;
+		long long front = -1;
+
+		for (double s : { 1.0, -1.0 })
+		{
+			long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
+
+			if (c >= 0 && m.open[(size_t)c] && std::abs((long long)m.groundY[(size_t)c] - bottom) <= 500)
+			{
+				side = s;
+				front = c;
+				break;
+			}
+		}
+
+		if (front < 0)
+		{
+			continue;
+		}
+
+		if ((int)AvPxBuildUpWalls.size() >= kAvPxBuildUpMostWalls)
+		{
+			wallsPastCap++;
+			continue;
+		}
+
+		double const ox = side * nx, oz = side * nz;
+		AvPxBuildUpWall w;
+		w.corners = p.corners;
+		w.outX = (int)std::lround(ox * 1000.0);
+		w.outZ = (int)std::lround(oz * 1000.0);
+
+		for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+		{
+			bool const used = i < p.corners;
+			double const px = used ? p.x[i] + ox * 500.0 : 0.0, pz = used ? p.z[i] + oz * 500.0 : 0.0;
+			long long const c = used ? cellAt(px, pz) : -1;
+			w.x[i] = used ? p.x[i] : 0;
+			w.y[i] = used ? p.y[i] : 0;
+			w.z[i] = used ? p.z[i] : 0;
+			w.footY[i] = used ? (c >= 0 && m.open[(size_t)c] ? m.groundY[(size_t)c] : m.groundY[(size_t)front]) : 0;
+			w.mapU[i] = used ? (float)((px - originX) / ((double)cellsX * cell)) : 0.0f;
+			w.mapV[i] = used ? (float)((pz - originZ) / ((double)cellsZ * cell)) : 0.0f;
+		}
+
+		// windward: the wind of the module whose box holds its foot (windDirection: the way the wind blows toward, degrees from +z toward +x;
+		// windLean above 0 when the module has a wind of its own)
+		w.windward = 0.5f;
+
+		for (int r = 0; r < count; r++)
+		{
+			AvPxRainModule const &rain = AvPxRainModules[r];
+
+			if (bx >= rain.xMin && bx <= rain.xMax && bz >= rain.zMin && bz <= rain.zMax && bottom >= rain.yMin - 2 && bottom <= rain.yMax + 2)
+			{
+				if (rain.windLean > 0)
+				{
+					double const towards = rain.windDirection * 3.14159265358979323846 / 180.0;
+					double const facing = -(ox * std::sin(towards) + oz * std::cos(towards));   // 1: it faces straight into the wind
+					w.windward = (float)(0.5 + 0.5 * facing);
+				}
+
+				break;
+			}
+		}
+
+		AvPxBuildUpWalls.push_back(w);
+
+		// the drift: the open cells in front of it, within kDriftReach of its plane and along its width, on ground within 50 cm of its foot
+		double alongLow = 0.0, alongHigh = 0.0;
+
+		for (int i = 0; i < p.corners; i++)
+		{
+			double const along = -oz * p.x[i] + ox * p.z[i];
+			alongLow = i == 0 ? along : std::min(alongLow, along);
+			alongHigh = i == 0 ? along : std::max(alongHigh, along);
+		}
+
+		double const lean = 0.6 + 0.4 * w.windward;
+		long long const reach = (long long)std::ceil((kDriftReach + 2.0 * cell) / cell);
+		long long const fx = (long long)std::floor((bx - originX) / cell), fz = (long long)std::floor((bz - originZ) / cell);
+		long long const span = reach + (long long)std::ceil((alongHigh - alongLow) / cell);
+
+		for (long long cz = std::max(0LL, fz - span); cz <= std::min(cellsZ - 1, fz + span); cz++)
+		{
+			for (long long cx = std::max(0LL, fx - span); cx <= std::min(cellsX - 1, fx + span); cx++)
+			{
+				size_t const c = (size_t)(cz * cellsX + cx);
+
+				if (!m.open[c] || std::abs((long long)m.groundY[c] - bottom) > 500)
+				{
+					continue;
+				}
+
+				double const x = originX + (cx + 0.5) * (double)cell, z = originZ + (cz + 0.5) * (double)cell;
+				double const away = (x - bx) * ox + (z - bz) * oz;
+				double const along = -oz * x + ox * z;
+
+				if (away <= 0.0 || away >= kDriftReach || along < alongLow - cell * 0.5 || along > alongHigh + cell * 0.5)
+				{
+					continue;
+				}
+
+				boost[c] = std::max(boost[c], (float)((1.0 - away / kDriftReach) * lean));
+			}
+		}
+	}
+
 	std::vector<float> share(cells, 1.0f);
+	std::vector<float> cap(cells, (float)kAvPxSnowFullDepth);
+	int driftCells = 0;
 
 	for (int cz = 0; cz < m.cellsZ; cz++)
 	{
 		for (int cx = 0; cx < m.cellsX; cx++)
 		{
-			share[(size_t)cz * (size_t)m.cellsX + (size_t)cx] = SnowShareAt(m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize);
+			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+			share[c] = SnowShareAt(m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize) * (1.0f + 1.5f * boost[c]);
+			cap[c] = (float)(kAvPxSnowFullDepth + (kAvPxSnowDriftDepth - kAvPxSnowFullDepth) * boost[c]);
+			driftCells += boost[c] > 0.0f ? 1 : 0;
 		}
 	}
 
@@ -700,6 +905,7 @@ void AvPxBuildUp_Make()
 	waterDepth.push_back(std::vector<double>(cells, 0.0));
 	snowDepth.push_back(std::vector<double>(cells, 0.0));
 	snowShare.push_back(std::move(share));
+	snowCap.push_back(std::move(cap));
 
 	// PUDDLES FIRST IN THE LOW PLACES (2026-12-22): the level's floors are flat at the scale of a puddle, so rain falling evenly would rise as one even
 	// sheet. Each cell's ground has a small fixed unevenness for the water alone (a smooth world noise, bumps about 3 m and 1 m apart, -50 to +50
@@ -894,9 +1100,10 @@ void AvPxBuildUp_Make()
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
 	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
-		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
+		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
-		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), full depth in " + std::to_string(3600 / multiplier) + " s; made in "
+		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
+		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 }
 
@@ -941,7 +1148,7 @@ static void StepNow(double seconds)
 
 				if (snowing)
 				{
-					snow[c] = std::min<double>(snow[c] + added * snowShare[mi][c], kAvPxSnowFullDepth);
+					snow[c] = std::min<double>(snow[c] + added * snowShare[mi][c], snowCap[mi][c]);
 				}
 			}
 
@@ -975,9 +1182,13 @@ static void StepNow(double seconds)
 
 							size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
 
-							if (m.open[o] && std::abs(m.groundY[o] - m.groundY[c]) <= kAvPxBuildUpStep && snow[c] > snow[o])
+							// by how full each is of what it can hold, so a drift's ramp against a wall is kept as the rest fills
+							std::vector<float> const &holds = snowCap[mi];
+							double const fuller = snow[c] / holds[c] - snow[o] / holds[o];
+
+							if (m.open[o] && std::abs(m.groundY[o] - m.groundY[c]) <= kAvPxBuildUpStep && fuller > 0.0)
 							{
-								double const give = kSnowSpread * (snow[c] - snow[o]);
+								double const give = kSnowSpread * fuller * std::min(holds[c], holds[o]);
 								moved[c] -= give;
 								moved[o] += give;
 							}
@@ -987,7 +1198,7 @@ static void StepNow(double seconds)
 
 				for (size_t c = 0; c < cells; c++)
 				{
-					snow[c] = std::min<double>(std::max(0.0, snow[c] + moved[c]), kAvPxSnowFullDepth);
+					snow[c] = std::min<double>(std::max(0.0, snow[c] + moved[c]), snowCap[mi][c]);
 				}
 			}
 
