@@ -870,6 +870,14 @@ namespace
 	std::vector<float> ballFootY, ballGrow, ballLeanShare, ballLastDrop, ballNextDrop, ballDropStep;
 	long long dropsMade = 0, dropsPastCap = 0;
 
+	// THE FLOATING GUARD (made once with the balls): the ground found straight under each ball, 10 cm in on its snow's side, and whether that ground lies
+	// more than kBallMostAboveGround below the ball. Such a ball would hang in the air (an end ball at a slot in a roof takes its cell's roof height), so it
+	// is never grown. Also the 25 cm open mask there (1 open, 0 not, 2 no mask), for the log of the balls near the eye.
+	double const kBallMostAboveGround = 200.0;   // mm
+	std::vector<float> ballFloorY;
+	std::vector<uint8_t> ballFloating, ballMask;
+	long long ballsFloating = 0;
+
 	// The lying snow's full height over its floor (mm) for a depth (mm): the ground's own mound sums without their spots (floodSnowGround.vsh)
 	double LyingHeight(double depth)
 	{
@@ -891,6 +899,15 @@ namespace
 		for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
 		{
 			AvPxSnowBall &ball = AvPxSnowBalls[b];
+
+			// a ball with no ground under it is never grown (the floating guard, above)
+			if (b < ballFloating.size() && ballFloating[b])
+			{
+				ball.radius = 0.0f;
+				ball.lean = 0.0f;
+				continue;
+			}
+
 			double const snow = ballCell[b] < m.snow.size() ? m.snow[ballCell[b]] : 0.0;
 			double const lying = LyingHeight(snow);
 
@@ -984,7 +1001,40 @@ namespace
 		if ((++frames % 300u) == 0u)
 		{
 			LogString("AvPx balls: " + std::to_string(AvPxSnowBalls.size()) + " balls, " + std::to_string(AvPxSnowDrops.size()) + " drops falling now, " + std::to_string(dropsMade)
-				+ " dropped so far, " + std::to_string(dropsPastCap) + " past the cap of drops");
+				+ " dropped so far, " + std::to_string(dropsPastCap) + " past the cap of drops, " + std::to_string(ballsFloating) + " never grown for hanging over no ground");
+		}
+
+		// ONCE, 600 frames in (about ten seconds, the snow grown by then): the balls within 6 m of the eye, nearest first (at most 32), so a run standing at
+		// a place shows what kind each ball there is, where, how big, the ground under it and the open mask there
+		if (frames == 600u && Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr)
+		{
+			double const ex = Player->ObStrategyBlock->DynPtr->Position.vx, ey = Player->ObStrategyBlock->DynPtr->Position.vy, ez = Player->ObStrategyBlock->DynPtr->Position.vz;
+			std::vector<std::pair<double, size_t> > near6;
+
+			for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
+			{
+				AvPxSnowBall const &ball = AvPxSnowBalls[b];
+				double const dx = ball.x - ex, dy = ball.y - ey, dz = ball.z - ez, d2 = dx * dx + dy * dy + dz * dz;
+
+				if (d2 <= 6000.0 * 6000.0)
+				{
+					near6.push_back(std::make_pair(d2, b));
+				}
+			}
+
+			std::sort(near6.begin(), near6.end());
+			LogString("AvPx balls near the eye (at " + std::to_string((long long)ex) + " " + std::to_string((long long)ey) + " " + std::to_string((long long)ez) + "): "
+				+ std::to_string(near6.size()) + " within 6 m");
+
+			for (size_t k = 0; k < near6.size() && k < 32u; k++)
+			{
+				size_t const b = near6[k].second;
+				AvPxSnowBall const &ball = AvPxSnowBalls[b];
+				LogString("AvPx ball " + std::to_string(b) + ": " + (ball.kind == kAvPxSnowBallLip ? "lip" : "end") + " at " + std::to_string((long long)ball.x) + " "
+					+ std::to_string((long long)ball.y) + " " + std::to_string((long long)ball.z) + ", radius " + std::to_string((long long)ball.radius) + " mm, ground under "
+					+ (b < ballFloorY.size() ? std::to_string((long long)ballFloorY[b]) : std::string("?")) + ", mask " + (b < ballMask.size() ? std::to_string((int)ballMask[b]) : std::string("?"))
+					+ (b < ballFloating.size() && ballFloating[b] ? ", HANGING (never grown)" : ""));
+			}
 		}
 	}
 }
@@ -2280,6 +2330,42 @@ void AvPxBuildUp_Make()
 			}
 		}
 
+		// THE FLOATING GUARD: the ground straight under each ball, 10 cm in on its snow's side (a lip ball's snow is behind its way out; an end ball's way
+		// "out" points at the closed subcell, so its snow is behind that too). A ball more than kBallMostAboveGround over that ground, or with none under it,
+		// hangs in the air and is never grown
+		ballFloorY.assign(AvPxSnowBalls.size(), 0.0f);
+		ballFloating.assign(AvPxSnowBalls.size(), 0);
+		ballMask.assign(AvPxSnowBalls.size(), 2);
+		ballsFloating = 0;
+
+		for (size_t b = 0; b < AvPxSnowBalls.size(); b++)
+		{
+			AvPxSnowBall const &ball = AvPxSnowBalls[b];
+			double const px = ball.x - ball.outX * 100.0, pz = ball.z - ball.outZ * 100.0;
+			long long const pcx = (long long)std::floor((px - originX) / (double)cell), pcz = (long long)std::floor((pz - originZ) / (double)cell);
+			double under = 0.0;
+			int16_t face[3];
+			bool fromBelow = false;
+			long long lidsHere = 0;
+			bool const found = pcx >= 0 && pcz >= 0 && pcx < cellsX && pcz < cellsZ
+				&& TopFaceAt(polygons, edgeBuckets[(size_t)(pcz * cellsX + pcx)], px, pz, ballLineStart, (double)yHigh, &under, face, &fromBelow, &lidsHere) >= 0;
+
+			ballFloorY[b] = found ? (float)under : 0.0f;
+			ballFloating[b] = !found || under - ball.y > kBallMostAboveGround ? 1 : 0;   // y grows down: ground lower than the ball has the larger y
+			ballsFloating += ballFloating[b];
+
+			if (mm.fine > 0 && mm.openFine.size() == (size_t)mm.cellsX * mm.cellsZ * mm.fine * mm.fine)
+			{
+				double const sub = (double)mm.cellSize / mm.fine;
+				long long const fx = (long long)std::floor((px - mm.originX) / sub), fz = (long long)std::floor((pz - mm.originZ) / sub);
+
+				if (fx >= 0 && fz >= 0 && fx < (long long)mm.cellsX * mm.fine && fz < (long long)mm.cellsZ * mm.fine)
+				{
+					ballMask[b] = mm.openFine[(size_t)fz * (size_t)(mm.cellsX * mm.fine) + (size_t)fx] ? 1 : 0;
+				}
+			}
+		}
+
 		long long lipBalls = 0;
 
 		for (AvPxSnowBall const &ball : AvPxSnowBalls)
@@ -2290,7 +2376,8 @@ void AvPxBuildUp_Make()
 		AvPxSnowBallsVersion = 1;
 		LogString("AvPx build-up: the snow's edge as balls: " + std::to_string(AvPxSnowBalls.size()) + " balls (" + std::to_string(lipBalls) + " on the floors' real ends where the ground drops 45 cm or more, "
 			+ std::to_string((long long)AvPxSnowBalls.size() - lipBalls) + " where the sky closes) in " + std::to_string(AvPxSnowStretches.size()) + " stretches, "
-			+ std::to_string(stretchesPastCap) + " stretches past the cap");
+			+ std::to_string(stretchesPastCap) + " stretches past the cap, " + std::to_string(ballsFloating) + " hanging more than "
+			+ std::to_string((int)kBallMostAboveGround) + " mm over the ground under them (never grown)");
 	}
 
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
