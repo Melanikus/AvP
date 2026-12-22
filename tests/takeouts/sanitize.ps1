@@ -81,25 +81,25 @@ else
 # A run (-Mode run) needs no compiler: what follows up to the build is for 'both' and 'build'
 if ($Mode -cne 'run')
 {
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
-Add-Lap 'looking for Visual Studio (vswhere)'
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $visualStudio = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $visualStudio) { throw 'Visual Studio with the C++ tools was not found' }
+    Add-Lap 'looking for Visual Studio (vswhere)'
 
-# THE ONE COMPILER (projects/windows/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
-. (Join-Path $repository 'tools/msvc-pin-version.ps1')
-$msvcPin = Get-MsvcPinVersion $repository
-# A part's -Mode build does not install the compiler: the step of the workflow before the part's tests installs it once, and this only reads it,
-# so each test does not run the installer's script again (it found nothing to do, but each test's lookup took about 5 seconds, MEASURED 2026-12-21).
-# Get-MsvcPinFolder below still stops the script, saying why, if the pinned compiler is not there or is another build.
-$installsHere = ($env:GITHUB_ACTIONS -eq 'true') -and ($Mode -cne 'build')
-if ($installsHere)
-{
-    & (Join-Path $repository 'tools/install-msvc-pin.ps1')
-    if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
-}
-Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
-Add-Lap $(if ($installsHere) { 'the pinned compiler: installing it again, and reading it' } else { 'the pinned compiler: reading it' })
+    # THE ONE COMPILER (projects/windows/msvc-pin.props), as tests/build.ps1 sets it up: installed first on GitHub's runner, and the same MSVC as the game
+    . (Join-Path $repository 'tools/msvc-pin-version.ps1')
+    $msvcPin = Get-MsvcPinVersion $repository
+    # A part's -Mode build does not install the compiler: the step of the workflow before the part's tests installs it once, and this only reads it,
+    # so each test does not run the installer's script again (it found nothing to do, but each test's lookup took about 5 seconds, MEASURED 2026-12-21).
+    # Get-MsvcPinFolder below still stops the script, saying why, if the pinned compiler is not there or is another build.
+    $installsHere = ($env:GITHUB_ACTIONS -eq 'true') -and ($Mode -cne 'build')
+    if ($installsHere)
+    {
+        & (Join-Path $repository 'tools/install-msvc-pin.ps1')
+        if ($LASTEXITCODE -ne 0) { throw "MSVC $msvcPin could not be installed (tools/install-msvc-pin.ps1 said why, above)" }
+    }
+    Get-MsvcPinFolder $visualStudio $msvcPin | Out-Null
+    Add-Lap $(if ($installsHere) { 'the pinned compiler: installing it again, and reading it' } else { 'the pinned compiler: reading it' })
 }
 
 # Visual Studio's own PowerShell module sets the compiler up in this window, the way its setup batch file does in a command window, so nothing has to be written to disk to run it.
@@ -162,41 +162,41 @@ function Get-SetUpProblem([string]$visualStudio)
 
 if ($Mode -cne 'run')
 {
-$setUpHere = $false
+    $setUpHere = $false
 
-if (Get-SetUpProblem $visualStudio)
-{
-    $setUpHere = $true
-    if ($env:PATH.Length -gt $commandLineLimit)
+    if (Get-SetUpProblem $visualStudio)
     {
-        throw "the path is $($env:PATH.Length) characters, and Visual Studio's setup can't add to a path longer than $commandLineLimit, because Windows' command interpreter, which runs it, can't read the line. Start this from a window with a shorter path"
+        $setUpHere = $true
+        if ($env:PATH.Length -gt $commandLineLimit)
+        {
+            throw "the path is $($env:PATH.Length) characters, and Visual Studio's setup can't add to a path longer than $commandLineLimit, because Windows' command interpreter, which runs it, can't read the line. Start this from a window with a shorter path"
+        }
+
+        $vswhereFolder = Split-Path -Parent $vswhere
+
+        if (@($env:PATH.Split(';') | Where-Object { $_.TrimEnd('\') -ieq $vswhereFolder }).Count -eq 0)
+        {
+            $env:PATH = "$vswhereFolder;$env:PATH"
+        }
+
+        try
+        {
+            Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+            Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$Platform -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
+            $problem = Get-SetUpProblem $visualStudio
+        }
+        catch
+        {
+            $problem = "it said: $_"
+        }
+
+        if ($problem)
+        {
+            throw "Visual Studio's setup didn't finish: $problem. The path is now $($env:PATH.Length) characters. The setup adds to it a line at a time, and Windows' command interpreter can't read a line longer than $commandLineLimit, so a long path stops the setup part way"
+        }
     }
 
-    $vswhereFolder = Split-Path -Parent $vswhere
-
-    if (@($env:PATH.Split(';') | Where-Object { $_.TrimEnd('\') -ieq $vswhereFolder }).Count -eq 0)
-    {
-        $env:PATH = "$vswhereFolder;$env:PATH"
-    }
-
-    try
-    {
-        Import-Module (Join-Path $visualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
-        Enter-VsDevShell -VsInstallPath $visualStudio -SkipAutomaticLocation -DevCmdArguments "-arch=$Platform -host_arch=amd64 -no_logo -vcvars_ver=$msvcPin" | Out-Null
-        $problem = Get-SetUpProblem $visualStudio
-    }
-    catch
-    {
-        $problem = "it said: $_"
-    }
-
-    if ($problem)
-    {
-        throw "Visual Studio's setup didn't finish: $problem. The path is now $($env:PATH.Length) characters. The setup adds to it a line at a time, and Windows' command interpreter can't read a line longer than $commandLineLimit, so a long path stops the setup part way"
-    }
-}
-
-Add-Lap $(if ($setUpHere) { 'setting Visual Studio up (done again here)' } else { 'checking that Visual Studio is set up (it was)' })
+    Add-Lap $(if ($setUpHere) { 'setting Visual Studio up (done again here)' } else { 'checking that Visual Studio is set up (it was)' })
 }
 
 # Runs one of the compiler's programs in a folder and gives back its exit code. What it says goes in a file, and anything it says as an error in that file's .errors. It's started this way,
@@ -316,127 +316,127 @@ function Get-UnwatchedMembers([string]$library, [string]$folder)
 # in both, and a 64-bit run puts the 64-bit copy in its place.
 if ($Mode -cne 'run')
 {
-$ordinaryLibraries = 'vcpkg_installed/x86-windows/'
-$sanitizedLibraries = if ($Platform -ceq 'x64') { 'vcpkg_installed/x64-windows-asan/' } else { 'vcpkg_installed/x86-windows-asan/' }
-$settings = [System.IO.File]::ReadAllText((Join-Path $repository "tests\$Test.args"))
+    $ordinaryLibraries = 'vcpkg_installed/x86-windows/'
+    $sanitizedLibraries = if ($Platform -ceq 'x64') { 'vcpkg_installed/x64-windows-asan/' } else { 'vcpkg_installed/x86-windows-asan/' }
+    $settings = [System.IO.File]::ReadAllText((Join-Path $repository "tests\$Test.args"))
 
-if ($settings.Contains($ordinaryLibraries))
-{
-    if (-not (Test-Path -LiteralPath (Join-Path $repository $sanitizedLibraries) -PathType Container))
+    if ($settings.Contains($ordinaryLibraries))
     {
-        throw "$Test uses libraries from $ordinaryLibraries, and under the sanitizer it needs their copy built with it, in $sanitizedLibraries, which isn't here. The automatic checks build it: see fetch-test-libraries' sanitized-ports"
+        if (-not (Test-Path -LiteralPath (Join-Path $repository $sanitizedLibraries) -PathType Container))
+        {
+            throw "$Test uses libraries from $ordinaryLibraries, and under the sanitizer it needs their copy built with it, in $sanitizedLibraries, which isn't here. The automatic checks build it: see fetch-test-libraries' sanitized-ports"
+        }
+
+        $settings = $settings.Replace($ordinaryLibraries, $sanitizedLibraries)
     }
 
-    $settings = $settings.Replace($ordinaryLibraries, $sanitizedLibraries)
-}
+    $settingsCopy = Join-Path $out 'settings.args'
+    [System.IO.File]::WriteAllText($settingsCopy, $settings)
 
-$settingsCopy = Join-Path $out 'settings.args'
-[System.IO.File]::WriteAllText($settingsCopy, $settings)
+    $linked = 0
 
-$linked = 0
-
-foreach ($word in @($settings -split '\s+' | Where-Object { $_ }))
-{
-    if ($word -inotmatch '\.(obj|lib)\z')
+    foreach ($word in @($settings -split '\s+' | Where-Object { $_ }))
     {
-        continue
+        if ($word -inotmatch '\.(obj|lib)\z')
+        {
+            continue
+        }
+
+        $linked++
+
+        # An order to the linker that names a library, such as /DEFAULTLIB:x.lib, brings in code this doesn't read, so it isn't allowed
+        if ($word.StartsWith('/') -or $word.StartsWith('-'))
+        {
+            Write-Host "$Test's settings give the linker $word, and a library or object named in an order isn't read for the sanitizer's mark. Name it on its own, so it's read"
+            exit 1
+        }
+
+        if (-not $word.Contains('/'))
+        {
+            # Named without a folder: one of Windows' own, which the linker finds in the Windows SDK, on LIB. The first it finds is what it links.
+            $found = @("$env:LIB".Split(';') | Where-Object { $_ } | ForEach-Object { Join-Path $_ $word } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) | Select-Object -First 1
+
+            if (-not $found -or $found -inotmatch '\\Windows Kits\\')
+            {
+                Write-Host "$Test's settings name $word, which isn't one of Windows' own libraries in the Windows SDK, and a library named without a folder has to be. One of ours is named with its folder, so it's read for the sanitizer's mark"
+                exit 1
+            }
+
+            continue
+        }
+
+        # Named with a folder: one of the repository's, so it has to be inside it, and compiled with the sanitizer
+        $file = [System.IO.Path]::GetFullPath((Join-Path $repository $word))
+
+        if (-not $file.StartsWith($repository.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase))
+        {
+            throw "$Test's settings name $word, which is outside the repository"
+        }
+
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf))
+        {
+            throw "$Test's settings name $word, which isn't there"
+        }
+
+        if ($word -imatch '\.obj\z')
+        {
+            if (-not (Test-CompiledWithSanitizer $file (Join-Path $out "linked-$linked-directives.txt")))
+            {
+                Write-Host "$Test links $word, which wasn't compiled with the sanitizer, so its code would run unwatched"
+                exit 1
+            }
+        }
+        else
+        {
+            $unwatched = @(Get-UnwatchedMembers $file (Join-Path $out "linked-$linked"))
+
+            if ($unwatched.Count -gt 0)
+            {
+                Write-Host "$Test links $word, whose $($unwatched -join ', ') wasn't compiled with the sanitizer, so its code would run unwatched"
+                exit 1
+            }
+        }
     }
 
-    $linked++
+    # The test's settings come last, because they can end with /link, and anything after /link goes to the linker
+    # How long the build and the run take, said once the run is over (and after a build that failed): what shows how the minutes of a part are spent, as a measure for the CI plan (2026-12-21)
+    Add-Lap 'the checks before the build'
+    $buildClock = [System.Diagnostics.Stopwatch]::StartNew()
+    $built = Invoke-Tool 'cl.exe' "/nologo /Zi /fsanitize=address `"/Fe:$out\t.exe`" `"/Fo:$out/`" `"/Fd:$out/`" @`"$settingsCopy`"" $repository (Join-Path $out 'build.txt')
 
-    # An order to the linker that names a library, such as /DEFAULTLIB:x.lib, brings in code this doesn't read, so it isn't allowed
-    if ($word.StartsWith('/') -or $word.StartsWith('-'))
-    {
-        Write-Host "$Test's settings give the linker $word, and a library or object named in an order isn't read for the sanitizer's mark. Name it on its own, so it's read"
+    $buildSeconds = [math]::Round($buildClock.Elapsed.TotalSeconds, 1)
+
+    if ($built -ne 0) {
+        Write-Host "$Test took $buildSeconds s to build before the compiler stopped"
+        $buildSaid = Join-Path $out 'build.txt'
+        Show-WhatWasSaid 'what the compiler said' @($buildSaid, "$buildSaid.errors")
+        Write-Host "$Test didn't build. What the compiler said is above"
         exit 1
     }
 
-    if (-not $word.Contains('/'))
-    {
-        # Named without a folder: one of Windows' own, which the linker finds in the Windows SDK, on LIB. The first it finds is what it links.
-        $found = @("$env:LIB".Split(';') | Where-Object { $_ } | ForEach-Object { Join-Path $_ $word } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) | Select-Object -First 1
+    # Every object the build just made has to carry the sanitizer's mark too, or something in the test's settings turned the sanitizer off
+    # for it (see SANITIZE-RUN-1, above). With none at all, the build made nothing this can read, which proves nothing either.
+    $compiled = @(Get-ChildItem -LiteralPath $out -Filter '*.obj' -File)
+    if ($compiled.Count -eq 0) { throw "the build of $Test made no objects in $out to read for the sanitizer's mark" }
 
-        if (-not $found -or $found -inotmatch '\\Windows Kits\\')
-        {
-            Write-Host "$Test's settings name $word, which isn't one of Windows' own libraries in the Windows SDK, and a library named without a folder has to be. One of ours is named with its folder, so it's read for the sanitizer's mark"
-            exit 1
-        }
-
-        continue
+    $unwatchedHere = @($compiled | Where-Object { -not (Test-CompiledWithSanitizer $_.FullName "$($_.FullName).directives.txt") } | ForEach-Object { $_.Name })
+    if ($unwatchedHere.Count -gt 0) {
+        Write-Host "$Test's own $($unwatchedHere -join ', ') wasn't compiled with the sanitizer, though this asked for it: something in its settings turned it off, so its code would run unwatched"
+        exit 1
     }
 
-    # Named with a folder: one of the repository's, so it has to be inside it, and compiled with the sanitizer
-    $file = [System.IO.Path]::GetFullPath((Join-Path $repository $word))
+    # The sanitizer's own library is a DLL the test needs beside it to run. It's Microsoft's, it's only for this check, and it never goes out
+    # with the game.
+    Copy-SanitizerLibrary $out
+    Add-Lap 'the build and what is checked after it'
 
-    if (-not $file.StartsWith($repository.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase))
+    if ($Mode -ceq 'build')
     {
-        throw "$Test's settings name $word, which is outside the repository"
+        # what a run needs to say how long the build took, and this build's own line
+        [System.IO.File]::WriteAllText((Join-Path $out 'build-seconds.txt'), $buildSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+        Write-Host "$Test built under the address sanitizer in $buildSeconds s; stages, in order: $($laps -join '; '); $([math]::Round($scriptClock.Elapsed.TotalSeconds, 1)) s in the script"
+        exit 0
     }
-
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf))
-    {
-        throw "$Test's settings name $word, which isn't there"
-    }
-
-    if ($word -imatch '\.obj\z')
-    {
-        if (-not (Test-CompiledWithSanitizer $file (Join-Path $out "linked-$linked-directives.txt")))
-        {
-            Write-Host "$Test links $word, which wasn't compiled with the sanitizer, so its code would run unwatched"
-            exit 1
-        }
-    }
-    else
-    {
-        $unwatched = @(Get-UnwatchedMembers $file (Join-Path $out "linked-$linked"))
-
-        if ($unwatched.Count -gt 0)
-        {
-            Write-Host "$Test links $word, whose $($unwatched -join ', ') wasn't compiled with the sanitizer, so its code would run unwatched"
-            exit 1
-        }
-    }
-}
-
-# The test's settings come last, because they can end with /link, and anything after /link goes to the linker
-# How long the build and the run take, said once the run is over (and after a build that failed): what shows how the minutes of a part are spent, as a measure for the CI plan (2026-12-21)
-Add-Lap 'the checks before the build'
-$buildClock = [System.Diagnostics.Stopwatch]::StartNew()
-$built = Invoke-Tool 'cl.exe' "/nologo /Zi /fsanitize=address `"/Fe:$out\t.exe`" `"/Fo:$out/`" `"/Fd:$out/`" @`"$settingsCopy`"" $repository (Join-Path $out 'build.txt')
-
-$buildSeconds = [math]::Round($buildClock.Elapsed.TotalSeconds, 1)
-
-if ($built -ne 0) {
-    Write-Host "$Test took $buildSeconds s to build before the compiler stopped"
-    $buildSaid = Join-Path $out 'build.txt'
-    Show-WhatWasSaid 'what the compiler said' @($buildSaid, "$buildSaid.errors")
-    Write-Host "$Test didn't build. What the compiler said is above"
-    exit 1
-}
-
-# Every object the build just made has to carry the sanitizer's mark too, or something in the test's settings turned the sanitizer off
-# for it (see SANITIZE-RUN-1, above). With none at all, the build made nothing this can read, which proves nothing either.
-$compiled = @(Get-ChildItem -LiteralPath $out -Filter '*.obj' -File)
-if ($compiled.Count -eq 0) { throw "the build of $Test made no objects in $out to read for the sanitizer's mark" }
-
-$unwatchedHere = @($compiled | Where-Object { -not (Test-CompiledWithSanitizer $_.FullName "$($_.FullName).directives.txt") } | ForEach-Object { $_.Name })
-if ($unwatchedHere.Count -gt 0) {
-    Write-Host "$Test's own $($unwatchedHere -join ', ') wasn't compiled with the sanitizer, though this asked for it: something in its settings turned it off, so its code would run unwatched"
-    exit 1
-}
-
-# The sanitizer's own library is a DLL the test needs beside it to run. It's Microsoft's, it's only for this check, and it never goes out
-# with the game.
-Copy-SanitizerLibrary $out
-Add-Lap 'the build and what is checked after it'
-
-if ($Mode -ceq 'build')
-{
-    # what a run needs to say how long the build took, and this build's own line
-    [System.IO.File]::WriteAllText((Join-Path $out 'build-seconds.txt'), $buildSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
-    Write-Host "$Test built under the address sanitizer in $buildSeconds s; stages, in order: $($laps -join '; '); $([math]::Round($scriptClock.Elapsed.TotalSeconds, 1)) s in the script"
-    exit 0
-}
 }
 else
 {
