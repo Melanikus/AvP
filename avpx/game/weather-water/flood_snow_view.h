@@ -1222,15 +1222,17 @@ namespace FloodSnow
 	// 5 cm overlap between them). A T-join: a corner of one piece in the middle of a neighbour's edge (the level's own floors meeting so, a cell cut at
 	// 25 cm beside one left at a metre, the shoulder's bands of two cells, the cut's points on a floor's shared side). The snow is lifted at each corner by
 	// its own numbers, and the edge in between only by its two ends', so a crack opened there wherever the lift bends, and the floor showed through it.
-	// Each such edge is given the corners on it: the triangle is made again as a fan round its middle (a corner whose numbers are the mean of its three,
-	// so the surface stays exactly where it was), through every corner on its edges. A corner is on an edge when it lies within kOnEdge of it, more than
-	// 1 mm from either end, and is the same ground (its height within kRimStep of the edge's there). Found through a grid of kBucket squares; capped by
-	// the ground's caps (a triangle past them is left as it was, counted)
+	// Each such edge is given the corners on it: the triangle is made again as a fan round its middle (a corner whose numbers are the mean of its three:
+	// the floor's surface stays where it was; lifted, the middle takes its own shoulder and spots, so near a rim it stands a little higher than the flat
+	// mean, as a 25 cm cell beside a metre one does), through every corner on its edges. A corner is on an edge when it lies within kOnEdge of it, more
+	// than 1 mm from either end, and at the edge's own height there within kOnEdgeHeight: on it in 3D (the same floor, or the level's floors sharing that
+	// edge). A kerb whose two floors' edges coincide seen from above is a step, not a T-join, and is left alone. Found through a grid of kBucket squares;
+	// capped by the ground's caps (a triangle past them is left as it was, counted)
 	inline void CloseTJoins(SnowMesh *mesh, SnowFineStats *stats)
 	{
 		const float kBucket = 250.0f;   // mm
 		const float kOnEdge = 0.5f;     // mm
-		const float kSameGroundHeight = 120.0f;   // mm (kRimStep)
+		const float kOnEdgeHeight = 2.0f;   // mm: a corner on the edge in 3D, not only seen from above (a kerb under 12 cm is no T-join)
 
 		if (!mesh || mesh->indices.size() % 3 != 0 || mesh->corners.empty())
 		{
@@ -1311,7 +1313,7 @@ namespace FloodSnow
 
 							float const offX = a.x + along * ex - p.x, offZ = a.z + along * ez - p.z;
 
-							if (offX * offX + offZ * offZ > kOnEdge * kOnEdge || fabsf(p.y - (a.y + along * (b.y - a.y))) > kSameGroundHeight)
+							if (offX * offX + offZ * offZ > kOnEdge * kOnEdge || fabsf(p.y - (a.y + along * (b.y - a.y))) > kOnEdgeHeight)
 							{
 								continue;
 							}
