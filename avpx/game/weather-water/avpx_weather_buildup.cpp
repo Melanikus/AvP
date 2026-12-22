@@ -61,6 +61,15 @@ namespace
 		double water, snow;
 	};
 
+	// snow that fell off a lip this step, landing on its low cell once every lip has given its own (StepNow)
+	struct SnowLanding
+	{
+		int module, cell;
+		double snow;
+	};
+
+	std::vector<SnowLanding> landings;
+
 	std::vector<std::vector<double> > waterDepth, snowDepth;   // per module, per cell
 	std::vector<std::vector<float> > snowShare;               // per module, per cell: how much of the snowfall lands there (0.5 to 1.5), fixed
 	std::vector<std::vector<float> > snowCap;                 // per module, per cell: the most snow it holds (more in a drift against a wall)
@@ -1206,6 +1215,28 @@ namespace
 		card.stepSeconds = (float)kSubStep;
 		card.mostSteps = kMostSubSteps;
 		card.made = true;
+
+		// the lips' falls, measured (a lip's snow once stayed in the air for its whole fall; the water still does): the longest, its drop, and how many over 2 s
+		{
+			float longest = 0.0f;
+			int longestDrop = 0;
+			long long overTwo = 0;
+
+			for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+			{
+				overTwo += lip.fallSeconds > 2.0f ? 1 : 0;
+
+				if (lip.fallSeconds > longest)
+				{
+					longest = lip.fallSeconds;
+					longestDrop = lip.footY - lip.y;
+				}
+			}
+
+			LogString("AvPx build-up: the lips' falls: the longest " + std::to_string(longest) + " s (a drop of " + std::to_string(longestDrop) + " mm), "
+				+ std::to_string(overTwo) + " of " + std::to_string(AvPxBuildUpLips.size()) + " over 2 s; their snow lands in the step it falls off (the water after its fall)");
+		}
+
 		LogString("AvPx build-up on the card: inputs made for a map of " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, "
 			+ std::to_string(AvPxBuildUpLips.size()) + " lips (" + std::to_string(card.landingsDropped) + " past a low cell's three), "
 			+ std::to_string(card.addedPerStep) + " mm a step at share 1, version " + std::to_string(card.version));
@@ -2916,7 +2947,6 @@ static void StepNow(double seconds)
 			std::vector<double> &water = waterDepth[(size_t)lip.module];
 			std::vector<double> &snow = snowDepth[(size_t)lip.module];
 			std::vector<double> &lowWater = waterDepth[(size_t)lip.lowModule];   // the low cell's own map: this one, or the next module's
-			std::vector<double> &lowSnow = snowDepth[(size_t)lip.lowModule];
 			Falling off = { AvPxBuildUpTime + lip.fallSeconds, 0.0, 0.0 };
 
 			if (flood)
@@ -2942,7 +2972,16 @@ static void StepNow(double seconds)
 			lip.flow = std::min(255, (int)std::lround(lip.litresPerSecond * 4.0));   // 64 litres a second over one lip: a full stream
 			lip.snowClumpLitres = (float)(off.snow * litresPerUnitDepth);
 
-			if (off.water > 0.0 || off.snow > 0.0)
+			// THE SNOW LANDS IN THIS STEP, after every lip has given its snow (below), not after its fall: a lip draining a roof into a deep fall had
+			// over a metre of snow in the air at once, and the card (which lands it in the same step, snow_card_draw.cpp) could never be checked against
+			// it. The clump a person sees fall is the balls' drop. The water still falls for its time
+			if (off.snow > 0.0)
+			{
+				landings.push_back({ lip.lowModule, lip.lowCell, off.snow });
+				off.snow = 0.0;
+			}
+
+			if (off.water > 0.0)
 			{
 				falling[li].push_back(off);
 			}
@@ -2952,14 +2991,19 @@ static void StepNow(double seconds)
 				Falling const landed = falling[li].front();
 				falling[li].pop_front();
 				lowWater[(size_t)lip.lowCell] = std::min<double>(lowWater[(size_t)lip.lowCell] + landed.water, kAvPxWaterFullDepth);
-				// to the most the low cell holds (its own cap: a drift against a wall holds more than the ground's full depth, and a landing on one
-				// once cut it back to that full depth)
-				if (landed.snow > 0.0)
-				{
-					lowSnow[(size_t)lip.lowCell] = std::min<double>(lowSnow[(size_t)lip.lowCell] + landed.snow, snowCap[(size_t)lip.lowModule][(size_t)lip.lowCell]);
-				}
 			}
 		}
+
+		// the snow that fell off every lip this step lands, each to the most its low cell holds (its own cap: a drift against a wall holds more than the
+		// ground's full depth, and a landing on one once cut it back to that full depth). Every high cell was held to its hold first, from the same snow,
+		// so the lips' order doesn't matter (the card's two passes do the same)
+		for (SnowLanding const &l : landings)
+		{
+			std::vector<double> &lowSnow = snowDepth[(size_t)l.module];
+			lowSnow[(size_t)l.cell] = std::min<double>(lowSnow[(size_t)l.cell] + l.snow, snowCap[(size_t)l.module][(size_t)l.cell]);
+		}
+
+		landings.clear();
 
 		// What the readers see: whole units, moved only where a cell changed by kAvPxBuildUpShownStep or more (or reached its cap, or 0), with the
 		// rectangle of the cells that moved; a new version only when one did
