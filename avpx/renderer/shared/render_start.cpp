@@ -122,6 +122,13 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);   // the shut door a drop passes (its stop on it, its slot), its drift in z
 	d3d.rainDecl->Create();
 
+	// the flood, the snow and the bridge strips (the rain and snow proof of concept, 2026-12-22): a corner's place, then u, v, the depth and the layer's number, then which way is downhill
+	d3d.floodSnowDecl = new VertexDeclaration;
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.floodSnowDecl->Create();
+
 	d3d.surfaceReliefDecl = 0;
 
 	if (textureRelief.IsOn())
@@ -222,6 +229,9 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.lightGunSunEffect = d3d.effectSystem->Add("lightGunSun", "lightGun.vsh", "lightGunSun.psh", d3d.mainDecl);
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
+	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnow.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
+	d3d.groundSnowEffect = d3d.effectSystem->Add("groundsnow", "floodSnow.vsh", "floodSnowSnow.psh", d3d.floodSnowDecl);
+	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so
 	d3d.snowEffect = d3d.effectSystem->Add("snow", "snow.vsh", "snow.psh", d3d.rainDecl);

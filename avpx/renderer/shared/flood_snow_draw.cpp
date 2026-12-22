@@ -1,0 +1,380 @@
+// flood_snow_draw.cpp: draws the flood, the snow and the bridge strips of the rain and snow proof of concept on the card. Written 2026-12-22 for the AvP port.
+// See flood_snow_view.h (what is read and how it becomes corners) and avpx/shaders/hlsl/floodSnow*.vsh/.psh (the look). Direct3D 9 only, for now.
+//
+// WHEN. Once a frame, in the frame's last drawing (d3d_render.cpp), just BEFORE the rain, after the solids, the shadows, the see-through polygons and the water:
+// alpha-blended, depth tested, depth never written, no culling. The flakes and drips are drawn after this, so they fall over it.
+// WHAT. Per module: the corners of its flood and of its snow, made again only when its version changes (the build-up code bumps it), kept in a buffer
+// on the card; the bridge strips: all together, made again when the edges' count or flow change. The eye's own place and the clock go in as shader constants.
+// SAFETY. The maps are read only; each size is checked before use (flood_snow_view.h); a card that won't make a buffer draws nothing and says so once.
+
+#ifndef USE_D3D9
+// no other renderer draws these yet (the OpenGL side comes after the proof)
+#else
+
+#include "console.h"
+#include "debug_view.h"
+#include "OnScreenKeyboard.h"
+#include "TextureManager.h"
+#include "r2base.h"
+#include "Fonts.h"
+#include <vector>
+#include <map>
+#include <algorithm>
+#include <climits>   // INT_MAX: AvPx water's view reach is held at it
+#include "logstring.h"
+#include "render_list_cap.h"   // how many triangles and line corners one list may carry on the OpenGL renderer (its 1 MB cap)
+#include "input.h"
+#include "iofocus.h"
+#include "RenderList.h"
+#include "VertexBuffer.h"
+#include "FmvCutscenes.h"
+#include "menu_shape.h"   // the menus' one scale on a wide screen (MenuShape_WidthShare)
+#include "surface_normals.h"
+#include "shoulder_lamp.h"
+#include "view_settings.h"
+#include "surface_pictures.h"
+#include "render_gl_surface_pictures.h"   // the surface pictures on OpenGL (any renderer but Direct3D 9: render_gl_surface_pictures.cpp, and its answers for a game with no screen in render_null_headless.cpp)
+#ifndef USE_D3D9
+#include "render_gl_passes.h"   // the shaders' registers, set by number (the relief drawing of the solids)
+#endif
+#include "shadow_gap.h"
+#include "static_scene.h"
+#include "shadow_shoot.h"
+#include "shadow_shoot_sums.h"
+#define UseLocalAssert FALSE
+#include "ourasert.h"
+#include <assert.h>
+#include "menus.h"
+#include "user_profile.h"
+#include "menu_gfx.hpp"
+#include "io.h"
+#include "pheromone.h"
+#include "tables.h"
+#include "particle.h"
+#include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA
+#include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test
+#include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test
+#include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start
+#include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain
+#include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test
+#include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
+#include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
+#include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
+#include "platform_time.h"    // Platform_Ticks, for the rain's log lines on any system (added 2026-12-15 for the AvP port)
+#include "editor_kept_marks.h" // the level editor's marks kept to the end of the frame under AvPx's lighting, tried by render_list_test (added 2026-12-06 for the AvP port)
+#include "kshape.h"
+#include "3dc.h"
+#include "inline.h"
+#include "gamedef.h"
+#include "dxlog.h"
+#include "d3d_hud.h"
+#include "hud_layout.h"
+#define HAVE_VISION_H 1
+#include "lighting.h"
+#include "showcmds.h"
+#include "frustum.h"
+#include "texel_centre.h"
+#include "particle_depth.h"
+#include "render_common.h"   // the corners' structs and the renderer's record, d3d, on every system (added 2026-12-15 for the AvP port)
+#include "ShaderManager.h"   // the shaders (EffectManager, kNullEffectID), which d3_func.h brought in before
+#include "VertexDeclaration.h"
+#include "IndexBuffer.h"
+#ifdef USE_D3D9
+#include "d3_func.h"   // the Direct3D 9 renderer itself (Modified 2026-12-15 for the AvP port: it came in through d3d_render.h before)
+#endif
+#include "d3d_render.h"
+#include "pixel_lights.h"
+#include "sun_light.h"
+#include "star_globe.h"    // StarGlobe_Draw: the level editor's views of a level with no star system (D3D_DrawBackdrop)
+#include "flood_snow_view.h"
+
+extern float ViewMatrix[12];                 // the camera's view of the level for this frame (kshape.cpp)
+extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
+
+namespace
+{
+	struct LayerBuffer
+	{
+		IDirect3DVertexBuffer9 *buffer = nullptr;
+		unsigned capacity = 0;      // corners the buffer holds
+		unsigned used = 0;          // corners drawn
+		unsigned version = 0xFFFFFFFFu;
+		unsigned madeAtFrame = 0;   // the frame it was last made, so a map that changes every frame is made again only every few
+		bool made = false;
+	};
+
+	struct ModuleBuffers
+	{
+		LayerBuffer flood;
+		LayerBuffer snow;
+	};
+
+	std::map<int, ModuleBuffers> modules;     // by the module's place in the source's list
+	LayerBuffer strips;
+	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
+	bool toldNoEffect = false;
+	bool toldNoBuffer = false;
+	unsigned long long cornersDrawn = 0;
+	unsigned framesDrawn = 0;
+	const unsigned kMakeEveryFrames = 6;   // a layer whose depths change is made again at most this often (in frames)
+
+	void Release(LayerBuffer &b)
+	{
+		if (b.buffer)
+		{
+			b.buffer->Release();
+		}
+
+		b = LayerBuffer();
+	}
+
+	void ReleaseAll()
+	{
+		for (auto &m : modules)
+		{
+			Release(m.second.flood);
+			Release(m.second.snow);
+		}
+
+		modules.clear();
+		Release(strips);
+		buffersDevice = nullptr;
+	}
+
+	// Put these corners in the layer's buffer, making the buffer bigger when it has to be
+	bool Fill(LPDIRECT3DDEVICE9 device, LayerBuffer &b, const std::vector<FloodSnowCorner> &corners)
+	{
+		b.used = 0;
+
+		if (corners.empty())
+		{
+			b.made = true;
+			return true;
+		}
+
+		if (corners.size() > 4000000u)
+		{
+			return false;   // far more than any real map makes: refused
+		}
+
+		if (!b.buffer || b.capacity < corners.size())
+		{
+			if (b.buffer)
+			{
+				b.buffer->Release();
+				b.buffer = nullptr;
+			}
+
+			unsigned const room = (unsigned)(corners.size() + corners.size() / 4 + 64);
+
+			if (FAILED(device->CreateVertexBuffer(room * (UINT)sizeof(FloodSnowCorner), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &b.buffer, NULL)))
+			{
+				b.buffer = nullptr;
+				b.capacity = 0;
+				return false;
+			}
+
+			b.capacity = room;
+		}
+
+		void *into = nullptr;
+
+		if (FAILED(b.buffer->Lock(0, (UINT)(corners.size() * sizeof(FloodSnowCorner)), &into, 0)) || !into)
+		{
+			return false;
+		}
+
+		memcpy(into, corners.data(), corners.size() * sizeof(FloodSnowCorner));
+		b.buffer->Unlock();
+		b.used = (unsigned)corners.size();
+		b.made = true;
+		return true;
+	}
+
+	void Draw(LPDIRECT3DDEVICE9 device, LayerBuffer const &b)
+	{
+		if (!b.buffer || b.used < 3)
+		{
+			return;
+		}
+
+		if (SUCCEEDED(device->SetStreamSource(0, b.buffer, 0, sizeof(FloodSnowCorner))))
+		{
+			device->DrawPrimitive(D3DPT_TRIANGLELIST, 0, b.used / 3);
+			cornersDrawn += b.used;
+		}
+	}
+}
+
+void AvPxFloodSnow_DrawOnCard()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
+	{
+		return;
+	}
+
+	if (d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
+	{
+		if (!toldNoEffect)
+		{
+			LogString("AvPx flood and snow: floodSnow*.vsh/.psh didn't load, so the flood and the snow aren't drawn");
+			toldNoEffect = true;
+		}
+
+		return;
+	}
+
+	if (buffersDevice && buffersDevice != device)
+	{
+		ReleaseAll();
+	}
+
+	buffersDevice = device;
+
+	// the corners of what changed
+	std::vector<FloodSnowCorner> made;
+	bool failed = false;
+
+	for (int i = 0; i < source->count; i++)
+	{
+		FloodSnowModuleView const &m = source->modules[i];
+
+		if (!FloodSnow::ModuleIsSound(m))
+		{
+			continue;
+		}
+
+		ModuleBuffers &mb = modules[i];
+
+		if (source->flood && m.water && (!mb.flood.made || (mb.flood.version != m.version && framesDrawn - mb.flood.madeAtFrame >= kMakeEveryFrames)))
+		{
+			made.clear();
+			FloodSnow::BuildFloorLayer(m, i, source->floors, source->floorCount, m.water, FloodSnow::kLeastWater, 0.0f, &made);
+			failed = !Fill(device, mb.flood, made) || failed;
+			mb.flood.version = m.version;
+			mb.flood.madeAtFrame = framesDrawn;
+		}
+
+		if (source->snow && m.snow && (!mb.snow.made || (mb.snow.version != m.version && framesDrawn - mb.snow.madeAtFrame >= kMakeEveryFrames)))
+		{
+			made.clear();
+			FloodSnow::BuildFloorLayer(m, i, source->floors, source->floorCount, m.snow, FloodSnow::kLeastSnow, 1.0f, &made);
+			failed = !Fill(device, mb.snow, made) || failed;
+			mb.snow.version = m.version;
+			mb.snow.madeAtFrame = framesDrawn;
+		}
+	}
+
+	// the strips: from the edges, whenever their number or what runs over changes (a cheap sum of both)
+	if (source->flood && source->edgeCount > 0 && source->edges)
+	{
+		unsigned sum = (unsigned)source->edgeCount * 2654435761u;
+
+		for (int e = 0; e < source->edgeCount && e < kFloodSnowMostEdges; e++)
+		{
+			sum = sum * 31u + (unsigned)(source->edges[e].flow * 7 + source->edges[e].flush);
+		}
+
+		if (strips.version != sum || !strips.made)
+		{
+			made.clear();
+			FloodSnow::BuildStrips(source->edges, source->edgeCount, &made);
+			failed = !Fill(device, strips, made) || failed;
+			strips.version = sum;
+		}
+	}
+
+	if (failed && !toldNoBuffer)
+	{
+		LogString("AvPx flood and snow: the card wouldn't make a buffer for a layer, so that layer isn't drawn");
+		toldNoBuffer = true;
+	}
+
+	// what is drawn
+	bool any = false;
+
+	for (auto const &m : modules)
+	{
+		any = any || m.second.flood.used > 2 || m.second.snow.used > 2;
+	}
+
+	any = any || strips.used > 2;
+
+	if (!any)
+	{
+		return;
+	}
+
+	// The game's view and projection, as the rain and the water get them
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	D3DXMATRIX down;
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)source->time };
+	float const clock[4] = { (float)source->time, 0.85f, 0.0f, 0.0f };
+	float const eye[4] = { camera[0], camera[1], camera[2], 0.0f };
+
+	device->SetVertexShaderConstantF(7, camera, 1);
+	device->SetPixelShaderConstantF(0, clock, 1);
+	device->SetPixelShaderConstantF(1, eye, 1);
+
+	DWORD cull = D3DCULL_NONE;
+	device->GetRenderState(D3DRS_CULLMODE, &cull);
+	R_SetTexture(0, NO_TEXTURE);
+	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+	ChangeZWriteEnable(ZWRITE_DISABLED);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+	bool const declared = d3d.floodSnowDecl->Set();
+
+	if (declared)
+	{
+		// the snow first (it is the ground's own), then the flood over it, then the strips on the walls
+		d3d.effectSystem->SetActive(d3d.groundSnowEffect);
+		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+		device->SetVertexShaderConstantF(7, camera, 1);
+		device->SetPixelShaderConstantF(0, clock, 1);
+		device->SetPixelShaderConstantF(1, eye, 1);
+
+		for (auto const &m : modules)
+		{
+			Draw(device, m.second.snow);
+		}
+
+		d3d.effectSystem->SetActive(d3d.floodEffect);
+		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+		device->SetVertexShaderConstantF(7, camera, 1);
+		device->SetPixelShaderConstantF(0, clock, 1);
+		device->SetPixelShaderConstantF(1, eye, 1);
+
+		for (auto const &m : modules)
+		{
+			Draw(device, m.second.flood);
+		}
+
+		d3d.effectSystem->SetActive(d3d.stripEffect);
+		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+		device->SetVertexShaderConstantF(7, camera, 1);
+		device->SetPixelShaderConstantF(0, clock, 1);
+		device->SetPixelShaderConstantF(1, eye, 1);
+		Draw(device, strips);
+	}
+
+	ChangeZWriteEnable(ZWRITE_ENABLED);
+	device->SetRenderState(D3DRS_CULLMODE, cull);
+
+	if ((++framesDrawn % 600u) == 1u)
+	{
+		LogString("AvPx flood and snow: " + std::to_string(cornersDrawn / framesDrawn) + " corners a frame so far, over " + std::to_string(framesDrawn) + " frames");
+	}
+}
+
+#endif   // USE_D3D9

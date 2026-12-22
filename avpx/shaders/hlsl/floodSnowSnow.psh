@@ -1,0 +1,61 @@
+// floodSnowSnow.psh: the snow: a white layer over the ground that gets thicker as it builds. Written 2026-12-22 for the AvP port.
+// Soft shading from a noise of its own (a bumped look without a picture), a little blue in the hollows, and a sparkle where the light catches it.
+
+struct PS_INPUT
+{
+    float4 Tex0  : TEXCOORD0;   // u, v (metres), the depth in mm, the layer number
+    float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float2 Down  : TEXCOORD2;   // downhill (a steep roof sheds it, so it is shown thinner)
+};
+
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
+float4 Eye   : register(c1);
+
+float hash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
+}
+
+float noise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    float a = hash(i);
+    float b = hash(i + float2(1.0f, 0.0f));
+    float c = hash(i + float2(0.0f, 1.0f));
+    float d = hash(i + float2(1.0f, 1.0f));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float depth = In.Tex0.z;                       // mm
+    float2 uv = In.Tex0.xy;
+    float cover = saturate(depth / 40.0f);         // it fades in over the first 4 cm, so a thin layer is a dusting, not a sheet
+
+    // a drift's own shape: two octaves of noise, the lit side and the shadow side from their slope
+    float h  = noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f + noise(uv * 13.0f) * 0.1f;
+    float hx = noise((uv + float2(0.06f, 0.0f)) * 2.3f) * 0.6f + noise((uv + float2(0.06f, 0.0f)) * 5.7f) * 0.3f - (noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f);
+    float hz = noise((uv + float2(0.0f, 0.06f)) * 2.3f) * 0.6f + noise((uv + float2(0.0f, 0.06f)) * 5.7f) * 0.3f - (noise(uv * 2.3f) * 0.6f + noise(uv * 5.7f) * 0.3f);
+    float3 normal = normalize(float3(-hx * 6.0f, -1.0f, -hz * 6.0f));
+    float light = saturate(dot(normal, normalize(float3(0.35f, -0.85f, 0.3f)))) * 0.5f + 0.5f;
+
+    float3 white = float3(0.93f, 0.95f, 0.98f);
+    float3 hollow = float3(0.70f, 0.78f, 0.90f);
+    float3 colour = lerp(hollow, white, saturate(light * 1.15f - (1.0f - h) * 0.15f));
+
+    // a sparkle where tiny crystals catch the light: a few bright points that wink as the eye moves
+    float3 toEye = normalize(Eye.xyz - In.World.xyz);
+    float twinkle = step(0.985f, hash(floor(uv * 40.0f))) * saturate(sin(Clock.x * 2.0f + hash(floor(uv * 40.0f)) * 40.0f + toEye.x * 9.0f) * 0.5f + 0.5f);
+    colour += twinkle * 0.5f;
+
+    colour *= lerp(0.55f, 1.0f, Clock.y);
+
+    // a steep slope holds less: it is thinner on it
+    float steep = saturate(length(In.Down) * 1.2f);
+    float alpha = cover * (1.0f - steep * 0.6f);
+    alpha *= saturate((70000.0f - In.World.w) / 20000.0f);
+
+    return float4(colour, alpha);
+}
