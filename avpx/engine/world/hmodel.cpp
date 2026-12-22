@@ -4987,6 +4987,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int root_section_id;
 
 	} HIERARCHY_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_SAVE_BLOCK) == 76, "HIERARCHY_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
 
 
 	//defines for load/save macros
@@ -5216,6 +5217,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int Active: 1;
 
 	} HIERARCHY_DELTA_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_DELTA_SAVE_BLOCK) == 36, "HIERARCHY_DELTA_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
 
 #undef SAVELOAD_BEHAV
 	//defines for load/save macros
@@ -5308,6 +5310,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int replacement_id;
 
 	} HIERARCHY_SECTION_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_SECTION_SAVE_BLOCK) == 168, "HIERARCHY_SECTION_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
 
 
 #undef SAVELOAD_BEHAV
@@ -5651,6 +5654,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int NextDecalToUse;
 		OBJECT_DECAL Decals[MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION];
 	} HIERARCHY_DECAL_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_DECAL_SAVE_BLOCK) == 1040, "HIERARCHY_DECAL_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
 
 
 	static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
@@ -5751,6 +5755,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		unsigned int Tweening: 1;
 
 	} HIERARCHY_TWEEN_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_TWEEN_SAVE_BLOCK) == 92, "HIERARCHY_TWEEN_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
 
 	static void LoadHierarchySectionTween(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
 	{

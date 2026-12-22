@@ -177,6 +177,57 @@ inline void SaveLayout_KindToNative(const SaveLayoutKind &kind, const uint8_t *f
 	memcpy(native + nativeAt, file + fileAt, kind.fileSize - fileAt);
 }
 
+// Whether a kind's nested regions agree with the kinds they hold: the inner kind's native and file sizes, times how many there are, are the region's own sizes (the
+// compiler can check a kind's own regions, but not the inner kind of a nested one, which is another file's object), and the same all the way in. A kind's older
+// shape has to be a shorter block. Says what is wrong, in words, for a test (or a start-up check) to show.
+inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string *why, int depth = 0)
+{
+	if (depth > 6)
+	{
+		*why = "kinds nest too deeply (or one holds itself)";
+		return false;
+	}
+
+	for (uint32_t i = 0; i < kind.regionCount; i++)
+	{
+		const SaveLayoutRegion &r = kind.regions[i];
+
+		if (r.mode != kSaveLayoutNested)
+		{
+			continue;
+		}
+
+		const uint32_t n = r.count == 0 ? 1 : r.count;
+
+		if (!r.inner || r.inner->nativeSize * n != r.nativeSize || r.inner->fileSize * n != r.fileSize)
+		{
+			*why = "region " + std::to_string(i) + " of a kind of " + std::to_string(kind.fileSize) + " bytes holds " + std::to_string(n) + " of a kind whose sizes are not its own";
+			return false;
+		}
+
+		if (!SaveLayout_KindIsConsistent(*r.inner, why, depth + 1))
+		{
+			return false;
+		}
+	}
+
+	if (kind.older)
+	{
+		if (kind.older->fileSize >= kind.fileSize || kind.older->nativeSize >= kind.nativeSize)
+		{
+			*why = "the older shape of a kind of " + std::to_string(kind.fileSize) + " bytes is not shorter than it";
+			return false;
+		}
+
+		if (!SaveLayout_KindIsConsistent(*kind.older, why, depth + 1))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 // ---- a whole body -------------------------------------------------------------------------------------------------------------------------------
 
 // the numbers of the game's block header and strategy header, which this file does not include: an int type, then an int size that counts the header

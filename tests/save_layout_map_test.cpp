@@ -119,6 +119,21 @@ static std::vector<uint8_t> StrategyBlock(const SaveLayoutKind &kind, bool nativ
 
 int main()
 {
+	// ---- the consistency of nested kinds (what the compiler cannot see: the inner kind is another file's object)
+	{
+		std::string why;
+		Check(SaveLayout_KindIsConsistent(kMadeUp, &why), "a kind whose nested region has the inner kind's sizes is consistent");
+		Check(SaveLayout_KindIsConsistent(kRow, &why), "a kind with a row of an inner kind, sizes times the count, is consistent");
+
+		static constexpr SaveLayoutRegion wrongInner[] = { SaveLayoutRegion{ 64u, 16u, 52u, 9u, kSaveLayoutNested, &kInner, 0 } };   // the file size says 9, the inner kind's is 8
+		static constexpr SaveLayoutRegion wrongRow[] = { SaveLayoutRegion{ 28u, 48u, 24u, 16u, kSaveLayoutNested, &kInner, 0, 3u } };   // three of 8 bytes in the file are 24, not 16
+		static constexpr SaveLayoutRegion noInner[] = { SaveLayoutRegion{ 64u, 16u, 52u, 8u, kSaveLayoutNested, nullptr, 0 } };
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongInner, 1u }, &why) && !why.empty(), "a nested region with the wrong file size is not consistent, in words");
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongRow, 1u }, &why), "a row whose sizes are not the inner kind's times the count is not consistent");
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, noInner, 1u }, &why), "a nested region with no inner kind is not consistent");
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, kMadeUpRegions, 6u, &kMadeUp }, &why), "an older shape that is not shorter is not consistent");
+	}
+
 	// ---- the soundness check
 	{
 		Check(SaveLayout_KindIsSound(kSame), "a kind whose regions sit where they say is sound");
