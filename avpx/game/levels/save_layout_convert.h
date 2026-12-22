@@ -81,8 +81,15 @@ inline void SaveLayout_KindToFile(const SaveLayoutKind &kind, const uint8_t *nat
 			}
 
 			case kSaveLayoutNested:
-				SaveLayout_KindToFile(*r.inner, native + r.nativeOffset, file + r.fileOffset);
+			{
+				const uint32_t n = r.count == 0 ? 1 : r.count;
+
+				for (uint32_t k = 0; k < n; k++)
+				{
+					SaveLayout_KindToFile(*r.inner, native + r.nativeOffset + k * (r.nativeSize / n), file + r.fileOffset + k * (r.fileSize / n));
+				}
 				break;
+			}
 
 			case kSaveLayoutBits:
 			{
@@ -140,8 +147,15 @@ inline void SaveLayout_KindToNative(const SaveLayoutKind &kind, const uint8_t *f
 			}
 
 			case kSaveLayoutNested:
-				SaveLayout_KindToNative(*r.inner, file + r.fileOffset, native + r.nativeOffset);
+			{
+				const uint32_t n = r.count == 0 ? 1 : r.count;
+
+				for (uint32_t k = 0; k < n; k++)
+				{
+					SaveLayout_KindToNative(*r.inner, file + r.fileOffset + k * (r.fileSize / n), native + r.nativeOffset + k * (r.nativeSize / n));
+				}
 				break;
+			}
 
 			case kSaveLayoutBits:
 			{

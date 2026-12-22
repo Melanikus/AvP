@@ -36,9 +36,9 @@ enum SaveLayoutMode : uint8_t
 	kSaveLayoutPointer,        // a pointer: 4 bytes in the file, written as 0, left 0 when read (a loader never takes a pointer from a file)
 	kSaveLayoutSignedInt,      // a signed integer that is 4 bytes in the file and the native size here (4 or 8: a long)
 	kSaveLayoutUnsignedInt,    // the same, unsigned
-	kSaveLayoutNested,         // a struct that has a map of its own (the dynamics block that every moving thing holds)
+	kSaveLayoutNested,         // a struct that has a map of its own (the dynamics block that every moving thing holds), or `count` of them in a row (the player's weapon slots)
 	kSaveLayoutBits,           // four bytes of bit-fields: only the bits in keepMask are kept, every other bit is padding and is 0 in the file (and in the struct when read)
-	kSaveLayoutPad,            // padding bytes (the same count in both): 0 in the file and in the struct when read
+	kSaveLayoutPad,            // padding bytes, or members the save never writes or reads (a pointer, a struct of them): the file's count of bytes is 0, and 0 in the struct when read
 };
 
 // One region: where it is in the native struct and in the file image, and what it is.
@@ -51,6 +51,7 @@ struct SaveLayoutRegion
 	SaveLayoutMode mode;
 	const SaveLayoutKind *inner;   // for kSaveLayoutNested
 	uint32_t keepMask;             // for kSaveLayoutBits
+	uint32_t count;                // for kSaveLayoutNested: how many in a row (0 means one); nativeSize and fileSize are of all of them
 };
 
 // One kind of block (or one nested struct): its native size, its size in the file, and its regions in order.
@@ -88,6 +89,18 @@ struct SaveLayoutKind
 // Padding bytes at a place that is the same in both layouts (a struct inside a struct, padded the same by every compiler)
 #define SAVE_LAYOUT_PAD(nativeOffsetExpr, fileOffset, bytes) \
 	SaveLayoutRegion{ (uint32_t)(nativeOffsetExpr), (uint32_t)(bytes), (uint32_t)(fileOffset), (uint32_t)(bytes), kSaveLayoutPad, nullptr, 0 }
+
+// Bytes the save never writes or reads (the pointers and the animation state of a weapon): they have one size here and another in the file, and are 0 in the file
+#define SAVE_LAYOUT_ZERO(nativeOffsetExpr, nativeBytes, fileOffset, fileBytes) \
+	SaveLayoutRegion{ (uint32_t)(nativeOffsetExpr), (uint32_t)(nativeBytes), (uint32_t)(fileOffset), (uint32_t)(fileBytes), kSaveLayoutPad, nullptr, 0 }
+
+// A unit of four bytes of bit-fields at a place the compiler can't name (inside a member that is a struct)
+#define SAVE_LAYOUT_BITS_PLAIN(nativeOffsetExpr, fileOffset, keepMaskBits) \
+	SaveLayoutRegion{ (uint32_t)(nativeOffsetExpr), 4u, (uint32_t)(fileOffset), 4u, kSaveLayoutBits, nullptr, (uint32_t)(keepMaskBits) }
+
+// Several of one kind in a row (an array member): the native size of the array from the compiler, the file's from the probe
+#define SAVE_LAYOUT_NEST_ARRAY(Struct, member, fileOffset, innerKindObject, howMany, fileBytes) \
+	SaveLayoutRegion{ (uint32_t)offsetof(Struct, member), (uint32_t)sizeof(((Struct *)0)->member), (uint32_t)(fileOffset), (uint32_t)(fileBytes), kSaveLayoutNested, &(innerKindObject), 0, (uint32_t)(howMany) }
 
 // The dynamics block that most moving things hold (DYNAMICSBLOCK, avpx/engine/world/dynblock.h; it has one pointer, CollisionReportPtr), as a member of
 // a kind: its native place from the compiler, its place in the file from the x86 probe. kSaveLayoutDynamicsKind is its own map (save_layout_map.cpp).
@@ -128,13 +141,14 @@ constexpr bool SaveLayout_RegionIsSound(const SaveLayoutRegion &region)
 			return region.fileSize == 4 && (region.nativeSize == 4 || region.nativeSize == 8);
 
 		case kSaveLayoutNested:
-			return true;   // the inner map is checked on its own, and its two sizes are matched by the map's test
+			// the inner map is checked on its own, and its two sizes are matched by the map's test; a row of them splits evenly
+			return region.inner != nullptr && (region.count == 0 || (region.nativeSize % region.count == 0 && region.fileSize % region.count == 0));
 
 		case kSaveLayoutBits:
 			return region.nativeSize == 4 && region.fileSize == 4 && region.keepMask != 0;
 
 		case kSaveLayoutPad:
-			return region.nativeSize == region.fileSize && region.fileSize > 0;
+			return region.nativeSize >= region.fileSize && region.fileSize > 0;
 	}
 
 	return false;
