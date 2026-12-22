@@ -159,6 +159,30 @@ extern std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 extern int AvPxBuildUpLayers;    // AvPxBuildUpLayer bits on in this run
 extern double AvPxBuildUpTime;   // seconds of build-up so far in this level (paused when the game is)
 
+// THE BUILD-UP ON THE CARD (2026-12-22, asked for in these words: "I want our vertex shader to be a vertex shader and do all this stuff on GPU and we
+// just send data to update and never download back"). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
+// by passes over pictures a texel a cell (avpx/renderer/shared/snow_card_draw.cpp, shaders/hlsl/snowCard*.psh), so the snow there never comes back to
+// the processor. What the card needs is made here, once a level, from the same numbers the steps use, and sent once; each frame only how many steps to
+// take is sent. With -dev -rendersnowcard (snow_card.h); the steps above still run as before, as the reference to compare the card with.
+struct AvPxBuildUpCard
+{
+	bool made = false;            // a map the card can step: snow, one map, within the caps; false: the card has nothing to do this level
+	int cellsX = 0, cellsZ = 0;
+	std::vector<float> cells;     // four numbers a cell: open to the sky (1 or 0), its share of the snowfall, the most it holds (mm), its ground's y
+	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells
+	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it
+	float addedPerStep = 0.0f;    // mm of snow a step adds where the share is 1 (the snowfall's rate x the step)
+	float spread = 0.0f;          // the share of a difference a step moves to a neighbour (the steps' kSnowSpread)
+	float stepUp = 0.0f;          // the most two neighbours' grounds may differ and still pass snow (kAvPxBuildUpStep)
+	float stepSeconds = 0.0f;     // a step's length
+	int mostSteps = 0;            // the most steps a frame
+	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
+	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
+	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
+	double seconds = 0.0;         // the build-up's own time when the card's steps were last added: a card that starts again (a lost device) starts there
+};
+extern AvPxBuildUpCard AvPxBuildUpCardInputs;
+
 // At the level's start, after the roof maps (game.cpp), on the game's thread: a map for every weathered module and its edges, all dry
 // The water or snow (layer: kAvPxBuildUpFlood or kAvPxBuildUpSnow) over a point (x, z, world units) of a floor (its place in AvPxBuildUpFloors),
 // in world units: the cell under it, in whichever map holds it, when that cell landed on this floor; at the floor's edge, the nearest side cell that

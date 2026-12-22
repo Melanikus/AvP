@@ -1,0 +1,28 @@
+// snowCardSeed.psh: THE SNOW ON THE CARD, STARTED AT A TIME. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// The card's pictures of the snow live on the card alone and are lost with the device (another program takes the screen, the window is resized), and
+// nothing of them is ever read back to keep. So they are started again from what the processor knows, the time: each open cell gets what has fallen on
+// it by then (the snowfall times its share, up to the most it holds), a lip's high cell no more than its hold; the steps of the last minute are then
+// taken again on top (snow_card_draw.cpp), for the spread and the lips. At a level's start the time is 0, and this is all 0.
+
+#include "snowCard.fxh"
+
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm
+sampler2D Lips : register(s2);    // r: the cell's hold when it is a lip's high cell, else -1
+
+float4 Fallen : register(c3);     // x: mm fallen by then where the share is 1
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 at = AtCell(floor(pixel));
+    float4 info = tex2Dlod(Cells, at);
+    float hold = tex2Dlod(Lips, at).r;
+    float snow = (info.r > 0.5f) ? min(Fallen.x * info.g, info.b) : 0.0f;
+
+    if (hold >= 0.0f)
+    {
+        snow = min(snow, hold);
+    }
+
+    return float4(Clean(snow, info.b), 0.0f, 0.0f, 0.0f);
+}

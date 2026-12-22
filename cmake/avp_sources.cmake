@@ -334,6 +334,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/renderer/shared/screenshot.cpp
 	avpx/renderer/shared/shadow_reach.cpp
 	avpx/renderer/shared/shadow_volumes.cpp
+	avpx/renderer/shared/snow_card_draw.cpp
 	avpx/renderer/shared/static_frame.cpp
 	avpx/renderer/shared/static_level.cpp
 	avpx/renderer/shared/surface_normals.cpp

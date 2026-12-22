@@ -1294,9 +1294,11 @@ static bool ExecuteBuffer()
 		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
+		AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
 		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
 		AvPxRain_DrawOnCard();
 		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
+		AvPxSnowCard_DrawCheck();     // and the corner view that checks the card's snow against the processor's (the same switch)
 	}
 
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it

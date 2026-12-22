@@ -1,0 +1,63 @@
+// snowCardFall.psh: ONE STEP OF THE SNOW ON THE CARD, the fall and the spread. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// The same as the processor's step (avpx_weather_buildup.cpp StepNow), for one cell:
+//   IT FALLS: on an open cell, the step's snow times the cell's share is added, up to the most the cell holds.
+//   IT SPREADS: between this cell and each of its four neighbours, both open and with grounds no more than a step apart, the fuller (by how full each is
+//   of what it holds) passes the spread's share of the difference, times the smaller of the two holds. The processor works out what each cell gives
+//   and then moves it; here each cell adds up what it gets from and gives to its four, which is the same sum, since the rule is the same both ways.
+// A closed cell is left as it is. snowCard.fxh says how the pictures are laid out.
+
+#include "snowCard.fxh"
+
+sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
+
+float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow
+
+// a cell's snow after the fall, and what the map says of it
+float Fallen(float2 cell, out float4 info)
+{
+    float4 at = AtCell(cell);
+    info = tex2Dlod(Cells, at);
+    float snow = tex2Dlod(Depth, at).r;
+
+    if (info.r > 0.5f)
+    {
+        snow = min(snow + Step.x * info.g, info.b);
+    }
+
+    return snow;
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 cell = floor(pixel);
+    float4 me;
+    float snow = Fallen(cell, me);
+
+    if (me.r < 0.5f)
+    {
+        return float4(Clean(snow, me.b), 0.0f, 0.0f, 0.0f);
+    }
+
+    float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
+    float moved = 0.0f;
+
+    for (int k = 0; k < 4; k++)
+    {
+        float2 next = cell + sides[k];
+
+        if (OnMap(next))
+        {
+            float4 other;
+            float theirs = Fallen(next, other);
+
+            if (other.r > 0.5f && abs(other.a - me.a) <= Step.z)
+            {
+                moved += Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b);
+            }
+        }
+    }
+
+    return float4(Clean(snow + moved, me.b), 0.0f, 0.0f, 0.0f);
+}

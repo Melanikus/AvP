@@ -1,0 +1,46 @@
+// snowCardLips.psh: ONE STEP OF THE SNOW ON THE CARD, over the lips. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// After the fall and the spread (snowCardFall.psh), the same as the processor's step (avpx_weather_buildup.cpp StepNow, OVER THE EDGES), for one cell:
+//   a lip's high cell holds its hold at most (kAvPxSnowLipHold): what is past it falls off;
+//   a lip's low cell gets what fell off each high cell whose snow lands on it (at most three, the table says which), up to the most it holds.
+// The processor's snow lands after its fall (well under a second); here it lands in the same step. The clump a person sees fall is the balls' drop.
+
+#include "snowCard.fxh"
+
+sampler2D Fallen : register(s0);   // the snow after this step's fall and spread, mm, a texel a cell
+sampler2D Cells : register(s1);    // b: the most a cell holds, mm (snowCardFall.psh says the rest)
+sampler2D Lips : register(s2);     // r: the cell's hold when it is a lip's high cell, else -1; g, b, a: the high cells (numbered) whose snow lands here, else -1
+
+// what falls off the high cell a number names (0 for none)
+float FallsOff(float number)
+{
+    if (number < 0.0f)
+    {
+        return 0.0f;
+    }
+
+    float4 at = AtCell(CellNumbered(number));
+    return max(0.0f, tex2Dlod(Fallen, at).r - tex2Dlod(Lips, at).r);
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 at = AtCell(floor(pixel));
+    float snow = tex2Dlod(Fallen, at).r;
+    float4 lip = tex2Dlod(Lips, at);
+    float top = tex2Dlod(Cells, at).b;
+
+    if (lip.r >= 0.0f)
+    {
+        snow = min(snow, lip.r);
+    }
+
+    float landed = FallsOff(lip.g) + FallsOff(lip.b) + FallsOff(lip.a);
+
+    if (landed > 0.0f)
+    {
+        snow = min(snow + landed, top);
+    }
+
+    return float4(Clean(snow, top), 0.0f, 0.0f, 0.0f);
+}
