@@ -2672,6 +2672,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// THE CARD'S MATERIAL (card_material.h): with water the ground draws the card's field as water, a flat film with a dark glossy look, and what is snow's alone is left out below
 		// (the wall coat, the balls, the stream, the old flood layer's own drawing and its strips)
 		bool const water = AvPxCardWater_On();
+		bool const flowView = water && AvPxCardView_Flow();   // -rendercardview=flow: the water's own texture, opaque, nothing else on it
 		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
 
 		if (AvPxSnowCover_Cut() && source->snow && !byCut && !toldNoCut)
@@ -2822,7 +2823,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
 				device->SetVertexShaderConstantF(13, groundRead, 1);
 				device->SetPixelShaderConstantF(8, groundRead, 1);
-				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, 0.0f };   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
+				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : 0.0f };   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
 
@@ -2911,7 +2912,7 @@ void AvPxFloodSnow_DrawOnCard()
 			device->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slopeWasHere);
 			// WATER is seen through in the normal view (floodSnowSnow.psh gives it an alpha): its blending is on with the factors ChangeTranslucencyMode(TRANSLUCENCY_NORMAL) set at the pass's start (SRCALPHA, INVSRCALPHA); in the colour views (the alpha test, the tint)
 			// it is solid like the snow. Everything else here is as the snow's: no alpha test, the depth written, no bias
-			device->SetRenderState(D3DRS_ALPHABLENDENABLE, (water && !snowAlphaTest && !AvPxSnowTint_On()) ? TRUE : FALSE);
+			device->SetRenderState(D3DRS_ALPHABLENDENABLE, (water && !snowAlphaTest && !AvPxSnowTint_On() && !flowView) ? TRUE : FALSE);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 			device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
 			device->SetRenderState(D3DRS_DEPTHBIAS, 0);

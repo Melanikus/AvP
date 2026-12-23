@@ -65,4 +65,14 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
+// THE WATER'S FLOW VIEW (asked for in these words, relayed: "I want to see the water flowing texture with no effects"; intent, ours: "The water's own texture flows at the field's speed, with
+// nothing else on it."): -dev -rendercardview=flow (winmain.cpp; whole word, anything else leaves the normal view and says so). With water the ground pass is then opaque and draws, wherever the card
+// has 0.1 mm or more, one flat blue by the depth with a pattern slid along the flow at the true speed: no light, no fresnel, no gloss, no ripples, no foam; and the little map is bigger. Water
+// without the switch, and snow, are as they were.
+inline bool &AvPxCardView_Flow()
+{
+	static bool on = false;
+	return on;
+}
+
 #endif

@@ -89,7 +89,7 @@ float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is r
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
-float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm
+float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
@@ -217,6 +217,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     }
 
     bool waterMoving = waterSpeed >= FluxLook.z;
+    // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
+    bool flowView = water && Material.w > 0.5f && depth >= 0.1f;
     // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
     // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(501): 0.1 mm is 64+, 500 mm is 255), so the map tool can read both the class and the millimetres from a pixel
     float waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(depth, 0.0f, 500.0f)) / log2(501.0f) + 0.5f)) / 255.0f;
@@ -241,6 +243,22 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     }
 
     float3 colour = water ? WaterLook(waterNormal, toEye, depth, edge, level, Clock.y, foam) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
+
+    // THE FLOW VIEW'S COLOUR: flat blue by the card's depth (the colour view's log ramp, 0 to 1) times a pattern of the world's own noise slid along the flow at the TRUE speed (the water's speed,
+    // not the look's 0.8 of it): two copies half a period apart (one second), cross-faded so they never stretch; still water has the same pattern, not moving. No light, no fresnel, no gloss,
+    // no ripples, no foam
+    if (flowView)
+    {
+        float depth01 = saturate(log2(1.0f + clamp(depth, 0.0f, 500.0f)) / log2(501.0f));
+        float phaseA = frac(Clock.x);
+        float weightA = 1.0f - abs(2.0f * phaseA - 1.0f);
+        float2 slideDirection = waterMoving ? flow / max(length(flow), 0.0001f) : float2(0.0f, 0.0f);
+        float2 slideA = slideDirection * (phaseA * waterSpeed), slideB = slideDirection * (frac(phaseA + 0.5f) * waterSpeed);
+        float patternA = smoothstep(0.35f, 0.65f, valueNoise((In.World.xz - slideA) / 400.0f));
+        float patternB = smoothstep(0.35f, 0.65f, valueNoise((In.World.xz + float2(31.0f, 17.0f) * 400.0f - slideB) / 400.0f));
+        float pattern = waterMoving ? lerp(patternB, patternA, weightA) : patternA;
+        colour = float3(0.20f, 0.45f, 0.85f) * (0.45f + 0.55f * depth01) * (0.6f + 0.4f * pattern);
+    }
     colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
@@ -257,7 +275,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
     float waterAlpha = lerp(saturate(0.15f + 0.6f * depth / 100.0f), 0.9f, WaterFresnel(toEye));
-    float alpha = byCut ? (water && SnowTint.x < 0.5f ? waterAlpha : 1.0f) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
+    float alpha = byCut ? (water && SnowTint.x < 0.5f && Material.w < 0.5f ? waterAlpha : 1.0f) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     // WATER BY INTENSITY, IN THE COLOUR VIEW (asked for in these words, relayed: "We need water by "intensity" how much water is in the texture versus on the actual ground"): the card's depth at this
     // pixel as the ground reads it (depth, mm), and whether the normal view draws water here at all: where its pool clip passes and the film has a height here (lift over 0: hold and shoulder
@@ -265,8 +283,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float clipValue = max(over - kPoolLine, In.Pool - 1.0f);
     bool drawnNormally = clipValue >= 0.0f && mound > 0.0f;
     bool intensityView = water && SnowTint.x > 1.5f && depth >= 0.1f;
-
-    if (byCut && !intensityView)
+    // (the flow view, above, is drawn wherever the card has 0.1 mm or more, as the colour view does: the pool clip skipped)
+    if (byCut && !intensityView && !flowView)
     {
         clip(clipValue);
     }

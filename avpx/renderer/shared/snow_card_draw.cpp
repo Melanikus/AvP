@@ -32,6 +32,7 @@
 #include "avpx_data.h"
 #include "avpx_weather_buildup.h"
 #include "snow_card.h"
+#include "card_material.h"   // the water's flow view (the little map is larger with it)
 #include "snow_card_draw.h"
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
@@ -811,6 +812,16 @@ void AvPxSnowCard_DrawCheck()
 	float scale = most / (float)card.cellsX;
 	scale = scale * (float)card.cellsZ > mostDown ? mostDown / (float)card.cellsZ : scale;
 	scale = scale >= 1.0f ? (float)(int)scale : scale;
+
+	// THE WATER'S FLOW VIEW (card_material.h): the little map three times as large a cell, as far as the screen holds it (a corner's 16 pixels and as much again to spare)
+	if (waterView && AvPxCardView_Flow())
+	{
+		float larger = scale * 3.0f;
+		float const fits = std::min(((float)screen.Width - 32.0f) / (float)card.cellsX, ((float)screen.Height - 32.0f) / (float)card.cellsZ);
+
+		larger = larger > fits ? (float)(int)fits : larger;
+		scale = larger > scale ? larger : scale;
+	}
 	float const width = scale * (float)card.cellsX, height = scale * (float)card.cellsZ;
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };

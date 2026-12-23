@@ -999,6 +999,28 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardmaterial= takes water, waterpairs or snow, so it stays snow");
 			}
 		}
+		// THE WATER'S FLOW VIEW, -dev -rendercardview=flow (card_material.h; the normal view when not said). Only that word, whole; anything else leaves the normal view and says so
+		// (added 2026-12-23 for the AvP port)
+		if (char const *const viewSwitch = devNumber("-rendercardview="))
+		{
+			char const *const value = viewSwitch + strlen("-rendercardview=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 4 && strncmp(value, "flow", 4) == 0)
+			{
+				AvPxCardView_Flow() = true;
+				LogString("card view: flow (-rendercardview=flow): with water the ground draws the water's own texture flowing at the field's speed, with no light, gloss, ripples or foam");
+			}
+			else
+			{
+				LogString("card view: -rendercardview= takes flow, so it stays the normal view");
+			}
+		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so
 		// (added 2026-12-22 for the AvP port; a measure's switch, ours)
 		if (char const *const cullSwitch = devNumber("-rendersnowcull="))
