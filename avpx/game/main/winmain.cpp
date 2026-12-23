@@ -1004,8 +1004,8 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow culling: -rendersnowcull= takes normal, test, testflip or off, so it stays normal");
 			}
 		}
-		// HOW THE DUSTY STREAM IS DRAWN, -dev -rendersnowstream=specks | curtain (snow_stream.h; specks when not said). Only those words, whole; anything else leaves
-		// specks and says so (added 2026-12-22 for the AvP port; a switch of ours, so the curtain can be compared with the specks)
+		// HOW THE DUSTY STREAM IS DRAWN, -dev -rendersnowstream=specks | curtain (snow_stream.h; the curtain when not said). Only those words, whole; anything else
+		// leaves the curtain and says so (added 2026-12-22 for the AvP port; a switch of ours, so the curtain can be compared with the specks)
 		if (char const *const streamSwitch = devNumber("-rendersnowstream="))
 		{
 			char const *const value = streamSwitch + strlen("-rendersnowstream=");
@@ -1023,11 +1023,12 @@ int Game_Main(char *lpCmdLine)
 			}
 			else if (length == 6 && strncmp(value, "specks", 6) == 0)
 			{
+				AvPxSnowStreamLook() = kAvPxSnowStreamSpecks;
 				LogString("snow stream: specks (-rendersnowstream=specks): the small squares falling, one by one");
 			}
 			else
 			{
-				LogString("snow stream: -rendersnowstream= takes specks or curtain, so it stays specks");
+				LogString("snow stream: -rendersnowstream= takes specks or curtain, so it stays the curtain");
 			}
 		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
