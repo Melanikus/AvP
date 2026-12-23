@@ -3353,7 +3353,7 @@ void AvPxFloodSnow_DrawOnCard()
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)source->time };
-	float const clock[4] = { (float)source->time, 0.85f, 0.0f, 0.0f };
+	float const clock[4] = { (float)source->time, kAvPxWaterSkyLight, 0.0f, 0.0f };   // (the sky's light: card_material.h, the rain's too)
 	float const eye[4] = { camera[0], camera[1], camera[2], 0.0f };
 
 	device->SetVertexShaderConstantF(7, camera, 1);
@@ -3362,13 +3362,17 @@ void AvPxFloodSnow_DrawOnCard()
 
 	DWORD cull = D3DCULL_NONE;
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
-	R_SetTexture(0, NO_TEXTURE);
-	R_SetTexture(1, NO_TEXTURE);   // stage 1 takes the trail map below and is left empty after, so the game's record of it says empty too
-	R_SetTexture(2, NO_TEXTURE);   // stage 2 the fine open mask, the same way
-	R_SetTexture(3, NO_TEXTURE);   // stage 3 the card's own depth (with the cut), the same way
-	R_SetTexture(4, NO_TEXTURE);   // stage 4 the card's cells (with the cut), the same way
-	R_SetTexture(5, NO_TEXTURE);   // stage 5 the water's flux, the same way
-	R_SetTexture(6, NO_TEXTURE);   // stage 6 the waves bodies make in the water, the same way
+	// THE STAGES THIS DRAWS WITH ARE FORGOTTEN, NOT "SET TO THE WHITE PICTURE". Everything below hands the card its pictures directly and leaves each stage with none.
+	// R_SetTexture remembers what it last gave a stage and skips a picture it thinks is there already. These lines once said R_SetTexture(stage, NO_TEXTURE), meaning
+	// "empty", but NO_TEXTURE is the WHITE picture's own name: the record then read "white is set" over a stage with nothing in it, and whatever drew next and asked
+	// for white was given nothing. The rain is what draws next: its drops are white times that picture, and with none the card reads black, so the rain fell as
+	// dark streaks (asked about in these words, relayed 2026-12-23: "Rain is dark"). R_ForgetTexture says "not known", and the next to ask is truly given its picture
+	// (stage 0 the map's picture, 1 the trail map, 2 the fine open mask, 3 the card's depth, 4 its cells, 5 the water's flux, 6 the bodies' waves, 7 the frame behind
+	// the water)
+	for (uint32_t stage = 0; stage < 8; stage++)
+	{
+		R_ForgetTexture(stage);
+	}
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);

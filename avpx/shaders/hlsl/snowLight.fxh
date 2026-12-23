@@ -42,14 +42,23 @@ float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, floa
 // THE WATER'S LOOK IN ITS PARTS, each as lit at the place (the level's light and the sky's): the water's own BODY (darker with its depth), the SKY it mirrors,
 // the GLINT of the key light, and how much of the sky shows at this angle (shown: 0 looking straight down, 1 along the surface). WaterLook puts them together as
 // one colour; the floor seen through moving water takes them apart, to lay the sky and the glint over the floor (floodSnowSnow.psh). One set of numbers for both
+// THE SKY THE WATER MIRRORS, and the light that is there for water (the level's own at the place, 0 to 1, and the sky's). The water's look takes them (WaterParts),
+// and so does the rain that makes the water (rain.vsh: a drop is a little of that mirror falling), so the two are one colour
+static const float3 kWaterSky = float3(0.50f, 0.62f, 0.76f);
+
+float WaterLightThere(float level, float skyLight)
+{
+    return (0.40f + 0.60f * level) * lerp(0.55f, 1.0f, skyLight);
+}
+
 void WaterParts(float3 normal, float3 toEye, float depth, float level, float skyLight, out float3 body, out float3 sky, out float3 glint, out float shown)
 {
-    float light = (0.40f + 0.60f * level) * lerp(0.55f, 1.0f, skyLight);
+    float light = WaterLightThere(level, skyLight);
     float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
 
     shown = pow(1.0f - saturate(dot(normal, toEye)), 4.0f);
     body = lerp(float3(0.10f, 0.17f, 0.22f), float3(0.035f, 0.070f, 0.105f), saturate(depth / 120.0f)) * light;
-    sky = float3(0.50f, 0.62f, 0.76f) * light;
+    sky = kWaterSky * light;
     glint = pow(saturate(dot(normal, normalize(key + toEye))), 96.0f) * 0.5f * light;
 }
 

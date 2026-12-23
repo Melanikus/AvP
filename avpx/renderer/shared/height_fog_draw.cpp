@@ -676,8 +676,10 @@ static bool DrawThePass(int skyColour, bool distanceRed)
 	                                  { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP } };
 	DWORD samplerWas[2][5];
 
-	R_SetTexture(0, NO_TEXTURE);   // the game's record of stages 0 and 1 says empty, as they are left after
-	R_SetTexture(1, NO_TEXTURE);
+	// (the game's record of stages 0 and 1 says "not known": they are given their pictures directly below and left with none. It once said NO_TEXTURE, which is the
+	// white picture's own name, so the rain, drawn next and asking for white, was given nothing and fell black: flood_snow_draw.cpp says the whole of it)
+	R_ForgetTexture(0);
+	R_ForgetTexture(1);
 
 	for (DWORD stage = 0; stage < 2; stage++)
 	{

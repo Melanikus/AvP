@@ -4,8 +4,13 @@
 // Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it
 // starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map, Drake's), so it
 // never falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
-// three corners, its place a frame ago and two corners 20 units either side of its place now, white, seen through. Far from the camera the
+// three corners, its place a frame ago and two corners 20 units either side of its place now, seen through. Far from the camera the
 // rain thins out by each drop's rank and fades, so it never ends at a line.
+// ITS COLOUR IS THE WATER'S SKY (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to both readings,
+// colour and amount: "Both"). A drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on the ground takes), where
+// it was flat white: the rain looks like the water it makes.
+
+#include "snowLight.fxh"   // the sky the water mirrors, and its light
 
 struct VS_INPUT
 {
@@ -30,6 +35,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the camera's x, y and z in the world; w: the time, in seconds
 float4 Look              : register(c8);    // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this
                                             // far; w: the streak's see-through, 0 to 1
+float4 Sky               : register(c41);   // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); slot s is Doors[s - 1]
 
 VS_OUTPUT vs_main(in VS_INPUT In)
@@ -81,7 +87,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // A drop not drawn: all three corners at one place, a triangle of no size, which the card draws nothing of
     Out.Position = drawn > 0.5f ? projected : float4(0.0f, 0.0f, 0.0f, 1.0f);
-    Out.Diffuse  = float4(1.0f, 1.0f, 1.0f, Look.w * share);
+    Out.Diffuse  = float4(kWaterSky * WaterLightThere(1.0f, saturate(Sky.x)), Look.w * share);   // (in the open: the level's light there is taken as full)
     Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
     Out.Texture  = float2(0.0f, 0.0f);
 

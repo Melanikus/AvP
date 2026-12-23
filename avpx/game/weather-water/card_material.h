@@ -259,6 +259,10 @@ inline bool AvPxCardMaterial_ReadClear(const char *text, double *value)
 	return true;
 }
 
+// THE STRENGTH OF THE SKY'S LIGHT ON THE WATER, 0 to 1 (ours): the water lying on the ground takes it (floodSnowSnow.psh Clock.y) and so does the rain that falls into
+// it (rain.vsh Sky.x), so the two are lit alike. One number until the level's own hour and sky feed it
+float const kAvPxWaterSkyLight = 0.85f;
+
 // HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (asked for in these words, relayed 2026-12-23: "The shaky trhough the water is what shwos it's speed at
 // low alpha/high transparency", "When I see through moving water I want to see the fresnel effect"): N whole pixels, the table's shakePixels (40) when not said: how far a
 // ripple at its steepest moves the floor's picture, a metre from the eye, on a screen 1080 lines high. A bigger number shakes more; 0 and the floor is still (and the frame

@@ -174,6 +174,7 @@
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
 #include "avpx_weather_buildup.h"   // the build-up maps and the edges the water runs over, for the drips (the rain and snow proof of concept)
 #include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
+#include "card_material.h"      // kAvPxWaterSkyLight: the sky's light on the water, which the rain takes too
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
 #include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
@@ -6159,6 +6160,15 @@ void AvPxRain_DrawOnCard()
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
 
+	// THE RAIN'S COLOUR is the sky the water mirrors, under the same sky's light as the water on the ground (rain.vsh Sky c41; the snow's own shader keeps its
+	// flakes' sizes in that register and is given them below)
+	if (!snow)
+	{
+		float const sky[4] = { kAvPxWaterSkyLight, 0.0f, 0.0f, 0.0f };
+
+		device->SetVertexShaderConstantF(41, sky, 1);
+	}
+
 	// THE DOORS: how shut each of the level's doors is, c9 up (Dietrich's AvPxRainDoors_Fill: every slot written, one with no door reads 1)
 	float doors[AvPxRainDoors::kMost][4];
 
@@ -6334,6 +6344,11 @@ void AvPxDrips_DrawOnCard()
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
+
+	// (the drips are the rain's drops in the rain's own shader: the same colour, the sky the water mirrors under the same light)
+	float const sky[4] = { kAvPxWaterSkyLight, 0.0f, 0.0f, 0.0f };
+
+	device->SetVertexShaderConstantF(41, sky, 1);
 
 	// no door is shut for a drip: the slot every drop has is 0, which reads no door, so c9 up is not read; written once as the rain does so a stale value is never read
 	float doors[AvPxRainDoors::kMost][4];
