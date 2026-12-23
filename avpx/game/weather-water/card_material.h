@@ -50,6 +50,7 @@ struct AvPxCardMaterialNumbers
 	double roughness;     // Manning's n for the pipes' friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
 	double speedCapMms;   // mm a second: no pipe sends faster than this (3 m/s: at most 5% of a 1 m cell in a 1/60 s step, so it stays stable); 0 for snow
 	double rainMmPerHour; // mm an hour: the water's OWN rain (ours, 50: heavy rain), times the build-up's multiplier as the old line multiplied its 500; 0: the build-up's own full-depth rate (snow)
+	double sheenFromMms;  // mm a second: a thin sheet that flows at least this fast (and is 0.1 mm deep, with no pool drawn there) is drawn as a SHEEN in the normal view, and counts as drawn in the colour view (ours, 10); 0: none
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
 };
 
@@ -57,15 +58,15 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):

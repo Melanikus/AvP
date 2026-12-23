@@ -1162,6 +1162,7 @@ namespace
 		card.fluxRoughness = (float)(AvPxCardMaterial_RoughnessAsked() >= 0.0 ? AvPxCardMaterial_RoughnessAsked() : numbers.roughness);   // the launch word's, for a test, else the table's
 		card.fluxSpeedCap = (float)numbers.speedCapMms;
 		card.movingMms = (float)numbers.movingMms;
+		card.sheenFromMms = (float)numbers.sheenFromMms;
 		card.foamMms = (float)numbers.foamMms;
 		card.cellMm = (float)m.cellSize;
 		card.cells.resize(cells * 4u);
@@ -1235,7 +1236,7 @@ namespace
 			LogString("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
 			          " lips are pipes instead (a drop with its pipe has one way, not two); " + std::to_string(walkedKept) + " walked lips of that size kept as lips (their two cells are not neighbours, no pipe joins them); " +
 			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved); the flux's damp " + std::to_string(card.fluxDamp) + ", Manning's n " + std::to_string(card.fluxRoughness) + " (the friction's speed held to " + std::to_string((int)card.fluxSpeedCap) +
-			          " mm/s), moving from " + std::to_string((int)card.movingMms) + " mm/s, rain " + std::to_string(waterRainMmPerHour) + " mm an hour times the build-up's x" + std::to_string(AvPxWeather_Ask().buildUp >= 1 && AvPxWeather_Ask().buildUp <= 3600 ? AvPxWeather_Ask().buildUp : 1));
+			          " mm/s), moving from " + std::to_string((int)card.movingMms) + " mm/s, a sheen from " + std::to_string((int)card.sheenFromMms) + " mm/s, rain " + std::to_string(waterRainMmPerHour) + " mm an hour times the build-up's x" + std::to_string(AvPxWeather_Ask().buildUp >= 1 && AvPxWeather_Ask().buildUp <= 3600 ? AvPxWeather_Ask().buildUp : 1));
 		}
 
 		card.addedPerStep = (float)(rate * subStep);

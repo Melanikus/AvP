@@ -89,6 +89,7 @@ float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is r
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
+float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none)
 float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
@@ -285,8 +286,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
     // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
     float clipValue = max(over - kPoolLine, In.Pool - 1.0f);
-    bool drawnNormally = clipValue >= 0.0f && mound > 0.0f;
-    bool sheen = water && SnowTint.x < 0.5f && waterMoving && depth >= 0.1f && !drawnNormally && !flowMode;
+    bool drawnPool = clipValue >= 0.0f && mound > 0.0f;
+    // (the sheen's own floor, FluxMore.x, not the moving line: a sheet of 10 to 300 mm/s is no "moving" water and still draws as a sheen; the moving line (FluxLook.z) decides only the class colour, the
+    // ripples' strength and the flow view's pattern)
+    bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode;
+    bool sheen = sheenWould && SnowTint.x < 0.5f;
+    bool drawnNormally = drawnPool || sheenWould;   // the colour view counts a sheen as DRAWN (G 96 or 224), G 160 stays "in the texture, not drawn at all"
     float sheenAlpha = lerp(0.12f, 0.5f, WaterFresnel(toEye));
     float alpha = byCut ? (sheen ? sheenAlpha : (water && SnowTint.x < 0.5f && !flowMode ? waterAlpha : 1.0f)) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
