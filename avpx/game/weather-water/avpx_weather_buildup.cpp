@@ -3239,21 +3239,20 @@ void AvPxBuildUp_Make()
 		// from them. With snow they are not listed, and snow's floors, their ends and their seams are what they were. A steep face is no floor to lay on, as under
 		// the sky. Listed after the floors' edges were worked out: none of their edges is an end of the snow
 		long long const kMostFloorsUnderCover = 65536;   // (Tao 3) past it the rest are not listed, counted
-		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0;
+		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0, listedBeside = 0;
 
-		for (size_t c = 0; c < secondPolygon.size(); c++)
+		// lists the level's polygon k as a floor of the water's ground under cover, unless it is one already, too steep to lay on, or past the most. True when listed
+		auto listFloorUnderCover = [&](int k, bool counted)
 		{
-			int const k = secondPolygon[c];
-
 			if (k < 0 || (size_t)k >= polygons.size())
 			{
-				continue;
+				return false;
 			}
 
 			if (floorOf.find(k) != floorOf.end())
 			{
-				alreadyFloors++;
-				continue;
+				alreadyFloors += counted ? 1 : 0;
+				return false;
 			}
 
 			AlienWaysPolygon const &p = polygons[(size_t)k];
@@ -3263,14 +3262,14 @@ void AvPxBuildUp_Make()
 
 			if (p.corners < 3 || s * n[1] * 1000.0 > -(double)kSteepUp)
 			{
-				steepUnder++;
-				continue;
+				steepUnder += counted ? 1 : 0;
+				return false;
 			}
 
-			if (listed >= kMostFloorsUnderCover)
+			if (listed + listedBeside >= kMostFloorsUnderCover)
 			{
 				pastTheMost++;
-				continue;
+				return false;
 			}
 
 			AvPxBuildUpFloor f = {};
@@ -3289,11 +3288,85 @@ void AvPxBuildUp_Make()
 			f.faceZ = (int)std::lround(s * n[2] * 1000.0);
 			floorOf[k] = (int)AvPxBuildUpFloors.size();
 			AvPxBuildUpFloors.push_back(f);
-			listed++;
+			return true;
+		};
+
+		for (size_t c = 0; c < secondPolygon.size(); c++)
+		{
+			listed += listFloorUnderCover(secondPolygon[c], true) ? 1 : 0;
+		}
+
+		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23, asked about in these words, relayed: "Multiple marks on stairs, it's discontinuous
+		// slabs of water"). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
+		// its own: only the tread under the middle was a floor of the water's ground, so it alone was laid, one slab of water a metre, and the treads between were
+		// bare. So every polygon looking up that lies in the cell under its first face, with its plane at the cell's middle within the ground builder's own "the
+		// same ground" of the second ground (FloodSnow::kSameGround, the figure the sharing-out gives a part to the second sheet by), is listed too: the other
+		// treads, the floor's other polygons a cell's middle misses. What comes with it, said: a thing's flat top that near the floor (a low crate, a kerb) is
+		// such a floor too, and is wet with its cell's water
+		std::vector<std::vector<int> > const &underBuckets = allBuckets.back();
+
+		for (size_t c = 0; c < m.under.size() && c < underBuckets.size() && c < firstFaceY.size(); c++)
+		{
+			if (!m.under[c])
+			{
+				continue;
+			}
+
+			double const x = originX + ((double)(c % (size_t)cellsX) + 0.5) * (double)cell, z = originZ + ((double)(c / (size_t)cellsX) + 0.5) * (double)cell;
+			double const low = originX + (double)(c % (size_t)cellsX) * (double)cell, lowZ = originZ + (double)(c / (size_t)cellsX) * (double)cell;
+
+			for (int k : underBuckets[c])
+			{
+				if (k < 0 || (size_t)k >= polygons.size())
+				{
+					continue;
+				}
+
+				AlienWaysPolygon const &p = polygons[(size_t)k];
+
+				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !(p.up > 0.0f) || p.corners < 3)
+				{
+					continue;   // as the second ground itself is chosen: a face looking up that the game draws
+				}
+
+				// it reaches into the cell's own square (its box does), and its plane at the cell's middle is the second ground's, under the first face
+				double boxLow[2] = { (double)p.x[0], (double)p.z[0] }, boxHigh[2] = { (double)p.x[0], (double)p.z[0] };
+
+				for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
+				{
+					boxLow[0] = std::min(boxLow[0], (double)p.x[i]);
+					boxHigh[0] = std::max(boxHigh[0], (double)p.x[i]);
+					boxLow[1] = std::min(boxLow[1], (double)p.z[i]);
+					boxHigh[1] = std::max(boxHigh[1], (double)p.z[i]);
+				}
+
+				if (boxHigh[0] <= low || boxLow[0] >= low + (double)cell || boxHigh[1] <= lowZ || boxLow[1] >= lowZ + (double)cell)
+				{
+					continue;
+				}
+
+				double n[3];
+				FaceOf(p, n);
+
+				if (std::fabs(n[1]) < 1e-6)
+				{
+					continue;
+				}
+
+				double const y = (double)p.y[0] - (n[0] * (x - (double)p.x[0]) + n[2] * (z - (double)p.z[0])) / n[1];
+
+				if (!(std::fabs(y - (double)m.underY[c]) <= (double)FloodSnow::kSameGround) || y < (double)firstFaceY[c] + 2.0)
+				{
+					continue;
+				}
+
+				listedBeside += listFloorUnderCover(k, false) ? 1 : 0;
+			}
 		}
 
 		LogString("AvPx under cover: the floors second grounds lie on: " + std::to_string(listed) + " listed for the water's ground under cover (no line from the sky met them), "
-			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most");
+			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most; and "
+			+ std::to_string(listedBeside) + " more floors of the same ground in those cells that no cell's middle lies on (a stair's other treads, a floor's other polygons)");
 	}
 
 	relief.push_back(std::move(uneven));
