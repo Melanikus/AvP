@@ -300,6 +300,11 @@ void AvPxBuildUp_Make();
 // face there)
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY);
 
+// A MODULE'S LID, by the build-up's own rule (the one its line from the sky goes by): a face looking down (up false) at height y over (x, z) that lies on a weathered
+// module's box top there. The level's makers close some modules with one; from the sky it is met first, and the line goes on down past it. Here for whoever else
+// must read the sky the same way (the exact cut's log counts the covers that are such lids): one rule, one place
+bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up);
+
 // Whether the floor really drops away at an edge (x, z) whose own height is edgeY, going out along the flat unit way (outX, outZ): the ground
 // kAvPxEdgeLookOut out lies kAvPxEdgeDropsFrom or more below edgeY. False where no ground is found out there. The balls (their lip balls) and the
 // dusty stream's lips (snow_stream.h) ask this one test, on this one ground

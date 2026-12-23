@@ -860,8 +860,10 @@ void AvPxSnowCut_Make()
 
 			SnowArea::Occluder const &o = occluders[(size_t)n.occluder];
 			FloodSnowFloorView const &f = source->floors[n.floor];
+			// (with the probe set, -dev -rendersnowprobe=x,z, every cut within 6 m of it is said too: what is over a floor at a place, by its polygon, its height and its facing)
+			bool const byTheProbe = AvPxSnowProbe().set && fabsf(n.x - AvPxSnowProbe().x) <= 6000.0f && fabsf(n.z - AvPxSnowProbe().z) <= 6000.0f;
 
-			if (!overDoors(f) && o.door == 0)
+			if (!overDoors(f) && o.door == 0 && !byTheProbe)
 			{
 				continue;
 			}
@@ -872,6 +874,41 @@ void AvPxSnowCut_Make()
 			          std::to_string(o.door) + ", " + std::to_string((int)o.area) + " mm2 seen from above, faces " + (o.up > 0.0f ? "up" : "DOWN") + " " + std::to_string((int)(o.up * 100.0f)) + "%, box x " + std::to_string((int)o.low[0]) + ".." + std::to_string((int)o.high[0]) + " z " + std::to_string((int)o.low[1]) + ".." + std::to_string((int)o.high[1]) + ") over (" + std::to_string((int)n.x) + ", " + std::to_string((int)n.z) + "): its y there " +
 			          std::to_string((int)n.occluderY) + ", the floor's " + std::to_string((int)n.floorY));
 		}
+	}
+
+	// THE COVERS THAT ARE MODULE LIDS (counted only; asked about in these words, relayed 2026-12-23: "the "module height" little triangles", "Rain should ignore
+	// backfacing polygons on the roof"). The build-up's line from the sky passes a module's lid (AvPxBuildUp_IsModuleLid: a face looking down on a weathered module's
+	// box top). The cut has no such rule: every drawn face that is not upright covers what lies under it. So a lid leaves the build-up's cell open to the rain while
+	// the cut takes its shadow out of the ground that is drawn. How many covers are such lids, how much they cover seen from above, and how many of the cuts noted
+	// were made by one, so the size of that difference is a number before any rule is changed
+	{
+		long long lids = 0, lidCuts = 0, facingDown = 0;
+		double lidArea = 0.0;
+		std::vector<unsigned char> isLid(occluders.size(), 0);
+
+		for (size_t k = 0; k < occluders.size(); k++)
+		{
+			SnowArea::Occluder const &o = occluders[k];
+			float const mx = 0.5f * (o.low[0] + o.high[0]), mz = 0.5f * (o.low[1] + o.high[1]);
+
+			facingDown += o.up < 0.0f ? 1 : 0;
+
+			if (o.up < 0.0f && AvPxBuildUp_IsModuleLid((double)mx, (double)mz, (double)SnowArea::OccluderY(o, mx, mz), false))
+			{
+				isLid[k] = 1;
+				lids++;
+				lidArea += (double)o.area;
+			}
+		}
+
+		for (SnowArea::DebugCut const &n : notes)
+		{
+			lidCuts += (n.occluder >= 0 && (size_t)n.occluder < isLid.size() && isLid[(size_t)n.occluder]) ? 1 : 0;
+		}
+
+		LogString("AvPx snow cut: of " + std::to_string(occluders.size()) + " covers, " + std::to_string(facingDown) + " look down (met from behind by the sky), and " + std::to_string(lids)
+			+ " of those are a module's lid by the build-up's rule (on a weathered module's box top), covering " + std::to_string((long long)(lidArea / 1.0e6)) + " m2 seen from above; of the first "
+			+ std::to_string(notes.size()) + " cuts noted, " + std::to_string(lidCuts) + " were made by such a lid (the build-up's line passes it, the cut does not)");
 	}
 
 	AvPxSnowCutCoverEdges = area.edges;
