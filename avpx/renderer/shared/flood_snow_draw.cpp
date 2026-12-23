@@ -2826,7 +2826,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
 
-				// the water's flux, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10, Azure c31): the card's picture when it has one at the map's size, else none and the water is all still
+				// the water's flux, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10): the card's picture when it has one at the map's size, else none and the water is all still
 				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flux() : nullptr;
 				D3DSURFACE_DESC fluxSize;
 
@@ -2837,10 +2837,8 @@ void AvPxFloodSnow_DrawOnCard()
 
 				AvPxBuildUpCard const &cardInputs = AvPxBuildUpCardInputs;
 				float const fluxLook[4] = { groundFlux ? 1.0f : 0.0f, cardInputs.stepSeconds > 0.0f ? cardInputs.cellMm / cardInputs.stepSeconds : 0.0f, cardInputs.movingMms, cardInputs.foamMms };
-				float const azure[4] = { 0.0f, 128.0f / 255.0f, 1.0f, 0.0f };   // the colour view's MOVING water (255, 128, 0 orange is the still)
 				device->SetTexture(5, groundFlux);
 				device->SetPixelShaderConstantF(10, fluxLook, 1);
-				device->SetPixelShaderConstantF(31, azure, 1);
 
 				if (water)
 				{

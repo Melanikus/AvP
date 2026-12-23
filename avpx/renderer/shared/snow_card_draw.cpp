@@ -629,7 +629,7 @@ void AvPxSnowCard_Step()
 
 			card.fluxRefused = true;
 			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
-			          "), so the water keeps the pair rule, with no momentum and no running-or-still reading");
+			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned (a third behaviour: neither the flux nor the waterpairs control), with no momentum and no running-or-still reading");
 		}
 		else
 		{
@@ -732,7 +732,9 @@ void AvPxSnowCard_DrawCheck()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
 
-	if (!AvPxSnowMap_On() || inputs.water || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
+	bool const waterView = inputs.water;   // WATER: the card's depth by intensity, no twin to check against (card_material.h)
+
+	if (!AvPxSnowMap_On() || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
 		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size() || !Ready(device, inputs))
 	{
 		return;
@@ -744,13 +746,13 @@ void AvPxSnowCard_DrawCheck()
 	static long long mapFrames = 0;
 	mapFrames++;
 
-	if (m.cellsX != card.cellsX || m.cellsZ != card.cellsZ || m.snow.size() != cells)
+	if (m.cellsX != card.cellsX || m.cellsZ != card.cellsZ || (!waterView && m.snow.size() != cells) || (waterView && !withCard))
 	{
 		return;
 	}
 
-	// the processor's snow, sent when it moved and every 4 frames (what is in the air moves each step), with what is in the air counted as landed
-	if (!card.twin || card.twinVersion != m.version || (mapFrames % 4) == 0)
+	// the processor's snow, sent when it moved and every 4 frames (what is in the air moves each step), with what is in the air counted as landed (none for water: nothing to check against)
+	if (!waterView && (!card.twin || card.twinVersion != m.version || (mapFrames % 4) == 0))
 	{
 		std::vector<float> snow(cells), inTheAir;
 		AvPxBuildUp_SnowInTheAir(&inTheAir);
@@ -813,7 +815,7 @@ void AvPxSnowCard_DrawCheck()
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
 	float const corner[4] = { 16.0f, 16.0f, width, height };
-	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, 0.0f, 0.0f };
+	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, waterView ? 1.0f : 0.0f, 0.0f };
 	// the player's place (the eye's), in cells: a yellow dot on the map
 	float const you[4] = { Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vx - m.originX) / (double)m.cellSize) : -1000.0f,
 		Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vz - m.originZ) / (double)m.cellSize) : -1000.0f, 1.5f, Global_VDB_Ptr ? 1.0f : 0.0f };
@@ -829,7 +831,7 @@ void AvPxSnowCard_DrawCheck()
 	seam.ScreenConstants(5, check, 1);
 	seam.ScreenConstants(6, you, 1);
 	seam.ScreenPicture(0, withCard ? card.state : card.twin);   // without the card, the processor's against itself: grey, never red or blue
-	seam.ScreenPicture(1, card.twin);
+	seam.ScreenPicture(1, waterView ? card.state : card.twin);
 	seam.ScreenPicture(2, card.cells);
 	seam.ScreenRectangle();
 	seam.ScreenStopReading(3);
@@ -839,7 +841,7 @@ void AvPxSnowCard_DrawCheck()
 	// own snow, rounded to 4 mm for its readers)
 	int const trailSize = AvPxTrail.size;
 
-	if (card.trailMade && trailSize == card.trailSize && AvPxTrail.top.size() == (size_t)trailSize * (size_t)trailSize)
+	if (!waterView && card.trailMade && trailSize == card.trailSize && AvPxTrail.top.size() == (size_t)trailSize * (size_t)trailSize)
 	{
 		if (!card.trailTwin || card.trailTwinVersion != AvPxTrail.version)
 		{
@@ -880,6 +882,17 @@ void AvPxSnowCard_DrawCheck()
 			seam.ScreenRectangle();
 			seam.ScreenStopReading(3);
 		}
+	}
+
+	// the water's little map, said once: where it is on the screen and which world it shows, so a cell's pixel can be found (pixel = the rectangle's left + (x - origin x) / cell x scale)
+	static bool toldWaterMap = false;
+
+	if (waterView && !toldWaterMap)
+	{
+		toldWaterMap = true;
+		LogString("AvPx card material: the water's little map (from above, (255, 160, a blue by the depth) where the card has 0.1 mm or more, the yellow dot is the player): the screen's rectangle x " + std::to_string(part.left) + " to " +
+		          std::to_string(part.right) + ", y " + std::to_string(part.top) + " to " + std::to_string(part.bottom) + " (" + std::to_string(scale) + " pixels a cell); the world box: origin " + std::to_string(m.originX) + ", " +
+		          std::to_string(m.originZ) + ", a cell " + std::to_string(m.cellSize) + " mm, " + std::to_string(card.cellsX) + " cells across (x) and " + std::to_string(card.cellsZ) + " along (z); x grows to the right, z down the picture");
 	}
 
 	seam.ScreenScissorOn(false);

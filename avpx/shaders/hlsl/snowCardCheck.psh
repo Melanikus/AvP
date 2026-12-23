@@ -15,7 +15,7 @@ sampler2D Twin : register(s1);    // the processor's, mm, the same (sent as data
 sampler2D Cells : register(s2);   // r: open to the sky (1 or 0)
 
 float4 Corner : register(c4);     // the view's rectangle on the screen: left, top, width, height, in pixels
-float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light)
+float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light); z: 1 for WATER (no check against the twin: the card's depth by intensity)
 float4 You : register(c6);        // x, y: the player's place in cells; z: the dot's radius, cells; w: 1 to draw it
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
@@ -39,8 +39,15 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         return float4(0.08f, 0.08f, 0.12f, 1.0f);
     }
 
+    // WATER (card_material.h): where the card has 0.1 mm or more, (255, 160, a blue by its depth) as the colour view counts the water that is in the texture; the map's own grey elsewhere,
+    // never red or blue (the same blue as floodSnowSnow.psh: 64 + 191 x log2(1 + mm) / log2(501), a depth held to 500 mm)
+    if (Check.z > 0.5f && card >= 0.1f)
+    {
+        return float4(1.0f, 160.0f / 255.0f, (64.0f + floor(191.0f * log2(1.0f + min(card, 500.0f)) / log2(501.0f) + 0.5f)) / 255.0f, 1.0f);
+    }
+
     float grey = trails ? saturate(0.6f + card / 200.0f) : 0.25f + 0.75f * saturate(card / 600.0f);
-    float apart = card - twin;
+    float apart = Check.z > 0.5f ? 0.0f : card - twin;
 
     if (apart > Check.x)
     {
