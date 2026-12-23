@@ -592,12 +592,124 @@ inline int View_AfterSwitches(int viewNow, int viewOff, bool wereAllOff, bool ar
 	return viewNow;
 }
 
-// The view J moves on to. See the top of this file for why it can go past FINAL.
-inline int View_AfterViewKey(int viewNow, int viewCount, int viewFinal, bool allOff)
+// THE VIEW KEYS' ROUNDS (2026-12-23).
+// A developer's view is ONE PLACE at a time, of the places below. Two keys walk them, each its own round, and with Shift held the same round the other way:
+//   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, and round to OFF. FINAL is passed over when LIGHTING and SHADOWS are both off (the top of
+//     this file says why).
+//   THE SHADOWS KEY (H), for the developer alone: SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK, and round to ON. The first two are the key's own
+//     switch, which is all it does for everyone else; the other four are places like the dev views' and are reached under the same guard as theirs.
+// The order and the passing over are here, pure, so that going back can never disagree with going on: both are one step along one list. What a place sets up
+// is said by what it HOLDS (d3d_render.cpp View_GoToPlace). Each key leaves the other's place: one view at a time.
+enum ViewPlace
 {
-	int const next = (viewNow + 1) % viewCount;
+	kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines,           // the dev views' key's round, in its order: the first kViewDevPlaces
+	kViewPlaceEdges, kViewPlacePolygons, kViewPlaceRedVolumes, kViewPlaceMask,   // the shadow views, on the shadows key
+	kViewPlaces
+};
 
-	return (next == viewFinal && allOff) ? (next + 1) % viewCount : next;
+int const kViewDevPlaces = kViewPlaceLines + 1;
+
+// What a place holds while the view is on it: the normals' lines
+enum
+{
+	kViewHoldsLines = 1
+};
+
+inline unsigned ViewPlace_Holds(int place)
+{
+	return place == kViewPlaceLines ? kViewHoldsLines : 0;
+}
+
+// The shadow pass's view a place is drawn in, by that pass's own numbers (d3d_render.cpp ToyShadowsView: 0 OFF, 1 FINAL, 2 EDGES, 3 POLYGONS, 4 RED VOLUMES,
+// 5 MASK, 6 NORMALS; held equal there). Every place that is the real picture with something on it is FINAL
+inline int ViewPlace_View(int place)
+{
+	switch (place)
+	{
+		case kViewPlaceOff: return 0;
+		case kViewPlaceEdges: return 2;
+		case kViewPlacePolygons: return 3;
+		case kViewPlaceRedVolumes: return 4;
+		case kViewPlaceMask: return 5;
+		case kViewPlaceNormals: return 6;
+		default: return 1;
+	}
+}
+
+// The place the view is on, from the two things the game keeps: the shadow pass's view, and whether the lines are on. The lines count first, then the view;
+// anything that is neither reads as OFF
+inline int ViewPlace_Of(int view, bool linesOn)
+{
+	if (linesOn)
+	{
+		return kViewPlaceLines;
+	}
+
+	switch (view)
+	{
+		case 1: return kViewPlaceFinal;
+		case 2: return kViewPlaceEdges;
+		case 3: return kViewPlacePolygons;
+		case 4: return kViewPlaceRedVolumes;
+		case 5: return kViewPlaceMask;
+		case 6: return kViewPlaceNormals;
+		default: return kViewPlaceOff;
+	}
+}
+
+inline bool ViewPlace_IsAShadowView(int place)
+{
+	return place >= kViewPlaceEdges && place <= kViewPlaceMask;
+}
+
+// Whether the dev views' round passes a place over: FINAL with LIGHTING and SHADOWS both off
+inline bool ViewRound_DevPassesOver(int place, bool allOff)
+{
+	return place == kViewPlaceFinal && allOff;
+}
+
+// The place the dev views' key moves to: the next on its round, or with back the one before, passing over what is passed over. From a place that is not on its
+// round (a shadow view, a number that is no place) it steps as from OFF
+inline int ViewRound_DevStep(int place, bool back, bool allOff)
+{
+	int at = (place >= 0 && place < kViewDevPlaces) ? place : kViewPlaceOff;
+
+	for (int tries = 0; tries < kViewDevPlaces; tries++)
+	{
+		at = (at + (back ? kViewDevPlaces - 1 : 1)) % kViewDevPlaces;
+
+		if (!ViewRound_DevPassesOver(at, allOff))
+		{
+			return at;
+		}
+	}
+
+	return kViewPlaceOff;
+}
+
+// THE SHADOWS KEY'S ROUND for the developer: its own switch's two places, then the four shadow views
+enum ShadowRoundPlace
+{
+	kShadowRoundOn, kShadowRoundOff, kShadowRoundEdges, kShadowRoundPolygons, kShadowRoundRedVolumes, kShadowRoundMask, kShadowRoundPlaces
+};
+
+// Where the shadows key stands: on a shadow view when the view is on one, else on its switch as the switch is
+inline int ShadowRound_Of(bool shadowsOn, int viewPlace)
+{
+	return ViewPlace_IsAShadowView(viewPlace) ? kShadowRoundEdges + (viewPlace - kViewPlaceEdges) : (shadowsOn ? kShadowRoundOn : kShadowRoundOff);
+}
+
+inline int ShadowRound_Step(int place, bool back)
+{
+	int const at = (place >= 0 && place < kShadowRoundPlaces) ? place : kShadowRoundOn;
+
+	return (at + (back ? kShadowRoundPlaces - 1 : 1)) % kShadowRoundPlaces;
+}
+
+// The view's place for a place of the shadows key's round: one of the four shadow views, or -1 for the switch's own two
+inline int ShadowRound_ViewPlace(int place)
+{
+	return (place >= kShadowRoundEdges && place <= kShadowRoundMask) ? kViewPlaceEdges + (place - kShadowRoundEdges) : -1;
 }
 
 #endif

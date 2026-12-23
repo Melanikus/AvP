@@ -16955,6 +16955,84 @@ bool ViewSwitches_ShadowsCanBeOn()
 	return ToyDepthBufferHasStencil();
 }
 
+// THE VIEW KEYS WALK THEIR ROUNDS (view_switches.h THE VIEW KEYS' ROUNDS has the places, the two rounds' orders and what each place holds). The round's numbers
+// for the shadow pass's views are that pass's own, held here:
+static_assert(kToyViewOff == 0 && kToyViewFinal == 1 && kToyViewEdges == 2 && kToyViewPolygons == 3 && kViewRedVolumes == 4 && kToyViewMask == 5 && kViewNormals == 6 && kToyViewCount == 7,
+	"view_switches.h ViewPlace_View and ViewPlace_Of name the shadow pass's views by these numbers");
+
+// With Shift held a view key walks its round the other way. Either Shift; the game goes on reading it as it does
+static bool ViewKeyGoesBack()
+{
+	extern unsigned char KeyboardInput[];
+
+	return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;
+}
+
+static int View_PlaceNow()
+{
+	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0);
+}
+
+// From the place the view is on to another: the same for every move, on or back, by either key, so no way round the places can leave a switch behind. A place
+// holds at most the normals' lines (view_switches.h ViewPlace_Holds): on at their own place, off at every other
+static void View_GoToPlace(int to)
+{
+	unsigned const has = ViewPlace_Holds(to);
+
+	NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;
+	ToyShadowsMode = ViewPlace_View(to);
+}
+
+// The place's name on the screen and in the log
+static void View_SayThePlace()
+{
+	static char message[40];
+
+	_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
+	message[sizeof(message) - 1] = 0;
+	NewOnScreenMessage(message);
+	LogString(message);
+}
+
+// THE SHADOWS KEY'S OWN ROUND, FOR THE DEVELOPER ALONE (view_switches.h). EDGES, POLYGONS, RED VOLUMES and MASK show what walls hide, so they are reached only
+// where the developer's keys act: with -dev, in a game nobody else can be in. There the key walks SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK and
+// round, or back with Shift. False where it does not act (and on a card with no stencil, which has no shadows to walk): the key is then the switch alone, as it
+// always was for everyone. The switch itself is still changed where every other change of it is, after the frame's shadows (shadowsAsked)
+static bool ShadowKey_StepsItsRound()
+{
+	if (!DevKeysCanAct() || !ViewSwitches_ShadowsCanBeOn())
+	{
+		return false;
+	}
+
+	int const to = ShadowRound_Step(ShadowRound_Of(ShadowVolumesOn != 0, View_PlaceNow()), ViewKeyGoesBack());
+	int const viewPlace = ShadowRound_ViewPlace(to);
+
+	if (viewPlace >= 0)
+	{
+		View_GoToPlace(viewPlace);
+		View_SayThePlace();
+		return true;
+	}
+
+	// to the switch: off any shadow view first (the real picture; with everything off, what follows the switches takes it on to OFF), then the switch where it differs
+	if (ViewPlace_IsAShadowView(View_PlaceNow()))
+	{
+		View_GoToPlace(kViewPlaceFinal);
+	}
+
+	if ((to == kShadowRoundOn) != (ShadowVolumesOn != 0))
+	{
+		shadowsAsked = kAskedNext;
+	}
+	else
+	{
+		SaySwitch(ShadowVolumesOn ? "SHADOWS: ON" : "SHADOWS: OFF");
+	}
+
+	return true;
+}
+
 // Where LIGHTING and SHADOWS change. It runs after this frame's shadows, so everything the next frame reads, from its lights onwards, agrees.
 static void ViewSwitches_ApplyAsked()
 {
@@ -16969,7 +17047,11 @@ static void ViewSwitches_ApplyAsked()
 
 		if (ViewSettings_KeyPressed(kViewKeyShadows))
 		{
-			shadowsAsked = kAskedNext;
+			// for the developer alone the key walks its own round, the shadow views after its switch; for everyone else it is the switch, as it always was
+			if (!ShadowKey_StepsItsRound())
+			{
+				shadowsAsked = kAskedNext;
+			}
 		}
 	}
 
@@ -17117,17 +17199,10 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// The last place on the list, after NORMALS, is the lines: see normal_lines.h.
-		if (!View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn))
-		{
-			ToyShadowsMode = View_AfterViewKey(ToyShadowsMode, kToyViewCount, kToyViewFinal, switchesWereAllOff);
-		}
-
-		static char message[40];
-		_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
-		message[sizeof(message) - 1] = 0;
-		NewOnScreenMessage(message);
-		LogString(message);
+		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, and round to OFF; with Shift held, the same round the other way.
+		// Each place's own set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
+		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff));
+		View_SayThePlace();
 	}
 
 	KeepDeveloperToolsOutOfNetworkGames();

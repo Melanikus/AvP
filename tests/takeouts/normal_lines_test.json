@@ -620,8 +620,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "if (!View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn))",
-					"to": "if (true)"
+					"from": "NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;",
+					"to": "NormalLinesOn = 0;"
 				}
 			]
 		},
