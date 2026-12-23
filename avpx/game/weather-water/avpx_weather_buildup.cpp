@@ -2703,8 +2703,8 @@ void AvPxBuildUp_Make()
 					continue;
 				}
 
-				long long const cx0 = cellOf(std::min(x[i], x[j]) - 10.0, originX), cx1 = cellOf(std::max(x[i], x[j]) + 10.0, originX);
-				long long const cz0 = cellOf(std::min(z[i], z[j]) - 10.0, originZ), cz1 = cellOf(std::max(z[i], z[j]) + 10.0, originZ);
+				long long const cx0 = cellOf(std::min(x[i], x[j]) - 10.0, (double)originX), cx1 = cellOf(std::max(x[i], x[j]) + 10.0, (double)originX);
+				long long const cz0 = cellOf(std::min(z[i], z[j]) - 10.0, (double)originZ), cz1 = cellOf(std::max(z[i], z[j]) + 10.0, (double)originZ);
 
 				if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > kMostCellsAnEdge)
 				{
@@ -2744,7 +2744,7 @@ void AvPxBuildUp_Make()
 		// where the point lies along it; false when it lies on none
 		auto const groundOnTops = [&](double x, double y, double z, int *ground) -> bool
 		{
-			auto const bucket = topsInCell.find({ cellOf(x, originX), cellOf(z, originZ) });
+			auto const bucket = topsInCell.find({ cellOf(x, (double)originX), cellOf(z, (double)originZ) });
 
 			if (bucket == topsInCell.end())
 			{
