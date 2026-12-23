@@ -1135,7 +1135,7 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardmirror= takes a whole percent from 0 to " + std::to_string(kAvPxCardMostMirror) + ", so the mirror stays the table's");
 			}
 		}
-		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to 300, the table's 40 when not said or not such a number; the log says which)
+		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to its kAvPxCardMostWaveMm, the table's 40 when not said or not such a number; the log says which)
 		if (char const *const waveSwitch = devNumber("-rendercardwave="))
 		{
 			double wave = 0.0;

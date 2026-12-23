@@ -188,10 +188,12 @@ inline bool AvPxCardView_Flow()
 }
 
 // HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (asked in these words, relayed 2026-12-23: "I want deformable water strenght"): N whole mm, the height of the bump a moving
-// body carries (the table's waveMm, 40, when not said). A bigger number makes a body's waves on the water taller; 0 and they push nothing. The range is ours: 0 to
-// kAvPxCardMostWaveMm, which is the most the wave picture itself holds either way (snowCardWaves.psh holds every texel to +-300 mm), so a larger number could only clip.
-// Anything else leaves the table's, and the log says why. -1: not asked
-int const kAvPxCardMostWaveMm = 300;
+// body carries (the table's waveMm, 40, when not said). A bigger number makes a body's waves on the water taller; 0 and they push nothing. The range is 0 to
+// kAvPxCardMostWaveMm: 3000 since 2026-12-23 (asked in these words, relayed: "I want water deform to go to 3000 is it possible?"; 300, ours, before). It is THE ONE
+// NUMBER for the most: the wave's shader is sent it (snow_card_draw.cpp, with the bump) and holds the bump, every texel of the wave picture and how fast a texel
+// may change by it, so the word, the bump and the picture can never be three limits. A bump is still never taller than the water it is in (snowCardWaves.psh), so
+// a 3 m bump needs 3 m of water. Anything else leaves the table's, and the log says why. -1: not asked
+int const kAvPxCardMostWaveMm = 3000;
 
 inline double &AvPxCardMaterial_WaveAsked()
 {
@@ -199,7 +201,7 @@ inline double &AvPxCardMaterial_WaveAsked()
 	return wave;
 }
 
-// reads N: one to three digits and nothing else before a space, a tab or the end (no sign, no point), at most kAvPxCardMostWaveMm; false, and nothing set, for anything else
+// reads N: one to four digits and nothing else before a space, a tab or the end (no sign, no point), at most kAvPxCardMostWaveMm; false, and nothing set, for anything else
 // (a launch word is outside input)
 inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
 {
@@ -210,7 +212,7 @@ inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
 
 	int number = 0, digits = 0;
 
-	while (digits < 3 && text[digits] >= '0' && text[digits] <= '9')
+	while (digits < 4 && text[digits] >= '0' && text[digits] <= '9')
 	{
 		number = number * 10 + (text[digits] - '0');
 		digits++;

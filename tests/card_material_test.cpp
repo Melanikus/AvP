@@ -137,13 +137,14 @@ int main()
 
 	printf("\nThe body wave's reader (-dev -rendercardwave=N)\n");
 	{
-		Check(Takes(Wave("40"), 40.0) && Takes(Wave("0"), 0.0) && Takes(Wave("300"), 300.0), "40, 0 (bodies push nothing) and 300 (the most) read");
+		Check(Takes(Wave("40"), 40.0) && Takes(Wave("0"), 0.0) && Takes(Wave("300"), 300.0) && Takes(Wave("3000"), 3000.0), "40, 0 (bodies push nothing), 300 and 3000 (the most) read");
 		Check(Takes(Wave("7"), 7.0) && Takes(Wave("120 -x"), 120.0) && Takes(Wave("040"), 40.0), "one digit reads, a space after the number ends it, 040 reads 40");
-		Check(Refuses(Wave("301")) && Refuses(Wave("999")) && Refuses(Wave("1000")), "301, 999 and 1000 are over the most: refused, the value untouched");
+		Check(Refuses(Wave("3001")) && Refuses(Wave("9999")) && Refuses(Wave("10000")) && Refuses(Wave("30000")), "3001, 9999, 10000 and 30000 are over the most: refused, the value untouched");
+		Check(kAvPxCardMostWaveMm == 3000 && (double)kAvPxCardMostWaveMm * (5000.0 / 300.0) < 65504.0, "the most is 3000 mm, and the rate the wave's shader holds by it (16.67 a mm) still fits the picture's 16-bit floats");
 		Check(Refuses(Wave("-40")) && Refuses(Wave("40.5")) && Refuses(Wave("40mm")) && Refuses(Wave("4e2")), "-40, 40.5, 40mm and 4e2 are refused");
 		Check(Refuses(Wave("")) && Refuses(Wave(nullptr)) && Refuses(Wave("big")) && Refuses(Wave(" 40")), "an empty text, no text, a word and a leading space are refused");
 		double kept = 5.0;
-		Check(!AvPxCardMaterial_ReadWave("40", nullptr) && !AvPxCardMaterial_ReadWave("301", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
+		Check(!AvPxCardMaterial_ReadWave("40", nullptr) && !AvPxCardMaterial_ReadWave("3001", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
 	}
 
 	printf("\nThe shallowest water's cover reader (-dev -rendercardclear=N)\n");

@@ -923,6 +923,7 @@ void AvPxSnowCard_Step()
 			float const side = (float)map.cellSize;
 			float numbers[21][4] = {};
 			numbers[20][0] = inputs.waveMm >= 0.0f && inputs.waveMm <= (float)kAvPxCardMostWaveMm ? inputs.waveMm : 0.0f;   // c21, the bump a moving body carries, mm (held to its range here too)
+			numbers[20][1] = (float)kAvPxCardMostWaveMm;   // and the most a bump or a texel of the wave picture may be, mm: the shader holds both by this one number
 			numbers[0][0] = (float)inputs.wavesOriginX;
 			numbers[0][1] = (float)inputs.wavesOriginZ;
 			numbers[0][2] = (float)kAvPxTrailCell;

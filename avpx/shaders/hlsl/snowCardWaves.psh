@@ -30,6 +30,7 @@ float4 MapSize : register(c3);    // the map's cells across and along; 1 over ea
 float4 Mode : register(c4);       // x, y: texels the window moved since the last step; z: 1 to write every texel at rest (the start); w: how many bodies
 float4 Bodies[16] : register(c5); // two a body: its middle's x and z, its feet's y, its radius (mm); then its speed along x and z, mm a second
 float4 Push : register(c21);      // x: the height of the bump a body carries in water as deep as kBodyDeep or deeper, mm (card_material.h waveMm, or -rendercardwave=): a bigger number makes its waves taller
+                                  // y: THE MOST a bump or a texel may be, mm (card_material.h kAvPxCardMostWaveMm, the one number): the bump, every texel and its rate are held by it
 
 static const float kGravity = 9810.0f;      // mm a second a second
 static const float kMostCourant = 0.7f;     // the most speed x step / texel (two ways: under 0.707 a step never overshoots)
@@ -39,6 +40,9 @@ static const float kShoreDepth = 5.0f;      // mm
 static const float kEdgeBand = 8.0f;        // texels inside the window's edge where everything is brought to rest
 static const float kBodyDeep = 200.0f;      // mm
 static const float kBodyNear = 1500.0f;     // mm: a body's feet this far or less from the ground under the water count (one on a bridge over it doesn't)
+static const float kRateForAMm = 5000.0f / 300.0f;   // a texel's rate is held to this many mm a second for each mm of the most (ours: 5000 mm/s when the most was 300 mm)
+static const float kMostThePictureHolds = 3900.0f;   // mm: the picture's own limit on the most. Its numbers are 16-bit floats, which end at 65504, and the rate's hold is
+                                                     // kRateForAMm times the most: 3900 x 16.67 = 65000. A larger most sent here is held to this, never trusted
 
 // the picture's two numbers at a texel, as they were before the window's move; at rest off the picture
 float2 Was(float2 texel)
@@ -72,6 +76,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         return float4(0.0f, 0.0f, 0.0f, 0.0f);   // dry: at rest
     }
 
+    float most = clamp(Push.y, 0.0f, kMostThePictureHolds);
     float step = clamp(Window.w, 0.0f, 0.05f);
     float side = max(Window.z, 1.0f);
     float2 here = Was(texel);
@@ -92,7 +97,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float bump = exp(-dot(from, from) / (radius * radius));
         float counts = (k < Mode.w && abs(body.z - ground) <= kBodyNear) ? 1.0f : 0.0f;
         // (the bump is never taller than the water it is in: at a large Push in shallow water it would dig a trough deeper than the water, and the ground under it would show as flat patches)
-        offset += counts * min(clamp(Push.x, 0.0f, 300.0f) * saturate(depth / kBodyDeep), depth) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
+        offset += counts * min(clamp(Push.x, 0.0f, most) * saturate(depth / kBodyDeep), depth) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
     }
 
     float keeps = saturate(1.0f - step * (kCalmPerSecond + kShorePerSecond * (1.0f - saturate(depth / kShoreDepth))));
@@ -101,7 +106,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     rate *= keeps * band;
     offset = (offset + rate * step) * band * (1.0f - 0.05f * step);
 
-    rate = (rate == rate) ? clamp(rate, -5000.0f, 5000.0f) : 0.0f;
-    offset = (offset == offset) ? clamp(offset, -300.0f, 300.0f) : 0.0f;
+    rate = (rate == rate) ? clamp(rate, -most * kRateForAMm, most * kRateForAMm) : 0.0f;
+    offset = (offset == offset) ? clamp(offset, -most, most) : 0.0f;
     return float4(offset, rate, 0.0f, 0.0f);
 }
