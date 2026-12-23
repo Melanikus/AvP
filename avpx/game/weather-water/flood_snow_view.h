@@ -1182,6 +1182,13 @@ namespace FloodSnow
 		std::vector<SnowWallFoot> walls;  // the wall feet along the floors' outlines (FindWallFeet), found with the cut and before the ground is built
 	};
 
+	// THE EXACT WAY: the cut has an answer for every one of the floorCount floors. BuildSnowGround then lays from the cut's pieces, and its caller has
+	// MakeSnowCellFloors make the second list (`laid`) for it. One test for both, so the two can never disagree
+	inline bool CutIsExact(const SnowCutArea *cut, int floorCount)
+	{
+		return cut != nullptr && floorCount >= 0 && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;
+	}
+
 	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
 	// with fewer than 3 corners is left with n of 0. Gives back false when the line does not cross the piece (nothing is cut)
 	inline bool CutPoly(const SnowPoly &p, float nx, float nz, float level, SnowPoly *below, SnowPoly *above)
@@ -2345,7 +2352,7 @@ namespace FloodSnow
 
 		BuildSnowRims(m, floors, floorCount, inCell, &rims, cut ? &cut->edges : nullptr);
 		MakeSnowSlopeField(m, floors, floorCount, &slope);
-		const bool exact = cut != nullptr && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;   // THE EXACT WAY: no flag, no mask: v is read straight
+		const bool exact = CutIsExact(cut, floorCount);   // THE EXACT WAY: no flag, no mask: v is read straight
 
 		// THE EXACT WAY'S PIECES SHARE THEIR CORNERS, with no grow (2026-12-22, the joint presentation's promise): each piece is cut to its cell's own square
 		// (no 5 cm overlap with the next), a floor's corners are welded across all its cells (so the pieces either side of a cell's side have the same corner

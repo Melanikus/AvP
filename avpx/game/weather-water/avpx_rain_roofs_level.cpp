@@ -636,9 +636,13 @@ void AvPxSnowStream_MakeLips()
 
 // The cells' two lists, counted for the cut's log (flood_snow_view.h SnowCellFloors): how many floors each list holds, how many the second list adds
 // (laid, not listed) and how many of those have another laid floor in the same cell on one plane with them (within the cut's seam height at the cell's
-// middle: the cut cuts neither by the other, so both are laid there). A count only: nothing is changed
+// middle: the cut cuts neither by the other, so both are laid there). A count only: nothing is changed. Each cell compares its floors two by two, so a
+// cell with more than kMostCompared floors in either list is not compared at all (Tao 3: a hostile pile of floors over one place would cost the
+// square of their number, at every level start, for a log line); *pastCap counts those cells, and the counts above are then the least there are
+static int const kMostCompared = 64;
+
 static void CountLaidOnly(FloodSnowModuleView const &m, FloodSnowFloorView const *floors, int floorCount, FloodSnow::SnowCellFloors const &c, size_t *listed,
-                          size_t *laid, size_t *only, size_t *onePlane)
+                          size_t *laid, size_t *only, size_t *onePlane, size_t *pastCap)
 {
 	if (!FloodSnow::ModuleIsSound(m) || !floors)
 	{
@@ -660,6 +664,12 @@ static void CountLaidOnly(FloodSnowModuleView const &m, FloodSnowFloorView const
 	{
 		float const mx = (float)m.originX + ((float)(at % (size_t)m.cellsX) + 0.5f) * (float)m.cellSize;
 		float const mz = (float)m.originZ + ((float)(at / (size_t)m.cellsX) + 0.5f) * (float)m.cellSize;
+
+		if (c.laidStart[at + 1] - c.laidStart[at] > kMostCompared || c.start[at + 1] - c.start[at] > kMostCompared)
+		{
+			(*pastCap)++;
+			continue;
+		}
 
 		for (int k = c.laidStart[at]; k < c.laidStart[at + 1]; k++)
 		{
@@ -815,7 +825,7 @@ void AvPxSnowCut_Make()
 
 	int mapsMade = 0, cappedMaps = 0;
 	size_t rimsTotal = 0;
-	size_t listedTotal = 0, laidTotal = 0, laidOnly = 0, laidOnlyFlat = 0;   // the cells' two lists (flood_snow_view.h SnowCellFloors), for the log below
+	size_t listedTotal = 0, laidTotal = 0, laidOnly = 0, laidOnlyFlat = 0, comparedPastCap = 0;   // the cells' two lists (flood_snow_view.h SnowCellFloors), for the log below
 	FloodSnow::SnowFineStats fine;
 
 	for (int i = 0; i < source->count; i++)
@@ -827,9 +837,9 @@ void AvPxSnowCut_Make()
 		std::vector<FloodSnow::SnowSkirt> skirts;
 
 		// (with the exact cut every floor whose box meets a cell is taken there: the sky shadow, not the cell's one ground, decides what is open; flood_snow_view.h)
-		bool const exactCut = area.cut.size() == (size_t)source->floorCount && area.start.size() == (size_t)source->floorCount + 1;
+		bool const exactCut = FloodSnow::CutIsExact(&area, source->floorCount);
 		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells, exactCut);
-		CountLaidOnly(view, source->floors, source->floorCount, cells, &listedTotal, &laidTotal, &laidOnly, &laidOnlyFlat);
+		CountLaidOnly(view, source->floors, source->floorCount, cells, &listedTotal, &laidTotal, &laidOnly, &laidOnlyFlat, &comparedPastCap);
 		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims, &skirts, AvPxSnowWallFoot_Keep());
 
 		if (mesh.corners.empty())
@@ -960,7 +970,7 @@ void AvPxSnowCut_Make()
 	// within the cut's seam height at the cell's middle, which the cut never cuts by each other (snow_area.h kSeamHeight): two coats may lie there
 	LogString("AvPx snow cut: the cells: " + std::to_string(listedTotal) + " floors in cells with one ground, " + std::to_string(laidTotal) + " laid (every floor meeting a cell, " +
 	          (laidTotal ? std::string("with the cut") : std::string("none: no exact cut")) + "), " + std::to_string(laidOnly) + " laid only, " + std::to_string(laidOnlyFlat) +
-	          " of them on one plane with another laid floor in the cell");
+	          " of them on one plane with another laid floor in the cell (" + std::to_string(comparedPastCap) + " cells of more than " + std::to_string(kMostCompared) + " floors not compared)");
 
 	// THE GRID, for a test that makes it finer (-rendersnowcutsize): what was made at this size, how long it took, and whether a cap was reached (then pieces were left coarse or not made, and the picture says less)
 	LogString("AvPx snow cut: the grid is " + std::to_string((int)FloodSnow::Grid().cell) + " mm (the default is " + std::to_string((int)FloodSnow::kFineCell) + "): " + std::to_string(AvPxSnowCutCorners.size()) + " corners, " +
