@@ -2893,7 +2893,9 @@ void AvPxFloodSnow_DrawOnCard()
 			device->GetRenderState(D3DRS_ZWRITEENABLE, &zWriteWas);
 			device->GetRenderState(D3DRS_DEPTHBIAS, &biasWasHere);
 			device->GetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, &slopeWasHere);
-			device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+			// WATER is seen through in the normal view (floodSnowSnow.psh gives it an alpha): its blending is on with the factors ChangeTranslucencyMode(TRANSLUCENCY_NORMAL) set at the pass's start (SRCALPHA, INVSRCALPHA); in the colour views (the alpha test, the tint)
+			// it is solid like the snow. Everything else here is as the snow's: no alpha test, the depth written, no bias
+			device->SetRenderState(D3DRS_ALPHABLENDENABLE, (water && !snowAlphaTest && !AvPxSnowTint_On()) ? TRUE : FALSE);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
 			device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
 			device->SetRenderState(D3DRS_DEPTHBIAS, 0);

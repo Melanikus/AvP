@@ -216,7 +216,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // Pool, laid straight across the triangle, is 1 mm or more; else it is left out and the floor shows. Pool goes on smoothly from one triangle to the
     // next, so at any edge of what is drawn it is at most 1 mm, and the lift (never over it) too: a pool's edge always lies on the floor, on any size of
     // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
-    float alpha = byCut ? 1.0f : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
+    // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
+    // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
+    float waterAlpha = lerp(saturate(0.15f + 0.6f * depth / 100.0f), 0.9f, WaterFresnel(toEye));
+    float alpha = byCut ? (water && SnowTint.x < 0.5f ? waterAlpha : 1.0f) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     if (byCut)
     {
@@ -231,7 +234,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // (a near-upright face, |drawn.y| under 0.05, a skirt at a step, counts as front: its upper side can't be told by rounding)
         // (the front's blue is shaded by its distance from the eye, 1 near down to 0.3 at 5 m and past, so the picture carries a depth map; the back's
         // green stays full bright)
-        colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f && drawn.y < -0.05f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw * lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f))) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
+        colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f && drawn.y < -0.05f ? float3(0.0f, 1.0f, 0.0f) : (water ? float3(1.0f, 128.0f / 255.0f, 0.0f) : SnowTint.yzw * lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f)))) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
     }
 
     return float4(colour, alpha);
