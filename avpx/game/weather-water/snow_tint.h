@@ -28,8 +28,9 @@ inline bool &AvPxSnowAlphaTest_On()
 // THE VIEW'S NAME IN THE TEST VIEW (2026-12-23, asked about in these words, relayed: "There is a J mode that doesn't name"). The view key's places say their name
 // on the screen with the HUD's message, and the test view puts its kept frame back over the HUD: its two places (SNOW ALPHA TEST, WATER MOTION) showed no name. So
 // for a few seconds after the key lands on one of them the put-back LEAVES THE MESSAGE'S BAND of the screen alone: the top sixth, from side to side. The HUD writes
-// an on-screen message in the middle of the top edge (seen in the team's pictures of another message: a line 8 high at the top of a picture 540 high, centred), so a
-// band across the top holds the name whatever its length; a sixth is ours, room for a few lines (unproven for this message until seen on a screen). A picture taken
+// its messages as a block of lines in the middle of the screen's width, from the top down (text_report_gadget.cpp GetPos_Rel; alien_hud_gadget.cpp moves it down
+// by the safe zone), so a band across the top holds the name whatever its length; a sixth is ours, room for a few lines. Read from that code only: where the name
+// really sits is unproven until seen on a screen (a measured run shows no such message, hud.cpp NewOnScreenMessage, so no picture of ours has one). A picture taken
 // inside those seconds carries the band as the game drew it (the level, the HUD and the name), not the test's colours; a run that never presses the key (every
 // measured run: the launch word) is never changed.
 // The part of a width x height frame that is put back while the band is left: left, top, right, bottom (right and bottom not included). A frame too small to share
