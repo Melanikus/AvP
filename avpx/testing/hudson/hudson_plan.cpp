@@ -2877,8 +2877,8 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 			return kHudsonRefusedCustomMapName;
 		}
 	}
-	// mapstarts=any (added 2026-12-23): the one value, so that a word nobody meant can't switch it on. Whether the game was started with its
-	// -dev word, which this needs, is for the game to say as the run starts (hudson.cpp): the plan only reads the run's own words.
+	// mapstarts=any (added 2026-12-23): the one value, so that a word nobody meant can't switch it on. It needs the game's -dev word, as every
+	// run does: no run is on without it (HudsonPlan_IsAskedFor), and hudson.cpp tells the list so as the run starts.
 	else if (WordIs(place, nameLength, "mapstarts"))
 	{
 		if (seenMapStarts)

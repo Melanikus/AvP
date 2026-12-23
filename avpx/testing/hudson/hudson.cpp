@@ -1143,13 +1143,14 @@ int Hudson_CheckBeforeStarting()
 
 		// mapstarts=any: the named map may be one with multiplayer starts, which the list then takes too, for this run of the game alone, and only
 		// when the game was started with its -dev word (custom_maps.h, A TEST RUN'S MAP WITH MULTIPLAYER STARTS). Every check the list makes stays.
+		// THE -dev WORD HERE IS THE RUN'S OWN BEING ON: a run is only ever on when the command line has -dev (HudsonPlan_IsAskedFor, read at the very
+		// start of the game). The game's own DevMode can't be asked: this check runs before winmain sets it, and with it every such run was refused
+		// though -dev was given (found by the first run of a subway map, 2026-12-23).
 		if (plan.mapStartsAny)
 		{
-			extern int DevMode;
-
-			if (!CustomMaps_ATestRunAlsoLists(plan.customMap, sizeof(plan.customMap), DevMode != 0))
+			if (!CustomMaps_ATestRunAlsoLists(plan.customMap, sizeof(plan.customMap), HudsonRunIsOn))
 			{
-				WriteResult("mapstarts=any is a test word, so the game has to be started with -dev", kHudsonExitBadArguments);
+				WriteResult("mapstarts=any: the list refused the map custommap= names (a run with no -dev word, or a name that breaks the rule)", kHudsonExitBadArguments);
 				return kHudsonExitBadArguments;
 			}
 		}

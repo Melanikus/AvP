@@ -119,6 +119,15 @@ int main()
 	Check(Has(ReadWholeFile("avpx/testing/hudson/hudson.cpp"), "fprintf(file, \"mapstarts=any start=%s\\n\", TestRunStart_Word(CustomMaps_ATestRunsMapStart()));"),
 	      "and the result of a mapstarts=any run has it on a line of its own");
 
+	puts("The run's own -dev word (avpx/testing/hudson):");
+
+	std::string const runner = ReadWholeFile("avpx/testing/hudson/hudson.cpp"), planText = ReadWholeFile("avpx/testing/hudson/hudson_plan.cpp");
+
+	Check(Has(runner, "if (!CustomMaps_ATestRunAlsoLists(plan.customMap, sizeof(plan.customMap), HudsonRunIsOn))"),
+	      "the list is told of the -dev word by the run's own being on");
+	Check(!Has(runner, "extern int DevMode;"), "and never by the game's own switch, which is not set yet when a run checks its plan (it refused every such run)");
+	Check(Has(planText, "return CommandLineHasWord(commandLine, \"-dev\") && CommandLineHasWord(commandLine, \"-hudson\");"), "a run is on only with -dev on the command line");
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 
 	return checksFailed ? 1 : 0;
