@@ -134,15 +134,17 @@ static void StepLine(Line *line, AvPxStepNumbers const &n, float *worstEnds)
 		bool const lineRight = AvPxStep_WetPair(left, me) && AvPxStep_WetPair(me, right) && AvPxStep_WetPair(right, CellOf(*line, at + 2));
 		bool const lineLeft = AvPxStep_WetPair(right, me) && AvPxStep_WetPair(me, left) && AvPxStep_WetPair(left, CellOf(*line, at - 2));
 		// toward +x: this pair is (i, i + 1); behind me the pair (i - 1, i); past my partner the pair (i + 1, i + 2)
-		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), lineRight, n);
+		// (whether the pair behind and the pair past the partner are falls, asked of the cells themselves, as the card asks)
+		AvPxStepCell const left2 = CellOf(*line, at - 2), right2 = CellOf(*line, at + 2);
+		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), lineRight, n, AvPxStep_IsAFall(left, me), AvPxStep_IsAFall(right, right2));
 		// toward -x: this pair is (i - 1, i) seen from its far end, so every flow changes sign: behind me the pair (i, i + 1), past my partner (i - 2, i - 1)
-		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), lineLeft, n);
+		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), lineLeft, n, AvPxStep_IsAFall(right, me), AvPxStep_IsAFall(left, left2));
 
 		// the other end's answer for the pair toward +x, asked as the cell i + 1 would ask it: it must be this one with the other sign
 		if (right.has)
 		{
 			bool const lineFromRight = AvPxStep_WetPair(CellOf(*line, at + 2), right) && AvPxStep_WetPair(right, me) && AvPxStep_WetPair(me, left);
-			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), lineFromRight, n);
+			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), lineFromRight, n, AvPxStep_IsAFall(right2, right), AvPxStep_IsAFall(me, left));
 			float const apart = SameBits(fromRight, -toRight) ? 0.0f : (fabsf(fromRight + toRight) > 0.0f ? fabsf(fromRight + toRight) : 1.0e-30f);
 
 			*worstEnds = apart > *worstEnds ? apart : *worstEnds;
@@ -194,8 +196,8 @@ int main()
 			AvPxStepCell const a = { 4000.0f * Chance() - 2000.0f, kind < 0.2f ? 0.0f : (kind < 0.5f ? 20.0f * Chance() : 3000.0f * Chance()), true };
 			AvPxStepCell const b = { kind < 0.6f ? a.ground + 100.0f * Chance() - 50.0f : 4000.0f * Chance() - 2000.0f, Chance() < 0.2f ? 0.0f : (Chance() < 0.5f ? 20.0f * Chance() : 3000.0f * Chance()), true };
 			float const last = 80.0f * Chance() - 40.0f, before = 80.0f * Chance() - 40.0f, after = 80.0f * Chance() - 40.0f;
-			bool const inLine = Chance() < 0.5f;
-			float const one = AvPxStep_Pair(a, b, last, before, after, inLine, n), other = AvPxStep_Pair(b, a, -last, -after, -before, inLine, n);
+			bool const inLine = Chance() < 0.5f, beforeFalls = Chance() < 0.5f, afterFalls = Chance() < 0.5f;
+			float const one = AvPxStep_Pair(a, b, last, before, after, inLine, n, beforeFalls, afterFalls), other = AvPxStep_Pair(b, a, -last, -after, -before, inLine, n, afterFalls, beforeFalls);
 
 			tried++;
 
@@ -292,16 +294,22 @@ int main()
 	{
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh"), card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp");
 
-		Check(Has(flux, "static const float kStepGravity = 9810.0f;") && Has(flux, "static const float kStepWeir = 1.70f;") && Has(flux, "static const float kStepLeast = 0.01f;")
-			&& Has(flux, "static const float kStepPast = 0.5f;") && kAvPxStepGravity == 9810.0f && kAvPxStepWeir == 1.70f && kAvPxStepLeast == 0.01f && kAvPxStepPast == 0.5f,
+		Check(Has(flux, "static const float kStepGravity = 9810.0f;") && Has(flux, "static const float kStepCalmDrop = 30.0f;") && Has(flux, "static const float kStepLeast = 0.01f;")
+			&& Has(flux, "static const float kStepPast = 0.5f;") && kAvPxStepGravity == 9810.0f && kAvPxStepCalmDrop == 30.0f && kAvPxStepLeast == 0.01f && kAvPxStepPast == 0.5f,
 			"the shader's four numbers are the header's");
-		Check(Has(flux, "float head = max(topMe, topPartner) - ledge;") && Has(flux, "float arrives = down > 0.0f ? max(before, 0.0f) : max(-after, 0.0f);")
-			&& Has(flux, "float carried = min(max(StepWeirFlow(head), arrives), StepFrictionFlow(head, abs(topMe - topPartner)));") && Has(flux, "flow = down * carried;"),
-			"a fall carries the weir's flow or what arrives, whichever is more, never more than friction lets through, and keeps none of its own");
-		Check(Has(flux, "float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / wave) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
+		Check(Has(flux, "float head = max(topMe, topPartner) - ledge;") && Has(flux, "float edgeFlow = head * sqrt(kStepGravity * head);")
+			&& Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : max(-after, 0.0f);") && Has(flux, "float arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;")
+			&& Has(flux, "float carried = min(max(edgeFlow, arrives), StepFrictionFlow(head, drop));") && Has(flux, "flow = down * carried;"),
+			"a fall carries the edge's own flow or what comes down a fall to it, whichever is more, never more than friction lets through, and keeps none of its own");
+		Check(Has(flux, "float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
 			&& Has(flux, "flow = (old - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;")
 			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
-			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth");
+			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth and the pair's own drop next to none");
+		Check(Has(flux, "float arrivedAt = upperDepth > kStepLeast ? came / upperDepth : 0.0f;") && Has(flux, "float mostByItsDrop = head * sqrt(arrivedAt * arrivedAt + 2.0f * kStepGravity * drop);")
+			&& Has(flux, "if (flow * down > mostByItsDrop)") && Has(flux, "float upperDepth = down > 0.0f ? me.depth : partner.depth;"),
+			"and gains no more speed than its own drop gives, on top of the speed it arrived at by the upper cell's depth");
+		Check(Has(flux, "return a.has > 0.5f && b.has > 0.5f && max(a.ground - a.depth, b.ground - b.depth) > min(a.ground, b.ground);")
+			&& Has(flux, "StepIsAFall(side[kBack[k]], me), StepIsAFall(side[k], far)), 0.0f);"), "whether the pair behind and the pair past the partner are falls is asked of the places themselves");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried / (1.0f - past))") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
 			"just past a fall the flow is held to what the fall carried, and nowhere faster than the ceiling");
 		Check(Has(flux, "net[k] = piped[k] > 0.5f ? sentMe[k] - sentBack[kBack[k]] : 0.0f;") && Has(flux, "float after = far.has > 0.5f ? sentOn[k] - sentFar[kBack[k]] : 0.0f;")
