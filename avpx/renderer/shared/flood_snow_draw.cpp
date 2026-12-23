@@ -3690,9 +3690,13 @@ void AvPxFloodSnow_DrawOnCard()
 				// the frame behind the water and the eye's two ways on the screen, in the world (the view's first two lines: across, and down), for the floor's shake
 				device->SetPixelShaderConstantF(13, behindOn, 1);
 				float const eyeAcross[4] = { ViewMatrix[0], ViewMatrix[1], ViewMatrix[2], mirrorShare };   // (w: the mirror's share rides with it)
-				float const eyeDown[4] = { ViewMatrix[4], ViewMatrix[5], ViewMatrix[6], 0.0f };
+				// (and for the mirror, which reads the frame where the mirrored way lands on the screen: the way the eye looks, the view's third line, and the projection's
+				// two scales, across and down; floodSnowSnow.psh EyeAhead c16)
+				float const eyeDown[4] = { ViewMatrix[4], ViewMatrix[5], ViewMatrix[6], d3d.matProjection._22 };
+				float const eyeAhead[4] = { ViewMatrix[8], ViewMatrix[9], ViewMatrix[10], d3d.matProjection._11 };
 				device->SetPixelShaderConstantF(14, eyeAcross, 1);
 				device->SetPixelShaderConstantF(15, eyeDown, 1);
+				device->SetPixelShaderConstantF(16, eyeAhead, 1);
 				device->SetTexture(7, behind);
 				device->SetSamplerState(7, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 				device->SetSamplerState(7, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);

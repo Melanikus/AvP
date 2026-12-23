@@ -106,20 +106,33 @@ sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read targ
 // shakePixels, -rendercardshake=).
 // THE SKY ON TOP (asked for in these words, relayed 2026-12-23: "When I see through moving water I want to see the fresnel effect"; put to him as "keep the 5%
 // see-through when looking down and add a Fresnel reflection on top, growing at low angles and rippling with the flow", answered "Cool, tell me when I can see
-// it"). Looking down the water still hides its floor by its depth alone. Looking ACROSS it, the sky it mirrors is laid over the shaken floor, as much as the
-// angle shows (2% straight down, all of it along the surface), by the same rippled normal, and the key light's glint with it: so from a way off moving water
-// shows by its rippling reflection. A film under kMirrorWholeMm is too thin to lie smooth over its floor and mirrors less (ours). How much of it is laid on is a
-// look's number too (card_material.h mirrorPercent, -rendercardmirror=)
+// it"). Looking down the water still hides its floor by its depth alone. Looking ACROSS it, what it mirrors is laid over the shaken floor, as much as the angle
+// shows, rippling with the flow: so from a way off moving water shows by its rippling reflection. A film under kMirrorWholeMm is too thin to lie smooth over its
+// floor and mirrors less (ours). How much of it is laid on is a look's number too (card_material.h mirrorPercent, -rendercardmirror=)
+// WHAT THE MIRROR SHOWS, AND HOW MUCH (said in these words, relayed 2026-12-23, of a first version that mirrored one pale sky by the ripples' own normal:
+// "Chek latest marks, fresnel really killed the transparency huh").
+// - HOW MUCH: water's own curve: 2% looking straight down, a tenth at 22 degrees over the surface, half at 8, all of it along the surface. The angle is taken
+//   from the mirror's OWN normal: the ripples' look-normal leans up to 40 degrees so that the ripples show, and on the half of every ripple leaning away from
+//   the eye that would make the mirror whole at any angle (white blotches looking down). Real ripples on thin water lean a few degrees, so the mirror's normal
+//   takes kMirrorLean of the look's lean.
+// - WHAT: THE FRAME ITSELF. The picture behind the water is read where the mirrored way lands on the screen, as if everything mirrored were far away (right for
+//   the sky and far cliffs; a near thing is mirrored a little out of place). So a night sky mirrors dark, a cliff as a cliff, a roof as a roof, with no number
+//   for the sky's colour to keep true. A way that leaves the frame reads the frame's nearest edge, and never below the pixel itself.
+// - The water's own colour under the mirror is its body alone, and the sparkle is the mirrored light gathered at a ripple's point: as bright as what is
+//   mirrored, none under a black sky.
 // WHAT IT DOESN'T DO: the moved read is not tested for depth, so something standing in front of the water beside a shaken pixel can smear in by the shake's few
 // pixels; and the picture is the frame BEFORE any water, so water seen through water (two pieces of the ground's mesh one behind the other) shows the nearer alone
 sampler2D Behind : register(s7);   // the frame as it stood before the ground was drawn, smoothed between its pixels
 float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut, the normal view), else the card blends as before; y, z: one over the frame's width and
                                    // height, pixels; w: the shake's size: pixels at a metre from the eye, for a ripple at its steepest, on this frame's height
 float4 EyeAcross : register(c14);  // x, y, z: the way that is across the screen, to the right, in the world (unit); w: how much of the sky's mirror is laid on top, 0 to 1
-float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit)
+float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
+float4 EyeAhead  : register(c16);  // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
 static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
 static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
 static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
+static const float kMirrorLean = 0.15f;      // (ours) how much of the ripples' look-lean the mirror's own normal takes: 40 degrees of look are 6 of mirror
+static const float kSparkleGathers = 3.0f;   // (ours) a ripple's bright point is this many times what it mirrors
 
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
@@ -416,18 +429,30 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         moved = (moved.x == moved.x && moved.y == moved.y) ? clamp(moved, -most, most) : float2(0.0f, 0.0f);   // (a number that is none moves nothing)
         float3 behind = tex2Dlod(Behind, float4((pixel + 0.5f + moved) * BehindOn.yz, 0.0f, 0.0f)).rgb;
 
-        colour = colour * alpha + behind * (1.0f - alpha);
-        alpha = 1.0f;
-
-        // THE SKY ON TOP: as much as the angle shows of it, over the floor seen through the water; and the glint
+        // the water's own body over the floor, by its alpha (its body alone: what it mirrors is laid on below, once)
         float3 body, sky, glint;
         float shown;
 
         WaterParts(waterNormal, toEye, column, level, Clock.y, body, sky, glint, shown);
+        colour = body * alpha + behind * (1.0f - alpha);
+        alpha = 1.0f;
+
+        // THE MIRROR ON TOP (the top of this file: WHAT THE MIRROR SHOWS, AND HOW MUCH). Its own normal, the curve, then the frame read along the mirrored way
+        float3 mirrorNormal = normalize(calmNormal + lean * kMirrorLean);
+        float amount = 0.02f + 0.98f * pow(1.0f - saturate(dot(mirrorNormal, toEye)), 5.0f);
+        float3 away = reflect(-toEye, mirrorNormal);
+        float ahead = dot(away, EyeAhead.xyz);
+        float2 onScreen = float2(dot(away, EyeAcross.xyz) * EyeAhead.w, dot(away, EyeDown.xyz) * EyeDown.w) / max(ahead, 0.05f);
+        float2 here = (pixel + 0.5f) * BehindOn.yz;
+        // (a way that points back past the eye has no place on the screen: straight up the screen from the pixel, at the frame's top)
+        float2 place = ahead > 0.05f ? 0.5f + 0.5f * onScreen : float2(here.x, 0.0f);
+        place = (place.x == place.x && place.y == place.y) ? place : float2(here.x, 0.0f);   // (a number that is none: the same)
+        place = float2(clamp(place.x, 0.5f * BehindOn.y, 1.0f - 0.5f * BehindOn.y), clamp(place.y, 0.5f * BehindOn.z, here.y));
+        float3 mirrored = tex2Dlod(Behind, float4(place, 0.0f, 0.0f)).rgb;
 
         float mirrors = (sheen ? 1.0f : inside) * saturate(column / kMirrorWholeMm) * saturate(EyeAcross.w);   // (fading in from a puddle's outline, as the shake does)
 
-        colour = lerp(colour, sky, mirrors * (0.02f + 0.98f * shown)) + glint * mirrors;
+        colour = lerp(colour, mirrored, mirrors * amount) + mirrored * (WaterSparkle(waterNormal, toEye) * kSparkleGathers * mirrors);
     }
 
     return float4(colour, alpha);

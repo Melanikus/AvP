@@ -51,15 +51,22 @@ float WaterLightThere(float level, float skyLight)
     return (0.40f + 0.60f * level) * lerp(0.55f, 1.0f, skyLight);
 }
 
+// THE SPARKLE of the key light on a surface leaning this way, 0 to 1: a small bright point where the surface mirrors the key light to the eye
+float WaterSparkle(float3 normal, float3 toEye)
+{
+    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
+
+    return pow(saturate(dot(normal, normalize(key + toEye))), 96.0f);
+}
+
 void WaterParts(float3 normal, float3 toEye, float depth, float level, float skyLight, out float3 body, out float3 sky, out float3 glint, out float shown)
 {
     float light = WaterLightThere(level, skyLight);
-    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
 
     shown = pow(1.0f - saturate(dot(normal, toEye)), 4.0f);
     body = lerp(float3(0.10f, 0.17f, 0.22f), float3(0.035f, 0.070f, 0.105f), saturate(depth / 120.0f)) * light;
     sky = kWaterSky * light;
-    glint = pow(saturate(dot(normal, normalize(key + toEye))), 96.0f) * 0.5f * light;
+    glint = WaterSparkle(normal, toEye) * 0.5f * light;
 }
 
 // THE WATER'S LOOK (card_material.h), where the card's field is water: dark and glossy, lit by the level's light and the sky's. Its surface is flat (the normal is straight up; y grows down: up is -y),
