@@ -34,8 +34,8 @@ IDirect3DTexture9 *AvPxSnowCard_Flux();
 
 // THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh): a fine picture round the player (AvPxBuildUpCardInputs says where: wavesOriginX, wavesOriginZ, wavesSize texels of
 // kAvPxTrailCell), x how far the water's surface stands off its level there (mm, up is more), y how fast that changes. *smooth: whether the card blends it between texels (else it
-// is to be read by the nearest). Null when there are none (not water, the card refused, or not stepped yet). Never read back.
-IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth);
+// is to be read by the nearest); *inVertex: whether a vertex shader can read it. Null when there are none (not water, the card refused, or not stepped yet). Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex);
 #endif
 
 #endif

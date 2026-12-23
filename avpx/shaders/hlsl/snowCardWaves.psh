@@ -36,7 +36,7 @@ static const float kCalmPerSecond = 0.4f;   // the share of a wave's motion lost
 static const float kShorePerSecond = 6.0f;  // and more, up to this, over the last kShoreDepth of water
 static const float kShoreDepth = 5.0f;      // mm
 static const float kEdgeBand = 8.0f;        // texels inside the window's edge where everything is brought to rest
-static const float kBodySwell = 15.0f;      // mm: the height of the bump a body carries in water as deep as kBodyDeep or deeper
+static const float kBodySwell = 40.0f;      // mm: the height of the bump a body carries in water as deep as kBodyDeep or deeper (40: high enough to show as shape on the ground's 25 cm pieces)
 static const float kBodyDeep = 200.0f;      // mm
 static const float kBodyNear = 1500.0f;     // mm: a body's feet this far or less from the ground under the water count (one on a bridge over it doesn't)
 

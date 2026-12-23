@@ -3561,14 +3561,18 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetPixelShaderConstantF(11, fluxMore, 1);
 				// the waves bodies make in the water (floodSnowSnow.psh: BodyWaves at stage 6, WavesPlace c12): the card's fine picture round the player, blended between
 				// texels where the card can; none without water or before its first step
-				bool wavesSmooth = false;
-				IDirect3DTexture9 *const groundWaves = (water && depthFromCard && cardInputs.wavesSize > 0) ? AvPxSnowCard_Waves(&wavesSmooth) : nullptr;
+				bool wavesSmooth = false, wavesInVertex = false;
+				IDirect3DTexture9 *const groundWaves = (water && depthFromCard && cardInputs.wavesSize > 0) ? AvPxSnowCard_Waves(&wavesSmooth, &wavesInVertex) : nullptr;
 				float const wavesSide = (float)cardInputs.wavesSize * (float)kAvPxTrailCell;
 				float const wavesPlace[4] = { (float)cardInputs.wavesOriginX, (float)cardInputs.wavesOriginZ, groundWaves && wavesSide > 0.0f ? 1.0f / wavesSide : 0.0f, groundWaves ? 1.0f / (float)cardInputs.wavesSize : 0.0f };
 				device->SetTexture(6, groundWaves);
 				device->SetSamplerState(6, D3DSAMP_MINFILTER, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 				device->SetSamplerState(6, D3DSAMP_MAGFILTER, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 				device->SetPixelShaderConstantF(12, wavesPlace, 1);
+				// and to the ground's corners, so the water's surface itself rises and falls with them (floodSnowGround.vsh: WavesPlace c19, read on the fine mask's vertex
+				// sampler, which nothing reads with the cut: bound below); none where a vertex shader can't read the picture's format
+				float const wavesPlaceVertex[4] = { wavesPlace[0], wavesPlace[1], (groundWaves && wavesInVertex) ? wavesPlace[2] : 0.0f, wavesPlace[3] };
+				device->SetVertexShaderConstantF(19, wavesPlaceVertex, 1);
 
 				if (water)
 				{
@@ -3605,7 +3609,7 @@ void AvPxFloodSnow_DrawOnCard()
 				// is lifted only that far inside a pool's outline, so its triangles lie inside the outline drawn at each pixel (the gate there says why)
 				float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };
 				device->SetVertexShaderConstantF(12, pools, 1);
-				device->SetTexture(D3DVERTEXTEXTURESAMPLER1, finePicture);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER1, (groundWaves && wavesInVertex) ? groundWaves : finePicture);   // (water: the waves bodies make, above)
 
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);

@@ -72,6 +72,7 @@ namespace
 		bool wavesStarted = false;            // both were written at rest, and stepped since
 		bool wavesRefused = false;            // the card wouldn't make them, or the pass didn't load (said once): no waves
 		bool wavesSmooth = false;             // the card blends their format between texels (else the drawing reads them by the nearest: rings in 6 cm steps up close)
+		bool wavesInVertex = false;           // a vertex shader can read their format (the ground's corners then rise and fall with them; else only its light)
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -197,9 +198,11 @@ namespace
 
 	// The format for the waves' pictures (snowCardWaves.psh): four 16-bit numbers when the card draws into it AND blends it between texels (the drawing then reads
 	// smooth rings), else four 32-bit ones read by the nearest texel, else none. Asked once
-	bool WavesFormat(LPDIRECT3DDEVICE9 device, D3DFORMAT *format, bool *smooth)
+	// (*inVertex: whether a vertex shader can read that format too)
+	bool WavesFormat(LPDIRECT3DDEVICE9 device, D3DFORMAT *format, bool *smooth, bool *inVertex)
 	{
 		static int answer = 0;   // 0 not asked, 1 the 16-bit one, 2 the 32-bit one, -1 none
+		static bool vertexReads = false;
 
 		if (answer == 0)
 		{
@@ -209,6 +212,7 @@ namespace
 			bool const asked = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode));
 			bool const half = asked && SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET | D3DUSAGE_QUERY_FILTER, D3DRTYPE_TEXTURE, D3DFMT_A16B16G16R16F));
 			bool const whole = asked && SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+			vertexReads = asked && (half || whole) && SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_QUERY_VERTEXTEXTURE, D3DRTYPE_TEXTURE, half ? D3DFMT_A16B16G16R16F : D3DFMT_A32B32G32R32F));
 
 			if (direct3d)
 			{
@@ -220,6 +224,7 @@ namespace
 
 		*format = answer == 1 ? D3DFMT_A16B16G16R16F : D3DFMT_A32B32G32R32F;
 		*smooth = answer == 1;
+		*inVertex = answer > 0 && vertexReads;
 		return answer > 0;
 	}
 
@@ -596,9 +601,14 @@ IDirect3DTexture9 *AvPxSnowCard_Flux()
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;
 }
 
-IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth)
+IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex)
 {
 	bool const there = AvPxSnowCard_On() && card.readMade && card.wavesStarted && card.waves[card.wavesNow] != nullptr;
+
+	if (inVertex)
+	{
+		*inVertex = there && card.wavesInVertex;
+	}
 
 	if (smooth)
 	{
@@ -738,7 +748,7 @@ void AvPxSnowCard_Step()
 		if (!card.waves[0] || !card.waves[1] || card.wavesSize != inputs.wavesSize)
 		{
 			D3DFORMAT format = D3DFMT_A32B32G32R32F;
-			bool const can = d3d.snowCardWavesEffect != kNullEffectID && WavesFormat(device, &format, &card.wavesSmooth);
+			bool const can = d3d.snowCardWavesEffect != kNullEffectID && WavesFormat(device, &format, &card.wavesSmooth, &card.wavesInVertex);
 
 			for (int f = 0; f < 2; f++)
 			{
@@ -763,7 +773,7 @@ void AvPxSnowCard_Step()
 			else
 			{
 				LogString("AvPx card material: the waves bodies make in the water: 2 pictures of " + std::string(card.wavesSmooth ? "A16B16G16R16F (blended between texels)" : "A32B32G32R32F (read by the nearest texel: rings in steps up close)") + ", " +
-				          std::to_string(card.wavesSize) + " x " + std::to_string(card.wavesSize) + " texels of " + std::to_string(kAvPxTrailCell) + " mm round the player");
+				          std::to_string(card.wavesSize) + " x " + std::to_string(card.wavesSize) + " texels of " + std::to_string(kAvPxTrailCell) + " mm round the player; " + (card.wavesInVertex ? "the ground's corners rise and fall with them" : "a vertex shader can't read that format here, so they show as light only"));
 			}
 		}
 

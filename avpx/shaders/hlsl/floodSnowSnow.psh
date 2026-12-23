@@ -284,7 +284,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
     // walks through the water, from the card's fine picture round the player. Here they tilt the water's light by the surface's rise across the picture's
-    // texels (a rise of a mm a mm is 45 degrees); the corners are not moved yet, so they show as light, not as shape
+    // texels (a rise of a mm a mm is 45 degrees). The corners move with them too (floodSnowGround.vsh), on the cut's 25 cm pieces; the finer rings are this light
     if (water && WavesPlace.z > 0.0f)
     {
         float2 onWaves = (In.World.xz - WavesPlace.xy) * WavesPlace.z;
@@ -295,7 +295,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
             float east = tex2Dlod(BodyWaves, float4(onWaves + float2(one, 0.0f), 0.0f, 0.0f)).x, west = tex2Dlod(BodyWaves, float4(onWaves - float2(one, 0.0f), 0.0f, 0.0f)).x;
             float south = tex2Dlod(BodyWaves, float4(onWaves + float2(0.0f, one), 0.0f, 0.0f)).x, north = tex2Dlod(BodyWaves, float4(onWaves - float2(0.0f, one), 0.0f, 0.0f)).x;
             float2 rises = float2(east - west, south - north) * (0.5f * WavesPlace.z / max(one, 0.000001f));   // mm a mm: over two texels' sides
-            waterNormal = normalize(waterNormal - float3(rises.x, 0.0f, rises.y) * 1.5f);   // (up is -y: a surface rising along x leans its up toward -x)
+            waterNormal = normalize(waterNormal - float3(rises.x, 0.0f, rises.y));   // (up is -y: a surface rising along x leans its up toward -x)
         }
     }
 

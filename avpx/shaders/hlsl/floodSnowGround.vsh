@@ -35,6 +35,7 @@ sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its rea
 sampler2D Cells          : register(s3);    // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y; the vertex shader's fourth sampler
 float4 GroundRead        : register(c13);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); y: how far the ground's corners lie over their floor (kLiftOffFloor, mm); z: the map's cell, mm
 float4 Material          : register(c18);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm
+float4 WavesPlace        : register(c19);   // WATER: the waves bodies make (snowCardWaves.psh), read on Fine's sampler (the fine mask is not read with the cut): x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it, of its own 0 to 1
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (its grid cell x 1.42; flood_snow_draw.cpp): a corner lifts only that far inside a pool's outline
 
 // THE POOLS AND THE MOUNDS: snowPools.fxh, the same file the pixel shader reads, so the two work out the same pools
@@ -122,6 +123,25 @@ VS_OUTPUT vs_main(in VS_INPUT In)
         float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover * shoulder(rimDistance);   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
         pool = max(pool, poolLift);
         lift = max(lift, poolLift);
+    }
+
+    // THE WAVES BODIES MAKE MOVE THE SURFACE ITSELF (asked in these words, relayed 2026-12-23: "siren me when we have bodies deforming water"): the corner rises and
+    // falls by the wave picture's offset at its place (blended from its four nearest texels by hand), so a wake and its rings are shape, not only light. Only where
+    // water already stands off its floor, and by less where that is thin (whole from 10 mm), so the sheet's edge still lies on its floor; never under the floor.
+    // The cut's pieces are 25 cm, so what shows as shape is the swell round a body and the longer rings; the fine ones stay light (floodSnowSnow.psh)
+    if (water && WavesPlace.z > 0.0f)
+    {
+        float2 onWaves = (In.Position.xz - WavesPlace.xy) * WavesPlace.z;
+
+        if (onWaves.x > 0.0f && onWaves.y > 0.0f && onWaves.x < 1.0f && onWaves.y < 1.0f)
+        {
+            float2 wt = onWaves / max(WavesPlace.w, 0.000001f) - 0.5f;
+            float2 wf = frac(wt);
+            float2 wlow = (wt - wf + 0.5f) * WavesPlace.w;
+            float wa = tex2Dlod(Fine, float4(wlow, 0.0f, 0.0f)).x, wb = tex2Dlod(Fine, float4(wlow + float2(WavesPlace.w, 0.0f), 0.0f, 0.0f)).x;
+            float wc = tex2Dlod(Fine, float4(wlow + float2(0.0f, WavesPlace.w), 0.0f, 0.0f)).x, wd = tex2Dlod(Fine, float4(wlow + WavesPlace.w, 0.0f, 0.0f)).x;
+            lift = max(lift + lerp(lerp(wa, wb, wf.x), lerp(wc, wd, wf.x), wf.y) * saturate(lift / 10.0f), 0.0f);
+        }
     }
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
