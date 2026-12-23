@@ -5,7 +5,10 @@
 // turn with the eye, so two lips side by side along one edge meet with no seam:
 //   - THE SHEET, in the edge's own plane: along the edge from end to end, and down the fall in rows;
 //   - THE CROSSED STRIP, across the edge at its middle: down the same fall, as wide as the dust, wider toward the foot.
-// From any side one of the two is seen; each fades as it turns edge-on to the eye, where it would be a line. Its look (the grains, the sway, the thinning)
+// The lips along an edge are linked end to end into RIBBONS (flood_snow_draw.cpp MakeCurtains): a short BRIDGE fills the gap between two linked ends, and at
+// a link the sheets and the bridge take one way out, so a stepped or staggered edge falls and shades as one sheet.
+// From any side one of the two is seen: the sheet fades as it turns edge-on to the eye, where it would be a line, and the crossed strip shows only as the sheet
+// turns away (seen with the sheet, a row of them read as bright bands a metre apart). Its look (the grains, the sway, the thinning)
 // is worked out per pixel (floodSnowCurtain.psh). With no flow over the lip, the curtain is drawn nowhere.
 
 #include "snowStream.fxh"   // the flow, the landing and the fall: the specks' own (floodSnowStream.vsh)
@@ -17,7 +20,8 @@ struct VS_INPUT
     float2 Cells : TEXCOORD1;   // the lip's high cell's place in the card's pictures (its flow), 0 to 1 each
     float4 Foot  : TEXCOORD2;   // x: the foot's distance to the cut's outline (mm); y: its hold (0 to 1); z: the side across the crossed strip (-1, 0 or 1); w: the row,
                                 // how far down the fall (t: 0 at the lip, 1 at the foot)
-    float4 Look  : TEXCOORD3;   // x: 1 on the crossed strip, 0 on the sheet; y: soft here (0 at a free end or a side, 1 inside); z: the lip's own number, 0 to 1; w: 0
+    float4 Look  : TEXCOORD3;   // x: 1 on the crossed strip, 0 on the sheet or a bridge; y: soft here (0 at a free end or a side, 1 inside); z: the lip's own number,
+                                // 0 to 1; w: 1 on a BRIDGE between two linked lips (flood_snow_draw.cpp MakeCurtains), else 0
 };
 
 struct VS_OUTPUT
@@ -62,18 +66,22 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     place.xz += crossed ? outWay * (In.Foot.z * halfWidth) : float2(0.0f, 0.0f);
 
     // HOW MUCH IS SHOWN by its distance (fading out over the last quarter to the farthest) and by its turn to the eye: the sheet's face looks out over
-    // the drop, the crossed strip's along the edge; each fades as it turns edge-on (where it would be a bright line)
+    // the drop, the crossed strip's along the edge. The sheet fades as it turns edge-on (where it would be a bright line); the crossed strip shows as
+    // it faces the eye AND as the sheet turns away, so the two never show together
     float3 fromEye = place - Camera.xyz;
     float away = length(fromEye);
-    float3 facing = crossed ? float3(-outWay.y, 0.0f, outWay.x) : float3(outWay.x, 0.0f, outWay.y);
-    float turned = smoothstep(0.15f, 0.5f, abs(dot(fromEye / max(away, 1.0f), facing)));
+    float3 toward = fromEye / max(away, 1.0f);
+    float sheetTurned = smoothstep(0.15f, 0.5f, abs(dot(toward, float3(outWay.x, 0.0f, outWay.y))));
+    float crossTurned = smoothstep(0.15f, 0.5f, abs(dot(toward, float3(-outWay.y, 0.0f, outWay.x))));
+    float turned = crossed ? crossTurned * (1.0f - sheetTurned) : sheetTurned;
     float shown = (1.0f - smoothstep(0.75f * StreamMore.y, StreamMore.y, away)) * turned;
 
     float4 world = float4(place, 1.0f);
     float viewDepth = dot(world, WorldToView[2]);
 
-    // no flow over the lip: drawn nowhere (before the near plane); every corner of a lip reads the same flow, so a curtain is whole or gone
-    Out.Position = whole < 0.0001f ? float4(0.0f, 0.0f, -1.0f, 1.0f) : StreamOnScreen(place, WorldToView, ProjectionDown);
+    // no flow over the lip: drawn nowhere (before the near plane); every corner of a lip reads the same flow, so a curtain is whole or gone. A bridge's two
+    // columns read two lips' flows, so it is never put away (a dry side's alpha is 0 by its flow, below)
+    Out.Position = whole < 0.0001f && In.Look.w < 0.5f ? float4(0.0f, 0.0f, -1.0f, 1.0f) : StreamOnScreen(place, WorldToView, ProjectionDown);
     Out.Tex0 = float4(In.Start.w + (crossed ? In.Foot.z * halfWidth : 0.0f), t, whole, saturate(In.Look.y));
     // (the sheet's grains run on from one lip to the next along the edge, so its number is 0; each crossed strip's are its own)
     Out.Tex1 = float4(crossed ? In.Look.z : 0.0f, 0.0f, shown, viewDepth);

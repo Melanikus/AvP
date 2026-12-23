@@ -1936,18 +1936,19 @@ namespace
 
 	// THE CURTAINS, the other way to draw the stream (-rendersnowstream=curtain, snow_stream.h; floodSnowCurtain.vsh says how they hang): over each lip that
 	// streams, its SHEET in the edge's own plane (four columns along the edge, kCurtainRows rows down the fall) and one CROSSED STRIP across the edge at its
-	// middle (three columns: a side, the middle, the other side). A corner is a speck's, with one more float4
+	// middle (three columns: a side, the middle, the other side); between two linked lips a BRIDGE (two columns: MakeCurtains says how the lips link into
+	// ribbons). A corner is a speck's, with one more float4
 	struct CurtainCorner
 	{
 		float start[4];   // this column's place on the lip's edge (world mm, y down); w: the place across the dust (mm: along the edge's line on the sheet, 0 across)
 		float fall[4];    // the speck's own: the drift out over the drop (x, z); the ground's y at the foot; the fall's time, seconds
 		float cells[2];   // the lip's high cell's place in the card's pictures (its flow)
 		float foot[4];    // the foot's v (mm) and hold; the side across the crossed strip (-1, 0 or 1; 0 on the sheet); the row (t: 0 at the lip, 1 at the foot)
-		float look[4];    // 1 on the crossed strip, 0 on the sheet; soft here (0 at a free end or a side, 1 inside); the lip's own number (0 to 1); 0
+		float look[4];    // 1 on the crossed strip, 0 on the sheet or a bridge; soft here (0 at a free end or a side, 1 inside); the lip's own number (0 to 1); 1 on a bridge
 	};
 
 	const int kCurtainRows = 4;                                       // rows down the fall (a short strip of 3 or 4 rows, ours)
-	const float kCurtainSheetAlong[4] = { 0.0f, 0.2f, 0.8f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over the last fifth
+	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
 	const float kCurtainAcross[3] = { -1.0f, 0.0f, 1.0f };            // the crossed strip's columns across: its two sides fade
 	const int kCurtainSheetCorners = 4 * (kCurtainRows + 1);
 	const int kCurtainCornersALip = kCurtainSheetCorners + 3 * (kCurtainRows + 1);   // 35
@@ -1960,7 +1961,10 @@ namespace
 	const float kCurtainGrainFar = 70.0f;      // ... and toward the foot, where it has spread (ours)
 	const float kCurtainDustSpeed = 1500.0f;   // mm a second: the grains' steady pace down the fall (powder at its terminal speed; ours)
 	const float kCurtainRepeat[2] = { 240.0f, 1024.0f };   // the grains repeat after this many across and down (floodSnowCurtain.psh RepeatingNoise)
-	const float kCurtainJoin = 10.0f;          // mm: two lips' ends this near, at about one height and their ways out alike, are one edge going on (ours)
+	const float kCurtainLinkReach = 600.0f;    // mm: two lips' ends this near across ...
+	const float kCurtainLinkHeight = 300.0f;   // ... and this near in height, not facing opposite ways, may be linked: one edge going on (ours; past it no dust falls between)
+	const int kCurtainBridgeCorners = 2 * (kCurtainRows + 1);   // a bridge between two linked ends: two columns ...
+	const int kCurtainBridgeIndices = 6 * kCurtainRows;         // ... and a square a row
 
 	IDirect3DVertexBuffer9 *streamCorners = nullptr;
 	IDirect3DIndexBuffer9 *streamIndices = nullptr;
@@ -1969,6 +1973,7 @@ namespace
 	IDirect3DVertexBuffer9 *curtainCorners = nullptr;
 	IDirect3DIndexBuffer9 *curtainIndices = nullptr;
 	UINT curtainLips = 0;
+	UINT curtainCornerCount = 0, curtainTriangles = 0;   // the curtains' and their bridges' corners and triangles
 
 	void ReleaseStream()
 	{
@@ -1978,6 +1983,8 @@ namespace
 		if (curtainIndices) { curtainIndices->Release(); curtainIndices = nullptr; }
 		streamSpecks = 0;
 		curtainLips = 0;
+		curtainCornerCount = 0;
+		curtainTriangles = 0;
 		streamVersion = 0;
 	}
 
@@ -1993,82 +2000,214 @@ namespace
 		return (float)(h & 0xFFFFFFu) / 16777216.0f;
 	}
 
-	// THE CURTAINS' BUFFER, from the lips that hold together (good, as MakeStream found them): each one's sheet and crossed strip (CurtainCorner), for as many
-	// lips as the card can number (kCurtainCornersALip corners a lip, numbered up to the card's highest) and kStreamMostCurtains; past that the later lips get
-	// none, counted. Gives back what it made, for MakeStream's line in the log
+	// THE CURTAINS' BUFFER, from the lips that hold together (good, as MakeStream found them), for as many lips as the card can number (each lip at most
+	// kCurtainCornersALip corners and one bridge's kCurtainBridgeCorners, numbered up to the card's highest) and kStreamMostCurtains; past that the later lips
+	// get none, counted. THE RIBBONS: the lips along an edge are LINKED end to end (below), and along each chain of them the curtain hangs as one ribbon:
+	// each lip's sheet, and a short BRIDGE between two linked ends, all with the same rows down the fall. At a link the two sheets and the bridge take ONE
+	// way out (the two lips' ways out, summed) and one drift, so a stepped or staggered edge falls and shades as one sheet, not as panels. Gives back what it
+	// made, for MakeStream's line in the log
 	std::string MakeCurtains(LPDIRECT3DDEVICE9 device, std::vector<AvPxSnowStreamLip> const &lips, std::vector<size_t> const &good, int cellsX, int cellsZ, bool wide,
 	                         unsigned long mostIndex)
 	{
 		// (in 64 bits, as the specks' cap: a card's 0xFFFFFFFF + 1 would wrap on the 32-bit build)
-		size_t const most = (size_t)std::min((unsigned long long)kStreamMostCurtains, ((unsigned long long)mostIndex + 1ull) / (unsigned long long)kCurtainCornersALip);
+		size_t const most = (size_t)std::min((unsigned long long)kStreamMostCurtains,
+		                                     ((unsigned long long)mostIndex + 1ull) / (unsigned long long)(kCurtainCornersALip + kCurtainBridgeCorners));
 		size_t const count = std::min(good.size(), most);
+		size_t const kNoEnd = (size_t)-1;
 
-		// WHERE AN EDGE GOES ON: a lip's end is joined when another lip with a curtain ends there too (within kCurtainJoin, within 100 mm of its height, its way
-		// out alike); there the sheet doesn't fade, so a long edge's lips meet with no seam. Found by the ends' places rounded to kCurtainJoin, sorted; at most
-		// eight ends at one place are compared (a hostile list's crowd is held: Tao 3)
+		// an END: lip g's start (a) is 2 g, its end (b) 2 g + 1
+		auto endX = [&](size_t e) { AvPxSnowStreamLip const &l = lips[good[e / 2u]]; return (e & 1u) ? l.bx : l.ax; };
+		auto endY = [&](size_t e) { AvPxSnowStreamLip const &l = lips[good[e / 2u]]; return (e & 1u) ? l.by : l.ay; };
+		auto endZ = [&](size_t e) { AvPxSnowStreamLip const &l = lips[good[e / 2u]]; return (e & 1u) ? l.bz : l.az; };
+		auto apart = [&](size_t e, size_t f) { float const dx = endX(f) - endX(e), dz = endZ(f) - endZ(e); return sqrtf(dx * dx + dz * dz); };
+
+		// THE LINKS, greedy by distance: every pair of ends of two lips within kCurtainLinkReach across and kCurtainLinkHeight in height, whose ways out are
+		// not opposite, is a candidate. They are taken shortest first (on a tie the lower end first), and a pair is linked when both its ends are still free:
+		// as fixed as the list, and a chain A, B, C links whole. The ends are found on a grid of kCurtainLinkReach, each looking in its own square and the eight
+		// round it, at most 16 others; at most 8 candidates a lip in all (Tao 3: a hostile list's crowd is held, and what was held is counted)
 		struct End
 		{
-			long long x, z;
-			size_t lip;
-			int which;   // 0: its start (a), 1: its end (b)
+			long long x, z;   // its square on the grid
+			size_t index;     // the end
 		};
 
+		struct Candidate
+		{
+			float apart;
+			size_t one, other;   // one < other
+		};
+
+		auto byPlace = [](End const &p, End const &q) { return p.x != q.x ? p.x < q.x : p.z < q.z; };
 		std::vector<End> ends;
-		std::vector<unsigned char> joined(count * 2u, 0);
+		std::vector<Candidate> candidates;
+		size_t heldCandidates = 0;
 
 		ends.reserve(count * 2u);
 
-		for (size_t g = 0; g < count; g++)
+		for (size_t e = 0; e < count * 2u; e++)
 		{
-			AvPxSnowStreamLip const &l = lips[good[g]];
-			ends.push_back({ llroundf(l.ax / kCurtainJoin), llroundf(l.az / kCurtainJoin), g, 0 });
-			ends.push_back({ llroundf(l.bx / kCurtainJoin), llroundf(l.bz / kCurtainJoin), g, 1 });
+			ends.push_back({ (long long)floorf(endX(e) / kCurtainLinkReach), (long long)floorf(endZ(e) / kCurtainLinkReach), e });
 		}
 
-		std::sort(ends.begin(), ends.end(), [](End const &p, End const &q) { return p.x != q.x ? p.x < q.x : (p.z != q.z ? p.z < q.z : p.lip < q.lip); });
+		std::sort(ends.begin(), ends.end(), byPlace);
 
-		for (size_t i = 0; i < ends.size();)
+		for (End const &e : ends)
 		{
-			size_t j = i;
+			AvPxSnowStreamLip const &one = lips[good[e.index / 2u]];
+			int compared = 0;
 
-			while (j < ends.size() && ends[j].x == ends[i].x && ends[j].z == ends[i].z)
+			for (int k = 0; k < 9 && compared < 16; k++)
 			{
-				j++;
-			}
+				End const square = { e.x + (long long)(k % 3) - 1, e.z + (long long)(k / 3) - 1, 0u };
+				auto const range = std::equal_range(ends.begin(), ends.end(), square, byPlace);
 
-			for (size_t p = i; p < j && p < i + 8u; p++)
-			{
-				for (size_t q = p + 1u; q < j && q < i + 8u; q++)
+				for (auto it = range.first; it != range.second && compared < 16; ++it)
 				{
-					AvPxSnowStreamLip const &one = lips[good[ends[p].lip]], &other = lips[good[ends[q].lip]];
-					float const oneY = ends[p].which == 0 ? one.ay : one.by, otherY = ends[q].which == 0 ? other.ay : other.by;
-
-					if (ends[p].lip != ends[q].lip && one.outX * other.outX + one.outZ * other.outZ >= 0.9f && fabsf(oneY - otherY) <= 100.0f)
+					if (it->index / 2u == e.index / 2u || it->index < e.index)
 					{
-						joined[ends[p].lip * 2u + (size_t)ends[p].which] = 1;
-						joined[ends[q].lip * 2u + (size_t)ends[q].which] = 1;
+						continue;   // its own lip; or a pair the lower end lists
+					}
+
+					compared++;
+					AvPxSnowStreamLip const &other = lips[good[it->index / 2u]];
+					float const across = apart(e.index, it->index);
+
+					if (across <= kCurtainLinkReach && fabsf(endY(it->index) - endY(e.index)) <= kCurtainLinkHeight && one.outX * other.outX + one.outZ * other.outZ >= -0.5f)
+					{
+						if (candidates.size() < count * 8u)
+						{
+							candidates.push_back({ across, e.index, it->index });
+						}
+						else
+						{
+							heldCandidates++;
+						}
 					}
 				}
 			}
-
-			i = j;
 		}
 
-		size_t joins = 0;
+		std::sort(candidates.begin(), candidates.end(), [](Candidate const &p, Candidate const &q)
+		          { return p.apart != q.apart ? p.apart < q.apart : (p.one != q.one ? p.one < q.one : p.other < q.other); });
 
-		for (unsigned char const j : joined)
+		std::vector<size_t> link(count * 2u, kNoEnd);
+
+		for (Candidate const &c : candidates)
 		{
-			joins += j;
+			if (link[c.one] == kNoEnd && link[c.other] == kNoEnd)
+			{
+				link[c.one] = c.other;
+				link[c.other] = c.one;
+			}
+		}
+
+		// ONE WAY OUT AT A LINK: the two lips' ways out summed (never opposite: the links refuse those) and their drifts halved; a free end keeps its lip's own
+		std::vector<float> endOutX(count * 2u), endOutZ(count * 2u), endDrift(count * 2u);
+		size_t linkedEnds = 0;
+
+		for (size_t e = 0; e < count * 2u; e++)
+		{
+			AvPxSnowStreamLip const &l = lips[good[e / 2u]];
+			endOutX[e] = l.outX;
+			endOutZ[e] = l.outZ;
+			endDrift[e] = l.drift;
+
+			if (link[e] != kNoEnd)
+			{
+				AvPxSnowStreamLip const &o = lips[good[link[e] / 2u]];
+				float const sx = l.outX + o.outX, sz = l.outZ + o.outZ, length = sqrtf(sx * sx + sz * sz);
+
+				if (length > 0.001f)
+				{
+					endOutX[e] = sx / length;
+					endOutZ[e] = sz / length;
+				}
+
+				endDrift[e] = 0.5f * (l.drift + o.drift);
+				linkedEnds++;
+			}
+		}
+
+		// THE PLACE ALONG EACH CHAIN (mm), for the grains to run on across a link: walked from a free end through its lips and the bridges between them. The
+		// links make each lip's chain a path or a ring; a ring (an edge all round) is walked from any of its lips, and its closing bridge carries on past the
+		// end (its one seam in the grains, where the walk began). Each lip is walked once
+		std::vector<float> arc(count * 2u, 0.0f);
+		std::vector<unsigned char> walked(count, 0);
+
+		struct Bridge
+		{
+			size_t from, to;
+			float fromArc, toArc;
+		};
+
+		std::vector<Bridge> bridges;
+
+		auto walk = [&](size_t first, size_t firstIn)
+		{
+			float s = 0.0f;
+			size_t g = first, in = firstIn;
+
+			while (!walked[g])
+			{
+				walked[g] = 1;
+				size_t const entry = g * 2u + in, exit = g * 2u + (1u - in);
+				arc[entry] = s;
+				s += apart(entry, exit);
+				arc[exit] = s;
+
+				size_t const next = link[exit];
+
+				if (next == kNoEnd)
+				{
+					break;
+				}
+
+				float const gap = apart(exit, next);
+
+				if (gap >= 1.0f)
+				{
+					bridges.push_back({ exit, next, s, s + gap });
+				}
+
+				s += gap;
+				g = next / 2u;
+				in = next & 1u;
+			}
+		};
+
+		for (size_t g = 0; g < count; g++)
+		{
+			if (!walked[g] && link[g * 2u] == kNoEnd)
+			{
+				walk(g, 0u);
+			}
+		}
+
+		for (size_t g = 0; g < count; g++)
+		{
+			if (!walked[g] && link[g * 2u + 1u] == kNoEnd)
+			{
+				walk(g, 1u);
+			}
+		}
+
+		for (size_t g = 0; g < count; g++)
+		{
+			if (!walked[g])
+			{
+				walk(g, 0u);   // the rings
+			}
 		}
 
 		bool made = false;
+		size_t const corners = count * (size_t)kCurtainCornersALip + bridges.size() * (size_t)kCurtainBridgeCorners;
+		size_t const indexCount = count * (size_t)kCurtainIndicesALip + bridges.size() * (size_t)kCurtainBridgeIndices;
 
 		if (count > 0 && device)
 		{
-			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(count * (size_t)kCurtainCornersALip * sizeof(CurtainCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
-			                                                          &curtainCorners, NULL))
-				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(count * (size_t)kCurtainIndicesALip * (wide ? sizeof(uint32_t) : sizeof(uint16_t))), D3DUSAGE_WRITEONLY,
-				                                       wide ? D3DFMT_INDEX32 : D3DFMT_INDEX16, D3DPOOL_MANAGED, &curtainIndices, NULL));
+			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(corners * sizeof(CurtainCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &curtainCorners, NULL))
+				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(indexCount * (wide ? sizeof(uint32_t) : sizeof(uint16_t))), D3DUSAGE_WRITEONLY, wide ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
+				                                       D3DPOOL_MANAGED, &curtainIndices, NULL));
 			CurtainCorner *corner = nullptr;
 			void *index = nullptr;
 
@@ -2078,7 +2217,7 @@ namespace
 				{
 					size_t indexAt = 0;
 
-					// a square of two triangles, its corners numbered from the lip's first (each at most the card's highest: the lips were cut to it, above)
+					// a square of two triangles, its corners numbered from the buffer's first (each at most the card's highest: the lips were cut to it, above)
 					auto square = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 					{
 						uint32_t const six[6] = { a, b, c, a, c, d };
@@ -2096,39 +2235,57 @@ namespace
 						}
 					};
 
+					// a lip's high cell's place in the card's pictures (its flow; the build-up's map, as DrawStream holds it, the same as for the specks)
+					auto cellOf = [&](AvPxSnowStreamLip const &l, float *u, float *v)
+					{
+						*u = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX;
+						*v = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+					};
+
 					for (size_t g = 0; g < count; g++)
 					{
 						AvPxSnowStreamLip const &l = lips[good[g]];
-						// (the lip's cell on the view's map: the same map, as for the specks)
-						float const highU = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX, highV = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+						float highU = 0.0f, highV = 0.0f;
+						cellOf(l, &highU, &highV);
 						float const number = StreamNumber((uint32_t)good[g] + 0x2Du, 0x77u);
-						// the place along the edge's line (the way out turned a quarter): two lips along one line give their shared end the same number
-						float const lineX = -l.outZ, lineZ = l.outX;
+						size_t const a = g * 2u, b = g * 2u + 1u;
 						CurtainCorner *const c = corner + g * (size_t)kCurtainCornersALip;
 						uint32_t const first = (uint32_t)(g * (size_t)kCurtainCornersALip);
 
-						// THE SHEET: four columns along the edge, a row for each step down the fall; a free end is soft
+						// THE SHEET: four columns along the edge, a row for each step down the fall; each column's way out and drift blended from its lip's two
+						// ends (one at a link); a free end is soft
 						for (int r = 0; r <= kCurtainRows; r++)
 						{
 							for (int k = 0; k < 4; k++)
 							{
 								float const u = kCurtainSheetAlong[k];
 								float const x = l.ax + (l.bx - l.ax) * u, y = l.ay + (l.by - l.ay) * u, z = l.az + (l.bz - l.az) * u;
-								bool const freeEnd = (k == 0 && !joined[g * 2u]) || (k == 3 && !joined[g * 2u + 1u]);
+								float ox = endOutX[a] + (endOutX[b] - endOutX[a]) * u, oz = endOutZ[a] + (endOutZ[b] - endOutZ[a]) * u;
+								float const length = sqrtf(ox * ox + oz * oz);
+								ox = length > 0.001f ? ox / length : l.outX;
+								oz = length > 0.001f ? oz / length : l.outZ;
+								float const drift = endDrift[a] + (endDrift[b] - endDrift[a]) * u;
+								bool const freeEnd = (k == 0 && link[a] == kNoEnd) || (k == 3 && link[b] == kNoEnd);
 
-								c[r * 4 + k] = { { x, y, z, x * lineX + z * lineZ }, { l.outX * l.drift, l.outZ * l.drift, l.footY, l.fallSeconds }, { highU, highV },
+								c[r * 4 + k] = { { x, y, z, arc[a] + (arc[b] - arc[a]) * u }, { ox * drift, oz * drift, l.footY, l.fallSeconds }, { highU, highV },
 								                 { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, freeEnd ? 0.0f : 1.0f, number, 0.0f } };
 							}
 						}
 
-						// THE CROSSED STRIP at the edge's middle: three columns across (the vertex shader puts them out to the dust's width), its sides soft
+						// THE CROSSED STRIP at the edge's middle: three columns across (the vertex shader puts them out to the dust's width), its sides soft; its
+						// way out the lip's two ends' summed
 						float const mx = 0.5f * (l.ax + l.bx), my = 0.5f * (l.ay + l.by), mz = 0.5f * (l.az + l.bz);
+						float cx = endOutX[a] + endOutX[b], cz = endOutZ[a] + endOutZ[b];
+						float const crossLength = sqrtf(cx * cx + cz * cz);
+						cx = crossLength > 0.001f ? cx / crossLength : l.outX;
+						cz = crossLength > 0.001f ? cz / crossLength : l.outZ;
+						float const crossDrift = 0.5f * (endDrift[a] + endDrift[b]);
 
 						for (int r = 0; r <= kCurtainRows; r++)
 						{
 							for (int k = 0; k < 3; k++)
 							{
-								c[kCurtainSheetCorners + r * 3 + k] = { { mx, my, mz, 0.0f }, { l.outX * l.drift, l.outZ * l.drift, l.footY, l.fallSeconds }, { highU, highV },
+								c[kCurtainSheetCorners + r * 3 + k] = { { mx, my, mz, 0.0f }, { cx * crossDrift, cz * crossDrift, l.footY, l.fallSeconds }, { highU, highV },
 								                                        { l.footV, l.footHold, kCurtainAcross[k], (float)r / (float)kCurtainRows }, { 1.0f, k == 1 ? 1.0f : 0.0f, number, 0.0f } };
 							}
 						}
@@ -2137,20 +2294,51 @@ namespace
 						{
 							for (int k = 0; k < 3; k++)
 							{
-								uint32_t const a = first + (uint32_t)(r * 4 + k);
-								square(a, a + 1u, a + 5u, a + 4u);
+								uint32_t const s = first + (uint32_t)(r * 4 + k);
+								square(s, s + 1u, s + 5u, s + 4u);
 							}
 
 							for (int k = 0; k < 2; k++)
 							{
-								uint32_t const a = first + (uint32_t)(kCurtainSheetCorners + r * 3 + k);
-								square(a, a + 1u, a + 4u, a + 3u);
+								uint32_t const s = first + (uint32_t)(kCurtainSheetCorners + r * 3 + k);
+								square(s, s + 1u, s + 4u, s + 3u);
 							}
 						}
 					}
 
+					// THE BRIDGES: two columns, one at each linked end, each its own lip's in all but where it stands (so it lies on that lip's end column: the
+					// same place, way out, drift, landing and flow), never hidden for its flow (its two columns read two lips' flows: Look.w 1)
+					for (size_t k = 0; k < bridges.size(); k++)
+					{
+						Bridge const &bridge = bridges[k];
+						CurtainCorner *const c = corner + count * (size_t)kCurtainCornersALip + k * (size_t)kCurtainBridgeCorners;
+						uint32_t const first = (uint32_t)(count * (size_t)kCurtainCornersALip + k * (size_t)kCurtainBridgeCorners);
+						size_t const at[2] = { bridge.from, bridge.to };
+						float const along[2] = { bridge.fromArc, bridge.toArc };
+
+						for (int r = 0; r <= kCurtainRows; r++)
+						{
+							for (int side = 0; side < 2; side++)
+							{
+								size_t const e = at[side];
+								AvPxSnowStreamLip const &l = lips[good[e / 2u]];
+								float highU = 0.0f, highV = 0.0f;
+								cellOf(l, &highU, &highV);
+
+								c[r * 2 + side] = { { endX(e), endY(e), endZ(e), along[side] }, { endOutX[e] * endDrift[e], endOutZ[e] * endDrift[e], l.footY, l.fallSeconds },
+								                    { highU, highV }, { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, 1.0f, 0.0f, 1.0f } };
+							}
+						}
+
+						for (int r = 0; r < kCurtainRows; r++)
+						{
+							uint32_t const s = first + (uint32_t)(r * 2);
+							square(s, s + 1u, s + 3u, s + 2u);
+						}
+					}
+
 					curtainIndices->Unlock();
-					made = indexAt == count * (size_t)kCurtainIndicesALip;
+					made = indexAt == indexCount;
 				}
 
 				curtainCorners->Unlock();
@@ -2160,18 +2348,23 @@ namespace
 		if (made)
 		{
 			curtainLips = (UINT)count;
+			curtainCornerCount = (UINT)corners;
+			curtainTriangles = (UINT)(indexCount / 3u);
 		}
 		else
 		{
 			if (curtainCorners) { curtainCorners->Release(); curtainCorners = nullptr; }
 			if (curtainIndices) { curtainIndices->Release(); curtainIndices = nullptr; }
 			curtainLips = 0;
+			curtainCornerCount = 0;
+			curtainTriangles = 0;
 		}
 
 		return std::to_string(good.size()) + " with a curtain (" + std::to_string(curtainLips) + " curtains of " + std::to_string(kCurtainCornersALip) + " corners and " +
 		       std::to_string(kCurtainIndicesALip / 3) + " triangles each, the most " + std::to_string(most) + ": the card numbers corners up to " + std::to_string(mostIndex) +
-		       (wide ? ", 32-bit" : ", 16-bit") + " indices; " + std::to_string(good.size() - count) + " lips past that cap with none; " + std::to_string(joins) + " of " +
-		       std::to_string(count * 2u) + " ends joined to the next lip's)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
+		       (wide ? ", 32-bit" : ", 16-bit") + " indices; " + std::to_string(good.size() - count) + " lips past that cap with none; " + std::to_string(linkedEnds) + " of " +
+		       std::to_string(count * 2u) + " ends linked, " + std::to_string(bridges.size()) + " bridges between them, " + std::to_string(heldCandidates) +
+		       " link candidates past the cap)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
 	}
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
@@ -2644,7 +2837,7 @@ namespace
 			device->SetTexture(1, softFade ? frameDepth : NULL);
 			device->SetStreamSource(0, curtainCorners, 0, sizeof(CurtainCorner));
 			device->SetIndices(curtainIndices);
-			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, curtainLips * (UINT)kCurtainCornersALip, 0, curtainLips * (UINT)(kCurtainIndicesALip / 3));
+			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, curtainCornerCount, 0, curtainTriangles);
 			device->SetTexture(0, NULL);
 			device->SetTexture(1, NULL);
 		}
