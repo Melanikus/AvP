@@ -62,6 +62,7 @@
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
 #include "snow_stream.h"     // the dusty stream's lips (THE DUSTY STREAM below)
+#include "avpx_weather_buildup.h"   // kAvPxEdgeDropsFrom: the hard angle's drop, at which a curtain is whole (floodSnowCurtain.vsh)
 #include "snow_passes.h"     // each pass that can be left out for a look (-rendersnowoff), and its one log line
 #include "snow_area.h"       // the cut's rims (AvPxSnowCutRims), for the measure of the depth along them
 #include "height_fog.h"      // the alpha test's level red by its distance, read from the fog's readable depth
@@ -1935,27 +1936,25 @@ namespace
 	const float kStreamMostDrift = 6000.0f;   // mm: a lip's drift past this is refused (Tao 3: the list's numbers; the widest flare looked past is 3 cells)
 
 	// THE CURTAINS, the other way to draw the stream (-rendersnowstream=curtain, snow_stream.h; floodSnowCurtain.vsh says how they hang): over each lip that
-	// streams, its SHEET in the edge's own plane (four columns along the edge, kCurtainRows rows down the fall) and one CROSSED STRIP across the edge at its
-	// middle (three columns: a side, the middle, the other side); between two linked lips a BRIDGE (two columns: MakeCurtains says how the lips link into
-	// ribbons). A corner is a speck's, with one more float4
+	// streams, its SHEET in the edge's own plane (four columns along the edge, kCurtainRows rows down the fall); between two linked lips a BRIDGE (two
+	// columns: MakeCurtains says how the lips link into ribbons). ONE veil along an edge: no strip across it (seen beside the sheet it stood out over the
+	// ground as a second veil). A corner is a speck's, with one more float4
 	struct CurtainCorner
 	{
 		float start[4];   // this column's place on the lip's edge (world mm, y down); w: the place across the dust (mm: along the edge's line on the sheet, 0 across)
 		float fall[4];    // the speck's own: the drift out over the drop (x, z); the ground's y at the foot; the fall's time, seconds
-		float cells[2];   // the lip's high cell's place in the card's pictures (its flow)
-		float foot[4];    // the foot's v (mm) and hold; the side across the crossed strip (-1, 0 or 1; 0 on the sheet); the row (t: 0 at the lip, 1 at the foot)
-		float look[4];    // 1 on the crossed strip, 0 on the sheet or a bridge; soft here (0 at a free end or a side, 1 inside); the lip's own number (0 to 1); 1 on a bridge
+		float cells[4];   // the lip's high cell's place in the card's pictures (its flow); then the way the piece runs ALONG, flat (x, z, unit): a sheet's and its
+		                  // its lip's edge; a bridge's, from one linked end to the other. Each piece faces square to it (floodSnowCurtain.vsh)
+		float foot[4];    // the foot's v (mm) and hold; 0 (unused); the row (t: 0 at the lip, 1 at the foot)
+		float look[4];    // 0 (unused); soft here (0 at a free end, 1 inside); 0 (unused); 1 on a bridge
 	};
 
 	const int kCurtainRows = 4;                                       // rows down the fall (a short strip of 3 or 4 rows, ours)
 	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
-	const float kCurtainAcross[3] = { -1.0f, 0.0f, 1.0f };            // the crossed strip's columns across: its two sides fade
 	const int kCurtainSheetCorners = 4 * (kCurtainRows + 1);
-	const int kCurtainCornersALip = kCurtainSheetCorners + 3 * (kCurtainRows + 1);   // 35
-	const int kCurtainIndicesALip = 6 * (3 * kCurtainRows + 2 * kCurtainRows);       // 120: two triangles a square
+	const int kCurtainCornersALip = kCurtainSheetCorners;              // 20: the sheet's
+	const int kCurtainIndicesALip = 6 * 3 * kCurtainRows;               // 72: two triangles a square
 	const int kStreamMostCurtains = 8192;      // the most lips with a curtain (Tao 3, as kStreamMostSpecks)
-	const float kCurtainHalfNear = 60.0f;      // mm: the dust's half-width across, at the lip (ours)
-	const float kCurtainHalfFar = 220.0f;      // mm: and at the foot, where it has spread (ours)
 	const float kCurtainSoftMm = 250.0f;       // mm: the soft fade where it meets what is behind it (ours)
 	const float kCurtainGrainNear = 28.0f;     // mm: the dust's grains near the lip ...
 	const float kCurtainGrainFar = 70.0f;      // ... and toward the foot, where it has spread (ours)
@@ -2247,8 +2246,10 @@ namespace
 						AvPxSnowStreamLip const &l = lips[good[g]];
 						float highU = 0.0f, highV = 0.0f;
 						cellOf(l, &highU, &highV);
-						float const number = StreamNumber((uint32_t)good[g] + 0x2Du, 0x77u);
 						size_t const a = g * 2u, b = g * 2u + 1u;
+						// the way the lip's edge runs, flat: its sheet faces square to it
+						float const edgeX = l.bx - l.ax, edgeZ = l.bz - l.az, edgeLength = sqrtf(edgeX * edgeX + edgeZ * edgeZ);
+						float const alongX = edgeLength > 0.001f ? edgeX / edgeLength : -l.outZ, alongZ = edgeLength > 0.001f ? edgeZ / edgeLength : l.outX;
 						CurtainCorner *const c = corner + g * (size_t)kCurtainCornersALip;
 						uint32_t const first = (uint32_t)(g * (size_t)kCurtainCornersALip);
 
@@ -2267,26 +2268,8 @@ namespace
 								float const drift = endDrift[a] + (endDrift[b] - endDrift[a]) * u;
 								bool const freeEnd = (k == 0 && link[a] == kNoEnd) || (k == 3 && link[b] == kNoEnd);
 
-								c[r * 4 + k] = { { x, y, z, arc[a] + (arc[b] - arc[a]) * u }, { ox * drift, oz * drift, l.footY, l.fallSeconds }, { highU, highV },
-								                 { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, freeEnd ? 0.0f : 1.0f, number, 0.0f } };
-							}
-						}
-
-						// THE CROSSED STRIP at the edge's middle: three columns across (the vertex shader puts them out to the dust's width), its sides soft; its
-						// way out the lip's two ends' summed
-						float const mx = 0.5f * (l.ax + l.bx), my = 0.5f * (l.ay + l.by), mz = 0.5f * (l.az + l.bz);
-						float cx = endOutX[a] + endOutX[b], cz = endOutZ[a] + endOutZ[b];
-						float const crossLength = sqrtf(cx * cx + cz * cz);
-						cx = crossLength > 0.001f ? cx / crossLength : l.outX;
-						cz = crossLength > 0.001f ? cz / crossLength : l.outZ;
-						float const crossDrift = 0.5f * (endDrift[a] + endDrift[b]);
-
-						for (int r = 0; r <= kCurtainRows; r++)
-						{
-							for (int k = 0; k < 3; k++)
-							{
-								c[kCurtainSheetCorners + r * 3 + k] = { { mx, my, mz, 0.0f }, { cx * crossDrift, cz * crossDrift, l.footY, l.fallSeconds }, { highU, highV },
-								                                        { l.footV, l.footHold, kCurtainAcross[k], (float)r / (float)kCurtainRows }, { 1.0f, k == 1 ? 1.0f : 0.0f, number, 0.0f } };
+								c[r * 4 + k] = { { x, y, z, arc[a] + (arc[b] - arc[a]) * u }, { ox * drift, oz * drift, l.footY, l.fallSeconds }, { highU, highV, alongX, alongZ },
+								                 { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, freeEnd ? 0.0f : 1.0f, 0.0f, 0.0f } };
 							}
 						}
 
@@ -2296,12 +2279,6 @@ namespace
 							{
 								uint32_t const s = first + (uint32_t)(r * 4 + k);
 								square(s, s + 1u, s + 5u, s + 4u);
-							}
-
-							for (int k = 0; k < 2; k++)
-							{
-								uint32_t const s = first + (uint32_t)(kCurtainSheetCorners + r * 3 + k);
-								square(s, s + 1u, s + 4u, s + 3u);
 							}
 						}
 					}
@@ -2315,6 +2292,10 @@ namespace
 						uint32_t const first = (uint32_t)(count * (size_t)kCurtainCornersALip + k * (size_t)kCurtainBridgeCorners);
 						size_t const at[2] = { bridge.from, bridge.to };
 						float const along[2] = { bridge.fromArc, bridge.toArc };
+						// the way the bridge runs, flat, from one linked end to the other (its ends are at least 1 mm apart): between two staggered ends it lies
+						// across the edge, not along it, so it faces another way than the sheets beside it
+						float const spanX = endX(bridge.to) - endX(bridge.from), spanZ = endZ(bridge.to) - endZ(bridge.from), span = sqrtf(spanX * spanX + spanZ * spanZ);
+						float const runX = span > 0.001f ? spanX / span : 1.0f, runZ = span > 0.001f ? spanZ / span : 0.0f;
 
 						for (int r = 0; r <= kCurtainRows; r++)
 						{
@@ -2326,7 +2307,7 @@ namespace
 								cellOf(l, &highU, &highV);
 
 								c[r * 2 + side] = { { endX(e), endY(e), endZ(e), along[side] }, { endOutX[e] * endDrift[e], endOutZ[e] * endDrift[e], l.footY, l.fallSeconds },
-								                    { highU, highV }, { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, 1.0f, 0.0f, 1.0f } };
+								                    { highU, highV, runX, runZ }, { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, 1.0f, 0.0f, 1.0f } };
 							}
 						}
 
@@ -2724,7 +2705,7 @@ namespace
 		device->GetViewport(&port);
 		float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // (the ground's gate width: flood_snow_draw.cpp's ground pass, the same)
 		float const stream[4] = { kStreamWholeFlow, kStreamSpeckPixels, 2.0f / (float)std::max<DWORD>(1, port.Width), 2.0f / (float)std::max<DWORD>(1, port.Height) };
-		float const curtainLook[4] = { kStreamWholeFlow, kCurtainHalfNear, kCurtainHalfFar, 0.0f };   // the curtain's c13 (floodSnowCurtain.vsh)
+		float const curtainLook[4] = { kStreamWholeFlow, 0.0f, 0.0f, (float)kAvPxEdgeDropsFrom };   // the curtain's c13 (floodSnowCurtain.vsh): y, z unused
 		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, 0.0f, 0.0f };   // (z, w: unused; each lip's own drift is in its corners)
 		// where the map lies and its cells, so the vertex shader reads the card's depth at each speck's own foot, the way the ground reads it
 		float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
