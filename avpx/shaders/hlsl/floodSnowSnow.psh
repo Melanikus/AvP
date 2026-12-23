@@ -333,8 +333,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
     // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
-    // (a pool: as it was up to 100 mm of water, 0.75; then the floor under it dims slowly, to 0.95 at a metre and a half)
-    float waterAlpha = lerp(min(saturate(0.15f + 0.6f * column / 100.0f), 0.75f) + 0.2f * saturate((column - 100.0f) / 1400.0f), 0.95f, WaterFresnel(toEye));
+    // HOW MUCH THE WATER HIDES ITS FLOOR (asked in these words, relayed 2026-12-23: "we want to make shallow watter more transparent instead never 0%, at most down to 30%
+    // visibility and 90% on deep water"): 30% at the shallowest, rising evenly with the water standing here to 90% at a metre (the metre is ours), never under 30 nor
+    // over 90, the sky's reflection along the surface taking it toward 90 too. The colour's own darkening with depth is left as it was
+    float waterAlpha = lerp(lerp(0.30f, 0.90f, saturate(column / 1000.0f)), 0.90f, WaterFresnel(toEye));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
     // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
     float clipValue = max(over - kPoolLine, In.Pool - 1.0f);
@@ -344,7 +346,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode;
     bool sheen = sheenWould && SnowTint.x < 0.5f;
     bool drawnNormally = drawnPool || sheenWould;   // the colour view counts a sheen as DRAWN (G 96 or 224), G 160 stays "in the texture, not drawn at all"
-    float sheenAlpha = lerp(0.12f, 0.5f, WaterFresnel(toEye));
+    float sheenAlpha = lerp(0.30f, 0.5f, WaterFresnel(toEye));   // (the same least as any water: 30%)
     float alpha = byCut ? (sheen ? sheenAlpha : (water && SnowTint.x < 0.5f && !flowMode ? waterAlpha : 1.0f)) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     // WATER BY INTENSITY, IN THE COLOUR VIEW (asked for in these words, relayed: "We need water by "intensity" how much water is in the texture versus on the actual ground"): the card's depth at this
