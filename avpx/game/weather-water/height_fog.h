@@ -36,6 +36,14 @@ void HeightFog_FlakeLook(float look[8]);
 
 // The snow's alpha test (snow_tint.h), before the snow: the level painted red by its distance from the eye, read from the same depth. False when it can't
 bool HeightFog_PaintTheLevelByDistance();
+
+// For a pass that reads the frame's depth as the fog does (the dusty stream's curtain, flood_snow_draw.cpp): while the frame is drawn on the fog's depth, it is
+// taken off as the frame's depth buffer (a card may not read the one it draws with) and lent as a picture, 0 near to 1 far. Null when the frame isn't on it (the
+// fog and the snow's alpha test are off, or the frame is drawn elsewhere), and then nothing is changed. A picture lent is given back with HeightFog_TakeDepthBack
+// before anything else is drawn
+struct IDirect3DTexture9;
+IDirect3DTexture9 *HeightFog_LendDepth();
+void HeightFog_TakeDepthBack();
 #else
 inline void HeightFog_BeforeClear() {}
 inline void HeightFog_DrawOnCard(int) {}

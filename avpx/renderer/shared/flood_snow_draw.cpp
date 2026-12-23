@@ -1934,16 +1934,46 @@ namespace
 	const float kStreamFarthest = 40000.0f;   // mm: farther specks are not drawn (as the balls' 40 m)
 	const float kStreamMostDrift = 6000.0f;   // mm: a lip's drift past this is refused (Tao 3: the list's numbers; the widest flare looked past is 3 cells)
 
+	// THE CURTAINS, the other way to draw the stream (-rendersnowstream=curtain, snow_stream.h; floodSnowCurtain.vsh says how they hang): over each lip that
+	// streams, its SHEET in the edge's own plane (four columns along the edge, kCurtainRows rows down the fall) and one CROSSED STRIP across the edge at its
+	// middle (three columns: a side, the middle, the other side). A corner is a speck's, with one more float4
+	struct CurtainCorner
+	{
+		float start[4];   // this column's place on the lip's edge (world mm, y down); w: the place across the dust (mm: along the edge's line on the sheet, 0 across)
+		float fall[4];    // the speck's own: the drift out over the drop (x, z); the ground's y at the foot; the fall's time, seconds
+		float cells[2];   // the lip's high cell's place in the card's pictures (its flow)
+		float foot[4];    // the foot's v (mm) and hold; the side across the crossed strip (-1, 0 or 1; 0 on the sheet); the row (t: 0 at the lip, 1 at the foot)
+		float look[4];    // 1 on the crossed strip, 0 on the sheet; soft here (0 at a free end or a side, 1 inside); the lip's own number (0 to 1); 0
+	};
+
+	const int kCurtainRows = 4;                                       // rows down the fall (a short strip of 3 or 4 rows, ours)
+	const float kCurtainSheetAlong[4] = { 0.0f, 0.2f, 0.8f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over the last fifth
+	const float kCurtainAcross[3] = { -1.0f, 0.0f, 1.0f };            // the crossed strip's columns across: its two sides fade
+	const int kCurtainSheetCorners = 4 * (kCurtainRows + 1);
+	const int kCurtainCornersALip = kCurtainSheetCorners + 3 * (kCurtainRows + 1);   // 35
+	const int kCurtainIndicesALip = 6 * (3 * kCurtainRows + 2 * kCurtainRows);       // 120: two triangles a square
+	const int kStreamMostCurtains = 8192;      // the most lips with a curtain (Tao 3, as kStreamMostSpecks)
+	const float kCurtainHalfNear = 60.0f;      // mm: the dust's half-width across, at the lip (ours)
+	const float kCurtainHalfFar = 220.0f;      // mm: and at the foot, where it has spread (ours)
+	const float kCurtainSoftMm = 250.0f;       // mm: the soft fade where it meets what is behind it (ours)
+	const float kCurtainJoin = 10.0f;          // mm: two lips' ends this near, at about one height and their ways out alike, are one edge going on (ours)
+
 	IDirect3DVertexBuffer9 *streamCorners = nullptr;
 	IDirect3DIndexBuffer9 *streamIndices = nullptr;
 	unsigned streamVersion = 0;   // the lips' version the buffer was made for (0: never made)
 	UINT streamSpecks = 0;
+	IDirect3DVertexBuffer9 *curtainCorners = nullptr;
+	IDirect3DIndexBuffer9 *curtainIndices = nullptr;
+	UINT curtainLips = 0;
 
 	void ReleaseStream()
 	{
 		if (streamCorners) { streamCorners->Release(); streamCorners = nullptr; }
 		if (streamIndices) { streamIndices->Release(); streamIndices = nullptr; }
+		if (curtainCorners) { curtainCorners->Release(); curtainCorners = nullptr; }
+		if (curtainIndices) { curtainIndices->Release(); curtainIndices = nullptr; }
 		streamSpecks = 0;
+		curtainLips = 0;
 		streamVersion = 0;
 	}
 
@@ -1957,6 +1987,187 @@ namespace
 		h *= 0xC2B2AE35u;
 		h ^= h >> 16;
 		return (float)(h & 0xFFFFFFu) / 16777216.0f;
+	}
+
+	// THE CURTAINS' BUFFER, from the lips that hold together (good, as MakeStream found them): each one's sheet and crossed strip (CurtainCorner), for as many
+	// lips as the card can number (kCurtainCornersALip corners a lip, numbered up to the card's highest) and kStreamMostCurtains; past that the later lips get
+	// none, counted. Gives back what it made, for MakeStream's line in the log
+	std::string MakeCurtains(LPDIRECT3DDEVICE9 device, std::vector<AvPxSnowStreamLip> const &lips, std::vector<size_t> const &good, int cellsX, int cellsZ, bool wide,
+	                         unsigned long mostIndex)
+	{
+		// (in 64 bits, as the specks' cap: a card's 0xFFFFFFFF + 1 would wrap on the 32-bit build)
+		size_t const most = (size_t)std::min((unsigned long long)kStreamMostCurtains, ((unsigned long long)mostIndex + 1ull) / (unsigned long long)kCurtainCornersALip);
+		size_t const count = std::min(good.size(), most);
+
+		// WHERE AN EDGE GOES ON: a lip's end is joined when another lip with a curtain ends there too (within kCurtainJoin, within 100 mm of its height, its way
+		// out alike); there the sheet doesn't fade, so a long edge's lips meet with no seam. Found by the ends' places rounded to kCurtainJoin, sorted; at most
+		// eight ends at one place are compared (a hostile list's crowd is held: Tao 3)
+		struct End
+		{
+			long long x, z;
+			size_t lip;
+			int which;   // 0: its start (a), 1: its end (b)
+		};
+
+		std::vector<End> ends;
+		std::vector<unsigned char> joined(count * 2u, 0);
+
+		ends.reserve(count * 2u);
+
+		for (size_t g = 0; g < count; g++)
+		{
+			AvPxSnowStreamLip const &l = lips[good[g]];
+			ends.push_back({ llroundf(l.ax / kCurtainJoin), llroundf(l.az / kCurtainJoin), g, 0 });
+			ends.push_back({ llroundf(l.bx / kCurtainJoin), llroundf(l.bz / kCurtainJoin), g, 1 });
+		}
+
+		std::sort(ends.begin(), ends.end(), [](End const &p, End const &q) { return p.x != q.x ? p.x < q.x : (p.z != q.z ? p.z < q.z : p.lip < q.lip); });
+
+		for (size_t i = 0; i < ends.size();)
+		{
+			size_t j = i;
+
+			while (j < ends.size() && ends[j].x == ends[i].x && ends[j].z == ends[i].z)
+			{
+				j++;
+			}
+
+			for (size_t p = i; p < j && p < i + 8u; p++)
+			{
+				for (size_t q = p + 1u; q < j && q < i + 8u; q++)
+				{
+					AvPxSnowStreamLip const &one = lips[good[ends[p].lip]], &other = lips[good[ends[q].lip]];
+					float const oneY = ends[p].which == 0 ? one.ay : one.by, otherY = ends[q].which == 0 ? other.ay : other.by;
+
+					if (ends[p].lip != ends[q].lip && one.outX * other.outX + one.outZ * other.outZ >= 0.9f && fabsf(oneY - otherY) <= 100.0f)
+					{
+						joined[ends[p].lip * 2u + (size_t)ends[p].which] = 1;
+						joined[ends[q].lip * 2u + (size_t)ends[q].which] = 1;
+					}
+				}
+			}
+
+			i = j;
+		}
+
+		size_t joins = 0;
+
+		for (unsigned char const j : joined)
+		{
+			joins += j;
+		}
+
+		bool made = false;
+
+		if (count > 0 && device)
+		{
+			bool const buffers = SUCCEEDED(device->CreateVertexBuffer((UINT)(count * (size_t)kCurtainCornersALip * sizeof(CurtainCorner)), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+			                                                          &curtainCorners, NULL))
+				&& SUCCEEDED(device->CreateIndexBuffer((UINT)(count * (size_t)kCurtainIndicesALip * (wide ? sizeof(uint32_t) : sizeof(uint16_t))), D3DUSAGE_WRITEONLY,
+				                                       wide ? D3DFMT_INDEX32 : D3DFMT_INDEX16, D3DPOOL_MANAGED, &curtainIndices, NULL));
+			CurtainCorner *corner = nullptr;
+			void *index = nullptr;
+
+			if (buffers && SUCCEEDED(curtainCorners->Lock(0, 0, (void **)&corner, 0)))
+			{
+				if (SUCCEEDED(curtainIndices->Lock(0, 0, (void **)&index, 0)))
+				{
+					size_t indexAt = 0;
+
+					// a square of two triangles, its corners numbered from the lip's first (each at most the card's highest: the lips were cut to it, above)
+					auto square = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+					{
+						uint32_t const six[6] = { a, b, c, a, c, d };
+
+						for (uint32_t const n : six)
+						{
+							if (wide)
+							{
+								static_cast<uint32_t *>(index)[indexAt++] = n;
+							}
+							else
+							{
+								static_cast<uint16_t *>(index)[indexAt++] = (uint16_t)n;
+							}
+						}
+					};
+
+					for (size_t g = 0; g < count; g++)
+					{
+						AvPxSnowStreamLip const &l = lips[good[g]];
+						// (the lip's cell on the view's map: the same map, as for the specks)
+						float const highU = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX, highV = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+						float const number = StreamNumber((uint32_t)good[g] + 0x2Du, 0x77u);
+						// the place along the edge's line (the way out turned a quarter): two lips along one line give their shared end the same number
+						float const lineX = -l.outZ, lineZ = l.outX;
+						CurtainCorner *const c = corner + g * (size_t)kCurtainCornersALip;
+						uint32_t const first = (uint32_t)(g * (size_t)kCurtainCornersALip);
+
+						// THE SHEET: four columns along the edge, a row for each step down the fall; a free end is soft
+						for (int r = 0; r <= kCurtainRows; r++)
+						{
+							for (int k = 0; k < 4; k++)
+							{
+								float const u = kCurtainSheetAlong[k];
+								float const x = l.ax + (l.bx - l.ax) * u, y = l.ay + (l.by - l.ay) * u, z = l.az + (l.bz - l.az) * u;
+								bool const freeEnd = (k == 0 && !joined[g * 2u]) || (k == 3 && !joined[g * 2u + 1u]);
+
+								c[r * 4 + k] = { { x, y, z, x * lineX + z * lineZ }, { l.outX * l.drift, l.outZ * l.drift, l.footY, l.fallSeconds }, { highU, highV },
+								                 { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, freeEnd ? 0.0f : 1.0f, number, 0.0f } };
+							}
+						}
+
+						// THE CROSSED STRIP at the edge's middle: three columns across (the vertex shader puts them out to the dust's width), its sides soft
+						float const mx = 0.5f * (l.ax + l.bx), my = 0.5f * (l.ay + l.by), mz = 0.5f * (l.az + l.bz);
+
+						for (int r = 0; r <= kCurtainRows; r++)
+						{
+							for (int k = 0; k < 3; k++)
+							{
+								c[kCurtainSheetCorners + r * 3 + k] = { { mx, my, mz, 0.0f }, { l.outX * l.drift, l.outZ * l.drift, l.footY, l.fallSeconds }, { highU, highV },
+								                                        { l.footV, l.footHold, kCurtainAcross[k], (float)r / (float)kCurtainRows }, { 1.0f, k == 1 ? 1.0f : 0.0f, number, 0.0f } };
+							}
+						}
+
+						for (int r = 0; r < kCurtainRows; r++)
+						{
+							for (int k = 0; k < 3; k++)
+							{
+								uint32_t const a = first + (uint32_t)(r * 4 + k);
+								square(a, a + 1u, a + 5u, a + 4u);
+							}
+
+							for (int k = 0; k < 2; k++)
+							{
+								uint32_t const a = first + (uint32_t)(kCurtainSheetCorners + r * 3 + k);
+								square(a, a + 1u, a + 4u, a + 3u);
+							}
+						}
+					}
+
+					curtainIndices->Unlock();
+					made = indexAt == count * (size_t)kCurtainIndicesALip;
+				}
+
+				curtainCorners->Unlock();
+			}
+		}
+
+		if (made)
+		{
+			curtainLips = (UINT)count;
+		}
+		else
+		{
+			if (curtainCorners) { curtainCorners->Release(); curtainCorners = nullptr; }
+			if (curtainIndices) { curtainIndices->Release(); curtainIndices = nullptr; }
+			curtainLips = 0;
+		}
+
+		return std::to_string(good.size()) + " with a curtain (" + std::to_string(curtainLips) + " curtains of " + std::to_string(kCurtainCornersALip) + " corners and " +
+		       std::to_string(kCurtainIndicesALip / 3) + " triangles each, the most " + std::to_string(most) + ": the card numbers corners up to " + std::to_string(mostIndex) +
+		       (wide ? ", 32-bit" : ", 16-bit") + " indices; " + std::to_string(good.size() - count) + " lips past that cap with none; " + std::to_string(joins) + " of " +
+		       std::to_string(count * 2u) + " ends joined to the next lip's)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
 	}
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
@@ -2026,8 +2237,10 @@ namespace
 
 		bool const wide = indices32 == 1;
 		unsigned long const mostIndex = wide ? cardMostIndex : std::min(cardMostIndex, 0xFFFFul);
+		// THE CURTAINS INSTEAD (-rendersnowstream=curtain, snow_stream.h): no specks are made, the curtains are (MakeCurtains, below)
+		bool const curtain = AvPxSnowStreamLook() == kAvPxSnowStreamCurtain;
 		// (in 64 bits: on the 32-bit build size_t is 32, and a card's 0xFFFFFFFF + 1 would wrap to 0, no stream)
-		size_t const mostSpecks = (size_t)std::min((unsigned long long)kStreamMostSpecks, ((unsigned long long)mostIndex + 1ull) / 4ull);
+		size_t const mostSpecks = curtain ? 0u : (size_t)std::min((unsigned long long)kStreamMostSpecks, ((unsigned long long)mostIndex + 1ull) / 4ull);
 		int const each = good.empty() || mostSpecks == 0 ? 0 : std::max(1, std::min(kStreamSpecksALip, (int)(mostSpecks / std::min(good.size(), mostSpecks))));
 		size_t const specks = std::min(mostSpecks, good.size() * (size_t)each);
 		// past the cap (more lips than specks), the later lips get none: counted, not silent
@@ -2105,9 +2318,12 @@ namespace
 			streamSpecks = (UINT)specks;
 		}
 
-		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each ("
-			+ std::to_string(streamSpecks) + " specks in all, the most " + std::to_string(mostSpecks) + ": the card numbers corners up to " + std::to_string(cardMostIndex) + (wide ? ", 32-bit" : ", 16-bit")
-			+ " indices; " + std::to_string(good.size() - lipsWithSpecks) + " lips past that cap with none); left out: " + std::to_string(notNumbers) + " with a number that is no number, "
+		std::string const drawnAs = curtain ? MakeCurtains(device, lips, good, cellsX, cellsZ, wide, mostIndex) :
+			std::to_string(good.size()) + " with a stream of " + std::to_string(each) + " specks each (" + std::to_string(streamSpecks) + " specks in all, the most " +
+			std::to_string(mostSpecks) + ": the card numbers corners up to " + std::to_string(cardMostIndex) + (wide ? ", 32-bit" : ", 16-bit") + " indices; " +
+			std::to_string(good.size() - lipsWithSpecks) + " lips past that cap with none)";
+
+		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + drawnAs + "; left out: " + std::to_string(notNumbers) + " with a number that is no number, "
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
 			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge, " + std::to_string(notHard)
 			+ " not on a hard angle (the floor doesn't drop away there: no specks), " + std::to_string(badDrift) + " with a drift that is none or over " + std::to_string((int)kStreamMostDrift) + " mm"
@@ -2130,25 +2346,31 @@ namespace
 		}
 	}
 
-	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks blend over what is behind them, test the depth and write none
-	void DrawStream(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *camera)
+	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks (or its curtains: snow_stream.h AvPxSnowStreamLook) blend over
+	// what is behind them, test the depth and write none. clock: the ground's (the time, the sky's light)
+	void DrawStream(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *camera, float const *clock)
 	{
 		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
 		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
+		bool const curtain = AvPxSnowStreamLook() == kAvPxSnowStreamCurtain;
+		effectID_t const effect = curtain ? d3d.snowCurtainEffect : d3d.snowStreamEffect;
+		VertexDeclaration *const declaration = curtain ? d3d.snowCurtainDecl : d3d.snowStreamDecl;
 
-		if (!shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
+		if (!shed || !depth || effect == kNullEffectID || !declaration || !source.snow)
 		{
 			return;
 		}
 
-		// the map the build-up steps (one for the level): its cells, the card's pictures' texels
+		// the map the build-up steps (one for the level): its cells, the card's pictures' texels; and its picture (the curtain reads the level's light in it)
 		FloodSnowModuleView const *view = nullptr;
+		IDirect3DTexture9 *mapPicture = nullptr;
 
 		for (auto const &m : modules)
 		{
 			if (m.second.map && m.first >= 0 && m.first < source.count && source.modules[m.first].cellsX >= 1 && source.modules[m.first].cellsZ >= 1)
 			{
 				view = &source.modules[m.first];
+				mapPicture = m.second.map;
 				break;
 			}
 		}
@@ -2178,12 +2400,14 @@ namespace
 			return;
 		}
 
-		if (streamVersion != AvPxSnowStreamLipsVersion() || (streamVersion == 0 && !streamCorners))
+		if (streamVersion != AvPxSnowStreamLipsVersion() || (streamVersion == 0 && !streamCorners && !curtainCorners))
 		{
 			MakeStream(device, view->cellsX, view->cellsZ);
 		}
 
-		if (!streamCorners || !streamIndices || streamSpecks == 0 || !d3d.snowStreamDecl->Set())
+		bool const ready = curtain ? (curtainCorners && curtainIndices && curtainLips > 0) : (streamCorners && streamIndices && streamSpecks > 0);
+
+		if (!ready || !declaration->Set())
 		{
 			return;
 		}
@@ -2225,7 +2449,7 @@ namespace
 			}
 		}
 
-		d3d.effectSystem->SetActive(d3d.snowStreamEffect);
+		d3d.effectSystem->SetActive(effect);
 		device->SetVertexShaderConstantF(0, ViewMatrix, 3);
 		device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 		device->SetVertexShaderConstantF(7, camera, 1);
@@ -2234,38 +2458,84 @@ namespace
 		device->GetViewport(&port);
 		float const pools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // (the ground's gate width: flood_snow_draw.cpp's ground pass, the same)
 		float const stream[4] = { kStreamWholeFlow, kStreamSpeckPixels, 2.0f / (float)std::max<DWORD>(1, port.Width), 2.0f / (float)std::max<DWORD>(1, port.Height) };
-		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, 0.0f, 0.0f };   // (z, w: unused; each lip's own drift is in its specks)
+		float const curtainLook[4] = { kStreamWholeFlow, kCurtainHalfNear, kCurtainHalfFar, 0.0f };   // the curtain's c13 (floodSnowCurtain.vsh)
+		float const more[4] = { FloodSnow::kLiftOffFloor, kStreamFarthest, 0.0f, 0.0f };   // (z, w: unused; each lip's own drift is in its corners)
 		// where the map lies and its cells, so the vertex shader reads the card's depth at each speck's own foot, the way the ground reads it
 		float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
 		float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };
 		float const tint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // pure yellow, solid, in the tint and in the colour view
 		device->SetVertexShaderConstantF(12, pools, 1);
-		device->SetVertexShaderConstantF(13, stream, 1);
+		device->SetVertexShaderConstantF(13, curtain ? curtainLook : stream, 1);
 		device->SetVertexShaderConstantF(14, more, 1);
 		device->SetVertexShaderConstantF(15, mapPlace, 1);
 		device->SetVertexShaderConstantF(16, mapSize, 1);
 		device->SetPixelShaderConstantF(30, tint, 1);
 
-		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; put back after
-		DWORD const samplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
-		D3DSAMPLERSTATETYPE const states[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
-		DWORD const wanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
-		DWORD was[2][5];
+		// THE CURTAIN'S SOFT FADE where it meets what is behind it needs the frame's depth as a picture: the fog's (height_fog.h HeightFog_LendDepth), there only
+		// with the fog or the colour test view on. While it is lent no depth buffer is set, so the curtain's pixel shader does the depth test itself. It turns a
+		// depth read back into mm from the eye by the camera's own sum (d3d_render.cpp UpdateProjectionMatrix: _33 and _43, with _34 1 and _44 0); a projection
+		// of another kind gets no soft fade. Without it: the card's plain depth test, and no fade. Said once each time it changes
+		D3DXMATRIX const &projection = d3d.matProjection;
+		bool const plainProjection = projection._34 == 1.0f && projection._44 == 0.0f && projection._13 == 0.0f && projection._23 == 0.0f && projection._43 < 0.0f;
+		IDirect3DTexture9 *frameDepth = curtain && plainProjection ? HeightFog_LendDepth() : nullptr;
+		D3DSURFACE_DESC frameSize = {};
 
-		for (int s = 0; s < 2; s++)
+		if (frameDepth && (FAILED(frameDepth->GetLevelDesc(0, &frameSize)) || frameSize.Width == 0 || frameSize.Height == 0))
+		{
+			HeightFog_TakeDepthBack();   // a picture of no size: given back at once, the plain depth test
+			frameDepth = nullptr;
+		}
+
+		bool const softFade = frameDepth != nullptr;
+
+		if (curtain)
+		{
+			static int toldSoft = -1;
+			int const softNow = softFade ? 1 : 0;
+
+			if (softNow != toldSoft)
+			{
+				toldSoft = softNow;
+				LogString(softFade ? "AvPx snow stream: the curtain's soft fade is on (the frame's depth is read as a picture: the fog or the colour test view is on)"
+				                   : std::string("AvPx snow stream: the curtain's soft fade is off, the plain depth test (") +
+				                         (plainProjection ? "the frame's depth can't be read: the fog and the colour test view are off" : "the camera's projection isn't of the plain kind") + ")");
+			}
+
+			float const look[4] = { clock[0], clock[1], softFade ? 1.0f : 0.0f, kCurtainSoftMm };
+			float const depthSums[4] = { projection._33, projection._43, softFade ? 1.0f / (float)frameSize.Width : 0.0f, softFade ? 1.0f / (float)frameSize.Height : 0.0f };
+			device->SetPixelShaderConstantF(0, look, 1);
+			device->SetPixelShaderConstantF(1, mapPlace, 1);
+			device->SetPixelShaderConstantF(2, depthSums, 1);
+		}
+
+		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; for the curtain, the
+		// map's picture to the pixel shader's first, blended (its blue: the level's light), and the frame's depth to its second, by the nearest texel. Put back
+		// after. (The snow's pass set the game's record of stages 0 to 3 to no picture before its first draw, so stages 0 and 1 are left empty after, as it says)
+		DWORD const samplers[4] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1, 0, 1 };
+		D3DSAMPLERSTATETYPE const states[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const wanted[4][5] = { { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
+		                             { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
+		                             { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
+		                             { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP } };
+		int const samplersUsed = curtain ? 4 : 2;
+		DWORD was[4][5];
+
+		for (int s = 0; s < samplersUsed; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
 				device->GetSamplerState(samplers[s], states[k], &was[s][k]);
-				device->SetSamplerState(samplers[s], states[k], wanted[k]);
+				device->SetSamplerState(samplers[s], states[k], wanted[s][k]);
 			}
 		}
 
 		// HOW IT IS DRAWN, set here and put back after (not taken from whatever the passes before left: several set these directly): blended
-		// over what is behind it by its alpha, the depth tested and none written, both sides, no alpha test, stencil or colour mask in the way
+		// over what is behind it by its alpha, the depth tested (by the card, or by the curtain itself while the depth is lent) and none written, both
+		// sides, no alpha test, stencil or colour mask in the way
 		D3DRENDERSTATETYPE const drawStates[10] = { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
 		                                            D3DRS_CULLMODE, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE };
-		DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, D3DZB_TRUE, FALSE, D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
+		DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, frameDepth ? (DWORD)D3DZB_FALSE : (DWORD)D3DZB_TRUE, FALSE,
+		                               D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
 		DWORD drawWas[10];
 		DWORD colourWas = 0;
 
@@ -2280,13 +2550,33 @@ namespace
 
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, shed);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, depth);
-		device->SetStreamSource(0, streamCorners, 0, sizeof(StreamCorner));
-		device->SetIndices(streamIndices);
-		device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, streamSpecks * 4u, 0, streamSpecks * 2u);
+
+		if (curtain)
+		{
+			device->SetTexture(0, mapPicture);
+			device->SetTexture(1, softFade ? frameDepth : NULL);
+			device->SetStreamSource(0, curtainCorners, 0, sizeof(CurtainCorner));
+			device->SetIndices(curtainIndices);
+			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, curtainLips * (UINT)kCurtainCornersALip, 0, curtainLips * (UINT)(kCurtainIndicesALip / 3));
+			device->SetTexture(0, NULL);
+			device->SetTexture(1, NULL);
+		}
+		else
+		{
+			device->SetStreamSource(0, streamCorners, 0, sizeof(StreamCorner));
+			device->SetIndices(streamIndices);
+			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, streamSpecks * 4u, 0, streamSpecks * 2u);
+		}
+
 		device->SetStreamSource(0, NULL, 0, 0);   // unbound, so a release after a lost device is held by nothing
 		device->SetIndices(NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+		if (frameDepth)
+		{
+			HeightFog_TakeDepthBack();   // the frame's depth buffer again, before anything else is drawn
+		}
 
 		for (int k = 0; k < 10; k++)
 		{
@@ -2295,7 +2585,7 @@ namespace
 
 		device->SetRenderState(D3DRS_COLORWRITEENABLE, colourWas);
 
-		for (int s = 0; s < 2; s++)
+		for (int s = 0; s < samplersUsed; s++)
 		{
 			for (int k = 0; k < 5; k++)
 			{
@@ -3180,7 +3470,7 @@ void AvPxFloodSnow_DrawOnCard()
 	}
 
 	// THE DUSTY STREAM over the lips (above), after the snow lying it lands on (it sets how it is drawn itself, and puts it back)
-	DrawStream(device, *source, down, camera);
+	DrawStream(device, *source, down, camera, clock);
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 	device->SetRenderState(D3DRS_CULLMODE, cull);

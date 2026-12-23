@@ -3361,6 +3361,7 @@ void ReleaseDirect3D()
 	delete d3d.rainDecl;
 	delete d3d.floodSnowDecl;
 	delete d3d.snowStreamDecl;
+	delete d3d.snowCurtainDecl;
 
 	delete d3d.volumeDecl;
 	delete d3d.volumeCutDecl;

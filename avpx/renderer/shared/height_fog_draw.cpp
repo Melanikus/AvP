@@ -523,6 +523,20 @@ void HeightFog_BeforeClear()
 	Release(current);
 }
 
+// Whether the frame is drawn on our depth (*ours), and on a picture of its size (*fits)
+static void FrameOnOurs(IDirect3DDevice9 *device, bool *ours, bool *fits)
+{
+	IDirect3DSurface9 *current = nullptr, *target = nullptr;
+	D3DSURFACE_DESC targetSize;
+
+	*ours = SUCCEEDED(device->GetDepthStencilSurface(&current)) && current == depthSurface;
+	*fits = SUCCEEDED(device->GetRenderTarget(0, &target)) && target && SUCCEEDED(target->GetDesc(&targetSize)) && targetSize.Width == depthWidth &&
+	        targetSize.Height == depthHeight;
+
+	Release(current);
+	Release(target);
+}
+
 // The fog's pass, or (distanceRed) the snow's alpha test's level painted red by its distance from the eye (snow_tint.h): the same pass over the whole
 // screen, reading the same depth, but writing a solid red, 1 near the eye down to 0.3 at 5 m and past, where the fog would lay its colour. True when drawn
 static bool DrawThePass(int skyColour, bool distanceRed)
@@ -546,14 +560,9 @@ static bool DrawThePass(int skyColour, bool distanceRed)
 	}
 
 	// the frame must be on ours, and the picture it draws on the same size (a frame drawn elsewhere, such as the level editor's panes, gets no fog)
-	IDirect3DSurface9 *current = nullptr, *target = nullptr;
-	D3DSURFACE_DESC targetSize;
-	bool const ours = SUCCEEDED(device->GetDepthStencilSurface(&current)) && current == depthSurface;
-	bool const fits = SUCCEEDED(device->GetRenderTarget(0, &target)) && target && SUCCEEDED(target->GetDesc(&targetSize)) &&
-	                  targetSize.Width == depthWidth && targetSize.Height == depthHeight;
+	bool ours = false, fits = false;
 
-	Release(current);
-	Release(target);
+	FrameOnOurs(device, &ours, &fits);
 
 	if (!ours || !fits)
 	{
@@ -726,6 +735,41 @@ void HeightFog_DrawOnCard(int skyColour)
 bool HeightFog_PaintTheLevelByDistance()
 {
 	return DrawThePass(0, true);
+}
+
+// THE DEPTH LENT to another pass (height_fog.h): only while the frame is on ours at its size, as for the fog's own pass, and once at a time
+static bool depthLent = false;
+
+IDirect3DTexture9 *HeightFog_LendDepth()
+{
+	IDirect3DDevice9 *const device = d3d.lpD3DDevice;
+
+	if (!device || refused || depthLent || !depthPicture || !depthSurface || depthDevice != device)
+	{
+		return nullptr;
+	}
+
+	bool ours = false, fits = false;
+
+	FrameOnOurs(device, &ours, &fits);
+
+	if (!ours || !fits || FAILED(device->SetDepthStencilSurface(NULL)))
+	{
+		return nullptr;
+	}
+
+	depthLent = true;
+	return depthPicture;
+}
+
+void HeightFog_TakeDepthBack()
+{
+	if (depthLent && depthSurface && depthDevice && depthDevice == d3d.lpD3DDevice)
+	{
+		depthDevice->SetDepthStencilSurface(depthSurface);
+	}
+
+	depthLent = false;
 }
 
 void HeightFog_FlakeLook(float look[8])

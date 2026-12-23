@@ -126,6 +126,7 @@
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
+#include "snow_stream.h"   // -rendersnowstream=specks | curtain: how the dusty stream is drawn (snow_stream.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -1001,6 +1002,32 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString("snow culling: -rendersnowcull= takes normal, test, testflip or off, so it stays normal");
+			}
+		}
+		// HOW THE DUSTY STREAM IS DRAWN, -dev -rendersnowstream=specks | curtain (snow_stream.h; specks when not said). Only those words, whole; anything else leaves
+		// specks and says so (added 2026-12-22 for the AvP port; a switch of ours, so the curtain can be compared with the specks)
+		if (char const *const streamSwitch = devNumber("-rendersnowstream="))
+		{
+			char const *const value = streamSwitch + strlen("-rendersnowstream=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 7 && strncmp(value, "curtain", 7) == 0)
+			{
+				AvPxSnowStreamLook() = kAvPxSnowStreamCurtain;
+				LogString("snow stream: curtain (-rendersnowstream=curtain): over each lip a curtain of dust down its fall, drawn per pixel");
+			}
+			else if (length == 6 && strncmp(value, "specks", 6) == 0)
+			{
+				LogString("snow stream: specks (-rendersnowstream=specks): the small squares falling, one by one");
+			}
+			else
+			{
+				LogString("snow stream: -rendersnowstream= takes specks or curtain, so it stays specks");
 			}
 		}
 		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says

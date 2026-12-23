@@ -8,6 +8,16 @@
 #ifndef SNOW_LIGHT_FXH
 #define SNOW_LIGHT_FXH
 
+// SNOW'S OWN WHITE, a little blue
+static const float3 kSnowWhite = float3(0.95f, 0.97f, 1.0f);
+
+// THE LIGHT THAT IS THERE, as a share of the snow's own brightness: the level's own light (snow keeps much of its own brightness in a dark place), and the
+// sky's (a grey day). Snow that has no surface of its own to shade (the dusty stream's curtain, floodSnowCurtain.psh) takes this alone
+float SnowLightThere(float level, float skyLight)
+{
+    return (0.45f + 0.55f * level) * lerp(0.55f, 1.0f, skyLight);
+}
+
 float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, float level, float skyLight)
 {
     // A KEY LIGHT: low and from one side, so a slope reads; wrapped (half-Lambert) and a little sharpened, so the side away from it is shaded, not black
@@ -16,9 +26,8 @@ float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, floa
     wrapped = lerp(wrapped, wrapped * wrapped, 0.5f);   // a softer key light, half sharpened
 
     // white, greyer and bluer in a hollow and on the side away from the light; the shaded side stays light (white snow, gentle shading); a thin edge darker
-    float3 white = float3(0.95f, 0.97f, 1.0f);
     float3 hollowBlue = float3(0.62f, 0.70f, 0.86f);
-    float3 colour = lerp(white, hollowBlue, saturate(hollowness * 0.35f + (1.0f - wrapped) * 0.25f));
+    float3 colour = lerp(kSnowWhite, hollowBlue, saturate(hollowness * 0.35f + (1.0f - wrapped) * 0.25f));
     colour *= 0.62f + 0.38f * wrapped;
     colour *= 1.0f - 0.35f * edge;
 
@@ -26,10 +35,8 @@ float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, floa
     float shine = pow(saturate(dot(normal, normalize(key + toEye))), 24.0f) * 0.25f;
     colour += shine;
 
-    // the level's own light (snow keeps much of its own brightness in a dark place), and the sky's (a grey day)
-    colour *= 0.45f + 0.55f * level;
-    colour *= lerp(0.55f, 1.0f, skyLight);
-    return colour;
+    // the light that is there: the level's own and the sky's
+    return colour * SnowLightThere(level, skyLight);
 }
 
 #endif

@@ -139,4 +139,15 @@ inline unsigned &AvPxSnowStreamLipsVersion()
 	return version;
 }
 
+// HOW THE STREAM IS DRAWN, -dev -rendersnowstream=specks | curtain (winmain.cpp; specks when not said; the switch is ours, so the two can be compared). specks: the
+// small squares falling, one by one (floodSnowStream.vsh). curtain: over each lip a curtain of dust down the same fall, in the edge's own sheet and one strip
+// across it, its look worked out per pixel (floodSnowCurtain.vsh and .psh; asked for in these words, relayed: "Curtain shader")
+enum AvPxSnowStreamLookKind { kAvPxSnowStreamSpecks = 0, kAvPxSnowStreamCurtain = 1 };
+
+inline int &AvPxSnowStreamLook()
+{
+	static int look = kAvPxSnowStreamSpecks;
+	return look;
+}
+
 #endif

@@ -10,10 +10,11 @@
 //     brighter as it thickens;
 //   - the snow's top at the foot is the ground's own (snowPools.fxh GroundLift, the one the ground's corners are lifted by), from the card's depth
 //     read at the foot's own place the way the ground reads it (ReadCardDepth), so a speck lands on the top that is drawn, not in it or over it.
+// The flow, the landing and the fall are snowStream.fxh's, the same the curtain falls by (floodSnowCurtain.vsh).
 // A speck is a square of a few pixels whatever its distance. One that is not falling, or past the farthest drawn, is put behind the eye (drawn nowhere).
 // Nothing is read back: only the time moves, and the card's pictures are read here.
 
-#include "snowPools.fxh"   // the pools, mounds, shoulder, gate and lift: the ground's own (keep the two reading the same file)
+#include "snowStream.fxh"   // the flow, the landing and the fall: the curtain's too (and through it snowPools.fxh, the ground's own lift)
 
 struct VS_INPUT
 {
@@ -40,12 +41,6 @@ sampler2D DepthRead      : register(s1);    // its second: the card's snow depth
 float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
 float4 MapSize           : register(c16);   // the card's pictures' texels across and along (the map's cells), and one over each
 
-// Whether a place in a picture lies inside it (a place from outside the picture, from a hostile level's list, reads as nothing: Tao 3)
-float InPicture(float2 uv)
-{
-    return (uv.x >= 0.0f && uv.y >= 0.0f && uv.x <= 1.0f && uv.y <= 1.0f) ? 1.0f : 0.0f;
-}
-
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
@@ -56,33 +51,21 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float fall = floor(falls);                           // which fall
 
     // THE LIP'S FLOW, and whether this speck is in this fall: in each fall a speck is there when a number of its own for that fall is under the flow's share
-    float flow = InPicture(In.Cells.xy) > 0.5f ? max(0.0f, tex2Dlod(Shed, float4(In.Cells.xy, 0.0f, 0.0f)).r) : 0.0f;
-    float whole = saturate(flow / max(Stream.x, 0.001f));
+    float whole = StreamWhole(Shed, In.Cells.xy, Stream.x);
     // (the fall's number kept under 1024 for the hash: it grows without end, and a sine of a number in the hundred thousands has few digits left)
     float there = step(hash(float2(In.Start.w * 7919.0f, frac(fall / 1024.0f) * 1024.0f)), whole) * step(0.0001f, whole);
 
     // WHERE IT LANDS: the snow's drawn top at its foot (the ground's own lift there, snowPools.fxh, from the depth read where the ground reads it)
     float2 foot = In.Start.xz + In.Fall.xy;
-    float2 footUv = (foot - MapPlace.xy) * MapPlace.zw;
-    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepth(DepthRead, footUv, MapSize)) : 0.0f;
-    float2 noiseSlope;
-    float noise = spotNoiseAndSlope(foot, noiseSlope);
-    float hold = saturate(In.Foot.y);
-    float gate = PoolGate(depth, noise, noiseSlope, hold, Pools.x);
-    float lift = GroundLift(depth, noise, hold, In.Foot.x, gate, foot);   // the ground's own top there (snowPools.fxh), not a copy
-    float landY = In.Fall.z - StreamMore.x - lift;       // above is less y
+    float landY = StreamLandY(DepthRead, foot, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x);
 
     // THE FALL: from rest at the lip to the snow's top in the fall's time, drifting out over the drop
-    float drop = max(landY - In.Start.y, 0.0f);
-    float3 place = float3(In.Start.x + In.Fall.x * t, In.Start.y + drop * t * t, In.Start.z + In.Fall.y * t);
+    float3 place = StreamFallPlace(In.Start.xyz, In.Fall.xy, landY, t);
 
     float3 fromEye = place - Camera.xyz;
     float far = dot(fromEye, fromEye) > StreamMore.y * StreamMore.y ? 1.0f : 0.0f;
 
-    float4 world = float4(place, 1.0f);
-    float3 view = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
-    float4 onList = float4(view.x, -view.y, view.z, 1.0f);
-    float4 clipped = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
+    float4 clipped = StreamOnScreen(place, WorldToView, ProjectionDown);
 
     // a square a few pixels across whatever the distance, a little bigger as the stream thickens
     float size = Stream.y * (0.75f + 0.5f * whole);
