@@ -259,7 +259,9 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     float4 weight = across * saturate(1.0f - abs(ground - expected) / kSameGround);
     float sum = dot(weight, 1.0f);
 
-    return sum > 0.001f ? dot(weight, depth) / sum : plain;
+    // (divided by no less than the least it is asked with: the game's compiler makes "a / sum, or plain" a plain sum x (1 / sum) mixed in by 0 or 1, which is
+    // right only where 1 over nothing is the largest number, as Direct3D 9 has it; where it is endless the result would be none: tests/compiled_shader_rows_test.cpp)
+    return sum > 0.001f ? dot(weight, depth) / max(sum, 0.001f) : plain;
 }
 
 // THE WATER'S NET OUTFLOW at uv (0 to 1 across the map), from the flux picture (snowCardFlux.psh: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth a step): along x what
@@ -376,7 +378,7 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach * itsCellHasAGround);
     pooled = dot(weight, 1.0f);
 
-    float top = pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
+    float top = pooled > 0.0001f ? dot(weight, ground - depth) / max(pooled, 0.0001f) : floorY;   // (never divided by nothing: ReadCardDepthOnGround's last line says why)
 
     // THE RUN'S INCLINE (above): only when one of the four that hold water runs off
     // (only cells within the run's reach of the place's floor: a roof's own cell, wet in any rain and metres over the yard beside it, is not of the yard's run;
