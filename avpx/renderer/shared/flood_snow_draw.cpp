@@ -1915,8 +1915,8 @@ void AvPxFloodSnow_MakeOnCard()
 // Over each lip (snow_stream.h: where the snow is shed over an edge to the ground below), a thin stream of small specks falls, as thick as the snow the
 // card sheds over that lip each second (snow_card_draw.h AvPxSnowCard_Shed), and lands on the snow's drawn top below (floodSnowStream.vsh). The specks
 // are corners of small squares in ONE buffer, made once a level from the lips (MakeStream); the vertex shader moves them, so each frame only the time and
-// the card's pictures are read. Nothing is read back. Only with the card stepping the snow (the cut's way), and never in the colour test view (it judges
-// the snow lying; the stream is plain yellow under the developer tint instead).
+// the card's pictures are read. Nothing is read back. Only with the card stepping the snow (the cut's way). In the colour test view and under the developer
+// tint the specks are pure yellow (255, 255, 0) and solid, a colour no other class of the view has, so the stream is counted in the same picture as the rest.
 namespace
 {
 	struct StreamCorner
@@ -2136,7 +2136,7 @@ namespace
 		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
 		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
 
-		if (AvPxSnowAlphaTest_On() || !shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
+		if (!shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
 		{
 			return;
 		}
@@ -2238,7 +2238,7 @@ namespace
 		// where the map lies and its cells, so the vertex shader reads the card's depth at each speck's own foot, the way the ground reads it
 		float const mapPlace[4] = { (float)view->originX, (float)view->originZ, 1.0f / ((float)view->cellsX * (float)view->cellSize), 1.0f / ((float)view->cellsZ * (float)view->cellSize) };
 		float const mapSize[4] = { (float)view->cellsX, (float)view->cellsZ, 1.0f / (float)view->cellsX, 1.0f / (float)view->cellsZ };
-		float const tint[4] = { AvPxSnowTint_On() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+		float const tint[4] = { (AvPxSnowTint_On() || AvPxSnowAlphaTest_On()) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // pure yellow, solid, in the tint and in the colour view
 		device->SetVertexShaderConstantF(12, pools, 1);
 		device->SetVertexShaderConstantF(13, stream, 1);
 		device->SetVertexShaderConstantF(14, more, 1);
