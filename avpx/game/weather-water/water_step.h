@@ -135,9 +135,12 @@ inline bool AvPxStep_WetPair(AvPxStepCell a, AvPxStepCell b)
 // THE PAIR'S FLOW AFTER THIS STEP, mm of depth a step, + from me toward my partner. last: the pair's flow after the last step, the same way round (what I sent
 // that way less what it sent back). lastBefore: the same for the pair across my OTHER side (+ means toward me from behind, on toward my partner); lastAfter:
 // for the pair across my partner's FAR side (+ means on away from it). Both always given, 0 where there is no pair. inLine: those two pairs and this one are
-// all wet pairs (AvPxStep_WetPair): only then the weighting. Swapping the ends changes only the sign:
-//     AvPxStep_Pair(me, partner, last, before, after) == -AvPxStep_Pair(partner, me, -last, -after, -before)
-inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, bool inLine, AvPxStepNumbers const &n)
+// all wet pairs (AvPxStep_WetPair): only then the weighting. beforeIsAFall, afterIsAFall: whether each of those two pairs is itself a fall (AvPxStep_IsAFall): a
+// stream that comes DOWN A FALL to an edge goes over at its own flow, water that comes ALONG A FLOOR no faster than a wave travels in the depth standing there
+// (said true where it is not known: then what arrives is never held). Swapping the ends changes only the sign:
+//     AvPxStep_Pair(me, partner, last, before, after, inLine, n, beforeFall, afterFall) == -AvPxStep_Pair(partner, me, -last, -after, -before, inLine, n, afterFall, beforeFall)
+inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, bool inLine, AvPxStepNumbers const &n,
+                           bool beforeIsAFall = true, bool afterIsAFall = true)
 {
 	if (!me.has || !partner.has || !(n.cellMm > 0.0f) || !(n.stepSeconds > 0.0f))
 	{
@@ -162,7 +165,15 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	float const lowOver = low - ledge > 0.0f ? low - ledge : 0.0f;           // the low side's rise over the edge
 	float const past = AvPxStep_Saturate(lowOver / (kAvPxStepPast * head));  // 0 at the edge, 1 from half the head over it
 	// what a fall carries: the weir's flow or what arrives from behind the upper cell, whichever is more; never more than friction lets through
-	float const arrives = down > 0.0f ? (before > 0.0f ? before : 0.0f) : (after < 0.0f ? -after : 0.0f);
+	// WHAT ARRIVES ALONG A FLOOR IS HELD TO THE WAVE'S OWN FLOW. The step lets a level floor behind an edge run its water up without end (it has no way to know
+	// better), and with nothing held a pool beside a drop passed up to twice its weir. A stream that comes down a fall (a chute: the pair behind is itself a fall)
+	// goes over at its own flow, as it did; water that comes along a floor cannot reach an edge faster than a wave travels in the depth standing there. Run on a
+	// line of cells: a pool at 200 mm beside a drop passes 0.159 m2/s for its weir's 0.152 (0.174 with nothing held), at 500 mm 0.86 for 0.60 (1.25 with nothing
+	// held); a stair stays a chute at 3 m/s
+	float const waveFlow = head * sqrtf(kAvPxStepGravity * head);
+	float const came = down > 0.0f ? (before > 0.0f ? before : 0.0f) : (after < 0.0f ? -after : 0.0f);
+	bool const downAFall = down > 0.0f ? beforeIsAFall : afterIsAFall;
+	float const arrives = (downAFall || came < waveFlow) ? came : waveFlow;
 	float const weir = AvPxStep_WeirFlow(head);
 	float const mostByFriction = AvPxStep_FrictionFlow(head, topMe > topPartner ? topMe - topPartner : topPartner - topMe, n);
 	float const carried = (weir > arrives ? weir : arrives) < mostByFriction ? (weir > arrives ? weir : arrives) : mostByFriction;
