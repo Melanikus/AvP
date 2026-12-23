@@ -896,7 +896,7 @@ int Game_Main(char *lpCmdLine)
 			{
 				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
 				AvPxSnowBallsDrawn() = false;
-				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; J's SNOW NO BALLS place draws them again");
+				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; the console's SNOWBALLS draws them again");
 			}
 			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
 			{

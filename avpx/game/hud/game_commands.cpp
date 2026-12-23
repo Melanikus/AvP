@@ -428,6 +428,11 @@ void CreateGameSpecificConsoleCommands(void)
 		ShadowsCommand
 	);
 
+	// The developer's own (they refuse without -dev, and in a game anyone else can be in): the three switches the view key's round used to carry. See view_switches.h.
+	ConsoleCommand::Make("SNOWBALLS", "WHETHER THE SNOW'S BALLS ARE DRAWN: ON OR OFF. ON ITS OWN, SWITCHES THEM. NEEDS -DEV", SnowBallsCommand);
+	ConsoleCommand::Make("HEIGHTFOG", "WHETHER THE HEIGHT FOG IS ON: ON OR OFF. ON ITS OWN, SWITCHES IT. NEEDS -DEV", HeightFogCommand);
+	ConsoleCommand::Make("WALLPATTERN", "THE SIDE SNOW'S WALL PATTERN: WORLD OR OLD. ON ITS OWN, SWITCHES IT. NEEDS -DEV", WallPatternCommand);
+
 	ConsoleCommand::Make
 	(
 		"LAMPFOLLOW",

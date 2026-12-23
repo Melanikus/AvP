@@ -7,7 +7,7 @@
 //   where comes from a picture. The maps say only how much snow lies there;
 //   the STENCIL: the level's polygons, pushed straight down as closed shadow volumes, mark on the card every pixel of the snow under one, and the snow is drawn
 //   only where none is (the first try at the same thing; with the cut on as well, it shows where the two disagree).
-// -dev -rendersnowcover=map | cut | stencil starts with one (winmain.cpp); J's SNOW CUT place turns the cut on while playing, for a look (d3d_render.cpp).
+// -dev -rendersnowcover=map | cut | stencil starts with one (winmain.cpp); the view key's WATER/SNOW CUT place turns the cut on while playing, for a look (d3d_render.cpp).
 
 #ifndef SNOW_COVER_H
 #define SNOW_COVER_H
@@ -37,7 +37,7 @@ inline bool &AvPxSnowWallFoot_Keep()
 // THE SIDE SNOW'S WALL PATTERN, TWO WAYS KEPT ON PURPOSE (asked for in these words, relayed, 2026-12-23: "Save A too", "Make a toggle"; so the two ways here
 // are asked for, not a slip of Tao 5's one way). WORLD: the coat's patches from the world's noise in three ways (snowPools.fxh faceNoise), so a patch
 // carries on across every seam. OLD: the noise over the face's own coordinates (along it, up it from its foot), as before. -dev -rendersnowwallpattern=world | old
-// (winmain.cpp), and live in the J views (d3d_render.cpp: VIEW: SNOW WALL PATTERN ...). The stacked faces and the corner places are the same in both.
+// (winmain.cpp), and live from the console (WALLPATTERN WORLD | OLD, d3d_render.cpp WallPatternCommand). The stacked faces and the corner places are the same in both.
 // THE DEFAULT is this one constant: WORLD, the latest leaning asked (relayed: "A is less agressive and actually seems more correct on walls"), until the pick is made
 static const bool kAvPxSnowWallPatternWorldByDefault = true;
 

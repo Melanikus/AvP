@@ -404,27 +404,6 @@ inline void NormalLines_AddBufferTriangle(NormalLinesList &list, const float *vi
 	}
 }
 
-// What J does with this view, which comes after NORMALS on its list. It draws the real picture with the lines on top, so as far as the shadow pass goes the view is FINAL, and this is
-// what says the lines are wanted. Gives back false if this isn't J's move, and then the view goes on to the next as it always has.
-inline bool View_StepNormalLines(int *view, int viewOff, int viewFinal, int viewBeforeTheLines, int *linesOn)
-{
-	if (*linesOn)
-	{
-		*linesOn = 0;
-		*view = viewOff;
-		return true;
-	}
-
-	if (*view == viewBeforeTheLines)
-	{
-		*linesOn = 1;
-		*view = viewFinal;
-		return true;
-	}
-
-	return false;
-}
-
 // WHICH SHAPES: the log also names the shapes holding the leaning corners, so a person can tell a model from a wall. This only knows the game's list: the fixed buffer doesn't say which shape a corner came from.
 struct NormalLinesShape
 {

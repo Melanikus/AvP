@@ -232,11 +232,11 @@
 #include "surface_static.h"
 #include "static_level.h"
 #include "normal_lines.h"
-#include "snow_tint.h"   // J's SNOW PASSES place: the snow's layers each in a colour of their own
-#include "snow_cover.h"   // J's SNOW CUT place: the snow's cover by the cut
-#include "height_fog.h"   // J's FOG place, and the fog's pass after the snow (height_fog_draw.cpp)
+#include "snow_tint.h"   // the view key's WATER/SNOW PASSES place: the snow's layers each in a colour of their own
+#include "snow_cover.h"   // its WATER/SNOW CUT place: the cover by the cut; and the console's WALLPATTERN
+#include "height_fog.h"   // the console's HEIGHTFOG, and the fog's pass after the snow (height_fog_draw.cpp)
 #include "snow_passes.h"  // the drips' pass, which can be left out for a look (-rendersnowoff=drips)
-#include "avpx_snow_balls.h"   // J's SNOW NO BALLS place: the snow's edge drawn without its balls
+#include "avpx_snow_balls.h"   // the console's SNOWBALLS: the snow's edge drawn without its balls
 #include "alien_ways.h"
 #include "alien_ways_view.h"
 #include "shadow_volumes.h"
@@ -526,9 +526,12 @@ static bool surfaceNormalsWereWrittenThisFrame = false;
 // What's on the game's list, for the NORMAL LINES view: see NoteCornersForNormalLines. J turns it on, which takes -dev, and a network game turns it off. Three numbers for each corner.
 int NormalLinesOn = 0;
 
-// J's SNOW PASSES place, after the lines: the snow's developer tint on (snow_tint.h). J turns it on, which takes -dev, and a network game turns it off.
+// WHICH OF THE SNOW'S PLACES THE VIEW IS ON, by the game's own numbers (view_switches.h ViewPlace_SnowNumber): 0 none; 1 WATER/SNOW PASSES, the snow's developer tint
+// on (snow_tint.h); 5 WATER/SNOW ALPHA TEST; 2 WATER/SNOW CUT (the water's own two, 7 and 8, are passed over on this line: it has no water on the card). The dev
+// views' key sets it, which takes -dev, and a game anyone else can be in turns it off. What each place found when the view came to it is kept below, to put back
+// when the view leaves it (View_GoToPlace).
 static int SnowPassesViewOn = 0;
-// (5: SNOW ALPHA TEST, J's place right after SNOW PASSES: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
+// (5: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
 
@@ -548,13 +551,8 @@ static void KeepTheSnowColourViewOutOfNetworkGames()
 		LogString("snow alpha test: this is a network game, so it's off");
 	}
 }
-// (2: SNOW CUT, J's place after it: the snow's cover by the cut; what the cover was before it, to put it back)
+// (2: the cover by the cut; what the cover was before it, to put it back)
 static bool SnowCoverAtStart = false;
-// (3: SNOW NO BALLS, J's place after that: the picture as the run started it but without the snow's balls; whether they were drawn before it, to put back)
-static bool SnowBallsAtStart = true;
-// (4: FOG, J's place after that: the balls back and the height fog on (height_fog.h); whether it was on before, to put it back)
-static bool HeightFogAtStart = false;
-static bool WallPatternAtStart = false;   // the side snow's wall pattern as the run started it (snow_cover.h), put back when J leaves its place
 
 static int SkyLook_Colour();   // the backdrop's fill (below, with the sky's look): the height fog's colour starts from it
 
@@ -15645,7 +15643,7 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 
 	if (SnowPassesViewOn == 5)
 	{
-		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone: the test as the run started it
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the view key's WATER/SNOW ALPHA TEST place undone: the test as the run started it
 		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
 	}
 
@@ -15653,22 +15651,7 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 
 	if (SnowPassesViewOn == 2)
 	{
-		AvPxSnowCover_Cut() = SnowCoverAtStart;   // J's SNOW CUT place undone: the cover as the run started
-	}
-
-	if (SnowPassesViewOn == 3)
-	{
-		AvPxSnowBallsDrawn() = SnowBallsAtStart;   // J's SNOW NO BALLS place undone: the balls as the run started
-	}
-
-	if (SnowPassesViewOn == 4)
-	{
-		HeightFog_On() = HeightFogAtStart;   // J's FOG place undone: the fog as the run started
-	}
-
-	if (SnowPassesViewOn == 6)
-	{
-		AvPxSnowWallPattern_World() = WallPatternAtStart;   // J's SNOW WALL PATTERN place undone: the pattern as the run started
+		AvPxSnowCover_Cut() = SnowCoverAtStart;   // the view key's WATER/SNOW CUT place undone: the cover as the run started
 	}
 
 	if (SnowPassesViewOn || AvPxSnowTint_On())
@@ -17245,6 +17228,220 @@ bool ViewSwitches_ShadowsCanBeOn()
 	return ToyDepthBufferHasStencil();
 }
 
+// THE VIEW KEYS WALK THEIR ROUNDS (view_switches.h THE VIEW KEYS' ROUNDS has the places, the two rounds' orders and what each place holds). The round's numbers
+// for the shadow pass's views are that pass's own, held here:
+static_assert(kToyViewOff == 0 && kToyViewFinal == 1 && kToyViewEdges == 2 && kToyViewPolygons == 3 && kViewRedVolumes == 4 && kToyViewMask == 5 && kViewNormals == 6 && kToyViewCount == 7,
+	"view_switches.h ViewPlace_View and ViewPlace_Of name the shadow pass's views by these numbers");
+
+// With Shift held a view key walks its round the other way (asked for in these words, relayed 2026-12-23: "I want SHIFT+J to go back a vision mode (I know it's also
+// walk, just do it)"). Either Shift; the game goes on reading it as it does
+static bool ViewKeyGoesBack()
+{
+	extern unsigned char KeyboardInput[];
+
+	return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;
+}
+
+static int View_PlaceNow()
+{
+	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0, SnowPassesViewOn);
+}
+
+// From the place the view is on to another: what the first holds and the second does not is put back as the view found it, then what the second holds and the
+// first did not is set up, keeping what it finds. The same for every move, on or back, by either key, so no way round the places can leave a switch behind
+static void View_GoToPlace(int to)
+{
+	unsigned const had = ViewPlace_Holds(View_PlaceNow()), has = ViewPlace_Holds(to);
+	unsigned const leaves = had & ~has, takes = has & ~had;
+
+	if (leaves & kViewHoldsColourTest)
+	{
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the colour test as the run started it (it is read at the next frame's snow, never in the middle of one: the key is taken before the frame's drawing)
+		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
+	}
+
+	if (leaves & kViewHoldsTint)
+	{
+		AvPxSnowTint_On() = false;
+	}
+
+	if (leaves & kViewHoldsCut)
+	{
+		AvPxSnowCover_Cut() = SnowCoverAtStart;
+	}
+
+	if (takes & kViewHoldsTint)
+	{
+		AvPxSnowTint_On() = true;
+	}
+
+	if (takes & kViewHoldsColourTest)
+	{
+		SnowAlphaTestAtStart = AvPxSnowAlphaTest_On();
+		SnowAlphaSecondsAtStart = AvPxSnowAlphaTest_Seconds();
+		AvPxSnowAlphaTest_On() = true;
+		AvPxSnowAlphaTest_Seconds() = 0;   // on until the view moves on: the launch timer (-rendersnowalphatest=N) is for the launch, and would switch it off again at once
+	}
+
+	// (the card's own view, the water's two places: this line has no water on the card, so the round passes them over and nothing here holds it)
+
+	if (takes & kViewHoldsCut)
+	{
+		SnowCoverAtStart = AvPxSnowCover_Cut();
+		AvPxSnowCover_Cut() = true;
+	}
+
+	SnowPassesViewOn = ViewPlace_SnowNumber(to);
+	NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;
+	ToyShadowsMode = ViewPlace_View(to);
+}
+
+// The place's name on the screen and in the log, and for the snow's and the water's places a line saying what is seen
+static void View_SayThePlace()
+{
+	static char message[40];
+	int const place = View_PlaceNow();
+
+	_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
+
+	if (place == kViewPlaceSnowPasses)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW PASSES");
+		LogString("snow tint: on (the view key): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, the side snow green, "
+			"the flood cyan");
+	}
+	else if (place == kViewPlaceSnowAlphaTest)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW ALPHA TEST");
+		LogString("snow alpha test: on (the view key): the level red by its distance, every snow pass blue with its own alpha (magenta where it is see-through), nothing after the snow (fog, flakes, drips, particles, gun, HUD); leaving the place puts it back as the run started");
+	}
+	else if (place == kViewPlaceSnowCut)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW CUT");
+		LogString("snow cover: the cut (the view key), to compare with the map at the same spot; leaving the place puts it back as the run started");
+	}
+
+	message[sizeof(message) - 1] = 0;
+	NewOnScreenMessage(message);
+	LogString(message);
+}
+
+// THE SHADOWS KEY'S OWN ROUND, FOR THE DEVELOPER ALONE (view_switches.h). EDGES, POLYGONS, RED VOLUMES and MASK show what walls hide, so they are reached only
+// where the developer's keys act: with -dev, in a game nobody else can be in. There the key walks SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK and
+// round, or back with Shift. False where it does not act (and on a card with no stencil, which has no shadows to walk): the key is then the switch alone, as it
+// always was for everyone. The switch itself is still changed where every other change of it is, after the frame's shadows (shadowsAsked)
+static bool ShadowKey_StepsItsRound()
+{
+	if (!DevKeysCanAct() || !ViewSwitches_ShadowsCanBeOn())
+	{
+		return false;
+	}
+
+	int const to = ShadowRound_Step(ShadowRound_Of(ShadowVolumesOn != 0, View_PlaceNow()), ViewKeyGoesBack());
+	int const viewPlace = ShadowRound_ViewPlace(to);
+
+	if (viewPlace >= 0)
+	{
+		View_GoToPlace(viewPlace);
+		View_SayThePlace();
+		return true;
+	}
+
+	// to the switch: off any shadow view first, then the switch where it differs. The view goes to the real picture; or straight to OFF when everything is off
+	// ALREADY and stays so (SHADOWS OFF, the shadows off as they are, the lighting on Gouraud): OFF is that state's own picture, and with no switch changing
+	// nothing after this would take it there. When the shadows are still on, the real picture: the switch's own follow-up then takes the view to OFF and notes the
+	// real picture as the one to come back to, which going to OFF here first would skip
+	if (ViewPlace_IsAShadowView(View_PlaceNow()))
+	{
+		bool const everythingOff = to == kShadowRoundOff && ShadowVolumesOn == 0 && LightingReallyDrawn() == kLightingGouraud;
+
+		View_GoToPlace(everythingOff ? kViewPlaceOff : kViewPlaceFinal);
+	}
+
+	if ((to == kShadowRoundOn) != (ShadowVolumesOn != 0))
+	{
+		shadowsAsked = kAskedNext;
+	}
+	else
+	{
+		SaySwitch(ShadowVolumesOn ? "SHADOWS: ON" : "SHADOWS: OFF");
+	}
+
+	return true;
+}
+
+// THE SNOW'S BALLS, THE HEIGHT FOG AND THE SIDE SNOW'S WALL PATTERN, FROM THE CONSOLE (asked for in these words, relayed 2026-12-23, of the three places the view
+// key had for them: "should be console commands remove them from J"). Each is the one switch its launch word sets (-rendersnowballs=, -renderfog=height,
+// -rendersnowwallpattern=). They change what is seen (a fog hides, no fog shows further), so they are under the developer's keys' own guard: -dev, and a game
+// nobody else can be in. Typed, so not the keys' own test for typing
+static bool DevCommandCanAct(char const *name)
+{
+	if (DevMode && Net_NobodyElseCanBeHere())
+	{
+		return true;
+	}
+
+	Con_PrintError(std::string(name) + " NEEDS -DEV, AND A GAME NOBODY ELSE IS IN");
+	return false;
+}
+
+void SnowBallsCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("SNOWBALLS"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_ShadowAmbientAsk(words, &asked))
+	{
+		SaySwitch("SNOWBALLS TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	AvPxSnowBallsDrawn() = Shadows_AfterAsking(AvPxSnowBallsDrawn() ? 1 : 0, asked) != 0;
+	SaySwitch(AvPxSnowBallsDrawn() ? "SNOWBALLS: ON" : "SNOWBALLS: OFF");
+}
+
+void HeightFogCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("HEIGHTFOG"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_ShadowAmbientAsk(words, &asked))
+	{
+		SaySwitch("HEIGHTFOG TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	HeightFog_On() = Shadows_AfterAsking(HeightFog_On() ? 1 : 0, asked) != 0;
+	SaySwitch(HeightFog_On() ? "HEIGHTFOG: ON" : "HEIGHTFOG: OFF");
+}
+
+void WallPatternCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("WALLPATTERN"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_WallPatternAsk(words, &asked))
+	{
+		SaySwitch("WALLPATTERN TAKES WORLD OR OLD, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	AvPxSnowWallPattern_World() = Shadows_AfterAsking(AvPxSnowWallPattern_World() ? 1 : 0, asked) != 0;
+	SaySwitch(AvPxSnowWallPattern_World() ? "WALLPATTERN: WORLD" : "WALLPATTERN: OLD");
+}
+
 // Where LIGHTING and SHADOWS change. It runs after this frame's shadows, so everything the next frame reads, from its lights onwards, agrees.
 static void ViewSwitches_ApplyAsked()
 {
@@ -17259,7 +17456,11 @@ static void ViewSwitches_ApplyAsked()
 
 		if (ViewSettings_KeyPressed(kViewKeyShadows))
 		{
-			shadowsAsked = kAskedNext;
+			// for the developer alone the key walks its own round, the shadow views after its switch; for everyone else it is the switch, as it always was
+			if (!ShadowKey_StepsItsRound())
+			{
+				shadowsAsked = kAskedNext;
+			}
 		}
 	}
 
@@ -17407,119 +17608,11 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// After the lines come five more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
-		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW ALPHA TEST, the snow's colour test view (the level red by its distance, every snow pass blue); then SNOW CUT, the real picture with the snow's
-		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
-		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them; then FOG, the balls back as the run started and the
-		// height fog on (height_fog.h), to compare with it off at the same spot; then SNOW WALL PATTERN, the fog back and the side snow's wall pattern
-		// the other way from how the run started (snow_cover.h: the world's noise or the face's own, two ways kept as asked). J from there puts the pattern back as
-		// the run started it and comes round to OFF.
-		bool const linesWereOn = NormalLinesOn != 0;
-
-		if (SnowPassesViewOn == 6)
-		{
-			SnowPassesViewOn = 0;
-			AvPxSnowWallPattern_World() = WallPatternAtStart;
-			ToyShadowsMode = kToyViewOff;
-		}
-		else if (SnowPassesViewOn == 4)
-		{
-			SnowPassesViewOn = 6;
-			HeightFog_On() = HeightFogAtStart;
-			WallPatternAtStart = AvPxSnowWallPattern_World();
-			AvPxSnowWallPattern_World() = !WallPatternAtStart;   // the other way from how the run started
-			ToyShadowsMode = kToyViewFinal;
-		}
-		else if (SnowPassesViewOn == 3)
-		{
-			SnowPassesViewOn = 4;
-			AvPxSnowBallsDrawn() = SnowBallsAtStart;
-			HeightFogAtStart = HeightFog_On();
-			HeightFog_On() = true;
-			ToyShadowsMode = kToyViewFinal;
-		}
-		else if (SnowPassesViewOn == 2)
-		{
-			SnowPassesViewOn = 3;
-			AvPxSnowCover_Cut() = SnowCoverAtStart;
-			SnowBallsAtStart = AvPxSnowBallsDrawn();
-			AvPxSnowBallsDrawn() = !SnowBallsAtStart;   // the other way from how the run started: hidden, or drawn when it started with none (-rendersnowballs=0)
-			ToyShadowsMode = kToyViewFinal;
-		}
-		else if (SnowPassesViewOn == 5)
-		{
-			SnowPassesViewOn = 2;
-			AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the colour test as the run started it (it is read at the next frame's snow, never in the middle of one: J is taken before the frame's drawing)
-			AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
-			SnowCoverAtStart = AvPxSnowCover_Cut();
-			AvPxSnowCover_Cut() = true;
-			ToyShadowsMode = kToyViewFinal;
-		}
-		else if (SnowPassesViewOn == 1)
-		{
-			SnowPassesViewOn = 5;
-			AvPxSnowTint_On() = false;
-			SnowAlphaTestAtStart = AvPxSnowAlphaTest_On();
-			SnowAlphaSecondsAtStart = AvPxSnowAlphaTest_Seconds();
-			AvPxSnowAlphaTest_On() = true;
-			AvPxSnowAlphaTest_Seconds() = 0;   // on until J moves on: the launch timer (-rendersnowalphatest=N) is for the launch, and would switch it off again at once
-			ToyShadowsMode = kToyViewFinal;
-		}
-		else
-		{
-			// The last place on the list, after NORMALS, is the lines: see normal_lines.h.
-			if (!View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn))
-			{
-				ToyShadowsMode = View_AfterViewKey(ToyShadowsMode, kToyViewCount, kToyViewFinal, switchesWereAllOff);
-			}
-
-			if (linesWereOn)
-			{
-				SnowPassesViewOn = 1;
-				AvPxSnowTint_On() = true;
-				ToyShadowsMode = kToyViewFinal;
-			}
-		}
-
-		static char message[40];
-		_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
-
-		if (SnowPassesViewOn == 1)
-		{
-			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW PASSES");
-			LogString("snow tint: on (J): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, the side snow green, "
-				"the flood cyan");
-		}
-		else if (SnowPassesViewOn == 5)
-		{
-			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW ALPHA TEST");
-			LogString("snow alpha test: on (J): the level red by its distance, every snow pass blue with its own alpha (magenta where it is see-through), nothing after the snow (fog, flakes, drips, particles, gun, HUD); J again puts it back as the run started");
-		}
-		else if (SnowPassesViewOn == 2)
-		{
-			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW CUT");
-			LogString("snow cover: the cut (J), to compare with the map at the same spot; J again puts it back as the run started");
-		}
-		else if (SnowPassesViewOn == 3)
-		{
-			_snprintf(message, sizeof(message) - 1, AvPxSnowBallsDrawn() ? "VIEW: SNOW BALLS ON" : "VIEW: SNOW NO BALLS");
-			LogString(std::string("snow balls: ") + (AvPxSnowBallsDrawn() ? "drawn" : "not drawn") + " (J), the other way from how the run started, the cover back as "
-				"it started; J again puts them back and turns the height fog on");
-		}
-		else if (SnowPassesViewOn == 4)
-		{
-			_snprintf(message, sizeof(message) - 1, "VIEW: FOG");
-			LogString("height fog: on (J), to compare with it off at the same spot; the snow's balls back as the run started; J again puts the fog back as the run started");
-		}
-		else if (SnowPassesViewOn == 6)
-		{
-			_snprintf(message, sizeof(message) - 1, AvPxSnowWallPattern_World() ? "VIEW: SNOW WALL PATTERN WORLD" : "VIEW: SNOW WALL PATTERN OLD");
-			LogString(std::string("side snow wall pattern: ") + (AvPxSnowWallPattern_World() ? "world" : "old") + " (J), the other way from how the run started, the fog back as it started; J again puts the pattern back");
-		}
-
-		message[sizeof(message) - 1] = 0;
-		NewOnScreenMessage(message);
-		LogString(message);
+		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER/SNOW CUT, and round to OFF
+		// (the water's own two places are passed over: this line has no water on the card); with Shift held, the same round the other way. Each place's own
+		// set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
+		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff, false));
+		View_SayThePlace();
 	}
 
 	KeepDeveloperToolsOutOfNetworkGames();
