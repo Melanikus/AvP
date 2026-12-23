@@ -314,6 +314,10 @@ bool AvPxBuildUp_GroundAt(double x, double z, double *groundY);
 // module's box top there. The level's makers close some modules with one; from the sky it is met first, and the line goes on down past it. Here for whoever else
 // must read the sky the same way (the exact cut's log counts the covers that are such lids): one rule, one place
 bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up);
+// WHAT THE WATER'S TWO SHEETS ARE WHERE THE PLAYER STANDS, written to the log (the console's WATERPROBE, d3d_render.cpp): the cell, its grounds and where each one's
+// water passes to, the four cells beside it as fully, and a little map of the cells round it: what -rendersnowprobe= writes at a level's start, for any place and
+// at any time, so "the water does not go there" can be named from a player's own log. False when there is nothing to tell (no water on the card, no player)
+bool AvPxBuildUp_TellUnderCoverAtPlayer();
 
 // Whether the floor really drops away at an edge (x, z) whose own height is edgeY, going out along the flat unit way (outX, outZ): the ground
 // kAvPxEdgeLookOut out lies kAvPxEdgeDropsFrom or more below edgeY. False where no ground is found out there. The balls (their lip balls) and the

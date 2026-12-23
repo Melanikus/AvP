@@ -51,6 +51,8 @@ void LightingCommand(char *words);
 void SnowBallsCommand(char *words);
 void HeightFogCommand(char *words);
 void WallPatternCommand(char *words);
+// WATERPROBE: what the card's water knows of the place the player stands on, written to the log (avpx_weather_buildup.h AvPxBuildUp_TellUnderCoverAtPlayer): for the developer alone
+void WaterProbeCommand(char *words);
 void ShadowAmbientCommand(char *words);
 
 // AvPx's water as its triangles' lines (d3d_render.cpp, THE WATER'S WIRE IN THE GAME; added 2026-12-05 for the AvP port): the console's WATERWIRE, and

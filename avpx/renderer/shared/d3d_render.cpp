@@ -17561,6 +17561,20 @@ void HeightFogCommand(char *words)
 	SaySwitch(HeightFog_On() ? "HEIGHTFOG: ON" : "HEIGHTFOG: OFF");
 }
 
+// WATERPROBE (2026-12-23): "the water does not go there" has a reason in the table the water's two sheets were made from at the level's start, and a level the
+// hidden runner cannot load can only be asked in the player's own game. Typed where the water stops, it writes that place to the log: its cell, its grounds, where
+// each one's water passes to, the four cells beside it as fully (a wall, a shut door's face, a third floor), and the cells round it. It changes nothing. Under the
+// developer's own guard as the three above: what lies behind a wall is in it
+void WaterProbeCommand(char *)
+{
+	if (!DevCommandCanAct("WATERPROBE"))
+	{
+		return;
+	}
+
+	SaySwitch(AvPxBuildUp_TellUnderCoverAtPlayer() ? "WATERPROBE: WRITTEN TO THE LOG" : "WATERPROBE: NOTHING TO TELL HERE (THE LOG SAYS WHY)");
+}
+
 void WallPatternCommand(char *words)
 {
 	int asked = kAskedNothing;

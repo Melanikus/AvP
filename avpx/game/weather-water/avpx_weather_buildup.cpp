@@ -724,9 +724,120 @@ namespace
 		std::vector<uint8_t> has1;
 		std::vector<float> ground1;
 		AvPxUnderCoverLinks links;
+		// and what the probe tells of a place (TellUnderCoverAt), per cell: 1 where the sky's line met nothing; the first face's height; the second ground's real
+		// height and the room over it; 1 where a wall stopped a pair of the cell's, 2 a shut door's face; 1 where another floor lies under the second (left out)
+		std::vector<uint8_t> nothingUnder, stopped, moreBelow;
+		std::vector<float> firstFaceY, second, roomOver;
 	};
 
 	UnderCoverKept underCover;
+
+	// WHAT THE WATER'S TWO SHEETS ARE AT A PLACE, in the log: the cell there, its grounds and where each one's water passes to; then the same for the cell on each
+	// of its four sides, with what was found there (a wall, a shut door's face, a third floor), so that "the water does not go there" can be named from the log
+	// alone; then a little map of the cells round it. From the level's start for the probe's place (-dev -rendersnowprobe=x,z) and, while playing, for the place
+	// the player stands on (the console's WATERPROBE). whose: "the probe" or "the player". False, and one line saying so, when there is nothing to tell
+	bool TellUnderCoverAt(AvPxBuildUpModule const &m, double atX, double atZ, char const *whose)
+	{
+		size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+		UnderCoverKept const &k = underCover;
+
+		if (cells == 0 || m.cellSize <= 0 || m.open.size() != cells || m.groundY.size() != cells || k.has1.size() != cells || k.nothingUnder.size() != cells || k.stopped.size() != cells
+			|| k.moreBelow.size() != cells || k.firstFaceY.size() != cells || k.second.size() != cells || k.roomOver.size() != cells || k.links.next.size() != cells * 8u)
+		{
+			LogString(std::string("AvPx under cover: nothing to tell at ") + whose + "'s place: this level's water has no table of neighbours (no water on the card, or its map was refused)");
+			return false;
+		}
+
+		int const px = (int)std::floor((atX - m.originX) / m.cellSize), pz = (int)std::floor((atZ - m.originZ) / m.cellSize);
+
+		if (!(atX == atX) || !(atZ == atZ) || px < 0 || pz < 0 || px >= m.cellsX || pz >= m.cellsZ)
+		{
+			LogString(std::string("AvPx under cover: ") + whose + "'s place is off the map");
+			return false;
+		}
+
+		// a place's neighbours on its four sides, as text: the sheet and the cell's x and z, or - for none
+		auto sides = [&](int sheet, size_t c)
+		{
+			std::string text;
+			char const *const names[4] = { " +x ", " -x ", " +z ", " -z " };
+
+			for (int side = 0; side < kAvPxUnderCoverWays; side++)
+			{
+				int32_t const to = k.links.next[((size_t)sheet * cells + c) * 4u + (size_t)side];
+				text += names[side];
+				text += to == kAvPxUnderCoverNone ? std::string("-")
+					: std::string((size_t)to >= cells ? "under " : "open ") + std::to_string((size_t)to % cells % (size_t)m.cellsX) + "," + std::to_string((size_t)to % cells / (size_t)m.cellsX);
+			}
+
+			return text;
+		};
+		// a cell's two grounds and where each one's water passes to
+		auto cellSays = [&](size_t c)
+		{
+			return k.nothingUnder[c] ? std::string("nothing under the sky")
+				: "the first face at y " + std::to_string((long long)k.firstFaceY[c]) + (m.open[c] ? ", open ground:" + sides(0, c) : ", no open ground")
+					+ (k.has1[c] ? "; a second ground at y " + std::to_string((long long)k.second[c]) + " with " + std::to_string((long long)k.roomOver[c]) + " mm of room:" + sides(1, c)
+						: "; no second ground")
+					+ (k.moreBelow[c] ? "; another floor lies under the second (left out: no water there)" : "")
+					+ ((k.stopped[c] & 1) ? "; a wall stopped a pair of this cell's" : "") + ((k.stopped[c] & 2) ? "; a shut door's face stopped a pair of this cell's" : "");
+		};
+		size_t const pc = (size_t)pz * (size_t)m.cellsX + (size_t)px;
+
+		LogString(std::string("AvPx under cover at ") + whose + ", cell " + std::to_string(px) + "," + std::to_string(pz) + ": " + cellSays(pc));
+
+		// the four cells beside it, each as fully: a pair that is not there shows as a "-" on one of these lines, beside what was found in that cell
+		{
+			int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
+			char const *const names[4] = { "+x", "-x", "+z", "-z" };
+
+			for (int side = 0; side < 4; side++)
+			{
+				int const nx = px + stepX[side], nz = pz + stepZ[side];
+
+				LogString(std::string("AvPx under cover beside ") + whose + ", toward " + names[side] + ", cell " + std::to_string(nx) + "," + std::to_string(nz) + ": "
+					+ ((nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ) ? std::string("off the map") : cellSays((size_t)nz * (size_t)m.cellsX + (size_t)nx)));
+			}
+		}
+
+		LogString(std::string("AvPx under cover: the cells round ") + whose + ", a row for each z from low to high, x from low to high (its cell in the middle). Blank: off the map. "
+			"~ nothing under the sky. . open ground only. # a face that is no open ground, nothing under it. o open ground with a neighbour under cover. "
+			"I a second ground with a neighbour on open ground (a way in). u a second ground with neighbours under cover only. D a second ground a shut door's face cut off. "
+			"W one a wall cut off. x one with no neighbour and nothing standing by it");
+
+		for (int z = pz - 10; z <= pz + 10; z++)
+		{
+			std::string row;
+
+			for (int x = px - 10; x <= px + 10; x++)
+			{
+				if (x < 0 || z < 0 || x >= m.cellsX || z >= m.cellsZ)
+				{
+					row += ' ';
+					continue;
+				}
+
+				size_t const c = (size_t)z * (size_t)m.cellsX + (size_t)x;
+				bool openToUnder = false, underToOpen = false, underToUnder = false;
+
+				for (int side = 0; side < kAvPxUnderCoverWays; side++)
+				{
+					int32_t const from0 = k.links.next[c * 4u + (size_t)side], from1 = k.links.next[(cells + c) * 4u + (size_t)side];
+					openToUnder = openToUnder || (from0 != kAvPxUnderCoverNone && (size_t)from0 >= cells);
+					underToOpen = underToOpen || (from1 != kAvPxUnderCoverNone && (size_t)from1 < cells);
+					underToUnder = underToUnder || (from1 != kAvPxUnderCoverNone && (size_t)from1 >= cells);
+				}
+
+				row += k.nothingUnder[c] ? '~'
+					: k.has1[c] ? (underToOpen ? 'I' : (underToUnder ? 'u' : ((k.stopped[c] & 2) ? 'D' : ((k.stopped[c] & 1) ? 'W' : 'x'))))
+					: (openToUnder ? 'o' : (m.open[c] ? '.' : '#'));
+			}
+
+			LogString("AvPx under cover: z " + std::to_string(z) + " |" + row + "|");
+		}
+
+		return true;
+	}
 
 	// For the level's one map: each cell's second ground, the table of neighbours over both sheets (water_under_cover.h), kept (underCover), and what was
 	// found, in the log. With the probe set (-dev -rendersnowprobe=x,z), a little map of the cells round that place too, so a bridge or a bunker can be
@@ -761,6 +872,7 @@ namespace
 		std::vector<uint8_t> has1(cells, 0);
 		std::vector<float> ground0(cells, 0.0f), ground1(cells, 0.0f), second(cells, 0.0f), roomOver(cells, 0.0f);
 		long long found = 0, underOpen = 0, rooms[3] = { 0, 0, 0 }, passedForRoom = 0, moreBelow = 0, crowded = 0, lowRoom = 0;
+		std::vector<uint8_t> moreBelowAt(cells, 0);   // per cell, for the probe: another floor lies under the second ground taken
 
 		secondPolygon->assign(cells, -1);
 		m.under.assign(cells, 0);
@@ -783,6 +895,7 @@ namespace
 				SecondGround const s = SecondGroundAt(polygons, buckets[c], x, z, (double)firstFaceY[c]);
 				passedForRoom += s.passedForRoom ? 1 : 0;
 				moreBelow += s.moreBelow ? 1 : 0;
+				moreBelowAt[c] = (s.found && s.moreBelow) ? 1 : 0;
 				crowded += s.crowded ? 1 : 0;
 
 				if (s.found)
@@ -854,6 +967,12 @@ namespace
 		underCover.has1 = has1;
 		underCover.ground1 = ground1;
 		underCover.links = links;
+		underCover.nothingUnder = nothingUnder;
+		underCover.stopped = stopped;
+		underCover.moreBelow = moreBelowAt;
+		underCover.firstFaceY = firstFaceY;
+		underCover.second = second;
+		underCover.roomOver = roomOver;
 
 		LogString("AvPx under cover: " + std::to_string(found) + " of " + std::to_string(cells)
 			+ " cells have a second ground under the first face the sky's line met (" + std::to_string(underOpen) + " under open ground, " + std::to_string(found - underOpen)
@@ -878,75 +997,9 @@ namespace
 
 		AvPxSnowProbePlace const &probe = AvPxSnowProbe();
 
-		if (!probe.set)
+		if (probe.set)
 		{
-			return;
-		}
-
-		int const px = (int)std::floor(((double)probe.x - m.originX) / m.cellSize), pz = (int)std::floor(((double)probe.z - m.originZ) / m.cellSize);
-
-		if (px < 0 || pz < 0 || px >= m.cellsX || pz >= m.cellsZ)
-		{
-			LogString("AvPx under cover: the probe's place is off the map");
-			return;
-		}
-
-		// a place's neighbours on its four sides, as text: the sheet and the cell's x and z, or - for none
-		auto sides = [&](int sheet, size_t c)
-		{
-			std::string text;
-			char const *const names[4] = { " +x ", " -x ", " +z ", " -z " };
-
-			for (int side = 0; side < kAvPxUnderCoverWays; side++)
-			{
-				int32_t const to = links.next[((size_t)sheet * cells + c) * 4u + (size_t)side];
-				text += names[side];
-				text += to == kAvPxUnderCoverNone ? std::string("-")
-					: std::string((size_t)to >= cells ? "under " : "open ") + std::to_string((size_t)to % cells % (size_t)m.cellsX) + "," + std::to_string((size_t)to % cells / (size_t)m.cellsX);
-			}
-
-			return text;
-		};
-		size_t const pc = (size_t)pz * (size_t)m.cellsX + (size_t)px;
-		LogString("AvPx under cover at the probe, cell " + std::to_string(px) + "," + std::to_string(pz) + ": "
-			+ (nothingUnder[pc] ? std::string("nothing under the sky")
-				: "the first face at y " + std::to_string((long long)firstFaceY[pc]) + (m.open[pc] ? ", open ground:" + sides(0, pc) : ", no open ground")
-					+ (has1[pc] ? "; a second ground at y " + std::to_string((long long)second[pc]) + " with " + std::to_string((long long)roomOver[pc]) + " mm of room:" + sides(1, pc)
-						: "; no second ground")));
-		LogString("AvPx under cover: the cells round the probe, a row for each z from low to high, x from low to high (the probe's cell in the middle). Blank: off the map. "
-			"~ nothing under the sky. . open ground only. # a face that is no open ground, nothing under it. o open ground with a neighbour under cover. "
-			"I a second ground with a neighbour on open ground (a way in). u a second ground with neighbours under cover only. D a second ground a shut door's face cut off. "
-			"W one a wall cut off. x one with no neighbour and nothing standing by it");
-
-		for (int z = pz - 10; z <= pz + 10; z++)
-		{
-			std::string row;
-
-			for (int x = px - 10; x <= px + 10; x++)
-			{
-				if (x < 0 || z < 0 || x >= m.cellsX || z >= m.cellsZ)
-				{
-					row += ' ';
-					continue;
-				}
-
-				size_t const c = (size_t)z * (size_t)m.cellsX + (size_t)x;
-				bool openToUnder = false, underToOpen = false, underToUnder = false;
-
-				for (int side = 0; side < kAvPxUnderCoverWays; side++)
-				{
-					int32_t const from0 = links.next[c * 4u + (size_t)side], from1 = links.next[(cells + c) * 4u + (size_t)side];
-					openToUnder = openToUnder || (from0 != kAvPxUnderCoverNone && (size_t)from0 >= cells);
-					underToOpen = underToOpen || (from1 != kAvPxUnderCoverNone && (size_t)from1 < cells);
-					underToUnder = underToUnder || (from1 != kAvPxUnderCoverNone && (size_t)from1 >= cells);
-				}
-
-				row += nothingUnder[c] ? '~'
-					: has1[c] ? (underToOpen ? 'I' : (underToUnder ? 'u' : ((stopped[c] & 2) ? 'D' : ((stopped[c] & 1) ? 'W' : 'x'))))
-					: (openToUnder ? 'o' : (m.open[c] ? '.' : '#'));
-			}
-
-			LogString("AvPx under cover: z " + std::to_string(z) + " |" + row + "|");
+			TellUnderCoverAt(m, (double)probe.x, (double)probe.z, "the probe");
 		}
 	}
 
@@ -4016,6 +4069,20 @@ void AvPxBuildUp_Make()
 bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up)
 {
 	return IsModuleLid(x, z, y, up);
+}
+
+bool AvPxBuildUp_TellUnderCoverAtPlayer()
+{
+	if (!waterMaterial || AvPxBuildUpModules.empty() || !Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
+	{
+		LogString("AvPx under cover: nothing to tell at the player's place: no water on the card, no map, or no player in a level");
+		return false;
+	}
+
+	VECTORCH const &at = Player->ObStrategyBlock->DynPtr->Position;
+
+	LogString("AvPx under cover: the player stands at " + std::to_string((long long)at.vx) + " " + std::to_string((long long)at.vy) + " " + std::to_string((long long)at.vz) + " (x, y, z; y grows down)");
+	return TellUnderCoverAt(AvPxBuildUpModules[0], (double)at.vx, (double)at.vz, "the player");
 }
 
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
