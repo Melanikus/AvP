@@ -17,6 +17,7 @@
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 #include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
+#include "snow_tint.h"    // AvPxSnowProbe: -rendersnowprobe=x,z, the place the water twin's log looks round when it is given
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -52,7 +53,7 @@ namespace
 	double const kFloodSpread = 0.12;        // the share of a surface difference that moves to a neighbour in one step, as the flood always had it
 	double floodSpread = kFloodSpread;       // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25); water on the card: its material's
 	// THE WATER TWIN LOG'S PLACE (TellWaterTwin): the two cells it reads and how far through its times it is; made again for every level (AvPxBuildUp_Make), so a restart never reads a cell of the last map
-	int waterTwinTop = -2, waterTwinBottom = -1, waterTwinWalked = 0;
+	int waterTwinTop = -2, waterTwinBottom = -1, waterTwinWalked = 0, waterTwinHollow = -1;
 	size_t waterTwinNext = 0;
 	bool waterMaterial = false;              // the card's material is water this level (card_material.h): flood on the processor as the twin, snow's machinery for the card, none of snow's own steps
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
@@ -1265,6 +1266,7 @@ void AvPxBuildUp_Make()
 	waterTwinTop = -2;       // the twin log starts again with this level
 	waterTwinBottom = -1;
 	waterTwinWalked = 0;
+	waterTwinHollow = -1;
 	waterTwinNext = 0;
 
 	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
@@ -3169,8 +3171,10 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 // cell under the player (its depth, cap and share). So the time to full, for any -renderweatherbuildup, is read off the log. A log only
 // THE WATER'S TWIN, for the log (asked: "card depth at a slope's top vs its bottom over time, from a log line you add"): the card's field is never read back, so the line gives the
 // PROCESSOR's flood (the card's twin: the same surface rule, its pairs not held to a quarter of the giver, so close and not equal) at two cells of the map, the TOP of the level's
-// highest run of open cells that goes downhill, and the BOTTOM it runs down to (the steepest way down over open cells a step apart or less, until none is lower: a hollow or the map's
-// lowest cell of that run), at 2, 5, 10 and 20 seconds of the build-up. The cells are found once, at the first frame
+// highest run of open cells that goes downhill, and the BOTTOM it runs down to (the steepest way down over open cells a step apart or less, until none is lower), and the deepest HOLLOW
+// near there (a cell no open neighbour a step apart or less lies lower than, whose neighbours stand highest over it: where water has nowhere to go and so fills), at 2, 5, 10 and 20
+// seconds of the build-up. The cells are found once, one second in, round -rendersnowprobe=x,z when it is given, else round the player. A slope's cells are flow-through (a cell
+// on a ramp gives all it has each step), so only the hollow GROWS: read the slope's top against its bottom, and the hollow against time
 static void TellWaterTwin()
 {
 	int &top = waterTwinTop, &bottom = waterTwinBottom, &walked = waterTwinWalked;
@@ -3210,8 +3214,9 @@ static void TellWaterTwin()
 			}
 		}
 
-		double const px = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0;
-		double const pz = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
+		bool const probed = AvPxSnowProbe().set;
+		double const px = probed ? (double)AvPxSnowProbe().x : (Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0);
+		double const pz = probed ? (double)AvPxSnowProbe().z : (Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0);
 		int const sx[4] = { 1, -1, 0, 0 }, sz[4] = { 0, 0, 1, -1 };
 		auto const lowerNeighbour = [&](size_t c) -> long long
 		{
@@ -3269,10 +3274,79 @@ static void TellWaterTwin()
 			}
 
 			bottom = (int)at;
+		}
+
+		// THE HOLLOW: of the open cells within 60 m that are no lip's high cell, the one no open neighbour a step apart or less lies lower than (by ground and its unevenness: the water's surface)
+		// whose neighbours stand highest over it on average (two neighbours at least)
+		if (relief.size() == 1 && relief[0].size() == cells)
+		{
+			double bestDepth = 0.0;
+
+			for (size_t c = 0; c < cells; c++)
+			{
+				double const cx = (double)m.originX + ((double)(c % (size_t)m.cellsX) + 0.5) * m.cellSize, cz = (double)m.originZ + ((double)(c / (size_t)m.cellsX) + 0.5) * m.cellSize;
+
+				if (!m.open[c] || isLip[c] || (cx - px) * (cx - px) + (cz - pz) * (cz - pz) > 60000.0 * 60000.0)
+				{
+					continue;
+				}
+
+				double const own = (double)m.groundY[c] + relief[0][c];
+				double over = 0.0;
+				int counted = 0;
+				bool closed = true;
+				int const ccx = (int)(c % (size_t)m.cellsX), ccz = (int)(c / (size_t)m.cellsX);
+
+				for (int d = 0; d < 4 && closed; d++)
+				{
+					int const nx = ccx + sx[d], nz = ccz + sz[d];
+
+					if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+					{
+						continue;
+					}
+
+					size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+
+					if (!m.open[o] || std::abs(m.groundY[o] - m.groundY[c]) > kAvPxBuildUpStep)
+					{
+						continue;
+					}
+
+					double const theirs = (double)m.groundY[o] + relief[0][o];
+
+					if (theirs > own)
+					{
+						closed = false;   // a neighbour lies lower (y grows down): the water has a way out
+					}
+					else
+					{
+						over += own - theirs;
+						counted++;
+					}
+				}
+
+				if (closed && counted >= 2 && over / counted > bestDepth)
+				{
+					bestDepth = over / counted;
+					waterTwinHollow = (int)c;
+				}
+			}
+
+			if (waterTwinHollow >= 0)
+			{
+				LogString("AvPx card material: the water's twin also reads the deepest HOLLOW near there: cell (" + std::to_string(m.originX + ((int)((size_t)waterTwinHollow % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " +
+				          std::to_string(m.originZ + ((int)((size_t)waterTwinHollow / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", ground y " + std::to_string((int)m.groundY[(size_t)waterTwinHollow]) + "), its open neighbours stand " +
+				          std::to_string((int)bestDepth) + " mm higher on average, with no way out");
+			}
+		}
+
+		if (bottom >= 0)
+		{
 			LogString("AvPx card material: the water's twin is read at the TOP cell (" + std::to_string(m.originX + ((int)((size_t)top % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " +
 			          std::to_string(m.originZ + ((int)((size_t)top / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", ground y " + std::to_string((int)m.groundY[(size_t)top]) + ") and the BOTTOM of its run downhill (" +
 			          std::to_string(m.originX + ((int)((size_t)bottom % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " + std::to_string(m.originZ + ((int)((size_t)bottom / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) +
-			          ", ground y " + std::to_string((int)m.groundY[(size_t)bottom]) + ", " + std::to_string(walked) + " cells on), chosen one second in near the player at (" + std::to_string((int)px) + ", " + std::to_string((int)pz) + "), read at 2, 5, 10 and 20 s");
+			          ", ground y " + std::to_string((int)m.groundY[(size_t)bottom]) + ", " + std::to_string(walked) + " cells on), chosen one second in round " + (probed ? "the probe" : "the player") + " at (" + std::to_string((int)px) + ", " + std::to_string((int)pz) + "), read at 2, 5, 10 and 20 s");
 		}
 		else
 		{
@@ -3290,7 +3364,8 @@ static void TellWaterTwin()
 	if (AvPxBuildUpTime + 1e-6 >= times[nextTime])
 	{
 		LogString("AvPx card material: the processor's water at " + std::to_string((int)std::lround(times[nextTime])) + " s of the build-up (the card's twin): the top cell " +
-		          std::to_string(waterDepth[0][(size_t)top]) + " mm, the bottom cell " + std::to_string(waterDepth[0][(size_t)bottom]) + " mm");
+		          std::to_string(waterDepth[0][(size_t)top]) + " mm, the bottom cell " + std::to_string(waterDepth[0][(size_t)bottom]) + " mm" +
+		          (waterTwinHollow >= 0 && (size_t)waterTwinHollow < cells ? ", the hollow " + std::to_string(waterDepth[0][(size_t)waterTwinHollow]) + " mm" : std::string()));
 		nextTime++;
 	}
 }
