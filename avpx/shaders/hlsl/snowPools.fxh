@@ -225,6 +225,8 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
 static const float kPoolUnder = 3000.0f;                      // mm
 static const float kPoolOwn = 250.0f;                         // mm (ours): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
+static const float kSkimFrom = 100.0f, kSkimWhole = 300.0f;   // mm (ours): running water this deep starts to ride over the steps under it, and by the second rides wholly (THE RUN'S INCLINE, below)
+static const float kRunWater = 0.5f;                          // mm: a cell holding less gives nothing to a run's incline
 
 // WITHIN A REACH: a cell counts whole while the place lies up to `reach` under that cell's ground, and fades out by twice that. The ground's corners ask with
 // kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
@@ -256,19 +258,43 @@ static const float kPoolOwn = 250.0f;                         // mm (ours): a ce
 //      floor: asked by the reach it rose to the water on the roof of the next cell, a sheet from the floor to the lintel across a doorway.
 // What these do not reach: a place whose own cell HAS a ground on the sheet, and it is another floor's, over it (a room's floor in the cell a window's sill
 // took). By the cells alone that is a pit. The ground's meshes are made so that no such part is laid on that sheet (water_cover_area.h)
+// WATER THAT RUNS OFF IS NO POOL, AND A RUN HAS AN INCLINE (2026-12-23, asked about in these words, relayed: "it's discontinuous slabs of water", and of a stair:
+// "it should be a stream using a raised water floor shader continuous on the steps, following them on a light rain but becoming a slightly bump deeper "river" as it
+// moves down"). A stair's cell holds the water crossing it, tens of millimetres in a downpour, and by its depth alone it read as a pool: every tread in that metre
+// was drawn at the cell's ONE level, a flat slab cutting through four steps, and the next cell's slab a metre lower. So the picture read here carries a SECOND
+// number a cell (snowCardRead.psh works it out each frame from the water itself): 1 where a pool may stand, 0 where the water RUNS OFF: some neighbour's surface
+// lies under this cell's ground, so nothing holds the water here. (A picture with one number a texel reads 1 for the second: every cell may hold a pool, as before.)
+//   - a cell that runs off says NO level of its own: its water is a film on each floor at that floor's own height (a tread, and the skirt up its riser);
+//   - but it gives its ground and its depth to THE RUN'S INCLINE: over the four cells that hold water, when one of them runs off, the grounds and the depths
+//     blended by the place's weights: the slope of the stair itself (each cell's ground is a tread, a metre on) raised by the water on it, with no step from cell
+//     to cell. A place rises toward it by a share that comes with the depth: none under kSkimFrom (the water still falls step to step, and every step shows),
+//     whole by kSkimWhole (it rides over the nosings: one sloping sheet), never under its own film;
+//   - ONLY WHERE THE PLACE'S OWN FLOOR LIES NEAR THE BLENDED GROUND (kPoolOwn, as "its own floor" above): every tread of a stair does. A dry floor under a sill
+//     whose water runs off into the room lies metres under it and is refused: no sheet on end;
+//   - AND A POOL ON THE PLACE'S OWN FLOOR STILL DECIDES, by its share: of the cells that hold a pool and the cells that run off on the place's own floor, the
+//     share that is a pool ON that floor. All of it: the pool's level alone (a channel beside a platform that runs off into it keeps its flat level to the wall).
+//     Part of it: between the two, so a hall's water comes DOWN to the run over its last cell before a stair (the drawdown at any spill), and at a stair's foot
+//     the river's sheet meets the pool's level over the last treads, with no wall of water either way. A level said by a pool that is NOT on the place's own
+//     floor (a basin's side, the reach) is kept as it was, whatever runs off beside it.
+// The by-depth share is by the depth alone, not by where the blended ground lies against the steps: each cell's ground is the tread under the cell's middle,
+// wherever along the tread that falls, so the line through them can run along the top of the steps as well as through their middle, and "the line plus any
+// water" would lift a whole stair onto a ramp in a drizzle on the one stair and a step late on another.
+// tests/water_level_read_test.cpp runs these sums (water_level_read.h has them again for the processor, line for line) and holds the numbers the two share
 float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
     float2 low = (t - f + 0.5f) * size.zw;
     float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
-    float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
+    float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
+    float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
+    float4 stands = step(0.5f, float4(read0.g, read1.g, read2.g, read3.g));   // 1 where a pool may stand, 0 where the water runs off (the picture's second number)
     float4 cell0 = tex2Dlod(cells, at[0]), cell1 = tex2Dlod(cells, at[1]), cell2 = tex2Dlod(cells, at[2]), cell3 = tex2Dlod(cells, at[3]);
     float4 ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
     float4 itsOwn = step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));   // 1 where the cell has a ground on this sheet
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
-    float4 holdsAPool = across * itsOwn * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 holdsAPool = across * itsOwn * stands * smoothstep(kPoolFrom, kPoolWhole, depth);
     float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
     float4 onItsOwnFloor = holdsAPool * nearItsFloor;
     float itsOwnFloorIsHere = dot(across * itsOwn, nearItsFloor);   // pooled or not
@@ -279,7 +305,26 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float itsCellHasAGround = dot(liesIn, itsOwn);
     float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach * itsCellHasAGround);
     pooled = dot(weight, 1.0f);
-    return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
+
+    float top = pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
+
+    // THE RUN'S INCLINE (above): only when one of the four that hold water runs off
+    float4 wet = across * itsOwn * step(kRunWater, depth);
+    float runs = dot(wet, 1.0f - stands);
+    float wetSum = max(dot(wet, 1.0f), 0.000001f);
+    float lineGround = dot(wet, ground) / wetSum, lineDepth = dot(wet, depth) / wetSum;
+    float nearTheLine = saturate(2.0f - abs(floorY - lineGround) / kPoolOwn);
+    float inclineLift = max(floorY - (lineGround - lineDepth), 0.0f) * smoothstep(kSkimFrom, kSkimWhole, lineDepth) * nearTheLine;
+    float levelLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f);   // (what the level above lifts a ground corner by: WaterGroundLift's own sum)
+    float onItsFloor = dot(onItsOwnFloor, 1.0f);
+    float runsOnItsFloor = dot(wet * (1.0f - stands), nearItsFloor);
+    float poolsShare = onItsFloor > 0.0001f ? saturate(onItsFloor / max(dot(holdsAPool, 1.0f) + runsOnItsFloor, 0.000001f)) : 0.0f;
+    float itsOwnLevel = onItsFloor > 0.0001f ? levelLift : 0.0f, anothersLevel = onItsFloor > 0.0001f ? 0.0f : levelLift;
+    float lift = max(anothersLevel, lerp(inclineLift, itsOwnLevel, poolsShare));
+    bool rides = runs > 0.0001f && abs(lift - levelLift) > 0.001f;
+
+    pooled = rides ? 1.0f : pooled;
+    return rides ? floorY - lift : top;
 }
 
 // (the ground's corners: a cell counts up to kPoolUnder over the corner's floor)

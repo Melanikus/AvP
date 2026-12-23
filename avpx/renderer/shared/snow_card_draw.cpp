@@ -62,7 +62,10 @@ namespace
 		int cellsX = 0, cellsZ = 0;
 		IDirect3DTexture9 *state = nullptr;   // the snow now (R32F, on the card alone)
 		IDirect3DTexture9 *scratch = nullptr; // after a step's fall and spread; then the read's first ring (R32F, on the card alone)
-		IDirect3DTexture9 *read = nullptr;    // what the drawing reads (R32F, on the card alone)
+		IDirect3DTexture9 *read = nullptr;    // what the drawing reads (on the card alone): R32F, the depth; for water on a card that can, A32B32G32R32F: the depth and
+		                                      // the second number, whether a pool may stand in the cell (snowCardRead.psh); read1 is made the same
+		bool readTwo = false;                 // read (and read1) hold the second number
+		bool toldReadTwo = false;
 		IDirect3DTexture9 *flux[2] = { nullptr, nullptr };   // the water's flux (A32B32G32R32F, on the card alone): the one holding the last step's and the one a step writes (snowCardFlux.psh)
 		int fluxNow = 0;                      // which of the two holds the last step's
 		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and both pictures are made)
@@ -266,6 +269,32 @@ namespace
 			D3DDISPLAYMODE mode;
 			bool const can = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode)) &&
 			                 SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+
+			if (direct3d)
+			{
+				direct3d->Release();
+			}
+
+			answer = can ? 1 : -1;
+		}
+
+		return answer > 0;
+	}
+
+	// Whether this card can draw into a four-number 32-bit picture AND read it in a vertex shader (the water's read picture with its second number: the ground's
+	// corners read it): asked once. A card that can't keeps the one-number read picture, and every cell then reads as one where a pool may stand, as before
+	bool CanReadFourInVertex(LPDIRECT3DDEVICE9 device)
+	{
+		static int answer = 0;   // 0 not asked, 1 yes, -1 no
+
+		if (answer == 0)
+		{
+			IDirect3D9 *direct3d = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const can = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode)) &&
+			                 SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F)) &&
+			                 SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_QUERY_VERTEXTEXTURE, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
 
 			if (direct3d)
 			{
@@ -800,9 +829,17 @@ void AvPxSnowCard_Step()
 	if (!card.state || !card.scratch || !card.read)
 	{
 		ReleaseOnCardAlone(card);
+		card.readTwo = inputs.water && CanReadFourInVertex(device);
 		card.state = MakeTarget(device, card.cellsX, card.cellsZ);
 		card.scratch = MakeTarget(device, card.cellsX, card.cellsZ);
-		card.read = MakeTarget(device, card.cellsX, card.cellsZ);
+		card.read = MakeTarget(device, card.cellsX, card.cellsZ, card.readTwo ? D3DFMT_A32B32G32R32F : D3DFMT_R32F);
+
+		if (inputs.water && !card.toldReadTwo)
+		{
+			card.toldReadTwo = true;
+			LogString(std::string("AvPx card material: the picture the drawing reads ") + (card.readTwo ? "carries a second number a cell (four 32-bit numbers a texel): whether a pool may stand there, or its water runs off (a stair, a spillway): a run is drawn on its steps and as one sloping sheet when deep, not as a slab a cell"
+				: "has one number a texel (this card can't draw into a four-number picture and read it in a vertex shader): every cell reads as one where a pool may stand, as before"));
+		}
 
 		if (!card.state || !card.scratch || !card.read)
 		{
@@ -867,7 +904,7 @@ void AvPxSnowCard_Step()
 	{
 		if (!card.state1) { card.state1 = MakeTarget(device, card.cellsX, card.cellsZ); }
 		if (!card.scratch1) { card.scratch1 = MakeTarget(device, card.cellsX, card.cellsZ); }
-		if (!card.read1) { card.read1 = MakeTarget(device, card.cellsX, card.cellsZ); }
+		if (!card.read1) { card.read1 = MakeTarget(device, card.cellsX, card.cellsZ, card.readTwo ? D3DFMT_A32B32G32R32F : D3DFMT_R32F); }
 
 		for (int f = 0; f < 2; f++)
 		{
@@ -946,10 +983,14 @@ void AvPxSnowCard_Step()
 		card.steps += steps;
 	}
 
-	// the picture the drawing reads: two rings carried under the cover
-	float const firstRing[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, secondRing[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+	// the picture the drawing reads: two rings carried under the cover; and for water with the table of neighbours, in the second ring, the second number
+	// (snowCardRead.psh: whether a pool may stand in each cell), from the water as it stands now and the other sheet's
+	float const askTheSecond = (card.readTwo && card.fluxOn && card.next) ? 1.0f : 0.0f;
+	float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;
+	float const firstRing[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float const secondRing[8] = { 1.0f, askTheSecond, 0.0f, 0.0f, cellsInASheet, 0.0f, 0.0f, 0.0f }, secondRingUnder[8] = { 1.0f, askTheSecond, 0.0f, 0.0f, cellsInASheet, 1.0f, 0.0f, 0.0f };
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
-		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells } }, 2, secondRing, 1);
+		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr } }, 2, secondRing, 2);
 	card.readMade = done;
 
 	// the second sheet's, the same way with its own cells: its water where it has a ground, carried two rings out past its edge (at a bridge's shadow line the ground
@@ -957,7 +998,7 @@ void AvPxSnowCard_Step()
 	if (done && card.sheet1On)
 	{
 		card.read1Made = Pass(d3d.snowCardReadEffect, card.scratch1, { { 0, card.state1 }, { 1, card.cells1 } }, 2, firstRing, 1)
-			&& Pass(d3d.snowCardReadEffect, card.read1, { { 0, card.scratch1 }, { 1, card.cells1 } }, 2, secondRing, 1);
+			&& Pass(d3d.snowCardReadEffect, card.read1, { { 0, card.scratch1 }, { 1, card.cells1 }, { 2, card.state1 }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells } }, 2, secondRingUnder, 2);
 	}
 
 	// THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh; the processor sends the window, its move, the time and the bodies: AvPxBuildUpCard). Two pictures made

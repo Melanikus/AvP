@@ -6,13 +6,61 @@
 //   the first (Ring.x = 0) reads the snow: an open cell keeps its own; another takes its open neighbours' mean, or -1 when it has none (not given yet);
 //   the second (Ring.x = 1) reads the first: a cell given a number keeps it; one at -1 takes its given neighbours' mean, or 0 when it has none.
 // An open cell's snow is never changed, so a drift's top doesn't spread: only the cells past the open ones are filled. Further in, 0.
+//
+// THE SECOND NUMBER, WATER ONLY (2026-12-23; snowPools.fxh ReadCardWaterTopWithin says what it is for): the second pass writes, beside the depth, whether a POOL
+// MAY STAND in the cell: 1, or 0 where its water RUNS OFF: one of the neighbours the table of neighbours gives it has its SURFACE under this cell's GROUND, so
+// nothing holds the water here (a stair's cell, a ledge's edge, a pond's spillway). It is the flux's own test for a step the pool below has not drowned
+// (snowCardFlux.psh), asked of every pair, from the water as it stands this frame: when the pool below rises over this ground the cell may hold a pool again.
+// A cell with no ground on the sheet, and every cell when it is not asked (snow; water with no table), says 1. The picture it is written into has four numbers
+// a texel then; written into a picture of one number it is simply not kept, and a reader finds 1 there (a card's own rule for a number a picture does not have).
 
 #include "snowCard.fxh"
 
 sampler2D From : register(s0);    // the first pass: the snow, mm; the second: the first pass's picture
-sampler2D Cells : register(s1);   // r: open to the sky (1 or 0)
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); a: the cell's ground y (the second number reads it)
+sampler2D Water : register(s2);        // THE SECOND NUMBER: this sheet's water as it stands, mm
+sampler2D Next : register(s3);         // the table of neighbours (snowCardFlux.psh): the place this one's water passes to on each side; under 0 for none
+sampler2D OtherWater : register(s4);   // with two sheets: the other sheet's water, and
+sampler2D OtherCells : register(s5);   // its cells
 
-float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second
+float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours)
+float4 Sheets : register(c3);     // x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes (snowCardFlux.psh says how places are numbered)
+
+// whether a pool may stand in the cell (1), or its water runs off (0): the top of this file
+float Stands(float2 cell)
+{
+    float4 at = AtCell(cell);
+    float4 me = tex2Dlod(Cells, at);
+
+    if (Ring.y < 0.5f || me.r < 0.5f)
+    {
+        return 1.0f;
+    }
+
+    float4 partners = tex2Dlod(Next, at);
+    float partner[4] = { partners.r, partners.g, partners.b, partners.a };
+    bool runsOff = false;
+
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
+        bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
+        float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
+
+        if (partner[k] >= 0.0f && OnMap(next))   // (a number off the map is no neighbour: the table is sent, not trusted)
+        {
+            float4 there = AtCell(next);
+            float4 otherMine = tex2Dlod(Cells, there), otherTheirs = tex2Dlod(OtherCells, there);
+            float depthMine = tex2Dlod(Water, there).r, depthTheirs = tex2Dlod(OtherWater, there).r;
+            float4 other = onOther ? otherTheirs : otherMine;
+            float otherSurface = other.a - (onOther ? depthTheirs : depthMine);   // y grows down: a lower surface is a larger number
+
+            runsOff = runsOff || (other.r > 0.5f && otherSurface > me.a);
+        }
+    }
+
+    return runsOff ? 0.0f : 1.0f;
+}
 
 // whether cell's number is given, and the number
 bool Given(float2 cell, out float value)
@@ -29,7 +77,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     if (Given(cell, own))
     {
-        return float4(own, 0.0f, 0.0f, 0.0f);
+        return float4(own, Ring.x > 0.5f ? Stands(cell) : 1.0f, 0.0f, 0.0f);
     }
 
     float sum = 0.0f, count = 0.0f;
@@ -51,8 +99,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     if (count > 0.0f)
     {
-        return float4(sum / count, 0.0f, 0.0f, 0.0f);
+        return float4(sum / count, 1.0f, 0.0f, 0.0f);
     }
 
-    return float4((Ring.x < 0.5f) ? -1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+    return float4((Ring.x < 0.5f) ? -1.0f : 0.0f, 1.0f, 0.0f, 0.0f);
 }
