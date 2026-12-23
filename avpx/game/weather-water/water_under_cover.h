@@ -262,8 +262,9 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 // the water asks the card for the pool's level where the eye is, and it asked the first sheet alone: in a room the eye lies metres under that sheet's ground
 // (the roof's top), so it found no pool and a flooded corridor looked dry from inside the water. The second sheet's water is the one round a place when the
 // place's cell has a ground under cover and the place lies under the cell's first ground by more than `margin` (y grows down: under is a larger y), or the
-// cell has no first ground at all; else the first sheet's. margin: how far under the first ground its own pool still counts for the asker (the look's reach
-// past which the first sheet says nothing anyway), so the two sheets hand over exactly where the first stops. 0 the first sheet, 1 the second
+// cell has no first ground at all; else the first sheet's. margin: the first ground's own unevenness inside a cell, a few tens of mm: an eye is never under a
+// ground it stands on, so a place under the first ground at all is in the room. It is NOT the reader's reach: where a ceiling is one polygon thick the roof's
+// top and the room's ceiling are one plane, and a wider margin hands the top of a flooded room to the pool on the roof's back. 0 the first sheet, 1 the second
 inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool hasSecond, double placeY, double margin)
 {
 	if (!hasSecond || !(placeY == placeY) || !(margin == margin))
