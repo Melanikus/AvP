@@ -8,9 +8,11 @@
 
 #include <stdio.h>
 
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "net_alone.h"
 #include "source_slice.h"
@@ -68,6 +70,81 @@ static bool Has(std::string const &text, std::string const &part)
 	return text.find(part) != std::string::npos;
 }
 
+// How many times a piece of text is in another
+static int CountOf(std::string const &text, std::string const &part)
+{
+	int count = 0;
+
+	for (std::string::size_type at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size()))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+// The game's own source files (avpx, .cpp .h .hpp) that hold a piece of text, by their names from avpx on, with / between; at most kMostFiles are looked at
+static std::vector<std::string> GameFilesWith(char const *part, int *looked)
+{
+	int const kMostFiles = 20000;
+	std::vector<std::string> found;
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	*looked = 0;
+
+	if (tests == std::string::npos)
+	{
+		return found;
+	}
+
+	std::filesystem::path const top = std::filesystem::path(path.substr(0, tests)) / "avpx";
+	std::error_code problem;
+
+	for (std::filesystem::recursive_directory_iterator at(top, problem), end; !problem && at != end && *looked < kMostFiles; at.increment(problem))
+	{
+		std::string const kind = at->path().extension().string();
+
+		if (!at->is_regular_file(problem) || (kind != ".cpp" && kind != ".h" && kind != ".hpp"))
+		{
+			continue;
+		}
+
+		(*looked)++;
+		std::ifstream file(at->path(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		if (all.str().find(part) != std::string::npos)
+		{
+			found.push_back(std::filesystem::relative(at->path(), top, problem).generic_string());
+		}
+	}
+
+	return found;
+}
+
+static bool OnlyThese(std::vector<std::string> const &found, std::vector<std::string> const &allowed)
+{
+	for (std::string const &name : found)
+	{
+		bool known = false;
+
+		for (std::string const &one : allowed)
+		{
+			known = known || name == one;
+		}
+
+		if (!known)
+		{
+			printf("        (found in %s)\n", name.c_str());
+			return false;
+		}
+	}
+
+	return true;
+}
+
 int main()
 {
 	printf("The rule\n");
@@ -94,6 +171,21 @@ int main()
 	Check(Has(hosting, "\tif (!netGameData.skirmishMode)\n\t{\n\t\tif (!LobbiedGame)") && Has(hosting, "// fake multiplayer (skirmish mode) - need to set the id to an non zero value"),
 		"and a skirmish is hosted in the branch that makes no host object");
 
+	printf("\nSOURCE: the one host object is the only way two machines meet\n");
+	Check(CountOf(networking, "Net_MakeENetHost(") == 2 && CountOf(networking, "host = Net_MakeENetHost(") == 2, "the network makes a host in two places, a game's host and a joiner, and both keep it in the one host object");
+	Check(!Has(networking, "enet_host_create("), "and never makes one any other way");
+
+	int looked = 0;
+	std::vector<std::string> const creators = GameFilesWith("enet_host_create(", &looked);
+
+	Check(looked > 500 && looked < 20000, "the game's source files could be walked");
+	Check(creators.size() >= 1 && OnlyThese(creators, { "engine/network/net_host.cpp", "platform/linux/platform_enet_none.cpp" }),
+		"in the whole game only net_host.cpp makes a network host (and the stand-in for a machine with no network): a second way in must come through net_alone.h first");
+
+	std::vector<std::string> const makers = GameFilesWith("Net_MakeENetHost(", &looked);
+
+	Check(OnlyThese(makers, { "engine/network/net_host.cpp", "engine/network/net_host.h", "engine/network/networking.cpp" }), "and only the network asks net_host.cpp for one");
+
 	printf("\nSOURCE: every developer's view asks it\n");
 	std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
 
@@ -104,6 +196,7 @@ int main()
 	Check(Has(render, "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())"), "the normal lines' own drawing");
 	Check(Has(Between(render, "static bool ReliefToolsCanAct(char const *name)", "\n}"), "if (DevMode && Net_NobodyElseCanBeHere())"), "the relief's tools");
 	Check(!Has(Between(render, "static bool DevKeysCanAct()", "\n}"), "skirmishMode") && !Has(render, "netGameData.skirmishMode"), "and none of them reads the skirmish's flag itself: the flag alone is never enough");
+	Check(Has(Between(render, "static void ToyShadows_Draw()\n{", "\n}\n"), "KeepDeveloperToolsOutOfNetworkGames();"), "it is asked every frame: what puts the tools back runs with the frame's shadows, not once at a level's start");
 
 	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
