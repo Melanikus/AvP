@@ -11,6 +11,8 @@
 // MAY STAND in the cell: 1, or 0 where its water RUNS OFF: one of the neighbours the table of neighbours gives it has its SURFACE under this cell's GROUND, so
 // nothing holds the water here (a stair's cell, a ledge's edge, a pond's spillway). It is the flux's own test for a step the pool below has not drowned
 // (snowCardFlux.psh), asked of every pair, from the water as it stands this frame: when the pool below rises over this ground the cell may hold a pool again.
+// NOT ALL AT ONCE: the number falls from 1 to 0 as that surface drops from this ground to kStandsOver under it (the least over the neighbours), so a pool rising up
+// a stair takes each tread from running to standing over those millimetres, not in one frame (water_level_read.h AvPxLevel_Stands is the same sum, run by a test).
 // A cell with no ground on the sheet, and every cell when it is not asked (snow; water with no table), says 1. The picture it is written into has four numbers
 // a texel then; written into a picture of one number it is simply not kept, and a reader finds 1 there (a card's own rule for a number a picture does not have).
 
@@ -26,7 +28,9 @@ sampler2D OtherCells : register(s5);   // its cells
 float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours)
 float4 Sheets : register(c3);     // x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes (snowCardFlux.psh says how places are numbered)
 
-// whether a pool may stand in the cell (1), or its water runs off (0): the top of this file
+static const float kStandsOver = 40.0f;   // mm (ours; water_level_read.h kAvPxLevelStandsOver)
+
+// how much a pool may stand in the cell: 1, down to 0 where its water runs off freely: the top of this file
 float Stands(float2 cell)
 {
     float4 at = AtCell(cell);
@@ -39,7 +43,7 @@ float Stands(float2 cell)
 
     float4 partners = tex2Dlod(Next, at);
     float partner[4] = { partners.r, partners.g, partners.b, partners.a };
-    bool runsOff = false;
+    float stands = 1.0f;
 
     [unroll] for (int k = 0; k < 4; k++)
     {
@@ -55,11 +59,11 @@ float Stands(float2 cell)
             float4 other = onOther ? otherTheirs : otherMine;
             float otherSurface = other.a - (onOther ? depthTheirs : depthMine);   // y grows down: a lower surface is a larger number
 
-            runsOff = runsOff || (other.r > 0.5f && otherSurface > me.a);
+            stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;
         }
     }
 
-    return runsOff ? 0.0f : 1.0f;
+    return (stands == stands) ? stands : 1.0f;   // (a number that is none reads as: a pool may stand, as before)
 }
 
 // whether cell's number is given, and the number

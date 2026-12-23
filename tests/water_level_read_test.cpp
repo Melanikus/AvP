@@ -67,7 +67,7 @@ static bool Has(std::string const &text, std::string const &part)
 // A cell: its ground (y, mm, y grows down), its water, whether a pool may stand in it; with a ground on the sheet
 static AvPxLevelCell Cell(float ground, float depth, bool stands)
 {
-	AvPxLevelCell const c = { 0.0f, depth, ground, true, stands };
+	AvPxLevelCell const c = { 0.0f, depth, ground, true, stands ? 1.0f : 0.0f };
 	return c;
 }
 
@@ -230,11 +230,53 @@ int main()
 		Check(AvPxLevel_Lift(cells, 0, 2000.0f) <= 0.001f, "and a place lying in a cell with no ground on the sheet takes no level by the reach, as before");
 	}
 
-	printf("when water runs off a cell\n");
+	printf("a raised pool beside a floor that drains (found in review, by running these sums)\n");
 	{
-		Check(AvPxLevel_RunsOffTo(0.0f, 1000.0f, 50.0f) && AvPxLevel_RunsOffTo(0.0f, 100.0f, 99.0f), "a neighbour whose surface lies under this cell's ground: it runs off (a stair's next cell; a dip just deeper than its water)");
-		Check(!AvPxLevel_RunsOffTo(0.0f, 1000.0f, 1000.0f) && !AvPxLevel_RunsOffTo(0.0f, 1000.0f, 1300.0f) && !AvPxLevel_RunsOffTo(0.0f, 0.0f, 0.0f) && !AvPxLevel_RunsOffTo(0.0f, -200.0f, 0.0f),
-			"a neighbour whose water has risen to this ground or over it, a level dry neighbour, a higher one: it does not");
+		// a basin standing H over a floor with a pool D deep in it; the floor beside it runs off under a film. The place is on the floor
+		float const cases[4][2] = { { 1000.0f, 500.0f }, { 600.0f, 400.0f }, { 1000.0f, 1500.0f }, { 3000.0f, 300.0f } };
+		bool dry = true;
+
+		for (int c = 0; c < 4; c++)
+		{
+			for (int k = 0; k <= 20; k++)
+			{
+				dry = dry && LiftBetween(Cell(0.0f, 1.0f, false), Cell(-cases[c][0], cases[c][1], true), (float)k / 40.0f, 0.0f) <= 0.001f;
+				dry = dry && LiftBetween(Cell(0.0f, 0.2f, false), Cell(-cases[c][0], cases[c][1], true), (float)k / 40.0f, 0.0f) <= 0.001f;
+			}
+		}
+
+		Check(dry, "the floor is lifted nowhere toward the basin, whatever the basin's height and depth: a pool's depth is not the run's");
+	}
+
+	printf("how much a pool may stand in a cell\n");
+	{
+		Check(AvPxLevel_Stands(0.0f, 1000.0f, 50.0f) == 0.0f && AvPxLevel_Stands(0.0f, 100.0f, 55.0f) == 0.0f, "a neighbour whose surface lies well under this cell's ground: none, the water runs off (a stair's next cell; a dip deeper than its water)");
+		Check(AvPxLevel_Stands(0.0f, 1000.0f, 1000.0f) == 1.0f && AvPxLevel_Stands(0.0f, 1000.0f, 1300.0f) == 1.0f && AvPxLevel_Stands(0.0f, 0.0f, 0.0f) == 1.0f && AvPxLevel_Stands(0.0f, -200.0f, 0.0f) == 1.0f,
+			"a neighbour whose water has risen to this ground or over it, a level dry neighbour, a higher one: wholly");
+		Check(Near(AvPxLevel_Stands(0.0f, 1000.0f, 980.0f), 0.5f, 0.001f) && Near(AvPxLevel_Stands(0.0f, 1000.0f, 990.0f), 0.75f, 0.001f) && kAvPxLevelStandsOver == 40.0f,
+			"and evenly between over the last 40 mm the pool below rises: half with 20 mm to go");
+
+		// A TREAD GOING UNDER: its cell holds 50 mm; as the pool below rises past its ground the lift comes in by degrees, with no jump
+		bool even = true;
+		float last = 0.0f;
+
+		for (int k = 0; k <= 40; k++)
+		{
+			AvPxLevelCell cells[4] = { Cell(0.0f, 50.0f, true), Cell(0.0f, 50.0f, true), Cell(0.0f, 50.0f, true), Cell(0.0f, 50.0f, true) };
+
+			for (int i = 0; i < 4; i++)
+			{
+				cells[i].across = 0.25f;
+				cells[i].stands = AvPxLevel_Stands(0.0f, 1000.0f, 1000.0f - 40.0f + (float)k);   // the pool below from 40 mm under this ground up to it
+			}
+
+			float const now = AvPxLevel_Lift(cells, 0, 0.0f);
+
+			even = even && now >= last - 0.001f && now - last < 5.0f;
+			last = now;
+		}
+
+		Check(even && Near(last, 50.0f, 0.01f), "a tread's 50 mm goes from a film to a pool's level by under 5 mm for each millimetre the pool below rises, ending at its level");
 	}
 
 	printf("the shader holds the same numbers and sums (snowPools.fxh, snowCardRead.psh, read as text)\n");
@@ -246,11 +288,14 @@ int main()
 		Check(kAvPxLevelPoolFrom == 40.0f && kAvPxLevelPoolWhole == 120.0f && kAvPxLevelPoolUnder == 3000.0f && kAvPxLevelPoolOwn == 250.0f && kAvPxLevelRunWater == 0.5f, "and the header's are those");
 		Check(Has(pools, "float4 holdsAPool = across * itsOwn * stands * smoothstep(kPoolFrom, kPoolWhole, depth);"), "a cell that runs off holds no pool");
 		Check(Has(pools, "float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach * itsCellHasAGround);"), "the three tiers");
-		Check(Has(pools, "float inclineLift = max(floorY - (lineGround - lineDepth), 0.0f) * smoothstep(kSkimFrom, kSkimWhole, lineDepth) * nearTheLine;")
+		Check(Has(pools, "float inclineLift = max(floorY - (lineGround - lineDepth), 0.0f) * smoothstep(kSkimFrom, kSkimWhole, runDepth) * nearTheLine;")
+			&& Has(pools, "float runDepth = dot(wet * (1.0f - stands), depth) / max(runs, 0.000001f);")
 			&& Has(pools, "float nearTheLine = saturate(2.0f - abs(floorY - lineGround) / kPoolOwn);"), "the incline, its share by the depth, and its gate by the place's own floor");
-		Check(Has(pools, "float lift = max(anothersLevel, lerp(inclineLift, itsOwnLevel, poolsShare));") && Has(pools, "bool rides = runs > 0.0001f && abs(lift - levelLift) > 0.001f;"),
+		Check(Has(pools, "float4 poolHere = across * itsOwn * stands * step(kPoolFrom, depth);") && Has(pools, "saturate(dot(poolHere, nearItsFloor) / max(dot(poolHere, 1.0f) + runsOnItsFloor, 0.000001f))")
+			&& Has(pools, "float lift = max(anothersLevel, lerp(inclineLift, itsOwnLevel, poolsShare));") && Has(pools, "bool rides = runs > 0.0001f && abs(lift - levelLift) > 0.001f;"),
 			"how a pool on the place's own floor and the incline are told apart and blended");
-		Check(Has(read, "runsOff = runsOff || (other.r > 0.5f && otherSurface > me.a);"), "the read pass's second number is the same test: a neighbour's surface under this cell's ground");
+		Check(Has(read, "stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;") && Has(read, "static const float kStandsOver = 40.0f;")
+			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

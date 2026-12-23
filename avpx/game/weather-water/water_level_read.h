@@ -19,11 +19,13 @@ float const kAvPxLevelSkimFrom = 100.0f, kAvPxLevelSkimWhole = 300.0f;   // mm: 
 float const kAvPxLevelRunWater = 0.5f;                                   // mm: a cell holding less gives nothing to a run's incline
 
 // One of the four cells round a place: its share of the place (the four add up to 1), its water (mm), its ground (y, mm, y grows down), whether it has a ground on
-// the sheet, and whether a pool may stand in it (false: its water runs off)
+// the sheet, and how much a pool may stand in it: 1 it may, 0 its water runs off, between the two while the pool below is rising past its ground (the read
+// picture's second number, AvPxLevel_Stands below)
 struct AvPxLevelCell
 {
 	float across, depth, ground;
-	bool hasGround, stands;
+	bool hasGround;
+	float stands;
 };
 
 inline float AvPxLevel_Saturate(float v)
@@ -43,11 +45,11 @@ inline float AvPxLevel_Smoothstep(float from, float to, float v)
 inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floorY, float reach, float *pooled)
 {
 	float holdsAPool[4], onItsOwnFloor[4], noHigherThanIt[4], withinTheReach[4], nearFloor[4];
-	float sumOwn = 0.0f, sumHolds = 0.0f, itsOwnFloorIsHere = 0.0f;
+	float sumOwn = 0.0f, itsOwnFloorIsHere = 0.0f;
 
 	for (int i = 0; i < 4; i++)
 	{
-		float const own = cells[i].hasGround ? 1.0f : 0.0f, stands = cells[i].stands ? 1.0f : 0.0f;
+		float const own = cells[i].hasGround ? 1.0f : 0.0f, stands = AvPxLevel_Saturate(cells[i].stands);
 		float const under = floorY - cells[i].ground > 0.0f ? floorY - cells[i].ground : 0.0f;
 		float const nearItsFloor = AvPxLevel_Saturate(2.0f - fabsf(floorY - cells[i].ground) / kAvPxLevelPoolOwn);
 
@@ -58,7 +60,6 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 		withinTheReach[i] = holdsAPool[i] * AvPxLevel_Saturate(2.0f - under / (reach > 1.0f ? reach : 1.0f));
 		itsOwnFloorIsHere += cells[i].across * own * nearItsFloor;
 		sumOwn += onItsOwnFloor[i];
-		sumHolds += holdsAPool[i];
 	}
 
 	float const itsCellHasAGround = (liesIn >= 0 && liesIn < 4 && cells[liesIn].hasGround) ? 1.0f : 0.0f;
@@ -75,15 +76,21 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 	float const top = weightSum > 0.0001f ? weightedTop / weightSum : floorY;
 
 	// the run's incline
-	float wetSum = 0.0f, runs = 0.0f, lineGround = 0.0f, lineDepth = 0.0f, runsOnItsFloor = 0.0f;
+	float wetSum = 0.0f, runs = 0.0f, lineGround = 0.0f, lineDepth = 0.0f, runsOnItsFloor = 0.0f, runDepth = 0.0f, poolHereSum = 0.0f, poolHereOnFloor = 0.0f;
 
 	for (int i = 0; i < 4; i++)
 	{
 		float const wet = cells[i].across * (cells[i].hasGround ? 1.0f : 0.0f) * (cells[i].depth >= kAvPxLevelRunWater ? 1.0f : 0.0f);
 
 		wetSum += wet;
-		runs += wet * (cells[i].stands ? 0.0f : 1.0f);
-		runsOnItsFloor += wet * (cells[i].stands ? 0.0f : 1.0f) * nearFloor[i];
+		runs += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands));
+		runsOnItsFloor += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands)) * nearFloor[i];
+		runDepth += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands)) * cells[i].depth;
+
+		float const poolHere = cells[i].across * (cells[i].hasGround ? 1.0f : 0.0f) * AvPxLevel_Saturate(cells[i].stands) * (cells[i].depth >= kAvPxLevelPoolFrom ? 1.0f : 0.0f);
+
+		poolHereSum += poolHere;
+		poolHereOnFloor += poolHere * nearFloor[i];
 		lineGround += wet * cells[i].ground;
 		lineDepth += wet * cells[i].depth;
 	}
@@ -95,11 +102,12 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 
 	float const nearTheLine = AvPxLevel_Saturate(2.0f - fabsf(floorY - lineGround) / kAvPxLevelPoolOwn);
 	float const over = floorY - (lineGround - lineDepth);
-	float const inclineLift = (over > 0.0f ? over : 0.0f) * AvPxLevel_Smoothstep(kAvPxLevelSkimFrom, kAvPxLevelSkimWhole, lineDepth) * nearTheLine;
+	// (the share by depth is by the RUN's own depth: how deep the running water is says whether it rides over its steps; a pool standing beside it says nothing of that)
+	float const inclineLift = (over > 0.0f ? over : 0.0f) * AvPxLevel_Smoothstep(kAvPxLevelSkimFrom, kAvPxLevelSkimWhole, runDepth / (runs > 0.000001f ? runs : 0.000001f)) * nearTheLine;
 	float const levelLift = (floorY - top > 0.0f ? floorY - top : 0.0f) * AvPxLevel_Saturate(weightSum * 64.0f);
-	float const shareOver = sumHolds + runsOnItsFloor > 0.000001f ? sumHolds + runsOnItsFloor : 0.000001f;
-	float const poolsShare = sumOwn > 0.0001f ? AvPxLevel_Saturate(sumOwn / shareOver) : 0.0f;
-	float const itsOwnLevel = sumOwn > 0.0001f ? levelLift : 0.0f, anothersLevel = sumOwn > 0.0001f ? 0.0f : levelLift;
+	float const shareOver = poolHereSum + runsOnItsFloor > 0.000001f ? poolHereSum + runsOnItsFloor : 0.000001f;
+	float const poolsShare = sumOwn > 0.0001f ? AvPxLevel_Saturate(poolHereOnFloor / shareOver) : 0.0f;
+	float const itsOwnLevel = sumOwn > 0.0001f ? (floorY - top > 0.0f ? floorY - top : 0.0f) : 0.0f, anothersLevel = sumOwn > 0.0001f ? 0.0f : levelLift;
 	float const between = inclineLift + (itsOwnLevel - inclineLift) * poolsShare;
 	float const lift = anothersLevel > between ? anothersLevel : between;
 	bool const rides = runs > 0.0001f && fabsf(lift - levelLift) > 0.001f;
@@ -117,11 +125,15 @@ inline float AvPxLevel_Lift(AvPxLevelCell const cells[4], int liesIn, float floo
 	return (floorY - top > 0.0f ? floorY - top : 0.0f) * AvPxLevel_Saturate(pooled * 64.0f);
 }
 
-// WHETHER WATER RUNS OFF A CELL (snowCardRead.psh's second number, 0 when this is true): some neighbour the table gives it has its SURFACE under this cell's GROUND
-// (the flux's own test for a step the pool below has not drowned, snowCardFlux.psh). groundY and each neighbour's ground and depth in mm, y grows down
-inline bool AvPxLevel_RunsOffTo(float groundY, float neighbourGround, float neighbourDepth)
+// HOW MUCH A POOL MAY STAND IN A CELL, by one neighbour the table gives it (snowCardRead.psh's second number is the least of this over its neighbours): 0 while that
+// neighbour's SURFACE lies kAvPxLevelStandsOver or more under this cell's GROUND (the water runs off freely: the flux's own test for a step the pool below has not
+// drowned, snowCardFlux.psh), 1 once the surface has risen to the ground, evenly between: a pool rising up a stair takes each tread from running to standing over
+// those millimetres of water, not in one frame. groundY and the neighbour's ground and depth in mm, y grows down
+float const kAvPxLevelStandsOver = 40.0f;   // mm (ours)
+
+inline float AvPxLevel_Stands(float groundY, float neighbourGround, float neighbourDepth)
 {
-	return neighbourGround - neighbourDepth > groundY;
+	return 1.0f - AvPxLevel_Saturate((neighbourGround - neighbourDepth - groundY) / kAvPxLevelStandsOver);
 }
 
 #endif
