@@ -4071,6 +4071,11 @@ bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up)
 	return IsModuleLid(x, z, y, up);
 }
 
+bool AvPxBuildUp_FloorIsACeilingsBack(int floor)
+{
+	return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0;
+}
+
 bool AvPxBuildUp_TellUnderCoverAtPlayer()
 {
 	if (!waterMaterial || AvPxBuildUpModules.empty() || !Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)

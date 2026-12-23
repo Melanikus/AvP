@@ -241,6 +241,24 @@ static void TestTheLipsUseIt()
 	Check(Has(level, "the edge walk: \" + std::to_string(walkFound) + \" lips found their edge inside the cell, \" + std::to_string(walkStartOff) + \" started off the high ground, \""), "what it found is told in one log line");
 }
 
+// NO VEIL OFF THE BACK OF A CEILING: the veils and the water's ground ask one question, by reading
+static void TestNoVeilOffACeilingsBack()
+{
+	printf("No veil off the back of a ceiling, by reading:\n");
+
+	std::string const level = ReadSource("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+	std::string const buildUp = ReadSource("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+	Check(Has(level, "if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(highFloor))\n\t\t{\n\t\t\tleftOut++;\n\t\t\toffACeilingsBack++;\n\t\t\tcontinue;"),
+	      "a lip whose high floor is the back of a ceiling is left out, and counted");
+	Check(ComesBefore(level, "if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(highFloor))", "found = SnowArea::SnapToFloorEnd("), "before any stretch is made for it");
+	Check(Has(level, "bool const waterVeils = AvPxCardWater_On();"), "only the card's water: snow's streams off a roof are as they were");
+	Check(Has(level, "ceilingsBacks[i] = AvPxBuildUp_FloorIsACeilingsBack((int)i) ? 1 : 0;") && !Has(level, "].seenFromBelow"),
+	      "the water's ground asks the same question for the floors it does not lay, and nothing in the file reads the mark itself");
+	Check(Has(buildUp, "return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0;"), "the question holds the number to the floors there are");
+	Check(Has(level, "std::to_string(offACeilingsBack) + \" off the back of a ceiling)"), "the log says how many lips were left out for it");
+}
+
 int main()
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
@@ -252,6 +270,7 @@ int main()
 	TestLeavesTheLipAsItWasAndTheStart();
 	TestTheCapAndBadNumbers();
 	TestTheLipsUseIt();
+	TestNoVeilOffACeilingsBack();
 
 	if (checksFailed)
 	{

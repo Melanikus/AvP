@@ -471,7 +471,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		}
 	}
 
-	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
+	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0, offACeilingsBack = 0;
+	bool const waterVeils = AvPxCardWater_On();   // the lips hang veils of the card's water (snow's streams off a roof are left as they are)
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
 	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
 	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle the fall off a flared top lands
@@ -532,6 +533,17 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		AvPxSnowOutlineSeg end = {};
 		int const highFloor = hm.floor[lip.highCell];
 		bool found = false, edgeWalked = false;
+
+		// NO VEIL OFF THE BACK OF A CEILING (2026-12-23, asked about in these words, relayed: "there is an obscene number of large vertical water effect
+		// (beautiful, but wrong)"). In a level that is all indoors the line from above meets a room's one-sided ceiling from behind and takes it for a
+		// ground; the water's ground is not laid there (AvPxSnowCut_Make, below), and a sheet of water hung from that floor's edge would fall from nothing
+		// through the room. The one question both ask: AvPxBuildUp_FloorIsACeilingsBack
+		if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(highFloor))
+		{
+			leftOut++;
+			offACeilingsBack++;
+			continue;
+		}
 
 		if (highFloor >= 0 && highFloor < source->floorCount)
 		{
@@ -676,7 +688,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	AvPxSnowStreamLipsVersion()++;
 	LogString("AvPx snow stream: " + std::to_string(out.size()) + " lips of " + std::to_string(AvPxBuildUpLips.size()) + " build-up lips (" + std::to_string(snapped) + " on the floor's real end in the high cell, " + std::to_string(own) +
 	          " on the lip's own stretch); left out " + std::to_string(leftOut) + " (" + std::to_string(badPlace) + " module or cell outside the maps, " + std::to_string(badLength) + " no length, " + std::to_string(badFall) +
-	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
+	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot, " + std::to_string(offACeilingsBack) + " off the back of a ceiling); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
 
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
 	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +
@@ -961,7 +973,7 @@ void AvPxSnowCut_Make()
 
 			for (size_t i = 0; i < ceilingsBacks.size() && i < AvPxBuildUpFloors.size(); i++)
 			{
-				ceilingsBacks[i] = AvPxBuildUpFloors[i].seenFromBelow ? 1 : 0;
+				ceilingsBacks[i] = AvPxBuildUp_FloorIsACeilingsBack((int)i) ? 1 : 0;
 			}
 
 			if (!view.under || !view.underY)
