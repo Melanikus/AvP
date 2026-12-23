@@ -39,8 +39,9 @@ float4 Strip : register(c4);   // x: where this strip starts across the screen, 
 float4 ToneMix : register(c5); // x: 1 when what is behind the water counts; y: 1 when the water's own picture counts; z: how much of the
                                // fixed colour is added on top (the tint); w: how much of the tone far things fade into
 float4 PictureTone : register(c6);   // red, green, blue: the water's own picture's average colour; w: how bright it is under the place's light
-float4 CardLine : register(c7);      // x: 1 when the water is the CARD's (each pixel finds its own depth under it, below), 0 for a strip's four; y: how far under a
-                                     // cell's ground a place may lie and still read that cell's pool, in the game's units (snowPools.fxh ReadCardWaterTopWithin)
+float4 CardLine : register(c7);      // x: 1 when the water is the CARD's (each pixel finds its own depth under it, below), 0 for a strip's four; y: a cell's pool
+                                     // counts whole while a place lies up to this far under that cell's ground, and not at all from twice that, in the game's units
+                                     // (snowPools.fxh ReadCardWaterTopWithin)
 float4 SliceTopLeft     : register(c8);    // the nearest slice's four corners in the world (x, y, z; y grows down): where the screen's corners look from
 float4 SliceTopRight    : register(c9);
 float4 SliceBottomLeft  : register(c10);

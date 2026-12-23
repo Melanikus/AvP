@@ -40,6 +40,8 @@
 #include "TextureManager.h"   // Tex_GetTexture: the water's own picture, for its average colour
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On, AvPxBuildUpModules: the card's water and the map it lies on (THE CARD'S WATER, below)
 #include "snow_card_draw.h"         // AvPxSnowCard_Read, AvPxSnowCard_Cells: the card's depth and cells pictures, which the look reads the pool's level from
+#include "card_material.h"          // AvPxCardView_Mode: the card's test views (the flow, the speed), which the look stays out of
+#include "snow_tint.h"              // AvPxSnowAlphaTest_On: the colour test view, which the look stays out of
 
 extern float ViewMatrix[12];       // the camera's view of the level for this frame (kshape.cpp)
 extern int NormalFrameTime;        // this frame's length, in 65536ths of a second
@@ -72,8 +74,10 @@ namespace
 	int const kColumns = 16;                   // the strips the screen is drawn in, so the line can take a wave's shape
 	int const kSamples = 2 * (kColumns + 1);   // the places on the slice asked about: kColumns + 1 along its top, as many along its bottom
 	int const kMostHalvings = 16;              // enough halvings for any screen down to kToneSmallest
-	float const kCardReach = 300.0f;           // THE CARD'S WATER: how far under a cell's ground a place on the slice may lie and still read that cell's pool, in the game's
-	                                           // units (ours: an eye is never further under a floor it stands over; snowPools.fxh ReadCardWaterTopWithin says what it parts)
+	float const kCardReach = 150.0f;           // THE CARD'S WATER: a cell's pool counts whole while a place on the slice lies up to this far under that cell's ground, and not at
+	                                           // all from twice that, 300 mm, in the game's units (ours: an eye is never further under a floor it stands over; an eye close
+	                                           // under a deck that holds a pool is. snowPools.fxh ReadCardWaterTopWithin says what the reach parts). On a sloping floor the
+	                                           // cell downhill, whose ground is lower, still says the level
 
 	// the strips and the places asked about are the same number for every renderer (render_gl_underwater.h)
 	static_assert(kColumns == UnderwaterGL::kColumns && kSamples == UnderwaterGL::kSamples, "OpenGL's look must have the same strips");
@@ -921,7 +925,9 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 #ifdef USE_D3D9
 	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
 	float cardMapPlace[4] = {}, cardMapSize[4] = {};
-	bool const cardLook = !any && cardWater && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize);
+	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
+	bool const measuredView = AvPxSnowAlphaTest_On() || AvPxCardView_Mode() != kAvPxCardViewNormal;
+	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize);
 
 	if (cardLook != wasFromCard)
 	{
@@ -933,7 +939,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	{
 		toldCard = true;
 		LogString("AvPx under the water: the card's water: the line is found on the card for each pixel, from the pool's level (a place up to " + std::to_string((int)kCardReach) +
-		          " mm under a cell's ground still reads its pool); nothing is read back, so the frame is copied and the look drawn every frame while the card's water is there, and this log can't say when the eye goes under (said once)");
+		          " mm under a cell's ground reads its pool whole, and not at all from twice that); nothing is read back, so the frame is copied and the look drawn every frame while the card's water is there, and this log can't say when the eye goes under (said once)");
 	}
 #else
 	bool const cardLook = false;   // the card's water is Direct3D's alone
