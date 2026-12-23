@@ -5,7 +5,7 @@
 //     icicles, the first proof's look);
 //   - a slow SWAY sideways, in time and with the height;
 //   - THINNING toward the foot: the dense core at the lip, fewer grains lower down, and fewer everywhere with less flow;
-//   - SOFT, no hard line: it fades in under the lip, out at the foot, at a free end of the edge and at the crossed strip's sides, and where it meets what is
+//   - SOFT, no hard line: it fades in under the lip, out at the foot, at a free end of the edge, and where it meets what is
 //     drawn behind it (the soft fade, only while the frame's depth can be read: with the fog or the colour test view; else the card's plain depth test);
 //   - THE LEVEL'S LIGHT where it hangs, as the snow lying takes it (snowLight.fxh SnowLightThere), its core brighter than that so it reads over the flakes.
 // WATER (the card's material, card_material.h; Material.x 1): the same curtain falls as water: thin see-through streaks that keep the moment they left the lip, so
@@ -19,7 +19,7 @@
 struct PS_INPUT
 {
     float4 Tex0 : TEXCOORD0;   // x: the place across the dust (mm); y: t, how far down the fall (0 at the lip, 1 at the foot); z: the flow's share; w: soft here
-    float4 Tex1 : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: the fall's time (s); z: how much is shown by its distance and turn; w: its depth from the eye (mm)
+    float4 Tex1 : TEXCOORD1;   // x: 0 (unused); y: the fall's time (s; water's streaks run by it); z: how much is shown by its distance and turn; w: its depth from the eye (mm)
     float4 Tex2 : TEXCOORD2;   // x, y: its world x and z; z: the fall's whole drop here (mm)
 };
 
@@ -48,17 +48,16 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 {
     float t = saturate(In.Tex0.y);
     float whole = In.Tex0.z;
-    float seed = In.Tex1.x;
 
     // THE SWAY: slow and sideways, more lower down (mm); along the sheet it runs as a slow wave, so two lips side by side sway as one
-    float sway = sin(Look.x * 0.7f + In.Tex0.x * 0.0007f + seed * 37.0f + t * 2.5f) * lerp(10.0f, 70.0f, t);
+    float sway = sin(Look.x * 0.7f + In.Tex0.x * 0.0007f + t * 2.5f) * lerp(10.0f, 70.0f, t);
     float across = In.Tex0.x + sway;
 
     // THE GRAINS: round, the small ones near the lip and the large ones toward the foot, each falling at the steady pace (how far below the lip this is, in
     // grains, less how far they have fallen)
     float down = In.Tex2.z * t * t;
-    float2 nearAt = float2(across / Grains.z, down / Grains.z - Grains.x + seed * 131.0f);
-    float2 farAt = float2(across / Grains.w + 0.5f, down / Grains.w - Grains.y + seed * 71.0f + 7.0f);
+    float2 nearAt = float2(across / Grains.z, down / Grains.z - Grains.x);
+    float2 farAt = float2(across / Grains.w + 0.5f, down / Grains.w - Grains.y + 7.0f);
     float nearGrain = RepeatingNoise(nearAt, Repeat.xy);
     float farGrain = RepeatingNoise(farAt, Repeat.xy);
     // where a grain is smaller than a pixel it would only shimmer: there the dust is even (its mean)
@@ -94,7 +93,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     if (Material.x > 0.5f)
     {
-        float2 runAt = float2(across / 12.0f, (Look.x - t * In.Tex1.y) * 24.0f + seed * 53.0f);
+        float2 runAt = float2(across / 12.0f, (Look.x - t * In.Tex1.y) * 24.0f);
         float run = RepeatingNoise(runAt, Repeat.xy);
         float runTooFine = saturate(max(fwidth(runAt.x), fwidth(runAt.y)) - 0.5f);
         streak = lerp(smoothstep(0.55f, 0.8f, run), 0.25f, runTooFine) * lerp(1.0f, 0.6f, t);
