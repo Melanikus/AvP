@@ -49,7 +49,11 @@ namespace
 {
 	double const kGravity = 9810.0;          // world units (mm) per second per second
 	double subStep = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).stepSeconds;   // the build-up moves in steps of this many seconds, whatever the frame rate (the material's: card_material.h; set at the level's start)
-	double floodSpread = 0.12;               // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25); water on the card: its material's
+	double const kFloodSpread = 0.12;        // the share of a surface difference that moves to a neighbour in one step, as the flood always had it
+	double floodSpread = kFloodSpread;       // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25); water on the card: its material's
+	// THE WATER TWIN LOG'S PLACE (TellWaterTwin): the two cells it reads and how far through its times it is; made again for every level (AvPxBuildUp_Make), so a restart never reads a cell of the last map
+	int waterTwinTop = -2, waterTwinBottom = -1, waterTwinWalked = 0;
+	size_t waterTwinNext = 0;
 	bool waterMaterial = false;              // the card's material is water this level (card_material.h): flood on the processor as the twin, snow's machinery for the card, none of snow's own steps
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
@@ -1257,6 +1261,11 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpTime = 0.0;
 	owed = 0.0;
 	AvPxBuildUpLayers = kAvPxBuildUpNone;
+	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
+	waterTwinTop = -2;       // the twin log starts again with this level
+	waterTwinBottom = -1;
+	waterTwinWalked = 0;
+	waterTwinNext = 0;
 
 	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
 
@@ -1284,7 +1293,7 @@ void AvPxBuildUp_Make()
 
 		subStep = numbers.stepSeconds;
 		mostSubSteps = numbers.mostSteps;
-		floodSpread = waterMaterial ? numbers.spread : 0.12;
+		floodSpread = waterMaterial ? numbers.spread : kFloodSpread;
 
 		if (waterMaterial)
 		{
@@ -3164,8 +3173,8 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 // lowest cell of that run), at 2, 5, 10 and 20 seconds of the build-up. The cells are found once, at the first frame
 static void TellWaterTwin()
 {
-	static int top = -2, bottom = -1, walked = 0;
-	static size_t nextTime = 0;
+	int &top = waterTwinTop, &bottom = waterTwinBottom, &walked = waterTwinWalked;
+	size_t &nextTime = waterTwinNext;
 	double const times[4] = { 2.0, 5.0, 10.0, 20.0 };
 
 	if (!waterMaterial || waterDepth.size() != 1 || AvPxBuildUpModules.size() != 1 || nextTime >= 4)
@@ -3247,7 +3256,8 @@ static void TellWaterTwin()
 		}
 	}
 
-	if (top < 0 || bottom < 0)
+	// (checked against THIS map every time: the cells were found on it, and are never read past its end)
+	if (top < 0 || bottom < 0 || (size_t)top >= cells || (size_t)bottom >= cells)
 	{
 		nextTime = 4;
 		return;
