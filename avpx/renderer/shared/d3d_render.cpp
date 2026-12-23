@@ -17015,10 +17015,13 @@ static bool ShadowKey_StepsItsRound()
 		return true;
 	}
 
-	// to the switch: off any shadow view first (the real picture; with everything off, what follows the switches takes it on to OFF), then the switch where it differs
+	// to the switch: off any shadow view first, then the switch where it differs. The view goes to the real picture, or to OFF when the step leaves everything
+	// off (SHADOWS OFF with the lighting on Gouraud): OFF is that state's own picture, and when the switch is off already nothing after this would take it there
 	if (ViewPlace_IsAShadowView(View_PlaceNow()))
 	{
-		View_GoToPlace(kViewPlaceFinal);
+		bool const everythingOff = to == kShadowRoundOff && LightingReallyDrawn() == kLightingGouraud;
+
+		View_GoToPlace(everythingOff ? kViewPlaceOff : kViewPlaceFinal);
 	}
 
 	if ((to == kShadowRoundOn) != (ShadowVolumesOn != 0))

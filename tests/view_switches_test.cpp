@@ -692,6 +692,8 @@ static void TheRealGame()
 	Check(Has(shadowRound, "if (!DevKeysCanAct() || !ViewSwitches_ShadowsCanBeOn())\n\t{\n\t\treturn false;"), "the shadows key's round of views acts only where the developer's keys act (and where the card has shadows at all)");
 	Check(Has(shadowRound, "ShadowRound_Step(ShadowRound_Of(ShadowVolumesOn != 0, View_PlaceNow()), ViewKeyGoesBack())"), "one step along its round, back with Shift");
 	Check(Has(shadowRound, "shadowsAsked = kAskedNext;") && !Has(shadowRound, "ShadowVolumesOn ="), "and its switch is still only asked for, and changed where every change of it is");
+	Check(Has(shadowRound, "bool const everythingOff = to == kShadowRoundOff && LightingReallyDrawn() == kLightingGouraud;") && Has(shadowRound, "View_GoToPlace(everythingOff ? kViewPlaceOff : kViewPlaceFinal);"),
+		"leaving a shadow view for the switch, the view goes to the real picture, or to OFF when that leaves everything off");
 
 	std::string const goTo = Between(render, "static void View_GoToPlace(int to)", "\n}\n");
 
