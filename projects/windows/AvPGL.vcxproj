@@ -595,6 +595,7 @@
     <ClCompile Include="..\..\avpx\engine\files\bitmap_names.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\shader_folder.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_dummy.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_fragments.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_gsprites.cpp" />
@@ -968,6 +969,7 @@
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3_func.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3d9_handles.h" />
     <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h" />
+    <ClInclude Include="..\..\avpx\engine\files\shader_folder.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h" />
     <ClInclude Include="..\..\avpx\platform\windows\resource.h" />
