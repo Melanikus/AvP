@@ -1019,6 +1019,105 @@ namespace
 		return depth + 1.4 * depth / (1.0 + depth / 150.0);
 	}
 
+	// THE WAVES' FRAME (water on the card; asked for in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): what
+	// the card needs to step the waves bodies make (avpx_weather_buildup.h AvPxBuildUpCard, snowCardWaves.psh). The window follows the player as the snow's trail does
+	// (centred on the player again, by whole texels, once within 5 m of an edge); each character that moved since the last frame is a body, with its speed from the two
+	// places (a jump of more than 20 m a second is a new place, not a speed); the eight nearest the player are sent. Whether there is water under a body is the
+	// card's to know: nothing here reads the water
+	struct WaveBody
+	{
+		double x = 0.0, z = 0.0;   // where it was last frame
+		unsigned seen = 0;         // the frame it was last seen
+	};
+
+	std::map<void const *, WaveBody> waveBodies;
+	unsigned waveFrames = 0;
+
+	void WavesFrame(double seconds)
+	{
+		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+
+		if (!waterMaterial || !AvPxSnowCard_On() || !card.made || !Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
+		{
+			card.wavesSize = 0;
+			card.bodies.clear();
+			return;
+		}
+
+		waveFrames++;
+		double const cell = kAvPxTrailCell, half = 0.5 * kAvPxTrailSize * cell;
+		double const px = Player->ObStrategyBlock->DynPtr->Position.vx, pz = Player->ObStrategyBlock->DynPtr->Position.vz;
+
+		if (card.wavesSize == 0 || std::fabs(px - (card.wavesOriginX + half)) > half - 5000.0 || std::fabs(pz - (card.wavesOriginZ + half)) > half - 5000.0)
+		{
+			int const newX = (int)(std::floor((px - half) / cell) * cell), newZ = (int)(std::floor((pz - half) / cell) * cell);
+
+			if (card.wavesSize != 0)
+			{
+				// (held to the picture's own size either way: past it nothing of the old picture is left to carry over)
+				long long const shiftX = ((long long)newX - card.wavesOriginX) / (long long)cell, shiftZ = ((long long)newZ - card.wavesOriginZ) / (long long)cell;
+				card.wavesShiftX = (int)std::max<long long>(-2 * kAvPxTrailSize, std::min<long long>(2 * kAvPxTrailSize, card.wavesShiftX + shiftX));
+				card.wavesShiftZ = (int)std::max<long long>(-2 * kAvPxTrailSize, std::min<long long>(2 * kAvPxTrailSize, card.wavesShiftZ + shiftZ));
+			}
+
+			card.wavesOriginX = newX;
+			card.wavesOriginZ = newZ;
+			card.wavesSize = kAvPxTrailSize;
+		}
+
+		card.wavesOwed = std::min(card.wavesOwed + (seconds > 0.0 ? seconds : 0.0), 4.0 / 60.0);
+		card.bodies.clear();
+		std::vector<std::pair<double, AvPxBuildUpCardBody>> found;
+
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+			Gait gait;
+
+			if (!sb || !sb->DynPtr || !GaitOf((int)sb->I_SBtype, &gait))
+			{
+				continue;
+			}
+
+			double const x = sb->DynPtr->Position.vx, y = sb->DynPtr->Position.vy, z = sb->DynPtr->Position.vz;
+			WaveBody &was = waveBodies[sb];
+			bool const known = was.seen + 1 == waveFrames;
+			double const vx = known && seconds > 0.0001 ? (x - was.x) / seconds : 0.0, vz = known && seconds > 0.0001 ? (z - was.z) / seconds : 0.0;
+			double const speed = std::hypot(vx, vz);
+			was.x = x;
+			was.z = z;
+			was.seen = waveFrames;
+
+			if (speed > 50.0 && speed <= 20000.0 && found.size() < 4096)
+			{
+				found.push_back({ std::hypot(x - px, z - pz), { (float)x, (float)y, (float)z, (float)(gait.side + gait.width), (float)vx, (float)vz } });
+			}
+		}
+
+		std::sort(found.begin(), found.end(), [](std::pair<double, AvPxBuildUpCardBody> const &a, std::pair<double, AvPxBuildUpCardBody> const &b) { return a.first < b.first; });
+
+		for (size_t k = 0; k < found.size(); k++)
+		{
+			if ((int)card.bodies.size() < kAvPxCardMostBodies)
+			{
+				card.bodies.push_back(found[k].second);
+			}
+			else
+			{
+				card.bodiesPastCap++;
+			}
+		}
+
+		// (a body not seen for ten seconds of frames is forgotten, so the list never grows with the level's dead)
+		if (waveFrames % 600 == 0)
+		{
+			for (auto it = waveBodies.begin(); it != waveBodies.end();)
+			{
+				it = (waveFrames - it->second.seen > 600) ? waveBodies.erase(it) : std::next(it);
+			}
+		}
+	}
+
 	// Each frame: each ball's size and lean from the snow at its edge
 	void BallsFrame()
 	{
@@ -1370,6 +1469,12 @@ void AvPxBuildUp_Make()
 	AvPxTrail = AvPxTrailMap();
 	trailChange.clear();
 	walkers.clear();
+	waveBodies.clear();
+	waveFrames = 0;
+	AvPxBuildUpCardInputs.wavesSize = 0;
+	AvPxBuildUpCardInputs.wavesShiftX = AvPxBuildUpCardInputs.wavesShiftZ = 0;
+	AvPxBuildUpCardInputs.wavesOwed = 0.0;
+	AvPxBuildUpCardInputs.bodies.clear();
 	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
 
 	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
@@ -3662,6 +3767,7 @@ void AvPxBuildUp_Step(double seconds)
 	StepNow(seconds);
 	TellBuildUpCurve();
 	TrailFrame(seconds);
+	WavesFrame(seconds);
 	BallsFrame();
 
 	// the card's steps (AvPxBuildUpCard): counted by the same clock and the same limits as the processor's, and only counted here; the card takes them

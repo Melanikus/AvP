@@ -66,6 +66,12 @@ namespace
 		int fluxNow = 0;                      // which of the two holds the last step's
 		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and both pictures are made)
 		bool fluxRefused = false;             // the card wouldn't make them (said once): the water keeps the pair rule
+		IDirect3DTexture9 *waves[2] = { nullptr, nullptr };   // the waves bodies make in the water (snowCardWaves.psh; on the card alone): the one holding the last step's and the one a step writes
+		int wavesNow = 0;                     // which of the two holds the last step's
+		int wavesSize = 0;                    // their texels a side
+		bool wavesStarted = false;            // both were written at rest, and stepped since
+		bool wavesRefused = false;            // the card wouldn't make them, or the pass didn't load (said once): no waves
+		bool wavesSmooth = false;             // the card blends their format between texels (else the drawing reads them by the nearest: rings in 6 cm steps up close)
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -101,6 +107,9 @@ namespace
 		for (int f = 0; f < 2; f++) { if (c.flux[f]) { c.flux[f]->Release(); c.flux[f] = nullptr; } }
 		c.fluxOn = false;
 		c.fluxNow = 0;
+		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
+		c.wavesStarted = false;
+		c.wavesNow = 0;
 		if (c.kept) { c.kept->Release(); c.kept = nullptr; }
 		if (c.trail[0]) { c.trail[0]->Release(); c.trail[0] = nullptr; }
 		if (c.trail[1]) { c.trail[1]->Release(); c.trail[1] = nullptr; }
@@ -184,6 +193,34 @@ namespace
 		card.able = 1;
 		LogString("AvPx snow card: this card can step the snow (32-bit pictures to draw into, read by a vertex shader, and sent)");
 		return true;
+	}
+
+	// The format for the waves' pictures (snowCardWaves.psh): four 16-bit numbers when the card draws into it AND blends it between texels (the drawing then reads
+	// smooth rings), else four 32-bit ones read by the nearest texel, else none. Asked once
+	bool WavesFormat(LPDIRECT3DDEVICE9 device, D3DFORMAT *format, bool *smooth)
+	{
+		static int answer = 0;   // 0 not asked, 1 the 16-bit one, 2 the 32-bit one, -1 none
+
+		if (answer == 0)
+		{
+			IDirect3D9 *direct3d = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const asked = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode));
+			bool const half = asked && SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET | D3DUSAGE_QUERY_FILTER, D3DRTYPE_TEXTURE, D3DFMT_A16B16G16R16F));
+			bool const whole = asked && SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+
+			if (direct3d)
+			{
+				direct3d->Release();
+			}
+
+			answer = half ? 1 : (whole ? 2 : -1);
+		}
+
+		*format = answer == 1 ? D3DFMT_A16B16G16R16F : D3DFMT_A32B32G32R32F;
+		*smooth = answer == 1;
+		return answer > 0;
 	}
 
 	// Whether this card can draw into a four-number 32-bit picture (the water's flux): asked once
@@ -559,6 +596,18 @@ IDirect3DTexture9 *AvPxSnowCard_Flux()
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth)
+{
+	bool const there = AvPxSnowCard_On() && card.readMade && card.wavesStarted && card.waves[card.wavesNow] != nullptr;
+
+	if (smooth)
+	{
+		*smooth = there && card.wavesSmooth;
+	}
+
+	return there ? card.waves[card.wavesNow] : nullptr;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Shed()
 {
 	return (AvPxSnowCard_On() && card.readMade && card.shedMade) ? card.shed : nullptr;
@@ -679,6 +728,121 @@ void AvPxSnowCard_Step()
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
 		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells } }, 2, secondRing, 1);
 	card.readMade = done;
+
+	// THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh; the processor sends the window, its move, the time and the bodies: AvPxBuildUpCard). Two pictures made
+	// once for the window's size; a card that can't, or a pass that didn't load, has no waves, said once. Whole steps of 1/60 s only, at most 4 a frame (a long
+	// frame's waves lag; one long step would blow up); the window's move goes into the first step, and is stepped at once even when no time is owed, so the
+	// picture is never a frame behind the place the drawing is told
+	if (done && inputs.water && inputs.wavesSize > 0 && inputs.wavesSize <= kMostTrailSize && !card.wavesRefused && AvPxBuildUpModules.size() == 1)
+	{
+		if (!card.waves[0] || !card.waves[1] || card.wavesSize != inputs.wavesSize)
+		{
+			D3DFORMAT format = D3DFMT_A32B32G32R32F;
+			bool const can = d3d.snowCardWavesEffect != kNullEffectID && WavesFormat(device, &format, &card.wavesSmooth);
+
+			for (int f = 0; f < 2; f++)
+			{
+				if (card.waves[f]) { card.waves[f]->Release(); card.waves[f] = nullptr; }
+				card.waves[f] = can ? MakeTarget(device, inputs.wavesSize, inputs.wavesSize, format) : nullptr;
+			}
+
+			card.wavesSize = inputs.wavesSize;
+			card.wavesStarted = false;
+
+			if (!card.waves[0] || !card.waves[1])
+			{
+				for (int f = 0; f < 2; f++)
+				{
+					if (card.waves[f]) { card.waves[f]->Release(); card.waves[f] = nullptr; }
+				}
+
+				card.wavesRefused = true;
+				LogString(std::string("AvPx card material: the waves bodies make in the water are refused (") + (d3d.snowCardWavesEffect == kNullEffectID ? "snowCardWaves.psh didn't load" : (!can ? "this card can't draw into a four-number float picture" : "the card wouldn't make the pictures")) +
+				          "), so the water is not moved by who walks in it");
+			}
+			else
+			{
+				LogString("AvPx card material: the waves bodies make in the water: 2 pictures of " + std::string(card.wavesSmooth ? "A16B16G16R16F (blended between texels)" : "A32B32G32R32F (read by the nearest texel: rings in steps up close)") + ", " +
+				          std::to_string(card.wavesSize) + " x " + std::to_string(card.wavesSize) + " texels of " + std::to_string(kAvPxTrailCell) + " mm round the player");
+			}
+		}
+
+		if (card.waves[0] && card.waves[1])
+		{
+			AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
+			float const side = (float)map.cellSize;
+			float numbers[20][4] = {};
+			numbers[0][0] = (float)inputs.wavesOriginX;
+			numbers[0][1] = (float)inputs.wavesOriginZ;
+			numbers[0][2] = (float)kAvPxTrailCell;
+			numbers[0][3] = 1.0f / 60.0f;
+			numbers[1][0] = (float)map.originX;
+			numbers[1][1] = (float)map.originZ;
+			numbers[1][2] = card.cellsX > 0 && side > 0.0f ? 1.0f / ((float)card.cellsX * side) : 0.0f;
+			numbers[1][3] = card.cellsZ > 0 && side > 0.0f ? 1.0f / ((float)card.cellsZ * side) : 0.0f;
+			numbers[2][0] = (float)card.cellsX;
+			numbers[2][1] = (float)card.cellsZ;
+			numbers[2][2] = card.cellsX > 0 ? 1.0f / (float)card.cellsX : 0.0f;
+			numbers[2][3] = card.cellsZ > 0 ? 1.0f / (float)card.cellsZ : 0.0f;
+			size_t const bodies = inputs.bodies.size() < (size_t)kAvPxCardMostBodies ? inputs.bodies.size() : (size_t)kAvPxCardMostBodies;
+
+			for (size_t b = 0; b < bodies; b++)
+			{
+				AvPxBuildUpCardBody const &body = inputs.bodies[b];
+				numbers[4 + 2 * b][0] = body.x;
+				numbers[4 + 2 * b][1] = body.z;
+				numbers[4 + 2 * b][2] = body.y;
+				numbers[4 + 2 * b][3] = body.radius;
+				numbers[5 + 2 * b][0] = body.vx;
+				numbers[5 + 2 * b][1] = body.vz;
+			}
+
+			bool wavesDone = true;
+
+			if (!card.wavesStarted)
+			{
+				numbers[3][2] = 1.0f;   // every texel at rest
+
+				for (int f = 0; f < 2 && wavesDone; f++)
+				{
+					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 20, card.wavesSize, card.wavesSize);
+				}
+
+				numbers[3][2] = 0.0f;
+				card.wavesStarted = wavesDone;
+				card.wavesNow = 0;
+				inputs.wavesShiftX = inputs.wavesShiftZ = 0;   // (a picture at rest has nothing to carry over)
+			}
+
+			bool const moved = inputs.wavesShiftX != 0 || inputs.wavesShiftZ != 0;
+			int steps = (int)(inputs.wavesOwed * 60.0 + 1e-6);
+			steps = steps > 4 ? 4 : (steps < 1 && moved ? 1 : steps);
+			inputs.wavesOwed = inputs.wavesOwed - (double)steps / 60.0 > 0.0 ? inputs.wavesOwed - (double)steps / 60.0 : 0.0;
+
+			for (int k = 0; k < steps && wavesDone && card.wavesStarted; k++)
+			{
+				numbers[3][0] = k == 0 ? (float)inputs.wavesShiftX : 0.0f;
+				numbers[3][1] = k == 0 ? (float)inputs.wavesShiftZ : 0.0f;
+				numbers[3][3] = (float)bodies;
+				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 20, card.wavesSize, card.wavesSize);
+
+				if (wavesDone)
+				{
+					card.wavesNow = 1 - card.wavesNow;
+
+					if (k == 0)
+					{
+						inputs.wavesShiftX = inputs.wavesShiftZ = 0;
+					}
+				}
+			}
+
+			if (!wavesDone)
+			{
+				card.wavesStarted = false;   // a pass failed: start again at rest next frame
+			}
+		}
+	}
 
 	// THE TRAILS: their two pictures made for the window's size (at most kMostTrailSize a side), cleared at the start, then this frame's
 	bool trailDone = false;

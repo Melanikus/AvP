@@ -1,0 +1,106 @@
+// snowCardWaves.psh: THE WAVES BODIES MAKE IN THE WATER, one step. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+//
+// Asked for in these words, relayed: "we can use it to pass water deformation from player/creatures? I would like to see that on the water side". The
+// intent, ours: "Whoever walks through the water pushes it: rings spread from them, a wake follows them, and it dies down."
+//
+// A fine picture round the player (the snow trail's size: a texel a 6 cm square), two numbers a texel: x, how far the water's surface stands off its level
+// there (mm, up is more); y, how fast that is changing (mm a second). It is a look laid over the card's water (snowCardFall.psh): it takes nothing from
+// that field and gives it nothing. Each step:
+//   THE WINDOW'S MOVE: the picture follows the player by whole texels, so texel (x, z) takes the old (x + Mode.x, z + Mode.y), and what comes in at the
+//   edge is at rest;
+//   THE WAVE: a texel is pulled toward the mean of its four neighbours and keeps its motion. The waves' speed is shallow water's, sqrt(g x depth), from the
+//   card's own depth under the texel read smooth across its cells, HELD so that speed x step / texel is at most 0.7: past that a step would overshoot and the
+//   picture blow up, so a finer window or a longer step must keep this hold;
+//   IT DIES DOWN: a little everywhere (calm again in some seconds), faster over the last few mm of water (a ring dies on the shore; a hard 0 at the
+//   waterline would be a wall and send it back upside down), wholly in a band of a few texels inside the window's edge (no ring comes back at the player
+//   off the edge); a dry texel is at rest;
+//   THE BODIES: each one moving through water lifts the surface ahead of it and lets it down behind, by its speed and by how deep the water is there (a
+//   bump of its own size carried along with it: what a moving bump adds to each texel in a step). One standing still adds nothing.
+// The step is always the same length (snow_card_draw.cpp takes whole steps, never one long one). Every number written is held (a bad number is 0).
+
+#include "snowCard.fxh"   // (here c0 is the wave picture's own size)
+
+sampler2D Waves : register(s0);   // the picture now
+sampler2D Depth : register(s1);   // the card's water, mm, a texel a cell of the build-up's map
+sampler2D Cells : register(s2);   // a: each cell's ground y (a body counts only near the ground the water lies on)
+
+float4 Window : register(c1);     // x, y: the world x and z of texel (0, 0)'s low corner; z: a texel's side, mm; w: the step, seconds
+float4 MapPlace : register(c2);   // x, y: the map's corner in the world; z, w: 1 over its width and its length, mm
+float4 MapSize : register(c3);    // the map's cells across and along; 1 over each
+float4 Mode : register(c4);       // x, y: texels the window moved since the last step; z: 1 to write every texel at rest (the start); w: how many bodies
+float4 Bodies[16] : register(c5); // two a body: its middle's x and z, its feet's y, its radius (mm); then its speed along x and z, mm a second
+
+static const float kGravity = 9810.0f;      // mm a second a second
+static const float kMostCourant = 0.7f;     // the most speed x step / texel (two ways: under 0.707 a step never overshoots)
+static const float kCalmPerSecond = 0.4f;   // the share of a wave's motion lost a second everywhere (calm in about 2.5 s)
+static const float kShorePerSecond = 6.0f;  // and more, up to this, over the last kShoreDepth of water
+static const float kShoreDepth = 5.0f;      // mm
+static const float kEdgeBand = 8.0f;        // texels inside the window's edge where everything is brought to rest
+static const float kBodySwell = 15.0f;      // mm: the height of the bump a body carries in water as deep as kBodyDeep or deeper
+static const float kBodyDeep = 200.0f;      // mm
+static const float kBodyNear = 1500.0f;     // mm: a body's feet this far or less from the ground under the water count (one on a bridge over it doesn't)
+
+// the picture's two numbers at a texel, as they were before the window's move; at rest off the picture
+float2 Was(float2 texel)
+{
+    float2 from = texel + Mode.xy;
+    return OnMap(from) ? tex2Dlod(Waves, AtCell(from)).xy : float2(0.0f, 0.0f);
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    if (Mode.z > 0.5f)
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float2 texel = floor(pixel);
+    float2 world = Window.xy + (texel + 0.5f) * Window.z;
+
+    // the card's water under the texel, blended from its four nearest cells by hand (a card reads a 32-bit picture by the nearest texel only); none off the map
+    float2 uv = (world - MapPlace.xy) * MapPlace.zw;
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float a = tex2Dlod(Depth, float4(low, 0.0f, 0.0f)).r, b = tex2Dlod(Depth, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(Depth, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f)).r, d = tex2Dlod(Depth, float4(low + MapSize.zw, 0.0f, 0.0f)).r;
+    bool onMap = uv.x > 0.0f && uv.y > 0.0f && uv.x < 1.0f && uv.y < 1.0f;
+    float depth = onMap ? lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) : 0.0f;
+
+    if (!(depth > 0.1f))
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);   // dry: at rest
+    }
+
+    float step = clamp(Window.w, 0.0f, 0.05f);
+    float side = max(Window.z, 1.0f);
+    float2 here = Was(texel);
+    float around = Was(texel + float2(1.0f, 0.0f)).x + Was(texel + float2(-1.0f, 0.0f)).x + Was(texel + float2(0.0f, 1.0f)).x + Was(texel + float2(0.0f, -1.0f)).x;
+    float speed = min(sqrt(kGravity * depth), kMostCourant * side / max(step, 0.0001f));
+    float rate = here.y + speed * speed * (around - 4.0f * here.x) / (side * side) * step;
+    float offset = here.x;
+
+    // the bodies
+    float ground = tex2Dlod(Cells, float4(uv, 0.0f, 0.0f)).a;
+
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float4 body = Bodies[2 * k];
+        float2 moves = Bodies[2 * k + 1].xy;
+        float2 from = world - body.xy;
+        float radius = max(body.w, 30.0f);
+        float bump = exp(-dot(from, from) / (radius * radius));
+        float counts = (k < Mode.w && abs(body.z - ground) <= kBodyNear) ? 1.0f : 0.0f;
+        offset += counts * kBodySwell * saturate(depth / kBodyDeep) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
+    }
+
+    float keeps = saturate(1.0f - step * (kCalmPerSecond + kShorePerSecond * (1.0f - saturate(depth / kShoreDepth))));
+    float edge = min(min(texel.x, texel.y), min(Size.x - 1.0f - texel.x, Size.y - 1.0f - texel.y));
+    float band = saturate(edge / kEdgeBand);
+    rate *= keeps * band;
+    offset = (offset + rate * step) * band * (1.0f - 0.05f * step);
+
+    rate = (rate == rate) ? clamp(rate, -5000.0f, 5000.0f) : 0.0f;
+    offset = (offset == offset) ? clamp(offset, -300.0f, 300.0f) : 0.0f;
+    return float4(offset, rate, 0.0f, 0.0f);
+}

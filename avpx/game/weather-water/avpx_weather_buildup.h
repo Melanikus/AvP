@@ -199,6 +199,17 @@ struct AvPxBuildUpCardStamp
 
 int const kAvPxCardMostStamps = 1024;   // stamps sent to the card in one frame at most (the processor's own caps keep a frame far under it)
 
+// ONE BODY MOVING THROUGH THE WATER, as the card is sent it each frame (AvPxBuildUpCard's bodies; snowCardWaves.psh): the player or a character, where it is and how
+// fast it goes along the ground. The card lifts the water's surface ahead of it and lets it down behind, where there is water under it; nothing comes back
+struct AvPxBuildUpCardBody
+{
+	float x, y, z;               // its middle's x and z and its feet's y, world units
+	float radius;                // mm
+	float vx, vz;                // its speed along the ground, mm a second
+};
+
+int const kAvPxCardMostBodies = 8;      // bodies sent to the card in one frame at most: the nearest the player (the rest counted)
+
 // THE BUILD-UP ON THE CARD (2026-12-22, asked for in these words: "I want our vertex shader to be a vertex shader and do all this stuff on GPU and we
 // just send data to update and never download back"). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
 // by passes over pictures a texel a cell (avpx/renderer/shared/snow_card_draw.cpp, shaders/hlsl/snowCard*.psh), so the snow there never comes back to
@@ -235,6 +246,15 @@ struct AvPxBuildUpCard
 	long long stampsDropped = 0;
 	int trailShiftX = 0, trailShiftZ = 0;       // texels the trail's window moved since the card last took it (its texel (x, z) is now the old (x + shiftX, z + shiftZ))
 	double trailFill = 0.0;                     // mm the prints have filled back since the card last took it (15% of the snowfall's rate; a rim settles at 10%)
+
+	// THE WAVES BODIES MAKE IN THE WATER (water on the card; snowCardWaves.psh): a fine picture round the player, the snow trail's own size (kAvPxTrailSize texels of
+	// kAvPxTrailCell), that the card steps as waves. The processor sends only where the window is, how far it moved, how much time to step, and this frame's bodies
+	int wavesSize = 0;                          // the picture's texels a side; 0: none (not water, or no player yet)
+	int wavesOriginX = 0, wavesOriginZ = 0;     // world x, z of the low corner of its texel (0, 0)
+	int wavesShiftX = 0, wavesShiftZ = 0;       // texels the window moved since the card last took it
+	double wavesOwed = 0.0;                     // seconds of waves the card hasn't stepped yet (held to a few steps: after a long frame the waves only lag)
+	std::vector<AvPxBuildUpCardBody> bodies;    // this frame's, at most kAvPxCardMostBodies
+	long long bodiesPastCap = 0;
 };
 extern AvPxBuildUpCard AvPxBuildUpCardInputs;
 

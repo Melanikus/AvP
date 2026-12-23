@@ -260,6 +260,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardTrailEffect = d3d.effectSystem->Add("snowCardTrail", "shadowBlur.vsh", "snowCardTrail.psh", d3d.mainDecl);
 	// (the snow shed over each lip in a step, for the dusty stream; a folder or card without it: no stream, the build-up the same)
 	d3d.snowCardFluxEffect = d3d.effectSystem->Add("snowCardFlux", "shadowBlur.vsh", "snowCardFlux.psh", d3d.mainDecl);
+	d3d.snowCardWavesEffect = d3d.effectSystem->Add("snowCardWaves", "shadowBlur.vsh", "snowCardWaves.psh", d3d.mainDecl);
 	d3d.snowCardShedEffect = d3d.effectSystem->Add("snowCardShed", "shadowBlur.vsh", "snowCardShed.psh", d3d.mainDecl);
 	// the dusty stream's curtains over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
 	d3d.snowCurtainEffect = d3d.effectSystem->Add("snowCurtain", "floodSnowCurtain.vsh", "floodSnowCurtain.psh", d3d.snowCurtainDecl);

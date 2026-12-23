@@ -90,6 +90,8 @@ sampler2D Cells : register(s4);       // the cells' picture the card was sent (A
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
 float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp
+sampler2D BodyWaves : register(s6);   // the waves bodies make in the water (snowCardWaves.psh): x how far the surface stands off its level, mm (up is more), a texel a 6 cm square round the player
+float4 WavesPlace : register(c12);   // x, y: the world x and z of that picture's low corner; z: 1 over its side in mm (0: none); w: one texel of it, of its own 0 to 1
 float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
@@ -278,6 +280,23 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float rising = saturate(dot(depthRise, along) / 0.02f);
         float shooting = smoothstep(0.25f, 1.0f, waterSpeed / sqrt(9810.0f * max(depth, 0.1f)));
         foam = max(foam, rising * shooting * smoothstep(0.30f, 0.60f, lerp(noiseB, noiseA, weightA)));
+    }
+
+    // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
+    // walks through the water, from the card's fine picture round the player. Here they tilt the water's light by the surface's rise across the picture's
+    // texels (a rise of a mm a mm is 45 degrees); the corners are not moved yet, so they show as light, not as shape
+    if (water && WavesPlace.z > 0.0f)
+    {
+        float2 onWaves = (In.World.xz - WavesPlace.xy) * WavesPlace.z;
+
+        if (onWaves.x > 0.0f && onWaves.y > 0.0f && onWaves.x < 1.0f && onWaves.y < 1.0f)
+        {
+            float one = WavesPlace.w;
+            float east = tex2Dlod(BodyWaves, float4(onWaves + float2(one, 0.0f), 0.0f, 0.0f)).x, west = tex2Dlod(BodyWaves, float4(onWaves - float2(one, 0.0f), 0.0f, 0.0f)).x;
+            float south = tex2Dlod(BodyWaves, float4(onWaves + float2(0.0f, one), 0.0f, 0.0f)).x, north = tex2Dlod(BodyWaves, float4(onWaves - float2(0.0f, one), 0.0f, 0.0f)).x;
+            float2 rises = float2(east - west, south - north) * (0.5f * WavesPlace.z / max(one, 0.000001f));   // mm a mm: over two texels' sides
+            waterNormal = normalize(waterNormal - float3(rises.x, 0.0f, rises.y) * 1.5f);   // (up is -y: a surface rising along x leans its up toward -x)
+        }
     }
 
     // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)

@@ -3233,6 +3233,7 @@ void AvPxFloodSnow_DrawOnCard()
 	R_SetTexture(3, NO_TEXTURE);   // stage 3 the card's own depth (with the cut), the same way
 	R_SetTexture(4, NO_TEXTURE);   // stage 4 the card's cells (with the cut), the same way
 	R_SetTexture(5, NO_TEXTURE);   // stage 5 the water's flux, the same way
+	R_SetTexture(6, NO_TEXTURE);   // stage 6 the waves bodies make in the water, the same way
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -3330,8 +3331,9 @@ void AvPxFloodSnow_DrawOnCard()
 		// nearest; every shader reads its four nearest texels by hand anyway)
 		// (and the card's cells picture, the pixel shader's stage 4 and the vertex shader's fourth sampler, the same way: the card's depth is read on the floor's own ground)
 		// (and the water's flux, the pixel shader's stage 5, the same way: it is read by hand from its four nearest texels)
-		int const samplerCount = 10;
-		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2, 4, D3DVERTEXTEXTURESAMPLER3, 5 };
+		// (and the waves bodies make in the water, the pixel shader's stage 6: by the nearest here, and blended where the card can, set where it is bound)
+		int const samplerCount = 11;
+		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2, 4, D3DVERTEXTEXTURESAMPLER3, 5, 6 };
 		DWORD samplerWas[samplerCount][5];
 
 		for (int s = 0; s < samplerCount; s++)
@@ -3557,6 +3559,16 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetPixelShaderConstantF(10, fluxLook, 1);
 				float const fluxMore[4] = { cardInputs.sheenFromMms, cardInputs.capMm, 0.0f, 0.0f };   // floodSnowSnow.psh's FluxMore c11: the sheen's own floor; the most water a cell holds
 				device->SetPixelShaderConstantF(11, fluxMore, 1);
+				// the waves bodies make in the water (floodSnowSnow.psh: BodyWaves at stage 6, WavesPlace c12): the card's fine picture round the player, blended between
+				// texels where the card can; none without water or before its first step
+				bool wavesSmooth = false;
+				IDirect3DTexture9 *const groundWaves = (water && depthFromCard && cardInputs.wavesSize > 0) ? AvPxSnowCard_Waves(&wavesSmooth) : nullptr;
+				float const wavesSide = (float)cardInputs.wavesSize * (float)kAvPxTrailCell;
+				float const wavesPlace[4] = { (float)cardInputs.wavesOriginX, (float)cardInputs.wavesOriginZ, groundWaves && wavesSide > 0.0f ? 1.0f / wavesSide : 0.0f, groundWaves ? 1.0f / (float)cardInputs.wavesSize : 0.0f };
+				device->SetTexture(6, groundWaves);
+				device->SetSamplerState(6, D3DSAMP_MINFILTER, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+				device->SetSamplerState(6, D3DSAMP_MAGFILTER, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+				device->SetPixelShaderConstantF(12, wavesPlace, 1);
 
 				if (water)
 				{
@@ -4009,6 +4021,7 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetTexture(3, NULL);
 		device->SetTexture(4, NULL);
 		device->SetTexture(5, NULL);
+		device->SetTexture(6, NULL);
 
 		for (int s = 0; s < samplerCount; s++)
 		{

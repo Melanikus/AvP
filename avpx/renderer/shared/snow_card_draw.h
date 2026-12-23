@@ -31,6 +31,11 @@ IDirect3DTexture9 *AvPxSnowCard_Cells();
 // THE WATER'S FLUX (card_material.h, snowCardFlux.psh): what each cell sent toward +x, -x, +z and -z in the last step (A32B32G32R32F, mm of depth a step, read without filtering), the ground's pixel
 // shader reads it for the speed. Null unless the card has water with momentum this level and made the pictures; then the water keeps the pair rule. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Flux();
+
+// THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh): a fine picture round the player (AvPxBuildUpCardInputs says where: wavesOriginX, wavesOriginZ, wavesSize texels of
+// kAvPxTrailCell), x how far the water's surface stands off its level there (mm, up is more), y how fast that changes. *smooth: whether the card blends it between texels (else it
+// is to be read by the nearest). Null when there are none (not water, the card refused, or not stepped yet). Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth);
 #endif
 
 #endif
