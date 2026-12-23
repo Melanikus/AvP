@@ -96,6 +96,24 @@ struct AvPxBuildUpFloor
 
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 
+// THE ROCK (2026-12-23, ours: "The rock's snow is one sheet from its top over its rim down to its foot."). A face that is steeper than a floor (up under
+// 0.575) but not upright (up from kAvPxRockFromUp) is part of the rock, not a wall: it is no side snow's, and it joins the ground's own floors, the ones
+// the sky cut and the ground mesh are made from (flood_snow_source.cpp), so the plateau's snow runs on over the rim down the face. It is in no map cell
+// (the cells, their grounds, the lips and the field stay as they were). Made once, at the level's start, with the walls
+float const kAvPxRockFromUp = 0.0175f;        // a face whose up part is under this (1 degree off upright) is a wall: side snow, as ever
+int const kAvPxBuildUpMostRocks = 65536;
+
+struct AvPxBuildUpRock
+{
+	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
+	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
+	int faceX, faceY, faceZ;     // the way it faces, read as a floor's facing is (the ground's planes divide by faceY), but in its SLOPE form: faceY is -1000 and
+	                             // faceX, faceZ are the change of y over a metre along x and along z, in mm (so 57000 for a face 1 degree off upright). A unit
+	                             // facing in thousandths would put such a face's plane 3% out: 15 cm over a 5 m face
+};
+
+extern std::vector<AvPxBuildUpRock> AvPxBuildUpRocks;
+
 // One wall the snow can cling to and drift against: a polygon of the level standing up (a wall, by the alien ways' kinds), whose foot stands on an
 // open cell: the cell 50 cm out in front of its lowest edge is open, with its ground within 50 cm of that edge. Made once, at the level's start
 int const kAvPxBuildUpMostWalls = 16384;
