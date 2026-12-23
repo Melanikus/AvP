@@ -630,8 +630,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();",
-					"to": "return AvP.Network == I_No_Network && PlayerKeysCanAct();"
+					"from": "return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();",
+					"to": "return Net_NobodyElseCanBeHere() && PlayerKeysCanAct();"
 				}
 			]
 		},
@@ -650,7 +650,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)",
+					"from": "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())",
 					"to": "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal)"
 				}
 			]

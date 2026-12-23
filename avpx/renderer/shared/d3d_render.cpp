@@ -519,6 +519,10 @@ static bool surfaceNormalsWereWrittenThisFrame = false;
 // What's on the game's list, for the NORMAL LINES view: see NoteCornersForNormalLines. J turns it on, which takes -dev, and a network game turns it off. Three numbers for each corner.
 int NormalLinesOn = 0;
 
+// Whether nobody else can be in this game: single player, or a skirmish with no socket open and nobody else in its list (networking.h, net_alone.h).
+// The developer's keys and views ask it, so they work in a skirmish played alone and stay off with anyone else in the game
+extern bool Net_NobodyElseCanBeHere();
+
 struct NormalLinesPolygon
 {
 	uint32_t firstVertex;   // its first corner's place in the game's list of vertices, and so in the list of normals
@@ -14187,10 +14191,11 @@ static bool PlayerKeysCanAct()
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
-// And a developer's key? Only with -dev as well, and not in a network game.
+// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish played alone. A skirmish counts
+// as a network game but opens no network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
 static bool DevKeysCanAct()
 {
-	return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();
+	return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();
 }
 
 // Adds what the fixed buffer gave the surface pass on this frame: the same ranges SurfaceStatic_Draw drew. Every number that says where to look is checked against the lists, even though they were made together.
@@ -15084,7 +15089,7 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 static void DrawAlienWays()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)
+	if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15187,7 +15192,7 @@ static void DrawAlienWays()
 static void DrawNormalLines()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)
+	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15370,7 +15375,7 @@ static float const shadowSurfaceBiasAsBuilt = ShadowSurfaceBias;
 
 static void KeepDeveloperToolsOutOfNetworkGames()
 {
-	if (AvP.Network == I_No_Network)
+	if (Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -16737,7 +16742,7 @@ float ReliefDepthNow = kReliefDepthAtStart;
 // In a network game a flip would show a player nothing they shouldn't see, but these are developers' tools, and the same rule keeps them all simple. See view_switches.h.
 static bool ReliefToolsCanAct(char const *name)
 {
-	if (DevMode && AvP.Network == I_No_Network)
+	if (DevMode && Net_NobodyElseCanBeHere())
 	{
 		return true;
 	}

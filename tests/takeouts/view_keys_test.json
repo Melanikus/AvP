@@ -330,7 +330,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();",
+					"from": "return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();",
 					"to": "return DevMode && PlayerKeysCanAct();"
 				}
 			]
@@ -340,8 +340,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();",
-					"to": "return AvP.Network == I_No_Network && PlayerKeysCanAct();"
+					"from": "return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();",
+					"to": "return Net_NobodyElseCanBeHere() && PlayerKeysCanAct();"
 				}
 			]
 		},
