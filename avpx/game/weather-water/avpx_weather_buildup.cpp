@@ -4095,6 +4095,33 @@ bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
 	return GroundAtIn(keptGround, x, z, groundY);
 }
 
+int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
+{
+	if (!waterMaterial || AvPxBuildUpModules.size() != 1 || !underCover.made)
+	{
+		return 0;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+
+	if (cells == 0 || m.cellSize <= 0 || m.open.size() != cells || m.groundY.size() != cells || underCover.has1.size() != cells || !(x == x) || !(z == z))
+	{
+		return 0;
+	}
+
+	double const inX = std::floor((x - (double)m.originX) / (double)m.cellSize), inZ = std::floor((z - (double)m.originZ) / (double)m.cellSize);
+
+	if (!(inX >= 0.0) || !(inZ >= 0.0) || !(inX < (double)m.cellsX) || !(inZ < (double)m.cellsZ))
+	{
+		return 0;
+	}
+
+	size_t const c = (size_t)inZ * (size_t)m.cellsX + (size_t)inX;
+
+	return AvPxUnderCover_SheetOfPlace(m.open[c] != 0, (double)m.groundY[c], underCover.has1[c] != 0, y, margin);
+}
+
 bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double outZ)
 {
 	return DropsAwayIn(keptGround, x, z, edgeY, outX, outZ, nullptr);

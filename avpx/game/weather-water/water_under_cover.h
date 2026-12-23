@@ -258,6 +258,22 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 	return true;
 }
 
+// WHICH SHEET HOLDS THE WATER ROUND A PLACE (2026-12-23, asked about in these words, relayed: "The underwater shader doesn't work indoors too"). The look under
+// the water asks the card for the pool's level where the eye is, and it asked the first sheet alone: in a room the eye lies metres under that sheet's ground
+// (the roof's top), so it found no pool and a flooded corridor looked dry from inside the water. The second sheet's water is the one round a place when the
+// place's cell has a ground under cover and the place lies under the cell's first ground by more than `margin` (y grows down: under is a larger y), or the
+// cell has no first ground at all; else the first sheet's. margin: how far under the first ground its own pool still counts for the asker (the look's reach
+// past which the first sheet says nothing anyway), so the two sheets hand over exactly where the first stops. 0 the first sheet, 1 the second
+inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool hasSecond, double placeY, double margin)
+{
+	if (!hasSecond || !(placeY == placeY) || !(margin == margin))
+	{
+		return 0;
+	}
+
+	return (!hasFirst || !(firstGroundY == firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
+}
+
 // How many grounds under cover have no partner on any side: found by the second line, but no water can reach them (a shelf, a ledge in a room, a room behind walls)
 inline long long AvPxUnderCover_Alone(AvPxUnderCoverLinks const &links, std::vector<uint8_t> const &has1)
 {

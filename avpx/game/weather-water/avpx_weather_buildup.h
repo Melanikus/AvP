@@ -305,6 +305,11 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
 
+// WHICH OF THE WATER'S TWO SHEETS HOLDS THE WATER ROUND A PLACE (water_under_cover.h AvPxUnderCover_SheetOfPlace): 1 where the place (world units, y down) lies
+// in a cell with a ground under cover and under that cell's first ground by more than `margin`; else 0: also with no map, no second sheet this level, or a
+// place that is no number or off the map. For the look under the water, which asks the sheet the eye is in
+int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin);
+
 // THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
 // first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
 // face there)
