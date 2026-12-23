@@ -2984,6 +2984,13 @@ namespace
 		device->SetVertexShaderConstantF(14, more, 1);
 		device->SetVertexShaderConstantF(15, mapPlace, 1);
 		device->SetVertexShaderConstantF(16, mapSize, 1);
+		// THE MATERIAL, for the landing (snowStream.fxh StreamLandY): with water the curtain lands on the water's own drawn top (its film or its pool's level), so it takes the
+		// numbers the ground's corners take (floodSnowGround.vsh c18: water, the film's cap, the pool's depth scale)
+		{
+			AvPxCardMaterialNumbers const landingNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
+			float const landingMaterial[4] = { AvPxCardWater_On() ? 1.0f : 0.0f, landingNumbers.liftCap, landingNumbers.poolDepth, 0.0f };
+			device->SetVertexShaderConstantF(18, landingMaterial, 1);
+		}
 		device->SetPixelShaderConstantF(30, tint, 1);
 
 		// THE CURTAIN'S SOFT FADE where it meets what is behind it needs the frame's depth as a picture: the fog's (height_fog.h HeightFog_LendDepth), there only
