@@ -27,30 +27,25 @@ inline bool &AvPxSnowAlphaTest_On()
 
 // THE VIEW'S NAME IN THE TEST VIEW (2026-12-23, asked about in these words, relayed: "There is a J mode that doesn't name"). The view key's places say their name
 // on the screen with the HUD's message, and the test view puts its kept frame back over the HUD: its two places (SNOW ALPHA TEST, WATER MOTION) showed no name. So
-// for a few seconds after the key lands on one of them the put-back LEAVES THE MESSAGE'S CORNER of the screen alone: the HUD's messages are written from the top
-// left down. The corner is ours: the left half of the top third (the message is one line under the top; unproven until seen on a screen, so it is wide). A picture
-// taken inside those seconds carries the corner as the game drew it (the level, the HUD and the name), not the test's colours; a run that never presses the key
-// (every measured run: the launch word) is never changed.
-// The parts of a width x height frame that are put back while the corner is left: at most two, each left, top, right, bottom (right and bottom not included). With
-// a frame too small to share out (under 8 a side), or a size that is none, one part: the whole frame, or nothing for no size. Returns how many
-inline int AvPxSnowAlphaTest_PartsRoundTheMessage(long width, long height, long parts[2][4])
+// for a few seconds after the key lands on one of them the put-back LEAVES THE MESSAGE'S BAND of the screen alone: the top sixth, from side to side. The HUD writes
+// an on-screen message in the middle of the top edge (seen in the team's pictures of another message: a line 8 high at the top of a picture 540 high, centred), so a
+// band across the top holds the name whatever its length; a sixth is ours, room for a few lines (unproven for this message until seen on a screen). A picture taken
+// inside those seconds carries the band as the game drew it (the level, the HUD and the name), not the test's colours; a run that never presses the key (every
+// measured run: the launch word) is never changed.
+// The part of a width x height frame that is put back while the band is left: left, top, right, bottom (right and bottom not included). A frame too small to share
+// out (under 8 a side) is put back whole. False, and the part untouched, for a size that is none
+inline bool AvPxSnowAlphaTest_PartUnderTheMessage(long width, long height, long part[4])
 {
 	if (width <= 0 || height <= 0)
 	{
-		return 0;
+		return false;
 	}
 
-	if (width < 8 || height < 8)
-	{
-		parts[0][0] = 0; parts[0][1] = 0; parts[0][2] = width; parts[0][3] = height;
-		return 1;
-	}
-
-	long const cornerRight = width / 2, cornerBottom = height / 3;
-
-	parts[0][0] = cornerRight; parts[0][1] = 0; parts[0][2] = width; parts[0][3] = height;         // the right half, top to bottom
-	parts[1][0] = 0; parts[1][1] = cornerBottom; parts[1][2] = cornerRight; parts[1][3] = height;   // the left half under the corner
-	return 2;
+	part[0] = 0;
+	part[1] = (width < 8 || height < 8) ? 0 : height / 6;   // under the band
+	part[2] = width;
+	part[3] = height;
+	return true;
 }
 
 int const kAvPxSnowAlphaTestNameSeconds = 3;   // ours: a second longer than the HUD keeps a message (huddefs.h ON_SCREEN_MESSAGE_LIFETIME, 2 s)
@@ -131,7 +126,7 @@ inline bool AvPxSnowProbe_Read(const char *text, float *x, float *z)
 void AvPxSnowAlphaTest_PaintTheLevelRed();    // d3d_render.cpp, just before the snow (flood_snow_draw.cpp)
 void AvPxSnowAlphaTest_KeepTheFrame();        // just after the snow
 void AvPxSnowAlphaTest_PutTheFrameBack();     // d3_func.cpp R_EndScene, before the scene ends
-void AvPxSnowAlphaTest_LeaveTheMessage();     // the view key landed on a place of the test view: the message's corner is left alone for kAvPxSnowAlphaTestNameSeconds
+void AvPxSnowAlphaTest_LeaveTheMessage();     // the view key landed on a place of the test view: the message's band is left alone for kAvPxSnowAlphaTestNameSeconds
 #else
 inline void AvPxSnowAlphaTest_PaintTheLevelRed() {}
 inline void AvPxSnowAlphaTest_KeepTheFrame() {}

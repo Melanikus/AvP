@@ -4350,7 +4350,7 @@ namespace
 {
 	IDirect3DSurface9 *alphaTestFrame = nullptr;   // the frame right after the snow, a picture on the card alone (let go before a reset)
 	bool alphaTestFrameKept = false;               // kept this frame, to be put back at its end
-	int64_t alphaTestMessageUntil = 0;             // Platform_Ticks until which the put-back leaves the message's corner alone (snow_tint.h); 0: not asked
+	int64_t alphaTestMessageUntil = 0;             // Platform_Ticks until which the put-back leaves the message's band alone (snow_tint.h); 0: not asked
 	bool alphaTestHookAdded = false;
 	int alphaTestHolder = 0;
 	bool toldAlphaTest = false;
@@ -4503,20 +4503,17 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 
 		if (SUCCEEDED(screen->GetDesc(&size)) && SUCCEEDED(alphaTestFrame->GetDesc(&kept)) && size.Width == kept.Width && size.Height == kept.Height)
 		{
-			// for a few seconds after the view key lands on a place of this view, everything but the message's corner (snow_tint.h); a card that refuses a part
-			// (a copy in parts onto its kind of screen) gets the whole frame as before, and the name is not seen: the test view comes first
+			// for a few seconds after the view key lands on a place of this view, everything but the message's band (snow_tint.h); a card that refuses a part of
+			// a frame (a copy of a part onto its kind of screen) gets the whole frame as before, and the name is not seen: the test view comes first
 			bool inParts = false;
 
 			if (alphaTestMessageUntil != 0 && Platform_Ticks() < alphaTestMessageUntil)
 			{
-				long parts[2][4];
-				int const count = AvPxSnowAlphaTest_PartsRoundTheMessage((long)size.Width, (long)size.Height, parts);
+				long under[4];
 
-				inParts = count == 2;
-
-				for (int p = 0; inParts && p < count; p++)
+				if (AvPxSnowAlphaTest_PartUnderTheMessage((long)size.Width, (long)size.Height, under))
 				{
-					RECT const part = { parts[p][0], parts[p][1], parts[p][2], parts[p][3] };
+					RECT const part = { under[0], under[1], under[2], under[3] };
 
 					inParts = SUCCEEDED(device->StretchRect(alphaTestFrame, &part, screen, &part, D3DTEXF_NONE));
 				}

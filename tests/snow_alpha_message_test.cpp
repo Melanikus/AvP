@@ -1,6 +1,6 @@
-// The test for the corner the snow's colour test view leaves alone so that the view key's message can be read (avpx/game/weather-water/snow_tint.h
-// AvPxSnowAlphaTest_PartsRoundTheMessage). What must hold: the parts put back and the corner left are the whole frame with nothing twice; the corner is the left half
-// of the top third; no part reaches outside the frame; a frame too small to share out is put back whole; a size that is none puts nothing back.
+// The test for the band the snow's colour test view leaves alone so that the view key's message can be read (avpx/game/weather-water/snow_tint.h
+// AvPxSnowAlphaTest_PartUnderTheMessage). What must hold: the part put back is everything under the top sixth, from side to side, and nothing of the band; it never
+// reaches outside the frame; a frame too small to share out is put back whole; a size that is none puts nothing back.
 // Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
 
 #include <stdio.h>
@@ -22,19 +22,6 @@ static void Check(bool good, std::string const &what)
 	}
 }
 
-// How many of the parts hold the pixel (x, y)
-static int Holding(long parts[2][4], int count, long x, long y)
-{
-	int holding = 0;
-
-	for (int p = 0; p < count; p++)
-	{
-		holding += (x >= parts[p][0] && x < parts[p][2] && y >= parts[p][1] && y < parts[p][3]) ? 1 : 0;
-	}
-
-	return holding;
-}
-
 int main()
 {
 	long const sizes[5][2] = { { 2560, 1440 }, { 1920, 1080 }, { 640, 480 }, { 1001, 701 }, { 8, 8 } };
@@ -42,36 +29,22 @@ int main()
 	for (int s = 0; s < 5; s++)
 	{
 		long const width = sizes[s][0], height = sizes[s][1];
-		long parts[2][4] = {};
-		int const count = AvPxSnowAlphaTest_PartsRoundTheMessage(width, height, parts);
-		bool inside = count == 2, once = true, cornerLeft = true;
+		long part[4] = { -1, -1, -1, -1 };
+		bool const made = AvPxSnowAlphaTest_PartUnderTheMessage(width, height, part);
 
-		for (int p = 0; p < count; p++)
-		{
-			inside = inside && parts[p][0] >= 0 && parts[p][1] >= 0 && parts[p][2] <= width && parts[p][3] <= height && parts[p][0] < parts[p][2] && parts[p][1] < parts[p][3];
-		}
-
-		for (long y = 0; y < height; y++)
-		{
-			for (long x = 0; x < width; x++)
-			{
-				bool const corner = x < width / 2 && y < height / 3;
-				int const holding = Holding(parts, count, x, y);
-
-				once = once && holding <= 1;
-				cornerLeft = cornerLeft && holding == (corner ? 0 : 1);
-			}
-		}
-
-		Check(inside && once && cornerLeft, std::to_string(width) + " x " + std::to_string(height) + ": two parts inside the frame, every pixel outside the left half of the top third put back once, none inside it");
+		Check(made && part[0] == 0 && part[2] == width && part[3] == height && part[1] == height / 6 && part[1] >= 1 && part[1] < height,
+			std::to_string(width) + " x " + std::to_string(height) + ": the part put back runs from side to side, from a sixth of the way down to the bottom, inside the frame");
 	}
 
 	{
-		long parts[2][4] = {};
-		Check(AvPxSnowAlphaTest_PartsRoundTheMessage(7, 500, parts) == 1 && parts[0][0] == 0 && parts[0][1] == 0 && parts[0][2] == 7 && parts[0][3] == 500, "a frame under 8 across is put back whole");
-		Check(AvPxSnowAlphaTest_PartsRoundTheMessage(500, 7, parts) == 1 && parts[0][2] == 500 && parts[0][3] == 7, "and one under 8 down");
-		Check(AvPxSnowAlphaTest_PartsRoundTheMessage(0, 500, parts) == 0 && AvPxSnowAlphaTest_PartsRoundTheMessage(500, -3, parts) == 0, "a size that is none puts nothing back");
-		Check(kAvPxSnowAlphaTestNameSeconds >= 3 && kAvPxSnowAlphaTestNameSeconds <= 10, "the corner is left for a few seconds: no shorter than the HUD keeps a message (2 s), no longer than 10");
+		long part[4] = { -1, -1, -1, -1 };
+		Check(AvPxSnowAlphaTest_PartUnderTheMessage(7, 500, part) && part[0] == 0 && part[1] == 0 && part[2] == 7 && part[3] == 500, "a frame under 8 across is put back whole");
+		Check(AvPxSnowAlphaTest_PartUnderTheMessage(500, 7, part) && part[1] == 0 && part[2] == 500 && part[3] == 7, "and one under 8 down");
+
+		long kept[4] = { 11, 22, 33, 44 };
+		Check(!AvPxSnowAlphaTest_PartUnderTheMessage(0, 500, kept) && !AvPxSnowAlphaTest_PartUnderTheMessage(500, -3, kept) && kept[0] == 11 && kept[1] == 22 && kept[2] == 33 && kept[3] == 44,
+			"a size that is none puts nothing back and leaves the part as it was");
+		Check(kAvPxSnowAlphaTestNameSeconds >= 3 && kAvPxSnowAlphaTestNameSeconds <= 10, "the band is left for a few seconds: no shorter than the HUD keeps a message (2 s), no longer than 10");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
