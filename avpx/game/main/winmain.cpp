@@ -1011,14 +1011,34 @@ int Game_Main(char *lpCmdLine)
 				length++;
 			}
 
-			if (length == 4 && strncmp(value, "flow", 4) == 0)
+			if (length == 5 && strncmp(value, "speed", 5) == 0)
 			{
-				AvPxCardView_Flow() = true;
+				AvPxCardView_Mode() = kAvPxCardViewSpeed;
+				LogString("card view: speed (-rendercardview=speed): in the colour view the water's blue carries its SPEED, not its depth");
+			}
+			else if (length == 4 && strncmp(value, "flow", 4) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewFlow;
 				LogString("card view: flow (-rendercardview=flow): with water the ground draws the water's own texture flowing at the field's speed, with no light, gloss, ripples or foam");
 			}
 			else
 			{
-				LogString("card view: -rendercardview= takes flow, so it stays the normal view");
+				LogString("card view: -rendercardview= takes flow or speed, so it stays the normal view");
+			}
+		}
+		// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (card_material.h; 0 to 0.99, the table's when not said or not a number of that kind; the log says which)
+		if (char const *const dampSwitch = devNumber("-rendercarddamp="))
+		{
+			double damp = 0.0;
+
+			if (AvPxCardMaterial_ReadDamp(dampSwitch + strlen("-rendercarddamp="), &damp))
+			{
+				AvPxCardMaterial_DampAsked() = damp;
+				LogString("card material: the flux's damp is " + std::to_string(damp) + " (-rendercarddamp=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so

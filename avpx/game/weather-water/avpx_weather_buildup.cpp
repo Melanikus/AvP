@@ -1157,7 +1157,7 @@ namespace
 		card.water = waterMaterial;
 		card.flux = waterMaterial && numbers.flux;
 		card.fluxSpread = (float)numbers.fluxSpread;
-		card.fluxDamp = (float)numbers.damp;
+		card.fluxDamp = (float)(AvPxCardMaterial_DampAsked() >= 0.0 ? AvPxCardMaterial_DampAsked() : numbers.damp);   // the launch word's, for a test, else the table's
 		card.fluxFriction = (float)(numbers.vMaxMms * numbers.stepSeconds / (double)m.cellSize);
 		card.movingMms = (float)numbers.movingMms;
 		card.foamMms = (float)numbers.foamMms;
@@ -1232,7 +1232,7 @@ namespace
 		{
 			LogString("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
 			          " lips are pipes instead (a drop with its pipe has one way, not two); " + std::to_string(walkedKept) + " walked lips of that size kept as lips (their two cells are not neighbours, no pipe joins them); " +
-			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved)");
+			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved); the flux's damp " + std::to_string(card.fluxDamp) + ", moving from " + std::to_string((int)card.movingMms) + " mm/s");
 		}
 
 		card.addedPerStep = (float)(rate * subStep);

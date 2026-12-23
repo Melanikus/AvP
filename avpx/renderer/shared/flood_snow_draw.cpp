@@ -2673,6 +2673,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// (the wall coat, the balls, the stream, the old flood layer's own drawing and its strips)
 		bool const water = AvPxCardWater_On();
 		bool const flowView = water && AvPxCardView_Flow();   // -rendercardview=flow: the water's own texture, opaque, nothing else on it
+		bool const speedView = water && AvPxCardView_Mode() == kAvPxCardViewSpeed;   // -rendercardview=speed: the colour view's water carries its speed in the blue
 		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
 
 		if (AvPxSnowCover_Cut() && source->snow && !byCut && !toldNoCut)
@@ -2823,7 +2824,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
 				device->SetVertexShaderConstantF(13, groundRead, 1);
 				device->SetPixelShaderConstantF(8, groundRead, 1);
-				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : 0.0f };   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
+				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : (speedView ? 2.0f : 0.0f) };   // w: 1 the flow view, 2 the speed view   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
 
@@ -2844,7 +2845,13 @@ void AvPxFloodSnow_DrawOnCard()
 				if (water)
 				{
 					// said when it really draws (the card has stepped, so its depth is there), and if after 120 frames it still is not, why not: the first frame has no card depth yet
-					static bool toldWater = false, toldWaiting = false;
+					static bool toldWater = false, toldWaiting = false, toldSpeed = false;
+
+					if (speedView && depthFromCard && !toldSpeed)
+					{
+						toldSpeed = true;
+						LogString("AvPx card material: in the speed view (-rendercardview=speed) the colour view's water blue carries the SPEED, 64 + 191 x log2(1 + mm/s) / log2(10001) with the speed held to 0..10000 mm/s, not the depth (said once)");
+					}
 					static int framesWaiting = 0;
 
 					if (depthFromCard && !toldWater)

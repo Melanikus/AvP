@@ -54,7 +54,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 100.0, 1000.0, 1000.0 };
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
@@ -65,14 +65,69 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
+// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
+//   flow:  see below. speed: the colour view's water, its B carrying the water's SPEED (64 + 191 x log2(1 + mm/s) / log2(10001), 0 to 10000 mm/s) instead of its depth, so a run's bins show how
+//          much of the sheet runs over the moving line.
+enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2 };
+
+inline int &AvPxCardView_Mode()
+{
+	static int mode = kAvPxCardViewNormal;
+	return mode;
+}
+
+// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (N from 0 to 0.99: "0", "0.9", "0.85"; anything else leaves the table's, and the log says why): damp 0 and damp 0.9 run without a rebuild.
+// -1: not asked, the table's
+inline double &AvPxCardMaterial_DampAsked()
+{
+	static double damp = -1.0;
+	return damp;
+}
+
+// reads N: "0", or "0." and one or two digits (so 0 to 0.99), then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadDamp(const char *text, double *value)
+{
+	if (!text || text[0] != '0')
+	{
+		return false;
+	}
+
+	if (text[1] == '\0' || text[1] == ' ' || text[1] == '\t')
+	{
+		*value = 0.0;
+		return true;
+	}
+
+	if (text[1] != '.' || text[2] < '0' || text[2] > '9')
+	{
+		return false;
+	}
+
+	double number = (double)(text[2] - '0') / 10.0;
+	int at = 3;
+
+	if (text[3] >= '0' && text[3] <= '9')
+	{
+		number += (double)(text[3] - '0') / 100.0;
+		at = 4;
+	}
+
+	if (text[at] != '\0' && text[at] != ' ' && text[at] != '\t')
+	{
+		return false;
+	}
+
+	*value = number;
+	return true;
+}
+
 // THE WATER'S FLOW VIEW (asked for in these words, relayed: "I want to see the water flowing texture with no effects"; intent, ours: "The water's own texture flows at the field's speed, with
 // nothing else on it."): -dev -rendercardview=flow (winmain.cpp; whole word, anything else leaves the normal view and says so). With water the ground pass is then opaque and draws, wherever the card
 // has 0.1 mm or more, one flat blue by the depth with a pattern slid along the flow at the true speed: no light, no fresnel, no gloss, no ripples, no foam; and the little map is bigger. Water
 // without the switch, and snow, are as they were.
-inline bool &AvPxCardView_Flow()
+inline bool AvPxCardView_Flow()
 {
-	static bool on = false;
-	return on;
+	return AvPxCardView_Mode() == kAvPxCardViewFlow;
 }
 
 #endif
