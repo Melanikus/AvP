@@ -14,6 +14,15 @@
 //   2. Both have a ground under cover, within the limit, and no wall between: a pair (under the deck, along the room's floor).
 //   3. A ground under the sky on one side and a ground under cover on the other, both still without a partner on this side, within the limit, no wall between: a pair. This is the
 //      way IN: the yard's cell and the ground under the deck's edge; the yard's cell and the room's first cell at a doorway.
+//   F. THE FALLS UNDER COVER (2026-12-23, asked about in these words, relayed: "the water choose to go down one set of stairs and not the other"): two grounds side by
+//      side FURTHER apart than the limit, at least one of them under cover, both still without a partner on this side, no wall between: a pair all the same. The card's
+//      pipes pass water between a pair with a ground under cover whatever the step (snowCardFlux.psh): down it while the pool below lies under the step, both ways once
+//      that pool has risen over it. So water runs down a stair and off a ledge indoors, and a lower hall fills from the upper one. Three kinds:
+//        both under cover: a step or a stair inside;
+//        under cover high, open ground low: off a covered ledge into the yard;
+//        open ground high, under cover low, ONLY WITH HEADROOM: the low ground's own cover (that cell's ground under the sky) stands more than
+//        kAvPxUnderCoverHeadroom over the high ground, so water at the yard's level can run in under it: the yard into a sunken room, down a stairwell. Without it the
+//        pair is a roof's edge and the room under that same roof, and the roof's water does not fall through the ceiling.
 //   4. Both open under the sky, further apart than the limit, and both still without a partner on this side: a pair, as they always were (the card itself decides what passes
 //      such a step: a lip's fall, or a pool risen over it).
 // A place has AT MOST ONE partner on each side, and the partner's partner back is that place: what one sends the other gets, so nothing is made or lost.
@@ -33,6 +42,7 @@
 int const kAvPxUnderCoverWays = 4;            // a cell's four sides, in the flux's order (snowCardFlux.psh): toward +x, -x, +z, -z
 int32_t const kAvPxUnderCoverNone = -1;       // no partner on that side
 int const kAvPxUnderCoverMostCells = 1 << 21; // the most cells a map has (the build-up's own cap, avpx_weather_buildup.h kAvPxBuildUpMostCells): past it no table is made
+double const kAvPxUnderCoverHeadroom = 500.0; // mm (ours): open ground falls in under a cover only when that cover stands more than this over it (rule F)
 
 // What stands between two places side by side, as the caller finds it from the level
 enum AvPxUnderCoverBetween
@@ -55,7 +65,11 @@ struct AvPxUnderCoverLinks
 	long long stoppedByWall = 0;      // pairs of rules 2 and 3 a wall stopped
 	long long stoppedByDoor = 0;      // and a shut door's face
 	long long kerbsOver = 0;          // pairs of rules 2 and 3 made over something low
-	long long underPastLimit = 0;     // grounds under cover side by side, further apart than the limit: no pair (a step inside a room)
+	long long underPastLimit = 0;     // grounds under cover side by side, further apart than the limit, both free: a step inside a room (rule F asks for a wall, then pairs them)
+	long long underFalls = 0;         // rule F: of those, the pairs made: a fall under cover
+	long long fallsIn = 0;            // rule F: open ground high, a ground under cover low, with headroom
+	long long fallsOut = 0;           // rule F: a ground under cover high, open ground low
+	long long noHeadroom = 0;         // rule F: open ground high and a ground under cover low, refused for headroom (a roof and the room under it)
 };
 
 // The side that looks back: +x and -x are each other's, +z and -z too
@@ -162,6 +176,11 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 					if (!within(1, 1))
 					{
 						links->underPastLimit++;
+
+						if (joinUnderCover(1, 1))   // F: a step or a stair inside
+						{
+							links->underFalls++;
+						}
 					}
 					else if (joinUnderCover(1, 1))
 					{
@@ -180,7 +199,38 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 					links->crossPairs++;
 				}
 
-				// 4. open ground past the limit: today's pair still, where rule 3 took neither side
+				// F. the falls between open ground and a ground under cover, further apart than the limit. a: this cell's sheet, b: the next cell's
+				auto fall = [&](int a, int b)
+				{
+					if (!bothFree(a, b) || within(a, b) || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
+					{
+						return;
+					}
+
+					int const openEnd = a == 0 ? 0 : 1, underEnd = 1 - openEnd;                  // which cell of the two has the open ground of this pair
+					bool const openIsHigh = height[openEnd][0] < height[underEnd][1];           // y grows down: higher is less
+
+					if (openIsHigh)
+					{
+						// the low ground's own cover is its cell's ground under the sky; with none known there is no headroom to tell
+						if (!there[underEnd][0] || !(height[openEnd][0] - height[underEnd][0] > kAvPxUnderCoverHeadroom))
+						{
+							links->noHeadroom++;
+							return;
+						}
+					}
+
+					if (joinUnderCover(a, b))
+					{
+						links->fallsIn += openIsHigh ? 1 : 0;
+						links->fallsOut += openIsHigh ? 0 : 1;
+					}
+				};
+
+				fall(0, 1);
+				fall(1, 0);
+
+				// 4. open ground past the limit: today's pair still, where rules 3 and F took neither side
 				if (there[0][0] && there[1][0] && !openNear)
 				{
 					if (bothFree(0, 0))

@@ -267,13 +267,58 @@ int main()
 
 	printf("a step under cover\n");
 	{
-		// two cells under one roof, their floors 1.5 m apart: no pair between them
+		// two cells under one roof, their floors 1.5 m apart: a pair all the same (the card lets water down such a step: a fall), counted apart from the level pairs
 		Field f = Flat(2, 1);
 		Deck(&f, 0, -6000.0f, 0.0f);
 		Deck(&f, 1, -6000.0f, 1500.0f);
 		AvPxUnderCoverLinks links;
-		bool const made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
-		Check(made && Sound(f, links) && Next(f, links, 1, 0, 0) == kAvPxUnderCoverNone && links.underPastLimit == 1 && links.underPairs == 0, "floors under cover further apart than the limit are no pair, and it is counted");
+		bool made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		Check(made && Sound(f, links) && Next(f, links, 1, 0, 0) == Place(f, 1, 1) && Next(f, links, 1, 1, 1) == Place(f, 1, 0) && links.underPastLimit == 1 && links.underFalls == 1 && links.underPairs == 0,
+			"floors under cover further apart than the limit ARE a pair, each the other's partner: a fall, counted as one");
+
+		auto wallThere = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
+		made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, wallThere, &links);
+		Check(made && Sound(f, links) && Next(f, links, 1, 0, 0) == kAvPxUnderCoverNone && links.underPastLimit == 1 && links.underFalls == 0 && links.stoppedByWall >= 1,
+			"with a wall between them they are no pair: a fall is asked for a wall as any pair under cover is");
+	}
+
+	printf("falls between open ground and a ground under cover\n");
+	{
+		// IN: a yard cell beside a cell whose deck stands 2 m over the yard and whose ground under it lies 3 m below the yard (a stairwell, a sunken room)
+		Field f = Flat(2, 1);
+		Deck(&f, 1, f.ground0[0] - 2000.0f, f.ground0[0] + 3000.0f);
+		AvPxUnderCoverLinks links;
+		bool made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		Check(made && Sound(f, links) && Next(f, links, 0, 0, 0) == Place(f, 1, 1) && Next(f, links, 1, 1, 1) == Place(f, 0, 0) && links.fallsIn == 1 && links.fallsOut == 0 && links.crossPairs == 0,
+			"open ground with a ground far under it beside, under a cover 2 m over the yard: a pair, the yard's water falls in under the cover");
+		Check(links.openFarLost == 1 && links.openFarPairs == 0 && Next(f, links, 0, 1, 1) == kAvPxUnderCoverNone, "the far open pair it took the yard's side from (the yard and the deck's top) is counted as given up");
+
+		// NO HEADROOM: the same, but the neighbour's ground under the sky lies 3 m BELOW the yard (the yard's water falls onto it by its lip), with a floor 2 m under that
+		Field g = Flat(2, 1);
+		Deck(&g, 1, g.ground0[0] + 3000.0f, g.ground0[0] + 5000.0f);
+		made = AvPxUnderCover_Link(2, 1, g.open0, g.ground0, g.has1, g.ground1, 1000.0, NothingBetween, &links);
+		Check(made && Sound(g, links) && links.noHeadroom == 1 && links.fallsIn == 0 && Next(g, links, 1, 1, 1) == kAvPxUnderCoverNone && Next(g, links, 0, 0, 0) == Place(g, 0, 1) && links.openFarPairs == 1,
+			"a cover that does not stand over the yard gives no way in under it: refused for headroom, counted, and the yard keeps its far pair with that cover's top");
+
+		// and exactly at the headroom, no; just over it, yes (the cover's top further than the limit over the yard, or the two would be a pair by rule 1)
+		Field h = Flat(2, 1);
+		Deck(&h, 1, h.ground0[0] - 1500.0f, h.ground0[0] + 3000.0f);
+		made = AvPxUnderCover_Link(2, 1, h.open0, h.ground0, h.has1, h.ground1, 1000.0, NothingBetween, &links);
+		Check(made && links.fallsIn == 1 && kAvPxUnderCoverHeadroom == 500.0, "a cover 1.5 m over the yard has the headroom (over 500 mm)");
+
+		// OUT: a ledge under a roof (its floor at the yard's old height), and beside it open ground 3 m below with nothing under it
+		Field k = Flat(2, 1);
+		Deck(&k, 0, k.ground0[0] - 6000.0f, k.ground0[0]);
+		k.ground0[1] = k.ground1[0] + 3000.0f;
+		made = AvPxUnderCover_Link(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, NothingBetween, &links);
+		Check(made && Sound(k, links) && Next(k, links, 1, 0, 0) == Place(k, 0, 1) && Next(k, links, 0, 1, 1) == Place(k, 1, 0) && links.fallsOut == 1 && links.fallsIn == 0 && links.noHeadroom == 0,
+			"a ground under cover with open ground far below beside it: a pair, its water falls out, and no headroom is asked (the low ground is under the sky)");
+		Check(links.openFarLost == 1, "and the far open pair it took the low cell's side from (the roof's top and the yard) is counted as given up: the roof still sheds by its own lip");
+
+		auto wallThere = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
+		made = AvPxUnderCover_Link(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, wallThere, &links);
+		Check(made && Sound(k, links) && links.fallsOut == 0 && Next(k, links, 1, 0, 0) == kAvPxUnderCoverNone && links.openFarPairs == 1 && links.openFarLost == 0,
+			"with a wall between, no fall, and the far open pair stays as it always was");
 	}
 
 	printf("a field of chance\n");
@@ -305,6 +350,8 @@ int main()
 		Check(made && Sound(f, links), "sound: every partner is a ground that is there, beside, and looks back");
 		Check(links.underPairs > 0 && links.crossPairs > 0 && links.stoppedByWall > 0 && links.stoppedByDoor > 0 && links.kerbsOver > 0 && links.openFarLost > 0,
 			"and the field tried every kind of pair (each count is over 0)");
+		Check(links.underFalls > 0 && links.underFalls < links.underPastLimit && links.fallsIn > 0 && links.fallsOut > 0 && links.noHeadroom > 0,
+			"and every kind of fall: steps under cover (some stopped by a wall), in from open ground, out to it, and some refused for headroom");
 
 		// with the grounds under cover taken away, the same field's open pairs are today's: none lost
 		Field g = f;
@@ -347,6 +394,19 @@ int main()
 			"each sheet's fall reads this step's flux of both sheets");
 		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch1,", "card.scratch1 = card.state1;", "card.state1 = fallen;" }),
 			"the second sheet's water is swapped in only after its fall, the last pass of the four");
+	}
+
+	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");
+	{
+		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh");
+		std::string const pipe = Between(flux, "            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;\n", "\n        amount = (amount == amount) ? amount : 0.0f;");
+		Check(!pipe.empty(), "the pipe's sums are there to read");
+		Check(OnceEachInOrder(pipe, { "bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);", "if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))" }),
+			"a pair with an end on the second sheet passes water whatever the step between its grounds; open ground keeps the limit");
+		Check(OnceEachInOrder(pipe, { "|| underCover))", "float over = max(depth - max(0.0f, me.a - other.a), 0.0f);", "amount = min(amount, over * speed * Start.z / cellMm);" }),
+			"and inside it the low end still sends only what stands over the HIGH ground, by the two grounds themselves and not by the limit: a flooded room pushes nothing up a tall step until its pool has risen over it");
+		Check(OnceEachInOrder(pipe, { "float slope = saturate(max(drop, 0.0f) / cellMm);", "/ max(Flow.w, 0.001f), Start.w);" }), "the fall's speed is the friction's with the slope held at 1, held to the speed cap");
+		Check(OnceEachInOrder(flux, { "total += amount;", "float scale = total > depth ? depth / total : 1.0f;", "Clean(sends[0] * scale, me.b)" }), "and all four pipes together never send more than the cell has, a fall's among them");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

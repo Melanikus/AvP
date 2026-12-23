@@ -864,8 +864,10 @@ namespace
 		LogString("AvPx under cover: the neighbours: " + std::to_string(links.openPairs) + " pairs of open ground within the pipe's " + std::to_string((long long)limit) + " mm and "
 			+ std::to_string(links.openFarPairs) + " past it (both as today), " + std::to_string(links.underPairs) + " pairs under cover, " + std::to_string(links.crossPairs)
 			+ " between open ground and ground under cover (the ways in), " + std::to_string(links.openFarLost) + " far open pairs given up to those; stopped: "
-			+ std::to_string(links.stoppedByWall) + " by a wall, " + std::to_string(links.stoppedByDoor) + " by a shut door's face, " + std::to_string(links.underPastLimit)
-			+ " under cover by a step past the limit; " + std::to_string(links.kerbsOver) + " made over something lower than " + std::to_string(kUnderCoverKerb) + " mm; "
+			+ std::to_string(links.stoppedByWall) + " by a wall, " + std::to_string(links.stoppedByDoor) + " by a shut door's face; THE FALLS (a step past the limit with a ground under cover, paired all the same: water runs down it): "
+			+ std::to_string(links.underFalls) + " of " + std::to_string(links.underPastLimit) + " steps under cover, " + std::to_string(links.fallsIn) + " from open ground in under a cover, "
+			+ std::to_string(links.fallsOut) + " from under cover out to open ground, " + std::to_string(links.noHeadroom) + " refused for headroom (the low ground's cover not "
+			+ std::to_string((long long)kAvPxUnderCoverHeadroom) + " mm over the open ground: a roof and what is under it); " + std::to_string(links.kerbsOver) + " made over something lower than " + std::to_string(kUnderCoverKerb) + " mm; "
 			+ std::to_string(AvPxUnderCover_Alone(links, has1)) + " second grounds with no neighbour at all; " + std::to_string(kUnderCoverMostWallTests - testsLeft)
 			+ " faces asked (" + std::to_string(untested) + " pairs past the most, read as walls); " + std::to_string(underCoverSteep)
 			+ " pairs under cover crossed by a steep face that is no wall (it stops nothing); OPEN GROUND, counted only (today's rule asks for no wall): of the pairs within the limit "

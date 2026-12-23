@@ -70,8 +70,16 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             // A PIPE joins two cells whose grounds lie within the pipe limit, and (2026-12-23, deep water) any two where the LOWER one's water stands over the HIGHER
             // one's ground: a step that the pool has drowned is one pool, however tall the step. Both cells work this out from the same numbers
             bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;
+            // A PAIR WITH A GROUND UNDER COVER HAS NO LIMIT (2026-12-23, the falls under cover: water_under_cover.h rule F). The table made that pair with the level asked
+            // for a wall between the two, and left it out when one stands; so a step of any height between them is a fall, and these same sums carry it: the high end
+            // sends by the surface's drop, held by the friction's speed below; the low end sends only what stands over the high ground (`over`), nothing until its pool
+            // has risen that far. Open ground keeps its limit: its falls are the lips' (snowCardLips.psh).
+            // HOW FAST SUCH A FALL RUNS: across a drop of metres the slope is held at 1, so the pipe sends at the friction's speed for the water standing at the edge,
+            // itself held to the speed cap, and the four pipes together never more than the cell has (the scaling at the end). A deep cell at a tall step empties
+            // over a few steps, a film trickles; neither sends what it has not
+            bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
 
-            if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned))
+            if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))
             {
                 float drop = otherSurface - surface;   // > 0: the neighbour's surface is lower
                 // only the water standing over the neighbour's ground can cross to it (a sill): all of it toward a ground no higher than this one
