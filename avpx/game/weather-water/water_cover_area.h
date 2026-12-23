@@ -10,6 +10,13 @@
 //   3. SHEET 1, when its cell has NO second ground and a cell beside it (the eight round it) has one on its floor: the strip of a room's floor along a wall, in a cell
 //      whose middle is inside the wall. The second sheet's water is carried into that cell for it (the read picture's rings), and the readers take its level from
 //      the neighbour on its floor.
+//      AND WHEN ITS CELL'S SECOND GROUND IS ANOTHER FLOOR'S, UNDER IT (2026-12-23, asked about in these words, relayed: "took some marks of missing polys and
+//      triangles"): a platform's edge that runs at a slant to the cells leaves a corner of the platform in every cell whose middle lies over the track bed 2 m
+//      below. That cell's second ground is the bed, so the corner was neither's: a row of small three-cornered holes all along the platform's edge (112 m2 of
+//      them on one level, counted from its faces). A part standing OVER its cell's ground cannot show that ground's water as its own: the readers weigh a cell by
+//      how near its ground is to the place's floor and take the level and the film from the cells beside it that hold its floor; the cell's own lower water
+//      reaches it only once it has risen past it, which is then true. So it is the second sheet's, counted (partsOver). The part UNDER its cell's second ground
+//      (rule 5: a room's floor in the cell a sill took) stays neither's: that one would rise to the water over it.
 //   4. SHEET 0, when its cell has NO ground under the sky and a cell beside it has its floor for one: the same strip, out of doors.
 //   5. NEITHER, counted (partsNone): no sheet holds water for it. A room's floor in the cell a window's sill took, a third floor under the second.
 // A sheet is never given a part whose cell has ANOTHER ground on that sheet (a roof's own top under the sky, a sill for the second ground). Laid there it showed that
@@ -76,6 +83,7 @@ namespace WaterCover
 		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
+		long long partsOver = 0;                 // of sheet 1's parts: those standing over their cell's second ground (another floor's, under them), laid from the cells beside them
 		long long floorsLeftOut = 0;             // floors the caller named to be left out whole (a ceiling's back): nothing of them is laid
 		long long narrowOpen = 0;                // open pieces narrower than a cell, shared out by their cells as covered pieces are (their parts are counted with those)
 		long long wideOpenCut = 0;               // wide open pieces cut along the sides of cells whose second ground is on their floor
@@ -438,6 +446,12 @@ namespace WaterCover
 							if (under[c] == 0 && besideOnSecond)
 							{
 								toSecond = true;
+							}
+							else if (under[c] != 0 && besideOnSecond && ownY < (float)underY[c] - kSameGround)
+							{
+								// its cell's second ground is another floor's and lies UNDER it (y grows down): rule 3's second half, at the top of this file
+								toSecond = true;
+								out->partsOver++;
 							}
 							else if (!(open[c] == 0 && besideUnderSky))
 							{

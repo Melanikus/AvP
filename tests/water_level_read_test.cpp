@@ -476,6 +476,38 @@ int main()
 			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
 	}
 
+	printf("a floor's part standing over its cell's ground (a platform's corner in a cell whose middle is over the track bed 2.1 m below; water_cover_area.h lays it)\n");
+	{
+		// the place on the platform (y 1477), lying in a bed cell (ground y 3605); two of its four cells the bed's, two the platform's
+		auto const four = [](float bedDepth, bool bedStands, float platformDepth, bool platformStands)
+		{
+			struct Four { AvPxLevelCell cells[4]; } f = { { Cell(3605.0f, bedDepth, bedStands), Cell(1477.0f, platformDepth, platformStands), Cell(3605.0f, bedDepth, bedStands), Cell(1477.0f, platformDepth, platformStands) } };
+
+			f.cells[0].across = 0.4f;
+			f.cells[1].across = 0.3f;
+			f.cells[2].across = 0.2f;
+			f.cells[3].across = 0.1f;
+			return f;
+		};
+
+		auto a = four(500.0f, true, 5.0f, false);
+
+		Check(AvPxLevel_Lift(a.cells, 0, 1477.0f) <= 0.001f, "a film running on the platform, the bed under 500 mm of pool: the place is not lifted (the bed's water stands 1.6 m under it)");
+		Check(Near(AvPxLevel_DepthOnGround(a.cells, 1477.0f, 2), 5.0f, 0.01f), "and its water is the platform's film, 5 mm: none of the bed's 500 mm");
+
+		auto b = four(500.0f, true, 200.0f, true);
+
+		Check(Near(AvPxLevel_Lift(b.cells, 0, 1477.0f), 200.0f, 1.0f), "the platform under 200 mm of its own pool: lifted to the platform's level, not the bed's");
+
+		auto c = four(2500.0f, true, 372.0f, true);
+
+		Check(Near(AvPxLevel_Lift(c.cells, 0, 1477.0f), 372.0f, 1.0f), "the hall flooded past the platform (the bed's water 2.5 m deep, 372 mm over the platform): the place is under that one pool's level");
+
+		auto d = four(2500.0f, true, 0.0f, false);
+
+		Check(Near(AvPxLevel_Lift(d.cells, 0, 1477.0f), 372.0f, 1.0f), "and it is under it even while the platform's own cells say nothing yet: a lower ground's water reaches a floor over it only once it has risen past it, which is then true");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

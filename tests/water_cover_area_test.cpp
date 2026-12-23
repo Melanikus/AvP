@@ -338,6 +338,34 @@ int main()
 		Check(made && split.partsNone > 0 && split.parts0 == 0 && split.parts1 == 0 && roomFloors(split.sheet1).empty() && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"with a sill for those cells' second ground the room's floor there is neither's: it is not drawn at the level of the water on the sill");
 
+		// A PART STANDING OVER ITS CELL'S SECOND GROUND: one column of those cells has the room's floor for its second ground, the column beside it a floor 2.1 m
+		// UNDER the room's (a platform's corner in a cell whose middle is over the track bed)
+		std::vector<int32_t> bedBeside(16, 0);
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			bedBeside[(size_t)(cz * 4 + 2)] = 2100;
+		}
+
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedBeside.data(), sky.data(), roofCells.data(), &split);
+		Check(made && split.partsNone == 0 && split.partsOver > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers),
+			"where a cell's second ground is another floor's 2.1 m UNDER this one and a cell beside holds this floor, the part is the second sheet's: no hole (" + std::to_string(split.partsOver) + " such parts)");
+
+		std::vector<int32_t> const bedEverywhere(16, 2100);
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedEverywhere.data(), sky.data(), roofCells.data(), &split);
+		Check(made && split.partsOver == 0 && split.partsNone > 0 && roomFloors(split.sheet1).empty(), "with no cell beside it holding this floor it is still neither's: nothing would feed it");
+
+		std::vector<int32_t> sillBeside(16, 0);
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			sillBeside[(size_t)(cz * 4 + 2)] = -1400;
+		}
+
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), sillBeside.data(), sky.data(), roofCells.data(), &split);
+		Check(made && split.partsOver == 0 && split.partsNone > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers),
+			"and a part UNDER its cell's second ground (a sill 1.4 m over it) is neither's as before, though a cell beside it holds its floor: it would rise to the sill's water");
+
 		std::vector<uint8_t> closed(16, 1);
 		std::vector<int32_t> wild(roofCells);
 
