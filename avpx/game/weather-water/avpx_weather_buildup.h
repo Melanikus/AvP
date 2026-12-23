@@ -314,9 +314,10 @@ bool AvPxBuildUp_GroundAt(double x, double z, double *groundY);
 // module's box top there. The level's makers close some modules with one; from the sky it is met first, and the line goes on down past it. Here for whoever else
 // must read the sky the same way (the exact cut's log counts the covers that are such lids): one rule, one place
 bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up);
-// WHETHER A FLOOR IS THE BACK OF A CEILING (2026-12-23): one of AvPxBuildUpFloors that the build-up found by meeting a one-sided roof from behind (its
-// seenFromBelow). The water's ground is not laid on such a floor and no veil of water hangs from its edge: both ask HERE, so the two cannot come to disagree
-// when the rule for it changes. False for a number that is no floor
+// WHETHER A FLOOR IS THE BACK OF A CEILING WHOSE WATER IS NOT DRAWN (2026-12-23): one of AvPxBuildUpFloors that the build-up found by meeting a one-sided roof
+// from behind (its seenFromBelow), ON A LEVEL WHOSE OWN RECORDS NAME NO RAINING MODULE (module_lid.h AvPxModuleLid_BackIsHidden says why: such a level is all
+// indoors and that floor is its shell's outside; on a level with records of its own it is a shelter under an open sky and keeps its water). The water's ground is
+// not laid on such a floor and no veil of water hangs from its edge: both ask HERE, so the two cannot come to disagree. False for a number that is no floor
 bool AvPxBuildUp_FloorIsACeilingsBack(int floor);
 // WHAT THE WATER'S TWO SHEETS ARE WHERE THE PLAYER STANDS, written to the log (the console's WATERPROBE, d3d_render.cpp): the cell, its grounds and where each one's
 // water passes to, the four cells beside it as fully, and a little map of the cells round it: what -rendersnowprobe= writes at a level's start, for any place and

@@ -36,4 +36,16 @@ inline bool AvPxModuleLid_OnTop(int xMin, int zMin, int xMax, int zMax, int top,
 	return x >= (double)xMin && x <= (double)xMax && z >= (double)zMin && z <= (double)zMax && fabs(y - (double)top) <= kAvPxModuleLidWithin;
 }
 
+// THE BACK OF A CEILING WHOSE WATER IS NOT DRAWN (2026-12-23; asked about in these words, relayed: "71 is an underground floating curtain filling water to the
+// top"). A floor the sky's line found by meeting a one-sided roof from behind is the outside of a room. On a level whose own records name NO raining module the
+// weather was put on every module by a word, the level is all indoors, and those backs are its shell's outside: the rain's water lies there and feeds the rooms
+// through whatever way in it finds, and from inside it showed as sheets and curtains hanging in the dark beyond walls drawn from one side. There it is not drawn,
+// the ground's water and the veils off its edges alike. On a level that HAS records of its own a roof met from behind is one its maker put under an open sky (a
+// yard's shelter, drawn from below only): its water and its veils are seen from the yard and stay. The same fact the lid's rule stands on (above), so the two
+// cannot drift: no record of the level's own = no lids, and the shell's outside is not shown.
+inline bool AvPxModuleLid_BackIsHidden(bool metFromBehind, int byRecord)
+{
+	return metFromBehind && byRecord <= 0;
+}
+
 #endif

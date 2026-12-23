@@ -4073,7 +4073,7 @@ bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up)
 
 bool AvPxBuildUp_FloorIsACeilingsBack(int floor)
 {
-	return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0;
+	return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxModuleLid_BackIsHidden(AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0, AvPxRainModulesByRecord);
 }
 
 bool AvPxBuildUp_TellUnderCoverAtPlayer()

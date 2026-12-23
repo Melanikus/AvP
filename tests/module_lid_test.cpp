@@ -62,6 +62,12 @@ int main()
 		"a place or a height that is no number is on no top");
 	Check(!IsLid(boxes, 2, 2, std::numeric_limits<double>::infinity(), 5000.0, -14000.0), "nor one without end");
 
+	printf("\nThe back of a ceiling whose water is not drawn\n");
+	Check(AvPxModuleLid_BackIsHidden(true, 0), "a roof met from behind on a level with no record of its own (all indoors): its water is not drawn");
+	Check(!AvPxModuleLid_BackIsHidden(true, 1) && !AvPxModuleLid_BackIsHidden(true, 66), "the same roof on a level whose own records name raining modules: a shelter under an open sky, its water and veils stay");
+	Check(!AvPxModuleLid_BackIsHidden(false, 0) && !AvPxModuleLid_BackIsHidden(false, 3), "a floor met from above is a floor, on any level");
+	Check(AvPxModuleLid_BackIsHidden(true, -5) && AvPxModuleLid_BackIsHidden(true, -2147483647 - 1), "a count that can't be real reads as none");
+
 	printf("\n%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
 }

@@ -255,7 +255,8 @@ static void TestNoVeilOffACeilingsBack()
 	Check(Has(level, "bool const waterVeils = AvPxCardWater_On();"), "only the card's water: snow's streams off a roof are as they were");
 	Check(Has(level, "ceilingsBacks[i] = AvPxBuildUp_FloorIsACeilingsBack((int)i) ? 1 : 0;") && !Has(level, "].seenFromBelow"),
 	      "the water's ground asks the same question for the floors it does not lay, and nothing in the file reads the mark itself");
-	Check(Has(buildUp, "return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0;"), "the question holds the number to the floors there are");
+	Check(Has(buildUp, "return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxModuleLid_BackIsHidden(AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0, AvPxRainModulesByRecord);"),
+		"the question holds the number to the floors there are, and asks the rule that also looks at the level's own rain records (module_lid.h; module_lid_test runs it)");
 	Check(Has(level, "std::to_string(offACeilingsBack) + \" off the back of a ceiling)"), "the log says how many lips were left out for it");
 }
 
