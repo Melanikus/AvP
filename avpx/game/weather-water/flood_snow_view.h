@@ -1180,6 +1180,10 @@ namespace FloodSnow
 		std::vector<unsigned char> cut;   // per floor: 1 when its pieces replace its outline
 		std::vector<SnowRimSeg> edges;    // the cover edges
 		std::vector<SnowWallFoot> walls;  // the wall feet along the floors' outlines (FindWallFeet), found with the cut and before the ground is built
+		// THE COVERED PART, kept only when the cut is asked for it (snow_area.h Build, for water under cover; empty otherwise, and snow never asks): for each floor the
+		// convex pieces of it that lie UNDER what covers it, the very pieces the cut takes out of the open ones. Together with the open pieces they are the floor
+		std::vector<SnowPoly> covered;
+		std::vector<int> coveredStart;    // floors + 1 when kept: floor i's covered pieces are covered[coveredStart[i] .. coveredStart[i + 1])
 	};
 
 	// THE EXACT WAY: the cut has an answer for every one of the floorCount floors. BuildSnowGround then lays from the cut's pieces, and its caller has

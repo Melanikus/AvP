@@ -92,6 +92,9 @@ namespace SnowArea
 		int refusedPieces = 0;
 		int ignoredOccluders = 0;   // past the kMostUsed largest of a floor's candidates, in all
 		int refusedCorners = 0;     // of those, for a piece past kMostCorners
+		int coveredPieces = 0;      // THE COVERED PART (when asked for): its pieces kept, in all
+		int coveredRefused = 0;     // floors given no covered pieces for a cap: a covered piece past kMostCorners, more than kMostPiecesAFloor of them, or kMostPieces in all
+		int coveredUnderGround = 0; // overlaps left out of the covered part for lying under another piece of GROUND resting on the floor (a kerb's top): nothing is under that but the kerb
 		long long pairsTested = 0;  // floor and occluder boxes that overlapped
 	};
 
@@ -346,10 +349,19 @@ namespace SnowArea
 		return false;
 	}
 
-	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1, const GroundIndex *ground = nullptr)
+	// THE COVERED PART (covered given; asked for by water under cover, never by snow): the overlaps the cuts take out ARE the floor's covered part. Each triangle is cut
+	// out of what is still open, so no two overlaps of a floor meet, and with the open pieces left at the end they are the floor (less the slivers dropped). They are
+	// appended to *covered when the floor comes through whole: for a floor refused, given no snow, or with nothing over it, nothing is appended. An overlap whose
+	// occluder is only another piece of ground resting on the floor (the seam's rule: a kerb's top) is left out, counted: under it is the kerb, not a place for water.
+	// A covered piece past kMostCorners, or more than kMostPiecesAFloor of them, gives the floor NO covered pieces (counted) and leaves its open pieces as they are:
+	// asking for the covered part never changes the open one
+	inline bool CutFloor(const FloodSnowFloorView &f, const std::vector<Occluder> &occluders, std::vector<Piece> *out, bool *changed, bool *noSnow, Stats *stats, int floorNumber = -1, const GroundIndex *ground = nullptr,
+	                     std::vector<Piece> *covered = nullptr)
 	{
 		*changed = false;
 		*noSnow = false;
+		std::vector<Piece> under;      // this floor's covered pieces so far
+		bool underRefused = false;     // past a cap: the floor gets none
 
 		if (f.corners < 3 || f.corners > kFloodSnowMostCorners)
 		{
@@ -500,6 +512,25 @@ namespace SnowArea
 					changedNow = true;
 					cuts++;
 
+					if (covered && !underRefused)
+					{
+						if (!(floorY - occluderY > kLeastAbove))
+						{
+							if (stats)
+							{
+								stats->coveredUnderGround++;   // over the floor only as ground resting on it
+							}
+						}
+						else if (overlap.n > kMostCorners || (int)under.size() >= kMostPiecesAFloor)
+						{
+							underRefused = true;
+						}
+						else
+						{
+							under.push_back(overlap);
+						}
+					}
+
 					if (stats && stats->notes && stats->notes->size() < stats->debugLimit)
 					{
 						DebugCut note = { floorNumber, (int)candidates[ci], mx, mz, OccluderY(occ, mx, mz), FloodSnow::FloorPlaneY(f, mx, mz) };
@@ -589,6 +620,21 @@ namespace SnowArea
 			}
 
 			out->push_back(piece);
+		}
+
+		if (covered)
+		{
+			if (underRefused)
+			{
+				if (stats)
+				{
+					stats->coveredRefused++;
+				}
+			}
+			else
+			{
+				covered->insert(covered->end(), under.begin(), under.end());
+			}
 		}
 
 		return true;
@@ -724,8 +770,10 @@ namespace SnowArea
 	}
 
 	// Cuts every floor of the list: *out (cleared first) says for each what it became, and the cover edges. With "only" given, just the floors it names (by their place in the list) are
-	// cut; the others stay as they are (no pieces, not cut) and every number keeps its place in the whole list, so the area still fits the same floors and cells
-	inline void Build(const FloodSnowFloorView *floors, int floorCount, const std::vector<Occluder> &occluders, Area *out, Stats *stats, const std::vector<int> *only = nullptr)
+	// cut; the others stay as they are (no pieces, not cut) and every number keeps its place in the whole list, so the area still fits the same floors and cells.
+	// withCovered: each floor's COVERED pieces are kept too (CutFloor says what they are), for water under cover. The open pieces, the cover edges and every other
+	// count come out the same with it or without; a floor the caps here leave whole gets no covered pieces
+	inline void Build(const FloodSnowFloorView *floors, int floorCount, const std::vector<Occluder> &occluders, Area *out, Stats *stats, const std::vector<int> *only = nullptr, bool withCovered = false)
 	{
 		Stats s;
 		std::vector<unsigned char> wanted;
@@ -751,6 +799,14 @@ namespace SnowArea
 		MakeGroundIndex(floors, floorCount, &ground);
 		out->pieces.clear();
 		out->edges.clear();
+		out->covered.clear();
+		out->coveredStart.clear();
+
+		if (withCovered)
+		{
+			out->coveredStart.assign((size_t)(floorCount > 0 ? floorCount : 0) + 1, 0);
+		}
+
 		out->start.assign((size_t)(floorCount > 0 ? floorCount : 0) + 1, 0);
 		out->cut.assign((size_t)(floorCount > 0 ? floorCount : 0), 0);
 		s.occluders = (int)occluders.size();
@@ -758,6 +814,12 @@ namespace SnowArea
 		for (int i = 0; i < floorCount; i++)
 		{
 			out->start[(size_t)i] = (int)out->pieces.size();
+
+			if (withCovered)
+			{
+				out->coveredStart[(size_t)i] = (int)out->covered.size();
+			}
+
 			s.floors++;
 
 			if ((only && !wanted[(size_t)i]) || !FloodSnow::FloorFacesUp(floors[i]))
@@ -765,10 +827,10 @@ namespace SnowArea
 				continue;
 			}
 
-			std::vector<Piece> pieces;
+			std::vector<Piece> pieces, under;
 			bool changed = false, noSnow = false;
 
-			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i, &ground))
+			if (!CutFloor(floors[i], occluders, &pieces, &changed, &noSnow, &s, i, &ground, withCovered ? &under : nullptr))
 			{
 				continue;   // refused (whole): the floor's outline is used
 			}
@@ -805,9 +867,28 @@ namespace SnowArea
 			out->edges.insert(out->edges.end(), edges.begin(), edges.end());
 			out->cut[(size_t)i] = 1;
 			s.cutFloors++;
+
+			// the covered part, only for a floor that came through every cap above (a floor left whole has no covered pieces: its whole outline is laid as open)
+			if (withCovered && !under.empty())
+			{
+				if ((int)out->covered.size() + (int)under.size() > kMostPieces)
+				{
+					s.coveredRefused++;
+				}
+				else
+				{
+					out->covered.insert(out->covered.end(), under.begin(), under.end());
+				}
+			}
 		}
 
 		out->start[(size_t)(floorCount > 0 ? floorCount : 0)] = (int)out->pieces.size();
+
+		if (withCovered)
+		{
+			out->coveredStart[(size_t)(floorCount > 0 ? floorCount : 0)] = (int)out->covered.size();
+			s.coveredPieces = (int)out->covered.size();
+		}
 		s.pieces = (int)out->pieces.size();
 		s.coverEdges = (int)out->edges.size();
 
