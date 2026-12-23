@@ -8,8 +8,8 @@
 // less the depth): from the higher surface to the lower, so it runs downhill and fills hollows; each pair moves the spread's share of the surface's difference, held to a quarter of what
 // the giver has (the same both ways round, so what one gives the other gets: nothing is made or lost, and it is stable up to a spread of 0.25). Faster water is more steps, not a
 // bigger share: a step of 1/60 s and up to 16 a frame. A lip's high cell sheds everything past its hold, which for water is none.
-// WATER WITH MOMENTUM ("water", the flux): each cell keeps what it sends toward each of its four neighbours (the FLUX, a picture on the card, virtual pipes): a pipe's outflow grows with the
-// drop of the surface to that neighbour, keeps damp of the last step's (a stream keeps going), is cut by friction (at most vMax x step / cell of the depth leaves in a step) and all four are scaled
+// WATER BY THE FLUX ("water"): each cell keeps what it sends toward each of its four neighbours (the FLUX, a picture on the card, virtual pipes): a pipe's outflow grows with the
+// drop of the surface to that neighbour, can keep a share (damp) of the last step's, is cut by friction (Manning's speed for its depth and slope) and all four are scaled
 // so a cell never sends more than it has. Both cells of a pair read the one number, so nothing is made or lost. A pipe crosses a ground difference up to pipeLimit (one 1 m cell at 45 degrees),
 // and a lip is only past it, so each drop has ONE way. "waterpairs" is the water without it (the pair rule: no flux, 300 mm pipes, every lip as the snow has them): the control. The flux is
 // read by the ground's pixel shader to tell running water from still, and the colour view counts them apart.
@@ -45,7 +45,10 @@ struct AvPxCardMaterialNumbers
 	float poolDepth;      // mm: the depth at which the pool line is fully passed (floodSnowSnow.psh PoolOver: 120 for snow)
 	bool flux;            // water with momentum: the flux pictures (below); false: the pair rule
 	double fluxSpread;    // c: the share of the surface's drop to a neighbour a pipe gets each step
-	double damp;          // the share of the last step's outflow a pipe keeps (0 is no momentum)
+	double damp;          // the share of the last step's outflow a pipe keeps (0 is no momentum). WATER: 0. With 0.9 the deep pools shivered at a high
+	                      // build-up (each uneven fall into a pool was carried across it, back and forth, step by step, and the mesh follows the water's level); on a slope it
+	                      // did nothing, the friction sets every speed there. Seen and settled in the game (in these words, relayed 2026-12-23: "-rendercarddamp=0 ... This fixed
+	                      // the flicker at 1000 yes"). -dev -rendercarddamp=N still tries another
 	double vMaxMms;       // mm a second: friction, the fastest a pipe sends (it sends at most vMax x step / cell of the depth in a step)
 	double movingMms;     // mm a second: water running at least this fast (over 1 mm deep) is MOVING, else still
 	double foamMms;       // mm a second: from about this speed the water has foam streaks
@@ -60,7 +63,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
