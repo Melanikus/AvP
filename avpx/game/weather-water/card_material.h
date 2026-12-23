@@ -34,7 +34,7 @@ inline int &AvPxCardMaterial_Asked()
 
 struct AvPxCardMaterialNumbers
 {
-	double stepSeconds;   // one step of the card and of the processor's twin, seconds
+	double stepSeconds;   // one step of the card, seconds
 	int mostSteps;        // the most steps a frame (a long frame never stalls)
 	double spread;        // the share of a difference one pair moves in a step; below 0: the build-up's own (the snow's, from the cell's size)
 	double lipHold;       // mm a lip's high cell holds; what is past it falls to the low cell

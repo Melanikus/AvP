@@ -426,6 +426,8 @@ namespace
 			card.fluxNow = 0;
 		}
 
+		// (WATER after a lost device: the card's pictures are gone and nothing was ever read back, so a pool is not put back as it stood. Every cell starts again from the rain
+		// fallen by then, a lip's high cell from none, and the pools fill again by the steps taken after)
 		float const fallen[4] = { inputs.stepSeconds > 0.0f ? (float)(seedAt * (double)inputs.addedPerStep / (double)inputs.stepSeconds) : 0.0f, inputs.water ? 1.0f : 0.0f, 0.0f, 0.0f };   // y: 1 for water (snowCardSeed.psh)
 
 		if (!Pass(d3d.snowCardSeedEffect, card.state, { { 1, card.cells }, { 2, card.lips } }, 3, fallen, 1))

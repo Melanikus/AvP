@@ -6305,9 +6305,10 @@ void AvPxDrips_DrawOnCard()
 #ifdef USE_D3D9   // Direct3D 9 only, as the rain is for now
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips))
+	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips) || AvPxCardWater_On())
 	{
-		return;   // (or left out for a look, -rendersnowoff=drips: snow_passes.h)
+		return;   // (or left out for a look, -rendersnowoff=drips: snow_passes.h; or water on the card: its falls are the card's own, drawn from what the card sheds at each lip, and these drops
+		          // came from the processor's flood, which is not stepped then)
 	}
 
 	static std::vector<RainWorldCorner> corners;
