@@ -225,7 +225,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
     // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
-    // stretch, stronger with the speed and fading out with the depth, and foam streaks along the flow from about the foam speed. Still water is calm and flat
+    // stretch, stronger with the speed and fading out with the depth. Still water is calm and flat
     bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: the waterpairs control has neither, and 0 >= 0 would pass)
     // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
@@ -262,7 +262,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // every slope), scrolled along the flow at the water's speed, two copies half a period apart and cross-faded so they never stretch
         float3 p = In.World.xyz / 140.0f;
         float3 slopeA, slopeB;
-        float3 slideA = alongFace * (phase * waterSpeed * 0.8f / 140.0f), slideB = alongFace * (frac(phase + 0.5f) * waterSpeed * 0.8f / 140.0f);
+        // THE SCROLL IS HELD TO ONE RIPPLE A CYCLE. Each copy is slid along the flow by the water's speed, and the flow's speed and way change from place to place: slid
+        // by several ripples, places a hand apart read the noise ripples apart, and the pattern is torn into thin bands along the lines of equal speed. One ripple's
+        // width (140 mm) at most keeps it whole; water faster than about 170 mm/s then drifts at that rate, and its strength tells the rest
+        float slides = min(waterSpeed * 0.8f, 140.0f) / 140.0f;
+        float3 slideA = alongFace * (phase * slides), slideB = alongFace * (frac(phase + 0.5f) * slides);
         float noiseA = valueNoise3AndSlope(p - slideA, slopeA);
         float noiseB = valueNoise3AndSlope(p + float3(31.0f, 7.0f, 17.0f) - slideB, slopeB);
         float3 change3 = lerp(slopeB, slopeA, weightA);
@@ -272,11 +276,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // tells fast from slow
         float strength = smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f));
         waterNormal = normalize(waterNormal - inFace * strength * saturate((depth - 0.1f) / 3.0f) * 0.9f);
-        // the streaks on fast water, along the surface too
-        float3 alongUnit = normalize(alongFace);
-        float3 acrossFace = cross(faceUp, alongUnit);
-        float streaks = valueNoise(float2(dot(In.World.xyz, alongUnit) / 500.0f - Clock.x * waterSpeed / 2000.0f, dot(In.World.xyz, acrossFace) / 70.0f));
-        foam = smoothstep(FluxLook.w * 0.6f, FluxLook.w * 1.2f, waterSpeed) * smoothstep(0.50f, 0.80f, streaks);
+        // NO FOAM STREAKS (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Mark 40 too, all over"). The white
+        // arcs, rings and long parallel lines all over fast water were the streaks' own pattern: a noise read at the pixel's world place measured ALONG THE FLOW, less
+        // the time times the speed. The flow's way turns from cell to cell, and a place tens of metres from the world's middle measured along a way that turns a
+        // little lands many streaks further on, so the streaks bent into rings and into steps a cell wide; and the time's part grew without end, pulling them into
+        // ever thinner lines across any change of speed. Seen in a still marine's pictures on two builds (no body moving, so not the bodies' waves). Until a pattern
+        // is made that rides the flow as the ripples do, fast water has no foam: the ripples' strength shows it
     }
 
     // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
