@@ -2064,6 +2064,62 @@ namespace
 			joins += j;
 		}
 
+		// A MEASURE, for the log only (ours, 2026-12-23: the joins barely moved when the join was widened from 10 to 120 mm): for each free end, how far the
+		// nearest other curtain's end lies, in steps (at most 250, 500, 1000 or 1500 mm; none within 1500). Ends on a grid of 1000 mm, each looking in its own
+		// square and the eight round it, at most 32 others compared (Tao 3)
+		size_t freeNear[5] = {};
+		{
+			float const kCoarse = 1000.0f;
+			std::vector<End> coarse;
+
+			coarse.reserve(count * 2u);
+
+			for (size_t g = 0; g < count; g++)
+			{
+				AvPxSnowStreamLip const &l = lips[good[g]];
+				coarse.push_back({ (long long)floorf(l.ax / kCoarse), (long long)floorf(l.az / kCoarse), g * 2u });
+				coarse.push_back({ (long long)floorf(l.bx / kCoarse), (long long)floorf(l.bz / kCoarse), g * 2u + 1u });
+			}
+
+			std::sort(coarse.begin(), coarse.end(), byPlace);
+
+			for (End const &e : coarse)
+			{
+				if (joined[e.index])
+				{
+					continue;
+				}
+
+				AvPxSnowStreamLip const &one = lips[good[e.index / 2u]];
+				bool const oneA = (e.index & 1u) == 0u;
+				float const oneX = oneA ? one.ax : one.bx, oneZ = oneA ? one.az : one.bz;
+				float nearest = 1.0e30f;
+				int compared = 0;
+
+				for (int k = 0; k < 9 && compared < 32; k++)
+				{
+					End const square = { e.x + (long long)(k % 3) - 1, e.z + (long long)(k / 3) - 1, 0u };
+					auto const range = std::equal_range(coarse.begin(), coarse.end(), square, byPlace);
+
+					for (auto it = range.first; it != range.second && compared < 32; ++it)
+					{
+						if (it->index / 2u == e.index / 2u)
+						{
+							continue;
+						}
+
+						compared++;
+						AvPxSnowStreamLip const &other = lips[good[it->index / 2u]];
+						bool const otherA = (it->index & 1u) == 0u;
+						float const dx = (otherA ? other.ax : other.bx) - oneX, dz = (otherA ? other.az : other.bz) - oneZ;
+						nearest = std::min(nearest, sqrtf(dx * dx + dz * dz));
+					}
+				}
+
+				freeNear[nearest <= 250.0f ? 0 : (nearest <= 500.0f ? 1 : (nearest <= 1000.0f ? 2 : (nearest <= 1500.0f ? 3 : 4)))]++;
+			}
+		}
+
 		bool made = false;
 
 		if (count > 0 && device)
@@ -2174,7 +2230,9 @@ namespace
 		return std::to_string(good.size()) + " with a curtain (" + std::to_string(curtainLips) + " curtains of " + std::to_string(kCurtainCornersALip) + " corners and " +
 		       std::to_string(kCurtainIndicesALip / 3) + " triangles each, the most " + std::to_string(most) + ": the card numbers corners up to " + std::to_string(mostIndex) +
 		       (wide ? ", 32-bit" : ", 16-bit") + " indices; " + std::to_string(good.size() - count) + " lips past that cap with none; " + std::to_string(joins) + " of " +
-		       std::to_string(count * 2u) + " ends joined to the next lip's)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
+		       std::to_string(count * 2u) + " ends joined to the next lip's; the free ends' nearest other end: " + std::to_string(freeNear[0]) + " within 250 mm, " +
+		       std::to_string(freeNear[1]) + " within 500, " + std::to_string(freeNear[2]) + " within 1000, " + std::to_string(freeNear[3]) + " within 1500, " + std::to_string(freeNear[4]) +
+		       " none within 1500)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
 	}
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of

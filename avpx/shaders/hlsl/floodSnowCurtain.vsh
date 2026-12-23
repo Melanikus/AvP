@@ -5,7 +5,8 @@
 // turn with the eye, so two lips side by side along one edge meet with no seam:
 //   - THE SHEET, in the edge's own plane: along the edge from end to end, and down the fall in rows;
 //   - THE CROSSED STRIP, across the edge at its middle: down the same fall, as wide as the dust, wider toward the foot.
-// From any side one of the two is seen; each fades as it turns edge-on to the eye, where it would be a line. Its look (the grains, the sway, the thinning)
+// From any side one of the two is seen: the sheet fades as it turns edge-on to the eye, where it would be a line, and the crossed strip shows only as the sheet
+// turns away (seen with the sheet, a row of them read as bright bands a metre apart). Its look (the grains, the sway, the thinning)
 // is worked out per pixel (floodSnowCurtain.psh). With no flow over the lip, the curtain is drawn nowhere.
 
 #include "snowStream.fxh"   // the flow, the landing and the fall: the specks' own (floodSnowStream.vsh)
@@ -60,11 +61,14 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     place.xz += crossed ? outWay * (In.Foot.z * halfWidth) : float2(0.0f, 0.0f);
 
     // HOW MUCH IS SHOWN by its distance (fading out over the last quarter to the farthest) and by its turn to the eye: the sheet's face looks out over
-    // the drop, the crossed strip's along the edge; each fades as it turns edge-on (where it would be a bright line)
+    // the drop, the crossed strip's along the edge. The sheet fades as it turns edge-on (where it would be a bright line); the crossed strip shows as
+    // it faces the eye AND as the sheet turns away, so the two never show together
     float3 fromEye = place - Camera.xyz;
     float away = length(fromEye);
-    float3 facing = crossed ? float3(-outWay.y, 0.0f, outWay.x) : float3(outWay.x, 0.0f, outWay.y);
-    float turned = smoothstep(0.15f, 0.5f, abs(dot(fromEye / max(away, 1.0f), facing)));
+    float3 toward = fromEye / max(away, 1.0f);
+    float sheetTurned = smoothstep(0.15f, 0.5f, abs(dot(toward, float3(outWay.x, 0.0f, outWay.y))));
+    float crossTurned = smoothstep(0.15f, 0.5f, abs(dot(toward, float3(-outWay.y, 0.0f, outWay.x))));
+    float turned = crossed ? crossTurned * (1.0f - sheetTurned) : sheetTurned;
     float shown = (1.0f - smoothstep(0.75f * StreamMore.y, StreamMore.y, away)) * turned;
 
     float4 world = float4(place, 1.0f);
