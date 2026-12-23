@@ -73,6 +73,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/engine/files/md5.c
 	avpx/engine/files/mishchnk.cpp
 	avpx/engine/files/path_chunk.cpp
+	avpx/engine/files/shader_folder.cpp
 	avpx/engine/files/strategy_chunk.cpp
 	avpx/engine/files/utilities.cpp
 	avpx/engine/film/BinkPlayback.cpp
