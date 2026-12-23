@@ -38,7 +38,8 @@ float4 Camera            : register(c7);    // the camera's x, y and z in the wo
 float4 Look              : register(c8);    // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this
                                             // far; w: the streak's see-through, 0 to 1
 float4 Sky               : register(c41);   // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight); y: how far down its column
-                                            // this drawing's drops are moved, as a share of the fall, 0 to 1 (0 the first time; AvPxRain_PassShift)
+                                            // this drawing's drops are moved, as a share of the fall, 0 to 1 (0 the first time; AvPxRain_PassShift); z: a streak's
+                                            // half-width for each unit it is from the eye, up to the game's own 20 (0: always 20, as the drips at edges are drawn)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); slot s is Doors[s - 1]
 
 VS_OUTPUT vs_main(in VS_INPUT In)
@@ -68,7 +69,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float  acrossLength = length(across);
     float  useAcross = step(0.001f * length(toCamera) + 0.0001f, acrossLength);
     float3 side = lerp(float3(0.0f, 0.0f, 1.0f), across / max(acrossLength, 0.0001f), useAcross);
-    float3 here = at + first * float3(-In.Drop.w * back, -back, -In.Door.z * back) + (second - third) * side * 20.0f;
+    // A STREAK NEAR THE EYE IS THIN. The game's own drop is 40 units wide at its foot at any distance: a metre from the eye that is a wedge two degrees wide, a
+    // shard of glass more than a drop, and it showed once heavy rain made the streaks more seen. Its half-width is now so much for each unit of distance
+    // (Sky.z: a few pixels wide on the screen), up to the game's own 20, which it has from some metres out. Sky.z of 0 keeps 20 everywhere
+    float halfWidth = Sky.z > 0.0f ? min(20.0f, max(length(toCamera) * Sky.z, 0.5f)) : 20.0f;
+    float3 here = at + first * float3(-In.Drop.w * back, -back, -In.Door.z * back) + (second - third) * side * halfWidth;
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all

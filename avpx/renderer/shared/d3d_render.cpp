@@ -6254,7 +6254,7 @@ void AvPxRain_DrawOnCard()
 		{
 			if (!snow)
 			{
-				float const sky[4] = { kAvPxWaterSkyLight, AvPxRain_PassShift(pass), 0.0f, 0.0f };
+				float const sky[4] = { kAvPxWaterSkyLight, AvPxRain_PassShift(pass), kAvPxRainNearWidth, 0.0f };   // (z: a streak near the eye is thin, rain.vsh)
 
 				device->SetVertexShaderConstantF(41, sky, 1);
 			}

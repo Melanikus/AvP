@@ -282,6 +282,9 @@ double const kAvPxRainLookFrom = 50.0;       // mm an hour: the rain drawn as it
 int const kAvPxRainLookMost = 180000;        // mm an hour: the most the card can fill with (50 at the build-up's highest multiplier, 3600)
 int const kAvPxRainMostPasses = 6;
 float const kAvPxRainAlpha = 32.0f / 255.0f; // the streak's see-through as it always was
+// A STREAK'S HALF-WIDTH FOR EACH UNIT IT IS FROM THE EYE (ours; rain.vsh Sky.z): 0.0015 makes a streak about 3 mm wide a metre away (a few pixels) and the game's own
+// 40 mm from 13 m out, where the game's drop was 40 mm wide at any distance: a wedge two degrees wide, a metre from the eye
+float const kAvPxRainNearWidth = 0.0015f;
 
 // The look for a rain of this many mm an hour. Anything that is not a number above 50 (0 for "not water on the card", a negative, not a number at all) gets the look it always had
 inline AvPxRainLook AvPxRain_LookFor(double mmPerHour)
