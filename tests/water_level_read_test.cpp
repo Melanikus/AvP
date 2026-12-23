@@ -476,6 +476,17 @@ int main()
 			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
 	}
 
+	printf("the bodies' waves at the line where the two sheets meet (flood_snow_draw.cpp, read as text)\n");
+	{
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+		size_t const from = draw.find("// THE GROUND UNDER COVER (water under cover: water_under_cover.h)"), to = draw.find("static bool toldUnder = false;");
+		std::string const under = (from != std::string::npos && to != std::string::npos && to > from) ? draw.substr(from, to - from) : std::string();
+
+		Check(!under.empty() && Has(under, "Draw(device, underGroundLayer);"), "the part that draws the ground under cover is found");
+		Check(!Has(under, "noWaves") && !Has(under, "SetTexture(6,") && !Has(under, "SetPixelShaderConstantF(12,") && !Has(under, "SetVertexShaderConstantF(19,"),
+			"it leaves the waves' picture and its two places as the first sheet's draw set them: a corner of either sheet on the line reads the same rise, so a wave does not tear the surface there");
+	}
+
 	printf("a floor's part standing over its cell's ground (a platform's corner in a cell whose middle is over the track bed 2.1 m below; water_cover_area.h lays it)\n");
 	{
 		// the place on the platform (y 1477), lying in a bed cell (ground y 3605); two of its four cells the bed's, two the platform's
