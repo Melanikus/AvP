@@ -2826,13 +2826,21 @@ void AvPxFloodSnow_DrawOnCard()
 
 				if (water)
 				{
-					static bool toldWater = false;
+					// said when it really draws (the card has stepped, so its depth is there), and if after 120 frames it still is not, why not: the first frame has no card depth yet
+					static bool toldWater = false, toldWaiting = false;
+					static int framesWaiting = 0;
 
-					if (!toldWater)
+					if (depthFromCard && !toldWater)
 					{
 						toldWater = true;
 						LogString(std::string("AvPx card material: the ground draws the card's field as WATER (a flat film up to ") + std::to_string((int)materialNumbers.liftCap) + " mm, pools over " + std::to_string((int)materialNumbers.poolDepth) +
-						          " mm, dark and glossy)" + (depthFromCard ? "" : "; BUT the card's depth is not read on this map, so nothing shows") + "; left out for water: the wall coat, the balls, the stream, the prints, the old flood layer's drawing and its strips (said once)");
+						          " mm, dark and glossy); left out for water: the wall coat, the balls, the stream, the prints, the old flood layer's drawing and its strips (said once)");
+					}
+					else if (!depthFromCard && !toldWaiting && ++framesWaiting >= 120)
+					{
+						toldWaiting = true;
+						LogString(std::string("AvPx card material: water: after 120 frames the card's depth is still not read on this map, so nothing shows: the cut's ground is ") + (byCut ? "on the card" : "NOT on the card") + ", the card's depth picture is " +
+						          (cardDepth ? "there" : "NOT there") + " (" + std::to_string(cardDepthX) + " x " + std::to_string(cardDepthZ) + " texels, the map " + std::to_string(view.cellsX) + " x " + std::to_string(view.cellsZ) + ") (said once)");
 					}
 				}
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);

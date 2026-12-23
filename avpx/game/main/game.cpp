@@ -288,14 +288,15 @@ void StartGame(void)
 
 	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
 	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)
-	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow)
+	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
 	{
 		AvPxSkyVolumes_Build();
 	}
 
 	// and the exact cut of the snowed ground (snow_area.h): each snowed floor cut by the polygons above it, the ground's mesh from the pieces, made once whenever the level snows,
 	// so the cut way of covering the snow can be turned on while playing
-	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow)
+	// (water on the card, card_material.h, is rain over the snow's machinery: it needs the cut's ground and its sky volumes as the snow does)
+	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
 	{
 		AvPxSnowCut_Make();
 	}

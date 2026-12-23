@@ -3190,9 +3190,28 @@ static void TellWaterTwin()
 		return;
 	}
 
+	// the cells are chosen one second in, near where the player stands then (not the level's highest peak, which is a lip somewhere far away and drains): within 60 m of him, else anywhere,
+	// never a lip's high cell (a lip sheds all, so nothing stands there to read)
+	if (top == -2 && AvPxBuildUpTime + 1e-6 < 1.0)
+	{
+		return;
+	}
+
 	if (top == -2)
 	{
 		top = -1;
+		std::vector<char> isLip(cells, 0);
+
+		for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+		{
+			if (lip.module == 0 && lip.highCell >= 0 && (size_t)lip.highCell < cells)
+			{
+				isLip[(size_t)lip.highCell] = 1;
+			}
+		}
+
+		double const px = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0;
+		double const pz = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
 		int const sx[4] = { 1, -1, 0, 0 }, sz[4] = { 0, 0, 1, -1 };
 		auto const lowerNeighbour = [&](size_t c) -> long long
 		{
@@ -3210,7 +3229,7 @@ static void TellWaterTwin()
 
 				size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
 
-				if (m.open[o] && m.groundY[o] > m.groundY[c] && m.groundY[o] - m.groundY[c] <= kAvPxBuildUpStep && (best < 0 || m.groundY[o] > m.groundY[(size_t)best]))
+				if (m.open[o] && !isLip[o] && m.groundY[o] > m.groundY[c] && m.groundY[o] - m.groundY[c] <= kAvPxBuildUpStep && (best < 0 || m.groundY[o] > m.groundY[(size_t)best]))
 				{
 					best = (long long)o;
 				}
@@ -3219,11 +3238,16 @@ static void TellWaterTwin()
 			return best;
 		};
 
-		for (size_t c = 0; c < cells; c++)
+		for (int pass = 0; pass < 2 && top < 0; pass++)
 		{
-			if (m.open[c] && lowerNeighbour(c) >= 0 && (top < 0 || m.groundY[c] < m.groundY[(size_t)top]))
+			for (size_t c = 0; c < cells; c++)
 			{
-				top = (int)c;
+				double const cx = (double)m.originX + ((double)(c % (size_t)m.cellsX) + 0.5) * m.cellSize, cz = (double)m.originZ + ((double)(c / (size_t)m.cellsX) + 0.5) * m.cellSize;
+
+				if (m.open[c] && !isLip[c] && (pass == 1 || (cx - px) * (cx - px) + (cz - pz) * (cz - pz) <= 60000.0 * 60000.0) && lowerNeighbour(c) >= 0 && (top < 0 || m.groundY[c] < m.groundY[(size_t)top]))
+				{
+					top = (int)c;
+				}
 			}
 		}
 
@@ -3248,7 +3272,7 @@ static void TellWaterTwin()
 			LogString("AvPx card material: the water's twin is read at the TOP cell (" + std::to_string(m.originX + ((int)((size_t)top % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " +
 			          std::to_string(m.originZ + ((int)((size_t)top / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", ground y " + std::to_string((int)m.groundY[(size_t)top]) + ") and the BOTTOM of its run downhill (" +
 			          std::to_string(m.originX + ((int)((size_t)bottom % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " + std::to_string(m.originZ + ((int)((size_t)bottom / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) +
-			          ", ground y " + std::to_string((int)m.groundY[(size_t)bottom]) + ", " + std::to_string(walked) + " cells on), at 2, 5, 10 and 20 s");
+			          ", ground y " + std::to_string((int)m.groundY[(size_t)bottom]) + ", " + std::to_string(walked) + " cells on), chosen one second in near the player at (" + std::to_string((int)px) + ", " + std::to_string((int)pz) + "), read at 2, 5, 10 and 20 s");
 		}
 		else
 		{
