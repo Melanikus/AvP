@@ -272,6 +272,25 @@ int main()
 		Check(AvPxFlow_PlaceLines(1, 0, 4, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1).empty(), "arrays of another length than the map's: nothing is said");
 	}
 
+	printf("what the drawing reads at one place\n");
+	{
+		// three cells along x: the middle one's second-sheet texel is a ghost (third number 0.5) carrying 295 mm
+		std::vector<float> read0(3 * 4, 0.0f), read1(3 * 4, 0.0f);
+		read0[1 * 4] = 295.0f;
+		read0[1 * 4 + 1] = 1.0f;
+		read1[1 * 4] = 295.0f;
+		read1[1 * 4 + 1] = 1.0f;
+		read1[1 * 4 + 2] = 0.5f;
+		read1[0 * 4] = 232.0f;
+		std::vector<std::string> const lines = AvPxFlow_ReadLines(1, 0, 3, 1, read0, read1);
+		Check(lines.size() == 3 && lines[0].find("under cover water 295.0 mm, a pool may stand 1.00, third number 0.50 (A GHOST)") != std::string::npos
+			&& lines[0].find("under the sky water 295.0 mm") != std::string::npos && lines[2].find("under cover water 232.0 mm") != std::string::npos && lines[2].find("GHOST") == std::string::npos,
+			"each cell's water, second number and third number are said for both sheets, and a third number of a half is named a ghost");
+		Check(AvPxFlow_ReadLines(1, 0, 4, 1, read0, read1).empty() && AvPxFlow_ReadLines(1, 0, 0, 1, read0, read1).empty(), "arrays of another length than the map's, or no map: nothing is said");
+		std::vector<float> const empty;
+		Check(AvPxFlow_ReadLines(1, 0, 3, 1, read0, empty).size() == 3 && AvPxFlow_ReadLines(1, 0, 3, 1, read0, empty)[0].find("under cover") == std::string::npos, "with one sheet only the first is said");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

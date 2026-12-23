@@ -3806,7 +3806,13 @@ void AvPxFloodSnow_DrawOnCard()
 
 					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the
 					// SECOND SHEET's pictures in the first's places: its depth (the pixels' stage 3, the corners' third sampler), its cells (stage 4, the fourth) and its
-					// flux (stage 5). The same place on the map names the same cell in both sheets' pictures. No bodies' waves under cover yet (their place's size sent 0)
+					// flux (stage 5). The same place on the map names the same cell in both sheets' pictures.
+					// THE BODIES' WAVES ARE THE SAME PICTURE FOR BOTH SHEETS (2026-12-23, asked about in these words, relayed: "mark 95 shows the step between deformable
+					// outside water and the downstream river downstrais, it looks great but disconnected"). Until now the ground under cover was drawn with no waves
+					// (their place's size sent 0), so wherever the two sheets meet the open sheet's edge rose and fell with every wave and the covered sheet's stayed:
+					// the surface tore along the line whenever a body moved nearby. The picture is one, laid round the player by the world's x and z, so a corner of
+					// either sheet on the line reads the same rise: the stage and the two constants are left as the first sheet's draw set them. (The waves themselves
+					// are still made from the first sheet's water alone: a body walking under cover makes none yet.)
 					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion)
 					{
 						IDirect3DTexture9 *const underDepth = AvPxSnowCard_ReadUnder(), *const underCells = AvPxSnowCard_CellsUnder();
@@ -3817,7 +3823,6 @@ void AvPxFloodSnow_DrawOnCard()
 						{
 							IDirect3DTexture9 *const underFlux = groundFlux ? AvPxSnowCard_FluxUnder() : nullptr;
 							float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
-							float const noWaves[4] = { wavesPlace[0], wavesPlace[1], 0.0f, wavesPlace[3] };
 
 							device->SetTexture(3, underDepth);
 							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, underDepth);
@@ -3825,9 +3830,6 @@ void AvPxFloodSnow_DrawOnCard()
 							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, underCells);
 							device->SetTexture(5, underFlux);
 							device->SetPixelShaderConstantF(10, underFluxLook, 1);
-							device->SetTexture(6, NULL);
-							device->SetPixelShaderConstantF(12, noWaves, 1);
-							device->SetVertexShaderConstantF(19, noWaves, 1);
 							// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
 							// other floors are laid too, and a rail's top is wet only by what stands over it)
 							float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };
@@ -3843,9 +3845,6 @@ void AvPxFloodSnow_DrawOnCard()
 							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
 							device->SetTexture(5, groundFlux);
 							device->SetPixelShaderConstantF(10, fluxLook, 1);
-							device->SetTexture(6, groundWaves);
-							device->SetPixelShaderConstantF(12, wavesPlace, 1);
-							device->SetVertexShaderConstantF(19, wavesPlaceVertex, 1);
 
 							static bool toldUnder = false;
 

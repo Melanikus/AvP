@@ -186,8 +186,19 @@ float4 GhostCells(float4 third)
 // (across: the four cells' bilinear weights; f: the place's fraction between their middles; ghost: 1 for each that is a ghost; nearness: how much each lies on the place's own floor)
 float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
 {
-    float4 offX = abs(f.x - float4(0.0f, 1.0f, 0.0f, 1.0f)) - 0.5f, offZ = abs(f.y - float4(0.0f, 0.0f, 1.0f, 1.0f)) - 0.5f;
-    float4 away = saturate(2.0f * max(max(offX, offZ), 0.0f));          // 0 on a cell's own square, 1 from half a cell off it
+    // EACH OF THE FOUR WRITTEN OUT BY ITSELF, AND WHY (2026-12-23). Written as two vectors of four (the place's x against 0, 1, 0, 1 and its z against 0, 0, 1, 1)
+    // and their greater, the compiler the GAME uses (Microsoft's D3DX, which compiles these files each time the game starts) worked out the first three cells'
+    // distances and set the FOURTH's to nothing: read in its own listing of the code, in the corners' reader and in the pixels' alike; the newer compiler the
+    // files are checked with makes all four. A ghost at the fourth cell (toward +x and +z) then counted as if the place lay on its square everywhere among the
+    // four: the second sheet read the ghost alone from the cells' side right to its own cell's middle and dropped to its own water there, a cliff where a ramp
+    // was written (asked about in these words, relayed: "There is still a step though"). So the four are four separate sums, which that compiler keeps.
+    float lowX = abs(f.x) - 0.5f, highX = abs(f.x - 1.0f) - 0.5f, lowZ = abs(f.y) - 0.5f, highZ = abs(f.y - 1.0f) - 0.5f;
+    float4 away;                                                         // 0 on a cell's own square, 1 from half a cell off it
+
+    away.x = saturate(2.0f * max(max(lowX, lowZ), 0.0f));
+    away.y = saturate(2.0f * max(max(highX, lowZ), 0.0f));
+    away.z = saturate(2.0f * max(max(lowX, highZ), 0.0f));
+    away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));
     float4 each = lerp(1.0f, away, ghost * saturate(nearness));         // what each cell lets the others keep: all of it unless it is a ghost on the place's floor
     float own = min(min(each.x, each.y), min(each.z, each.w));
     return across * lerp(own, 1.0f, ghost);

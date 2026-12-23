@@ -411,4 +411,55 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 	return lines;
 }
 
+// THE PICTURES THE DRAWING READS AT ONE PLACE, AS SENTENCES (snowCardRead.psh makes them each frame): for the cell (px, pz) and the four beside it, on each
+// sheet: the water the drawing reads there (carried into cells with no ground of their own), whether a pool may stand (1) or the water runs off (0), and the
+// third number: 0.5 where the second sheet holds A GHOST, the copy of the first sheet's cell across a way in (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS).
+// read0, read1: four numbers a cell as the card holds them; read1 empty with one sheet. A cell off the map is left out; arrays of another length: nothing said
+inline std::vector<std::string> AvPxFlow_ReadLines(int px, int pz, int cellsX, int cellsZ, std::vector<float> const &read0, std::vector<float> const &read1)
+{
+	std::vector<std::string> lines;
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells)
+	{
+		return lines;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+	bool const two = !read1.empty();
+
+	if (read0.size() != count * 4u || (two && read1.size() != count * 4u))
+	{
+		return lines;
+	}
+
+	int const offsets[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	char const *const where[5] = { "the place's own cell", "the cell toward +x", "the cell toward -x", "the cell toward +z", "the cell toward -z" };
+
+	for (int k = 0; k < 5; k++)
+	{
+		int const x = px + offsets[k][0], z = pz + offsets[k][1];
+
+		if (x < 0 || z < 0 || x >= cellsX || z >= cellsZ)
+		{
+			continue;
+		}
+
+		size_t const c = (size_t)z * (size_t)cellsX + (size_t)x;
+		std::string line = std::string("AvPx water flow: what the drawing reads at ") + where[k] + " (" + std::to_string(x) + " " + std::to_string(z) + "):";
+
+		for (int sheet = 0; sheet < (two ? 2 : 1); sheet++)
+		{
+			std::vector<float> const &read = sheet == 0 ? read0 : read1;
+			float const third = read[c * 4u + 2u];
+
+			line += std::string(sheet == 0 ? " under the sky water " : "; under cover water ") + AvPxFlow_Number((double)read[c * 4u], 1) + " mm, a pool may stand "
+				+ AvPxFlow_Number((double)read[c * 4u + 1u], 2) + ", third number " + AvPxFlow_Number((double)third, 2) + ((third > 0.25f && third < 0.75f) ? " (A GHOST)" : "");
+		}
+
+		lines.push_back(line);
+	}
+
+	return lines;
+}
+
 #endif

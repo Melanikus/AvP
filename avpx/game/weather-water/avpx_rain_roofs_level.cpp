@@ -997,6 +997,73 @@ void AvPxSnowCut_Make()
 
 			if (shared)
 			{
+				// WITH THE PROBE SET (-dev -rendersnowprobe=x,z): what each sheet's mesh is given in the probe's cell and the four beside it: which floor's pieces, where
+				// and how large, so "which sheet draws this floor here" is read from the log and not guessed from a picture. At most six pieces a cell and sheet are
+				// said; the rest are counted
+				if (AvPxSnowProbe().set && view.cellSize > 0)
+				{
+					float const cell = (float)view.cellSize;
+					int const px = (int)floorf((AvPxSnowProbe().x - (float)view.originX) / cell), pz = (int)floorf((AvPxSnowProbe().z - (float)view.originZ) / cell);
+					int const offsets[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+
+					for (int k = 0; k < 5; k++)
+					{
+						int const cx = px + offsets[k][0], cz = pz + offsets[k][1];
+
+						if (cx < 0 || cz < 0 || cx >= view.cellsX || cz >= view.cellsZ)
+						{
+							continue;
+						}
+
+						float const x0 = (float)view.originX + (float)cx * cell, z0 = (float)view.originZ + (float)cz * cell;
+
+						for (int sheet = 0; sheet < 2; sheet++)
+						{
+							FloodSnow::SnowCutArea const &its = sheet == 0 ? split.sheet0 : split.sheet1;
+							std::string said;
+							long long found = 0;
+
+							for (int i = 0; i < source->floorCount && (size_t)i + 1 < its.start.size(); i++)
+							{
+								for (int p = its.start[(size_t)i]; p < its.start[(size_t)i + 1] && p >= 0 && (size_t)p < its.pieces.size(); p++)
+								{
+									FloodSnow::SnowPoly const &q = its.pieces[(size_t)p];
+
+									if (q.n < 3 || q.n > FloodSnow::kMostPoly)
+									{
+										continue;
+									}
+
+									float lowX = q.x[0], highX = q.x[0], lowZ = q.z[0], highZ = q.z[0];
+
+									for (int c = 1; c < q.n; c++)
+									{
+										lowX = fminf(lowX, q.x[c]);
+										highX = fmaxf(highX, q.x[c]);
+										lowZ = fminf(lowZ, q.z[c]);
+										highZ = fmaxf(highZ, q.z[c]);
+									}
+
+									// (by the pieces' boxes: a piece whose box reaches over a millimetre into the cell)
+									if (fminf(highX, x0 + cell) - fmaxf(lowX, x0) > 1.0f && fminf(highZ, z0 + cell) - fmaxf(lowZ, z0) > 1.0f)
+									{
+										if (++found <= 6)
+										{
+											said += "; floor " + std::to_string(i) + " (y " + std::to_string((long long)FloodSnow::FloorPlaneY(source->floors[i], x0 + 0.5f * cell, z0 + 0.5f * cell)) + ") x "
+												+ std::to_string((long long)lowX) + ".." + std::to_string((long long)highX) + " z " + std::to_string((long long)lowZ) + ".." + std::to_string((long long)highZ)
+												+ ", " + std::to_string((long long)(fabsf(SnowArea::AreaOf(q)) * 0.0001f)) + " dm2";
+										}
+									}
+								}
+							}
+
+							LogString("AvPx under cover: the ground by the probe: cell " + std::to_string(cx) + " " + std::to_string(cz) + " (x " + std::to_string((long long)x0) + ".." + std::to_string((long long)(x0 + cell))
+								+ ", z " + std::to_string((long long)z0) + ".." + std::to_string((long long)(z0 + cell)) + "): the " + (sheet == 0 ? "first" : "second") + " sheet's mesh is given "
+								+ std::to_string(found) + " pieces that reach into it" + said);
+						}
+					}
+				}
+
 				// the stretches where the two meet, by where the split says they start in each area's feet (the cut's own wall feet come before them)
 				size_t const ownFeet = split.firstLine <= split.sheet0.walls.size() && split.firstLine <= split.sheet1.walls.size() ? split.firstLine : 0;
 
@@ -1012,7 +1079,7 @@ void AvPxSnowCut_Make()
 
 			LogString(shared
 				? "AvPx under cover: the ground: the cut's " + std::to_string(area.covered.size()) + " covered pieces shared out: " + std::to_string(split.parts0) + " parts to the ground under the sky's sheet, "
-					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(split.floorsLeftOut) + " floors left out whole (a ceiling's back: its water feeds the rooms and is not drawn), " + std::to_string(split.narrowOpen) + " open pieces narrower than a cell shared out with them (a strip under a crack between covers is no ground under the sky), " + std::to_string(split.wideOpenCut) + " wide open pieces cut along the sides of cells whose second ground is their floor and " + std::to_string(split.openParts1) + " parts of them given to the second sheet (the two meshes meet on cells' sides; " + std::to_string(split.wideOpenWhole) + " more stayed whole past a cap), " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
+					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(split.partsOver) + " of the second sheet's standing over their cell's second ground and laid from the cells beside them (a platform's corner over the track's cell), " + std::to_string(split.floorsLeftOut) + " floors left out whole (a ceiling's back: its water feeds the rooms and is not drawn), " + std::to_string(split.narrowOpen) + " open pieces narrower than a cell shared out with them (a strip under a crack between covers is no ground under the sky), " + std::to_string(split.wideOpenCut) + " wide open pieces cut along the sides of cells whose second ground is their floor and " + std::to_string(split.openParts1) + " parts of them given to the second sheet (the two meshes meet on cells' sides; " + std::to_string(split.uncutFloorsCut) + " of those pieces whole floors no cover lies over; " + std::to_string(split.wideOpenWhole) + " more stayed whole past a cap), " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
 					+ std::to_string(stats.coveredUnderGround) + " overlaps under a kerb or a step resting on the floor, " + std::to_string(stats.coveredRefused) + " floors past a cap"
 				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
 		}

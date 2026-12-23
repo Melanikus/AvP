@@ -1288,6 +1288,22 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 			{
 				LogString(line);
 			}
+
+			// and the pictures the drawing reads there, when they hold four numbers a cell (the second number and the ghost's mark: snowCardRead.psh)
+			std::vector<float> read0, read1;
+
+			if (card.readTwo && card.readMade && ReadBack(device, card.read, card.cellsX, card.cellsZ, 4, &read0)
+				&& (!two || (card.read1Made && ReadBack(device, card.read1, card.cellsX, card.cellsZ, 4, &read1))))
+			{
+				for (std::string const &line : AvPxFlow_ReadLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, read0, two ? read1 : none))
+				{
+					LogString(line);
+				}
+			}
+			else
+			{
+				LogString("AvPx water flow: what the drawing reads is not told: its pictures hold one number a cell on this card, or were not made this frame");
+			}
 		}
 	}
 

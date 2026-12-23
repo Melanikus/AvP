@@ -10,6 +10,13 @@
 //   3. SHEET 1, when its cell has NO second ground and a cell beside it (the eight round it) has one on its floor: the strip of a room's floor along a wall, in a cell
 //      whose middle is inside the wall. The second sheet's water is carried into that cell for it (the read picture's rings), and the readers take its level from
 //      the neighbour on its floor.
+//      AND WHEN ITS CELL'S SECOND GROUND IS ANOTHER FLOOR'S, UNDER IT (2026-12-23, asked about in these words, relayed: "took some marks of missing polys and
+//      triangles"): a platform's edge that runs at a slant to the cells leaves a corner of the platform in every cell whose middle lies over the track bed 2 m
+//      below. That cell's second ground is the bed, so the corner was neither's: a row of small three-cornered holes all along the platform's edge (112 m2 of
+//      them on one level, counted from its faces). A part standing OVER its cell's ground cannot show that ground's water as its own: the readers weigh a cell by
+//      how near its ground is to the place's floor and take the level and the film from the cells beside it that hold its floor; the cell's own lower water
+//      reaches it only once it has risen past it, which is then true. So it is the second sheet's, counted (partsOver). The part UNDER its cell's second ground
+//      (rule 5: a room's floor in the cell a sill took) stays neither's: that one would rise to the water over it.
 //   4. SHEET 0, when its cell has NO ground under the sky and a cell beside it has its floor for one: the same strip, out of doors.
 //   5. NEITHER, counted (partsNone): no sheet holds water for it. A room's floor in the cell a window's sill took, a third floor under the second.
 // A sheet is never given a part whose cell has ANOTHER ground on that sheet (a roof's own top under the sky, a sill for the second ground). Laid there it showed that
@@ -30,6 +37,10 @@
 // only that rule), those parts go to sheet 1, and all the rest of it stays the first sheet's as it was: nothing drawn before is left bare. (That strip's cell
 // already takes its rain as the roof's, so the second sheet's water is the truer one for it.) The cells looked through for this are counted for the whole
 // level and bounded (kMostOpenScan); past the bound, or when the cells to cut along are more than a piece may lie in, the piece stays whole in sheet 0.
+// A FLOOR NO COVER LIES OVER HAS NO PIECE IN THE CUT (the ground's builder lays such a floor whole, from its own outline). A yard's floor can end exactly at a
+// roof's edge, another floor going on under the roof: nothing lies over the yard's floor, and its strip in the cell whose middle is under the roof would stay
+// the first sheet's. So such a floor's own outline is taken as its one open piece for this rule; only when the rule cuts it does it become a cut floor of
+// sheet 0, laid from its parts; else it is left exactly as it was (uncut, laid whole).
 //
 // A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23, asked about in these words, relayed: "71 is an underground floating curtain filling water to the top"): the caller
 // may name floors of which NOTHING is laid, open or covered. They are the backs of ceilings: a level that is all indoors has no ground under the sky, so the sky's
@@ -76,11 +87,13 @@ namespace WaterCover
 		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
+		long long partsOver = 0;                 // of sheet 1's parts: those standing over their cell's second ground (another floor's, under them), laid from the cells beside them
 		long long floorsLeftOut = 0;             // floors the caller named to be left out whole (a ceiling's back): nothing of them is laid
 		long long narrowOpen = 0;                // open pieces narrower than a cell, shared out by their cells as covered pieces are (their parts are counted with those)
 		long long wideOpenCut = 0;               // wide open pieces cut along the sides of cells whose second ground is on their floor
 		long long openParts1 = 0;                // and their parts given to sheet 1 (the rest of each stays in sheet 0)
 		long long wideOpenWhole = 0;             // wide open pieces with such cells that stayed whole in sheet 0 all the same: past the scan's bound, or too many cells for a piece
+		long long uncutFloorsCut = 0;            // of the wide open pieces cut: whole floors no cover lies over (they had no piece in the cut; now cut floors of sheet 0)
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 		std::vector<int32_t> floor1;             // per cell: the floor its second ground lies on (the first floor a part of which went to sheet 1 by that ground), or -1.
@@ -258,9 +271,21 @@ namespace WaterCover
 			std::vector<Shared> toShare;
 			const FloodSnowFloorView &f = floors[i];
 
-			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1]; p++)
+			// a floor no cover lies over: its own outline, as its one open piece (the top of this file); a floor of more corners than a piece may have is left as it is
+			FloodSnow::SnowPoly wholeFloor = {};
+			const bool uncut = (size_t)i < cut.cut.size() && cut.cut[(size_t)i] == 0 && cut.start[(size_t)i] == cut.start[(size_t)i + 1] && f.corners >= 3 && f.corners <= SnowArea::kMostCorners
+				&& f.corners <= kFloodSnowMostCorners;
+
+			for (int k = 0; uncut && k < f.corners; k++)
 			{
-				const FloodSnow::SnowPoly &open = cut.pieces[(size_t)p];
+				wholeFloor.x[k] = (float)f.x[k];
+				wholeFloor.z[k] = (float)f.z[k];
+				wholeFloor.n = k + 1;
+			}
+
+			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1] + (uncut ? 1 : 0); p++)
+			{
+				const FloodSnow::SnowPoly &open = uncut ? wholeFloor : cut.pieces[(size_t)p];
 				bool narrow = false, wide = false;
 				int ax0 = cellsX, ax1 = -1, az0 = cellsZ, az1 = -1;   // the cells of a wide piece's box whose second ground is on its floor
 
@@ -276,7 +301,7 @@ namespace WaterCover
 						highZ = fmaxf(highZ, open.z[k]);
 					}
 
-					narrow = highX - lowX < cell || highZ - lowZ < cell;
+					narrow = !uncut && (highX - lowX < cell || highZ - lowZ < cell);   // (an uncut floor is asked only the wide rule: it is the sky's own)
 
 					const int bx0 = (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), bx1 = (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
 					const int bz0 = (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), bz1 = (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
@@ -335,10 +360,16 @@ namespace WaterCover
 					const Shared inThose = { &open, true, ax0, ax1, az0, az1 };
 					toShare.push_back(inThose);
 					out->wideOpenCut++;
+
+					if (uncut)
+					{
+						s0.cut[(size_t)i] = 1;   // from here it is laid from its parts, not whole
+						out->uncutFloorsCut++;
+					}
 				}
-				else
+				else if (!uncut)
 				{
-					s0.pieces.push_back(open);   // a wide open piece with no such cell, as it is
+					s0.pieces.push_back(open);   // a wide open piece with no such cell, as it is (an uncut floor has no piece and gets none: laid whole)
 				}
 			}
 
@@ -438,6 +469,12 @@ namespace WaterCover
 							if (under[c] == 0 && besideOnSecond)
 							{
 								toSecond = true;
+							}
+							else if (under[c] != 0 && besideOnSecond && ownY < (float)underY[c] - kSameGround)
+							{
+								// its cell's second ground is another floor's and lies UNDER it (y grows down): rule 3's second half, at the top of this file
+								toSecond = true;
+								out->partsOver++;
 							}
 							else if (!(open[c] == 0 && besideUnderSky))
 							{

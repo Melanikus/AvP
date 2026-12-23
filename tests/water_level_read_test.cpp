@@ -461,8 +461,7 @@ int main()
 		Check(Has(pools, "return step(0.25f, third) * step(third, 0.75f);") && Has(read, "copy = float4(water, stands, 0.5f, 0.0f);")
 			&& Has(read, "float4 onThisSheet = step(Sheets.x, partners) * step(partners, 2.0f * Sheets.x - 0.5f);"),
 			"a ghost is the read picture's third number at 0.5, written by the read pass for a cell paired with a place of the second sheet (a picture of one number reads 1 there: no ghost)");
-		Check(Has(pools, "float4 offX = abs(f.x - float4(0.0f, 1.0f, 0.0f, 1.0f)) - 0.5f, offZ = abs(f.y - float4(0.0f, 0.0f, 1.0f, 1.0f)) - 0.5f;")
-			&& Has(pools, "float4 away = saturate(2.0f * max(max(offX, offZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
+		Check(Has(pools, "away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
 			&& Has(pools, "return across * lerp(own, 1.0f, ghost);"), "the join's sum: the cells that are no ghost keep none of their share on a ghost's square and all of it half a cell off, the ghosts keep theirs");
 		Check(Has(pools, "float4 itsOwn = max(step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r)), ghost);")
 			&& Has(pools, "float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);")
@@ -474,6 +473,62 @@ int main()
 			"and use 2 is what the second sheet's ground is drawn with, the first sheet's put back after it");
 		Check(Has(read, "stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;") && Has(read, "static const float kStandsOver = 40.0f;")
 			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
+	}
+
+	printf("the join's four distances are four separate sums (snowPools.fxh, read as text: the game's own compiler dropped the fourth of a vector of them)\n");
+	{
+		std::string const pools = ReadSourceFile("avpx/shaders/hlsl/snowPools.fxh");
+		size_t const from = pools.find("float4 AcrossAtAJoin("), to = pools.find("// THE CARD'S DEPTH ON ITS OWN GROUND", from == std::string::npos ? 0 : from);
+		std::string const join = (from != std::string::npos && to != std::string::npos) ? pools.substr(from, to - from) : std::string();
+
+		Check(!join.empty() && Has(join, "float lowX = abs(f.x) - 0.5f, highX = abs(f.x - 1.0f) - 0.5f, lowZ = abs(f.y) - 0.5f, highZ = abs(f.y - 1.0f) - 0.5f;"), "the place's distance to the low and the high cells, each way, as four numbers");
+		Check(Has(join, "away.x = saturate(2.0f * max(max(lowX, lowZ), 0.0f));") && Has(join, "away.y = saturate(2.0f * max(max(highX, lowZ), 0.0f));") &&
+		      Has(join, "away.z = saturate(2.0f * max(max(lowX, highZ), 0.0f));") && Has(join, "away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));"),
+			"each of the four cells' distances is its own sum, in the cells' order (low, +x, +z, both)");
+		Check(!Has(join, "float4(0.0f, 1.0f, 0.0f, 1.0f)") && !Has(join, "max(max(offX, offZ)"), "and not the greater of two vectors of four, which the game's compiler made three of");
+	}
+
+	printf("the bodies' waves at the line where the two sheets meet (flood_snow_draw.cpp, read as text)\n");
+	{
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+		size_t const from = draw.find("// THE GROUND UNDER COVER (water under cover: water_under_cover.h)"), to = draw.find("static bool toldUnder = false;");
+		std::string const under = (from != std::string::npos && to != std::string::npos && to > from) ? draw.substr(from, to - from) : std::string();
+
+		Check(!under.empty() && Has(under, "Draw(device, underGroundLayer);"), "the part that draws the ground under cover is found");
+		Check(!Has(under, "noWaves") && !Has(under, "SetTexture(6,") && !Has(under, "SetPixelShaderConstantF(12,") && !Has(under, "SetVertexShaderConstantF(19,"),
+			"it leaves the waves' picture and its two places as the first sheet's draw set them: a corner of either sheet on the line reads the same rise, so a wave does not tear the surface there");
+	}
+
+	printf("a floor's part standing over its cell's ground (a platform's corner in a cell whose middle is over the track bed 2.1 m below; water_cover_area.h lays it)\n");
+	{
+		// the place on the platform (y 1477), lying in a bed cell (ground y 3605); two of its four cells the bed's, two the platform's
+		auto const four = [](float bedDepth, bool bedStands, float platformDepth, bool platformStands)
+		{
+			struct Four { AvPxLevelCell cells[4]; } f = { { Cell(3605.0f, bedDepth, bedStands), Cell(1477.0f, platformDepth, platformStands), Cell(3605.0f, bedDepth, bedStands), Cell(1477.0f, platformDepth, platformStands) } };
+
+			f.cells[0].across = 0.4f;
+			f.cells[1].across = 0.3f;
+			f.cells[2].across = 0.2f;
+			f.cells[3].across = 0.1f;
+			return f;
+		};
+
+		auto a = four(500.0f, true, 5.0f, false);
+
+		Check(AvPxLevel_Lift(a.cells, 0, 1477.0f) <= 0.001f, "a film running on the platform, the bed under 500 mm of pool: the place is not lifted (the bed's water stands 1.6 m under it)");
+		Check(Near(AvPxLevel_DepthOnGround(a.cells, 1477.0f, 2), 5.0f, 0.01f), "and its water is the platform's film, 5 mm: none of the bed's 500 mm");
+
+		auto b = four(500.0f, true, 200.0f, true);
+
+		Check(Near(AvPxLevel_Lift(b.cells, 0, 1477.0f), 200.0f, 1.0f), "the platform under 200 mm of its own pool: lifted to the platform's level, not the bed's");
+
+		auto c = four(2500.0f, true, 372.0f, true);
+
+		Check(Near(AvPxLevel_Lift(c.cells, 0, 1477.0f), 372.0f, 1.0f), "the hall flooded past the platform (the bed's water 2.5 m deep, 372 mm over the platform): the place is under that one pool's level");
+
+		auto d = four(2500.0f, true, 0.0f, false);
+
+		Check(Near(AvPxLevel_Lift(d.cells, 0, 1477.0f), 372.0f, 1.0f), "and it is under it even while the platform's own cells say nothing yet: a lower ground's water reaches a floor over it only once it has risen past it, which is then true");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
