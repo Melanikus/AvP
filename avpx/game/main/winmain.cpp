@@ -1085,6 +1085,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardclear= takes a whole percent from " + std::to_string(kAvPxCardLeastClear) + " to " + std::to_string(kAvPxCardMostClear) + ", so the shallowest water's cover stays the table's");
 			}
 		}
+		// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (card_material.h; whole pixels, 0 to 200, the table's 40 when not said or not such a number; the log says which)
+		if (char const *const shakeSwitch = devNumber("-rendercardshake="))
+		{
+			double shake = 0.0;
+
+			if (AvPxCardMaterial_ReadShake(shakeSwitch + strlen("-rendercardshake="), &shake))
+			{
+				AvPxCardMaterial_ShakeAsked() = shake;
+				LogString("card material: the floor seen through moving water shakes by " + std::to_string((int)shake) + " pixels at a metre (-rendercardshake=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardshake= takes a whole number of pixels from 0 to " + std::to_string(kAvPxCardMostShake) + ", so the shake stays the table's");
+			}
+		}
 		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to 300, the table's 40 when not said or not such a number; the log says which)
 		if (char const *const waveSwitch = devNumber("-rendercardwave="))
 		{

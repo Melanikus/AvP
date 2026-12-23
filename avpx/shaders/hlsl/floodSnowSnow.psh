@@ -96,6 +96,24 @@ float4 Material : register(c9);   // the card's material (card_material.h): x 1 
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
+// THE FLOOR SHAKES THROUGH MOVING WATER (asked for in these words, relayed 2026-12-23: "In real clear water, unless it's really fast or muddy, we don't see the water
+// movement in the surface itself", "The shaky trhough the water is what shwos it's speed at low alpha/high transparency", "When I see through moving water I want to see
+// the fresnel effect"). Thin clear water hides a twentieth of its floor, so nothing drawn ON it can show that it runs. What shows it is the floor seen THROUGH it,
+// moving with the ripples. So the frame as it stood before the water is handed in as a picture (flood_snow_draw.cpp copies it), and where water is drawn the floor
+// is read from that picture a little to the side: by what the ripples and the bodies' waves ADD to the water's normal (still water adds nothing, on a slope too),
+// turned to the screen. Then the water is laid over it here, by its alpha, in place of the card's blend. Still water is the picture it was. It is a sign of the
+// water's speed, not the bending of light (through 2 mm of real water a floor moves a quarter of a millimetre): its size is a look's number (card_material.h
+// shakePixels, -rendercardshake=).
+// WHAT IT DOESN'T DO: the moved read is not tested for depth, so something standing in front of the water beside a shaken pixel can smear in by the shake's few
+// pixels; and the picture is the frame BEFORE any water, so water seen through water (two pieces of the ground's mesh one behind the other) shows the nearer alone
+sampler2D Behind : register(s7);   // the frame as it stood before the ground was drawn, smoothed between its pixels
+float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut, the normal view), else the card blends as before; y, z: one over the frame's width and
+                                   // height, pixels; w: the shake's size: pixels at a metre from the eye, for a ripple at its steepest, on this frame's height
+float4 EyeAcross : register(c14);  // the way that is across the screen, to the right, in the world (unit)
+float4 EyeDown   : register(c15);  // the way that is down the screen, in the world (unit)
+static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
+static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
+
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
 float readFine(float2 uv)
@@ -113,7 +131,7 @@ float readFine(float2 uv)
 // THE SNOW'S SPOTS AND MOUNDS, AND THE SHOULDER: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
 #include "snowPools.fxh"
 
-float4 ps_main(in PS_INPUT In) : COLOR0
+float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 {
     float openRed;
     float4 map = readMap(In.Tex0.zw, openRed);
@@ -246,6 +264,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // its floor, so a bank's film is lit as the bank; deep water lies level
     float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
     float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
+    float3 calmNormal = waterNormal;   // as it lies with nothing moving it: what the ripples and the bodies' waves add to this is what shakes the floor (below)
 
     // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows. Without a sheen floor (0) the moving line decides
     float ripplesFrom = FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z;
@@ -376,6 +395,22 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // (the front's blue is shaded by its distance from the eye, 1 near down to 0.3 at 5 m and past, so the picture carries a depth map; the back's
         // green stays full bright)
         colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f && drawn.y < -0.05f ? float3(0.0f, 1.0f, 0.0f) : (water ? waterClass : SnowTint.yzw * lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f)))) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
+    }
+
+    // THE FLOOR SHAKES THROUGH MOVING WATER (the top of this file says what and why). The lean is what moved the normal off its calm; it fades in from a puddle's
+    // outline (inside: 0 at the pattern's edge, so no line shows where the shake starts; a sheen has no outline and its ripples already fade with its depth), and
+    // it grows as the eye comes nearer. Then the water over the floor, by its alpha
+    if (water && BehindOn.x > 0.5f)
+    {
+        float3 lean = waterNormal - calmNormal;
+        float scale = BehindOn.w * (sheen ? 1.0f : inside) * (1000.0f / max(In.World.w, kShakeNearest));
+        float most = kShakeMost / max(1080.0f * BehindOn.z, 0.0001f);   // (the most, in this frame's own pixels)
+        float2 moved = float2(dot(lean, EyeAcross.xyz), dot(lean, EyeDown.xyz)) * scale;
+        moved = (moved.x == moved.x && moved.y == moved.y) ? clamp(moved, -most, most) : float2(0.0f, 0.0f);   // (a number that is none moves nothing)
+        float3 behind = tex2Dlod(Behind, float4((pixel + 0.5f + moved) * BehindOn.yz, 0.0f, 0.0f)).rgb;
+
+        colour = colour * alpha + behind * (1.0f - alpha);
+        alpha = 1.0f;
     }
 
     return float4(colour, alpha);

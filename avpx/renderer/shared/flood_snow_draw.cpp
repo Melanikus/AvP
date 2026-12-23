@@ -3157,6 +3157,89 @@ static DWORD SnowCullValue(bool byCut, bool ground)
 	return value;
 }
 
+// ---- THE FRAME BEHIND THE WATER (floodSnowSnow.psh THE FLOOR SHAKES THROUGH MOVING WATER): the frame as it stands just before the ground is drawn, copied to a
+// picture the water's shader reads the floor from, a little to the side where the water moves. A picture on the card alone, in the drawing target's own size and
+// format (so still water comes out the picture it was), made again when those change and let go before a device reset
+namespace
+{
+	IDirect3DTexture9 *frameBehind = nullptr;
+	bool frameBehindHookAdded = false;
+	int frameBehindHolder = 0;   // what the hook is held by: only its address is used
+	bool toldFrameBehind = false, toldNoFrameBehind = false;
+
+	void LetGoOfTheFrameBehind(void *)
+	{
+		if (frameBehind)
+		{
+			frameBehind->Release();
+			frameBehind = nullptr;
+		}
+	}
+
+	// The drawing target as it is now, copied; its size in pixels. Null (the log says so once) when the card can't make or fill the picture: the water is then
+	// blended by the card as before, with no shake
+	IDirect3DTexture9 *CopyTheFrameBehind(LPDIRECT3DDEVICE9 device, UINT *width, UINT *height)
+	{
+		IDirect3DSurface9 *target = nullptr;
+		D3DSURFACE_DESC size = {}, kept = {};
+
+		if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+		{
+			return nullptr;
+		}
+
+		bool done = SUCCEEDED(target->GetDesc(&size)) && size.Width > 0 && size.Height > 0;
+
+		if (done && frameBehind && (FAILED(frameBehind->GetLevelDesc(0, &kept)) || kept.Width != size.Width || kept.Height != size.Height || kept.Format != size.Format))
+		{
+			LetGoOfTheFrameBehind(nullptr);
+		}
+
+		if (done && !frameBehind && FAILED(device->CreateTexture(size.Width, size.Height, 1, D3DUSAGE_RENDERTARGET, size.Format, D3DPOOL_DEFAULT, &frameBehind, NULL)))
+		{
+			frameBehind = nullptr;
+		}
+
+		if (frameBehind && !frameBehindHookAdded)
+		{
+			frameBehindHookAdded = DeviceReset_Add(&frameBehindHolder, LetGoOfTheFrameBehind);
+		}
+
+		// with no hook a reset would find it still held and be refused (device_reset_hooks.h), so none is kept
+		if (frameBehind && !frameBehindHookAdded)
+		{
+			LetGoOfTheFrameBehind(nullptr);
+		}
+
+		IDirect3DSurface9 *into = nullptr;
+
+		done = done && frameBehind && SUCCEEDED(frameBehind->GetSurfaceLevel(0, &into)) && into && SUCCEEDED(device->StretchRect(target, NULL, into, NULL, D3DTEXF_NONE));
+
+		if (into)
+		{
+			into->Release();
+		}
+
+		target->Release();
+
+		if (done && !toldFrameBehind)
+		{
+			toldFrameBehind = true;
+			LogString("AvPx card material: the floor shakes through moving water: the frame behind the water is copied each frame (" + std::to_string(size.Width) + " x " +
+			          std::to_string(size.Height) + "), and the water is laid over it in its own shader (-rendercardshake=0 for none) (said once)");
+		}
+		else if (!done && !toldNoFrameBehind)
+		{
+			toldNoFrameBehind = true;
+			LogString("AvPx card material: the frame behind the water couldn't be copied, so the floor does not shake through moving water and the card blends the water as before (said once)");
+		}
+
+		*width = size.Width;
+		*height = size.Height;
+		return done ? frameBehind : nullptr;
+	}
+}
+
 void AvPxFloodSnow_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -3414,6 +3497,10 @@ void AvPxFloodSnow_DrawOnCard()
 		// THE CARD'S MATERIAL (card_material.h): with water the ground draws the card's field as water, a flat film with a dark glossy look, and what is snow's alone is left out below
 		// (the wall coat, the balls, the old flood layer's own drawing and its strips; the stream falls as the water's curtain: DrawStream)
 		bool const water = AvPxCardWater_On();
+		// THE FRAME BEHIND THE WATER, for the floor's shake (above): filled just before the cut's ground is drawn in the normal view; none in every other case, and
+		// the card then blends as before (floodSnowSnow.psh BehindOn c13, Behind at stage 7, the eye's across and down c14 and c15)
+		IDirect3DTexture9 *behind = nullptr;
+		float behindOn[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 		bool const flowView = water && AvPxCardView_Flow();   // -rendercardview=flow: the water's own texture, opaque, nothing else on it
 		bool const speedView = water && AvPxCardView_Mode() == kAvPxCardViewSpeed;   // -rendercardview=speed: the colour view's water carries its speed in the blue
 		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
@@ -3569,6 +3656,16 @@ void AvPxFloodSnow_DrawOnCard()
 				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : (speedView ? 2.0f : 0.0f) };   // w: 1 the flow view, 2 the speed view   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
+				// the frame behind the water and the eye's two ways on the screen, in the world (the view's first two lines: across, and down), for the floor's shake
+				device->SetPixelShaderConstantF(13, behindOn, 1);
+				device->SetPixelShaderConstantF(14, &ViewMatrix[0], 1);
+				device->SetPixelShaderConstantF(15, &ViewMatrix[4], 1);
+				device->SetTexture(7, behind);
+				device->SetSamplerState(7, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+				device->SetSamplerState(7, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+				device->SetSamplerState(7, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+				device->SetSamplerState(7, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+				device->SetSamplerState(7, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 
 				// the water's flux, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10): the card's picture when it has one at the map's size, else none and the water is all still
 				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flux() : nullptr;
@@ -3682,7 +3779,31 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
 			device->SetRenderState(D3DRS_DEPTHBIAS, 0);
 			device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
+
+			// THE FLOOR SHAKES THROUGH MOVING WATER: where the water is seen through (the same test as its blending, above) and a shake is asked for, the frame as it
+			// stands now is copied for the water's shader. The size sent is the word's pixels on a frame 1080 high, so the look is the same on any screen
+			double const shakePixels = AvPxCardMaterial_Shake(AvPxCardMaterial_Now());
+
+			if (water && !snowAlphaTest && !AvPxSnowTint_On() && !flowView && shakePixels > 0.0)
+			{
+				UINT frameWidth = 0, frameHeight = 0;
+
+				behind = CopyTheFrameBehind(device, &frameWidth, &frameHeight);
+
+				if (behind)
+				{
+					behindOn[0] = 1.0f;
+					behindOn[1] = 1.0f / (float)frameWidth;
+					behindOn[2] = 1.0f / (float)frameHeight;
+					behindOn[3] = (float)(shakePixels * (double)frameHeight / 1080.0);
+				}
+			}
+
 			drawGround();   // the cut's ground (and with it each door's own), opaque
+			device->SetTexture(7, NULL);   // (the copy is held by no stage after its draw, so a reset can let it go)
+			behind = nullptr;
+			behindOn[0] = 0.0f;
+			device->SetPixelShaderConstantF(13, behindOn, 1);   // (and the switch is off for whatever is drawn with this shader next)
 			device->SetRenderState(D3DRS_ALPHABLENDENABLE, blendWas);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, testWas);
 			device->SetRenderState(D3DRS_ZWRITEENABLE, zWriteWas);

@@ -63,6 +63,13 @@ static Answer Clear(char const *text)
 	return a;
 }
 
+static Answer Shake(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxCardMaterial_ReadShake(text, &a.value);
+	return a;
+}
+
 static bool Takes(Answer const &a, double wanted)
 {
 	return a.read && Near(a.value, wanted);
@@ -127,6 +134,22 @@ int main()
 		Check(!AvPxCardMaterial_ReadClear("30", nullptr) && !AvPxCardMaterial_ReadClear("0", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
 	}
 
+	printf("\nThe shake through moving water's reader (-dev -rendercardshake=N)\n");
+	{
+		Check(Takes(Shake("40"), 40.0) && Takes(Shake("0"), 0.0) && Takes(Shake("200"), 200.0), "40, 0 (no shake) and 200 (the most) read");
+		Check(Takes(Shake("7"), 7.0) && Takes(Shake("120 -x"), 120.0) && Takes(Shake("007"), 7.0), "one digit reads, a space after the number ends it, 007 reads 7");
+		Check(Refuses(Shake("201")) && Refuses(Shake("999")) && Refuses(Shake("1000")), "201, 999 and 1000 are over the most: refused, the value untouched");
+		Check(Refuses(Shake("-40")) && Refuses(Shake("40.5")) && Refuses(Shake("40px")) && Refuses(Shake("4e1")), "-40, 40.5, 40px and 4e1 are refused");
+		Check(Refuses(Shake("")) && Refuses(Shake(nullptr)) && Refuses(Shake("shaky")) && Refuses(Shake(" 40")), "an empty text, no text, a word and a leading space are refused");
+		double kept = 5.0;
+		Check(!AvPxCardMaterial_ReadShake("40", nullptr) && !AvPxCardMaterial_ReadShake("201", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
+		AvPxCardMaterial_ShakeAsked() = -1.0;
+		Check(Near(AvPxCardMaterial_Shake(kAvPxCardMaterialWater), 40.0) && Near(AvPxCardMaterial_Shake(kAvPxCardMaterialSnow), 0.0), "not asked: the table's, 40 for water and none for snow");
+		AvPxCardMaterial_ShakeAsked() = 0.0;
+		Check(Near(AvPxCardMaterial_Shake(kAvPxCardMaterialWater), 0.0), "asked 0: no shake, though the table has one");
+		AvPxCardMaterial_ShakeAsked() = -1.0;
+	}
+
 	printf("\nThe table, row by row\n");
 	{
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
@@ -146,6 +169,7 @@ int main()
 
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
 		Check(Near(water.shallowPercent, 5.0) && Near(pairs.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 5% of its floor, within the word's range; none for snow");
+		Check(Near(water.shakePixels, 40.0) && Near(pairs.shakePixels, 40.0) && Near(snow.shakePixels, 0.0) && water.shakePixels <= (double)kAvPxCardMostShake, "water and the control: the floor through moving water shakes by 40 pixels at a metre, within the word's range; none for snow");
 		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
 		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
 

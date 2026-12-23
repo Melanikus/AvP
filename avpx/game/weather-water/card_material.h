@@ -60,21 +60,23 @@ struct AvPxCardMaterialNumbers
 	                      // waves on the water taller (ours, 40: high enough to show on the ground's 25 cm pieces; -rendercardwave= for another); 0 for snow
 	double shallowPercent; // percent: how much of its floor the SHALLOWEST water hides (5, asked for in these words, relayed 2026-12-23: "I want the zebra stripes out and the down to 5% alpha thin
 	                      // water next"; it was 30, after "at most down to 30% visibility"; -rendercardclear= for another); it rises evenly to 90% at a metre of water. 0 for snow
+	double shakePixels;   // pixels: how far the floor seen THROUGH moving water is moved on the screen by a ripple at its steepest, a metre from the eye, on a screen 1080 lines
+	                      // high (floodSnowSnow.psh THE FLOOR SHAKES THROUGH MOVING WATER; ours, 40; -rendercardshake= for another); 0: no shake. 0 for snow
 };
 
 inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 5.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
@@ -253,6 +255,51 @@ inline bool AvPxCardMaterial_ReadClear(const char *text, double *value)
 
 	*value = (double)number;
 	return true;
+}
+
+// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (asked for in these words, relayed 2026-12-23: "The shaky trhough the water is what shwos it's speed at
+// low alpha/high transparency", "When I see through moving water I want to see the fresnel effect"): N whole pixels, the table's shakePixels (40) when not said: how far a
+// ripple at its steepest moves the floor's picture, a metre from the eye, on a screen 1080 lines high. A bigger number shakes more; 0 and the floor is still (and the frame
+// behind the water is not copied). It is a look's number, not the bending of light: through 2 mm of real water a floor moves a quarter of a millimetre, which nobody
+// sees, and what was asked for is a sign of the water's speed. The range is ours: 0 to kAvPxCardMostShake. Anything else leaves the table's, and the log says why. -1: not asked
+int const kAvPxCardMostShake = 200;
+
+inline double &AvPxCardMaterial_ShakeAsked()
+{
+	static double shake = -1.0;
+	return shake;
+}
+
+// reads N: one to three digits and nothing else before a space, a tab or the end (no sign, no point), at most kAvPxCardMostShake; false, and nothing set, for anything else
+// (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadShake(const char *text, double *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 3 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number > kAvPxCardMostShake)
+	{
+		return false;
+	}
+
+	*value = (double)number;
+	return true;
+}
+
+// The shake in use for a material: what the launch word asked, else the table's
+inline double AvPxCardMaterial_Shake(int material)
+{
+	return AvPxCardMaterial_ShakeAsked() >= 0.0 ? AvPxCardMaterial_ShakeAsked() : AvPxCardMaterial_Numbers(material).shakePixels;
 }
 
 #endif
