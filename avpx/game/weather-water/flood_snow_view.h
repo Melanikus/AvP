@@ -1435,7 +1435,61 @@ namespace FloodSnow
 		long long outlineEdges = 0;         // the mesh's open edges left: where the snow ends (SetOutlineDistances)
 		double outlineMm = 0.0;             // their length in all
 		long long wallFootEdges = 0;        // of those, the ones along a wall's foot that keep the snow's height (not measured to)
+		// THE ROCK, MEASURED (2026-12-23: with the rock's faces in the ground, sheets of snow stood in the air round a rock; its corners' heights against their
+		// own face say where from). A rock corner is OFF when its height lies more than kRockOffMm outside its own face's corners' heights (above its highest or
+		// below its lowest): as it is made (the plane read at its place), and again in the finished mesh (what a later pass moved). And the finished mesh's
+		// triangles that reach from a rock's corner to a corner of another floor or of a later pass, more than kRockSpanMm from their highest corner to
+		// their lowest (a triangle joining two faces across the air). Of each, the count and the worst few
+		static const int kRockWorst = 6;
+		long long rockCorners = 0, rockOffMade = 0, rockOffAtEnd = 0, rockSpanTriangles = 0;
+		float rockMadeWorst[kRockWorst][7] = {};   // each: how far off (mm), the floor's number, the corner's x, y, z, its face's highest and lowest y
+		float rockEndWorst[kRockWorst][7] = {};
+		float rockSpanWorst[kRockWorst][10] = {};  // each: the span (mm), then its three corners' x, y, z
 	};
+
+	static const float kRockOffMm = 20.0f;
+	static const float kRockSpanMm = 600.0f;
+
+	// A row kept among the worst few, the largest first numbers first (worst: so many rows, each so many numbers wide)
+	inline void KeepWorst(float *worst, int rows, int width, const float *row)
+	{
+		for (int k = 0; k < rows; k++)
+		{
+			if (row[0] > worst[k * width])
+			{
+				for (int j = rows - 1; j > k; j--)
+				{
+					for (int e = 0; e < width; e++)
+					{
+						worst[j * width + e] = worst[(j - 1) * width + e];
+					}
+				}
+
+				for (int e = 0; e < width; e++)
+				{
+					worst[k * width + e] = row[e];
+				}
+
+				return;
+			}
+		}
+	}
+
+	// How far a height lies outside a floor's own corners' heights, mm (0 inside them); *highest and *lowest: those heights (y grows down: the highest is the least)
+	inline float OffItsFace(const FloodSnowFloorView &f, float y, float *highest, float *lowest)
+	{
+		float low = (float)f.y[0], high = (float)f.y[0];
+
+		for (int k = 1; k < f.corners && k < kFloodSnowMostCorners; k++)
+		{
+			low = (float)f.y[k] > low ? (float)f.y[k] : low;
+			high = (float)f.y[k] < high ? (float)f.y[k] : high;
+		}
+
+		*highest = high;
+		*lowest = low;
+		return y < high ? high - y : (y > low ? y - low : 0.0f);
+	}
 
 	// THE CRACKS CLOSED WHERE A CORNER LIES ON ANOTHER PIECE'S EDGE (the exact way, 2026-12-22: the ground's pieces then share their corners with no
 	// 5 cm overlap between them). A T-join: a corner of one piece in the middle of a neighbour's edge (the level's own floors meeting so, a cell cut at
@@ -2918,6 +2972,22 @@ namespace FloodSnow
 
 							ids[c] = (uint32_t)out->corners.size();
 							out->corners.push_back(corner);
+
+							// (THE ROCK, MEASURED: this corner's height, as the plane gave it, against its own face)
+							if (fine && FloorIsRock(f))
+							{
+								float highest = 0.0f, lowest = 0.0f;
+								float const off = OffItsFace(f, corner.y + kLiftOffFloor, &highest, &lowest);
+
+								fine->rockCorners++;
+
+								if (off > kRockOffMm)
+								{
+									float const row[7] = { off, (float)fi, corner.x, corner.y, corner.z, highest, lowest };
+									fine->rockOffMade++;
+									KeepWorst(&fine->rockMadeWorst[0][0], SnowFineStats::kRockWorst, 7, row);
+								}
+							}
 							weldInto.emplace(key, ids[c]);
 
 							if (exact)
@@ -2953,6 +3023,58 @@ namespace FloodSnow
 			JoinSteps(out, fine, madeByFloor, skirtsOut);
 			StitchOpenEdges(out, fine);
 			SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
+
+			// THE ROCK, MEASURED in the finished mesh (SnowFineStats says what): the rock's corners again, and the triangles that reach off a rock's face
+			if (fine)
+			{
+				auto const rockOf = [&](uint32_t corner) -> int
+				{
+					int const made = corner < madeByFloor.size() ? madeByFloor[corner] : -1;
+					return made >= 0 && made < floorCount && FloorIsRock(floors[made]) ? made : -1;
+				};
+
+				for (uint32_t c = 0; c < (uint32_t)out->corners.size(); c++)
+				{
+					int const rock = rockOf(c);
+
+					if (rock >= 0)
+					{
+						FloodSnowCorner const &at = out->corners[c];
+						float highest = 0.0f, lowest = 0.0f;
+						float const off = OffItsFace(floors[rock], at.y + kLiftOffFloor, &highest, &lowest);
+
+						if (off > kRockOffMm)
+						{
+							float const row[7] = { off, (float)rock, at.x, at.y, at.z, highest, lowest };
+							fine->rockOffAtEnd++;
+							KeepWorst(&fine->rockEndWorst[0][0], SnowFineStats::kRockWorst, 7, row);
+						}
+					}
+				}
+
+				for (size_t t = 0; t + 2 < out->indices.size(); t += 3)
+				{
+					uint32_t const i[3] = { out->indices[t], out->indices[t + 1], out->indices[t + 2] };
+
+					if (i[0] >= out->corners.size() || i[1] >= out->corners.size() || i[2] >= out->corners.size())
+					{
+						continue;
+					}
+
+					int const rocks[3] = { rockOf(i[0]), rockOf(i[1]), rockOf(i[2]) };
+					bool const anyRock = rocks[0] >= 0 || rocks[1] >= 0 || rocks[2] >= 0;
+					bool const oneFace = rocks[0] >= 0 && rocks[0] == rocks[1] && rocks[1] == rocks[2];
+					FloodSnowCorner const &a = out->corners[i[0]], &b = out->corners[i[1]], &c = out->corners[i[2]];
+					float const top = a.y < b.y ? (a.y < c.y ? a.y : c.y) : (b.y < c.y ? b.y : c.y), bottom = a.y > b.y ? (a.y > c.y ? a.y : c.y) : (b.y > c.y ? b.y : c.y);
+
+					if (anyRock && !oneFace && bottom - top > kRockSpanMm)
+					{
+						float const row[10] = { bottom - top, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z };
+						fine->rockSpanTriangles++;
+						KeepWorst(&fine->rockSpanWorst[0][0], SnowFineStats::kRockWorst, 10, row);
+					}
+				}
+			}
 		}
 
 		if (rimsOut)
