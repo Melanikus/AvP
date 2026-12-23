@@ -321,6 +321,111 @@ static void TheMenuStep()
 // The same numbers as the game's views, enough for these rows
 enum { kOff, kFinal, kEdges, kPolygons, kViewCount };
 
+// THE VIEW KEYS' ROUNDS (view_switches.h): every place, on and back, with what is passed over
+static void CheckTheRounds()
+{
+	static const int kRound[] = { kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines, kViewPlaceSnowPasses, kViewPlaceSnowAlphaTest, kViewPlaceWaterMotion, kViewPlaceWaterChevrons, kViewPlaceSnowCut };
+	static const char *const kNames[] = { "OFF", "FINAL", "NORMALS", "NORMAL LINES", "WATER/SNOW PASSES", "WATER/SNOW ALPHA TEST", "WATER MOTION", "WATER MOTION CHEVRONS", "WATER/SNOW CUT" };
+	int const count = (int)(sizeof(kRound) / sizeof(kRound[0]));
+
+	Check(count == kViewDevPlaces, "the dev views' round has nine places");
+
+	// with LIGHTING or SHADOWS on, and water on the card: every place is stood on
+	for (int i = 0; i < count; i++)
+	{
+		int const next = kRound[(i + 1) % count], before = kRound[(i + count - 1) % count];
+
+		Check(ViewRound_DevStep(kRound[i], false, false, true) == next, std::string("on from ") + kNames[i] + " lands on " + kNames[(i + 1) % count]);
+		Check(ViewRound_DevStep(kRound[i], true, false, true) == before, std::string("BACK from ") + kNames[i] + " lands on the place before it, " + kNames[(i + count - 1) % count]);
+	}
+
+	Check(ViewRound_DevStep(kViewPlaceOff, true, false, true) == kViewPlaceSnowCut, "back from OFF is the last place");
+	Check(ViewRound_DevStep(kViewPlaceOff, false, true, true) == kViewPlaceNormals && ViewRound_DevStep(kViewPlaceNormals, true, true, true) == kViewPlaceOff, "with everything off FINAL is passed over, on and back");
+	Check(ViewRound_DevStep(kViewPlaceSnowAlphaTest, false, false, false) == kViewPlaceSnowCut && ViewRound_DevStep(kViewPlaceSnowCut, true, false, false) == kViewPlaceSnowAlphaTest,
+		"with no water on the card the two water places are passed over, on and back");
+	Check(ViewRound_DevStep(kViewPlaceSnowCut, true, false, true) == kViewPlaceWaterChevrons, "and with water, back from the cut is the chevrons");
+
+	bool backUndoesOn = true;
+
+	for (int allOff = 0; allOff < 2; allOff++)
+	{
+		for (int water = 0; water < 2; water++)
+		{
+			for (int i = 0; i < count; i++)
+			{
+				if (!ViewRound_DevPassesOver(kRound[i], allOff != 0, water != 0))
+				{
+					backUndoesOn = backUndoesOn && ViewRound_DevStep(ViewRound_DevStep(kRound[i], false, allOff != 0, water != 0), true, allOff != 0, water != 0) == kRound[i];
+					backUndoesOn = backUndoesOn && !ViewRound_DevPassesOver(ViewRound_DevStep(kRound[i], false, allOff != 0, water != 0), allOff != 0, water != 0);
+				}
+			}
+		}
+	}
+
+	Check(backUndoesOn, "whatever is passed over, a step back undoes a step on, and no step lands on a place that is passed over");
+	Check(ViewRound_DevStep(kViewPlaceEdges, false, false, true) == kViewPlaceFinal && ViewRound_DevStep(kViewPlaceMask, true, false, true) == kViewPlaceSnowCut, "from a shadow view the dev views' key steps as from OFF");
+	Check(ViewRound_DevStep(-1, false, false, true) == kViewPlaceFinal && ViewRound_DevStep(2147483647, true, false, true) == kViewPlaceSnowCut && ViewRound_DevStep(kViewPlaces, false, true, false) == kViewPlaceNormals,
+		"and so does a number that is no place");
+
+	// what each place holds
+	Check(ViewPlace_Holds(kViewPlaceOff) == 0 && ViewPlace_Holds(kViewPlaceFinal) == 0 && ViewPlace_Holds(kViewPlaceNormals) == 0, "OFF, FINAL and NORMALS hold nothing");
+	Check(ViewPlace_Holds(kViewPlaceLines) == kViewHoldsLines && ViewPlace_Holds(kViewPlaceSnowPasses) == kViewHoldsTint && ViewPlace_Holds(kViewPlaceSnowCut) == kViewHoldsCut, "the lines, the tint and the cut are each one place's own");
+	Check(ViewPlace_Holds(kViewPlaceSnowAlphaTest) == kViewHoldsColourTest && ViewPlace_Holds(kViewPlaceWaterMotion) == (kViewHoldsColourTest | kViewHoldsCardView)
+		&& ViewPlace_Holds(kViewPlaceWaterChevrons) == ViewPlace_Holds(kViewPlaceWaterMotion), "the colour test is held across its place and the water's two, which hold the card's view as well");
+	Check(ViewPlace_Holds(kViewPlaceEdges) == 0 && ViewPlace_Holds(kViewPlacePolygons) == 0 && ViewPlace_Holds(kViewPlaceRedVolumes) == 0 && ViewPlace_Holds(kViewPlaceMask) == 0 && ViewPlace_Holds(99) == 0,
+		"the shadow views hold nothing, so coming to one from any place puts everything back");
+
+	// a place and the game's three numbers
+	bool roundTrips = true;
+
+	for (int place = 0; place < kViewPlaces; place++)
+	{
+		roundTrips = roundTrips && ViewPlace_Of(ViewPlace_View(place), (ViewPlace_Holds(place) & kViewHoldsLines) != 0, ViewPlace_SnowNumber(place)) == place;
+	}
+
+	Check(roundTrips, "every place is read back from the view, the lines and the snow's number it sets");
+	Check(ViewPlace_View(kViewPlaceOff) == 0 && ViewPlace_View(kViewPlaceFinal) == 1 && ViewPlace_View(kViewPlaceEdges) == 2 && ViewPlace_View(kViewPlacePolygons) == 3 && ViewPlace_View(kViewPlaceRedVolumes) == 4
+		&& ViewPlace_View(kViewPlaceMask) == 5 && ViewPlace_View(kViewPlaceNormals) == 6, "the shadow pass's views by its own numbers");
+	Check(ViewPlace_View(kViewPlaceLines) == 1 && ViewPlace_View(kViewPlaceSnowPasses) == 1 && ViewPlace_View(kViewPlaceSnowAlphaTest) == 1 && ViewPlace_View(kViewPlaceWaterMotion) == 1
+		&& ViewPlace_View(kViewPlaceWaterChevrons) == 1 && ViewPlace_View(kViewPlaceSnowCut) == 1, "every other place is the real picture with something on it: FINAL");
+	Check(ViewPlace_SnowNumber(kViewPlaceSnowPasses) == 1 && ViewPlace_SnowNumber(kViewPlaceSnowCut) == 2 && ViewPlace_SnowNumber(kViewPlaceSnowAlphaTest) == 5 && ViewPlace_SnowNumber(kViewPlaceWaterMotion) == 7
+		&& ViewPlace_SnowNumber(kViewPlaceWaterChevrons) == 8, "the snow's and the water's places keep the numbers they always had");
+	Check(ViewPlace_Of(1, true, 5) == kViewPlaceSnowAlphaTest && ViewPlace_Of(3, true, 0) == kViewPlaceLines && ViewPlace_Of(3, false, 0) == kViewPlacePolygons, "a snow number counts first, then the lines, then the view");
+	Check(ViewPlace_Of(7, false, 0) == kViewPlaceOff && ViewPlace_Of(-1, false, 0) == kViewPlaceOff && ViewPlace_Of(1, false, 3) == kViewPlaceFinal && ViewPlace_Of(1, false, 99) == kViewPlaceFinal,
+		"a view or a snow number that is none (the balls' old 3 among them) is no place of its own");
+
+	// the shadows key's round, for the developer
+	static const int kShadows[] = { kShadowRoundOn, kShadowRoundOff, kShadowRoundEdges, kShadowRoundPolygons, kShadowRoundRedVolumes, kShadowRoundMask };
+	static const char *const kShadowNames[] = { "SHADOWS ON", "SHADOWS OFF", "EDGES", "POLYGONS", "RED VOLUMES", "MASK" };
+
+	for (int i = 0; i < kShadowRoundPlaces; i++)
+	{
+		Check(ShadowRound_Step(kShadows[i], false) == kShadows[(i + 1) % kShadowRoundPlaces], std::string("the shadows key: on from ") + kShadowNames[i] + " lands on " + kShadowNames[(i + 1) % kShadowRoundPlaces]);
+		Check(ShadowRound_Step(kShadows[i], true) == kShadows[(i + kShadowRoundPlaces - 1) % kShadowRoundPlaces],
+			std::string("the shadows key: BACK from ") + kShadowNames[i] + " lands on the place before it, " + kShadowNames[(i + kShadowRoundPlaces - 1) % kShadowRoundPlaces]);
+	}
+
+	Check(ShadowRound_Of(true, kViewPlaceFinal) == kShadowRoundOn && ShadowRound_Of(false, kViewPlaceOff) == kShadowRoundOff && ShadowRound_Of(true, kViewPlaceSnowCut) == kShadowRoundOn,
+		"off the shadow views the key stands on its switch, as the switch is, whatever place the dev views' key has");
+	Check(ShadowRound_Of(false, kViewPlaceEdges) == kShadowRoundEdges && ShadowRound_Of(true, kViewPlacePolygons) == kShadowRoundPolygons && ShadowRound_Of(false, kViewPlaceRedVolumes) == kShadowRoundRedVolumes
+		&& ShadowRound_Of(true, kViewPlaceMask) == kShadowRoundMask, "on a shadow view it stands on that view, with the switch either way");
+	Check(ShadowRound_ViewPlace(kShadowRoundEdges) == kViewPlaceEdges && ShadowRound_ViewPlace(kShadowRoundPolygons) == kViewPlacePolygons && ShadowRound_ViewPlace(kShadowRoundRedVolumes) == kViewPlaceRedVolumes
+		&& ShadowRound_ViewPlace(kShadowRoundMask) == kViewPlaceMask, "its four views are the four shadow views");
+	Check(ShadowRound_ViewPlace(kShadowRoundOn) == -1 && ShadowRound_ViewPlace(kShadowRoundOff) == -1 && ShadowRound_ViewPlace(99) == -1 && ShadowRound_ViewPlace(-5) == -1, "its switch's two places, and a number that is no place, are no view");
+	Check(ShadowRound_Step(-1, false) == kShadowRoundOff && ShadowRound_Step(99, true) == kShadowRoundMask, "a number that is no place steps as from SHADOWS ON");
+	Check(ViewPlace_IsAShadowView(kViewPlaceEdges) && ViewPlace_IsAShadowView(kViewPlaceMask) && !ViewPlace_IsAShadowView(kViewPlaceFinal) && !ViewPlace_IsAShadowView(kViewPlaceNormals) && !ViewPlace_IsAShadowView(kViewPlaceSnowCut),
+		"and NORMALS is the dev views' own, not a shadow view");
+
+	// WALLPATTERN's words
+	int asked = 7;
+
+	Check(SwitchWords_WallPatternAsk("", &asked) && asked == kAskedNext, "WALLPATTERN on its own switches it");
+	Check(SwitchWords_WallPatternAsk(" WORLD ", &asked) && asked == 1 && SwitchWords_WallPatternAsk("OLD", &asked) && asked == 0, "WORLD is the world's noise, OLD the face's own");
+	asked = 7;
+	Check(!SwitchWords_WallPatternAsk("NEW", &asked) && !SwitchWords_WallPatternAsk("1", &asked) && !SwitchWords_WallPatternAsk("WORLDS", &asked) && !SwitchWords_WallPatternAsk(nullptr, &asked) && asked == 7,
+		"any other word is refused and nothing is asked");
+}
+
 static void TheView()
 {
 	int comeBack = kFinal;
@@ -356,13 +461,7 @@ static void TheView()
 
 	Check(view == kOff && comeBack == kFinal, "a card with no stencil stays at OFF, frame after frame");
 
-	// the moves of J
-	Check(View_AfterViewKey(kOff, kViewCount, kFinal, false) == kFinal, "J goes from OFF to FINAL");
-	Check(View_AfterViewKey(kFinal, kViewCount, kFinal, false) == kEdges, "and on to the next");
-	Check(View_AfterViewKey(kPolygons, kViewCount, kFinal, false) == kOff, "and round from the last to OFF");
-	Check(View_AfterViewKey(kOff, kViewCount, kFinal, true) == kEdges, "with everything off, J goes past FINAL");
-	Check(View_AfterViewKey(kEdges, kViewCount, kFinal, true) == kPolygons, "the other views are as they were");
-	Check(View_AfterViewKey(kPolygons, kViewCount, kFinal, true) == kOff, "and it still comes round to OFF");
+	CheckTheRounds();
 }
 
 // Every one of the eight, on a card that has everything
@@ -606,7 +705,29 @@ static void TheRealGame()
 	Check(Has(render, "int LightingNow = kLightingGouraud;"), "with nothing saved, the game starts in Gouraud");
 	Check(Has(render, "int ShadowVolumesOn = 0;"), "with shadows off");
 	Check(Has(render, "SurfacePictures_Draw(device, toyDepthSurface, worldAxes, Lighting_UsesMaps(LightingNow), useStatic, MainDrawUsesHeights(), backwards,"), "the surface pass only asks for the maps when the choice reads them");
-	Check(Has(render, "ToyShadowsMode = View_AfterViewKey(ToyShadowsMode, kToyViewCount, kToyViewFinal, switchesWereAllOff);"), "J goes past FINAL when everything is off");
+	Check(Has(render, "View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff, AvPxCardWater_On()));"), "the dev views' key takes one step along its round: back with Shift, past FINAL when everything is off, past the water's places with no water");
+	Check(Has(Between(render, "static bool ViewKeyGoesBack()", "\n}"), "return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;"), "back is either Shift held");
+
+	std::string const shadowRound = Between(render, "static bool ShadowKey_StepsItsRound()", "\n}\n");
+
+	Check(Has(shadowRound, "if (!DevKeysCanAct() || !ViewSwitches_ShadowsCanBeOn())\n\t{\n\t\treturn false;"), "the shadows key's round of views acts only where the developer's keys act (and where the card has shadows at all)");
+	Check(Has(shadowRound, "ShadowRound_Step(ShadowRound_Of(ShadowVolumesOn != 0, View_PlaceNow()), ViewKeyGoesBack())"), "one step along its round, back with Shift");
+	Check(Has(shadowRound, "shadowsAsked = kAskedNext;") && !Has(shadowRound, "ShadowVolumesOn ="), "and its switch is still only asked for, and changed where every change of it is");
+
+	std::string const goTo = Between(render, "static void View_GoToPlace(int to)", "\n}\n");
+
+	Check(Has(goTo, "unsigned const leaves = had & ~has, takes = has & ~had;"), "going to a place puts back what the old place held and the new does not, and sets up what the new holds and the old did not");
+	Check(Has(goTo, "if (takes & kViewHoldsCardView)\n\t{\n\t\tCardViewAtStart = AvPxCardView_Mode();") && Has(goTo, "if (has & kViewHoldsCardView)\n\t{\n\t\tAvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : kAvPxCardViewMotion;"),
+		"the card's view is kept once on coming to the water's places, and set at each of the two");
+	Check(Has(goTo, "SnowPassesViewOn = ViewPlace_SnowNumber(to);") && Has(goTo, "ToyShadowsMode = ViewPlace_View(to);"), "and the place is what the game's own three numbers then say");
+	Check(!Has(render, "SnowBallsAtStart") && !Has(render, "HeightFogAtStart") && !Has(render, "WallPatternAtStart"), "the balls, the fog and the wall pattern are no places of the round any more");
+
+	std::string const canCommand = Between(render, "static bool DevCommandCanAct(char const *name)", "\n}");
+
+	Check(Has(canCommand, "if (DevMode && Net_NobodyElseCanBeHere())"), "their console commands need -dev, and a game nobody else can be in");
+	Check(Has(Between(render, "void SnowBallsCommand(char *words)", "\n}\n"), "if (!DevCommandCanAct(\"SNOWBALLS\"))\n\t{\n\t\treturn;")
+		&& Has(Between(render, "void HeightFogCommand(char *words)", "\n}\n"), "if (!DevCommandCanAct(\"HEIGHTFOG\"))\n\t{\n\t\treturn;")
+		&& Has(Between(render, "void WallPatternCommand(char *words)", "\n}\n"), "if (!DevCommandCanAct(\"WALLPATTERN\"))\n\t{\n\t\treturn;"), "and each of the three asks that before it reads a word");
 
 	std::string const addsPerPixel = Between(render, "static bool ViewAddsLightsPerPixel()", "}");
 

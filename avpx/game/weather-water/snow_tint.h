@@ -26,7 +26,7 @@ inline bool &AvPxSnowAlphaTest_On()
 }
 
 // THE VIEW'S NAME IN THE TEST VIEW (2026-12-23, asked about in these words, relayed: "There is a J mode that doesn't name"). The view key's places say their name
-// on the screen with the HUD's message, and the test view puts its kept frame back over the HUD: its two places (SNOW ALPHA TEST, WATER MOTION) showed no name. So
+// on the screen with the HUD's message, and the test view puts its kept frame back over the HUD: its places (WATER/SNOW ALPHA TEST and the water's two) showed no name. So
 // for a few seconds after the key lands on one of them the put-back LEAVES THE MESSAGE'S BAND of the screen alone: the top sixth, from side to side. The HUD writes
 // its messages as a block of lines in the middle of the screen's width, from the top down (text_report_gadget.cpp GetPos_Rel; alien_hud_gadget.cpp moves it down
 // by the safe zone), so a band across the top holds the name whatever its length; a sixth is ours, room for a few lines. Read from that code only: where the name

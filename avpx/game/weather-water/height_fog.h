@@ -10,7 +10,7 @@
 // HOW (renderer/shared/height_fog_draw.cpp): while the fog is on, the frame is drawn on a depth buffer the card can read back as a picture (HeightFog_BeforeClear,
 // at the frame's start); after the snow and before the rain, one pass over the whole screen reads each pixel's depth, finds the place it shows, and lays the
 // fog over it (HeightFog_DrawOnCard); the flakes, drawn after it, fade into the same fog by their own distance (HeightFog_FlakeLook, snow.vsh).
-// -dev -renderfog=height starts with it on (winmain.cpp); J's FOG place turns it on while playing, for a look (d3d_render.cpp). Off, nothing of it runs and the
+// -dev -renderfog=height starts with it on (winmain.cpp); the console's HEIGHTFOG turns it on and off while playing (d3d_render.cpp HeightFogCommand). Off, nothing of it runs and the
 // depth buffer is the game's own. Direct3D 9 only, for now.
 
 #ifndef HEIGHT_FOG_H
