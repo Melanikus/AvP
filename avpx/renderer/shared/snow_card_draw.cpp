@@ -451,7 +451,7 @@ namespace
 	// A STEP THAT FAILS PART WAY IS DROPPED WHOLE (false), and no water is made or lost by it: neither sheet's water has been written when a pass fails (the first
 	// sheet's waits for the lips, the second's swap comes after its own fall). Only the flux pictures may have moved on, and the next step reads those as momentum alone
 	// WATER FALLS THROUGH AN OPEN DOOR'S CELLS (snowCardDoors.psh says what and why), between the second sheet's fall and its swap in FluxAndFall. Each sheet's
-	// new water is drawn into a picture of its own, from the two fallen pictures as they stand; only when BOTH draws are done do the pictures change places with the
+	// new water is drawn into a picture of its own, from the same two fallen pictures as they stand (so both work out the same amount); only when BOTH draws are done do the pictures change places with the
 	// fallen ones (two pointers each, nothing drawn). So a draw that fails leaves every picture that counts as it was, and the step is dropped whole, as FluxAndFall
 	// promises. Nothing is drawn while every door is shut, or on a level with no doors' cells: true, and the step goes on as it always did
 	bool DoorsLetTheirWaterFall()
@@ -479,14 +479,14 @@ namespace
 
 		numbers[0][0] = 0.0f;   // the sheet under: it takes
 
-		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
+		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors }, { 3, card.cells1 } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
 		{
 			return false;
 		}
 
 		numbers[0][0] = 1.0f;   // the sheet the doors lie on: it gives
 
-		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch }, { 1, card.scratch }, { 2, card.doors } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
+		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors }, { 3, card.cells1 } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
 		{
 			return false;
 		}

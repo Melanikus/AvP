@@ -3,17 +3,20 @@
 // A hatch in a roof (Stranded's bunker has an iris) is a ground on top while it is shut: its moving faces are the cells' ground under the sky, rain pools on
 // them, and the room's floor under it is a second ground (water_under_cover.h). When it opens, those faces are gone: what stands on them has no floor, and the
 // rain over them falls on through. So while a door is open (under half shut, the rain's own line: rain.vsh), in each step, after the falls:
-//   the cell UNDER each of its faces takes ALL the water standing on the face, and the face's cell is emptied.
-// Two draws, one for each sheet, both reading the first sheet's water from before either wrote, so what one loses the other gets: nothing is made or lost.
+//   the cell UNDER each of its faces takes the water standing on the face, and the face's cell loses it.
+// Two draws, one for each sheet, both working out the same amount from the two sheets' water as it stood before either wrote, so what one loses the other
+// gets: nothing is made or lost. The cell under is filled no further than the most a cell holds (its cells' third number, as every pass holds a cell): what
+// would not fit stays on the face for the next step. (Taken without that hold, the next step's fall would have cut it to the most and the rest would be lost.)
 // A hole lets go at once: no pipe's speed holds it. The roof's own pipes go on feeding the emptied cells, so the roof drains through the open door.
 // Which cells: a picture sent once a level (DoorOf: the door's number where a door's moving face is the cell's ground under the sky and the cell has a ground
 // under it; else 0). How shut each door is comes every frame, as the rain gets it.
 
 #include "snowCard.fxh"
 
-sampler2D Mine   : register(s0);   // the water of the sheet this draw writes, after the step's fall, mm, a texel a cell
+sampler2D Under  : register(s0);   // the water of the sheet UNDER the doors (the second), after the step's fall, mm, a texel a cell
 sampler2D OnTop  : register(s1);   // the first sheet's (the one a door's faces lie on), from the same moment
 sampler2D DoorOf : register(s2);   // one number a cell: the door (1 to 32) whose face is the cell's ground under the sky with a ground under it; 0 for none
+sampler2D UnderCells : register(s3);   // the second sheet's cells: b, the most a cell holds, mm
 float4 Which     : register(c1);   // x: 0 this draw writes the sheet UNDER (it takes), 1 the sheet the doors lie on (it gives)
 float4 Doors[32] : register(c2);   // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); door d is Doors[d - 1]
 
@@ -21,7 +24,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float4 at = AtCell(floor(pixel));
     float door = floor(tex2Dlod(DoorOf, at).r + 0.5f);
-    float mine = tex2Dlod(Mine, at).r;
+    float under = max(tex2Dlod(Under, at).r, 0.0f);
+    float onTop = max(tex2Dlod(OnTop, at).r, 0.0f);
 
     // how shut this cell's door is: every slot looked at in turn (a pixel shader cannot pick a register by a number); a cell with no door, or a number that is
     // no door of the 32, reads as shut
@@ -33,7 +37,9 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     }
 
     float open = shut < 0.5f ? 1.0f : 0.0f;
-    float water = Which.x > 0.5f ? (open > 0.5f ? 0.0f : mine) : mine + open * max(tex2Dlod(OnTop, at).r, 0.0f);
+    // what falls: all that stands on the face, no more than the cell under has room for
+    float falls = open * min(onTop, max(tex2Dlod(UnderCells, at).b - under, 0.0f));
+    float water = Which.x > 0.5f ? onTop - falls : under + falls;
 
     return float4((water == water) ? max(water, 0.0f) : 0.0f, 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none)
 }

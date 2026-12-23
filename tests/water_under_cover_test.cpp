@@ -399,9 +399,9 @@ int main()
 
 		std::string const doorsFall = Between(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "\tbool DoorsLetTheirWaterFall()\n", "\n\t}\n");
 
-		Check(OnceEachInOrder(doorsFall, { "Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors } }", "Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch }, { 1, card.scratch }, { 2, card.doors } }",
+		Check(OnceEachInOrder(doorsFall, { "Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors }, { 3, card.cells1 } }", "Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors }, { 3, card.cells1 } }",
 			"std::swap(card.doorAside[1], card.scratch1);", "std::swap(card.doorAside[0], card.scratch);" }),
-			"both of its draws read the first sheet's water before either picture changes places, so what one sheet loses the other gets; and nothing changes places until both are drawn");
+			"both of its draws read the same four pictures before either changes places, so both work out the same amount and what one sheet loses the other gets; and nothing changes places until both are drawn");
 		Check(doorsFall.find("card.state") == std::string::npos && doorsFall.find("card.read") == std::string::npos, "it writes into pictures of its own: a draw that fails leaves each sheet's kept water, and what the drawing reads, as they were");
 	}
 
