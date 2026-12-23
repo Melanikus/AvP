@@ -70,6 +70,13 @@ static Answer Shake(char const *text)
 	return a;
 }
 
+static Answer Mirror(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxCardMaterial_ReadMirror(text, &a.value);
+	return a;
+}
+
 static bool Takes(Answer const &a, double wanted)
 {
 	return a.read && Near(a.value, wanted);
@@ -150,6 +157,22 @@ int main()
 		AvPxCardMaterial_ShakeAsked() = -1.0;
 	}
 
+	printf("\nThe sky's mirror over the floor's reader (-dev -rendercardmirror=N)\n");
+	{
+		Check(Takes(Mirror("100"), 100.0) && Takes(Mirror("0"), 0.0) && Takes(Mirror("50"), 50.0), "100 (the most: all the angle shows), 0 (none) and 50 read");
+		Check(Takes(Mirror("7"), 7.0) && Takes(Mirror("25 -x"), 25.0) && Takes(Mirror("007"), 7.0), "one digit reads, a space after the number ends it, 007 reads 7");
+		Check(Refuses(Mirror("101")) && Refuses(Mirror("999")) && Refuses(Mirror("1000")), "101, 999 and 1000 are over the most: refused, the value untouched");
+		Check(Refuses(Mirror("-50")) && Refuses(Mirror("50.5")) && Refuses(Mirror("50%")) && Refuses(Mirror("5e1")), "-50, 50.5, 50% and 5e1 are refused");
+		Check(Refuses(Mirror("")) && Refuses(Mirror(nullptr)) && Refuses(Mirror("mirror")) && Refuses(Mirror(" 50")), "an empty text, no text, a word and a leading space are refused");
+		double kept = 5.0;
+		Check(!AvPxCardMaterial_ReadMirror("50", nullptr) && !AvPxCardMaterial_ReadMirror("101", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
+		AvPxCardMaterial_MirrorAsked() = -1.0;
+		Check(Near(AvPxCardMaterial_Mirror(kAvPxCardMaterialWater), 100.0) && Near(AvPxCardMaterial_Mirror(kAvPxCardMaterialSnow), 0.0), "not asked: the table's, 100 for water and none for snow");
+		AvPxCardMaterial_MirrorAsked() = 0.0;
+		Check(Near(AvPxCardMaterial_Mirror(kAvPxCardMaterialWater), 0.0), "asked 0: none, though the table has all of it");
+		AvPxCardMaterial_MirrorAsked() = -1.0;
+	}
+
 	printf("\nThe table, row by row\n");
 	{
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
@@ -170,6 +193,7 @@ int main()
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
 		Check(Near(water.shallowPercent, 5.0) && Near(pairs.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 5% of its floor, within the word's range; none for snow");
 		Check(Near(water.shakePixels, 40.0) && Near(pairs.shakePixels, 40.0) && Near(snow.shakePixels, 0.0) && water.shakePixels <= (double)kAvPxCardMostShake, "water and the control: the floor through moving water shakes by 40 pixels at a metre, within the word's range; none for snow");
+		Check(Near(water.mirrorPercent, 100.0) && Near(pairs.mirrorPercent, 100.0) && Near(snow.mirrorPercent, 0.0) && water.mirrorPercent <= (double)kAvPxCardMostMirror, "water and the control: all of the sky's mirror the angle shows lies over the floor, within the word's range; none for snow");
 		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
 		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
 

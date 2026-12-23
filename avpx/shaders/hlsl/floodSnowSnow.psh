@@ -104,15 +104,22 @@ sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read targ
 // turned to the screen. Then the water is laid over it here, by its alpha, in place of the card's blend. Still water is the picture it was. It is a sign of the
 // water's speed, not the bending of light (through 2 mm of real water a floor moves a quarter of a millimetre): its size is a look's number (card_material.h
 // shakePixels, -rendercardshake=).
+// THE SKY ON TOP (asked for in these words, relayed 2026-12-23: "When I see through moving water I want to see the fresnel effect"; put to him as "keep the 5%
+// see-through when looking down and add a Fresnel reflection on top, growing at low angles and rippling with the flow", answered "Cool, tell me when I can see
+// it"). Looking down the water still hides its floor by its depth alone. Looking ACROSS it, the sky it mirrors is laid over the shaken floor, as much as the
+// angle shows (2% straight down, all of it along the surface), by the same rippled normal, and the key light's glint with it: so from a way off moving water
+// shows by its rippling reflection. A film under kMirrorWholeMm is too thin to lie smooth over its floor and mirrors less (ours). How much of it is laid on is a
+// look's number too (card_material.h mirrorPercent, -rendercardmirror=)
 // WHAT IT DOESN'T DO: the moved read is not tested for depth, so something standing in front of the water beside a shaken pixel can smear in by the shake's few
 // pixels; and the picture is the frame BEFORE any water, so water seen through water (two pieces of the ground's mesh one behind the other) shows the nearer alone
 sampler2D Behind : register(s7);   // the frame as it stood before the ground was drawn, smoothed between its pixels
 float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut, the normal view), else the card blends as before; y, z: one over the frame's width and
                                    // height, pixels; w: the shake's size: pixels at a metre from the eye, for a ripple at its steepest, on this frame's height
-float4 EyeAcross : register(c14);  // the way that is across the screen, to the right, in the world (unit)
-float4 EyeDown   : register(c15);  // the way that is down the screen, in the world (unit)
+float4 EyeAcross : register(c14);  // x, y, z: the way that is across the screen, to the right, in the world (unit); w: how much of the sky's mirror is laid on top, 0 to 1
+float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit)
 static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
 static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
+static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
 
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
@@ -411,6 +418,16 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
         colour = colour * alpha + behind * (1.0f - alpha);
         alpha = 1.0f;
+
+        // THE SKY ON TOP: as much as the angle shows of it, over the floor seen through the water; and the glint
+        float3 body, sky, glint;
+        float shown;
+
+        WaterParts(waterNormal, toEye, column, level, Clock.y, body, sky, glint, shown);
+
+        float mirrors = (sheen ? 1.0f : inside) * saturate(column / kMirrorWholeMm) * saturate(EyeAcross.w);   // (fading in from a puddle's outline, as the shake does)
+
+        colour = lerp(colour, sky, mirrors * (0.02f + 0.98f * shown)) + glint * mirrors;
     }
 
     return float4(colour, alpha);

@@ -39,21 +39,31 @@ float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, floa
     return colour * SnowLightThere(level, skyLight);
 }
 
+// THE WATER'S LOOK IN ITS PARTS, each as lit at the place (the level's light and the sky's): the water's own BODY (darker with its depth), the SKY it mirrors,
+// the GLINT of the key light, and how much of the sky shows at this angle (shown: 0 looking straight down, 1 along the surface). WaterLook puts them together as
+// one colour; the floor seen through moving water takes them apart, to lay the sky and the glint over the floor (floodSnowSnow.psh). One set of numbers for both
+void WaterParts(float3 normal, float3 toEye, float depth, float level, float skyLight, out float3 body, out float3 sky, out float3 glint, out float shown)
+{
+    float light = (0.40f + 0.60f * level) * lerp(0.55f, 1.0f, skyLight);
+    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
+
+    shown = pow(1.0f - saturate(dot(normal, toEye)), 4.0f);
+    body = lerp(float3(0.10f, 0.17f, 0.22f), float3(0.035f, 0.070f, 0.105f), saturate(depth / 120.0f)) * light;
+    sky = float3(0.50f, 0.62f, 0.76f) * light;
+    glint = pow(saturate(dot(normal, normalize(key + toEye))), 96.0f) * 0.5f * light;
+}
+
 // THE WATER'S LOOK (card_material.h), where the card's field is water: dark and glossy, lit by the level's light and the sky's. Its surface is flat (the normal is straight up; y grows down: up is -y),
 // so it takes the sky by the angle it is seen at (a low view reflects the sky, a high one sees the dark body), glints under the same key light as the snow, is darker where deeper. Nothing
 // in it knows a puddle's outline: where the water lies is its shape (snowPools.fxh), and no rim is painted on it. depth: mm of water; level: the level's light there (0 to 1); skyLight: the sky's (0 to 1)
 // normal: the surface's (straight up for still water, tilted by the ripples of running water; y grows down: up is -y)
 float3 WaterLook(float3 normal, float3 toEye, float depth, float level, float skyLight)
 {
-    float3 up = normal;
-    float fresnel = pow(1.0f - saturate(dot(up, toEye)), 4.0f);
-    float3 body = lerp(float3(0.10f, 0.17f, 0.22f), float3(0.035f, 0.070f, 0.105f), saturate(depth / 120.0f));
-    float3 colour = lerp(body, float3(0.50f, 0.62f, 0.76f), 0.06f + 0.94f * fresnel);
-    float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
-    colour += pow(saturate(dot(up, normalize(key + toEye))), 96.0f) * 0.5f;
-    colour *= 0.40f + 0.60f * level;
-    colour *= lerp(0.55f, 1.0f, skyLight);
-    return colour;
+    float3 body, sky, glint;
+    float shown;
+
+    WaterParts(normal, toEye, depth, level, skyLight, body, sky, glint, shown);
+    return lerp(body, sky, 0.06f + 0.94f * shown) + glint;
 }
 
 #endif

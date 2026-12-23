@@ -3226,7 +3226,7 @@ namespace
 		{
 			toldFrameBehind = true;
 			LogString("AvPx card material: the floor shakes through moving water: the frame behind the water is copied each frame (" + std::to_string(size.Width) + " x " +
-			          std::to_string(size.Height) + "), and the water is laid over it in its own shader (-rendercardshake=0 for none) (said once)");
+			          std::to_string(size.Height) + "), and the water is laid over it in its own shader, with the sky's mirror on top (-rendercardshake=0 and -rendercardmirror=0 for neither) (said once)");
 		}
 		else if (!done && !toldNoFrameBehind)
 		{
@@ -3501,6 +3501,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// the card then blends as before (floodSnowSnow.psh BehindOn c13, Behind at stage 7, the eye's across and down c14 and c15)
 		IDirect3DTexture9 *behind = nullptr;
 		float behindOn[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		float mirrorShare = 0.0f;   // how much of the sky's mirror is laid over the floor, 0 to 1 (card_material.h mirrorPercent)
 		bool const flowView = water && AvPxCardView_Flow();   // -rendercardview=flow: the water's own texture, opaque, nothing else on it
 		bool const speedView = water && AvPxCardView_Mode() == kAvPxCardViewSpeed;   // -rendercardview=speed: the colour view's water carries its speed in the blue
 		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
@@ -3658,8 +3659,10 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetPixelShaderConstantF(9, material, 1);
 				// the frame behind the water and the eye's two ways on the screen, in the world (the view's first two lines: across, and down), for the floor's shake
 				device->SetPixelShaderConstantF(13, behindOn, 1);
-				device->SetPixelShaderConstantF(14, &ViewMatrix[0], 1);
-				device->SetPixelShaderConstantF(15, &ViewMatrix[4], 1);
+				float const eyeAcross[4] = { ViewMatrix[0], ViewMatrix[1], ViewMatrix[2], mirrorShare };   // (w: the mirror's share rides with it)
+				float const eyeDown[4] = { ViewMatrix[4], ViewMatrix[5], ViewMatrix[6], 0.0f };
+				device->SetPixelShaderConstantF(14, eyeAcross, 1);
+				device->SetPixelShaderConstantF(15, eyeDown, 1);
 				device->SetTexture(7, behind);
 				device->SetSamplerState(7, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 				device->SetSamplerState(7, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
@@ -3782,9 +3785,11 @@ void AvPxFloodSnow_DrawOnCard()
 
 			// THE FLOOR SHAKES THROUGH MOVING WATER: where the water is seen through (the same test as its blending, above) and a shake is asked for, the frame as it
 			// stands now is copied for the water's shader. The size sent is the word's pixels on a frame 1080 high, so the look is the same on any screen
+			// THE SKY ON TOP (the same shader): its mirror laid over that floor; either of the two asks for the copy
 			double const shakePixels = AvPxCardMaterial_Shake(AvPxCardMaterial_Now());
+			double const mirrorPercent = AvPxCardMaterial_Mirror(AvPxCardMaterial_Now());
 
-			if (water && !snowAlphaTest && !AvPxSnowTint_On() && !flowView && shakePixels > 0.0)
+			if (water && !snowAlphaTest && !AvPxSnowTint_On() && !flowView && (shakePixels > 0.0 || mirrorPercent > 0.0))
 			{
 				UINT frameWidth = 0, frameHeight = 0;
 
@@ -3796,6 +3801,7 @@ void AvPxFloodSnow_DrawOnCard()
 					behindOn[1] = 1.0f / (float)frameWidth;
 					behindOn[2] = 1.0f / (float)frameHeight;
 					behindOn[3] = (float)(shakePixels * (double)frameHeight / 1080.0);
+					mirrorShare = (float)(mirrorPercent / 100.0);
 				}
 			}
 
@@ -3803,6 +3809,7 @@ void AvPxFloodSnow_DrawOnCard()
 			device->SetTexture(7, NULL);   // (the copy is held by no stage after its draw, so a reset can let it go)
 			behind = nullptr;
 			behindOn[0] = 0.0f;
+			mirrorShare = 0.0f;
 			device->SetPixelShaderConstantF(13, behindOn, 1);   // (and the switch is off for whatever is drawn with this shader next)
 			device->SetRenderState(D3DRS_ALPHABLENDENABLE, blendWas);
 			device->SetRenderState(D3DRS_ALPHATESTENABLE, testWas);

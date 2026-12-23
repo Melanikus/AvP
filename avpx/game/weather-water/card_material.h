@@ -62,21 +62,23 @@ struct AvPxCardMaterialNumbers
 	                      // water next"; it was 30, after "at most down to 30% visibility"; -rendercardclear= for another); it rises evenly to 90% at a metre of water. 0 for snow
 	double shakePixels;   // pixels: how far the floor seen THROUGH moving water is moved on the screen by a ripple at its steepest, a metre from the eye, on a screen 1080 lines
 	                      // high (floodSnowSnow.psh THE FLOOR SHAKES THROUGH MOVING WATER; ours, 40; -rendercardshake= for another); 0: no shake. 0 for snow
+	double mirrorPercent; // percent: how much of the sky's mirror, by the angle it is seen at, is laid OVER the floor seen through the water (floodSnowSnow.psh THE SKY ON TOP;
+	                      // ours, 100: all of it; -rendercardmirror= for another); 0: none, and the sky stays in the water's own colour, thinned by its alpha. 0 for snow
 };
 
 inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0, 100.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
@@ -300,6 +302,50 @@ inline bool AvPxCardMaterial_ReadShake(const char *text, double *value)
 inline double AvPxCardMaterial_Shake(int material)
 {
 	return AvPxCardMaterial_ShakeAsked() >= 0.0 ? AvPxCardMaterial_ShakeAsked() : AvPxCardMaterial_Numbers(material).shakePixels;
+}
+
+// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N (asked for in these words, relayed 2026-12-23: "When I see through moving
+// water I want to see the fresnel effect"; then, put to him as a reflection on top that grows at low angles and ripples with the flow: "Cool, tell me when I can see it"):
+// N whole percent, the table's mirrorPercent (100) when not said. 100 lays on all the angle shows (2% looking straight down, all of it along the surface); 0 lays on none, and
+// the water is as it was with the shake alone. The range is ours: 0 to 100. Anything else leaves the table's, and the log says why. -1: not asked
+int const kAvPxCardMostMirror = 100;
+
+inline double &AvPxCardMaterial_MirrorAsked()
+{
+	static double mirror = -1.0;
+	return mirror;
+}
+
+// reads N: one to three digits and nothing else before a space, a tab or the end (no sign, no point), at most kAvPxCardMostMirror; false, and nothing set, for anything else
+// (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadMirror(const char *text, double *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 3 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number > kAvPxCardMostMirror)
+	{
+		return false;
+	}
+
+	*value = (double)number;
+	return true;
+}
+
+// The mirror in use for a material, percent: what the launch word asked, else the table's
+inline double AvPxCardMaterial_Mirror(int material)
+{
+	return AvPxCardMaterial_MirrorAsked() >= 0.0 ? AvPxCardMaterial_MirrorAsked() : AvPxCardMaterial_Numbers(material).mirrorPercent;
 }
 
 #endif
