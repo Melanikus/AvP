@@ -3653,6 +3653,7 @@ AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
 int AvPxWaterSurfaceCount = 0;
 AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
 int AvPxRainModuleCount = 0;
+int AvPxRainModulesByRecord = 0;
 AvPxFall AvPxFalls[kAvPxFallMost];
 int AvPxFallCount = 0;
 
@@ -5304,6 +5305,7 @@ void AvPxData_ForgetLevel()
 
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
+	AvPxRainModulesByRecord = 0;
 	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when the next level has no AVPXDATA
 
 	for (int i = 0; i < kAvPxFallMost; i++)
@@ -5520,6 +5522,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		}
 	}
 
+	AvPxRainModulesByRecord = AvPxRainModuleCount;   // the modules the level's own records named: the ones added next are not theirs (module_lid.h)
 	AddEveryModuleToTheWeather(file);   // -renderweather=: every module of the level, before the drops are shared out
 
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and

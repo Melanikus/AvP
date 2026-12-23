@@ -146,6 +146,7 @@ static void TestAvPxsTables()
 		"it forgets the water surfaces and their modules: the look under the water read the old count, then the old player's module");
 	Check(Has(forget, "AvPxFallCount = 0;") && Has(forget, "AvPxFalls[i].modules.clear();"), "the waterfalls and their modules");
 	Check(Has(forget, "AvPxRainModuleCount = 0;") && Has(forget, "AvPxRain_ForgetDrops(0);"), "the rain, and its drops on the card");
+	Check(Has(forget, "AvPxRainModulesByRecord = 0;"), "and how many of the rain's modules the last level's own records named (a lid is theirs alone)");
 	Check(Has(forget, "rideIndices.clear();"), "the track objects that carry riders");
 	Check(Has(forget, "levelPictures.clear();") && Has(forget, "levelFile = \"the level\";"), "the level's pictures and its name");
 	Check(Has(forget, "SunLight_GiveBackSky();") && Has(forget, "levelSunRead = false;"), "and its own sun and sky, given back");
