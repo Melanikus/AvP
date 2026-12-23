@@ -966,8 +966,8 @@ void AvPxSnowCut_Make()
 
 			if (shared)
 			{
-				// the stretches where the two meet are the last ones of each area's feet (after the cut's own wall feet)
-				size_t const ownFeet = area.walls.size();
+				// the stretches where the two meet, by where the split says they start in each area's feet (the cut's own wall feet come before them)
+				size_t const ownFeet = split.firstLine <= split.sheet0.walls.size() && split.firstLine <= split.sheet1.walls.size() ? split.firstLine : 0;
 
 				AvPxWaterCoverLines.insert(AvPxWaterCoverLines.end(), split.sheet0.walls.begin() + (ptrdiff_t)ownFeet, split.sheet0.walls.end());
 

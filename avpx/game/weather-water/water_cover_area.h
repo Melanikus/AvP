@@ -47,6 +47,7 @@ namespace WaterCover
 		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
+		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 	};
 
 	// The part of convex piece p on the side of the line nx * x + nz * z = level where that sum is at least the level (keepAbove) or at most it; n of 0 when none
@@ -330,6 +331,7 @@ namespace WaterCover
 		s0.start[(size_t)floorCount] = (int)s0.pieces.size();
 		s1.start[(size_t)floorCount] = (int)s1.pieces.size();
 
+		out->firstLine = s0.walls.size();
 		s0.walls.insert(s0.walls.end(), lines.begin(), lines.end());
 		s1.walls.insert(s1.walls.end(), lines.begin(), lines.end());
 		out->lines = (long long)lines.size();
