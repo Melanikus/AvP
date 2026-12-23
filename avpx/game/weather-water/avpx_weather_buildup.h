@@ -97,7 +97,7 @@ struct AvPxBuildUpFloor
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 
 // THE ROCK (2026-12-23, ours: "The rock's snow is one sheet from its top over its rim down to its foot."). A face that is steeper than a floor (up under
-// 0.575) but not upright (up from kAvPxRockFromUp), of a rock that stands no taller than a BOULDER (rock_bodies.h: the faces that share corners are one rock,
+// 0.575) but not upright (up from kAvPxRockFromUp), of a rock that stands no taller than a BOULDER (rock_bodies.h: the steep faces that share corners are one rock,
 // and a taller one is a cliff, all walls), is part of the rock, not a wall: it is no side snow's, and it joins the ground's own floors, the ones
 // the sky cut and the ground mesh are made from (flood_snow_source.cpp), so the plateau's snow runs on over the rim down the face. It is in no map cell
 // (the cells, their grounds, the lips and the field stay as they were). Made once, at the level's start, with the walls

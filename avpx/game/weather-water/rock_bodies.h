@@ -4,9 +4,10 @@
 // rule (avpx_weather_buildup.h: a face that faces up, from 1 degree off upright to the floors' 55 degrees) takes a boulder's sides, but it also takes every cliff: a
 // mesa's walls, a canyon's, a hill's side. Those are walls: their snow is the side snow with its pattern, and the dusty veil falls from their top. So the rule is
 // kept to short rocks, in these words, relayed 2026-12-23: "only short stuff".
-//   - Rock-rule faces that SHARE A CORNER are ONE ROCK (the same x, y and z, to the unit: the level's faces meet at their corners).
+//   - STEEP faces that SHARE A CORNER are ONE ROCK (the same x, y and z, to the unit: the level's faces meet at their corners). Steep is every face the side snow
+//     looks at: the rule's, and the upright and overhanging ones beside them. So a slanted run with an upright band over it, in a tall wall, is part of that wall.
 //   - A rock's height is from its highest corner to its lowest.
-//   - A rock no taller than kAvPxBoulderMost is a BOULDER: its faces join the ground as one sheet of snow.
+//   - A rock no taller than kAvPxBoulderMost is a BOULDER: its faces that the rule takes join the ground as one sheet of snow.
 //   - A taller one is a CLIFF, whole: every face of it stays a wall. So a sheet never meets a wall's coat inside one rock (a boulder that shares a corner with a
 //     cliff is part of that cliff).
 // One rock, not one face, decides: a tall rock made of small faces is still a cliff, and all of it looks alike.

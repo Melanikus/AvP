@@ -1739,9 +1739,9 @@ void AvPxBuildUp_Make()
 	ViewPick wallView, steepView;
 	double const middleX = originX + 0.5 * (double)cellsX * cell, middleZ = originZ + 0.5 * (double)cellsZ * cell;
 
-	// THE BOULDERS AND THE CLIFFS (rock_bodies.h says the rule and why): the faces the rock rule takes are grouped into rocks by the corners they share, before
-	// the loop below reads them. A face of a rock no taller than kAvPxBoulderMost is a boulder's: the loop gives it to the ground. A face of a taller rock is a
-	// cliff's: the loop treats it as the wall it is, exactly as it treats a face the rule never took
+	// THE BOULDERS AND THE CLIFFS (rock_bodies.h says the rule and why): every face the side snow looks at is grouped into rocks by the corners they share, before
+	// the loop below reads them. A face the rock rule takes, of a rock no taller than kAvPxBoulderMost, is a boulder's: the loop gives it to the ground. A face of a
+	// taller rock is a cliff's: the loop treats it as the wall it is, exactly as it treats a face the rule never took
 	// a face the side snow looks at: seen, no door's (its snow would be made once where the door stood at the level's start, and stay hanging in the doorway
 	// when it opens), 3 to 8 corners, and a wall or a floor too steep to hold snow lying on it
 	auto const sideSnowLooksAt = [&](AlienWaysPolygon const &p) -> bool
@@ -1755,39 +1755,63 @@ void AvPxBuildUp_Make()
 		return p.up >= kAvPxRockFromUp && p.up < kSteepUp / 1000.0f;
 	};
 	std::vector<char> boulderFace(polygons.size(), 0);   // for each of the level's polygons: 1 when it is a face of a boulder
-	int rocksFound = 0, bouldersFound = 0, cliffsFound = 0, boulderFaces = 0;
+	int rocksFound = 0, bouldersFound = 0, cliffsFound = 0, boulderFaces = 0, boulderFacesWithWalls = 0;
 	long long tallestBoulder = 0, lowestCliff = 0;
 	{
-		std::vector<AvPxRockFaceCorners> ruleFaces;
-		std::vector<size_t> ruleFaceAt;   // each one's place in the level's polygons
+		// the upright and the overhanging faces are grouped in too, though the rule takes none of them: a slanted run in a tall wall, with an upright band over
+		// it, is then part of that wall's rock (a cliff), not a short rock of its own lying as a sheet inside the wall's coat
+		std::vector<AvPxRockFaceCorners> steepFaces;
+		std::vector<size_t> steepFaceAt;   // each one's place in the level's polygons
 
 		for (size_t k = 0; k < polygons.size(); k++)
 		{
 			AlienWaysPolygon const &p = polygons[k];
 
-			if (sideSnowLooksAt(p) && rockRuleTakes(p))
+			if (sideSnowLooksAt(p))
 			{
-				ruleFaces.push_back({ p.corners, p.x, p.y, p.z });
-				ruleFaceAt.push_back(k);
+				steepFaces.push_back({ p.corners, p.x, p.y, p.z });
+				steepFaceAt.push_back(k);
 			}
 		}
 
-		AvPxRockBodies const bodies = AvPxRock_Group(ruleFaces.data(), ruleFaces.size());
+		AvPxRockBodies const bodies = AvPxRock_Group(steepFaces.data(), steepFaces.size());
+		std::vector<char> hasRuleFace(bodies.top.size(), 0), hasWallFace(bodies.top.size(), 0);   // for each rock: a face the rule takes, a face it doesn't
 
-		for (size_t i = 0; i < ruleFaces.size(); i++)
+		for (size_t i = 0; i < steepFaces.size(); i++)
 		{
-			if (AvPxRock_FaceIsABoulders(bodies, i))
+			int const rockAt = bodies.rockOf[i];
+
+			if (rockAt >= 0 && rockRuleTakes(polygons[steepFaceAt[i]]))
 			{
-				boulderFace[ruleFaceAt[i]] = 1;
+				hasRuleFace[(size_t)rockAt] = 1;
+			}
+			else if (rockAt >= 0)
+			{
+				hasWallFace[(size_t)rockAt] = 1;
+			}
+		}
+
+		for (size_t i = 0; i < steepFaces.size(); i++)
+		{
+			if (rockRuleTakes(polygons[steepFaceAt[i]]) && AvPxRock_FaceIsABoulders(bodies, i))
+			{
+				boulderFace[steepFaceAt[i]] = 1;
 				boulderFaces++;
+				boulderFacesWithWalls += hasWallFace[(size_t)bodies.rockOf[i]] ? 1 : 0;
 			}
 		}
 
-		rocksFound = (int)bodies.top.size();
-
-		for (int r = 0; r < rocksFound; r++)
+		// counted for the log: the rocks that have a face the rule takes (a rock of upright faces alone is plain walls)
+		for (size_t r = 0; r < bodies.top.size(); r++)
 		{
-			long long const height = AvPxRock_Height(bodies, r);
+			if (!hasRuleFace[r])
+			{
+				continue;
+			}
+
+			long long const height = AvPxRock_Height(bodies, (int)r);
+
+			rocksFound++;
 
 			if (height <= (long long)kAvPxBoulderMost)
 			{
@@ -2435,8 +2459,9 @@ void AvPxBuildUp_Make()
 		std::to_string(rocksOutside) + " in no weathered module's box, " + std::to_string(rocksDegenerate) + " refused as no sound plane, " + std::to_string(rocksPastCap) + " past the cap of " +
 		std::to_string(kAvPxBuildUpMostRocks) + "), " + std::to_string(cliffFaces) + " a cliff's (the same facing, its rock taller: side snow as ever), " + std::to_string(wallsFacingDown) +
 		" facing down (side snow as ever); " + std::to_string(AvPxBuildUpWalls.size()) + " walls listed");
-	LogString("AvPx build-up: the rocks (faces of that facing that share a corner are one rock): " + std::to_string(rocksFound) + " rocks, " + std::to_string(bouldersFound) + " boulders (" +
-		std::to_string(boulderFaces) + " faces, the tallest " + std::to_string(tallestBoulder) + " mm) and " + std::to_string(cliffsFound) + " cliffs (the lowest " + std::to_string(lowestCliff) +
+	LogString("AvPx build-up: the rocks (steep faces that share a corner are one rock, upright ones too; counted: those with a face of that facing): " + std::to_string(rocksFound) + " rocks, " +
+		std::to_string(bouldersFound) + " boulders (" + std::to_string(boulderFaces) + " faces, " + std::to_string(boulderFacesWithWalls) + " of them in a rock that has upright faces too, the tallest " +
+		std::to_string(tallestBoulder) + " mm) and " + std::to_string(cliffsFound) + " cliffs (the lowest " + std::to_string(lowestCliff) +
 		" mm); the boulders' faces by cell for the stream: " + std::to_string(rocksTooWide) + " too wide to look for, " + std::to_string(rocksPastCellCap) + " past a cell's cap");
 
 	// THE FLOORS' OUTER EDGES (2026-12-22, for the snow as one mesh rounded at its rims): an edge of a listed floor is a SEAM when it lies along another
