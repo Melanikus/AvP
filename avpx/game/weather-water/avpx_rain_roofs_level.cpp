@@ -1042,6 +1042,37 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
 
+	// THE ROCK, MEASURED (flood_snow_view.h SnowFineStats says what each count is): whether the rock's corners lie off their own faces as they are made (the
+	// plane read at a place outside the face, or a face that is no plane), or are moved off them later, or triangles join a rock's face to something else
+	// across the air; with the worst few of each, so a run can go and look
+	LogString("AvPx snow cut: the rock, measured: " + std::to_string(fine.rockCorners) + " corners made on rock faces, " + std::to_string(fine.rockOffMade) + " of them more than " +
+	          std::to_string((int)FloodSnow::kRockOffMm) + " mm above or below their own face as made, " + std::to_string(fine.rockOffAtEnd) + " in the finished mesh; " +
+	          std::to_string(fine.rockSpanTriangles) + " triangles reach from a rock's corner to another floor's or a later pass's over more than " + std::to_string((int)FloodSnow::kRockSpanMm) + " mm of height");
+
+	for (int k = 0; k < FloodSnow::SnowFineStats::kRockWorst; k++)
+	{
+		for (int which = 0; which < 2; which++)
+		{
+			float const *const row = which == 0 ? fine.rockMadeWorst[k] : fine.rockEndWorst[k];
+
+			if (row[0] > 0.0f)
+			{
+				LogString(std::string("AvPx snow cut: a rock corner off its face ") + (which == 0 ? "as made" : "in the finished mesh") + ": " + std::to_string((int)row[0]) + " mm, floor " +
+				          std::to_string((int)row[1]) + ", at " + std::to_string((int)row[2]) + " " + std::to_string((int)row[3]) + " " + std::to_string((int)row[4]) + ", its face from y " +
+				          std::to_string((int)row[5]) + " (highest) to " + std::to_string((int)row[6]) + " (lowest)");
+			}
+		}
+
+		float const *const span = fine.rockSpanWorst[k];
+
+		if (span[0] > 0.0f)
+		{
+			LogString("AvPx snow cut: a triangle off a rock's face: " + std::to_string((int)span[0]) + " mm of height, corners " + std::to_string((int)span[1]) + " " + std::to_string((int)span[2]) + " " +
+			          std::to_string((int)span[3]) + ", " + std::to_string((int)span[4]) + " " + std::to_string((int)span[5]) + " " + std::to_string((int)span[6]) + ", " + std::to_string((int)span[7]) + " " +
+			          std::to_string((int)span[8]) + " " + std::to_string((int)span[9]));
+		}
+	}
+
 	// THE WINDING, for the snow's culling (snow_cover.h AvPxSnowCull_Mode): the skirts of the steps are made facing the low side (flood_snow_view.h JoinSteps), and the level's own up-facing floors are
 	// counted by how they turn seen from above (the cut's pieces always turn positive), so a run says whether the ground is wound as the level's own floors are
 	{
