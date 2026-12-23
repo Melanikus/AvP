@@ -1,0 +1,331 @@
+// water_cover_area.h: WATER UNDER COVER: the cut's pieces shared out between the water's two ground meshes. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+//
+// The card's water has two sheets (water_under_cover.h): the ground under the sky, and the ground under a cover (a deck, a roof) where a cell has one. Each sheet has its
+// own pictures, so the ground drawn from each must be its own mesh. The exact cut (snow_area.h) gives every floor as OPEN pieces and, asked, as COVERED pieces. This file
+// shares them out, cell by cell, into two areas the ground's builder lays as it lays any (flood_snow_view.h BuildSnowGround):
+//   SHEET 0's area: every open piece, AND each part of a covered piece lying in a cell that has no second ground on that floor. That is the strip of yard under a deck's
+//     edge in a cell whose middle is still outside, and the ground under a narrow beam no cell's middle falls under: its water is the open sheet's, and it was left bare.
+//   SHEET 1's area: each part of a covered piece lying in a cell whose second ground is on that floor: the ground under the deck, a room's floor.
+// A covered piece is cut along the cells' sides first, so every part lies in one cell and goes to one sheet.
+//
+// THE LINES WHERE THE TWO MESHES MEET. The builder brings the water's height down to nothing at a mesh's own outline (its shoulder), which is right at a floor's end
+// and wrong where the ground simply goes on in the other mesh: under a deck's edge the water would dip to the floor on both sides of the shadow line. The builder already
+// leaves out of the outline the edges along a tall wall's foot (flood_snow_view.h SetOutlineDistances: both ends of an edge within 2 mm of one foot). So every edge of
+// sheet 1's parts is handed to BOTH areas as such a foot, tall past any wall: along them neither mesh's water comes down. Touching edges on one line are made one
+// stretch within their cell first, since an edge of the mesh must lie along ONE of them and never crosses a cell's side.
+// WHAT THAT COSTS, in this first version: a floor's real end under cover (a ledge inside a room, with no wall on it) is such an edge too, so the water there does not
+// come down to the floor at the ledge.
+//
+// Pure: no game state, so a test reaches it (tests/water_cover_area_test.cpp). Every count is bounded (a level is outside input): past a cap nothing is shared out, and
+// the caller keeps the water under the sky as it was.
+
+#ifndef WATER_COVER_AREA_H
+#define WATER_COVER_AREA_H
+
+#include <math.h>
+#include <stdint.h>
+
+#include <array>
+#include <unordered_map>
+#include <vector>
+
+#include "flood_snow_view.h"
+#include "snow_area.h"
+
+namespace WaterCover
+{
+	static const float kSameGround = 600.0f;       // mm (the ground builder's own figure for "this floor is this cell's ground", MakeSnowCellFloors): a cell's second ground is on a floor when the floor's plane at the cell's middle is this near it
+	static const float kFootHeight = 1.0e9f;       // mm: the height given to a line where the meshes meet, past any wall's (so it is always left out of the outline)
+	static const float kOnOneLine = 0.5f;          // mm: two edges are on one line when each end of one lies this near the other's line
+	static const float kTouching = 1.0f;           // mm: and they are one stretch when they overlap or lie this near end to end
+	static const int kMostCellsAPiece = 4096;      // the cells one covered piece may lie in (64 m by 64 m): past it nothing is shared out
+	static const int kMostEdgesACell = 2048;       // the edges of sheet 1's parts of one floor in one cell, before they are made into stretches: past it nothing is shared out
+
+	struct Split
+	{
+		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
+		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
+		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
+	};
+
+	// The part of convex piece p on the side of the line nx * x + nz * z = level where that sum is at least the level (keepAbove) or at most it; n of 0 when none
+	inline FloodSnow::SnowPoly KeepSide(const FloodSnow::SnowPoly &p, float nx, float nz, float level, bool keepAbove)
+	{
+		FloodSnow::SnowPoly below = {}, above = {};
+
+		if (FloodSnow::CutPoly(p, nx, nz, level, &below, &above))
+		{
+			return keepAbove ? above : below;
+		}
+
+		// the line does not cross it: it lies wholly on one side
+		float all = 0.0f;
+
+		for (int k = 0; k < p.n; k++)
+		{
+			all += nx * p.x[k] + nz * p.z[k] - level;
+		}
+
+		FloodSnow::SnowPoly none = {};
+		return ((all >= 0.0f) == keepAbove) ? p : none;
+	}
+
+	// Whether segment b lies on segment a's line and touches or overlaps it; then a is grown to hold both
+	inline bool JoinOnOneLine(float a[4], const float b[4])
+	{
+		const float dx = a[2] - a[0], dz = a[3] - a[1];
+		const float length = sqrtf(dx * dx + dz * dz);
+
+		if (!(length > 0.0f))
+		{
+			return false;
+		}
+
+		const float ux = dx / length, uz = dz / length;
+		const float off0 = -uz * (b[0] - a[0]) + ux * (b[1] - a[1]), off1 = -uz * (b[2] - a[0]) + ux * (b[3] - a[1]);
+
+		if (fabsf(off0) > kOnOneLine || fabsf(off1) > kOnOneLine)
+		{
+			return false;
+		}
+
+		const float t0 = ux * (b[0] - a[0]) + uz * (b[1] - a[1]), t1 = ux * (b[2] - a[0]) + uz * (b[3] - a[1]);
+		const float low = t0 < t1 ? t0 : t1, high = t0 < t1 ? t1 : t0;
+
+		if (low > length + kTouching || high < -kTouching)
+		{
+			return false;
+		}
+
+		const float from = low < 0.0f ? low : 0.0f, to = high > length ? high : length;
+		const float ax = a[0], az = a[1];
+
+		a[0] = ax + ux * from;
+		a[1] = az + uz * from;
+		a[2] = ax + ux * to;
+		a[3] = az + uz * to;
+		return true;
+	}
+
+	// Shares the cut out (the top of this file says how). cut must be the exact cut of these floors WITH its covered pieces (snow_area.h Build, withCovered). The map: cellsX by
+	// cellsZ cells of side cell (mm) from (originX, originZ); under[c] 1 where cell c has a second ground, underY[c] its height (mm, y down). False, and *out left empty,
+	// when the cut is not that, the map is no map, or a cap is passed
+	inline bool SplitByCells(const FloodSnowFloorView *floors, int floorCount, const FloodSnow::SnowCutArea &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
+	                         const uint8_t *under, const int32_t *underY, Split *out)
+	{
+		*out = Split();
+
+		if (!floors || !under || !underY || floorCount < 1 || !FloodSnow::CutIsExact(&cut, floorCount) || cut.coveredStart.size() != (size_t)floorCount + 1
+			|| (size_t)cut.coveredStart.back() != cut.covered.size() || (size_t)cut.start.back() != cut.pieces.size()
+			|| cellsX < 1 || cellsZ < 1 || cellsX > kFloodSnowMostCellsAside || cellsZ > kFloodSnowMostCellsAside || !(cell >= 100.0f) || !(cell <= 10000.0f))
+		{
+			return false;
+		}
+
+		FloodSnow::SnowCutArea &s0 = out->sheet0, &s1 = out->sheet1;
+		std::vector<FloodSnow::SnowWallFoot> lines;
+
+		s0.start.assign((size_t)floorCount + 1, 0);
+		s1.start.assign((size_t)floorCount + 1, 0);
+		s0.cut = cut.cut;
+		s1.cut.assign((size_t)floorCount, 1);   // every floor is cut in sheet 1's area: one with no part there lays nothing
+		s0.edges = cut.edges;
+		s0.walls = cut.walls;
+		s1.walls = cut.walls;
+
+		// a part, held to a piece's most corners: one with more is two (a convex piece split along a line between two of its corners is two convex pieces)
+		auto keep = [](std::vector<FloodSnow::SnowPoly> *into, const FloodSnow::SnowPoly &part)
+		{
+			if (part.n <= SnowArea::kMostCorners)
+			{
+				into->push_back(part);
+				return;
+			}
+
+			FloodSnow::SnowPoly first = {}, second = {};
+
+			first.n = SnowArea::kMostCorners;
+
+			for (int k = 0; k < first.n; k++)
+			{
+				first.x[k] = part.x[k];
+				first.z[k] = part.z[k];
+			}
+
+			second.x[0] = part.x[0];
+			second.z[0] = part.z[0];
+			second.n = 1;
+
+			for (int k = SnowArea::kMostCorners - 1; k < part.n && second.n < SnowArea::kMostCorners; k++)
+			{
+				second.x[second.n] = part.x[k];
+				second.z[second.n] = part.z[k];
+				second.n++;
+			}
+
+			into->push_back(first);
+			into->push_back(second);
+		};
+
+		for (int i = 0; i < floorCount; i++)
+		{
+			s0.start[(size_t)i] = (int)s0.pieces.size();
+			s1.start[(size_t)i] = (int)s1.pieces.size();
+
+			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1]; p++)
+			{
+				s0.pieces.push_back(cut.pieces[(size_t)p]);   // the open pieces, as they are
+			}
+
+			const FloodSnowFloorView &f = floors[i];
+			std::unordered_map<size_t, std::vector<std::array<float, 4> > > edgesByCell;   // this floor's sheet 1 parts' edges, by the cell they lie in
+
+			for (int p = cut.coveredStart[(size_t)i]; p < cut.coveredStart[(size_t)i + 1]; p++)
+			{
+				const FloodSnow::SnowPoly &piece = cut.covered[(size_t)p];
+
+				if (piece.n < 3 || piece.n > SnowArea::kMostCorners)
+				{
+					continue;
+				}
+
+				float lowX = piece.x[0], highX = piece.x[0], lowZ = piece.z[0], highZ = piece.z[0];
+
+				for (int k = 1; k < piece.n; k++)
+				{
+					lowX = fminf(lowX, piece.x[k]);
+					highX = fmaxf(highX, piece.x[k]);
+					lowZ = fminf(lowZ, piece.z[k]);
+					highZ = fmaxf(highZ, piece.z[k]);
+				}
+
+				// (a piece off the map lies in no cell: it stays out of both)
+				const int cx0 = (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), cx1 = (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
+				const int cz0 = (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), cz1 = (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
+
+				if (cx1 < cx0 || cz1 < cz0)
+				{
+					continue;
+				}
+
+				if ((long long)(cx1 - cx0 + 1) * (long long)(cz1 - cz0 + 1) > (long long)kMostCellsAPiece)
+				{
+					*out = Split();
+					return false;
+				}
+
+				for (int cz = cz0; cz <= cz1; cz++)
+				{
+					for (int cx = cx0; cx <= cx1; cx++)
+					{
+						const float x0 = originX + (float)cx * cell, z0 = originZ + (float)cz * cell;
+						FloodSnow::SnowPoly part = KeepSide(piece, 1.0f, 0.0f, x0, true);
+
+						part = part.n >= 3 ? KeepSide(part, 1.0f, 0.0f, x0 + cell, false) : part;
+						part = part.n >= 3 ? KeepSide(part, 0.0f, 1.0f, z0, true) : part;
+						part = part.n >= 3 ? KeepSide(part, 0.0f, 1.0f, z0 + cell, false) : part;
+
+						if (part.n < 3 || fabsf(SnowArea::AreaOf(part)) < SnowArea::kLeastArea)
+						{
+							continue;
+						}
+
+						const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+						const bool onSecond = under[c] != 0 && fabsf(FloodSnow::FloorPlaneY(f, x0 + 0.5f * cell, z0 + 0.5f * cell) - (float)underY[c]) <= kSameGround;
+
+						if (!onSecond)
+						{
+							keep(&s0.pieces, part);
+							out->parts0++;
+							continue;
+						}
+
+						const size_t firstOfCell = s1.pieces.size();
+
+						keep(&s1.pieces, part);
+						out->parts1++;
+
+						// this part's edges, listed for its cell (made into stretches when the floor is done)
+						std::vector<std::array<float, 4> > &listed = edgesByCell[c];
+
+						for (size_t made = firstOfCell; made < s1.pieces.size(); made++)
+						{
+							const FloodSnow::SnowPoly &q = s1.pieces[made];
+
+							for (int k = 0; k < q.n; k++)
+							{
+								const int j = (k + 1) % q.n;
+								const std::array<float, 4> edge = { q.x[k], q.z[k], q.x[j], q.z[j] };
+								listed.push_back(edge);
+							}
+						}
+
+						if ((int)listed.size() > kMostEdgesACell)
+						{
+							*out = Split();
+							return false;
+						}
+					}
+				}
+
+				if ((int)s0.pieces.size() > SnowArea::kMostPieces || (int)s1.pieces.size() > SnowArea::kMostPieces)
+				{
+					*out = Split();
+					return false;
+				}
+			}
+
+			// THE STRETCHES: in each cell, edges on one line that touch are made one, again and again until none joins another (two stretches can come to touch only
+			// once a third has grown between them)
+			for (std::pair<const size_t, std::vector<std::array<float, 4> > > &inCell : edgesByCell)
+			{
+				std::vector<std::array<float, 4> > &edges = inCell.second;
+				bool joinedOne = true;
+
+				while (joinedOne)
+				{
+					joinedOne = false;
+
+					for (size_t a = 0; a < edges.size(); a++)
+					{
+						for (size_t b = a + 1; b < edges.size();)
+						{
+							if (JoinOnOneLine(edges[a].data(), edges[b].data()))
+							{
+								edges[b] = edges.back();
+								edges.pop_back();
+								joinedOne = true;
+							}
+							else
+							{
+								b++;
+							}
+						}
+					}
+				}
+
+				for (std::array<float, 4> const &e : edges)
+				{
+					FloodSnow::SnowWallFoot w = { e[0], e[1], e[2], e[3], i, kFootHeight };
+					lines.push_back(w);
+				}
+
+				if ((int)lines.size() > SnowArea::kMostEdges)
+				{
+					*out = Split();
+					return false;
+				}
+			}
+		}
+
+		s0.start[(size_t)floorCount] = (int)s0.pieces.size();
+		s1.start[(size_t)floorCount] = (int)s1.pieces.size();
+
+		s0.walls.insert(s0.walls.end(), lines.begin(), lines.end());
+		s1.walls.insert(s1.walls.end(), lines.begin(), lines.end());
+		out->lines = (long long)lines.size();
+		return true;
+	}
+}
+
+#endif
