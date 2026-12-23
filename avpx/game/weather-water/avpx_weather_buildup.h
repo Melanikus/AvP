@@ -202,6 +202,7 @@ struct AvPxBuildUpCard
 	int mostSteps = 0;            // the most steps a frame
 	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
+	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
 	double seconds = 0.0;         // the build-up's own time when the card's steps were last added: a card that starts again (a lost device) starts there
 
@@ -239,3 +240,7 @@ bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double
 
 // Each frame, on the game's thread: seconds of game time. Fills, runs off and drops at edges; bumps version on each module that changed
 void AvPxBuildUp_Step(double seconds);
+
+// Whether this level's card build-up is WATER (card_material.h): asked for, with rain, the card and the cut. Decided at the level's start. The drawing then draws the card's field as water and
+// leaves out what is snow's alone (the wall coat, the balls, the stream, the prints and the old flood layer's own drawing)
+bool AvPxCardWater_On();

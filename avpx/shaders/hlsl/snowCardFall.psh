@@ -12,7 +12,7 @@
 sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
 
-float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow
+float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER (card_material.h), else 0
 
 // a cell's snow after the fall, and what the map says of it
 float Fallen(float2 cell, out float4 info)
@@ -42,6 +42,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
     float moved = 0.0f;
+    float water = Step.w;   // 1: water spreads by the SURFACE, snow by how full each cell is (below)
 
     for (int k = 0; k < 4; k++)
     {
@@ -54,7 +55,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
             if (other.r > 0.5f && abs(other.a - me.a) <= Step.z)
             {
-                moved += Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b);
+                // SNOW: the fuller passes the share of the difference of how full each is, times the smaller hold. WATER (card_material.h): a pair moves the share of the difference of
+                // the SURFACES (the depth over the ground, y grows down: the surface's height is the depth less the ground's y), from the higher to the lower, held to a quarter of what the
+                // giver has. Both cells work out the same number with the opposite sign, so what one gives the other gets
+                float head = (theirs - other.a) - (snow - me.a);   // > 0: the neighbour's surface is higher, so water comes in
+                float flow = clamp(Step.y * head, -0.25f * snow, 0.25f * theirs);
+                moved += lerp(Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b), flow, water);
             }
         }
     }

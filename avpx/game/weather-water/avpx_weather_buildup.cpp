@@ -12,9 +12,11 @@
 #include "avpx_rain_world.h"
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
+#include "card_material.h"   // the card build-up's material, snow or water: the steps' numbers
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
+#include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -46,12 +48,13 @@ AvPxBuildUpCard AvPxBuildUpCardInputs;
 namespace
 {
 	double const kGravity = 9810.0;          // world units (mm) per second per second
-	double const kSubStep = 1.0 / 30.0;      // the build-up moves in steps of this many seconds, whatever the frame rate
-	double const kSpread = 0.12;             // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25)
+	double subStep = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).stepSeconds;   // the build-up moves in steps of this many seconds, whatever the frame rate (the material's: card_material.h; set at the level's start)
+	double floodSpread = 0.12;               // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25); water on the card: its material's
+	bool waterMaterial = false;              // the card's material is water this level (card_material.h): flood on the processor as the twin, snow's machinery for the card, none of snow's own steps
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
 	                                             // thin modules costs no more than this at its load); past it a border cell finds no neighbour
-	int const kMostSubSteps = 8;             // a long frame (a load, a pause) moves at most this many steps, so it never stalls
+	int mostSubSteps = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).mostSteps;   // a long frame (a load, a pause) moves at most this many steps, so it never stalls
 
 	// What one step holds that the readers don't need: the depths in fractions of a unit, and what is still falling off each lip
 	struct Falling
@@ -997,7 +1000,7 @@ namespace
 	// Each frame: each ball's size and lean from the snow at its edge
 	void BallsFrame()
 	{
-		if (AvPxSnowBalls.empty() || AvPxBuildUpModules.empty() || !(AvPxBuildUpLayers & kAvPxBuildUpSnow))
+		if (AvPxSnowBalls.empty() || AvPxBuildUpModules.empty() || !(AvPxBuildUpLayers & kAvPxBuildUpSnow) || waterMaterial)
 		{
 			return;
 		}
@@ -1134,17 +1137,28 @@ namespace
 			return;
 		}
 
+		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(waterMaterial ? kAvPxCardMaterialWater : kAvPxCardMaterialSnow);
+
+		if (waterMaterial && (relief.size() != 1 || relief[0].size() != cells))
+		{
+			LogString("AvPx build-up on the card: nothing to step (water without the ground's unevenness for its map)");
+			return;
+		}
+
 		card.cellsX = m.cellsX;
 		card.cellsZ = m.cellsZ;
+		card.water = waterMaterial;
 		card.cells.resize(cells * 4u);
 		card.lips.assign(cells * 4u, -1.0f);
 
 		for (size_t c = 0; c < cells; c++)
 		{
 			card.cells[c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
-			card.cells[c * 4u + 1u] = snowShare[0][c];
-			card.cells[c * 4u + 2u] = std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
-			card.cells[c * 4u + 3u] = (float)m.groundY[c];
+			// WATER (card_material.h): every open cell gets the rain alike (the processor's flood adds the same everywhere), holds the material's cap, and its ground carries the small
+			// unevenness the processor's water runs over, so the card fills the hollows the twin fills
+			card.cells[c * 4u + 1u] = waterMaterial ? 1.0f : snowShare[0][c];
+			card.cells[c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
+			card.cells[c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
 		}
 
 		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
@@ -1160,7 +1174,7 @@ namespace
 			}
 
 			given[(size_t)lip.highCell] = 1;
-			card.lips[(size_t)lip.highCell * 4u] = (float)kAvPxSnowLipHold;
+			card.lips[(size_t)lip.highCell * 4u] = (float)numbers.lipHold;   // snow: kAvPxSnowLipHold; water: none, a lip sheds all
 			bool placed = false;
 
 			for (size_t k = 1; k < 4 && !placed; k++)
@@ -1177,11 +1191,11 @@ namespace
 			card.landingsDropped += placed ? 0 : 1;
 		}
 
-		card.addedPerStep = (float)(rate * kSubStep);
-		card.spread = (float)kSnowSpread;
+		card.addedPerStep = (float)(rate * subStep);
+		card.spread = (float)(waterMaterial ? numbers.spread : kSnowSpread);
 		card.stepUp = (float)kAvPxBuildUpStep;
-		card.stepSeconds = (float)kSubStep;
-		card.mostSteps = kMostSubSteps;
+		card.stepSeconds = (float)subStep;
+		card.mostSteps = mostSubSteps;
 		card.made = true;
 
 		// the lips' falls, measured (a lip's snow once stayed in the air for its whole fall; the water still does): the longest, its drop, and how many over 2 s
@@ -1252,6 +1266,31 @@ void AvPxBuildUp_Make()
 	}
 
 	AvPxBuildUpLayers = ask.kind == AvPxWeatherAsk::Snow ? kAvPxBuildUpSnow : kAvPxBuildUpFlood;
+
+	// THE CARD'S MATERIAL (card_material.h): water on the card is rain, the card and the cut, with snow's machinery (its maps, its card inputs, its ground pass) and the flood layer as the processor's twin
+	// of its steps; it is asked by the launch word and turned down, said once, when one of those is missing
+	{
+		bool const wanted = AvPxCardMaterial_Asked() == kAvPxCardMaterialWater;
+
+		waterMaterial = wanted && ask.kind == AvPxWeatherAsk::Rain && AvPxSnowCard_On() && AvPxSnowCover_Cut();
+
+		if (wanted && !waterMaterial)
+		{
+			LogString(std::string("AvPx card material: water was asked (-rendercardmaterial=water) but it needs rain (-renderweather=rain), the card (-rendersnowcard) and the cut (-rendersnowcover=cut): ") +
+				(ask.kind != AvPxWeatherAsk::Rain ? "the weather is not rain" : (!AvPxSnowCard_On() ? "the card is off" : "the cut is off")) + ", so it stays as it was");
+		}
+
+		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(waterMaterial ? kAvPxCardMaterialWater : kAvPxCardMaterialSnow);
+
+		subStep = numbers.stepSeconds;
+		mostSubSteps = numbers.mostSteps;
+		floodSpread = waterMaterial ? numbers.spread : 0.12;
+
+		if (waterMaterial)
+		{
+			AvPxBuildUpLayers |= kAvPxBuildUpSnow;
+		}
+	}
 	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = fullDepth * multiplier / 3600.0;
@@ -1262,7 +1301,7 @@ void AvPxBuildUp_Make()
 	walkers.clear();
 	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
 
-	if (AvPxBuildUpLayers & kAvPxBuildUpSnow)
+	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
 	{
 		AvPxTrail.size = kAvPxTrailSize;
 		AvPxTrail.cellSize = kAvPxTrailCell;
@@ -2736,7 +2775,7 @@ void AvPxBuildUp_Make()
 	}
 
 	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
-	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : "flood") + " x" + std::to_string(multiplier) + ", ONE map of "
+	LogString("AvPx build-up: " + std::string(AvPxBuildUpLayers == kAvPxBuildUpSnow ? "snow" : (waterMaterial ? "flood (the card's material: water)" : "flood")) + " x" + std::to_string(multiplier) + ", ONE map of "
 		+ std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells of " + std::to_string(cell) + " units over " + std::to_string(weathered) + " weathered modules, "
 		+ std::to_string(totalOpen) + " open cells on " + std::to_string(AvPxBuildUpFloors.size()) + " floors (" + std::to_string(floorsFromBelow) + " one-sided roofs met on their back, " + std::to_string(lidsPassed) + " lines past a module's lid, " + std::to_string(steepCells) + " cells on a steep face (side snow), " + std::to_string(floorsNearOnly) + " near an open cell but hit by none), "
 		+ std::to_string(noFloorNothing) + " cells with nothing under the sky, " + std::to_string(leftToAnother) + " on a face in no weathered module, "
@@ -2775,15 +2814,15 @@ static void StepNow(double seconds)
 	}
 
 	bool const flood = (AvPxBuildUpLayers & kAvPxBuildUpFlood) != 0;
-	bool const snowing = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0;
-	owed = std::min(owed + seconds, kSubStep * kMostSubSteps);
+	bool const snowing = (AvPxBuildUpLayers & kAvPxBuildUpSnow) != 0 && !waterMaterial;   // water on the card: the processor steps the flood only, as the card's twin
+	owed = std::min(owed + seconds, subStep * mostSubSteps);
 	std::vector<double> moved;
 
-	while (owed >= kSubStep)
+	while (owed >= subStep)
 	{
-		owed -= kSubStep;
-		AvPxBuildUpTime += kSubStep;
-		double const added = rate * kSubStep;
+		owed -= subStep;
+		AvPxBuildUpTime += subStep;
+		double const added = rate * subStep;
 
 		for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
 		{
@@ -2910,7 +2949,7 @@ static void StepNow(double seconds)
 						if (lower > 0.0)
 						{
 							to[n] = o;
-							give[n] = kSpread * lower;
+							give[n] = floodSpread * lower;
 							total += give[n];
 							n++;
 						}
@@ -2956,7 +2995,7 @@ static void StepNow(double seconds)
 				double &wa = waterDepth[(size_t)l.m1][(size_t)l.c1];
 				double &wb = waterDepth[(size_t)l.m2][(size_t)l.c2];
 				double const lower = (b.groundY[(size_t)l.c2] + relief[(size_t)l.m2][(size_t)l.c2] - wb) - (a.groundY[(size_t)l.c1] + relief[(size_t)l.m1][(size_t)l.c1] - wa);   // > 0: b's surface is lower (y grows down)
-				double const move = lower > 0.0 ? std::min(wa, kSpread * lower) : -std::min(wb, -kSpread * lower);
+				double const move = lower > 0.0 ? std::min(wa, floodSpread * lower) : -std::min(wb, -floodSpread * lower);
 				wa = std::min<double>(std::max(0.0, wa - move), kAvPxWaterFullDepth);
 				wb = std::min<double>(std::max(0.0, wb + move), kAvPxWaterFullDepth);
 			}
@@ -2985,7 +3024,7 @@ static void StepNow(double seconds)
 				snow[(size_t)lip.highCell] = kAvPxSnowLipHold;
 			}
 
-			double const litres = off.water * litresPerUnitDepth / kSubStep;
+			double const litres = off.water * litresPerUnitDepth / subStep;
 			lip.litresPerSecond = (float)(0.8 * lip.litresPerSecond + 0.2 * litres);
 			lip.flow = std::min(255, (int)std::lround(lip.litresPerSecond * 4.0));   // 64 litres a second over one lip: a full stream
 			lip.snowClumpLitres = (float)(off.snow * litresPerUnitDepth);
@@ -3119,6 +3158,109 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 // there?"). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
 // then every 10 s up to 300 s: of the open cells, the mean depth, how many are at their cap (within 1 mm), how many under 1 mm, the thinnest; and the
 // cell under the player (its depth, cap and share). So the time to full, for any -renderweatherbuildup, is read off the log. A log only
+// THE WATER'S TWIN, for the log (asked: "card depth at a slope's top vs its bottom over time, from a log line you add"): the card's field is never read back, so the line gives the
+// PROCESSOR's flood (the card's twin: the same surface rule, its pairs not held to a quarter of the giver, so close and not equal) at two cells of the map, the TOP of the level's
+// highest run of open cells that goes downhill, and the BOTTOM it runs down to (the steepest way down over open cells a step apart or less, until none is lower: a hollow or the map's
+// lowest cell of that run), at 2, 5, 10 and 20 seconds of the build-up. The cells are found once, at the first frame
+static void TellWaterTwin()
+{
+	static int top = -2, bottom = -1, walked = 0;
+	static size_t nextTime = 0;
+	double const times[4] = { 2.0, 5.0, 10.0, 20.0 };
+
+	if (!waterMaterial || waterDepth.size() != 1 || AvPxBuildUpModules.size() != 1 || nextTime >= 4)
+	{
+		return;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+
+	if (cells == 0 || m.open.size() != cells || m.groundY.size() != cells || waterDepth[0].size() != cells)
+	{
+		return;
+	}
+
+	if (top == -2)
+	{
+		top = -1;
+		int const sx[4] = { 1, -1, 0, 0 }, sz[4] = { 0, 0, 1, -1 };
+		auto const lowerNeighbour = [&](size_t c) -> long long
+		{
+			long long best = -1;
+			int const cx = (int)(c % (size_t)m.cellsX), cz = (int)(c / (size_t)m.cellsX);
+
+			for (int d = 0; d < 4; d++)
+			{
+				int const nx = cx + sx[d], nz = cz + sz[d];
+
+				if (nx < 0 || nz < 0 || nx >= m.cellsX || nz >= m.cellsZ)
+				{
+					continue;
+				}
+
+				size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+
+				if (m.open[o] && m.groundY[o] > m.groundY[c] && m.groundY[o] - m.groundY[c] <= kAvPxBuildUpStep && (best < 0 || m.groundY[o] > m.groundY[(size_t)best]))
+				{
+					best = (long long)o;
+				}
+			}
+
+			return best;
+		};
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			if (m.open[c] && lowerNeighbour(c) >= 0 && (top < 0 || m.groundY[c] < m.groundY[(size_t)top]))
+			{
+				top = (int)c;
+			}
+		}
+
+		if (top >= 0)
+		{
+			size_t at = (size_t)top;
+
+			for (int n = 0; n < 4096; n++)
+			{
+				long long const next = lowerNeighbour(at);
+
+				if (next < 0)
+				{
+					break;
+				}
+
+				at = (size_t)next;
+				walked++;
+			}
+
+			bottom = (int)at;
+			LogString("AvPx card material: the water's twin is read at the TOP cell (" + std::to_string(m.originX + ((int)((size_t)top % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " +
+			          std::to_string(m.originZ + ((int)((size_t)top / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", ground y " + std::to_string((int)m.groundY[(size_t)top]) + ") and the BOTTOM of its run downhill (" +
+			          std::to_string(m.originX + ((int)((size_t)bottom % (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) + ", " + std::to_string(m.originZ + ((int)((size_t)bottom / (size_t)m.cellsX) * 2 + 1) * m.cellSize / 2) +
+			          ", ground y " + std::to_string((int)m.groundY[(size_t)bottom]) + ", " + std::to_string(walked) + " cells on), at 2, 5, 10 and 20 s");
+		}
+		else
+		{
+			LogString("AvPx card material: the water's twin found no open cell with an open way downhill, so it says nothing");
+		}
+	}
+
+	if (top < 0 || bottom < 0)
+	{
+		nextTime = 4;
+		return;
+	}
+
+	if (AvPxBuildUpTime + 1e-6 >= times[nextTime])
+	{
+		LogString("AvPx card material: the processor's water at " + std::to_string((int)std::lround(times[nextTime])) + " s of the build-up (the card's twin): the top cell " +
+		          std::to_string(waterDepth[0][(size_t)top]) + " mm, the bottom cell " + std::to_string(waterDepth[0][(size_t)bottom]) + " mm");
+		nextTime++;
+	}
+}
+
 static void TellBuildUpCurve()
 {
 	static double nextSay = 1.0, lastTime = 0.0;
@@ -3130,7 +3272,7 @@ static void TellBuildUpCurve()
 
 	lastTime = AvPxBuildUpTime;
 
-	if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || AvPxBuildUpTime + 1e-6 < nextSay || nextSay > 300.0 || snowDepth.size() != AvPxBuildUpModules.size() ||
+	if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || waterMaterial || AvPxBuildUpTime + 1e-6 < nextSay || nextSay > 300.0 || snowDepth.size() != AvPxBuildUpModules.size() ||
 	    snowCap.size() != AvPxBuildUpModules.size() || snowShare.size() != AvPxBuildUpModules.size())
 	{
 		return;
@@ -3200,6 +3342,11 @@ static void TellBuildUpCurve()
 
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log
 // every 300 frames as the average and the worst, with the cells it stepped
+bool AvPxCardWater_On()
+{
+	return waterMaterial;
+}
+
 void AvPxBuildUp_Step(double seconds)
 {
 	static int frames = 0;
@@ -3213,6 +3360,7 @@ void AvPxBuildUp_Step(double seconds)
 	int64_t const started = Platform_Ticks();
 	StepNow(seconds);
 	TellBuildUpCurve();
+	TellWaterTwin();
 	TrailFrame(seconds);
 	BallsFrame();
 
@@ -3221,13 +3369,13 @@ void AvPxBuildUp_Step(double seconds)
 	if (AvPxBuildUpCardInputs.made && seconds > 0.0)
 	{
 		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
-		cardOwed = std::min(cardOwed + seconds, kSubStep * kMostSubSteps);
+		cardOwed = std::min(cardOwed + seconds, subStep * mostSubSteps);
 		int steps = 0;
 
-		while (cardOwed >= kSubStep)
+		while (cardOwed >= subStep)
 		{
-			cardOwed -= kSubStep;
-			cardTime += kSubStep;
+			cardOwed -= subStep;
+			cardTime += subStep;
 			steps++;
 		}
 

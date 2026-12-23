@@ -59,6 +59,8 @@
 #include "avpx_snow_balls.h"   // the snow's balls along the edges (drawn by DrawSnowBalls below)
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
+#include "card_material.h"   // the card build-up's material: snow or water (the ground draws the field as water)
+#include "avpx_weather_buildup.h"   // AvPxCardWater_On: whether this level's card field is water
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
 #include "snow_stream.h"     // the dusty stream's lips (THE DUSTY STREAM below)
@@ -2205,7 +2207,7 @@ namespace
 		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
 		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
 
-		if (AvPxSnowAlphaTest_On() || !shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
+		if (AvPxSnowAlphaTest_On() || AvPxCardWater_On() || !shed || !depth || d3d.snowStreamEffect == kNullEffectID || !d3d.snowStreamDecl || !source.snow)
 		{
 			return;
 		}
@@ -2665,6 +2667,10 @@ void AvPxFloodSnow_DrawOnCard()
 
 		// THE CUT'S COVER (snow_cover.h): asked for, and its ground on the card for this version of it
 		bool const byCut = AvPxSnowCover_Cut() && source->snow && cutGroundLayer.used >= 3 && source->cutGround && cutGroundOnCard == source->cutGroundVersion;
+		// THE CARD'S MATERIAL (card_material.h): with water the ground draws the card's field as water, a flat film with a dark glossy look, and what is snow's alone is left out below
+		// (the wall coat, the balls, the stream, the old flood layer's own drawing and its strips)
+		bool const water = AvPxCardWater_On();
+		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(water ? kAvPxCardMaterialWater : kAvPxCardMaterialSnow);
 
 		if (AvPxSnowCover_Cut() && source->snow && !byCut && !toldNoCut)
 		{
@@ -2814,6 +2820,21 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
 				device->SetVertexShaderConstantF(13, groundRead, 1);
 				device->SetPixelShaderConstantF(8, groundRead, 1);
+				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, 0.0f };   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
+				device->SetVertexShaderConstantF(18, material, 1);
+				device->SetPixelShaderConstantF(9, material, 1);
+
+				if (water)
+				{
+					static bool toldWater = false;
+
+					if (!toldWater)
+					{
+						toldWater = true;
+						LogString(std::string("AvPx card material: the ground draws the card's field as WATER (a flat film up to ") + std::to_string((int)materialNumbers.liftCap) + " mm, pools over " + std::to_string((int)materialNumbers.poolDepth) +
+						          " mm, dark and glossy)" + (depthFromCard ? "" : "; BUT the card's depth is not read on this map, so nothing shows") + "; left out for water: the wall coat, the balls, the stream, the prints, the old flood layer's drawing and its strips (said once)");
+					}
+				}
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
 				device->SetPixelShaderConstantF(6, fineSize, 1);
 				device->SetPixelShaderConstantF(7, fineOn, 1);
@@ -3049,7 +3070,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 		// THE SIDE SNOW (2026-12-22): on the walls and steep faces themselves, per pixel (floodSnowWall.psh), from the snow lying in front of each in the
 		// same picture, so it grows with the ground's and nothing is remade. Each pixel takes it once (the stencil, cleared again for it)
-		if (source->snow && d3d.wallSnowEffect != kNullEffectID && wallSnow.used > 2 && AvPxSnowPassOn(kSnowPassWalls))
+		if (source->snow && !water && d3d.wallSnowEffect != kNullEffectID && wallSnow.used > 2 && AvPxSnowPassOn(kSnowPassWalls))
 		{
 			if (stencil)
 			{
@@ -3195,7 +3216,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// THE FLOOD (2026-12-22): the same ground and the same picture as the snow, its water in the picture's alpha. Its vertex shader lifts each corner
 		// to the water's surface and its pixel shader draws the water per pixel, so nothing is remade per frame: only the picture moves. Each pixel takes
 		// the water once (the stencil, cleared again for it), as the snow does
-		if (source->flood && AvPxSnowPassOn(kSnowPassFlood))
+		if (source->flood && !water && AvPxSnowPassOn(kSnowPassFlood))
 		{
 			if (stencil)
 			{
@@ -3259,14 +3280,14 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(0, clock, 1);
 		device->SetPixelShaderConstantF(1, eye, 1);
 
-		if (AvPxSnowPassOn(kSnowPassStrips) && strips.used > 2)
+		if (AvPxSnowPassOn(kSnowPassStrips) && strips.used > 2 && !water)
 		{
 			Draw(device, strips);
 			TellPassOnce(kSnowPassStrips, TrianglesOf(strips), "the bridge strips along the build-up's edges (floodSnow.vsh, floodSnowStrip.psh)");
 		}
 	}
 
-	if (AvPxSnowPassOn(kSnowPassBalls) && kDrawBalls && AvPxSnowBallsDrawn() && source->snow && d3d.ballsEffect != kNullEffectID)
+	if (AvPxSnowPassOn(kSnowPassBalls) && kDrawBalls && AvPxSnowBallsDrawn() && source->snow && !AvPxCardWater_On() && d3d.ballsEffect != kNullEffectID)
 	{
 		DrawSnowBalls(device, *source, down, clock, eye);
 		TellPassOnce(kSnowPassBalls, -1, "(its pass ran; what it drew is in its own lines) the balls' boxes along the build-up's edge stretches (avpx_snow_balls.h)");

@@ -122,6 +122,7 @@
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
@@ -965,6 +966,32 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
+			}
+		}
+		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
+		// (added 2026-12-23 for the AvP port: the water version of the snow's system)
+		if (char const *const materialSwitch = devNumber("-rendercardmaterial="))
+		{
+			char const *const value = materialSwitch + strlen("-rendercardmaterial=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "water", 5) == 0)
+			{
+				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
+				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
+			}
+			else if (length == 4 && strncmp(value, "snow", 4) == 0)
+			{
+				LogString("card material: snow (-rendercardmaterial=snow), as before");
+			}
+			else
+			{
+				LogString("card material: -rendercardmaterial= takes water or snow, so it stays snow");
 			}
 		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so

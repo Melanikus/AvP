@@ -342,7 +342,7 @@ namespace
 	// (the dusty stream's: snowCardShed.psh), when there is a picture for it. A shed pass that fails leaves the snow's step done and the stream without a flow
 	bool OneStep(AvPxBuildUpCard const &inputs)
 	{
-		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, 0.0f };
+		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? 1.0f : 0.0f };   // w: 1 for water, the surface rule (snowCardFall.psh)
 		bool const stepped = Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1)
 			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, nullptr, 0);
 
@@ -630,7 +630,7 @@ void AvPxSnowCard_DrawCheck()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
 
-	if (!AvPxSnowMap_On() || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
+	if (!AvPxSnowMap_On() || inputs.water || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
 		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size() || !Ready(device, inputs))
 	{
 		return;

@@ -87,6 +87,7 @@ sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
+float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
@@ -136,7 +137,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float hold = Kind.x > 0.5f ? saturate(In.Tex0.x) : 1.0f;   // the ground's hold, per place (flood_snow_view.h PlaceHold)
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
-    float over = PoolOver(depth, noise, hold);
+    bool water = Material.x > 0.5f;
+    float poolScale = water ? Material.z : kSnowPoolDepth;
+    float over = PoolOverScaled(depth, noise, hold, poolScale);
     float spots = smoothstep(-0.06f, 0.06f, over);
     float cover = spots * open;
 
@@ -148,7 +151,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // surface is the shape, so it is read as drawn.
     // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
     float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
-    float mound = MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz) * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
+    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
+    float mound = moundRaw * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
     // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
@@ -161,7 +165,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // The detail's change is the per-pixel mound's change times what the corners hand down (the slope's hold and the shoulder), plus the print's. The
     // corners' part is interpolated straight across each triangle, so its own change is the same over a triangle and jumps at its edges: taken into the
     // light, every triangle (and every band of a shoulder) was lit as a flat facet of its own. So it scales the mound's slope but adds none of its own.
-    float moundRaw = MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
     float handedDown = moundRaw > 0.01f ? mound / moundRaw : 0.0f;   // hold x shoulder here
     float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
     float hx = ddx(moundRaw) * handedDown + ddx(change) * 0.4f, hy = ddy(moundRaw) * handedDown + ddy(change) * 0.4f;
@@ -199,7 +202,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
-    float3 colour = SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
+    float3 colour = water ? WaterLook(toEye, depth, edge, level, Clock.y) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
     colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
