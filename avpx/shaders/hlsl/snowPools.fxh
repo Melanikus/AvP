@@ -240,8 +240,19 @@ static const float kPoolOwn = 250.0f;                         // mm (ours): a ce
 // platform a metre higher, at a high rate, the platform's own cells hold a pool's depth too, and its ground is within the reach: a corner in the channel within a cell
 // of the platform read a blend of the two levels, and the channel's surface climbed to the platform's as a ramp one cell wide. So the cells with a pool whose ground
 // lies near the place's own floor (kPoolOwn) are asked first, and when any counts the level is theirs alone: the channel's water is flat to the platform's wall. Only
-// when none does (a corner on a basin's steep side, metres under the grounds of all four cells) are the cells within the reach asked, as before: there the four say
-// one pool's level anyway
+// when none does are other cells asked, and then it matters WHICH WAY the other cell's ground lies (below).
+// A POOL ON A GROUND OVER THE PLACE IS NOT THE PLACE'S, WHEN ITS OWN FLOOR IS AMONG THE FOUR (2026-12-23). A room's floor beside a window's sill, a yard beside a
+// low roof: the sill or the roof holds a pool of its own a metre or three over the floor, the floor's own cells hold a film or nothing, and the rule above found
+// no pool on the place's own floor, so it asked every cell within the reach and the floor's corners rose to the water on the sill: a sheet of water with no depth
+// of its own, standing in the room at the sill's height, with a wall of water on end where it stopped a cell further in. What tells that from a basin's side is
+// already in the four cells: beside the sill ONE OF THEM IS THE PLACE'S OWN FLOOR (its ground lies near the place's, pool or no pool), and that cell says by
+// holding no pool that the place is dry. In a basin's steep side or a pit inside a cell none of the four is: every ground is metres over the place. So:
+//   1. cells with a pool on the place's own floor: theirs alone (the rule above);
+//   2. else, when any of the four is the place's own floor, pooled or not: only cells whose ground lies no higher than the place's floor (a pool lower down a
+//      sloping shore, whose level may still stand over the place: the shore's corners rise to it and the shoreline has no notch);
+//   3. else (no own floor among them: a basin's side, a pit): the cells within the reach, as before; there the four say one pool's level anyway.
+// What 2 does not reach: a place whose own cell is none of its own floor (a floor lying wholly under another ground inside its cells). The ground's meshes are
+// made so that no such part is laid (water_cover_area.h)
 float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
@@ -255,9 +266,12 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
     float4 holdsAPool = across * itsOwn * smoothstep(kPoolFrom, kPoolWhole, depth);
-    float4 onItsOwnFloor = holdsAPool * saturate(2.0f - abs(floorY - ground) / kPoolOwn);
+    float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
+    float4 onItsOwnFloor = holdsAPool * nearItsFloor;
+    float itsOwnFloorIsHere = dot(across * itsOwn, nearItsFloor);   // pooled or not
+    float4 noHigherThanIt = holdsAPool * saturate(2.0f - under / kPoolOwn);
     float4 withinTheReach = holdsAPool * saturate(2.0f - under / max(reach, 1.0f));
-    float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : withinTheReach;
+    float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach);
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 }

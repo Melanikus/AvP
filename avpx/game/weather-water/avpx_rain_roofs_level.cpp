@@ -954,6 +954,7 @@ void AvPxSnowCut_Make()
 			size_t const cellCount = (size_t)(view.cellsX > 0 ? view.cellsX : 0) * (size_t)(view.cellsZ > 0 ? view.cellsZ : 0);
 			std::vector<uint8_t> noUnder;
 			std::vector<int32_t> noUnderY;
+			bool const cellsKnown = view.open && view.floor;   // each cell's ground under the sky, and the floor it is
 
 			if (!view.under || !view.underY)
 			{
@@ -961,8 +962,8 @@ void AvPxSnowCut_Make()
 				noUnderY.assign(cellCount, 0);
 			}
 
-			shared = cellCount > 0 && WaterCover::SplitByCells(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
-				view.under && view.underY ? view.under : noUnder.data(), view.under && view.underY ? view.underY : noUnderY.data(), &split);
+			shared = cellCount > 0 && cellsKnown && WaterCover::SplitByCells(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
+				view.under && view.underY ? view.under : noUnder.data(), view.under && view.underY ? view.underY : noUnderY.data(), view.open, view.floor, &split);
 
 			if (shared)
 			{
@@ -981,7 +982,7 @@ void AvPxSnowCut_Make()
 
 			LogString(shared
 				? "AvPx under cover: the ground: the cut's " + std::to_string(area.covered.size()) + " covered pieces shared out: " + std::to_string(split.parts0) + " parts to the ground under the sky's sheet, "
-					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
+					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
 					+ std::to_string(stats.coveredUnderGround) + " overlaps under a kerb or a step resting on the floor, " + std::to_string(stats.coveredRefused) + " floors past a cap"
 				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
 		}
