@@ -4,7 +4,8 @@
 // of water dived to its floor round it. Checked: a step at both ends gets a skirt; a pair past a seam's height at ONE end only gets one too (until 2026-12-23
 // it was neither a step nor a seam and stayed open); a seam at both ends is left to the stitch, which closes it; two floors that cross past a seam's height
 // each way get none; a drop past kRimDrop at either end gets none; and after the two passes together no pair within kRimDrop is left open, whatever its two
-// heights. Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none
+// heights; and at a skirt's end within a seam's height the two corners are one, so no open edge of no length is left there for the outline to take as a point (a
+// dimple in the snow). Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none
 // of the game.
 
 #include <math.h>
@@ -71,9 +72,32 @@ static int OpenBetween(FloodSnow::SnowMesh const &mesh)
 	return count;
 }
 
+// how many open edges stand at ONE PLACE seen from above on that line (a corner over a corner: a skirt's own end), and how many of those are no more than a
+// seam's height tall: two corners that should have been one
+static void OpenUpright(FloodSnow::SnowMesh const &mesh, int *upright, int *seamHigh)
+{
+	std::vector<FloodSnow::SnowOpenEdge> open;
+
+	*upright = 0;
+	*seamHigh = 0;
+	FloodSnow::FindOpenEdges(mesh, &open);
+
+	for (FloodSnow::SnowOpenEdge const &o : open)
+	{
+		FloodSnowCorner const &a = mesh.corners[o.a], &b = mesh.corners[o.b];
+
+		if (fabsf(a.x - 1000.0f) < 0.5f && fabsf(b.x - 1000.0f) < 0.5f && fabsf(a.z - b.z) <= 1.0f)
+		{
+			(*upright)++;
+			*seamHigh += fabsf(a.y - b.y) <= FloodSnow::kSeamHeight ? 1 : 0;
+		}
+	}
+}
+
 struct Joined
 {
 	int openAfterSteps, openAfterStitch;
+	int uprightAfterSteps, seamHighAfterSteps, seamHighAfterStitch;   // (OpenUpright)
 	long long skirts, stitched;
 };
 
@@ -87,8 +111,13 @@ static Joined Join(float lowerAtNear, float lowerAtFar)
 
 	FloodSnow::JoinSteps(&mesh, &stats, madeByFloor, &skirts);
 	j.openAfterSteps = OpenBetween(mesh);
+	OpenUpright(mesh, &j.uprightAfterSteps, &j.seamHighAfterSteps);
 	FloodSnow::StitchOpenEdges(&mesh, &stats);
 	j.openAfterStitch = OpenBetween(mesh);
+
+	int upright = 0;
+
+	OpenUpright(mesh, &upright, &j.seamHighAfterStitch);
 	j.skirts = stats.stepSkirts;
 	j.stitched = stats.stitchedEdges;
 	return j;
@@ -109,6 +138,7 @@ int main()
 		Check(up.skirts == 1 && up.openAfterSteps == 0, "10 cm higher at both ends: the same");
 		Joined const just = Join(6.0f, 6.0f);
 		Check(just.skirts == 1 && just.openAfterSteps == 0, "6 mm at both ends (just past a seam's height): a skirt");
+		Check(j.uprightAfterSteps == 2 && j.seamHighAfterSteps == 0, "the skirt's own two ends stand open, each as tall as the step there: as ever (the next skirt along shares them)");
 	}
 
 	printf("\nPast a seam's height at one end only (it stayed open before)\n");
@@ -121,6 +151,10 @@ int main()
 		Check(level.skirts == 1 && level.openAfterSteps == 0, "level at one end and 30 mm lower at the other (a ramp's foot): a skirt");
 		Joined const side = Join(-4.0f, 6.0f);
 		Check(side.skirts == 1 && side.openAfterSteps == 0, "4 mm higher at one end (within a seam's height: no side) and 6 mm lower at the other: a skirt");
+		Check(j.uprightAfterSteps == 1 && j.seamHighAfterSteps == 0 && other.uprightAfterSteps == 1 && other.seamHighAfterSteps == 0,
+		      "at the end within a seam's height the two corners are made one: the skirt is one triangle there, and only its far end stands open");
+		Check(level.uprightAfterSteps == 1 && level.seamHighAfterSteps == 0 && side.uprightAfterSteps == 1 && side.seamHighAfterSteps == 0,
+		      "the same where that end is level, and where it is on the other side");
 	}
 
 	printf("\nA seam at both ends is the stitch's\n");
@@ -144,18 +178,22 @@ int main()
 
 	printf("\nNo pair within kRimDrop on one side is left open, whatever its two heights\n");
 	{
-		int left = 0, tried = 0;
+		int left = 0, tried = 0, points = 0;
 
 		for (float atNear = 0.0f; atNear <= 12.0f; atNear += 0.5f)
 		{
 			for (float atFar = 0.0f; atFar <= 12.0f; atFar += 0.5f)
 			{
 				tried++;
-				left += Join(atNear, atFar).openAfterStitch != 0 ? 1 : 0;
+				Joined const j = Join(atNear, atFar);
+
+				left += j.openAfterStitch != 0 ? 1 : 0;
+				points += j.seamHighAfterStitch;
 			}
 		}
 
 		Check(left == 0, "every pair from 0 to 12 mm at each end, half a millimetre at a time (" + std::to_string(tried) + " of them): each is closed by a skirt or by the stitch");
+		Check(points == 0, "and in none of them is an open edge of no length left within a seam's height: no point for the outline to bring the snow down round");
 	}
 
 	if (checksFailed)

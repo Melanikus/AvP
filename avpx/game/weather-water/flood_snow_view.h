@@ -1780,6 +1780,9 @@ namespace FloodSnow
 	//      (Until 2026-12-23 a skirt needed BOTH ends past a seam's height, while the last stitch, below, needs both within it: a pair with one end
 	//      each way, two floors meeting at 4 mm here and 6 mm there, was neither, and stayed open. An open edge is outline: the snow came down to the
 	//      floor along it as a groove, and a pool of water dived to its floor round it. The breaks log counted them as "a step with no skirt".)
+	//      AT AN END WITHIN A SEAM'S HEIGHT THE TWO CORNERS ARE MADE ONE (the higher height, the smaller hold, as the last stitch makes a whole pair one): left
+	//      two, the skirt's side between them is an open edge of no length, the outline takes it as a point, and the snow comes down round it as a dimple.
+	//      Made one, the skirt is one triangle at that end and nothing is left open there.
 	// cornerFloor: the floor that made each corner (-1, or past its end: none); for the stretches given back. Capped by the ground's caps (counted)
 	inline void JoinSteps(SnowMesh *mesh, SnowFineStats *stats, const std::vector<int> &cornerFloor, std::vector<SnowSkirt> *skirtsOut)
 	{
@@ -1973,6 +1976,24 @@ namespace FloodSnow
 
 		std::unordered_map<uint64_t, std::vector<size_t> > byEnd;   // the open edges, by the kBucket square of each of their two ends
 		std::vector<char> used(open.size(), 0);
+		std::vector<uint32_t> into(corners.size());   // each corner's corner: itself, or the one it was made one with at a skirt's seam-high end
+		bool madeOne = false;
+
+		for (uint32_t c = 0; c < (uint32_t)into.size(); c++)
+		{
+			into[c] = c;
+		}
+
+		auto const root = [&into](uint32_t c) -> uint32_t
+		{
+			while (into[c] != c)
+			{
+				into[c] = into[into[c]];
+				c = into[c];
+			}
+
+			return c;
+		};
 
 		for (size_t i = 0; i < open.size(); i++)
 		{
@@ -2066,6 +2087,20 @@ namespace FloodSnow
 			// winding over), so the two triangles are always turned
 			uint32_t const skirt[6] = { ia, jb, ib, ia, ja, jb };
 			mesh->indices.insert(mesh->indices.end(), skirt, skirt + 6);
+
+			// an end within a seam's height: its two corners made one (the higher height, the smaller hold). The skirt's triangle that had both is taken out below
+			for (int end = 0; end < 2; end++)
+			{
+				uint32_t const mine = root(end == 0 ? ia : ib), theirs = root(end == 0 ? ja : jb);
+
+				if (mine != theirs && fabsf(corners[mine].y - corners[theirs].y) <= kSeamHeight)
+				{
+					corners[mine].y = corners[theirs].y < corners[mine].y ? corners[theirs].y : corners[mine].y;   // the higher (above is less y)
+					corners[mine].u = corners[theirs].u < corners[mine].u ? corners[theirs].u : corners[mine].u;
+					into[theirs] = mine;
+					madeOne = true;
+				}
+			}
 			used[i] = 1;
 			used[match] = 1;
 
@@ -2083,6 +2118,17 @@ namespace FloodSnow
 				SnowSkirt const s = { corners[highA].x, corners[highA].z, corners[highB].x, corners[highB].z, floorOf(highA), floorOf(lowA), drop };
 				skirtsOut->push_back(s);
 			}
+		}
+
+		// the corners made one at the skirts' seam-high ends: every triangle takes the one that stays, and the triangles that had both are taken out
+		if (madeOne)
+		{
+			for (uint32_t &index : mesh->indices)
+			{
+				index = index < into.size() ? root(index) : index;
+			}
+
+			DropCollapsedTriangles(mesh);
 		}
 	}
 
