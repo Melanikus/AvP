@@ -35,6 +35,25 @@ std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
+std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
+
+// the walls' top edges by the map's 1 m cells seen from above (THE STACKED FACES makes it with them), and the map's corner and cell it was made on
+struct WallTopsMapPlace
+{
+	double originX, originZ, cell;
+};
+
+static std::map<std::pair<long long, long long>, std::vector<uint32_t>> &WallTopsInCell()
+{
+	static std::map<std::pair<long long, long long>, std::vector<uint32_t>> inCell;
+	return inCell;
+}
+
+static WallTopsMapPlace &WallTopsPlace()
+{
+	static WallTopsMapPlace place = { 0.0, 0.0, 0.0 };
+	return place;
+}
 AvPxTrailMap AvPxTrail;
 std::vector<AvPxSnowBall> AvPxSnowBalls;
 std::vector<AvPxSnowStretch> AvPxSnowStretches;
@@ -1233,6 +1252,9 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
 	AvPxBuildUpWalls.clear();
+	AvPxBuildUpWallTops.clear();
+	WallTopsInCell().clear();
+	WallTopsPlace() = { 0.0, 0.0, 0.0 };
 	AvPxBuildUpDoorBoxes.clear();
 	snowCap.clear();
 	waterDepth.clear();
@@ -1954,25 +1976,23 @@ void AvPxBuildUp_Make()
 	{
 		int const kMostStackRounds = 16;
 		size_t const kMostTopEdges = 1u << 18;
-		struct TopEdge
-		{
-			double ax, ay, az, bx, by, bz;
-			int groundA, groundB;
-		};
-		std::vector<TopEdge> tops;
+		std::vector<AvPxBuildUpWallTop> &tops = AvPxBuildUpWallTops;   // kept for the level: the stream's columns read them too (avpx_weather_buildup.h)
 		// the top edges by the map's cells seen from above (Tao 3: a corner looks only in its own cell's, so a hostile level's many edges cost no more
 		// than a cell's): each edge in every cell its box (grown 10 mm) touches, at most kMostCellsAnEdge cells; a longer edge is counted and not looked along
 		int const kMostCellsAnEdge = 64;
 		size_t const kMostTopsACell = 256;   // and at most this many edges a cell: a hostile pile through one place costs no more (the rest counted, not looked along there)
-		std::map<std::pair<long long, long long>, std::vector<uint32_t>> topsInCell;
+		std::map<std::pair<long long, long long>, std::vector<uint32_t>> &topsInCell = WallTopsInCell();
+		WallTopsPlace() = { (double)originX, (double)originZ, (double)cell };
 		auto const cellOf = [cell](double v, double origin) -> long long
 		{
 			return (long long)std::floor((v - origin) / (double)cell);
 		};
 
 		// a listed face's top edge: each of its edges whose two ends lie within 50 of its top
-		auto const addTops = [&](AvPxBuildUpWall const &w)
+		auto const addTops = [&](size_t wallAt)
 		{
+			AvPxBuildUpWall const &w = AvPxBuildUpWalls[wallAt];
+
 			for (int i = 0; i < w.corners; i++)
 			{
 				int const j = (i + 1) % w.corners;
@@ -1991,7 +2011,7 @@ void AvPxBuildUp_Make()
 					continue;
 				}
 
-				tops.push_back({ (double)w.x[i], (double)w.y[i], (double)w.z[i], (double)w.x[j], (double)w.y[j], (double)w.z[j], w.footY[i], w.footY[j] });
+				tops.push_back({ w.x[i], w.y[i], w.z[i], w.x[j], w.y[j], w.z[j], (int)wallAt, w.footY[i], w.footY[j] });
 
 				for (long long cz = cz0; cz <= cz1; cz++)
 				{
@@ -2025,8 +2045,8 @@ void AvPxBuildUp_Make()
 
 			for (uint32_t const at : bucket->second)
 			{
-				TopEdge const &e = tops[at];
-				double const ex = e.bx - e.ax, ey = e.by - e.ay, ez = e.bz - e.az;
+				AvPxBuildUpWallTop const &e = tops[at];
+				double const ex = (double)e.bx - (double)e.ax, ey = (double)e.by - (double)e.ay, ez = (double)e.bz - (double)e.az;
 				double const length2 = ex * ex + ey * ey + ez * ez;
 				double const t = length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - e.ax) * ex + (y - e.ay) * ey + (z - e.az) * ez) / length2)) : 0.0;
 				double const dx = e.ax + t * ex - x, dy = e.ay + t * ey - y, dz = e.az + t * ez - z;
@@ -2041,9 +2061,9 @@ void AvPxBuildUp_Make()
 			return false;
 		};
 
-		for (AvPxBuildUpWall const &w : AvPxBuildUpWalls)
+		for (size_t at = 0; at < AvPxBuildUpWalls.size(); at++)
 		{
-			addTops(w);
+			addTops(at);
 		}
 
 		for (int round = 0; round < kMostStackRounds; round++)
@@ -2136,7 +2156,7 @@ void AvPxBuildUp_Make()
 				w.topY = a.top;
 				w.topLip = 0;   // found once the edges are known, below, as for every wall
 				AvPxBuildUpWalls.push_back(w);
-				addTops(AvPxBuildUpWalls.back());
+				addTops(AvPxBuildUpWalls.size() - 1);
 				wallsStacked++;
 			}
 
@@ -3471,6 +3491,59 @@ static void TellBuildUpCurve()
 	}
 
 	nextSay += nextSay < 60.0 ? 1.0 : 10.0;
+}
+
+// THE WALL TOP EDGE NEAREST A PLACE (avpx_weather_buildup.h): the cells within reach round it, each one's edges, the nearest in 3D
+bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBuildUpWallTop *found)
+{
+	WallTopsMapPlace const &place = WallTopsPlace();
+
+	if (!found || !(reach >= 0.0) || reach > 2000.0 || !(place.cell > 0.0) || !(std::fabs(x) <= 1e9) || !(std::fabs(y) <= 1e9) || !(std::fabs(z) <= 1e9))
+	{
+		return false;
+	}
+
+	long long const cx = (long long)std::floor((x - place.originX) / place.cell), cz = (long long)std::floor((z - place.originZ) / place.cell);
+	long long const span = (long long)std::ceil(reach / place.cell);
+	double best = reach * reach;
+	bool any = false;
+
+	for (long long dz = -span; dz <= span; dz++)
+	{
+		for (long long dx = -span; dx <= span; dx++)
+		{
+			auto const bucket = WallTopsInCell().find({ cx + dx, cz + dz });
+
+			if (bucket == WallTopsInCell().end())
+			{
+				continue;
+			}
+
+			for (uint32_t const at : bucket->second)
+			{
+				if (at >= AvPxBuildUpWallTops.size())
+				{
+					continue;
+				}
+
+				AvPxBuildUpWallTop const &e = AvPxBuildUpWallTops[at];
+				double const ex = (double)e.bx - e.ax, ey = (double)e.by - e.ay, ez = (double)e.bz - e.az;
+				double const length2 = ex * ex + ey * ey + ez * ez;
+				double const t = length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - e.ax) * ex + (y - e.ay) * ey + (z - e.az) * ez) / length2)) : 0.0;
+				double const px = e.ax + t * ex - x, py = e.ay + t * ey - y, pz = e.az + t * ez - z;
+				double const d2 = px * px + py * py + pz * pz;
+
+				if (d2 <= best)
+				{
+					best = d2;
+					*found = e;
+					any = true;
+				}
+			}
+		}
+	}
+
+	return any;
 }
 
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log

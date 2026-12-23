@@ -114,6 +114,22 @@ struct AvPxBuildUpWall
 
 extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 
+// THE WALLS' TOP EDGES (avpx_weather_buildup.cpp THE STACKED FACES): each edge of a listed wall whose two ends lie within 50 of its top, made once a
+// level with the walls, stacked faces too: its two ends (world mm), its wall's place in AvPxBuildUpWalls, and the ground under each end (its footY there).
+// The stacking stands faces on them, and the stream's columns run down the face under one (AvPxBuildUp_WallTopNear), so both read the one list
+struct AvPxBuildUpWallTop
+{
+	int ax, ay, az, bx, by, bz;
+	int wall;
+	int groundA, groundB;
+};
+
+extern std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
+
+// The wall top edge nearest (x, y, z), world mm, within reach mm in 3D (at most 2 m; looked for in the map's 1 m cells round the place); false when
+// none, or for a reach that is no number or over 2 m
+bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBuildUpWallTop *found);
+
 // THE TRAILS (2026-12-22: the snow takes footprints and trails where the characters walk, and they fill back with the snowfall). A fine map around the
 // player, far finer than the build-up's cells: for each texel, the change to the snow's top there in mm, offset by kAvPxTrailNoChange so it is never
 // below 0 (1000: no change; less: pressed in by a foot; more: the raised rim round a print). The window follows the player and moves by whole texels,
