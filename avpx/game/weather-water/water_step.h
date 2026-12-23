@@ -1,0 +1,216 @@
+// water_step.h: THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, as plain sums. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+// A PROOF, not yet what the card runs: the card's step is still snowCardFlux.psh's. This file is the new step's sums for a test to run first
+// (tests/water_step_test.cpp), as water_level_read.h is for the level's reader; the shader is written from it, line for line, once its rows hold.
+//
+// WHY. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while the
+// outside is full of water".
+// The card's step moves a FIFTH OF THE SURFACE'S DROP between two cells each step (never more than friction lets through). A fifth of a 10 mm drop is 2 mm
+// whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and on a nearly level floor a knee-high flood moves at a few
+// centimetres a second. Measured on a level (water_flow_tell.h): 95 to 97 in 100 of the deep pairs were held by that share, and friction alone would have let
+// 12 to 130 times more through. More, shorter steps do not reach it: the share's flow falls with the slope, friction's with its square root.
+//
+// THE STEP (the "local inertial" form of the shallow water equations: Bates, Horritt and Fewtrell 2010, as equation 23 of de Almeida, Bates, Freer and Souvignet
+// 2012, Water Resources Research 48, W05528, whose equation 41 is the weighting below). Each PAIR of cells side by side keeps its FLOW q
+// from step to step (m2/s a metre of the side between them):
+//     q' = ( q - g x h x dt x the surface's slope ) / ( 1 + g x dt x n^2 x |q| / h^(7/3) )
+// h is the water standing over the HIGHER of the two grounds, n Manning's roughness. Gravity pushes by the depth, so deep water gathers speed as deep water does;
+// friction sits in the division, so it can never push the flow the other way. Left alone on a slope the flow ends exactly on Manning's speed for its depth.
+// ON THE CARD the pair's q is not a new picture: each cell keeps what it SENT toward each side last step, and a pair's q is what one end sent less what the
+// other sent back; both ends read the same four numbers and work out the same q, to the bit (the sums below change only their sign when the ends are swapped).
+//
+// CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
+// of the flicker that was taken out of the old step (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
+// (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
+// laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's):
+//     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
+// and only between cells that all hold water over each other's ground (never at an end, a fall or a dry neighbour, where it would spread a nothing inward).
+//
+// A FALL IS NOT A RUN. Where the lower surface lies UNDER the higher ground (water going over an edge: a ledge, a stair's tread, a film on a slope steeper than
+// it is deep), nothing downstream can hold the flow back, and the step above would speed it up without end. There the pair carries
+//     the WEIR's flow (1.70 x h^1.5 m2/s, h the upper surface over the edge: what still water passes over a broad edge)
+//     or WHAT ARRIVES from the pair in line behind, whichever is more (a stream that reaches an edge already running goes over at its own flow),
+//     and never more than FRICTION lets that depth run on that drop (Manning's speed, the slope held to 1, under the ceiling),
+// and keeps none of it as its own: the cell below takes it as water only. So a stair is a chute fed by the weir at its top, and a tall fall passes what a real
+// edge passes. JUST PAST A FALL (the low side risen over the edge by less than half the upper head) the run's flow toward the low side is held to that same
+// carried flow over (1 - s), s the low side's rise over half the head: whole at the edge, gone by half, so the pair does not jump as a pool reaches its ledge.
+// What that leaves, said: a level floor behind an edge can run its water up faster than a wave travels (the step cannot know better), and the rule lets what
+// arrives go over: a deep pool beside a drop passes up to twice its weir.
+//
+// Every number comes from a level or from the card (Tao 3): a cell with no ground, no water, or a number that is none gives no flow, and nothing is divided by
+// a depth that is not there. Nothing of the game is in here.
+
+#ifndef WATER_STEP_H
+#define WATER_STEP_H
+
+#include <math.h>
+
+float const kAvPxStepGravity = 9810.0f;    // mm a second a second
+float const kAvPxStepWeir = 1.70f;         // the weir's number, metres and seconds (a broad edge)
+float const kAvPxStepLeast = 0.01f;        // mm: a pair with less than this standing over its higher ground passes nothing
+float const kAvPxStepPast = 0.5f;          // of the upper head: the low side risen this far over the edge, the fall's hold is gone
+
+// The step's numbers: the cell's side (mm), the step's length (s), Manning's n, the fastest water runs (mm a second), and the most of the weighting (0.1)
+struct AvPxStepNumbers
+{
+	float cellMm, stepSeconds, roughness, speedCapMms, calm;
+};
+
+// A cell: its ground (y, mm, y grows down), its water (mm), and whether it is there at all
+struct AvPxStepCell
+{
+	float ground, depth;
+	bool has;
+};
+
+inline float AvPxStep_Saturate(float v)
+{
+	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+// a number that is one, or 0
+inline float AvPxStep_Clean(float v)
+{
+	return (v == v && v > -1.0e30f && v < 1.0e30f) ? v : 0.0f;
+}
+
+// mm of depth a step, from mm2 a second across a cell's side, and back
+inline float AvPxStep_ToSends(float flow, AvPxStepNumbers const &n)
+{
+	return flow * n.stepSeconds / n.cellMm;
+}
+
+inline float AvPxStep_ToFlow(float sends, AvPxStepNumbers const &n)
+{
+	return sends * n.cellMm / n.stepSeconds;
+}
+
+// THE FREE WEIR: what still water standing headMm over a broad edge passes, as mm2 a second a mm of edge
+inline float AvPxStep_WeirFlow(float headMm)
+{
+	return headMm > 0.0f ? kAvPxStepWeir * 1.0e6f * powf(headMm * 0.001f, 1.5f) : 0.0f;
+}
+
+// and as mm of depth a step out of the upper cell
+inline float AvPxStep_Weir(float headMm, AvPxStepNumbers const &n)
+{
+	return AvPxStep_ToSends(AvPxStep_WeirFlow(headMm), n);
+}
+
+// THE MOST FRICTION LETS PASS: depthMm of water running down a surface that drops dropMm over a cell, at Manning's speed (the slope held to 1) and no faster
+// than the ceiling, as mm2 a second a mm of side
+inline float AvPxStep_FrictionFlow(float depthMm, float dropMm, AvPxStepNumbers const &n)
+{
+	if (!(depthMm > 0.0f) || !(dropMm > 0.0f))
+	{
+		return 0.0f;
+	}
+
+	float const slope = AvPxStep_Saturate(dropMm / n.cellMm);
+	float const speed = 1000.0f * powf(depthMm * 0.001f, 2.0f / 3.0f) * sqrtf(slope) / (n.roughness > 0.001f ? n.roughness : 0.001f);
+
+	return depthMm * (speed < n.speedCapMms ? speed : n.speedCapMms);
+}
+
+inline float AvPxStep_Friction(float depthMm, float dropMm, AvPxStepNumbers const &n)
+{
+	return AvPxStep_ToSends(AvPxStep_FrictionFlow(depthMm, dropMm, n), n);
+}
+
+// Whether the pair is A FALL, either way round: the lower of the two surfaces lies under the higher of the two grounds
+inline bool AvPxStep_IsAFall(AvPxStepCell a, AvPxStepCell b)
+{
+	float const surfaceA = a.ground - a.depth, surfaceB = b.ground - b.depth;   // y grows down: the lower surface is the larger y, the higher ground the smaller
+	return a.has && b.has && (surfaceA > surfaceB ? surfaceA : surfaceB) > (a.ground < b.ground ? a.ground : b.ground);
+}
+
+// Whether two cells side by side both hold water over each other's ground (the weighting is laid only along three such pairs in line)
+inline bool AvPxStep_WetPair(AvPxStepCell a, AvPxStepCell b)
+{
+	return a.has && b.has && a.depth > 0.0f && b.depth > 0.0f && a.ground - a.depth < b.ground && b.ground - b.depth < a.ground;
+}
+
+// THE PAIR'S FLOW AFTER THIS STEP, mm of depth a step, + from me toward my partner. last: the pair's flow after the last step, the same way round (what I sent
+// that way less what it sent back). lastBefore: the same for the pair across my OTHER side (+ means toward me from behind, on toward my partner); lastAfter:
+// for the pair across my partner's FAR side (+ means on away from it). Both always given, 0 where there is no pair. inLine: those two pairs and this one are
+// all wet pairs (AvPxStep_WetPair): only then the weighting. Swapping the ends changes only the sign:
+//     AvPxStep_Pair(me, partner, last, before, after) == -AvPxStep_Pair(partner, me, -last, -after, -before)
+inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, bool inLine, AvPxStepNumbers const &n)
+{
+	if (!me.has || !partner.has || !(n.cellMm > 0.0f) || !(n.stepSeconds > 0.0f))
+	{
+		return 0.0f;
+	}
+
+	float const depthMe = AvPxStep_Clean(me.depth) > 0.0f ? AvPxStep_Clean(me.depth) : 0.0f, depthPartner = AvPxStep_Clean(partner.depth) > 0.0f ? AvPxStep_Clean(partner.depth) : 0.0f;
+	// heights, up: a surface is its water less its ground's y
+	float const bedMe = -me.ground, bedPartner = -partner.ground;
+	float const topMe = bedMe + depthMe, topPartner = bedPartner + depthPartner;
+	float const ledge = bedMe > bedPartner ? bedMe : bedPartner;
+	float const head = (topMe > topPartner ? topMe : topPartner) - ledge;   // the water standing over the higher ground
+
+	if (!(head > kAvPxStepLeast) || (depthMe <= 0.0f && depthPartner <= 0.0f) || !(bedMe == bedMe) || !(bedPartner == bedPartner))
+	{
+		return 0.0f;
+	}
+
+	float const q = AvPxStep_ToFlow(AvPxStep_Clean(last), n), before = AvPxStep_ToFlow(AvPxStep_Clean(lastBefore), n), after = AvPxStep_ToFlow(AvPxStep_Clean(lastAfter), n);
+	float const down = topMe >= topPartner ? 1.0f : -1.0f;                   // the way the surface falls: + toward my partner
+	float const low = topMe < topPartner ? topMe : topPartner;
+	float const lowOver = low - ledge > 0.0f ? low - ledge : 0.0f;           // the low side's rise over the edge
+	float const past = AvPxStep_Saturate(lowOver / (kAvPxStepPast * head));  // 0 at the edge, 1 from half the head over it
+	// what a fall carries: the weir's flow or what arrives from behind the upper cell, whichever is more; never more than friction lets through
+	float const arrives = down > 0.0f ? (before > 0.0f ? before : 0.0f) : (after < 0.0f ? -after : 0.0f);
+	float const weir = AvPxStep_WeirFlow(head);
+	float const mostByFriction = AvPxStep_FrictionFlow(head, topMe > topPartner ? topMe - topPartner : topPartner - topMe, n);
+	float const carried = (weir > arrives ? weir : arrives) < mostByFriction ? (weir > arrives ? weir : arrives) : mostByFriction;
+	float flow;
+
+	if (low < ledge)
+	{
+		flow = down * carried;   // A FALL: it keeps none of its own
+	}
+	else
+	{
+		// the weighting, only where the water is slow for its depth and the three pairs in line are wet
+		float const wave = head * sqrtf(kAvPxStepGravity * head);
+		float const theta = inLine ? 1.0f - n.calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / wave) : 1.0f;
+		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
+		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
+
+		flow = (old - kAvPxStepGravity * head * n.stepSeconds * (topPartner - topMe) / n.cellMm) / friction;
+
+		// JUST PAST A FALL: the flow toward the low side held to what the fall carried, the hold gone by half the head
+		if (past < 1.0f && flow * down > carried / (1.0f - past))
+		{
+			flow = down * carried / (1.0f - past);
+		}
+
+		float const ceiling = head * n.speedCapMms;
+
+		flow = flow > ceiling ? ceiling : (flow < -ceiling ? -ceiling : flow);
+	}
+
+	return AvPxStep_Clean(AvPxStep_ToSends(flow, n));
+}
+
+// NEVER MORE THAN IT HAS: what a cell sends toward its four sides (each 0 or more, mm of depth), all scaled down together when they come to more than its water
+inline void AvPxStep_Scale(float sends[4], float depth)
+{
+	float total = 0.0f;
+
+	for (int k = 0; k < 4; k++)
+	{
+		sends[k] = AvPxStep_Clean(sends[k]) > 0.0f ? AvPxStep_Clean(sends[k]) : 0.0f;
+		total += sends[k];
+	}
+
+	float const has = AvPxStep_Clean(depth) > 0.0f ? AvPxStep_Clean(depth) : 0.0f;
+	float const scale = total > has ? has / total : 1.0f;
+
+	for (int k = 0; k < 4; k++)
+	{
+		sends[k] *= scale;
+	}
+}
+
+#endif
