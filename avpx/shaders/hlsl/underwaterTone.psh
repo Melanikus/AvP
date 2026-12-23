@@ -24,7 +24,8 @@
 // the waves bodies make move them. The line stood under the drawn surface by both: a band between the two, and a straight line under a wave. So the same sum is
 // made here: the level, less the lift-off, less the waves; and the waves are read where the mesh reads them, at the corners of its own grid (the cut's pieces,
 // CardSurface.y apart, on the world's lines), and laid flat between them as the mesh's pieces are, or the line would be finer than the surface it follows.
-// What is still not the mesh's: its taper within a shoulder of where the ground ends, and which way each of its square pieces is split in two.
+// A pool's level is not brought down at the mesh's outline (snowPools.fxh WaterGroundLift: no shoulder), so the line needs none either. What is still not the
+// mesh's: which way each of its square pieces is split in two.
 
 #include "snowPools.fxh"   // the pool's level: the ground's own
 
