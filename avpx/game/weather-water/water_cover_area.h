@@ -3,15 +3,18 @@
 // The card's water has two sheets (water_under_cover.h): the ground under the sky, and the ground under a cover (a deck, a roof) where a cell has one. Each sheet has its
 // own pictures, so the ground drawn from each must be its own mesh. The exact cut (snow_area.h) gives every floor as OPEN pieces and, asked, as COVERED pieces. This file
 // shares them out, cell by cell, into two areas the ground's builder lays as it lays any (flood_snow_view.h BuildSnowGround):
-//   SHEET 1's area: each part of a covered piece lying in a cell whose second ground is on that floor: the ground under the deck, a room's floor.
-//   SHEET 0's area: every open piece, AND each other part of a covered piece lying in a cell whose ground under the sky is that floor (or that has none). That is the
-//     strip of yard under a deck's edge in a cell whose middle is still outside, and the ground under a narrow beam no cell's middle falls under: its water is the open
-//     sheet's, and it was left bare.
-//   NEITHER: a part lying in a cell whose ground under the sky is ANOTHER ground (the cover's own top: the cell's middle is under the cover) and whose second ground,
-//     if it has one, is not on this floor either: a room's floor in the cell a window's sill took, a third floor under the second. No sheet holds water for it. Laid
-//     in sheet 0's mesh it read the cover's water as its own, metres over it: every reader of the card takes a place's own cell for a ground of its own floor
-//     (snowPools.fxh ReadCardWaterTopWithin). It is left bare until a sheet can hold its water, and counted (partsNone).
-// A covered piece is cut along the cells' sides first, so every part lies in one cell and goes to one sheet or to none.
+// A covered piece is cut along the cells' sides first, so every part lies in one cell. A part goes to the sheet that HOLDS ITS FLOOR'S WATER, asked in this order:
+//   1. SHEET 1, when its cell's second ground is on its floor: the ground under the deck, a room's floor.
+//   2. SHEET 0, when its cell's ground under the sky is its floor: the strip of yard under a deck's edge in a cell whose middle is still outside, the ground under a
+//      narrow beam no cell's middle falls under. Its water is the open sheet's, and it was left bare.
+//   3. SHEET 1, when its cell has NO second ground and a cell beside it (the eight round it) has one on its floor: the strip of a room's floor along a wall, in a cell
+//      whose middle is inside the wall. The second sheet's water is carried into that cell for it (the read picture's rings), and the readers take its level from
+//      the neighbour on its floor.
+//   4. SHEET 0, when its cell has NO ground under the sky and a cell beside it has its floor for one: the same strip, out of doors.
+//   5. NEITHER, counted (partsNone): no sheet holds water for it. A room's floor in the cell a window's sill took, a third floor under the second.
+// A sheet is never given a part whose cell has ANOTHER ground on that sheet (a roof's own top under the sky, a sill for the second ground). Laid there it showed that
+// other ground's water as its own, metres over it: a reader of the card cannot tell it from a pit inside a pool's cell (snowPools.fxh ReadCardWaterTopWithin).
+// Every open piece goes to sheet 0 as it is.
 //
 // THE LINES WHERE THE TWO MESHES MEET. The builder brings the water's height down to nothing at a mesh's own outline (its shoulder), which is right at a floor's end
 // and wrong where the ground simply goes on in the other mesh: under a deck's edge the water would dip to the floor on both sides of the shadow line. The builder already
@@ -51,7 +54,7 @@ namespace WaterCover
 	{
 		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
-		long long partsNone = 0;                 // and given to neither: their cell's ground under the sky is another ground, and its second ground is not theirs
+		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 	};
@@ -117,7 +120,7 @@ namespace WaterCover
 
 	// Shares the cut out (the top of this file says how). cut must be the exact cut of these floors WITH its covered pieces (snow_area.h Build, withCovered). The map: cellsX by
 	// cellsZ cells of side cell (mm) from (originX, originZ); under[c] 1 where cell c has a second ground, underY[c] its height (mm, y down); open[c] 1 where cell c
-	// has a ground under the sky, and floorOf[c] that ground's floor (its place in floors; any other number: not known, and the cell is taken as having none). False,
+	// has a ground under the sky, and floorOf[c] that ground's floor (its place in floors; any other number: not known, and no part is laid on it). False,
 	// and *out left empty, when the cut is not that, the map is no map, or a cap is passed
 	inline bool SplitByCells(const FloodSnowFloorView *floors, int floorCount, const FloodSnow::SnowCutArea &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
 	                         const uint8_t *under, const int32_t *underY, const uint8_t *open, const int32_t *floorOf, Split *out)
@@ -143,6 +146,23 @@ namespace WaterCover
 		long long joinTries = 0;
 		s0.walls = cut.walls;
 		s1.walls = cut.walls;
+
+		// whether cell (cx, cz)'s ground under the sky is on floor f: the cell is open, its floor is one of the list, and that floor's plane at the cell's middle lies
+		// within kSameGround of f's there (a number that is no floor of the list: not known, so no)
+		auto skyIsOn = [&](const FloodSnowFloorView &f, int cx, int cz)
+		{
+			const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+			const int32_t skyFloor = floorOf[c];
+
+			if (open[c] == 0 || skyFloor < 0 || skyFloor >= floorCount)
+			{
+				return false;
+			}
+
+			const float x = originX + ((float)cx + 0.5f) * cell, z = originZ + ((float)cz + 0.5f) * cell;
+			return fabsf(FloodSnow::FloorPlaneY(f, x, z) - FloodSnow::FloorPlaneY(floors[skyFloor], x, z)) <= kSameGround;
+		};
+		static const int kBesideX[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, kBesideZ[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
 
 		// a part, held to a piece's most corners: one with more is two (a convex piece split along a line between two of its corners is two convex pieces)
 		auto keep = [](std::vector<FloodSnow::SnowPoly> *into, const FloodSnow::SnowPoly &part)
@@ -246,17 +266,43 @@ namespace WaterCover
 						const float ownY = FloodSnow::FloorPlaneY(f, middleX, middleZ);
 						const bool onSecond = under[c] != 0 && fabsf(ownY - (float)underY[c]) <= kSameGround;
 
-						if (!onSecond)
-						{
-							// the cell's ground under the sky: this floor's own (or none known), or another's
-							const int32_t skyFloor = floorOf[c];
+						bool toSecond = onSecond;
 
-							if (open[c] != 0 && skyFloor >= 0 && skyFloor < floorCount && fabsf(ownY - FloodSnow::FloorPlaneY(floors[skyFloor], middleX, middleZ)) > kSameGround)
+						if (!onSecond && !skyIsOn(f, cx, cz))
+						{
+							// neither of its cell's grounds is its floor: a sheet whose ground in this cell is another's is never its sheet; one with no ground here is,
+							// when a cell beside this one has its floor for that sheet's ground
+							bool besideOnSecond = false, besideUnderSky = false;
+
+							for (int k = 0; k < 8; k++)
+							{
+								const int nx = cx + kBesideX[k], nz = cz + kBesideZ[k];
+
+								if (nx < 0 || nz < 0 || nx >= cellsX || nz >= cellsZ)
+								{
+									continue;
+								}
+
+								const size_t n = (size_t)nz * (size_t)cellsX + (size_t)nx;
+								const float besideY = FloodSnow::FloorPlaneY(f, originX + ((float)nx + 0.5f) * cell, originZ + ((float)nz + 0.5f) * cell);
+
+								besideOnSecond = besideOnSecond || (under[n] != 0 && fabsf(besideY - (float)underY[n]) <= kSameGround);
+								besideUnderSky = besideUnderSky || skyIsOn(f, nx, nz);
+							}
+
+							if (under[c] == 0 && besideOnSecond)
+							{
+								toSecond = true;
+							}
+							else if (!(open[c] == 0 && besideUnderSky))
 							{
 								out->partsNone++;
 								continue;
 							}
+						}
 
+						if (!toSecond)
+						{
 							keep(&s0.pieces, part);
 							out->parts0++;
 							continue;

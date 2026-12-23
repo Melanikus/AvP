@@ -250,9 +250,12 @@ static const float kPoolOwn = 250.0f;                         // mm (ours): a ce
 //   1. cells with a pool on the place's own floor: theirs alone (the rule above);
 //   2. else, when any of the four is the place's own floor, pooled or not: only cells whose ground lies no higher than the place's floor (a pool lower down a
 //      sloping shore, whose level may still stand over the place: the shore's corners rise to it and the shoreline has no notch);
-//   3. else (no own floor among them: a basin's side, a pit): the cells within the reach, as before; there the four say one pool's level anyway.
-// What 2 does not reach: a place whose own cell is none of its own floor (a floor lying wholly under another ground inside its cells). The ground's meshes are
-// made so that no such part is laid (water_cover_area.h)
+//   3. else (no own floor among them: a basin's side, a pit): the cells within the reach, as before; there the four say one pool's level anyway. ONLY WHEN THE
+//      CELL THE PLACE LIES IN HAS A GROUND ON THIS SHEET: a pit lies inside its pool's own cell. A place in a cell with no ground here (the strip of a room's floor
+//      along a wall, in a cell whose middle is inside the wall) has no water of its own under it, and takes a level only by 1 and 2, from a neighbour on its own
+//      floor: asked by the reach it rose to the water on the roof of the next cell, a sheet from the floor to the lintel across a doorway.
+// What these do not reach: a place whose own cell HAS a ground on the sheet, and it is another floor's, over it (a room's floor in the cell a window's sill
+// took). By the cells alone that is a pit. The ground's meshes are made so that no such part is laid on that sheet (water_cover_area.h)
 float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
@@ -271,7 +274,10 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float itsOwnFloorIsHere = dot(across * itsOwn, nearItsFloor);   // pooled or not
     float4 noHigherThanIt = holdsAPool * saturate(2.0f - under / kPoolOwn);
     float4 withinTheReach = holdsAPool * saturate(2.0f - under / max(reach, 1.0f));
-    float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach);
+    float2 inTheHigher = step(0.5f, f);   // along x and along z: 1 where the place lies in the higher of the two cells read that way
+    float4 liesIn = float4((1.0f - inTheHigher.x) * (1.0f - inTheHigher.y), inTheHigher.x * (1.0f - inTheHigher.y), (1.0f - inTheHigher.x) * inTheHigher.y, inTheHigher.x * inTheHigher.y);
+    float itsCellHasAGround = dot(liesIn, itsOwn);
+    float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach * itsCellHasAGround);
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 }

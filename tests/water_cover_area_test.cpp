@@ -1,10 +1,10 @@
 // The test for avpx/game/weather-water/water_cover_area.h: WATER UNDER COVER, the cut's pieces shared out between the water's two ground meshes. What must hold: every
-// part of a covered piece goes to at most one sheet, by the cell it lies in (sheet 1 where the cell has a second ground on that floor; else sheet 0 where the cell's
-// ground under the sky is that floor, or the cell has none; else neither), so the two areas never hold a place twice; the open pieces go to sheet 0 as they are; with
-// no second ground anywhere and the floor itself under the sky the whole floor is sheet 0's (no hole is left under a beam); a part in a cell whose ground under the
-// sky is ANOTHER ground (a roof's own top) and whose second ground is not its floor goes to neither sheet, and is counted; every edge of sheet 1's parts lies along ONE
-// of the stretches handed to both areas (the ground's builder leaves an edge out of the outline only then); and a cut without its covered pieces, or a map that is
-// none, is refused.
+// part of a covered piece goes to at most one sheet, the one that holds its floor's water (sheet 1 where its cell's second ground is its floor; else sheet 0 where
+// its cell's ground under the sky is; else the sheet on which its cell has NO ground and a cell beside it has its floor for one; else neither, counted), so the two
+// areas never hold a place twice and no sheet is given a part whose cell has another ground on it (a roof's top, a sill); the open pieces go to sheet 0 as they are;
+// with no second ground anywhere and the floor itself under the sky the whole floor is sheet 0's (no hole is left under a beam); every edge of sheet 1's parts lies
+// along ONE of the stretches handed to both areas (the ground's builder leaves an edge out of the outline only then); and a cut without its covered pieces, or a map
+// that is none, is refused.
 // Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
 
 #include <math.h>
@@ -341,9 +341,45 @@ int main()
 		}
 
 		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), closed.data(), roofCells.data(), &split);
-		Check(made && split.partsNone == 0 && split.parts0 > 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole, slivers), "cells with NO ground under the sky keep their part in sheet 0, as before (the open sheet's water is carried a little way into them)");
+		Check(made && split.partsNone == 0 && split.parts0 > 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole, slivers),
+			"cells with NO ground under the sky, beside cells whose ground is the floor, give their part to sheet 0 (the open sheet's water is carried into them)");
 		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), wild.data(), &split);
-		Check(made && split.partsNone == 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole, slivers), "a floor's number that is no floor of the list is read as none known, and nothing is read past the list (Tao 3)");
+		Check(made && split.partsNone > 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
+			"an open cell whose floor's number is no floor of the list has a ground nobody knows: no part is laid on it, and nothing is read past the list (Tao 3)");
+
+		// THE STRIP ALONG A WALL: the cells 1 across have their middle inside the wall (nothing under the sky, no second ground); the cells 2 across are the room (the roof under
+		// the sky, the room's floor for their second ground). The floor's strip lying in the cells 1 is the room's, so it is sheet 1's
+		std::vector<uint8_t> wall(16, 1), room(16, 0);
+		std::vector<int32_t> roomY(16, 0);
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			wall[(size_t)(cz * 4 + 1)] = 0;
+			room[(size_t)(cz * 4 + 2)] = 1;
+		}
+
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		Check(made && split.partsNone == 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers) && EveryEdgeAlongOne(roomFloors(split.sheet1), split.sheet1.walls, split.firstLine),
+			"a strip of the room's floor in cells with no ground of either kind, beside the room's cells, is sheet 1's with the room (asked before sheet 0), each edge along one stretch");
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			room[(size_t)(cz * 4 + 1)] = 1;      // now those cells have a second ground of their own,
+			roomY[(size_t)(cz * 4 + 1)] = -1400;  // a sill 1.4 m over the room's floor
+		}
+
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		Check(made && split.partsNone == 0 && split.parts0 > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers) && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 1000.0 * 4000.0, slivers),
+			"with a sill for those cells' second ground the strip is never sheet 1's; having no ground under the sky and the yard beside them, it is sheet 0's");
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			wall[(size_t)(cz * 4 + 1)] = 1;      // and with the roof for their ground under the sky as well
+		}
+
+		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		Check(made && split.partsNone > 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers) && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
+			"and it is neither's: both sheets have another ground in its cells (the roof's top, the sill), whatever lies beside");
 	}
 
 	printf("a roof whose edges fall inside cells\n");
