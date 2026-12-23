@@ -153,13 +153,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
-    // RUNNING WATER IS ONE SHEET, NOT PUDDLES (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Water flows despite
-    // the white markings on top it seems"). Read from the code (a run has yet to show it): the round shapes were the ground's own puddle pattern (spotNoise: fixed in the world, as the snow's pools are): thin water
-    // showed as round puddles with the thin sheen between them, and the two hid their floor by different laws, so at a low angle the puddles stood out white on the
-    // grey sheen and never moved while the water ran under them. The pattern is for still water gathering; where the water runs it fades out (gone by 150 mm/s), and
-    // the sheet is whole. The sheen now hides its floor by the same law as any water (below)
-    float running = water ? smoothstep(FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z, 150.0f, waterSpeed) * step(0.5f, FluxLook.x) : 0.0f;
-    noise *= 1.0f - running;
+    // WATER IS ONE SHEET, WITH NO PUDDLE PATTERN (asked in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Water flows despite
+    // the white markings on top it seems", then "let's remvoe the white shapes from water only"). Read from the code (a run has yet to show it): the round shapes were
+    // the ground's own puddle pattern (spotNoise: fixed in the world, as the snow's pools are). Thin water showed as round puddles with the thin sheen between them,
+    // and the two hid their floor by different laws, so at a low angle the puddles stood out white on the grey sheen and never moved while the water ran under them.
+    // So water reads no pattern at all: the noise is 0 for it, here and at the corners (floodSnowGround.vsh), and the sheen hides its floor by the same law as any
+    // water (below). SNOW keeps its pools and their blue edges, which show the snow's depth as it builds: its noise is untouched
+    noise = water ? 0.0f : noise;
     float poolScale = water ? Material.z : kSnowPoolDepth;
     float over = PoolOverScaled(depth, noise, hold, poolScale);
     float spots = smoothstep(-0.06f, 0.06f, over);

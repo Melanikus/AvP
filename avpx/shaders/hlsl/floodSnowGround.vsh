@@ -107,8 +107,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // PoolGate says how and why). With the map's way or the stencil there is no gate
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
-    // WATER (card_material.h) lies as a flat film over the same pools: the same sums with the film's height in the mound's place and its own depth scale
+    // WATER (card_material.h) lies as a flat film, the film's height in the mound's place and its own depth scale, with NO puddle pattern: the noise is 0 for it, as at
+    // the pixels (floodSnowSnow.psh says why), so its film is as high as its water everywhere and has no lumps. Snow's noise is untouched
     bool water = Material.x > 0.5f;
+    noise = water ? 0.0f : noise;
+    noiseSlope = water ? float2(0.0f, 0.0f) : noiseSlope;
     float poolScale = water ? Material.z : kSnowPoolDepth;
     float gate = FineOn.y > 1.5f ? PoolGateScaled(depth, noise, noiseSlope, hold, Pools.x, poolScale) : 1.0f;
     float pool = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, hold, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz)) * cover * shoulder(rimDistance) * gate;
