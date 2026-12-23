@@ -100,8 +100,9 @@ int main()
 {
 	printf("Two faces that meet at a corner (the edge x 0, z 1000)\n");
 	{
-		// face 0 along z at x 0, out +x, its ground 10 cm under its foot, wind 0.2; face 1 along x at z 1000, out +z, its ground 50 cm under, wind 0.8
-		FloodSnowWallView const walls[2] = { Face(0, 0, 0, 1000, 1000, 0, 2100, 0.2f), Face(0, 1000, 1000, 1000, 0, 1000, 2500, 0.8f) };
+		// face 0 along z at x 0, out +x, its ground 30 cm under its foot, wind 0.2; face 1 along x at z 1000, out +z, its ground 50 cm under, wind 0.8
+		// (the two grounds 200 mm apart: within the build-up's step, one ground)
+		FloodSnowWallView const walls[2] = { Face(0, 0, 0, 1000, 1000, 0, 2300, 0.2f), Face(0, 1000, 1000, 1000, 0, 1000, 2500, 0.8f) };
 		std::vector<unsigned char> const kept = { 1, 0 };   // face 0's foot kept (its lean has 2 more), face 1's not
 		std::vector<FloodSnowCorner> out;
 		FloodSnow::WallPlaceStats stats;
@@ -112,10 +113,34 @@ int main()
 		Check(AllAt(a, 0, 2000, 1000, 2500.0f, 0.75f + 2.0f) && AllAt(b, 0, 2000, 1000, 2500.0f, 0.75f),
 		      "at the shared foot corner both stand over the LOWER ground (2500) with the AVERAGE wind (lean 0.75); face 0 keeps its kept foot's 2");
 		Check(AllAt(a, 0, 0, 1000, 2500.0f, 2.75f) && AllAt(b, 0, 0, 1000, 2500.0f, 0.75f), "at the shared top corner the same");
-		Check(AllAt(a, 0, 2000, 0, 2100.0f, 0.6f + 2.0f) && AllAt(a, 0, 0, 0, 2100.0f, 2.6f), "face 0's own corners keep its own ground (2100) and wind (lean 0.6)");
+		Check(AllAt(a, 0, 2000, 0, 2300.0f, 0.6f + 2.0f) && AllAt(a, 0, 0, 0, 2300.0f, 2.6f), "face 0's own corners keep its own ground (2300) and wind (lean 0.6)");
 		Check(AllAt(b, 1000, 2000, 1000, 2500.0f, 0.9f) && AllAt(b, 1000, 0, 1000, 2500.0f, 0.9f), "face 1's own corners keep its own wind (lean 0.9)");
-		Check(stats.places == 6 && stats.shared == 2 && stats.groundsDiffered == 2 && stats.windsDiffered == 2 && stats.widestGround == 400,
-		      "the log's counts: 6 places, 2 shared, both with grounds 400 mm apart and different winds");
+		Check(stats.places == 6 && stats.shared == 2 && stats.groundsDiffered == 2 && stats.windsDiffered == 2 && stats.widestGround == 200 && stats.spread[0] == 2 && stats.keptApart == 0 &&
+		      stats.groundAbove == 0 && stats.widestApart[0] == 200 && stats.widest[0][3] == 2300 && stats.widest[0][4] == 2500,
+		      "the log's counts: 6 places, 2 shared, both with grounds 200 mm apart (within the step) and different winds; the widest place's grounds 2300 to 2500");
+	}
+
+	printf("Two faces that meet, their grounds further apart than the step (a face on a ledge over a floor)\n");
+	{
+		// face 0's ground 2100 (10 cm under its foot), face 1's 2500 (50 cm): 400 mm apart, past the build-up's 300 mm step: each keeps its own
+		FloodSnowWallView const walls[2] = { Face(0, 0, 0, 1000, 1000, 0, 2100, 0.2f), Face(0, 1000, 1000, 1000, 0, 1000, 2500, 0.8f) };
+		std::vector<FloodSnowCorner> out;
+		FloodSnow::WallPlaceStats stats;
+		FloodSnow::BuildWallSnow(walls, 2, nullptr, &out, 0.0f, nullptr, &stats);
+		std::vector<Made> const a = CornersOf(out, 0, 1000, 0), b = CornersOf(out, 1, 0, 1000);
+
+		Check(AllAt(a, 0, 2000, 1000, 2100.0f, 0.75f) && AllAt(b, 0, 2000, 1000, 2500.0f, 0.75f),
+		      "at the shared corner each face keeps its OWN ground (2100 and 2500), and the wind is still the average (lean 0.75)");
+		Check(stats.keptApart == 2 && stats.spread[1] == 2 && stats.widestGround == 400, "the log's counts: 2 places past the step, 400 mm apart, kept apart");
+	}
+
+	printf("A corner whose ground lies above it\n");
+	{
+		FloodSnowWallView const walls[1] = { Face(0, 0, 0, 1000, 1000, 0, -500, 0.5f) };   // its ground at y -500, over its top (y 0) and its foot (y 2000)
+		std::vector<FloodSnowCorner> out;
+		FloodSnow::WallPlaceStats stats;
+		FloodSnow::BuildWallSnow(walls, 1, nullptr, &out, 0.0f, nullptr, &stats);
+		Check(stats.groundAbove == 4, "all 4 corners counted: their ground lies more than 5 cm above them");
 	}
 
 	printf("The same faces 1 mm apart (the positive control: nothing is shared, so nothing is blended)\n");

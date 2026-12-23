@@ -1851,7 +1851,16 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		          (groundWinding > 0.0f ? "+1" : (groundWinding < 0.0f ? "-1" : "unknown: no cut's ground, so none turned")) + ")");
 		LogString("AvPx snow: the side snow's corner places (flood_snow_walls.h): " + std::to_string(placeStats.places) + ", " + std::to_string(placeStats.shared) + " shared by two faces or more; of those, " +
 		          std::to_string(placeStats.groundsDiffered) + " where the faces had found different grounds (the widest " + std::to_string(placeStats.widestGround) + " mm apart) and " +
-		          std::to_string(placeStats.windsDiffered) + " with different winds: each place now takes the lowest ground and the faces' average wind");
+		          std::to_string(placeStats.windsDiffered) + " with different winds: each corner takes the lowest ground within " + std::to_string(kAvPxBuildUpStep) + " mm of its own and the faces' average wind; the shared places' grounds lie within the step at " +
+		          std::to_string(placeStats.spread[0]) + ", to 1 m at " + std::to_string(placeStats.spread[1]) + ", to 3 m at " + std::to_string(placeStats.spread[2]) + ", to 10 m at " + std::to_string(placeStats.spread[3]) + ", more at " +
+		          std::to_string(placeStats.spread[4]) + " (" + std::to_string(placeStats.keptApart) + " places past the step kept their faces' own grounds); " + std::to_string(placeStats.groundAbove) +
+		          " corners have their ground ABOVE them (the ground 50 cm out is not the one under the corner)");
+
+		for (int k = 0; k < FloodSnow::WallPlaceStats::kWidest && placeStats.widestApart[k] > 0; k++)
+		{
+			LogString("AvPx snow: the side snow's corner place " + std::to_string(k + 1) + " widest apart: (" + std::to_string(placeStats.widest[k][0]) + ", " + std::to_string(placeStats.widest[k][1]) + ", " +
+			          std::to_string(placeStats.widest[k][2]) + "), its faces' grounds from y " + std::to_string(placeStats.widest[k][3]) + " to y " + std::to_string(placeStats.widest[k][4]) + " (" + std::to_string(placeStats.widestApart[k]) + " mm apart)");
+		}
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;
