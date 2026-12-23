@@ -88,6 +88,24 @@ float spotNoiseAndSlope(float2 xz, out float2 slope)
     return saturate((n - 0.2f) / 0.6f);
 }
 
+// the three-way noise (valueNoise3) and how fast it changes at p along x, y and z: valueNoiseAndSlope's sums, one way more. The water's ripples read it at
+// the pixel's own world place, so they lie on a bank as on a floor, with no stretch down a slope, and carry on from one face to the next
+float valueNoise3AndSlope(float3 p, out float3 slope)
+{
+    float3 i = floor(p);
+    float3 f = frac(p);
+    float3 u = f * f * (3.0f - 2.0f * f);
+    float3 du = 6.0f * f * (1.0f - f);
+    float a = hash3(i), b = hash3(i + float3(1.0f, 0.0f, 0.0f)), c = hash3(i + float3(0.0f, 1.0f, 0.0f)), d = hash3(i + float3(1.0f, 1.0f, 0.0f));
+    float e = hash3(i + float3(0.0f, 0.0f, 1.0f)), g = hash3(i + float3(1.0f, 0.0f, 1.0f)), h = hash3(i + float3(0.0f, 1.0f, 1.0f)), k = hash3(i + float3(1.0f, 1.0f, 1.0f));
+    float lowLow = lerp(a, b, u.x), highLow = lerp(c, d, u.x), lowHigh = lerp(e, g, u.x), highHigh = lerp(h, k, u.x);   // along x, at y 0 and 1, z 0 and 1
+    float low = lerp(lowLow, highLow, u.y), high = lerp(lowHigh, highHigh, u.y);                                         // then along y, at z 0 and 1
+    slope.x = du.x * lerp(lerp(b - a, d - c, u.y), lerp(g - e, k - h, u.y), u.z);
+    slope.y = du.y * lerp(highLow - lowLow, highHigh - lowHigh, u.z);
+    slope.z = du.z * (high - low);
+    return lerp(low, high, u.z);
+}
+
 // HOW FAR OVER THE POOL'S LINE a place is: depth the snow's depth there (mm), noise spotNoise's; hold 1 on flat ground, 0 on a steep floor (past 45
 // degrees), where an even thin coat lies as soon as any snow does. scale: the depth (mm) at which the line is fully passed: snow's 120, water's a few mm
 // (card_material.h poolDepth: a puddle shows where a few mm of water lie over the noise's low places, and the puddles join as it deepens)

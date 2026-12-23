@@ -179,6 +179,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
     bool wellSeen = abs(det) > 0.05f * (dot(acrossX, acrossX) + dot(acrossY, acrossY));
     float2 grad = wellSeen ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
+    // (for the water's churn, below) the depth's change over the world's x and z, mm a mm, from its change across the screen: worked out here, at the top level, as a
+    // pixel's change across the screen can't be read inside a branch. Nothing where the face is seen too edge-on to tell
+    float2 depthAcross = float2(ddx(depth), ddy(depth));
+    float2 depthRise = wellSeen ? float2(depthAcross.x * acrossY.y - depthAcross.y * acrossX.y, acrossX.x * depthAcross.y - acrossY.x * depthAcross.x) / det : float2(0.0f, 0.0f);
     grad *= min(1.0f, 2.0f / max(length(grad), 0.0001f));
     float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
     float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
@@ -231,28 +235,49 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     {
         waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
     }
-    float3 waterNormal = float3(0.0f, -1.0f, 0.0f);
+    // THE WATER'S SURFACE (asked in these words, relayed 2026-12-23: "the wall part falls and the ground part doesn't"; "the ground shader join to wall shader messes it up").
+    // ON THE SURFACE, NOT FROM ABOVE: the floor's own up, from its slope (Down: its change of y a metre along x and z; y grows down, so up is -y). Thin water lies on
+    // its floor, so a bank's film is lit as the bank; deep water lies level
+    float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
+    float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
     float foam = 0.0f;
 
-    // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows: their strength grows with the speed (a 40 mm/s sheet ripples faintly, a fast one
-    // strongly) and the foam keeps its own speed. Without a sheen floor (0) the moving line decides, as before
+    // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows. Without a sheen floor (0) the moving line decides
+    float ripplesFrom = FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z;
     bool waterRipples = waterMoving || (FluxLook.x > 0.5f && FluxMore.x > 0.0f && waterSpeed >= FluxMore.x);
 
     if (waterRipples)
     {
+        // the flow along the SURFACE: the card's flow is seen from above (x, z); down a slope it also falls by the floor's slope, and runs that much further
         float2 along = flow / max(length(flow), 0.0001f);
+        float3 alongFace = float3(along.x, dot(In.Down * 0.001f, along) * step(0.5f, Kind.x), along.y);
         float phase = frac(Clock.x * 1.2f);
         float weightA = 1.0f - abs(2.0f * phase - 1.0f);
-        float2 p = In.World.xz / 140.0f;
-        float2 slopeA, slopeB;
-        float2 slideA = along * (phase * waterSpeed * 0.8f / 140.0f), slideB = along * (frac(phase + 0.5f) * waterSpeed * 0.8f / 140.0f);
-        valueNoiseAndSlope(p - slideA, slopeA);
-        valueNoiseAndSlope(p + float2(31.0f, 17.0f) - slideB, slopeB);
-        float2 tilt = lerp(slopeB, slopeA, weightA) * saturate(waterSpeed / 1500.0f) * saturate((depth - 0.1f) / 3.0f) * 0.9f;
-        waterNormal = normalize(float3(-tilt.x, -1.0f, -tilt.y));
-        float2 across = float2(-along.y, along.x);
-        float streaks = valueNoise(float2(dot(In.World.xz, along) / 500.0f - Clock.x * waterSpeed / 2000.0f, dot(In.World.xz, across) / 70.0f));
+        // the ripples: the world's noise in three ways at the pixel's own place (so they lie on a bank as on a floor: read from above they stretched into streaks down
+        // every slope), scrolled along the flow at the water's speed, two copies half a period apart and cross-faded so they never stretch
+        float3 p = In.World.xyz / 140.0f;
+        float3 slopeA, slopeB;
+        float3 slideA = alongFace * (phase * waterSpeed * 0.8f / 140.0f), slideB = alongFace * (frac(phase + 0.5f) * waterSpeed * 0.8f / 140.0f);
+        float noiseA = valueNoise3AndSlope(p - slideA, slopeA);
+        float noiseB = valueNoise3AndSlope(p + float3(31.0f, 7.0f, 17.0f) - slideB, slopeB);
+        float3 change3 = lerp(slopeB, slopeA, weightA);
+        float3 inFace = change3 - faceUp * dot(change3, faceUp);   // the noise's change along the surface: what tilts it
+        // SLOW WATER SHOWS THAT IT FLOWS: under a slope the same water lies deeper and runs slower (60 to 100 mm/s measured where the slope ran 600), and with a
+        // strength of the speed over 1.5 m/s it showed a twentieth of its ripples and read as a mirror. Most of the strength now comes in by 150 mm/s; the scroll
+        // tells fast from slow
+        float strength = smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f));
+        waterNormal = normalize(waterNormal - inFace * strength * saturate((depth - 0.1f) / 3.0f) * 0.9f);
+        // the streaks on fast water, along the surface too
+        float3 alongUnit = normalize(alongFace);
+        float3 acrossFace = cross(faceUp, alongUnit);
+        float streaks = valueNoise(float2(dot(In.World.xyz, alongUnit) / 500.0f - Clock.x * waterSpeed / 2000.0f, dot(In.World.xyz, acrossFace) / 70.0f));
         foam = smoothstep(FluxLook.w * 0.6f, FluxLook.w * 1.2f, waterSpeed) * smoothstep(0.50f, 0.80f, streaks);
+        // THE CHURN WHERE A FALL LANDS: fast shallow water running into slow deep water (a slope's foot) breaks white. A cell of the card is a metre and the real
+        // jump a few centimetres, so this stands in for it: white where the depth RISES along the flow (mm a mm; 0.02 is 20 mm deeper a metre on) while the water still
+        // runs fast for its depth (its speed over the speed of a wave on it, sqrt(g x depth): over 1 it shoots, under 1 it has settled), broken up by the ripples' noise
+        float rising = saturate(dot(depthRise, along) / 0.02f);
+        float shooting = smoothstep(0.25f, 1.0f, waterSpeed / sqrt(9810.0f * max(depth, 0.1f)));
+        foam = max(foam, rising * shooting * smoothstep(0.30f, 0.60f, lerp(noiseB, noiseA, weightA)));
     }
 
     // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)
