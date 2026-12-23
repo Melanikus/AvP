@@ -1,0 +1,135 @@
+// The test for avpx/game/weather-water/card_material.h: THE CARD BUILD-UP'S MATERIAL, snow or water. Its two launch-word readers (the flux's damp and the friction's roughness: input from
+// outside, Tao 3) must take only the numbers they say and leave the value alone otherwise; its table must hold snow's numbers exactly as the build-up always had them (so "with snow nothing
+// changes" is a test, not a promise), water's row with its lines in order (the sheen's floor under the moving line, the speed cap over both), the control without the flux; and a kind that is
+// none of them must fall back to snow's row. Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <string>
+
+#include "card_material.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+static bool Near(double a, double b)
+{
+	return fabs(a - b) < 1e-9;
+}
+
+// A reader's answer to some text: whether it read, the value it left, and that a refusal left the value as it was (a sentinel nobody reads)
+struct Answer
+{
+	bool read;
+	double value;
+};
+
+static Answer Damp(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxCardMaterial_ReadDamp(text, &a.value);
+	return a;
+}
+
+static Answer Roughness(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxCardMaterial_ReadRoughness(text, &a.value);
+	return a;
+}
+
+static bool Takes(Answer const &a, double wanted)
+{
+	return a.read && Near(a.value, wanted);
+}
+
+static bool Refuses(Answer const &a)
+{
+	return !a.read && a.value == -77.0;   // not read, and the value left untouched
+}
+
+int main()
+{
+	printf("The flux's damp reader (-dev -rendercarddamp=N)\n");
+	{
+		Check(Takes(Damp("0"), 0.0), "0 reads 0");
+		Check(Takes(Damp("0.9"), 0.9), "0.9 reads 0.9");
+		Check(Takes(Damp("0.85"), 0.85), "0.85 reads 0.85");
+		Check(Takes(Damp("0.99"), 0.99), "0.99 reads 0.99");
+		Check(Takes(Damp("0.5 -renderfog=height"), 0.5), "a space after the number ends it");
+		Check(Takes(Damp("0\t-x"), 0.0), "a tab after the number ends it");
+		Check(Refuses(Damp("1")) && Refuses(Damp("1.5")), "1 and 1.5 are refused, the value untouched");
+		Check(Refuses(Damp("0.")) && Refuses(Damp("0.999")), "0. and 0.999 are refused");
+		Check(Refuses(Damp("0.9a")) && Refuses(Damp("0.5.5")), "0.9a and 0.5.5 are refused");
+		Check(Refuses(Damp("-0.5")) && Refuses(Damp("abc")) && Refuses(Damp("")) && Refuses(Damp(nullptr)), "-0.5, a word, an empty text and no text are refused");
+		Check(Refuses(Damp(".5")) && Refuses(Damp("00.5")), ".5 and 00.5 are refused");
+	}
+
+	printf("\nThe friction's roughness reader (-dev -rendercardroughness=N)\n");
+	{
+		Check(Takes(Roughness("0.013"), 0.013), "0.013 reads 0.013 (smooth concrete)");
+		Check(Takes(Roughness("0.03"), 0.03), "0.03 reads 0.03 (stone)");
+		Check(Takes(Roughness("0.1"), 0.1), "0.1 reads 0.1");
+		Check(Takes(Roughness("0.010"), 0.010), "0.010 reads 0.010, the lowest");
+		Check(Takes(Roughness("0.100"), 0.100), "0.100 reads 0.100, the highest");
+		Check(Takes(Roughness("0.01"), 0.01), "0.01 reads 0.01");
+		Check(Takes(Roughness("0.025 -x"), 0.025), "a space after the number ends it");
+		Check(Refuses(Roughness("0.009")) && Refuses(Roughness("0.101")) && Refuses(Roughness("0.2")), "0.009, 0.101 and 0.2 are out of 0.010 to 0.100: refused, the value untouched");
+		Check(Refuses(Roughness("0.")) && Refuses(Roughness("0.0125")) && Refuses(Roughness("0.03a")), "0., 0.0125 (four digits) and 0.03a are refused");
+		Check(Refuses(Roughness("1")) && Refuses(Roughness("")) && Refuses(Roughness(nullptr)), "1, an empty text and no text are refused");
+		Check(Refuses(Roughness("-0.03")) && Refuses(Roughness(".03")), "-0.03 and .03 are refused");
+	}
+
+	printf("\nThe table, row by row\n");
+	{
+		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
+		AvPxCardMaterialNumbers const water = AvPxCardMaterial_Numbers(kAvPxCardMaterialWater);
+		AvPxCardMaterialNumbers const pairs = AvPxCardMaterial_Numbers(kAvPxCardMaterialWaterPairs);
+
+		Check(Near(snow.stepSeconds, 1.0 / 30.0) && snow.mostSteps == 8, "snow: steps of 1/30 s, at most 8 a frame, as the build-up always had");
+		Check(Near(snow.lipHold, 150.0) && snow.spread < 0.0 && Near(snow.capMm, 0.0), "snow: the lip holds 150 mm, the spread and the cap are the build-up's own (below 0 and 0)");
+		Check(Near(snow.poolDepth, 120.0) && Near(snow.liftCap, 0.0), "snow: the pool line's depth 120 mm, no film height (the mounds)");
+		Check(!snow.flux && Near(snow.sheenFromMms, 0.0) && Near(snow.movingMms, 0.0) && Near(snow.rainMmPerHour, 0.0) && Near(snow.pipeLimit, 0.0), "snow: no flux, no sheen floor, no moving line, no rain of its own, the build-up's own step");
+
+		Check(water.flux && Near(water.stepSeconds, 1.0 / 60.0) && water.mostSteps == 16, "water: the flux on, steps of 1/60 s, at most 16 a frame");
+		Check(Near(water.movingMms, 500.0) && Near(water.sheenFromMms, 10.0), "water: the moving line 500 mm/s, the sheen's floor 10 mm/s");
+		Check(water.sheenFromMms > 0.0 && water.sheenFromMms < water.movingMms && water.speedCapMms > water.movingMms && water.speedCapMms > water.sheenFromMms, "water: the sheen's floor is over 0 and under the moving line, the speed cap over both");
+		Check(Near(water.lipHold, 0.0) && Near(water.pipeLimit, 1000.0) && Near(water.capMm, 500.0), "water: a lip holds none, a pipe crosses 1000 mm, a cell holds 500 mm");
+		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0 && water.damp > 0.0 && water.damp < 1.0 && water.fluxSpread > 0.0 && water.fluxSpread < 0.25, "water: roughness, rain, a damp between 0 and 1 and a pipe's share under the stability limit 0.25");
+
+		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
+		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
+
+		Check(AvPxCardMaterial_IsWater(kAvPxCardMaterialWater) && AvPxCardMaterial_IsWater(kAvPxCardMaterialWaterPairs) && !AvPxCardMaterial_IsWater(kAvPxCardMaterialSnow), "water and waterpairs are water; snow is not");
+	}
+
+	printf("\nA kind that is none of them\n");
+	{
+		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
+		int const odd[4] = { 99, -1, 3, 2147483647 };
+		bool allSnow = true;
+
+		for (int const kind : odd)
+		{
+			AvPxCardMaterialNumbers const row = AvPxCardMaterial_Numbers(kind);
+			allSnow = allSnow && Near(row.stepSeconds, snow.stepSeconds) && row.mostSteps == snow.mostSteps && !row.flux && Near(row.lipHold, snow.lipHold) && Near(row.sheenFromMms, 0.0);
+		}
+
+		Check(allSnow, "kinds 99, -1, 3 and the largest number fall back to snow's row");
+		Check(!AvPxCardMaterial_IsWater(99) && !AvPxCardMaterial_IsWater(-1), "and are not water");
+	}
+
+	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed ? 1 : 0;
+}

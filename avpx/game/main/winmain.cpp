@@ -122,6 +122,7 @@
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
@@ -966,6 +967,94 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
+			}
+		}
+		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | waterpairs | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
+		// (added 2026-12-23 for the AvP port: the water version of the snow's system)
+		if (char const *const materialSwitch = devNumber("-rendercardmaterial="))
+		{
+			char const *const value = materialSwitch + strlen("-rendercardmaterial=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "water", 5) == 0)
+			{
+				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
+				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
+			}
+			else if (length == 10 && strncmp(value, "waterpairs", 10) == 0)
+			{
+				AvPxCardMaterial_Asked() = kAvPxCardMaterialWaterPairs;
+				LogString("card material: waterpairs asked (-rendercardmaterial=waterpairs): water without the flux, the pair rule (the control for water)");
+			}
+			else if (length == 4 && strncmp(value, "snow", 4) == 0)
+			{
+				LogString("card material: snow (-rendercardmaterial=snow), as before");
+			}
+			else
+			{
+				LogString("card material: -rendercardmaterial= takes water, waterpairs or snow, so it stays snow");
+			}
+		}
+		// THE WATER'S FLOW VIEW, -dev -rendercardview=flow (card_material.h; the normal view when not said). Only that word, whole; anything else leaves the normal view and says so
+		// (added 2026-12-23 for the AvP port)
+		if (char const *const viewSwitch = devNumber("-rendercardview="))
+		{
+			char const *const value = viewSwitch + strlen("-rendercardview=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "speed", 5) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewSpeed;
+				LogString("card view: speed (-rendercardview=speed): in the colour view the water's blue carries its SPEED, not its depth");
+			}
+			else if (length == 4 && strncmp(value, "flow", 4) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewFlow;
+				LogString("card view: flow (-rendercardview=flow): with water the ground draws the water's own texture flowing at the field's speed, with no light, gloss, ripples or foam");
+			}
+			else
+			{
+				LogString("card view: -rendercardview= takes flow or speed, so it stays the normal view");
+			}
+		}
+		// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (card_material.h; 0 to 0.99, the table's when not said or not a number of that kind; the log says which)
+		if (char const *const dampSwitch = devNumber("-rendercarddamp="))
+		{
+			double damp = 0.0;
+
+			if (AvPxCardMaterial_ReadDamp(dampSwitch + strlen("-rendercarddamp="), &damp))
+			{
+				AvPxCardMaterial_DampAsked() = damp;
+				LogString("card material: the flux's damp is " + std::to_string(damp) + " (-rendercarddamp=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
+			}
+		}
+		// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (card_material.h; Manning's n, 0.010 to 0.100, the table's 0.025 when not said or not such a number; the log says which)
+		if (char const *const roughSwitch = devNumber("-rendercardroughness="))
+		{
+			double rough = 0.0;
+
+			if (AvPxCardMaterial_ReadRoughness(roughSwitch + strlen("-rendercardroughness="), &rough))
+			{
+				AvPxCardMaterial_RoughnessAsked() = rough;
+				LogString("card material: the friction's roughness n is " + std::to_string(rough) + " (-rendercardroughness=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardroughness= takes 0.010 to 0.100 (0.013, 0.03), so n stays the table's");
 			}
 		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so

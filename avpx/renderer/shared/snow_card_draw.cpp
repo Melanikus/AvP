@@ -32,6 +32,7 @@
 #include "avpx_data.h"
 #include "avpx_weather_buildup.h"
 #include "snow_card.h"
+#include "card_material.h"   // the water's flow view (the little map is larger with it)
 #include "snow_card_draw.h"
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
@@ -61,6 +62,10 @@ namespace
 		IDirect3DTexture9 *state = nullptr;   // the snow now (R32F, on the card alone)
 		IDirect3DTexture9 *scratch = nullptr; // after a step's fall and spread; then the read's first ring (R32F, on the card alone)
 		IDirect3DTexture9 *read = nullptr;    // what the drawing reads (R32F, on the card alone)
+		IDirect3DTexture9 *flux[2] = { nullptr, nullptr };   // the water's flux (A32B32G32R32F, on the card alone): the one holding the last step's and the one a step writes (snowCardFlux.psh)
+		int fluxNow = 0;                      // which of the two holds the last step's
+		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and both pictures are made)
+		bool fluxRefused = false;             // the card wouldn't make them (said once): the water keeps the pair rule
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -93,6 +98,9 @@ namespace
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
 		if (c.shed) { c.shed->Release(); c.shed = nullptr; }
+		for (int f = 0; f < 2; f++) { if (c.flux[f]) { c.flux[f]->Release(); c.flux[f] = nullptr; } }
+		c.fluxOn = false;
+		c.fluxNow = 0;
 		if (c.kept) { c.kept->Release(); c.kept = nullptr; }
 		if (c.trail[0]) { c.trail[0]->Release(); c.trail[0] = nullptr; }
 		if (c.trail[1]) { c.trail[1]->Release(); c.trail[1] = nullptr; }
@@ -178,12 +186,36 @@ namespace
 		return true;
 	}
 
+	// Whether this card can draw into a four-number 32-bit picture (the water's flux): asked once
+	bool CanDrawFlux(LPDIRECT3DDEVICE9 device)
+	{
+		static int answer = 0;   // 0 not asked, 1 yes, -1 no
+
+		if (answer == 0)
+		{
+			IDirect3D9 *direct3d = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const can = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode)) &&
+			                 SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+
+			if (direct3d)
+			{
+				direct3d->Release();
+			}
+
+			answer = can ? 1 : -1;
+		}
+
+		return answer > 0;
+	}
+
 	// A picture on the card alone to draw into: one 32-bit number a texel
-	IDirect3DTexture9 *MakeTarget(LPDIRECT3DDEVICE9 device, int x, int z)
+	IDirect3DTexture9 *MakeTarget(LPDIRECT3DDEVICE9 device, int x, int z, D3DFORMAT format = D3DFMT_R32F)
 	{
 		IDirect3DTexture9 *made = nullptr;
 
-		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &made, NULL)))
+		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &made, NULL)))
 		{
 			return nullptr;
 		}
@@ -342,8 +374,23 @@ namespace
 	// (the dusty stream's: snowCardShed.psh), when there is a picture for it. A shed pass that fails leaves the snow's step done and the stream without a flow
 	bool OneStep(AvPxBuildUpCard const &inputs)
 	{
-		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, 0.0f };
-		bool const stepped = Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1)
+		// THE WATER'S FLUX first (snowCardFlux.psh): from the depth the last step ended with and the last flux, into the other flux picture, which then is the last. The fall's water branch reads it
+		if (card.fluxOn)
+		{
+			float const flow[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends
+			int const next = 1 - card.fluxNow;
+
+			if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, flow, 2))
+			{
+				return false;
+			}
+
+			card.fluxNow = next;
+		}
+
+		// w: 1 for water by the surface rule between pairs, 2 for water by the flux (snowCardFall.psh)
+		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? (card.fluxOn ? 2.0f : 1.0f) : 0.0f };
+		bool const stepped = (card.fluxOn ? Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, step, 1) : Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1))
 			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, nullptr, 0);
 
 		if (stepped && card.shed && inputs.stepSeconds > 0.0f)
@@ -362,6 +409,22 @@ namespace
 		int const steps = inputs.stepSeconds > 0.0f ? (int)(again / (double)inputs.stepSeconds) : 0;
 		int const taken = steps < kMostStartAgainSteps ? steps : kMostStartAgainSteps;
 		double const seedAt = inputs.seconds - (double)taken * (double)inputs.stepSeconds;
+		// the flux begins at rest: both pictures written nothing (the start, and again after a lost device)
+		if (card.fluxOn)
+		{
+			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 1.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c2.x 1: write nothing
+
+			for (int f = 0; f < 2; f++)
+			{
+				if (!Pass(d3d.snowCardFluxEffect, card.flux[f], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[1 - f] } }, 1, rest, 2))
+				{
+					return false;
+				}
+			}
+
+			card.fluxNow = 0;
+		}
+
 		float const fallen[4] = { inputs.stepSeconds > 0.0f ? (float)(seedAt * (double)inputs.addedPerStep / (double)inputs.stepSeconds) : 0.0f, 0.0f, 0.0f, 0.0f };
 
 		if (!Pass(d3d.snowCardSeedEffect, card.state, { { 1, card.cells }, { 2, card.lips } }, 3, fallen, 1))
@@ -488,6 +551,11 @@ IDirect3DTexture9 *AvPxSnowCard_Cells()
 	return (AvPxSnowCard_On() && card.readMade) ? card.cells : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_Flux()
+{
+	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Shed()
 {
 	return (AvPxSnowCard_On() && card.readMade && card.shedMade) ? card.shed : nullptr;
@@ -538,6 +606,41 @@ void AvPxSnowCard_Step()
 			}
 		}
 	}
+
+	// THE WATER'S FLUX (card_material.h): asked by the inputs (water with momentum); made once for the level, the flux pictures A32B32G32R32F as targets. A card that can't, or a shader that didn't load,
+	// leaves the water on the pair rule, said once; the log says the memory when they are made
+	if (inputs.flux && !card.fluxRefused && (!card.flux[0] || !card.flux[1]))
+	{
+		bool const can = d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
+
+		for (int f = 0; f < 2 && can; f++)
+		{
+			if (!card.flux[f])
+			{
+				card.flux[f] = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F);
+			}
+		}
+
+		if (!can || !card.flux[0] || !card.flux[1])
+		{
+			for (int f = 0; f < 2; f++)
+			{
+				if (card.flux[f]) { card.flux[f]->Release(); card.flux[f] = nullptr; }
+			}
+
+			card.fluxRefused = true;
+			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
+			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned (a third behaviour: neither the flux nor the waterpairs control), with no momentum and no running-or-still reading");
+		}
+		else
+		{
+			card.started = false;   // the flux begins at rest, with the snow's start
+			LogString("AvPx card material: the water's flux is made: 2 pictures of A32B32G32R32F, " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " texels, " +
+			          std::to_string((double)card.cellsX * (double)card.cellsZ * 16.0 * 2.0 / 1048576.0) + " MB of the card's memory");
+		}
+	}
+
+	card.fluxOn = inputs.flux && card.flux[0] && card.flux[1];
 
 	Kept kept;
 
@@ -630,6 +733,8 @@ void AvPxSnowCard_DrawCheck()
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
 
+	bool const waterView = inputs.water;   // WATER: the card's depth by intensity, no twin to check against (card_material.h)
+
 	if (!AvPxSnowMap_On() || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
 		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size() || !Ready(device, inputs))
 	{
@@ -642,13 +747,13 @@ void AvPxSnowCard_DrawCheck()
 	static long long mapFrames = 0;
 	mapFrames++;
 
-	if (m.cellsX != card.cellsX || m.cellsZ != card.cellsZ || m.snow.size() != cells)
+	if (m.cellsX != card.cellsX || m.cellsZ != card.cellsZ || (!waterView && m.snow.size() != cells) || (waterView && !withCard))
 	{
 		return;
 	}
 
-	// the processor's snow, sent when it moved and every 4 frames (what is in the air moves each step), with what is in the air counted as landed
-	if (!card.twin || card.twinVersion != m.version || (mapFrames % 4) == 0)
+	// the processor's snow, sent when it moved and every 4 frames (what is in the air moves each step), with what is in the air counted as landed (none for water: nothing to check against)
+	if (!waterView && (!card.twin || card.twinVersion != m.version || (mapFrames % 4) == 0))
 	{
 		std::vector<float> snow(cells), inTheAir;
 		AvPxBuildUp_SnowInTheAir(&inTheAir);
@@ -707,11 +812,21 @@ void AvPxSnowCard_DrawCheck()
 	float scale = most / (float)card.cellsX;
 	scale = scale * (float)card.cellsZ > mostDown ? mostDown / (float)card.cellsZ : scale;
 	scale = scale >= 1.0f ? (float)(int)scale : scale;
+
+	// THE WATER'S FLOW VIEW (card_material.h): the little map three times as large a cell, as far as the screen holds it (a corner's 16 pixels and as much again to spare)
+	if (waterView && AvPxCardView_Flow())
+	{
+		float larger = scale * 3.0f;
+		float const fits = std::min(((float)screen.Width - 32.0f) / (float)card.cellsX, ((float)screen.Height - 32.0f) / (float)card.cellsZ);
+
+		larger = larger > fits ? (float)(int)fits : larger;
+		scale = larger > scale ? larger : scale;
+	}
 	float const width = scale * (float)card.cellsX, height = scale * (float)card.cellsZ;
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
 	float const corner[4] = { 16.0f, 16.0f, width, height };
-	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, 0.0f, 0.0f };
+	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, waterView ? 1.0f : 0.0f, 0.0f };
 	// the player's place (the eye's), in cells: a yellow dot on the map
 	float const you[4] = { Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vx - m.originX) / (double)m.cellSize) : -1000.0f,
 		Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vz - m.originZ) / (double)m.cellSize) : -1000.0f, 1.5f, Global_VDB_Ptr ? 1.0f : 0.0f };
@@ -727,7 +842,7 @@ void AvPxSnowCard_DrawCheck()
 	seam.ScreenConstants(5, check, 1);
 	seam.ScreenConstants(6, you, 1);
 	seam.ScreenPicture(0, withCard ? card.state : card.twin);   // without the card, the processor's against itself: grey, never red or blue
-	seam.ScreenPicture(1, card.twin);
+	seam.ScreenPicture(1, waterView ? card.state : card.twin);
 	seam.ScreenPicture(2, card.cells);
 	seam.ScreenRectangle();
 	seam.ScreenStopReading(3);
@@ -737,7 +852,7 @@ void AvPxSnowCard_DrawCheck()
 	// own snow, rounded to 4 mm for its readers)
 	int const trailSize = AvPxTrail.size;
 
-	if (card.trailMade && trailSize == card.trailSize && AvPxTrail.top.size() == (size_t)trailSize * (size_t)trailSize)
+	if (!waterView && card.trailMade && trailSize == card.trailSize && AvPxTrail.top.size() == (size_t)trailSize * (size_t)trailSize)
 	{
 		if (!card.trailTwin || card.trailTwinVersion != AvPxTrail.version)
 		{
@@ -778,6 +893,17 @@ void AvPxSnowCard_DrawCheck()
 			seam.ScreenRectangle();
 			seam.ScreenStopReading(3);
 		}
+	}
+
+	// the water's little map, said once: where it is on the screen and which world it shows, so a cell's pixel can be found (pixel = the rectangle's left + (x - origin x) / cell x scale)
+	static bool toldWaterMap = false;
+
+	if (waterView && !toldWaterMap)
+	{
+		toldWaterMap = true;
+		LogString("AvPx card material: the water's little map (from above, (255, 160, a blue by the depth) where the card has 0.1 mm or more, the yellow dot is the player): the screen's rectangle x " + std::to_string(part.left) + " to " +
+		          std::to_string(part.right) + ", y " + std::to_string(part.top) + " to " + std::to_string(part.bottom) + " (" + std::to_string(scale) + " pixels a cell); the world box: origin " + std::to_string(m.originX) + ", " +
+		          std::to_string(m.originZ) + ", a cell " + std::to_string(m.cellSize) + " mm, " + std::to_string(card.cellsX) + " cells across (x) and " + std::to_string(card.cellsZ) + " along (z); x grows to the right, z down the picture");
 	}
 
 	seam.ScreenScissorOn(false);

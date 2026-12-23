@@ -28,7 +28,7 @@ struct VS_OUTPUT
 {
     float4 Position : POSITION;
     float4 Tex0     : TEXCOORD0;   // x: the place across the dust (mm); y: t; z: the flow's share; w: soft here
-    float4 Tex1     : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: 0; z: how much is shown by its distance and its turn to the eye; w: its depth from the eye (mm)
+    float4 Tex1     : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: the fall's time (s; water's streaks run by it); z: how much is shown by its distance and its turn to the eye; w: its depth from the eye (mm)
     float4 Tex2     : TEXCOORD2;   // x, y: its world x and z (the level's light is read there); z: the fall's whole drop here (mm); w: 0
 };
 
@@ -84,7 +84,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Position = whole < 0.0001f && In.Look.w < 0.5f ? float4(0.0f, 0.0f, -1.0f, 1.0f) : StreamOnScreen(place, WorldToView, ProjectionDown);
     Out.Tex0 = float4(In.Start.w + (crossed ? In.Foot.z * halfWidth : 0.0f), t, whole, saturate(In.Look.y));
     // (the sheet's grains run on from one lip to the next along the edge, so its number is 0; each crossed strip's are its own)
-    Out.Tex1 = float4(crossed ? In.Look.z : 0.0f, 0.0f, shown, viewDepth);
+    Out.Tex1 = float4(crossed ? In.Look.z : 0.0f, max(In.Fall.w, 0.05f), shown, viewDepth);
     Out.Tex2 = float4(place.xz, StreamDrop(In.Start.y, landY), 0.0f);
     return Out;
 }

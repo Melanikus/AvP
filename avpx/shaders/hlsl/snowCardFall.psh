@@ -10,9 +10,10 @@
 #include "snowCard.fxh"
 
 sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
+sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
 
-float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow
+float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
 
 // a cell's snow after the fall, and what the map says of it
 float Fallen(float2 cell, out float4 info)
@@ -42,6 +43,28 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
     float moved = 0.0f;
+    float water = Step.w > 0.5f ? 1.0f : 0.0f;   // water spreads by the SURFACE, snow by how full each cell is (below)
+
+    // WATER BY THE FLUX: what the four neighbours send in less what this cell sends out, each pipe one number both cells read. The cell's own rain is in the depth read already (Fallen)
+    if (Step.w > 1.5f)
+    {
+        float4 mine = tex2Dlod(Flux, AtCell(cell));
+        float gets = 0.0f;
+
+        [unroll] for (int k = 0; k < 4; k++)
+        {
+            float2 next = cell + sides[k];
+
+            if (OnMap(next))
+            {
+                float4 theirs = tex2Dlod(Flux, AtCell(next));
+                // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)
+                gets += (k == 0) ? theirs.y : ((k == 1) ? theirs.x : ((k == 2) ? theirs.w : theirs.z));
+            }
+        }
+
+        return float4(Clean(snow + gets - (mine.x + mine.y + mine.z + mine.w), me.b), 0.0f, 0.0f, 0.0f);
+    }
 
     for (int k = 0; k < 4; k++)
     {
@@ -54,7 +77,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
             if (other.r > 0.5f && abs(other.a - me.a) <= Step.z)
             {
-                moved += Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b);
+                // SNOW: the fuller passes the share of the difference of how full each is, times the smaller hold. WATER (card_material.h): a pair moves the share of the difference of
+                // the SURFACES (the depth over the ground, y grows down: the surface's height is the depth less the ground's y), from the higher to the lower, held to a quarter of what the
+                // giver has. Both cells work out the same number with the opposite sign, so what one gives the other gets
+                float head = (theirs - other.a) - (snow - me.a);   // > 0: the neighbour's surface is higher, so water comes in
+                float flow = clamp(Step.y * head, -0.25f * snow, 0.25f * theirs);
+                moved += lerp(Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b), flow, water);
             }
         }
     }

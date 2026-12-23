@@ -60,10 +60,18 @@ float spotNoiseAndSlope(float2 xz, out float2 slope)
 }
 
 // HOW FAR OVER THE POOL'S LINE a place is: depth the snow's depth there (mm), noise spotNoise's; hold 1 on flat ground, 0 on a steep floor (past 45
-// degrees), where an even thin coat lies as soon as any snow does
+// degrees), where an even thin coat lies as soon as any snow does. scale: the depth (mm) at which the line is fully passed: snow's 120, water's a few mm
+// (card_material.h poolDepth: a puddle shows where a few mm of water lie over the noise's low places, and the puddles join as it deepens)
+static const float kSnowPoolDepth = 120.0f;
+
+float PoolOverScaled(float depth, float noise, float hold, float scale)
+{
+    return saturate(depth / scale) * 1.2f - noise * hold;
+}
+
 float PoolOver(float depth, float noise, float hold)
 {
-    return saturate(depth / 120.0f) * 1.2f - noise * hold;
+    return PoolOverScaled(depth, noise, hold, kSnowPoolDepth);
 }
 
 // THE POOL'S LINE: a place is snow where PoolOver is over this (a little over 0, so at 0 mm of depth nothing is, even where the noise is 0)
@@ -77,6 +85,13 @@ float MoundHeight(float depth, float over, float2 xz)
 {
     float heap = lerp(1.0f, 0.5f + valueNoise(xz / 2600.0f + float2(31.7f, 8.3f)), saturate(depth / 250.0f));
     return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
+}
+
+// THE WATER'S FILM (card_material.h): flat, no mounds and no heap: the depth over the floor, held to cap (mm), risen from 0 at the pool's line to whole at 0.4 over it. The ground's
+// corners and pixels draw water with this where they draw snow with MoundHeight
+float FilmHeight(float depth, float over, float cap)
+{
+    return min(depth, cap) * smoothstep(0.0f, 0.4f, over);
 }
 
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
@@ -132,6 +147,22 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     return sum > 0.001f ? dot(weight, depth) / sum : plain;
 }
 
+// THE WATER'S NET OUTFLOW at uv (0 to 1 across the map), from the flux picture (snowCardFlux.psh: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth a step): along x what
+// leaves toward +x less what leaves toward -x, along z the same. Blended from the four nearest texels by hand, as the depth is (a card does not filter 32-bit pictures). Divided by the depth and
+// times the cell over the step (FluxLook.y) it is the water's speed in mm a second
+float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float4 a = tex2Dlod(flux, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(flux, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(flux, float4(low + float2(0.0f, size.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(flux, float4(low + size.zw, 0.0f, 0.0f));
+    float4 mix = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    return float2(mix.x - mix.y, mix.z - mix.w);
+}
+
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
 // floor and the floor never shows under a lifted sheet. v is the distance to the snow's end in mm (a ground corner's v, flood_snow_view.h; 1000 where
 // there is none). A quarter circle: 0 at the end, the full height kShoulderReach in. The ground's corners (floodSnowGround.vsh) and pixels
@@ -150,10 +181,15 @@ float shoulder(float v)
 // shows, not a triangle's straight side. Near its outline a pool lies flat on its floor and the pixel shader's own mound lights it round; it rises
 // where it is wider than about two pieces' width, and when the last bare place has closed the gate opens everywhere over the next 15 mm or so of depth.
 // reach: the widest a piece of the cut is, mm (flood_snow_draw.cpp hands it as Pools.x: its grid cell x 1.42); noiseSlope: spotNoiseAndSlope's
+float PoolGateScaled(float depth, float noise, float2 noiseSlope, float hold, float reach, float scale)
+{
+    float lowest = max(PoolOverScaled(depth, noise, hold, scale) - hold * length(noiseSlope) * reach, saturate(depth / scale) * 1.2f - hold);
+    return smoothstep(kPoolLine, kPoolLine + 0.15f, lowest);
+}
+
 float PoolGate(float depth, float noise, float2 noiseSlope, float hold, float reach)
 {
-    float lowest = max(PoolOver(depth, noise, hold) - hold * length(noiseSlope) * reach, saturate(depth / 120.0f) * 1.2f - hold);
-    return smoothstep(kPoolLine, kPoolLine + 0.15f, lowest);
+    return PoolGateScaled(depth, noise, noiseSlope, hold, reach, kSnowPoolDepth);
 }
 
 // THE SNOW'S DRAWN TOP over its floor (mm) at a place, as the ground's corners are lifted: the mound for the depth there (MoundHeight), held by the

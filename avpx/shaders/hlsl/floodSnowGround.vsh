@@ -34,6 +34,7 @@ sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its rea
 
 sampler2D Cells          : register(s3);    // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y; the vertex shader's fourth sampler
 float4 GroundRead        : register(c13);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); y: how far the ground's corners lie over their floor (kLiftOffFloor, mm); z: the map's cell, mm
+float4 Material          : register(c18);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (its grid cell x 1.42; flood_snow_draw.cpp): a corner lifts only that far inside a pool's outline
 
 // THE POOLS AND THE MOUNDS: snowPools.fxh, the same file the pixel shader reads, so the two work out the same pools
@@ -105,9 +106,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // PoolGate says how and why). With the map's way or the stencil there is no gate
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
-    float gate = FineOn.y > 1.5f ? PoolGate(depth, noise, noiseSlope, hold, Pools.x) : 1.0f;
-    float pool = MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz) * cover * shoulder(rimDistance) * gate;
-    float lift = GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz) * cover;
+    // WATER (card_material.h) lies as a flat film over the same pools: the same sums with the film's height in the mound's place and its own depth scale
+    bool water = Material.x > 0.5f;
+    float poolScale = water ? Material.z : kSnowPoolDepth;
+    float gate = FineOn.y > 1.5f ? PoolGateScaled(depth, noise, noiseSlope, hold, Pools.x, poolScale) : 1.0f;
+    float pool = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, hold, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz)) * cover * shoulder(rimDistance) * gate;
+    float lift = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) * hold * shoulder(rimDistance) * gate : GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz)) * cover;
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
