@@ -6155,19 +6155,32 @@ void AvPxRain_DrawOnCard()
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
 	// the last number is the rain's see-through; for snow it is the share of the flakes that are single crystals, 0 to 1
-	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? (float)AvPxWeather_Ask().crystalShare / 100.0f : 32.0f / 255.0f };
+	// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH (card_material.h AvPxRain_LookFor): how many times over the drops are drawn and how much of a streak is seen, from
+	// the mm an hour the card is fed (or the launch word's). Snow's flakes are not part of it: once, as they were
+	AvPxRainLook const rainLook = AvPxRain_LookFor(snow ? 0.0 : AvPxRain_LookMmPerHour(AvPxCardWater_RainMmPerHour()));
+	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? (float)AvPxWeather_Ask().crystalShare / 100.0f : rainLook.alpha };
+
+	if (!snow)
+	{
+		// said in the log when it changes (a new level, or the first frame), so a run shows which rain it drew
+		static int saidPasses = 0;
+		static float saidAlpha = 0.0f;
+
+		if (saidPasses != rainLook.passes || saidAlpha != rainLook.alpha)
+		{
+			saidPasses = rainLook.passes;
+			saidAlpha = rainLook.alpha;
+			LogString("AvPx rain: drawn as " + std::to_string((int)AvPxRain_LookMmPerHour(AvPxCardWater_RainMmPerHour())) + " mm an hour (the card fills with "
+			          + std::to_string((int)AvPxCardWater_RainMmPerHour()) + "; 0: not water on the card, the rain as it always was): the drops " + std::to_string(rainLook.passes)
+			          + " times over, a streak seen at " + std::to_string((int)(rainLook.alpha * 255.0f + 0.5f)) + " of 255");
+		}
+	}
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
 
-	// THE RAIN'S COLOUR is the sky the water mirrors, under the same sky's light as the water on the ground (rain.vsh Sky c41; the snow's own shader keeps its
-	// flakes' sizes in that register and is given them below)
-	if (!snow)
-	{
-		float const sky[4] = { kAvPxWaterSkyLight, 0.0f, 0.0f, 0.0f };
-
-		device->SetVertexShaderConstantF(41, sky, 1);
-	}
+	// (THE RAIN'S COLOUR, the sky the water mirrors under the same sky's light as the water on the ground, goes to rain.vsh's Sky c41 with each drawing below; the snow's
+	// own shader keeps its flakes' sizes in that register and is given them below)
 
 	// THE DOORS: how shut each of the level's doors is, c9 up (Dietrich's AvPxRainDoors_Fill: every slot written, one with no door reads 1)
 	float doors[AvPxRainDoors::kMost][4];
@@ -6234,16 +6247,29 @@ void AvPxRain_DrawOnCard()
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-		for (int r = 0; r < (int)rainOnScreen.size() && r < AvPxRainModuleCount; r++)
-		{
-			AvPxRainModule const &rain = AvPxRainModules[r];
+		// once for the rain as it always was; heavier rain draws the same drops again, each time moved further down their own columns (rainLook, above). Snow: once
+		int const passes = snow ? 1 : rainLook.passes;
 
-			if (!rainOnScreen[(size_t)r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > rainWorldPool - rain.firstDrop)
+		for (int pass = 0; pass < passes && pass < kAvPxRainMostPasses; pass++)
+		{
+			if (!snow)
 			{
-				continue;
+				float const sky[4] = { kAvPxWaterSkyLight, AvPxRain_PassShift(pass), 0.0f, 0.0f };
+
+				device->SetVertexShaderConstantF(41, sky, 1);
 			}
 
-			device->DrawPrimitive(D3DPT_TRIANGLELIST, (UINT)rain.firstDrop * 3, (UINT)rain.drops);
+			for (int r = 0; r < (int)rainOnScreen.size() && r < AvPxRainModuleCount; r++)
+			{
+				AvPxRainModule const &rain = AvPxRainModules[r];
+
+				if (!rainOnScreen[(size_t)r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > rainWorldPool - rain.firstDrop)
+				{
+					continue;
+				}
+
+				device->DrawPrimitive(D3DPT_TRIANGLELIST, (UINT)rain.firstDrop * 3, (UINT)rain.drops);
+			}
 		}
 
 		ChangeZWriteEnable(ZWRITE_ENABLED);

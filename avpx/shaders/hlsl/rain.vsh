@@ -9,6 +9,8 @@
 // ITS COLOUR IS THE WATER'S SKY (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to both readings,
 // colour and amount: "Both"). A drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on the ground takes), where
 // it was flat white: the rain looks like the water it makes.
+// ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH (the same words): heavier rain draws these same drops more than once, each time moved further down their own columns
+// (Sky.y), and less see-through (Look.w); card_material.h AvPxRain_LookFor has the numbers.
 
 #include "snowLight.fxh"   // the sky the water mirrors, and its light
 
@@ -35,7 +37,8 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the camera's x, y and z in the world; w: the time, in seconds
 float4 Look              : register(c8);    // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this
                                             // far; w: the streak's see-through, 0 to 1
-float4 Sky               : register(c41);   // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight)
+float4 Sky               : register(c41);   // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight); y: how far down its column
+                                            // this drawing's drops are moved, as a share of the fall, 0 to 1 (0 the first time; AvPxRain_PassShift)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); slot s is Doors[s - 1]
 
 VS_OUTPUT vs_main(in VS_INPUT In)
@@ -44,7 +47,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     float fall  = In.Column.w - In.Column.z;                // more than 0 for a drop that was made
     float speed = max(In.Drop.x, 1.0f);
-    float down  = frac(Camera.w * speed / max(fall, 1.0f) + In.Drop.y) * fall;
+    float down  = frac(Camera.w * speed / max(fall, 1.0f) + In.Drop.y + Sky.y) * fall;
     float corner = floor(In.Drop.z);
     float rank   = frac(In.Drop.z);
 

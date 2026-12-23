@@ -263,6 +263,107 @@ inline bool AvPxCardMaterial_ReadClear(const char *text, double *value)
 // it (rain.vsh Sky.x), so the two are lit alike. One number until the level's own hour and sky feed it
 float const kAvPxWaterSkyLight = 0.85f;
 
+// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to
+// both readings, colour and amount: "Both"). The drops in the air were one pool for the level at one see-through, whatever the build-up's multiplier: a flood that filled a
+// hundred times faster fell out of the same thin rain. Now the rain's look is worked out from the millimetres an hour the card really fills with
+// (avpx_weather_buildup.h AvPxCardWater_RainMmPerHour): at the table's own 50 (heavy rain) it is drawn as it always was, and each time that DOUBLES it gets heavier, two ways:
+//   MORE DROPS: the level's pool is all in use at 50 (Stranded: 131,040 of AvPx's 131,072), so the same drops are drawn again, each time further down their own
+//   columns (rain.vsh Sky.y), one more time for every two doublings, at most kAvPxRainMostPasses times. A drop still starts at the sky and stops at its roof or floor.
+//   MORE SEEN: each streak is less see-through, a sixth more for every doubling, at most twice.
+// The numbers are ours, and a look's, not a count of real drops (real heavy rain is hundreds of drops in every cubic metre). Rain that is not water on the card keeps
+// the look it always had.
+struct AvPxRainLook
+{
+	int passes;    // how many times over the level's drops are drawn, 1 to kAvPxRainMostPasses
+	float alpha;   // how much of a streak is seen, 0 to 1
+};
+
+double const kAvPxRainLookFrom = 50.0;       // mm an hour: the rain drawn as it always was (once, at 32 of 255)
+int const kAvPxRainLookMost = 180000;        // mm an hour: the most the card can fill with (50 at the build-up's highest multiplier, 3600)
+int const kAvPxRainMostPasses = 6;
+float const kAvPxRainAlpha = 32.0f / 255.0f; // the streak's see-through as it always was
+
+// The look for a rain of this many mm an hour. Anything that is not a number above 50 (0 for "not water on the card", a negative, not a number at all) gets the look it always had
+inline AvPxRainLook AvPxRain_LookFor(double mmPerHour)
+{
+	AvPxRainLook look = { 1, kAvPxRainAlpha };
+
+	if (!(mmPerHour > kAvPxRainLookFrom))
+	{
+		return look;
+	}
+
+	// how many times 50 doubles into it, whole doublings only, counted by halving (never more than 12 turns, whatever comes in)
+	int doublings = 0;
+
+	for (double times = mmPerHour / kAvPxRainLookFrom; times >= 2.0 && doublings < 12; times /= 2.0)
+	{
+		doublings++;
+	}
+
+	int const passes = 1 + doublings / 2;
+	float const stronger = 1.0f + (float)doublings / 6.0f;
+
+	look.passes = passes < kAvPxRainMostPasses ? passes : kAvPxRainMostPasses;
+	look.alpha = kAvPxRainAlpha * (stronger < 2.0f ? stronger : 2.0f);
+	return look;
+}
+
+// HOW FAR DOWN ITS COLUMN a pass's drops are moved, as a share of the fall, 0 to 1: the first pass not at all, each next one by the golden share more (0.618...), which never
+// lands two passes' drops together and never lines them up evenly
+inline float AvPxRain_PassShift(int pass)
+{
+	if (pass <= 0 || pass >= kAvPxRainMostPasses)
+	{
+		return 0.0f;
+	}
+
+	float const shift = (float)pass * 0.618034f;
+
+	return shift - (float)(int)shift;
+}
+
+// THE RAIN DRAWN AS ANOTHER RAIN, -dev -renderrainlook=N: N whole mm an hour, kAvPxRainLookFrom to kAvPxRainLookMost; the rain in the air is then drawn as that rain, whatever
+// the card fills with (the flood itself does not change). For seeing one flood under several rains. The range is ours. Anything else leaves it following the card, and the
+// log says why. -1: not asked
+inline double &AvPxRain_LookAsked()
+{
+	static double look = -1.0;
+	return look;
+}
+
+// reads N: one to six digits and nothing else before a space, a tab or the end (no sign, no point), kAvPxRainLookFrom to kAvPxRainLookMost; false, and nothing set, for
+// anything else (a launch word is outside input)
+inline bool AvPxRain_ReadLook(const char *text, double *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 6 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number < (int)kAvPxRainLookFrom || number > kAvPxRainLookMost)
+	{
+		return false;
+	}
+
+	*value = (double)number;
+	return true;
+}
+
+// The rain the drops are drawn as, in mm an hour: what the launch word asked, else what the card fills with (0 when it is not water on the card)
+inline double AvPxRain_LookMmPerHour(double cardFillsWith)
+{
+	return AvPxRain_LookAsked() > 0.0 ? AvPxRain_LookAsked() : cardFillsWith;
+}
+
 // HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (asked for in these words, relayed 2026-12-23: "The shaky trhough the water is what shwos it's speed at
 // low alpha/high transparency", "When I see through moving water I want to see the fresnel effect"): N whole pixels, the table's shakePixels (40) when not said: how far a
 // ripple at its steepest moves the floor's picture, a metre from the eye, on a screen 1080 lines high. A bigger number shakes more; 0 and the floor is still (and the frame

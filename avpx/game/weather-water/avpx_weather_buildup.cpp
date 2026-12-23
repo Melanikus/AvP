@@ -4375,6 +4375,13 @@ bool AvPxCardWater_On()
 	return waterMaterial;
 }
 
+double AvPxCardWater_RainMmPerHour()
+{
+	// rate is what the card is fed each second (Make: the water's own rain times the multiplier, over 3600), so this is that same number by the hour, to the nearest
+	// whole mm: the division and the multiplication back can leave it a hair under, and a look that steps at each doubling must not miss its step for that
+	return waterMaterial && waterRainMmPerHour > 0.0 ? (double)(long long)(rate * 3600.0 + 0.5) : 0.0;
+}
+
 int AvPxCardMaterial_Now()
 {
 	return cardMaterialKind;

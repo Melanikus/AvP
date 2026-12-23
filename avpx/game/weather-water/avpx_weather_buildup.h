@@ -320,5 +320,9 @@ void AvPxBuildUp_Step(double seconds);
 // leaves out what is snow's alone (the wall coat, the balls, the stream, the prints and the old flood layer's own drawing)
 bool AvPxCardWater_On();
 
+// The rain this level's card water fills with, in mm an hour: the table's own rain times the build-up's multiplier, the very number the card is fed (0 when the level's
+// build-up is not water on the card). The rain drawn in the air reads it, so the two go together (card_material.h AvPxRain_LookFor)
+double AvPxCardWater_RainMmPerHour();
+
 // The card material in use this level (card_material.h): snow unless water was asked for and could be had
 int AvPxCardMaterial_Now();

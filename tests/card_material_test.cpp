@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 
+#include <limits>
 #include <string>
 
 #include "card_material.h"
@@ -68,6 +69,21 @@ static Answer Shake(char const *text)
 	Answer a = { false, -77.0 };
 	a.read = AvPxCardMaterial_ReadShake(text, &a.value);
 	return a;
+}
+
+static Answer RainLook(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxRain_ReadLook(text, &a.value);
+	return a;
+}
+
+// a rain's look is this many times over, at this much of 255 seen
+static bool Looks(double mmPerHour, int passes, int of255)
+{
+	AvPxRainLook const look = AvPxRain_LookFor(mmPerHour);
+
+	return look.passes == passes && (int)(look.alpha * 255.0f + 0.5f) == of255;
 }
 
 static Answer Mirror(char const *text)
@@ -198,6 +214,70 @@ int main()
 		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
 
 		Check(AvPxCardMaterial_IsWater(kAvPxCardMaterialWater) && AvPxCardMaterial_IsWater(kAvPxCardMaterialWaterPairs) && !AvPxCardMaterial_IsWater(kAvPxCardMaterialSnow), "water and waterpairs are water; snow is not");
+	}
+
+	printf("\nThe rain seen follows the rain the card fills with\n");
+	{
+		Check(Looks(50.0, 1, 32), "50 mm an hour (the table's own rain, the build-up at x1): once, at 32 of 255, as it always was");
+		Check(Looks(0.0, 1, 32) && Looks(-500.0, 1, 32) && Looks(49.0, 1, 32), "0 (not water on the card), a negative and 49: the same");
+		Check(Looks(std::numeric_limits<double>::quiet_NaN(), 1, 32), "not a number: the same");
+		Check(Looks(99.0, 1, 32) && Looks(100.0, 1, 37), "under one doubling nothing changes; at one (x2) a streak is a sixth more seen, still once");
+		Check(Looks(200.0, 2, 43) && Looks(399.0, 2, 43), "two doublings (x4): twice over, and it holds until the next");
+		Check(Looks(800.0, 3, 53), "four doublings (x16): three times over");
+		Check(Looks(5000.0, 4, 64), "x100, six whole doublings: four times over, a streak twice as seen");
+		Check(Looks(10000.0, 4, 64) && Looks(12800.0, 5, 64), "x200 is still four; x256 is five; a streak never more than twice as seen");
+		Check(Looks(51200.0, 6, 64) && Looks(180000.0, 6, 64), "x1024 and the highest multiplier, x3600: six times over, the most");
+		Check(Looks(1e300, 6, 64) && Looks(std::numeric_limits<double>::infinity(), 6, 64), "a number far past any rain, and one without end: the most, and the count ends");
+
+		bool heavierNeverLighter = true;
+		AvPxRainLook last = AvPxRain_LookFor(50.0);
+
+		for (int mm = 50; mm <= kAvPxRainLookMost; mm += 50)
+		{
+			AvPxRainLook const now = AvPxRain_LookFor((double)mm);
+
+			heavierNeverLighter = heavierNeverLighter && now.passes >= last.passes && now.alpha >= last.alpha && now.passes >= 1 && now.passes <= kAvPxRainMostPasses;
+			last = now;
+		}
+
+		Check(heavierNeverLighter, "every multiplier from x1 to x3600: more rain never looks like less, and the drops are drawn 1 to 6 times");
+
+		// each drawing's drops are moved down their columns by its own share, never the same as another's
+		bool apart = Near(AvPxRain_PassShift(0), 0.0);
+
+		for (int a = 0; a < kAvPxRainMostPasses; a++)
+		{
+			float const shiftA = AvPxRain_PassShift(a);
+
+			apart = apart && shiftA >= 0.0f && shiftA < 1.0f;
+
+			for (int b = a + 1; b < kAvPxRainMostPasses; b++)
+			{
+				float const between = fabsf(shiftA - AvPxRain_PassShift(b));
+
+				apart = apart && between > 0.05f && between < 0.95f;
+			}
+		}
+
+		Check(apart, "the first drawing's drops are not moved; every other's are moved by a share of the fall at least a twentieth from every other's (round the column too)");
+		Check(Near(AvPxRain_PassShift(-1), 0.0) && Near(AvPxRain_PassShift(kAvPxRainMostPasses), 0.0) && Near(AvPxRain_PassShift(2147483647), 0.0), "a drawing that is none of the six is not moved");
+	}
+
+	printf("\n-renderrainlook=N\n");
+	{
+		Check(Takes(RainLook("50"), 50.0) && Takes(RainLook("5000"), 5000.0) && Takes(RainLook("180000"), 180000.0), "50 (the least), 5000 and 180000 (the most) read");
+		Check(Takes(RainLook("5000 -x"), 5000.0) && Takes(RainLook("5000\t-x"), 5000.0) && Takes(RainLook("000050"), 50.0), "a space or a tab after the number ends it; 000050 reads 50");
+		Check(Refuses(RainLook("49")) && Refuses(RainLook("0")) && Refuses(RainLook("180001")) && Refuses(RainLook("999999")), "49, 0, 180001 and 999999 are out of 50 to 180000: refused, the value untouched");
+		Check(Refuses(RainLook("1800000")) && Refuses(RainLook("0000050")), "seven digits are refused");
+		Check(Refuses(RainLook("-50")) && Refuses(RainLook("50.5")) && Refuses(RainLook("50mm")) && Refuses(RainLook("5e3")), "-50, 50.5, 50mm and 5e3 are refused");
+		Check(Refuses(RainLook("")) && Refuses(RainLook(nullptr)) && Refuses(RainLook("heavy")), "an empty text, no text and a word are refused");
+
+		double const before = AvPxRain_LookAsked();
+
+		Check(before < 0.0 && Near(AvPxRain_LookMmPerHour(5000.0), 5000.0) && Near(AvPxRain_LookMmPerHour(0.0), 0.0), "not asked: the rain is drawn as what the card fills with");
+		AvPxRain_LookAsked() = 800.0;
+		Check(Near(AvPxRain_LookMmPerHour(5000.0), 800.0) && Near(AvPxRain_LookMmPerHour(0.0), 800.0), "asked: drawn as the asked rain, whatever the card fills with");
+		AvPxRain_LookAsked() = before;
 	}
 
 	printf("\nA kind that is none of them\n");

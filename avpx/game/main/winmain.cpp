@@ -1100,6 +1100,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardshake= takes a whole number of pixels from 0 to " + std::to_string(kAvPxCardMostShake) + ", so the shake stays the table's");
 			}
 		}
+		// THE RAIN DRAWN AS ANOTHER RAIN, -dev -renderrainlook=N (card_material.h; whole mm an hour, 50 to 180000; when not said or not such a number the rain follows what the card fills with; the log says which)
+		if (char const *const rainLookSwitch = devNumber("-renderrainlook="))
+		{
+			double rainLook = 0.0;
+
+			if (AvPxRain_ReadLook(rainLookSwitch + strlen("-renderrainlook="), &rainLook))
+			{
+				AvPxRain_LookAsked() = rainLook;
+				LogString("card material: the rain in the air is drawn as " + std::to_string((int)rainLook) + " mm an hour (-renderrainlook=), whatever the card fills with");
+			}
+			else
+			{
+				LogString("card material: -renderrainlook= takes a whole number of mm an hour from " + std::to_string((int)kAvPxRainLookFrom) + " to " + std::to_string(kAvPxRainLookMost) + ", so the rain follows what the card fills with");
+			}
+		}
 		// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N (card_material.h; whole percent, 0 to 100, the table's 100 when not said or not such a number; the log says which)
 		if (char const *const mirrorSwitch = devNumber("-rendercardmirror="))
 		{
