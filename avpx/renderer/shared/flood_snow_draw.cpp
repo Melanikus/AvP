@@ -2212,9 +2212,10 @@ namespace
 		}
 
 		// THE FALL'S SHAPE, a lip at a time (asked for in these words, relayed: "Veis with 2 faces in a wedge shape instead of 1 flush with the geometry").
-		// Where a listed wall's top edge lies under the lip (the build-up's wall tops, avpx_weather_buildup.h: the one list the stacked faces read too), the
-		// veil runs DOWN THAT WALL'S FACE, kCurtainStandOff off it, and on down the faces stacked under it, to the ground at the wall's foot; where the last
-		// face ends above the ground it falls free from that face's bottom. A face that leans out over its own foot (an overhang) is not run down: off an
+		// Where a face's top edge lies under the lip (the build-up's wall tops, avpx_weather_buildup.h: the listed walls', the list the stacked faces read too,
+		// and the bare faces': a roof's fascia, a beam's side, which most lips hang over), the veil runs DOWN THAT FACE, kCurtainStandOff off it, and on down
+		// the faces stacked under it, to the ground at the wall's foot; where the last face ends above the ground (a fascia, a beam) it falls free from that
+		// face's bottom. A face that leans out over its own foot (an overhang) is not run down: off an
 		// overhang, and where no wall lies under the lip, the veil hangs FREE on the fall's own path (out by the drift, down as the time squared), as before.
 		// A lip is one or the other whole, by its middle, so its sheet is one flat piece on its wall.
 		// The shape is a PROFILE seen along the wall's top edge: kCurtainRows + 1 points, each how far out from the edge's line and how high (against the bare
@@ -2232,24 +2233,44 @@ namespace
 			double footY = 0;                          // the bare ground's y at the foot
 		};
 
-		// a wall's face: its unit normal turned to its open side (y grows down: a normal with y over 0 looks down), and its lowest y; false for a face of no area
-		auto faceOf = [](AvPxBuildUpWall const &w, double *nx, double *ny, double *nz, double *bottom) -> bool
+		// THE FACE UNDER A TOP EDGE (a listed wall's, or a bare face's: avpx_weather_buildup.h): its unit normal turned to its open side (y grows down: a normal
+		// with y over 0 looks down), its lowest y, and its way out, flat and unit; false for a number that names no face, a face of no area or one with no way out
+		auto faceUnder = [](AvPxBuildUpWallTop const &e, double *nx, double *ny, double *nz, double *bottom, double *outX, double *outZ) -> bool
 		{
-			if (w.corners < 3 || w.corners > kAvPxBuildUpFloorMostCorners)
+			int corners = 0, wayX = 0, wayZ = 0;
+			int const *cx = nullptr, *cy = nullptr, *cz = nullptr;
+
+			if (e.wall >= 0 && (size_t)e.wall < AvPxBuildUpWalls.size())
+			{
+				AvPxBuildUpWall const &w = AvPxBuildUpWalls[(size_t)e.wall];
+				corners = w.corners; cx = w.x; cy = w.y; cz = w.z; wayX = w.outX; wayZ = w.outZ;
+			}
+			else if (e.wall < 0 && e.wall >= -kAvPxBuildUpMostBareFaces && (size_t)(-1 - e.wall) < AvPxBuildUpBareFaces.size())
+			{
+				AvPxBuildUpBareFace const &b = AvPxBuildUpBareFaces[(size_t)(-1 - e.wall)];
+				corners = b.corners; cx = b.x; cy = b.y; cz = b.z; wayX = b.outX; wayZ = b.outZ;
+			}
+
+			double const flat = sqrt((double)wayX * (double)wayX + (double)wayZ * (double)wayZ);
+
+			if (corners < 3 || corners > kAvPxBuildUpFloorMostCorners || !(flat >= 500.0))
 			{
 				return false;
 			}
 
-			double x = 0.0, y = 0.0, z = 0.0;
-			*bottom = (double)w.y[0];
+			*outX = (double)wayX / flat;
+			*outZ = (double)wayZ / flat;
 
-			for (int i = 0; i < w.corners; i++)
+			double x = 0.0, y = 0.0, z = 0.0;
+			*bottom = (double)cy[0];
+
+			for (int i = 0; i < corners; i++)
 			{
-				int const j = (i + 1) % w.corners;
-				x += ((double)w.y[i] - (double)w.y[j]) * ((double)w.z[i] + (double)w.z[j]);
-				y += ((double)w.z[i] - (double)w.z[j]) * ((double)w.x[i] + (double)w.x[j]);
-				z += ((double)w.x[i] - (double)w.x[j]) * ((double)w.y[i] + (double)w.y[j]);
-				*bottom = std::max(*bottom, (double)w.y[i]);
+				int const j = (i + 1) % corners;
+				x += ((double)cy[i] - (double)cy[j]) * ((double)cz[i] + (double)cz[j]);
+				y += ((double)cz[i] - (double)cz[j]) * ((double)cx[i] + (double)cx[j]);
+				z += ((double)cx[i] - (double)cx[j]) * ((double)cy[i] + (double)cy[j]);
+				*bottom = std::max(*bottom, (double)cy[i]);
 			}
 
 			double const length = sqrt(x * x + y * y + z * z);
@@ -2259,7 +2280,7 @@ namespace
 				return false;
 			}
 
-			double const side = (x * (double)w.outX + z * (double)w.outZ) < 0.0 ? -1.0 : 1.0;
+			double const side = (x * (double)wayX + z * (double)wayZ) < 0.0 ? -1.0 : 1.0;
 			*nx = side * x / length;
 			*ny = side * y / length;
 			*nz = side * z / length;
@@ -2287,16 +2308,12 @@ namespace
 			bool reachedGround = false, rock = false;
 			double groundY = (double)l.footY;
 
-			if (AvPxBuildUp_WallTopNear(mx, my, mz, (double)kCurtainWallReach, &top) && top.wall >= 0 && (size_t)top.wall < AvPxBuildUpWalls.size())
+			if (AvPxBuildUp_WallTopNear(mx, my, mz, (double)kCurtainWallReach, &top))
 			{
-				AvPxBuildUpWall const &first = AvPxBuildUpWalls[(size_t)top.wall];
-				double const flat = sqrt((double)first.outX * (double)first.outX + (double)first.outZ * (double)first.outZ);
 				double nx = 0.0, ny = 0.0, nz = 0.0, bottom = 0.0;
 
-				if (flat >= 500.0 && faceOf(first, &nx, &ny, &nz, &bottom))
+				if (faceUnder(top, &nx, &ny, &nz, &bottom, &p.outX, &p.outZ))
 				{
-					p.outX = (double)first.outX / flat;
-					p.outZ = (double)first.outZ / flat;
 					p.ax = top.ax; p.ay = top.ay; p.az = top.az;
 					p.bx = top.bx; p.by = top.by; p.bz = top.bz;
 
@@ -2338,8 +2355,10 @@ namespace
 							AvPxBuildUpWallTop under = {};
 							double const wx = edgeX + p.outX * (pieceOut[faces] - (double)kCurtainStandOff), wz = edgeZ + p.outZ * (pieceOut[faces] - (double)kCurtainStandOff);
 
-							if (!AvPxBuildUp_WallTopNear(wx, pieceY[faces], wz, (double)kCurtainStackReach, &under) || under.wall < 0 || (size_t)under.wall >= AvPxBuildUpWalls.size() ||
-							    under.wall == lastWall || !faceOf(AvPxBuildUpWalls[(size_t)under.wall], &nx, &ny, &nz, &bottom))
+							double underOutX = 0.0, underOutZ = 0.0;   // (the profile keeps the first face's way out)
+
+							if (!AvPxBuildUp_WallTopNear(wx, pieceY[faces], wz, (double)kCurtainStackReach, &under) || under.wall == lastWall ||
+							    !faceUnder(under, &nx, &ny, &nz, &bottom, &underOutX, &underOutZ))
 							{
 								break;
 							}

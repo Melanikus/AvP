@@ -116,13 +116,29 @@ extern std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
 
 // THE WALLS' TOP EDGES (avpx_weather_buildup.cpp THE STACKED FACES): each edge of a listed wall whose two ends lie within 50 of its top, made once a
 // level with the walls, stacked faces too: its two ends (world mm), its wall's place in AvPxBuildUpWalls, and the ground under each end (its footY there).
-// The stacking stands faces on them, and the stream's columns run down the face under one (AvPxBuildUp_WallTopNear), so both read the one list
+// The stacking stands faces on them, and the stream's columns run down the face under one (AvPxBuildUp_WallTopNear), so both read the one list.
+// After the stacking, THE BARE FACES' top edges are added (below): wall is then under 0, -1 less the face's place in AvPxBuildUpBareFaces, and the ground
+// under both ends is the open ground in front of the face
 struct AvPxBuildUpWallTop
 {
 	int ax, ay, az, bx, by, bz;
 	int wall;
 	int groundA, groundB;
 };
+
+// THE BARE FACES (2026-12-23, for the dusty stream's veil alone: "flush with the geometry"): the steep faces whose lowest edge stands in the air over the open
+// ground in front and that stand on no listed wall (a roof's fascia, a beam's side), doors' frames left out. They are no walls: no side snow lies on them.
+// But a veil that leaves the edge over one runs down it, so their corners and their way out (flat, toward the open side, in 1/1000) are kept
+int const kAvPxBuildUpMostBareFaces = 16384;
+
+struct AvPxBuildUpBareFace
+{
+	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
+	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
+	int outX, outZ;
+};
+
+extern std::vector<AvPxBuildUpBareFace> AvPxBuildUpBareFaces;
 
 extern std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
 
