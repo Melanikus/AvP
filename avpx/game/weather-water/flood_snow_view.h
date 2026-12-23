@@ -576,6 +576,15 @@ namespace FloodSnow
 
 					if (own < 0)
 					{
+						// A ROCK'S FACE (module under 0) is laid in EVERY cell its box meets, ground or none. The cells down a steep face have no ground of
+						// their own: the build-up's line from the sky passes a face that steep, and under a hill's side finds nothing. With the ground's
+						// test alone a tall face was laid only within a cell of its top and of its foot: a stepped wedge of snow on a bare face (seen from
+						// a way off, behind a nearer rock, it was taken for a sheet standing in the air)
+						if (everyFloor && f.module < 0)
+						{
+							perLaid[at].push_back(fi);
+						}
+
 						continue;
 					}
 
