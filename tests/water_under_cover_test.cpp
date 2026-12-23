@@ -414,6 +414,25 @@ int main()
 		Check(AvPxUnderCover_DoorOfCell(true, true, 33, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, -1, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, 2147483647, 32) == 0, "a door's number past the most, or under 1: none (Tao 3: the number comes from the level)");
 	}
 
+	printf("which sheet holds the water round a place (the look under the water)\n");
+	{
+		// a roof's top at y -3000, the room's floor under it (y grows down); the look's margin 300
+		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -1500.0, 300.0) == 1, "an eye in the room, a metre and a half under the roof's top: the second sheet");
+		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -3200.0, 300.0) == 0 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2800.0, 300.0) == 0,
+			"an eye over the roof, or within the margin under its top (in the roof's own puddle): the first sheet");
+		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2699.0, 300.0) == 1 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2700.0, 300.0) == 0, "the two hand over exactly at the margin");
+		Check(AvPxUnderCover_SheetOfPlace(true, 0.0, false, 500.0, 300.0) == 0, "a cell with no ground under cover: the first sheet, wherever the eye is");
+		Check(AvPxUnderCover_SheetOfPlace(false, 0.0, true, -100.0, 300.0) == 1, "a cell with a ground under cover and none under the sky: the second");
+		double const none = sqrt(-1.0);
+		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, none, 300.0) == 0 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -1500.0, none) == 0
+			&& AvPxUnderCover_SheetOfPlace(true, none, true, -1500.0, 300.0) == 1, "a place or a margin that is no number: the first sheet; a first ground that is none counts as no first ground");
+		std::string const look = ReadSourceFile("avpx/game/weather-water/underwater_view.cpp");
+		Check(look.find("bool const eyeUnderCover = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], 2.0 * (double)kCardReach) == 1;") != std::string::npos
+			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, eyeUnderCover);") != std::string::npos
+			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, false);") != std::string::npos,
+			"the look asks the sheet the eye is in, by twice its own reach; the rain keeps the first sheet");
+	}
+
 	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");
 	{
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh");
