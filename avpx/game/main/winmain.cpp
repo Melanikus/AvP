@@ -1070,7 +1070,7 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
-		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 30 when not said or not such a number; the log says which)
+		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 5 when not said or not such a number; the log says which)
 		if (char const *const clearSwitch = devNumber("-rendercardclear="))
 		{
 			double clear = 0.0;

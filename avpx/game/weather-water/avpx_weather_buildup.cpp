@@ -1280,7 +1280,6 @@ namespace
 		card.capMm = waterMaterial ? (float)numbers.capMm : 0.0f;
 		card.waveMm = waterMaterial ? (float)(AvPxCardMaterial_WaveAsked() >= 0.0 ? AvPxCardMaterial_WaveAsked() : numbers.waveMm) : 0.0f;   // the launch word's, else the table's
 		card.shallowCover = waterMaterial ? (float)((AvPxCardMaterial_ClearAsked() >= 0.0 ? AvPxCardMaterial_ClearAsked() : numbers.shallowPercent) / 100.0) : 0.0f;   // the launch word's, else the table's
-		card.foamMms = (float)numbers.foamMms;
 		card.cellMm = (float)m.cellSize;
 		card.cells.resize(cells * 4u);
 		card.lips.assign(cells * 4u, -1.0f);

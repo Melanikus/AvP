@@ -3573,7 +3573,7 @@ void AvPxFloodSnow_DrawOnCard()
 				}
 
 				AvPxBuildUpCard const &cardInputs = AvPxBuildUpCardInputs;
-				float const fluxLook[4] = { groundFlux ? 1.0f : 0.0f, cardInputs.stepSeconds > 0.0f ? cardInputs.cellMm / cardInputs.stepSeconds : 0.0f, cardInputs.movingMms, cardInputs.foamMms };
+				float const fluxLook[4] = { groundFlux ? 1.0f : 0.0f, cardInputs.stepSeconds > 0.0f ? cardInputs.cellMm / cardInputs.stepSeconds : 0.0f, cardInputs.movingMms, 0.0f };
 				device->SetTexture(5, groundFlux);
 				device->SetPixelShaderConstantF(10, fluxLook, 1);
 				float const fluxMore[4] = { cardInputs.sheenFromMms, cardInputs.capMm, cardInputs.shallowCover, 0.0f };   // floodSnowSnow.psh's FluxMore c11: the sheen's own floor; the most water a cell holds; the shallowest water's cover

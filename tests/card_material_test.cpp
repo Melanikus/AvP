@@ -145,7 +145,7 @@ int main()
 		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0 && water.damp == 0.0 && water.fluxSpread > 0.0 && water.fluxSpread < 0.25, "water: roughness, rain, no damp (no momentum: the pools shivered with it) and a pipe's share under the stability limit 0.25");
 
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
-		Check(Near(water.shallowPercent, 30.0) && Near(pairs.shallowPercent, 30.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 30% of its floor, within the word's range; none for snow");
+		Check(Near(water.shallowPercent, 5.0) && Near(pairs.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 5% of its floor, within the word's range; none for snow");
 		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
 		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
 

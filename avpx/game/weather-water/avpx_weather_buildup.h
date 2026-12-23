@@ -251,7 +251,7 @@ struct AvPxBuildUpCard
 	float sheenFromMms = 0.0f;    // mm a second: a thin sheet at least this fast is drawn as a sheen (card_material.h)
 	float capMm = 0.0f;           // WATER: mm a cell holds at most (card_material.h capMm): the top of the colour view's depth ramp
 	float shallowCover = 0.0f;    // WATER: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
-	float movingMms = 0.0f, foamMms = 0.0f;   // mm a second: moving water from, and foam from (for the drawing)
+	float movingMms = 0.0f;   // mm a second: moving water from (for the drawing)
 	float cellMm = 0.0f;          // the map's cell, mm (the drawing's speed: the net outflow over the depth x cell / step)
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
 	double seconds = 0.0;         // the build-up's own time when the card's steps were last added: a card that starts again (a lost device) starts there

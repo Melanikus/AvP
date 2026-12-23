@@ -107,25 +107,17 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // PoolGate says how and why). With the map's way or the stencil there is no gate
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
-    // WATER (card_material.h) lies as a flat film, the film's height in the mound's place and its own depth scale, with NO puddle pattern: the noise is 0 for it, as at
-    // the pixels (floodSnowSnow.psh says why), so its film is as high as its water everywhere and has no lumps. Snow's noise is untouched
+    float gate = FineOn.y > 1.5f ? PoolGate(depth, noise, noiseSlope, hold, Pools.x) : 1.0f;
+    float pool = MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz) * cover * shoulder(rimDistance) * gate;
+    float lift = GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz) * cover;
+    // WATER (card_material.h) has its own top, and ONE function says where it stands (snowPools.fxh WaterGroundLift): the flat film over the same pools, and a pool's
+    // level where the cells hold one. Whatever must meet the water's top reads that function, so it is the ground's own
     bool water = Material.x > 0.5f;
-    noise = water ? 0.0f : noise;
-    noiseSlope = water ? float2(0.0f, 0.0f) : noiseSlope;
-    float poolScale = water ? Material.z : kSnowPoolDepth;
-    float gate = FineOn.y > 1.5f ? PoolGateScaled(depth, noise, noiseSlope, hold, Pools.x, poolScale) : 1.0f;
-    float pool = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, hold, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz)) * cover * shoulder(rimDistance) * gate;
-    float lift = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) * hold * shoulder(rimDistance) * gate : GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz)) * cover;
-    // A POOL STANDS LEVEL AND AS DEEP AS IT IS (snowPools.fxh ReadCardWaterTop says why): where the cells hold a pool's water, the corner is lifted from its floor
-    // to the pool's level, with no cap, no slope's hold and no gate (a level surface is the same over any floor); it comes down only at the end of the ground
-    // (the shoulder), and nothing is lifted where the floor stands over the level: that is the shore. The thin film stays as it was under it
-    if (water && FineOn.w > 0.5f && GroundRead.x > 0.5f)
+
+    if (water)
     {
-        float pooled;
-        float top = ReadCardWaterTop(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, pooled);
-        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover * shoulder(rimDistance);   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
-        pool = max(pool, poolLift);
-        lift = max(lift, poolLift);
+        lift = WaterGroundLift(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, depth, In.Position.xz, hold, rimDistance, Pools.x, FineOn.y > 1.5f ? 1.0f : 0.0f, cover, Material.y, Material.z,
+                               FineOn.w > 0.5f && GroundRead.x > 0.5f ? 1.0f : 0.0f, pool);
     }
 
     // THE WAVES BODIES MAKE MOVE THE SURFACE ITSELF (asked in these words, relayed 2026-12-23: "siren me when we have bodies deforming water"): the corner rises and

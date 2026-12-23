@@ -88,7 +88,7 @@ float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
-float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
+float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second
 float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp; z: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
 sampler2D BodyWaves : register(s6);   // the waves bodies make in the water (snowCardWaves.psh): x how far the surface stands off its level, mm (up is more), a texel a 6 cm square round the player
 float4 WavesPlace : register(c12);   // x, y: the world x and z of that picture's low corner; z: 1 over its side in mm (0: none); w: one texel of it, of its own 0 to 1
@@ -153,15 +153,17 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
-    // WATER IS ONE SHEET, WITH NO PUDDLE PATTERN (asked in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Water flows despite
-    // the white markings on top it seems", then "let's remvoe the white shapes from water only"). Read from the code (a run has yet to show it): the round shapes were
-    // the ground's own puddle pattern (spotNoise: fixed in the world, as the snow's pools are). Thin water showed as round puddles with the thin sheen between them,
-    // and the two hid their floor by different laws, so at a low angle the puddles stood out white on the grey sheen and never moved while the water ran under them.
-    // So water reads no pattern at all: the noise is 0 for it, here and at the corners (floodSnowGround.vsh), and the sheen hides its floor by the same law as any
-    // water (below). SNOW keeps its pools and their blue edges, which show the snow's depth as it builds: its noise is untouched
-    noise = water ? 0.0f : noise;
+    // THE PUDDLE PATTERN SHAPES WHERE THIN WATER GATHERS; NOTHING IS PAINTED ON THE WATER (asked in these words, relayed 2026-12-23: "the pattern we created to make
+    // puddle visibility, it should dictate water shape, not look"; before that "Puddles need to form" and "What are the round shapes in white on my shader?"). The
+    // pattern is the ground's own unevenness (spotNoise: fixed in the world, as the snow's pools are): still thin water stands in its low places first, as puddles that
+    // grow and join as it deepens, and that outline is all the pattern gives. Inside the outline water is drawn as any water: no lighter rim at a puddle's edge, and
+    // its floor hidden by the one law of its depth (below). SNOW keeps its pools and their edges, which show its depth as it builds.
+    // RUNNING WATER WETS THE LUMPS TOO: the faster the water runs, the less the pattern holds it back, and from the sheen's own floor (FluxMore.x) it is one whole
+    // sheet. So where still water meets running water the puddles widen until they join, with no line between the two (the band, 0 to the sheen's floor, is ours).
+    // The corners (floodSnowGround.vsh) know no speed and lift by the whole pattern: under running water they stand a few mm lower than the pixels draw, never higher
+    float still = water && FluxLook.x > 0.5f && FluxMore.x > 0.0f ? 1.0f - smoothstep(0.0f, FluxMore.x, waterSpeed) : 1.0f;
     float poolScale = water ? Material.z : kSnowPoolDepth;
-    float over = PoolOverScaled(depth, noise, hold, poolScale);
+    float over = PoolOverScaled(depth, noise, hold * still, poolScale);
     float spots = smoothstep(-0.06f, 0.06f, over);
     float cover = spots * open;
 
@@ -173,7 +175,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // surface is the shape, so it is read as drawn.
     // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
     float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
-    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
+    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, still, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
     float mound = moundRaw * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
@@ -245,7 +247,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // its floor, so a bank's film is lit as the bank; deep water lies level
     float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
     float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
-    float foam = 0.0f;
 
     // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows. Without a sheen floor (0) the moving line decides
     float ripplesFrom = FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z;
@@ -303,7 +304,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)
     float column = water ? max(depth, In.Pool) : depth;
-    float3 colour = water ? WaterLook(waterNormal, toEye, column, edge, level, Clock.y, foam) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
+    float3 colour = water ? WaterLook(waterNormal, toEye, column, level, Clock.y) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
 
     // THE FLOW VIEW'S COLOUR: flat blue by the card's depth (the colour view's log ramp, 0 to 1) times a pattern of the world's own noise slid along the flow at the TRUE speed (the water's speed,
     // not the look's 0.8 of it): two copies half a period apart (one second), cross-faded so they never stretch; still water has the same pattern, not moving. No light, no fresnel, no gloss,
@@ -337,7 +338,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
     // HOW MUCH THE WATER HIDES ITS FLOOR (asked in these words, relayed 2026-12-23: "we want to make shallow watter more transparent instead never 0%, at most down to 30%
     // visibility and 90% on deep water"; then, asked whether the angle should count: "Alpha", "It is from any angle"): by the water standing here ALONE, from the shallowest's cover
-    // (FluxMore.z: 30%, or -rendercardclear=, after "But 30% might be too much?"; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is ours), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
+    // (FluxMore.z: 5%, after "But 30% might be too much?" and then "the down to 5% alpha thin water", or -rendercardclear=; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is ours), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
     // shallow water seen low hid 70% of its floor. The colour's own darkening with depth is left as it was
     float waterAlpha = lerp(clamp(FluxMore.z, 0.01f, 0.90f), 0.90f, saturate(column / 1000.0f));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift

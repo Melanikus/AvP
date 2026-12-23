@@ -134,11 +134,12 @@ float MoundHeight(float depth, float over, float2 xz)
     return (depth + 1.4f * depth / (1.0f + depth / 150.0f)) * heap * smoothstep(0.0f, 0.4f, over);
 }
 
-// THE WATER'S FILM (card_material.h): flat, no mounds and no heap: the depth over the floor, held to cap (mm), risen from 0 at the pool's line to whole at 0.4 over it. The ground's
-// corners and pixels draw water with this where they draw snow with MoundHeight
+// THE WATER'S FILM (card_material.h): flat, no mounds and no heap: the depth over the floor, held to cap (mm), risen from 0 at the pool's line to whole at 0.2 over it. The ground's
+// corners and pixels draw water with this where they draw snow with MoundHeight. 0.2, not the mounds' 0.4: once the water is as deep as the pool's scale every place is at least 0.2
+// over the line (PoolOverScaled: 1.2 less a noise of at most 1), so from there the film stands as high as its water everywhere and the puddle pattern leaves no lumps in its top
 float FilmHeight(float depth, float over, float cap)
 {
-    return min(depth, cap) * smoothstep(0.0f, 0.4f, over);
+    return min(depth, cap) * smoothstep(0.0f, 0.2f, over);
 }
 
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
@@ -274,6 +275,42 @@ float PoolGate(float depth, float noise, float2 noiseSlope, float hold, float re
 float GroundLift(float depth, float noise, float hold, float v, float gate, float2 xz)
 {
     return MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz) * hold * shoulder(v) * gate;
+}
+
+// THE WATER'S DRAWN TOP over its floor (mm) at a place, as the ground's corners are lifted (card_material.h: where the card's field is water). ONE function, so whatever
+// must meet the water's top (the ground's corners, a veil's foot landing on it) works out the same top:
+//   - THE FILM: the water's own depth over the floor, held to liftCap, standing where the place is over its pool's line. The puddle pattern (spotNoise at the place's
+//     own x and z, read in here so no caller can read another) says WHERE thin water gathers: the noise's low places first, as puddles that grow and join. That is the
+//     pattern's whole part: the water's shape. From poolScale of water on, the film is whole everywhere (FilmHeight);
+//   - A POOL STANDS LEVEL AND AS DEEP AS IT IS (ReadCardWaterTop says why): where the cells hold a pool's water, the place is lifted from its floor to the pool's
+//     level, with no cap, no slope's hold and no gate (a level surface is the same over any floor); it comes down only at the end of the ground (the shoulder), and
+//     nothing is lifted where the floor stands over the level: that is the shore. The thin film stays as it was under it.
+// depthRead, cells, uv, mapSize: the card's depth and cells pictures, the place on them (0 to 1) and their size (ReadCardDepth); floorY: the floor's y at the place (mm,
+// y down); depth: the card's depth there (mm); xz: the place (mm); hold: 1 on flat ground to 0 on a steep floor; v: the distance to the ground's end (mm, shoulder);
+// reach: the widest piece of the cut (mm, PoolGate); gated: 1 with the cut's gate, else 0; cover: 0 to 1, how much of the place is open; liftCap, poolScale: the
+// material's (card_material.h liftCap, poolDepth); levelRead: 1 when the card's depth and cells are there to read a pool's level from, else 0.
+// pool (out): the lift with the slope's hold in the noise and not on the height, which the pixels' clip reads (floodSnowGround.vsh says why)
+float WaterGroundLift(sampler2D depthRead, sampler2D cells, float2 uv, float4 mapSize, float floorY, float depth, float2 xz, float hold, float v, float reach, float gated, float cover,
+                      float liftCap, float poolScale, float levelRead, out float pool)
+{
+    float2 noiseSlope;
+    float noise = spotNoiseAndSlope(xz, noiseSlope);
+    float gate = gated > 0.5f ? PoolGateScaled(depth, noise, noiseSlope, hold, reach, poolScale) : 1.0f;
+    float lift = FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), liftCap) * hold * shoulder(v) * gate * cover;
+
+    pool = FilmHeight(depth, PoolOverScaled(depth, noise, hold, poolScale), liftCap) * cover * shoulder(v) * gate;
+
+    if (levelRead > 0.5f)
+    {
+        float pooled;
+        float top = ReadCardWaterTop(depthRead, cells, uv, mapSize, floorY, pooled);
+        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover * shoulder(v);   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
+
+        pool = max(pool, poolLift);
+        lift = max(lift, poolLift);
+    }
+
+    return lift;
 }
 
 #endif
