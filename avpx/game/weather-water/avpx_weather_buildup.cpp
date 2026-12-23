@@ -506,6 +506,8 @@ namespace
 		return found;
 	}
 
+	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
+
 	// WATER UNDER COVER, STEP 1: FOUND AND LOGGED, NOTHING READS IT YET (water_under_cover.h says what it is for; asked for in these words, relayed 2026-12-23:
 	// "water has maps on all rooms right, may not rain there but it still has a map so water can flow under a bridge (or the inside of the bunker)").
 	// THE SECOND GROUND of a cell is the highest face looking up that lies under the first face the sky's line met there, with at least kUnderCoverRoom of
@@ -611,12 +613,14 @@ namespace
 	// middle (a) to the other (b) at two heights over the HIGHER of the two grounds (top; y grows down), and the level's upright faces near the two cells are
 	// asked whether they cross it (LineMeets): crossed at both heights, a WALL (a shut DOOR when it takes a door's face to close either height); crossed
 	// only at the foot, something low, a KERB the water passes over; crossed only higher up, a lintel or a pipe the water passes under: clear. The heights are
-	// ours: the foot at 5 cm, and 30 cm for what counts as a wall. Past the most tests of a whole level the answer is a wall (nothing passes untested), counted
+	// ours: the foot at 5 cm, and 30 cm for what counts as a wall. Past the most tests of a whole level the answer is a wall (nothing passes untested), counted.
+	// ONLY UPRIGHT FACES ARE ASKED (the level's own kind: AlienWays_KindOf). A steep face that is neither upright nor a floor the snow lies on (a buttress, a
+	// rock's flank) stops nothing here; steepMet counts the pairs where such a face crosses the line at both heights and no wall does, so a run says how often
 	int const kUnderCoverFoot = 50, kUnderCoverKerb = 300;   // mm
 	long long const kUnderCoverMostWallTests = 1LL << 26;    // faces asked, for the whole level (Tao 3)
 
 	int BetweenCells(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearA, std::vector<int> const &nearB, double const a[2], double const b[2],
-		double top, long long *testsLeft, long long *untested)
+		double top, long long *testsLeft, long long *untested, long long *steepMet)
 	{
 		double const dx = b[0] - a[0], dz = b[1] - a[1];
 		double const distance = std::sqrt(dx * dx + dz * dz);
@@ -628,7 +632,7 @@ namespace
 
 		double const way[3] = { dx / distance, 0.0, dz / distance };
 		double const heights[2] = { top - (double)kUnderCoverFoot, top - (double)kUnderCoverKerb };
-		bool wall[2] = { false, false }, door[2] = { false, false };
+		bool wall[2] = { false, false }, door[2] = { false, false }, steep[2] = { false, false };
 		std::vector<int> const *const lists[2] = { &nearA, &nearB };
 
 		for (int which = 0; which < 2; which++)
@@ -637,9 +641,11 @@ namespace
 			{
 				AlienWaysPolygon const &p = polygons[(size_t)k];
 
-				if (p.invisible || AlienWays_KindOf(p.up) != kAlienWaysWall)
+				bool const upright = AlienWays_KindOf(p.up) == kAlienWaysWall;
+
+				if (p.invisible || (!upright && std::fabs(p.up) * 1000.0f >= (float)kSteepUp))
 				{
-					continue;
+					continue;   // a face the game never draws, or a floor or a ceiling
 				}
 
 				if (*testsLeft <= 0)
@@ -657,7 +663,18 @@ namespace
 
 					if (met >= 0.0 && met <= distance)
 					{
-						(p.door != 0 ? door[h] : wall[h]) = true;
+						if (!upright)
+						{
+							steep[h] = true;
+						}
+						else if (p.door != 0)
+						{
+							door[h] = true;
+						}
+						else
+						{
+							wall[h] = true;
+						}
 					}
 				}
 			}
@@ -673,6 +690,7 @@ namespace
 			return kAvPxUnderCoverDoor;
 		}
 
+		*steepMet += (steep[0] && steep[1]) ? 1 : 0;
 		return (wall[0] || door[0]) ? kAvPxUnderCoverKerb : kAvPxUnderCoverClear;
 	}
 
@@ -735,14 +753,14 @@ namespace
 			}
 		}
 
-		long long testsLeft = kUnderCoverMostWallTests, untested = 0;
+		long long testsLeft = kUnderCoverMostWallTests, untested = 0, steepMet = 0;
 		std::vector<uint8_t> stopped(cells, 0);   // per cell, for the probe's map: 1 a wall stopped a pair of this cell's, 2 a shut door's face did
 		auto between = [&](int sheetA, size_t a, int sheetB, size_t b)
 		{
 			double const middleA[2] = { m.originX + ((double)(a % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(a / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
 			double const middleB[2] = { m.originX + ((double)(b % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(b / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
 			double const top = std::min(sheetA == 0 ? (double)m.groundY[a] : (double)second[a], sheetB == 0 ? (double)m.groundY[b] : (double)second[b]);   // the real grounds, without the unevenness
-			int const stands = BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &testsLeft, &untested);
+			int const stands = BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &testsLeft, &untested, &steepMet);
 			uint8_t const mark = stands == kAvPxUnderCoverWall ? 1 : (stands == kAvPxUnderCoverDoor ? 2 : 0);
 			stopped[a] |= mark;
 			stopped[b] |= mark;
@@ -754,6 +772,33 @@ namespace
 		{
 			LogString("AvPx under cover: no table of neighbours could be made for this map (its size, or the pipe's limit of " + std::to_string((long long)limit) + " mm)");
 			return;
+		}
+
+		// OPEN GROUND, FOR THE LOG ONLY: how many pairs of open cells within the limit have a wall, a shut door's face or something low between their middles. Today's
+		// rule asks for no wall between open cells and the table keeps it, so a wall thinner than a cell that both cells' sky lines miss lets water through: this
+		// number sizes that. Asked after the table, so the pairs under cover had the tests first
+		long long const underCoverSteep = steepMet;
+		long long openWalled = 0, openDoored = 0, openKerbed = 0;
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			for (int side = 0; side < kAvPxUnderCoverWays; side += 2)
+			{
+				int32_t const to = links.next[c * 4u + (size_t)side];
+
+				if (to == kAvPxUnderCoverNone || (size_t)to >= cells || std::fabs(ground0[c] - ground0[(size_t)to]) > limit)
+				{
+					continue;   // no partner on open ground that side, or one past the limit (a step: the lip's own business)
+				}
+
+				size_t const n = (size_t)to;
+				double const middleA[2] = { m.originX + ((double)(c % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(c / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
+				double const middleB[2] = { m.originX + ((double)(n % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(n / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
+				int const stands = BetweenCells(polygons, buckets[c], buckets[n], middleA, middleB, std::min((double)m.groundY[c], (double)m.groundY[n]), &testsLeft, &untested, &steepMet);
+				openWalled += stands == kAvPxUnderCoverWall ? 1 : 0;
+				openDoored += stands == kAvPxUnderCoverDoor ? 1 : 0;
+				openKerbed += stands == kAvPxUnderCoverKerb ? 1 : 0;
+			}
 		}
 
 		LogString("AvPx under cover (found and logged only; nothing reads it yet): " + std::to_string(found) + " of " + std::to_string(cells)
@@ -768,7 +813,10 @@ namespace
 			+ std::to_string(links.stoppedByWall) + " by a wall, " + std::to_string(links.stoppedByDoor) + " by a shut door's face, " + std::to_string(links.underPastLimit)
 			+ " under cover by a step past the limit; " + std::to_string(links.kerbsOver) + " made over something lower than " + std::to_string(kUnderCoverKerb) + " mm; "
 			+ std::to_string(AvPxUnderCover_Alone(links, has1)) + " second grounds with no neighbour at all; " + std::to_string(kUnderCoverMostWallTests - testsLeft)
-			+ " faces asked (" + std::to_string(untested) + " pairs past the most, read as walls); "
+			+ " faces asked (" + std::to_string(untested) + " pairs past the most, read as walls); " + std::to_string(underCoverSteep)
+			+ " pairs under cover crossed by a steep face that is no wall (it stops nothing); OPEN GROUND, counted only (today's rule asks for no wall): of the pairs within the limit "
+			+ std::to_string(openWalled) + " have a wall between their middles, " + std::to_string(openDoored) + " a shut door's face, " + std::to_string(openKerbed) + " something low, "
+			+ std::to_string(steepMet - underCoverSteep) + " a steep face; "
 			+ std::to_string((Platform_Ticks() - started) * 1000 / std::max<int64_t>(1, Platform_TicksPerSecond())) + " ms");
 
 		AvPxSnowProbePlace const &probe = AvPxSnowProbe();
@@ -1876,7 +1924,6 @@ void AvPxBuildUp_Make()
 	int floorsFromBelow = 0;
 	long long lidsPassed = 0;
 	long long steepCells = 0;   // open cells on a face too steep to lay snow on
-	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
 	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
 	std::vector<std::vector<uint8_t> > allNothingUnder;        // per map, per cell: 1 where the sky line found nothing (closed for that alone: an edge may look past it)
