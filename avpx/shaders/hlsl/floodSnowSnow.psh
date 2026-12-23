@@ -128,6 +128,15 @@ float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut,
 float4 EyeAcross : register(c14);  // x, y, z: the way that is across the screen, to the right, in the world (unit); w: how much of the sky's mirror is laid on top, 0 to 1
 float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
 float4 EyeAhead  : register(c16);  // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
+// THE LIGHTS' OWN GLINTS (asked about in these words, relayed 2026-12-23: "Why don't I see like the flare reflection then?"). The mirror above reads the frame as
+// it stood before the water was drawn. A flare's own glow and smoke are drawn after the world, so they are not in it (the walls it lights are), and a light off the
+// screen is in no picture. So the game sends up to four lights each frame (water_glints.h: the burning flares nearest the player), and each glints where the
+// rippled surface mirrors it to the eye: one small bright point on still water, a streak broken by the ripples on running water, in the light's colour, fading
+// with the distance from the light. A light under the water's own plane mirrors nothing on it. Laid on as much as the mirror is (the same share and thin-film rule)
+float4 GlintAt[4]     : register(c17);  // x, y, z: a light's place in the world, mm; w: how far its glint reaches, mm (all 0: no light)
+float4 GlintColour[4] : register(c21);  // x, y, z: its colour times its strength, 0 to 1 each
+static const float kGlintSharp = 220.0f;     // (ours) how small the bright point is: the power its mirror angle is raised to
+static const float kGlintGain = 2.5f;        // (ours) how bright a full-strength light's point is, against 1 for white
 static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
 static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
 static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
@@ -504,6 +513,19 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         float mirrors = (sheen ? 1.0f : inside) * saturate(column / kMirrorWholeMm) * saturate(EyeAcross.w);   // (fading in from a puddle's outline, as the shake does)
 
         colour = lerp(colour, mirrored, mirrors * amount) + mirrored * (WaterSparkle(waterNormal, toEye) * kSparkleGathers * mirrors);
+
+        // THE LIGHTS' OWN GLINTS (the top of this file): each light's bright point where the rippled surface mirrors it to the eye
+        for (int g = 0; g < 4; g++)
+        {
+            float3 toLight = GlintAt[g].xyz - In.World.xyz;
+            float lightAway = length(toLight);
+            float3 way = toLight / max(lightAway, 1.0f);
+            float fades = saturate(1.0f - lightAway / max(GlintAt[g].w, 1.0f));
+            float above = saturate(dot(way, calmNormal) * 20.0f);
+            float brightPoint = pow(saturate(dot(waterNormal, normalize(way + toEye))), kGlintSharp);
+
+            colour += GlintColour[g].rgb * (brightPoint * fades * above * kGlintGain * mirrors);
+        }
     }
 
     return float4(colour, alpha);

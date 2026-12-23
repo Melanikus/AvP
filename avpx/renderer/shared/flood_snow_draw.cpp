@@ -3699,6 +3699,24 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetPixelShaderConstantF(14, eyeAcross, 1);
 				device->SetPixelShaderConstantF(15, eyeDown, 1);
 				device->SetPixelShaderConstantF(16, eyeAhead, 1);
+				// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h; floodSnowSnow.psh GlintAt c17 to c20, GlintColour c21 to c24): this frame's, as the game put them
+				// forward; every register is written each time, so a light that has burnt out glints no more (all 0: no light)
+				float glintAt[kAvPxWaterMostGlints][4] = {}, glintColour[kAvPxWaterMostGlints][4] = {};
+				std::vector<AvPxWaterGlint> const &glints = AvPxBuildUpCardInputs.glints;
+
+				for (size_t g = 0; water && g < glints.size() && g < (size_t)kAvPxWaterMostGlints; g++)
+				{
+					glintAt[g][0] = glints[g].x;
+					glintAt[g][1] = glints[g].y;
+					glintAt[g][2] = glints[g].z;
+					glintAt[g][3] = glints[g].reach;
+					glintColour[g][0] = glints[g].r;
+					glintColour[g][1] = glints[g].g;
+					glintColour[g][2] = glints[g].b;
+				}
+
+				device->SetPixelShaderConstantF(17, &glintAt[0][0], kAvPxWaterMostGlints);
+				device->SetPixelShaderConstantF(21, &glintColour[0][0], kAvPxWaterMostGlints);
 				device->SetTexture(7, behind);
 				device->SetSamplerState(7, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 				device->SetSamplerState(7, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);

@@ -21,6 +21,7 @@
 #pragma once
 
 #include <cstdint>
+#include "water_glints.h"   // the lights that glint on the card's water, as they are sent up each frame
 #include <vector>
 
 int const kAvPxBuildUpStep = 300;          // neighbours whose grounds differ by more than this (30 cm) are an edge, not a slope
@@ -281,6 +282,8 @@ struct AvPxBuildUpCard
 	int wavesShiftX = 0, wavesShiftZ = 0;       // texels the window moved since the card last took it
 	double wavesOwed = 0.0;                     // seconds of waves the card hasn't stepped yet (held to a few steps: after a long frame the waves only lag)
 	std::vector<AvPxBuildUpCardBody> bodies;    // this frame's, at most kAvPxCardMostBodies
+	std::vector<AvPxWaterGlint> glints;         // WATER: this frame's lights that glint on it (water_glints.h): the burning flares nearest the player, at most
+	                                            // kAvPxWaterMostGlints, the nearest first; sent up each frame, nothing read back
 	long long bodiesPastCap = 0;
 	float waveMm = 0.0f;                        // mm: the height of the bump a moving body carries (card_material.h waveMm, or -rendercardwave=); 0: bodies push nothing
 };

@@ -1563,6 +1563,50 @@ namespace
 		}
 	}
 
+	// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h; asked about in these words, relayed 2026-12-23: "Why don't I see like the flare reflection then?"): this
+	// frame's burning flares are put forward with their place, their light's own strength (it flickers as the game's light does, and dies as the flare burns out)
+	// and its colour; the nearest the player are sent up. A FLARE THE GAME IS NOT SHOWING HAS NO LIGHT TO READ (its display block is there only while the game
+	// draws its room), and none of it glints: a flare burning in a room that is not drawn glints on no water, not even water seen through a door. Whether there
+	// is water near a flare is the card's to know: nothing here reads the water. The same guards as the waves' frame beside it
+	void GlintsFrame()
+	{
+		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+
+		card.glints.clear();
+
+		if (!waterMaterial || !AvPxSnowCard_On() || !card.made || !Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
+		{
+			return;
+		}
+
+		AvPxWaterGlintLight lights[kAvPxWaterGlintsLookedAt];
+		int count = 0;
+
+		for (int i = 0; i < NumActiveStBlocks && count < kAvPxWaterGlintsLookedAt; i++)
+		{
+			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+
+			if (!sb || sb->I_SBtype != I_BehaviourFlareGrenade || !sb->DynPtr || !sb->SBdptr || sb->SBdptr->ObNumLights < 1 || !sb->SBdptr->ObLights[0])
+			{
+				continue;
+			}
+
+			LIGHTBLOCK const &light = *sb->SBdptr->ObLights[0];
+			// (the flare's light is 1 to 4 x 65536 bright, less as it burns out; its colour's parts are 0 to 255 x 256)
+			AvPxWaterGlintLight const one = { (double)sb->DynPtr->Position.vx, (double)sb->DynPtr->Position.vy, (double)sb->DynPtr->Position.vz,
+			                                  (double)light.LightBright / (4.0 * 65536.0),
+			                                  (double)light.RedScale / 65280.0, (double)light.GreenScale / 65280.0, (double)light.BlueScale / 65280.0 };
+
+			lights[count++] = one;
+		}
+
+		AvPxWaterGlint chosen[kAvPxWaterMostGlints];
+		VECTORCH const &eye = Player->ObStrategyBlock->DynPtr->Position;
+		int const taken = AvPxWaterGlints_Choose(lights, count, (double)eye.vx, (double)eye.vy, (double)eye.vz, chosen);
+
+		card.glints.assign(chosen, chosen + taken);
+	}
+
 	// Each frame: each ball's size and lean from the snow at its edge
 	void BallsFrame()
 	{
@@ -4408,6 +4452,7 @@ void AvPxBuildUp_Step(double seconds)
 	TellBuildUpCurve();
 	TrailFrame(seconds);
 	WavesFrame(seconds);
+	GlintsFrame();
 	BallsFrame();
 
 	// the card's steps (AvPxBuildUpCard): counted by the same clock and the same limits as the processor's, and only counted here; the card takes them
