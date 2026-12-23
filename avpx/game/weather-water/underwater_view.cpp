@@ -42,6 +42,7 @@
 #include "snow_card_draw.h"         // AvPxSnowCard_Read, AvPxSnowCard_Cells: the card's depth and cells pictures, which the look reads the pool's level from
 #include "card_material.h"          // AvPxCardView_Mode: the card's test views (the flow, the speed), which the look stays out of
 #include "snow_tint.h"              // AvPxSnowAlphaTest_On: the colour test view, which the look stays out of
+#include "flood_snow_view.h"        // FloodSnow::kLiftOffFloor and Grid().cell: how far the ground's corners stand over their floor, and the mesh's grid (the line is the drawn surface)
 
 extern float ViewMatrix[12];       // the camera's view of the level for this frame (kshape.cpp)
 extern int NormalFrameTime;        // this frame's length, in 65536ths of a second
@@ -1123,6 +1124,21 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 		device->SetPixelShaderConstantF(13, cardMapSize, 1);
 		SetStage(device, 6, cardDepth, D3DTEXF_POINT);
 		SetStage(device, 7, cardCells, D3DTEXF_POINT);
+
+		// THE LINE IS THE DRAWN SURFACE (underwaterTone.psh says why): the corners' lift-off and the mesh's grid, and the waves bodies make when the ground's corners
+		// are moved by them (a card whose vertex shader can't read that picture shows them as light only: the mesh is still, and so is the line)
+		bool wavesSmooth = false, wavesMoveTheMesh = false;
+		IDirect3DTexture9 *const waves = AvPxSnowCard_Waves(&wavesSmooth, &wavesMoveTheMesh);
+		AvPxBuildUpCard const &cardInputs = AvPxBuildUpCardInputs;
+		float const wavesSide = (float)cardInputs.wavesSize * (float)kAvPxTrailCell;
+		bool const wavesInTheLine = waves && wavesMoveTheMesh && wavesSide > 0.0f;
+		float const wavesPlace[4] = { (float)cardInputs.wavesOriginX, (float)cardInputs.wavesOriginZ, wavesInTheLine ? 1.0f / wavesSide : 0.0f, 0.0f };
+		float const grid = FloodSnow::Grid().cell >= 1.0f ? FloodSnow::Grid().cell : 250.0f;
+		float const surface[4] = { FloodSnow::kLiftOffFloor, grid, 1.0f / grid, 0.0f };
+
+		device->SetPixelShaderConstantF(14, wavesPlace, 1);
+		device->SetPixelShaderConstantF(15, surface, 1);
+		SetStage(device, 8, wavesInTheLine ? waves : NULL, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);   // (blended between its texels where the card can, as the ground reads it)
 	}
 
 	// The world's pixels and the gun's are told apart by the depth buffer: the gun is drawn over a cleared one (1, the farthest), so after it
@@ -1164,6 +1180,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	device->SetTexture(5, NULL);
 	device->SetTexture(6, NULL);
 	device->SetTexture(7, NULL);
+	device->SetTexture(8, NULL);
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 #else
 	// OpenGL draws the same numbers (render_gl_underwater.cpp). The frame's distance picture comes as the handle the game passes Direct3D's draw; a handle OpenGL can't read is none, and the

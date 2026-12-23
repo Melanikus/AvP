@@ -19,6 +19,12 @@
 // depth and cells pictures (snowPools.fxh ReadCardWaterTopWithin: the level the ground's corners rise to and the veils land on). Under that level, and over the
 // ground the pool stands on, the pixel is under water; a place off the map, or where none of the four cells holds a pool, is dry. Only pools count: the thin
 // film is a few centimetres at most. The rest of the look is the same, to the letter.
+// THE LINE IS THE DRAWN SURFACE (asked of the first build in these words, relayed 2026-12-23: "water line does not follow the GPU surface exactly"). The surface that
+// is drawn (floodSnowGround.vsh) is not the pool's level alone: its corners stand a little over their floor (the lift-off) with the level's lift on top of that, and
+// the waves bodies make move them. The line stood under the drawn surface by both: a band between the two, and a straight line under a wave. So the same sum is
+// made here: the level, less the lift-off, less the waves; and the waves are read where the mesh reads them, at the corners of its own grid (the cut's pieces,
+// CardSurface.y apart, on the world's lines), and laid flat between them as the mesh's pieces are, or the line would be finer than the surface it follows.
+// What is still not the mesh's: its taper within a shoulder of where the ground ends, and which way each of its square pieces is split in two.
 
 #include "snowPools.fxh"   // the pool's level: the ground's own
 
@@ -50,6 +56,18 @@ float4 CardMapPlace : register(c12);   // where the card's map lies: its low cor
 float4 CardMapSize  : register(c13);   // the card's pictures' texels across and along (the map's cells), and one over each
 sampler2D CardDepth : register(s6);    // the card's water, mm, a texel a cell (AvPxSnowCard_Read)
 sampler2D CardCells : register(s7);    // the cells' picture the card was sent: a, each cell's ground y (AvPxSnowCard_Cells)
+sampler2D CardWaves : register(s8);    // the waves bodies make in the water (snowCardWaves.psh): x, how far the surface stands off its level, mm (up is more)
+float4 CardWavesPlace : register(c14); // x, y: the world x and z of that picture's low corner; z: 1 over its side, mm (0: none, or the mesh is not moved by them)
+float4 CardSurface    : register(c15); // x: how far the ground's corners stand over their floor, mm (the lift-off); y: the mesh's grid, mm (the cut's pieces); z: 1 over it
+
+// the waves' offset at a place in the world (mm, up is more); none off the picture
+float CardWaveAt(float2 xz)
+{
+    float2 onWaves = (xz - CardWavesPlace.xy) * CardWavesPlace.z;
+    bool there = onWaves.x > 0.0f && onWaves.y > 0.0f && onWaves.x < 1.0f && onWaves.y < 1.0f;
+
+    return there ? tex2Dlod(CardWaves, float4(onWaves, 0.0f, 0.0f)).x : 0.0f;
+}
 
 struct PS_INPUT
 {
@@ -74,7 +92,21 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float2 onMap = (at.xz - CardMapPlace.xy) * CardMapPlace.zw;
         float pooled = 0.0f;
         float level = ReadCardWaterTopWithin(CardDepth, CardCells, onMap, CardMapSize, at.y, CardLine.y, pooled);
-        float deep = at.y - level;
+        // the drawn surface there (y grows down: above is less): the level, the corners' lift-off over it, and the waves as the mesh takes them
+        float surface = level - CardSurface.x;
+
+        if (CardWavesPlace.z > 0.0f)
+        {
+            float2 onGrid = at.xz * CardSurface.z;
+            float2 corner = floor(onGrid) * CardSurface.y;   // the mesh's corner at or under the place, each way
+            float2 share = frac(onGrid);
+            float near00 = CardWaveAt(corner), near10 = CardWaveAt(corner + float2(CardSurface.y, 0.0f));
+            float near01 = CardWaveAt(corner + float2(0.0f, CardSurface.y)), near11 = CardWaveAt(corner + float2(CardSurface.y, CardSurface.y));
+
+            surface -= lerp(lerp(near00, near10, share.x), lerp(near01, near11, share.x), share.y);
+        }
+
+        float deep = at.y - surface;
         bool inAPool = onMap.x > 0.0f && onMap.y > 0.0f && onMap.x < 1.0f && onMap.y < 1.0f && pooled > 0.0001f && deep == deep;   // (a number that is none: dry)
 
         under = inAPool ? deep : -1.0e6f;
