@@ -439,7 +439,10 @@ namespace
 	// Interleaved (a sheet's fall before the other's flux), a pipe between the sheets would be worked out from one step's depth at one end and the next step's at
 	// the other, or one end would add the last step's flux while the other took off this step's: water made or lost at every way in, with nothing on the screen
 	// to show it. tests/water_under_cover_test.cpp reads this function's text and holds the order.
-	// The first sheet's fall goes into scratch (the lips then write state, as before). The second sheet has no lips: its fall is its water, so state1 and scratch1 swap
+	// The first sheet's fall goes into scratch and it has no swap here: the lips pass, after this (OneStep), writes its water back into state, as before. The second
+	// sheet has no lips: its fall is its water, so state1 and scratch1 swap here.
+	// A STEP THAT FAILS PART WAY IS DROPPED WHOLE (false), and no water is made or lost by it: neither sheet's water has been written when a pass fails (the first
+	// sheet's waits for the lips, the second's swap comes after its own fall). Only the flux pictures may have moved on, and the next step reads those as momentum alone
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;   // 0: one sheet, and a neighbour's number past the map is none
