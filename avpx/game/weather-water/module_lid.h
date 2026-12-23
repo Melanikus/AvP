@@ -43,6 +43,7 @@ inline bool AvPxModuleLid_OnTop(int xMin, int zMin, int xMax, int zMax, int top,
 // the ground's water and the veils off its edges alike. On a level that HAS records of its own a roof met from behind is one its maker put under an open sky (a
 // yard's shelter, drawn from below only): its water and its veils are seen from the yard and stay. The same fact the lid's rule stands on (above), so the two
 // cannot drift: no record of the level's own = no lids, and the shell's outside is not shown.
+// KNOWN LIMIT: a level with a few records of its own AND many closed rooms shows its shell's backs again where the word put weather on those rooms.
 inline bool AvPxModuleLid_BackIsHidden(bool metFromBehind, int byRecord)
 {
 	return metFromBehind && byRecord <= 0;

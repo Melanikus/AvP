@@ -3828,7 +3828,14 @@ void AvPxFloodSnow_DrawOnCard()
 							device->SetTexture(6, NULL);
 							device->SetPixelShaderConstantF(12, noWaves, 1);
 							device->SetVertexShaderConstantF(19, noWaves, 1);
+							// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
+							// other floors are laid too, and a rail's top is wet only by what stands over it)
+							float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };
+							device->SetVertexShaderConstantF(13, underGroundRead, 1);
+							device->SetPixelShaderConstantF(8, underGroundRead, 1);
 							Draw(device, underGroundLayer);
+							device->SetVertexShaderConstantF(13, groundRead, 1);
+							device->SetPixelShaderConstantF(8, groundRead, 1);
 							// (put back for whatever the ground's shader draws next with these: the first sheet's)
 							device->SetTexture(3, cardDepth);
 							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, cardDepth);

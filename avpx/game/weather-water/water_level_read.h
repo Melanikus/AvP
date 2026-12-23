@@ -45,7 +45,7 @@ inline float AvPxLevel_Smoothstep(float from, float to, float v)
 inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floorY, float reach, float *pooled)
 {
 	float holdsAPool[4], onItsOwnFloor[4], noHigherThanIt[4], withinTheReach[4], nearFloor[4];
-	float sumOwn = 0.0f, itsOwnFloorIsHere = 0.0f;
+	float sumOwn = 0.0f, itsOwnFloorIsHere = 0.0f, standsOnItsFloor = 0.0f;
 
 	for (int i = 0; i < 4; i++)
 	{
@@ -60,6 +60,7 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 		withinTheReach[i] = holdsAPool[i] * AvPxLevel_Saturate(2.0f - under / (reach > 1.0f ? reach : 1.0f));
 		itsOwnFloorIsHere += cells[i].across * own * nearItsFloor;
 		sumOwn += onItsOwnFloor[i];
+		standsOnItsFloor += cells[i].across * own * stands * nearItsFloor;
 	}
 
 	float const itsCellHasAGround = (liesIn >= 0 && liesIn < 4 && cells[liesIn].hasGround) ? 1.0f : 0.0f;
@@ -107,7 +108,8 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 	float const levelLift = (floorY - top > 0.0f ? floorY - top : 0.0f) * AvPxLevel_Saturate(weightSum * 64.0f);
 	float const shareOver = poolHereSum + runsOnItsFloor > 0.000001f ? poolHereSum + runsOnItsFloor : 0.000001f;
 	float const poolsShare = sumOwn > 0.0001f ? AvPxLevel_Saturate(poolHereOnFloor / shareOver) : 0.0f;
-	float const itsOwnLevel = sumOwn > 0.0001f ? (floorY - top > 0.0f ? floorY - top : 0.0f) : 0.0f, anothersLevel = sumOwn > 0.0001f ? 0.0f : levelLift;
+	float const poolComesIn = AvPxLevel_Saturate(64.0f * sumOwn / (standsOnItsFloor > 0.000001f ? standsOnItsFloor : 0.000001f));
+	float const itsOwnLevel = sumOwn > 0.0001f ? (floorY - top > 0.0f ? floorY - top : 0.0f) * poolComesIn : 0.0f, anothersLevel = sumOwn > 0.0001f ? 0.0f : levelLift;
 	float const between = inclineLift + (itsOwnLevel - inclineLift) * poolsShare;
 	float const lift = anothersLevel > between ? anothersLevel : between;
 	bool const rides = runs > 0.0001f && fabsf(lift - levelLift) > 0.001f;
@@ -123,6 +125,55 @@ inline float AvPxLevel_Lift(AvPxLevelCell const cells[4], int liesIn, float floo
 	float const top = AvPxLevel_Read(cells, liesIn, floorY, kAvPxLevelPoolUnder, &pooled);
 
 	return (floorY - top > 0.0f ? floorY - top : 0.0f) * AvPxLevel_Saturate(pooled * 64.0f);
+}
+
+// THE CARD'S DEPTH AT A PLACE ON ITS OWN GROUND (snowPools.fxh ReadCardDepthOnGround, with a flat floor: its plane's y is floorY at every cell): each of the four
+// cells counts as much as its ground lies near the place's floor (none from kAvPxLevelSameGround off it); with none on it, the plain blend. use 0: the plain blend
+// alone. use 2 (the water's ground under cover): where a pool may stand in a cell, a floor standing over that cell's ground (by more than the ground's own
+// unevenness, kAvPxLevelGroundUneven) has only what stands over the floor too; where the cell's water runs off, its film as it is
+float const kAvPxLevelSameGround = 500.0f, kAvPxLevelGroundUneven = 60.0f;   // mm
+
+inline float AvPxLevel_DepthOnGround(AvPxLevelCell const cells[4], float floorY, int use)
+{
+	float depth[4], plain = 0.0f, sum = 0.0f, weighted = 0.0f;
+
+	for (int i = 0; i < 4; i++)
+	{
+		depth[i] = cells[i].depth;
+
+		if (use > 1)
+		{
+			float const stands = AvPxLevel_Saturate(cells[i].stands);
+			float const over = cells[i].ground - floorY - kAvPxLevelGroundUneven > 0.0f ? cells[i].ground - floorY - kAvPxLevelGroundUneven : 0.0f;
+			float const overIt = depth[i] - over > 0.0f ? depth[i] - over : 0.0f;
+
+			depth[i] = depth[i] + (overIt - depth[i]) * stands;
+		}
+
+		plain += cells[i].across * depth[i];
+	}
+
+	if (use < 1)
+	{
+		plain = 0.0f;
+
+		for (int i = 0; i < 4; i++)
+		{
+			plain += cells[i].across * cells[i].depth;
+		}
+
+		return plain;
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		float const weight = cells[i].across * AvPxLevel_Saturate(1.0f - fabsf(cells[i].ground - floorY) / kAvPxLevelSameGround);
+
+		sum += weight;
+		weighted += weight * depth[i];
+	}
+
+	return sum > 0.001f ? weighted / sum : plain;
 }
 
 // HOW MUCH A POOL MAY STAND IN A CELL, by one neighbour the table gives it (snowCardRead.psh's second number is the least of this over its neighbours): 0 while that

@@ -277,6 +277,50 @@ int main()
 		}
 
 		Check(even && Near(last, 50.0f, 0.01f), "a tread's 50 mm goes from a film to a pool's level by under 5 mm for each millimetre the pool below rises, ending at its level");
+
+		// A LANDING FILLING BESIDE A STAIR: the landing's cell may hold a pool and its water deepens from 35 to 50 mm; the stair's cell beside it runs off under a film
+		bool gentle = true;
+		float before = LiftBetween(Cell(0.0f, 35.0f, true), Cell(1000.0f, 5.0f, false), 0.3f, 0.0f);
+
+		Check(before <= 0.001f, "a landing holding 35 mm beside a stair's top says no level yet");
+
+		for (int k = 1; k <= 150; k++)
+		{
+			float const now = LiftBetween(Cell(0.0f, 35.0f + 0.1f * (float)k, true), Cell(1000.0f, 5.0f, false), 0.3f, 0.0f);
+
+			gentle = gentle && now >= before - 0.001f && now - before < 2.0f;
+			before = now;
+		}
+
+		Check(gentle && Near(before, 50.0f, 0.01f), "as it deepens past a pool's depth its level comes in over the next few millimetres (under 2 mm for each tenth of a millimetre: 46 mm over the 6 mm past a pool's depth, as it always came in), not in one jump, and stands at its 50 mm by then");
+	}
+
+	printf("a floor standing over its cell's ground (the water's ground under cover)\n");
+	{
+		// the bed's cell (ground 0), all four cells alike; the depth the ground under cover reads (use 2) for floors at several heights over the bed
+		auto reads = [](float depth, bool stands, float floorOver, int use)
+		{
+			AvPxLevelCell cells[4] = { Cell(0.0f, depth, stands), Cell(0.0f, depth, stands), Cell(0.0f, depth, stands), Cell(0.0f, depth, stands) };
+
+			for (int i = 0; i < 4; i++)
+			{
+				cells[i].across = 0.25f;
+			}
+
+			return AvPxLevel_DepthOnGround(cells, -floorOver, use);
+		};
+
+		Check(Near(reads(100.0f, true, 0.0f, 2), 100.0f, 0.01f) && Near(reads(100.0f, true, 50.0f, 2), 100.0f, 0.01f) && Near(reads(100.0f, true, -50.0f, 2), 100.0f, 0.01f),
+			"the bed itself, and a floor within the ground's own unevenness of it either way, reads the cell's water whole");
+		Check(reads(100.0f, true, 532.0f, 2) <= 0.001f && reads(400.0f, true, 532.0f, 2) <= 0.001f && reads(100.0f, true, 798.0f, 2) <= 0.001f,
+			"a rail's top 532 mm over the bed is dry in 100 mm and in 400 mm of standing water (and one 798 over): the water has not risen over it");
+		Check(Near(reads(600.0f, true, 532.0f, 2), 600.0f - 472.0f, 0.01f) && Near(reads(1000.0f, true, 798.0f, 2), 1000.0f - 738.0f, 0.01f),
+			"once the pool stands over the rail its top has what stands over it: it floods then, not before");
+		Check(Near(reads(20.0f, false, 300.0f, 2), 20.0f, 0.01f) && Near(reads(20.0f, false, 150.0f, 2), 20.0f, 0.01f) && Near(reads(20.0f, false, 532.0f, 2), 20.0f, 0.01f),
+			"where the cell's water runs off (a stair), a tread 150, 300 or 532 mm over the cell's ground has the running film as it is");
+		Check(Near(reads(300.0f, true, 150.0f, 2), 300.0f - 90.0f, 0.01f), "a tread 150 mm over the ground of a cell that has gone under a pool 300 deep has the 210 that stand over it");
+		Check(Near(reads(100.0f, true, 532.0f, 1), 100.0f, 0.01f) && Near(reads(100.0f, true, 532.0f, 0), 100.0f, 0.01f) && kAvPxLevelGroundUneven == 60.0f && kAvPxLevelSameGround == 500.0f,
+			"and it is not asked of the ground under the sky or of snow (use 1, use 0): those read as they always did");
 	}
 
 	printf("the shader holds the same numbers and sums (snowPools.fxh, snowCardRead.psh, read as text)\n");
@@ -291,9 +335,14 @@ int main()
 		Check(Has(pools, "float inclineLift = max(floorY - (lineGround - lineDepth), 0.0f) * smoothstep(kSkimFrom, kSkimWhole, runDepth) * nearTheLine;")
 			&& Has(pools, "float runDepth = dot(wet * (1.0f - stands), depth) / max(runs, 0.000001f);")
 			&& Has(pools, "float nearTheLine = saturate(2.0f - abs(floorY - lineGround) / kPoolOwn);"), "the incline, its share by the depth, and its gate by the place's own floor");
-		Check(Has(pools, "float4 poolHere = across * itsOwn * stands * step(kPoolFrom, depth);") && Has(pools, "saturate(dot(poolHere, nearItsFloor) / max(dot(poolHere, 1.0f) + runsOnItsFloor, 0.000001f))")
+		Check(Has(pools, "float poolComesIn = saturate(64.0f * onItsFloor / max(dot(across * itsOwn * stands, nearItsFloor), 0.000001f));") && Has(pools, "max(floorY - top, 0.0f) * poolComesIn")
+			&& Has(pools, "float4 poolHere = across * itsOwn * stands * step(kPoolFrom, depth);") && Has(pools, "saturate(dot(poolHere, nearItsFloor) / max(dot(poolHere, 1.0f) + runsOnItsFloor, 0.000001f))")
 			&& Has(pools, "float lift = max(anothersLevel, lerp(inclineLift, itsOwnLevel, poolsShare));") && Has(pools, "bool rides = runs > 0.0001f && abs(lift - levelLift) > 0.001f;"),
 			"how a pool on the place's own floor and the incline are told apart and blended");
+		Check(Has(pools, "static const float kSameGround = 500.0f;") && Has(pools, "static const float kGroundUneven = 60.0f;") && Has(pools, "float4 over = max(ground - expected - kGroundUneven, 0.0f);")
+			&& Has(pools, "depth = lerp(depth, max(depth - over, 0.0f), stands);") && Has(pools, "if (use > 1.5f)"), "the depth read's rule for a floor standing over its cell's ground, asked only with use 2");
+		Check(Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };"),
+			"and use 2 is what the second sheet's ground is drawn with, the first sheet's put back after it");
 		Check(Has(read, "stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;") && Has(read, "static const float kStandsOver = 40.0f;")
 			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
 	}

@@ -166,8 +166,16 @@ float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
 // rock's own cell, metres off the plane, drops out. The weight is soft, 1 on the plane down to 0 at kSameGround off it. floorY: the floor's y at the place (mm); down: the floor's change of y
 // over a metre along x and z (the corners' Down: mm of y a metre, y down, so its slope is Down x 0.001; a wall's foot and the stream's landing pass 0, a flat foot); cellMm: the map's cell
 // (mm). With none of the four on the plane (the weights come to nothing), or use under half (the picture isn't there, or isn't the map's size), the plain read.
-// Keep every shader that reads the card's depth on this one (the ground's corners and pixels, the side snow's, the stream's landing), or two of them lift to different heights
+// Keep every shader that reads the card's depth on this one (the ground's corners and pixels, the side snow's, the stream's landing), or two of them lift to different heights.
+// A FLOOR STANDING OVER ITS CELL'S GROUND (use 2: the water's ground under cover; 2026-12-23, asked about in these words, relayed, of a rail: "once water raises over
+// the upside down lower part ot the T it floods"). Under cover a cell's ground is one floor and the cell's other floors of that ground are laid too: a stair's other
+// treads, and with them a rail's top or a kerb half a metre over the bed. A cell's depth is its water OVER ITS GROUND. Where a pool may stand in the cell (the read
+// picture's second number), a floor standing over that ground has only what stands over the floor too: the depth less the floor's height over the ground, nothing
+// until the pool has risen past it. Where the cell's water runs off (a stair), every floor in it has the running film, as it had. The ground's own small unevenness
+// (kGroundUneven: the water's relief, a few cm either way) is no height over it. Not asked of the ground under the sky (use 1), whose floors are their cells' own
+// grounds, nor of snow. tests/water_level_read_test.cpp runs these sums too (water_level_read.h AvPxLevel_DepthOnGround)
 static const float kSameGround = 500.0f;   // mm (ours): a cell whose ground is this far off the place's floor plane counts for nothing, half as far for half
+static const float kGroundUneven = 60.0f;  // mm (ours): a floor this little over its cell's ground is on it (the water's relief is 50 either way)
 
 float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use)
 {
@@ -175,13 +183,13 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     float2 f = frac(t);
     float2 low = (t - f + 0.5f) * size.zw;
     float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
-    float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
+    float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
+    float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);   // the bilinear weights
-    float plain = dot(across, depth);
 
     if (use < 0.5f)
     {
-        return plain;
+        return dot(across, depth);
     }
 
     // each tap's cell middle lies (tap - f) cells from the place: along x for taps a and c at 0 and b and d at 1, along z for a and b at 0 and c and d at 1
@@ -189,6 +197,17 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     float4 offsetZ = float4(-f.y, -f.y, 1.0f - f.y, 1.0f - f.y) * cellMm;
     float4 expected = floorY + (down.x * offsetX + down.y * offsetZ) * 0.001f;   // the floor plane's y at each cell middle
     float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
+
+    // A FLOOR STANDING OVER ITS CELL'S GROUND (above): where a pool may stand, only what stands over the floor too
+    if (use > 1.5f)
+    {
+        float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));
+        float4 over = max(ground - expected - kGroundUneven, 0.0f);   // how far the floor stands over each cell's ground (y grows down: over is a smaller y)
+
+        depth = lerp(depth, max(depth - over, 0.0f), stands);
+    }
+
+    float plain = dot(across, depth);
     float4 weight = across * saturate(1.0f - abs(ground - expected) / kSameGround);
     float sum = dot(weight, 1.0f);
 
@@ -323,7 +342,10 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float runsOnItsFloor = dot(wet * (1.0f - stands), nearItsFloor);
     float4 poolHere = across * itsOwn * stands * step(kPoolFrom, depth);   // (by how much a pool may stand, not by how deep it is: a shallow pool's share is its own, or a cell going under would stay a run until its last millimetre)
     float poolsShare = onItsFloor > 0.0001f ? saturate(dot(poolHere, nearItsFloor) / max(dot(poolHere, 1.0f) + runsOnItsFloor, 0.000001f)) : 0.0f;
-    float itsOwnLevel = onItsFloor > 0.0001f ? max(floorY - top, 0.0f) : 0.0f, anothersLevel = onItsFloor > 0.0001f ? 0.0f : levelLift;
+    // (its own pool's level comes in as that pool passes a pool's depth, over the first few millimetres past kPoolFrom as it always did, by the pools' own depth
+    // alone and not by how much of the place they are: 64 times the mean of how much each holds a pool)
+    float poolComesIn = saturate(64.0f * onItsFloor / max(dot(across * itsOwn * stands, nearItsFloor), 0.000001f));
+    float itsOwnLevel = onItsFloor > 0.0001f ? max(floorY - top, 0.0f) * poolComesIn : 0.0f, anothersLevel = onItsFloor > 0.0001f ? 0.0f : levelLift;
     float lift = max(anothersLevel, lerp(inclineLift, itsOwnLevel, poolsShare));
     bool rides = runs > 0.0001f && abs(lift - levelLift) > 0.001f;
 
