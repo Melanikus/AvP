@@ -57,6 +57,7 @@ namespace
 	size_t waterTwinNext = 0;
 	int cardMaterialKind = kAvPxCardMaterialSnow;   // which material this level's card build-up has (card_material.h): snow unless water was asked for and could be had
 	double floodStepLimit = kAvPxBuildUpStep;       // the most two cells' grounds may differ for the flood's water to pass: the build-up's step, or the water material's pipe limit
+	double waterRainMmPerHour = 0.0;         // the water's own rain this level (card_material.h; 0: the build-up's own full-depth rate)
 	bool waterMaterial = false;              // the card's material is water this level (card_material.h): flood on the processor as the twin, snow's machinery for the card, none of snow's own steps
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
@@ -1158,7 +1159,8 @@ namespace
 		card.flux = waterMaterial && numbers.flux;
 		card.fluxSpread = (float)numbers.fluxSpread;
 		card.fluxDamp = (float)(AvPxCardMaterial_DampAsked() >= 0.0 ? AvPxCardMaterial_DampAsked() : numbers.damp);   // the launch word's, for a test, else the table's
-		card.fluxFriction = (float)(numbers.vMaxMms * numbers.stepSeconds / (double)m.cellSize);
+		card.fluxRoughness = (float)(AvPxCardMaterial_RoughnessAsked() >= 0.0 ? AvPxCardMaterial_RoughnessAsked() : numbers.roughness);   // the launch word's, for a test, else the table's
+		card.fluxSpeedCap = (float)numbers.speedCapMms;
 		card.movingMms = (float)numbers.movingMms;
 		card.foamMms = (float)numbers.foamMms;
 		card.cellMm = (float)m.cellSize;
@@ -1232,7 +1234,8 @@ namespace
 		{
 			LogString("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
 			          " lips are pipes instead (a drop with its pipe has one way, not two); " + std::to_string(walkedKept) + " walked lips of that size kept as lips (their two cells are not neighbours, no pipe joins them); " +
-			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved); the flux's damp " + std::to_string(card.fluxDamp) + ", moving from " + std::to_string((int)card.movingMms) + " mm/s");
+			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved); the flux's damp " + std::to_string(card.fluxDamp) + ", Manning's n " + std::to_string(card.fluxRoughness) + " (the friction's speed held to " + std::to_string((int)card.fluxSpeedCap) +
+			          " mm/s), moving from " + std::to_string((int)card.movingMms) + " mm/s, rain " + std::to_string(waterRainMmPerHour) + " mm an hour times the build-up's x" + std::to_string(AvPxWeather_Ask().buildUp >= 1 && AvPxWeather_Ask().buildUp <= 3600 ? AvPxWeather_Ask().buildUp : 1));
 		}
 
 		card.addedPerStep = (float)(rate * subStep);
@@ -1335,6 +1338,7 @@ void AvPxBuildUp_Make()
 		cardMaterialKind = waterMaterial ? AvPxCardMaterial_Asked() : kAvPxCardMaterialSnow;
 		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(cardMaterialKind);
 
+		waterRainMmPerHour = waterMaterial ? numbers.rainMmPerHour : 0.0;
 		floodStepLimit = numbers.pipeLimit > 0.0 ? numbers.pipeLimit : (double)kAvPxBuildUpStep;   // the twin's flood takes the same pipes as the card
 		subStep = numbers.stepSeconds;
 		mostSubSteps = numbers.mostSteps;
@@ -1347,7 +1351,7 @@ void AvPxBuildUp_Make()
 	}
 	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
-	rate = fullDepth * multiplier / 3600.0;
+	rate = waterRainMmPerHour > 0.0 ? waterRainMmPerHour * multiplier / 3600.0 : fullDepth * multiplier / 3600.0;   // water on the card: its own rain times the multiplier, as the old line multiplied its full depth
 
 	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged
 	AvPxTrail = AvPxTrailMap();

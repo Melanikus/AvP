@@ -47,6 +47,9 @@ struct AvPxCardMaterialNumbers
 	double vMaxMms;       // mm a second: friction, the fastest a pipe sends (it sends at most vMax x step / cell of the depth in a step)
 	double movingMms;     // mm a second: water running at least this fast (over 1 mm deep) is MOVING, else still
 	double foamMms;       // mm a second: from about this speed the water has foam streaks
+	double roughness;     // Manning's n for the pipes' friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
+	double speedCapMms;   // mm a second: no pipe sends faster than this (3 m/s: at most 5% of a 1 m cell in a 1/60 s step, so it stays stable); 0 for snow
+	double rainMmPerHour; // mm an hour: the water's OWN rain (ours, 50: heavy rain), times the build-up's multiplier as the old line multiplied its 500; 0: the build-up's own full-depth rate (snow)
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
 };
 
@@ -54,15 +57,15 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // the pair rule: the control
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
@@ -82,6 +85,42 @@ inline double &AvPxCardMaterial_DampAsked()
 {
 	static double damp = -1.0;
 	return damp;
+}
+
+// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (Manning's n, 0.010 to 0.100: "0.013", "0.03", "0.1"; anything else leaves the table's, and the log says why). -1: not asked
+inline double &AvPxCardMaterial_RoughnessAsked()
+{
+	static double roughness = -1.0;
+	return roughness;
+}
+
+// reads N: "0." and one to three digits (or "0.1"), then a space, a tab or the end, held between 0.010 and 0.100; false, and nothing set, for anything else
+inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
+{
+	if (!text || text[0] != '0' || text[1] != '.')
+	{
+		return false;
+	}
+
+	double number = 0.0, place = 0.1;
+	int digits = 0;
+
+	while (digits < 3 && text[2 + digits] >= '0' && text[2 + digits] <= '9')
+	{
+		number += (double)(text[2 + digits] - '0') * place;
+		place /= 10.0;
+		digits++;
+	}
+
+	char const end = text[2 + digits];
+
+	if (digits == 0 || (end != '\0' && end != ' ' && end != '\t') || number < 0.0095 || number > 0.1005)
+	{
+		return false;
+	}
+
+	*value = number;
+	return true;
 }
 
 // reads N: "0", or "0." and one or two digits (so 0 to 0.99), then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)

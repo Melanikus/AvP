@@ -4,7 +4,8 @@
 // down) has a drop. The pipe's outflow toward that neighbour is
 //     out = max(0, damp x last step's outflow + c x the surface's drop to that neighbour)
 // (a stream keeps going: momentum; a neighbour whose surface is higher gives none), only toward an open neighbour whose ground is at most the pipe limit from this cell's. Then FRICTION:
-// no pipe sends more than the friction's share of the depth in a step (vMax x step / cell), so a fast stream down a side is deep enough to draw. Then all four are scaled so their sum is
+// no pipe sends faster than MANNING's friction lets it, v = h^(2/3) x sqrt(S) / n (h the depth in metres from before this step's rain, S the drop to that neighbour over the cell held to 0 to 1, n the
+// roughness), itself held to the speed cap: a pipe sends at most depth x v x step / cell, so thin water is slow and deep water on steep ground is fast. Then all four are scaled so their sum is
 // never more than the depth: a cell never sends what it has not. The picture holds the four outflows, mm of depth a step: x toward +x, y toward -x, z toward +z, w toward -z. snowCardFall.psh
 // reads them (both cells of a pair read the one number, so nothing is made or lost) and the ground's pixel shader reads them for the speed. A closed or dry cell sends nothing.
 // Start.x 1: write nothing (the start, and after a lost device: the flux begins at rest). Every number written is held between 0 and the cell's cap (a number that is no number is 0).
@@ -15,8 +16,8 @@ sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the las
 sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
 sampler2D OldFlux : register(s2);  // the flux of the last step
 
-float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: friction, the most of the depth one pipe sends in a step
-float4 Start : register(c2);       // x: 1 to write nothing
+float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
+float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
@@ -56,7 +57,11 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             {
                 float drop = (other.a - tex2Dlod(Depth, there).r) - surface;   // > 0: the neighbour's surface is lower
                 amount = max(0.0f, Flow.y * lastOut[k] + Flow.x * drop);
-                amount = min(amount, depth * Flow.w);                         // friction
+                // FRICTION: Manning's speed over this pipe, mm a second, held to the cap, and the most this much water sends in a step at it
+                float cellMm = max(Start.y, 1.0f);
+                float slope = saturate(max(drop, 0.0f) / cellMm);
+                float speed = min(1000.0f * pow(abs(depth * 0.001f), 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f), Start.w);
+                amount = min(amount, depth * speed * Start.z / cellMm);
             }
         }
 

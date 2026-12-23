@@ -377,7 +377,7 @@ namespace
 		// THE WATER'S FLUX first (snowCardFlux.psh): from the depth the last step ended with and the last flux, into the other flux picture, which then is the last. The fall's water branch reads it
 		if (card.fluxOn)
 		{
-			float const flow[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxFriction, 0.0f, 0.0f, 0.0f, 0.0f };   // c1: c, damp, the pipe limit, friction; c2.x 0: not the start
+			float const flow[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends
 			int const next = 1 - card.fluxNow;
 
 			if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, flow, 2))
@@ -412,7 +412,7 @@ namespace
 		// the flux begins at rest: both pictures written nothing (the start, and again after a lost device)
 		if (card.fluxOn)
 		{
-			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxFriction, 1.0f, 0.0f, 0.0f, 0.0f };   // c2.x 1: write nothing
+			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 1.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c2.x 1: write nothing
 
 			for (int f = 0; f < 2; f++)
 			{

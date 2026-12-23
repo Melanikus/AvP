@@ -204,7 +204,7 @@ struct AvPxBuildUpCard
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
-	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxFriction = 0.0f;   // c, damp, and the friction cut: the most of its depth one pipe sends in a step (vMax x step / cell)
+	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // c, damp, Manning's n for the friction and the fastest a pipe sends (mm a second)
 	float movingMms = 0.0f, foamMms = 0.0f;   // mm a second: moving water from, and foam from (for the drawing)
 	float cellMm = 0.0f;          // the map's cell, mm (the drawing's speed: the net outflow over the depth x cell / step)
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
