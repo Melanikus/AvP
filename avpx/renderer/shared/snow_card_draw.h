@@ -28,6 +28,12 @@ IDirect3DTexture9 *AvPxSnowCard_Shed();
 // (snowPools.fxh ReadCardDepthOnGround). Null when the card isn't stepping the snow (as AvPxSnowCard_Read); the drawing then reads the depth plain. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Cells();
 
+// WATER UNDER COVER (water_under_cover.h): THE SECOND SHEET's picture the drawing reads and its cells, laid out as the two above and the same size, for the ground under a
+// deck or a roof: its water (mm; carried two cells past its edge), and r 1 where the cell has a ground under cover, a that ground's y (the first sheet's where it has
+// none). Null unless the level has grounds under cover, the water runs by the flux and the card made the second sheet's pictures. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_ReadUnder();
+IDirect3DTexture9 *AvPxSnowCard_CellsUnder();
+
 // THE WATER'S FLUX (card_material.h, snowCardFlux.psh): what each cell sent toward +x, -x, +z and -z in the last step (A32B32G32R32F, mm of depth a step, read without filtering), the ground's pixel
 // shader reads it for the speed. Null unless the card has water with momentum this level and made the pictures; then the water keeps the pair rule. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Flux();

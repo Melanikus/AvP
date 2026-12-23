@@ -15,10 +15,14 @@
 sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the last step's end: before this step's rain)
 sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
 sampler2D OldFlux : register(s2);  // the flux of the last step
-sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the cell this one's water passes to toward +x (r), -x (g), +z (b), -z (a), as a cell's number; under 0 for none
+sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
+sampler2D OtherDepth : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): the OTHER sheet's water now, and
+sampler2D OtherCells : register(s5);   // the other sheet's cells
 
 float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
 float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
+float4 Sheets : register(c3);      // WATER UNDER COVER: x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes, 0 or 1. A place's
+                                   // number is sheet x cells + cell: the ground under the sky is sheet 0, the ground under a deck or a roof sheet 1, each in its own pictures
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
@@ -49,15 +53,20 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        float2 next = CellNumbered(partner[k]);
+        // which sheet the neighbour is on, and its cell there. With one sheet a number past the map names no cell (OnMap, below)
+        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
+        bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
+        float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
         float amount = 0.0f;
 
         if (partner[k] >= 0.0f && OnMap(next))   // (a number off the map is no neighbour: the table is sent, not trusted)
         {
             float4 there = AtCell(next);
-            float4 other = tex2Dlod(Cells, there);
+            float4 otherMine = tex2Dlod(Cells, there), otherTheirs = tex2Dlod(OtherCells, there);
+            float depthMine = tex2Dlod(Depth, there).r, depthTheirs = tex2Dlod(OtherDepth, there).r;
+            float4 other = onOther ? otherTheirs : otherMine;
 
-            float otherSurface = other.a - tex2Dlod(Depth, there).r;
+            float otherSurface = other.a - (onOther ? depthTheirs : depthMine);
             // A PIPE joins two cells whose grounds lie within the pipe limit, and (2026-12-23, deep water) any two where the LOWER one's water stands over the HIGHER
             // one's ground: a step that the pool has drowned is one pool, however tall the step. Both cells work this out from the same numbers
             bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;

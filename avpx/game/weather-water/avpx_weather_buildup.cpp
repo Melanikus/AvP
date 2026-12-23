@@ -508,7 +508,7 @@ namespace
 
 	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 
-	// WATER UNDER COVER, STEP 1: FOUND AND LOGGED, NOTHING READS IT YET (water_under_cover.h says what it is for; asked for in these words, relayed 2026-12-23:
+	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for; asked for in these words, relayed 2026-12-23:
 	// "water has maps on all rooms right, may not rain there but it still has a map so water can flow under a bridge (or the inside of the bunker)").
 	// THE SECOND GROUND of a cell is the highest face looking up that lies under the first face the sky's line met there, with at least kUnderCoverRoom of
 	// room over it up to the next face above (whichever way that one looks): the ground under a bridge's deck, a room's floor under its roof. The room is
@@ -694,11 +694,23 @@ namespace
 		return (wall[0] || door[0]) ? kAvPxUnderCoverKerb : kAvPxUnderCoverClear;
 	}
 
-	// The whole of step 1 for the level's one map: each cell's second ground, the table of neighbours over both sheets (water_under_cover.h), and what was
+	// WHAT THE LEVEL'S START FOUND UNDER COVER, kept until the next level for the card's inputs (MakeCardInputs): which cells have a second ground, its height
+	// with the water's small unevenness on it, and the table of neighbours over both sheets. made false: none was found, and the water has one sheet
+	struct UnderCoverKept
+	{
+		bool made = false;
+		std::vector<uint8_t> has1;
+		std::vector<float> ground1;
+		AvPxUnderCoverLinks links;
+	};
+
+	UnderCoverKept underCover;
+
+	// For the level's one map: each cell's second ground, the table of neighbours over both sheets (water_under_cover.h), kept (underCover), and what was
 	// found, in the log. With the probe set (-dev -rendersnowprobe=x,z), a little map of the cells round that place too, so a bridge or a bunker can be
 	// read cell by cell. firstFaceY: per cell, the height of the first face the sky's line met (any face: open ground or not); nothingUnder: 1 where it met
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
-	void TellUnderCover(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
+	void FindUnderCover(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
 		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit)
 	{
 		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX * 2 > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
@@ -801,7 +813,12 @@ namespace
 			}
 		}
 
-		LogString("AvPx under cover (found and logged only; nothing reads it yet): " + std::to_string(found) + " of " + std::to_string(cells)
+		underCover.made = found > 0;   // (with no second ground anywhere the table is the one sheet's own, and the card keeps one sheet)
+		underCover.has1 = has1;
+		underCover.ground1 = ground1;
+		underCover.links = links;
+
+		LogString("AvPx under cover: " + std::to_string(found) + " of " + std::to_string(cells)
 			+ " cells have a second ground under the first face the sky's line met (" + std::to_string(underOpen) + " under open ground, " + std::to_string(found - underOpen)
 			+ " under a face that is no open ground), with at least " + std::to_string(kUnderCoverRoom) + " mm of room over it: " + std::to_string(rooms[0]) + " with under 2 m, "
 			+ std::to_string(rooms[1]) + " with 2 to 4 m, " + std::to_string(rooms[2]) + " with more; " + std::to_string(passedForRoom) + " cells passed a floor over for less room, "
@@ -1682,37 +1699,69 @@ namespace
 			card.cells[c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
 		}
 
-		// THE WATER'S NEIGHBOURS, AS A TABLE (water_under_cover.h; step 2 of water under cover): for the flux, the cell each cell's water passes to on each side. With one
-		// sheet, as here, that is the open cell beside it: what the flux and the fall worked out for themselves before, so the water is the same. The table is what lets
-		// a cell's neighbour be a ground under cover in the next step
+		// THE WATER'S NEIGHBOURS, AS A TABLE (water_under_cover.h): for the flux, the place each cell's water passes to on each side. With ONE SHEET that is the open cell
+		// beside it: what the flux and the fall worked out for themselves before the table, so the water is the same. With a SECOND SHEET (the level's start found grounds
+		// under cover: underCover) the table is the one made then, over both sheets, and the second sheet's cells and its own table are sent with it: a yard's cell beside
+		// a bridge then has the ground under the deck for its neighbour
 		card.next.clear();
+		card.cells1.clear();
+		card.next1.clear();
 
 		if (card.flux)
 		{
-			std::vector<uint8_t> const noCover(cells, 0);
-			std::vector<float> ground(cells, 0.0f);
-			std::vector<float> const groundUnder(cells, 0.0f);
+			bool const twoSheets = underCover.made && underCover.has1.size() == cells && underCover.ground1.size() == cells && underCover.links.next.size() == cells * 8u;
+			AvPxUnderCoverLinks oneSheet;
+			AvPxUnderCoverLinks const *links = twoSheets ? &underCover.links : nullptr;
 
-			for (size_t c = 0; c < cells; c++)
+			if (!links)
 			{
-				ground[c] = card.cells[c * 4u + 3u];
+				std::vector<uint8_t> const noCover(cells, 0);
+				std::vector<float> ground(cells, 0.0f);
+				std::vector<float> const groundUnder(cells, 0.0f);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					ground[c] = card.cells[c * 4u + 3u];
+				}
+
+				if (AvPxUnderCover_Link(m.cellsX, m.cellsZ, m.open, ground, noCover, groundUnder, numbers.pipeLimit, [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverClear; }, &oneSheet))
+				{
+					links = &oneSheet;
+				}
 			}
 
-			AvPxUnderCoverLinks links;
-
-			if (AvPxUnderCover_Link(m.cellsX, m.cellsZ, m.open, ground, noCover, groundUnder, numbers.pipeLimit, [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverClear; }, &links))
+			if (links)
 			{
 				card.next.assign(cells * 4u, -1.0f);
 
 				for (size_t i = 0; i < cells * 4u; i++)
 				{
-					card.next[i] = (float)links.next[i];   // the first sheet's part of the table: each a cell of this map, or none
+					card.next[i] = (float)links->next[i];   // the first sheet's part of the table: a place (sheet x cells + cell), or none
 				}
 			}
 			else
 			{
 				card.flux = false;
 				LogString("AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
+			}
+
+			if (twoSheets && card.flux)
+			{
+				card.cells1.assign(cells * 4u, 0.0f);
+				card.next1.assign(cells * 4u, -1.0f);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					card.cells1[c * 4u + 0u] = underCover.has1[c] ? 1.0f : 0.0f;
+					card.cells1[c * 4u + 1u] = 0.0f;                     // no rain under cover: it only receives
+					card.cells1[c * 4u + 2u] = (float)numbers.capMm;     // (never 0)
+					card.cells1[c * 4u + 3u] = underCover.has1[c] ? underCover.ground1[c] : card.cells[c * 4u + 3u];
+				}
+
+				for (size_t i = 0; i < cells * 4u; i++)
+				{
+					card.next1[i] = (float)underCover.links.next[cells * 4u + i];
+				}
 			}
 		}
 
@@ -1843,6 +1892,7 @@ void AvPxBuildUp_Make()
 	waterDepth.clear();
 	snowShare.clear();
 	relief.clear();
+	underCover = UnderCoverKept();
 	snowDepth.clear();
 	falling.clear();
 	links.clear();
@@ -3094,10 +3144,10 @@ void AvPxBuildUp_Make()
 		}
 	}
 
-	// WATER UNDER COVER, STEP 1 (TellUnderCover): with water on the card, each cell's second ground and the table of neighbours are worked out and LOGGED. Nothing reads them yet
+	// WATER UNDER COVER (FindUnderCover): with water on the card, each cell's second ground and the table of neighbours are worked out, kept for the card's inputs, and logged
 	if (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())
 	{
-		TellUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit);
+		FindUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit);
 	}
 
 	relief.push_back(std::move(uneven));

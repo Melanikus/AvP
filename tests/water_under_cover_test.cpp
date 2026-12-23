@@ -4,10 +4,15 @@
 // under cover never takes an open pair that is within the pipe's limit; every partner's partner back is the place itself (or water would be made or lost), on a field of chance
 // too; and sizes that are no map's are refused (Tao 3: they come from a level). Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a
 // non-zero result if any check failed. It runs none of the game.
+// It also READS the card's step (avpx/renderer/shared/snow_card_draw.cpp FluxAndFall) as text and holds the order of its passes: with two sheets, both sheets' flux must
+// be worked out from the depths of the last step before either sheet's fall is written, and both falls must read the new flux of both. Out of that order a pipe between
+// the sheets is read at two different moments by its two ends and water is made or lost at every way in, which no picture would show.
 
 #include <math.h>
 #include <stdio.h>
 
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -24,6 +29,60 @@ static void Check(bool good, std::string const &what)
 	{
 		checksFailed++;
 	}
+}
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
+
+// The text from one piece up to another after it; empty when either is missing
+static std::string Between(std::string const &text, std::string const &from, std::string const &to)
+{
+	std::string::size_type const a = text.find(from);
+	std::string::size_type const b = a == std::string::npos ? a : text.find(to, a);
+
+	return b == std::string::npos ? std::string() : text.substr(a, b - a);
+}
+
+// Each piece is in the text exactly once, and they come in this order
+static bool OnceEachInOrder(std::string const &text, std::vector<std::string> const &pieces)
+{
+	std::string::size_type last = 0;
+
+	for (std::string const &piece : pieces)
+	{
+		std::string::size_type const at = text.find(piece);
+
+		if (at == std::string::npos || text.find(piece, at + 1) != std::string::npos || at < last)
+		{
+			return false;
+		}
+
+		last = at;
+	}
+
+	return true;
 }
 
 // A strip or a field of cells to try the rule on
@@ -272,6 +331,22 @@ int main()
 			"a height that is no number is within no limit: its cell's three pairs are far ones (the card decides them), the table still sound");
 		AvPxUnderCoverLinks other;
 		Check(AvPxUnderCover_Alone(other, f.has1) == 0, "counting the alone ones on a table of another size gives 0 and reads nothing");
+	}
+
+	printf("the card's step over two sheets (snow_card_draw.cpp FluxAndFall, read as text)\n");
+	{
+		std::string const step = Between(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "\tbool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)\n", "\n\t}\n");
+		Check(!step.empty(), "the function is there to read");
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux[next],", "Pass(d3d.snowCardFluxEffect, card.flux1[next],", "card.fluxNow = next;",
+			"Pass(d3d.snowCardFallEffect, card.scratch,", "Pass(d3d.snowCardFallEffect, card.scratch1," }),
+			"each pass once, in the order: the flux of sheet 0, the flux of sheet 1, the flux pictures' swap, the fall of sheet 0, the fall of sheet 1");
+		Check(OnceEachInOrder(step, { "{ 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr }",
+			"{ 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[last] }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }" }),
+			"each sheet's flux reads its own depth and last flux and the OTHER sheet's depth, all from before this step's falls");
+		Check(OnceEachInOrder(step, { "{ 2, card.flux[next] }, { 3, card.next }, { 4, card.sheet1On ? card.flux1[next] : nullptr }", "{ 2, card.flux1[next] }, { 3, card.next1 }, { 4, card.flux[next] }" }),
+			"each sheet's fall reads this step's flux of both sheets");
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch1,", "card.scratch1 = card.state1;", "card.state1 = fallen;" }),
+			"the second sheet's water is swapped in only after its fall, the last pass of the four");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

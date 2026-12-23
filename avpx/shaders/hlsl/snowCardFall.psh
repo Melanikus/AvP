@@ -12,9 +12,12 @@
 sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
 sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
-sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the cell this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
+sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
+sampler2D OtherFlux : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): what the OTHER sheet's cells sent this step
 
 float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
+
+float4 Sheets : register(c2);     // WATER UNDER COVER (snowCardFlux.psh says how the two sheets are numbered): x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes
 
 // a cell's snow after the fall, and what the map says of it
 float Fallen(float2 cell, out float4 info)
@@ -56,11 +59,14 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
         [unroll] for (int k = 0; k < 4; k++)
         {
-            float2 next = CellNumbered(partner[k]);
+            float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;   // which sheet the neighbour is on
+            bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
+            float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
 
             if (partner[k] >= 0.0f && OnMap(next))
             {
-                float4 theirs = tex2Dlod(Flux, AtCell(next));
+                float4 theirsMine = tex2Dlod(Flux, AtCell(next)), theirsOther = tex2Dlod(OtherFlux, AtCell(next));
+                float4 theirs = onOther ? theirsOther : theirsMine;
                 // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)
                 gets += (k == 0) ? theirs.y : ((k == 1) ? theirs.x : ((k == 2) ? theirs.w : theirs.z));
             }

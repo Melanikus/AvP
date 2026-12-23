@@ -239,7 +239,12 @@ struct AvPxBuildUpCard
 	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells
 	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it
 	std::vector<float> next;      // WATER by the flux: four numbers a cell: the cell its water passes to toward +x, -x, +z, -z (a cell's number; -1 for none): the table
-	                              // of neighbours (water_under_cover.h), which the flux and the fall read in place of "the cell beside". Empty for snow and the pair rule
+	                              // of neighbours (water_under_cover.h), which the flux and the fall read in place of "the cell beside". Empty for snow and the pair rule.
+	                              // With a second sheet (below) a neighbour's number is sheet x cells + cell, in both tables
+	std::vector<float> cells1;    // WATER UNDER COVER (water_under_cover.h), with the flux: THE SECOND SHEET's cells, four numbers a cell as `cells`: 1 where the cell has a
+	                              // ground under cover (else 0), 0 (no rain falls there), the most it holds (mm), its ground's y (the first sheet's where it has none, so a
+	                              // read blended across its edge stays on one ground). Empty: one sheet, as before
+	std::vector<float> next1;     // and the second sheet's table of neighbours, four numbers a cell as `next`
 	float addedPerStep = 0.0f;    // mm of snow a step adds where the share is 1 (the snowfall's rate x the step)
 	float spread = 0.0f;          // the share of a difference a step moves to a neighbour (the steps' kSnowSpread)
 	float stepUp = 0.0f;          // the most two neighbours' grounds may differ and still pass snow (kAvPxBuildUpStep)
