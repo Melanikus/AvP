@@ -224,6 +224,7 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
 // ever drawn up a whole cliff to a puddle on its top)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
 static const float kPoolUnder = 3000.0f;                      // mm
+static const float kPoolOwn = 250.0f;                         // mm (ours): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
 
 // WITHIN A REACH: a cell counts whole while the place lies up to `reach` under that cell's ground, and fades out by twice that. The ground's corners ask with
 // kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
@@ -234,7 +235,13 @@ static const float kPoolUnder = 3000.0f;                      // mm
 // picture read here carries each cell's water two cells out past the sheet's edge, into cells that have none of their own, so that the thin film does not drop to
 // nothing at the edge. Such a cell's "ground" is not a ground of this sheet (on the second sheet it is the roof's own height, on the first whatever the map holds
 // for a closed cell), and water carried into it at a pool's depth gave a level metres off: the corners near it rose to the roof. Seen in a run under a deck and in
-// a bunker: slabs of water on end, and a sheet at the ceiling over a floor holding 2 mm
+// a bunker: slabs of water on end, and a sheet at the ceiling over a floor holding 2 mm.
+// THE PLACE'S OWN FLOOR FIRST (2026-12-23, asked about in these words, relayed: "Why does water "climb" like that on high flood rates?"). In a channel beside a
+// platform a metre higher, at a high rate, the platform's own cells hold a pool's depth too, and its ground is within the reach: a corner in the channel within a cell
+// of the platform read a blend of the two levels, and the channel's surface climbed to the platform's as a ramp one cell wide. So the cells with a pool whose ground
+// lies near the place's own floor (kPoolOwn) are asked first, and when any counts the level is theirs alone: the channel's water is flat to the platform's wall. Only
+// when none does (a corner on a basin's steep side, metres under the grounds of all four cells) are the cells within the reach asked, as before: there the four say
+// one pool's level anyway
 float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
@@ -247,7 +254,10 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float4 itsOwn = step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));   // 1 where the cell has a ground on this sheet
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
-    float4 weight = across * itsOwn * saturate(2.0f - under / max(reach, 1.0f)) * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 holdsAPool = across * itsOwn * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 onItsOwnFloor = holdsAPool * saturate(2.0f - abs(floorY - ground) / kPoolOwn);
+    float4 withinTheReach = holdsAPool * saturate(2.0f - under / max(reach, 1.0f));
+    float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : withinTheReach;
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 }
