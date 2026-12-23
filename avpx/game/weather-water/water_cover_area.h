@@ -14,7 +14,13 @@
 //   5. NEITHER, counted (partsNone): no sheet holds water for it. A room's floor in the cell a window's sill took, a third floor under the second.
 // A sheet is never given a part whose cell has ANOTHER ground on that sheet (a roof's own top under the sky, a sill for the second ground). Laid there it showed that
 // other ground's water as its own, metres over it: a reader of the card cannot tell it from a pit inside a pool's cell (snowPools.fxh ReadCardWaterTopWithin).
-// Every open piece goes to sheet 0 as it is.
+// Every open piece goes to sheet 0 as it is, BUT ONE NARROWER THAN A CELL, which is shared out by its cells exactly as a covered piece is (2026-12-23, asked about in
+// these words, relayed: "91 is another of those "the abyss" things"). The cut calls a piece open when no cover's polygon lies over it. Covers do not always meet:
+// along a stair's side the ceiling's polygons stop 6 to 11 mm short of the wall, and each tread has a strip that wide the cut calls open, under a crack no
+// sky's line ever passes. As an open piece it went to sheet 0, where its cell's ground is the roof 5 m over it: it read the roof's water for its own and rose
+// toward it, a ribbon of water standing up a wall. A piece that narrow cannot be told from that by its size, so it is asked the covered pieces' questions: its
+// cell's second ground, its cell's ground under the sky, a cell beside it, or neither. A real narrow piece under the sky (a kerb's top) answers the second and
+// stays in sheet 0. A wide open piece is the sky's own and is never asked.
 //
 // A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23, asked about in these words, relayed: "71 is an underground floating curtain filling water to the top"): the caller
 // may name floors of which NOTHING is laid, open or covered. They are the backs of ceilings: a level that is all indoors has no ground under the sky, so the sky's
@@ -61,6 +67,7 @@ namespace WaterCover
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
 		long long floorsLeftOut = 0;             // floors the caller named to be left out whole (a ceiling's back): nothing of them is laid
+		long long narrowOpen = 0;                // open pieces narrower than a cell, shared out by their cells as covered pieces are (their parts are counted with those)
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 		std::vector<int32_t> floor1;             // per cell: the floor its second ground lies on (the first floor a part of which went to sheet 1 by that ground), or -1.
@@ -227,17 +234,51 @@ namespace WaterCover
 				continue;
 			}
 
+			// the pieces to share out by their cells: the covered ones, and the open ones narrower than a cell (the top of this file says why)
+			std::vector<const FloodSnow::SnowPoly *> toShare;
+
 			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1]; p++)
 			{
-				s0.pieces.push_back(cut.pieces[(size_t)p]);   // the open pieces, as they are
+				const FloodSnow::SnowPoly &open = cut.pieces[(size_t)p];
+				bool narrow = false;
+
+				if (open.n >= 3 && open.n <= SnowArea::kMostCorners)
+				{
+					float lowX = open.x[0], highX = open.x[0], lowZ = open.z[0], highZ = open.z[0];
+
+					for (int k = 1; k < open.n; k++)
+					{
+						lowX = fminf(lowX, open.x[k]);
+						highX = fmaxf(highX, open.x[k]);
+						lowZ = fminf(lowZ, open.z[k]);
+						highZ = fmaxf(highZ, open.z[k]);
+					}
+
+					narrow = highX - lowX < cell || highZ - lowZ < cell;
+				}
+
+				if (narrow)
+				{
+					toShare.push_back(&open);
+					out->narrowOpen++;
+				}
+				else
+				{
+					s0.pieces.push_back(open);   // a wide open piece, as it is
+				}
+			}
+
+			for (int p = cut.coveredStart[(size_t)i]; p < cut.coveredStart[(size_t)i + 1]; p++)
+			{
+				toShare.push_back(&cut.covered[(size_t)p]);
 			}
 
 			const FloodSnowFloorView &f = floors[i];
 			std::unordered_map<size_t, std::vector<std::array<float, 4> > > edgesByCell;   // this floor's sheet 1 parts' edges, by the cell they lie in
 
-			for (int p = cut.coveredStart[(size_t)i]; p < cut.coveredStart[(size_t)i + 1]; p++)
+			for (const FloodSnow::SnowPoly *shared : toShare)
 			{
-				const FloodSnow::SnowPoly &piece = cut.covered[(size_t)p];
+				const FloodSnow::SnowPoly &piece = *shared;
 
 				if (piece.n < 3 || piece.n > SnowArea::kMostCorners)
 				{
