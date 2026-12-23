@@ -17564,7 +17564,9 @@ void HeightFogCommand(char *words)
 // WATERPROBE (2026-12-23): "the water does not go there" has a reason in the table the water's two sheets were made from at the level's start, and a level the
 // hidden runner cannot load can only be asked in the player's own game. Typed where the water stops, it writes that place to the log: its cell, its grounds, where
 // each one's water passes to, the four cells beside it as fully (a wall, a shut door's face, a third floor), and the cells round it. It changes nothing. Under the
-// developer's own guard as the three above: what lies behind a wall is in it
+// developer's own guard as the three above: what lies behind a wall is in it.
+// And THE WATER AS IT STANDS NOW (avpx_data.h AvPxSnowCard_TellWaterFlow): how much each sheet holds, what every way in passes against a weir of its head,
+// and the water and flux of the cells where the eye is
 void WaterProbeCommand(char *)
 {
 	if (!DevCommandCanAct("WATERPROBE"))
@@ -17572,7 +17574,10 @@ void WaterProbeCommand(char *)
 		return;
 	}
 
-	SaySwitch(AvPxBuildUp_TellUnderCoverAtPlayer() ? "WATERPROBE: WRITTEN TO THE LOG" : "WATERPROBE: NOTHING TO TELL HERE (THE LOG SAYS WHY)");
+	bool const told = AvPxBuildUp_TellUnderCoverAtPlayer();
+	bool const measured = AvPxSnowCard_TellWaterFlow(Global_VDB_Ptr != nullptr, Global_VDB_Ptr ? (double)Global_VDB_Ptr->VDB_World.vx : 0.0, Global_VDB_Ptr ? (double)Global_VDB_Ptr->VDB_World.vz : 0.0);
+
+	SaySwitch((told || measured) ? "WATERPROBE: WRITTEN TO THE LOG" : "WATERPROBE: NOTHING TO TELL HERE (THE LOG SAYS WHY)");
 }
 
 void WallPatternCommand(char *words)

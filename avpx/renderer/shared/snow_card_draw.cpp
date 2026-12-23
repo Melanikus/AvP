@@ -7,7 +7,9 @@
 //   EACH FRAME: only how many steps to take (the build-up counts them by the same clock as its own). For each step, two passes: the fall and the spread
 //   (snowCardFall.psh) from state into scratch, then the lips (snowCardLips.psh) from scratch back into state. Then the picture the drawing reads, the
 //   snow carried two cells under the cover, in two passes (snowCardRead.psh) through scratch into read.
-//   NEVER READ BACK. Nothing here locks a picture the card wrote.
+//   NEVER READ BACK by the game: its drawing and its steps lock no picture the card wrote. THE ONE DOWNLOAD is the developer's measure (AvPxSnowCard_TellWaterFlow,
+//   at the end of this file): asked for by hand under -dev, it copies the water and its flux off the card once to add them up for the log, and gives nothing back to
+//   the game.
 // THE CHECK (-dev -rendersnowcard turns all of this on, snow_card.h): the processor's steps still run, and its snow is sent as data each time it moves;
 // a view in the screen's top-left corner draws the card's snow, red where it has more than the processor's and blue where less (snowCardCheck.psh).
 // A LOST DEVICE (another program takes the screen, the window resized): the three pictures live on the card alone, so they are let go (the hook below)
@@ -35,6 +37,8 @@
 #include "card_material.h"   // the water's flow view (the little map is larger with it)
 #include "avpx_rain_doors.h" // how shut each door is, as the rain is sent it: an open door's cells let their water fall (snowCardDoors.psh)
 #include "snow_card_draw.h"
+#include "snow_tint.h"        // the probe's place (-dev -rendersnowprobe=x,z): a run made with it measures the water's flow there
+#include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
 
@@ -345,6 +349,55 @@ namespace
 
 		made->UnlockRect(0);
 		return made;
+	}
+
+	// A PICTURE THE CARD WROTE, COPIED OFF IT, for the developer's measure alone (the top of this file; water_flow_tell.h says what it is for): x by z texels of
+	// `numbers` 32-bit numbers each (1 or 4), row by row into `into`. False, and nothing, for a picture of another size or format than asked, or when the card
+	// refuses any step of it
+	bool ReadBack(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *from, int x, int z, int numbers, std::vector<float> *into)
+	{
+		D3DFORMAT const format = numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F;
+		D3DSURFACE_DESC is;
+
+		into->clear();
+
+		if (!device || !from || x < 1 || z < 1 || (numbers != 1 && numbers != 4) || FAILED(from->GetLevelDesc(0, &is)) || is.Width != (UINT)x || is.Height != (UINT)z || is.Format != format)
+		{
+			return false;
+		}
+
+		IDirect3DSurface9 *onCard = nullptr, *copy = nullptr;
+		bool done = false;
+
+		if (SUCCEEDED(from->GetSurfaceLevel(0, &onCard)) && onCard && SUCCEEDED(device->CreateOffscreenPlainSurface((UINT)x, (UINT)z, format, D3DPOOL_SYSTEMMEM, &copy, NULL)) && copy
+			&& SUCCEEDED(device->GetRenderTargetData(onCard, copy)))
+		{
+			D3DLOCKED_RECT locked;
+
+			if (SUCCEEDED(copy->LockRect(&locked, NULL, D3DLOCK_READONLY)))
+			{
+				size_t const row = (size_t)x * (size_t)numbers * sizeof(float);
+
+				// (a row shorter than the picture's is no picture of ours: nothing is copied past what the card says it gave)
+				if (locked.pBits && locked.Pitch > 0 && (size_t)locked.Pitch >= row)
+				{
+					into->resize((size_t)x * (size_t)z * (size_t)numbers);
+
+					for (int r = 0; r < z; r++)
+					{
+						memcpy(into->data() + (size_t)r * (size_t)x * (size_t)numbers, (const uint8_t *)locked.pBits + (size_t)r * (size_t)locked.Pitch, row);
+					}
+
+					done = true;
+				}
+
+				copy->UnlockRect();
+			}
+		}
+
+		if (copy) { copy->Release(); }
+		if (onCard) { onCard->Release(); }
+		return done;
 	}
 
 	// ONE PASS through the seam: into `into`, with this pass's shader, the size in c0 and its own numbers from c1, reading the pictures on their stages
@@ -1157,7 +1210,76 @@ void AvPxSnowCard_Step()
 			+ std::to_string(card.startsAgain) + " times after a lost device; the trails: " + std::to_string(card.stamps) + " presses drawn, " + std::to_string(card.stampsOff)
 			+ " off the window or the map, " + std::to_string(inputs.stampsDropped) + " past a frame's cap" + (done ? "" : "; this frame's passes FAILED")
 			+ (trailDone || trailSize <= 0 ? "" : "; the trails' passes FAILED"));
+
+		// a run made with the probe's place (-dev -rendersnowprobe=x,z; a hidden run types no console command) measures the water's flow there at the same beat
+		if (card.frames > 1 && inputs.water && card.fluxOn && AvPxSnowProbe().set)
+		{
+			AvPxSnowCard_TellWaterFlow(true, (double)AvPxSnowProbe().x, (double)AvPxSnowProbe().z);
+		}
 	}
+}
+
+// THE DEVELOPER'S MEASURE (avpx_data.h; water_flow_tell.h has the sums and says what they are for). The one place the card's pictures are downloaded
+bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
+
+	if (!AvPxSnowCard_On() || !device || !inputs.made || !inputs.water || !card.fluxOn || !card.started || !card.state || !card.flux[card.fluxNow] || AvPxBuildUpModules.size() != 1)
+	{
+		LogString("AvPx water flow: nothing to measure: no water with a flux on the card this level, or it has not started");
+		return false;
+	}
+
+	bool const two = card.sheet1On && card.state1 && card.flux1[card.fluxNow] && !inputs.cells1.empty();
+	std::vector<float> water0, flux0, water1, flux1;
+	std::vector<float> const none;
+
+	if (!ReadBack(device, card.state, card.cellsX, card.cellsZ, 1, &water0) || !ReadBack(device, card.flux[card.fluxNow], card.cellsX, card.cellsZ, 4, &flux0)
+		|| (two && (!ReadBack(device, card.state1, card.cellsX, card.cellsZ, 1, &water1) || !ReadBack(device, card.flux1[card.fluxNow], card.cellsX, card.cellsZ, 4, &flux1))))
+	{
+		LogString("AvPx water flow: the card did not give its water back (a picture of another size or format, or the copy refused): nothing measured");
+		return false;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	double const cellMm = (double)inputs.cellMm, stepSeconds = (double)inputs.stepSeconds;
+	AvPxFlowTotals totals;
+
+	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
+		water0, flux0, water1, flux1, &totals))
+	{
+		LogString("AvPx water flow: the card's pictures and the level's map are not one size: nothing measured");
+		return false;
+	}
+
+	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)");
+
+	for (std::string const &line : AvPxFlow_Lines(totals, card.cellsX, cellMm, (double)m.originX, (double)m.originZ))
+	{
+		LogString(line);
+	}
+
+	if (atAPlace)
+	{
+		double const inX = (atX - (double)m.originX) / cellMm, inZ = (atZ - (double)m.originZ) / cellMm;
+
+		if (!(inX >= 0.0) || !(inZ >= 0.0) || !(inX < (double)card.cellsX) || !(inZ < (double)card.cellsZ))
+		{
+			LogString("AvPx water flow: the place asked about is off the map");
+		}
+		else
+		{
+			LogString("AvPx water flow: at " + AvPxFlow_Number(atX, 0) + " " + AvPxFlow_Number(atZ, 0) + " (x, z):");
+
+			for (std::string const &line : AvPxFlow_PlaceLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, inputs.cells, two ? inputs.cells1 : none, water0, flux0, water1, flux1))
+			{
+				LogString(line);
+			}
+		}
+	}
+
+	return true;
 }
 
 IDirect3DTexture9 *AvPxSnowCard_Trail()

@@ -223,17 +223,24 @@ void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn rig
 // Direct3D 9 only, for now: any other renderer draws none of it)
 // At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, not on the first frame
 // The snow's build-up on the card (renderer/shared/snow_card_draw.cpp; -dev -rendersnowcard, snow_card.h): each frame just before the snow is drawn, the
-// steps the build-up counted, taken on the card; and after the drips, the corner view that checks the card's snow against the processor's
+// steps the build-up counted, taken on the card; and after the drips, the corner view that checks the card's snow against the processor's.
+// THE DEVELOPER'S MEASURE OF THE WATER'S FLOW (AvPxSnowCard_TellWaterFlow; weather-water/water_flow_tell.h has the sums): written to the log: how much water each
+// of the two sheets holds, the rain, and for every pair that joins the sheets (a way in, a fall) what it passes now against what a weir of its head would pass;
+// with atAPlace, the water and the flux of the cell at world (atX, atZ) and the four beside it too. THE ONE DOWNLOAD: it copies the water and its flux off the
+// card, once each time it is asked (the console's WATERPROBE; every 300 frames of a run made with -dev -rendersnowprobe=x,z). The game's drawing and steps never
+// ask it. False, and one line saying why, when there is nothing to measure
 #ifdef USE_D3D9
 void AvPxFloodSnow_DrawOnCard();
 void AvPxFloodSnow_MakeOnCard();
 void AvPxSnowCard_Step();
 void AvPxSnowCard_DrawCheck();
+bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ);
 #else
 inline void AvPxFloodSnow_DrawOnCard() {}
 inline void AvPxFloodSnow_MakeOnCard() {}
 inline void AvPxSnowCard_Step() {}
 inline void AvPxSnowCard_DrawCheck() {}
+inline bool AvPxSnowCard_TellWaterFlow(bool, double, double) { return false; }
 #endif
 
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,

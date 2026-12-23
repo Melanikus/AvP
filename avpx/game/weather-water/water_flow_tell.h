@@ -1,0 +1,308 @@
+// water_flow_tell.h: THE WATER'S FLOW, MEASURED: how much water passes from the ground under the sky in under the covers, against what a weir would pass.
+// Written 2026-12-23 for the AvP port (the rain and snow proof of concept; water under cover).
+//
+// Asked about in these words, relayed: "and outdoor we would be like knee high", "we can put out thousands of galons with the say 2x2,3x2 meter shaft going
+// down". The yard filled and the rooms under it did not, and no picture says how much water crosses a doorway. So the
+// developer's probe (snow_card_draw.cpp AvPxSnowCard_TellWaterFlow) takes the card's water and its flux as they stand, and this file adds them up:
+//   - how much water each sheet holds (water_under_cover.h: sheet 0 the ground under the sky, sheet 1 the ground under a cover), and the rain falling now;
+//   - every pair of the table of neighbours that joins the two sheets (a way in: a doorway, a deck's edge; a fall: a stair's top): what it passes NOW, from the two
+//     cells' flux (what one sends less what the other sends back), in cubic metres a second;
+//   - beside it, what a WEIR one cell wide passes for the water standing over the sill between the two (the higher of the two grounds):
+//         Q = 1.7 x L x H^1.5   (metres and seconds: a broad sill, the engineers' round number),
+//     less when the low side has risen over the sill too (a drowned weir passes less: times (1 - (h/H)^1.5)^0.385, Villemonte's rule).
+// A pair that passes far less than its weir is where the water is held; the pairs that would pass the most are listed first.
+// Nothing here changes the water: it reads numbers and writes sentences. Pure: no game state, so a test reaches it (tests/water_flow_tell_test.cpp).
+// Every number comes from a level or from the card (Tao 3): arrays of another length are refused, a partner that is no place of the map is counted and passed over, a
+// number that is no number counts as none, and the list is held to kAvPxFlowMostTold.
+
+#ifndef WATER_FLOW_TELL_H
+#define WATER_FLOW_TELL_H
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+double const kAvPxFlowWeir = 1.7;        // the weir's number, metres and seconds (a broad sill)
+double const kAvPxFlowWet = 1.0;         // mm: a cell holding at least this is counted wet
+double const kAvPxFlowRuns = 0.001;      // m3/s: a pair passing at least this (a litre a second) runs
+double const kAvPxFlowHead = 1.0;        // mm: a pair with at least this standing over its sill has a head
+int const kAvPxFlowMostTold = 12;        // pairs listed at most
+long long const kAvPxFlowMostCells = 1LL << 21;   // the most cells a map has (water_under_cover.h kAvPxUnderCoverMostCells)
+
+// A number from the card: itself, or 0 when it is no number or below 0 (a depth, an outflow)
+inline double AvPxFlow_Clean(float value)
+{
+	return (value == value && value > 0.0f && value < 1.0e12f) ? (double)value : 0.0;
+}
+
+// WHAT A WEIR PASSES between two cells side by side, m3/s, over a sill `lengthMm` long: + from A to B. Grounds are y (mm, y grows down), waters depths (mm).
+// *headA, *headB: the water standing over the sill on each side, mm
+inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, double waterB, double lengthMm, double *headA, double *headB)
+{
+	double const sill = groundA < groundB ? groundA : groundB;   // the higher ground (the smaller y)
+	double const a = fmax(sill - (groundA - waterA), 0.0), b = fmax(sill - (groundB - waterB), 0.0);
+
+	*headA = (a == a) ? a : 0.0;
+	*headB = (b == b) ? b : 0.0;
+
+	double const high = fmax(*headA, *headB), low = fmin(*headA, *headB);
+
+	if (!(high > 0.0) || !(high < 1.0e9) || !(lengthMm > 0.0) || !(lengthMm < 1.0e9))
+	{
+		return 0.0;
+	}
+
+	double const drowned = pow(fmax(1.0 - pow(low / high, 1.5), 0.0), 0.385);
+	double const passes = kAvPxFlowWeir * (lengthMm * 0.001) * pow(high * 0.001, 1.5) * drowned;
+
+	return *headA >= *headB ? passes : -passes;
+}
+
+// One pair that joins the two sheets
+struct AvPxFlowPair
+{
+	int32_t open = -1, under = -1;   // the cell on the first sheet and the cell on the second (a cell's number: z x cells across + x)
+	int side = 0;                    // the side of the open cell the pair is on (+x, -x, +z, -z)
+	double groundOpen = 0.0, groundUnder = 0.0, waterOpen = 0.0, waterUnder = 0.0;   // mm
+	double headOpen = 0.0, headUnder = 0.0;   // mm standing over the sill on each side
+	double flow = 0.0;               // m3/s passing now, + from the open ground in under the cover
+	double weir = 0.0;               // m3/s a weir one cell wide passes for those heads, the same way round
+};
+
+struct AvPxFlowTotals
+{
+	long long grounds[2] = { 0, 0 };   // cells with a ground on each sheet
+	long long wet[2] = { 0, 0 };       // of them, holding kAvPxFlowWet or more
+	double volume[2] = { 0.0, 0.0 };   // m3 of water on each sheet
+	double deepest[2] = { 0.0, 0.0 };  // mm
+	double rain = 0.0;                 // m3/s falling on the open ground now
+	long long pairs = 0;               // pairs joining the two sheets
+	long long broken = 0;              // partners that are no place of the map, or whose partner back is another place (passed over)
+	long long withHead = 0;            // pairs with water standing over their sill
+	long long running = 0;             // pairs passing kAvPxFlowRuns or more, either way
+	double flowIn = 0.0, flowOut = 0.0;   // m3/s passing now, in under the cover and out from under it
+	double weirIn = 0.0, weirOut = 0.0;   // m3/s the weirs would pass, each way
+	std::vector<AvPxFlowPair> most;    // the pairs whose weir or flow is the largest, the largest first, kAvPxFlowMostTold at most
+};
+
+// THE MEASURE. cells, cells1: the two sheets' cells as the card was sent them, four numbers a cell (first: 1 where the cell has a ground on that sheet; second: its
+// share of the rain; fourth: its ground's y); next, next1: the table of neighbours as sent, four a cell (a place's number, sheet x cells + cell; under 0 for none);
+// water0, water1: each sheet's water, mm, one a cell; flux0, flux1: what each cell sent toward +x, -x, +z, -z in the last step, mm of depth, four a cell;
+// cellMm: a cell's side; stepSeconds: a step's length; rainPerStep: mm a step adds where the share is 1.
+// With no second sheet (cells1 empty) the first sheet's totals alone. False, and nothing measured, when a size is not the map's
+inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, std::vector<float> const &cells, std::vector<float> const &cells1,
+	std::vector<float> const &next, std::vector<float> const &next1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1,
+	std::vector<float> const &flux1, AvPxFlowTotals *out)
+{
+	*out = AvPxFlowTotals();
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !(cellMm > 0.0) || !(cellMm < 1.0e6) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
+	{
+		return false;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+	bool const two = !cells1.empty();
+
+	if (cells.size() != count * 4u || water0.size() != count || flux0.size() != count * 4u || next.size() != count * 4u
+		|| (two && (cells1.size() != count * 4u || next1.size() != count * 4u || water1.size() != count || flux1.size() != count * 4u)))
+	{
+		return false;
+	}
+
+	double const cellM2 = cellMm * cellMm * 1.0e-6;                 // a cell's floor, m2
+	double const perStep = cellM2 * 0.001 / stepSeconds;           // mm of depth a step, as m3/s
+	double const rain = (rainPerStep == rainPerStep && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
+	std::vector<AvPxFlowPair> all;
+
+	for (size_t c = 0; c < count; c++)
+	{
+		for (int sheet = 0; sheet < (two ? 2 : 1); sheet++)
+		{
+			std::vector<float> const &its = sheet == 0 ? cells : cells1;
+
+			if (its[c * 4u] > 0.5f)
+			{
+				double const water = AvPxFlow_Clean(sheet == 0 ? water0[c] : water1[c]);
+
+				out->grounds[sheet]++;
+				out->wet[sheet] += water >= kAvPxFlowWet ? 1 : 0;
+				out->volume[sheet] += water * 0.001 * cellM2;
+				out->deepest[sheet] = water > out->deepest[sheet] ? water : out->deepest[sheet];
+				out->rain += sheet == 0 ? AvPxFlow_Clean(its[c * 4u + 1u]) * rain * perStep : 0.0;
+			}
+		}
+
+		if (!two || !(cells[c * 4u] > 0.5f))
+		{
+			continue;
+		}
+
+		// the open cell's pairs with a ground under cover: a partner numbered from the second sheet's first place on
+		for (int side = 0; side < 4; side++)
+		{
+			float const partner = next[c * 4u + (size_t)side];
+
+			if (!(partner >= (float)count))   // none, a number that is none, or a place on the first sheet
+			{
+				continue;
+			}
+
+			if (!(partner < (float)(count * 2u)))
+			{
+				out->broken++;
+				continue;
+			}
+
+			size_t const under = (size_t)(partner + 0.5f) - count;
+			int const back = side ^ 1;
+
+			if (under >= count || !(cells1[under * 4u] > 0.5f) || !(fabs((double)next1[under * 4u + (size_t)back] - (double)c) < 0.5))
+			{
+				out->broken++;
+				continue;
+			}
+
+			AvPxFlowPair pair;
+			pair.open = (int32_t)c;
+			pair.under = (int32_t)under;
+			pair.side = side;
+			pair.groundOpen = (double)cells[c * 4u + 3u];
+			pair.groundUnder = (double)cells1[under * 4u + 3u];
+			pair.waterOpen = AvPxFlow_Clean(water0[c]);
+			pair.waterUnder = AvPxFlow_Clean(water1[under]);
+			pair.flow = (AvPxFlow_Clean(flux0[c * 4u + (size_t)side]) - AvPxFlow_Clean(flux1[under * 4u + (size_t)back])) * perStep;
+			pair.weir = AvPxFlow_Weir(pair.groundOpen, pair.waterOpen, pair.groundUnder, pair.waterUnder, cellMm, &pair.headOpen, &pair.headUnder);
+
+			out->pairs++;
+			out->withHead += (pair.headOpen >= kAvPxFlowHead || pair.headUnder >= kAvPxFlowHead) ? 1 : 0;
+			out->running += fabs(pair.flow) >= kAvPxFlowRuns ? 1 : 0;
+			out->flowIn += pair.flow > 0.0 ? pair.flow : 0.0;
+			out->flowOut += pair.flow < 0.0 ? -pair.flow : 0.0;
+			out->weirIn += pair.weir > 0.0 ? pair.weir : 0.0;
+			out->weirOut += pair.weir < 0.0 ? -pair.weir : 0.0;
+			all.push_back(pair);
+		}
+	}
+
+	auto size = [](AvPxFlowPair const &p) { return fmax(fabs(p.flow), fabs(p.weir)); };
+
+	std::stable_sort(all.begin(), all.end(), [&](AvPxFlowPair const &a, AvPxFlowPair const &b) { return size(a) > size(b); });
+
+	if (all.size() > (size_t)kAvPxFlowMostTold)
+	{
+		all.resize((size_t)kAvPxFlowMostTold);
+	}
+
+	out->most = all;
+	return true;
+}
+
+// a number as text with `places` after the point (a number that is none as 0)
+inline std::string AvPxFlow_Number(double value, int places)
+{
+	char text[64];
+
+	snprintf(text, sizeof(text), "%.*f", places < 0 ? 0 : (places > 6 ? 6 : places), (value == value && fabs(value) < 1.0e15) ? value : 0.0);
+	return std::string(text);
+}
+
+// THE MEASURE AS SENTENCES, for the log. originX, originZ: the world's x and z of the map's low corner, so that each pair is said by the place to stand on
+inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cellsX, double cellMm, double originX, double originZ)
+{
+	std::vector<std::string> lines;
+	char const *const sides[4] = { "+x", "-x", "+z", "-z" };
+
+	lines.push_back("AvPx water flow: under the sky " + AvPxFlow_Number(t.volume[0], 1) + " m3 on " + std::to_string(t.wet[0]) + " wet cells of " + std::to_string(t.grounds[0])
+		+ " (the deepest " + AvPxFlow_Number(t.deepest[0], 0) + " mm), rain " + AvPxFlow_Number(t.rain, 2) + " m3/s; under cover " + AvPxFlow_Number(t.volume[1], 1) + " m3 on "
+		+ std::to_string(t.wet[1]) + " wet cells of " + std::to_string(t.grounds[1]) + " (the deepest " + AvPxFlow_Number(t.deepest[1], 0) + " mm)");
+	lines.push_back("AvPx water flow: " + std::to_string(t.pairs) + " pairs join the two (the ways in and the falls): " + std::to_string(t.withHead) + " with water over their sill, "
+		+ std::to_string(t.running) + " passing a litre a second or more; passing now " + AvPxFlow_Number(t.flowIn, 3) + " m3/s in under the cover and " + AvPxFlow_Number(t.flowOut, 3)
+		+ " out; weirs one cell wide would pass " + AvPxFlow_Number(t.weirIn, 3) + " in and " + AvPxFlow_Number(t.weirOut, 3) + " out for the same water; "
+		+ std::to_string(t.broken) + " partners that are no pair passed over");
+
+	for (AvPxFlowPair const &p : t.most)
+	{
+		int const ox = cellsX > 0 ? (int)(p.open % cellsX) : 0, oz = cellsX > 0 ? (int)(p.open / cellsX) : 0;
+
+		lines.push_back("AvPx water flow: pair at " + AvPxFlow_Number(originX + ((double)ox + 0.5) * cellMm, 0) + " " + AvPxFlow_Number(originZ + ((double)oz + 0.5) * cellMm, 0)
+			+ " (x, z; cell " + std::to_string(ox) + " " + std::to_string(oz) + ") toward " + sides[p.side & 3] + ": open ground y " + AvPxFlow_Number(p.groundOpen, 0) + " holds "
+			+ AvPxFlow_Number(p.waterOpen, 0) + " mm, ground under cover y " + AvPxFlow_Number(p.groundUnder, 0) + " holds " + AvPxFlow_Number(p.waterUnder, 0) + " mm; over the sill "
+			+ AvPxFlow_Number(p.headOpen, 0) + " and " + AvPxFlow_Number(p.headUnder, 0) + " mm; passes " + AvPxFlow_Number(p.flow, 3) + " m3/s, a weir " + AvPxFlow_Number(p.weir, 3)
+			+ " (+ in under the cover)");
+	}
+
+	return lines;
+}
+
+// THE WATER AT ONE PLACE AS SENTENCES: the cell (px, pz) and the four beside it, each sheet that has a ground there: its ground, its water, what it sent each way in
+// the last step and how fast that is (the net outflow over the depth, as the drawing works out the water's speed). The arrays as AvPxFlow_Measure takes them; a cell
+// off the map is left out, and with arrays of another length nothing is said
+inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, std::vector<float> const &cells,
+	std::vector<float> const &cells1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1, std::vector<float> const &flux1)
+{
+	std::vector<std::string> lines;
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !(cellMm > 0.0) || !(stepSeconds > 0.0))
+	{
+		return lines;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+	bool const two = !cells1.empty();
+
+	if (cells.size() != count * 4u || water0.size() != count || flux0.size() != count * 4u
+		|| (two && (cells1.size() != count * 4u || water1.size() != count || flux1.size() != count * 4u)))
+	{
+		return lines;
+	}
+
+	int const offsets[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	char const *const where[5] = { "the place's own cell", "the cell toward +x", "the cell toward -x", "the cell toward +z", "the cell toward -z" };
+
+	for (int k = 0; k < 5; k++)
+	{
+		int const x = px + offsets[k][0], z = pz + offsets[k][1];
+
+		if (x < 0 || z < 0 || x >= cellsX || z >= cellsZ)
+		{
+			continue;
+		}
+
+		size_t const c = (size_t)z * (size_t)cellsX + (size_t)x;
+		std::string line = std::string("AvPx water flow: ") + where[k] + " (" + std::to_string(x) + " " + std::to_string(z) + "):";
+		bool any = false;
+
+		for (int sheet = 0; sheet < (two ? 2 : 1); sheet++)
+		{
+			std::vector<float> const &its = sheet == 0 ? cells : cells1;
+			std::vector<float> const &flux = sheet == 0 ? flux0 : flux1;
+
+			if (!(its[c * 4u] > 0.5f))
+			{
+				continue;
+			}
+
+			double const water = AvPxFlow_Clean(sheet == 0 ? water0[c] : water1[c]);
+			double const sends[4] = { AvPxFlow_Clean(flux[c * 4u]), AvPxFlow_Clean(flux[c * 4u + 1u]), AvPxFlow_Clean(flux[c * 4u + 2u]), AvPxFlow_Clean(flux[c * 4u + 3u]) };
+			double const alongX = sends[0] - sends[1], alongZ = sends[2] - sends[3];
+			double const speed = water > 0.1 ? sqrt(alongX * alongX + alongZ * alongZ) / water * cellMm / stepSeconds : 0.0;
+
+			line += std::string(any ? ";" : "") + (sheet == 0 ? " under the sky" : " under cover") + " ground y " + AvPxFlow_Number((double)its[c * 4u + 3u], 0) + ", water "
+				+ AvPxFlow_Number(water, 1) + " mm, sent +x " + AvPxFlow_Number(sends[0], 3) + " -x " + AvPxFlow_Number(sends[1], 3) + " +z " + AvPxFlow_Number(sends[2], 3) + " -z "
+				+ AvPxFlow_Number(sends[3], 3) + " mm in the last step, " + AvPxFlow_Number(speed, 0) + " mm/s";
+			any = true;
+		}
+
+		lines.push_back(any ? line : line + " no ground on either sheet");
+	}
+
+	return lines;
+}
+
+#endif
