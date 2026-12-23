@@ -34,16 +34,17 @@ inline bool &AvPxSnowWallFoot_Keep()
 	return keep;
 }
 
-// THE SIDE SNOW'S SEAM FIX IN ITS TWO PARTS, FOR A MEASURE: -dev -rendersnowseamparts=both | noise | places | none (winmain.cpp; both when not said; ours, added
-// 2026-12-23 to tell in one run which part moved the coat, and to go once that is settled). noise: the coat reads the world's noise in three ways
-// (snowPools.fxh faceNoise), else the noise over the face's own coordinates as before. places: a wall's corners share their place's ground and wind
-// (flood_snow_walls.h), else each face keeps its own
-enum AvPxSnowSeamPart { kAvPxSnowSeamNoise = 1, kAvPxSnowSeamPlaces = 2 };
+// THE SIDE SNOW'S WALL PATTERN, TWO WAYS KEPT ON PURPOSE (asked for in these words, relayed, 2026-12-23: "Save A too", "Make a toggle"; so the two ways here
+// are asked for, not a slip of Tao 5's one way). WORLD: the coat's patches from the world's noise in three ways (snowPools.fxh faceNoise), so a patch
+// carries on across every seam. OLD: the noise over the face's own coordinates (along it, up it from its foot), as before. -dev -rendersnowwallpattern=world | old
+// (winmain.cpp), and live in the J views (d3d_render.cpp: VIEW: SNOW WALL PATTERN ...). The stacked faces and the corner places are the same in both.
+// THE DEFAULT is this one constant: WORLD, the latest leaning asked (relayed: "A is less agressive and actually seems more correct on walls"), until the pick is made
+static const bool kAvPxSnowWallPatternWorldByDefault = true;
 
-inline int &AvPxSnowSeamParts()
+inline bool &AvPxSnowWallPattern_World()
 {
-	static int parts = kAvPxSnowSeamNoise | kAvPxSnowSeamPlaces;
-	return parts;
+	static bool world = kAvPxSnowWallPatternWorldByDefault;
+	return world;
 }
 
 // THE SNOW'S BACK-FACE CULLING (asked in these words, relayed: "Can we like turn backface culling for this now?" ... "in the game not in the RGmaxB shader"): with the cut, the ground pass and the

@@ -2,11 +2,11 @@
 // The snow lying on the ground at the face's foot is read where and as the ground's corners there read it: at the pixel's own place, with the cut and
 // the build-up on the card the card's own depth (DepthRead), else the map's picture (flood_snow_draw.cpp WriteSnowMap: red the depth, 0 to 600 mm;
 // green open to the sky; blue the level's light). So the side snow grows with the ground's, and nothing is remade. Its patches are POOLS as the ground's are (snowPools.fxh:
-// a noise against the depth), in the world's own noise in three ways (faceNoise), so a wall's snow is round pools that grow and join, with the ground's
-// smooth outline, and a patch carries on across a seam to the next face (asked for in these words, relayed: "Why no puddle smooth on walls ?", "Round wall shaders too"):
+// a noise against the depth), in one of two patterns kept on purpose (snow_cover.h says why): the world's noise in three ways (faceNoise), so a patch
+// carries on across a seam to the next face, or the noise over the face's own coordinates (along it, up it). Either way round pools that grow and join, with the ground's smooth outline (asked for in these words, relayed: "Why no puddle smooth on walls ?", "Round wall shaders too"):
 //   - THE DRIFT MEETS IT: where the ground's own pool reaches the face's foot, the ground's snow climbs the face as a ramp, from the ground's top
 //     (worked out with the ground's own sums, its gate too) a little up, its top uneven by the same noise along the face;
-//   - THE COAT: the snow stuck to the face, in pools of the faces' noise (faceNoise), against the depth times how much sticks here: more low on the face and
+//   - THE COAT: the snow stuck to the face, in pools of the wall pattern's noise (WallPattern), against the depth times how much sticks here: more low on the face and
 //     on a face turned into the wind (snow reaches a wall by wind and splash, not by falling on it; this only moves the pools' line, it is no pattern
 //     of its own); light streaks running down it only shade it, they never cut it;
 //   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
@@ -31,7 +31,7 @@ float4 Texels : register(c20);  // the picture's texels across and along, and on
 float4 Cut    : register(c21);  // x: 1 when the cut decides where the snow lies (snow_cover.h; flood_snow_draw.cpp sets it), else 0; y: 1 when the depth is the card's (DepthRead)
 float4 Pools  : register(c22);  // x: the widest a piece of the ground's cut is, mm (floodSnowGround.vsh's Pools: its gate, worked out the same way here)
 float4 GroundRead : register(c24); // x: 1 when Cells is there and the map's size (the card's depth is then read on the face's own foot); z: the map's cell, mm
-float4 SeamParts : register(c25);  // x: 1 the coat reads the world's noise in three ways (faceNoise), 0 the noise over the face's own coordinates as before (a measure: snow_cover.h -rendersnowseamparts)
+float4 WallPattern : register(c25); // x: 1 the coat reads the world's noise in three ways (faceNoise), 0 the noise over the face's own coordinates (snow_cover.h: two ways kept on purpose; J flips it live)
 float4 MapPlace : register(c23); // the map's corner in the world (x, z, mm) and 1 over its width and its length (mm): a world place's spot in the picture
 float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
 
@@ -114,19 +114,19 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the ground's snow writes its depth, so the ground hides what lies under its top and the drift runs from the foot: no strip can open between them
     float fromGround = Cut.x > 0.5f ? 1.0f : smoothstep(groundTop - 0.02f, groundTop + 0.06f, height) * step(0.001f, depth) + (1.0f - step(0.001f, depth));
 
-    // THE COAT: pools of the faces' noise at the pixel's own world place (faceNoise: the same at a seam for both faces), against the depth times how much
-    // sticks here (low on the face and into the wind)
+    // THE COAT: pools of the wall pattern's noise (the world's at the pixel's own place, the same at a seam for both faces, or the face's own), against
+    // the depth times how much sticks here (low on the face and into the wind)
     float low = saturate(1.0f - height / 4.0f);
     float stick = (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
     float coatNoise = 0.0f;
 
-    if (SeamParts.x > 0.5f)
+    if (WallPattern.x > 0.5f)
     {
         coatNoise = faceNoise(In.World.xyz);
     }
     else
     {
-        coatNoise = spotNoise(float2(along, height) * 1000.0f);   // the face's own place, mm: along it, up it (as before the seam fix)
+        coatNoise = spotNoise(float2(along, height) * 1000.0f);   // the OLD pattern: the face's own place, mm: along it, up it
     }
 
     float coatOver = saturate(depth / 120.0f) * 1.2f * stick - coatNoise;
