@@ -9,7 +9,7 @@
 //   snow carried two cells under the cover, in two passes (snowCardRead.psh) through scratch into read.
 //   NEVER READ BACK by the game: its drawing and its steps lock no picture the card wrote. THE ONE DOWNLOAD is the developer's measure (AvPxSnowCard_TellWaterFlow,
 //   at the end of this file): asked for by hand under -dev, it copies the water and its flux off the card once to add them up for the log, and gives nothing back to
-//   the game.
+//   the game. Asked whether a developer-only read-back for measurements was allowed, the answer, relayed 2026-12-23: "a of course, do what you need to debug".
 // THE CHECK (-dev -rendersnowcard turns all of this on, snow_card.h): the processor's steps still run, and its snow is sent as data each time it moves;
 // a view in the screen's top-left corner draws the card's snow, red where it has more than the processor's and blue where less (snowCardCheck.psh).
 // A LOST DEVICE (another program takes the screen, the window resized): the three pictures live on the card alone, so they are let go (the hook below)
@@ -1245,8 +1245,14 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 	double const cellMm = (double)inputs.cellMm, stepSeconds = (double)inputs.stepSeconds;
 	AvPxFlowTotals totals;
+	AvPxFlowStep step;
 
-	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
+	step.share = (double)inputs.fluxSpread;
+	step.roughness = (double)inputs.fluxRoughness;
+	step.speedCapMms = (double)inputs.fluxSpeedCap;
+	step.pipeLimitMm = (double)inputs.stepUp;
+
+	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, step, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
 		water0, flux0, water1, flux1, &totals))
 	{
 		LogString("AvPx water flow: the card's pictures and the level's map are not one size: nothing measured");
