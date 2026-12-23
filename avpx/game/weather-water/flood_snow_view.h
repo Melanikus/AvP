@@ -51,6 +51,8 @@ struct FloodSnowModuleView
 	const uint8_t *openTaper;    // laid out as openFine: the distance to the nearest closed subcell, 0 there up to 255 at the taper's width (60 cm) and
 	                             // beyond, smooth (the stencil cover's taper of the snow's thickness); null when there is none
 	const int32_t *floor;       // per cell: its place in the source's floors, or -1 for none
+	const uint8_t *under = nullptr;    // WATER UNDER COVER, per cell: 1 where the cell has a second ground under its first face (a deck's, a roof's); null when there is none to tell
+	const int32_t *underY = nullptr;   // and that ground's y, in mm (meaningful where under is 1); null with under
 	unsigned version;            // changes when the depths change, so the corners are made again only then
 };
 

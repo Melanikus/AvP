@@ -78,6 +78,9 @@ const FloodSnowSource *FloodSnow_Source()
 		v.openFine = fineWhole ? m.openFine.data() : nullptr;
 		v.openTaper = fineWhole && m.openTaper.size() == m.openFine.size() ? m.openTaper.data() : nullptr;
 		v.floor = whole ? m.floor.data() : nullptr;
+		const bool underWhole = whole && m.under.size() == cells && m.underY.size() == cells;
+		v.under = underWhole ? m.under.data() : nullptr;
+		v.underY = underWhole ? m.underY.data() : nullptr;
 		views.push_back(v);
 	}
 

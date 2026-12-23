@@ -511,26 +511,32 @@ namespace
 	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for; asked for in these words, relayed 2026-12-23:
 	// "water has maps on all rooms right, may not rain there but it still has a map so water can flow under a bridge (or the inside of the bunker)").
 	// THE SECOND GROUND of a cell is the highest face looking up that lies under the first face the sky's line met there, with at least kUnderCoverRoom of
-	// room over it up to the next face above (whichever way that one looks): the ground under a bridge's deck, a room's floor under its roof. The room is
-	// what tells a floor from a beam's top under a ceiling or a shelf: those have a face close over them. Both numbers are ours; the log's counts say how a
-	// level's cover reads with them
+	// room over it up to the next face above (whichever way that one looks): the ground under a bridge's deck, a room's floor. The room is
+	// what tells a floor from a beam's top under a ceiling or a shelf: those have a face close over them.
+	// WITH NO SUCH FLOOR, the highest with at least kUnderCoverLeastGap over it is taken: the ground under a low beam. Water needs no head room to run under a
+	// thing, and a run showed the first rule alone left it out (a beam 1.4 m over a yard, its underside under a metre up: no second ground, 162 cells like it on
+	// that level). The numbers are ours; the log's counts say how a level's cover reads with them
 	int const kUnderCoverRoom = 1000;          // mm
+	int const kUnderCoverLeastGap = 150;       // mm: past what the exact cut takes for "the same ground" (12 cm)
 	int const kUnderCoverMostFaces = 64;       // the most faces over one cell's middle that are looked through (Tao 3: a level is outside input); with more, the cell gets no second ground
 
 	struct SecondGround
 	{
 		bool found;            // there is one
 		double y, room;        // its height, and the room over it up to the next face above
-		bool passedForRoom;    // a face looking up under the first was passed over for too little room
+		int polygon;           // the level's polygon it lies on (its place in the list), -1 with none
+		bool lowRoom;          // taken with under kUnderCoverRoom over it, for want of a floor with more
+		bool passedForRoom;    // a face looking up under the first was passed over for less than kUnderCoverLeastGap of room
 		bool moreBelow;        // another floor with room lies under the one taken: left out (two grounds a cell, no more)
 		bool crowded;          // more than kUnderCoverMostFaces faces over the middle: none taken
 	};
 
 	SecondGround SecondGroundAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double firstY)
 	{
-		SecondGround s = { false, 0.0, 0.0, false, false, false };
+		SecondGround s = { false, 0.0, 0.0, -1, false, false, false, false };
 		double heights[kUnderCoverMostFaces];
 		bool ups[kUnderCoverMostFaces];
+		int which[kUnderCoverMostFaces];
 		int count = 0;
 
 		// every face over this point from the first face down, as the sky's line reads them (TopFaceAt: no wall, no face the game never draws, no module's lid)
@@ -567,42 +573,53 @@ namespace
 
 			heights[count] = y;
 			ups[count] = up;
+			which[count] = k;
 			count++;
 		}
 
-		for (int i = 0; i < count; i++)
+		// first the highest floor with a room's height over it; with none, the highest with a real gap over it
+		for (int pass = 0; pass < 2 && !s.found; pass++)
 		{
-			if (!ups[i] || heights[i] <= firstY + 2.0)
-			{
-				continue;   // a face looking down, or the first face itself (and whatever lies in its own plane)
-			}
+			double const least = pass == 0 ? (double)kUnderCoverRoom : (double)kUnderCoverLeastGap;
 
-			double room = heights[i] - firstY;   // the first face is over it, whether or not it is in the list
+			s.moreBelow = false;
 
-			for (int j = 0; j < count; j++)
+			for (int i = 0; i < count; i++)
 			{
-				if (heights[j] < heights[i] - 2.0)
+				if (!ups[i] || heights[i] <= firstY + 2.0)
 				{
-					room = std::min(room, heights[i] - heights[j]);
+					continue;   // a face looking down, or the first face itself (and whatever lies in its own plane)
 				}
-			}
 
-			if (room < (double)kUnderCoverRoom)
-			{
-				s.passedForRoom = true;
-				continue;
-			}
+				double room = heights[i] - firstY;   // the first face is over it, whether or not it is in the list
 
-			if (!s.found || heights[i] < s.y - 2.0)
-			{
-				s.moreBelow = s.moreBelow || s.found;   // the one taken before is under this one: it becomes the one left out
-				s.found = true;
-				s.y = heights[i];
-				s.room = room;
-			}
-			else if (heights[i] > s.y + 2.0)
-			{
-				s.moreBelow = true;
+				for (int j = 0; j < count; j++)
+				{
+					if (heights[j] < heights[i] - 2.0)
+					{
+						room = std::min(room, heights[i] - heights[j]);
+					}
+				}
+
+				if (room < least)
+				{
+					s.passedForRoom = s.passedForRoom || room < (double)kUnderCoverLeastGap;
+					continue;
+				}
+
+				if (!s.found || heights[i] < s.y - 2.0)
+				{
+					s.moreBelow = s.moreBelow || s.found;   // the one taken before is under this one: it becomes the one left out
+					s.found = true;
+					s.y = heights[i];
+					s.room = room;
+					s.polygon = which[i];
+					s.lowRoom = pass == 1;
+				}
+				else if (heights[i] > s.y + 2.0)
+				{
+					s.moreBelow = true;
+				}
 			}
 		}
 
@@ -710,9 +727,15 @@ namespace
 	// found, in the log. With the probe set (-dev -rendersnowprobe=x,z), a little map of the cells round that place too, so a bridge or a bunker can be
 	// read cell by cell. firstFaceY: per cell, the height of the first face the sky's line met (any face: open ground or not); nothingUnder: 1 where it met
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
+	// The map keeps which cells have a second ground and its height (m.under, m.underY: the ground's mesh under cover is laid by them); *secondPolygon gets, per
+	// cell, the level's polygon the second ground lies on (-1 for none), for the caller to list those floors
 	void FindUnderCover(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
-		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit)
+		std::vector<float> const &firstFaceY, AvPxBuildUpModule &m, std::vector<float> const &uneven, double limit, std::vector<int> *secondPolygon)
 	{
+		secondPolygon->clear();
+		m.under.clear();
+		m.underY.clear();
+
 		// (the second sheet has pictures of its own, each the map's size, so the map's own cap a side is the only one: the card takes no map past it either)
 		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
 		{
@@ -732,7 +755,11 @@ namespace
 		int64_t const started = Platform_Ticks();
 		std::vector<uint8_t> has1(cells, 0);
 		std::vector<float> ground0(cells, 0.0f), ground1(cells, 0.0f), second(cells, 0.0f), roomOver(cells, 0.0f);
-		long long found = 0, underOpen = 0, rooms[3] = { 0, 0, 0 }, passedForRoom = 0, moreBelow = 0, crowded = 0;
+		long long found = 0, underOpen = 0, rooms[3] = { 0, 0, 0 }, passedForRoom = 0, moreBelow = 0, crowded = 0, lowRoom = 0;
+
+		secondPolygon->assign(cells, -1);
+		m.under.assign(cells, 0);
+		m.underY.assign(cells, 0);
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -759,6 +786,10 @@ namespace
 					second[c] = (float)s.y;
 					ground1[c] = (float)s.y + uneven[c];
 					roomOver[c] = (float)s.room;
+					(*secondPolygon)[c] = s.polygon;
+					m.under[c] = 1;
+					m.underY[c] = (int32_t)std::lround(s.y);
+					lowRoom += s.lowRoom ? 1 : 0;
 					found++;
 					underOpen += m.open[c] ? 1 : 0;
 					rooms[s.room < 2000.0 ? 0 : (s.room < 4000.0 ? 1 : 2)]++;
@@ -821,7 +852,8 @@ namespace
 
 		LogString("AvPx under cover: " + std::to_string(found) + " of " + std::to_string(cells)
 			+ " cells have a second ground under the first face the sky's line met (" + std::to_string(underOpen) + " under open ground, " + std::to_string(found - underOpen)
-			+ " under a face that is no open ground), with at least " + std::to_string(kUnderCoverRoom) + " mm of room over it: " + std::to_string(rooms[0]) + " with under 2 m, "
+			+ " under a face that is no open ground), the highest floor with " + std::to_string(kUnderCoverRoom) + " mm of room over it or, with none, with " + std::to_string(kUnderCoverLeastGap)
+			+ " mm: " + std::to_string(rooms[0]) + " with under 2 m (" + std::to_string(lowRoom) + " of them under 1 m: the ground under a low beam), "
 			+ std::to_string(rooms[1]) + " with 2 to 4 m, " + std::to_string(rooms[2]) + " with more; " + std::to_string(passedForRoom) + " cells passed a floor over for less room, "
 			+ std::to_string(moreBelow) + " have another floor under the second (left out), " + std::to_string(crowded) + " had over " + std::to_string(kUnderCoverMostFaces)
 			+ " faces over their middle (no second ground taken)");
@@ -3148,7 +3180,70 @@ void AvPxBuildUp_Make()
 	// WATER UNDER COVER (FindUnderCover): with water on the card, each cell's second ground and the table of neighbours are worked out, kept for the card's inputs, and logged
 	if (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())
 	{
-		FindUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit);
+		std::vector<int> secondPolygon;
+
+		FindUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &secondPolygon);
+
+		// THE FLOORS UNDER COVER ARE LISTED TOO, for water only: the polygons second grounds lie on (a room's floor, which no line from the sky ever met) join the
+		// level's floors, so the exact cut cuts them like any floor (everything over them covers them: no open piece, all covered) and the ground under cover is laid
+		// from them. With snow they are not listed, and snow's floors, their ends and their seams are what they were. A steep face is no floor to lay on, as under
+		// the sky. Listed after the floors' edges were worked out: none of their edges is an end of the snow
+		long long const kMostFloorsUnderCover = 65536;   // (Tao 3) past it the rest are not listed, counted
+		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0;
+
+		for (size_t c = 0; c < secondPolygon.size(); c++)
+		{
+			int const k = secondPolygon[c];
+
+			if (k < 0 || (size_t)k >= polygons.size())
+			{
+				continue;
+			}
+
+			if (floorOf.find(k) != floorOf.end())
+			{
+				alreadyFloors++;
+				continue;
+			}
+
+			AlienWaysPolygon const &p = polygons[(size_t)k];
+			double n[3];
+			FaceOf(p, n);
+			double const s = n[1] > 0.0 ? -1.0 : 1.0;
+
+			if (p.corners < 3 || s * n[1] * 1000.0 > -(double)kSteepUp)
+			{
+				steepUnder++;
+				continue;
+			}
+
+			if (listed >= kMostFloorsUnderCover)
+			{
+				pastTheMost++;
+				continue;
+			}
+
+			AvPxBuildUpFloor f = {};
+			f.module = 0;
+			f.corners = std::min(p.corners, kAvPxBuildUpFloorMostCorners);
+
+			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+			{
+				f.x[i] = i < f.corners ? p.x[i] : 0;
+				f.y[i] = i < f.corners ? p.y[i] : 0;
+				f.z[i] = i < f.corners ? p.z[i] : 0;
+			}
+
+			f.faceX = (int)std::lround(s * n[0] * 1000.0);
+			f.faceY = (int)std::lround(s * n[1] * 1000.0);
+			f.faceZ = (int)std::lround(s * n[2] * 1000.0);
+			floorOf[k] = (int)AvPxBuildUpFloors.size();
+			AvPxBuildUpFloors.push_back(f);
+			listed++;
+		}
+
+		LogString("AvPx under cover: the floors second grounds lie on: " + std::to_string(listed) + " listed for the water's ground under cover (no line from the sky met them), "
+			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most");
 	}
 
 	relief.push_back(std::move(uneven));

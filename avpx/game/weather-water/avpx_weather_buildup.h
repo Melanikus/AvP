@@ -70,6 +70,9 @@ struct AvPxBuildUpModule
 	std::vector<uint8_t> openTaper; // per subcell, laid out as openFine: how far it is to the nearest subcell not open to the sky (measured to the line
 	                                // between them), 0 at a closed one up to 255 at kAvPxSnowTaper and beyond. A smooth field, so the snow's thickness
 	                                // can go to nothing at every cover line whatever the triangles under it (the stencil cover's taper; openFine stays)
+	std::vector<uint8_t> under;     // WATER UNDER COVER (water_under_cover.h), per cell: 1 where the cell has a second ground, under the first face the sky's line met; empty when
+	                                // none was looked for (snow, or water without the card)
+	std::vector<int32_t> underY;    // and that second ground's y (meaningful only where under is 1); as long as under
 	std::vector<int32_t> floor;     // per cell: the floor its line landed on, its place in AvPxBuildUpFloors; -1 for none (then open is 0). MAP THE MAP (2026-12-22):
 	                                // water and snow lie only on the level's own floors, and are drawn on them
 	unsigned version;               // goes up only when some cell's water or snow above moved by kAvPxBuildUpShownStep or more: a reader rebuilds only then
