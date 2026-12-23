@@ -104,6 +104,9 @@ struct AvPxRainModule
 
 extern AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
 extern int AvPxRainModuleCount;
+// How many of them, the first ones, the level's OWN records named (AVPXRAIN); the rest have weather because it was put on every module (a launch word, or the
+// level's weather record). Only a module its maker made rain can have a lid on its box top (avpx/game/weather-water/module_lid.h)
+extern int AvPxRainModulesByRecord;
 
 // WATERFALLS, AVPXFALL version 1 (the owner, 2026-11-29: "Curtain + spray at foot", "World-aligned", "Yes, ripples", "Its own sound"; the
 // layout is Dietrich's, agreed with Frost: 13 whole numbers, then a 128-byte texture name as a water surface's). A see-through picture

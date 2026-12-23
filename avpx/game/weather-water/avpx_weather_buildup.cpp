@@ -14,6 +14,7 @@
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "rock_bodies.h"   // which rock-rule faces are a boulder's (the ground's) and which a cliff's (walls)
+#include "module_lid.h"    // a module's lid, and which modules can have one
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 #include "snow_tint.h"   // AvPxSnowProbe: the probe's place, for the walls left in the air near it (the log)
@@ -427,9 +428,10 @@ namespace
 	// hair, and the line falls to the box's bottom though the ground is plainly there (a checker of bare cells). This drops the line again a few
 	// units off the middle and takes the first face it meets from lineStart down to the box's bottom: a floor, or the back of a one-sided roof; a face
 	// up wins at the same height. Its place in polygons, with its height, its facing and fromBelow; -1 when it meets nothing there either
-	// A MODULE'S LID (2026-12-22): a flat face looking down that lies on a weathered module's box top over this point. A level closes some modules
-	// with one (kens-co-op's bunker modules have one each, 14 m over the roof), and from the sky it was met first: the snow went on the lid, not on
-	// the roof under it. Such a face is the box's lid, not ground; the line goes on down past it. A face looking up there is a real roof's top
+	// A MODULE'S LID (2026-12-22): a flat face looking down that lies on the box top of a module the level's own record makes rain, over this point. A level
+	// closes some modules with one (kens-co-op's bunker modules have one each, 14 m over the roof), and from the sky it was met first: the snow went on the lid,
+	// not on the roof under it. Such a face is the box's lid, not ground; the line goes on down past it. A face looking up there is a real roof's top. A module
+	// that has weather only because it was put on every module has no lid: its top face is a room's ceiling (module_lid.h has the rule and says why)
 	bool IsModuleLid(double x, double z, double y, bool up)
 	{
 		if (up)
@@ -437,11 +439,13 @@ namespace
 			return false;
 		}
 
-		for (int r = 0; r < AvPxRainModuleCount; r++)
+		int const makers = AvPxModuleLid_Makers(AvPxRainModulesByRecord, AvPxRainModuleCount);
+
+		for (int r = 0; r < makers; r++)
 		{
 			AvPxRainModule const &rain = AvPxRainModules[r];
 
-			if (x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && std::fabs(y - (double)rain.yMin) <= 20.0)
+			if (AvPxModuleLid_OnTop(rain.xMin, rain.zMin, rain.xMax, rain.zMax, rain.yMin, x, z, y))
 			{
 				return true;
 			}
