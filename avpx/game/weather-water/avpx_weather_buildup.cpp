@@ -3400,6 +3400,11 @@ void AvPxBuildUp_Make()
 	}
 }
 
+bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up)
+{
+	return IsModuleLid(x, z, y, up);
+}
+
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
 {
 	return GroundAtIn(keptGround, x, z, groundY);
