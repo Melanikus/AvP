@@ -955,6 +955,14 @@ void AvPxSnowCut_Make()
 			std::vector<uint8_t> noUnder;
 			std::vector<int32_t> noUnderY;
 			bool const cellsKnown = view.open && view.floor;   // each cell's ground under the sky, and the floor it is
+			// THE BACKS OF CEILINGS ARE NOT LAID (water_cover_area.h, A FLOOR THAT IS LEFT OUT WHOLE): the floors the build-up found by meeting a one-sided roof from
+			// behind (the drawing's floors are the build-up's, one for one: flood_snow_source.cpp)
+			std::vector<uint8_t> ceilingsBacks((size_t)(source->floorCount > 0 ? source->floorCount : 0), 0);
+
+			for (size_t i = 0; i < ceilingsBacks.size() && i < AvPxBuildUpFloors.size(); i++)
+			{
+				ceilingsBacks[i] = AvPxBuildUpFloors[i].seenFromBelow ? 1 : 0;
+			}
 
 			if (!view.under || !view.underY)
 			{
@@ -963,7 +971,7 @@ void AvPxSnowCut_Make()
 			}
 
 			shared = cellCount > 0 && cellsKnown && WaterCover::SplitByCells(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
-				view.under && view.underY ? view.under : noUnder.data(), view.under && view.underY ? view.underY : noUnderY.data(), view.open, view.floor, &split);
+				view.under && view.underY ? view.under : noUnder.data(), view.under && view.underY ? view.underY : noUnderY.data(), view.open, view.floor, &split, ceilingsBacks.data());
 
 			if (shared)
 			{
@@ -982,7 +990,7 @@ void AvPxSnowCut_Make()
 
 			LogString(shared
 				? "AvPx under cover: the ground: the cut's " + std::to_string(area.covered.size()) + " covered pieces shared out: " + std::to_string(split.parts0) + " parts to the ground under the sky's sheet, "
-					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
+					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(split.floorsLeftOut) + " floors left out whole (a ceiling's back: its water feeds the rooms and is not drawn), " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
 					+ std::to_string(stats.coveredUnderGround) + " overlaps under a kerb or a step resting on the floor, " + std::to_string(stats.coveredRefused) + " floors past a cap"
 				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
 		}

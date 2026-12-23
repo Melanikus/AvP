@@ -392,6 +392,37 @@ int main()
 			"and it is neither's: both sheets have another ground in its cells (the roof's top, the sill), whatever lies beside");
 	}
 
+	printf("a floor left out whole: a ceiling's back\n");
+	{
+		// the room's floor and the roof over it, as above; the roof is named as a floor nothing of which is laid
+		std::vector<FloodSnowFloorView> const two = { Floor(0, 0, 4000, 4000, 0), Floor(1000, 0, 3000, 4000, -3000) };
+		std::vector<SnowArea::Occluder> const over = { Over(1000.0f, -500.0f, 3000.0f, 4500.0f, -3000.0f) };
+		SnowArea::Area cut;
+		std::vector<uint8_t> underRoof(16, 0);
+		std::vector<int32_t> const underY(16, 0);
+		std::vector<int32_t> roofCells(16, 0);
+		std::vector<uint8_t> const roofOut = { 0, 1 }, noneOut = { 0, 0 };
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			roofCells[(size_t)(cz * 4 + 1)] = 1;
+			roofCells[(size_t)(cz * 4 + 2)] = 1;
+			underRoof[(size_t)(cz * 4 + 1)] = 1;
+			underRoof[(size_t)(cz * 4 + 2)] = 1;
+		}
+
+		SnowArea::Build(two.data(), 2, over, &cut, nullptr, nullptr, true);
+		WaterCover::Split kept, left;
+		bool const madeKept = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &kept, noneOut.data());
+		bool const madeLeft = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &left, roofOut.data());
+
+		Check(madeKept && kept.floorsLeftOut == 0 && kept.sheet0.cut.size() == 2 && kept.sheet0.cut == cut.cut, "with no floor named, nothing is left out and sheet 0 is cut as the cut says");
+		Check(madeLeft && left.floorsLeftOut == 1 && left.sheet0.cut.size() == 2 && left.sheet0.cut[1] == 1 && left.sheet0.start.size() == 3 && left.sheet0.start[1] == left.sheet0.start[2]
+			&& left.sheet1.start[1] == left.sheet1.start[2], "the roof named: it is marked cut with no piece in either sheet, so the builder lays nothing of it (unmarked, an uncut floor is laid whole)");
+		Check(madeLeft && madeKept && left.sheet0.start[1] - left.sheet0.start[0] == kept.sheet0.start[1] - kept.sheet0.start[0] && left.sheet1.start[1] - left.sheet1.start[0] == kept.sheet1.start[1] - kept.sheet1.start[0]
+			&& left.parts1 == kept.parts1 && left.lines == kept.lines, "and the room's floor under it is shared out exactly as before: the second sheet's ground and the lines where the meshes meet are untouched");
+	}
+
 	printf("a roof whose edges fall inside cells\n");
 	{
 		// the roof covers x 1600 to 3400: only the cells 2 across have their middle under it and the roof for their ground; the strips beside lie in cells whose ground is the room's floor

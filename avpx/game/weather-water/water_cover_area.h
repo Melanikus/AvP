@@ -16,6 +16,11 @@
 // other ground's water as its own, metres over it: a reader of the card cannot tell it from a pit inside a pool's cell (snowPools.fxh ReadCardWaterTopWithin).
 // Every open piece goes to sheet 0 as it is.
 //
+// A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23, asked about in these words, relayed: "71 is an underground floating curtain filling water to the top"): the caller
+// may name floors of which NOTHING is laid, open or covered. They are the backs of ceilings: a level that is all indoors has no ground under the sky, so the sky's
+// line lands on the outside of its shell, the rain's water lies there and runs to where it finds a way in, and from inside the level it showed as sheets of water
+// hanging in the dark beyond walls that are drawn from one side only. The water is still there in the card's field and still feeds the rooms; it is only not drawn.
+//
 // THE LINES WHERE THE TWO MESHES MEET. The builder brings the water's height down to nothing at a mesh's own outline (its shoulder), which is right at a floor's end
 // and wrong where the ground simply goes on in the other mesh: under a deck's edge the water would dip to the floor on both sides of the shadow line. The builder already
 // leaves out of the outline the edges along a tall wall's foot (flood_snow_view.h SetOutlineDistances: both ends of an edge within 2 mm of one foot). So every edge of
@@ -55,6 +60,7 @@ namespace WaterCover
 		FloodSnow::SnowCutArea sheet0, sheet1;   // the two areas, each fitting the same floors as the cut they came from
 		long long parts0 = 0, parts1 = 0;        // parts of covered pieces given to each sheet
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
+		long long floorsLeftOut = 0;             // floors the caller named to be left out whole (a ceiling's back): nothing of them is laid
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 		std::vector<int32_t> floor1;             // per cell: the floor its second ground lies on (the first floor a part of which went to sheet 1 by that ground), or -1.
@@ -125,9 +131,10 @@ namespace WaterCover
 	// Shares the cut out (the top of this file says how). cut must be the exact cut of these floors WITH its covered pieces (snow_area.h Build, withCovered). The map: cellsX by
 	// cellsZ cells of side cell (mm) from (originX, originZ); under[c] 1 where cell c has a second ground, underY[c] its height (mm, y down); open[c] 1 where cell c
 	// has a ground under the sky, and floorOf[c] that ground's floor (its place in floors; any other number: not known, and no part is laid on it). False,
-	// and *out left empty, when the cut is not that, the map is no map, or a cap is passed
+	// and *out left empty, when the cut is not that, the map is no map, or a cap is passed. leftOut: null, or for each floor 1 where nothing of it is to be laid
+	// (A FLOOR THAT IS LEFT OUT WHOLE, at the top)
 	inline bool SplitByCells(const FloodSnowFloorView *floors, int floorCount, const FloodSnow::SnowCutArea &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
-	                         const uint8_t *under, const int32_t *underY, const uint8_t *open, const int32_t *floorOf, Split *out)
+	                         const uint8_t *under, const int32_t *underY, const uint8_t *open, const int32_t *floorOf, Split *out, const uint8_t *leftOut = nullptr)
 	{
 		*out = Split();
 
@@ -207,6 +214,18 @@ namespace WaterCover
 		{
 			s0.start[(size_t)i] = (int)s0.pieces.size();
 			s1.start[(size_t)i] = (int)s1.pieces.size();
+
+			if (leftOut && leftOut[i] != 0)
+			{
+				// marked as cut, with no piece: the builder lays a cut floor from its pieces alone, so nothing of it (an uncut floor would be laid whole)
+				if ((size_t)i < s0.cut.size())
+				{
+					s0.cut[(size_t)i] = 1;
+				}
+
+				out->floorsLeftOut++;
+				continue;
+			}
 
 			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1]; p++)
 			{
