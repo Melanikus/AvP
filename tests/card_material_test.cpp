@@ -205,6 +205,9 @@ int main()
 		Check(Near(water.movingMms, 500.0) && Near(water.sheenFromMms, 10.0), "water: the moving line 500 mm/s, the sheen's floor 10 mm/s");
 		Check(water.sheenFromMms > 0.0 && water.sheenFromMms < water.movingMms && water.speedCapMms > water.movingMms && water.speedCapMms > water.sheenFromMms, "water: the sheen's floor is over 0 and under the moving line, the speed cap over both");
 		Check(Near(water.lipHold, 0.0) && Near(water.pipeLimit, 1000.0) && Near(water.capMm, 10000.0), "water: a lip holds none, a pipe crosses 1000 mm, a cell holds 10 m");
+		Check(Near(pairs.movingMms, 0.0) && Near(pairs.roughness, 0.0) && Near(pairs.speedCapMms, 0.0) && Near(pairs.rainMmPerHour, 50.0) && Near(snow.roughness, 0.0) && Near(snow.speedCapMms, 0.0)
+			&& Near(water.roughness, 0.025) && Near(water.rainMmPerHour, 50.0) && Near(water.sheenFromMms, 10.0) && Near(water.pipeLimit, 1000.0),
+			"each number of the three rows is in its own place (a number taken out of the table moved every one after it: the control's and the snow's speeds are 0, the rain 50 where it rains, the water's roughness 0.025)");
 		Check(Near(water.speedCapMms, 10000.0) && water.speedCapMms * water.stepSeconds / 1000.0 <= kAvPxCardMostSpeedShare && Near(water.speedCapMms * water.stepSeconds / 1000.0, 1.0 / 6.0),
 			"water: the speed's ceiling is 10 m/s, and at it a pipe sends a sixth of a 1 m cell in a step: under the quarter at which a cell's four pipes could ask for all of it");
 		{
