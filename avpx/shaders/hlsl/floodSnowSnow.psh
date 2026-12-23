@@ -143,7 +143,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     bool water = Material.x > 0.5f;
-    // THE WATER'S SPEED, read first (the pools below need it): from the flux at this place, the net outflow over the depth, read only over 0.1 mm of water
+    // THE WATER'S SPEED, read first: from the flux at this place, the net outflow over the depth, read only over 0.1 mm of water
     float waterSpeed = 0.0f;
     float2 flow = float2(0.0f, 0.0f);
 
@@ -155,15 +155,14 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE PUDDLE PATTERN SHAPES WHERE THIN WATER GATHERS; NOTHING IS PAINTED ON THE WATER (asked in these words, relayed 2026-12-23: "the pattern we created to make
     // puddle visibility, it should dictate water shape, not look"; before that "Puddles need to form" and "What are the round shapes in white on my shader?"). The
-    // pattern is the ground's own unevenness (spotNoise: fixed in the world, as the snow's pools are): still thin water stands in its low places first, as puddles that
+    // pattern is the ground's own unevenness (spotNoise: fixed in the world, as the snow's pools are): thin water stands in its low places first, as puddles that
     // grow and join as it deepens, and that outline is all the pattern gives. Inside the outline water is drawn as any water: no lighter rim at a puddle's edge, and
     // its floor hidden by the one law of its depth (below). SNOW keeps its pools and their edges, which show its depth as it builds.
-    // RUNNING WATER WETS THE LUMPS TOO: the faster the water runs, the less the pattern holds it back, and from the sheen's own floor (FluxMore.x) it is one whole
-    // sheet. So where still water meets running water the puddles widen until they join, with no line between the two (the band, 0 to the sheen's floor, is ours).
-    // The corners (floodSnowGround.vsh) know no speed and lift by the whole pattern: under running water they stand a few mm lower than the pixels draw, never higher
-    float still = water && FluxLook.x > 0.5f && FluxMore.x > 0.0f ? 1.0f - smoothstep(0.0f, FluxMore.x, waterSpeed) : 1.0f;
+    // RUNNING OR STILL, THE SAME SHAPE: the pattern holds by the water's depth and the floor's slope alone (hold: a steep floor sheds it and takes a whole sheet), never
+    // by its speed. While it rains thin water runs nearly everywhere (by its friction, 1 mm on a slope of one in a thousand already passes 10 mm a second), so a
+    // pattern that gave way to running water would show no puddle while they form. The corners (floodSnowGround.vsh) work out the same shape
     float poolScale = water ? Material.z : kSnowPoolDepth;
-    float over = PoolOverScaled(depth, noise, hold * still, poolScale);
+    float over = PoolOverScaled(depth, noise, hold, poolScale);
     float spots = smoothstep(-0.06f, 0.06f, over);
     float cover = spots * open;
 
@@ -175,7 +174,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // surface is the shape, so it is read as drawn.
     // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
     float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
-    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, still, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
+    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
     float mound = moundRaw * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
     // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
     // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
@@ -347,7 +346,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     bool drawnPool = clipValue >= 0.0f && mound > 0.0f;
     // (the sheen's own floor, FluxMore.x, not the moving line: a sheet of 10 to 300 mm/s is no "moving" water and still draws as a sheen; the moving line (FluxLook.z) decides only the class colour, the
     // ripples' strength and the flow view's pattern)
-    bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode;
+    // THE SHEEN FILLS NOTHING THE PATTERN HOLDS BACK: only where the pattern holds less than the pool's own line (a steep floor, where the hold is 0, and the pattern's
+    // lowest places), or a running sheet would be drawn whole between the puddles and the pattern would shape nothing
+    bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode && noise * hold < kPoolLine;
     bool sheen = sheenWould && SnowTint.x < 0.5f;
     bool drawnNormally = drawnPool || sheenWould;   // the colour view counts a sheen as DRAWN (G 96 or 224), G 160 stays "in the texture, not drawn at all"
     float sheenAlpha = waterAlpha;   // (one law for all water: a sheen that topped out at 50% beside puddles at 90% is what drew the round shapes)
