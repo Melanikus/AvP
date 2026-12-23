@@ -1,32 +1,37 @@
 // floodSnowCurtain.vsh: THE DUSTY STREAM AS A CURTAIN, one corner of it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words, relayed: "Curtain shader" (the stream "barely viewable with the storm" as specks). Over each lip that streams, a curtain of dust
-// hangs down the fall the specks take (snowStream.fxh: the same flow, the same path, the same landing on the snow's drawn top): ONE SHEET in the edge's own
-// plane, along the edge from end to end and down the fall in rows, that never turns with the eye, so two lips side by side along one edge meet with no seam.
-// The lips along an edge are linked end to end into RIBBONS (flood_snow_draw.cpp MakeCurtains): a short BRIDGE fills the gap between two linked ends, and at
-// a link the sheets and the bridge take one way out, so a stepped or staggered edge falls and shades as one sheet.
-// It fades as it turns edge-on to the eye, where it would be a line. Its look (the grains, the sway, the thinning) is worked out per pixel (floodSnowCurtain.psh). With no flow over the lip, the curtain is drawn nowhere.
+// Asked for in these words, relayed: "Curtain shader" (the stream "barely viewable with the storm" as specks), then "Veis with 2 faces in a wedge shape instead
+// of 1 flush with the geometry". Over each lip that streams hangs ONE VEIL of dust, as thick as the snow the card sheds over that lip (snowStream.fxh: the
+// flow and the landing on the snow's drawn top are the stream's own):
+//   - where a wall stands under the lip, the veil runs DOWN THE WALL'S FACE, a little off it, to the ground at its foot;
+//   - off an overhang, and where no wall is, it hangs FREE on the fall's own path (out by the drift, down as the time squared).
+// The game works each corner's place out once a level, against the bare ground (flood_snow_draw.cpp MakeCurtains, THE FALL'S SHAPE); here only the snow at
+// the foot is read: the veil's last piece shortens as the snow's top rises under it, each corner by its own share (Foot.z).
+// The lips along an edge are linked end to end into RIBBONS: a short BRIDGE fills the gap between two linked ends, so an edge's veil is one sheet.
+// A piece never turns with the eye; it fades as it turns edge-on, where it would be a line. Its look (the grains, the sway, the thinning) is worked out per
+// pixel (floodSnowCurtain.psh). With no flow over the lip, or no room left to fall, it is drawn nowhere.
 
-#include "snowStream.fxh"   // the flow, the landing and the fall
+#include "snowStream.fxh"   // the flow and the landing
 
 struct VS_INPUT
 {
-    float4 Start : POSITION0;   // x, y, z: this column's place on the lip's edge (world mm, y down); w: the place along its chain of lips, mm (the grains run on it)
-    float4 Fall  : TEXCOORD0;   // as a speck's: x, y how far it drifts out over the drop (mm, x and z); z: the y of the ground at the foot; w: the fall's time, seconds
+    float4 Start : POSITION0;   // x, y, z: this corner's own place against the bare ground (world mm, y down); w: its place along its chain of lips, mm (the grains run on it)
+    float4 Fall  : TEXCOORD0;   // x, y: its column's FOOT (world x and z, mm), where the landing's snow is read; z: the y of the bare ground there; w: the fall's time, seconds
     float4 Cells : TEXCOORD1;   // x, y: the lip's high cell's place in the card's pictures (its flow), 0 to 1 each; z, w: the way the piece runs along, flat
-                                // (unit, x and z): a sheet's, its lip's edge; a bridge's, from one linked end to the other
-    float4 Foot  : TEXCOORD2;   // x: the foot's distance to the cut's outline (mm); y: its hold (0 to 1); z: 0 (unused); w: the row,
-                                // how far down the fall (t: 0 at the lip, 1 at the foot)
-    float4 Look  : TEXCOORD3;   // x: 0 (unused); y: soft here (0 at a free end, 1 inside); z: 0 (unused); w: 1 on a BRIDGE between two linked lips
-                                // (flood_snow_draw.cpp MakeCurtains), else 0
+                                // (unit, x and z): a sheet's, its lip's edge or its wall's top edge; a bridge's, from one linked end to the other
+    float4 Foot  : TEXCOORD2;   // x: the foot's distance to the cut's outline (mm); y: its hold (0 to 1); z: how much of the snow's lift at the foot this corner
+                                // takes (0 at the top to 1 at the foot); w: how far through the fall's time it is (0 at the lip, 1 at the foot)
+    float4 Look  : TEXCOORD3;   // x: how far down the path from its top this corner is, against the bare ground (mm); y: soft here (0 at a free end, 1 inside);
+                                // z: the y of its column's top; w: 0 (unused)
+    float4 More  : TEXCOORD4;   // x: its chain's whole length, mm; y: 1 on a BRIDGE between two linked lips, else 0; z: 1 where it lies on a wall's face; w: 0
 };
 
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
-    float4 Tex0     : TEXCOORD0;   // x: the place across the dust (mm); y: t; z: the flow's share; w: soft here
-    float4 Tex1     : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: 0; z: how much is shown by its distance and its turn to the eye; w: its depth from the eye (mm)
-    float4 Tex2     : TEXCOORD2;   // x, y: its world x and z (the level's light is read there); z: the fall's whole drop here (mm); w: 0
+    float4 Tex0     : TEXCOORD0;   // x: its place along its chain (mm); y: how far through the fall's time; z: the flow's share; w: soft here
+    float4 Tex1     : TEXCOORD1;   // x: its chain's whole length (mm); y: 0; z: how much is shown by its distance, its turn to the eye and its fall; w: its depth from the eye (mm)
+    float4 Tex2     : TEXCOORD2;   // x, y: its world x and z (the level's light is read there); z: how far down the path it is now (mm); w: 1 on a wall's face
 };
 
 float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
@@ -38,7 +43,7 @@ float4 Curtain           : register(c13);   // x: the flow (mm a second) at whic
 float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest it is drawn (mm)
 sampler2D Shed           : register(s0);    // the vertex shader's first sampler: the card's flow over each lip (AvPxSnowCard_Shed), mm a second
 sampler2D DepthRead      : register(s1);    // its second: the card's snow depth, mm (AvPxSnowCard_Read)
-sampler2D Cells          : register(s2);    // its third: the cells' picture the card was sent (AvPxSnowCard_Cells): a, each cell's ground y (as the specks')
+sampler2D Cells          : register(s2);    // its third: the cells' picture the card was sent (AvPxSnowCard_Cells): a, each cell's ground y
 float4 GroundRead        : register(c17);   // x: 1 when Cells is there and the map's size (the depth is then read on the foot's own ground); z: the map's cell, mm
 float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
 float4 MapSize           : register(c16);   // the card's pictures' texels across and along (the map's cells), and one over each
@@ -47,22 +52,25 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
-    float t = saturate(In.Foot.w);
     float whole = StreamWhole(Shed, In.Cells.xy, Curtain.x);
 
-    // WHERE IT LANDS AND THE FALL: this column's own foot, as a speck from here would land
-    float2 foot = In.Start.xz + In.Fall.xy;
-    float landY = StreamLandY(DepthRead, Cells, GroundRead, foot, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x);
-    float3 place = StreamFallPlace(In.Start.xyz, In.Fall.xy, landY, t);
+    // WHERE IT LANDS: the snow's drawn top at its column's foot (the ground's own lift there), and so how far that top stands over the bare ground the
+    // game placed this corner against. The corner comes up by its share of that
+    float landY = StreamLandY(DepthRead, Cells, GroundRead, In.Fall.xy, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x);
+    float raised = max(In.Fall.z - landY, 0.0f);
+    float3 place = float3(In.Start.x, In.Start.y - raised * saturate(In.Foot.z), In.Start.z);
+
     // NO ROOM TO FALL, NO CURTAIN (asked of the first look in these words, relayed: "some are triangles"): as the snow builds under a lip its top rises toward
     // the lip, and the fall shortens to nothing. A curtain with no fall left would lie flat over the snow, or, where one column still falls and the next
     // doesn't, hang as a hard triangle. So each column shows only as much as it falls: whole from the hard angle's own drop, none at a third of it
-    float drop = StreamDrop(In.Start.y, landY);
+    float drop = StreamDrop(In.Look.z, landY);
     float falls = smoothstep(Curtain.w / 3.0f, Curtain.w, drop);
+    // (how far down the path it is now: the path against the bare ground, shortened as the fall is)
+    float down = In.Look.x * saturate(drop / max(In.Fall.z - In.Look.z, 1.0f));
 
     // HOW MUCH IS SHOWN by its distance (fading out over the last quarter to the farthest) and by its turn to the eye: a piece faces square to the way it
-    // runs (a sheet, its lip's edge; a bridge, from one linked end to the other: between two staggered ends that runs across the edge, and judged by the
-    // sheets' way out a bridge was drawn edge-on, its grains on one curve, a dotted arc in the air). It fades as it turns edge-on, where it would be a line
+    // runs (a sheet, its lip's or its wall's edge; a bridge, from one linked end to the other: between two staggered ends that runs across the edge, and
+    // judged by the sheets' way out a bridge was drawn edge-on, its grains on one curve, a dotted arc in the air). It fades as it turns edge-on
     float3 fromEye = place - Camera.xyz;
     float away = length(fromEye);
     float3 toward = fromEye / max(away, 1.0f);
@@ -74,9 +82,9 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // no flow over the lip: drawn nowhere (before the near plane); every corner of a lip reads the same flow, so a curtain is whole or gone. A bridge's two
     // columns read two lips' flows, so it is never put away (a dry side's alpha is 0 by its flow, below)
-    Out.Position = whole < 0.0001f && In.Look.w < 0.5f ? float4(0.0f, 0.0f, -1.0f, 1.0f) : StreamOnScreen(place, WorldToView, ProjectionDown);
-    Out.Tex0 = float4(In.Start.w, t, whole, saturate(In.Look.y));
-    Out.Tex1 = float4(0.0f, 0.0f, shown, viewDepth);
-    Out.Tex2 = float4(place.xz, drop, 0.0f);
+    Out.Position = whole < 0.0001f && In.More.y < 0.5f ? float4(0.0f, 0.0f, -1.0f, 1.0f) : StreamOnScreen(place, WorldToView, ProjectionDown);
+    Out.Tex0 = float4(In.Start.w, saturate(In.Foot.w), whole, saturate(In.Look.y));
+    Out.Tex1 = float4(In.More.x, 0.0f, shown, viewDepth);
+    Out.Tex2 = float4(place.xz, down, saturate(In.More.z));
     return Out;
 }

@@ -138,13 +138,14 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowStreamDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
 	d3d.snowStreamDecl->Create();
 
-	// its curtains (-rendersnowstream=curtain): the same four (the cells a float4: with the way the piece runs), then which strip, how soft, and the lip's own number (flood_snow_draw.cpp CurtainCorner)
+	// its curtains: six float4s a corner (flood_snow_draw.cpp CurtainCorner says what each holds)
 	d3d.snowCurtainDecl = new VertexDeclaration;
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 3);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 4);
 	d3d.snowCurtainDecl->Create();
 
 	d3d.surfaceReliefDecl = 0;

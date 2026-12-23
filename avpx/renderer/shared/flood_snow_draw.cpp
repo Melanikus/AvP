@@ -1951,26 +1951,35 @@ namespace
 	// THE CURTAINS, the other way to draw the stream (-rendersnowstream=curtain, snow_stream.h; floodSnowCurtain.vsh says how they hang): over each lip that
 	// streams, its SHEET in the edge's own plane (four columns along the edge, kCurtainRows rows down the fall); between two linked lips a BRIDGE (two
 	// columns: MakeCurtains says how the lips link into ribbons). ONE veil along an edge: no strip across it (seen beside the sheet it stood out over the
-	// ground as a second veil). A corner is a speck's, with one more float4
+	// ground as a second veil). Each corner carries its own place, worked out once a level (MakeCurtains), and what the shaders need to land it and draw it
 	struct CurtainCorner
 	{
-		float start[4];   // this column's place on the lip's edge (world mm, y down); w: the place across the dust (mm: along the edge's line on the sheet, 0 across)
-		float fall[4];    // the speck's own: the drift out over the drop (x, z); the ground's y at the foot; the fall's time, seconds
+		float start[4];   // this corner's own place against the bare ground (world mm, y down); w: its place along its chain of lips (mm)
+		float fall[4];    // its column's foot (world x and z), where the landing's snow is read; the bare ground's y there; the fall's time, seconds
 		float cells[4];   // the lip's high cell's place in the card's pictures (its flow); then the way the piece runs ALONG, flat (x, z, unit): a sheet's and its
 		                  // its lip's edge; a bridge's, from one linked end to the other. Each piece faces square to it (floodSnowCurtain.vsh)
-		float foot[4];    // the foot's v (mm) and hold; 0 (unused); the row (t: 0 at the lip, 1 at the foot)
-		float look[4];    // 0 (unused); soft here (0 at a free end, 1 inside); 0 (unused); 1 on a bridge
+		float foot[4];    // the foot's v (mm) and hold; how much of the snow's lift at the foot this corner takes (0 to 1); how far through the fall's time (0 to 1)
+		float look[4];    // how far down the path from its top, against the bare ground (mm); soft here (0 at a free end, 1 inside); the y of its column's top; 0
+		float more[4];    // its chain's whole length (mm); 1 on a bridge; 1 where it lies on a wall's face; 0
 	};
 
-	const int kCurtainRows = 4;                                       // rows down the fall (a short strip of 3 or 4 rows, ours)
+	const int kCurtainRows = 6;                                       // rows down the fall (ours: a row a face down a wall of up to four, the rest down a free fall)
+	const int kCurtainMostFaces = 4;                                  // the most faces, one under another, a veil runs down (at most kCurtainRows less 2)
+	const float kCurtainStandOff = 14.0f;      // mm: how far off a wall's face the veil lies (the side snow's coat lies 8 off it: flood_snow_walls.h)
+	const float kCurtainWallReach = 400.0f;    // mm: a wall's top edge this near a lip's middle is the wall under that lip (ours: the edge walk leaves a lip within a step or two of its real edge)
+	const float kCurtainStackReach = 60.0f;    // mm: a wall's top edge this near a face's bottom is the face stacked under it (ours)
+	const float kCurtainFootSlack = 150.0f;    // mm: a face whose bottom lies this near the ground in front stands on it (ours)
+	const float kCurtainFootOut = 50.0f;       // mm: the foot, where the landing's snow is read, lies this far out from the face's bottom (ours)
+	const float kCurtainOnAFaceSoftMm = 8.0f;  // mm: the soft fade's reach where the veil lies on a face (under its stand-off, or the wall behind would fade it away)
 	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
 	const int kCurtainSheetCorners = 4 * (kCurtainRows + 1);
-	const int kCurtainCornersALip = kCurtainSheetCorners;              // 20: the sheet's
-	const int kCurtainIndicesALip = 6 * 3 * kCurtainRows;               // 72: two triangles a square
+	const int kCurtainCornersALip = kCurtainSheetCorners;              // 28: the sheet's
+	const int kCurtainIndicesALip = 6 * 3 * kCurtainRows;               // 108: two triangles a square
 	const int kStreamMostCurtains = 8192;      // the most lips with a curtain (Tao 3, as kStreamMostSpecks)
 	const float kCurtainSoftMm = 250.0f;       // mm: the soft fade where it meets what is behind it (ours)
-	const float kCurtainGrainNear = 28.0f;     // mm: the dust's grains near the lip ...
-	const float kCurtainGrainFar = 70.0f;      // ... and toward the foot, where it has spread (ours)
+	const float kCurtainGrainLeast = 4.0f;     // mm: the dust's least grain, up close (ours)
+	const float kCurtainGrainDoubles = 4.0f;   // how many times it may double as the eye moves away (to 64 mm; ours)
+	const float kCurtainGrainPixels = 3.0f;    // a grain's size on the screen, pixels (ours: about what the grains he called well formed spanned)
 	const float kCurtainDustSpeed = 1500.0f;   // mm a second: the grains' steady pace down the fall (powder at its terminal speed; ours)
 	const float kCurtainRepeat[2] = { 240.0f, 1024.0f };   // the grains repeat after this many across and down (floodSnowCurtain.psh RepeatingNoise)
 	const float kCurtainLinkReach = 600.0f;    // mm: two lips' ends this near across ...
@@ -1986,6 +1995,18 @@ namespace
 	IDirect3DIndexBuffer9 *curtainIndices = nullptr;
 	UINT curtainLips = 0;
 	UINT curtainCornerCount = 0, curtainTriangles = 0;   // the curtains' and their bridges' corners and triangles
+	// WHAT BECAME OF EACH LIP, for the log's list of the lips near the eye (DrawStream): one for each of snow_stream.h's lips, by its place in the list
+	enum StreamLipKind : unsigned char { kStreamLipUnknown = 0, kStreamLipNotANumber, kStreamLipNoLength, kStreamLipOffMap, kStreamLipNoFall, kStreamLipNotBelow, kStreamLipNoHardAngle,
+	                                     kStreamLipBadDrift, kStreamLipPastCap, kStreamLipFree, kStreamLipFlush };
+	std::vector<unsigned char> curtainKind;
+
+	const char *StreamLipKindWords(unsigned char kind)
+	{
+		static const char *const words[] = { "not judged", "left out: a number that is no number", "left out: no length", "left out: a cell outside the map", "left out: no fall or one over 30 s",
+		                                     "left out: the foot not below the edge", "no curtain: no hard angle", "left out: its drift", "no curtain: past the cap", "a curtain hanging free",
+		                                     "a curtain down a wall's face" };
+		return kind < sizeof(words) / sizeof(words[0]) ? words[kind] : "?";
+	}
 
 	void ReleaseStream()
 	{
@@ -2015,9 +2036,9 @@ namespace
 	// THE CURTAINS' BUFFER, from the lips that hold together (good, as MakeStream found them), for as many lips as the card can number (each lip at most
 	// kCurtainCornersALip corners and one bridge's kCurtainBridgeCorners, numbered up to the card's highest) and kStreamMostCurtains; past that the later lips
 	// get none, counted. THE RIBBONS: the lips along an edge are LINKED end to end (below), and along each chain of them the curtain hangs as one ribbon:
-	// each lip's sheet, and a short BRIDGE between two linked ends, all with the same rows down the fall. At a link the two sheets and the bridge take ONE
-	// way out (the two lips' ways out, summed) and one drift, so a stepped or staggered edge falls and shades as one sheet, not as panels. Gives back what it
-	// made, for MakeStream's line in the log
+	// each lip's sheet, and a short BRIDGE between two linked ends, all with the same rows down the fall. At a link two free sheets and their bridge take
+	// ONE way out (the two lips' ways out, summed) and one drift, so a stepped or staggered edge falls and shades as one sheet, not as panels. Each lip's
+	// sheet runs down the wall under it where there is one, else hangs free (THE FALL'S SHAPE, below). Gives back what it made, for MakeStream's line
 	std::string MakeCurtains(LPDIRECT3DDEVICE9 device, std::vector<AvPxSnowStreamLip> const &lips, std::vector<size_t> const &good, int cellsX, int cellsZ, bool wide,
 	                         unsigned long mostIndex)
 	{
@@ -2142,8 +2163,9 @@ namespace
 
 		// THE PLACE ALONG EACH CHAIN (mm), for the grains to run on across a link: walked from a free end through its lips and the bridges between them. The
 		// links make each lip's chain a path or a ring; a ring (an edge all round) is walked from any of its lips, and its closing bridge carries on past the
-		// end (its one seam in the grains, where the walk began). Each lip is walked once
-		std::vector<float> arc(count * 2u, 0.0f);
+		// end (its one seam in the grains, where the walk began). Each lip is walked once, and keeps its chain's whole length (a chain narrower than a few
+		// pixels on the screen is not drawn: floodSnowCurtain.psh)
+		std::vector<float> arc(count * 2u, 0.0f), chainLength(count, 0.0f);
 		std::vector<unsigned char> walked(count, 0);
 
 		struct Bridge
@@ -2153,15 +2175,19 @@ namespace
 		};
 
 		std::vector<Bridge> bridges;
+		std::vector<size_t> chainLips;
 
 		auto walk = [&](size_t first, size_t firstIn)
 		{
 			float s = 0.0f;
 			size_t g = first, in = firstIn;
 
+			chainLips.clear();
+
 			while (!walked[g])
 			{
 				walked[g] = 1;
+				chainLips.push_back(g);
 				size_t const entry = g * 2u + in, exit = g * 2u + (1u - in);
 				arc[entry] = s;
 				s += apart(entry, exit);
@@ -2174,16 +2200,18 @@ namespace
 					break;
 				}
 
+				// (a bridge at every link, even between two ends at one place: their two columns may still stand apart, each on its own wall; a bridge of
+				// no width is drawn nowhere)
 				float const gap = apart(exit, next);
-
-				if (gap >= 1.0f)
-				{
-					bridges.push_back({ exit, next, s, s + gap });
-				}
-
+				bridges.push_back({ exit, next, s, s + gap });
 				s += gap;
 				g = next / 2u;
 				in = next & 1u;
+			}
+
+			for (size_t const lip : chainLips)
+			{
+				chainLength[lip] = s;
 			}
 		};
 
@@ -2209,6 +2237,319 @@ namespace
 			{
 				walk(g, 0u);   // the rings
 			}
+		}
+
+		// THE FALL'S SHAPE, a lip at a time (asked for in these words, relayed: "Veis with 2 faces in a wedge shape instead of 1 flush with the geometry").
+		// Where a listed wall's top edge lies under the lip (the build-up's wall tops, avpx_weather_buildup.h: the one list the stacked faces read too), the
+		// veil runs DOWN THAT WALL'S FACE, kCurtainStandOff off it, and on down the faces stacked under it, to the ground at the wall's foot; where the last
+		// face ends above the ground it falls free from that face's bottom. A face that leans out over its own foot (an overhang) is not run down: off an
+		// overhang, and where no wall lies under the lip, the veil hangs FREE on the fall's own path (out by the drift, down as the time squared), as before.
+		// A lip is one or the other whole, by its middle, so its sheet is one flat piece on its wall.
+		// The shape is a PROFILE seen along the wall's top edge: kCurtainRows + 1 points, each how far out from the edge's line and how high (against the bare
+		// ground), with how far down the path it is, how far through the fall's time, how much of the snow's lift at the foot it takes (the last piece
+		// shortens as the snow rises under it) and whether it lies on a face. Each column of the lip's sheet is that profile, stood at the column's own
+		// place along the edge
+		struct Profile
+		{
+			bool flush = false;                        // down a wall's face; else free
+			double ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0;   // the wall's top edge (flush)
+			double outX = 0, outZ = 0;                 // the wall's way out, flat, unit (flush)
+			double middleTopY = 0;                     // the edge's y under the lip's middle
+			double out[kCurtainRows + 1] = {}, y[kCurtainRows + 1] = {}, down[kCurtainRows + 1] = {}, time[kCurtainRows + 1] = {}, lift[kCurtainRows + 1] = {},
+			       hug[kCurtainRows + 1] = {};
+			double footY = 0;                          // the bare ground's y at the foot
+		};
+
+		// a wall's face: its unit normal turned to its open side (y grows down: a normal with y over 0 looks down), and its lowest y; false for a face of no area
+		auto faceOf = [](AvPxBuildUpWall const &w, double *nx, double *ny, double *nz, double *bottom) -> bool
+		{
+			if (w.corners < 3 || w.corners > kAvPxBuildUpFloorMostCorners)
+			{
+				return false;
+			}
+
+			double x = 0.0, y = 0.0, z = 0.0;
+			*bottom = (double)w.y[0];
+
+			for (int i = 0; i < w.corners; i++)
+			{
+				int const j = (i + 1) % w.corners;
+				x += ((double)w.y[i] - (double)w.y[j]) * ((double)w.z[i] + (double)w.z[j]);
+				y += ((double)w.z[i] - (double)w.z[j]) * ((double)w.x[i] + (double)w.x[j]);
+				z += ((double)w.x[i] - (double)w.x[j]) * ((double)w.y[i] + (double)w.y[j]);
+				*bottom = std::max(*bottom, (double)w.y[i]);
+			}
+
+			double const length = sqrt(x * x + y * y + z * z);
+
+			if (!(length > 1.0))
+			{
+				return false;
+			}
+
+			double const side = (x * (double)w.outX + z * (double)w.outZ) < 0.0 ? -1.0 : 1.0;
+			*nx = side * x / length;
+			*ny = side * y / length;
+			*nz = side * z / length;
+			return true;
+		};
+
+		// where a place lies along an edge seen from above, 0 at its start to 1 at its end (held there)
+		auto alongEdge = [](AvPxBuildUpWallTop const &e, double x, double z) -> double
+		{
+			double const ex = (double)e.bx - (double)e.ax, ez = (double)e.bz - (double)e.az, length2 = ex * ex + ez * ez;
+			return length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - (double)e.ax) * ex + (z - (double)e.az) * ez) / length2)) : 0.0;
+		};
+
+		size_t flushLips = 0, rockLips = 0, tailLips = 0;
+
+		auto profileOf = [&](AvPxSnowStreamLip const &l) -> Profile
+		{
+			Profile p;
+			double const mx = 0.5 * ((double)l.ax + (double)l.bx), my = 0.5 * ((double)l.ay + (double)l.by), mz = 0.5 * ((double)l.az + (double)l.bz);
+			AvPxBuildUpWallTop top = {};
+
+			// the pieces of the path: straight ones down faces (their ends' out and y), then perhaps a free fall
+			double pieceOut[kCurtainMostFaces + 1] = {}, pieceY[kCurtainMostFaces + 1] = {};
+			int faces = 0;
+			bool reachedGround = false, rock = false;
+			double groundY = (double)l.footY;
+
+			if (AvPxBuildUp_WallTopNear(mx, my, mz, (double)kCurtainWallReach, &top) && top.wall >= 0 && (size_t)top.wall < AvPxBuildUpWalls.size())
+			{
+				AvPxBuildUpWall const &first = AvPxBuildUpWalls[(size_t)top.wall];
+				double const flat = sqrt((double)first.outX * (double)first.outX + (double)first.outZ * (double)first.outZ);
+				double nx = 0.0, ny = 0.0, nz = 0.0, bottom = 0.0;
+
+				if (flat >= 500.0 && faceOf(first, &nx, &ny, &nz, &bottom))
+				{
+					p.outX = (double)first.outX / flat;
+					p.outZ = (double)first.outZ / flat;
+					p.ax = top.ax; p.ay = top.ay; p.az = top.az;
+					p.bx = top.bx; p.by = top.by; p.bz = top.bz;
+
+					// the lip must look the wall's way (not a parapet's inner face), and the wall must not lean out over its own foot
+					if ((double)l.outX * p.outX + (double)l.outZ * p.outZ >= 0.3)
+					{
+						double const along = alongEdge(top, mx, mz);
+						double const edgeX = p.ax + along * (p.bx - p.ax), edgeZ = p.az + along * (p.bz - p.az);
+						p.middleTopY = p.ay + along * (p.by - p.ay);
+						pieceOut[0] = (double)kCurtainStandOff;
+						pieceY[0] = p.middleTopY;
+						rock = -ny > 0.0175 && -ny <= 0.575;   // 1 to 55 degrees off upright, looking up: the rock's own piece takes these to the ground's coat
+						int lastWall = top.wall;
+
+						while (faces < kCurtainMostFaces && ny <= 0.05 && 1.0 - ny * ny >= 0.05)
+						{
+							// down the face: for each mm lower, this far further out (the face's own slope, seen along the first wall's way out)
+							double const outAMm = (-ny * nx * p.outX - ny * nz * p.outZ) / (1.0 - ny * ny);
+							double const here = alongEdge(top, edgeX + p.outX * (pieceOut[faces] - (double)kCurtainStandOff), edgeZ + p.outZ * (pieceOut[faces] - (double)kCurtainStandOff));
+							groundY = (double)top.groundA + here * ((double)top.groundB - (double)top.groundA);
+							double const endY = std::min(bottom, groundY);
+
+							if (!(endY > pieceY[faces] + 1.0))
+							{
+								break;
+							}
+
+							pieceOut[faces + 1] = pieceOut[faces] + outAMm * (endY - pieceY[faces]);
+							pieceY[faces + 1] = endY;
+							faces++;
+
+							if (bottom >= groundY - (double)kCurtainFootSlack)
+							{
+								reachedGround = true;
+								break;
+							}
+
+							// the face stacked under it, if one's top edge lies at this face's bottom
+							AvPxBuildUpWallTop under = {};
+							double const wx = edgeX + p.outX * (pieceOut[faces] - (double)kCurtainStandOff), wz = edgeZ + p.outZ * (pieceOut[faces] - (double)kCurtainStandOff);
+
+							if (!AvPxBuildUp_WallTopNear(wx, pieceY[faces], wz, (double)kCurtainStackReach, &under) || under.wall < 0 || (size_t)under.wall >= AvPxBuildUpWalls.size() ||
+							    under.wall == lastWall || !faceOf(AvPxBuildUpWalls[(size_t)under.wall], &nx, &ny, &nz, &bottom))
+							{
+								break;
+							}
+
+							lastWall = under.wall;
+							top = under;
+						}
+					}
+				}
+			}
+
+			if (faces == 0)
+			{
+				return p;   // free: the columns work their own fall out (below)
+			}
+
+			p.flush = true;
+			flushLips++;
+			rockLips += rock ? 1 : 0;
+
+			// the free fall from the last face's bottom, when it ends above the ground: to the lip's own foot's ground when that is lower, else the wall's
+			bool tail = false;
+			double tailToY = 0.0;
+
+			if (!reachedGround)
+			{
+				tailToY = (double)l.footY > pieceY[faces] + 1.0 ? (double)l.footY : groundY;
+				tail = tailToY > pieceY[faces] + 1.0;
+				tailLips += tail ? 1 : 0;
+			}
+
+			p.footY = tail ? tailToY : pieceY[faces];
+
+			// THE ROWS: with a free fall, one row a face and the rest down the fall; without, the rows shared out by the pieces' lengths (each at least one)
+			double length[kCurtainMostFaces] = {};
+			int rows[kCurtainMostFaces] = {};
+			double facesLength = 0.0;
+
+			for (int i = 0; i < faces; i++)
+			{
+				length[i] = sqrt((pieceOut[i + 1] - pieceOut[i]) * (pieceOut[i + 1] - pieceOut[i]) + (pieceY[i + 1] - pieceY[i]) * (pieceY[i + 1] - pieceY[i]));
+				rows[i] = 1;
+				facesLength += length[i];
+			}
+
+			int const tailRows = tail ? kCurtainRows - faces : 0;
+
+			for (int spare = tail ? 0 : kCurtainRows - faces; spare > 0; spare--)
+			{
+				int longest = 0;
+
+				for (int i = 1; i < faces; i++)
+				{
+					longest = length[i] / (double)rows[i] > length[longest] / (double)rows[longest] ? i : longest;
+				}
+
+				rows[longest]++;
+			}
+
+			double const whole = facesLength + (tail ? tailToY - pieceY[faces] : 0.0);
+			int row = 0;
+			double fallen = 0.0;
+
+			p.out[0] = pieceOut[0];
+			p.y[0] = pieceY[0];
+			p.hug[0] = 1.0;
+
+			for (int i = 0; i < faces; i++)
+			{
+				bool const last = !tail && i == faces - 1;   // the piece that ends on the ground: it takes the snow's lift, more toward its foot
+
+				for (int j = 1; j <= rows[i] && row < kCurtainRows; j++)
+				{
+					double const share = (double)j / (double)rows[i];
+					row++;
+					p.out[row] = pieceOut[i] + (pieceOut[i + 1] - pieceOut[i]) * share;
+					p.y[row] = pieceY[i] + (pieceY[i + 1] - pieceY[i]) * share;
+					p.down[row] = fallen + length[i] * share;
+					p.time[row] = whole > 0.0 ? p.down[row] / whole : 1.0;
+					p.lift[row] = last ? share : 0.0;
+					p.hug[row] = 1.0;
+				}
+
+				fallen += length[i];
+			}
+
+			for (int j = 1; j <= tailRows && row < kCurtainRows; j++)
+			{
+				double const share = (double)j / (double)tailRows;
+				row++;
+				p.out[row] = pieceOut[faces] + (double)kAvPxSnowStreamDrift * share;
+				p.y[row] = pieceY[faces] + (tailToY - pieceY[faces]) * share * share;
+				p.down[row] = fallen + (tailToY - pieceY[faces]) * share * share;
+				p.time[row] = whole > 0.0 ? (fallen + (tailToY - pieceY[faces]) * share) / whole : 1.0;
+				p.lift[row] = share * share;
+				p.hug[row] = 0.0;
+			}
+
+			return p;
+		};
+
+		// A COLUMN of a lip's sheet: kCurtainRows + 1 corners down the fall, at the place `along` its edge (0 at its start, 1 at its end). Its place along the
+		// chain and how soft it is are the caller's
+		struct Column
+		{
+			CurtainCorner row[kCurtainRows + 1];
+		};
+
+		// a lip's high cell's place in the card's pictures (its flow; the build-up's map, as DrawStream holds it, the same as for the specks)
+		auto cellOf = [&](AvPxSnowStreamLip const &l, float *u, float *v)
+		{
+			*u = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX;
+			*v = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
+		};
+
+		auto columnOf = [&](size_t g, Profile const &p, float along) -> Column
+		{
+			AvPxSnowStreamLip const &l = lips[good[g]];
+			size_t const a = g * 2u, b = g * 2u + 1u;
+			Column column;
+			float highU = 0.0f, highV = 0.0f;
+			cellOf(l, &highU, &highV);
+			float const x = l.ax + (l.bx - l.ax) * along, y = l.ay + (l.by - l.ay) * along, z = l.az + (l.bz - l.az) * along;
+			float const place = arc[a] + (arc[b] - arc[a]) * along;
+			bool const freeEnd = (along <= 0.0f && link[a] == kNoEnd) || (along >= 1.0f && link[b] == kNoEnd);
+
+			if (p.flush)
+			{
+				// on the wall: the column stands where its place on the lip lies along the wall's top edge (held to the edge's own length), its top at the
+				// edge's own height there; the way the piece runs is the edge's
+				double const ex = p.bx - p.ax, ez = p.bz - p.az, length2 = ex * ex + ez * ez, edgeLength = sqrt(length2);
+				double const at = length2 > 0.0 ? std::max(0.0, std::min(1.0, (((double)x - p.ax) * ex + ((double)z - p.az) * ez) / length2)) : 0.0;
+				double const topX = p.ax + at * ex, topZ = p.az + at * ez, raise = (p.ay + at * (p.by - p.ay)) - p.middleTopY;
+				float const runX = edgeLength > 0.001 ? (float)(ex / edgeLength) : (float)-p.outZ, runZ = edgeLength > 0.001 ? (float)(ez / edgeLength) : (float)p.outX;
+				double const whole = p.down[kCurtainRows] > 0.0 ? p.down[kCurtainRows] : 1.0;
+				float const footX = (float)(topX + p.outX * (p.out[kCurtainRows] + (double)kCurtainFootOut)), footZ = (float)(topZ + p.outZ * (p.out[kCurtainRows] + (double)kCurtainFootOut));
+
+				for (int r = 0; r <= kCurtainRows; r++)
+				{
+					// (a top edge that slopes raises or lowers the column's top with it, and the foot stays on the ground)
+					float const rowY = (float)(p.y[r] + raise * (1.0 - p.down[r] / whole));
+					column.row[r] = { { (float)(topX + p.outX * p.out[r]), rowY, (float)(topZ + p.outZ * p.out[r]), place }, { footX, footZ, (float)p.footY, l.fallSeconds },
+					                  { highU, highV, runX, runZ }, { l.footV, l.footHold, (float)p.lift[r], (float)p.time[r] },
+					                  { (float)p.down[r], freeEnd ? 0.0f : 1.0f, (float)(p.y[0] + raise), 0.0f }, { chainLength[g], 0.0f, (float)p.hug[r], 0.0f } };
+				}
+
+				return column;
+			}
+
+			// free: out by the drift and down as the time squared, from the column's own place on the lip; its way out and drift blended from its lip's two
+			// ends (one at a link). The end columns take their end's own numbers as they are, so a bridge's column there is the same corners bit for bit
+			float ox = along <= 0.0f ? endOutX[a] : (along >= 1.0f ? endOutX[b] : endOutX[a] + (endOutX[b] - endOutX[a]) * along);
+			float oz = along <= 0.0f ? endOutZ[a] : (along >= 1.0f ? endOutZ[b] : endOutZ[a] + (endOutZ[b] - endOutZ[a]) * along);
+			float const length = sqrtf(ox * ox + oz * oz);
+			ox = length > 0.001f ? ox / length : l.outX;
+			oz = length > 0.001f ? oz / length : l.outZ;
+			float const drift = along <= 0.0f ? endDrift[a] : (along >= 1.0f ? endDrift[b] : endDrift[a] + (endDrift[b] - endDrift[a]) * along);
+			float const edgeX = l.bx - l.ax, edgeZ = l.bz - l.az, edgeLength = sqrtf(edgeX * edgeX + edgeZ * edgeZ);
+			float const runX = edgeLength > 0.001f ? edgeX / edgeLength : -l.outZ, runZ = edgeLength > 0.001f ? edgeZ / edgeLength : l.outX;
+			float const drop = l.footY - y;
+
+			for (int r = 0; r <= kCurtainRows; r++)
+			{
+				float const t = (float)r / (float)kCurtainRows;
+				column.row[r] = { { x + ox * drift * t, y + drop * t * t, z + oz * drift * t, place }, { x + ox * drift, z + oz * drift, l.footY, l.fallSeconds },
+				                  { highU, highV, runX, runZ }, { l.footV, l.footHold, t * t, t }, { drop * t * t, freeEnd ? 0.0f : 1.0f, y, 0.0f },
+				                  { chainLength[g], 0.0f, 0.0f, 0.0f } };
+			}
+
+			return column;
+		};
+
+		// every lip's two END columns, kept: its sheet's first and last, and the bridges' (the same corners, so a link's seam is one edge, drawn once)
+		std::vector<Profile> profiles(count);
+		std::vector<Column> endColumn(count * 2u);
+
+		for (size_t g = 0; g < count; g++)
+		{
+			profiles[g] = profileOf(lips[good[g]]);
+			endColumn[g * 2u] = columnOf(g, profiles[g], 0.0f);
+			endColumn[g * 2u + 1u] = columnOf(g, profiles[g], 1.0f);
+			curtainKind[good[g]] = profiles[g].flush ? kStreamLipFlush : kStreamLipFree;
 		}
 
 		bool made = false;
@@ -2247,42 +2588,19 @@ namespace
 						}
 					};
 
-					// a lip's high cell's place in the card's pictures (its flow; the build-up's map, as DrawStream holds it, the same as for the specks)
-					auto cellOf = [&](AvPxSnowStreamLip const &l, float *u, float *v)
-					{
-						*u = ((float)(l.highCell % cellsX) + 0.5f) / (float)cellsX;
-						*v = ((float)(l.highCell / cellsX) + 0.5f) / (float)cellsZ;
-					};
-
+					// THE SHEETS: four columns along each lip's edge (its two end columns and one just inside each, so a free end is soft over a short way)
 					for (size_t g = 0; g < count; g++)
 					{
-						AvPxSnowStreamLip const &l = lips[good[g]];
-						float highU = 0.0f, highV = 0.0f;
-						cellOf(l, &highU, &highV);
-						size_t const a = g * 2u, b = g * 2u + 1u;
-						// the way the lip's edge runs, flat: its sheet faces square to it
-						float const edgeX = l.bx - l.ax, edgeZ = l.bz - l.az, edgeLength = sqrtf(edgeX * edgeX + edgeZ * edgeZ);
-						float const alongX = edgeLength > 0.001f ? edgeX / edgeLength : -l.outZ, alongZ = edgeLength > 0.001f ? edgeZ / edgeLength : l.outX;
 						CurtainCorner *const c = corner + g * (size_t)kCurtainCornersALip;
 						uint32_t const first = (uint32_t)(g * (size_t)kCurtainCornersALip);
+						Column const inner[2] = { columnOf(g, profiles[g], kCurtainSheetAlong[1]), columnOf(g, profiles[g], kCurtainSheetAlong[2]) };
+						Column const *const columns[4] = { &endColumn[g * 2u], &inner[0], &inner[1], &endColumn[g * 2u + 1u] };
 
-						// THE SHEET: four columns along the edge, a row for each step down the fall; each column's way out and drift blended from its lip's two
-						// ends (one at a link); a free end is soft
 						for (int r = 0; r <= kCurtainRows; r++)
 						{
 							for (int k = 0; k < 4; k++)
 							{
-								float const u = kCurtainSheetAlong[k];
-								float const x = l.ax + (l.bx - l.ax) * u, y = l.ay + (l.by - l.ay) * u, z = l.az + (l.bz - l.az) * u;
-								float ox = endOutX[a] + (endOutX[b] - endOutX[a]) * u, oz = endOutZ[a] + (endOutZ[b] - endOutZ[a]) * u;
-								float const length = sqrtf(ox * ox + oz * oz);
-								ox = length > 0.001f ? ox / length : l.outX;
-								oz = length > 0.001f ? oz / length : l.outZ;
-								float const drift = endDrift[a] + (endDrift[b] - endDrift[a]) * u;
-								bool const freeEnd = (k == 0 && link[a] == kNoEnd) || (k == 3 && link[b] == kNoEnd);
-
-								c[r * 4 + k] = { { x, y, z, arc[a] + (arc[b] - arc[a]) * u }, { ox * drift, oz * drift, l.footY, l.fallSeconds }, { highU, highV, alongX, alongZ },
-								                 { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, freeEnd ? 0.0f : 1.0f, 0.0f, 0.0f } };
+								c[r * 4 + k] = columns[k]->row[r];
 							}
 						}
 
@@ -2296,31 +2614,30 @@ namespace
 						}
 					}
 
-					// THE BRIDGES: two columns, one at each linked end, each its own lip's in all but where it stands (so it lies on that lip's end column: the
-					// same place, way out, drift, landing and flow), never hidden for its flow (its two columns read two lips' flows: Look.w 1)
+					// THE BRIDGES: two columns, the two linked ends' own (the same corners as the sheets' end columns), but never soft, the way the piece
+					// runs its own (from one end to the other, flat: between two staggered ends that is across the edge), and never put away for its flow (its
+					// two columns read two lips' flows)
 					for (size_t k = 0; k < bridges.size(); k++)
 					{
 						Bridge const &bridge = bridges[k];
 						CurtainCorner *const c = corner + count * (size_t)kCurtainCornersALip + k * (size_t)kCurtainBridgeCorners;
 						uint32_t const first = (uint32_t)(count * (size_t)kCurtainCornersALip + k * (size_t)kCurtainBridgeCorners);
 						size_t const at[2] = { bridge.from, bridge.to };
-						float const along[2] = { bridge.fromArc, bridge.toArc };
-						// the way the bridge runs, flat, from one linked end to the other (its ends are at least 1 mm apart): between two staggered ends it lies
-						// across the edge, not along it, so it faces another way than the sheets beside it
-						float const spanX = endX(bridge.to) - endX(bridge.from), spanZ = endZ(bridge.to) - endZ(bridge.from), span = sqrtf(spanX * spanX + spanZ * spanZ);
+						float const spanX = endColumn[bridge.to].row[0].start[0] - endColumn[bridge.from].row[0].start[0];
+						float const spanZ = endColumn[bridge.to].row[0].start[2] - endColumn[bridge.from].row[0].start[2];
+						float const span = sqrtf(spanX * spanX + spanZ * spanZ);
 						float const runX = span > 0.001f ? spanX / span : 1.0f, runZ = span > 0.001f ? spanZ / span : 0.0f;
 
 						for (int r = 0; r <= kCurtainRows; r++)
 						{
 							for (int side = 0; side < 2; side++)
 							{
-								size_t const e = at[side];
-								AvPxSnowStreamLip const &l = lips[good[e / 2u]];
-								float highU = 0.0f, highV = 0.0f;
-								cellOf(l, &highU, &highV);
-
-								c[r * 2 + side] = { { endX(e), endY(e), endZ(e), along[side] }, { endOutX[e] * endDrift[e], endOutZ[e] * endDrift[e], l.footY, l.fallSeconds },
-								                    { highU, highV, runX, runZ }, { l.footV, l.footHold, 0.0f, (float)r / (float)kCurtainRows }, { 0.0f, 1.0f, 0.0f, 1.0f } };
+								CurtainCorner &own = c[r * 2 + side];
+								own = endColumn[at[side]].row[r];
+								own.cells[2] = runX;
+								own.cells[3] = runZ;
+								own.look[1] = 1.0f;
+								own.more[1] = 1.0f;
 							}
 						}
 
@@ -2358,7 +2675,8 @@ namespace
 		       std::to_string(kCurtainIndicesALip / 3) + " triangles each, the most " + std::to_string(most) + ": the card numbers corners up to " + std::to_string(mostIndex) +
 		       (wide ? ", 32-bit" : ", 16-bit") + " indices; " + std::to_string(good.size() - count) + " lips past that cap with none; " + std::to_string(linkedEnds) + " of " +
 		       std::to_string(count * 2u) + " ends linked, " + std::to_string(bridges.size()) + " bridges between them, " + std::to_string(heldCandidates) +
-		       " link candidates past the cap)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
+		       " link candidates past the cap; " + std::to_string(flushLips) + " run down a wall's face (" + std::to_string(rockLips) + " of them a face 1 to 55 degrees off upright, " +
+		       std::to_string(tailLips) + " fall free from a face that ends above the ground), the rest hang free)" + (count > 0 && !made ? "; the card wouldn't make its buffers, so no curtain" : "");
 	}
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets the same number of
@@ -2372,6 +2690,8 @@ namespace
 		std::vector<AvPxSnowStreamLip> const &lips = AvPxSnowStreamLips();
 		long long const cells = (long long)cellsX * (long long)cellsZ;
 		std::vector<size_t> good;
+
+		curtainKind.assign(lips.size(), (unsigned char)kStreamLipUnknown);
 		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0, badDrift = 0;
 
 		for (size_t i = 0; i < lips.size(); i++)
@@ -2390,34 +2710,42 @@ namespace
 			if (!finite)
 			{
 				notNumbers++;
+				curtainKind[i] = kStreamLipNotANumber;
 			}
 			else if (!(length >= 1.0f))
 			{
 				noLength++;
+				curtainKind[i] = kStreamLipNoLength;
 			}
 			else if (cells <= 0 || l.highCell < 0 || l.lowCell < 0 || (long long)l.highCell >= cells || (long long)l.lowCell >= cells)
 			{
 				offMap++;
+				curtainKind[i] = kStreamLipOffMap;
 			}
 			else if (!(l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f))
 			{
 				noFall++;
+				curtainKind[i] = kStreamLipNoFall;
 			}
 			else if (!(l.footY > 0.5f * (l.ay + l.by)))
 			{
 				notBelow++;
+				curtainKind[i] = kStreamLipNotBelow;
 			}
 			else if (l.dropsAway != 1)
 			{
 				notHard++;   // no hard angle there (snow_stream.h): the snow moves on the card, no specks fall
+				curtainKind[i] = kStreamLipNoHardAngle;
 			}
 			else if (!(l.drift > 0.0f && l.drift <= kStreamMostDrift))
 			{
 				badDrift++;
+				curtainKind[i] = kStreamLipBadDrift;
 			}
 			else
 			{
 				good.push_back(i);
+				curtainKind[i] = kStreamLipPastCap;   // until MakeCurtains gives it a curtain (the specks' lips stay so: this list is the curtain's)
 			}
 		}
 
@@ -2707,6 +3035,33 @@ namespace
 				          std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) +
 				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY) + (l.dropsAway == 1 ? "; a hard angle: it streams" : "; no hard angle: no specks"));
 			}
+
+			// and THE LIPS NEAR THE EYE (within 8 m, the nearest 24): what became of each, so a run that stands at a veil can say why a stretch of an edge has
+			// one and the next has none
+			std::vector<std::pair<float, size_t> > close;
+
+			for (size_t i = 0; i < lips.size(); i++)
+			{
+				AvPxSnowStreamLip const &l = lips[i];
+				float const mx = 0.5f * (l.ax + l.bx) - camera[0], my = 0.5f * (l.ay + l.by) - camera[1], mz = 0.5f * (l.az + l.bz) - camera[2];
+				float const away = sqrtf(mx * mx + my * my + mz * mz);
+
+				if (std::isfinite(away) && away <= 8000.0f)
+				{
+					close.push_back(std::make_pair(away, i));
+				}
+			}
+
+			std::sort(close.begin(), close.end());
+
+			for (size_t k = 0; k < close.size() && k < 24; k++)
+			{
+				AvPxSnowStreamLip const &l = lips[close[k].second];
+
+				LogString("AvPx snow stream: lip " + std::to_string((int)close[k].first) + " mm from the eye, the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " +
+				          std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " + std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", a drop of " +
+				          std::to_string((int)(l.footY - 0.5f * (l.ay + l.by))) + " mm: " + (close[k].second < curtainKind.size() ? StreamLipKindWords(curtainKind[close[k].second]) : "?"));
+			}
 		}
 
 		d3d.effectSystem->SetActive(effect);
@@ -2765,9 +3120,10 @@ namespace
 			float const depthSums[4] = { projection._33, projection._43, softFade ? 1.0f / (float)frameSize.Width : 0.0f, softFade ? 1.0f / (float)frameSize.Height : 0.0f };
 			// how far the grains have fallen, in grains, held under their repeat down: worked out in double, so it keeps its digits however long the game runs
 			double const fallen = source.time * (double)kCurtainDustSpeed;
-			float const grains[4] = { (float)fmod(fallen / (double)kCurtainGrainNear, (double)kCurtainRepeat[1]), (float)fmod(fallen / (double)kCurtainGrainFar, (double)kCurtainRepeat[1]),
-			                          kCurtainGrainNear, kCurtainGrainFar };
-			float const repeat[4] = { kCurtainRepeat[0], kCurtainRepeat[1], 0.0f, 0.0f };
+			// (held under the repeat down times the most doubles and one more, so every size's own fall, this over 2 to the size's doubles, repeats with no jump)
+			float const grains[4] = { (float)fmod(fallen / (double)kCurtainGrainLeast, (double)kCurtainRepeat[1] * exp2((double)kCurtainGrainDoubles + 1.0)), kCurtainGrainPixels,
+			                          kCurtainGrainLeast, kCurtainGrainDoubles };
+			float const repeat[4] = { kCurtainRepeat[0], kCurtainRepeat[1], kCurtainOnAFaceSoftMm, 0.0f };
 			device->SetPixelShaderConstantF(0, look, 1);
 			device->SetPixelShaderConstantF(1, mapPlace, 1);
 			device->SetPixelShaderConstantF(2, depthSums, 1);
