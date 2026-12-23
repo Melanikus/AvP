@@ -1,8 +1,8 @@
-// The test for the water's step (avpx/game/weather-water/water_step.h: one pair's flow kept from step to step, a fall as a weir, a calming weight where the
-// water is slow for its depth; at a fall the weir or what arrives). Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+// The test for the water's step (avpx/game/weather-water/water_step.h: one pair's flow kept from step to step, a fall passing its edge's own flow, a run that
+// gains no more speed than its drop gives, a calming weight where the water is slow for its depth and its surface next to level). Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 // The rows run the header's sums on ONE LINE OF CELLS, each cell 1 m, each step 1/60 s, as the card would: every pair's flow from the header, each cell's two
 // sides scaled so it never sends more than it has, then moved. Tried: a pool that stays still; the two ends of a pair agreeing to the bit; the speed a sheet ends
-// at on a slope (Manning's); a fall as a weir, whatever its height, and a stream that arrives running going over at its own flow; when a stair's pair is a fall; a stair as a chute; a river over a bump; four pairs at the ceiling; a film; A POOL THAT LIES CALM under
+// at on a slope when it arrives running (Manning's), and that from still water it gathers speed only as it falls; a fall as a weir, whatever its height, and a stream that comes down a fall going over at its own flow; a doorway between two pools; when a stair's pair is a fall; a stair as a chute; a river over a bump; four pairs at the ceiling; a film; A POOL THAT LIES CALM under
 // an uneven fall (and that it does not without the weight: so the row can fail); a front down a tunnel; hard cases; no water and no number.
 // Heights are y in mm, y grows DOWN as in the level: a higher ground is a smaller number.
 //
@@ -143,7 +143,8 @@ static bool Sound(Line const &line)
 	return true;
 }
 
-// THE SPEED A SHEET ENDS AT on a slope of fall mm a cell, deep mm deep, both ends open (the depth kept there), after seconds: mm a second
+// THE SPEED A SHEET ENDS AT on a slope of fall mm a cell, deep mm deep, both ends open (the depth kept there), after seconds: mm a second. The water ARRIVES
+// ALREADY RUNNING and leaves as it runs: each end's pair carries what the pair beside it carries (a slope with no beginning; from still water: SlopeFromStill)
 static double SlopeSpeed(float fall, float deep, int seconds, float calm)
 {
 	Line line = MakeLine(60);
@@ -157,11 +158,78 @@ static double SlopeSpeed(float fall, float deep, int seconds, float calm)
 
 	for (int s = 0; s < seconds * 60; s++)
 	{
+		line.flow[0] = line.flow[1];
+		line.flow[60] = line.flow[59];
 		Step(&line, n);
 		line.depth[0] = line.depth[1] = line.depth[58] = line.depth[59] = deep;
 	}
 
 	return (double)line.flow[30] / (double)deep * 1000.0 * 60.0;
+}
+
+// THE SAME SLOPE FED FROM STILL WATER (its top two cells kept deep, nothing arriving). Gives back the most, over its pairs, of the water's speed against the
+// speed its fall from the still pool's surface gives it, sqrt(2 g x that fall): 1 says a pair runs as fast as its fall gives. *firstPair: the speed of the
+// pair between the two kept cells, mm a second; *mouth: what leaves the kept cells, m2/s a metre of side
+static double SlopeFromStill(float fall, float deep, int seconds, double *firstPair, double *mouth)
+{
+	Line line = MakeLine(60);
+	AvPxStepNumbers const n = Numbers(0.1f);
+	double most = 0.0;
+
+	for (size_t i = 0; i < 60; i++)
+	{
+		line.ground[i] = (float)i * fall;
+		line.depth[i] = deep;
+	}
+
+	for (int s = 0; s < seconds * 60; s++)
+	{
+		Step(&line, n);
+		line.depth[0] = line.depth[1] = line.depth[58] = line.depth[59] = deep;
+	}
+
+	double const poolsTop = (double)deep;   // heights up from the top cell's ground
+
+	for (size_t e = 2; e < 58; e++)
+	{
+		double const fallen = poolsTop - ((double)line.depth[e] - (double)line.ground[e]);
+
+		if (line.depth[e - 1] > 1.0f && line.flow[e] > 0.0f && fallen > 0.0)
+		{
+			double const speed = (double)line.flow[e] / (double)line.depth[e - 1] * 1000.0 * 60.0;
+
+			most = fmax(most, speed / sqrt(2.0 * 9810.0 * fallen));
+		}
+	}
+
+	*firstPair = (double)line.flow[1] / (double)line.depth[0] * 1000.0 * 60.0;
+	*mouth = (double)line.flow[2] * 60.0 * 1000.0 * 1.0e-6;
+	return most;
+}
+
+// A DOORWAY: two pools of 1400 and 1250 mm on one level floor, joined by a line of cells and kept full from back cells off the middle pair on each side (0: at
+// the pair itself). The middle pair's flow after 180 s, m2/s a metre of side; *speed: that flow over the water standing at the pair, mm a second
+static double Doorway(int back, double *speed)
+{
+	Line line = MakeLine((size_t)(2 * back + 22));
+	AvPxStepNumbers const n = Numbers(0.1f);
+	size_t const door = line.ground.size() / 2;
+
+	for (int s = 0; s < 180 * 60; s++)
+	{
+		for (size_t i = 0; i < line.ground.size(); i++)
+		{
+			if (s == 0 || i + (size_t)back < door || i >= door + (size_t)back)
+			{
+				line.depth[i] = i < door ? 1400.0f : 1250.0f;
+			}
+		}
+
+		Step(&line, n);
+	}
+
+	*speed = (double)line.flow[door] / (0.5 * ((double)line.depth[door - 1] + (double)line.depth[door])) * 1000.0 * 60.0;
+	return (double)line.flow[door] * 60.0 * 1000.0 * 1.0e-6;
 }
 
 // OVER A FALL of drop mm fed from a pool kept at head mm ten cells back: m2/s a metre of edge, once it is steady
@@ -234,11 +302,14 @@ static double PoolsMotion(float deep, float calm)
 	return sum / (double)counted;
 }
 
-// A DRY LEVEL TUNNEL 100 m long fed at one end by water kept 500 mm deep: the seconds until 100 mm stands at its far end (0: not in ten minutes)
-static double TunnelSeconds(float calm)
+// A DRY LEVEL TUNNEL 100 m long fed at one end by water kept 500 mm deep: the seconds until 100 mm stands at its far end (0: not in ten minutes). *fed: what
+// crosses out of the kept part between its 10th and 20th second, in the mean, m2/s a metre of side
+static double TunnelSeconds(float calm, double *fed)
 {
 	Line line = MakeLine(110);
 	AvPxStepNumbers const n = Numbers(calm);
+
+	*fed = 0.0;
 
 	for (int s = 0; s < 36000; s++)
 	{
@@ -248,6 +319,11 @@ static double TunnelSeconds(float calm)
 		}
 
 		Step(&line, n);
+
+		if (s >= 600 && s < 1200)
+		{
+			*fed += (double)line.flow[10] / 600.0 * 60.0 * 1000.0 * 1.0e-6;
+		}
 
 		if (line.depth[109] >= 100.0f)
 		{
@@ -317,10 +393,51 @@ int main()
 	{
 		double const a = SlopeSpeed(10.0f, 200.0f, 180, 0.1f), b = SlopeSpeed(10.0f, 1000.0f, 180, 0.1f), c = SlopeSpeed(1.0f, 200.0f, 600, 0.1f), d = SlopeSpeed(1.0f, 1000.0f, 600, 0.1f);
 
-		Check(fabs(a - 1368.0) < 30.0 && fabs(b - 4000.0) < 80.0, "on 1 in 100 after 180 s: 200 mm deep " + Num(a) + " mm/s (1368), a metre deep " + Num(b) + " (4000)");
+		Check(fabs(a - 1368.0) < 30.0 && fabs(b - 4000.0) < 80.0, "the water arriving already running, on 1 in 100 after 180 s: 200 mm deep " + Num(a) + " mm/s (1368), a metre deep " + Num(b) + " (4000)");
 		Check(fabs(c - 433.0) < 10.0 && fabs(d - 1265.0) < 40.0, "on 1 in 1000 after 600 s: 200 mm deep " + Num(c) + " mm/s (433), a metre deep " + Num(d) + " (1265)");
 		Check(fabs(SlopeSpeed(10.0f, 1000.0f, 60, 0.0f) - SlopeSpeed(10.0f, 1000.0f, 60, 0.1f)) < 4.0, "and the weight changes an even flow by nothing (a metre on 1 in 100 after 60 s, with it and without, within 4 mm/s)");
-		Check(b > 3200.0, "no hold on a run: a metre of water is not stopped at its wave's speed (3132 mm/s)");
+		Check(b > 3200.0, "no hold on a run that arrives running: a metre of water is not stopped at its wave's speed (3132 mm/s)");
+
+		// FROM STILL WATER IT GATHERS SPEED ONLY AS IT FALLS. Before the hold by the drop, the first pair under a still pool ran up to Manning's speed for its depth
+		// where it stood (4 m/s with 10 mm of fall behind it), and a doorway with 150 mm of head ran at the ceiling
+		double firstPair = 0.0, mouth = 0.0;
+		double const most = SlopeFromStill(10.0f, 1000.0f, 180, &firstPair, &mouth), mouthsWeir = 1.70;
+
+		Check(fabs(firstPair - sqrt(2.0 * 9810.0 * 10.0)) < 5.0, "fed from STILL water, the first pair of a metre-deep 1 in 100 runs at what its own 10 mm of drop gives: " + Num(firstPair) + " mm/s (443)");
+		// A LIMIT, HELD SO THAT IT IS KNOWN: the hold tells a pair's flow by the deeper water on its upper side at the speed its drop gives, so the pair under a
+		// kept pool, where the water thins by a quarter, passes more than the pool's mouth can (its weir, 1.70 m2/s for a metre), and the thinner water below
+		// then runs faster than its fall from the pool's surface gives it
+		Check(mouth > 1.15 * mouthsWeir && mouth < 1.45 * mouthsWeir && most > 1.15 && most < 1.45, "the step's known limit: the kept pool gives the slope " + Num(mouth, 3) + " m2/s for its weir's 1.700, and the fastest pair under it runs at " + Num(most, 3) + " of what its fall gives");
+	}
+
+	printf("a doorway between two pools runs as its head gives\n");
+	{
+		// 150 mm of head gives water sqrt(2 g x 0.15 m) = 1.72 m/s, and 1.3 m of it 2.2 m2/s. Tried kept at the pair itself, 5 cells back and 10 cells back.
+		// Without the hold by the drop the pair kept at its two ends ran at the ceiling (14 m2/s at 10 m/s); with the hold, but with the weighting left on a
+		// pair that has a drop of its own, it passed 1.0 m2/s: both rules are needed for this row
+		double const fair = 1.3 * sqrt(2.0 * 9.81 * 0.15);
+		bool all = true;
+		std::string said;
+
+		for (int back = 0; back <= 10; back += 5)
+		{
+			double speed = 0.0;
+			double const flow = Doorway(back, &speed);
+
+			all = all && fabs(flow - fair) < fair / 3.0 && speed > 0.0 && speed < 2500.0;
+			said += std::string(back ? "; " : " ") + Num(flow, 2) + " m2/s at " + Num(speed) + " mm/s kept " + Num(back) + " cells back";
+		}
+
+		Check(all, "pools of 1400 and 1250 mm after 180 s:" + said + " (each within a third of " + Num(fair, 2) + " m2/s, and under 2.5 m/s)");
+
+		// THE HOLD ON ONE PAIR: a metre of water beside 900 mm on a level floor, the pair said to have run at 60 mm of depth a step, 30 mm a step arriving behind
+		// the deeper cell: 1.8 m/s in ITS metre of water, and 100 mm of drop: sqrt(1.8^2 + 2 x 9.81 x 0.1) = 2.281 m/s of a metre of water, 38.01 mm a step
+		AvPxStepCell const upper = { 0.0f, 1000.0f, true }, lower = { 0.0f, 900.0f, true };
+		float const byItsDrop = 1000.0f * sqrtf(1800.0f * 1800.0f + 2.0f * 9810.0f * 100.0f) / 60.0f / 1000.0f;
+		float const fromAbove = AvPxStep_Pair(upper, lower, 60.0f, 30.0f, 30.0f, false, n, false, false), fromUnder = AvPxStep_Pair(lower, upper, -60.0f, -30.0f, -30.0f, false, n, false, false);
+
+		Check(fabsf(fromAbove - byItsDrop) < 0.01f && fromUnder == -fromAbove, "one pair held: the arriving speed is told by the UPPER cell's own depth, and the pair passes " + Num(fromAbove, 2) + " mm a step (" + Num(byItsDrop, 2) + "), asked from above and from under");
+		Check(AvPxStep_Pair(upper, lower, 20.0f, 30.0f, 30.0f, false, n, false, false) < 21.0f, "and a pair slower than that is not pushed up to it (20 mm a step stays under 21)");
 	}
 
 	printf("a fall is a weir\n");
@@ -328,13 +445,13 @@ int main()
 		double const low = OverAFall(1000.0f, 200.0f), high = OverAFall(5000.0f, 200.0f), weirOfThePool = 1.70 * pow(0.2, 1.5);
 
 		Check(fabs(low - high) < 0.002, "over a fall fed from a pool kept at 200 mm the flow is the same for a drop of 1 m and of 5 m: " + Num(low, 3) + " and " + Num(high, 3) + " m2/s a metre of edge");
-		Check(low >= 0.95 * weirOfThePool && low <= 1.1 * weirOfThePool, "and it is the weir of the pool's own head (" + Num(weirOfThePool, 3) + "), no less, and no more than a tenth over it");
+		Check(low >= 0.85 * weirOfThePool && low <= 1.15 * weirOfThePool, "and it is the weir of the pool's own head (" + Num(weirOfThePool, 3) + ") within 15 in 100: the edge passes its own water at the speed a wave travels in it, and that water stands lower than the pool's");
 
-		// A LIMIT, HELD SO THAT IT IS KNOWN: a level floor behind an edge runs its water up faster than a wave travels (the step has no way to know better) and the
-		// fall lets through what arrives. A deeper pool beside a drop passes more than its weir: up to about twice
+		// A DEEPER POOL THE SAME. (When the edge passed the weir's number for its own water, or whatever had run up along the floor behind it, a pool kept at
+		// 500 mm passed up to twice its weir)
 		double const deep = OverAFall(3000.0f, 500.0f), weirOfTheDeep = 1.70 * pow(0.5, 1.5);
 
-		Check(deep >= weirOfTheDeep && deep <= 1.5 * weirOfTheDeep, "a pool kept at 500 mm beside a drop passes " + Num(deep, 3) + " m2/s for its weir's " + Num(weirOfTheDeep, 3) + ": more than a real edge, never over one and a half times (the step's known limit)");
+		Check(deep >= 0.85 * weirOfTheDeep && deep <= 1.15 * weirOfTheDeep, "a pool kept at 500 mm beside a drop passes " + Num(deep, 3) + " m2/s for its weir's " + Num(weirOfTheDeep, 3) + ": within 15 in 100 too");
 		Check(fabs((double)AvPxStep_Weir(200.0f, n) * 60.0 * 1000.0 * 1.0e-6 - weirOfThePool) < 0.001, "the weir's own sum: 1.70 x the head (m) to the power 1.5: " + Num(weirOfThePool, 3) + " m2/s for 200 mm");
 
 		AvPxStepCell const tread = { 0.0f, 50.0f, true }, belowThin = { 420.0f, 100.0f, true }, belowDeep = { 420.0f, 430.0f, true };
@@ -342,20 +459,20 @@ int main()
 		Check(AvPxStep_IsAFall(tread, belowThin) && AvPxStep_IsAFall(belowThin, tread) && !AvPxStep_IsAFall(tread, belowDeep) && !AvPxStep_IsAFall(belowDeep, tread),
 			"a stair's pair is a fall while the water below is thinner than the cell's drop (100 mm under a 420 mm drop), and is none once it is deeper (430 mm); asked either way round");
 
-		// A STREAM THAT ARRIVES RUNNING GOES OVER AT ITS OWN FLOW: the upper cell 100 mm deep (its weir alone 0.054 m2/s), the pair behind it bringing 5 mm of depth a step (0.3 m2/s)
+		// A STREAM THAT COMES DOWN A FALL GOES OVER AT ITS OWN FLOW: the upper cell 100 mm deep (its edge's own flow 0.099 m2/s: 1.65 mm of depth a step), the pair behind it bringing 5 mm of depth a step (0.3 m2/s)
 		AvPxStepCell const edge = { 0.0f, 100.0f, true }, pit = { 3000.0f, 0.0f, true };
 		float const still = AvPxStep_Pair(edge, pit, 0.0f, 0.0f, 0.0f, false, n), running = AvPxStep_Pair(edge, pit, 0.0f, 5.0f, 0.0f, false, n), fromBelow = AvPxStep_Pair(pit, edge, 0.0f, 0.0f, -5.0f, false, n);
 
-		Check(fabsf(still - AvPxStep_Weir(100.0f, n)) < 0.0001f, "still water at an edge goes over at the weir of its head");
+		float const edgesOwn = 100.0f * sqrtf(9810.0f * 100.0f) / 60.0f / 1000.0f;   // 100 mm of water at the speed a wave travels in it, as mm of depth a step
+
+		Check(fabsf(still - edgesOwn) < 0.001f, "still water at an edge goes over at the edge's own flow: its water at the speed a wave travels in it (" + Num(edgesOwn, 3) + " mm a step for 100 mm)");
 		Check(fabsf(running - 5.0f) < 0.0001f && fabsf(fromBelow + 5.0f) < 0.0001f, "a stream arriving DOWN A FALL at the edge faster than that goes over at its own flow (5 mm of depth a step), asked from above and from below");
 
-		// the same 5 mm a step arriving ALONG A FLOOR: held to the wave's own flow in the 100 mm standing at the edge (0.099 m2/s: 1.65 mm of depth a step)
+		// the same 5 mm a step arriving ALONG A FLOOR adds nothing: water cannot reach an edge along a floor faster than a wave travels in the depth standing there
 		float const alongAFloor = AvPxStep_Pair(edge, pit, 0.0f, 5.0f, 0.0f, false, n, false, false), fromBelowAlong = AvPxStep_Pair(pit, edge, 0.0f, 0.0f, -5.0f, false, n, false, false);
-		float const waveOfTheHead = 100.0f * sqrtf(9810.0f * 100.0f) / 60.0f / 1000.0f;
 
-		Check(fabsf(alongAFloor - waveOfTheHead) < 0.001f && fabsf(fromBelowAlong + waveOfTheHead) < 0.001f && waveOfTheHead > still,
-			"the same stream arriving ALONG A FLOOR goes over no faster than a wave travels in the depth at the edge (" + Num(waveOfTheHead, 3) + " mm a step; the weir alone " + Num(still, 3) + ")");
-		Check(fabsf(AvPxStep_Pair(edge, pit, 0.0f, 1.2f, 0.0f, false, n, false, false) - 1.2f) < 0.0001f, "and a stream slower than that wave goes over at its own flow, along a floor too");
+		Check(alongAFloor == still && fromBelowAlong == -still, "the same stream arriving ALONG A FLOOR goes over at the edge's own flow and no more, asked from above and from below");
+		Check(AvPxStep_Pair(edge, pit, 0.0f, 1.2f, 0.0f, false, n, false, false) == still && AvPxStep_Pair(edge, pit, 0.0f, 1.2f, 0.0f, false, n) == still, "and a stream slower than the edge's flow changes nothing, along a floor or down a fall");
 		Check(AvPxStep_Pair(edge, pit, 0.0f, 500.0f, 0.0f, false, n) <= AvPxStep_Friction(100.0f, 2900.0f, n) + 0.0001f && AvPxStep_Friction(100.0f, 2900.0f, n) <= 100.0f / 6.0f + 0.001f,
 			"but never more than friction lets that depth run down that drop, which is never more than the ceiling's sixth of the cell");
 		Check(AvPxStep_Pair(edge, pit, 40.0f, 0.0f, 0.0f, false, n) == still, "and a fall keeps no flow of its own from the last step");
@@ -394,10 +511,11 @@ int main()
 			free = AvPxStep_Pair(edge, wellOver, free, 0.0f, 0.0f, false, n);
 		}
 
-		float const weir = AvPxStep_Weir(100.0f, n);
+		float const own = 100.0f * sqrtf(9810.0f * 100.0f) / 60.0f / 1000.0f;             // the edge's own flow for its 100 mm, mm of depth a step
+		float const byItsDrop = 100.0f * sqrtf(2.0f * 9810.0f * 40.0f) / 60.0f / 1000.0f;   // 100 mm of water at the speed 40 mm of drop gives it
 
-		Check(held <= weir / 0.9f * 1.001f && held >= weir * 0.999f, "the pool below 5 mm over the ledge: after ten seconds the pair still passes " + Num(held, 3) + " mm a step, the weir's " + Num(weir, 3) + " over 0.9: it has not run away");
-		Check(free > 1.5f * weir, "60 mm over it (past half the head) the hold is gone and the run's own flow is " + Num(free, 3) + ": a drowned ledge is a river's bed");
+		Check(held <= own / 0.9f * 1.001f && held >= own * 0.999f, "the pool below 5 mm over the ledge: after ten seconds the pair still passes " + Num(held, 3) + " mm a step, the edge's own " + Num(own, 3) + " over 0.9: it has not run away");
+		Check(fabsf(free - byItsDrop) < 0.01f, "60 mm over it (past half the head) the fall's hold is gone, and the run passes what its own 40 mm of drop gives 100 mm of water: " + Num(free, 3) + " mm a step (" + Num(byItsDrop, 3) + ")");
 	}
 
 	printf("a stair is a chute\n");
@@ -467,10 +585,14 @@ int main()
 
 	printf("a front down a tunnel\n");
 	{
-		double const weighted = TunnelSeconds(0.9f), plain = TunnelSeconds(1.0f);
+		double fed = 0.0, fedPlain = 0.0;
+		double const weighted = TunnelSeconds(0.1f, &fed), plain = TunnelSeconds(0.0f, &fedPlain), mouth = 1.70 * pow(0.5, 1.5);
 
 		Check(weighted > 0.0 && plain > 0.0 && weighted < 90.0, "a dry level tunnel 100 m long fed 500 mm: 100 mm stands at its end after " + Num(weighted) + " s (the pipes' step took 173)");
 		Check(weighted <= plain * 1.1, "and the weight does not slow the front: without it " + Num(plain) + " s");
+		// WHAT THE HOLD BY THE DROP COSTS, held so that it is known: before it the kept pool gave 0.89 m2/s, one and a half times what its mouth can pass, and
+		// the front ran on the surplus (the tunnel's end after 42 s)
+		Check(fabs(fed - mouth) < 0.1 * mouth, "the kept pool gives the tunnel what its mouth can pass: " + Num(fed, 3) + " m2/s for its weir's " + Num(mouth, 3) + " (within a tenth)");
 	}
 
 	printf("hard cases: every number stays a number, no cell goes under nothing, the water is kept\n");
