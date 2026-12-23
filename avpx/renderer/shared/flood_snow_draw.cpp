@@ -1947,7 +1947,7 @@ namespace
 	};
 
 	const int kCurtainRows = 4;                                       // rows down the fall (a short strip of 3 or 4 rows, ours)
-	const float kCurtainSheetAlong[4] = { 0.0f, 0.2f, 0.8f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over the last fifth
+	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
 	const float kCurtainAcross[3] = { -1.0f, 0.0f, 1.0f };            // the crossed strip's columns across: its two sides fade
 	const int kCurtainSheetCorners = 4 * (kCurtainRows + 1);
 	const int kCurtainCornersALip = kCurtainSheetCorners + 3 * (kCurtainRows + 1);   // 35
@@ -1960,7 +1960,7 @@ namespace
 	const float kCurtainGrainFar = 70.0f;      // ... and toward the foot, where it has spread (ours)
 	const float kCurtainDustSpeed = 1500.0f;   // mm a second: the grains' steady pace down the fall (powder at its terminal speed; ours)
 	const float kCurtainRepeat[2] = { 240.0f, 1024.0f };   // the grains repeat after this many across and down (floodSnowCurtain.psh RepeatingNoise)
-	const float kCurtainJoin = 10.0f;          // mm: two lips' ends this near, at about one height and their ways out alike, are one edge going on (ours)
+	const float kCurtainJoin = 120.0f;         // mm: two lips' ends this near, at about one height and not facing opposite ways, are one edge going on (ours)
 
 	IDirect3DVertexBuffer9 *streamCorners = nullptr;
 	IDirect3DIndexBuffer9 *streamIndices = nullptr;
@@ -2003,16 +2003,17 @@ namespace
 		size_t const most = (size_t)std::min((unsigned long long)kStreamMostCurtains, ((unsigned long long)mostIndex + 1ull) / (unsigned long long)kCurtainCornersALip);
 		size_t const count = std::min(good.size(), most);
 
-		// WHERE AN EDGE GOES ON: a lip's end is joined when another lip with a curtain ends there too (within kCurtainJoin, within 100 mm of its height, its way
-		// out alike); there the sheet doesn't fade, so a long edge's lips meet with no seam. Found by the ends' places rounded to kCurtainJoin, sorted; at most
-		// eight ends at one place are compared (a hostile list's crowd is held: Tao 3)
+		// WHERE AN EDGE GOES ON: a lip's end is joined when another lip with a curtain ends near it (within kCurtainJoin across and 100 mm in height: the edge
+		// walk can move two neighbours' stretches out by different steps, so their ends need not meet) and the two don't face opposite ways (the corner of a
+		// stepped edge joins too); there the sheet doesn't fade, so the lips along an edge, straight or stepped, show no bands. The ends are put on a grid of
+		// kCurtainJoin, and each looks in its own square and the eight round it; at most 16 others are compared for each (a hostile list's crowd: Tao 3)
 		struct End
 		{
-			long long x, z;
-			size_t lip;
-			int which;   // 0: its start (a), 1: its end (b)
+			long long x, z;   // its square on the grid
+			size_t index;     // the lip's place times 2, plus 0 for its start (a) or 1 for its end (b)
 		};
 
+		auto byPlace = [](End const &p, End const &q) { return p.x != q.x ? p.x < q.x : p.z < q.z; };
 		std::vector<End> ends;
 		std::vector<unsigned char> joined(count * 2u, 0);
 
@@ -2021,37 +2022,39 @@ namespace
 		for (size_t g = 0; g < count; g++)
 		{
 			AvPxSnowStreamLip const &l = lips[good[g]];
-			ends.push_back({ llroundf(l.ax / kCurtainJoin), llroundf(l.az / kCurtainJoin), g, 0 });
-			ends.push_back({ llroundf(l.bx / kCurtainJoin), llroundf(l.bz / kCurtainJoin), g, 1 });
+			ends.push_back({ (long long)floorf(l.ax / kCurtainJoin), (long long)floorf(l.az / kCurtainJoin), g * 2u });
+			ends.push_back({ (long long)floorf(l.bx / kCurtainJoin), (long long)floorf(l.bz / kCurtainJoin), g * 2u + 1u });
 		}
 
-		std::sort(ends.begin(), ends.end(), [](End const &p, End const &q) { return p.x != q.x ? p.x < q.x : (p.z != q.z ? p.z < q.z : p.lip < q.lip); });
+		std::sort(ends.begin(), ends.end(), byPlace);
 
-		for (size_t i = 0; i < ends.size();)
+		for (End const &e : ends)
 		{
-			size_t j = i;
+			AvPxSnowStreamLip const &one = lips[good[e.index / 2u]];
+			bool const oneA = (e.index & 1u) == 0u;
+			float const oneX = oneA ? one.ax : one.bx, oneY = oneA ? one.ay : one.by, oneZ = oneA ? one.az : one.bz;
+			int compared = 0;
 
-			while (j < ends.size() && ends[j].x == ends[i].x && ends[j].z == ends[i].z)
+			for (int k = 0; k < 9 && !joined[e.index] && compared < 16; k++)
 			{
-				j++;
-			}
+				End const square = { e.x + (long long)(k % 3) - 1, e.z + (long long)(k / 3) - 1, 0u };
+				auto const range = std::equal_range(ends.begin(), ends.end(), square, byPlace);
 
-			for (size_t p = i; p < j && p < i + 8u; p++)
-			{
-				for (size_t q = p + 1u; q < j && q < i + 8u; q++)
+				for (auto it = range.first; it != range.second && !joined[e.index] && compared < 16; ++it)
 				{
-					AvPxSnowStreamLip const &one = lips[good[ends[p].lip]], &other = lips[good[ends[q].lip]];
-					float const oneY = ends[p].which == 0 ? one.ay : one.by, otherY = ends[q].which == 0 ? other.ay : other.by;
-
-					if (ends[p].lip != ends[q].lip && one.outX * other.outX + one.outZ * other.outZ >= 0.9f && fabsf(oneY - otherY) <= 100.0f)
+					if (it->index / 2u == e.index / 2u)
 					{
-						joined[ends[p].lip * 2u + (size_t)ends[p].which] = 1;
-						joined[ends[q].lip * 2u + (size_t)ends[q].which] = 1;
+						continue;
 					}
+
+					compared++;
+					AvPxSnowStreamLip const &other = lips[good[it->index / 2u]];
+					bool const otherA = (it->index & 1u) == 0u;
+					float const dx = (otherA ? other.ax : other.bx) - oneX, dz = (otherA ? other.az : other.bz) - oneZ, dy = (otherA ? other.ay : other.by) - oneY;
+
+					joined[e.index] = dx * dx + dz * dz <= kCurtainJoin * kCurtainJoin && fabsf(dy) <= 100.0f && one.outX * other.outX + one.outZ * other.outZ >= -0.5f;
 				}
 			}
-
-			i = j;
 		}
 
 		size_t joins = 0;
