@@ -1845,9 +1845,13 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		std::vector<unsigned char> footKept;
 		WallFeetKept(source, &footKept);
 		int wallsTurned = 0;
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made, groundWinding, &wallsTurned);
+		FloodSnow::WallPlaceStats placeStats;
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made, groundWinding, &wallsTurned, &placeStats);
 		LogString("AvPx snow culling: the side snow's faces: " + std::to_string(wallsTurned) + " of " + std::to_string(source->wallCount) + " walls had their order turned so the coat's front faces out over the open side (the ground's winding " +
 		          (groundWinding > 0.0f ? "+1" : (groundWinding < 0.0f ? "-1" : "unknown: no cut's ground, so none turned")) + ")");
+		LogString("AvPx snow: the side snow's corner places (flood_snow_walls.h): " + std::to_string(placeStats.places) + ", " + std::to_string(placeStats.shared) + " shared by two faces or more; of those, " +
+		          std::to_string(placeStats.groundsDiffered) + " where the faces had found different grounds (the widest " + std::to_string(placeStats.widestGround) + " mm apart) and " +
+		          std::to_string(placeStats.windsDiffered) + " with different winds: each place now takes the lowest ground and the faces' average wind");
 		failed = !Fill(device, wallSnow, made) || failed;
 		wallsBuiltFrom = source->walls;
 		wallsBuiltCount = source->wallCount;

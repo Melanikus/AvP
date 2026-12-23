@@ -1,12 +1,12 @@
 // floodSnowWall.psh: THE SIDE SNOW, per pixel on the walls and steep faces. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // The snow lying on the ground at the face's foot is read where and as the ground's corners there read it: at the pixel's own place, with the cut and
 // the build-up on the card the card's own depth (DepthRead), else the map's picture (flood_snow_draw.cpp WriteSnowMap: red the depth, 0 to 600 mm;
-// green open to the sky; blue the level's light). So the side snow grows with the ground's, and nothing is remade. Its patches are the GROUND'S OWN POOLS (snowPools.fxh, the
-// same noise against the same depth), laid over the face's own coordinates (along it, up it from its foot), so a wall's snow is round pools that grow
-// and join, with the ground's smooth outline (asked for in these words, relayed: "Why no puddle smooth on walls ?", "Round wall shaders too"):
+// green open to the sky; blue the level's light). So the side snow grows with the ground's, and nothing is remade. Its patches are POOLS as the ground's are (snowPools.fxh:
+// a noise against the depth), in the world's own noise in three ways (faceNoise), so a wall's snow is round pools that grow and join, with the ground's
+// smooth outline, and a patch carries on across a seam to the next face (asked for in these words, relayed: "Why no puddle smooth on walls ?", "Round wall shaders too"):
 //   - THE DRIFT MEETS IT: where the ground's own pool reaches the face's foot, the ground's snow climbs the face as a ramp, from the ground's top
 //     (worked out with the ground's own sums, its gate too) a little up, its top uneven by the same noise along the face;
-//   - THE COAT: the snow stuck to the face, in the ground's pools over the face, against the depth times how much sticks here: more low on the face and
+//   - THE COAT: the snow stuck to the face, in pools of the faces' noise (faceNoise), against the depth times how much sticks here: more low on the face and
 //     on a face turned into the wind (snow reaches a wall by wind and splash, not by falling on it; this only moves the pools' line, it is no pattern
 //     of its own); light streaks running down it only shade it, they never cut it;
 //   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
@@ -91,7 +91,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float height = In.Tex0.y;                       // m over the ground in front
     float windward = saturate((lean - 2.0f * footKept) * 2.0f - 1.0f);
     float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
-    float2 onFace = float2(along, height) * 1000.0f;   // the face's own place, mm: along it, up it
 
     // THE GROUND AT THE FOOT, by the ground's own sums (snowPools.fxh): its pool (over its line or not) and its top, the ground vertex shader's lift
     // (GroundLift) with its gate (PoolGate; a floor in front is flat, hold 1). Where the cut ends the ground's snow at the foot (flood_snow_draw.cpp
@@ -114,10 +113,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the ground's snow writes its depth, so the ground hides what lies under its top and the drift runs from the foot: no strip can open between them
     float fromGround = Cut.x > 0.5f ? 1.0f : smoothstep(groundTop - 0.02f, groundTop + 0.06f, height) * step(0.001f, depth) + (1.0f - step(0.001f, depth));
 
-    // THE COAT: the ground's pools over the face, against the depth times how much sticks here (low on the face and into the wind)
+    // THE COAT: pools of the faces' noise at the pixel's own world place (faceNoise: the same at a seam for both faces), against the depth times how much
+    // sticks here (low on the face and into the wind)
     float low = saturate(1.0f - height / 4.0f);
     float stick = (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
-    float coatOver = saturate(depth / 120.0f) * 1.2f * stick - spotNoise(onFace);
+    float coatOver = saturate(depth / 120.0f) * 1.2f * stick - faceNoise(In.World.xyz);
     float plaster = smoothstep(kPoolLine - 0.06f, kPoolLine + 0.06f, coatOver);
 
     // the streaks, light, running down the coat: a little darker and thinner along them, fading out with distance (they only shade it)
