@@ -214,11 +214,17 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
 // level's height", "it needs to go meters not 1/2 meter"): the y of the water's SURFACE at uv, mm, y grows down. A cell's surface is its ground less its water, and
 // across a pool that is one level whatever the floor under it does, so a corner lifted to it (floodSnowGround.vsh) makes the pool flat, rising as it fills, and its
 // shore is where the real floor comes up through that level. Blended from the four nearest cells, each counted only as much as it holds a pool's water (from
-// kPoolFrom, wholly at kPoolWhole: over the film's height and the ground's small unevenness) and as its ground does not stand OVER the place's own floor plane carried
-// there (a ledge above is another floor, with a pool of its own). pooled: how much of the four counted, 0 to 1; with none, the floor's own y
+// kPoolFrom, wholly at kPoolWhole: over the film's height and the ground's small unevenness). pooled: how much of the four counted, 0 to 1; with none, the floor's own y.
+// A CORNER FAR UNDER ITS CELLS' GROUND STILL RISES (2026-12-23, asked: "we're having some vertices of the mesh not floating"): a cell has ONE ground, the floor its
+// line landed on, and a deep basin's steep sides and pits lie metres under it inside the same cell. The first rule here left out every cell whose ground stood
+// more than half a metre over the corner's own floor plane (to keep a low floor from rising to a pool on a ledge above it), so those corners stayed on their floor
+// while their neighbours rose: tall thin spikes down from the water. Such a ledge's pool can't stand beside a drop anyway (its edge cells are lips and shed all they
+// hold), so a cell now counts whole while its ground is up to kPoolUnder over the corner's floor, and fades out by twice that (ours: a bound, so that no corner is
+// ever drawn up a whole cliff to a puddle on its top)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
+static const float kPoolUnder = 3000.0f;                      // mm
 
-float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, out float pooled)
+float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
@@ -227,11 +233,8 @@ float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, f
     float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
     float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
-    float4 offsetX = float4(-f.x, 1.0f - f.x, -f.x, 1.0f - f.x) * cellMm;
-    float4 offsetZ = float4(-f.y, -f.y, 1.0f - f.y, 1.0f - f.y) * cellMm;
-    float4 expected = floorY + (down.x * offsetX + down.y * offsetZ) * 0.001f;   // the floor plane's y at each cell middle
-    float4 notOver = saturate(1.0f - max(expected - ground, 0.0f) / kSameGround);   // y grows down: a ground standing over the plane is a smaller y
-    float4 weight = across * notOver * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
+    float4 weight = across * saturate(2.0f - under / kPoolUnder) * smoothstep(kPoolFrom, kPoolWhole, depth);
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 }

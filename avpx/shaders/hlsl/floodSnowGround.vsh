@@ -118,8 +118,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     if (water && FineOn.w > 0.5f && GroundRead.x > 0.5f)
     {
         float pooled;
-        float top = ReadCardWaterTop(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, In.Down, GroundRead.z, pooled);
-        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 8.0f) * cover * shoulder(rimDistance);
+        float top = ReadCardWaterTop(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, pooled);
+        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover * shoulder(rimDistance);   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
         pool = max(pool, poolLift);
         lift = max(lift, poolLift);
     }
