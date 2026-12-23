@@ -33,6 +33,26 @@ static inline int TestRunStart_HowGood(int type, uint32_t flags, uint32_t specie
 	return (flags & speciesFlag) ? kTestRunStartThisSpecies : kTestRunStartOtherSpecies;
 }
 
+// WHERE THE RUN'S MAP STARTED ITS PLAYER, for the run's result: one word each, so a run that starts outside every room (a black picture) says why on its
+// scorecard and not only in the level's log
+static const int kTestRunStartedNowhereYet = 0;      // the level has not been loaded
+static const int kTestRunStartedAtItsOwn = 1;        // the map's own single-player start
+static const int kTestRunStartedAtThisSpecies = 2;   // its first multiplayer start for the species played
+static const int kTestRunStartedAtOtherSpecies = 3;  // its first multiplayer start, which is another species'
+static const int kTestRunStartedAtNone = 4;          // it has no start of either kind: 0, 0, 0
+
+static inline const char *TestRunStart_Word(int started)
+{
+	switch (started)
+	{
+		case kTestRunStartedAtItsOwn: return "own";
+		case kTestRunStartedAtThisSpecies: return "multiplayer";
+		case kTestRunStartedAtOtherSpecies: return "multiplayer_other_species";
+		case kTestRunStartedAtNone: return "none_so_0_0_0";
+		default: return "not_loaded";
+	}
+}
+
 // Whether a generator this good takes the place of the best so far. Only a better one does, so of two as good the first stays.
 static inline bool TestRunStart_Takes(int bestSoFar, int howGood)
 {

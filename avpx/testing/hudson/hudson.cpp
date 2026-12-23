@@ -232,6 +232,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
 #include "custom_maps.h"
+#include "test_run_start.h"   // mapstarts=any: the word for where the map started the player
 #include "hmodel.h"
 #include "weapon_hooks.h"
 #include "weapon_revolver.h"
@@ -837,6 +838,13 @@ static void WriteResult(const char *howItEnded, int code)
 		{
 			fprintf(file, "custommap=%s custommap_stage=%s menuread=%s menuread_maps=%d menuread_sums=%d menuread_pictures=%d\n", plan.customMap, customMapStage,
 				plan.menuReadAll ? "all" : "no", menuReadMaps, menuReadSums, menuReadPictures);
+		}
+
+		// mapstarts=any: where the map started the player, on a line of its own that only such a run has: a map with no start of either kind puts him at
+		// 0, 0, 0, often outside every room, and the result says so
+		if (plan.mapStartsAny)
+		{
+			fprintf(file, "mapstarts=any start=%s\n", TestRunStart_Word(CustomMaps_ATestRunsMapStart()));
 		}
 
 		// Always, so that nobody has to guess whether a run has a film, or where. run-hudson.ps1 changes this to where it moves the film to.

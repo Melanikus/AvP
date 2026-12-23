@@ -73,12 +73,18 @@ const char *CustomMaps_Name(int which);
 // map. Nothing else changes for it: the same rule for its name, the same sizes, the same unpacker, the same read of the file as hostile input,
 // and a named map that can't be read is left out with its line in the log like any other. The first time it is listed the log says so.
 // False, with nothing changed, without the -dev word (devWordGiven) or for a name that breaks the rule (custom_map_name.h).
-// The list is made again by the caller afterwards (CustomMaps_Find). Nothing switches it off: a test run ends with the game.
+// The list is made again by the caller afterwards (CustomMaps_Find). Nothing switches it off: a test run ends with the game, and a run that comes
+// back to the menus goes on listing the map until then.
 bool CustomMaps_ATestRunAlsoLists(const char *name, size_t room, bool devWordGiven);
 
 // Whether the custom map being played is that one. Its level may have no single-player start, and the level loader then starts the player at
 // one of its multiplayer starts (projload.cpp, StartAtAMultiplayerStart).
 bool CustomMaps_PlayingATestRunsMap(void);
+
+// Where the level loader started the player on a test run's map (test_run_start.h's kTestRunStarted numbers), kept for the run's result;
+// kTestRunStartedNowhereYet until such a map has been loaded. A number that is none of them is kept as that too.
+void CustomMaps_ATestRunsMapStartedAt(int started);
+int CustomMaps_ATestRunsMapStart(void);
 
 // Which of them has this name, in any case, or -1. The name is checked against the rule first, and only ever compared with the list: it's
 // never used to build a path itself.

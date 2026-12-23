@@ -543,6 +543,12 @@ static void TestATestRunsMap()
 	CustomMaps_SetPlaying(false);
 	Check(!CustomMaps_PlayingATestRunsMap(), "and not once nothing is played");
 
+	Check(CustomMaps_ATestRunsMapStart() == 0, "where the map started its player: nowhere yet, until the loader says");
+	CustomMaps_ATestRunsMapStartedAt(4);
+	Check(CustomMaps_ATestRunsMapStart() == 4, "what the loader says is kept for the run's result");
+	CustomMaps_ATestRunsMapStartedAt(77);
+	Check(CustomMaps_ATestRunsMapStart() == 0, "and a number that is no start is kept as nowhere");
+
 	Check(CustomMaps_SetLevelToLoad(CustomMaps_Named("Ab", 3)), "another map started");
 	CustomMaps_SetPlaying(true);
 	Check(!CustomMaps_PlayingATestRunsMap(), "is not the test run's map");

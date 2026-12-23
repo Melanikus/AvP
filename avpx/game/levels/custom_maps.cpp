@@ -21,6 +21,7 @@
 #include "custom_map_name.h"
 #include "level_file_sum.h"
 #include "level_kind.h"
+#include "test_run_start.h"   // kTestRunStarted...: where a test run's map started its player
 #include "huffman.hpp"
 #include "utilities.h"
 #include "logstring.h"
@@ -364,6 +365,18 @@ static bool IsTheTestRunsMap(const char *name)
 bool CustomMaps_PlayingATestRunsMap(void)
 {
 	return playingACustomMap && IsTheTestRunsMap(playingName);
+}
+
+static int testRunsMapStarted = kTestRunStartedNowhereYet;
+
+void CustomMaps_ATestRunsMapStartedAt(int started)
+{
+	testRunsMapStarted = started >= kTestRunStartedAtItsOwn && started <= kTestRunStartedAtNone ? started : kTestRunStartedNowhereYet;
+}
+
+int CustomMaps_ATestRunsMapStart(void)
+{
+	return testRunsMapStarted;
 }
 
 // A checked map goes on the list when it's made for single player. One that can't be used is said in the log, once however often it's checked.

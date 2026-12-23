@@ -234,6 +234,7 @@ static void StartAtAMultiplayerStart(Chunk_With_Children *objects)
 	if (!best)
 	{
 		LogString("level: this test run's map has no single-player start and no multiplayer start, so the player starts at 0, 0, 0");
+		CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtNone);
 		return;
 	}
 
@@ -248,6 +249,7 @@ static void StartAtAMultiplayerStart(Chunk_With_Children *objects)
 	turn.EulerZ = 0;
 	CreateEulerMatrix(&turn, &PlayerStartMat);
 	TransposeMatrixCH(&PlayerStartMat);
+	CustomMaps_ATestRunsMapStartedAt(bestIs == kTestRunStartThisSpecies ? kTestRunStartedAtThisSpecies : kTestRunStartedAtOtherSpecies);
 
 	LogString(std::string("level: this test run's map has no single-player start, so the player starts at its first multiplayer start ") +
 	          (bestIs == kTestRunStartThisSpecies ? "for the species played" : "of any (it has none for the species played)") + ": " +
@@ -281,6 +283,11 @@ void setup_start_position(RIFFHANDLE h)
 		PlayerStartMat.mat31 = start_chunk->orientation.mat31;
 		PlayerStartMat.mat32 = start_chunk->orientation.mat32;
 		PlayerStartMat.mat33 = start_chunk->orientation.mat33;
+
+		if (CustomMaps_PlayingATestRunsMap())
+		{
+			CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtItsOwn);   // for the run's result
+		}
 	}
 	else
 	{

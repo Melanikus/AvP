@@ -87,6 +87,14 @@ int main()
 	Check(!TestRunStart_Takes(kTestRunStartThisSpecies, kTestRunStartThisSpecies) && !TestRunStart_Takes(kTestRunStartNot, kTestRunStartNot) &&
 	      TestRunStart_Takes(kTestRunStartOtherSpecies, kTestRunStartThisSpecies), "one as good never takes the place of the one before it; a better one does");
 
+	puts("The word the run's result gives for where the player started:");
+
+	Check(std::string(TestRunStart_Word(kTestRunStartedAtItsOwn)) == "own" && std::string(TestRunStart_Word(kTestRunStartedAtThisSpecies)) == "multiplayer" &&
+	      std::string(TestRunStart_Word(kTestRunStartedAtOtherSpecies)) == "multiplayer_other_species" && std::string(TestRunStart_Word(kTestRunStartedAtNone)) == "none_so_0_0_0",
+	      "one word for each start, none with a space in it (a result's line is words with = between)");
+	Check(std::string(TestRunStart_Word(kTestRunStartedNowhereYet)) == "not_loaded" && std::string(TestRunStart_Word(-7)) == "not_loaded" && std::string(TestRunStart_Word(99)) == "not_loaded",
+	      "and a level never loaded, or a number that is none of them, says not_loaded");
+
 	puts("The level loader's own text (avpx/game/levels/projload.cpp):");
 
 	std::string const loader = ReadWholeFile("avpx/game/levels/projload.cpp");
@@ -104,6 +112,12 @@ int main()
 	Check(Has(part, "turn.EulerY = best->orientation & 4095;"), "and its turn to the 4096 steps of a full turn, whatever the file says");
 	Check(Has(loader, "static_assert(kTestRunStartFlag == AVPGENFLAG_MULTIPLAYERSTART && kTestRunStartForMarine == AVPGENFLAG_AVPGAMEMODEMARINE &&"),
 	      "the rule's flags are held to the level format's own by the compiler");
+
+	Check(Has(part, "CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtNone);") &&
+	      Has(part, "CustomMaps_ATestRunsMapStartedAt(bestIs == kTestRunStartThisSpecies ? kTestRunStartedAtThisSpecies : kTestRunStartedAtOtherSpecies);") &&
+	      Has(part, "CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtItsOwn);"), "the loader says which start it used, each of the four ways, for the run's result");
+	Check(Has(ReadWholeFile("avpx/testing/hudson/hudson.cpp"), "fprintf(file, \"mapstarts=any start=%s\\n\", TestRunStart_Word(CustomMaps_ATestRunsMapStart()));"),
+	      "and the result of a mapstarts=any run has it on a line of its own");
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 
