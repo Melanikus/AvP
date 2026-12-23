@@ -1019,7 +1019,15 @@ void AvPxSnowCut_Make()
 		{
 			FloodSnow::SnowMesh under;
 
-			FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &under, nullptr, &split.sheet1, nullptr, nullptr, true);
+			// (built with the second sheet's own floor of each cell, so a corner's hold is its own floor's slope and not the roof's over it: water_cover_area.h floor1)
+			FloodSnowModuleView underView = view;
+
+			if (split.floor1.size() == (size_t)view.cellsX * (size_t)view.cellsZ)
+			{
+				underView.floor = split.floor1.data();
+			}
+
+			FloodSnow::BuildSnowGround(underView, source->floors, source->floorCount, cells, &under, nullptr, &split.sheet1, nullptr, nullptr, true);
 
 			bool const fits = AvPxWaterUnderCorners.size() + under.corners.size() <= (size_t)AvPxSnowCutMostCorners() && AvPxWaterUnderIndices.size() + under.indices.size() <= (size_t)AvPxSnowCutMostIndices();
 

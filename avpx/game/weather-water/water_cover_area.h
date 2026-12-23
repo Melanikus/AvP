@@ -57,6 +57,10 @@ namespace WaterCover
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
+		std::vector<int32_t> floor1;             // per cell: the floor its second ground lies on (the first floor a part of which went to sheet 1 by that ground), or -1.
+		                                         // THE SECOND SHEET'S OWN "floor of the cell": the map's own names the floor under the SKY (the roof), and the ground's
+		                                         // builder reads a corner's hold (how much may stand on its slope) from the cell's floor: built with the map's, a flat
+		                                         // floor under a steep roof took the roof's hold and its film was laid flat on the floor as on a slope
 	};
 
 	// The part of convex piece p on the side of the line nx * x + nz * z = level where that sum is at least the level (keepAbove) or at most it; n of 0 when none
@@ -139,6 +143,7 @@ namespace WaterCover
 
 		s0.start.assign((size_t)floorCount + 1, 0);
 		s1.start.assign((size_t)floorCount + 1, 0);
+		out->floor1.assign((size_t)cellsX * (size_t)cellsZ, -1);
 		s0.cut = cut.cut;
 		s1.cut.assign((size_t)floorCount, 1);   // every floor is cut in sheet 1's area: one with no part there lays nothing
 		// (neither area is given the cut's cover edges: the builder takes those as rims to shape a shoulder beside, and for water a cover's line is no end of the
@@ -306,6 +311,11 @@ namespace WaterCover
 							keep(&s0.pieces, part);
 							out->parts0++;
 							continue;
+						}
+
+						if (onSecond && out->floor1[c] < 0)
+						{
+							out->floor1[c] = (int32_t)i;
 						}
 
 						const size_t firstOfCell = s1.pieces.size();

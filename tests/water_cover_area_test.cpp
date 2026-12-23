@@ -183,6 +183,15 @@ int main()
 		Check(split.firstLine == cut.walls.size() && split.sheet0.walls.size() - split.firstLine == (size_t)split.lines, "and it says where the stretches start among each area's feet: after the cut's own");
 		Check(EveryEdgeAlongOne(split.sheet1.pieces, split.sheet1.walls, 0), "every edge of sheet 1's parts lies along ONE stretch, both ends within 2 mm");
 
+		bool floorsNamed = split.floor1.size() == 16;
+
+		for (size_t c = 0; floorsNamed && c < 16; c++)
+		{
+			floorsNamed = split.floor1[c] == ((c % 4 == 1 || c % 4 == 2) ? 0 : -1);
+		}
+
+		Check(floorsNamed, "each cell under the deck names the floor its second ground lies on (floor 0), every other cell none: the second sheet's own floor of the cell");
+
 		bool tall = true, inCell = true;
 
 		for (FloodSnow::SnowWallFoot const &w : split.sheet1.walls)
@@ -359,6 +368,7 @@ int main()
 		}
 
 		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		Check(made && split.floor1.size() == 16 && split.floor1[1] == -1 && split.floor1[2] == 0, "the wall's cell names no floor of its own (its strip takes its own floor's hold), the room's cell names the room's floor");
 		Check(made && split.partsNone == 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers) && EveryEdgeAlongOne(roomFloors(split.sheet1), split.sheet1.walls, split.firstLine),
 			"a strip of the room's floor in cells with no ground of either kind, beside the room's cells, is sheet 1's with the room (asked before sheet 0), each edge along one stretch");
 
