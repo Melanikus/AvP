@@ -15,6 +15,12 @@
 // a stair takes each tread from running to standing over those millimetres, not in one frame (water_level_read.h AvPxLevel_Stands is the same sum, run by a test).
 // A cell with no ground on the sheet, and every cell when it is not asked (snow; water with no table), says 1. The picture it is written into has four numbers
 // a texel then; written into a picture of one number it is simply not kept, and a reader finds 1 there (a card's own rule for a number a picture does not have).
+//
+// THE THIRD NUMBER, THE SECOND SHEET ONLY: A GHOST (2026-12-23; snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS says what it is for). In the second ring of the
+// second sheet (Ring.z 1), a cell with NO ground on this sheet whose cell on the OTHER sheet has one, and is paired by the other sheet's table with a place of
+// this sheet (a way in, a fall's top), is written as that other cell's copy: its water and its second number from the other sheet's finished read, and 0.5 for
+// the third number (a picture of one number reads 1 there, which is no ghost). Every other cell's third number is 0. Nothing else reads a ghost: the steps of
+// the water never see this picture.
 
 #include "snowCard.fxh"
 
@@ -24,8 +30,10 @@ sampler2D Water : register(s2);        // THE SECOND NUMBER: this sheet's water 
 sampler2D Next : register(s3);         // the table of neighbours (snowCardFlux.psh): the place this one's water passes to on each side; under 0 for none
 sampler2D OtherWater : register(s4);   // with two sheets: the other sheet's water, and
 sampler2D OtherCells : register(s5);   // its cells
+sampler2D OtherNext : register(s6);    // THE THIRD NUMBER: the other sheet's table of neighbours, and
+sampler2D OtherRead : register(s7);    // its finished read (the first sheet's is made before the second's)
 
-float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours)
+float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours); z: 1 to write the ghosts (the second sheet's second pass)
 float4 Sheets : register(c3);     // x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes (snowCardFlux.psh says how places are numbered)
 
 static const float kStandsOver = 40.0f;   // mm (ours; water_level_read.h kAvPxLevelStandsOver)
@@ -74,10 +82,31 @@ bool Given(float2 cell, out float value)
     return (Ring.x < 0.5f) ? (tex2Dlod(Cells, at).r > 0.5f) : (value >= 0.0f);
 }
 
+// whether cell is a ghost on this sheet, and what it is written as: the top of this file
+bool Ghost(float2 cell, out float4 copy)
+{
+    float4 at = AtCell(cell);
+    float4 partners = tex2Dlod(OtherNext, at);
+    float4 theirs = tex2Dlod(OtherRead, at);
+    // paired with a place of THIS sheet: the second sheet's places are numbered from the cells in a sheet up to twice that (a number past it is no place: the table is sent, not trusted)
+    float4 onThisSheet = step(Sheets.x, partners) * step(partners, 2.0f * Sheets.x - 0.5f);
+    float water = (theirs.r == theirs.r) ? max(theirs.r, 0.0f) : 0.0f, stands = (theirs.g == theirs.g) ? saturate(theirs.g) : 1.0f;
+
+    copy = float4(water, stands, 0.5f, 0.0f);
+    return Ring.x > 0.5f && Ring.z > 0.5f && Sheets.x > 0.5f && Sheets.y > 0.5f && tex2Dlod(Cells, at).r < 0.5f && tex2Dlod(OtherCells, at).r > 0.5f
+        && dot(onThisSheet, 1.0f) > 0.5f;
+}
+
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 cell = floor(pixel);
     float own;
+    float4 copy;
+
+    if (Ghost(cell, copy))
+    {
+        return copy;
+    }
 
     if (Given(cell, own))
     {

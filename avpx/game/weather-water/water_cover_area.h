@@ -20,7 +20,16 @@
 // sky's line ever passes. As an open piece it went to sheet 0, where its cell's ground is the roof 5 m over it: it read the roof's water for its own and rose
 // toward it, a ribbon of water standing up a wall. A piece that narrow cannot be told from that by its size, so it is asked the covered pieces' questions: its
 // cell's second ground, its cell's ground under the sky, a cell beside it, or neither. A real narrow piece under the sky (a kerb's top) answers the second and
-// stays in sheet 0. A wide open piece is the sky's own and is never asked.
+// stays in sheet 0.
+// A WIDE OPEN PIECE IS THE SKY'S OWN, BUT FOR ITS PARTS IN CELLS WHOSE SECOND GROUND IS ON ITS FLOOR: THE MESHES MEET ON CELLS' SIDES (2026-12-23, asked about in
+// these words, relayed, of a doorway: "mark 95 shows the step between deformable outside water and the downstream river downstrais, it looks great but
+// disconnected"). A roof's line seldom runs along the cells' sides: the yard's strip between that line and the side of a cell whose middle is under the roof
+// is open, and as an open piece it was the first sheet's, so the two meshes met on the roof's shadow line, up to half a cell INSIDE the second sheet's own cell.
+// The readers make the two sheets one surface along the SIDES of the cells where they meet (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS), so a mesh that
+// ended inside a cell kept a step of its own. So a wide open piece is cut along the sides of the cells whose second ground is on its floor (rule 1 above, and
+// only that rule), those parts go to sheet 1, and all the rest of it stays the first sheet's as it was: nothing drawn before is left bare. (That strip's cell
+// already takes its rain as the roof's, so the second sheet's water is the truer one for it.) The cells looked through for this are counted for the whole
+// level and bounded (kMostOpenScan); past the bound, or when the cells to cut along are more than a piece may lie in, the piece stays whole in sheet 0.
 //
 // A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23, asked about in these words, relayed: "71 is an underground floating curtain filling water to the top"): the caller
 // may name floors of which NOTHING is laid, open or covered. They are the backs of ceilings: a level that is all indoors has no ground under the sky, so the sky's
@@ -60,6 +69,7 @@ namespace WaterCover
 	static const int kMostCellsAPiece = 4096;      // the cells one covered piece may lie in (64 m by 64 m): past it nothing is shared out
 	static const int kMostEdgesACell = 512;        // the edges of sheet 1's parts of one floor in one cell, before they are made into stretches: past it nothing is shared out (a real cell under a deck has tens)
 	static const long long kMostJoinTries = 1LL << 24;   // pairs of edges tried against each other while the stretches are made, for the whole level: past it nothing is shared out (the load's time is bounded, not only its memory)
+	static const long long kMostOpenScan = 1LL << 24;    // cells looked at under the wide open pieces' boxes, for the whole level: past it the rest of them stay whole in sheet 0 (the load's time is bounded)
 
 	struct Split
 	{
@@ -68,6 +78,9 @@ namespace WaterCover
 		long long partsNone = 0;                 // and given to neither: no sheet holds water for their floor in their cell or beside it
 		long long floorsLeftOut = 0;             // floors the caller named to be left out whole (a ceiling's back): nothing of them is laid
 		long long narrowOpen = 0;                // open pieces narrower than a cell, shared out by their cells as covered pieces are (their parts are counted with those)
+		long long wideOpenCut = 0;               // wide open pieces cut along the sides of cells whose second ground is on their floor
+		long long openParts1 = 0;                // and their parts given to sheet 1 (the rest of each stays in sheet 0)
+		long long wideOpenWhole = 0;             // wide open pieces with such cells that stayed whole in sheet 0 all the same: past the scan's bound, or too many cells for a piece
 		long long lines = 0;                     // the stretches where the meshes meet, handed to both areas
 		size_t firstLine = 0;                    // where they start in each area's walls (the cut's own wall feet come before them, the same number in both)
 		std::vector<int32_t> floor1;             // per cell: the floor its second ground lies on (the first floor a part of which went to sheet 1 by that ground), or -1.
@@ -162,7 +175,7 @@ namespace WaterCover
 		s1.cut.assign((size_t)floorCount, 1);   // every floor is cut in sheet 1's area: one with no part there lays nothing
 		// (neither area is given the cut's cover edges: the builder takes those as rims to shape a shoulder beside, and for water a cover's line is no end of the
 		// ground: with the covered parts laid it lies inside a mesh or along a stretch below)
-		long long joinTries = 0;
+		long long joinTries = 0, openScan = 0;
 		s0.walls = cut.walls;
 		s1.walls = cut.walls;
 
@@ -234,13 +247,22 @@ namespace WaterCover
 				continue;
 			}
 
-			// the pieces to share out by their cells: the covered ones, and the open ones narrower than a cell (the top of this file says why)
-			std::vector<const FloodSnow::SnowPoly *> toShare;
+			// the pieces to share out by their cells: the covered ones, the open ones narrower than a cell, and of a WIDE open one (wide) only what lies in the
+			// cells cx0 to cx1 by cz0 to cz1, of which only the parts on a second ground are taken from the sky (the top of this file says why)
+			struct Shared
+			{
+				const FloodSnow::SnowPoly *piece;
+				bool wide;
+				int cx0, cx1, cz0, cz1;
+			};
+			std::vector<Shared> toShare;
+			const FloodSnowFloorView &f = floors[i];
 
 			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1]; p++)
 			{
 				const FloodSnow::SnowPoly &open = cut.pieces[(size_t)p];
-				bool narrow = false;
+				bool narrow = false, wide = false;
+				int ax0 = cellsX, ax1 = -1, az0 = cellsZ, az1 = -1;   // the cells of a wide piece's box whose second ground is on its floor
 
 				if (open.n >= 3 && open.n <= SnowArea::kMostCorners)
 				{
@@ -255,30 +277,82 @@ namespace WaterCover
 					}
 
 					narrow = highX - lowX < cell || highZ - lowZ < cell;
+
+					const int bx0 = (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), bx1 = (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
+					const int bz0 = (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), bz1 = (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
+
+					if (!narrow && bx1 >= bx0 && bz1 >= bz0 && openScan <= kMostOpenScan)
+					{
+						openScan += (long long)(bx1 - bx0 + 1) * (long long)(bz1 - bz0 + 1);
+
+						for (int cz = bz0; cz <= bz1 && openScan <= kMostOpenScan; cz++)
+						{
+							for (int cx = bx0; cx <= bx1; cx++)
+							{
+								const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+
+								if (under[c] != 0 && fabsf(FloodSnow::FloorPlaneY(f, originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) - (float)underY[c]) <= kSameGround)
+								{
+									ax0 = cx < ax0 ? cx : ax0;
+									ax1 = cx > ax1 ? cx : ax1;
+									az0 = cz < az0 ? cz : az0;
+									az1 = cz > az1 ? cz : az1;
+								}
+							}
+						}
+
+						wide = ax1 >= ax0 && az1 >= az0 && openScan <= kMostOpenScan && (long long)(ax1 - ax0 + 1) * (long long)(az1 - az0 + 1) <= (long long)kMostCellsAPiece;
+						out->wideOpenWhole += (ax1 >= ax0 && az1 >= az0 && !wide) ? 1 : 0;
+					}
 				}
 
 				if (narrow)
 				{
-					toShare.push_back(&open);
+					const Shared whole = { &open, false, 0, 0, 0, 0 };
+					toShare.push_back(whole);
 					out->narrowOpen++;
+				}
+				else if (wide)
+				{
+					// what lies outside those cells stays the sky's, in up to four parts; what lies in them is asked cell by cell below
+					const float x0a = originX + (float)ax0 * cell, x1a = originX + (float)(ax1 + 1) * cell, z0a = originZ + (float)az0 * cell, z1a = originZ + (float)(az1 + 1) * cell;
+					FloodSnow::SnowPoly middle = KeepSide(open, 1.0f, 0.0f, x0a, true);
+
+					middle = middle.n >= 3 ? KeepSide(middle, 1.0f, 0.0f, x1a, false) : middle;
+
+					const FloodSnow::SnowPoly none = {};
+					const FloodSnow::SnowPoly outside[4] = { KeepSide(open, 1.0f, 0.0f, x0a, false), KeepSide(open, 1.0f, 0.0f, x1a, true),
+						middle.n >= 3 ? KeepSide(middle, 0.0f, 1.0f, z0a, false) : none, middle.n >= 3 ? KeepSide(middle, 0.0f, 1.0f, z1a, true) : none };
+
+					for (const FloodSnow::SnowPoly &part : outside)
+					{
+						if (part.n >= 3 && fabsf(SnowArea::AreaOf(part)) >= SnowArea::kLeastArea)
+						{
+							keep(&s0.pieces, part);
+						}
+					}
+
+					const Shared inThose = { &open, true, ax0, ax1, az0, az1 };
+					toShare.push_back(inThose);
+					out->wideOpenCut++;
 				}
 				else
 				{
-					s0.pieces.push_back(open);   // a wide open piece, as it is
+					s0.pieces.push_back(open);   // a wide open piece with no such cell, as it is
 				}
 			}
 
 			for (int p = cut.coveredStart[(size_t)i]; p < cut.coveredStart[(size_t)i + 1]; p++)
 			{
-				toShare.push_back(&cut.covered[(size_t)p]);
+				const Shared covered = { &cut.covered[(size_t)p], false, 0, 0, 0, 0 };
+				toShare.push_back(covered);
 			}
 
-			const FloodSnowFloorView &f = floors[i];
 			std::unordered_map<size_t, std::vector<std::array<float, 4> > > edgesByCell;   // this floor's sheet 1 parts' edges, by the cell they lie in
 
-			for (const FloodSnow::SnowPoly *shared : toShare)
+			for (const Shared &shared : toShare)
 			{
-				const FloodSnow::SnowPoly &piece = *shared;
+				const FloodSnow::SnowPoly &piece = *shared.piece;
 
 				if (piece.n < 3 || piece.n > SnowArea::kMostCorners)
 				{
@@ -296,8 +370,8 @@ namespace WaterCover
 				}
 
 				// (a piece off the map lies in no cell: it stays out of both)
-				const int cx0 = (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), cx1 = (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
-				const int cz0 = (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), cz1 = (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
+				const int cx0 = shared.wide ? shared.cx0 : (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), cx1 = shared.wide ? shared.cx1 : (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
+				const int cz0 = shared.wide ? shared.cz0 : (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), cz1 = shared.wide ? shared.cz1 : (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
 
 				if (cx1 < cx0 || cz1 < cz0)
 				{
@@ -332,6 +406,12 @@ namespace WaterCover
 						const bool onSecond = under[c] != 0 && fabsf(ownY - (float)underY[c]) <= kSameGround;
 
 						bool toSecond = onSecond;
+
+						if (shared.wide && !onSecond)
+						{
+							keep(&s0.pieces, part);   // a wide open piece's part on no second ground: the sky's own, as it was
+							continue;
+						}
 
 						if (!onSecond && !skyIsOn(f, cx, cz))
 						{
@@ -381,7 +461,8 @@ namespace WaterCover
 						const size_t firstOfCell = s1.pieces.size();
 
 						keep(&s1.pieces, part);
-						out->parts1++;
+						out->parts1 += shared.wide ? 0 : 1;
+						out->openParts1 += shared.wide ? 1 : 0;
 
 						// this part's edges, listed for its cell (made into stretches when the floor is done)
 						std::vector<std::array<float, 4> > &listed = edgesByCell[c];

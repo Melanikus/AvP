@@ -17,15 +17,18 @@ float const kAvPxLevelPoolUnder = 3000.0f;                               // mm: 
 float const kAvPxLevelPoolOwn = 250.0f;                                  // mm: "the place's own floor": whole this near, none by twice
 float const kAvPxLevelSkimFrom = 100.0f, kAvPxLevelSkimWhole = 300.0f;   // mm: running water rides over the steps under it from the first, wholly by the second
 float const kAvPxLevelRunWater = 0.5f;                                   // mm: a cell holding less gives nothing to a run's incline
+float const kAvPxLevelRunReach = 1500.0f, kAvPxLevelRunPast = 2000.0f;   // mm (ours): a cell whose ground lies further than the first off the place's floor counts less for the place's run, and from the second not at all
 
 // One of the four cells round a place: its share of the place (the four add up to 1), its water (mm), its ground (y, mm, y grows down), whether it has a ground on
 // the sheet, and how much a pool may stand in it: 1 it may, 0 its water runs off, between the two while the pool below is rising past its ground (the read
-// picture's second number, AvPxLevel_Stands below)
+// picture's second number, AvPxLevel_Stands below); and whether it is A GHOST: on the second sheet, the copy of the first sheet's cell across a way in (THE JOIN,
+// below): no ground of this sheet, but the other sheet's ground, water and second number, so the two sheets' surfaces can be one
 struct AvPxLevelCell
 {
 	float across, depth, ground;
 	bool hasGround;
 	float stands;
+	bool ghost;
 };
 
 inline float AvPxLevel_Saturate(float v)
@@ -39,6 +42,32 @@ inline float AvPxLevel_Smoothstep(float from, float to, float v)
 	return t * t * (3.0f - 2.0f * t);
 }
 
+// THE JOIN OF THE TWO SHEETS (snowPools.fxh AcrossAtAJoin says why; the same sums). The four cells' shares of a place that lies a fraction (fx, fz) of the way
+// between their middles (the low cell at 0 0, then +x, +z, both), changed where a GHOST is among them: every cell that is no ghost keeps only a share of its
+// share, 0 while the place lies on the ghost's own square (half a cell round its middle), whole from half a cell off it, evenly between; the ghosts keep
+// theirs. nearness[i]: how much ghost i lies on the place's own floor, 0 to 1 (the reader's own gate): a ghost on another floor takes nothing from the others
+inline void AvPxLevel_AtAJoin(AvPxLevelCell cells[4], float fx, float fz, float const nearness[4])
+{
+	float own = 1.0f;
+
+	for (int i = 0; i < 4; i++)
+	{
+		if (cells[i].ghost)
+		{
+			float const dx = fabsf(fx - (float)(i & 1)) - 0.5f, dz = fabsf(fz - (float)(i >> 1)) - 0.5f;
+			float const away = AvPxLevel_Saturate(2.0f * (dx > dz ? (dx > 0.0f ? dx : 0.0f) : (dz > 0.0f ? dz : 0.0f)));
+			float const each = 1.0f + (away - 1.0f) * AvPxLevel_Saturate(nearness[i]);
+
+			own = each < own ? each : own;
+		}
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		cells[i].across *= cells[i].ghost ? 1.0f : own;
+	}
+}
+
 // The level at a place whose floor is at floorY, from its four cells (in the order the shader reads them: the low cell, then +x, +z, both). liesIn: which of the
 // four the place lies in (0 to 3; any other number: none has a ground). reach: how far under a cell's ground the place may lie and still take its level when
 // nothing nearer says one. *pooled: over 0 when there is a level. Gives back the surface's y; the place's own y when there is none
@@ -49,7 +78,7 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 
 	for (int i = 0; i < 4; i++)
 	{
-		float const own = cells[i].hasGround ? 1.0f : 0.0f, stands = AvPxLevel_Saturate(cells[i].stands);
+		float const own = (cells[i].hasGround || cells[i].ghost) ? 1.0f : 0.0f, stands = AvPxLevel_Saturate(cells[i].stands);
 		float const under = floorY - cells[i].ground > 0.0f ? floorY - cells[i].ground : 0.0f;
 		float const nearItsFloor = AvPxLevel_Saturate(2.0f - fabsf(floorY - cells[i].ground) / kAvPxLevelPoolOwn);
 
@@ -63,7 +92,7 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 		standsOnItsFloor += cells[i].across * own * stands * nearItsFloor;
 	}
 
-	float const itsCellHasAGround = (liesIn >= 0 && liesIn < 4 && cells[liesIn].hasGround) ? 1.0f : 0.0f;
+	float const itsCellHasAGround = (liesIn >= 0 && liesIn < 4 && (cells[liesIn].hasGround || cells[liesIn].ghost)) ? 1.0f : 0.0f;
 	float weightSum = 0.0f, weightedTop = 0.0f;
 
 	for (int i = 0; i < 4; i++)
@@ -81,14 +110,17 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 
 	for (int i = 0; i < 4; i++)
 	{
-		float const wet = cells[i].across * (cells[i].hasGround ? 1.0f : 0.0f) * (cells[i].depth >= kAvPxLevelRunWater ? 1.0f : 0.0f);
+		// (only cells within the run's reach of the place's floor: a roof's own cell, wet in any rain and metres over the yard beside it, is not of the yard's run.
+		// A stair as steep as 45 degrees has its next cell a metre off and a tread 200 over the line 1.2 m: within it)
+		float const wet = cells[i].across * ((cells[i].hasGround || cells[i].ghost) ? 1.0f : 0.0f) * (cells[i].depth >= kAvPxLevelRunWater ? 1.0f : 0.0f)
+			* AvPxLevel_Saturate((kAvPxLevelRunPast - fabsf(floorY - cells[i].ground)) / (kAvPxLevelRunPast - kAvPxLevelRunReach));
 
 		wetSum += wet;
 		runs += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands));
 		runsOnItsFloor += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands)) * nearFloor[i];
 		runDepth += wet * (1.0f - AvPxLevel_Saturate(cells[i].stands)) * cells[i].depth;
 
-		float const poolHere = cells[i].across * (cells[i].hasGround ? 1.0f : 0.0f) * AvPxLevel_Saturate(cells[i].stands) * (cells[i].depth >= kAvPxLevelPoolFrom ? 1.0f : 0.0f);
+		float const poolHere = cells[i].across * ((cells[i].hasGround || cells[i].ghost) ? 1.0f : 0.0f) * AvPxLevel_Saturate(cells[i].stands) * (cells[i].depth >= kAvPxLevelPoolFrom ? 1.0f : 0.0f);
 
 		poolHereSum += poolHere;
 		poolHereOnFloor += poolHere * nearFloor[i];
@@ -116,6 +148,32 @@ inline float AvPxLevel_Read(AvPxLevelCell const cells[4], int liesIn, float floo
 
 	*pooled = rides ? 1.0f : weightSum;
 	return rides ? floorY - lift : top;
+}
+
+// The same for a place a fraction (fx, fz) of the way between the four cells' middles, as the shader reads it: the shares are the place's own (the four cells'
+// `across` are worked out here), THE JOIN is taken (a ghost by its nearness to the place's own floor), and the cell the place lies in is the nearest
+inline float AvPxLevel_ReadAt(AvPxLevelCell const from[4], float fx, float fz, float floorY, float reach, float *pooled)
+{
+	AvPxLevelCell cells[4] = { from[0], from[1], from[2], from[3] };
+	float nearness[4];
+
+	for (int i = 0; i < 4; i++)
+	{
+		cells[i].across = ((i & 1) ? fx : 1.0f - fx) * ((i >> 1) ? fz : 1.0f - fz);
+		nearness[i] = AvPxLevel_Saturate(2.0f - fabsf(floorY - cells[i].ground) / kAvPxLevelPoolOwn);
+	}
+
+	AvPxLevel_AtAJoin(cells, fx, fz, nearness);
+	return AvPxLevel_Read(cells, (fx >= 0.5f ? 1 : 0) + (fz >= 0.5f ? 2 : 0), floorY, reach, pooled);
+}
+
+// What a ground corner there is lifted by for the level
+inline float AvPxLevel_LiftAt(AvPxLevelCell const cells[4], float fx, float fz, float floorY)
+{
+	float pooled = 0.0f;
+	float const top = AvPxLevel_ReadAt(cells, fx, fz, floorY, kAvPxLevelPoolUnder, &pooled);
+
+	return (floorY - top > 0.0f ? floorY - top : 0.0f) * AvPxLevel_Saturate(pooled * 64.0f);
 }
 
 // What a ground corner is lifted by for the level (snowPools.fxh WaterGroundLift's pool part, with nothing covering it)
@@ -174,6 +232,27 @@ inline float AvPxLevel_DepthOnGround(AvPxLevelCell const cells[4], float floorY,
 	}
 
 	return sum > 0.001f ? weighted / sum : plain;
+}
+
+// The same depth for a place a fraction (fx, fz) of the way between the four cells' middles, with THE JOIN taken (a ghost by how near its ground lies to the
+// place's floor: "its own floor" as the level's read has it, kAvPxLevelPoolOwn). use as above; with use 0 the plain blend, no join
+inline float AvPxLevel_DepthOnGroundAt(AvPxLevelCell const from[4], float fx, float fz, float floorY, int use)
+{
+	AvPxLevelCell cells[4] = { from[0], from[1], from[2], from[3] };
+	float nearness[4];
+
+	for (int i = 0; i < 4; i++)
+	{
+		cells[i].across = ((i & 1) ? fx : 1.0f - fx) * ((i >> 1) ? fz : 1.0f - fz);
+		nearness[i] = AvPxLevel_Saturate(2.0f - fabsf(cells[i].ground - floorY) / kAvPxLevelPoolOwn);   // (whole within the ground's own unevenness and a step's riser, as the level's read: a gate that fell off from the first millimetre left a share of the room's water on the line)
+	}
+
+	if (use >= 1)
+	{
+		AvPxLevel_AtAJoin(cells, fx, fz, nearness);
+	}
+
+	return AvPxLevel_DepthOnGround(cells, floorY, use);
 }
 
 // HOW MUCH A POOL MAY STAND IN A CELL, by one neighbour the table gives it (snowCardRead.psh's second number is the least of this over its neighbours): 0 while that

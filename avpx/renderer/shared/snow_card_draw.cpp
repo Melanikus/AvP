@@ -444,7 +444,7 @@ namespace
 		}
 
 		bool const drawn = SUCCEEDED(seam.ScreenRectangle());
-		seam.ScreenStopReading(6);   // every stage a pass may read (the two sheets' passes read six), so no picture stays bound when a later pass draws into it
+		seam.ScreenStopReading(8);   // every stage a pass may read (the second sheet's read pass reads eight), so no picture stays bound when a later pass draws into it
 		seam.ScreenScissorOn(false);
 		surface->Release();
 		return drawn;
@@ -1041,7 +1041,10 @@ void AvPxSnowCard_Step()
 	float const askTheSecond = (card.readTwo && card.fluxOn && card.next) ? 1.0f : 0.0f;
 	float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;
 	float const firstRing[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	float const secondRing[8] = { 1.0f, askTheSecond, 0.0f, 0.0f, cellsInASheet, 0.0f, 0.0f, 0.0f }, secondRingUnder[8] = { 1.0f, askTheSecond, 0.0f, 0.0f, cellsInASheet, 1.0f, 0.0f, 0.0f };
+	// (the second sheet's second ring also writes THE GHOSTS, the first sheet's cells across each way in: snowCardRead.psh; only into a picture of four numbers,
+	// and only with the first sheet's table and this frame's read of it)
+	float const askTheGhosts = (askTheSecond > 0.5f && card.readTwo && card.next) ? 1.0f : 0.0f;
+	float const secondRing[8] = { 1.0f, askTheSecond, 0.0f, 0.0f, cellsInASheet, 0.0f, 0.0f, 0.0f }, secondRingUnder[8] = { 1.0f, askTheSecond, askTheGhosts, 0.0f, cellsInASheet, 1.0f, 0.0f, 0.0f };
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
 		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr } }, 2, secondRing, 2);
 	card.readMade = done;
@@ -1051,7 +1054,7 @@ void AvPxSnowCard_Step()
 	if (done && card.sheet1On)
 	{
 		card.read1Made = Pass(d3d.snowCardReadEffect, card.scratch1, { { 0, card.state1 }, { 1, card.cells1 } }, 2, firstRing, 1)
-			&& Pass(d3d.snowCardReadEffect, card.read1, { { 0, card.scratch1 }, { 1, card.cells1 }, { 2, card.state1 }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells } }, 2, secondRingUnder, 2);
+			&& Pass(d3d.snowCardReadEffect, card.read1, { { 0, card.scratch1 }, { 1, card.cells1 }, { 2, card.state1 }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }, { 6, card.next }, { 7, card.read } }, 2, secondRingUnder, 2);
 	}
 
 	// THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh; the processor sends the window, its move, the time and the bodies: AvPxBuildUpCard). Two pictures made

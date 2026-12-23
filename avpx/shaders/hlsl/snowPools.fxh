@@ -159,6 +159,40 @@ float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// THE JOIN OF THE WATER'S TWO SHEETS (2026-12-23, asked for in these words, relayed, of a doorway and of a stair's top: "it looks great but disconnected", and
+// "This needs to be generic to work everywhere"). The water has two sheets (water_under_cover.h): the ground under the sky and the ground under a cover, each
+// with its own pictures and its own mesh. Where the two meet (a doorway, a deck's edge, a stair's top: every way in) each mesh worked its height out from its
+// own sheet alone, the yard's pool on one side and the room's film on the other: a step along the line, whatever the floor.
+// So the SECOND sheet's read picture carries a GHOST in every cell that has no ground of its own there and whose first-sheet cell is a pair's partner of a
+// second-sheet place (snowCardRead.psh writes it each frame: that cell's own water and second number from the first sheet's read, and its third number 0.5;
+// the second sheet's cells picture already holds the first sheet's ground in such a cell). A ghost counts as a cell with a ground. And where a ghost is among
+// the four cells round a place, the cells that are NO ghost keep only a share of their weight: none while the place lies on the ghost's own square (half a cell
+// round its middle: the line where the meshes meet is its side), all of it from half a cell off, evenly between; the ghosts keep theirs. ON THE LINE the second
+// sheet therefore reads the yard's cells alone, at the very weights the yard's own mesh reads them with: one height, one depth, to the bit. Half a cell in it
+// is itself, and between the two the water comes from the one to the other.
+// A GHOST ON ANOTHER FLOOR HOLDS NOTHING BACK (nearness: how much the ghost's ground is the place's own floor): a yard 3 m over a stairwell's floor is a
+// fall's top, and the floor below keeps its own water right up to the line.
+// Only a pair's partner is a ghost, so none shows through a wall or a shut door's face (the table makes no pair across either). What it leaves, said: at a
+// doorway's jamb the yard's own mesh also reads the yard's cell in front of the wall, which is no ghost: half the difference of two neighbouring yard cells, at
+// that one point. A picture of one number a texel reads 1 for the third number: no ghost, as before.
+// water_level_read.h AvPxLevel_AtAJoin is the same sum, run by tests/water_level_read_test.cpp
+static const float kPoolOwn = 250.0f;                         // mm (ours): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
+
+float4 GhostCells(float4 third)
+{
+    return step(0.25f, third) * step(third, 0.75f);
+}
+
+// (across: the four cells' bilinear weights; f: the place's fraction between their middles; ghost: 1 for each that is a ghost; nearness: how much each lies on the place's own floor)
+float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
+{
+    float4 offX = abs(f.x - float4(0.0f, 1.0f, 0.0f, 1.0f)) - 0.5f, offZ = abs(f.y - float4(0.0f, 0.0f, 1.0f, 1.0f)) - 0.5f;
+    float4 away = saturate(2.0f * max(max(offX, offZ), 0.0f));          // 0 on a cell's own square, 1 from half a cell off it
+    float4 each = lerp(1.0f, away, ghost * saturate(nearness));         // what each cell lets the others keep: all of it unless it is a ghost on the place's floor
+    float own = min(min(each.x, each.y), min(each.z, each.w));
+    return across * lerp(own, 1.0f, ghost);
+}
+
 // THE CARD'S DEPTH ON ITS OWN GROUND (asked: "The ground's snow runs full up to a rock's foot"): ReadCardDepth blends four cells plain, so at a rock's foot it averages the floor's cell with
 // the rock's own cell, which sheds its snow, and the foot reads about half. Here each of the four texels counts only as much as its cell's GROUND lies near the place's own floor PLANE carried
 // to that cell: the cells picture's fourth number is each cell's ground y (snow_card_draw.cpp AvPxSnowCard_Cells; snowCard.fxh: r open, g share, b hold, a ground), the same units as the floors'
@@ -207,6 +241,9 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
         depth = lerp(depth, max(depth - over, 0.0f), stands);
     }
 
+    // THE JOIN (above): a ghost by how much its ground is the place's own floor (kPoolOwn, as the level's read has it: whole within a riser of it)
+    across = AcrossAtAJoin(across, f, GhostCells(float4(read0.b, read1.b, read2.b, read3.b)), saturate(2.0f - abs(ground - expected) / kPoolOwn));
+
     float plain = dot(across, depth);
     float4 weight = across * saturate(1.0f - abs(ground - expected) / kSameGround);
     float sum = dot(weight, 1.0f);
@@ -243,9 +280,9 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
 // ever drawn up a whole cliff to a puddle on its top)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
 static const float kPoolUnder = 3000.0f;                      // mm
-static const float kPoolOwn = 250.0f;                         // mm (ours): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
 static const float kSkimFrom = 100.0f, kSkimWhole = 300.0f;   // mm (ours): running water this deep starts to ride over the steps under it, and by the second rides wholly (THE RUN'S INCLINE, below)
 static const float kRunWater = 0.5f;                          // mm: a cell holding less gives nothing to a run's incline
+static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a cell whose ground lies further than the first off the place's floor counts less for the place's run, and from the second not at all
 
 // WITHIN A REACH: a cell counts whole while the place lies up to `reach` under that cell's ground, and fades out by twice that. The ground's corners ask with
 // kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
@@ -312,11 +349,12 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));   // 1 where a pool may stand, 0 where the water runs off, between while the pool below rises past the cell's ground (the picture's second number)
     float4 cell0 = tex2Dlod(cells, at[0]), cell1 = tex2Dlod(cells, at[1]), cell2 = tex2Dlod(cells, at[2]), cell3 = tex2Dlod(cells, at[3]);
     float4 ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
-    float4 itsOwn = step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));   // 1 where the cell has a ground on this sheet
-    float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
+    float4 ghost = GhostCells(float4(read0.b, read1.b, read2.b, read3.b));     // THE JOIN (above): the other sheet's cell across a way in
+    float4 itsOwn = max(step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r)), ghost);   // 1 where the cell has a ground on this sheet, or is a ghost
+    float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
+    float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
     float4 holdsAPool = across * itsOwn * stands * smoothstep(kPoolFrom, kPoolWhole, depth);
-    float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
     float4 onItsOwnFloor = holdsAPool * nearItsFloor;
     float itsOwnFloorIsHere = dot(across * itsOwn, nearItsFloor);   // pooled or not
     float4 noHigherThanIt = holdsAPool * saturate(2.0f - under / kPoolOwn);
@@ -330,7 +368,9 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float top = pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 
     // THE RUN'S INCLINE (above): only when one of the four that hold water runs off
-    float4 wet = across * itsOwn * step(kRunWater, depth);
+    // (only cells within the run's reach of the place's floor: a roof's own cell, wet in any rain and metres over the yard beside it, is not of the yard's run;
+    // counted, it pulled the line's ground up to the roof and the incline died beside every cover. A stair as steep as 45 degrees is within it)
+    float4 wet = across * itsOwn * step(kRunWater, depth) * saturate((kRunPast - abs(floorY - ground)) / (kRunPast - kRunReach));
     float runs = dot(wet, 1.0f - stands);
     float wetSum = max(dot(wet, 1.0f), 0.000001f);
     float lineGround = dot(wet, ground) / wetSum, lineDepth = dot(wet, depth) / wetSum;

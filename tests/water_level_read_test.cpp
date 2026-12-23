@@ -71,6 +71,22 @@ static AvPxLevelCell Cell(float ground, float depth, bool stands)
 	return c;
 }
 
+// The copy of the first sheet's cell that the second sheet holds across a way in: no ground of the second sheet, the yard's own ground, water and second number
+static AvPxLevelCell Ghost(AvPxLevelCell yard)
+{
+	yard.hasGround = false;
+	yard.ghost = true;
+	return yard;
+}
+
+// A cell with no ground on the sheet and no copy either: its numbers are whatever the pictures carry there
+static AvPxLevelCell NoGround(float ground, float depth)
+{
+	AvPxLevelCell c = Cell(ground, depth, true);
+	c.hasGround = false;
+	return c;
+}
+
 // The lift of a ground corner whose floor is at floorY, a share `toB` of the way from cell a's middle to cell b's (the other two cells of the four have no share)
 static float LiftBetween(AvPxLevelCell a, AvPxLevelCell b, float toB, float floorY)
 {
@@ -323,6 +339,105 @@ int main()
 			"and it is not asked of the ground under the sky or of snow (use 1, use 0): those read as they always did");
 	}
 
+	printf("the join of the two sheets at a way in: on the line the two surfaces are one\n");
+	{
+		// The four cells round a place near a doorway whose line runs along z at fx = 0.5: the yard's two cells toward -x (0 and 2), the building's two toward +x (1 and 3).
+		// ON THE FIRST SHEET the building's cells are the roof's own, 3 m up, with a film of rain; ON THE SECOND they are the room's floor and the yard's two are ghosts.
+		// The yard's mesh (first sheet) and the room's (second) meet on the line: there the two must read the same height and the same depth
+		struct Case
+		{
+			char const *name;
+			AvPxLevelCell yardA, yardB, room;
+		};
+		Case const cases[5] = {
+			{ "a pool in the yard, a film in the room", Cell(0.0f, 300.0f, true), Cell(20.0f, 320.0f, true), Cell(0.0f, 30.0f, true) },
+			{ "a pool in both", Cell(0.0f, 300.0f, true), Cell(20.0f, 320.0f, true), Cell(0.0f, 100.0f, true) },
+			{ "a film in both", Cell(0.0f, 20.0f, true), Cell(0.0f, 25.0f, true), Cell(0.0f, 5.0f, true) },
+			{ "the yard running off into the room, deep", Cell(0.0f, 300.0f, false), Cell(0.0f, 280.0f, false), Cell(150.0f, 200.0f, false) },
+			{ "the yard running off into the room, half deep", Cell(0.0f, 150.0f, false), Cell(0.0f, 170.0f, false), Cell(150.0f, 60.0f, false) } };
+		AvPxLevelCell const roof = Cell(-3000.0f, 5.0f, true);
+
+		for (Case const &c : cases)
+		{
+			AvPxLevelCell const first[4] = { c.yardA, roof, c.yardB, roof }, second[4] = { Ghost(c.yardA), c.room, Ghost(c.yardB), c.room };
+			bool sameLift = true, sameDepth = true, someWater = false;
+
+			for (int k = 0; k <= 10; k++)
+			{
+				float const fz = (float)k / 10.0f;
+				float const liftFirst = AvPxLevel_LiftAt(first, 0.5f, fz, 0.0f), liftSecond = AvPxLevel_LiftAt(second, 0.5f, fz, 0.0f);
+				float const depthFirst = AvPxLevel_DepthOnGroundAt(first, 0.5f, fz, 0.0f, 1), depthSecond = AvPxLevel_DepthOnGroundAt(second, 0.5f, fz, 0.0f, 2);
+
+				sameLift = sameLift && Near(liftFirst, liftSecond, 0.01f);
+				sameDepth = sameDepth && Near(depthFirst, depthSecond, 0.01f);
+				someWater = someWater || depthFirst > 1.0f;
+			}
+
+			Check(sameLift && sameDepth && someWater, std::string(c.name) + ": all along the line the second sheet reads the yard's level and depth to a hundredth of a mm, as the yard's own mesh does");
+		}
+
+		// what the run case is, said by a number: the yard pours in 300 mm deep and both meshes ride at its full depth on the line (before the run's reach the roof's wet
+		// cells pulled the first sheet's line metres up and its incline died beside every cover)
+		{
+			AvPxLevelCell const first[4] = { cases[3].yardA, roof, cases[3].yardB, roof };
+			Check(Near(AvPxLevel_LiftAt(first, 0.5f, 0.0f, 0.0f), 300.0f, 0.5f), "a yard pouring in 300 mm deep is drawn 300 mm deep at the line, the roof's wet cells beside it or not");
+		}
+
+		// half a cell in and further, the second sheet is itself: the same as with no ghost at all
+		{
+			Case const &c = cases[1];
+			AvPxLevelCell const second[4] = { Ghost(c.yardA), c.room, Ghost(c.yardB), c.room };
+			AvPxLevelCell const alone[4] = { NoGround(c.yardA.ground, 100.0f), c.room, NoGround(c.yardB.ground, 100.0f), c.room };
+			Check(Near(AvPxLevel_LiftAt(second, 1.0f, 0.3f, 0.0f), AvPxLevel_LiftAt(alone, 1.0f, 0.3f, 0.0f), 0.01f)
+				&& Near(AvPxLevel_DepthOnGroundAt(second, 1.0f, 0.3f, 0.0f, 2), 100.0f, 0.01f), "at the room's first cell middle the second sheet reads its own water alone");
+
+			// and between the line and there the surface comes from the yard's to the room's with no step
+			bool smooth = true, falls = true;
+			float last = AvPxLevel_LiftAt(second, 0.5f, 0.3f, 0.0f), lastDepth = AvPxLevel_DepthOnGroundAt(second, 0.5f, 0.3f, 0.0f, 2);
+
+			for (int k = 1; k <= 100; k++)
+			{
+				float const fx = 0.5f + 0.5f * (float)k / 100.0f;
+				float const lift = AvPxLevel_LiftAt(second, fx, 0.3f, 0.0f), depth = AvPxLevel_DepthOnGroundAt(second, fx, 0.3f, 0.0f, 2);
+
+				smooth = smooth && fabsf(lift - last) < 12.0f && fabsf(depth - lastDepth) < 12.0f;
+				falls = falls && lift <= last + 0.01f && depth <= lastDepth + 0.01f;
+				last = lift;
+				lastDepth = depth;
+			}
+
+			Check(smooth && falls, "from the line to half a cell in, a 300 mm yard comes down to a 100 mm room evenly: never more than 12 mm in a hundredth of a cell, never back up");
+		}
+
+		// A DOOR ONE CELL WIDE, at its jamb: the yard's cell in front of the door is a ghost (0), the yard's cell in front of the wall is not (2: no pair through a wall),
+		// the door's own room cell (1) and the room's cell behind the wall (3). At the jamb's own point the second sheet still reads the door's yard cell alone
+		{
+			AvPxLevelCell const yard = Cell(0.0f, 300.0f, true), room = Cell(0.0f, 100.0f, true);
+			AvPxLevelCell const second[4] = { Ghost(yard), room, NoGround(0.0f, 100.0f), room };
+			Check(Near(AvPxLevel_LiftAt(second, 0.5f, 0.5f, 0.0f), 300.0f, 0.01f) && Near(AvPxLevel_DepthOnGroundAt(second, 0.5f, 0.5f, 0.0f, 2), 300.0f, 0.01f),
+				"at a jamb (one ghost of the four, at a corner of its square) the second sheet reads the yard's cell alone, as on a straight line");
+			Check(Near(AvPxLevel_LiftAt(second, 0.5f, 1.0f, 0.0f), 100.0f, 0.01f), "half a cell along the wall from the jamb the room's floor is at the room's own level: no water through the wall");
+		}
+
+		// A GHOST ON ANOTHER FLOOR takes nothing: a pooled yard 3 m over a stairwell's floor (a fall's top). The floor below keeps its own reading, to the bit
+		{
+			AvPxLevelCell const yard = Cell(-3000.0f, 300.0f, true), well = Cell(0.0f, 20.0f, true);
+			AvPxLevelCell const second[4] = { Ghost(yard), well, Ghost(yard), well }, alone[4] = { NoGround(-3000.0f, 20.0f), well, NoGround(-3000.0f, 20.0f), well };
+			bool same = true;
+
+			for (int k = 0; k <= 10; k++)
+			{
+				float const fx = 0.5f + 0.05f * (float)k;
+				same = same && AvPxLevel_LiftAt(second, fx, 0.5f, 0.0f) == AvPxLevel_LiftAt(alone, fx, 0.5f, 0.0f) && AvPxLevel_LiftAt(second, fx, 0.5f, 0.0f) <= 0.001f
+					&& Near(AvPxLevel_DepthOnGroundAt(second, fx, 0.5f, 0.0f, 2), 20.0f, 0.01f);
+			}
+
+			Check(same, "a stairwell's floor 3 m under a pooled yard does not rise and keeps its own 20 mm, right up to the line: a ghost on another floor holds nothing back");
+		}
+
+		Check(kAvPxLevelRunReach == 1500.0f && kAvPxLevelRunPast == 2000.0f, "a cell counts whole for a place's run within 1.5 m of its floor and not at all from 2 m (ours)");
+	}
+
 	printf("the shader holds the same numbers and sums (snowPools.fxh, snowCardRead.psh, read as text)\n");
 	{
 		std::string const pools = ReadSourceFile("avpx/shaders/hlsl/snowPools.fxh"), read = ReadSourceFile("avpx/shaders/hlsl/snowCardRead.psh");
@@ -341,6 +456,20 @@ int main()
 			"how a pool on the place's own floor and the incline are told apart and blended");
 		Check(Has(pools, "static const float kSameGround = 500.0f;") && Has(pools, "static const float kGroundUneven = 60.0f;") && Has(pools, "float4 over = max(ground - expected - kGroundUneven, 0.0f);")
 			&& Has(pools, "depth = lerp(depth, max(depth - over, 0.0f), stands);") && Has(pools, "if (use > 1.5f)"), "the depth read's rule for a floor standing over its cell's ground, asked only with use 2");
+		Check(Has(pools, "static const float kRunReach = 1500.0f, kRunPast = 2000.0f;")
+			&& Has(pools, "float4 wet = across * itsOwn * step(kRunWater, depth) * saturate((kRunPast - abs(floorY - ground)) / (kRunPast - kRunReach));"), "a run's cells are those within the run's reach of the place's floor, by the header's two numbers");
+		Check(Has(pools, "return step(0.25f, third) * step(third, 0.75f);") && Has(read, "copy = float4(water, stands, 0.5f, 0.0f);")
+			&& Has(read, "float4 onThisSheet = step(Sheets.x, partners) * step(partners, 2.0f * Sheets.x - 0.5f);"),
+			"a ghost is the read picture's third number at 0.5, written by the read pass for a cell paired with a place of the second sheet (a picture of one number reads 1 there: no ghost)");
+		Check(Has(pools, "float4 offX = abs(f.x - float4(0.0f, 1.0f, 0.0f, 1.0f)) - 0.5f, offZ = abs(f.y - float4(0.0f, 0.0f, 1.0f, 1.0f)) - 0.5f;")
+			&& Has(pools, "float4 away = saturate(2.0f * max(max(offX, offZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
+			&& Has(pools, "return across * lerp(own, 1.0f, ghost);"), "the join's sum: the cells that are no ghost keep none of their share on a ghost's square and all of it half a cell off, the ghosts keep theirs");
+		Check(Has(pools, "float4 itsOwn = max(step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r)), ghost);")
+			&& Has(pools, "float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);")
+			&& Has(pools, "across = AcrossAtAJoin(across, f, GhostCells(float4(read0.b, read1.b, read2.b, read3.b)), saturate(2.0f - abs(ground - expected) / kPoolOwn));"),
+			"both readers take the join, the level's and the depth's, each by the ghost's nearness to the place's own floor");
+		Check(Has(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "{ 4, card.state }, { 5, card.cells }, { 6, card.next }, { 7, card.read } }, 2, secondRingUnder, 2);"),
+			"and the second sheet's read pass is given the first sheet's table and its finished read");
 		Check(Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };"),
 			"and use 2 is what the second sheet's ground is drawn with, the first sheet's put back after it");
 		Check(Has(read, "stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;") && Has(read, "static const float kStandsOver = 40.0f;")

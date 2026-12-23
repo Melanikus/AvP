@@ -518,6 +518,67 @@ int main()
 			"the strips under the roof's edges stay sheet 0's (their cells' ground is the room's floor); only the column whose ground is the roof is left out");
 	}
 
+	printf("a roof's line inside the cells under it: the two meshes meet on the cells' sides\n");
+	{
+		// the roof covers x from 2400 on: the cells 2 and 3 across have their middle under it and a second ground (the same floor, under the roof). The OPEN ground
+		// runs to x 2400: its strip 2000 to 2400 lies in cells whose second ground is on its floor
+		std::vector<SnowArea::Occluder> const over = { Over(2400.0f, -500.0f, 4500.0f, 4500.0f, -3000.0f) };
+		SnowArea::Area cut;
+		std::vector<uint8_t> under(16, 0);
+		std::vector<int32_t> underY(16, 0), roofOrFloor(16, 0);
+		std::vector<uint8_t> skyHere(16, 1);
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			under[(size_t)(cz * 4 + 2)] = 1;
+			under[(size_t)(cz * 4 + 3)] = 1;
+			roofOrFloor[(size_t)(cz * 4 + 2)] = -1;   // (those cells' ground under the sky is the roof, which is no floor of the list)
+			roofOrFloor[(size_t)(cz * 4 + 3)] = -1;
+		}
+
+		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
+		WaterCover::Split split;
+		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &split);
+		Check(made && split.wideOpenCut >= 1 && split.openParts1 >= 4 && split.wideOpenWhole == 0, "the open ground is cut along the sides of the cells whose second ground is on its floor");
+		Check(Near(AreaOfAll(split.sheet1.pieces), 2000.0 * 4000.0, slivers), "sheet 1 has both columns of cells under the roof WHOLE: the open strip between the roof's line and the cells' side is its own");
+		Check(Near(AreaOfAll(split.sheet0.pieces), 2000.0 * 4000.0, slivers), "sheet 0 has the two columns of the yard, and ends on the cells' side");
+
+		bool onTheSide = true;
+
+		for (FloodSnow::SnowPoly const &p : split.sheet0.pieces)
+		{
+			for (int k = 0; k < p.n; k++)
+			{
+				onTheSide = onTheSide && p.x[k] <= 2000.5f && p.n <= SnowArea::kMostCorners;
+			}
+		}
+
+		for (FloodSnow::SnowPoly const &p : split.sheet1.pieces)
+		{
+			for (int k = 0; k < p.n; k++)
+			{
+				onTheSide = onTheSide && p.x[k] >= 1999.5f && p.n <= SnowArea::kMostCorners;
+			}
+		}
+
+		Check(onTheSide, "no part of either mesh crosses x 2000: the line where they meet is the cells' side, not the roof's shadow line at 2400");
+		Check(EveryEdgeAlongOne(split.sheet1.pieces, split.sheet1.walls, 0) && split.lines > 0, "and every edge of sheet 1's parts, the new ones too, lies along one stretch handed to both");
+
+		// the second ground 3 m under the open ground (a cellar under the roof, not this floor): the open ground is asked nothing and stays whole
+		std::vector<int32_t> cellar(16, 3000);
+		WaterCover::Split apart;
+		bool const madeApart = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), roofOrFloor.data(), &apart);
+		Check(madeApart && apart.wideOpenCut == 0 && apart.openParts1 == 0 && Near(AreaOfAll(apart.sheet0.pieces), 2400.0 * 4000.0, slivers),
+			"where the cells' second ground is another floor (3 m lower) the open ground stays the sky's to the roof's line, as it was");
+
+		// no second ground at all: every open piece as it is, piece for piece
+		std::vector<uint8_t> const noUnder(16, 0);
+		WaterCover::Split plain;
+		bool const madePlain = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, noUnder.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &plain);
+		Check(madePlain && plain.wideOpenCut == 0 && plain.sheet0.pieces.size() >= cut.pieces.size() && Near(AreaOfAll(plain.sheet0.pieces) - AreaOfAll(cut.pieces), 0.0, 2400.0 * 4000.0),
+			"with no second ground anywhere no open piece is cut");
+	}
+
 	printf("what is refused (Tao 3)\n");
 	{
 		std::vector<SnowArea::Occluder> const over = { Over(1000.0f, -500.0f, 3000.0f, 4500.0f, -3000.0f) };
