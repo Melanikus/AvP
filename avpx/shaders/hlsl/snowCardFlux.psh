@@ -15,6 +15,7 @@
 sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the last step's end: before this step's rain)
 sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
 sampler2D OldFlux : register(s2);  // the flux of the last step
+sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the cell this one's water passes to toward +x (r), -x (g), +z (b), -z (a), as a cell's number; under 0 for none
 
 float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
 float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
@@ -38,17 +39,20 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     float4 last = tex2Dlod(OldFlux, at);
     float lastOut[4] = { last.x, last.y, last.z, last.w };
-    float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
+    // THE NEIGHBOUR ON EACH SIDE COMES FROM THE TABLE, not from "the cell beside": the build-up works out once which cell the water passes to (the open cell beside it;
+    // later also a ground under cover), and its partner's table names this cell back, so both read the one pipe
+    float4 partners = tex2Dlod(Next, at);
+    float partner[4] = { partners.r, partners.g, partners.b, partners.a };
     float surface = me.a - depth;   // y grows down: a higher surface is a smaller number
     float sends[4];
     float total = 0.0f;
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        float2 next = cell + sides[k];
+        float2 next = CellNumbered(partner[k]);
         float amount = 0.0f;
 
-        if (OnMap(next))
+        if (partner[k] >= 0.0f && OnMap(next))   // (a number off the map is no neighbour: the table is sent, not trusted)
         {
             float4 there = AtCell(next);
             float4 other = tex2Dlod(Cells, there);

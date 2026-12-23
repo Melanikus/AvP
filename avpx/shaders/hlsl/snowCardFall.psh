@@ -12,6 +12,7 @@
 sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
 sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
+sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the cell this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
 
 float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
 
@@ -49,13 +50,15 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     if (Step.w > 1.5f)
     {
         float4 mine = tex2Dlod(Flux, AtCell(cell));
+        float4 partners = tex2Dlod(Next, AtCell(cell));   // the neighbour on each side, from the table (snowCardFlux.psh says why)
+        float partner[4] = { partners.r, partners.g, partners.b, partners.a };
         float gets = 0.0f;
 
         [unroll] for (int k = 0; k < 4; k++)
         {
-            float2 next = cell + sides[k];
+            float2 next = CellNumbered(partner[k]);
 
-            if (OnMap(next))
+            if (partner[k] >= 0.0f && OnMap(next))
             {
                 float4 theirs = tex2Dlod(Flux, AtCell(next));
                 // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)

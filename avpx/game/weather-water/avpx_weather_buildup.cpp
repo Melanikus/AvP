@@ -1682,6 +1682,40 @@ namespace
 			card.cells[c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
 		}
 
+		// THE WATER'S NEIGHBOURS, AS A TABLE (water_under_cover.h; step 2 of water under cover): for the flux, the cell each cell's water passes to on each side. With one
+		// sheet, as here, that is the open cell beside it: what the flux and the fall worked out for themselves before, so the water is the same. The table is what lets
+		// a cell's neighbour be a ground under cover in the next step
+		card.next.clear();
+
+		if (card.flux)
+		{
+			std::vector<uint8_t> const noCover(cells, 0);
+			std::vector<float> ground(cells, 0.0f);
+			std::vector<float> const groundUnder(cells, 0.0f);
+
+			for (size_t c = 0; c < cells; c++)
+			{
+				ground[c] = card.cells[c * 4u + 3u];
+			}
+
+			AvPxUnderCoverLinks links;
+
+			if (AvPxUnderCover_Link(m.cellsX, m.cellsZ, m.open, ground, noCover, groundUnder, numbers.pipeLimit, [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverClear; }, &links))
+			{
+				card.next.assign(cells * 4u, -1.0f);
+
+				for (size_t i = 0; i < cells * 4u; i++)
+				{
+					card.next[i] = (float)links.next[i];   // the first sheet's part of the table: each a cell of this map, or none
+				}
+			}
+			else
+			{
+				card.flux = false;
+				LogString("AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
+			}
+		}
+
 		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
 		// gives it all to the first, as the steps do (the second finds it already at its hold); a low cell takes at most three high cells'
 		std::vector<uint8_t> given(cells, 0);

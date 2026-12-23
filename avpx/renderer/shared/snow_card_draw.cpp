@@ -78,6 +78,7 @@ namespace
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
 		IDirect3DTexture9 *cells = nullptr;   // sent: open, share, hold, ground (A32B32G32R32F)
 		IDirect3DTexture9 *lips = nullptr;    // sent: the lips' table (A32B32G32R32F)
+		IDirect3DTexture9 *next = nullptr;    // sent, for the water's flux alone: the table of neighbours (A32B32G32R32F; AvPxBuildUpCard next), else none
 		IDirect3DTexture9 *twin = nullptr;    // sent: the processor's snow, for the check (R32F)
 		unsigned twinVersion = 0xFFFFFFFFu;   // the processor's map version the twin was sent for
 		IDirect3DStateBlock9 *kept = nullptr; // the card's settings, kept round the passes and put back after
@@ -127,6 +128,7 @@ namespace
 
 		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
+		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
 		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
 		c.inputsVersion = 0;
@@ -422,7 +424,7 @@ namespace
 			float const flow[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends
 			int const next = 1 - card.fluxNow;
 
-			if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, flow, 2))
+			if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] }, { 3, card.next } }, 1, flow, 2))
 			{
 				return false;
 			}
@@ -433,7 +435,7 @@ namespace
 		float const material[4] = { inputs.water ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // snowCardLips.psh c1: 1 for water (a lip sheds by the two cells' surfaces)
 		// w: 1 for water by the surface rule between pairs, 2 for water by the flux (snowCardFall.psh)
 		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? (card.fluxOn ? 2.0f : 1.0f) : 0.0f };
-		bool const stepped = (card.fluxOn ? Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, step, 1) : Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1))
+		bool const stepped = (card.fluxOn ? Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] }, { 3, card.next } }, 1, step, 1) : Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1))
 			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, material, 1);
 
 		if (stepped && card.shed && inputs.stepSeconds > 0.0f)
@@ -459,7 +461,7 @@ namespace
 
 			for (int f = 0; f < 2; f++)
 			{
-				if (!Pass(d3d.snowCardFluxEffect, card.flux[f], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[1 - f] } }, 1, rest, 2))
+				if (!Pass(d3d.snowCardFluxEffect, card.flux[f], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[1 - f] }, { 3, card.next } }, 1, rest, 2))
 				{
 					return false;
 				}
@@ -571,6 +573,7 @@ namespace
 			card.cellsZ = inputs.cellsZ;
 			card.cells = Send(device, card.cellsX, card.cellsZ, 4, inputs.cells.data());
 			card.lips = Send(device, card.cellsX, card.cellsZ, 4, inputs.lips.data());
+			card.next = inputs.next.size() == inputs.cells.size() ? Send(device, card.cellsX, card.cellsZ, 4, inputs.next.data()) : nullptr;   // (none for snow; a flux without it is refused, below)
 			card.inputsVersion = inputs.version;
 
 			if (!card.cells || !card.lips)
@@ -673,7 +676,7 @@ void AvPxSnowCard_Step()
 	// leaves the water on the pair rule, said once; the log says the memory when they are made
 	if (inputs.flux && !card.fluxRefused && (!card.flux[0] || !card.flux[1]))
 	{
-		bool const can = d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
+		bool const can = d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device) && card.next != nullptr;   // (the flux reads its neighbours from the table: none, no flux)
 
 		for (int f = 0; f < 2 && can; f++)
 		{
@@ -691,7 +694,7 @@ void AvPxSnowCard_Step()
 			}
 
 			card.fluxRefused = true;
-			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
+			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!card.next ? "the card has no table of neighbours for it" : !can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
 			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned (a third behaviour: neither the flux nor the waterpairs control), with no momentum and no running-or-still reading");
 		}
 		else
@@ -702,7 +705,7 @@ void AvPxSnowCard_Step()
 		}
 	}
 
-	card.fluxOn = inputs.flux && card.flux[0] && card.flux[1];
+	card.fluxOn = inputs.flux && card.flux[0] && card.flux[1] && card.next;
 
 	Kept kept;
 
