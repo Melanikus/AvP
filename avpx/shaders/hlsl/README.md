@@ -23,7 +23,7 @@ There are no sub-folders. A file's name starts with what it is for, so the files
 | `lightHole.psh`, `lightBend.fxh`, `holeLook.fxh`, `holeGas.fxh` | A black hole in place of the sun, and the sky bent round it. |
 | `lightSky*.psh`, `lightSkyShip.vsh`, `skyBody.fxh`, `skyBodyLook.fxh`, `pulsarLook.fxh`, `lightLensBody.psh` | What is in the sky: stars, planets, moons, a pulsar, eclipses, auroras, ships. |
 | `starGlobe.vsh`, `starGlobe.psh` | The stars and gas clouds round a star system, on a globe seen from inside. |
-| `water.vsh`, `lightWater.*`, `lightWaterSun.psh`, `waterWaves.fxh`, `waterfall.vsh`, `rain.vsh` | Water, water lit per pixel, waterfalls and rain. |
+| `water.vsh`, `lightWater.*`, `lightWaterSun.psh`, `waterWaves.fxh`, `waterfall.vsh`, `rain.vsh`, `rain.psh` | Water, water lit per pixel, waterfalls and rain. |
 | `underwater.*`, `underwaterTone.*`, `underwaterEase.psh` | How the screen looks when the eye is under the water. |
 | `reliefMain.*`, `surfaceRelief.*`, `reliefMarch.fxh` | Relief mapping: a flat polygon made to look carved. `reliefMarch.fxh` explains the idea. |
 | `editorBall.*`, `editorHoleBall.psh`, `editorPulsarBall.psh` | The level editor's Sky Map: each body of a star system as a little ball. |

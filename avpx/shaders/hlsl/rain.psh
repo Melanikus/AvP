@@ -1,0 +1,11 @@
+// AvPx's rain in the world, its pixels (2026-12-23, for the AvP port). See rain.vsh and AvPxRain_DrawOnCard in d3d_render.cpp.
+//
+// A drop's pixel is the colour and see-through its corners were given, and nothing else: no picture is read. The rain was drawn with the game's
+// main pixel shader (pixel.psh: a picture times the colour), given the white picture. It has its own since its vertex shader reads the card's
+// water (RAIN ENDS WHERE IT MEETS THE WATER, rain.vsh), which takes shader model 3, and a card won't join a model 2 pixel shader to a model 3
+// vertex shader (shader_model.h).
+
+float4 ps_main(float4 Diffuse : COLOR0) : COLOR0
+{
+    return Diffuse;
+}

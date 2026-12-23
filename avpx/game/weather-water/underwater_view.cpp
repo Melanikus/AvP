@@ -1276,6 +1276,12 @@ void UnderwaterLineCommand(char *words)
 	Say(lineOn ? "UNDERWATERLINE ON: A BRIGHT LINE ON THE WATER'S EDGE AT THE EYE" : "UNDERWATERLINE OFF: NO LINE ON THE WATER'S EDGE AT THE EYE");
 }
 
+// (underwater_view.h: the same pictures and numbers the look itself reads, for the rain)
+bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4])
+{
+	return depth && cells && mapPlace && mapSize && CardWaterPictures(depth, cells, mapPlace, mapSize);
+}
+
 namespace
 {
 	// A whole number of up to six digits, from least to most; false for anything else (Tao 3: the console's words are hostile)

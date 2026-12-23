@@ -6250,6 +6250,42 @@ void AvPxRain_DrawOnCard()
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
+		// RAIN ENDS WHERE IT MEETS THE WATER (rain.vsh): where the card's build-up is water, the rain's vertex shader is handed the card's depth and cells
+		// pictures and where the map lies, and leaves out a drop that has fallen below a pool's level at its landing. The pictures go to the vertex shader's
+		// first two samplers, read by the nearest texel and held at their edges, and are taken off again after the draw (the card writes to them next frame).
+		// With no card's water, or a picture missing, the map's numbers are all 0 and the shader reads nothing. Snow's own shader has its flakes' sizes in
+		// these registers, and is sent none of this
+		IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
+		float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		bool const endsAtWater = !snow && AvPxCardWater_On() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize);
+		DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+		D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD cardWas[2][5] = {};
+
+		if (!snow)
+		{
+			float const noMap[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+			device->SetVertexShaderConstantF(42, endsAtWater ? cardMapPlace : noMap, 1);
+			device->SetVertexShaderConstantF(43, endsAtWater ? cardMapSize : noMap, 1);
+		}
+
+		if (endsAtWater)
+		{
+			for (int s = 0; s < 2; s++)
+			{
+				for (int k = 0; k < 5; k++)
+				{
+					device->GetSamplerState(cardSamplers[s], cardStates[k], &cardWas[s][k]);
+					device->SetSamplerState(cardSamplers[s], cardStates[k], cardWanted[k]);
+				}
+			}
+
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, cardDepth);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, cardCells);
+		}
+
 		// once for the rain as it always was; heavier rain draws the same drops again, each time moved further down their own columns (rainLook, above). Snow: once
 		int const passes = snow ? 1 : rainLook.passes;
 
@@ -6272,6 +6308,20 @@ void AvPxRain_DrawOnCard()
 				}
 
 				device->DrawPrimitive(D3DPT_TRIANGLELIST, (UINT)rain.firstDrop * 3, (UINT)rain.drops);
+			}
+		}
+
+		if (endsAtWater)
+		{
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+			for (int s = 0; s < 2; s++)
+			{
+				for (int k = 0; k < 5; k++)
+				{
+					device->SetSamplerState(cardSamplers[s], cardStates[k], cardWas[s][k]);
+				}
 			}
 		}
 
@@ -6378,6 +6428,10 @@ void AvPxDrips_DrawOnCard()
 	float const sky[4] = { kAvPxWaterSkyLight, 0.0f, 0.0f, 0.0f };
 
 	device->SetVertexShaderConstantF(41, sky, 1);
+	// (and no card's water for a drip to end at: the map's numbers all 0, so rain.vsh reads no picture; the drips are not drawn where the build-up is water)
+	float const noMap[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+
+	device->SetVertexShaderConstantF(42, noMap, 2);
 
 	// no door is shut for a drip: the slot every drop has is 0, which reads no door, so c9 up is not read; written once as the rain does so a stale value is never read
 	float doors[AvPxRainDoors::kMost][4];
