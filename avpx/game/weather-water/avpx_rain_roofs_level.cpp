@@ -471,7 +471,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		}
 	}
 
-	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0, offACeilingsBack = 0;
+	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0, offACeilingsBack = 0, ontoACeilingsBack = 0;
 	bool const waterVeils = AvPxCardWater_On();   // the lips hang veils of the card's water (snow's streams off a roof are left as they are)
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
 	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
@@ -542,6 +542,16 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		{
 			leftOut++;
 			offACeilingsBack++;
+			continue;
+		}
+
+		// NOR ONE THAT LANDS ON THE BACK OF A CEILING: a fall from a real floor (a street's end over the rooms below it) whose foot is the outside of a room. No
+		// water is drawn where it lands, and the sheet would hang in the space between the level's parts, where no one stands (measured on a level of that
+		// kind: falls of 30 m from a slab's ends to the backs of the ceilings under it). The same question, asked of the floor under the foot
+		if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(lowFloor))
+		{
+			leftOut++;
+			ontoACeilingsBack++;
 			continue;
 		}
 
@@ -688,7 +698,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	AvPxSnowStreamLipsVersion()++;
 	LogString("AvPx snow stream: " + std::to_string(out.size()) + " lips of " + std::to_string(AvPxBuildUpLips.size()) + " build-up lips (" + std::to_string(snapped) + " on the floor's real end in the high cell, " + std::to_string(own) +
 	          " on the lip's own stretch); left out " + std::to_string(leftOut) + " (" + std::to_string(badPlace) + " module or cell outside the maps, " + std::to_string(badLength) + " no length, " + std::to_string(badFall) +
-	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot, " + std::to_string(offACeilingsBack) + " off the back of a ceiling); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
+	          " no fall time, " + std::to_string(noFloor) + " no floor under the foot, " + std::to_string(offACeilingsBack) + " off the back of a ceiling, " + std::to_string(ontoACeilingsBack) + " landing on one); the foot's v measured to " + std::to_string(outlineCount) + " outline segments");
 
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
 	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +

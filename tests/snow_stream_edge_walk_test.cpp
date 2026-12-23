@@ -257,7 +257,11 @@ static void TestNoVeilOffACeilingsBack()
 	      "the water's ground asks the same question for the floors it does not lay, and nothing in the file reads the mark itself");
 	Check(Has(buildUp, "return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxModuleLid_BackIsHidden(AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0, AvPxRainModulesByRecord);"),
 		"the question holds the number to the floors there are, and asks the rule that also looks at the level's own rain records (module_lid.h; module_lid_test runs it)");
-	Check(Has(level, "std::to_string(offACeilingsBack) + \" off the back of a ceiling)"), "the log says how many lips were left out for it");
+	Check(Has(level, "if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(lowFloor))\n\t\t{\n\t\t\tleftOut++;\n\t\t\tontoACeilingsBack++;\n\t\t\tcontinue;"),
+	      "nor one whose foot lands on the back of a ceiling: the same question, asked of the floor under the foot");
+	Check(ComesBefore(level, "if (lowFloor < 0 || lowFloor >= source->floorCount)", "AvPxBuildUp_FloorIsACeilingsBack(lowFloor)") &&
+	      ComesBefore(level, "AvPxBuildUp_FloorIsACeilingsBack(lowFloor)", "found = SnowArea::SnapToFloorEnd("), "asked after the foot's floor is known to be one, and before any stretch is made");
+	Check(Has(level, "std::to_string(offACeilingsBack) + \" off the back of a ceiling, \" + std::to_string(ontoACeilingsBack) + \" landing on one)"), "the log says how many lips were left out for each");
 }
 
 int main()
