@@ -432,7 +432,10 @@ namespace FloodSnow
 
 	// Which floors lie in each cell of one map, made once (the level does not change): a cell that is open, or next to an open cell, takes every floor
 	// whose (grown) outline's box meets its square and whose plane, at the cell's middle, is within kSameGround of the cell's ground. The cell's ground is
-	// the plane of the floor its own line landed on, or, for a closed cell beside an open one, that open neighbour's
+	// the plane of the floor its own line landed on, or, for a closed cell beside an open one, that open neighbour's.
+	// WITH THE CUT there is a second list, `laid`: the same cells, every floor whose box meets the square, with no same-ground test (MakeSnowCellFloors
+	// says why). The snow is laid from it and each laid floor gets its own rims (BuildSnowRims), while `list` still decides where a floor's end joins other
+	// ground (GroundJoinsAt): there a floor far above in the same cell must not count as the ground going on, or every rim at a cliff's foot is dropped
 	struct SnowCellFloors
 	{
 		bool made = false;
@@ -440,7 +443,20 @@ namespace FloodSnow
 		unsigned floorsSum = 0;   // FloorsSum of the floors it was made from: another level whose map has the same size and as many floors is made again too
 		std::vector<int> start;   // cellsX * cellsZ + 1: cell i's floors are list[start[i] .. start[i + 1])
 		std::vector<int> list;
+		std::vector<int> laidStart;   // with the cut, cellsX * cellsZ + 1: cell i's floors to lay are laid[laidStart[i] .. laidStart[i + 1]); empty without it
+		std::vector<int> laid;
 	};
+
+	// The floors to LAY snow from in cells: `laid` when it was made (the cut), else `list` (the map's way)
+	inline std::vector<int> const &CellFloorsToLayStart(const SnowCellFloors &c)
+	{
+		return c.laidStart.empty() ? c.start : c.laidStart;
+	}
+
+	inline std::vector<int> const &CellFloorsToLay(const SnowCellFloors &c)
+	{
+		return c.laidStart.empty() ? c.list : c.laid;
+	}
 
 	// A cheap sum over every floor's corners, so a cell list made for one level's floors is never taken for another's (see SnowCellFloors)
 	inline unsigned FloorsSum(const FloodSnowFloorView *floors, int floorCount)
@@ -497,11 +513,17 @@ namespace FloodSnow
 		return -1;
 	}
 
-	inline void MakeSnowCellFloors(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowCellFloors *out)
+	// everyFloor (THE CUT, the exact way: snow_area.h) also makes `laid`: a cell with a ground takes EVERY floor whose box meets its square, with no
+	// same-ground test. The cell's one line can land on something else standing in it (a rock's face) while a floor beside it lies open to the sky; the test
+	// then dropped that floor's open part in the cell, and the snow stopped at the cell's line short of the rock's foot (a strip of bare floor). With the cut,
+	// what lies under something is cut away exactly (its sky shadow), so laying from `laid` drops nothing open and lays nothing covered. A cell whose line
+	// found nothing (no ground) still takes none. `list` keeps the test in both ways (GroundJoinsAt reads it); the map's way makes no `laid`
+	inline void MakeSnowCellFloors(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowCellFloors *out, bool everyFloor = false)
 	{
 		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
 		std::vector<int> ground(cells, -1);
 		std::vector<std::vector<int>> per(cells);
+		std::vector<std::vector<int>> perLaid(everyFloor ? cells : 0);
 		const float size = (float)m.cellSize;
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
@@ -557,6 +579,11 @@ namespace FloodSnow
 					{
 						per[at].push_back(fi);
 					}
+
+					if (everyFloor)
+					{
+						perLaid[at].push_back(fi);
+					}
 				}
 			}
 		}
@@ -571,6 +598,22 @@ namespace FloodSnow
 		}
 
 		out->start[cells] = (int)out->list.size();
+		out->laidStart.clear();
+		out->laid.clear();
+
+		if (everyFloor)
+		{
+			out->laidStart.assign(cells + 1, 0);
+
+			for (size_t i = 0; i < cells; i++)
+			{
+				out->laidStart[i] = (int)out->laid.size();
+				out->laid.insert(out->laid.end(), perLaid[i].begin(), perLaid[i].end());
+			}
+
+			out->laidStart[cells] = (int)out->laid.size();
+		}
+
 		out->cellsX = m.cellsX;
 		out->cellsZ = m.cellsZ;
 		out->originX = m.originX;
@@ -825,14 +868,18 @@ namespace FloodSnow
 		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
 		const float size = (float)m.cellSize;
 		std::vector<char> done((size_t)floorCount, 0);
+		// every floor that is laid gets its own rims (with the cut, `laid`: a floor laid only there would otherwise end with no shoulder); where an end
+		// joins other ground is still read from `list` (GroundJoinsAt, below)
+		std::vector<int> const &toLayStart = CellFloorsToLayStart(inCell);
+		std::vector<int> const &toLay = CellFloorsToLay(inCell);
 
 		rims->segs.clear();
 
 		for (size_t at = 0; at < cells; at++)
 		{
-			for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+			for (int k = toLayStart[at]; k < toLayStart[at + 1]; k++)
 			{
-				const int fi = inCell.list[(size_t)k];
+				const int fi = toLay[(size_t)k];
 
 				if (fi < 0 || fi >= floorCount || done[(size_t)fi])
 				{
@@ -2283,7 +2330,8 @@ namespace FloodSnow
 	                            std::vector<SnowSkirt> *skirtsOut = nullptr, bool wallsKeepHeight = true)
 	{
 		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
-			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1)
+			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1
+			|| (!inCell.laidStart.empty() && (inCell.laidStart.size() != inCell.start.size() || (size_t)inCell.laidStart.back() != inCell.laid.size())))
 		{
 			return;
 		}
@@ -2438,6 +2486,10 @@ namespace FloodSnow
 			return false;
 		};
 
+		// the floors to lay in each cell: with the cut every floor whose box meets it (`laid`, MakeSnowCellFloors says why), else the map's list
+		std::vector<int> const &toLayStart = CellFloorsToLayStart(inCell);
+		std::vector<int> const &toLay = CellFloorsToLay(inCell);
+
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
 			for (int cx = 0; cx < m.cellsX; cx++)
@@ -2446,9 +2498,9 @@ namespace FloodSnow
 				const float x0 = (float)m.originX + (float)cx * size;
 				const float z0 = (float)m.originZ + (float)cz * size;
 
-				for (int k = inCell.start[at]; k < inCell.start[at + 1]; k++)
+				for (int k = toLayStart[at]; k < toLayStart[at + 1]; k++)
 				{
-					const int fi = inCell.list[(size_t)k];
+					const int fi = toLay[(size_t)k];
 
 					if (fi < 0 || fi >= floorCount)
 					{
