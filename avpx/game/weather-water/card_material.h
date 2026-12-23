@@ -52,7 +52,15 @@ struct AvPxCardMaterialNumbers
 	double vMaxMms;       // mm a second: friction, the fastest a pipe sends (it sends at most vMax x step / cell of the depth in a step)
 	double movingMms;     // mm a second: water running at least this fast (over 1 mm deep) is MOVING, else still
 	double roughness;     // Manning's n for the pipes' friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
-	double speedCapMms;   // mm a second: no pipe sends faster than this (3 m/s: at most 5% of a 1 m cell in a 1/60 s step, so it stays stable); 0 for snow
+	double speedCapMms;   // mm a second: no pipe sends faster than this; 0 for snow. 10 m/s since 2026-12-23 (asked in these words, relayed: "the max speed of a bad
+	                      // deep flood going down that path is 10m/s", then "10m/s will cover us leave it at that", and "A natural rapid, like colorado river, is
+	                      // half that at most (4m/s) so 10m/s is our max absolute value"; 3 m/s, ours, before). It is the CEILING: the friction (roughness, above)
+	                      // sets the speed a stream really takes, a metre of water on a 1 in 100 slope about 4 m/s, and only deep water on a steep floor reaches
+	                      // the ceiling. WHY THE STEP STAYS SOUND AT IT: a pipe sends at most speed x step / cell of what stands at its edge, 10 m/s x 1/60 s over a
+	                      // 1 m cell = a sixth; a cell has four pipes, so at most two thirds leaves in a step even if all four run at the ceiling, and the scaling
+	                      // at the flux's end holds the four to what the cell has in any case. The ceiling only LIMITS what the surface's drop would send; raising
+	                      // it lets through more of that, never more than it. Past 15 m/s on a 1 m cell at this step (a quarter a pipe) the four could ask for the
+	                      // whole cell: kAvPxCardMostSpeedShare below holds the table to that, and the test asks it of the table's own numbers
 	double rainMmPerHour; // mm an hour: the water's OWN rain (ours, 50: heavy rain), times the build-up's multiplier as the old line multiplied its 500; 0: the build-up's own full-depth rate (snow)
 	double sheenFromMms;  // mm a second: a thin sheet that flows at least this fast (and is 0.1 mm deep, with no pool drawn there) is drawn as a SHEEN in the normal view, and counts as drawn in the colour view (ours, 10); 0: none
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
@@ -70,7 +78,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
@@ -117,6 +125,10 @@ inline double &AvPxCardMaterial_DampAsked()
 	static double damp = -1.0;
 	return damp;
 }
+
+// THE MOST OF A CELL'S WATER ONE PIPE MAY SEND IN A STEP AT THE SPEED'S CEILING (speedCapMms x stepSeconds / the cell): a quarter, so that a cell's four pipes
+// together never ask for more than it holds. The water's own numbers come to a sixth (10 m/s, 1/60 s, a 1 m cell)
+double const kAvPxCardMostSpeedShare = 0.25;
 
 // THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (Manning's n, 0.010 to 0.100: "0.013", "0.03", "0.1"; anything else leaves the table's, and the log says why). -1: not asked
 inline double &AvPxCardMaterial_RoughnessAsked()

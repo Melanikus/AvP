@@ -205,6 +205,17 @@ int main()
 		Check(Near(water.movingMms, 500.0) && Near(water.sheenFromMms, 10.0), "water: the moving line 500 mm/s, the sheen's floor 10 mm/s");
 		Check(water.sheenFromMms > 0.0 && water.sheenFromMms < water.movingMms && water.speedCapMms > water.movingMms && water.speedCapMms > water.sheenFromMms, "water: the sheen's floor is over 0 and under the moving line, the speed cap over both");
 		Check(Near(water.lipHold, 0.0) && Near(water.pipeLimit, 1000.0) && Near(water.capMm, 10000.0), "water: a lip holds none, a pipe crosses 1000 mm, a cell holds 10 m");
+		Check(Near(water.speedCapMms, 10000.0) && water.speedCapMms * water.stepSeconds / 1000.0 <= kAvPxCardMostSpeedShare && Near(water.speedCapMms * water.stepSeconds / 1000.0, 1.0 / 6.0),
+			"water: the speed's ceiling is 10 m/s, and at it a pipe sends a sixth of a 1 m cell in a step: under the quarter at which a cell's four pipes could ask for all of it");
+		{
+			// THE FRICTION SETS THE SPEED, THE CEILING ONLY HOLDS IT (Manning's speed as snowCardFlux.psh works it out: 1000 x depth(m)^(2/3) x sqrt(slope) / n, mm a second)
+			auto speed = [&water](double depthMm, double slope) { return 1000.0 * pow(depthMm * 0.001, 2.0 / 3.0) * sqrt(slope) / water.roughness; };
+
+			Check(speed(1000.0, 0.01) > 3500.0 && speed(1000.0, 0.01) < 4500.0 && speed(500.0, 0.02) > 3000.0 && speed(500.0, 0.02) < 4500.0,
+				"a deep stream on a moderate slope runs near 4 m/s by its friction (a metre of water at 1 in 100; half a metre at 1 in 50), well under the ceiling");
+			Check(speed(500.0, 1.0) > water.speedCapMms && speed(40.0, 0.005) < 400.0,
+				"half a metre down a stair's slope would pass the ceiling and is held to it; 40 mm on a nearly level floor runs under 0.4 m/s");
+		}
 		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0 && water.damp == 0.0 && water.fluxSpread > 0.0 && water.fluxSpread < 0.25, "water: roughness, rain, no damp (no momentum: the pools shivered with it) and a pipe's share under the stability limit 0.25");
 
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
