@@ -270,6 +270,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
     bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;
     bool motionMode = water && Material.w > 2.5f;   // THE WATER'S MOTION MAP (-rendercardview=motion, J's WATER MOTION place): below, where the colour view's water gets its colour
+    bool chevronMode = water && Material.w > 3.5f;  // and with a chevron in each cell (-rendercardview=chevrons, J's WATER MOTION CHEVRONS place): the motion map is drawn too
     bool flowView = flowMode && depth >= 0.1f;
     // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
     // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds, FluxMore.y): 0.1 mm is 64+, the most is 255), so the map tool can read both the class and the millimetres from a pixel
@@ -418,6 +419,42 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         float bright = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
 
         waterClass = runs ? bright * lerp(float3(1.0f, 1.0f, 1.0f), wheel, 0.75f) : float3(128.0f, 128.0f, 128.0f) / 255.0f;
+
+        // A CHEVRON IN EACH CELL WHOSE WATER RUNS (card_material.h says what was asked): the cell is the map's own (a texel of the flux), and the chevron is drawn from
+        // that cell's ONE flux and depth, read at its middle, so it points one way across the whole cell. It lies in the water's surface (drawn on the ground's own
+        // pixels), so it is seen in perspective with the floor. In the cell, from its middle (-0.5 to 0.5 along x and z): `along` the way the water runs, `across`
+        // to its side, both over the chevron's size; a chevron is the two strokes where along + |across| is its point's place, as far out as its span.
+        // ITS COLOUR IS THE OPPOSITE OF ITS CELL'S MOTION COLOUR (asked in these words, relayed: "Draw them invering the clors they don't have (i.e. green max/aligend
+        // direction has a chevron of color red+blue)"): one less each of the cell's three numbers, the cell's colour worked out as the map's is above but from the
+        // cell's own flux, so a chevron is one colour from end to end and stands out from the water it lies on
+        if (chevronMode && FluxLook.x > 0.5f)
+        {
+            float2 onCells = In.Tex0.zw * MapSize.xy;
+            float2 middle = (floor(onCells) + 0.5f) * MapSize.zw;
+            float2 cellFlow = ReadFluxNet(Flux, middle, MapSize);
+            float cellDepth = tex2Dlod(DepthRead, float4(middle, 0.0f, 0.0f)).r;
+            float cellSpeed = cellDepth > 0.1f ? length(cellFlow) / cellDepth * FluxLook.y : 0.0f;
+
+            if (cellSpeed >= max(FluxMore.x, 1.0f))
+            {
+                float2 way = cellFlow / max(length(cellFlow), 0.000001f);
+                float2 from = frac(onCells) - 0.5f;
+                float fast = saturate(log2(1.0f + min(cellSpeed, 10000.0f)) / log2(10001.0f));   // the speed view's scale, 0 to 1
+                float size = 0.45f + 0.55f * fast;   // of a cell: larger the faster
+                float along = dot(from, way) / size;
+                float across = (from.y * way.x - from.x * way.y) / size;
+                float offStroke = abs(along + abs(across) - 0.2f);   // 0 on the two strokes that meet at the point, 0.2 ahead of the cell's middle
+
+                if (abs(across) < 0.3f && offStroke < 0.09f)
+                {
+                    float cellHue = frac(atan2(cellFlow.y, cellFlow.x) / 6.2831853f + 1.0f);
+                    float3 cellWheel = saturate(abs(frac(cellHue + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+                    float cellBright = (64.0f + floor(191.0f * fast + 0.5f)) / 255.0f;
+
+                    waterClass = 1.0f - cellBright * lerp(float3(1.0f, 1.0f, 1.0f), cellWheel, 0.75f);
+                }
+            }
+        }
     }
 
     // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a

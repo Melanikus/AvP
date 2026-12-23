@@ -81,7 +81,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
-// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion (whole words; anything else leaves the normal view and says so):
+// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion | chevrons (whole words; anything else leaves the normal view and says so):
 //   flow:  see below. speed: the colour view's water, its B carrying the water's SPEED (64 + 191 x log2(1 + mm/s) / log2(10001), 0 to 10000 mm/s) instead of its depth, so a run's bins show how
 //          much of the sheet runs over the moving line.
 //   motion: THE WATER'S MOTION MAP, flat (asked for in these words, relayed 2026-12-23: "I want, when pressing J to see a flat shader of the water motion map"): in the colour view the
@@ -89,7 +89,13 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 //          grey, 128 128 128. RUNNING water has a HUE for the way it runs seen from above (the colour wheel: red toward +x, yellow-green a quarter turn on toward +z, cyan toward -x,
 //          violet toward -z) and a BRIGHTNESS for its speed on the speed view's own scale (its largest number = 64 + 191 x log2(1 + mm/s) / log2(10001)); the colour is three quarters
 //          full, so its smallest number is a quarter of its largest and never 0: the level round it is drawn in red alone. J's WATER MOTION place is this view (d3d_render.cpp).
-enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2, kAvPxCardViewMotion = 3 };
+//   chevrons: THE MOTION MAP WITH AN ARROWHEAD IN EACH CELL (asked for in these words, relayed 2026-12-23: "Can you draw little direction chevrons shader for my monkey brain to see
+//          on top of water surface on a grid in perspective?", "add a water motion+chevrons please as another view mode"): the motion map as above, and on it, in every cell of
+//          the map (1 m) whose water runs, one chevron lying flat on the water, its point the way that cell's water runs, in the OPPOSITE of that cell's motion colour (asked, relayed: "Draw them invering the clors
+//          they don't have (i.e. green max/aligend direction has a chevron of color red+blue)": one less each of the cell's three numbers), larger the faster it runs
+//          (from under half a cell to a whole one, on the speed view's scale); none on still water. It is the cell's own flux, read at the cell's middle, so each chevron is
+//          one number of the map and not a blend. For the eye: a tool counts the motion view, not this one. J's WATER MOTION CHEVRONS place is this view.
+enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2, kAvPxCardViewMotion = 3, kAvPxCardViewChevrons = 4 };
 
 inline int &AvPxCardView_Mode()
 {
