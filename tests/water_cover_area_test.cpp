@@ -607,6 +607,42 @@ int main()
 			"with no second ground anywhere no open piece is cut");
 	}
 
+	printf("a yard's floor that ends at the roof's edge, another floor going on under the roof: no cover lies over the yard's floor at all\n");
+	{
+		// the yard: x 0 to 2400 (nothing over it); the room: x 2400 to 4000 under a roof; the cells 2 and 3 across have their middle under the roof and the room's
+		// floor for a second ground (the same height as the yard's). The yard's strip 2000 to 2400 lies in cells whose second ground is on its floor
+		std::vector<FloodSnowFloorView> const two = { Floor(0, 0, 2400, 4000, 0), Floor(2400, 0, 4000, 4000, 0) };
+		std::vector<SnowArea::Occluder> const over = { Over(2400.0f, -500.0f, 4500.0f, 4500.0f, -3000.0f) };
+		SnowArea::Area cut;
+		std::vector<uint8_t> under(16, 0);
+		std::vector<int32_t> underY(16, 0), skyOf(16, 0);
+		std::vector<uint8_t> skyHere(16, 1);
+
+		for (int cz = 0; cz < 4; cz++)
+		{
+			under[(size_t)(cz * 4 + 2)] = 1;
+			under[(size_t)(cz * 4 + 3)] = 1;
+			skyOf[(size_t)(cz * 4 + 2)] = -1;   // (their ground under the sky is the roof, no floor of the list)
+			skyOf[(size_t)(cz * 4 + 3)] = -1;
+		}
+
+		SnowArea::Build(two.data(), 2, over, &cut, nullptr, nullptr, true);
+		Check(cut.cut.size() == 2 && cut.cut[0] == 0 && cut.start[0] == cut.start[1], "the cut holds no piece for the yard's floor: nothing lies over it (the control)");
+
+		WaterCover::Split split;
+		bool const made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), skyOf.data(), &split);
+		Check(made && split.uncutFloorsCut == 1 && split.sheet0.cut.size() == 2 && split.sheet0.cut[0] == 1, "the yard's floor is cut along the cells' side and becomes a cut floor of sheet 0, laid from its parts");
+		Check(Near(AreaOfAll(split.sheet0.pieces), 2000.0 * 4000.0, slivers) && Near(AreaOfAll(split.sheet1.pieces), 2000.0 * 4000.0, slivers),
+			"sheet 0 keeps the yard to x 2000 and sheet 1 has both columns under the roof whole, the yard's strip with them");
+
+		// with the room's floor 3 m lower (a second ground that is not the yard's floor) nothing is cut: the yard stays uncut, laid whole as it was
+		std::vector<int32_t> cellar(16, 3000);
+		WaterCover::Split apart;
+		bool const madeApart = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), skyOf.data(), &apart);
+		Check(madeApart && apart.uncutFloorsCut == 0 && apart.sheet0.cut[0] == 0 && apart.sheet0.start[0] == apart.sheet0.start[1],
+			"where no cell's second ground is on it the floor is left exactly as it was: uncut, no piece, laid whole");
+	}
+
 	printf("what is refused (Tao 3)\n");
 	{
 		std::vector<SnowArea::Occluder> const over = { Over(1000.0f, -500.0f, 3000.0f, 4500.0f, -3000.0f) };
