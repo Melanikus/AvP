@@ -192,6 +192,32 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
     return float2(mix.x - mix.y, mix.z - mix.w);
 }
 
+// THE POOL'S LEVEL (asked for in these words, relayed 2026-12-23: "just make our mesh follow the offset of the texture/uncap it", "Like snow that can grow up to the
+// level's height", "it needs to go meters not 1/2 meter"): the y of the water's SURFACE at uv, mm, y grows down. A cell's surface is its ground less its water, and
+// across a pool that is one level whatever the floor under it does, so a corner lifted to it (floodSnowGround.vsh) makes the pool flat, rising as it fills, and its
+// shore is where the real floor comes up through that level. Blended from the four nearest cells, each counted only as much as it holds a pool's water (from
+// kPoolFrom, wholly at kPoolWhole: over the film's height and the ground's small unevenness) and as its ground does not stand OVER the place's own floor plane carried
+// there (a ledge above is another floor, with a pool of its own). pooled: how much of the four counted, 0 to 1; with none, the floor's own y
+static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
+
+float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, out float pooled)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
+    float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
+    float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
+    float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
+    float4 offsetX = float4(-f.x, 1.0f - f.x, -f.x, 1.0f - f.x) * cellMm;
+    float4 offsetZ = float4(-f.y, -f.y, 1.0f - f.y, 1.0f - f.y) * cellMm;
+    float4 expected = floorY + (down.x * offsetX + down.y * offsetZ) * 0.001f;   // the floor plane's y at each cell middle
+    float4 notOver = saturate(1.0f - max(expected - ground, 0.0f) / kSameGround);   // y grows down: a ground standing over the plane is a smaller y
+    float4 weight = across * notOver * smoothstep(kPoolFrom, kPoolWhole, depth);
+    pooled = dot(weight, 1.0f);
+    return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
+}
+
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
 // floor and the floor never shows under a lifted sheet. v is the distance to the snow's end in mm (a ground corner's v, flood_snow_view.h; 1000 where
 // there is none). A quarter circle: 0 at the end, the full height kShoulderReach in. The ground's corners (floodSnowGround.vsh) and pixels

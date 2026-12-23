@@ -222,6 +222,7 @@ struct AvPxBuildUpCard
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
 	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // c, damp, Manning's n for the friction and the fastest a pipe sends (mm a second)
 	float sheenFromMms = 0.0f;    // mm a second: a thin sheet at least this fast is drawn as a sheen (card_material.h)
+	float capMm = 0.0f;           // WATER: mm a cell holds at most (card_material.h capMm): the top of the colour view's depth ramp
 	float movingMms = 0.0f, foamMms = 0.0f;   // mm a second: moving water from, and foam from (for the drawing)
 	float cellMm = 0.0f;          // the map's cell, mm (the drawing's speed: the net outflow over the depth x cell / step)
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)

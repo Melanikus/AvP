@@ -53,15 +53,22 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             float4 there = AtCell(next);
             float4 other = tex2Dlod(Cells, there);
 
-            if (other.r > 0.5f && abs(other.a - me.a) <= Flow.z)
+            float otherSurface = other.a - tex2Dlod(Depth, there).r;
+            // A PIPE joins two cells whose grounds lie within the pipe limit, and (2026-12-23, deep water) any two where the LOWER one's water stands over the HIGHER
+            // one's ground: a step that the pool has drowned is one pool, however tall the step. Both cells work this out from the same numbers
+            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;
+
+            if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned))
             {
-                float drop = (other.a - tex2Dlod(Depth, there).r) - surface;   // > 0: the neighbour's surface is lower
+                float drop = otherSurface - surface;   // > 0: the neighbour's surface is lower
+                // only the water standing over the neighbour's ground can cross to it (a sill): all of it toward a ground no higher than this one
+                float over = max(depth - max(0.0f, me.a - other.a), 0.0f);
                 amount = max(0.0f, Flow.y * lastOut[k] + Flow.x * drop);
                 // FRICTION: Manning's speed over this pipe, mm a second, held to the cap, and the most this much water sends in a step at it
                 float cellMm = max(Start.y, 1.0f);
                 float slope = saturate(max(drop, 0.0f) / cellMm);
-                float speed = min(1000.0f * pow(abs(depth * 0.001f), 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f), Start.w);
-                amount = min(amount, depth * speed * Start.z / cellMm);
+                float speed = min(1000.0f * pow(abs(over * 0.001f), 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f), Start.w);
+                amount = min(amount, over * speed * Start.z / cellMm);
             }
         }
 

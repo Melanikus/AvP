@@ -112,6 +112,17 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float gate = FineOn.y > 1.5f ? PoolGateScaled(depth, noise, noiseSlope, hold, Pools.x, poolScale) : 1.0f;
     float pool = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, hold, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, hold), In.Position.xz)) * cover * shoulder(rimDistance) * gate;
     float lift = (water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) * hold * shoulder(rimDistance) * gate : GroundLift(depth, noise, hold, rimDistance, gate, In.Position.xz)) * cover;
+    // A POOL STANDS LEVEL AND AS DEEP AS IT IS (snowPools.fxh ReadCardWaterTop says why): where the cells hold a pool's water, the corner is lifted from its floor
+    // to the pool's level, with no cap, no slope's hold and no gate (a level surface is the same over any floor); it comes down only at the end of the ground
+    // (the shoulder), and nothing is lifted where the floor stands over the level: that is the shore. The thin film stays as it was under it
+    if (water && FineOn.w > 0.5f && GroundRead.x > 0.5f)
+    {
+        float pooled;
+        float top = ReadCardWaterTop(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, In.Down, GroundRead.z, pooled);
+        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 8.0f) * cover * shoulder(rimDistance);
+        pool = max(pool, poolLift);
+        lift = max(lift, poolLift);
+    }
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in

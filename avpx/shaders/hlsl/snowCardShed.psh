@@ -9,14 +9,24 @@
 #include "snowCard.fxh"
 
 sampler2D Fallen : register(s0);   // the snow after this step's fall and spread, mm, a texel a cell (before the lips took their share)
-sampler2D Lips   : register(s1);   // r: the cell's hold when it is a lip's high cell, else -1 (snowCardLips.psh says the rest)
-float4 Rate      : register(c1);   // x: 1 over the step's seconds
+sampler2D Lips   : register(s1);   // r: the cell's hold when it is a lip's high cell, else -1; WATER: the number of its low cell (snowCardLips.psh says the rest)
+sampler2D Cells  : register(s2);   // a: each cell's ground y (water reads it)
+float4 Rate      : register(c1);   // x: 1 over the step's seconds; y: 1 for WATER (card_material.h): shed by the two cells' surfaces, the very sum of snowCardLips.psh
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    float4 at = AtCell(floor(pixel));
+    float2 cell = floor(pixel);
+    float4 at = AtCell(cell);
     float hold = tex2Dlod(Lips, at).r;
     float shed = hold >= 0.0f ? max(0.0f, tex2Dlod(Fallen, at).r - hold) : 0.0f;
+
+    if (Rate.y > 0.5f && hold >= 0.0f)
+    {
+        float2 lowCell = CellNumbered(hold);
+        float4 low = AtCell(lowCell);
+        shed = WaterOverLip(tex2Dlod(Cells, at).a, tex2Dlod(Fallen, at).r, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
+    }
+
     float flow = shed * Rate.x;
     return float4((flow == flow) ? flow : 0.0f, 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none)
 }

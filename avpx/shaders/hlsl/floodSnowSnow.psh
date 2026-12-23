@@ -89,7 +89,7 @@ float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is r
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
-float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none)
+float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp
 float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
@@ -223,8 +223,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     bool speedMode = water && Material.w > 1.5f;
     bool flowView = flowMode && depth >= 0.1f;
     // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
-    // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(501): 0.1 mm is 64+, 500 mm is 255), so the map tool can read both the class and the millimetres from a pixel
-    float waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(depth, 0.0f, 500.0f)) / log2(501.0f) + 0.5f)) / 255.0f;
+    // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds, FluxMore.y): 0.1 mm is 64+, the most is 255), so the map tool can read both the class and the millimetres from a pixel
+    float mostWater = max(FluxMore.y, 1.0f);
+    float waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(depth, 0.0f, mostWater)) / log2(1.0f + mostWater) + 0.5f)) / 255.0f;
     // (the speed view, -rendercardview=speed: the same blue ramp, its number the water's speed, 0 to 10000 mm/s, instead of the depth)
     if (speedMode)
     {
@@ -254,14 +255,16 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         foam = smoothstep(FluxLook.w * 0.6f, FluxLook.w * 1.2f, waterSpeed) * smoothstep(0.50f, 0.80f, streaks);
     }
 
-    float3 colour = water ? WaterLook(waterNormal, toEye, depth, edge, level, Clock.y, foam) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
+    // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)
+    float column = water ? max(depth, In.Pool) : depth;
+    float3 colour = water ? WaterLook(waterNormal, toEye, column, edge, level, Clock.y, foam) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
 
     // THE FLOW VIEW'S COLOUR: flat blue by the card's depth (the colour view's log ramp, 0 to 1) times a pattern of the world's own noise slid along the flow at the TRUE speed (the water's speed,
     // not the look's 0.8 of it): two copies half a period apart (one second), cross-faded so they never stretch; still water has the same pattern, not moving. No light, no fresnel, no gloss,
     // no ripples, no foam
     if (flowView)
     {
-        float depth01 = saturate(log2(1.0f + clamp(depth, 0.0f, 500.0f)) / log2(501.0f));
+        float depth01 = saturate(log2(1.0f + clamp(depth, 0.0f, mostWater)) / log2(1.0f + mostWater));
         float phaseA = frac(Clock.x);
         float weightA = 1.0f - abs(2.0f * phaseA - 1.0f);
         float2 slideDirection = waterMoving ? flow / max(length(flow), 0.0001f) : float2(0.0f, 0.0f);
@@ -286,7 +289,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
     // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
-    float waterAlpha = lerp(saturate(0.15f + 0.6f * depth / 100.0f), 0.9f, WaterFresnel(toEye));
+    // (a pool: as it was up to 100 mm of water, 0.75; then the floor under it dims slowly, to 0.95 at a metre and a half)
+    float waterAlpha = lerp(min(saturate(0.15f + 0.6f * column / 100.0f), 0.75f) + 0.2f * saturate((column - 100.0f) / 1400.0f), 0.95f, WaterFresnel(toEye));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
     // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
     float clipValue = max(over - kPoolLine, In.Pool - 1.0f);

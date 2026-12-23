@@ -38,7 +38,9 @@ struct AvPxCardMaterialNumbers
 	int mostSteps;        // the most steps a frame (a long frame never stalls)
 	double spread;        // the share of a difference one pair moves in a step; below 0: the build-up's own (the snow's, from the cell's size)
 	double lipHold;       // mm a lip's high cell holds; what is past it falls to the low cell
-	double capMm;         // mm a cell holds at most; 0: the build-up's own for each cell (the snow's drifts against a wall)
+	double capMm;         // mm a cell holds at most; 0: the build-up's own for each cell (the snow's drifts against a wall). WATER: 10 m (ours; asked in these words, relayed
+	                      // 2026-12-23: "it needs to go meters not 1/2 meter", "Like snow that can grow up to the level's height"): a bound only, so a pool fills a basin to its rim.
+	                      // Past about 2 m of water a 32-bit depth no longer takes x1 rain's 0.0002 mm a step, so a deep pool there rises by its inflow alone
 	float liftCap;        // mm: the most the drawn film stands over its floor (water; 0: the snow's mounds)
 	float poolDepth;      // mm: the depth at which the pool line is fully passed (floodSnowSnow.psh PoolOver: 120 for snow)
 	bool flux;            // water with momentum: the flux pictures (below); false: the pair rule
@@ -58,12 +60,12 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.9, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 500.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before

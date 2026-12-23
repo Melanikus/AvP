@@ -8,34 +8,55 @@
 #include "snowCard.fxh"
 
 sampler2D Fallen : register(s0);   // the snow after this step's fall and spread, mm, a texel a cell
-sampler2D Cells : register(s1);    // b: the most a cell holds, mm (snowCardFall.psh says the rest)
-sampler2D Lips : register(s2);     // r: the cell's hold when it is a lip's high cell, else -1; g, b, a: the high cells (numbered) whose snow lands here, else -1
+sampler2D Cells : register(s1);    // b: the most a cell holds, mm; a: its ground's y (snowCardFall.psh says the rest)
+sampler2D Lips : register(s2);     // r: the cell's hold when it is a lip's high cell, else -1 (WATER: the number of the low cell its water falls to); g, b, a: the high cells (numbered) whose snow lands here, else -1
+float4 Material : register(c1);    // x: 1 for WATER (card_material.h): a lip sheds by the two cells' surfaces (snowCard.fxh WaterOverLip), not by a hold
 
-// what falls off the high cell a number names (0 for none)
-float FallsOff(float number)
+// what falls off the high cell a number names (0 for none) onto this cell, whose ground and fallen depth are given (water reads them)
+float FallsOff(float number, float2 me, float myGround, float mine)
 {
     if (number < 0.0f)
     {
         return 0.0f;
     }
 
-    float4 at = AtCell(CellNumbered(number));
-    return max(0.0f, tex2Dlod(Fallen, at).r - tex2Dlod(Lips, at).r);
+    float2 high = CellNumbered(number);
+    float4 at = AtCell(high);
+    float theirs = tex2Dlod(Fallen, at).r;
+
+    if (Material.x > 0.5f)
+    {
+        return WaterOverLip(tex2Dlod(Cells, at).a, theirs, myGround, mine, SideBySide(high, me));
+    }
+
+    return max(0.0f, theirs - tex2Dlod(Lips, at).r);
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    float4 at = AtCell(floor(pixel));
-    float snow = tex2Dlod(Fallen, at).r;
+    float2 cell = floor(pixel);
+    float4 at = AtCell(cell);
+    float fallen = tex2Dlod(Fallen, at).r;
+    float snow = fallen;
     float4 lip = tex2Dlod(Lips, at);
-    float top = tex2Dlod(Cells, at).b;
+    float4 info = tex2Dlod(Cells, at);
+    float top = info.b;
 
     if (lip.r >= 0.0f)
     {
-        snow = min(snow, lip.r);
+        if (Material.x > 0.5f)
+        {
+            float2 lowCell = CellNumbered(lip.r);   // WATER: the low cell this one's water falls to
+            float4 low = AtCell(lowCell);
+            snow -= WaterOverLip(info.a, fallen, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
+        }
+        else
+        {
+            snow = min(snow, lip.r);
+        }
     }
 
-    float landed = FallsOff(lip.g) + FallsOff(lip.b) + FallsOff(lip.a);
+    float landed = FallsOff(lip.g, cell, info.a, fallen) + FallsOff(lip.b, cell, info.a, fallen) + FallsOff(lip.a, cell, info.a, fallen);
 
     if (landed > 0.0f)
     {

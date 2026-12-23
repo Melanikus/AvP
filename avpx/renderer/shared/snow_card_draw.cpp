@@ -388,15 +388,16 @@ namespace
 			card.fluxNow = next;
 		}
 
+		float const material[4] = { inputs.water ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // snowCardLips.psh c1: 1 for water (a lip sheds by the two cells' surfaces)
 		// w: 1 for water by the surface rule between pairs, 2 for water by the flux (snowCardFall.psh)
 		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? (card.fluxOn ? 2.0f : 1.0f) : 0.0f };
 		bool const stepped = (card.fluxOn ? Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, step, 1) : Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1))
-			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, nullptr, 0);
+			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, material, 1);
 
 		if (stepped && card.shed && inputs.stepSeconds > 0.0f)
 		{
-			float const perSecond[4] = { 1.0f / inputs.stepSeconds, 0.0f, 0.0f, 0.0f };
-			card.shedMade = Pass(d3d.snowCardShedEffect, card.shed, { { 0, card.scratch }, { 1, card.lips } }, 1, perSecond, 1);
+			float const perSecond[4] = { 1.0f / inputs.stepSeconds, inputs.water ? 1.0f : 0.0f, 0.0f, 0.0f };   // y: 1 for water (snowCardShed.psh reads the cells' grounds then)
+			card.shedMade = Pass(d3d.snowCardShedEffect, card.shed, { { 0, card.scratch }, { 1, card.lips }, { 2, card.cells } }, 1, perSecond, 1);
 		}
 
 		return stepped;
@@ -425,7 +426,7 @@ namespace
 			card.fluxNow = 0;
 		}
 
-		float const fallen[4] = { inputs.stepSeconds > 0.0f ? (float)(seedAt * (double)inputs.addedPerStep / (double)inputs.stepSeconds) : 0.0f, 0.0f, 0.0f, 0.0f };
+		float const fallen[4] = { inputs.stepSeconds > 0.0f ? (float)(seedAt * (double)inputs.addedPerStep / (double)inputs.stepSeconds) : 0.0f, inputs.water ? 1.0f : 0.0f, 0.0f, 0.0f };   // y: 1 for water (snowCardSeed.psh)
 
 		if (!Pass(d3d.snowCardSeedEffect, card.state, { { 1, card.cells }, { 2, card.lips } }, 3, fallen, 1))
 		{
@@ -826,7 +827,7 @@ void AvPxSnowCard_DrawCheck()
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
 	float const corner[4] = { 16.0f, 16.0f, width, height };
-	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, waterView ? 1.0f : 0.0f, 0.0f };
+	float const check[4] = { (float)kAvPxBuildUpShownStep + 2.0f, 0.0f, waterView ? 1.0f : 0.0f, inputs.capMm };
 	// the player's place (the eye's), in cells: a yellow dot on the map
 	float const you[4] = { Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vx - m.originX) / (double)m.cellSize) : -1000.0f,
 		Global_VDB_Ptr ? (float)(((double)Global_VDB_Ptr->VDB_World.vz - m.originZ) / (double)m.cellSize) : -1000.0f, 1.5f, Global_VDB_Ptr ? 1.0f : 0.0f };

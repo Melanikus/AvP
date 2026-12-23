@@ -27,6 +27,31 @@ float2 CellNumbered(float number)
     return float2(number - z * Size.x, z);
 }
 
+// WATER OVER A LIP (card_material.h; snowCardLips.psh, snowCardShed.psh): what leaves a lip's high cell for its low cell in a step. While the low cell's surface lies
+// under the high cell's ground it is a free fall, and all of it goes. Once the pool below has risen over that ground the lip is DROWNED:
+//   - two cells side by side (joined) are then one pool, and the flux's pipes carry the water both ways (snowCardFlux.psh), so the lip sheds nothing: shedding there
+//     too made a standing 15 mm step, the pipe pushing up what the lip threw back (worked through in a pure run of these sums before the code);
+//   - a lip whose low cell lies further off (past closed cells) has no pipe, so it sheds what stands over the pool's level, and the two come level.
+// The grounds are the cells' y (mm, y grows down), the waters their depths after the step's fall. The high cell and the low cell both work this out, from the same numbers
+float WaterOverLip(float highGround, float highWater, float lowGround, float lowWater, bool joined)
+{
+    float all = max(highWater, 0.0f);
+
+    if (joined)
+    {
+        return (lowGround - lowWater) > highGround ? all : 0.0f;
+    }
+
+    return clamp((lowGround - lowWater) - (highGround - highWater), 0.0f, all);
+}
+
+// whether two cells lie side by side (the flux's pipes join only those)
+bool SideBySide(float2 one, float2 other)
+{
+    float2 apart = abs(one - other);
+    return apart.x + apart.y < 1.5f;
+}
+
 // THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all) for ever, and nothing reads it back
 // to see it, so a bad number is written as 0, and every other one is held between 0 and top
 float Clean(float value, float top)

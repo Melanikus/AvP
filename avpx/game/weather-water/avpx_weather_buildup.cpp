@@ -1182,6 +1182,7 @@ namespace
 		card.fluxSpeedCap = (float)numbers.speedCapMms;
 		card.movingMms = (float)numbers.movingMms;
 		card.sheenFromMms = (float)numbers.sheenFromMms;
+		card.capMm = waterMaterial ? (float)numbers.capMm : 0.0f;
 		card.foamMms = (float)numbers.foamMms;
 		card.cellMm = (float)m.cellSize;
 		card.cells.resize(cells * 4u);
@@ -1233,7 +1234,9 @@ namespace
 			}
 
 			given[(size_t)lip.highCell] = 1;
-			card.lips[(size_t)lip.highCell * 4u] = (float)numbers.lipHold;   // snow: kAvPxSnowLipHold; water: none, a lip sheds all
+			// snow: the high cell's hold (kAvPxSnowLipHold). WATER holds none, and its number here names the LOW cell its water falls to (exact as a float: a map has at
+			// most 512 x 512 cells), so the card can tell a free fall from a lip the pool below has drowned (snowCard.fxh WaterOverLip)
+			card.lips[(size_t)lip.highCell * 4u] = waterMaterial ? (float)lip.lowCell : (float)numbers.lipHold;
 			bool placed = false;
 
 			for (size_t k = 1; k < 4 && !placed; k++)
