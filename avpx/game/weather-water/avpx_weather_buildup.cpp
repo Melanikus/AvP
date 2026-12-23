@@ -1178,7 +1178,7 @@ namespace
 		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
 		// gives it all to the first, as the steps do (the second finds it already at its hold); a low cell takes at most three high cells'
 		std::vector<uint8_t> given(cells, 0);
-		long long prunedLips = 0;
+		long long prunedLips = 0, walkedKept = 0, keptAtTheLimit = 0;
 
 		for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
 		{
@@ -1188,12 +1188,26 @@ namespace
 				continue;
 			}
 
-			// ONE WAY PER DROP (card_material.h): for water a pipe crosses a ground difference up to the pipe limit, and a lip is only past it. A drop at or under it has no lip here, so the
-			// lips, stepped after the flux, would not empty the side every step and leave the pipes nothing to draw; its high cell is not among its low cell's landings either
+			// ONE WAY PER DROP (card_material.h): for water a pipe crosses a ground difference up to the pipe limit, and a lip is only past it. A drop that has its pipe has no lip here, so the lips,
+			// stepped after the flux, would not empty the side every step and leave the pipes nothing to draw; its high cell is not among its low cell's landings either. ONE test, on the very
+			// floats the card compares (cells' fourth number, the ground and its unevenness, sent just above): a lip is dropped only when its low cell is the high cell's NEIGHBOUR (walked 0:
+			// a walked lip's two cells are not neighbours, so no pipe joins them and it stays a lip) and the two numbers differ by 1 mm less than the limit (so the GPU's test, at or under the limit,
+			// surely opens the pipe: a pair inside that last mm has both ways, which is harmless and conserved, never none)
 			if (waterMaterial && numbers.pipeLimit > 0.0 && (double)(lip.footY - lip.y) <= numbers.pipeLimit)
 			{
-				prunedLips++;
-				continue;
+				if (lip.walked != 0)
+				{
+					walkedKept++;
+				}
+				else if ((double)std::fabs(card.cells[(size_t)lip.lowCell * 4u + 3u] - card.cells[(size_t)lip.highCell * 4u + 3u]) > numbers.pipeLimit - 1.0)
+				{
+					keptAtTheLimit++;
+				}
+				else
+				{
+					prunedLips++;
+					continue;
+				}
 			}
 
 			given[(size_t)lip.highCell] = 1;
@@ -1217,7 +1231,8 @@ namespace
 		if (waterMaterial && numbers.pipeLimit > 0.0)
 		{
 			LogString("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
-			          " lips are pipes instead (a drop at or under it has one way, not two)");
+			          " lips are pipes instead (a drop with its pipe has one way, not two); " + std::to_string(walkedKept) + " walked lips of that size kept as lips (their two cells are not neighbours, no pipe joins them); " +
+			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved)");
 		}
 
 		card.addedPerStep = (float)(rate * subStep);
@@ -2978,7 +2993,10 @@ static void StepNow(double seconds)
 
 						size_t const o = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
 
-						if (!m.open[o] || std::abs(m.groundY[o] - m.groundY[c]) > floodStepLimit)
+						// (water on the card: the ground's unevenness too, the numbers the card's pipes compare; the old flood: the ground alone, as it always did)
+						double const gap = waterMaterial ? (double)((float)m.groundY[o] + bumps[o]) - (double)((float)m.groundY[c] + bumps[c]) : (double)(m.groundY[o] - m.groundY[c]);
+
+						if (!m.open[o] || std::abs(gap) > floodStepLimit)
 						{
 							continue;
 						}
@@ -3052,7 +3070,9 @@ static void StepNow(double seconds)
 			Falling off = { AvPxBuildUpTime + lip.fallSeconds, 0.0, 0.0 };
 
 			// (water on the card, with pipes: a drop at or under the pipe limit is a pipe, not a lip, as on the card)
-			bool const pipeNotLip = waterMaterial && (double)(lip.footY - lip.y) <= floodStepLimit && floodStepLimit > (double)kAvPxBuildUpStep;
+			// (the card's one test: a lip is a pipe when its two cells are neighbours (walked 0) and their ground and unevenness differ by 1 mm less than the pipe limit)
+			bool const pipeNotLip = waterMaterial && floodStepLimit > (double)kAvPxBuildUpStep && lip.walked == 0 && lip.module == 0 && lip.lowModule == 0 && relief.size() == 1 &&
+			                        std::fabs((double)((float)AvPxBuildUpModules[0].groundY[(size_t)lip.lowCell] + relief[0][(size_t)lip.lowCell]) - (double)((float)AvPxBuildUpModules[0].groundY[(size_t)lip.highCell] + relief[0][(size_t)lip.highCell])) <= floodStepLimit - 1.0;
 
 			if (flood && !pipeNotLip)
 			{
