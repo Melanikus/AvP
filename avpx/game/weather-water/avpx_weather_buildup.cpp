@@ -3325,6 +3325,65 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	// THE PROBE'S CELLS (-dev -rendersnowprobe=x,z): the map's own numbers for the cell at the probe and the cells up to 3 from it, once, so a place where the
+	// snow reads oddly can be named: a cell that is closed, one with nothing under the sky, one on another ground, a lip's high or low cell
+	if (AvPxSnowProbe().set && AvPxBuildUpModules.size() == 1 && snowShare.size() == 1 && snowCap.size() == 1 && allNothingUnder.size() == 1)
+	{
+		AvPxBuildUpModule const &pm = AvPxBuildUpModules[0];
+		size_t const all = (size_t)(pm.cellsX > 0 ? pm.cellsX : 0) * (size_t)(pm.cellsZ > 0 ? pm.cellsZ : 0);
+
+		if (pm.cellSize > 0 && all > 0 && pm.open.size() == all && pm.groundY.size() == all && pm.floor.size() == all && pm.faceX.size() == all && pm.faceY.size() == all &&
+		    pm.faceZ.size() == all && snowShare[0].size() == all && snowCap[0].size() == all && allNothingUnder[0].size() == all)
+		{
+			int const kProbeReach = 3;   // cells each way: 7 x 7 lines at most
+			long long const pcx = (long long)std::floor(((double)AvPxSnowProbe().x - (double)pm.originX) / (double)pm.cellSize);
+			long long const pcz = (long long)std::floor(((double)AvPxSnowProbe().z - (double)pm.originZ) / (double)pm.cellSize);
+			int asHigh[2 * kProbeReach + 1][2 * kProbeReach + 1] = {}, asLow[2 * kProbeReach + 1][2 * kProbeReach + 1] = {};   // how many lips have each cell as their high cell, their low one
+
+			for (AvPxBuildUpLip const &lip : AvPxBuildUpLips)
+			{
+				for (int end = 0; end < 2; end++)
+				{
+					int const at = end == 0 ? lip.highCell : lip.lowCell;
+
+					if ((end == 0 ? lip.module : lip.lowModule) != 0 || at < 0 || (size_t)at >= all)
+					{
+						continue;
+					}
+
+					long long const dx = (long long)(at % pm.cellsX) - pcx, dz = (long long)(at / pm.cellsX) - pcz;
+
+					if (dx >= -kProbeReach && dx <= kProbeReach && dz >= -kProbeReach && dz <= kProbeReach)
+					{
+						asHigh[dz + kProbeReach][dx + kProbeReach] += end == 0 ? 1 : 0;
+						asLow[dz + kProbeReach][dx + kProbeReach] += end == 1 ? 1 : 0;
+					}
+				}
+			}
+
+			for (long long dz = -kProbeReach; dz <= kProbeReach; dz++)
+			{
+				for (long long dx = -kProbeReach; dx <= kProbeReach; dx++)
+				{
+					long long const cx = pcx + dx, cz = pcz + dz;
+
+					if (cx < 0 || cz < 0 || cx >= pm.cellsX || cz >= pm.cellsZ)
+					{
+						continue;
+					}
+
+					size_t const c = (size_t)cz * (size_t)pm.cellsX + (size_t)cx;
+
+					LogString("AvPx build-up: the probe's cells: cell " + std::to_string(cx) + "," + std::to_string(cz) + " (x from " + std::to_string((long long)pm.originX + cx * pm.cellSize) + ", z from " +
+					          std::to_string((long long)pm.originZ + cz * pm.cellSize) + "): " + (pm.open[c] ? "open" : (allNothingUnder[0][c] ? "closed, nothing under the sky" : "closed")) + ", ground y " +
+					          std::to_string(pm.groundY[c]) + ", floor " + std::to_string(pm.floor[c]) + ", facing " + std::to_string(pm.faceX[c]) + " " + std::to_string(pm.faceY[c]) + " " +
+					          std::to_string(pm.faceZ[c]) + ", share " + std::to_string(snowShare[0][c]) + ", holds " + std::to_string((int)snowCap[0][c]) + " mm; a lip's high cell " +
+					          std::to_string(asHigh[dz + kProbeReach][dx + kProbeReach]) + " times, a low cell " + std::to_string(asLow[dz + kProbeReach][dx + kProbeReach]) + " times");
+				}
+			}
+		}
+	}
+
 	MakeCardInputs();
 
 	// THE GROUND LOOKUP KEPT FOR THE LEVEL (above): the make's own lists, moved, with the map's place and the line's ends, so the stream's lips read the
