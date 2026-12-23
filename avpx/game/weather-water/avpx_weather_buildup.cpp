@@ -713,9 +713,10 @@ namespace
 	void FindUnderCover(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
 		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit)
 	{
-		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX * 2 > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
+		// (the second sheet has pictures of its own, each the map's size, so the map's own cap a side is the only one: the card takes no map past it either)
+		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
 		{
-			LogString("AvPx under cover: no second sheet, as two sheets of this map side by side (" + std::to_string(m.cellsX) + " cells wide each) would pass the card's "
+			LogString("AvPx under cover: no second sheet, as the map (" + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells) is past the card's "
 				+ std::to_string(kFloodSnowMostCellsAside) + " a side: the water stays under the sky");
 			return;
 		}
