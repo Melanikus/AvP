@@ -294,8 +294,13 @@ float GroundLift(float depth, float noise, float hold, float v, float gate, floa
 //     own x and z, read in here so no caller can read another) says WHERE thin water gathers: the noise's low places first, as puddles that grow and join. That is the
 //     pattern's whole part: the water's shape. From poolScale of water on, the film is whole everywhere (FilmHeight);
 //   - A POOL STANDS LEVEL AND AS DEEP AS IT IS (ReadCardWaterTop says why): where the cells hold a pool's water, the place is lifted from its floor to the pool's
-//     level, with no cap, no slope's hold and no gate (a level surface is the same over any floor); it comes down only at the end of the ground (the shoulder), and
-//     nothing is lifted where the floor stands over the level: that is the shore. The thin film stays as it was under it.
+//     level, with no cap, no slope's hold, no gate and NO SHOULDER (a level surface is the same over any floor), and nothing is lifted where the floor stands over
+//     the level: that is the shore. The thin film stays as it was under it, with its shoulder.
+//     WHY NO SHOULDER (2026-12-23, asked about in these words, relayed: "some vortexes still showing"): the shoulder brings a height to nothing at the mesh's own
+//     outline, and the mesh has open edges in the middle of a floor too: two floors that meet with a step of a few millimetres leave a pair of open edges a hand
+//     long (named by the probe at two stands: pairs 5 to 6 mm apart in height, 4 to 25 cm long, exactly where the funnels hung). With the film that was a dip of
+//     millimetres; with a pool metres deep the surface dived to the floor round each one: a funnel as deep as the water. A pool needs no shoulder: where its floor
+//     ends at a drop it cannot stand (its edge cells shed all they hold), and where the ground rises it ends by itself
 // depthRead, cells, uv, mapSize: the card's depth and cells pictures, the place on them (0 to 1) and their size (ReadCardDepth); floorY: the floor's y at the place (mm,
 // y down); depth: the card's depth there (mm); xz: the place (mm); hold: 1 on flat ground to 0 on a steep floor; v: the distance to the ground's end (mm, shoulder);
 // reach: the widest piece of the cut (mm, PoolGate); gated: 1 with the cut's gate, else 0; cover: 0 to 1, how much of the place is open; liftCap, poolScale: the
@@ -315,7 +320,7 @@ float WaterGroundLift(sampler2D depthRead, sampler2D cells, float2 uv, float4 ma
     {
         float pooled;
         float top = ReadCardWaterTop(depthRead, cells, uv, mapSize, floorY, pooled);
-        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover * shoulder(v);   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
+        float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover;   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
 
         pool = max(pool, poolLift);
         lift = max(lift, poolLift);
