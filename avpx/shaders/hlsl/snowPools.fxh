@@ -41,6 +41,35 @@ float valueNoiseAndSlope(float2 p, out float2 slope)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
+// a number from 0 to 1 for each place p in three ways, the same every time
+float hash3(float3 p)
+{
+    return frac(sin(dot(p, float3(127.1f, 311.7f, 74.7f))) * 43758.5453f);
+}
+
+// a smooth noise in three ways, 0 to 1: the hashes of the eight whole-number places round p, blended with smooth steps (valueNoise, one way more)
+float valueNoise3(float3 p)
+{
+    float3 i = floor(p);
+    float3 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    float lowZ = lerp(lerp(hash3(i), hash3(i + float3(1.0f, 0.0f, 0.0f)), f.x), lerp(hash3(i + float3(0.0f, 1.0f, 0.0f)), hash3(i + float3(1.0f, 1.0f, 0.0f)), f.x), f.y);
+    float highZ = lerp(lerp(hash3(i + float3(0.0f, 0.0f, 1.0f)), hash3(i + float3(1.0f, 0.0f, 1.0f)), f.x), lerp(hash3(i + float3(0.0f, 1.0f, 1.0f)), hash3(i + float3(1.0f, 1.0f, 1.0f)), f.x), f.y);
+    return lerp(lowZ, highZ, f.z);
+}
+
+// THE FACES' FIXED SNOW NOISE at a world place (x, y, z in mm), 0 to 1: the side snow's patches on the walls and steep faces (floodSnowWall.psh). It is the
+// world's own, in three ways, not the face's (along it and up it): two faces that meet at a seam read the same noise there, so a wall's ice patch carries on
+// across the seam to the next face (asked for in these words, relayed: "it's like the next map was supposed to be displaying up there and sharing a puddle but
+// it's not"). Two sizes, about 3 m and 1.2 m, weighed as spotNoise's two largest (0.55 and 0.30, made to add up to 1), stretched to fill 0 to 1 the same
+// way; the ground's third size (0.5 m) is left out, as each size here takes eight reads, not four. Its spread is close to spotNoise's (one more blend,
+// one size less), so the patches are the same kind, in other places
+float faceNoise(float3 world)
+{
+    float n = 0.65f * valueNoise3(world / 3000.0f) + 0.35f * valueNoise3(world / 1200.0f + float3(17.3f, 5.1f, 9.7f));
+    return saturate((n - 0.2f) / 0.6f);
+}
+
 // THE WORLD'S FIXED SNOW NOISE at (x, z) in mm, 0 to 1: three sizes (about 3 m, 1.2 m, 0.5 m), stretched to fill 0 to 1
 float spotNoise(float2 xz)
 {

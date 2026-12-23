@@ -552,6 +552,7 @@ static bool SnowCoverAtStart = false;
 static bool SnowBallsAtStart = true;
 // (4: FOG, J's place after that: the balls back and the height fog on (height_fog.h); whether it was on before, to put it back)
 static bool HeightFogAtStart = false;
+static bool WallPatternAtStart = false;   // the side snow's wall pattern as the run started it (snow_cover.h), put back when J leaves its place
 
 static int SkyLook_Colour();   // the backdrop's fill (below, with the sky's look): the height fog's colour starts from it
 
@@ -15661,6 +15662,11 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		HeightFog_On() = HeightFogAtStart;   // J's FOG place undone: the fog as the run started
 	}
 
+	if (SnowPassesViewOn == 6)
+	{
+		AvPxSnowWallPattern_World() = WallPatternAtStart;   // J's SNOW WALL PATTERN place undone: the pattern as the run started
+	}
+
 	if (SnowPassesViewOn || AvPxSnowTint_On())
 	{
 		SnowPassesViewOn = 0;
@@ -17401,14 +17407,24 @@ static void ToyShadows_Draw()
 		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW ALPHA TEST, the snow's colour test view (the level red by its distance, every snow pass blue); then SNOW CUT, the real picture with the snow's
 		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
 		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them; then FOG, the balls back as the run started and the
-		// height fog on (height_fog.h), to compare with it off at the same spot. J from there puts the fog back as the run started it and comes round to OFF.
+		// height fog on (height_fog.h), to compare with it off at the same spot; then SNOW WALL PATTERN, the fog back and the side snow's wall pattern
+		// the other way from how the run started (snow_cover.h: the world's noise or the face's own, two ways kept as asked). J from there puts the pattern back as
+		// the run started it and comes round to OFF.
 		bool const linesWereOn = NormalLinesOn != 0;
 
-		if (SnowPassesViewOn == 4)
+		if (SnowPassesViewOn == 6)
 		{
 			SnowPassesViewOn = 0;
-			HeightFog_On() = HeightFogAtStart;
+			AvPxSnowWallPattern_World() = WallPatternAtStart;
 			ToyShadowsMode = kToyViewOff;
+		}
+		else if (SnowPassesViewOn == 4)
+		{
+			SnowPassesViewOn = 6;
+			HeightFog_On() = HeightFogAtStart;
+			WallPatternAtStart = AvPxSnowWallPattern_World();
+			AvPxSnowWallPattern_World() = !WallPatternAtStart;   // the other way from how the run started
+			ToyShadowsMode = kToyViewFinal;
 		}
 		else if (SnowPassesViewOn == 3)
 		{
@@ -17490,6 +17506,11 @@ static void ToyShadows_Draw()
 		{
 			_snprintf(message, sizeof(message) - 1, "VIEW: FOG");
 			LogString("height fog: on (J), to compare with it off at the same spot; the snow's balls back as the run started; J again puts the fog back as the run started");
+		}
+		else if (SnowPassesViewOn == 6)
+		{
+			_snprintf(message, sizeof(message) - 1, AvPxSnowWallPattern_World() ? "VIEW: SNOW WALL PATTERN WORLD" : "VIEW: SNOW WALL PATTERN OLD");
+			LogString(std::string("side snow wall pattern: ") + (AvPxSnowWallPattern_World() ? "world" : "old") + " (J), the other way from how the run started, the fog back as it started; J again puts the pattern back");
 		}
 
 		message[sizeof(message) - 1] = 0;

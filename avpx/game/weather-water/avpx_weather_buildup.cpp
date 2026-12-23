@@ -15,6 +15,7 @@
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
+#include "snow_tint.h"   // AvPxSnowProbe: the probe's place, for the walls left in the air near it (the log)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -34,6 +35,25 @@ std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
+std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
+
+// the walls' top edges by the map's 1 m cells seen from above (THE STACKED FACES makes it with them), and the map's corner and cell it was made on
+struct WallTopsMapPlace
+{
+	double originX, originZ, cell;
+};
+
+static std::map<std::pair<long long, long long>, std::vector<uint32_t>> &WallTopsInCell()
+{
+	static std::map<std::pair<long long, long long>, std::vector<uint32_t>> inCell;
+	return inCell;
+}
+
+static WallTopsMapPlace &WallTopsPlace()
+{
+	static WallTopsMapPlace place = { 0.0, 0.0, 0.0 };
+	return place;
+}
 AvPxTrailMap AvPxTrail;
 std::vector<AvPxSnowBall> AvPxSnowBalls;
 std::vector<AvPxSnowStretch> AvPxSnowStretches;
@@ -1232,6 +1252,9 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpLips.clear();
 	AvPxBuildUpFloors.clear();
 	AvPxBuildUpWalls.clear();
+	AvPxBuildUpWallTops.clear();
+	WallTopsInCell().clear();
+	WallTopsPlace() = { 0.0, 0.0, 0.0 };
 	AvPxBuildUpDoorBoxes.clear();
 	snowCap.clear();
 	waterDepth.clear();
@@ -1587,7 +1610,17 @@ void AvPxBuildUp_Make()
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
 	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
-	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0;
+	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0, wallsStackedRefused = 0, inTheAirPastCap = 0, topsTooLong = 0, topsPastCellCap = 0;
+	size_t const kMostInTheAir = 1u << 16;   // the faces in the air kept for THE STACKED FACES (Tao 3: a hostile level of floating faces costs no more)
+	// the faces whose lowest edge stands in the AIR over the open ground in front (THE STACKED FACES, below, lists those that stand on a wall): the
+	// polygon, the side it is open on, its way out, its lowest edge's middle, its lowest and its top y, and the ground in front there
+	struct InTheAir
+	{
+		size_t polygon;
+		double side, nx, nz, bx, bz;
+		int bottom, top, ground;
+	};
+	std::vector<InTheAir> inTheAir;
 
 	// THE DOORWAYS: each door's box (its faces' corners), grown 1.2 m across and 1 m up and down. A face whose middle lies in one borders a doorway's
 	// opening (its frame, the lintel, the corners round it): no side snow there, which hung in a doorway as white blocks and bars
@@ -1626,6 +1659,57 @@ void AvPxBuildUp_Make()
 		doorBoxes.push_back(b);
 		AvPxBuildUpDoorBoxes.push_back({ (float)b.x0, (float)b.y0, (float)b.z0, (float)b.x1, (float)b.y1, (float)b.z1 });
 	}
+
+	// whether a face borders a doorway's opening: its middle lies in one of the boxes above
+	auto const byADoor = [&doorBoxes](AlienWaysPolygon const &p) -> bool
+	{
+		double mx = 0.0, my = 0.0, mz = 0.0;
+
+		for (int i = 0; i < p.corners; i++)
+		{
+			mx += p.x[i];
+			my += p.y[i];
+			mz += p.z[i];
+		}
+
+		mx /= p.corners;
+		my /= p.corners;
+		mz /= p.corners;
+
+		for (DoorBox const &b : doorBoxes)
+		{
+			if (mx >= b.x0 && mx <= b.x1 && my >= b.y0 && my <= b.y1 && mz >= b.z0 && mz <= b.z1)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	};
+
+	// windward: the wind of the module whose box holds a face's foot (windDirection: the way the wind blows toward, degrees from +z toward +x; windLean
+	// above 0 when the module has a wind of its own), for a face whose way out is (ox, oz)
+	auto const windwardAt = [count](double x, double z, int y, double ox, double oz) -> float
+	{
+		for (int r = 0; r < count; r++)
+		{
+			AvPxRainModule const &rain = AvPxRainModules[r];
+
+			if (x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && y >= rain.yMin - 2 && y <= rain.yMax + 2)
+			{
+				if (rain.windLean > 0)
+				{
+					double const towards = rain.windDirection * 3.14159265358979323846 / 180.0;
+					double const facing = -(ox * std::sin(towards) + oz * std::cos(towards));   // 1: it faces straight into the wind
+					return (float)(0.5 + 0.5 * facing);
+				}
+
+				break;
+			}
+		}
+
+		return 0.5f;
+	};
 
 	// TWO PLACES TO LOOK FROM, for the runs that film the side snow (said in the log): the tall wall nearest the map's middle with open ground 6 m in front
 	// of it, and the biggest steep face with open ground 8 m in front; each as where to stand (on that ground) and where to look (the wall's foot, the
@@ -1721,6 +1805,27 @@ void AvPxBuildUp_Make()
 
 		if (front < 0)
 		{
+			// a face whose lowest edge stands in the AIR over the open ground in front, more than 50 cm over it (the upper polygon of a wall split in two,
+			// a fascia): kept for THE STACKED FACES (below), which lists it after all if it stands on a wall
+			for (double s : { 1.0, -1.0 })
+			{
+				long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
+
+				if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] > bottom + 500)
+				{
+					if (inTheAir.size() < kMostInTheAir)
+					{
+						inTheAir.push_back({ k, s, nx, nz, bx, bz, bottom, faceTop, (int)m.groundY[(size_t)c] });
+					}
+					else
+					{
+						inTheAirPastCap++;
+					}
+
+					break;
+				}
+			}
+
 			continue;
 		}
 
@@ -1733,35 +1838,10 @@ void AvPxBuildUp_Make()
 		}
 
 		// borders a doorway's opening: no side snow
+		if (byADoor(p))
 		{
-			double mx = 0.0, my = 0.0, mz = 0.0;
-
-			for (int i = 0; i < p.corners; i++)
-			{
-				mx += p.x[i];
-				my += p.y[i];
-				mz += p.z[i];
-			}
-
-			mx /= p.corners;
-			my /= p.corners;
-			mz /= p.corners;
-			bool byADoor = false;
-
-			for (DoorBox const &b : doorBoxes)
-			{
-				if (mx >= b.x0 && mx <= b.x1 && my >= b.y0 && my <= b.y1 && mz >= b.z0 && mz <= b.z1)
-				{
-					byADoor = true;
-					break;
-				}
-			}
-
-			if (byADoor)
-			{
-				wallsByADoor++;
-				continue;
-			}
+			wallsByADoor++;
+			continue;
 		}
 
 		if ((int)AvPxBuildUpWalls.size() >= kAvPxBuildUpMostWalls)
@@ -1789,26 +1869,7 @@ void AvPxBuildUp_Make()
 			w.mapV[i] = used ? (float)((pz - originZ) / ((double)cellsZ * cell)) : 0.0f;
 		}
 
-		// windward: the wind of the module whose box holds its foot (windDirection: the way the wind blows toward, degrees from +z toward +x;
-		// windLean above 0 when the module has a wind of its own)
-		w.windward = 0.5f;
-
-		for (int r = 0; r < count; r++)
-		{
-			AvPxRainModule const &rain = AvPxRainModules[r];
-
-			if (bx >= rain.xMin && bx <= rain.xMax && bz >= rain.zMin && bz <= rain.zMax && bottom >= rain.yMin - 2 && bottom <= rain.yMax + 2)
-			{
-				if (rain.windLean > 0)
-				{
-					double const towards = rain.windDirection * 3.14159265358979323846 / 180.0;
-					double const facing = -(ox * std::sin(towards) + oz * std::cos(towards));   // 1: it faces straight into the wind
-					w.windward = (float)(0.5 + 0.5 * facing);
-				}
-
-				break;
-			}
-		}
+		w.windward = windwardAt(bx, bz, bottom, ox, oz);   // the wind of the module that holds its foot
 
 		w.topY = p.y[0];
 
@@ -1898,6 +1959,210 @@ void AvPxBuildUp_Make()
 
 				double const fall = 1.0 - away / kDriftReach;
 				boost[c] = std::max(boost[c], (float)(fall * fall * (3.0 - 2.0 * fall) * lean));   // a smooth ramp, steepest half way
+			}
+		}
+	}
+
+	// THE STACKED FACES (2026-12-23; the intent, ours: "A wall's ice patch carries on across the seam to the next face"). A tall wall that the level
+	// splits into polygons one over another has its upper ones standing in the air: their lowest edge lies metres over the ground in front, so the test
+	// above left them out, and their part of the wall stayed bare, a band starting at the seam. Such a face is listed after all when it STANDS ON A
+	// LISTED WALL: every corner of its lowest edge is a corner of a listed face's top edge, or lies within 10 mm of that edge (a T-join). Only the "in
+	// the air" test is waived: it is still open in front (the cell it was found with), not a tiny step, not by a door, and under the walls' cap. Its
+	// ground is the face it stands on: at each corner of its lowest edge, that face's ground along its top edge there (blended between the edge's two
+	// ends), so the two faces carry one ground across the seam, and its coat thins by its height over the real ground. So no drift climbs it, and its
+	// foot is never kept: it is no foot, it carries on from the lower face's top. Faces stack upward in rounds, at most kMostStackRounds (Tao 3: a hostile
+	// tower costs no more), and a stacked face takes no part in the drifts or the places to film from
+	std::vector<char> stacked(inTheAir.size(), 0);
+	{
+		int const kMostStackRounds = 16;
+		size_t const kMostTopEdges = 1u << 18;
+		std::vector<AvPxBuildUpWallTop> &tops = AvPxBuildUpWallTops;   // kept for the level: the stream's columns read them too (avpx_weather_buildup.h)
+		// the top edges by the map's cells seen from above (Tao 3: a corner looks only in its own cell's, so a hostile level's many edges cost no more
+		// than a cell's): each edge in every cell its box (grown 10 mm) touches, at most kMostCellsAnEdge cells; a longer edge is counted and not looked along
+		int const kMostCellsAnEdge = 64;
+		size_t const kMostTopsACell = 256;   // and at most this many edges a cell: a hostile pile through one place costs no more (the rest counted, not looked along there)
+		std::map<std::pair<long long, long long>, std::vector<uint32_t>> &topsInCell = WallTopsInCell();
+		WallTopsPlace() = { (double)originX, (double)originZ, (double)cell };
+		auto const cellOf = [cell](double v, double origin) -> long long
+		{
+			return (long long)std::floor((v - origin) / (double)cell);
+		};
+
+		// a listed face's top edge: each of its edges whose two ends lie within 50 of its top
+		auto const addTops = [&](size_t wallAt)
+		{
+			AvPxBuildUpWall const &w = AvPxBuildUpWalls[wallAt];
+
+			for (int i = 0; i < w.corners; i++)
+			{
+				int const j = (i + 1) % w.corners;
+
+				if (w.y[i] - w.topY > 50 || w.y[j] - w.topY > 50 || tops.size() >= kMostTopEdges)
+				{
+					continue;
+				}
+
+				long long const cx0 = cellOf(std::min(w.x[i], w.x[j]) - 10.0, originX), cx1 = cellOf(std::max(w.x[i], w.x[j]) + 10.0, originX);
+				long long const cz0 = cellOf(std::min(w.z[i], w.z[j]) - 10.0, originZ), cz1 = cellOf(std::max(w.z[i], w.z[j]) + 10.0, originZ);
+
+				if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > kMostCellsAnEdge)
+				{
+					topsTooLong++;
+					continue;
+				}
+
+				tops.push_back({ w.x[i], w.y[i], w.z[i], w.x[j], w.y[j], w.z[j], (int)wallAt, w.footY[i], w.footY[j] });
+
+				for (long long cz = cz0; cz <= cz1; cz++)
+				{
+					for (long long cx = cx0; cx <= cx1; cx++)
+					{
+						std::vector<uint32_t> &bucket = topsInCell[{ cx, cz }];
+
+						if (bucket.size() < kMostTopsACell)
+						{
+							bucket.push_back((uint32_t)(tops.size() - 1));
+						}
+						else
+						{
+							topsPastCellCap++;
+						}
+					}
+				}
+			}
+		};
+
+		// the ground a point takes from the top edges in its cell: the first edge it lies within 10 mm of (in 3D), its two ends' grounds blended by
+		// where the point lies along it; false when it lies on none
+		auto const groundOnTops = [&](double x, double y, double z, int *ground) -> bool
+		{
+			auto const bucket = topsInCell.find({ cellOf(x, originX), cellOf(z, originZ) });
+
+			if (bucket == topsInCell.end())
+			{
+				return false;
+			}
+
+			for (uint32_t const at : bucket->second)
+			{
+				AvPxBuildUpWallTop const &e = tops[at];
+				double const ex = (double)e.bx - (double)e.ax, ey = (double)e.by - (double)e.ay, ez = (double)e.bz - (double)e.az;
+				double const length2 = ex * ex + ey * ey + ez * ez;
+				double const t = length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - e.ax) * ex + (y - e.ay) * ey + (z - e.az) * ez) / length2)) : 0.0;
+				double const dx = e.ax + t * ex - x, dy = e.ay + t * ey - y, dz = e.az + t * ez - z;
+
+				if (dx * dx + dy * dy + dz * dz <= 100.0)
+				{
+					*ground = (int)std::lround((double)e.groundA + t * ((double)e.groundB - (double)e.groundA));
+					return true;
+				}
+			}
+
+			return false;
+		};
+
+		for (size_t at = 0; at < AvPxBuildUpWalls.size(); at++)
+		{
+			addTops(at);
+		}
+
+		for (int round = 0; round < kMostStackRounds; round++)
+		{
+			int const before = wallsStacked;
+
+			for (size_t s = 0; s < inTheAir.size(); s++)
+			{
+				InTheAir const &a = inTheAir[s];
+				AlienWaysPolygon const &p = polygons[a.polygon];
+
+				if (stacked[s] || p.corners < 3 || p.corners > kAvPxBuildUpFloorMostCorners)
+				{
+					continue;
+				}
+
+				// each corner of its lowest edge on a listed face's top edge, with that face's ground there
+				int lowGround[kAvPxBuildUpFloorMostCorners] = {};
+				bool lowest[kAvPxBuildUpFloorMostCorners] = {};
+				bool onTops = true;
+
+				for (int i = 0; i < p.corners && onTops; i++)
+				{
+					lowest[i] = a.bottom - p.y[i] <= 50;
+					onTops = !lowest[i] || groundOnTops((double)p.x[i], (double)p.y[i], (double)p.z[i], &lowGround[i]);
+				}
+
+				if (!onTops)
+				{
+					continue;
+				}
+
+				stacked[s] = 1;   // it stands on a wall: decided, listed or not
+
+				if (a.bottom - a.top < 250)
+				{
+					wallsTiny++;
+					wallsStackedRefused++;
+					continue;
+				}
+
+				if (byADoor(p))
+				{
+					wallsByADoor++;
+					wallsStackedRefused++;
+					continue;
+				}
+
+				if ((int)AvPxBuildUpWalls.size() >= kAvPxBuildUpMostWalls)
+				{
+					wallsStackedPastCap++;
+					continue;
+				}
+
+				double const ox = a.side * a.nx, oz = a.side * a.nz;
+				AvPxBuildUpWall w;
+				w.corners = p.corners;
+				w.outX = (int)std::lround(ox * 1000.0);
+				w.outZ = (int)std::lround(oz * 1000.0);
+
+				for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+				{
+					bool const used = i < p.corners;
+					double const px = used ? p.x[i] + ox * 500.0 : 0.0, pz = used ? p.z[i] + oz * 500.0 : 0.0;
+					// a corner off the lowest edge takes the ground of the lowest corner nearest it seen from above (on an upright face: the one under it)
+					int ground = a.ground;
+					double nearest = -1.0;
+
+					for (int j = 0; used && j < p.corners; j++)
+					{
+						double const dx = (double)p.x[j] - p.x[i], dz = (double)p.z[j] - p.z[i];
+						double const d2 = dx * dx + dz * dz;
+
+						if (lowest[j] && (nearest < 0.0 || d2 < nearest))
+						{
+							nearest = d2;
+							ground = lowGround[j];
+						}
+					}
+
+					w.x[i] = used ? p.x[i] : 0;
+					w.y[i] = used ? p.y[i] : 0;
+					w.z[i] = used ? p.z[i] : 0;
+					w.footY[i] = used ? ground : 0;
+					w.mapU[i] = used ? (float)((px - originX) / ((double)cellsX * cell)) : 0.0f;
+					w.mapV[i] = used ? (float)((pz - originZ) / ((double)cellsZ * cell)) : 0.0f;
+				}
+
+				w.windward = windwardAt(a.bx, a.bz, a.bottom, ox, oz);
+				w.topY = a.top;
+				w.topLip = 0;   // found once the edges are known, below, as for every wall
+				AvPxBuildUpWalls.push_back(w);
+				addTops(AvPxBuildUpWalls.size() - 1);
+				wallsStacked++;
+			}
+
+			if (wallsStacked == before)
+			{
+				break;
 			}
 		}
 	}
@@ -2744,6 +3009,36 @@ void AvPxBuildUp_Make()
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsByADoor) + " left bare by a doorway (of " + std::to_string(doorBoxes.size()) + " door faces), " + std::to_string(wallsTiny) + " too low to hold a coat, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 
+	// THE FACES IN THE AIR (THE STACKED FACES, above): how many stood on a wall and were listed, and how many are left with no side snow (their lowest
+	// edge more than 50 cm over the open ground in front and on no wall: a fascia, a face over a gap); with the probe the nearest 16 left, within 12 m
+	{
+		std::vector<std::pair<double, size_t>> left;
+
+		for (size_t s = 0; s < inTheAir.size(); s++)
+		{
+			double const away = AvPxSnowProbe().set ? std::hypot(inTheAir[s].bx - (double)AvPxSnowProbe().x, inTheAir[s].bz - (double)AvPxSnowProbe().z) : 1e30;
+
+			if (!stacked[s] && away <= 12000.0)
+			{
+				left.push_back({ away, s });
+			}
+		}
+
+		size_t const leftCount = (size_t)std::count(stacked.begin(), stacked.end(), (char)0);
+		LogString("AvPx build-up: of " + std::to_string(inTheAir.size()) + " steep faces whose lowest edge stands more than 50 cm over the open ground in front, " + std::to_string(wallsStacked) +
+		          " stand on a wall and are listed (stacked), " + std::to_string(wallsStackedRefused) + " stand on one but are refused (a tiny step, by a door), " +
+		          std::to_string(wallsStackedPastCap) + " stand on one past the walls' cap, " + std::to_string(leftCount) + " are on none and get no side snow (a fascia, a face over a gap); " + std::to_string(inTheAirPastCap) +
+		          " more past the cap of " + std::to_string(kMostInTheAir) + " faces in the air, " + std::to_string(topsTooLong) + " top edges too long to look along, " + std::to_string(topsPastCellCap) + " past a cell's cap of 256");
+		std::sort(left.begin(), left.end());
+
+		for (size_t k = 0; k < left.size() && k < 16; k++)
+		{
+			InTheAir const &e = inTheAir[left[k].second];
+			LogString("AvPx build-up: a face in the air near the probe, " + std::to_string((int)left[k].first) + " mm from it: its lowest edge's middle (" + std::to_string((int)std::lround(e.bx)) + ", " + std::to_string(e.bottom) + ", " +
+			          std::to_string((int)std::lround(e.bz)) + "), its top y " + std::to_string(e.top) + ", the ground in front y " + std::to_string(e.ground) + " (" + std::to_string(e.ground - e.bottom) + " mm under its lowest edge)");
+		}
+	}
+
 	MakeCardInputs();
 
 	// THE GROUND LOOKUP KEPT FOR THE LEVEL (above): the make's own lists, moved, with the map's place and the line's ends, so the stream's lips read the
@@ -3196,6 +3491,59 @@ static void TellBuildUpCurve()
 	}
 
 	nextSay += nextSay < 60.0 ? 1.0 : 10.0;
+}
+
+// THE WALL TOP EDGE NEAREST A PLACE (avpx_weather_buildup.h): the cells within reach round it, each one's edges, the nearest in 3D
+bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBuildUpWallTop *found)
+{
+	WallTopsMapPlace const &place = WallTopsPlace();
+
+	if (!found || !(reach >= 0.0) || reach > 2000.0 || !(place.cell > 0.0) || !(std::fabs(x) <= 1e9) || !(std::fabs(y) <= 1e9) || !(std::fabs(z) <= 1e9))
+	{
+		return false;
+	}
+
+	long long const cx = (long long)std::floor((x - place.originX) / place.cell), cz = (long long)std::floor((z - place.originZ) / place.cell);
+	long long const span = (long long)std::ceil(reach / place.cell);
+	double best = reach * reach;
+	bool any = false;
+
+	for (long long dz = -span; dz <= span; dz++)
+	{
+		for (long long dx = -span; dx <= span; dx++)
+		{
+			auto const bucket = WallTopsInCell().find({ cx + dx, cz + dz });
+
+			if (bucket == WallTopsInCell().end())
+			{
+				continue;
+			}
+
+			for (uint32_t const at : bucket->second)
+			{
+				if (at >= AvPxBuildUpWallTops.size())
+				{
+					continue;
+				}
+
+				AvPxBuildUpWallTop const &e = AvPxBuildUpWallTops[at];
+				double const ex = (double)e.bx - e.ax, ey = (double)e.by - e.ay, ez = (double)e.bz - e.az;
+				double const length2 = ex * ex + ey * ey + ez * ez;
+				double const t = length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - e.ax) * ex + (y - e.ay) * ey + (z - e.az) * ez) / length2)) : 0.0;
+				double const px = e.ax + t * ex - x, py = e.ay + t * ey - y, pz = e.az + t * ez - z;
+				double const d2 = px * px + py * py + pz * pz;
+
+				if (d2 <= best)
+				{
+					best = d2;
+					*found = e;
+					any = true;
+				}
+			}
+		}
+	}
+
+	return any;
 }
 
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log

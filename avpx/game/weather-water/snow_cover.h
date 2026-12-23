@@ -34,6 +34,19 @@ inline bool &AvPxSnowWallFoot_Keep()
 	return keep;
 }
 
+// THE SIDE SNOW'S WALL PATTERN, TWO WAYS KEPT ON PURPOSE (asked for in these words, relayed, 2026-12-23: "Save A too", "Make a toggle"; so the two ways here
+// are asked for, not a slip of Tao 5's one way). WORLD: the coat's patches from the world's noise in three ways (snowPools.fxh faceNoise), so a patch
+// carries on across every seam. OLD: the noise over the face's own coordinates (along it, up it from its foot), as before. -dev -rendersnowwallpattern=world | old
+// (winmain.cpp), and live in the J views (d3d_render.cpp: VIEW: SNOW WALL PATTERN ...). The stacked faces and the corner places are the same in both.
+// THE DEFAULT is this one constant: WORLD, the latest leaning asked (relayed: "A is less agressive and actually seems more correct on walls"), until the pick is made
+static const bool kAvPxSnowWallPatternWorldByDefault = true;
+
+inline bool &AvPxSnowWallPattern_World()
+{
+	static bool world = kAvPxSnowWallPatternWorldByDefault;
+	return world;
+}
+
 // THE SNOW'S BACK-FACE CULLING (asked in these words, relayed: "Can we like turn backface culling for this now?" ... "in the game not in the RGmaxB shader"): with the cut, the ground pass and the
 // side snow's pass draw only the front of their triangles in the NORMAL view; the colour test views keep the back faces (green). -dev -rendersnowcull=normal | test | testflip | off (normal
 // when not said; ours: test and testflip are for a measure). normal: the normal view only. test: the colour views cull too, so a run can count what is left of the green. testflip: as test
