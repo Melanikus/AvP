@@ -143,6 +143,23 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 xz = In.World.xz;
     float noise = spotNoise(xz);
     bool water = Material.x > 0.5f;
+    // THE WATER'S SPEED, read first (the pools below need it): from the flux at this place, the net outflow over the depth, read only over 0.1 mm of water
+    float waterSpeed = 0.0f;
+    float2 flow = float2(0.0f, 0.0f);
+
+    if (water && FluxLook.x > 0.5f && depth > 0.1f)
+    {
+        flow = ReadFluxNet(Flux, In.Tex0.zw, MapSize);
+        waterSpeed = length(flow) / depth * FluxLook.y;
+    }
+
+    // RUNNING WATER IS ONE SHEET, NOT PUDDLES (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Water flows despite
+    // the white markings on top it seems"). Read from the code (a run has yet to show it): the round shapes were the ground's own puddle pattern (spotNoise: fixed in the world, as the snow's pools are): thin water
+    // showed as round puddles with the thin sheen between them, and the two hid their floor by different laws, so at a low angle the puddles stood out white on the
+    // grey sheen and never moved while the water ran under them. The pattern is for still water gathering; where the water runs it fades out (gone by 150 mm/s), and
+    // the sheet is whole. The sheen now hides its floor by the same law as any water (below)
+    float running = water ? smoothstep(FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z, 150.0f, waterSpeed) * step(0.5f, FluxLook.x) : 0.0f;
+    noise *= 1.0f - running;
     float poolScale = water ? Material.z : kSnowPoolDepth;
     float over = PoolOverScaled(depth, noise, hold, poolScale);
     float spots = smoothstep(-0.06f, 0.06f, over);
@@ -181,10 +198,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
     bool wellSeen = abs(det) > 0.05f * (dot(acrossX, acrossX) + dot(acrossY, acrossY));
     float2 grad = wellSeen ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
-    // (for the water's churn, below) the depth's change over the world's x and z, mm a mm, from its change across the screen: worked out here, at the top level, as a
-    // pixel's change across the screen can't be read inside a branch. Nothing where the face is seen too edge-on to tell
-    float2 depthAcross = float2(ddx(depth), ddy(depth));
-    float2 depthRise = wellSeen ? float2(depthAcross.x * acrossY.y - depthAcross.y * acrossX.y, acrossX.x * depthAcross.y - acrossY.x * depthAcross.x) / det : float2(0.0f, 0.0f);
     grad *= min(1.0f, 2.0f / max(length(grad), 0.0001f));
     float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
     float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
@@ -211,18 +224,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
 
     // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
-    // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): the water's speed from the flux at this place, the net
-    // outflow over the depth, read only over 1 mm of water (thinner is still). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
+    // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
     // stretch, stronger with the speed and fading out with the depth, and foam streaks along the flow from about the foam speed. Still water is calm and flat
-    float waterSpeed = 0.0f;
-    float2 flow = float2(0.0f, 0.0f);
-
-    if (water && FluxLook.x > 0.5f && depth > 0.1f)
-    {
-        flow = ReadFluxNet(Flux, In.Tex0.zw, MapSize);
-        waterSpeed = length(flow) / depth * FluxLook.y;
-    }
-
     bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: the waterpairs control has neither, and 0 >= 0 would pass)
     // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
@@ -274,12 +277,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 acrossFace = cross(faceUp, alongUnit);
         float streaks = valueNoise(float2(dot(In.World.xyz, alongUnit) / 500.0f - Clock.x * waterSpeed / 2000.0f, dot(In.World.xyz, acrossFace) / 70.0f));
         foam = smoothstep(FluxLook.w * 0.6f, FluxLook.w * 1.2f, waterSpeed) * smoothstep(0.50f, 0.80f, streaks);
-        // THE CHURN WHERE A FALL LANDS: fast shallow water running into slow deep water (a slope's foot) breaks white. A cell of the card is a metre and the real
-        // jump a few centimetres, so this stands in for it: white where the depth RISES along the flow (mm a mm; 0.02 is 20 mm deeper a metre on) while the water still
-        // runs fast for its depth (its speed over the speed of a wave on it, sqrt(g x depth): over 1 it shoots, under 1 it has settled), broken up by the ripples' noise
-        float rising = saturate(dot(depthRise, along) / 0.02f);
-        float shooting = smoothstep(0.25f, 1.0f, waterSpeed / sqrt(9810.0f * max(depth, 0.1f)));
-        foam = max(foam, rising * shooting * smoothstep(0.30f, 0.60f, lerp(noiseB, noiseA, weightA)));
     }
 
     // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
@@ -346,7 +343,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode;
     bool sheen = sheenWould && SnowTint.x < 0.5f;
     bool drawnNormally = drawnPool || sheenWould;   // the colour view counts a sheen as DRAWN (G 96 or 224), G 160 stays "in the texture, not drawn at all"
-    float sheenAlpha = lerp(0.30f, 0.5f, WaterFresnel(toEye));   // (the same least as any water: 30%)
+    float sheenAlpha = waterAlpha;   // (one law for all water: a sheen that topped out at 50% beside puddles at 90% is what drew the round shapes)
     float alpha = byCut ? (sheen ? sheenAlpha : (water && SnowTint.x < 0.5f && !flowMode ? waterAlpha : 1.0f)) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
     // WATER BY INTENSITY, IN THE COLOUR VIEW (asked for in these words, relayed: "We need water by "intensity" how much water is in the texture versus on the actual ground"): the card's depth at this
