@@ -581,20 +581,22 @@ namespace
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;   // 0: one sheet, and a neighbour's number past the map is none
-		// c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends; c3: the cells in a sheet (0: one sheet), which sheet this pass writes
-		float const flow0[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 0.0f, 0.0f, 0.0f };
-		float const flow1[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 1.0f, 0.0f, 0.0f };
+		// c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends; c3: the cells in a sheet (0: one sheet), which sheet this pass writes;
+		// c4: 1 for the step with a flow that keeps going (a proof: card_material.h -rendercardstep=inertial, water_step.h), and the most of its weighting
+		float const keeps = inputs.fluxKeeps ? 1.0f : 0.0f;
+		float const flow0[16] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 0.0f, 0.0f, 0.0f, keeps, inputs.fluxCalm, 0.0f, 0.0f };
+		float const flow1[16] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 1.0f, 0.0f, 0.0f, keeps, inputs.fluxCalm, 0.0f, 0.0f };
 		// c1: the step's numbers (OneStep); c2: the cells in a sheet (0: one sheet), which sheet this pass writes
 		float const fall0[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 0.0f, 0.0f, 0.0f };
 		float const fall1[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 1.0f, 0.0f, 0.0f };
 		int const last = card.fluxNow, next = 1 - card.fluxNow;
 
-		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr } }, 1, flow0, 3))
+		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr }, { 6, card.sheet1On ? card.flux1[last] : nullptr }, { 7, card.sheet1On ? card.next1 : nullptr } }, 1, flow0, 4))
 		{
 			return false;
 		}
 
-		if (card.sheet1On && !Pass(d3d.snowCardFluxEffect, card.flux1[next], { { 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[last] }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells } }, 1, flow1, 3))
+		if (card.sheet1On && !Pass(d3d.snowCardFluxEffect, card.flux1[next], { { 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[last] }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }, { 6, card.flux[last] }, { 7, card.next } }, 1, flow1, 4))
 		{
 			return false;
 		}
@@ -657,7 +659,7 @@ namespace
 		// the flux begins at rest: both pictures written nothing (the start, and again after a lost device)
 		if (card.fluxOn)
 		{
-			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 1.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c2.x 1: write nothing
+			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 1.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c2.x 1: write nothing (asked before the step's kind: c4 is not read)
 
 			for (int f = 0; f < 2; f++)
 			{
@@ -1250,7 +1252,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	AvPxFlowTotals totals;
 	AvPxFlowStep step;
 
-	step.share = (double)inputs.fluxSpread;
+	step.share = inputs.fluxKeeps ? 0.0 : (double)inputs.fluxSpread;   // (the step with a flow that keeps going has no share of the drop: that count is left out, and said)
 	step.roughness = (double)inputs.fluxRoughness;
 	step.speedCapMms = (double)inputs.fluxSpeedCap;
 	step.pipeLimitMm = (double)inputs.stepUp;
@@ -1262,7 +1264,8 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		return false;
 	}
 
-	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)");
+	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)"
+		+ (inputs.fluxKeeps ? "; the step is the one with a flow that keeps going (-rendercardstep=inertial), so no pair is held by a share of its drop and that count is not taken" : ""));
 
 	for (std::string const &line : AvPxFlow_Lines(totals, card.cellsX, cellMm, (double)m.originX, (double)m.originZ))
 	{

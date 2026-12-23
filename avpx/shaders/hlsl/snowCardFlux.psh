@@ -8,6 +8,11 @@
 // roughness), itself held to the speed cap: a pipe sends at most depth x v x step / cell, so thin water is slow and deep water on steep ground is fast. Then all four are scaled so their sum is
 // never more than the depth: a cell never sends what it has not. The picture holds the four outflows, mm of depth a step: x toward +x, y toward -x, z toward +z, w toward -z. snowCardFall.psh
 // reads them (both cells of a pair read the one number, so nothing is made or lost) and the ground's pixel shader reads them for the speed. A closed or dry cell sends nothing.
+// THE STEP WITH A FLOW THAT KEEPS GOING (Keeps.x 1; a PROOF, asked for by a launch word, -dev -rendercardstep=inertial; water_step.h says why and holds these
+// sums line for line, run by tests/water_step_test.cpp and tests/water_step_ends_test.cpp): in place of "a share of the drop", each pair of cells keeps its FLOW
+// from step to step: gravity pushes it by the depth, friction sits in the division, and a fall carries the weir's flow or what arrives. A pair's flow of the
+// last step is what one end sent less what the other sent back, read from the same flux pictures; both ends work out the same number. The picture written is
+// the same: what this cell sends toward each side.
 // Start.x 1: write nothing (the start, and after a lost device: the flux begins at rest). Every number written is held between 0 and the cell's cap (a number that is no number is 0).
 
 #include "snowCard.fxh"
@@ -18,17 +23,198 @@ sampler2D OldFlux : register(s2);  // the flux of the last step
 sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
 sampler2D OtherDepth : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): the OTHER sheet's water now, and
 sampler2D OtherCells : register(s5);   // the other sheet's cells
+sampler2D OtherOldFlux : register(s6); // THE STEP WITH A FLOW THAT KEEPS GOING: the other sheet's flux of the last step, and
+sampler2D OtherNext : register(s7);    // its table of neighbours (a pair's partner may be on either sheet, and so may the cell past it)
 
 float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
 float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
 float4 Sheets : register(c3);      // WATER UNDER COVER: x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes, 0 or 1. A place's
                                    // number is sheet x cells + cell: the ground under the sky is sheet 0, the ground under a deck or a roof sheet 1, each in its own pictures
 
+float4 Keeps : register(c4);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm)
+
+// ---- THE STEP WITH A FLOW THAT KEEPS GOING: water_step.h, line for line ----
+static const float kStepGravity = 9810.0f;   // mm a second a second (water_step.h kAvPxStepGravity)
+static const float kStepWeir = 1.70f;        // the weir's number (kAvPxStepWeir)
+static const float kStepLeast = 0.01f;       // mm (kAvPxStepLeast)
+static const float kStepPast = 0.5f;         // of the upper head (kAvPxStepPast)
+
+// A place (a ground's number: sheet x cells + cell), whichever sheet it is on: whether it is there, its ground's y, its water, what it sent toward its four
+// sides in the last step, and its own neighbours. A number under 0 or off the map is no place (the table is sent, not trusted)
+struct Place
+{
+    float has, ground, depth;
+    float4 sent, next;
+};
+
+Place PlaceNumbered(float number)
+{
+    Place p;
+    float onSheet = (Sheets.x > 0.5f && number >= Sheets.x) ? 1.0f : 0.0f;
+    bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
+    float2 cell = CellNumbered(number - onSheet * Sheets.x);
+    bool onTheMap = number >= 0.0f && OnMap(cell);
+    float4 at = AtCell(onTheMap ? cell : float2(0.0f, 0.0f));
+    float4 cellsMine = tex2Dlod(Cells, at), cellsTheirs = tex2Dlod(OtherCells, at);
+    float depthMine = tex2Dlod(Depth, at).r, depthTheirs = tex2Dlod(OtherDepth, at).r;
+    float4 sentMine = tex2Dlod(OldFlux, at), sentTheirs = tex2Dlod(OtherOldFlux, at);
+    float4 nextMine = tex2Dlod(Next, at), nextTheirs = tex2Dlod(OtherNext, at);
+    float4 cells = onOther ? cellsTheirs : cellsMine;
+    float depth = onOther ? depthTheirs : depthMine;
+    float4 sent = onOther ? sentTheirs : sentMine;
+
+    p.has = (onTheMap && cells.r > 0.5f) ? 1.0f : 0.0f;
+    p.ground = cells.a;
+    p.depth = (depth == depth) ? max(depth, 0.0f) : 0.0f;
+    p.sent = float4((sent.x == sent.x) ? max(sent.x, 0.0f) : 0.0f, (sent.y == sent.y) ? max(sent.y, 0.0f) : 0.0f, (sent.z == sent.z) ? max(sent.z, 0.0f) : 0.0f, (sent.w == sent.w) ? max(sent.w, 0.0f) : 0.0f);
+    p.next = onOther ? nextTheirs : nextMine;
+    return p;
+}
+
+// (AvPxStep_WeirFlow, AvPxStep_FrictionFlow: mm2 a second a mm of side)
+float StepWeirFlow(float head)
+{
+    return head > 0.0f ? kStepWeir * 1.0e6f * pow(abs(head * 0.001f), 1.5f) : 0.0f;
+}
+
+float StepFrictionFlow(float depth, float drop)
+{
+    float slope = saturate(max(drop, 0.0f) / max(Start.y, 1.0f));
+    float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f);
+    return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Start.w) : 0.0f;
+}
+
+// (AvPxStep_WetPair: both hold water over each other's ground)
+bool StepWetPair(Place a, Place b)
+{
+    return a.has > 0.5f && b.has > 0.5f && a.depth > 0.0f && b.depth > 0.0f && a.ground - a.depth < b.ground && b.ground - b.depth < a.ground;
+}
+
+// (AvPxStep_Pair: the pair's flow after this step, mm of depth a step, + from me toward my partner; last, before, after: the flows of the last step, mm a
+// step, of this pair, of the pair across my other side and of the pair across my partner's far side, each + along the same way)
+float StepPair(Place me, Place partner, float last, float lastBefore, float lastAfter, bool inLine)
+{
+    float cellMm = max(Start.y, 1.0f), stepSeconds = Start.z;
+    float toFlow = cellMm / max(stepSeconds, 0.000001f), toSends = stepSeconds / cellMm;
+    float bedMe = -me.ground, bedPartner = -partner.ground;
+    float topMe = bedMe + me.depth, topPartner = bedPartner + partner.depth;
+    float ledge = max(bedMe, bedPartner);
+    float head = max(topMe, topPartner) - ledge;   // the water standing over the higher ground
+
+    if (me.has < 0.5f || partner.has < 0.5f || !(head > kStepLeast) || (me.depth <= 0.0f && partner.depth <= 0.0f) || !(stepSeconds > 0.0f))
+    {
+        return 0.0f;
+    }
+
+    float q = last * toFlow, before = lastBefore * toFlow, after = lastAfter * toFlow;
+    float down = topMe >= topPartner ? 1.0f : -1.0f;   // the way the surface falls: + toward my partner
+    float low = min(topMe, topPartner);
+    float lowOver = max(low - ledge, 0.0f);
+    float past = saturate(lowOver / (kStepPast * head));
+    // what a fall carries: the weir's flow or what arrives from behind the upper cell, whichever is more; never more than friction lets through
+    float arrives = down > 0.0f ? max(before, 0.0f) : max(-after, 0.0f);
+    float carried = min(max(StepWeirFlow(head), arrives), StepFrictionFlow(head, abs(topMe - topPartner)));
+    float flow;
+
+    if (low < ledge)
+    {
+        flow = down * carried;   // A FALL: it keeps none of its own
+    }
+    else
+    {
+        // the weighting, only where the water is slow for its depth and the three pairs in line are wet
+        float wave = head * sqrt(kStepGravity * head);
+        float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / wave) : 1.0f;
+        float old = theta * q + (1.0f - theta) * 0.5f * (before + after);
+        float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
+
+        flow = (old - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;
+
+        // JUST PAST A FALL: the flow toward the low side held to what the fall carried, the hold gone by half the head
+        if (past < 1.0f && flow * down > carried / (1.0f - past))
+        {
+            flow = down * carried / (1.0f - past);
+        }
+
+        flow = clamp(flow, -head * Start.w, head * Start.w);
+    }
+
+    float sends = flow * toSends;
+    return (sends == sends) ? sends : 0.0f;
+}
+
+// what this cell sends toward its four sides by that step
+float4 FlowThatKeepsGoing(float2 cell)
+{
+    static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
+    Place me = PlaceNumbered(Sheets.y * Sheets.x + cell.y * Size.x + cell.x);
+    float cap = tex2Dlod(Cells, AtCell(cell)).b;
+
+    if (me.has < 0.5f || !(me.depth > 0.0f))
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float partner[4] = { me.next.r, me.next.g, me.next.b, me.next.a };
+    float sentMe[4] = { me.sent.x, me.sent.y, me.sent.z, me.sent.w };
+    Place side[4];
+    float net[4];      // each pair's flow of the last step, + toward that side: what I sent less what it sent back
+    float piped[4];    // whether a pipe joins the two at all (the old step's own rule: grounds within the limit, or a drowned step, or an end under cover)
+    int k;
+
+    [unroll] for (k = 0; k < 4; k++)
+    {
+        side[k] = PlaceNumbered(partner[k]);
+
+        float sentBack[4] = { side[k].sent.x, side[k].sent.y, side[k].sent.z, side[k].sent.w };
+        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
+        bool drowned = (me.ground > side[k].ground) ? (me.ground - me.depth) < side[k].ground : (side[k].ground - side[k].depth) < me.ground;
+        bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
+
+        piped[k] = (side[k].has > 0.5f && (abs(side[k].ground - me.ground) <= Flow.z || drowned || underCover)) ? 1.0f : 0.0f;
+        net[k] = piped[k] > 0.5f ? sentMe[k] - sentBack[kBack[k]] : 0.0f;
+    }
+
+    float sends[4];
+    float inAll = 0.0f;
+
+    [unroll] for (k = 0; k < 4; k++)
+    {
+        float amount = 0.0f;
+
+        if (piped[k] > 0.5f)
+        {
+            // the cell past my partner, the same way on, and the pair between those two
+            float pastPartner[4] = { side[k].next.r, side[k].next.g, side[k].next.b, side[k].next.a };
+            float sentOn[4] = { side[k].sent.x, side[k].sent.y, side[k].sent.z, side[k].sent.w };
+            Place far = PlaceNumbered(pastPartner[k]);
+            float sentFar[4] = { far.sent.x, far.sent.y, far.sent.z, far.sent.w };
+            float after = far.has > 0.5f ? sentOn[k] - sentFar[kBack[k]] : 0.0f;
+            float before = -net[kBack[k]];   // the pair across my other side, + toward this partner
+            bool inLine = StepWetPair(side[kBack[k]], me) && StepWetPair(me, side[k]) && StepWetPair(side[k], far);
+
+            amount = max(StepPair(me, side[k], net[k], before, after, inLine), 0.0f);
+        }
+
+        sends[k] = amount;
+        inAll += amount;
+    }
+
+    float scale = inAll > me.depth ? me.depth / inAll : 1.0f;   // never more than it has
+
+    return float4(Clean(sends[0] * scale, cap), Clean(sends[1] * scale, cap), Clean(sends[2] * scale, cap), Clean(sends[3] * scale, cap));
+}
+
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     if (Start.x > 0.5f)
     {
         return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    if (Keeps.x > 0.5f)
+    {
+        return FlowThatKeepsGoing(floor(pixel));
     }
 
     float2 cell = floor(pixel);

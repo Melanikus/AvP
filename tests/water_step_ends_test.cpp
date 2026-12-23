@@ -9,7 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <fstream>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -26,6 +28,36 @@ static void Check(bool good, std::string const &what)
 	{
 		checksFailed++;
 	}
+}
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
+
+static bool Has(std::string const &text, std::string const &part)
+{
+	return text.find(part) != std::string::npos;
 }
 
 // the water's own numbers (card_material.h): cells of a metre, steps of a sixtieth, n 0.025, 10 m/s at most; the weighting's most a tenth
@@ -254,6 +286,31 @@ int main()
 		Check(numbers && least > -0.01f, "no depth went under 0 by more than a rounding and none stopped being a number");
 		Check(fabs(after - before) < before * 1.0e-4, "the water is all still there (to a part in ten thousand: 32-bit sums over two minutes)");
 		Check(line.depth[42] > 500.0f && line.depth[5] < 100.0f, "and it went where it should: off the street, down the stair, into the pit");
+	}
+
+	printf("the card's shader holds the same numbers and sums (snowCardFlux.psh, read as text)\n");
+	{
+		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh"), card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp");
+
+		Check(Has(flux, "static const float kStepGravity = 9810.0f;") && Has(flux, "static const float kStepWeir = 1.70f;") && Has(flux, "static const float kStepLeast = 0.01f;")
+			&& Has(flux, "static const float kStepPast = 0.5f;") && kAvPxStepGravity == 9810.0f && kAvPxStepWeir == 1.70f && kAvPxStepLeast == 0.01f && kAvPxStepPast == 0.5f,
+			"the shader's four numbers are the header's");
+		Check(Has(flux, "float head = max(topMe, topPartner) - ledge;") && Has(flux, "float arrives = down > 0.0f ? max(before, 0.0f) : max(-after, 0.0f);")
+			&& Has(flux, "float carried = min(max(StepWeirFlow(head), arrives), StepFrictionFlow(head, abs(topMe - topPartner)));") && Has(flux, "flow = down * carried;"),
+			"a fall carries the weir's flow or what arrives, whichever is more, never more than friction lets through, and keeps none of its own");
+		Check(Has(flux, "float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / wave) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
+			&& Has(flux, "flow = (old - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;")
+			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
+			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth");
+		Check(Has(flux, "if (past < 1.0f && flow * down > carried / (1.0f - past))") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
+			"just past a fall the flow is held to what the fall carried, and nowhere faster than the ceiling");
+		Check(Has(flux, "net[k] = piped[k] > 0.5f ? sentMe[k] - sentBack[kBack[k]] : 0.0f;") && Has(flux, "float after = far.has > 0.5f ? sentOn[k] - sentFar[kBack[k]] : 0.0f;")
+			&& Has(flux, "float before = -net[kBack[k]];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
+			"a pair's flow of the last step is what one end sent less what the other sent back, for this pair and the two in line with it");
+		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
+		Check(Has(card, "{ 6, card.sheet1On ? card.flux1[last] : nullptr }, { 7, card.sheet1On ? card.next1 : nullptr } }, 1, flow0, 4))")
+			&& Has(card, "{ 6, card.flux[last] }, { 7, card.next } }, 1, flow1, 4))") && Has(card, "float const keeps = inputs.fluxKeeps ? 1.0f : 0.0f;"),
+			"each sheet's flux pass is given the other sheet's last flux and table, and the step's kind");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

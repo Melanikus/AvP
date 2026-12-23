@@ -263,6 +263,8 @@ struct AvPxBuildUpCard
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
 	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // c, damp, Manning's n for the friction and the fastest a pipe sends (mm a second)
+	bool fluxKeeps = false;       // A PROOF (card_material.h, -dev -rendercardstep=inertial): the flux pass runs the step with a flow that keeps going (water_step.h)
+	float fluxCalm = 0.0f;        // and the most of that step's weighting (card_material.h kAvPxCardStepCalm)
 	float sheenFromMms = 0.0f;    // mm a second: a thin sheet at least this fast is drawn as a sheen (card_material.h)
 	float capMm = 0.0f;           // WATER: mm a cell holds at most (card_material.h capMm): the top of the colour view's depth ramp
 	float shallowCover = 0.0f;    // WATER: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)

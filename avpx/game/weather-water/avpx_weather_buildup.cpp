@@ -1817,6 +1817,8 @@ namespace
 		card.fluxDamp = (float)(AvPxCardMaterial_DampAsked() >= 0.0 ? AvPxCardMaterial_DampAsked() : numbers.damp);   // the launch word's, for a test, else the table's
 		card.fluxRoughness = (float)(AvPxCardMaterial_RoughnessAsked() >= 0.0 ? AvPxCardMaterial_RoughnessAsked() : numbers.roughness);   // the launch word's, for a test, else the table's
 		card.fluxSpeedCap = (float)numbers.speedCapMms;
+		card.fluxKeeps = card.flux && AvPxCardMaterial_StepKindAsked() == kAvPxCardStepInertial;   // a proof, by the launch word alone (card_material.h)
+		card.fluxCalm = (float)kAvPxCardStepCalm;
 		card.movingMms = (float)numbers.movingMms;
 		card.sheenFromMms = (float)numbers.sheenFromMms;
 		card.capMm = waterMaterial ? (float)numbers.capMm : 0.0f;

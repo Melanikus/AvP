@@ -219,6 +219,44 @@ inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
 	return true;
 }
 
+// THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, FOR A PROOF, -dev -rendercardstep=inertial (the whole word; "pipes" names the table's own step; anything else leaves
+// the table's, and the log says why). The table's step moves a share of the surface's drop between two cells each step, whatever the depth, so deep water on a
+// gentle slope crawls (measured: water_flow_tell.h). With the word the card's flux pass runs the step of water_step.h in its place: each pair keeps its flow,
+// gravity pushes it by the depth, a fall carries the weir's flow or what arrives. Nothing else changes: the same pictures, the same fall, lips and read.
+// It is a proof to be looked at: the table's step stays the one the game runs when the word is not given
+enum AvPxCardStepKind { kAvPxCardStepPipes = 0, kAvPxCardStepInertial = 1 };
+double const kAvPxCardStepCalm = 0.1;   // ours: the most of the new step's weighting (water_step.h calm), where the water is slow for its depth
+
+inline int &AvPxCardMaterial_StepKindAsked()
+{
+	static int kind = kAvPxCardStepPipes;
+	return kind;
+}
+
+// reads the word: exactly "inertial" or "pipes", then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadStepKind(const char *text, int *kind)
+{
+	char const *const words[2] = { "pipes", "inertial" };
+
+	for (int w = 0; text && w < 2; w++)
+	{
+		size_t at = 0;
+
+		while (words[w][at] != '\0' && text[at] == words[w][at])
+		{
+			at++;
+		}
+
+		if (words[w][at] == '\0' && (text[at] == '\0' || text[at] == ' ' || text[at] == '\t'))
+		{
+			*kind = w == 1 ? kAvPxCardStepInertial : kAvPxCardStepPipes;
+			return true;
+		}
+	}
+
+	return false;
+}
+
 // reads N: "0", or "0." and one or two digits (so 0 to 0.99), then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
 inline bool AvPxCardMaterial_ReadDamp(const char *text, double *value)
 {

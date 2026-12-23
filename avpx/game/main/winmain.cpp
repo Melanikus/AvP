@@ -1085,6 +1085,23 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
+		// THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, FOR A PROOF, -dev -rendercardstep=inertial (card_material.h; the table's step when not said or not that word; the log says which)
+		if (char const *const stepSwitch = devNumber("-rendercardstep="))
+		{
+			int kind = kAvPxCardStepPipes;
+
+			if (AvPxCardMaterial_ReadStepKind(stepSwitch + strlen("-rendercardstep="), &kind))
+			{
+				AvPxCardMaterial_StepKindAsked() = kind;
+				LogString(kind == kAvPxCardStepInertial
+					? "card material: the water's step is the one with a flow that keeps going (-rendercardstep=inertial): a proof, not the table's"
+					: "card material: the water's step is the table's (-rendercardstep=pipes)");
+			}
+			else
+			{
+				LogString("card material: -rendercardstep= takes inertial or pipes, so the water's step stays the table's");
+			}
+		}
 		// THE WATER'S CARD STEPS FOR EACH SIXTIETH OF A SECOND, -dev -rendercardsteps=N (card_material.h; 1, 2, 4, 8 or 16, the table's one step of 1/60 s when not said or not such a number; the log says which)
 		if (char const *const stepsSwitch = devNumber("-rendercardsteps="))
 		{

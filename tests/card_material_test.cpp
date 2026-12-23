@@ -378,6 +378,26 @@ int main()
 		Check(!AvPxCardMaterial_IsWater(99) && !AvPxCardMaterial_IsWater(-1), "and are not water");
 	}
 
+	printf("the launch word for the water's step with a flow that keeps going (-rendercardstep=)\n");
+	{
+		int kind = 77;
+		Check(AvPxCardMaterial_StepKindAsked() == kAvPxCardStepPipes, "not asked: the step is the table's");
+		Check(AvPxCardMaterial_ReadStepKind("inertial", &kind) && kind == kAvPxCardStepInertial, "the whole word inertial is taken");
+		Check(AvPxCardMaterial_ReadStepKind("pipes", &kind) && kind == kAvPxCardStepPipes && AvPxCardMaterial_ReadStepKind("inertial -dev", &kind) && kind == kAvPxCardStepInertial
+			&& AvPxCardMaterial_ReadStepKind("pipes\t", &kind) && kind == kAvPxCardStepPipes, "pipes names the table's; a space or a tab after the word ends it");
+		kind = 77;
+		char const *const refused[10] = { "", "inertia", "inertial2", "Inertial", " inertial", "inertial=", "pipe", "pipess", "1", "inertialpipes" };
+		bool allRefused = !AvPxCardMaterial_ReadStepKind(nullptr, &kind);
+
+		for (char const *const word : refused)
+		{
+			allRefused = allRefused && !AvPxCardMaterial_ReadStepKind(word, &kind);
+		}
+
+		Check(allRefused && kind == 77, "anything else is refused and sets nothing: a part of a word, a word with more after it, another case, an empty word, none at all");
+		Check(kAvPxCardStepCalm == 0.1, "the most of the new step's weighting is a tenth (ours)");
+	}
+
 	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }

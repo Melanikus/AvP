@@ -35,6 +35,9 @@
 // carried flow over (1 - s), s the low side's rise over half the head: whole at the edge, gone by half, so the pair does not jump as a pool reaches its ledge.
 // What that leaves, said: a level floor behind an edge can run its water up faster than a wave travels (the step cannot know better), and the rule lets what
 // arrives go over: a deep pool beside a drop passes up to twice its weir.
+// That hold also sits on every FRONT on a level floor (wet beside dry: the low side is at the edge, s is 0): the front's flow is held to the weir of the head
+// behind it, or to what arrives. A dam's breach passes 0.93 x h^1.5 where the weir is 1.70, so the hold binds nothing there; it is said so that nobody is
+// surprised to find a hold on a level floor.
 //
 // Every number comes from a level or from the card (Tao 3): a cell with no ground, no water, or a number that is none gives no flow, and nothing is divided by
 // a depth that is not there. Nothing of the game is in here.
