@@ -1056,7 +1056,34 @@ void AvPxSnowCut_Make()
 			wallsOfFloor[area.walls[w].floor].push_back((int)w);
 		}
 
-		long long wallFeet = 0, coverCount = 0;
+		// WATER UNDER COVER: where the water's two grounds meet (AvPxWaterCoverLines; none for snow) the ground does not end: the water goes on in the other mesh, and
+		// neither mesh brings its height down there. So a rim that lies along one of those lines is left out of this outline too, or what reads it (the veil's foot,
+		// snow_stream.h) would land on a taper the drawn water no longer has. The cover edges need no such care: with water the ground is built with none
+		std::map<int, std::vector<int> > meetingLinesOfFloor;
+
+		for (size_t w = 0; w < AvPxWaterCoverLines.size(); w++)
+		{
+			meetingLinesOfFloor[AvPxWaterCoverLines[w].floor].push_back((int)w);
+		}
+
+		// whether a place lies on a stretch (within 2 mm across it, along it)
+		auto const onStretch = [](FloodSnow::SnowWallFoot const &foot, float x, float z) -> bool
+		{
+			float const ex = foot.bx - foot.ax, ez = foot.bz - foot.az;
+			float const length = sqrtf(ex * ex + ez * ez);
+
+			if (!(length > 1.0f))
+			{
+				return false;
+			}
+
+			float const along = ((x - foot.ax) * ex + (z - foot.az) * ez) / length;
+			float const across = fabsf((x - foot.ax) * (-ez / length) + (z - foot.az) * (ex / length));
+
+			return along >= -2.0f && along <= length + 2.0f && across <= 2.0f;
+		};
+
+		long long wallFeet = 0, coverCount = 0, meetingLeftOut = 0;
 
 		AvPxSnowCutOutline.reserve(AvPxSnowCutRims.size());
 
@@ -1064,6 +1091,21 @@ void AvPxSnowCut_Make()
 		{
 			if (r.floor < 0 || r.floor >= source->floorCount)
 			{
+				continue;
+			}
+
+			// (a rim along a line where the water's two grounds meet: no end, left out)
+			auto const meeting = meetingLinesOfFloor.find(r.floor);
+			bool alongAMeetingLine = false;
+
+			for (size_t k = 0; meeting != meetingLinesOfFloor.end() && k < meeting->second.size() && !alongAMeetingLine; k++)
+			{
+				alongAMeetingLine = onStretch(AvPxWaterCoverLines[(size_t)meeting->second[k]], 0.5f * (r.ax + r.bx), 0.5f * (r.az + r.bz));
+			}
+
+			if (alongAMeetingLine)
+			{
+				meetingLeftOut++;
 				continue;
 			}
 
@@ -1098,18 +1140,8 @@ void AvPxSnowCut_Make()
 					for (int index : own->second)
 					{
 						FloodSnow::SnowWallFoot const &foot = area.walls[(size_t)index];
-						float const ex = foot.bx - foot.ax, ez = foot.bz - foot.az;
-						float const length = sqrtf(ex * ex + ez * ez);
 
-						if (!(length > 1.0f))
-						{
-							continue;
-						}
-
-						float const along = ((mx - foot.ax) * ex + (mz - foot.az) * ez) / length;
-						float const across = fabsf((mx - foot.ax) * (-ez / length) + (mz - foot.az) * (ex / length));
-
-						if (along >= -2.0f && along <= length + 2.0f && across <= 2.0f)
+						if (onStretch(foot, mx, mz))
 						{
 							seg.kind = kAvPxOutlineWallFoot;
 							seg.wallHeight = foot.height;
@@ -1124,7 +1156,8 @@ void AvPxSnowCut_Make()
 		}
 
 		LogString("AvPx snow cut: the outline: " + std::to_string(AvPxSnowCutOutline.size()) + " segments on their floors' planes, " + std::to_string(coverCount) + " cover edges, " + std::to_string(wallFeet) +
-		          " with a wall's foot along them (of " + std::to_string(area.walls.size()) + " wall feet found, " + std::to_string(wallFeetRefused) + " past the cap), the rest floor ends with no same ground beyond");
+		          " with a wall's foot along them (of " + std::to_string(area.walls.size()) + " wall feet found, " + std::to_string(wallFeetRefused) + " past the cap), the rest floor ends with no same ground beyond; " +
+		          std::to_string(meetingLeftOut) + " rims left out for lying where the water's two grounds meet (of " + std::to_string(AvPxWaterCoverLines.size()) + " such stretches)");
 	}
 
 	double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)perSecond;
@@ -1235,7 +1268,13 @@ static void TellSnowBreaks()
 		}
 	};
 
-	std::unordered_map<uint64_t, std::vector<size_t> > outlineBy, openBy;
+	std::unordered_map<uint64_t, std::vector<size_t> > outlineBy, openBy, meetingBy;   // (meetingBy: the lines where the water's two grounds meet, AvPxWaterCoverLines)
+
+	for (size_t k = 0; k < AvPxWaterCoverLines.size(); k++)
+	{
+		FloodSnow::SnowWallFoot const &s = AvPxWaterCoverLines[k];
+		listInto(meetingBy, k, s.ax, s.az, s.bx, s.bz, kOnOutline);
+	}
 
 	for (size_t k = 0; k < AvPxSnowCutOutline.size(); k++)
 	{
@@ -1289,7 +1328,7 @@ static void TellSnowBreaks()
 	};
 
 	std::vector<Break> breaks;
-	long long onOutline = 0, upright = 0;
+	long long onOutline = 0, upright = 0, onMeeting = 0;
 	double breakMm = 0.0;
 	bool const probing = AvPxSnowProbe().set;
 
@@ -1317,6 +1356,22 @@ static void TellSnowBreaks()
 		if (on)
 		{
 			onOutline++;
+			continue;
+		}
+
+		// WATER UNDER COVER: an open edge along a line where the water's two grounds meet is where this ground hands over to the other one: no break, counted apart
+		auto const meeting = meetingBy.find(keyOf((int)floorf(a.x / kCell), (int)floorf(a.z / kCell)));
+
+		for (size_t k = 0; meeting != meetingBy.end() && k < meeting->second.size() && !on; k++)
+		{
+			FloodSnow::SnowWallFoot const &s = AvPxWaterCoverLines[meeting->second[k]];
+
+			on = FloodSnow::DistanceToSegment(a.x, a.z, s.ax, s.az, s.bx, s.bz) <= kOnOutline && FloodSnow::DistanceToSegment(b.x, b.z, s.ax, s.az, s.bx, s.bz) <= kOnOutline;
+		}
+
+		if (on)
+		{
+			onMeeting++;
 			continue;
 		}
 
@@ -1467,7 +1522,7 @@ static void TellSnowBreaks()
 	long long const canShow = acrossCount[kPairStep] + acrossCount[kAlongStep];
 	double const canShowMm = acrossMm[kPairStep] + acrossMm[kAlongStep];
 	LogString("AvPx snow breaks: " + std::to_string(canShow) + " THAT CAN SHOW (" + std::to_string((long long)canShowMm) + " mm: two sides over " + std::to_string((int)FloodSnow::kSeamHeight) +
-	          " mm apart in height; the aim is none); of " + std::to_string(open.size()) + " open edges in the ground, " + std::to_string(onOutline) + " on the cut's outline (where the snow ends), " +
+	          " mm apart in height; the aim is none); of " + std::to_string(open.size()) + " open edges in the ground, " + std::to_string(onOutline) + " on the cut's outline (where the snow ends), " + std::to_string(onMeeting) + " where the water's two grounds meet, " +
 	          std::to_string(breaks.size()) + " off it (" + std::to_string((long long)breakMm) + " mm in all, the rest below sight), " + std::to_string(upright) + " standing straight up (a corner pair at one place)");
 
 	std::string where = "AvPx snow breaks, where:", across = "AvPx snow breaks, what is across:";
