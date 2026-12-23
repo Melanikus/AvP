@@ -1588,7 +1588,7 @@ void AvPxBuildUp_Make()
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
 	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
-	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0, wallsStackedRefused = 0, inTheAirPastCap = 0, topsTooLong = 0;
+	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0, wallsStackedRefused = 0, inTheAirPastCap = 0, topsTooLong = 0, topsPastCellCap = 0;
 	size_t const kMostInTheAir = 1u << 16;   // the faces in the air kept for THE STACKED FACES (Tao 3: a hostile level of floating faces costs no more)
 	// the faces whose lowest edge stands in the AIR over the open ground in front (THE STACKED FACES, below, lists those that stand on a wall): the
 	// polygon, the side it is open on, its way out, its lowest edge's middle, its lowest and its top y, and the ground in front there
@@ -1963,6 +1963,7 @@ void AvPxBuildUp_Make()
 		// the top edges by the map's cells seen from above (Tao 3: a corner looks only in its own cell's, so a hostile level's many edges cost no more
 		// than a cell's): each edge in every cell its box (grown 10 mm) touches, at most kMostCellsAnEdge cells; a longer edge is counted and not looked along
 		int const kMostCellsAnEdge = 64;
+		size_t const kMostTopsACell = 256;   // and at most this many edges a cell: a hostile pile through one place costs no more (the rest counted, not looked along there)
 		std::map<std::pair<long long, long long>, std::vector<uint32_t>> topsInCell;
 		auto const cellOf = [cell](double v, double origin) -> long long
 		{
@@ -1996,7 +1997,16 @@ void AvPxBuildUp_Make()
 				{
 					for (long long cx = cx0; cx <= cx1; cx++)
 					{
-						topsInCell[{ cx, cz }].push_back((uint32_t)(tops.size() - 1));
+						std::vector<uint32_t> &bucket = topsInCell[{ cx, cz }];
+
+						if (bucket.size() < kMostTopsACell)
+						{
+							bucket.push_back((uint32_t)(tops.size() - 1));
+						}
+						else
+						{
+							topsPastCellCap++;
+						}
 					}
 				}
 			}
@@ -2998,7 +3008,7 @@ void AvPxBuildUp_Make()
 		LogString("AvPx build-up: of " + std::to_string(inTheAir.size()) + " steep faces whose lowest edge stands more than 50 cm over the open ground in front, " + std::to_string(wallsStacked) +
 		          " stand on a wall and are listed (stacked), " + std::to_string(wallsStackedRefused) + " stand on one but are refused (a tiny step, by a door), " +
 		          std::to_string(wallsStackedPastCap) + " stand on one past the walls' cap, " + std::to_string(leftCount) + " are on none and get no side snow (a fascia, a face over a gap); " + std::to_string(inTheAirPastCap) +
-		          " more past the cap of " + std::to_string(kMostInTheAir) + " faces in the air, " + std::to_string(topsTooLong) + " top edges too long to look along");
+		          " more past the cap of " + std::to_string(kMostInTheAir) + " faces in the air, " + std::to_string(topsTooLong) + " top edges too long to look along, " + std::to_string(topsPastCellCap) + " past a cell's cap of 256");
 		std::sort(left.begin(), left.end());
 
 		for (size_t k = 0; k < left.size() && k < 16; k++)
