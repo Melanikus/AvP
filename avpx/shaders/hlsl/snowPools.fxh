@@ -111,7 +111,7 @@ float MoundHeight(float depth, float over, float2 xz)
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
 // picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
 // snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
-// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) read it with this, or with ReadCardDepthOnGround below, which
+// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (snowStream.fxh) read it with this, or with ReadCardDepthOnGround below, which
 // leaves out the cells that are not on the place's own floor. The plain one stays for a read that has no floor to hold it to
 float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
 {
@@ -164,7 +164,7 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
 // floor and the floor never shows under a lifted sheet. v is the distance to the snow's end in mm (a ground corner's v, flood_snow_view.h; 1000 where
 // there is none). A quarter circle: 0 at the end, the full height kShoulderReach in. The ground's corners (floodSnowGround.vsh) and pixels
-// (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) all read this one, so they are one shoulder
+// (floodSnowSnow.psh) and the dusty stream's landing (snowStream.fxh) all read this one, so they are one shoulder
 static const float kShoulderReach = 360.0f;   // mm
 
 float shoulder(float v)
@@ -187,7 +187,7 @@ float PoolGate(float depth, float noise, float2 noiseSlope, float hold, float re
 
 // THE SNOW'S DRAWN TOP over its floor (mm) at a place, as the ground's corners are lifted: the mound for the depth there (MoundHeight), held by the
 // slope (hold), brought down at the snow's end (shoulder, v) and by the gate (PoolGate; 1 outside the cut). Whatever must meet the ground's top (the
-// stream's specks landing on it) reads this, so it is the ground's own
+// stream's curtain landing on it) reads this, so it is the ground's own
 float GroundLift(float depth, float noise, float hold, float v, float gate, float2 xz)
 {
     return MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz) * hold * shoulder(v) * gate;
