@@ -533,7 +533,8 @@ static int SnowPassesViewOn = 0;
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
 // (7: WATER MOTION, J's place right after SNOW ALPHA TEST when the card's material is water: the same colour view with the water as its motion map (card_material.h
-// kAvPxCardViewMotion); the card's view as it was before it, to put back)
+// kAvPxCardViewMotion); the card's view as it was before it, to put back. 8: WATER MOTION CHEVRONS, the place right after it: the motion map with a chevron in each
+// cell whose water runs (kAvPxCardViewChevrons); the same view to put back)
 static int CardViewAtStart = 0;
 
 // The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a game anyone else
@@ -15742,15 +15743,15 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		LogString("normal lines: this is a network game, so they're off");
 	}
 
-	if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
+	if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
 	{
-		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone (WATER MOTION is the same test view): the test as the run started it
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone (WATER MOTION and WATER MOTION CHEVRONS are the same test view): the test as the run started it
 		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
 	}
 
-	if (SnowPassesViewOn == 7)
+	if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
 	{
-		AvPxCardView_Mode() = CardViewAtStart;   // J's WATER MOTION place undone: the card's view as the run started it
+		AvPxCardView_Mode() = CardViewAtStart;   // J's WATER MOTION place, or the chevrons' after it, undone: the card's view as the run started it
 	}
 
 	KeepTheSnowColourViewOutOfNetworkGames();   // after the place's own restore, which puts back what the launch said
@@ -17559,9 +17560,18 @@ static void ToyShadows_Draw()
 			AvPxCardView_Mode() = kAvPxCardViewMotion;
 			ToyShadowsMode = kToyViewFinal;
 		}
-		else if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
+		else if (SnowPassesViewOn == 7 && AvPxCardWater_On())
 		{
-			if (SnowPassesViewOn == 7)
+			// WATER MOTION CHEVRONS (2026-12-23, asked for in these words, relayed: "add a water motion+chevrons please as another view mode"): the place after WATER
+			// MOTION. The same view with a chevron in each cell whose water runs (card_material.h kAvPxCardViewChevrons); what is put back is still the view from before
+			// the motion's place
+			SnowPassesViewOn = 8;
+			AvPxCardView_Mode() = kAvPxCardViewChevrons;
+			ToyShadowsMode = kToyViewFinal;
+		}
+		else if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
+		{
+			if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
 			{
 				AvPxCardView_Mode() = CardViewAtStart;   // the card's view as the run started it
 			}
@@ -17618,6 +17628,11 @@ static void ToyShadows_Draw()
 			_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION");
 			LogString("water motion: on (J): the colour test view with the water as its motion map: still water grey, running water a hue for the way it runs seen from above (red toward +x, a quarter turn on toward +z) and a brightness for its speed; J again puts the card's view back");
 		}
+		else if (SnowPassesViewOn == 8)
+		{
+			_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION CHEVRONS");
+			LogString("water motion chevrons: on (J): the water's motion map with a chevron in each cell whose water runs, pointing the way it runs, larger the faster; J again puts the card's view back");
+		}
 		else if (SnowPassesViewOn == 2)
 		{
 			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW CUT");
@@ -17645,7 +17660,7 @@ static void ToyShadows_Draw()
 		LogString(message);
 
 		// the test view puts its frame back over the HUD, the message with it: on its two places the message's band is left alone for a few seconds (snow_tint.h)
-		if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
+		if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
 		{
 			AvPxSnowAlphaTest_LeaveTheMessage();
 		}
