@@ -53,6 +53,14 @@ enum AvPxUnderCoverBetween
 	kAvPxUnderCoverDoor = 3     // a door's face where it stands shut: nothing passes (counted apart: a door can open)
 };
 
+// A DOOR'S CELL (2026-12-23): a cell whose ground under the sky is a door's moving face, with a second ground under it. While that door is open the face is gone
+// and what stood on it falls to the ground under (snowCardDoors.psh). The door's number for such a cell, 1 to most; 0 for every other cell: one that is not open
+// to the sky, one with no second ground (nothing to fall to: its water stays where it is), one whose floor is no door's, a door's number that is none
+inline int AvPxUnderCover_DoorOfCell(bool openToTheSky, bool hasSecondGround, int doorOfItsFloor, int most)
+{
+	return (openToTheSky && hasSecondGround && doorOfItsFloor >= 1 && doorOfItsFloor <= most) ? doorOfItsFloor : 0;
+}
+
 // The table and what was counted while it was made. A PLACE is a ground's number: sheet x cells + cell
 struct AvPxUnderCoverLinks
 {

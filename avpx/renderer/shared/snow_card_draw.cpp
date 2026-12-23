@@ -33,6 +33,7 @@
 #include "avpx_weather_buildup.h"
 #include "snow_card.h"
 #include "card_material.h"   // the water's flow view (the little map is larger with it)
+#include "avpx_rain_doors.h" // how shut each door is, as the rain is sent it: an open door's cells let their water fall (snowCardDoors.psh)
 #include "snow_card_draw.h"
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
@@ -84,6 +85,10 @@ namespace
 		// drawing reads, and its two flux pictures (fluxNow says which holds the last step's, as for the first sheet: the two sheets' flux always swap together)
 		IDirect3DTexture9 *cells1 = nullptr, *next1 = nullptr;
 		IDirect3DTexture9 *state1 = nullptr, *scratch1 = nullptr, *read1 = nullptr;
+		// THE DOORS' CELLS (snowCardDoors.psh): sent, one number a cell (AvPxBuildUpCard doors), when the level has any; and two pictures on the card alone that the
+		// pass writes into, one for each sheet, each then changed places with that sheet's fallen water (like for like: R32F, the map's size)
+		IDirect3DTexture9 *doors = nullptr;
+		IDirect3DTexture9 *doorAside[2] = { nullptr, nullptr };
 		IDirect3DTexture9 *flux1[2] = { nullptr, nullptr };
 		bool sheet1On = false;                // the second sheet is stepped this level
 		bool sheet1Refused = false;           // the card wouldn't make its pictures (said once): the water stays under the sky
@@ -122,6 +127,7 @@ namespace
 		if (c.scratch1) { c.scratch1->Release(); c.scratch1 = nullptr; }
 		if (c.read1) { c.read1->Release(); c.read1 = nullptr; }
 		for (int f = 0; f < 2; f++) { if (c.flux1[f]) { c.flux1[f]->Release(); c.flux1[f] = nullptr; } }
+		for (int f = 0; f < 2; f++) { if (c.doorAside[f]) { c.doorAside[f]->Release(); c.doorAside[f] = nullptr; } }
 		c.sheet1On = false;
 		c.read1Made = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
@@ -146,6 +152,7 @@ namespace
 		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.cells1) { c.cells1->Release(); c.cells1 = nullptr; }
 		if (c.next1) { c.next1->Release(); c.next1 = nullptr; }
+		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
 		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
 		c.inputsVersion = 0;
@@ -443,6 +450,52 @@ namespace
 	// sheet has no lips: its fall is its water, so state1 and scratch1 swap here.
 	// A STEP THAT FAILS PART WAY IS DROPPED WHOLE (false), and no water is made or lost by it: neither sheet's water has been written when a pass fails (the first
 	// sheet's waits for the lips, the second's swap comes after its own fall). Only the flux pictures may have moved on, and the next step reads those as momentum alone
+	// WATER FALLS THROUGH AN OPEN DOOR'S CELLS (snowCardDoors.psh says what and why), between the second sheet's fall and its swap in FluxAndFall. Each sheet's
+	// new water is drawn into a picture of its own, from the two fallen pictures as they stand; only when BOTH draws are done do the pictures change places with the
+	// fallen ones (two pointers each, nothing drawn). So a draw that fails leaves every picture that counts as it was, and the step is dropped whole, as FluxAndFall
+	// promises. Nothing is drawn while every door is shut, or on a level with no doors' cells: true, and the step goes on as it always did
+	bool DoorsLetTheirWaterFall()
+	{
+		if (!card.sheet1On || !card.doors || !card.doorAside[0] || !card.doorAside[1] || d3d.snowCardDoorsEffect == kNullEffectID)
+		{
+			return true;
+		}
+
+		// c1: which sheet the draw writes; c2 to c33: how shut each door is, as the rain is sent it this frame (a slot with no door reads shut)
+		float numbers[1 + AvPxRainDoors::kMost][4] = {};
+		bool anyOpen = false;
+
+		AvPxRainDoors_Fill(&numbers[1], AvPxRainDoors::kMost);
+
+		for (int d = 0; d < AvPxRainDoors::kMost; d++)
+		{
+			anyOpen = anyOpen || numbers[1 + d][0] < 0.5f;
+		}
+
+		if (!anyOpen)
+		{
+			return true;
+		}
+
+		numbers[0][0] = 0.0f;   // the sheet under: it takes
+
+		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
+		{
+			return false;
+		}
+
+		numbers[0][0] = 1.0f;   // the sheet the doors lie on: it gives
+
+		if (!Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch }, { 1, card.scratch }, { 2, card.doors } }, 1, &numbers[0][0], 1 + AvPxRainDoors::kMost))
+		{
+			return false;
+		}
+
+		std::swap(card.doorAside[1], card.scratch1);
+		std::swap(card.doorAside[0], card.scratch);
+		return true;
+	}
+
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;   // 0: one sheet, and a neighbour's number past the map is none
@@ -474,6 +527,12 @@ namespace
 		if (card.sheet1On)
 		{
 			if (!Pass(d3d.snowCardFallEffect, card.scratch1, { { 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[next] }, { 3, card.next1 }, { 4, card.flux[next] } }, 1, fall1, 2))
+			{
+				return false;
+			}
+
+			// an open door's cells let their water fall to the ground under them, after both falls and before the second sheet's water is swapped in
+			if (!DoorsLetTheirWaterFall())
 			{
 				return false;
 			}
@@ -651,6 +710,8 @@ namespace
 			bool const under = inputs.cells1.size() == inputs.cells.size() && inputs.next1.size() == inputs.cells.size();
 			card.cells1 = under ? Send(device, card.cellsX, card.cellsZ, 4, inputs.cells1.data()) : nullptr;
 			card.next1 = under && card.cells1 ? Send(device, card.cellsX, card.cellsZ, 4, inputs.next1.data()) : nullptr;
+			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
+			card.doors = (under && card.next1 && inputs.doors.size() * 4u == inputs.cells.size()) ? Send(device, card.cellsX, card.cellsZ, 1, inputs.doors.data()) : nullptr;
 			card.inputsVersion = inputs.version;
 
 			if (!card.cells || !card.lips)
@@ -835,6 +896,26 @@ void AvPxSnowCard_Step()
 
 	card.sheet1On = card.fluxOn && card.cells1 && card.next1 && card.state1 && card.scratch1 && card.read1 && card.flux1[0] && card.flux1[1];
 	card.read1Made = false;
+
+	// the doors' two pictures, with the second sheet and only when the level has doors' cells and the pass loaded; without them an open door's water stays on its face
+	if (card.sheet1On && card.doors && d3d.snowCardDoorsEffect != kNullEffectID && !(card.doorAside[0] && card.doorAside[1]))
+	{
+		for (int f = 0; f < 2; f++)
+		{
+			if (!card.doorAside[f])
+			{
+				card.doorAside[f] = MakeTarget(device, card.cellsX, card.cellsZ);
+			}
+		}
+
+		if (!(card.doorAside[0] && card.doorAside[1]))
+		{
+			for (int f = 0; f < 2; f++) { if (card.doorAside[f]) { card.doorAside[f]->Release(); card.doorAside[f] = nullptr; } }
+		}
+
+		LogString(std::string("AvPx card material: water under cover: the doors' cells are on the card") + ((card.doorAside[0] && card.doorAside[1]) ? ": an open door's water falls to the ground under it"
+			: ", but the card wouldn't make the pass's two pictures, so an open door's water stays on its faces"));
+	}
 
 	Kept kept;
 

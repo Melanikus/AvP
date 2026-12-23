@@ -15,6 +15,7 @@
 #include "card_material.h"   // the card build-up's material, snow or water: the steps' numbers
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "module_lid.h"    // a module's lid, and which modules can have one
+#include "avpx_rain_doors.h"   // AvPxRainDoors::kMost: the doors a level's weather follows
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 #include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
@@ -1845,6 +1846,29 @@ namespace
 				{
 					card.next1[i] = (float)underCover.links.next[cells * 4u + i];
 				}
+
+				// THE DOORS' CELLS (water_under_cover.h AvPxUnderCover_DoorOfCell): where a door's moving face is the ground under the sky and a ground lies under it
+				long long doorCells = 0;
+
+				card.doors.assign(cells, 0.0f);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					int const floor = c < m.floor.size() ? m.floor[c] : -1;
+					int const itsDoor = (floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size()) ? AvPxBuildUpFloors[(size_t)floor].door : 0;
+					int const door = AvPxUnderCover_DoorOfCell(m.open[c] != 0, underCover.has1[c] != 0, itsDoor, AvPxRainDoors::kMost);
+
+					card.doors[c] = (float)door;
+					doorCells += door != 0 ? 1 : 0;
+				}
+
+				if (doorCells == 0)
+				{
+					card.doors.clear();
+				}
+
+				LogString("AvPx card material: water under cover: " + std::to_string(doorCells) + " cells have a door's moving face for their ground under the sky and a ground under it: while that door "
+					"is open, the water on the face falls to the ground under (snowCardDoors.psh)");
 			}
 		}
 
@@ -2255,6 +2279,7 @@ void AvPxBuildUp_Make()
 				f.faceY = face[1];
 				f.faceZ = face[2];
 				f.cells = 0;
+				f.door = p.door;   // a door's moving face at its shut place is a floor like any other while the door is shut; the card lets its water fall when it opens
 				f.seenFromBelow = fromBelow ? 1 : 0;
 				floorsFromBelow += fromBelow ? 1 : 0;
 				entry = (int)AvPxBuildUpFloors.size();

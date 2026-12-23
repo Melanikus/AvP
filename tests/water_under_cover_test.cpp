@@ -394,6 +394,24 @@ int main()
 			"each sheet's fall reads this step's flux of both sheets");
 		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch1,", "card.scratch1 = card.state1;", "card.state1 = fallen;" }),
 			"the second sheet's water is swapped in only after its fall, the last pass of the four");
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch1,", "if (!DoorsLetTheirWaterFall())", "card.scratch1 = card.state1;" }),
+			"an open door's cells let their water fall after both falls and before the second sheet's water is swapped in");
+
+		std::string const doorsFall = Between(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "\tbool DoorsLetTheirWaterFall()\n", "\n\t}\n");
+
+		Check(OnceEachInOrder(doorsFall, { "Pass(d3d.snowCardDoorsEffect, card.doorAside[1], { { 0, card.scratch1 }, { 1, card.scratch }, { 2, card.doors } }", "Pass(d3d.snowCardDoorsEffect, card.doorAside[0], { { 0, card.scratch }, { 1, card.scratch }, { 2, card.doors } }",
+			"std::swap(card.doorAside[1], card.scratch1);", "std::swap(card.doorAside[0], card.scratch);" }),
+			"both of its draws read the first sheet's water before either picture changes places, so what one sheet loses the other gets; and nothing changes places until both are drawn");
+		Check(doorsFall.find("card.state") == std::string::npos && doorsFall.find("card.read") == std::string::npos, "it writes into pictures of its own: a draw that fails leaves each sheet's kept water, and what the drawing reads, as they were");
+	}
+
+	printf("a door's cell (the water on an open door's face falls to the ground under it)\n");
+	{
+		Check(AvPxUnderCover_DoorOfCell(true, true, 1, 32) == 1 && AvPxUnderCover_DoorOfCell(true, true, 32, 32) == 32, "a cell open to the sky on a door's face, with a ground under it: that door's cell");
+		Check(AvPxUnderCover_DoorOfCell(true, false, 1, 32) == 0, "with no ground under it there is nothing to fall to: no door's cell, its water stays");
+		Check(AvPxUnderCover_DoorOfCell(false, true, 1, 32) == 0, "a cell that is not open to the sky: none");
+		Check(AvPxUnderCover_DoorOfCell(true, true, 0, 32) == 0, "a floor that is no door's: none");
+		Check(AvPxUnderCover_DoorOfCell(true, true, 33, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, -1, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, 2147483647, 32) == 0, "a door's number past the most, or under 1: none (Tao 3: the number comes from the level)");
 	}
 
 	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");

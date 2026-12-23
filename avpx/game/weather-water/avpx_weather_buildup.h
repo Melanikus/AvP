@@ -94,6 +94,7 @@ struct AvPxBuildUpFloor
 	int faceX, faceY, faceZ;     // the way it faces, in 1/1000 (y down: flat is 0, -1000, 0)
 	int cells;                   // how many open cells, in every map, landed on it
 	uint8_t outer[kAvPxBuildUpFloorMostCorners];   // per edge (corner i to i + 1): 1 where the snow ends (no other floor lies along it), 0 a seam
+	int door = 0;                // the door whose moving face this floor is, at its shut place (the level's own number, 1 up; AlienWaysPolygon::door); 0: no door's
 	int seenFromBelow;           // 1: a one-sided roof met on its back (the game draws it only from below; its corners wind the other way): the
 	                             // facing above is still its top side's, and the water or snow on it must be drawn on that top side
 };
@@ -245,6 +246,9 @@ struct AvPxBuildUpCard
 	std::vector<float> next;      // WATER by the flux: four numbers a cell: the cell its water passes to toward +x, -x, +z, -z (a cell's number; -1 for none): the table
 	                              // of neighbours (water_under_cover.h), which the flux and the fall read in place of "the cell beside". Empty for snow and the pair rule.
 	                              // With a second sheet (below) a neighbour's number is sheet x cells + cell, in both tables
+	std::vector<float> doors;     // WATER UNDER COVER: one number a cell: the door (1 to AvPxRainDoors::kMost) whose moving face is the cell's ground under the sky, where the
+	                              // cell has a second ground under it (water_under_cover.h AvPxUnderCover_DoorOfCell); 0 for every other cell. Empty: no such cell this level.
+	                              // While that door is open the card moves the face's water to the ground under it (snowCardDoors.psh)
 	std::vector<float> cells1;    // WATER UNDER COVER (water_under_cover.h), with the flux: THE SECOND SHEET's cells, four numbers a cell as `cells`: 1 where the cell has a
 	                              // ground under cover (else 0), 0 (no rain falls there), the most it holds (mm), its ground's y (the first sheet's where it has none, so a
 	                              // read blended across its edge stays on one ground). Empty: one sheet, as before

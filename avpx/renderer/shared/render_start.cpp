@@ -262,6 +262,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardFluxEffect = d3d.effectSystem->Add("snowCardFlux", "shadowBlur.vsh", "snowCardFlux.psh", d3d.mainDecl);
 	d3d.snowCardWavesEffect = d3d.effectSystem->Add("snowCardWaves", "shadowBlur.vsh", "snowCardWaves.psh", d3d.mainDecl);
 	d3d.snowCardShedEffect = d3d.effectSystem->Add("snowCardShed", "shadowBlur.vsh", "snowCardShed.psh", d3d.mainDecl);
+	d3d.snowCardDoorsEffect = d3d.effectSystem->Add("snowCardDoors", "shadowBlur.vsh", "snowCardDoors.psh", d3d.mainDecl);   // a folder without it: an open door's water stays on its faces
 	// the dusty stream's curtains over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
 	d3d.snowCurtainEffect = d3d.effectSystem->Add("snowCurtain", "floodSnowCurtain.vsh", "floodSnowCurtain.psh", d3d.snowCurtainDecl);
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
