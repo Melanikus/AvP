@@ -67,6 +67,19 @@ void CustomMaps_StopChecking(void);
 int CustomMaps_Count(void);
 const char *CustomMaps_Name(int which);
 
+// A TEST RUN'S MAP WITH MULTIPLAYER STARTS (added 2026-12-23 for the AvP port). The list leaves out every map that has a multiplayer start
+// (level_kind.h), and for a player it always does. A test run started with the -dev word may name ONE such map (the hudson's custommap= with
+// mapstarts=any), and that one map is then listed with the rest for as long as the game runs, so the run starts it the way the page starts any
+// map. Nothing else changes for it: the same rule for its name, the same sizes, the same unpacker, the same read of the file as hostile input,
+// and a named map that can't be read is left out with its line in the log like any other. The first time it is listed the log says so.
+// False, with nothing changed, without the -dev word (devWordGiven) or for a name that breaks the rule (custom_map_name.h).
+// The list is made again by the caller afterwards (CustomMaps_Find). Nothing switches it off: a test run ends with the game.
+bool CustomMaps_ATestRunAlsoLists(const char *name, size_t room, bool devWordGiven);
+
+// Whether the custom map being played is that one. Its level may have no single-player start, and the level loader then starts the player at
+// one of its multiplayer starts (projload.cpp, StartAtAMultiplayerStart).
+bool CustomMaps_PlayingATestRunsMap(void);
+
 // Which of them has this name, in any case, or -1. The name is checked against the rule first, and only ever compared with the list: it's
 // never used to build a path itself.
 int CustomMaps_Named(const char *name, size_t room);

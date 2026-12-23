@@ -284,7 +284,7 @@ static Bytes Packed(const Bytes &level)
 
 static const char *const kFiles[] = { "Ab.rif", "A_b.rif", "Gamma.rif", "Delta.rif", "Short.rif", "Huge.rif", "Bigpack.rif", "a.b.rif",
 	"Epsilon.rif", "Zeta.rif", "Eta.rif", "Nomemory.rif", "Nomemory1.rif", "Nomemory2.rif", "Nomemory3.rif", "Nomemory4.rif", "Nomemory5.rif",
-	"Nomemory6.rif", "Aaa.rif", "Bee.rif", "Cee.rif", "Dee.rif", "Eee.rif", "Zzz.rif", "A0a.rif" };
+	"Nomemory6.rif", "Aaa.rif", "Bee.rif", "Cee.rif", "Dee.rif", "Eee.rif", "Zzz.rif", "A0a.rif", "Omega.rif" };
 
 // The folder is made beside the program, wherever that is (the program's own path is the first thing it's given), and the test
 // works from inside it, as the game works from inside its own folder.
@@ -498,6 +498,66 @@ static void TestTheSessionsChecks()
 	CustomMaps_Find();
 
 	Check(CustomMaps_Count() == 2 && CustomMaps_Named("Gamma", 6) == -1, "and changed back, it's left out again");
+}
+
+// A TEST RUN'S MAP WITH MULTIPLAYER STARTS (custom_maps.h). Last of the tests: nothing switches it off again.
+static void TestATestRunsMap()
+{
+	puts("A test run's map with multiplayer starts:");
+
+	CustomMaps_Find();
+	int const before = CustomMaps_Count();
+
+	Check(CustomMaps_Named("Gamma", 6) == -1 && !CustomMaps_PlayingATestRunsMap(), "before any test run asks, a multiplayer map isn't listed and none is played");
+
+	Check(!CustomMaps_ATestRunAlsoLists("Gamma", 6, false), "without the -dev word the ask is refused");
+	CustomMaps_Find();
+	Check(CustomMaps_Count() == before && CustomMaps_Named("Gamma", 6) == -1, "and the list is what it was");
+
+	Check(!CustomMaps_ATestRunAlsoLists("..\\Gamma", 9, true) && !CustomMaps_ATestRunAlsoLists("Gamma.rif", 10, true) && !CustomMaps_ATestRunAlsoLists("", 1, true),
+	      "a name that breaks the rule is refused, with the -dev word too");
+	CustomMaps_Find();
+	Check(CustomMaps_Count() == before && CustomMaps_Named("Gamma", 6) == -1, "and the list is what it was");
+
+	// a second multiplayer map, never named, and a named one that can't be read
+	Write("avp_rifs\\Custom\\Omega.rif", Level(true));
+
+	Check(CustomMaps_ATestRunAlsoLists("gamma", 6, true), "with the -dev word and a good name, in any case, the ask is taken");
+	mapFilesOpened = 0;
+	CustomMaps_Find();
+
+	int const gamma = CustomMaps_Named("Gamma", 6);
+
+	Check(CustomMaps_Count() == before + 1 && gamma >= 0, "the named map is listed with the rest, and nothing else is added");
+	Check(CustomMaps_Named("Omega", 6) == -1 && !LogMentions("Omega"), "another multiplayer map, not named, is still left out without a word");
+	Check(LogSays("Gamma", "is listed for this test run alone"), "the log says the named map is listed for the test run");
+	Check(mapFilesOpened == 1, "only the new file was read: the named map was listed from the check made of it before (" + std::to_string(mapFilesOpened.load()) + " opened)");
+
+	size_t const linesBefore = logLines.size();
+	CustomMaps_Find();
+	Check(logLines.size() == linesBefore, "and it says so once, however often the list is made");
+
+	Check(CustomMaps_SetLevelToLoad(gamma) && std::string(LevelName) == "Custom/Gamma", "it is started as any listed map is");
+	CustomMaps_SetPlaying(true);
+	Check(CustomMaps_PlayingATestRunsMap(), "and while it's played the level loader is told it is the test run's map");
+	CustomMaps_SetPlaying(false);
+	Check(!CustomMaps_PlayingATestRunsMap(), "and not once nothing is played");
+
+	Check(CustomMaps_SetLevelToLoad(CustomMaps_Named("Ab", 3)), "another map started");
+	CustomMaps_SetPlaying(true);
+	Check(!CustomMaps_PlayingATestRunsMap(), "is not the test run's map");
+	CustomMaps_SetPlaying(false);
+
+	// the named map's file is now one that isn't a level: it is left out like any other, with its line
+	static const char notALevel[] = "this is not a level file at all, though a test run named it";
+
+	Write("avp_rifs\\Custom\\Gamma.rif", notALevel, sizeof(notALevel) - 1);
+	CustomMaps_Find();
+	Check(CustomMaps_Named("Gamma", 6) == -1 && CustomMaps_Count() == before && LogSays("Gamma", "isn't a level file"),
+	      "a named map that can't be read is left out like any other, and the log says why");
+
+	Write("avp_rifs\\Custom\\Gamma.rif", Level(true));
+	remove("avp_rifs\\Custom\\Omega.rif");
 }
 
 // Takes the maps the checking thread has checked, as the page does each frame (here each millisecond), until it's done, for at most
@@ -907,6 +967,7 @@ int main(int argc, char **argv)
 	TestTheChoiceKept();
 	TestTheChoiceRemembered();
 	TestTheChoiceMovedWhileFilling();
+	TestATestRunsMap();
 
 	Check(!CustomMaps_Playing(), "nothing is being played until a map is started");
 	CustomMaps_SetPlaying(true);

@@ -506,6 +506,21 @@ static void TestBadPlans()
 	Refused("-hudson level=derelict frames=5 custommap=My_map menuread=", kHudsonRefusedMenuReadValue);
 	Refused("-hudson level=derelict frames=5 menuread=all", kHudsonRefusedMenuReadWithoutCustomMap);
 	Refused("-hudson level=derelict frames=5 custommap=My_map menuread=all menuread=all", kHudsonRefusedAskedTwice);
+
+	// mapstarts=any (2026-12-23): custommap= may name a map with multiplayer starts
+	{
+		HudsonPlan plan;
+
+		Check(HudsonPlan_Read("-hudson level=derelict frames=5 custommap=My_map mapstarts=any", &plan) == 0 && plan.mapStartsAny && strcmp(plan.customMap, "My_map") == 0,
+			"mapstarts=any with custommap=: the map may be one with multiplayer starts");
+		Check(HudsonPlan_Read("-hudson level=derelict frames=5 custommap=My_map", &plan) == 0 && !plan.mapStartsAny, "and without the word it may not");
+	}
+
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=yes", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=anything", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 mapstarts=any", kHudsonRefusedMapStartsWithoutCustomMap);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=any mapstarts=any", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=derelict frames=5 levelstart=9", kHudsonRefusedLevelStart);
 	Refused("-hudson level=derelict frames=5 levelstart=601", kHudsonRefusedLevelStart);
 	Refused("-hudson level=derelict frames=5 levelstart=0", kHudsonRefusedLevelStart);

@@ -124,6 +124,8 @@
 #include "surface_normals.h"
 #include "shadow_reach.h"
 #include "level_file_name.h"
+#include "custom_maps.h"     // CustomMaps_PlayingATestRunsMap: a test run's map may have no single-player start
+#include "test_run_start.h"  // and then the player starts at one of its multiplayer starts
 #include "model_needs.h"
 #include <string>
 #include "track.h"
@@ -200,6 +202,58 @@ void setup_preplaced_decals(File_Chunk *fc, Environment_Data_Chunk *edc);
 // Functions which operate on RIFFHANDLEs
 /////////////////////////////////////////
 
+static_assert(kTestRunStartFlag == AVPGENFLAG_MULTIPLAYERSTART && kTestRunStartForMarine == AVPGENFLAG_AVPGAMEMODEMARINE &&
+              kTestRunStartForAlien == AVPGENFLAG_AVPGAMEMODEALIEN && kTestRunStartForPredator == AVPGENFLAG_AVPGAMEMODEPREDATOR,
+              "test_run_start.h tells a multiplayer start by the level format's own flags");
+
+// A TEST RUN'S MAP WITH NO SINGLE-PLAYER START (added 2026-12-23 for the AvP port). The player is put at the map's first multiplayer start for
+// the species played, or for want of one at its first multiplayer start of any (test_run_start.h says which). The place is held to the level's
+// limits as every place read from a level is. The facing is the one number a generator has, a turn about the upright, made into the player's
+// facing the way a multiplayer game makes it (pldnet.cpp). A map that has neither kind of start stays at 0, 0, 0, and the log says so.
+static void StartAtAMultiplayerStart(Chunk_With_Children *objects)
+{
+	uint32_t const speciesFlag = AvP.PlayerType == I_Alien ? kTestRunStartForAlien : AvP.PlayerType == I_Predator ? kTestRunStartForPredator : kTestRunStartForMarine;
+	List<Chunk *> generators;
+	AVP_Generator_Chunk *best = 0;
+	int bestIs = kTestRunStartNot;
+
+	objects->lookup_child("AVPGENER", generators);
+
+	for (LIF<Chunk *> each(&generators); !each.done(); each.next())
+	{
+		AVP_Generator_Chunk *const generator = (AVP_Generator_Chunk *)each();
+		int const howGood = TestRunStart_HowGood(generator->type, (uint32_t)generator->flags, speciesFlag);
+
+		if (TestRunStart_Takes(bestIs, howGood))
+		{
+			best = generator;
+			bestIs = howGood;
+		}
+	}
+
+	if (!best)
+	{
+		LogString("level: this test run's map has no single-player start and no multiplayer start, so the player starts at 0, 0, 0");
+		return;
+	}
+
+	PlayerStartLocation.vx = ScaledWithin(best->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	PlayerStartLocation.vy = ScaledWithin(best->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	PlayerStartLocation.vz = ScaledWithin(best->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+
+	EULER turn;
+
+	turn.EulerX = 0;
+	turn.EulerY = best->orientation & 4095;
+	turn.EulerZ = 0;
+	CreateEulerMatrix(&turn, &PlayerStartMat);
+	TransposeMatrixCH(&PlayerStartMat);
+
+	LogString(std::string("level: this test run's map has no single-player start, so the player starts at its first multiplayer start ") +
+	          (bestIs == kTestRunStartThisSpecies ? "for the species played" : "of any (it has none for the species played)") + ": " +
+	          std::to_string(PlayerStartLocation.vx) + ", " + std::to_string(PlayerStartLocation.vy) + ", " + std::to_string(PlayerStartLocation.vz));
+}
+
 void setup_start_position(RIFFHANDLE h)
 {
 	Chunk *pChunk = h->envd->lookup_single_child("SPECLOBJ");
@@ -243,7 +297,13 @@ void setup_start_position(RIFFHANDLE h)
 		PlayerStartMat.mat31=0;
 		PlayerStartMat.mat32=0;
 		PlayerStartMat.mat33=65536;
-	}	
+
+		// only a test run's own map is ever given another start: every other level starts where it always has
+		if (pChunk && CustomMaps_PlayingATestRunsMap())
+		{
+			StartAtAMultiplayerStart((Chunk_With_Children *)pChunk);
+		}
+	}
 }
 
 void setup_paths(RIFFHANDLE h)

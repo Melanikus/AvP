@@ -2,6 +2,9 @@
 // Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten).
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   the largest file listed is the largest the level loader reads, one number for both (level_file_sum.h)
+// Modified 2026-12-23 for the AvP port:
+//   a test run started with the -dev word may name one map with multiplayer starts, which is then listed too (custom_maps.h, A TEST RUN'S MAP
+//   WITH MULTIPLAYER STARTS; CustomMaps_ATestRunAlsoLists, ListTheMap)
 // Modified 2026-12-14 for the AvP port:
 //   the page's choice is kept by the map's name, not its number, as the list is made again (CustomMaps_StartFindingKeeping, CustomMaps_RememberChoice,
 //   and the player's move of the slider while the list still fills: CustomMaps_ChoiceIs)
@@ -335,6 +338,34 @@ static void KeepTheCheck(const CustomMapCheck &check)
 	checksThisSession[SessionKey(check.name)] = check;
 }
 
+// A TEST RUN'S MAP WITH MULTIPLAYER STARTS (custom_maps.h): its name, which passed the rule, or nothing for none. Only the game's thread touches it.
+static char testRunsMap[kCustomMapNameMost + 1] = { 0 };
+
+bool CustomMaps_ATestRunAlsoLists(const char *name, size_t room, bool devWordGiven)
+{
+	if (!devWordGiven || !CustomMapName_IsSafe(name, room))
+	{
+		return false;
+	}
+
+	// a name that passed the rule is at most kCustomMapNameMost letters, so it fits with its end
+	strncpy(testRunsMap, name, kCustomMapNameMost);
+	testRunsMap[kCustomMapNameMost] = 0;
+
+	return true;
+}
+
+// In any case, because Windows takes Map.rif and map.rif for the same file
+static bool IsTheTestRunsMap(const char *name)
+{
+	return testRunsMap[0] != 0 && _stricmp(testRunsMap, name) == 0;
+}
+
+bool CustomMaps_PlayingATestRunsMap(void)
+{
+	return playingACustomMap && IsTheTestRunsMap(playingName);
+}
+
 // A checked map goes on the list when it's made for single player. One that can't be used is said in the log, once however often it's checked.
 static void ListTheMap(const CustomMapCheck &check)
 {
@@ -346,7 +377,13 @@ static void ListTheMap(const CustomMapCheck &check)
 
 	if (check.kind == kLevelKindMultiplayer)
 	{
-		return; // a multiplayer map, which is listed where multiplayer maps are, and isn't worth a line here
+		if (!IsTheTestRunsMap(check.name))
+		{
+			return; // a multiplayer map, which is listed where multiplayer maps are, and isn't worth a line here
+		}
+
+		// the one map a test run named: listed, and said, so no log of such a run reads as a player's list
+		SayOnce(std::string("custom maps: ") + check.name + " has multiplayer starts, and is listed for this test run alone (mapstarts=any)");
 	}
 
 	CustomMapEntry entry;

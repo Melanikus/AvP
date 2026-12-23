@@ -210,6 +210,8 @@ const char *const kHudsonRefusedSiegeFarTooLong = "siegefar= has a room name tha
 const char *const kHudsonRefusedCustomMapEmpty = "custommap= has no map name";
 const char *const kHudsonRefusedCustomMapName = "custommap= isn't a name a custom map can have (see custom_map_name.h)";
 const char *const kHudsonRefusedMenuReadValue = "menuread= can only be all";
+const char *const kHudsonRefusedMapStartsValue = "mapstarts= can only be any";
+const char *const kHudsonRefusedMapStartsWithoutCustomMap = "mapstarts=any is about the custom map a run plays, so it needs custommap=";
 const char *const kHudsonRefusedMenuReadWithoutCustomMap = "menuread=all reads the Custom maps page, so it needs custommap=";
 const char *const kHudsonRefusedLevelStart = "levelstart= is a whole number of seconds from 10 to 600";
 const char *const kHudsonRefusedSiegeFarCharacter = "siegefar= has a character a room name can't have here: write a space as _";
@@ -1036,6 +1038,7 @@ struct HudsonWordsRead
 	bool seenSiegeFar = false;
 	bool seenCustomMap = false;
 	bool seenMenuRead = false;
+	bool seenMapStarts = false;
 	bool seenLevelStart = false;
 	bool seenScreen = false;
 	bool seenWindowSlot = false;
@@ -2874,6 +2877,24 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 			return kHudsonRefusedCustomMapName;
 		}
 	}
+	// mapstarts=any (added 2026-12-23): the one value, so that a word nobody meant can't switch it on. Whether the game was started with its
+	// -dev word, which this needs, is for the game to say as the run starts (hudson.cpp): the plan only reads the run's own words.
+	else if (WordIs(place, nameLength, "mapstarts"))
+	{
+		if (seenMapStarts)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenMapStarts = true;
+
+		if (!WordIs(value, valueLength, "any"))
+		{
+			return kHudsonRefusedMapStartsValue;
+		}
+
+		plan->mapStartsAny = true;
+	}
 	// menuread=all (#229, Frost 2026-11-27): the one value, so that a word nobody meant can't switch it on
 	else if (WordIs(place, nameLength, "menuread"))
 	{
@@ -3753,6 +3774,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->menuReadAll && !plan->customMap[0])
 	{
 		return kHudsonRefusedMenuReadWithoutCustomMap;
+	}
+
+	if (plan->mapStartsAny && !plan->customMap[0])
+	{
+		return kHudsonRefusedMapStartsWithoutCustomMap;
 	}
 
 	if ((plan->coop || plan->coopWalk || (plan->coopEndSeconds != 0 && !plan->listPlaceAsked && !plan->customMap[0])) && plan->netMode == kHudsonNetNone)

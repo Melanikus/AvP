@@ -1133,12 +1133,26 @@ int Hudson_CheckBeforeStarting()
 			return kHudsonExitBadArguments;
 		}
 
+		// mapstarts=any: the named map may be one with multiplayer starts, which the list then takes too, for this run of the game alone, and only
+		// when the game was started with its -dev word (custom_maps.h, A TEST RUN'S MAP WITH MULTIPLAYER STARTS). Every check the list makes stays.
+		if (plan.mapStartsAny)
+		{
+			extern int DevMode;
+
+			if (!CustomMaps_ATestRunAlsoLists(plan.customMap, sizeof(plan.customMap), DevMode != 0))
+			{
+				WriteResult("mapstarts=any is a test word, so the game has to be started with -dev", kHudsonExitBadArguments);
+				return kHudsonExitBadArguments;
+			}
+		}
+
 		CustomMaps_Find();
 		customMapPlace = CustomMaps_Named(plan.customMap, sizeof(plan.customMap));
 
 		if (customMapPlace < 0)
 		{
-			WriteResult("custommap= isn't one of the custom maps made for single player in avp_rifs/Custom", kHudsonExitNoSuchLevel);
+			WriteResult(plan.mapStartsAny ? "custommap= isn't one of the custom maps in avp_rifs/Custom that can be read (mapstarts=any)"
+			                              : "custommap= isn't one of the custom maps made for single player in avp_rifs/Custom", kHudsonExitNoSuchLevel);
 			return kHudsonExitNoSuchLevel;
 		}
 
