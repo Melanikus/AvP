@@ -42,16 +42,16 @@ struct AvPxSnowStreamLip
 static const float kAvPxSnowStreamDrift = 120.0f;
 
 // THE EDGE WALK (asked for in these words, relayed: "It doesn't get the drip everywhere it should"). A lip on its own stretch sits on its 1 m cell's SIDE, and
-// the hard-angle test asks the ground 20 mm in from that side; where the high floor ends INSIDE the cell, that point is already on the low ground, so a real
-// drop failed the test (about 1323 of 3040 lips in Stranded, by an offline replay). So the lip's edge is looked for by walking out from where the build-up
+// the hard-angle test asks the ground 20 mm in from that side; where the high floor really ends inside its cell, or just past the side, that point is on the
+// low ground or the edge is not at the side, so a real drop could fail the test. So the lip's edge is looked for by walking out from where the build-up
 // took the cell's ground: a step at a time along the way out, a FALL is a step whose ground lies more than kAvPxSnowEdgeFall below the step before it (y grows
 // down), or where no ground is found; the edge is the step BEFORE the fall, at its own height; if the hard-angle test passes there, that is the edge. If it
 // does not (a kerb: the ground goes down a little, and on), the walk goes on, so a kerb never hides the real drop behind it. No fall that passes: the lip stays
-// as it was (the old test at the cell's side).
+// as it was (the old test at the cell's side). A slope cell never passes: a drop of 10 cm in 5 cm is over 63 degrees, which no floor is.
 // The numbers are ours (2026-12-22). The walk is pure (the ground and the test are handed in), so a test can try it on made-up ground.
 static const double kAvPxSnowEdgeStep = 50.0;         // mm: how far each step goes out
 static const double kAvPxSnowEdgeFall = 100.0;        // mm: a step this much below the one before is a fall
-static const double kAvPxSnowEdgeBeyond = 50.0;       // mm: the walk goes this far past the cell's side (the floor may end just outside the cell)
+static const double kAvPxSnowEdgeReachCells = 0.5;    // how far out the walk goes past the cell's side, in cells: to the low cell's middle, where the build-up took its ground
 static const double kAvPxSnowEdgeStartWithin = 5.0;   // mm: the start's ground must lie within this of the lip's own (high) height
 static const double kAvPxSnowEdgeStartX = 7.3;        // mm: the start is the cell's middle plus this and kAvPxSnowEdgeStartZ, where the build-up took the cell's ground
 static const double kAvPxSnowEdgeStartZ = 3.1;
@@ -65,11 +65,12 @@ struct AvPxSnowEdgeWalk
 	double x, z, y;
 };
 
-// startX, startZ: where the walk starts; highY: the lip's own height there; outX, outZ: the unit way out; toSide: how far along it to the cell's side (mm).
+// startX, startZ: where the walk starts; highY: the lip's own height there; outX, outZ: the unit way out; reach: how far out it goes (mm).
 // groundAt(x, z, &y): the ground's height there, false when there is none. dropsAway(x, z, y, outX, outZ): the hard-angle test at an edge (x, z) of height y.
-// The ground is asked at most 1 + kAvPxSnowEdgeMostSteps times; a toSide that is not a number or under 0 walks no steps.
+// The ground is asked at most 1 + kAvPxSnowEdgeMostSteps times; a reach that is not a number or under 0 walks no steps. The test is asked once at each place
+// the walk stood: where there is no ground for several steps running, it is not asked again at the same place.
 template <class GroundAt, class DropsAway>
-inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double startZ, double highY, double outX, double outZ, double toSide, GroundAt &&groundAt, DropsAway &&dropsAway)
+inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double startZ, double highY, double outX, double outZ, double reach, GroundAt &&groundAt, DropsAway &&dropsAway)
 {
 	AvPxSnowEdgeWalk walk = {};
 	double startY = 0.0;
@@ -80,7 +81,6 @@ inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double start
 		return walk;
 	}
 
-	double const reach = toSide + kAvPxSnowEdgeBeyond;
 	int steps = 0;
 
 	if (reach > 0.0)
@@ -89,6 +89,7 @@ inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double start
 	}
 
 	double beforeX = startX, beforeZ = startZ, beforeY = startY;
+	bool askedHere = false;   // the test has been asked at the place the walk last stood on ground
 
 	for (int step = 1; step <= steps; step++)
 	{
@@ -96,8 +97,10 @@ inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double start
 		double y = 0.0;
 		bool const onGround = groundAt(x, z, &y);
 
-		if (!onGround || y - beforeY > kAvPxSnowEdgeFall)
+		if ((!onGround || y - beforeY > kAvPxSnowEdgeFall) && !askedHere)
 		{
+			askedHere = true;
+
 			if (dropsAway(beforeX, beforeZ, beforeY, outX, outZ))
 			{
 				walk.found = true;
@@ -115,6 +118,7 @@ inline AvPxSnowEdgeWalk AvPxSnowStream_WalkToTheEdge(double startX, double start
 			beforeX = x;
 			beforeZ = z;
 			beforeY = y;
+			askedHere = false;
 		}
 	}
 

@@ -586,7 +586,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 				}
 
 				AvPxSnowEdgeWalk const walk = AvPxSnowStream_WalkToTheEdge(
-					startX, startZ, (double)lip.y, (double)outX, (double)outZ, toSide,
+					startX, startZ, (double)lip.y, (double)outX, (double)outZ, toSide + kAvPxSnowEdgeReachCells * cell,
 					[](double x, double z, double *y) { return AvPxBuildUp_GroundAt(x, z, y); },
 					[](double x, double z, double y, double ox, double oz) { return AvPxBuildUp_DropsAway(x, z, y, ox, oz); });
 
