@@ -17,6 +17,7 @@ struct PS_INPUT
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
     float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
     float  Pool  : TEXCOORD3;   // with the cut, the snow standing here as the vertex shader lifts it (mm, before the slope's hold): under 1 mm the pixel is left out
+    float  FloorY : TEXCOORD4;  // on the ground, the floor's own y here (mm, y down; the vertex shader's): the card's depth is read on that floor. World.y is the LIFTED place
 };
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
@@ -85,6 +86,8 @@ float readPrint(float2 uv)
 sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
+sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
+float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
@@ -110,7 +113,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float4 map = readMap(In.Tex0.zw, openRed);
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
-    float depth = FineOn.w > 0.5f ? ReadCardDepth(DepthRead, In.Tex0.zw, MapSize) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    float depth = FineOn.w > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, In.Tex0.zw, MapSize, In.FloorY, In.Down, GroundRead.z, GroundRead.x) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the

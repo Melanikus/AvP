@@ -26,9 +26,11 @@ float4 Eye   : register(c1);
 float4 DoorBox[16] : register(c4);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down)
 sampler2D Map : register(s0);   // the map's picture
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD: the snow's depth in mm, a texel a cell of the map (read when Cut.y is 1)
+sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 float4 Texels : register(c20);  // the picture's texels across and along, and one over each
 float4 Cut    : register(c21);  // x: 1 when the cut decides where the snow lies (snow_cover.h; flood_snow_draw.cpp sets it), else 0; y: 1 when the depth is the card's (DepthRead)
 float4 Pools  : register(c22);  // x: the widest a piece of the ground's cut is, mm (floodSnowGround.vsh's Pools: its gate, worked out the same way here)
+float4 GroundRead : register(c24); // x: 1 when Cells is there and the map's size (the card's depth is then read on the face's own foot); z: the map's cell, mm
 float4 MapPlace : register(c23); // the map's corner in the world (x, z, mm) and 1 over its width and its length (mm): a world place's spot in the picture
 float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
 
@@ -72,7 +74,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // the ground vertex shader's own rule (floodSnowGround.vsh): the card's depth when the ground reads it, else with the cut the open cells' red, else the
     // plain red. One read, for the drift and the coat
     float2 footUv = (In.World.xz - MapPlace.xy) * MapPlace.zw;
-    float depth = Cut.y > 0.5f ? ReadCardDepth(DepthRead, footUv, Texels) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
+    float footY = In.World.y + In.Tex0.y * 1000.0f;   // the ground at the face's foot (Tex0.y: how high the face stands over it, m; y grows down)
+    float depth = Cut.y > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, footUv, Texels, footY, float2(0.0f, 0.0f), GroundRead.z, GroundRead.x) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
     // the level's light, and (with the map's way) how open to the sky, read 50 cm out in front of the face as before (Tex0.zw); with the cut the face was
     // picked as open already (flood_snow_walls.h), and the map's 1 m green between two cells would step the coat once a cell along the face, so it isn't read
     float4 map = readMap(In.Tex0.zw);

@@ -82,7 +82,8 @@ float MoundHeight(float depth, float over, float2 xz)
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
 // picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
 // snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
-// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) read it with this
+// The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (floodSnowStream.vsh) read it with this, or with ReadCardDepthOnGround below, which
+// leaves out the cells that are not on the place's own floor. The plain one stays for a read that has no floor to hold it to
 float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
 {
     float2 t = uv * size.xy - 0.5f;
@@ -93,6 +94,42 @@ float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
     float c = tex2Dlod(pic, float4(low + float2(0.0f, size.w), 0.0f, 0.0f)).r;
     float d = tex2Dlod(pic, float4(low + size.zw, 0.0f, 0.0f)).r;
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// THE CARD'S DEPTH ON ITS OWN GROUND (asked: "The ground's snow runs full up to a rock's foot"): ReadCardDepth blends four cells plain, so at a rock's foot it averages the floor's cell with
+// the rock's own cell, which sheds its snow, and the foot reads about half. Here each of the four texels counts only as much as its cell's GROUND lies near the place's own floor PLANE carried
+// to that cell: the cells picture's fourth number is each cell's ground y (snow_card_draw.cpp AvPxSnowCard_Cells; snowCard.fxh: r open, g share, b hold, a ground), the same units as the floors'
+// (mm, y down). The plane, not the place's own y alone, so on a uniform slope every cell is on it and the four blend as before (a 1 m step on a 26 to 45 degree floor is 0.5 to 1 m of y), while a
+// rock's own cell, metres off the plane, drops out. The weight is soft, 1 on the plane down to 0 at kSameGround off it. floorY: the floor's y at the place (mm); down: the floor's change of y
+// over a metre along x and z (the corners' Down: mm of y a metre, y down, so its slope is Down x 0.001; a wall's foot and the stream's landing pass 0, a flat foot); cellMm: the map's cell
+// (mm). With none of the four on the plane (the weights come to nothing), or use under half (the picture isn't there, or isn't the map's size), the plain read.
+// Keep every shader that reads the card's depth on this one (the ground's corners and pixels, the side snow's, the stream's landing), or two of them lift to different heights
+static const float kSameGround = 500.0f;   // mm (ours): a cell whose ground is this far off the place's floor plane counts for nothing, half as far for half
+
+float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
+    float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
+    float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);   // the bilinear weights
+    float plain = dot(across, depth);
+
+    if (use < 0.5f)
+    {
+        return plain;
+    }
+
+    // each tap's cell middle lies (tap - f) cells from the place: along x for taps a and c at 0 and b and d at 1, along z for a and b at 0 and c and d at 1
+    float4 offsetX = float4(-f.x, 1.0f - f.x, -f.x, 1.0f - f.x) * cellMm;
+    float4 offsetZ = float4(-f.y, -f.y, 1.0f - f.y, 1.0f - f.y) * cellMm;
+    float4 expected = floorY + (down.x * offsetX + down.y * offsetZ) * 0.001f;   // the floor plane's y at each cell middle
+    float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
+    float4 weight = across * saturate(1.0f - abs(ground - expected) / kSameGround);
+    float sum = dot(weight, 1.0f);
+
+    return sum > 0.001f ? dot(weight, depth) / sum : plain;
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the

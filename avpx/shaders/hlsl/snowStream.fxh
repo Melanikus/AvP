@@ -4,7 +4,8 @@
 // include this, so both fall from the same lip, as thick as the same flow, down the same path, and land on the same snow: what differs is only the look.
 //   - the lip's FLOW: the snow the card shed over the lip in its last step (snowCardShed.psh), as a share of the flow at which the stream is whole;
 //   - WHERE IT LANDS: the snow's drawn top at the foot, the ground's own lift there (snowPools.fxh GroundLift, the one the ground's corners are lifted by),
-//     from the card's depth read at the foot's own place the way the ground reads it (ReadCardDepth), so the stream lands on the top that is drawn;
+//     from the card's depth read at the foot's own place on its own ground, the way the ground reads it (ReadCardDepthOnGround), so the stream lands on the
+//     top that is drawn;
 //   - THE FALL: from rest at the lip (the drop goes as the time squared), drifting out over the drop, to that top at the end of the fall's time.
 
 #ifndef SNOW_STREAM_FXH
@@ -27,13 +28,15 @@ float StreamWhole(sampler2D shed, float2 cells, float wholeFlow)
 }
 
 // The y of the snow's drawn top at a foot (world x and z, mm; above is less y): the ground's y there (footY), less how far the ground's corners lie over
-// their floor (liftOffFloor) and the ground's own lift, from the card's depth (depthRead) read at the foot. mapPlace: the map's low corner (x, z) and one over
+// their floor (liftOffFloor) and the ground's own lift, from the card's depth (depthRead) read at the foot on the foot's own ground (cells: the card's cells
+// picture; groundRead.x 1 when it is there and the map's size, groundRead.z the map's cell in mm; the foot is taken as flat). mapPlace: the map's low corner (x, z) and one over
 // its size along each (mm); mapSize: the card's pictures' texels across and along, and one over each; footV, footHold: the foot's distance to the cut's
 // outline (mm) and its hold (0 to 1), as a ground corner's; reach: the widest a piece of the cut is (mm, floodSnowGround.vsh's gate: the same)
-float StreamLandY(sampler2D depthRead, float2 foot, float4 mapPlace, float4 mapSize, float footY, float liftOffFloor, float footV, float footHold, float reach)
+float StreamLandY(sampler2D depthRead, sampler2D cells, float4 groundRead, float2 foot, float4 mapPlace, float4 mapSize, float footY, float liftOffFloor, float footV,
+                  float footHold, float reach)
 {
     float2 footUv = (foot - mapPlace.xy) * mapPlace.zw;
-    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepth(depthRead, footUv, mapSize)) : 0.0f;
+    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepthOnGround(depthRead, cells, footUv, mapSize, footY, float2(0.0f, 0.0f), groundRead.z, groundRead.x)) : 0.0f;
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(foot, noiseSlope);
     float hold = saturate(footHold);

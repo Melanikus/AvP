@@ -19,6 +19,7 @@ struct VS_OUTPUT
     float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
     float2 Down     : TEXCOORD2;
     float  Pool     : TEXCOORD3;   // the snow standing here before the slope's hold flattens it (mm): with the cut, under 1 mm the pixel shader leaves the pixel out
+    float  FloorY   : TEXCOORD4;   // the floor's own y here (mm, y down): the pixel shader reads the card's depth on the same floor (snowPools.fxh ReadCardDepthOnGround)
 };
 
 float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
@@ -31,6 +32,8 @@ float4 FineSize          : register(c9);    // its texels across and along; 1 ov
 float4 FineOn            : register(c10);   // x: 1 when there is one; y: 1 with the stencil's cover; z: 1 when the sampler holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
 sampler2D DepthRead      : register(s2);    // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 
+sampler2D Cells          : register(s3);    // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y; the vertex shader's fourth sampler
+float4 GroundRead        : register(c13);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); y: how far the ground's corners lie over their floor (kLiftOffFloor, mm); z: the map's cell, mm
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (its grid cell x 1.42; flood_snow_draw.cpp): a corner lifts only that far inside a pool's outline
 
 // THE POOLS AND THE MOUNDS: snowPools.fxh, the same file the pixel shader reads, so the two work out the same pools
@@ -79,7 +82,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float4 map = readMap(In.Tex0.zw, openRed);
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
-    float depth = FineOn.w > 0.5f ? ReadCardDepth(DepthRead, In.Tex0.zw, MapSize) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    float floorY = In.Position.y + GroundRead.y;   // the corner lies GroundRead.y over its floor (above is less y)
+    float depth = FineOn.w > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, In.Tex0.zw, MapSize, floorY, In.Down, GroundRead.z, GroundRead.x) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike
@@ -118,6 +122,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.World = float4(place, length(place - Camera.xyz));
     Out.Down  = In.Down;
     Out.Pool  = pool;
+    Out.FloorY = floorY;
 
     return Out;
 }

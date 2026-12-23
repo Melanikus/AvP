@@ -9,7 +9,8 @@
 //     at the full flow, every speck of the lip falls. So the stream is as thick as the snow crossing the edge, and its specks a little bigger and
 //     brighter as it thickens;
 //   - the snow's top at the foot is the ground's own (snowPools.fxh GroundLift, the one the ground's corners are lifted by), from the card's depth
-//     read at the foot's own place the way the ground reads it (ReadCardDepth), so a speck lands on the top that is drawn, not in it or over it.
+//     read at the foot's own place on its own ground, the way the ground reads it (ReadCardDepthOnGround), so a speck lands on the top that is drawn,
+//     not in it or over it.
 // The flow, the landing and the fall are snowStream.fxh's, the same the curtain falls by (floodSnowCurtain.vsh).
 // A speck is a square of a few pixels whatever its distance. One that is not falling, or past the farthest drawn, is put behind the eye (drawn nowhere).
 // Nothing is read back: only the time moves, and the card's pictures are read here.
@@ -38,6 +39,8 @@ float4 Stream            : register(c13);   // x: the flow (mm a second) at whic
 float4 StreamMore        : register(c14);   // x: how far the ground's corners lie over their floor (kLiftOffFloor, mm); y: the farthest a speck is drawn (mm); z, w: unused (each lip's own drift is in Fall.xy)
 sampler2D Shed           : register(s0);    // the vertex shader's first sampler: the card's flow over each lip (AvPxSnowCard_Shed), mm a second
 sampler2D DepthRead      : register(s1);    // its second: the card's snow depth, mm (AvPxSnowCard_Read)
+sampler2D Cells          : register(s2);    // its third: the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
+float4 GroundRead        : register(c17);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the foot's own ground); z: the map's cell, mm
 float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
 float4 MapSize           : register(c16);   // the card's pictures' texels across and along (the map's cells), and one over each
 
@@ -57,7 +60,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // WHERE IT LANDS: the snow's drawn top at its foot (the ground's own lift there, snowPools.fxh, from the depth read where the ground reads it)
     float2 foot = In.Start.xz + In.Fall.xy;
-    float landY = StreamLandY(DepthRead, foot, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x);
+    float landY = StreamLandY(DepthRead, Cells, GroundRead, foot, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x);
 
     // THE FALL: from rest at the lip to the snow's top in the fall's time, drifting out over the drop
     float3 place = StreamFallPlace(In.Start.xyz, In.Fall.xy, landY, t);

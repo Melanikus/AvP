@@ -2350,6 +2350,75 @@ namespace
 		}
 	}
 
+	// THE CARD'S CELLS FOR READING ITS DEPTH ON THE FLOOR'S OWN GROUND (snowPools.fxh ReadCardDepthOnGround; AvPxSnowCard_Cells): the picture when it is made, the map's size (cellsX by cellsZ,
+	// as the depth's is, so the shaders find a cell by the same place) and this card's vertex shader can read four 32-bit numbers (asked of the card once). Otherwise null, and the shaders
+	// read the depth plain, as before; the log says why, once for each reason, and once when it is read this way
+	IDirect3DTexture9 *CardCellsThatFit(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
+	{
+		static int vertexReads = 0;   // 0: not asked, 1: yes, -1: no
+		static bool toldNone = false, toldSize = false, toldVertex = false, toldRead = false;
+		IDirect3DTexture9 *const cells = AvPxSnowCard_Cells();
+
+		if (!cells)
+		{
+			if (!toldNone)
+			{
+				toldNone = true;
+				LogString("AvPx snow: the card's depth is read plain: the card's cells picture isn't there (said once)");
+			}
+
+			return nullptr;
+		}
+
+		D3DSURFACE_DESC described;
+
+		if (FAILED(cells->GetLevelDesc(0, &described)) || described.Width != (UINT)cellsX || described.Height != (UINT)cellsZ)
+		{
+			if (!toldSize)
+			{
+				toldSize = true;
+				LogString("AvPx snow: the card's depth is read plain: the card's cells picture isn't the map's size, " + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " (said once)");
+			}
+
+			return nullptr;
+		}
+
+		if (vertexReads == 0)
+		{
+			IDirect3D9 *direct3D = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const can = SUCCEEDED(device->GetDirect3D(&direct3D)) && direct3D && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(device->GetDisplayMode(0, &mode)) &&
+			                 SUCCEEDED(direct3D->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_QUERY_VERTEXTEXTURE, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+
+			if (direct3D)
+			{
+				direct3D->Release();
+			}
+
+			vertexReads = can ? 1 : -1;
+		}
+
+		if (vertexReads < 0)
+		{
+			if (!toldVertex)
+			{
+				toldVertex = true;
+				LogString("AvPx snow: the card's depth is read plain: this card's vertex shader can't read its four-number 32-bit pictures (said once)");
+			}
+
+			return nullptr;
+		}
+
+		if (!toldRead)
+		{
+			toldRead = true;
+			LogString("AvPx snow: the card's depth is read on each place's own ground: only the cells whose ground is within 500 mm of the floor there count (snowPools.fxh kSameGround), the plain read where none is (said once)");
+		}
+
+		return cells;
+	}
+
 	// THE STREAM, drawn after the snow lying (the ground writes the depth it lands on). Its specks (or its curtains: snow_stream.h AvPxSnowStreamLook) blend over
 	// what is behind them, test the depth and write none. clock: the ground's (the time, the sky's light)
 	void DrawStream(LPDIRECT3DDEVICE9 device, FloodSnowSource const &source, D3DXMATRIX const &down, float const *camera, float const *clock)
@@ -2519,17 +2588,18 @@ namespace
 			device->SetPixelShaderConstantF(4, repeat, 1);
 		}
 
-		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; for the curtain, the
+		// the card's three pictures to the vertex shader's first three samplers (the shed, the depth, the cells), by the nearest texel (32-bit numbers), held at their edges; for the curtain, the
 		// map's picture to the pixel shader's first, blended (its blue: the level's light), and the frame's depth to its second, by the nearest texel. Put back
 		// after. (The snow's pass set the game's record of stages 0 to 3 to no picture before its first draw, so stages 0 and 1 are left empty after, as it says)
-		DWORD const samplers[4] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1, 0, 1 };
+		DWORD const samplers[5] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1, D3DVERTEXTEXTURESAMPLER2, 0, 1 };
 		D3DSAMPLERSTATETYPE const states[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
-		DWORD const wanted[4][5] = { { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
+		DWORD const wanted[5][5] = { { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
+		                             { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
 		                             { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
 		                             { D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP },
 		                             { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP } };
-		int const samplersUsed = curtain ? 4 : 2;
-		DWORD was[4][5];
+		int const samplersUsed = curtain ? 5 : 3;
+		DWORD was[5][5];
 
 		for (int s = 0; s < samplersUsed; s++)
 		{
@@ -2559,8 +2629,14 @@ namespace
 		device->GetRenderState(D3DRS_COLORWRITEENABLE, &colourWas);
 		device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA);
 
+		// (the cells picture, the third: the stream's landing, specks or curtain, reads the card's depth on the foot's own ground: snowStream.fxh StreamLandY)
+		IDirect3DTexture9 *const cells = CardCellsThatFit(device, view->cellsX, view->cellsZ);
+		float const groundRead[4] = { cells ? 1.0f : 0.0f, 0.0f, (float)view->cellSize, 0.0f };
+
+		device->SetVertexShaderConstantF(17, groundRead, 1);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, shed);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, depth);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER2, cells);
 
 		if (curtain)
 		{
@@ -2583,6 +2659,7 @@ namespace
 		device->SetIndices(NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER2, NULL);
 
 		if (frameDepth)
 		{
@@ -2740,6 +2817,7 @@ void AvPxFloodSnow_DrawOnCard()
 	R_SetTexture(1, NO_TEXTURE);   // stage 1 takes the trail map below and is left empty after, so the game's record of it says empty too
 	R_SetTexture(2, NO_TEXTURE);   // stage 2 the fine open mask, the same way
 	R_SetTexture(3, NO_TEXTURE);   // stage 3 the card's own depth (with the cut), the same way
+	R_SetTexture(4, NO_TEXTURE);   // stage 4 the card's cells (with the cut), the same way
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -2835,8 +2913,9 @@ void AvPxFloodSnow_DrawOnCard()
 		// (and the fine open mask's again as the vertex shader's second sampler, for the fine cut's corners, read by hand from its four nearest texels: by the nearest here)
 		// (and the card's own depth, the pixel shader's stage 3 and the vertex shader's third sampler: 32-bit numbers, which a card may not blend, so by the
 		// nearest; every shader reads its four nearest texels by hand anyway)
-		int const samplerCount = 7;
-		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2 };
+		// (and the card's cells picture, the pixel shader's stage 4 and the vertex shader's fourth sampler, the same way: the card's depth is read on the floor's own ground)
+		int const samplerCount = 9;
+		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2, 4, D3DVERTEXTEXTURESAMPLER3 };
 		DWORD samplerWas[samplerCount][5];
 
 		for (int s = 0; s < samplerCount; s++)
@@ -3030,6 +3109,13 @@ void AvPxFloodSnow_DrawOnCard()
 				float const fineOn[4] = { fine ? 1.0f : 0.0f, byCut ? 2.0f : (byStencil ? 1.0f : 0.0f), taper ? 1.0f : 0.0f, depthFromCard ? 1.0f : 0.0f };   // y: 2 the cut, 1 the stencil
 				device->SetTexture(3, depthFromCard ? cardDepth : NULL);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER2, depthFromCard ? cardDepth : NULL);
+				// the card's cells too, so its depth is read on the floor's own ground (floodSnowGround.vsh: GroundRead c13, the vertex shader's fourth sampler; floodSnowSnow.psh: c8, stage 4)
+				IDirect3DTexture9 *const groundCells = depthFromCard ? CardCellsThatFit(device, view.cellsX, view.cellsZ) : nullptr;
+				float const groundRead[4] = { groundCells ? 1.0f : 0.0f, FloodSnow::kLiftOffFloor, (float)view.cellSize, 0.0f };
+				device->SetTexture(4, groundCells);
+				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
+				device->SetVertexShaderConstantF(13, groundRead, 1);
+				device->SetPixelShaderConstantF(8, groundRead, 1);
 				IDirect3DTexture9 *const finePicture = taper ? m.second.openTaper : (fine ? m.second.openFine : NULL);
 				device->SetPixelShaderConstantF(6, fineSize, 1);
 				device->SetPixelShaderConstantF(7, fineOn, 1);
@@ -3380,6 +3466,12 @@ void AvPxFloodSnow_DrawOnCard()
 				float const wallPools[4] = { FloodSnow::Grid().cell * 1.42f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's Pools (the ground's c12)
 				device->SetPixelShaderConstantF(22, wallPools, 1);
 				device->SetTexture(3, wallDepthFromCard ? cardDepth : NULL);
+				// the card's cells at stage 4 (floodSnowWall.psh's GroundRead, c24): the depth at the face's foot is read on the ground of the foot's own y
+				bool const wallMapKnown = m.first >= 0 && m.first < source->count;
+				IDirect3DTexture9 *const wallCells = (wallDepthFromCard && wallMapKnown) ? CardCellsThatFit(device, source->modules[m.first].cellsX, source->modules[m.first].cellsZ) : nullptr;
+				float const wallGroundRead[4] = { wallCells ? 1.0f : 0.0f, 0.0f, wallMapKnown ? (float)source->modules[m.first].cellSize : 0.0f, 0.0f };
+				device->SetPixelShaderConstantF(24, wallGroundRead, 1);
+				device->SetTexture(4, wallCells);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
 
@@ -3440,9 +3532,11 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER2, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER3, NULL);
 		device->SetTexture(1, NULL);
 		device->SetTexture(2, NULL);
 		device->SetTexture(3, NULL);
+		device->SetTexture(4, NULL);
 
 		for (int s = 0; s < samplerCount; s++)
 		{
