@@ -287,6 +287,48 @@ std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<A
 	return list;
 }
 
+// A MODULE'S LID COVERS NOTHING (asked for in these words, relayed 2026-12-23: "the "module height" little triangles", "Rain should ignore backfacing polygons on
+// the roof", "they set the "height" of an otherwise flat module"). The level's makers put small faces looking down at a flat outdoor module's box top, only to give
+// the module its height. The build-up's line from the sky has always gone on past such a lid (AvPxBuildUp_IsModuleLid: its rule, and the one test), so it rains
+// and snows on the ground under it. The cut took every drawn face that is not upright as a cover, the lid too, and cut its shadow out of the ground that is DRAWN:
+// snow and water that the build-up holds there were not shown. A run counted them on one level: 15 lids among 1155 covers, 170 m2 seen from above, 30 of the 874
+// cuts. So the lids are taken out of the cut's covers here, by the build-up's own test, before anything is cut: the two read the sky the same way.
+// A REAL roof seen from behind is no lid (it does not lie on a weathered module's box top) and covers as before.
+// Gives back how many were taken out; *area gets what they covered seen from above (mm2), *lookDown how many of all the covers look down
+static long long TakeOutModuleLids(std::vector<SnowArea::Occluder> *occluders, double *area, long long *lookDown)
+{
+	size_t kept = 0;
+	long long lids = 0;
+
+	*area = 0.0;
+	*lookDown = 0;
+
+	for (size_t k = 0; k < occluders->size(); k++)
+	{
+		SnowArea::Occluder &o = (*occluders)[k];
+		float const mx = 0.5f * (o.low[0] + o.high[0]), mz = 0.5f * (o.low[1] + o.high[1]);
+
+		*lookDown += o.up < 0.0f ? 1 : 0;
+
+		if (o.up < 0.0f && AvPxBuildUp_IsModuleLid((double)mx, (double)mz, (double)SnowArea::OccluderY(o, mx, mz), false))
+		{
+			lids++;
+			*area += (double)o.area;
+			continue;
+		}
+
+		if (kept != k)
+		{
+			(*occluders)[kept] = std::move(o);
+		}
+
+		kept++;
+	}
+
+	occluders->resize(kept);
+	return lids;
+}
+
 // The cut of some floors against a level list of the caller's (see snow_area.h). Nothing global is changed.
 bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<AlienWaysPolygon> &level, SnowArea::Area *out)
 {
@@ -306,6 +348,11 @@ bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<Al
 	SnowArea::Stats stats;
 
 	SnowArea::MakeOccluders(level, nullptr, &occluders, &stats);
+
+	double lidArea = 0.0;
+	long long lookDown = 0;
+
+	TakeOutModuleLids(&occluders, &lidArea, &lookDown);   // (a module's lid covers nothing, here as in the whole cut)
 	SnowArea::Build(source->floors, source->floorCount, occluders, out, &stats, &floors);
 
 	LogString("AvPx snow cut: " + std::to_string(floors.size()) + " floors cut against a list of " + std::to_string(level.size()) + " polygons (" + std::to_string(occluders.size()) + " over them): " + std::to_string(stats.cutFloors) +
@@ -797,6 +844,18 @@ void AvPxSnowCut_Make()
 	SnowArea::Stats stats;
 
 	SnowArea::MakeOccluders(skyPolygons, skyHaveDoorFaces ? &skyDoorFaces : nullptr, &occluders, &stats);
+
+	// a module's lid covers nothing (TakeOutModuleLids says why): out of the covers before anything is cut
+	{
+		size_t const made = occluders.size();
+		double lidArea = 0.0;
+		long long lookDown = 0;
+		long long const lids = TakeOutModuleLids(&occluders, &lidArea, &lookDown);
+
+		LogString("AvPx snow cut: of " + std::to_string(made) + " faces that could cover the ground, " + std::to_string(lookDown) + " look down (met from behind by the sky), and " + std::to_string(lids)
+			+ " of those are a module's lid by the build-up's rule (on a weathered module's box top), " + std::to_string((long long)(lidArea / 1.0e6))
+			+ " m2 seen from above: taken out, they cover nothing, as the build-up's line from the sky passes them");
+	}
 
 	// WHAT CUTS THE FLOORS BY A DOOR: the box of every polygon that carries a door's number (the moving faces of a morph door); every floor whose box meets it is a floor of a door, and each
 	// cut of one (or by one) is noted: which floor, which occluder (its place in the level's list, its door number, its corners' y), where, and the two y's there
