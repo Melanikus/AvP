@@ -4350,6 +4350,7 @@ namespace
 {
 	IDirect3DSurface9 *alphaTestFrame = nullptr;   // the frame right after the snow, a picture on the card alone (let go before a reset)
 	bool alphaTestFrameKept = false;               // kept this frame, to be put back at its end
+	int64_t alphaTestMessageUntil = 0;             // Platform_Ticks until which the put-back leaves the message's corner alone (snow_tint.h); 0: not asked
 	bool alphaTestHookAdded = false;
 	int alphaTestHolder = 0;
 	bool toldAlphaTest = false;
@@ -4477,6 +4478,13 @@ void AvPxSnowAlphaTest_KeepTheFrame()
 	target->Release();
 }
 
+void AvPxSnowAlphaTest_LeaveTheMessage()
+{
+	int64_t const perSecond = Platform_TicksPerSecond();
+
+	alphaTestMessageUntil = perSecond > 0 ? Platform_Ticks() + (int64_t)kAvPxSnowAlphaTestNameSeconds * perSecond : 0;
+}
+
 void AvPxSnowAlphaTest_PutTheFrameBack()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -4495,7 +4503,33 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 
 		if (SUCCEEDED(screen->GetDesc(&size)) && SUCCEEDED(alphaTestFrame->GetDesc(&kept)) && size.Width == kept.Width && size.Height == kept.Height)
 		{
-			device->StretchRect(alphaTestFrame, NULL, screen, NULL, D3DTEXF_NONE);
+			// for a few seconds after the view key lands on a place of this view, everything but the message's corner (snow_tint.h); a card that refuses a part
+			// (a copy in parts onto its kind of screen) gets the whole frame as before, and the name is not seen: the test view comes first
+			bool inParts = false;
+
+			if (alphaTestMessageUntil != 0 && Platform_Ticks() < alphaTestMessageUntil)
+			{
+				long parts[2][4];
+				int const count = AvPxSnowAlphaTest_PartsRoundTheMessage((long)size.Width, (long)size.Height, parts);
+
+				inParts = count == 2;
+
+				for (int p = 0; inParts && p < count; p++)
+				{
+					RECT const part = { parts[p][0], parts[p][1], parts[p][2], parts[p][3] };
+
+					inParts = SUCCEEDED(device->StretchRect(alphaTestFrame, &part, screen, &part, D3DTEXF_NONE));
+				}
+			}
+			else
+			{
+				alphaTestMessageUntil = 0;
+			}
+
+			if (!inParts)
+			{
+				device->StretchRect(alphaTestFrame, NULL, screen, NULL, D3DTEXF_NONE);
+			}
 		}
 
 		screen->Release();

@@ -17643,6 +17643,12 @@ static void ToyShadows_Draw()
 		message[sizeof(message) - 1] = 0;
 		NewOnScreenMessage(message);
 		LogString(message);
+
+		// the test view puts its frame back over the HUD, the message with it: on its two places the message's corner is left alone for a few seconds (snow_tint.h)
+		if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
+		{
+			AvPxSnowAlphaTest_LeaveTheMessage();
+		}
 	}
 
 	KeepDeveloperToolsOutOfNetworkGames();
