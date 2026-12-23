@@ -1278,6 +1278,7 @@ namespace
 		card.movingMms = (float)numbers.movingMms;
 		card.sheenFromMms = (float)numbers.sheenFromMms;
 		card.capMm = waterMaterial ? (float)numbers.capMm : 0.0f;
+		card.waveMm = waterMaterial ? (float)(AvPxCardMaterial_WaveAsked() >= 0.0 ? AvPxCardMaterial_WaveAsked() : numbers.waveMm) : 0.0f;   // the launch word's, else the table's
 		card.foamMms = (float)numbers.foamMms;
 		card.cellMm = (float)m.cellSize;
 		card.cells.resize(cells * 4u);

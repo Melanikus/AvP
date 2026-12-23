@@ -1070,6 +1070,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
+		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to 300, the table's 40 when not said or not such a number; the log says which)
+		if (char const *const waveSwitch = devNumber("-rendercardwave="))
+		{
+			double wave = 0.0;
+
+			if (AvPxCardMaterial_ReadWave(waveSwitch + strlen("-rendercardwave="), &wave))
+			{
+				AvPxCardMaterial_WaveAsked() = wave;
+				LogString("card material: a body moving through the water carries a bump of " + std::to_string((int)wave) + " mm (-rendercardwave=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardwave= takes a whole number of mm from 0 to " + std::to_string(kAvPxCardMostWaveMm) + ", so the bump stays the table's");
+			}
+		}
 		// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (card_material.h; Manning's n, 0.010 to 0.100, the table's 0.025 when not said or not such a number; the log says which)
 		if (char const *const roughSwitch = devNumber("-rendercardroughness="))
 		{

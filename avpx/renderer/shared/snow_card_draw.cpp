@@ -773,7 +773,7 @@ void AvPxSnowCard_Step()
 			else
 			{
 				LogString("AvPx card material: the waves bodies make in the water: 2 pictures of " + std::string(card.wavesSmooth ? "A16B16G16R16F (blended between texels)" : "A32B32G32R32F (read by the nearest texel: rings in steps up close)") + ", " +
-				          std::to_string(card.wavesSize) + " x " + std::to_string(card.wavesSize) + " texels of " + std::to_string(kAvPxTrailCell) + " mm round the player; " + (card.wavesInVertex ? "the ground's corners rise and fall with them" : "a vertex shader can't read that format here, so they show as light only"));
+				          std::to_string(card.wavesSize) + " x " + std::to_string(card.wavesSize) + " texels of " + std::to_string(kAvPxTrailCell) + " mm round the player; " + "a moving body carries a bump of " + std::to_string((int)inputs.waveMm) + " mm; " + (card.wavesInVertex ? "the ground's corners rise and fall with them" : "a vertex shader can't read that format here, so they show as light only"));
 			}
 		}
 
@@ -781,7 +781,8 @@ void AvPxSnowCard_Step()
 		{
 			AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
 			float const side = (float)map.cellSize;
-			float numbers[20][4] = {};
+			float numbers[21][4] = {};
+			numbers[20][0] = inputs.waveMm >= 0.0f && inputs.waveMm <= (float)kAvPxCardMostWaveMm ? inputs.waveMm : 0.0f;   // c21, the bump a moving body carries, mm (held to its range here too)
 			numbers[0][0] = (float)inputs.wavesOriginX;
 			numbers[0][1] = (float)inputs.wavesOriginZ;
 			numbers[0][2] = (float)kAvPxTrailCell;
@@ -815,7 +816,7 @@ void AvPxSnowCard_Step()
 
 				for (int f = 0; f < 2 && wavesDone; f++)
 				{
-					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 20, card.wavesSize, card.wavesSize);
+					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
 				}
 
 				numbers[3][2] = 0.0f;
@@ -834,7 +835,7 @@ void AvPxSnowCard_Step()
 				numbers[3][0] = k == 0 ? (float)inputs.wavesShiftX : 0.0f;
 				numbers[3][1] = k == 0 ? (float)inputs.wavesShiftZ : 0.0f;
 				numbers[3][3] = (float)bodies;
-				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 20, card.wavesSize, card.wavesSize);
+				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
 
 				if (wavesDone)
 				{

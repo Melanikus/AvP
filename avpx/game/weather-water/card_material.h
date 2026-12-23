@@ -57,21 +57,23 @@ struct AvPxCardMaterialNumbers
 	double rainMmPerHour; // mm an hour: the water's OWN rain (ours, 50: heavy rain), times the build-up's multiplier as the old line multiplied its 500; 0: the build-up's own full-depth rate (snow)
 	double sheenFromMms;  // mm a second: a thin sheet that flows at least this fast (and is 0.1 mm deep, with no pool drawn there) is drawn as a SHEEN in the normal view, and counts as drawn in the colour view (ours, 10); 0: none
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
+	double waveMm;        // mm: the height of the bump a body moving through the water carries (snowCardWaves.psh), in water 200 mm deep or deeper: a bigger number makes a body's
+	                      // waves on the water taller (ours, 40: high enough to show on the ground's 25 cm pieces; -rendercardwave= for another); 0 for snow
 };
 
 inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
@@ -173,6 +175,44 @@ inline bool AvPxCardMaterial_ReadDamp(const char *text, double *value)
 inline bool AvPxCardView_Flow()
 {
 	return AvPxCardView_Mode() == kAvPxCardViewFlow;
+}
+
+// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (asked in these words, relayed 2026-12-23: "I want deformable water strenght"): N whole mm, the height of the bump a moving
+// body carries (the table's waveMm, 40, when not said). A bigger number makes a body's waves on the water taller; 0 and they push nothing. The range is ours: 0 to
+// kAvPxCardMostWaveMm, which is the most the wave picture itself holds either way (snowCardWaves.psh holds every texel to +-300 mm), so a larger number could only clip.
+// Anything else leaves the table's, and the log says why. -1: not asked
+int const kAvPxCardMostWaveMm = 300;
+
+inline double &AvPxCardMaterial_WaveAsked()
+{
+	static double wave = -1.0;
+	return wave;
+}
+
+// reads N: one to three digits and nothing else before a space, a tab or the end (no sign, no point), at most kAvPxCardMostWaveMm; false, and nothing set, for anything else
+// (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 3 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number > kAvPxCardMostWaveMm)
+	{
+		return false;
+	}
+
+	*value = (double)number;
+	return true;
 }
 
 #endif

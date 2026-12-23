@@ -271,6 +271,7 @@ struct AvPxBuildUpCard
 	double wavesOwed = 0.0;                     // seconds of waves the card hasn't stepped yet (held to a few steps: after a long frame the waves only lag)
 	std::vector<AvPxBuildUpCardBody> bodies;    // this frame's, at most kAvPxCardMostBodies
 	long long bodiesPastCap = 0;
+	float waveMm = 0.0f;                        // mm: the height of the bump a moving body carries (card_material.h waveMm, or -rendercardwave=); 0: bodies push nothing
 };
 extern AvPxBuildUpCard AvPxBuildUpCardInputs;
 

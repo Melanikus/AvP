@@ -29,6 +29,7 @@ float4 MapPlace : register(c2);   // x, y: the map's corner in the world; z, w: 
 float4 MapSize : register(c3);    // the map's cells across and along; 1 over each
 float4 Mode : register(c4);       // x, y: texels the window moved since the last step; z: 1 to write every texel at rest (the start); w: how many bodies
 float4 Bodies[16] : register(c5); // two a body: its middle's x and z, its feet's y, its radius (mm); then its speed along x and z, mm a second
+float4 Push : register(c21);      // x: the height of the bump a body carries in water as deep as kBodyDeep or deeper, mm (card_material.h waveMm, or -rendercardwave=): a bigger number makes its waves taller
 
 static const float kGravity = 9810.0f;      // mm a second a second
 static const float kMostCourant = 0.7f;     // the most speed x step / texel (two ways: under 0.707 a step never overshoots)
@@ -36,7 +37,6 @@ static const float kCalmPerSecond = 0.4f;   // the share of a wave's motion lost
 static const float kShorePerSecond = 6.0f;  // and more, up to this, over the last kShoreDepth of water
 static const float kShoreDepth = 5.0f;      // mm
 static const float kEdgeBand = 8.0f;        // texels inside the window's edge where everything is brought to rest
-static const float kBodySwell = 40.0f;      // mm: the height of the bump a body carries in water as deep as kBodyDeep or deeper (40: high enough to show as shape on the ground's 25 cm pieces)
 static const float kBodyDeep = 200.0f;      // mm
 static const float kBodyNear = 1500.0f;     // mm: a body's feet this far or less from the ground under the water count (one on a bridge over it doesn't)
 
@@ -91,7 +91,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float radius = max(body.w, 30.0f);
         float bump = exp(-dot(from, from) / (radius * radius));
         float counts = (k < Mode.w && abs(body.z - ground) <= kBodyNear) ? 1.0f : 0.0f;
-        offset += counts * kBodySwell * saturate(depth / kBodyDeep) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
+        offset += counts * clamp(Push.x, 0.0f, 300.0f) * saturate(depth / kBodyDeep) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
     }
 
     float keeps = saturate(1.0f - step * (kCalmPerSecond + kShorePerSecond * (1.0f - saturate(depth / kShoreDepth))));
