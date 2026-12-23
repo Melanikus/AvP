@@ -18,6 +18,7 @@
 #include "snow_cover.h"   // AvPxSnowWallFoot_Keep: whether the snow keeps its height at a wall's foot
 #include "snow_stream.h"  // the dusty stream's lips, made after the cut
 #include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
+#include "water_cover_area.h"   // WATER UNDER COVER: the cut's pieces shared out between the water's two grounds
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
@@ -362,6 +363,9 @@ std::vector<uint32_t> AvPxSnowCutIndices;
 unsigned AvPxSnowCutVersion = 0;
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that ground: the floors' own ends over a drop and the cover edges (segment, the way out, the floor)
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
+std::vector<FloodSnowCorner> AvPxWaterUnderCorners;        // WATER UNDER COVER (snow_area.h says what these three are)
+std::vector<uint32_t> AvPxWaterUnderIndices;
+std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
 std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;         // the cut's outline as exact segments on their floors' planes (snow_area.h)
 std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;       // the steps of 12 to 45 cm the ground has a skirt on: the stretch along the high floor's end, the two floors, the drop
 
@@ -762,6 +766,9 @@ void AvPxSnowCut_Make()
 	AvPxSnowCutIndices.clear();
 	AvPxSnowCutRims.clear();
 	AvPxSnowCutCoverEdges.clear();
+	AvPxWaterUnderCorners.clear();
+	AvPxWaterUnderIndices.clear();
+	AvPxWaterCoverLines.clear();
 	AvPxSnowCutSkirts.clear();
 	AvPxSnowCutOutline.clear();
 	AvPxSnowCutVersion++;
@@ -809,7 +816,10 @@ void AvPxSnowCut_Make()
 
 	stats.notes = &notes;
 	stats.debugLimit = 4000;
-	SnowArea::Build(source->floors, source->floorCount, occluders, &area, &stats);
+	// (WATER: the cut keeps each floor's covered pieces too, for the ground under cover, below. Its open pieces, its cover edges and its counts are the same either way)
+	bool const waterOnTheCard = AvPxCardWater_On();
+
+	SnowArea::Build(source->floors, source->floorCount, occluders, &area, &stats, nullptr, waterOnTheCard);
 	stats.notes = nullptr;
 
 	// THE WALL FEET, found here with the cut and before the ground is built (it reads them from the area: a wall standing on a floor's end keeps the snow's height there)
@@ -930,7 +940,53 @@ void AvPxSnowCut_Make()
 		bool const exactCut = FloodSnow::CutIsExact(&area, source->floorCount);
 		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells, exactCut);
 		CountLaidOnly(view, source->floors, source->floorCount, cells, &listedTotal, &laidTotal, &laidOnly, &laidOnlyFlat, &comparedPastCap);
-		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims, &skirts, AvPxSnowWallFoot_Keep());
+
+		// WATER UNDER COVER (water_cover_area.h; asked for in these words, relayed 2026-12-23: "so water can flow under a bridge (or the inside of the bunker)"). For
+		// water the ground is the WHOLE floor, not only its part under the sky: the cut's covered pieces are shared out, cell by cell, between the first sheet's ground
+		// (with the open pieces: no hole is left under a beam) and the second sheet's (the ground under a deck, a room's floor), and the lines where the two meet are
+		// left out of both outlines, so neither ground's water comes down to its floor there. A level whose map has no second ground still gets the first part. When
+		// the sharing-out is refused (a cap), the ground is the open one, as it was. Snow never comes here: its ground is the cut's own
+		WaterCover::Split split;
+		bool shared = false;
+
+		if (waterOnTheCard && exactCut)
+		{
+			size_t const cellCount = (size_t)(view.cellsX > 0 ? view.cellsX : 0) * (size_t)(view.cellsZ > 0 ? view.cellsZ : 0);
+			std::vector<uint8_t> noUnder;
+			std::vector<int32_t> noUnderY;
+
+			if (!view.under || !view.underY)
+			{
+				noUnder.assign(cellCount, 0);
+				noUnderY.assign(cellCount, 0);
+			}
+
+			shared = cellCount > 0 && WaterCover::SplitByCells(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
+				view.under && view.underY ? view.under : noUnder.data(), view.under && view.underY ? view.underY : noUnderY.data(), &split);
+
+			if (shared)
+			{
+				// the stretches where the two meet are the last ones of each area's feet (after the cut's own wall feet)
+				size_t const ownFeet = area.walls.size();
+
+				AvPxWaterCoverLines.insert(AvPxWaterCoverLines.end(), split.sheet0.walls.begin() + (ptrdiff_t)ownFeet, split.sheet0.walls.end());
+
+				// (with the walls' feet switched off, -rendersnowwallfoot, only the stretches are kept as feet: the switch still decides the real walls)
+				if (!AvPxSnowWallFoot_Keep())
+				{
+					split.sheet0.walls.erase(split.sheet0.walls.begin(), split.sheet0.walls.begin() + (ptrdiff_t)ownFeet);
+					split.sheet1.walls.erase(split.sheet1.walls.begin(), split.sheet1.walls.begin() + (ptrdiff_t)ownFeet);
+				}
+			}
+
+			LogString(shared
+				? "AvPx under cover: the ground: the cut's " + std::to_string(area.covered.size()) + " covered pieces shared out: " + std::to_string(split.parts0) + " parts to the ground under the sky's sheet, "
+					+ std::to_string(split.parts1) + " to the second sheet's, " + std::to_string(split.lines) + " stretches where the two meet left out of both outlines; left out by the cut: "
+					+ std::to_string(stats.coveredUnderGround) + " overlaps under a kerb or a step resting on the floor, " + std::to_string(stats.coveredRefused) + " floors past a cap"
+				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
+		}
+
+		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, shared ? &split.sheet0 : &area, &rims, &skirts, shared ? true : AvPxSnowWallFoot_Keep());
 
 		if (mesh.corners.empty())
 		{
@@ -956,6 +1012,31 @@ void AvPxSnowCut_Make()
 		rimsTotal += rims.size();
 		AvPxSnowCutRims.insert(AvPxSnowCutRims.end(), rims.begin(), rims.end());
 		mapsMade++;
+
+		// THE SECOND SHEET'S GROUND, by the same builder from the second sheet's area, under the same caps; past them it is left out (counted in the log)
+		if (shared && !split.sheet1.pieces.empty())
+		{
+			FloodSnow::SnowMesh under;
+
+			FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &under, nullptr, &split.sheet1, nullptr, nullptr, true);
+
+			bool const fits = AvPxWaterUnderCorners.size() + under.corners.size() <= (size_t)AvPxSnowCutMostCorners() && AvPxWaterUnderIndices.size() + under.indices.size() <= (size_t)AvPxSnowCutMostIndices();
+
+			if (fits && !under.corners.empty())
+			{
+				uint32_t const underBase = (uint32_t)AvPxWaterUnderCorners.size();
+
+				AvPxWaterUnderCorners.insert(AvPxWaterUnderCorners.end(), under.corners.begin(), under.corners.end());
+
+				for (uint32_t index : under.indices)
+				{
+					AvPxWaterUnderIndices.push_back(underBase + index);
+				}
+			}
+
+			LogString("AvPx under cover: the second sheet's ground: " + std::to_string(under.corners.size()) + " corners, " + std::to_string(under.indices.size() / 3) + " triangles"
+				+ (fits ? "" : ", LEFT OUT: past the ground's caps"));
+		}
 	}
 
 	// THE OUTLINE (snow_area.h AvPxSnowCutOutline): every rim of the made ground on its floor's plane, told apart as a cover edge (it is one of the cut's own), a wall foot (it lies along one of

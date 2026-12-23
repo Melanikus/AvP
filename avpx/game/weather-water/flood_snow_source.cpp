@@ -37,6 +37,10 @@ const FloodSnowSource *FloodSnow_Source()
 	source.trail = nullptr;
 	source.skyVolumes = nullptr;
 	source.skyVolumeCorners = 0;
+	source.underGround = nullptr;
+	source.underGroundCorners = 0;
+	source.underGroundIndices = nullptr;
+	source.underGroundIndexCount = 0;
 	source.cutGround = nullptr;
 	source.cutGroundCorners = 0;
 	source.cutGroundIndices = nullptr;
@@ -239,6 +243,41 @@ const FloodSnowSource *FloodSnow_Source()
 			source.cutGroundCorners = (int)AvPxSnowCutCorners.size();
 			source.cutGroundIndices = AvPxSnowCutIndices.data();
 			source.cutGroundIndexCount = (int)AvPxSnowCutIndices.size();
+		}
+	}
+
+	// THE GROUND UNDER COVER (water; snow_area.h), if made: the same whole check as the cut's ground, looked through once each time it is made
+	if (!AvPxWaterUnderCorners.empty() && !AvPxWaterUnderIndices.empty() && AvPxWaterUnderIndices.size() % 3 == 0 && AvPxWaterUnderCorners.size() <= (size_t)AvPxSnowCutMostCorners() &&
+	    AvPxWaterUnderIndices.size() <= (size_t)AvPxSnowCutMostIndices())
+	{
+		static const uint32_t *checkedFor = nullptr;
+		static size_t checkedSize = 0;
+		static unsigned checkedVersion = 0;
+		static bool checkedGood = false;
+
+		if (checkedFor != AvPxWaterUnderIndices.data() || checkedSize != AvPxWaterUnderIndices.size() || checkedVersion != AvPxSnowCutVersion)
+		{
+			checkedFor = AvPxWaterUnderIndices.data();
+			checkedSize = AvPxWaterUnderIndices.size();
+			checkedVersion = AvPxSnowCutVersion;
+			checkedGood = true;
+
+			for (uint32_t index : AvPxWaterUnderIndices)
+			{
+				if (index >= AvPxWaterUnderCorners.size())
+				{
+					checkedGood = false;
+					break;
+				}
+			}
+		}
+
+		if (checkedGood)
+		{
+			source.underGround = AvPxWaterUnderCorners.data();
+			source.underGroundCorners = (int)AvPxWaterUnderCorners.size();
+			source.underGroundIndices = AvPxWaterUnderIndices.data();
+			source.underGroundIndexCount = (int)AvPxWaterUnderIndices.size();
 		}
 	}
 

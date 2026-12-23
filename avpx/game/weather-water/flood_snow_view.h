@@ -132,6 +132,10 @@ struct FloodSnowSource
 	const uint32_t *cutGroundIndices;           // three a triangle, each under cutGroundCorners
 	int cutGroundIndexCount;                    // how many indices
 	unsigned cutGroundVersion;                  // changes when it is made again
+	const struct FloodSnowCorner *underGround;  // WATER UNDER COVER (snow_area.h AvPxWaterUnderCorners): the second sheet's ground, made with the cut's and laid out as it; null when there is none
+	int underGroundCorners;
+	const uint32_t *underGroundIndices;         // three a triangle, each under underGroundCorners
+	int underGroundIndexCount;
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer

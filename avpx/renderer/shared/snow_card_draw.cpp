@@ -686,6 +686,11 @@ IDirect3DTexture9 *AvPxSnowCard_CellsUnder()
 	return (AvPxSnowCard_On() && card.readMade && card.sheet1On && card.read1Made) ? card.cells1 : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_FluxUnder()
+{
+	return (AvPxSnowCard_On() && card.readMade && card.sheet1On && card.read1Made) ? card.flux1[card.fluxNow] : nullptr;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Flux()
 {
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;

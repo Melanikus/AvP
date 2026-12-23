@@ -327,6 +327,9 @@ namespace
 	// THE CUT'S GROUND on the card (snow_cover.h; the source's cutGround, made once at load), indexed, put there again when its version moves
 	LayerBuffer cutGroundLayer;
 	unsigned cutGroundOnCard = 0xFFFFFFFFu;
+	// THE GROUND UNDER COVER on the card (water; the source's underGround, made with the cut's): the second sheet's ground, put there again when the cut's version moves
+	LayerBuffer underGroundLayer;
+	unsigned underGroundOnCard = 0xFFFFFFFFu;
 	bool toldNoCut = false;   // the cut was asked for but can't be drawn (said once)
 
 	bool WriteTrailMap(LPDIRECT3DDEVICE9 device, const FloodSnowTrailView &trail)
@@ -549,6 +552,8 @@ namespace
 		skyVolumesOnCard = 0xFFFFFFFFu;
 		Release(cutGroundLayer);
 		cutGroundOnCard = 0xFFFFFFFFu;
+		Release(underGroundLayer);
+		underGroundOnCard = 0xFFFFFFFFu;
 		groundWinding = 0.0f;
 		Release(strips);
 		Release(wallSnow);
@@ -1831,6 +1836,27 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			cutGroundOnCard = source->cutGroundVersion;
 			groundWinding = FloodSnow::GroundWinding(mesh.corners.data(), mesh.corners.size(), mesh.indices.data(), mesh.indices.size());
 			TellEdgeDistances(mesh);
+		}
+
+		// THE GROUND UNDER COVER (water), the same way and under the same checks; with none this level the layer is let go
+		bool const haveUnder = source->underGround && source->underGroundIndices && source->underGroundCorners >= 3 && source->underGroundCorners <= FloodSnow::Grid().groundVertices
+			&& source->underGroundIndexCount >= 3 && source->underGroundIndexCount % 3 == 0 && source->underGroundIndexCount <= FloodSnow::Grid().groundIndices;
+
+		if (underGroundOnCard != source->cutGroundVersion || (haveUnder && !underGroundLayer.made))
+		{
+			if (haveUnder)
+			{
+				FloodSnow::SnowMesh under;
+				under.corners.assign(source->underGround, source->underGround + source->underGroundCorners);
+				under.indices.assign(source->underGroundIndices, source->underGroundIndices + source->underGroundIndexCount);
+				failed = !FillIndexed(device, underGroundLayer, under) || failed;
+			}
+			else
+			{
+				Release(underGroundLayer);
+			}
+
+			underGroundOnCard = source->cutGroundVersion;
 		}
 	}
 	else
@@ -3748,6 +3774,53 @@ void AvPxFloodSnow_DrawOnCard()
 				if (byCut)
 				{
 					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
+
+					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the
+					// SECOND SHEET's pictures in the first's places: its depth (the pixels' stage 3, the corners' third sampler), its cells (stage 4, the fourth) and its
+					// flux (stage 5). The same place on the map names the same cell in both sheets' pictures. No bodies' waves under cover yet (their place's size sent 0)
+					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion)
+					{
+						IDirect3DTexture9 *const underDepth = AvPxSnowCard_ReadUnder(), *const underCells = AvPxSnowCard_CellsUnder();
+						D3DSURFACE_DESC underDepthSize = {}, underCellsSize = {};
+
+						if (underDepth && underCells && SUCCEEDED(underDepth->GetLevelDesc(0, &underDepthSize)) && SUCCEEDED(underCells->GetLevelDesc(0, &underCellsSize))
+							&& underDepthSize.Width == (UINT)view.cellsX && underDepthSize.Height == (UINT)view.cellsZ && underCellsSize.Width == (UINT)view.cellsX && underCellsSize.Height == (UINT)view.cellsZ)
+						{
+							IDirect3DTexture9 *const underFlux = groundFlux ? AvPxSnowCard_FluxUnder() : nullptr;
+							float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
+							float const noWaves[4] = { wavesPlace[0], wavesPlace[1], 0.0f, wavesPlace[3] };
+
+							device->SetTexture(3, underDepth);
+							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, underDepth);
+							device->SetTexture(4, underCells);
+							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, underCells);
+							device->SetTexture(5, underFlux);
+							device->SetPixelShaderConstantF(10, underFluxLook, 1);
+							device->SetTexture(6, NULL);
+							device->SetPixelShaderConstantF(12, noWaves, 1);
+							device->SetVertexShaderConstantF(19, noWaves, 1);
+							Draw(device, underGroundLayer);
+							// (put back for whatever the ground's shader draws next with these: the first sheet's)
+							device->SetTexture(3, cardDepth);
+							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, cardDepth);
+							device->SetTexture(4, groundCells);
+							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
+							device->SetTexture(5, groundFlux);
+							device->SetPixelShaderConstantF(10, fluxLook, 1);
+							device->SetTexture(6, groundWaves);
+							device->SetPixelShaderConstantF(12, wavesPlace, 1);
+							device->SetVertexShaderConstantF(19, wavesPlaceVertex, 1);
+
+							static bool toldUnder = false;
+
+							if (!toldUnder)
+							{
+								toldUnder = true;
+								LogString("AvPx under cover: the second sheet's ground is drawn (" + std::to_string(TrianglesOf(underGroundLayer)) + " triangles), reading the second sheet's depth, cells"
+									+ std::string(underFlux ? " and flux" : " (no flux: all still)") + " (said once)");
+							}
+						}
+					}
 					TellPassOnce(kSnowPassGround, TrianglesOf(cutGroundLayer), std::string("the CUT's one mesh (each corner's exact distance to the edge); its depth from ") +
 						(depthFromCard ? "the card's own picture" : "the 1 m map's open cells") + "; its prints from " + (cardTrail ? "the card's" : "the processor's trail map") +
 						"; its light from the 1 m map (blue)");

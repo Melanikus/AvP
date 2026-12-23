@@ -1262,6 +1262,15 @@ extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
 extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
 
+// WATER UNDER COVER (water_cover_area.h), made with the cut when the card's material is water, empty otherwise:
+//   the SECOND SHEET's ground: the ground under a deck or a roof, as the cut's ground above is the ground under the sky (the same builder, the same caps, the same
+//   version); and
+//   the STRETCHES where the two grounds meet, each a foot taller than any wall: along them neither ground's water comes down to its floor. Whoever else measures a
+//   distance to the water's end (a veil's foot) must leave these out of the end, as the ground's builder does.
+extern std::vector<FloodSnowCorner> AvPxWaterUnderCorners;
+extern std::vector<uint32_t> AvPxWaterUnderIndices;
+extern std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
+
 // THE CUT'S OUTLINE: the ONE place where the snow's ground ends, as exact segments, made with the cut (AvPxSnowCut_Make). Whoever sets a height or a distance from the end of the snow reads it here
 // and searches no other list. A segment lies on its floor's plane: both ends have the y of that floor there (so a vertex on the outline sits at lift 0 on its own floor, by construction), and
 // the way out is the unit vector across it, flat, away from the snow. Seams between floors of the same ground are never in it.
