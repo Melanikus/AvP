@@ -56,6 +56,13 @@ static Answer Wave(char const *text)
 	return a;
 }
 
+static Answer Clear(char const *text)
+{
+	Answer a = { false, -77.0 };
+	a.read = AvPxCardMaterial_ReadClear(text, &a.value);
+	return a;
+}
+
 static bool Takes(Answer const &a, double wanted)
 {
 	return a.read && Near(a.value, wanted);
@@ -109,6 +116,17 @@ int main()
 		Check(!AvPxCardMaterial_ReadWave("40", nullptr) && !AvPxCardMaterial_ReadWave("301", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
 	}
 
+	printf("\nThe shallowest water's cover reader (-dev -rendercardclear=N)\n");
+	{
+		Check(Takes(Clear("30"), 30.0) && Takes(Clear("1"), 1.0) && Takes(Clear("90"), 90.0), "30, 1 (the least: never 0) and 90 (the most: the deep water's own) read");
+		Check(Takes(Clear("5"), 5.0) && Takes(Clear("15 -x"), 15.0) && Takes(Clear("05"), 5.0), "one digit reads, a space after the number ends it, 05 reads 5");
+		Check(Refuses(Clear("0")) && Refuses(Clear("00")) && Refuses(Clear("91")) && Refuses(Clear("99")) && Refuses(Clear("100")), "0 and 00 (never 0), 91, 99 and 100 (over the most) are refused, the value untouched");
+		Check(Refuses(Clear("-30")) && Refuses(Clear("30.5")) && Refuses(Clear("30%")) && Refuses(Clear("3e1")), "-30, 30.5, 30% and 3e1 are refused");
+		Check(Refuses(Clear("")) && Refuses(Clear(nullptr)) && Refuses(Clear("clear")) && Refuses(Clear(" 30")), "an empty text, no text, a word and a leading space are refused");
+		double kept = 5.0;
+		Check(!AvPxCardMaterial_ReadClear("30", nullptr) && !AvPxCardMaterial_ReadClear("0", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
+	}
+
 	printf("\nThe table, row by row\n");
 	{
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
@@ -127,6 +145,7 @@ int main()
 		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0 && water.damp == 0.0 && water.fluxSpread > 0.0 && water.fluxSpread < 0.25, "water: roughness, rain, no damp (no momentum: the pools shivered with it) and a pipe's share under the stability limit 0.25");
 
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
+		Check(Near(water.shallowPercent, 30.0) && Near(pairs.shallowPercent, 30.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 30% of its floor, within the word's range; none for snow");
 		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
 		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
 

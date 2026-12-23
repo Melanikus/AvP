@@ -42,12 +42,6 @@ float3 SnowLight(float3 normal, float3 toEye, float hollowness, float edge, floa
 // THE WATER'S LOOK (card_material.h), where the card's field is water: dark and glossy, lit by the level's light and the sky's. Its surface is flat (the normal is straight up; y grows down: up is -y),
 // so it takes the sky by the angle it is seen at (a low view reflects the sky, a high one sees the dark body), glints under the same key light as the snow, is darker where deeper and a little lighter
 // at a puddle's thin edge. depth: mm of water; edge: 0 inside a puddle to 1 at the middle of its edge; level: the level's light there (0 to 1); skyLight: the sky's (0 to 1)
-// how much the sky shows in the water at this view angle: 0 looking straight down, 1 along the surface (the look's and the see-through's one fresnel)
-float WaterFresnel(float3 toEye)
-{
-    return pow(1.0f - saturate(dot(float3(0.0f, -1.0f, 0.0f), toEye)), 4.0f);
-}
-
 // normal: the surface's (straight up for still water, tilted by the ripples of running water; y grows down: up is -y); foam: 0 to 1, white streaks on fast water
 float3 WaterLook(float3 normal, float3 toEye, float depth, float edge, float level, float skyLight, float foam)
 {

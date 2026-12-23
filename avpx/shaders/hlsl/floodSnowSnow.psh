@@ -89,7 +89,7 @@ float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is r
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
 sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second; w: foam from, mm a second
-float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp
+float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp; z: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
 sampler2D BodyWaves : register(s6);   // the waves bodies make in the water (snowCardWaves.psh): x how far the surface stands off its level, mm (up is more), a texel a 6 cm square round the player
 float4 WavesPlace : register(c12);   // x, y: the world x and z of that picture's low corner; z: 1 over its side in mm (0: none); w: one texel of it, of its own 0 to 1
 float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
@@ -336,9 +336,10 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
     // HOW MUCH THE WATER HIDES ITS FLOOR (asked in these words, relayed 2026-12-23: "we want to make shallow watter more transparent instead never 0%, at most down to 30%
-    // visibility and 90% on deep water"): 30% at the shallowest, rising evenly with the water standing here to 90% at a metre (the metre is ours), never under 30 nor
-    // over 90, the sky's reflection along the surface taking it toward 90 too. The colour's own darkening with depth is left as it was
-    float waterAlpha = lerp(lerp(0.30f, 0.90f, saturate(column / 1000.0f)), 0.90f, WaterFresnel(toEye));
+    // visibility and 90% on deep water"; then, asked whether the angle should count: "Alpha", "It is from any angle"): by the water standing here ALONE, from the shallowest's cover
+    // (FluxMore.z: 30%, or -rendercardclear=, after "But 30% might be too much?"; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is ours), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
+    // shallow water seen low hid 70% of its floor. The colour's own darkening with depth is left as it was
+    float waterAlpha = lerp(clamp(FluxMore.z, 0.01f, 0.90f), 0.90f, saturate(column / 1000.0f));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
     // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
     float clipValue = max(over - kPoolLine, In.Pool - 1.0f);

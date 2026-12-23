@@ -59,21 +59,23 @@ struct AvPxCardMaterialNumbers
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
 	double waveMm;        // mm: the height of the bump a body moving through the water carries (snowCardWaves.psh), in water 200 mm deep or deeper: a bigger number makes a body's
 	                      // waves on the water taller (ours, 40: high enough to show on the ground's 25 cm pieces; -rendercardwave= for another); 0 for snow
+	double shallowPercent; // percent: how much of its floor the SHALLOWEST water hides (30, asked for in these words, relayed 2026-12-23: "at most down to 30% visibility"; -rendercardclear= for
+	                      // another); it rises evenly to 90% at a metre of water. 0 for snow
 };
 
 inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 2000.0, 500.0, 1000.0, 0.025, 3000.0, 50.0, 10.0, 1000.0, 40.0, 30.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 30.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
@@ -207,6 +209,45 @@ inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
 	}
 
 	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number > kAvPxCardMostWaveMm)
+	{
+		return false;
+	}
+
+	*value = (double)number;
+	return true;
+}
+
+// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (asked in these words, relayed 2026-12-23: "But 30% might be too much?", after "never 0%, at most
+// down to 30% visibility and 90% on deep water"): N whole percent, the table's 30 when not said. The water's cover then rises evenly from N to 90% at a metre of water, the same from
+// any angle. The range is ours: from kAvPxCardLeastClear (1: never 0, by the words above) to kAvPxCardMostClear (90: the deep water's own, so shallow never hides more than deep).
+// Anything else leaves the table's, and the log says why. -1: not asked
+int const kAvPxCardLeastClear = 1;
+int const kAvPxCardMostClear = 90;
+
+inline double &AvPxCardMaterial_ClearAsked()
+{
+	static double clear = -1.0;
+	return clear;
+}
+
+// reads N: one or two digits and nothing else before a space, a tab or the end (no sign, no point), from kAvPxCardLeastClear to kAvPxCardMostClear; false, and nothing set, for
+// anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadClear(const char *text, double *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 2 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number < kAvPxCardLeastClear || number > kAvPxCardMostClear)
 	{
 		return false;
 	}

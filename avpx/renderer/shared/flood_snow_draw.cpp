@@ -3576,7 +3576,7 @@ void AvPxFloodSnow_DrawOnCard()
 				float const fluxLook[4] = { groundFlux ? 1.0f : 0.0f, cardInputs.stepSeconds > 0.0f ? cardInputs.cellMm / cardInputs.stepSeconds : 0.0f, cardInputs.movingMms, cardInputs.foamMms };
 				device->SetTexture(5, groundFlux);
 				device->SetPixelShaderConstantF(10, fluxLook, 1);
-				float const fluxMore[4] = { cardInputs.sheenFromMms, cardInputs.capMm, 0.0f, 0.0f };   // floodSnowSnow.psh's FluxMore c11: the sheen's own floor; the most water a cell holds
+				float const fluxMore[4] = { cardInputs.sheenFromMms, cardInputs.capMm, cardInputs.shallowCover, 0.0f };   // floodSnowSnow.psh's FluxMore c11: the sheen's own floor; the most water a cell holds; the shallowest water's cover
 				device->SetPixelShaderConstantF(11, fluxMore, 1);
 				// the waves bodies make in the water (floodSnowSnow.psh: BodyWaves at stage 6, WavesPlace c12): the card's fine picture round the player, blended between
 				// texels where the card can; none without water or before its first step

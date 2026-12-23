@@ -1070,6 +1070,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
+		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 30 when not said or not such a number; the log says which)
+		if (char const *const clearSwitch = devNumber("-rendercardclear="))
+		{
+			double clear = 0.0;
+
+			if (AvPxCardMaterial_ReadClear(clearSwitch + strlen("-rendercardclear="), &clear))
+			{
+				AvPxCardMaterial_ClearAsked() = clear;
+				LogString("card material: the shallowest water hides " + std::to_string((int)clear) + "% of its floor (-rendercardclear=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardclear= takes a whole percent from " + std::to_string(kAvPxCardLeastClear) + " to " + std::to_string(kAvPxCardMostClear) + ", so the shallowest water's cover stays the table's");
+			}
+		}
 		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to 300, the table's 40 when not said or not such a number; the log says which)
 		if (char const *const waveSwitch = devNumber("-rendercardwave="))
 		{
