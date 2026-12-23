@@ -233,7 +233,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 waterNormal = float3(0.0f, -1.0f, 0.0f);
     float foam = 0.0f;
 
-    if (waterMoving)
+    // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows: their strength grows with the speed (a 40 mm/s sheet ripples faintly, a fast one
+    // strongly) and the foam keeps its own speed. Without a sheen floor (0) the moving line decides, as before
+    bool waterRipples = waterMoving || (FluxLook.x > 0.5f && FluxMore.x > 0.0f && waterSpeed >= FluxMore.x);
+
+    if (waterRipples)
     {
         float2 along = flow / max(length(flow), 0.0001f);
         float phase = frac(Clock.x * 1.2f);
