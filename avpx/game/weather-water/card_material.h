@@ -81,10 +81,15 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
-// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed (whole words; anything else leaves the normal view and says so):
+// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion (whole words; anything else leaves the normal view and says so):
 //   flow:  see below. speed: the colour view's water, its B carrying the water's SPEED (64 + 191 x log2(1 + mm/s) / log2(10001), 0 to 10000 mm/s) instead of its depth, so a run's bins show how
 //          much of the sheet runs over the moving line.
-enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2 };
+//   motion: THE WATER'S MOTION MAP, flat (asked for in these words, relayed 2026-12-23: "I want, when pressing J to see a flat shader of the water motion map"): in the colour view the
+//          water is coloured by the card's flux alone, no light, no texture. THE COLOUR, so a tool can count it: STILL water (under the sheen's floor, 10 mm a second, or no flux) is
+//          grey, 128 128 128. RUNNING water has a HUE for the way it runs seen from above (the colour wheel: red toward +x, yellow-green a quarter turn on toward +z, cyan toward -x,
+//          violet toward -z) and a BRIGHTNESS for its speed on the speed view's own scale (its largest number = 64 + 191 x log2(1 + mm/s) / log2(10001)); the colour is three quarters
+//          full, so its smallest number is a quarter of its largest and never 0: the level round it is drawn in red alone. J's WATER MOTION place is this view (d3d_render.cpp).
+enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2, kAvPxCardViewMotion = 3 };
 
 inline int &AvPxCardView_Mode()
 {

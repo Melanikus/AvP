@@ -268,7 +268,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: the waterpairs control has neither, and 0 >= 0 would pass)
     // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
-    bool speedMode = water && Material.w > 1.5f;
+    bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;
+    bool motionMode = water && Material.w > 2.5f;   // THE WATER'S MOTION MAP (-rendercardview=motion, J's WATER MOTION place): below, where the colour view's water gets its colour
     bool flowView = flowMode && depth >= 0.1f;
     // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
     // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds, FluxMore.y): 0.1 mm is 64+, the most is 255), so the map tool can read both the class and the millimetres from a pixel
@@ -405,6 +406,19 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     }
 
     float3 waterClass = float3(1.0f, (drawnNormally ? (waterMoving ? 224.0f : 96.0f) : 160.0f) / 255.0f, waterIntensity);   // the colour view's water: drawn still, drawn moving, or in the texture only
+
+    // THE WATER'S MOTION MAP (card_material.h says the colours in full): the water flat, coloured by the card's flux alone. Still water (under the sheen's own floor,
+    // or with no flux) grey. Running water: its hue the way it runs seen from above (the colour wheel, red toward +x and a quarter turn on toward +z), its brightness
+    // its speed on the speed view's scale, three quarters full so that its smallest number is never 0 (the level round it is red alone)
+    if (motionMode)
+    {
+        bool runs = FluxLook.x > 0.5f && waterSpeed >= max(FluxMore.x, 1.0f);
+        float hue = frac(atan2(flow.y, flow.x) / 6.2831853f + 1.0f);
+        float3 wheel = saturate(abs(frac(hue + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+        float bright = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
+
+        waterClass = runs ? bright * lerp(float3(1.0f, 1.0f, 1.0f), wheel, 0.75f) : float3(128.0f, 128.0f, 128.0f) / 255.0f;
+    }
 
     // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
     // steep floor orange and a footprint yellow. Nothing changes when it is off.

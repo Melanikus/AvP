@@ -532,6 +532,9 @@ static int SnowPassesViewOn = 0;
 // (5: SNOW ALPHA TEST, J's place right after SNOW PASSES: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
+// (7: WATER MOTION, J's place right after SNOW ALPHA TEST when the card's material is water: the same colour view with the water as its motion map (card_material.h
+// kAvPxCardViewMotion); the card's view as it was before it, to put back)
+static int CardViewAtStart = 0;
 
 // The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a network game it is
 // off whatever the launch said (-rendersnowalphatest, or J's place, which a network game cannot reach anyway: DevKeysCanAct). Asked where it is used as well as where the developer tools are put back,
@@ -15681,10 +15684,15 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		LogString("normal lines: this is a network game, so they're off");
 	}
 
-	if (SnowPassesViewOn == 5)
+	if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
 	{
-		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone: the test as the run started it
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // J's SNOW ALPHA TEST place undone (WATER MOTION is the same test view): the test as the run started it
 		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
+	}
+
+	if (SnowPassesViewOn == 7)
+	{
+		AvPxCardView_Mode() = CardViewAtStart;   // J's WATER MOTION place undone: the card's view as the run started it
 	}
 
 	KeepTheSnowColourViewOutOfNetworkGames();   // after the place's own restore, which puts back what the launch said
@@ -17446,7 +17454,7 @@ static void ToyShadows_Draw()
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
 		// After the lines come five more places (added 2026-12-22 for the AvP port, the rain and snow proof of concept): SNOW PASSES, the real picture with
-		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW ALPHA TEST, the snow's colour test view (the level red by its distance, every snow pass blue); then SNOW CUT, the real picture with the snow's
+		// the snow's developer tint on (snow_tint.h), every layer of the snow in a colour of its own; then SNOW ALPHA TEST, the snow's colour test view (the level red by its distance, every snow pass blue); then, only when the card's material is water, WATER MOTION, the same view with the water as its motion map (card_material.h); then SNOW CUT, the real picture with the snow's
 		// cover decided by the cut (snow_cover.h), to compare with the map at the same spot; then SNOW NO BALLS, the picture with the cover back as the run
 		// started it and the snow's balls not drawn (avpx_snow_balls.h), to see the edge without them; then FOG, the balls back as the run started and the
 		// height fog on (height_fog.h), to compare with it off at the same spot; then SNOW WALL PATTERN, the fog back and the side snow's wall pattern
@@ -17484,8 +17492,22 @@ static void ToyShadows_Draw()
 			AvPxSnowBallsDrawn() = !SnowBallsAtStart;   // the other way from how the run started: hidden, or drawn when it started with none (-rendersnowballs=0)
 			ToyShadowsMode = kToyViewFinal;
 		}
-		else if (SnowPassesViewOn == 5)
+		else if (SnowPassesViewOn == 5 && AvPxCardWater_On())
 		{
+			// WATER MOTION (2026-12-23, asked for in these words, relayed: "I want, when pressing J to see a flat shader of the water motion map"): only when the card's
+			// material is water. The colour test view stays on from the place before; the water in it becomes its motion map (card_material.h kAvPxCardViewMotion)
+			SnowPassesViewOn = 7;
+			CardViewAtStart = AvPxCardView_Mode();
+			AvPxCardView_Mode() = kAvPxCardViewMotion;
+			ToyShadowsMode = kToyViewFinal;
+		}
+		else if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7)
+		{
+			if (SnowPassesViewOn == 7)
+			{
+				AvPxCardView_Mode() = CardViewAtStart;   // the card's view as the run started it
+			}
+
 			SnowPassesViewOn = 2;
 			AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the colour test as the run started it (it is read at the next frame's snow, never in the middle of one: J is taken before the frame's drawing)
 			AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
@@ -17532,6 +17554,11 @@ static void ToyShadows_Draw()
 		{
 			_snprintf(message, sizeof(message) - 1, "VIEW: SNOW ALPHA TEST");
 			LogString("snow alpha test: on (J): the level red by its distance, every snow pass blue with its own alpha (magenta where it is see-through), nothing after the snow (fog, flakes, drips, particles, gun, HUD); J again puts it back as the run started");
+		}
+		else if (SnowPassesViewOn == 7)
+		{
+			_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION");
+			LogString("water motion: on (J): the colour test view with the water as its motion map: still water grey, running water a hue for the way it runs seen from above (red toward +x, a quarter turn on toward +z) and a brightness for its speed; J again puts the card's view back");
 		}
 		else if (SnowPassesViewOn == 2)
 		{

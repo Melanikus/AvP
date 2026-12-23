@@ -1050,9 +1050,14 @@ int Game_Main(char *lpCmdLine)
 				AvPxCardView_Mode() = kAvPxCardViewFlow;
 				LogString("card view: flow (-rendercardview=flow): with water the ground draws the water's own texture flowing at the field's speed, with no light, gloss, ripples or foam");
 			}
+			else if (length == 6 && strncmp(value, "motion", 6) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewMotion;
+				LogString("card view: motion (-rendercardview=motion): in the colour view the water is flat, its hue the way it runs and its brightness its speed; still water grey");
+			}
 			else
 			{
-				LogString("card view: -rendercardview= takes flow or speed, so it stays the normal view");
+				LogString("card view: -rendercardview= takes flow, speed or motion, so it stays the normal view");
 			}
 		}
 		// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (card_material.h; 0 to 0.99, the table's when not said or not a number of that kind; the log says which)
