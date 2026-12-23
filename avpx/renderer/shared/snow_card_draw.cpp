@@ -97,6 +97,11 @@ namespace
 		IDirect3DTexture9 *doors = nullptr;
 		IDirect3DTexture9 *doorAside[2] = { nullptr, nullptr };
 		IDirect3DTexture9 *flux1[2] = { nullptr, nullptr };
+		// THE STEP WITH A FLOW THAT KEEPS GOING (a proof: card_material.h -rendercardstep=inertial): before each step a small pass writes what each cell knows of
+		// its four pairs (snowCardPairs.psh): their flows of the last step and their kinds, a picture each for each sheet ([0] the first sheet's, [1] the
+		// second's; A32B32G32R32F, on the card alone). Made only when that step is asked; a card that won't make them keeps the table's step, said once
+		IDirect3DTexture9 *pairs[2] = { nullptr, nullptr }, *kinds[2] = { nullptr, nullptr };
+		bool keepsRefused = false;
 		bool sheet1On = false;                // the second sheet is stepped this level
 		bool sheet1Refused = false;           // the card wouldn't make its pictures (said once): the water stays under the sky
 		bool read1Made = false;               // read1 holds this frame's water
@@ -134,6 +139,7 @@ namespace
 		if (c.scratch1) { c.scratch1->Release(); c.scratch1 = nullptr; }
 		if (c.read1) { c.read1->Release(); c.read1 = nullptr; }
 		for (int f = 0; f < 2; f++) { if (c.flux1[f]) { c.flux1[f]->Release(); c.flux1[f] = nullptr; } }
+		for (int f = 0; f < 2; f++) { if (c.pairs[f]) { c.pairs[f]->Release(); c.pairs[f] = nullptr; } if (c.kinds[f]) { c.kinds[f]->Release(); c.kinds[f] = nullptr; } }
 		for (int f = 0; f < 2; f++) { if (c.doorAside[f]) { c.doorAside[f]->Release(); c.doorAside[f] = nullptr; } }
 		c.sheet1On = false;
 		c.read1Made = false;
@@ -444,7 +450,7 @@ namespace
 		}
 
 		bool const drawn = SUCCEEDED(seam.ScreenRectangle());
-		seam.ScreenStopReading(8);   // every stage a pass may read (the second sheet's read pass reads eight), so no picture stays bound when a later pass draws into it
+		seam.ScreenStopReading(10);   // every stage a pass may read (the flux pass of the step that keeps its flow reads ten), so no picture stays bound when a later pass draws into it
 		seam.ScreenScissorOn(false);
 		surface->Release();
 		return drawn;
@@ -583,7 +589,9 @@ namespace
 		float const cellsInASheet = card.sheet1On ? (float)card.cellsX * (float)card.cellsZ : 0.0f;   // 0: one sheet, and a neighbour's number past the map is none
 		// c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends; c3: the cells in a sheet (0: one sheet), which sheet this pass writes;
 		// c4: 1 for the step with a flow that keeps going (a proof: card_material.h -rendercardstep=inertial, water_step.h), and the most of its weighting
-		float const keeps = inputs.fluxKeeps ? 1.0f : 0.0f;
+		// (only with its pairs' pictures for every sheet there is: snowCardPairs.psh writes them just before each step, below)
+		bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs[0] && card.kinds[0] && (!card.sheet1On || (card.pairs[1] && card.kinds[1]));
+		float const keeps = keepsGoing ? 1.0f : 0.0f;
 		float const flow0[16] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 0.0f, 0.0f, 0.0f, keeps, inputs.fluxCalm, 0.0f, 0.0f };
 		float const flow1[16] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 1.0f, 0.0f, 0.0f, keeps, inputs.fluxCalm, 0.0f, 0.0f };
 		// c1: the step's numbers (OneStep); c2: the cells in a sheet (0: one sheet), which sheet this pass writes
@@ -591,12 +599,33 @@ namespace
 		float const fall1[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 1.0f, 0.0f, 0.0f };
 		int const last = card.fluxNow, next = 1 - card.fluxNow;
 
-		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr }, { 6, card.sheet1On ? card.flux1[last] : nullptr }, { 7, card.sheet1On ? card.next1 : nullptr } }, 1, flow0, 4))
+		// WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, before the step that keeps its flow: the flows of the last step and the kinds as the water stands now, each sheet's
+		// from both sheets' last flux and water (c1: 0 the flows or 1 the kinds, the pipe's limit; c2: the cells in a sheet, which sheet)
+		if (keepsGoing)
+		{
+			for (int s = 0; s < (card.sheet1On ? 2 : 1); s++)
+			{
+				IDirect3DTexture9 *const sent = s == 0 ? card.flux[last] : card.flux1[last], *const otherSent = s == 0 ? (card.sheet1On ? card.flux1[last] : nullptr) : card.flux[last];
+				IDirect3DTexture9 *const cells = s == 0 ? card.cells : card.cells1, *const otherCells = s == 0 ? (card.sheet1On ? card.cells1 : nullptr) : card.cells;
+				IDirect3DTexture9 *const water = s == 0 ? card.state : card.state1, *const otherWater = s == 0 ? (card.sheet1On ? card.state1 : nullptr) : card.state;
+				float const flows[8] = { 0.0f, inputs.stepUp, 0.0f, 0.0f, cellsInASheet, (float)s, 0.0f, 0.0f }, theKinds[8] = { 1.0f, inputs.stepUp, 0.0f, 0.0f, cellsInASheet, (float)s, 0.0f, 0.0f };
+
+				if (!Pass(d3d.snowCardPairsEffect, card.pairs[s], { { 0, sent }, { 1, cells }, { 2, water }, { 3, s == 0 ? card.next : card.next1 }, { 4, otherSent }, { 5, otherCells }, { 6, otherWater } }, 1, flows, 2)
+					|| !Pass(d3d.snowCardPairsEffect, card.kinds[s], { { 0, sent }, { 1, cells }, { 2, water }, { 3, s == 0 ? card.next : card.next1 }, { 4, otherSent }, { 5, otherCells }, { 6, otherWater } }, 1, theKinds, 2))
+				{
+					return false;
+				}
+			}
+		}
+
+		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr }, { 6, keepsGoing ? card.pairs[0] : nullptr }, { 7, keepsGoing ? card.kinds[0] : nullptr },
+			{ 8, keepsGoing && card.sheet1On ? card.pairs[1] : nullptr }, { 9, keepsGoing && card.sheet1On ? card.kinds[1] : nullptr } }, 1, flow0, 4))
 		{
 			return false;
 		}
 
-		if (card.sheet1On && !Pass(d3d.snowCardFluxEffect, card.flux1[next], { { 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[last] }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }, { 6, card.flux[last] }, { 7, card.next } }, 1, flow1, 4))
+		if (card.sheet1On && !Pass(d3d.snowCardFluxEffect, card.flux1[next], { { 0, card.state1 }, { 1, card.cells1 }, { 2, card.flux1[last] }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }, { 6, keepsGoing ? card.pairs[1] : nullptr }, { 7, keepsGoing ? card.kinds[1] : nullptr },
+			{ 8, keepsGoing ? card.pairs[0] : nullptr }, { 9, keepsGoing ? card.kinds[0] : nullptr } }, 1, flow1, 4))
 		{
 			return false;
 		}
@@ -988,6 +1017,28 @@ void AvPxSnowCard_Step()
 
 	card.sheet1On = card.fluxOn && card.cells1 && card.next1 && card.state1 && card.scratch1 && card.read1 && card.flux1[0] && card.flux1[1];
 	card.read1Made = false;
+
+	// the pairs' pictures for the step with a flow that keeps going, when it is asked: two for each sheet there is. Without them (a card that won't make them, a
+	// folder without the pass) the table's step runs, said once
+	if (card.fluxOn && inputs.fluxKeeps && !card.keepsRefused)
+	{
+		int const sheets = card.sheet1On ? 2 : 1;
+		bool have = d3d.snowCardPairsEffect != kNullEffectID;
+
+		for (int s = 0; have && s < sheets; s++)
+		{
+			if (!card.pairs[s]) { card.pairs[s] = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F); }
+			if (!card.kinds[s]) { card.kinds[s] = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F); }
+			have = card.pairs[s] && card.kinds[s];
+		}
+
+		if (!have)
+		{
+			for (int s = 0; s < 2; s++) { if (card.pairs[s]) { card.pairs[s]->Release(); card.pairs[s] = nullptr; } if (card.kinds[s]) { card.kinds[s]->Release(); card.kinds[s] = nullptr; } }
+			card.keepsRefused = true;
+			LogString("AvPx card material: the step with a flow that keeps going was asked, but its pairs' pictures could not be made or its pass is not there: the water keeps the table's step (said once)");
+		}
+	}
 
 	// the doors' two pictures, with the second sheet and only when the level has doors' cells and the pass loaded; without them an open door's water stays on its face
 	if (card.sheet1On && card.doors && d3d.snowCardDoorsEffect != kNullEffectID && !(card.doorAside[0] && card.doorAside[1]))

@@ -1,0 +1,83 @@
+// snowCardPairs.psh: WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, for the water's step with a flow that keeps going. Written 2026-12-23 for the AvP port (the rain
+// and snow proof of concept; water_step.h has the step, snowCardFlux.psh runs it).
+//
+// That step works out a pair's flow from the pair's own flow of the last step and from the two pairs IN LINE with it: the one behind this cell and the one past
+// its partner. What lies past the partner is the partner's own business: read from here it meant four more cells for every cell (the cell past each partner,
+// through the partner's own table), and the game's shader compiler took twelve minutes over the result. So before each step this small pass writes, for every
+// cell, what the cell itself knows of each of its four sides (toward +x, -x, +z, -z), into two pictures:
+//   THE FLOWS (Which.x 0): the pair's flow of the last step as this cell sees it: what it sent that way less what its partner sent back, mm of depth a step;
+//       0 where no pipe joins the two (the flux's own rule: grounds within the limit, or a drowned step, or an end under cover). The partner's number for the
+//       same pair is this one with the other sign, exactly.
+//   THE KINDS (Which.x 1): 1 where the pair is a WET PAIR (each holds water over the other's ground), 2 where it is A FALL (the lower surface lies under the
+//       higher ground), 0 where it is neither or there is no partner. (A wet pair is never a fall: its lower surface is over both grounds.)
+// The flux pass then reads its own cell's numbers and each partner's number for the partner's own far side: five cells, and both ends of a pair read the very
+// same stored numbers.
+
+#include "snowCard.fxh"
+
+sampler2D Sent : register(s0);         // this sheet's flux of the last step: what each cell sent toward +x, -x, +z, -z, mm of depth
+sampler2D Cells : register(s1);        // r: has a ground on this sheet; a: its ground's y
+sampler2D Depth : register(s2);        // this sheet's water now, mm
+sampler2D Next : register(s3);         // the table of neighbours (snowCardFlux.psh)
+sampler2D OtherSent : register(s4);    // with two sheets: the other sheet's flux of the last step,
+sampler2D OtherCells : register(s5);   // its cells
+sampler2D OtherDepth : register(s6);   // and its water now
+
+float4 Which : register(c1);           // x: 0 to write the flows, 1 the kinds; y: the most two grounds may differ for a pipe, mm (the flux's Flow.z)
+float4 Sheets : register(c2);          // x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
+    float2 cell = floor(pixel);
+    float4 at = AtCell(cell);
+    float4 me = tex2Dlod(Cells, at);
+
+    if (me.r < 0.5f)
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float depthRead = tex2Dlod(Depth, at).r;
+    float depth = (depthRead == depthRead) ? max(depthRead, 0.0f) : 0.0f;
+    float4 sentRead = tex2Dlod(Sent, at);
+    float sentMe[4] = { sentRead.x, sentRead.y, sentRead.z, sentRead.w };
+    float4 partners = tex2Dlod(Next, at);
+    float partner[4] = { partners.r, partners.g, partners.b, partners.a };
+    float told[4];
+
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        // the partner on this side, whichever sheet it is on (a number under 0 or off the map is none: the table is sent, not trusted)
+        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
+        bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
+        float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
+        bool onTheMap = partner[k] >= 0.0f && OnMap(next);
+        float4 there = AtCell(onTheMap ? next : float2(0.0f, 0.0f));
+        float4 cellsMine = tex2Dlod(Cells, there), cellsTheirs = tex2Dlod(OtherCells, there);
+        float depthMine = tex2Dlod(Depth, there).r, depthTheirs = tex2Dlod(OtherDepth, there).r;
+        float4 sentMine = tex2Dlod(Sent, there), sentTheirs = tex2Dlod(OtherSent, there);
+        float4 other = onOther ? cellsTheirs : cellsMine;
+        float otherRead = onOther ? depthTheirs : depthMine;
+        float4 otherSent = onOther ? sentTheirs : sentMine;
+        float otherDepth = (otherRead == otherRead) ? max(otherRead, 0.0f) : 0.0f;
+        float sentBack[4] = { otherSent.x, otherSent.y, otherSent.z, otherSent.w };
+        bool has = onTheMap && other.r > 0.5f;
+        // whether a pipe joins the two at all: the flux's own rule (snowCardFlux.psh)
+        bool drowned = (me.a > other.a) ? (me.a - depth) < other.a : (other.a - otherDepth) < me.a;
+        bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
+        bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
+        // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
+        float mine = (sentMe[k] == sentMe[k]) ? max(sentMe[k], 0.0f) : 0.0f;
+        float theirs = (sentBack[kBack[k]] == sentBack[kBack[k]]) ? max(sentBack[kBack[k]], 0.0f) : 0.0f;
+        float flow = piped ? mine - theirs : 0.0f;
+        // its kind (water_step.h AvPxStep_WetPair, AvPxStep_IsAFall)
+        bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;
+        bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);
+        float kind = wet ? 1.0f : (fall ? 2.0f : 0.0f);
+
+        told[k] = Which.x > 0.5f ? kind : flow;
+    }
+
+    return float4(told[0], told[1], told[2], told[3]);
+}

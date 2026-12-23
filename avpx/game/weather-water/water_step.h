@@ -15,8 +15,10 @@
 //     q' = ( q - g x h x dt x the surface's slope ) / ( 1 + g x dt x n^2 x |q| / h^(7/3) )
 // h is the water standing over the HIGHER of the two grounds, n Manning's roughness. Gravity pushes by the depth, so deep water gathers speed as deep water does;
 // friction sits in the division, so it can never push the flow the other way. Left alone on a slope the flow ends exactly on Manning's speed for its depth.
-// ON THE CARD the pair's q is not a new picture: each cell keeps what it SENT toward each side last step, and a pair's q is what one end sent less what the
-// other sent back; both ends read the same four numbers and work out the same q, to the bit (the sums below change only their sign when the ends are swapped).
+// ON THE CARD each cell keeps what it SENT toward each side last step, and a pair's q is what one end sent less what the other sent back. A small pass before
+// each step (snowCardPairs.psh) writes that for each cell's four sides, with each pair's kind (a wet pair, a fall), so the step's own pass reads five cells
+// and both ends of a pair read the same stored numbers; the sums below change only their sign when the ends are swapped. (Read straight from nine cells, the
+// game's shader compiler took twelve minutes over the pass.)
 //
 // CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
 // of the flicker that was taken out of the old step (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
@@ -142,6 +144,14 @@ inline bool AvPxStep_IsAFall(AvPxStepCell a, AvPxStepCell b)
 inline bool AvPxStep_WetPair(AvPxStepCell a, AvPxStepCell b)
 {
 	return a.has && b.has && a.depth > 0.0f && b.depth > 0.0f && a.ground - a.depth < b.ground && b.ground - b.depth < a.ground;
+}
+
+// THE KIND OF A PAIR, as the card keeps it for each cell's four sides (snowCardPairs.psh): 1 a wet pair, 2 a fall, 0 neither. A wet pair is never a fall (its
+// lower surface is over both grounds), so one number says both. The card's flux pass reads a cell's own four and, from each partner, the partner's number for
+// its own far side: the pair past the partner is the partner's to know, and both ends of a pair read the same stored number
+inline float AvPxStep_PairKind(AvPxStepCell a, AvPxStepCell b)
+{
+	return AvPxStep_WetPair(a, b) ? 1.0f : (AvPxStep_IsAFall(a, b) ? 2.0f : 0.0f);
 }
 
 // THE PAIR'S FLOW AFTER THIS STEP, mm of depth a step, + from me toward my partner. last: the pair's flow after the last step, the same way round (what I sent
