@@ -1588,7 +1588,8 @@ void AvPxBuildUp_Make()
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
 	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
-	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0;
+	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0, wallsStackedRefused = 0, inTheAirPastCap = 0, topsTooLong = 0;
+	size_t const kMostInTheAir = 1u << 16;   // the faces in the air kept for THE STACKED FACES (Tao 3: a hostile level of floating faces costs no more)
 	// the faces whose lowest edge stands in the AIR over the open ground in front (THE STACKED FACES, below, lists those that stand on a wall): the
 	// polygon, the side it is open on, its way out, its lowest edge's middle, its lowest and its top y, and the ground in front there
 	struct InTheAir
@@ -1790,7 +1791,15 @@ void AvPxBuildUp_Make()
 
 				if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] > bottom + 500)
 				{
-					inTheAir.push_back({ k, s, nx, nz, bx, bz, bottom, faceTop, (int)m.groundY[(size_t)c] });
+					if (inTheAir.size() < kMostInTheAir)
+					{
+						inTheAir.push_back({ k, s, nx, nz, bx, bz, bottom, faceTop, (int)m.groundY[(size_t)c] });
+					}
+					else
+					{
+						inTheAirPastCap++;
+					}
+
 					break;
 				}
 			}
@@ -1951,27 +1960,62 @@ void AvPxBuildUp_Make()
 			int groundA, groundB;
 		};
 		std::vector<TopEdge> tops;
+		// the top edges by the map's cells seen from above (Tao 3: a corner looks only in its own cell's, so a hostile level's many edges cost no more
+		// than a cell's): each edge in every cell its box (grown 10 mm) touches, at most kMostCellsAnEdge cells; a longer edge is counted and not looked along
+		int const kMostCellsAnEdge = 64;
+		std::map<std::pair<long long, long long>, std::vector<uint32_t>> topsInCell;
+		auto const cellOf = [cell](double v, double origin) -> long long
+		{
+			return (long long)std::floor((v - origin) / (double)cell);
+		};
 
 		// a listed face's top edge: each of its edges whose two ends lie within 50 of its top
-		auto const addTops = [&tops, kMostTopEdges](AvPxBuildUpWall const &w)
+		auto const addTops = [&](AvPxBuildUpWall const &w)
 		{
 			for (int i = 0; i < w.corners; i++)
 			{
 				int const j = (i + 1) % w.corners;
 
-				if (w.y[i] - w.topY <= 50 && w.y[j] - w.topY <= 50 && tops.size() < kMostTopEdges)
+				if (w.y[i] - w.topY > 50 || w.y[j] - w.topY > 50 || tops.size() >= kMostTopEdges)
 				{
-					tops.push_back({ (double)w.x[i], (double)w.y[i], (double)w.z[i], (double)w.x[j], (double)w.y[j], (double)w.z[j], w.footY[i], w.footY[j] });
+					continue;
+				}
+
+				long long const cx0 = cellOf(std::min(w.x[i], w.x[j]) - 10.0, originX), cx1 = cellOf(std::max(w.x[i], w.x[j]) + 10.0, originX);
+				long long const cz0 = cellOf(std::min(w.z[i], w.z[j]) - 10.0, originZ), cz1 = cellOf(std::max(w.z[i], w.z[j]) + 10.0, originZ);
+
+				if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > kMostCellsAnEdge)
+				{
+					topsTooLong++;
+					continue;
+				}
+
+				tops.push_back({ (double)w.x[i], (double)w.y[i], (double)w.z[i], (double)w.x[j], (double)w.y[j], (double)w.z[j], w.footY[i], w.footY[j] });
+
+				for (long long cz = cz0; cz <= cz1; cz++)
+				{
+					for (long long cx = cx0; cx <= cx1; cx++)
+					{
+						topsInCell[{ cx, cz }].push_back((uint32_t)(tops.size() - 1));
+					}
 				}
 			}
 		};
 
-		// the ground a point takes from the top edges: the first edge it lies within 10 mm of (in 3D), its two ends' grounds blended by where the point
-		// lies along it; false when it lies on none
-		auto const groundOnTops = [&tops](double x, double y, double z, int *ground) -> bool
+		// the ground a point takes from the top edges in its cell: the first edge it lies within 10 mm of (in 3D), its two ends' grounds blended by
+		// where the point lies along it; false when it lies on none
+		auto const groundOnTops = [&](double x, double y, double z, int *ground) -> bool
 		{
-			for (TopEdge const &e : tops)
+			auto const bucket = topsInCell.find({ cellOf(x, originX), cellOf(z, originZ) });
+
+			if (bucket == topsInCell.end())
 			{
+				return false;
+			}
+
+			for (uint32_t const at : bucket->second)
+			{
+				TopEdge const &e = tops[at];
 				double const ex = e.bx - e.ax, ey = e.by - e.ay, ez = e.bz - e.az;
 				double const length2 = ex * ex + ey * ey + ez * ez;
 				double const t = length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - e.ax) * ex + (y - e.ay) * ey + (z - e.az) * ez) / length2)) : 0.0;
@@ -2027,12 +2071,14 @@ void AvPxBuildUp_Make()
 				if (a.bottom - a.top < 250)
 				{
 					wallsTiny++;
+					wallsStackedRefused++;
 					continue;
 				}
 
 				if (byADoor(p))
 				{
 					wallsByADoor++;
+					wallsStackedRefused++;
 					continue;
 				}
 
@@ -2950,7 +2996,9 @@ void AvPxBuildUp_Make()
 
 		size_t const leftCount = (size_t)std::count(stacked.begin(), stacked.end(), (char)0);
 		LogString("AvPx build-up: of " + std::to_string(inTheAir.size()) + " steep faces whose lowest edge stands more than 50 cm over the open ground in front, " + std::to_string(wallsStacked) +
-		          " stand on a wall and are listed (stacked; " + std::to_string(wallsStackedPastCap) + " past the cap), " + std::to_string(leftCount) + " are on none and get no side snow (a fascia, a face over a gap)");
+		          " stand on a wall and are listed (stacked), " + std::to_string(wallsStackedRefused) + " stand on one but are refused (a tiny step, by a door), " +
+		          std::to_string(wallsStackedPastCap) + " stand on one past the walls' cap, " + std::to_string(leftCount) + " are on none and get no side snow (a fascia, a face over a gap); " + std::to_string(inTheAirPastCap) +
+		          " more past the cap of " + std::to_string(kMostInTheAir) + " faces in the air, " + std::to_string(topsTooLong) + " top edges too long to look along");
 		std::sort(left.begin(), left.end());
 
 		for (size_t k = 0; k < left.size() && k < 16; k++)
