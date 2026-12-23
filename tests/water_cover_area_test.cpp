@@ -175,6 +175,7 @@ int main()
 			"sheet 1 has the ground under the deck (2 m by 4 m), sheet 0 the open ground, and no covered part went to sheet 0");
 		Check(split.lines > 0 && split.sheet0.walls.size() == (size_t)split.lines && split.sheet1.walls.size() == (size_t)split.lines,
 			"the stretches where the two meet are handed to both areas");
+		Check(!cut.edges.empty() && split.sheet0.edges.empty() && split.sheet1.edges.empty(), "neither area is given the cut's cover edges: for water a cover's line is no rim");
 		Check(EveryEdgeAlongOne(split.sheet1.pieces, split.sheet1.walls, 0), "every edge of sheet 1's parts lies along ONE stretch, both ends within 2 mm");
 
 		bool tall = true, inCell = true;

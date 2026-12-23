@@ -39,7 +39,8 @@ namespace WaterCover
 	static const float kOnOneLine = 0.5f;          // mm: two edges are on one line when each end of one lies this near the other's line
 	static const float kTouching = 1.0f;           // mm: and they are one stretch when they overlap or lie this near end to end
 	static const int kMostCellsAPiece = 4096;      // the cells one covered piece may lie in (64 m by 64 m): past it nothing is shared out
-	static const int kMostEdgesACell = 2048;       // the edges of sheet 1's parts of one floor in one cell, before they are made into stretches: past it nothing is shared out
+	static const int kMostEdgesACell = 512;        // the edges of sheet 1's parts of one floor in one cell, before they are made into stretches: past it nothing is shared out (a real cell under a deck has tens)
+	static const long long kMostJoinTries = 1LL << 24;   // pairs of edges tried against each other while the stretches are made, for the whole level: past it nothing is shared out (the load's time is bounded, not only its memory)
 
 	struct Split
 	{
@@ -129,7 +130,9 @@ namespace WaterCover
 		s1.start.assign((size_t)floorCount + 1, 0);
 		s0.cut = cut.cut;
 		s1.cut.assign((size_t)floorCount, 1);   // every floor is cut in sheet 1's area: one with no part there lays nothing
-		s0.edges = cut.edges;
+		// (neither area is given the cut's cover edges: the builder takes those as rims to shape a shoulder beside, and for water a cover's line is no end of the
+		// ground: with the covered parts laid it lies inside a mesh or along a stretch below)
+		long long joinTries = 0;
 		s0.walls = cut.walls;
 		s1.walls = cut.walls;
 
@@ -290,6 +293,12 @@ namespace WaterCover
 					{
 						for (size_t b = a + 1; b < edges.size();)
 						{
+							if (++joinTries > kMostJoinTries)
+							{
+								*out = Split();
+								return false;
+							}
+
 							if (JoinOnOneLine(edges[a].data(), edges[b].data()))
 							{
 								edges[b] = edges.back();
