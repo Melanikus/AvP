@@ -469,6 +469,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
+	int onARock = 0;   // the hard angles that lie on a boulder (snow_stream.h NO VEIL ON A ROCK), for the log
 	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
 	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle the fall off a flared top lands
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
@@ -664,6 +665,18 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		noEdgeGround += (lip.walked > 0 || edgeFound) ? 0 : 1;
 		pastFlare += lip.walked > 0 ? 1 : 0;
 
+		// NO VEIL ON A ROCK (snow_stream.h): asked at the edge (the stretch's middle, at the edge's own height) and at the high cell's own ground (its middle, where
+		// the build-up took its height: a lip whose high cell lies on the rock's face has its stretch on the cell's side, which can hang well off the face)
+		if (r.dropsAway)
+		{
+			double const highMidX = (double)hm.originX + ((double)(lip.highCell % hm.cellsX) + 0.5) * (double)hm.cellSize;
+			double const highMidZ = (double)hm.originZ + ((double)(lip.highCell / hm.cellsX) + 0.5) * (double)hm.cellSize;
+
+			r.onARock = (AvPxBuildUp_RockNear((double)midX, edgeY, (double)midZ, (double)kAvPxSnowStreamRockReach) ||
+			             AvPxBuildUp_RockNear(highMidX, (double)lip.y, highMidZ, (double)kAvPxSnowStreamRockReach)) ? 1 : 0;
+			onARock += r.onARock;
+		}
+
 		out.push_back(r);
 		streaming += r.dropsAway ? 1 : 0;
 		notStreaming += r.dropsAway ? 0 : 1;
@@ -676,7 +689,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
 	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +
-	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in");
+	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in; " + std::to_string(onARock) +
+	          " of those streaming lie within " + std::to_string((int)kAvPxSnowStreamRockReach) + " mm of a boulder's face: its snow is the rock's sheet, no curtain");
 
 	LogString("AvPx snow stream: the edge walk: " + std::to_string(walkFound) + " lips found their edge inside the cell, " + std::to_string(walkStartOff) + " started off the high ground, " +
 	          std::to_string(walkNoFall) + " found no passing fall (" + std::to_string(walkKerb) + " of those met a fall the hard-angle test refused)");

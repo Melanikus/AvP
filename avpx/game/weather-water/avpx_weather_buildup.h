@@ -97,7 +97,8 @@ struct AvPxBuildUpFloor
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 
 // THE ROCK (2026-12-23, ours: "The rock's snow is one sheet from its top over its rim down to its foot."). A face that is steeper than a floor (up under
-// 0.575) but not upright (up from kAvPxRockFromUp) is part of the rock, not a wall: it is no side snow's, and it joins the ground's own floors, the ones
+// 0.575) but not upright (up from kAvPxRockFromUp), of a rock that stands no taller than a BOULDER (rock_bodies.h: the faces that share corners are one rock,
+// and a taller one is a cliff, all walls), is part of the rock, not a wall: it is no side snow's, and it joins the ground's own floors, the ones
 // the sky cut and the ground mesh are made from (flood_snow_source.cpp), so the plateau's snow runs on over the rim down the face. It is in no map cell
 // (the cells, their grounds, the lips and the field stay as they were). Made once, at the level's start, with the walls
 float const kAvPxRockFromUp = 0.0175f;        // a face whose up part is under this (1 degree off upright) is a wall: side snow, as ever
@@ -113,6 +114,10 @@ struct AvPxBuildUpRock
 };
 
 extern std::vector<AvPxBuildUpRock> AvPxBuildUpRocks;
+
+// A LISTED ROCK'S FACE NEAR A PLACE: true when a face of AvPxBuildUpRocks lies within reach mm of (x, y, z), world mm, in all three directions (at most 2 m;
+// looked for in the map's 1 m cells round the place); false for a reach that is no number or over 2 m. The dusty stream asks it at each lip (snow_stream.h)
+bool AvPxBuildUp_RockNear(double x, double y, double z, double reach);
 
 // One wall the snow can cling to and drift against: a polygon of the level standing up (a wall, by the alien ways' kinds), whose foot stands on an
 // open cell: the cell 50 cm out in front of its lowest edge is open, with its ground within 50 cm of that edge. Made once, at the level's start

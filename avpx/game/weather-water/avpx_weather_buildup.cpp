@@ -13,6 +13,7 @@
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
+#include "rock_bodies.h"   // which rock-rule faces are a boulder's (the ground's) and which a cliff's (walls)
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 #include "snow_tint.h"   // AvPxSnowProbe: the probe's place, for the walls left in the air near it (the log)
@@ -55,6 +56,13 @@ static WallTopsMapPlace &WallTopsPlace()
 {
 	static WallTopsMapPlace place = { 0.0, 0.0, 0.0 };
 	return place;
+}
+
+// the listed rocks' faces (AvPxBuildUpRocks) by the same cells, made with the wall tops': each face in every cell its box touches (AvPxBuildUp_RockNear looks there)
+static std::map<std::pair<long long, long long>, std::vector<uint32_t>> &RocksInCell()
+{
+	static std::map<std::pair<long long, long long>, std::vector<uint32_t>> inCell;
+	return inCell;
 }
 AvPxTrailMap AvPxTrail;
 std::vector<AvPxSnowBall> AvPxSnowBalls;
@@ -1258,6 +1266,7 @@ void AvPxBuildUp_Make()
 	AvPxBuildUpWallTops.clear();
 	AvPxBuildUpBareFaces.clear();
 	WallTopsInCell().clear();
+	RocksInCell().clear();
 	WallTopsPlace() = { 0.0, 0.0, 0.0 };
 	AvPxBuildUpDoorBoxes.clear();
 	snowCap.clear();
@@ -1616,7 +1625,7 @@ void AvPxBuildUp_Make()
 	std::vector<float> boost(cells, 0.0f);
 	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsStacked = 0, wallsStackedPastCap = 0, wallsStackedRefused = 0, inTheAirPastCap = 0, topsTooLong = 0, topsPastCellCap = 0, bareFacesPastCap = 0;
 	// THE RULES, counted for the log: the faces taken by each (a rock face is no wall: AvPxBuildUpRock). A face facing down is a wall as ever
-	int wallsUpright = 0, wallsFacingDown = 0, rocksSeen = 0, rocksOutside = 0, rocksDegenerate = 0, rocksPastCap = 0;
+	int wallsUpright = 0, wallsFacingDown = 0, rocksSeen = 0, rocksOutside = 0, rocksDegenerate = 0, rocksPastCap = 0, cliffFaces = 0, rocksTooWide = 0, rocksPastCellCap = 0;
 	size_t const kMostInTheAir = 1u << 16;   // the faces in the air kept for THE STACKED FACES (Tao 3: a hostile level of floating faces costs no more)
 	// the faces whose lowest edge stands in the AIR over the open ground in front (THE STACKED FACES, below, lists those that stand on a wall): the
 	// polygon, the side it is open on, its way out, its lowest edge's middle, its lowest and its top y, and the ground in front there
@@ -1730,23 +1739,83 @@ void AvPxBuildUp_Make()
 	ViewPick wallView, steepView;
 	double const middleX = originX + 0.5 * (double)cellsX * cell, middleZ = originZ + 0.5 * (double)cellsZ * cell;
 
+	// THE BOULDERS AND THE CLIFFS (rock_bodies.h says the rule and why): the faces the rock rule takes are grouped into rocks by the corners they share, before
+	// the loop below reads them. A face of a rock no taller than kAvPxBoulderMost is a boulder's: the loop gives it to the ground. A face of a taller rock is a
+	// cliff's: the loop treats it as the wall it is, exactly as it treats a face the rule never took
+	// a face the side snow looks at: seen, no door's (its snow would be made once where the door stood at the level's start, and stay hanging in the doorway
+	// when it opens), 3 to 8 corners, and a wall or a floor too steep to hold snow lying on it
+	auto const sideSnowLooksAt = [&](AlienWaysPolygon const &p) -> bool
+	{
+		AlienWaysKind const kind = AlienWays_KindOf(p.up);
+		return !p.invisible && p.door == 0 && p.corners >= 3 && p.corners <= kAlienWaysMostCorners && (kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f));
+	};
+	// THE ROCK RULE (ours, 2026-12-23): a face that faces UP, from 1 degree off upright to the floors' 55 degrees
+	auto const rockRuleTakes = [&](AlienWaysPolygon const &p) -> bool
+	{
+		return p.up >= kAvPxRockFromUp && p.up < kSteepUp / 1000.0f;
+	};
+	std::vector<char> boulderFace(polygons.size(), 0);   // for each of the level's polygons: 1 when it is a face of a boulder
+	int rocksFound = 0, bouldersFound = 0, cliffsFound = 0, boulderFaces = 0;
+	long long tallestBoulder = 0, lowestCliff = 0;
+	{
+		std::vector<AvPxRockFaceCorners> ruleFaces;
+		std::vector<size_t> ruleFaceAt;   // each one's place in the level's polygons
+
+		for (size_t k = 0; k < polygons.size(); k++)
+		{
+			AlienWaysPolygon const &p = polygons[k];
+
+			if (sideSnowLooksAt(p) && rockRuleTakes(p))
+			{
+				ruleFaces.push_back({ p.corners, p.x, p.y, p.z });
+				ruleFaceAt.push_back(k);
+			}
+		}
+
+		AvPxRockBodies const bodies = AvPxRock_Group(ruleFaces.data(), ruleFaces.size());
+
+		for (size_t i = 0; i < ruleFaces.size(); i++)
+		{
+			if (AvPxRock_FaceIsABoulders(bodies, i))
+			{
+				boulderFace[ruleFaceAt[i]] = 1;
+				boulderFaces++;
+			}
+		}
+
+		rocksFound = (int)bodies.top.size();
+
+		for (int r = 0; r < rocksFound; r++)
+		{
+			long long const height = AvPxRock_Height(bodies, r);
+
+			if (height <= (long long)kAvPxBoulderMost)
+			{
+				tallestBoulder = bouldersFound == 0 ? height : std::max(tallestBoulder, height);
+				bouldersFound++;
+			}
+			else
+			{
+				lowestCliff = cliffsFound == 0 ? height : std::min(lowestCliff, height);
+				cliffsFound++;
+			}
+		}
+	}
+
 	for (size_t k = 0; k < polygons.size(); k++)
 	{
 		AlienWaysPolygon const &p = polygons[k];
 
-		// a wall, or a floor too steep to hold snow lying on it (the side snow goes on both). Not a door's face: its snow would be made once where the door
-		// stood at the level's start, and stay hanging in the doorway when it opens
-		AlienWaysKind const kind = AlienWays_KindOf(p.up);
-
-		if (p.invisible || p.door != 0 || p.corners < 3 || p.corners > kAlienWaysMostCorners || !(kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f)))
+		// a wall, or a floor too steep to hold snow lying on it (the side snow goes on both)
+		if (!sideSnowLooksAt(p))
 		{
 			continue;
 		}
 
-		// THE ROCK (ours, 2026-12-23): a face that faces UP, from 1 degree off upright to the floors' 55 degrees, is the rock's: it goes to the ground's floors (its own
-		// list, AvPxBuildUpRocks), not the walls', not the faces in the air and not the stacked ones. Faces under 1 degree off upright (|up| under kAvPxRockFromUp) and
-		// faces facing down are walls, exactly as before. The loop below goes on with a rock only to pick the biggest steep face to film from
-		bool const rock = p.up >= kAvPxRockFromUp && p.up < kSteepUp / 1000.0f;
+		// THE ROCK (ours, 2026-12-23): a face the rock rule takes that is a BOULDER's (THE BOULDERS AND THE CLIFFS, above) is the rock's: it goes to the ground's floors
+		// (its own list, AvPxBuildUpRocks), not the walls', not the faces in the air and not the stacked ones. A cliff's face, a face under 1 degree off upright (|up|
+		// under kAvPxRockFromUp) and a face facing down are walls, exactly as before. The loop below goes on with a rock only to pick the biggest steep face to film from
+		bool const rock = boulderFace[k] != 0;
 
 		double n[3];
 		FaceOf(p, n);
@@ -1808,6 +1877,10 @@ void AvPxBuildUp_Make()
 				r.faceZ = (int)std::lround(sign * n[2] * s);
 				AvPxBuildUpRocks.push_back(r);
 			}
+		}
+		else if (rockRuleTakes(p))
+		{
+			cliffFaces++;   // a cliff's: a wall
 		}
 		else if (p.up > -kAvPxRockFromUp)
 		{
@@ -2076,6 +2149,52 @@ void AvPxBuildUp_Make()
 			return (long long)std::floor((v - origin) / (double)cell);
 		};
 
+		// THE LISTED ROCKS' FACES BY CELL (AvPxBuildUp_RockNear looks there): each in every cell its box (grown 10 mm) touches. A boulder is at most
+		// kAvPxBoulderMost tall, but nothing holds how wide one is, so a face over kMostCellsARock cells is counted and not looked for (Tao 3), and a cell
+		// takes at most kMostTopsACell faces, the rest counted
+		{
+			long long const kMostCellsARock = 256;
+
+			for (size_t r = 0; r < AvPxBuildUpRocks.size(); r++)
+			{
+				AvPxBuildUpRock const &rock = AvPxBuildUpRocks[r];
+				int x0 = rock.x[0], x1 = rock.x[0], z0 = rock.z[0], z1 = rock.z[0];
+
+				for (int i = 1; i < rock.corners && i < kAvPxBuildUpFloorMostCorners; i++)
+				{
+					x0 = std::min(x0, rock.x[i]);
+					x1 = std::max(x1, rock.x[i]);
+					z0 = std::min(z0, rock.z[i]);
+					z1 = std::max(z1, rock.z[i]);
+				}
+
+				long long const cx0 = cellOf(x0 - 10.0, originX), cx1 = cellOf(x1 + 10.0, originX), cz0 = cellOf(z0 - 10.0, originZ), cz1 = cellOf(z1 + 10.0, originZ);
+
+				if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > kMostCellsARock)
+				{
+					rocksTooWide++;
+					continue;
+				}
+
+				for (long long cz = cz0; cz <= cz1; cz++)
+				{
+					for (long long cx = cx0; cx <= cx1; cx++)
+					{
+						std::vector<uint32_t> &bucket = RocksInCell()[{ cx, cz }];
+
+						if (bucket.size() < kMostTopsACell)
+						{
+							bucket.push_back((uint32_t)r);
+						}
+						else
+						{
+							rocksPastCellCap++;
+						}
+					}
+				}
+			}
+		}
+
 		// a face's top edges: each of its edges whose two ends lie within 50 of its top (topY), kept with the face's number (face) and the ground under each
 		// end (footY, one for each corner; or, when it is null, ground under every one)
 		auto const addTopEdges = [&](int corners, int const *x, int const *y, int const *z, int topY, int face, int const *footY, int ground)
@@ -2311,9 +2430,14 @@ void AvPxBuildUp_Make()
 
 	// THE RULES' COUNTS (ours, 2026-12-23): how many faces each rule took among the level's polygons the side snow looked at (visible, no door's, 3 to 8 corners)
 	LogString("AvPx build-up: faces by rule: " + std::to_string(wallsUpright) + " upright (|up| under " + std::to_string(kAvPxRockFromUp) + ", side snow as ever), " + std::to_string(rocksSeen) +
-		" rock (up from " + std::to_string(kAvPxRockFromUp) + " to " + std::to_string(kSteepUp / 1000.0) + ", facing up: " + std::to_string(AvPxBuildUpRocks.size()) + " listed as floors of the cut and the ground, " +
+		" a boulder's (up from " + std::to_string(kAvPxRockFromUp) + " to " + std::to_string(kSteepUp / 1000.0) + ", facing up, its rock no taller than " + std::to_string(kAvPxBoulderMost) + " mm: " +
+		std::to_string(AvPxBuildUpRocks.size()) + " listed as floors of the cut and the ground, " +
 		std::to_string(rocksOutside) + " in no weathered module's box, " + std::to_string(rocksDegenerate) + " refused as no sound plane, " + std::to_string(rocksPastCap) + " past the cap of " +
-		std::to_string(kAvPxBuildUpMostRocks) + "), " + std::to_string(wallsFacingDown) + " facing down (side snow as ever); " + std::to_string(AvPxBuildUpWalls.size()) + " walls listed");
+		std::to_string(kAvPxBuildUpMostRocks) + "), " + std::to_string(cliffFaces) + " a cliff's (the same facing, its rock taller: side snow as ever), " + std::to_string(wallsFacingDown) +
+		" facing down (side snow as ever); " + std::to_string(AvPxBuildUpWalls.size()) + " walls listed");
+	LogString("AvPx build-up: the rocks (faces of that facing that share a corner are one rock): " + std::to_string(rocksFound) + " rocks, " + std::to_string(bouldersFound) + " boulders (" +
+		std::to_string(boulderFaces) + " faces, the tallest " + std::to_string(tallestBoulder) + " mm) and " + std::to_string(cliffsFound) + " cliffs (the lowest " + std::to_string(lowestCliff) +
+		" mm); the boulders' faces by cell for the stream: " + std::to_string(rocksTooWide) + " too wide to look for, " + std::to_string(rocksPastCellCap) + " past a cell's cap");
 
 	// THE FLOORS' OUTER EDGES (2026-12-22, for the snow as one mesh rounded at its rims): an edge of a listed floor is a SEAM when it lies along another
 	// floor's edge (points a quarter, half and three quarters along it within 2 cm of one, across, and 5 cm in height: shared edges and T-joins alike),
@@ -3681,6 +3805,50 @@ bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBui
 	}
 
 	return any;
+}
+
+// A LISTED ROCK'S FACE NEAR A PLACE (avpx_weather_buildup.h): the cells within reach round it, each one's faces, any within reach in 3D
+bool AvPxBuildUp_RockNear(double x, double y, double z, double reach)
+{
+	WallTopsMapPlace const &place = WallTopsPlace();
+
+	if (!(reach >= 0.0) || reach > 2000.0 || !(place.cell > 0.0) || !(std::fabs(x) <= 1e9) || !(std::fabs(y) <= 1e9) || !(std::fabs(z) <= 1e9))
+	{
+		return false;
+	}
+
+	long long const cx = (long long)std::floor((x - place.originX) / place.cell), cz = (long long)std::floor((z - place.originZ) / place.cell);
+	long long const span = (long long)std::ceil(reach / place.cell);
+
+	for (long long dz = -span; dz <= span; dz++)
+	{
+		for (long long dx = -span; dx <= span; dx++)
+		{
+			auto const bucket = RocksInCell().find({ cx + dx, cz + dz });
+
+			if (bucket == RocksInCell().end())
+			{
+				continue;
+			}
+
+			for (uint32_t const at : bucket->second)
+			{
+				if (at >= AvPxBuildUpRocks.size())
+				{
+					continue;
+				}
+
+				AvPxBuildUpRock const &r = AvPxBuildUpRocks[at];
+
+				if (AvPxRock_FaceDistance2(r.corners, r.x, r.y, r.z, x, y, z) <= reach * reach)
+				{
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
 }
 
 // HOW LONG IT TAKES (2026-12-22: the maps' cost, to choose their size with numbers): the step's time on the processor, each frame, said in the log
