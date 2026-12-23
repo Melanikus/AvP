@@ -81,7 +81,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
-// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion | chevrons (whole words; anything else leaves the normal view and says so):
+// THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion | chevrons | onpicture (whole words; anything else leaves the normal view and says so):
 //   flow:  see below. speed: the colour view's water, its B carrying the water's SPEED (64 + 191 x log2(1 + mm/s) / log2(10001), 0 to 10000 mm/s) instead of its depth, so a run's bins show how
 //          much of the sheet runs over the moving line.
 //   motion: THE WATER'S MOTION MAP, flat (asked for in these words, relayed 2026-12-23: "I want, when pressing J to see a flat shader of the water motion map"): in the colour view the
@@ -95,7 +95,14 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 //          they don't have (i.e. green max/aligend direction has a chevron of color red+blue)": one less each of the cell's three numbers), larger the faster it runs
 //          (from under half a cell to a whole one, on the speed view's scale); none on still water. It is the cell's own flux, read at the cell's middle, so each chevron is
 //          one number of the map and not a blend. For the eye: a tool counts the motion view, not this one. J's WATER MOTION CHEVRONS place is this view.
-enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2, kAvPxCardViewMotion = 3, kAvPxCardViewChevrons = 4 };
+//   onpicture: THE MOTION MAP AND ITS CHEVRONS LAID OVER THE REAL PICTURE (asked for in these words, relayed 2026-12-23: "I need to see the normals and chevrons rendered on
+//          top of the real water mesh, I saw a bug on water level that required me to switch views back to see it was really water overflowing from one side to the other"):
+//          the NORMAL view, the level lit and textured with its HUD, and the water drawn as it really is (its height, its waves, where it is drawn at all); over the water
+//          alone the motion colour is laid at kAvPxCardOnPictureShare of full (ours: the water's own look and the floor under it still show through the rest), and the
+//          chevrons whole. So the water is seen where it stands in the level, with the way it runs. Not the colour test view: nothing here is for a tool to count.
+//          J's WATER MOTION ON THE PICTURE place is this view.
+enum AvPxCardViewKind { kAvPxCardViewNormal = 0, kAvPxCardViewFlow = 1, kAvPxCardViewSpeed = 2, kAvPxCardViewMotion = 3, kAvPxCardViewChevrons = 4, kAvPxCardViewOnPicture = 5 };
+double const kAvPxCardOnPictureShare = 0.6;   // ours: how much of a water pixel is its motion colour in the on-picture view (floodSnowSnow.psh holds the same number)
 
 inline int &AvPxCardView_Mode()
 {

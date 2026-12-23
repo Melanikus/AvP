@@ -3535,6 +3535,7 @@ void AvPxFloodSnow_DrawOnCard()
 		bool const flowView = water && AvPxCardView_Flow();   // -rendercardview=flow: the water's own texture, opaque, nothing else on it
 		bool const motionView = water && AvPxCardView_Mode() == kAvPxCardViewMotion;   // -rendercardview=motion, or J's WATER MOTION place: the colour view's water is its flux, flat
 		bool const chevronView = water && AvPxCardView_Mode() == kAvPxCardViewChevrons;   // -rendercardview=chevrons, or J's WATER MOTION CHEVRONS place: the motion view with a chevron a cell
+		bool const onPictureView = water && AvPxCardView_Mode() == kAvPxCardViewOnPicture;   // -rendercardview=onpicture, or J's WATER MOTION ON THE PICTURE place: those two laid over the water in the normal view
 		bool const speedView = water && AvPxCardView_Mode() == kAvPxCardViewSpeed;   // -rendercardview=speed: the colour view's water carries its speed in the blue
 		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
 
@@ -3686,7 +3687,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
 				device->SetVertexShaderConstantF(13, groundRead, 1);
 				device->SetPixelShaderConstantF(8, groundRead, 1);
-				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : (speedView ? 2.0f : (motionView ? 3.0f : (chevronView ? 4.0f : 0.0f))) };   // w: 1 the flow view, 2 the speed view, 3 the motion view, 4 the motion view with chevrons   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
+				float const material[4] = { water ? 1.0f : 0.0f, materialNumbers.liftCap, materialNumbers.poolDepth, flowView ? 1.0f : (speedView ? 2.0f : (motionView ? 3.0f : (chevronView ? 4.0f : (onPictureView ? 5.0f : 0.0f)))) };   // w: 1 the flow view, 2 the speed view, 3 the motion view, 4 the motion view with chevrons, 5 those two over the real picture   // floodSnowGround.vsh c18, floodSnowSnow.psh c9
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
 				// the frame behind the water and the eye's two ways on the screen, in the world (the view's first two lines: across, and down), for the floor's shake

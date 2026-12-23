@@ -135,6 +135,7 @@ float4 EyeAhead  : register(c16);  // x, y, z: the way the eye looks, in the wor
 // with the distance from the light. A light under the water's own plane mirrors nothing on it. Laid on as much as the mirror is (the same share and thin-film rule)
 float4 GlintAt[4]     : register(c17);  // x, y, z: a light's place in the world, mm; w: how far its glint reaches, mm (all 0: no light)
 float4 GlintColour[4] : register(c21);  // x, y, z: its colour times its strength, 0 to 1 each
+static const float kOnPictureShare = 0.6f;   // (ours; card_material.h kAvPxCardOnPictureShare is the same number) how much of a water pixel is its motion colour in the on-picture view
 static const float kGlintSharp = 220.0f;     // (ours) how small the bright point is: the power its mirror angle is raised to
 static const float kGlintGain = 2.5f;        // (ours) how bright a full-strength light's point is, against 1 for white
 static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
@@ -280,6 +281,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;
     bool motionMode = water && Material.w > 2.5f;   // THE WATER'S MOTION MAP (-rendercardview=motion, J's WATER MOTION place): below, where the colour view's water gets its colour
     bool chevronMode = water && Material.w > 3.5f;  // and with a chevron in each cell (-rendercardview=chevrons, J's WATER MOTION CHEVRONS place): the motion map is drawn too
+    bool onPictureMode = water && Material.w > 4.5f;   // and both laid over the water's real look in the normal view (-rendercardview=onpicture, J's WATER MOTION ON THE PICTURE place): at the end
+    bool onAChevron = false;
     bool flowView = flowMode && depth >= 0.1f;
     // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
     // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds, FluxMore.y): 0.1 mm is 64+, the most is 255), so the map tool can read both the class and the millimetres from a pixel
@@ -456,6 +459,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
                 if (abs(across) < 0.3f && offStroke < 0.09f)
                 {
+                    onAChevron = true;
                     float cellHue = frac(atan2(cellFlow.y, cellFlow.x) / 6.2831853f + 1.0f);
                     float3 cellWheel = saturate(abs(frac(cellHue + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
                     float cellBright = (64.0f + floor(191.0f * fast + 0.5f)) / 255.0f;
@@ -526,6 +530,17 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
             colour += GlintColour[g].rgb * (brightPoint * fades * above * kGlintGain * mirrors);
         }
+    }
+
+    // THE MOTION MAP AND ITS CHEVRONS OVER THE REAL PICTURE (card_material.h says what was asked): the pixel is the water as it is really drawn, its height and waves
+    // and outline as in the normal view; over it the motion colour worked out above is laid at kOnPictureShare of full (card_material.h kAvPxCardOnPictureShare: the
+    // water's own look and the floor behind it show through the rest), and a chevron whole. Only in the normal view: the colour views have their own
+    if (onPictureMode && SnowTint.x < 0.5f)
+    {
+        float share = onAChevron ? 1.0f : kOnPictureShare;
+
+        colour = lerp(colour, waterClass, share);
+        alpha = lerp(alpha, 1.0f, share);   // (where the card itself blends the water over the floor, thin water still carries its motion colour)
     }
 
     return float4(colour, alpha);

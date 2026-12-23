@@ -927,7 +927,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
 	float cardMapPlace[4] = {}, cardMapSize[4] = {};
 	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
-	bool const measuredView = AvPxSnowAlphaTest_On() || AvPxCardView_Mode() != kAvPxCardViewNormal;
+	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
 	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize);
 
 	if (cardLook != wasFromCard)

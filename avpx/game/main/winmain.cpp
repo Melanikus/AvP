@@ -1060,9 +1060,14 @@ int Game_Main(char *lpCmdLine)
 				AvPxCardView_Mode() = kAvPxCardViewChevrons;
 				LogString("card view: chevrons (-rendercardview=chevrons): the motion view, and in each cell of the map whose water runs a chevron pointing the way it runs, larger the faster");
 			}
+			else if (length == 9 && strncmp(value, "onpicture", 9) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewOnPicture;
+				LogString("card view: onpicture (-rendercardview=onpicture): the normal picture, with the water's motion colours and chevrons laid over the water alone");
+			}
 			else
 			{
-				LogString("card view: -rendercardview= takes flow, speed, motion or chevrons, so it stays the normal view");
+				LogString("card view: -rendercardview= takes flow, speed, motion, chevrons or onpicture, so it stays the normal view");
 			}
 		}
 		// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (card_material.h; 0 to 0.99, the table's when not said or not a number of that kind; the log says which)

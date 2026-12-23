@@ -528,14 +528,15 @@ static bool surfaceNormalsWereWrittenThisFrame = false;
 int NormalLinesOn = 0;
 
 // WHICH OF THE SNOW'S AND THE WATER'S PLACES THE VIEW IS ON, by the game's own numbers (view_switches.h ViewPlace_SnowNumber): 0 none; 1 WATER/SNOW PASSES, the snow's
-// developer tint on (snow_tint.h); 5 WATER/SNOW ALPHA TEST; 7 WATER MOTION; 8 WATER MOTION CHEVRONS; 2 WATER/SNOW CUT. The dev views' key sets it, which takes -dev, and
+// developer tint on (snow_tint.h); 5 WATER/SNOW ALPHA TEST; 7 WATER MOTION; 8 WATER MOTION CHEVRONS; 9 WATER MOTION ON THE PICTURE; 2 WATER/SNOW CUT. The dev views' key sets it, which takes -dev, and
 // a game anyone else can be in turns it off. What each place found when the view came to it is kept below, to put back when the view leaves it (View_GoToPlace).
 static int SnowPassesViewOn = 0;
 // (5: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
 // (7, only when the card's material is water: the same colour view with the water as its motion map (card_material.h kAvPxCardViewMotion); the card's view as it
-// was before it, to put back. 8: the motion map with a chevron in each cell whose water runs (kAvPxCardViewChevrons); the same view to put back)
+// was before it, to put back. 8: the motion map with a chevron in each cell whose water runs (kAvPxCardViewChevrons); 9: those two laid over the water in the
+// real picture, the colour view off (kAvPxCardViewOnPicture); the same view to put back for all three)
 static int CardViewAtStart = 0;
 
 // The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a game anyone else
@@ -15745,9 +15746,9 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
 	}
 
-	if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
+	if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8 || SnowPassesViewOn == 9)
 	{
-		AvPxCardView_Mode() = CardViewAtStart;   // the view key's WATER MOTION place, or the chevrons' after it, undone: the card's view as the run started it
+		AvPxCardView_Mode() = CardViewAtStart;   // the view key's WATER MOTION place, the chevrons' or the on-picture one after it, undone: the card's view as the run started it
 	}
 
 	KeepTheSnowColourViewOutOfNetworkGames();   // after the place's own restore, which puts back what the launch said
@@ -17398,7 +17399,7 @@ static void View_GoToPlace(int to)
 
 	if (has & kViewHoldsCardView)
 	{
-		AvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : kAvPxCardViewMotion;
+		AvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : (to == kViewPlaceWaterOnPicture ? kAvPxCardViewOnPicture : kAvPxCardViewMotion);
 	}
 
 	if (takes & kViewHoldsCut)
@@ -17440,6 +17441,11 @@ static void View_SayThePlace()
 	{
 		_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION CHEVRONS");
 		LogString("water motion chevrons: on (the view key): the water's motion map with a chevron in each cell whose water runs, pointing the way it runs, larger the faster; leaving the water's places puts the card's view back");
+	}
+	else if (place == kViewPlaceWaterOnPicture)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION ON THE PICTURE");
+		LogString("water motion on the picture: on (the view key): the real picture, with the water's motion colours and chevrons laid over the water alone, where and as high as it is really drawn; leaving the water's places puts the card's view back");
 	}
 	else if (place == kViewPlaceSnowCut)
 	{
@@ -17740,8 +17746,8 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION and WATER MOTION
-		// CHEVRONS (only when the card's build-up is water), WATER/SNOW CUT, and round to OFF; with Shift held, the same round the other way. Each place's own
+		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION
+		// CHEVRONS and WATER MOTION ON THE PICTURE (those three only when the card's build-up is water), WATER/SNOW CUT, and round to OFF; with Shift held, the same round the other way. Each place's own
 		// set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
 		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff, AvPxCardWater_On()));
 		View_SayThePlace();

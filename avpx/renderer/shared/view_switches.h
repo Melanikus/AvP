@@ -631,10 +631,12 @@ inline int View_AfterSwitches(int viewNow, int viewOff, bool wereAllOff, bool ar
 // THE VIEW KEYS' ROUNDS (2026-12-23; asked for in these words, relayed: "I want SHIFT+J to go back a vision mode", the shadow views moved "TO H shadow mode",
 // and of the snow's balls, the fog and the wall pattern: "should be console commands remove them from J").
 // A developer's view is ONE PLACE at a time, of the places below. Two keys walk them, each its own round, and with Shift held the same round the other way:
-//   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION CHEVRONS, WATER/SNOW CUT, and
+//   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION CHEVRONS, WATER MOTION ON THE
+//     PICTURE (the real picture with the motion colours and chevrons over the water alone; asked for in these words, relayed 2026-12-23: "I need to see the normals and
+//     chevrons rendered on top of the real water mesh"), WATER/SNOW CUT, and
 //     round to OFF (the three named for both show the snow's and the water's passes alike; asked for in these words, relayed: "Change to WATER/SNOW ALPHA
 //     TEST please, anything that is related to both").
-//     FINAL is passed over when LIGHTING and SHADOWS are both off (the top of this file says why), and the two water places when the card's build-up is not water.
+//     FINAL is passed over when LIGHTING and SHADOWS are both off (the top of this file says why), and the three water places when the card's build-up is not water.
 //   THE SHADOWS KEY (H), for the developer alone: SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK, and round to ON. The first two are the key's own
 //     switch, which is all it does for everyone else; the other four are places like the dev views' and are reached under the same guard as theirs.
 // The order and the passing over are here, pure, so that going back can never disagree with going on: both are one step along one list. What each place sets up
@@ -643,7 +645,7 @@ inline int View_AfterSwitches(int viewNow, int viewOff, bool wereAllOff, bool ar
 enum ViewPlace
 {
 	kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines, kViewPlaceSnowPasses, kViewPlaceSnowAlphaTest, kViewPlaceWaterMotion, kViewPlaceWaterChevrons,
-	kViewPlaceSnowCut,                                                       // the dev views' key's round, in its order: the first kViewDevPlaces
+	kViewPlaceWaterOnPicture, kViewPlaceSnowCut,                                                       // the dev views' key's round, in its order: the first kViewDevPlaces
 	kViewPlaceEdges, kViewPlacePolygons, kViewPlaceRedVolumes, kViewPlaceMask,   // the shadow views, on the shadows key
 	kViewPlaces
 };
@@ -666,6 +668,7 @@ inline unsigned ViewPlace_Holds(int place)
 		case kViewPlaceSnowAlphaTest: return kViewHoldsColourTest;
 		case kViewPlaceWaterMotion: return kViewHoldsColourTest | kViewHoldsCardView;      // the colour test stays on from the place before
 		case kViewPlaceWaterChevrons: return kViewHoldsColourTest | kViewHoldsCardView;    // the same two; only the card's view differs
+		case kViewPlaceWaterOnPicture: return kViewHoldsCardView;                          // the card's view alone: the colour test is put back, the picture is the real one
 		case kViewPlaceSnowCut: return kViewHoldsCut;
 		default: return 0;
 	}
@@ -697,6 +700,7 @@ inline int ViewPlace_SnowNumber(int place)
 		case kViewPlaceSnowAlphaTest: return 5;
 		case kViewPlaceWaterMotion: return 7;
 		case kViewPlaceWaterChevrons: return 8;
+		case kViewPlaceWaterOnPicture: return 9;
 		default: return 0;
 	}
 }
@@ -735,10 +739,10 @@ inline bool ViewPlace_IsAShadowView(int place)
 	return place >= kViewPlaceEdges && place <= kViewPlaceMask;
 }
 
-// Whether the dev views' round passes a place over: FINAL with LIGHTING and SHADOWS both off, the water's two places when the card's build-up is not water
+// Whether the dev views' round passes a place over: FINAL with LIGHTING and SHADOWS both off, the water's three places when the card's build-up is not water
 inline bool ViewRound_DevPassesOver(int place, bool allOff, bool water)
 {
-	return (place == kViewPlaceFinal && allOff) || ((place == kViewPlaceWaterMotion || place == kViewPlaceWaterChevrons) && !water);
+	return (place == kViewPlaceFinal && allOff) || ((place == kViewPlaceWaterMotion || place == kViewPlaceWaterChevrons || place == kViewPlaceWaterOnPicture) && !water);
 }
 
 // The place the dev views' key moves to: the next on its round, or with back the one before, passing over what is passed over. From a place that is not on its

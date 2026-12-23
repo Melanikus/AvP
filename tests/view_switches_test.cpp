@@ -324,11 +324,11 @@ enum { kOff, kFinal, kEdges, kPolygons, kViewCount };
 // THE VIEW KEYS' ROUNDS (view_switches.h): every place, on and back, with what is passed over
 static void CheckTheRounds()
 {
-	static const int kRound[] = { kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines, kViewPlaceSnowPasses, kViewPlaceSnowAlphaTest, kViewPlaceWaterMotion, kViewPlaceWaterChevrons, kViewPlaceSnowCut };
-	static const char *const kNames[] = { "OFF", "FINAL", "NORMALS", "NORMAL LINES", "WATER/SNOW PASSES", "WATER/SNOW ALPHA TEST", "WATER MOTION", "WATER MOTION CHEVRONS", "WATER/SNOW CUT" };
+	static const int kRound[] = { kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines, kViewPlaceSnowPasses, kViewPlaceSnowAlphaTest, kViewPlaceWaterMotion, kViewPlaceWaterChevrons, kViewPlaceWaterOnPicture, kViewPlaceSnowCut };
+	static const char *const kNames[] = { "OFF", "FINAL", "NORMALS", "NORMAL LINES", "WATER/SNOW PASSES", "WATER/SNOW ALPHA TEST", "WATER MOTION", "WATER MOTION CHEVRONS", "WATER MOTION ON THE PICTURE", "WATER/SNOW CUT" };
 	int const count = (int)(sizeof(kRound) / sizeof(kRound[0]));
 
-	Check(count == kViewDevPlaces, "the dev views' round has nine places");
+	Check(count == kViewDevPlaces && count == 10, "the dev views' round has ten places");
 
 	// with LIGHTING or SHADOWS on, and water on the card: every place is stood on
 	for (int i = 0; i < count; i++)
@@ -343,7 +343,8 @@ static void CheckTheRounds()
 	Check(ViewRound_DevStep(kViewPlaceOff, false, true, true) == kViewPlaceNormals && ViewRound_DevStep(kViewPlaceNormals, true, true, true) == kViewPlaceOff, "with everything off FINAL is passed over, on and back");
 	Check(ViewRound_DevStep(kViewPlaceSnowAlphaTest, false, false, false) == kViewPlaceSnowCut && ViewRound_DevStep(kViewPlaceSnowCut, true, false, false) == kViewPlaceSnowAlphaTest,
 		"with no water on the card the two water places are passed over, on and back");
-	Check(ViewRound_DevStep(kViewPlaceSnowCut, true, false, true) == kViewPlaceWaterChevrons, "and with water, back from the cut is the chevrons");
+	Check(ViewRound_DevStep(kViewPlaceSnowCut, true, false, true) == kViewPlaceWaterOnPicture && ViewRound_DevStep(kViewPlaceWaterOnPicture, true, false, true) == kViewPlaceWaterChevrons,
+		"and with water, back from the cut is the on-picture place, and back from that the chevrons");
 
 	bool backUndoesOn = true;
 
@@ -372,6 +373,7 @@ static void CheckTheRounds()
 	Check(ViewPlace_Holds(kViewPlaceLines) == kViewHoldsLines && ViewPlace_Holds(kViewPlaceSnowPasses) == kViewHoldsTint && ViewPlace_Holds(kViewPlaceSnowCut) == kViewHoldsCut, "the lines, the tint and the cut are each one place's own");
 	Check(ViewPlace_Holds(kViewPlaceSnowAlphaTest) == kViewHoldsColourTest && ViewPlace_Holds(kViewPlaceWaterMotion) == (kViewHoldsColourTest | kViewHoldsCardView)
 		&& ViewPlace_Holds(kViewPlaceWaterChevrons) == ViewPlace_Holds(kViewPlaceWaterMotion), "the colour test is held across its place and the water's two, which hold the card's view as well");
+	Check(ViewPlace_Holds(kViewPlaceWaterOnPicture) == kViewHoldsCardView, "the on-picture place holds the card's view alone: coming to it from the chevrons puts the colour test back and keeps the card's view, with no second keeping of its start");
 	Check(ViewPlace_Holds(kViewPlaceEdges) == 0 && ViewPlace_Holds(kViewPlacePolygons) == 0 && ViewPlace_Holds(kViewPlaceRedVolumes) == 0 && ViewPlace_Holds(kViewPlaceMask) == 0 && ViewPlace_Holds(99) == 0,
 		"the shadow views hold nothing, so coming to one from any place puts everything back");
 
@@ -387,9 +389,10 @@ static void CheckTheRounds()
 	Check(ViewPlace_View(kViewPlaceOff) == 0 && ViewPlace_View(kViewPlaceFinal) == 1 && ViewPlace_View(kViewPlaceEdges) == 2 && ViewPlace_View(kViewPlacePolygons) == 3 && ViewPlace_View(kViewPlaceRedVolumes) == 4
 		&& ViewPlace_View(kViewPlaceMask) == 5 && ViewPlace_View(kViewPlaceNormals) == 6, "the shadow pass's views by its own numbers");
 	Check(ViewPlace_View(kViewPlaceLines) == 1 && ViewPlace_View(kViewPlaceSnowPasses) == 1 && ViewPlace_View(kViewPlaceSnowAlphaTest) == 1 && ViewPlace_View(kViewPlaceWaterMotion) == 1
-		&& ViewPlace_View(kViewPlaceWaterChevrons) == 1 && ViewPlace_View(kViewPlaceSnowCut) == 1, "every other place is the real picture with something on it: FINAL");
+		&& ViewPlace_View(kViewPlaceWaterChevrons) == 1 && ViewPlace_View(kViewPlaceWaterOnPicture) == 1 && ViewPlace_View(kViewPlaceSnowCut) == 1, "every other place is the real picture with something on it: FINAL");
 	Check(ViewPlace_SnowNumber(kViewPlaceSnowPasses) == 1 && ViewPlace_SnowNumber(kViewPlaceSnowCut) == 2 && ViewPlace_SnowNumber(kViewPlaceSnowAlphaTest) == 5 && ViewPlace_SnowNumber(kViewPlaceWaterMotion) == 7
-		&& ViewPlace_SnowNumber(kViewPlaceWaterChevrons) == 8, "the snow's and the water's places keep the numbers they always had");
+		&& ViewPlace_SnowNumber(kViewPlaceWaterChevrons) == 8 && ViewPlace_SnowNumber(kViewPlaceWaterOnPicture) == 9 && ViewPlace_Of(1, false, 9) == kViewPlaceWaterOnPicture,
+		"the snow's and the water's places keep the numbers they always had, and the on-picture place is 9");
 	Check(ViewPlace_Of(1, true, 5) == kViewPlaceSnowAlphaTest && ViewPlace_Of(3, true, 0) == kViewPlaceLines && ViewPlace_Of(3, false, 0) == kViewPlacePolygons, "a snow number counts first, then the lines, then the view");
 	Check(ViewPlace_Of(7, false, 0) == kViewPlaceOff && ViewPlace_Of(-1, false, 0) == kViewPlaceOff && ViewPlace_Of(1, false, 3) == kViewPlaceFinal && ViewPlace_Of(1, false, 99) == kViewPlaceFinal,
 		"a view or a snow number that is none (the balls' old 3 among them) is no place of its own");
@@ -719,8 +722,9 @@ static void TheRealGame()
 	std::string const goTo = Between(render, "static void View_GoToPlace(int to)", "\n}\n");
 
 	Check(Has(goTo, "unsigned const leaves = had & ~has, takes = has & ~had;"), "going to a place puts back what the old place held and the new does not, and sets up what the new holds and the old did not");
-	Check(Has(goTo, "if (takes & kViewHoldsCardView)\n\t{\n\t\tCardViewAtStart = AvPxCardView_Mode();") && Has(goTo, "if (has & kViewHoldsCardView)\n\t{\n\t\tAvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : kAvPxCardViewMotion;"),
-		"the card's view is kept once on coming to the water's places, and set at each of the two");
+	Check(Has(goTo, "if (takes & kViewHoldsCardView)\n\t{\n\t\tCardViewAtStart = AvPxCardView_Mode();") && Has(goTo, "if (has & kViewHoldsCardView)\n\t{\n\t\tAvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : (to == kViewPlaceWaterOnPicture ? kAvPxCardViewOnPicture : kAvPxCardViewMotion);"),
+		"the card's view is kept once on coming to the water's places, and set at each of the three");
+	Check(Has(render, "if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8 || SnowPassesViewOn == 9)\n\t{\n\t\tAvPxCardView_Mode() = CardViewAtStart;"), "and a game anyone else can be in puts the card's view back from any of the three");
 	Check(Has(goTo, "SnowPassesViewOn = ViewPlace_SnowNumber(to);") && Has(goTo, "ToyShadowsMode = ViewPlace_View(to);"), "and the place is what the game's own three numbers then say");
 	Check(!Has(render, "SnowBallsAtStart") && !Has(render, "HeightFogAtStart") && !Has(render, "WallPatternAtStart"), "the balls, the fog and the wall pattern are no places of the round any more");
 
