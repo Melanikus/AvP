@@ -3,17 +3,18 @@
 //
 // Asked for in these words, relayed: "put a little particle system on the edge (will work for water) and drip pixels to the next layer intesnifying with
 // how many (pixels!) are transfered right, let's replace the huge dropping balls with a little dusty stream". Where snow is shed over an edge to the
-// ground below (the build-up's lips, avpx_weather_buildup.h AvPxBuildUpLip), a thin stream of small specks falls, as thick as the snow crossing that
-// stretch each second (the card's own shed: snowCardShed.psh), and lands on the snow's drawn top below (floodSnowStream.vsh).
+// ground below (the build-up's lips, avpx_weather_buildup.h AvPxBuildUpLip), a veil of dust falls, as thick as the snow crossing that
+// stretch each second (the card's own shed: snowCardShed.psh), and lands on the snow's drawn top below (floodSnowCurtain.vsh). It was first drawn as
+// specks, small squares falling one by one; the curtain was picked over them in these words, relayed: "Let's remove specs and leave curtain, yes".
 //
 // ONLY ON HARD ANGLES (asked for in these words, relayed 2026-12-22: "We only want it on hard angles"; "Top of the bunker down yes, but no "rolling" dust for particles
-// falling on shallow angles"): a lip gets specks only where the floor really drops away at its stretch (dropsAway). Where the map's 1 m cells only step
-// down a slope, the snow still moves down on the card, but no specks fall.
+// falling on shallow angles"): a lip gets a curtain only where the floor really drops away at its stretch (dropsAway). Where the map's 1 m cells only step
+// down a slope, the snow still moves down on the card, but no curtain hangs.
 //
 // THE LIST is made once a level, after the cut (it needs the cut's outline for the foot's v): one record per lip, each a stretch on the floor's real
-// edge with what the speck pass needs to fall from it and land. The speck pass (flood_snow_draw.cpp) builds its fixed buffer from it once, and reads only
+// edge with what the curtain's pass needs to fall from it and land. That pass (flood_snow_draw.cpp) builds its fixed buffer from it once, and reads only
 // the shed after that; nothing is read back. A record that doesn't hold together (a stretch of no length, a cell outside the map, a fall of no time) is
-// left out by the speck pass and counted.
+// left out by that pass and counted.
 
 #ifndef SNOW_STREAM_H
 #define SNOW_STREAM_H
@@ -33,11 +34,11 @@ struct AvPxSnowStreamLip
 	float fallSeconds;      // how long the snow takes from the lip to the foot (the build-up's lip.fallSeconds)
 	int highCell;           // the lip's high cell in the map (z * cellsX + x): the card's shed there is the stream's flow
 	int lowCell;            // the low cell, where the snow lands: the card's depth there is the landing's snow
-	int dropsAway;          // 1: a HARD ANGLE, the floor really drops away at the stretch (AvPxBuildUp_DropsAway, or a lip found past closed cells): only these get specks
-	float drift;            // mm a speck drifts out over the drop in its fall, along (outX, outZ); it lands there (kAvPxSnowStreamDrift, or more past a flared side)
+	int dropsAway;          // 1: a HARD ANGLE, the floor really drops away at the stretch (AvPxBuildUp_DropsAway, or a lip found past closed cells): only these get a curtain
+	float drift;            // mm the fall drifts out over the drop, along (outX, outZ); it lands there (kAvPxSnowStreamDrift, or more past a flared side)
 };
 
-// HOW FAR A SPECK DRIFTS OUT over an ordinary drop in its fall (mm, ours). Off a top whose sides flare out under it (a lip found past closed cells,
+// HOW FAR THE FALL DRIFTS OUT over an ordinary drop (mm, ours). Off a top whose sides flare out under it (a lip found past closed cells,
 // avpx_weather_buildup.h kAvPxLipReach) it drifts as far as the cell it lands in, so it falls clear of the sides, not through them
 static const float kAvPxSnowStreamDrift = 120.0f;
 
@@ -137,18 +138,6 @@ inline unsigned &AvPxSnowStreamLipsVersion()
 {
 	static unsigned version = 0;
 	return version;
-}
-
-// HOW THE STREAM IS DRAWN, -dev -rendersnowstream=specks | curtain (winmain.cpp; the curtain when not said, as picked in these words, relayed: "Let's remove
-// specs and leave curtain, yes"; the switch is ours, so the two can be compared). specks: the
-// small squares falling, one by one (floodSnowStream.vsh). curtain: over each lip a curtain of dust down the same fall, in the edge's own sheet and one strip
-// across it, its look worked out per pixel (floodSnowCurtain.vsh and .psh; asked for in these words, relayed: "Curtain shader")
-enum AvPxSnowStreamLookKind { kAvPxSnowStreamSpecks = 0, kAvPxSnowStreamCurtain = 1 };
-
-inline int &AvPxSnowStreamLook()
-{
-	static int look = kAvPxSnowStreamCurtain;
-	return look;
 }
 
 #endif

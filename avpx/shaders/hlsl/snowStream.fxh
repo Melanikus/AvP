@@ -1,12 +1,12 @@
 // snowStream.fxh: THE DUSTY STREAM'S FALL, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// The stream is drawn one of two ways (snow_stream.h AvPxSnowStreamLook): specks (floodSnowStream.vsh) or a curtain of dust (floodSnowCurtain.vsh). Both
-// include this, so both fall from the same lip, as thick as the same flow, down the same path, and land on the same snow: what differs is only the look.
+// What the stream's curtain (floodSnowCurtain.vsh) reads of the card to hang as thick as the snow crossing its lip and to land on the snow that is drawn:
 //   - the lip's FLOW: the snow the card shed over the lip in its last step (snowCardShed.psh), as a share of the flow at which the stream is whole;
 //   - WHERE IT LANDS: the snow's drawn top at the foot, the ground's own lift there (snowPools.fxh GroundLift, the one the ground's corners are lifted by),
 //     from the card's depth read at the foot's own place on its own ground, the way the ground reads it (ReadCardDepthOnGround), so the stream lands on the
 //     top that is drawn;
-//   - THE FALL: from rest at the lip (the drop goes as the time squared), drifting out over the drop, to that top at the end of the fall's time.
+//   - how far the fall drops from its top to that snow, and a place in the world on the screen.
+// (The path itself, down a wall's face or free, is worked out by the game once a level: flood_snow_draw.cpp MakeCurtains.)
 
 #ifndef SNOW_STREAM_FXH
 #define SNOW_STREAM_FXH
@@ -49,13 +49,6 @@ float StreamLandY(sampler2D depthRead, sampler2D cells, float4 groundRead, float
 float StreamDrop(float startY, float landY)
 {
     return max(landY - startY, 0.0f);
-}
-
-// Where the fall is at t (0 at the lip, 1 at the foot): from rest at start, drifting out by drift (mm, x and z) in the whole fall, down to landY
-float3 StreamFallPlace(float3 start, float2 drift, float landY, float t)
-{
-    float drop = StreamDrop(start.y, landY);
-    return float3(start.x + drift.x * t, start.y + drop * t * t, start.z + drift.y * t);
 }
 
 // A place in the world on the screen, as the game's own shaders place it: the view's three lines, y turned over, then the projection read down its columns

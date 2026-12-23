@@ -3,7 +3,7 @@
 // After the fall and the spread (snowCardFall.psh), the same as the processor's step (avpx_weather_buildup.cpp StepNow, OVER THE EDGES), for one cell:
 //   a lip's high cell holds its hold at most (kAvPxSnowLipHold): what is past it falls off;
 //   a lip's low cell gets what fell off each high cell whose snow lands on it (at most three, the table says which), up to the most it holds.
-// The processor's snow lands after its fall (well under a second); here it lands in the same step. What a person sees fall is the dusty stream (floodSnowStream.vsh), as thick as what each lip sheds here (worked out after this pass, snowCardShed.psh).
+// The processor's snow lands after its fall (well under a second); here it lands in the same step. What a person sees fall is the dusty stream (floodSnowCurtain.vsh), as thick as what each lip sheds here (worked out after this pass, snowCardShed.psh).
 
 #include "snowCard.fxh"
 

@@ -1,6 +1,6 @@
 // floodSnowCurtain.vsh: THE DUSTY STREAM AS A CURTAIN, one corner of it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words, relayed: "Curtain shader" (the stream "barely viewable with the storm" as specks), then "Veis with 2 faces in a wedge shape instead
+// Asked for in these words, relayed: "Curtain shader" (the stream was "barely viewable with the storm" as small falling squares), then "Veis with 2 faces in a wedge shape instead
 // of 1 flush with the geometry". Over each lip that streams hangs ONE VEIL of dust, as thick as the snow the card sheds over that lip (snowStream.fxh: the
 // flow and the landing on the snow's drawn top are the stream's own):
 //   - where a wall stands under the lip, the veil runs DOWN THE WALL'S FACE, a little off it, to the ground at its foot;

@@ -3,7 +3,7 @@
 //
 // Asked for in these words, relayed: "drip pixels to the next layer intesnifying with how many (pixels!) are transfered". A lip's high cell holds its hold
 // at most; what is past it after the step's fall falls off over the edge (snowCardLips.psh, the very same sum). That amount, over the step's seconds, is
-// the stream's flow at that lip: the specks (floodSnowStream.vsh) read it, so the stream is as thick as the snow crossing the edge, and none falls where
+// the stream's flow at that lip: the curtain (floodSnowCurtain.vsh) reads it, so the stream is as thick as the snow crossing the edge, and none falls where
 // none is shed. Drawn right after the lips, while the step's fall is still in the picture it reads. 0 for every cell that is no lip's high cell.
 
 #include "snowCard.fxh"

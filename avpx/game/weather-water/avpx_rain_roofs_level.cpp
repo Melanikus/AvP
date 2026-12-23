@@ -470,7 +470,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0;
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
 	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
-	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle a speck off a flared top lands
+	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle the fall off a flared top lands
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
 
 	out.reserve(AvPxBuildUpLips.size());
@@ -621,8 +621,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		r.highCell = lip.highCell;
 		r.lowCell = lip.lowCell;
 
-		// THE DRIFT (snow_stream.h kAvPxSnowStreamDrift): over an ordinary drop the speck drifts the usual way out. A lip found past closed cells (a top whose
-		// sides flare out under it) has its low cell metres out, past the flare: the speck drifts to that cell's middle, where the build-up's sky line found
+		// THE DRIFT (snow_stream.h kAvPxSnowStreamDrift): over an ordinary drop the fall drifts the usual way out. A lip found past closed cells (a top whose
+		// sides flare out under it) has its low cell metres out, past the flare: the fall drifts to that cell's middle, where the build-up's sky line found
 		// the ground (so outside the sides), and kStreamClear more, so its fall (out as the square root of the way down) stays clear of the sides
 		float const midX = 0.5f * (r.ax + r.bx), midZ = 0.5f * (r.az + r.bz);
 		float const lowMidX = (float)lm.originX + ((float)(lip.lowCell % lm.cellsX) + 0.5f) * (float)lm.cellSize;
@@ -631,7 +631,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 		r.drift = lip.walked > 0 ? std::max(kAvPxSnowStreamDrift, toLow + kStreamClear) : kAvPxSnowStreamDrift;
 
-		// the foot: the stretch's middle, out a little (past a flare: where the speck lands), at the low cell's y
+		// the foot: the stretch's middle, out a little (past a flare: where the fall lands), at the low cell's y
 		float const fx = midX + outX * (lip.walked > 0 ? r.drift : kFoot), fz = midZ + outZ * (lip.walked > 0 ? r.drift : kFoot);
 
 		r.footHold = FloodSnow::PlaceHold(lm, source->floors, source->floorCount, fx, fz, FloodSnow::FloorHold(source->floors[lowFloor]));
@@ -652,9 +652,9 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 		r.footV = best <= FloodSnow::kOutlineReach ? best : FloodSnow::kRimFar;
 
-		// A HARD ANGLE? (snow_stream.h: only these get specks): the edge's own height at the stretch's middle (a snapped end lies on its floor's plane; an own
+		// A HARD ANGLE? (snow_stream.h: only these get a curtain): the edge's own height at the stretch's middle (a snapped end lies on its floor's plane; an own
 		// stretch is the cell's side, where the high floor is found kEdgeIn in, never the cell's ground, which on a slope sits half a cell up), then the one
-		// test the balls ask (AvPxBuildUp_DropsAway, on the same ground). No ground found at the edge: no specks, counted. A lip found past closed cells is a
+		// test the balls ask (AvPxBuildUp_DropsAway, on the same ground). No ground found at the edge: no curtain, counted. A lip found past closed cells is a
 		// hard angle by its own making (it crossed cells with nothing under the sky, at least kAvPxEdgeDropsFrom lower): the 30 cm ask would find nothing beside
 		// a flare and say no, and it must keep saying no for the balls
 		double edgeY = 0.5 * ((double)r.ay + (double)r.by);
