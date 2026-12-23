@@ -1,12 +1,15 @@
 // floodSnowCurtain.psh: THE DUSTY STREAM AS A CURTAIN, its look. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // floodSnowCurtain.vsh says where it hangs. Here, per pixel, the look of dust falling, not of rain:
-//   - ROUND GRAINS over a faint haze, not lines: grains of a fixed size, small at the lip and larger toward the foot (the dust spreads), falling at one steady
-//     pace, as powder does once it has fallen a little. (Grains that kept the moment they left the lip stretched into long dashes lower down: it read as
-//     icicles, the first proof's look);
+//   - ROUND GRAINS over a faint haze, not lines, falling at one steady pace, as powder does once it has fallen a little. (Grains that kept the moment they
+//     left the lip stretched into long dashes lower down: it read as icicles, the first proof's look.) THEIR SIZE IS PICKED BY THE SCREEN: a grain is a few
+//     pixels across at any distance, so up close the veil is fine dust, not blotches (grains of one size in the world were 30 to 80 pixels at a metre or
+//     two). The sizes go by doubles from the least (Grains.z), and two neighbouring sizes are blended, so the dust only changes as the eye moves in or out;
 //   - a slow SWAY sideways, in time and with the height;
 //   - THINNING toward the foot: the dense core at the lip, fewer grains lower down, and fewer everywhere with less flow;
 //   - SOFT, no hard line: it fades in under the lip, out at the foot, at a free end of the edge, and where it meets what is
-//     drawn behind it (the soft fade, only while the frame's depth can be read: with the fog or the colour test view; else the card's plain depth test);
+//     drawn behind it (the soft fade, only while the frame's depth can be read: with the fog or the colour test view; else the card's plain depth test).
+//     Where it lies on a wall's face that fade is a few mm short, or the wall right behind it would fade it all away;
+//   - NEVER A LINE: a chain of lips narrower than a few pixels on the screen (a short one far off, or any seen edge-on) is not drawn;
 //   - THE LEVEL'S LIGHT where it hangs, as the snow lying takes it (snowLight.fxh SnowLightThere), its core brighter than that so it reads over the flakes.
 // WATER (the card's material, card_material.h; Material.x 1): the same curtain falls as water: thin see-through streaks that keep the moment they left the lip, so
 // they run faster and stretch lower down as falling water does, a faint sheen between them, no grains and no haze, in the level's light with a cool tint.
@@ -18,16 +21,18 @@
 
 struct PS_INPUT
 {
-    float4 Tex0 : TEXCOORD0;   // x: the place across the dust (mm); y: t, how far down the fall (0 at the lip, 1 at the foot); z: the flow's share; w: soft here
-    float4 Tex1 : TEXCOORD1;   // x: 0 (unused); y: the fall's time (s; water's streaks run by it); z: how much is shown by its distance and turn; w: its depth from the eye (mm)
-    float4 Tex2 : TEXCOORD2;   // x, y: its world x and z; z: the fall's whole drop here (mm)
+    float4 Tex0 : TEXCOORD0;   // x: its place along its chain of lips (mm); y: t, how far through the fall's time (0 at the lip, 1 at the foot); z: the flow's share; w: soft here
+    float4 Tex1 : TEXCOORD1;   // x: its chain's whole length (mm); y: the fall's time (s; water's streaks run by it); z: how much is shown by its distance, its turn and its fall; w: its depth from the eye (mm)
+    float4 Tex2 : TEXCOORD2;   // x, y: its world x and z; z: how far down the path from its top it is (mm); w: 1 on a wall's face
 };
 
 float4 Look      : register(c0);    // x: the time (s); y: the sky's light (0 to 1, the ground's); z: 1 when the frame's depth is read here; w: the soft fade's reach (mm)
 float4 MapPlace  : register(c1);    // the map's low corner's world x and z, and one over its size along each (mm)
 float4 DepthSums : register(c2);    // x, y: the projection's _33 and _43 (a depth d read lies y / (d - x) mm from the eye); z, w: one over the depth picture's width and height
-float4 Grains    : register(c3);    // x, y: how far the small and the large grains have fallen, in grains (held under the repeat down); z, w: their sizes (mm)
-float4 Repeat    : register(c4);    // x, y: the grains repeat after this many across and down, with no seam, so the numbers stay small (the time grows without end)
+float4 Grains    : register(c3);    // x: how far the least grains have fallen, in grains (held under the repeat down times the most doubles); y: a grain's size on the
+                                    // screen, pixels; z: the least grain, mm; w: how many times it may double
+float4 Repeat    : register(c4);    // x, y: the grains repeat after this many across and down, with no seam, so the numbers stay small (the time grows without end);
+                                    // z: the soft fade's reach where the veil lies on a wall's face (mm)
 float4 Material  : register(c5);    // x: 1 when the card's material is WATER (its streaks), 0 for snow (its dust)
 float4 SnowTint  : register(c30);   // x: 1 when the developer tint or the colour test view is on
 sampler2D Map    : register(s0);    // the map's picture: blue is the level's light (flood_snow_draw.cpp WriteSnowMap), read blended
@@ -53,16 +58,25 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float sway = sin(Look.x * 0.7f + In.Tex0.x * 0.0007f + t * 2.5f) * lerp(10.0f, 70.0f, t);
     float across = In.Tex0.x + sway;
 
-    // THE GRAINS: round, the small ones near the lip and the large ones toward the foot, each falling at the steady pace (how far below the lip this is, in
-    // grains, less how far they have fallen)
-    float down = In.Tex2.z * t * t;
-    float2 nearAt = float2(across / Grains.z, down / Grains.z - Grains.x);
-    float2 farAt = float2(across / Grains.w + 0.5f, down / Grains.w - Grains.y + 7.0f);
+    // THE GRAINS: round, each falling at the steady pace (how far down the path this is, in grains, less how far they have fallen). Their size by the
+    // screen: how many mm a pixel covers here, times the pixels a grain should span, is the size wanted; the size used is the least grain doubled a whole
+    // number of times (0 to Grains.w), and the next double is blended in by what is left over. Past the largest, a grain is under its pixels and would only
+    // shimmer: there the dust is even (its mean)
+    float down = In.Tex2.z;
+    float perPixel = max(length(float2(ddx(across), ddy(across))), length(float2(ddx(down), ddy(down))));
+    float wanted = log2(max(perPixel * Grains.y / Grains.z, 0.0001f));
+    float doubles = clamp(wanted, 0.0f, Grains.w);
+    float lower = floor(doubles);
+    float size = Grains.z * exp2(lower);
+    float2 nearAt = float2(across / size + lower * 17.3f, down / size - Grains.x / exp2(lower));
+    float2 farAt = float2(across / (2.0f * size) + lower * 17.3f + 17.3f, down / (2.0f * size) - Grains.x / exp2(lower + 1.0f));
     float nearGrain = RepeatingNoise(nearAt, Repeat.xy);
     float farGrain = RepeatingNoise(farAt, Repeat.xy);
-    // where a grain is smaller than a pixel it would only shimmer: there the dust is even (its mean)
-    float tooFine = saturate(max(fwidth(nearAt.x), fwidth(nearAt.y)) - 0.5f);
-    float grain = lerp(lerp(nearGrain, farGrain, t), 0.5f, tooFine);
+    float tooFine = saturate(wanted - Grains.w);
+    float grain = lerp(lerp(nearGrain, farGrain, doubles - lower), 0.5f, tooFine);
+
+    // NEVER A LINE: how many pixels its whole chain of lips spans across here; under 2 nothing, whole from 6
+    float wide = saturate((In.Tex1.x / max(fwidth(In.Tex0.x), 0.001f) - 2.0f) / 4.0f);
 
     // THINNING: the share of the dust that is grain, higher at the lip than at the foot, and less with less flow; between the grains a faint haze, thinner
     // lower down; the core is the part near the lip
@@ -72,7 +86,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float core = (1.0f - t) * (1.0f - t);
 
     // WHERE IT MEETS WHAT IS DRAWN: with the frame's depth read, the depth test is done here (the frame's depth buffer is off while it is read: a card
-    // may not read the one it draws with), and the dust fades out over the last Look.w mm in front of what lies behind it
+    // may not read the one it draws with), and the dust fades out over the last Look.w mm in front of what lies behind it (on a wall's face: Repeat.z)
     float meets = 1.0f;
 
     if (Look.z > 0.5f)
@@ -81,11 +95,11 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         float behind = d >= 0.99999f ? 1.0e9f : DepthSums.y / min(d - DepthSums.x, -1.0e-7f);   // the sky: nothing behind
         float gap = behind - In.Tex1.w;
         clip(gap);
-        meets = saturate(gap / Look.w);
+        meets = saturate(gap / lerp(Look.w, Repeat.z, In.Tex2.w));
     }
 
-    // SOFT: in under the lip, out at the foot, at a free end or a side; and as it is shown by its distance and its turn to the eye
-    float soft = smoothstep(0.0f, 0.06f, t) * (1.0f - smoothstep(0.85f, 1.0f, t)) * smoothstep(0.0f, 1.0f, In.Tex0.w) * In.Tex1.z;
+    // SOFT: in under the lip, out at the foot, at a free end; and as it is shown by its distance, its turn to the eye, its fall and its width on the screen
+    float soft = smoothstep(0.0f, 0.06f, t) * (1.0f - smoothstep(0.85f, 1.0f, t)) * smoothstep(0.0f, 1.0f, In.Tex0.w) * In.Tex1.z * wide;
     float alpha = (haze + (1.0f - haze) * dust * lerp(0.45f, 0.85f, core)) * saturate(whole * 4.0f) * soft * meets;
 
     // WATER: streaks 12 mm across that keep the moment they left the lip (24 a second), so they run and stretch down the fall; a faint sheen between them
