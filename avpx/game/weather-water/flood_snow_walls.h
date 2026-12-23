@@ -52,9 +52,10 @@ namespace FloodSnow
 	// Where it is not kept the ground's snow comes down to its floor at the foot, and no drift climbs the face (floodSnowWall.psh)
 	// windingSign: the ground's winding (GroundWinding, +1 or -1), or 0 when the passes are not culled (then every fan keeps the polygon's order). With it, a face whose snow side is the polygon's BACK
 	// (its order faces the other way) has its fan reversed so the coat's front faces out, over the open side; *reversed counts them.
-	// stats: what the corner places found (WallPlaceStats), or null
+	// stats: what the corner places found (WallPlaceStats), or null. sharePlaces false (a measure, snow_cover.h -rendersnowseamparts): each face keeps its own
+	// ground and wind at every corner, as before the corner places
 	inline void BuildWallSnow(const FloodSnowWallView *walls, int count, const std::vector<unsigned char> *footKept, std::vector<FloodSnowCorner> *out, float windingSign = 0.0f, int *reversed = nullptr,
-	                          WallPlaceStats *stats = nullptr)
+	                          WallPlaceStats *stats = nullptr, bool sharePlaces = true)
 	{
 		if (reversed)
 		{
@@ -223,8 +224,8 @@ namespace FloodSnow
 			{
 				FloodSnowCorner &c = corner[i];
 				auto const placed = places.find(std::array<int, 3>{ { wall.x[i], wall.y[i], wall.z[i] } });   // always found: every usable face's corners were placed above
-				int const footY = placed != places.end() ? groundAt(placed->second, wall.footY[i]) : wall.footY[i];
-				float const windward = placed != places.end() && placed->second.faces > 0 ? placed->second.windSum / (float)placed->second.faces : windOf(wall);
+				int const footY = sharePlaces && placed != places.end() ? groundAt(placed->second, wall.footY[i]) : wall.footY[i];
+				float const windward = sharePlaces && placed != places.end() && placed->second.faces > 0 ? placed->second.windSum / (float)placed->second.faces : windOf(wall);
 				float const lean = 0.5f + 0.5f * windward + (keepsFoot ? 2.0f : 0.0f);
 				c.x = (float)wall.x[i] + ox * kWallStandOff;
 				c.y = (float)wall.y[i];

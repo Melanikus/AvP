@@ -15,6 +15,7 @@
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
+#include "snow_tint.h"   // AvPxSnowProbe: the probe's place, for the walls left in the air near it (the log)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -1587,7 +1588,15 @@ void AvPxBuildUp_Make()
 	// and hold more (up to kAvPxSnowDriftDepth at the wall), so a ramp builds against it; more on a wall facing into its module's wind
 	double const kDriftReach = 3000.0;
 	std::vector<float> boost(cells, 0.0f);
-	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0;
+	int wallsPastCap = 0, wallsByADoor = 0, wallsTiny = 0, wallsInTheAir = 0;
+	// (for the log) the faces left out for standing in the air within 12 m of the probe (-rendersnowprobe): bottom middle x, its lowest y, z, its top y,
+	// the ground in front, and how far from the probe
+	struct InTheAir
+	{
+		double distance;
+		int x, y, z, top, ground;
+	};
+	std::vector<InTheAir> inTheAirNearProbe;
 
 	// THE DOORWAYS: each door's box (its faces' corners), grown 1.2 m across and 1 m up and down. A face whose middle lies in one borders a doorway's
 	// opening (its frame, the lintel, the corners round it): no side snow there, which hung in a doorway as white blocks and bars
@@ -1721,6 +1730,26 @@ void AvPxBuildUp_Make()
 
 		if (front < 0)
 		{
+			// (for the log) a face whose lowest edge stands in the AIR over the open ground in front, more than 50 cm over it (the upper polygon of a wall
+			// split in two, a fascia): it gets no side snow today
+			for (double s : { 1.0, -1.0 })
+			{
+				long long const c = cellAt(bx + s * nx * 500.0, bz + s * nz * 500.0);
+
+				if (c >= 0 && m.open[(size_t)c] && m.groundY[(size_t)c] > bottom + 500)
+				{
+					wallsInTheAir++;
+					double const away = AvPxSnowProbe().set ? std::hypot(bx - (double)AvPxSnowProbe().x, bz - (double)AvPxSnowProbe().z) : 1e30;
+
+					if (away <= 12000.0 && inTheAirNearProbe.size() < 4096)
+					{
+						inTheAirNearProbe.push_back({ away, (int)std::lround(bx), bottom, (int)std::lround(bz), faceTop, (int)m.groundY[(size_t)c] });
+					}
+
+					break;
+				}
+			}
+
 			continue;
 		}
 
@@ -2743,6 +2772,18 @@ void AvPxBuildUp_Make()
 		+ std::to_string(AvPxBuildUpLips.size()) + " edges (" + std::to_string(flushLips) + " with a wall under them), "
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsByADoor) + " left bare by a doorway (of " + std::to_string(doorBoxes.size()) + " door faces), " + std::to_string(wallsTiny) + " too low to hold a coat, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
+
+	// THE FACES LEFT IN THE AIR (for a run that looks for them): how many steep faces got no side snow because their lowest edge stands more than 50 cm
+	// over the open ground in front, and with the probe the nearest 16 of them within 12 m
+	LogString("AvPx build-up: " + std::to_string(wallsInTheAir) + " steep faces got no side snow: their lowest edge stands more than 50 cm over the open ground in front (the upper polygon of a wall split in two, a fascia)");
+	std::sort(inTheAirNearProbe.begin(), inTheAirNearProbe.end(), [](InTheAir const &a, InTheAir const &b) { return a.distance < b.distance; });
+
+	for (size_t k = 0; k < inTheAirNearProbe.size() && k < 16; k++)
+	{
+		InTheAir const &e = inTheAirNearProbe[k];
+		LogString("AvPx build-up: a face in the air near the probe, " + std::to_string((int)e.distance) + " mm from it: its lowest edge's middle (" + std::to_string(e.x) + ", " + std::to_string(e.y) + ", " + std::to_string(e.z) +
+		          "), its top y " + std::to_string(e.top) + ", the ground in front y " + std::to_string(e.ground) + " (" + std::to_string(e.ground - e.y) + " mm under its lowest edge)");
+	}
 
 	MakeCardInputs();
 

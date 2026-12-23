@@ -967,6 +967,31 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
 			}
 		}
+		// THE SIDE SNOW'S SEAM FIX IN PARTS, FOR A MEASURE, -dev -rendersnowseamparts=both | noise | places | none (snow_cover.h; both when not said; ours). Only those
+		// words, whole; anything else leaves both and says so
+		if (char const *const seamSwitch = devNumber("-rendersnowseamparts="))
+		{
+			char const *const value = seamSwitch + strlen("-rendersnowseamparts=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			int const parts = (length == 4 && strncmp(value, "both", 4) == 0) ? (kAvPxSnowSeamNoise | kAvPxSnowSeamPlaces) : ((length == 5 && strncmp(value, "noise", 5) == 0) ? kAvPxSnowSeamNoise :
+			                  ((length == 6 && strncmp(value, "places", 6) == 0) ? kAvPxSnowSeamPlaces : ((length == 4 && strncmp(value, "none", 4) == 0) ? 0 : -1)));
+
+			if (parts >= 0)
+			{
+				AvPxSnowSeamParts() = parts;
+				LogString(std::string("side snow seam parts: the world's noise ") + ((parts & kAvPxSnowSeamNoise) ? "on" : "off") + ", the corner places " + ((parts & kAvPxSnowSeamPlaces) ? "on" : "off") + " (-rendersnowseamparts=)");
+			}
+			else
+			{
+				LogString("side snow seam parts: -rendersnowseamparts= takes both, noise, places or none, so it stays both");
+			}
+		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so
 		// (added 2026-12-22 for the AvP port; a measure's switch, ours)
 		if (char const *const cullSwitch = devNumber("-rendersnowcull="))

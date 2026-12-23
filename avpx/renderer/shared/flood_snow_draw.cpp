@@ -1846,7 +1846,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 		WallFeetKept(source, &footKept);
 		int wallsTurned = 0;
 		FloodSnow::WallPlaceStats placeStats;
-		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made, groundWinding, &wallsTurned, &placeStats);
+		FloodSnow::BuildWallSnow(source->walls, source->wallCount, &footKept, &made, groundWinding, &wallsTurned, &placeStats, (AvPxSnowSeamParts() & kAvPxSnowSeamPlaces) != 0);
 		LogString("AvPx snow culling: the side snow's faces: " + std::to_string(wallsTurned) + " of " + std::to_string(source->wallCount) + " walls had their order turned so the coat's front faces out over the open side (the ground's winding " +
 		          (groundWinding > 0.0f ? "+1" : (groundWinding < 0.0f ? "-1" : "unknown: no cut's ground, so none turned")) + ")");
 		LogString("AvPx snow: the side snow's corner places (flood_snow_walls.h): " + std::to_string(placeStats.places) + ", " + std::to_string(placeStats.shared) + " shared by two faces or more; of those, " +
@@ -3182,6 +3182,8 @@ void AvPxFloodSnow_DrawOnCard()
 				IDirect3DTexture9 *const wallCells = (wallDepthFromCard && wallMapKnown) ? CardCellsThatFit(device, source->modules[m.first].cellsX, source->modules[m.first].cellsZ) : nullptr;
 				float const wallGroundRead[4] = { wallCells ? 1.0f : 0.0f, 0.0f, wallMapKnown ? (float)source->modules[m.first].cellSize : 0.0f, 0.0f };
 				device->SetPixelShaderConstantF(24, wallGroundRead, 1);
+				float const wallSeam[4] = { (AvPxSnowSeamParts() & kAvPxSnowSeamNoise) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's SeamParts (c25): 1 the world's noise, 0 the face's own (a measure)
+				device->SetPixelShaderConstantF(25, wallSeam, 1);
 				device->SetTexture(4, wallCells);
 				device->SetTexture(0, m.second.map);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);

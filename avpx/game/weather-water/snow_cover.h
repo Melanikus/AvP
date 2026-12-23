@@ -34,6 +34,18 @@ inline bool &AvPxSnowWallFoot_Keep()
 	return keep;
 }
 
+// THE SIDE SNOW'S SEAM FIX IN ITS TWO PARTS, FOR A MEASURE: -dev -rendersnowseamparts=both | noise | places | none (winmain.cpp; both when not said; ours, added
+// 2026-12-23 to tell in one run which part moved the coat, and to go once that is settled). noise: the coat reads the world's noise in three ways
+// (snowPools.fxh faceNoise), else the noise over the face's own coordinates as before. places: a wall's corners share their place's ground and wind
+// (flood_snow_walls.h), else each face keeps its own
+enum AvPxSnowSeamPart { kAvPxSnowSeamNoise = 1, kAvPxSnowSeamPlaces = 2 };
+
+inline int &AvPxSnowSeamParts()
+{
+	static int parts = kAvPxSnowSeamNoise | kAvPxSnowSeamPlaces;
+	return parts;
+}
+
 // THE SNOW'S BACK-FACE CULLING (asked in these words, relayed: "Can we like turn backface culling for this now?" ... "in the game not in the RGmaxB shader"): with the cut, the ground pass and the
 // side snow's pass draw only the front of their triangles in the NORMAL view; the colour test views keep the back faces (green). -dev -rendersnowcull=normal | test | testflip | off (normal
 // when not said; ours: test and testflip are for a measure). normal: the normal view only. test: the colour views cull too, so a run can count what is left of the green. testflip: as test

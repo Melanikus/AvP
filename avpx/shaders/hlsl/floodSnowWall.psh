@@ -31,6 +31,7 @@ float4 Texels : register(c20);  // the picture's texels across and along, and on
 float4 Cut    : register(c21);  // x: 1 when the cut decides where the snow lies (snow_cover.h; flood_snow_draw.cpp sets it), else 0; y: 1 when the depth is the card's (DepthRead)
 float4 Pools  : register(c22);  // x: the widest a piece of the ground's cut is, mm (floodSnowGround.vsh's Pools: its gate, worked out the same way here)
 float4 GroundRead : register(c24); // x: 1 when Cells is there and the map's size (the card's depth is then read on the face's own foot); z: the map's cell, mm
+float4 SeamParts : register(c25);  // x: 1 the coat reads the world's noise in three ways (faceNoise), 0 the noise over the face's own coordinates as before (a measure: snow_cover.h -rendersnowseamparts)
 float4 MapPlace : register(c23); // the map's corner in the world (x, z, mm) and 1 over its width and its length (mm): a world place's spot in the picture
 float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
 
@@ -117,7 +118,18 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // sticks here (low on the face and into the wind)
     float low = saturate(1.0f - height / 4.0f);
     float stick = (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
-    float coatOver = saturate(depth / 120.0f) * 1.2f * stick - faceNoise(In.World.xyz);
+    float coatNoise = 0.0f;
+
+    if (SeamParts.x > 0.5f)
+    {
+        coatNoise = faceNoise(In.World.xyz);
+    }
+    else
+    {
+        coatNoise = spotNoise(float2(along, height) * 1000.0f);   // the face's own place, mm: along it, up it (as before the seam fix)
+    }
+
+    float coatOver = saturate(depth / 120.0f) * 1.2f * stick - coatNoise;
     float plaster = smoothstep(kPoolLine - 0.06f, kPoolLine + 0.06f, coatOver);
 
     // the streaks, light, running down the coat: a little darker and thinner along them, fading out with distance (they only shade it)
