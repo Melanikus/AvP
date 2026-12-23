@@ -82,6 +82,7 @@
 #include "texture_relief.h"
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
+#include "shader_folder.h"   // which shaders folder this exe reads: its own shaders-<name> beside the game, or shaders (added 2026-12-23 for the AvP port)
 #include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
 #include "FileStream.h"   // a picture file read by name (R_CreateTextureFromFile; added 2026-12-18 for the AvP port)
 #include "sha256_stream.h"
@@ -137,11 +138,12 @@ int	NumAvailableVideoModes;
 D3DINFO d3d;
 bool usingStencil = false;
 
-// Always this folder beside the game. It used to come from the settings file, and a file someone shared could point it at another computer, so that the game fetched
-// shaders from there and ran them. tests/settings_file_test.cpp keeps it out.
-static const std::string shaderPath = "shaders/";
+// The shaders folder is "shaders/" beside the game, or "shaders-<name>/" for an exe named AvPx-<name>.exe, when that folder is there (shader_folder.h). It used to come from
+// the settings file, and a file someone shared could point it at another computer, so that the game fetched shaders from there and ran them. It is worked out from the exe's
+// own file name alone, and tests/settings_file_test.cpp keeps the settings file, the command line and the environment out of it. Each function that needs it asks for it
+// when it runs (ShaderFolder_ForThisExe), after the switch to the game folder.
 
-// R_SetShaderTextSource (renderer.h): null in the game, so shaders come from shaderPath; the level editor sets it to its own baked-in text
+// R_SetShaderTextSource (renderer.h): null in the game, so shaders come from the shaders folder; the level editor sets it to its own baked-in text
 static R_ShaderTextSource shaderTextSource = nullptr;
 
 void R_SetShaderTextSource(R_ShaderTextSource source)
@@ -211,6 +213,7 @@ namespace
 			return true;
 		}
 
+		std::string const &shaderPath = ShaderFolder_ForThisExe();
 		std::string why;
 		HANDLE const file = PlainRead_Open(shaderPath.substr(0, shaderPath.size() - 1), name, &why);   // the folder: shaderPath without its /
 
@@ -1835,6 +1838,8 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *vertexDeclaration)
 {
+	std::string const &shaderPath = ShaderFolder_ForThisExe();
+
 	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
 	if (Headless)
 	{
@@ -1934,6 +1939,8 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
+	std::string const &shaderPath = ShaderFolder_ForThisExe();
+
 	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
 	if (Headless)
 	{

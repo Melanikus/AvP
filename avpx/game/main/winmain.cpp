@@ -60,6 +60,7 @@
 #include "alien_ways.h"
 #include "window_slot.h"
 #include "build_identity.h"
+#include "shader_folder.h"   // which shaders folder this exe reads (shader_folder.h)
 #include "game_folder.h"     // which folder the game reads from: the game folder above bin (game_folder.h)
 #include "mark_key.h"
 #include "hudson.h"
@@ -288,6 +289,7 @@ int Game_Main(char *lpCmdLine)
 	LogString(GetWindowTitle());
 	LogString(BuildIdentity_Lines());
 	LogString(GameFolder_LogWords());   // which folder the game reads from, and why (game_folder.h)
+	LogString(ShaderFolder_Words());   // which shaders folder, after the switch to the game folder (shader_folder.h)
 
 	// #180: how walls are met in this run. It always starts on, and only the console's NEWDYNAMICCOLLISIONS changes it, which logs again.
 	LogString(NewDynamicCollisions_Words(NewDynamicCollisionsOn));

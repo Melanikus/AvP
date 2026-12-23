@@ -59,7 +59,20 @@ int main()
 
 	Check(render.find("shaderPath") != std::string::npos, "this test is reading the file that uses the shaders' folder");
 	Check(render.find("\"ShaderPath\"") == std::string::npos, "the shaders' folder doesn't come from the settings file");
-	Check(render.find("static const std::string shaderPath = \"shaders/\";") != std::string::npos, "it's always the one beside the game");
+	// The shaders' folder is "shaders/" beside the game, or "shaders-<name>/" for an exe named AvPx-<name>.exe (shader_folder.h). It is worked out from the exe's own file name alone:
+	// the three functions that read a shader each ask shader_folder.cpp for it, and that file reads no setting, no command line and no environment.
+	std::string const shaderFolder = SettingsTestSmall(SettingsTestFileText(Top() / "avpx" / "engine" / "files" / "shader_folder.cpp"));
+	size_t asks = 0;
+
+	for (size_t at = render.find("std::string const &shaderPath = ShaderFolder_ForThisExe();"); at != std::string::npos; at = render.find("std::string const &shaderPath = ShaderFolder_ForThisExe();", at + 1))
+	{
+		asks++;
+	}
+
+	Check(shaderFolder.find("shaderfolder_choose") != std::string::npos, "this test is reading the file that picks the shaders' folder");
+	Check(asks == 3 && render.find("static const std::string shaderPath") == std::string::npos, "the three functions that read a shader take the folder from the exe's own file name");
+	Check(shaderFolder.find("config_get") == std::string::npos && shaderFolder.find("configfile.h") == std::string::npos, "and that choice reads no setting");
+	Check(shaderFolder.find("getcommandline") == std::string::npos && shaderFolder.find("getenv") == std::string::npos, "no command line and no environment");
 	Check(utilities.find("\"CommandLine\"") == std::string::npos, "and a command line doesn't come from there either");
 
 	// Every file that reads text from the settings. A number or a yes or no can't name a place, but text can.

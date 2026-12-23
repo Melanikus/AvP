@@ -10,8 +10,28 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/direct3d9/d3_func.cpp",
-					"from": "static const std::string shaderPath = \"shaders/\";",
-					"to": "static const std::string shaderPath = Config_GetString(\"[Misc]\", \"ShaderPath\", \"shaders/\");"
+					"from": "\t\tstd::string const &shaderPath = ShaderFolder_ForThisExe();",
+					"to": "\t\tstd::string const shaderPath = Config_GetString(\"[Misc]\", \"ShaderPath\", \"shaders/\");"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the shaders' folder is chosen from the environment",
+			"changes": [
+				{
+					"file": "avpx/engine/files/shader_folder.cpp",
+					"from": "\tstd::string const kPlainFolder = \"shaders/\";",
+					"to": "\tstd::string const kPlainFolder = getenv(\"AVPX_SHADERS\") ? getenv(\"AVPX_SHADERS\") : \"shaders/\";"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the shaders' folder is chosen from the command line",
+			"changes": [
+				{
+					"file": "avpx/engine/files/shader_folder.cpp",
+					"from": "\t\tstd::vector<wchar_t> path(32768, L'\\0');",
+					"to": "\t\tstd::vector<wchar_t> path(32768, L'\\0'); GetCommandLineW();"
 				}
 			]
 		}

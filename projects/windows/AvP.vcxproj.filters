@@ -1008,6 +1008,9 @@
     <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\engine\files\shader_folder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\engine\files\chunk_waypoint.cpp">
       <Filter>Source Files\chunks</Filter>
     </ClCompile>
@@ -2010,6 +2013,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\avpx\engine\files\shader_folder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h">
