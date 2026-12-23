@@ -1774,8 +1774,12 @@ namespace FloodSnow
 	//   1. a corner of an open edge that lies on another open edge seen from above (within kOnStep, more than 1 mm from its ends), kSeamHeight to
 	//      kRimDrop from that edge's height there, is given to that edge as a corner of its own, at the same place and the edge's height (its triangle is
 	//      made again as a fan round its middle, as CloseTJoins does), so both sides of a step have their corners at the same places;
-	//   2. an open edge whose two ends lie on the two ends of another open edge seen from above (within kOnStep), kSeamHeight to kRimDrop from it in
-	//      height at both ends and the same side higher at both, is joined to it by a skirt.
+	//   2. an open edge whose two ends lie on the two ends of another open edge seen from above (within kOnStep) is joined to it by a skirt when the two are
+	//      a STEP: more than kSeamHeight apart in height at ONE end at least, and no more than kRimDrop at either. Where both ends are past a seam's height
+	//      the same side must be the higher at both (two floors that cross are no step); an end within a seam's height has no side.
+	//      (Until 2026-12-23 a skirt needed BOTH ends past a seam's height, while the last stitch, below, needs both within it: a pair with one end
+	//      each way, two floors meeting at 4 mm here and 6 mm there, was neither, and stayed open. An open edge is outline: the snow came down to the
+	//      floor along it as a groove, and a pool of water dived to its floor round it. The breaks log counted them as "a step with no skirt".)
 	// cornerFloor: the floor that made each corner (-1, or past its end: none); for the stretches given back. Capped by the ground's caps (counted)
 	inline void JoinSteps(SnowMesh *mesh, SnowFineStats *stats, const std::vector<int> &cornerFloor, std::vector<SnowSkirt> *skirtsOut)
 	{
@@ -2026,7 +2030,9 @@ namespace FloodSnow
 						uint32_t const acrossA = turned ? open[j].b : open[j].a, acrossB = turned ? open[j].a : open[j].b;
 						float const stepA = corners[acrossA].y - a.y, stepB = corners[acrossB].y - corners[open[i].b].y;   // + : the other side lower (above is less y)
 
-						if (fabsf(stepA) > kSeamHeight && fabsf(stepA) <= kRimDrop && fabsf(stepB) > kSeamHeight && fabsf(stepB) <= kRimDrop && (stepA > 0.0f) == (stepB > 0.0f))
+						float const most = fmaxf(fabsf(stepA), fabsf(stepB)), least = fminf(fabsf(stepA), fabsf(stepB));
+
+						if (most > kSeamHeight && most <= kRimDrop && (least <= kSeamHeight || (stepA > 0.0f) == (stepB > 0.0f)))
 						{
 							match = j;
 							flipped = turned;
@@ -2070,7 +2076,8 @@ namespace FloodSnow
 
 			if (skirtsOut)
 			{
-				bool const thisHigh = corners[ja].y > corners[ia].y;   // this side higher (above is less y)
+				// this side higher (above is less y), told at the end where the two lie further apart (the other may be within a seam's height, with no side)
+				bool const thisHigh = fabsf(corners[ja].y - corners[ia].y) >= fabsf(corners[jb].y - corners[ib].y) ? corners[ja].y > corners[ia].y : corners[jb].y > corners[ib].y;
 				uint32_t const highA = thisHigh ? ia : ja, highB = thisHigh ? ib : jb, lowA = thisHigh ? ja : ia;
 				float const drop = 0.5f * (fabsf(corners[ja].y - corners[ia].y) + fabsf(corners[jb].y - corners[ib].y));
 				SnowSkirt const s = { corners[highA].x, corners[highA].z, corners[highB].x, corners[highB].z, floorOf(highA), floorOf(lowA), drop };
