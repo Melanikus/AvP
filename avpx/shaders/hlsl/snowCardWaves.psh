@@ -91,7 +91,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float radius = max(body.w, 30.0f);
         float bump = exp(-dot(from, from) / (radius * radius));
         float counts = (k < Mode.w && abs(body.z - ground) <= kBodyNear) ? 1.0f : 0.0f;
-        offset += counts * clamp(Push.x, 0.0f, 300.0f) * saturate(depth / kBodyDeep) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
+        // (the bump is never taller than the water it is in: at a large Push in shallow water it would dig a trough deeper than the water, and the ground under it would show as flat patches)
+        offset += counts * min(clamp(Push.x, 0.0f, 300.0f) * saturate(depth / kBodyDeep), depth) * (2.0f * dot(moves, from) / (radius * radius)) * bump * step;
     }
 
     float keeps = saturate(1.0f - step * (kCalmPerSecond + kShorePerSecond * (1.0f - saturate(depth / kShoreDepth))));
