@@ -142,6 +142,10 @@ static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake g
 static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
 static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
 static const float kMirrorLean = 0.15f;      // (ours) how much of the ripples' look-lean the mirror's own normal takes: 40 degrees of look are 6 of mirror
+static const float kUprightFrom = 0.5f;      // (ours) the up share of a drawn face's own normal under which the water on it starts to be water on a wall (60 degrees from flat),
+static const float kUprightWhole = 0.26f;    // and under which it is wholly that (75 degrees). The ground's own floors are never laid steeper than about 55, so only a step's side is
+static const float kUprightSlides = 3.0f;    // ripples a cycle the water slides down a step's side: the most the scroll is held to (420 mm), a fall being fast
+static const float kUprightStrength = 0.85f; // how strongly it ripples there (1: the fastest flat water's)
 static const float kSparkleGathers = 3.0f;   // (ours) a ripple's bright point is this many times what it mirrors
 
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
@@ -298,17 +302,33 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // its floor, so a bank's film is lit as the bank; deep water lies level
     float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
     float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
+
+    // WATER ON A STEP'S SIDE RUNS DOWN IT, AND IS NO MIRROR (2026-12-23; asked about in these words, relayed: "it should be a stream using a raised water floor shader
+    // continuous on the steps, following them on a light rain"). The ground's mesh joins two floors across a step with a SKIRT (flood_snow_view.h JoinSteps): a face
+    // standing up the step's side, whose corners are the two floors' own. So its pixels came with a FLOOR's numbers: a normal looking up, and a flow lying flat.
+    // From a stair's foot the eye meets a step's side nearly square on, and a surface taken to look up is then seen edge-on: its mirror was whole, every side of a
+    // step a strip of sky, and its ripples slid INTO the face, not down it. So where the face AS DRAWN stands up (drawn, above: its own normal, from the pixels'
+    // places), the water's normal is the face's own, toward the eye, and its flow is the way down the face. Between kUprightFrom and kUprightWhole the floor's and
+    // the wall's are blended: when the water is deep the skirts lie down into the one sloping sheet that rides over the steps, and are a floor's water again.
+    float3 drawnToEye = dot(drawn, toEye) < 0.0f ? -drawn : drawn;
+    float upright = (water && Kind.x > 0.5f) ? 1.0f - smoothstep(kUprightWhole, kUprightFrom, abs(drawn.y)) : 0.0f;
+    float3 downTheFace = float3(0.0f, 1.0f, 0.0f) - drawnToEye * drawnToEye.y;   // (y grows down) the way down, laid in the face
+
+    downTheFace /= max(length(downTheFace), 0.0001f);
+    faceUp = normalize(lerp(faceUp, drawnToEye, upright));
+    waterNormal = normalize(lerp(waterNormal, drawnToEye, upright));
+
     float3 calmNormal = waterNormal;   // as it lies with nothing moving it: what the ripples and the bodies' waves add to this is what shakes the floor (below)
 
     // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows. Without a sheen floor (0) the moving line decides
     float ripplesFrom = FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z;
-    bool waterRipples = waterMoving || (FluxLook.x > 0.5f && FluxMore.x > 0.0f && waterSpeed >= FluxMore.x);
+    bool waterRipples = waterMoving || (FluxLook.x > 0.5f && FluxMore.x > 0.0f && waterSpeed >= FluxMore.x) || upright > 0.01f;   // (water on a step's side falls, whatever the card says of the cell)
 
     if (waterRipples)
     {
         // the flow along the SURFACE: the card's flow is seen from above (x, z); down a slope it also falls by the floor's slope, and runs that much further
         float2 along = flow / max(length(flow), 0.0001f);
-        float3 alongFace = float3(along.x, dot(In.Down * 0.001f, along) * step(0.5f, Kind.x), along.y);
+        float3 alongFace = lerp(float3(along.x, dot(In.Down * 0.001f, along) * step(0.5f, Kind.x), along.y), downTheFace, upright);   // (on a step's side: down it)
         float phase = frac(Clock.x * 1.2f);
         float weightA = 1.0f - abs(2.0f * phase - 1.0f);
         // the ripples: the world's noise in three ways at the pixel's own place (so they lie on a bank as on a floor: read from above they stretched into streaks down
@@ -319,7 +339,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         // by many ripples, places a hand apart read the noise ripples apart, and the pattern is torn into thin bands along the lines of equal speed. Three ripples'
         // width (420 mm) at most keeps it whole: seen in a run beside one ripple's, at a roof's falling sheet and a flooded slope, neither torn, and fast water
         // drifting three times as far. Water faster than about 525 mm/s then drifts at that rate, and its strength tells the rest
-        float slides = min(waterSpeed * 0.8f, 420.0f) / 140.0f;
+        float slides = lerp(min(waterSpeed * 0.8f, 420.0f) / 140.0f, kUprightSlides, upright);
         float3 slideA = alongFace * (phase * slides), slideB = alongFace * (frac(phase + 0.5f) * slides);
         float noiseA = valueNoise3AndSlope(p - slideA, slopeA);
         float noiseB = valueNoise3AndSlope(p + float3(31.0f, 7.0f, 17.0f) - slideB, slopeB);
@@ -328,7 +348,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         // SLOW WATER SHOWS THAT IT FLOWS: under a slope the same water lies deeper and runs slower (60 to 100 mm/s measured where the slope ran 600), and with a
         // strength of the speed over 1.5 m/s it showed a twentieth of its ripples and read as a mirror. Most of the strength now comes in by 150 mm/s; the scroll
         // tells fast from slow
-        float strength = smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f));
+        float strength = lerp(smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f)), kUprightStrength, upright);
         waterNormal = normalize(waterNormal - inFace * strength * saturate((depth - 0.1f) / 3.0f) * 0.9f);
         // NO FOAM STREAKS (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Mark 40 too, all over"). The white
         // arcs, rings and long parallel lines all over fast water were the streaks' own pattern: a noise read at the pixel's world place measured ALONG THE FLOW, less
