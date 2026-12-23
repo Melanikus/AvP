@@ -277,6 +277,11 @@ const char *const kHudsonRefusedWalkLookNotANumber = "walklook= isn't a number o
 const char *const kHudsonRefusedWalkBurstNotANumber = "walkburst= isn't a number of pictures from 1 to 30";
 const char *const kHudsonRefusedWalkBurstStepNotANumber = "walkburststep= isn't a number of milliseconds from 50 to 1000";
 const char *const kHudsonRefusedWalkBurstStepWithoutBurst = "walkburststep= is the time between walkburst='s pictures, so it needs walkburst=";
+// walkdwell=N: the first picture of a walk waits N seconds after he gets there, so a slow thing (water that builds up) is in the picture
+const char *const kHudsonRefusedWalkDwellNotANumber = "walkdwell= isn't a whole number of seconds from 0 to 600";
+const char *const kHudsonRefusedWalkDwellWithoutWalk = "walkdwell= is how long the walk's first picture waits once he has walked, so it needs walkfrom=, walkto= and record=pictures";
+const char *const kHudsonRefusedWalkDwellWithLookSun = "walkdwell= moves the walk's pictures, and looksun= times its own, so the two can't go together";
+const char *const kHudsonRefusedWalkDwellPastLook = "walkdwell= puts a picture after the end of walklook=, so walklook= has to be at least walkdwell= plus the seconds the pictures take (5 for the two pictures, walkburst='s own for a row)";
 const char *const kHudsonRefusedWalkMarkNotYes = "walkmark= can only say yes";
 const char *const kHudsonRefusedWalkMarkWithoutWalk = "walkmark= presses the mark key once he has walked, so it needs walkfrom= and walkto=";
 const char *const kHudsonRefusedWalkBurstWithoutWalk = "walkburst= takes its pictures once he has walked, so it needs walkfrom=, walkto= and record=pictures";
@@ -965,6 +970,23 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		}
 
 		plan->walkMark = true;
+	}
+	else if (WordIs(place, nameLength, "walkdwell"))
+	{
+		// walkdwell=N: the first picture of the walk comes N seconds after he gets to walkto= (hudson.cpp WalkHim). 0 is no dwell. The number is the plan's own
+		// text, so it is read as plain digits only, as the other numbers of the plan are, and held to 0 to 600
+		if (plan->walkDwellSaid)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!ReadNumber(value, valueLength, &plan->walkDwellSeconds) || plan->walkDwellSeconds < 0 || plan->walkDwellSeconds > 600)
+		{
+			plan->walkDwellSeconds = 0;
+			return kHudsonRefusedWalkDwellNotANumber;
+		}
+
+		plan->walkDwellSaid = true;
 	}
 	else if (WordIs(place, nameLength, "walkburststep"))
 	{
@@ -3331,7 +3353,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
 		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
-		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "walkburst") || WordIs(place, nameLength, "walkburststep") || WordIs(place, nameLength, "walkmark") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
+		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "walkburst") || WordIs(place, nameLength, "walkburststep") || WordIs(place, nameLength, "walkdwell") || WordIs(place, nameLength, "walkmark") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
 		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
 		const char *const refused = ReadALaneProbeWord(place, nameLength, value, valueLength, plan, &seenWatchMost);
@@ -4189,6 +4211,29 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->walkLookSeconds != 0 && !plan->walkSaid)
 	{
 		return kHudsonRefusedWalkLookWithoutWalk;
+	}
+
+	// walkdwell=0 is the same as no word; from 1 on the dwell moves the walk's pictures, so they need the walk and the picture record
+	if (plan->walkDwellSeconds > 0 && (!plan->walkSaid || !plan->pictures))
+	{
+		return kHudsonRefusedWalkDwellWithoutWalk;
+	}
+
+	if (plan->walkDwellSeconds > 0 && plan->lookSunSeconds != 0)
+	{
+		return kHudsonRefusedWalkDwellWithLookSun;
+	}
+
+	// With walklook= the run ends at that second; the last picture (the 5 s one, or the row's last) has to come before it. Without walklook= the run ends
+	// by itself, the dwell after the walk's own end (hudson.cpp WalkHim)
+	if (plan->walkDwellSeconds > 0 && plan->walkLookSeconds != 0)
+	{
+		int const lastPictureMs = (plan->walkBurst > 0) ? (plan->walkBurst - 1) * (plan->walkBurstStepMs != 0 ? plan->walkBurstStepMs : 200) : 5000;
+
+		if (plan->walkLookSeconds * 1000 < plan->walkDwellSeconds * 1000 + lastPictureMs)
+		{
+			return kHudsonRefusedWalkDwellPastLook;
+		}
 	}
 
 	// Both say how long he looks once he has walked; with the two, one would be left unsaid without a word, so the pair is refused

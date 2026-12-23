@@ -308,6 +308,10 @@ struct HudsonPlan
 	                      // for the look at something that takes a second (a drop of snow). Needs walkfrom=, walkto= and record=pictures; stands in for the two pictures at 2 and 5 seconds. 0: the two, as before
 	bool walkMark;        // walkmark=yes: once, 2 seconds after he gets to walkto=, the tester's mark key (F2) is pressed for him, so a run can try the mark and its picture. Needs walkfrom= and walkto=
 	int walkBurstStepMs;  // walkburststep=: the milliseconds between walkburst='s pictures (50 to 1000). 0: 200
+	int walkDwellSeconds; // walkdwell=N: the walk's first picture is taken N whole seconds after he gets to walkto=, not when he gets there (0 to 600); the later pictures of walkburst=
+	                      // follow from that first one as they do from the moment he gets there. 0, or no word: the pictures are taken as before. Needs walkfrom=, walkto= and record=pictures
+	                      // when it is more than 0
+	bool walkDwellSaid;   // walkdwell= was said (so saying it twice is refused, even when the first said 0)
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
 	bool windowOnMainScreen; // screen=main: the window stays on the main screen. Otherwise, or with screen=second, it goes on the first screen that isn't the main one, if there is one
 	bool windowAway;      // screen=away: the window goes past every screen, so nobody sees it; pictures and films still record, as they read
@@ -700,6 +704,10 @@ extern const char *const kHudsonRefusedCrouchAnywhereWithoutPlay;
 extern const char *const kHudsonRefusedCrouchAtNotANumber;
 extern const char *const kHudsonRefusedCrouchAtWithPlay;
 extern const char *const kHudsonRefusedWalkLookNotANumber;
+extern const char *const kHudsonRefusedWalkDwellNotANumber;
+extern const char *const kHudsonRefusedWalkDwellWithoutWalk;
+extern const char *const kHudsonRefusedWalkDwellWithLookSun;
+extern const char *const kHudsonRefusedWalkDwellPastLook;
 extern const char *const kHudsonRefusedWalkLookWithoutWalk;
 extern const char *const kHudsonRefusedWatchMostOutOfRange;
 extern const char *const kHudsonRefusedDieRollOutOfRange;
