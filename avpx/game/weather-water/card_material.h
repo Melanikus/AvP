@@ -125,6 +125,60 @@ inline double &AvPxCardMaterial_DampAsked()
 	return damp;
 }
 
+// THE CARD'S STEPS FOR EACH SIXTIETH OF A SECOND, FOR A TEST, -dev -rendercardsteps=N (N one of 1, 2, 4, 8, 16; anything else leaves the table's, and the log says why): the
+// WATER's card then takes N steps for each 1/60 s, so its step (stepSeconds) is 1/(60 x N) and its most steps a frame (mostSteps) 16 x N, held to kAvPxCardMostStepsAFrame
+// so a long frame still never stalls. WHY: one step moves at most a share of a cell's drop (the pipe's c), so deep water on a gentle slope is held to a fraction of the
+// drop a step whatever the friction would let through; more, shorter steps a frame is the cheapest way to let more of it through. Everything that is worked out FROM
+// the step follows it (the rain a step is the rate x the step, the speed the drawing reads is cell / step, the steps owed are counted by the step, the flux's constants
+// take the step); the waves' own step (a sixtieth, snow_card_draw.cpp) stays. Snow's card is not touched. 0: not asked, the table's
+inline int &AvPxCardMaterial_StepsAsked()
+{
+	static int steps = 0;
+	return steps;
+}
+
+int const kAvPxCardMostStepsAFrame = 256;   // ours: the most steps a frame whatever N asks (16 x 16): a long frame catches up this far and no more
+
+// reads N: exactly 1, 2, 4, 8 or 16, then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadSteps(const char *text, int *value)
+{
+	if (!text || text[0] < '1' || text[0] > '9')
+	{
+		return false;
+	}
+
+	int number = text[0] - '0';
+	int at = 1;
+
+	if (text[1] >= '0' && text[1] <= '9')
+	{
+		number = number * 10 + (text[1] - '0');
+		at = 2;
+	}
+
+	if ((text[at] != '\0' && text[at] != ' ' && text[at] != '\t') || !(number == 1 || number == 2 || number == 4 || number == 8 || number == 16))
+	{
+		return false;
+	}
+
+	*value = number;
+	return true;
+}
+
+// The step of a card of this material and the most steps a frame, with the launch word's N applied to the water's (not to snow's, and not when it is not asked)
+inline double AvPxCardMaterial_StepSecondsOf(AvPxCardMaterialNumbers const &row, int kind)
+{
+	int const asked = AvPxCardMaterial_StepsAsked();
+	return asked > 0 && AvPxCardMaterial_IsWater(kind) ? row.stepSeconds / (double)asked : row.stepSeconds;
+}
+
+inline int AvPxCardMaterial_MostStepsOf(AvPxCardMaterialNumbers const &row, int kind)
+{
+	int const asked = AvPxCardMaterial_StepsAsked();
+	long long const most = asked > 0 && AvPxCardMaterial_IsWater(kind) ? (long long)row.mostSteps * (long long)asked : (long long)row.mostSteps;
+	return most > (long long)kAvPxCardMostStepsAFrame && asked > 0 && AvPxCardMaterial_IsWater(kind) ? kAvPxCardMostStepsAFrame : (int)most;
+}
+
 // THE MOST OF A CELL'S WATER ONE PIPE MAY SEND IN A STEP AT THE SPEED'S CEILING (speedCapMms x stepSeconds / the cell): a quarter, so that a cell's four pipes
 // together never ask for more than it holds. The water's own numbers come to a sixth (10 m/s, 1/60 s, a 1 m cell)
 double const kAvPxCardMostSpeedShare = 0.25;

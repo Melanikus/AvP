@@ -1085,6 +1085,22 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercarddamp= takes 0 to 0.99 (0, 0.9, 0.85), so the damp stays the table's");
 			}
 		}
+		// THE WATER'S CARD STEPS FOR EACH SIXTIETH OF A SECOND, -dev -rendercardsteps=N (card_material.h; 1, 2, 4, 8 or 16, the table's one step of 1/60 s when not said or not such a number; the log says which)
+		if (char const *const stepsSwitch = devNumber("-rendercardsteps="))
+		{
+			int steps = 0;
+
+			if (AvPxCardMaterial_ReadSteps(stepsSwitch + strlen("-rendercardsteps="), &steps))
+			{
+				AvPxCardMaterial_StepsAsked() = steps;
+				LogString("card material: the water's card takes " + std::to_string(steps) + " steps for each sixtieth of a second (-rendercardsteps=), steps of 1/" + std::to_string(60 * steps) +
+				          " s and at most " + std::to_string(16 * steps < kAvPxCardMostStepsAFrame ? 16 * steps : kAvPxCardMostStepsAFrame) + " a frame, not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardsteps= takes 1, 2, 4, 8 or 16, so the water's step stays the table's");
+			}
+		}
 		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 5 when not said or not such a number; the log says which)
 		if (char const *const clearSwitch = devNumber("-rendercardclear="))
 		{

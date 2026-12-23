@@ -50,6 +50,12 @@ static Answer Roughness(char const *text)
 	return a;
 }
 
+static bool StepsRead(char const *text, int *value)
+{
+	*value = -77;
+	return AvPxCardMaterial_ReadSteps(text, value);
+}
+
 static Answer Wave(char const *text)
 {
 	Answer a = { false, -77.0 };
@@ -118,6 +124,67 @@ int main()
 		Check(Refuses(Damp("0.9a")) && Refuses(Damp("0.5.5")), "0.9a and 0.5.5 are refused");
 		Check(Refuses(Damp("-0.5")) && Refuses(Damp("abc")) && Refuses(Damp("")) && Refuses(Damp(nullptr)), "-0.5, a word, an empty text and no text are refused");
 		Check(Refuses(Damp(".5")) && Refuses(Damp("00.5")), ".5 and 00.5 are refused");
+	}
+
+	printf("\nThe card's steps reader (-dev -rendercardsteps=N)\n");
+	{
+		int v = 0;
+		bool allRead = true;
+		int const good[5] = { 1, 2, 4, 8, 16 };
+		char const *const texts[5] = { "1", "2", "4", "8", "16" };
+
+		for (int i = 0; i < 5; i++)
+		{
+			allRead = allRead && StepsRead(texts[i], &v) && v == good[i];
+		}
+
+		Check(allRead, "1, 2, 4, 8 and 16 each read as themselves");
+		Check(StepsRead("4 -renderfog=height", &v) && v == 4, "a space after the number ends it");
+		Check(StepsRead("8\t-x", &v) && v == 8, "a tab after the number ends it");
+		Check(!StepsRead("3", &v) && v == -77, "3 is refused, the value untouched");
+		Check(!StepsRead("0", &v) && !StepsRead("5", &v) && !StepsRead("6", &v) && !StepsRead("7", &v) && !StepsRead("9", &v) && !StepsRead("10", &v), "0, 5, 6, 7, 9 and 10 are refused");
+		Check(!StepsRead("12", &v) && !StepsRead("15", &v) && !StepsRead("17", &v) && !StepsRead("32", &v) && !StepsRead("160", &v), "12, 15, 17, 32 and 160 are refused");
+		Check(!StepsRead("01", &v) && !StepsRead("016", &v) && !StepsRead("1.5", &v) && !StepsRead("4a", &v) && !StepsRead("16x", &v), "01, 016, 1.5, 4a and 16x are refused");
+		Check(!StepsRead("-4", &v) && !StepsRead("+4", &v) && !StepsRead("abc", &v) && !StepsRead("", &v) && !StepsRead(nullptr, &v), "-4, +4, a word, an empty text and no text are refused");
+		Check(v == -77, "every refusal left the value alone");
+	}
+
+	printf("\nThe water's step when the steps are asked (card_material.h)\n");
+	{
+		int const before = AvPxCardMaterial_StepsAsked();
+		AvPxCardMaterialNumbers const water = AvPxCardMaterial_Numbers(kAvPxCardMaterialWater);
+		AvPxCardMaterialNumbers const pairs = AvPxCardMaterial_Numbers(kAvPxCardMaterialWaterPairs);
+		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
+
+		AvPxCardMaterial_StepsAsked() = 0;
+		Check(Near(AvPxCardMaterial_StepSecondsOf(water, kAvPxCardMaterialWater), water.stepSeconds) && AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == water.mostSteps,
+		      "not asked: the table is the table (water: 1/60 s, 16 steps a frame)");
+		Check(Near(water.stepSeconds, 1.0 / 60.0) && water.mostSteps == 16, "and the table's water step is a sixtieth, 16 a frame");
+
+		bool stepsRight = true, mostRight = true, soundShare = true;
+		int const asked[5] = { 1, 2, 4, 8, 16 };
+		int const most[5] = { 16, 32, 64, 128, 256 };
+
+		for (int i = 0; i < 5; i++)
+		{
+			AvPxCardMaterial_StepsAsked() = asked[i];
+			double const step = AvPxCardMaterial_StepSecondsOf(water, kAvPxCardMaterialWater);
+			stepsRight = stepsRight && Near(step, 1.0 / (60.0 * (double)asked[i]));
+			mostRight = mostRight && AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == most[i];
+			soundShare = soundShare && water.speedCapMms * step / 1000.0 <= kAvPxCardMostSpeedShare;
+		}
+
+		Check(stepsRight, "asked 1, 2, 4, 8, 16: the step is 1/60, 1/120, 1/240, 1/480, 1/960 s");
+		Check(mostRight, "and the most steps a frame is 16, 32, 64, 128, 256");
+		Check(soundShare, "the speed ceiling's share of a 1 m cell a step stays at or under the quarter at every N (a shorter step only lowers it)");
+
+		AvPxCardMaterial_StepsAsked() = 16;
+		Check(AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) <= kAvPxCardMostStepsAFrame && kAvPxCardMostStepsAFrame == 256, "the cap is named and held: 256 steps a frame at most");
+		Check(Near(AvPxCardMaterial_StepSecondsOf(pairs, kAvPxCardMaterialWaterPairs), pairs.stepSeconds / 16.0), "the water pairs control takes the asked step as water does");
+		Check(Near(AvPxCardMaterial_StepSecondsOf(snow, kAvPxCardMaterialSnow), snow.stepSeconds) && AvPxCardMaterial_MostStepsOf(snow, kAvPxCardMaterialSnow) == snow.mostSteps,
+		      "snow's card is not touched at any N");
+		Check(Near(AvPxCardMaterial_StepSecondsOf(snow, 99), snow.stepSeconds) && AvPxCardMaterial_MostStepsOf(snow, 99) == snow.mostSteps, "nor is a kind that is none of them");
+		AvPxCardMaterial_StepsAsked() = before;
 	}
 
 	printf("\nThe friction's roughness reader (-dev -rendercardroughness=N)\n");

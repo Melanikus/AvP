@@ -2088,8 +2088,8 @@ void AvPxBuildUp_Make()
 		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(cardMaterialKind);
 
 		waterRainMmPerHour = waterMaterial ? numbers.rainMmPerHour : 0.0;
-		subStep = numbers.stepSeconds;
-		mostSubSteps = numbers.mostSteps;
+		subStep = AvPxCardMaterial_StepSecondsOf(numbers, cardMaterialKind);   // the table's step, or the water's with -dev -rendercardsteps=N (card_material.h)
+		mostSubSteps = AvPxCardMaterial_MostStepsOf(numbers, cardMaterialKind);
 
 		if (waterMaterial)
 		{
