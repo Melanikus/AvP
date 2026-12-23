@@ -932,9 +932,17 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	float cardMapPlace[4] = {}, cardMapSize[4] = {};
 	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
 	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
-	// THE SHEET THE EYE IS IN (asked about in these words, relayed 2026-12-23: "The underwater shader doesn't work indoors too"): under a roof the water round the
-	// eye is the second sheet's; the first sheet's pool counts for an eye up to twice the reach under its ground and not past it, so past it the second is asked
-	bool const eyeUnderCover = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], 2.0 * (double)kCardReach) == 1;
+	// THE SHEET THE EYE IS IN (asked about in these words, relayed 2026-12-23: "The underwater shader doesn't work indoors too"): an eye that lies under its
+	// cell's first ground at all, where the cell has a ground under cover, is in the room under it, and the water round it is the second sheet's: an eye is never
+	// under a ground it stands on. The margin is the ground's own unevenness inside a cell (ours, 50 mm), NOT the reader's reach: a ceiling here is one polygon
+	// thick, the roof's top and the room's ceiling in one plane, so with the reach (300 mm) an eye in the top of a room flooded to its ceiling was handed the
+	// roof's back and read dry.
+	// KNOWN, said: (1) the sheet is picked once a frame by the eye's cell, the level per pixel. For the frames the eye stands outside within the slice's reach
+	// of a doorway, the pixels over the room's side read the outside level flat where the drawn surface is the join's ramp: off by at most the ramp's fall that
+	// far in (tens of mm), on part of the screen. Picking per pixel would need both sheets' pictures here. (2) A floor under cover that is on neither sheet
+	// (a third floor) asks the first sheet and reads dry.
+	double const kEyeUnderAGround = 50.0;
+	bool const eyeUnderCover = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround) == 1;
 	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, eyeUnderCover);
 
 	if (cardLook != wasFromCard)
