@@ -229,7 +229,12 @@ static const float kPoolUnder = 3000.0f;                      // mm
 // kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
 // room under a roof that holds a pool lies metres under that roof's ground and must not read its pool, while at a basin's side the cell whose ground is up on
 // the rim drops out by itself and the other three still say the level. What a short reach leaves out: a pit wholly inside one cell, deeper than the reach
-// under all four grounds, reads as no pool
+// under all four grounds, reads as no pool.
+// ONLY A CELL THAT HAS A GROUND ON THIS SHEET SAYS A LEVEL (its first number, 1: open to the sky on the first sheet, a ground under cover on the second). The
+// picture read here carries each cell's water two cells out past the sheet's edge, into cells that have none of their own, so that the thin film does not drop to
+// nothing at the edge. Such a cell's "ground" is not a ground of this sheet (on the second sheet it is the roof's own height, on the first whatever the map holds
+// for a closed cell), and water carried into it at a pool's depth gave a level metres off: the corners near it rose to the roof. Seen in a run under a deck and in
+// a bunker: slabs of water on end, and a sheet at the ceiling over a floor holding 2 mm
 float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
@@ -237,10 +242,12 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
     float2 low = (t - f + 0.5f) * size.zw;
     float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
     float4 depth = float4(tex2Dlod(pic, at[0]).r, tex2Dlod(pic, at[1]).r, tex2Dlod(pic, at[2]).r, tex2Dlod(pic, at[3]).r);
-    float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
+    float4 cell0 = tex2Dlod(cells, at[0]), cell1 = tex2Dlod(cells, at[1]), cell2 = tex2Dlod(cells, at[2]), cell3 = tex2Dlod(cells, at[3]);
+    float4 ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
+    float4 itsOwn = step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));   // 1 where the cell has a ground on this sheet
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
-    float4 weight = across * saturate(2.0f - under / max(reach, 1.0f)) * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 weight = across * itsOwn * saturate(2.0f - under / max(reach, 1.0f)) * smoothstep(kPoolFrom, kPoolWhole, depth);
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
 }
