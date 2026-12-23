@@ -225,7 +225,12 @@ float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
 static const float kPoolUnder = 3000.0f;                      // mm
 
-float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, out float pooled)
+// WITHIN A REACH: a cell counts whole while the place lies up to `reach` under that cell's ground, and fades out by twice that. The ground's corners ask with
+// kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
+// room under a roof that holds a pool lies metres under that roof's ground and must not read its pool, while at a basin's side the cell whose ground is up on
+// the rim drops out by itself and the other three still say the level. What a short reach leaves out: a pit wholly inside one cell, deeper than the reach
+// under all four grounds, reads as no pool
+float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
@@ -235,9 +240,15 @@ float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, f
     float4 ground = float4(tex2Dlod(cells, at[0]).a, tex2Dlod(cells, at[1]).a, tex2Dlod(cells, at[2]).a, tex2Dlod(cells, at[3]).a);
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
-    float4 weight = across * saturate(2.0f - under / kPoolUnder) * smoothstep(kPoolFrom, kPoolWhole, depth);
+    float4 weight = across * saturate(2.0f - under / max(reach, 1.0f)) * smoothstep(kPoolFrom, kPoolWhole, depth);
     pooled = dot(weight, 1.0f);
     return pooled > 0.0001f ? dot(weight, ground - depth) / pooled : floorY;
+}
+
+// (the ground's corners: a cell counts up to kPoolUnder over the corner's floor)
+float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, out float pooled)
+{
+    return ReadCardWaterTopWithin(pic, cells, uv, size, floorY, kPoolUnder, pooled);
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the

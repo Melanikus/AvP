@@ -12,6 +12,15 @@
 // the drawn water's surface that place on the nearest slice of the view is, in the game's units (a corner above the water has less than 0).
 // Across one strip this changes evenly, so each pixel's own is worked out from its strip's four here, and the line takes the wave's shape
 // across the screen, strip by strip.
+//
+// THE CARD'S WATER (added 2026-12-23 for the AvP port; asked for in these words, relayed: "I want waterline and underwater shader on our new water"). The water
+// the card builds up (card_material.h) is known only to the card: the game never reads it back, so it can't say how far under it a place is. For it each pixel
+// works that out here: its own place on the nearest slice of the view (from the slice's four corners in the world), and the POOL'S LEVEL there from the card's
+// depth and cells pictures (snowPools.fxh ReadCardWaterTopWithin: the level the ground's corners rise to and the veils land on). Under that level, and over the
+// ground the pool stands on, the pixel is under water; a place off the map, or where none of the four cells holds a pool, is dry. Only pools count: the thin
+// film is a few centimetres at most. The rest of the look is the same, to the letter.
+
+#include "snowPools.fxh"   // the pool's level: the ground's own
 
 sampler2D Scene      : register(s3);   // the frame, copied
 sampler2D SceneDepth : register(s4);   // how far away the solid thing at each pixel is (the game's depth picture), when the frame has one
@@ -30,6 +39,16 @@ float4 Strip : register(c4);   // x: where this strip starts across the screen, 
 float4 ToneMix : register(c5); // x: 1 when what is behind the water counts; y: 1 when the water's own picture counts; z: how much of the
                                // fixed colour is added on top (the tint); w: how much of the tone far things fade into
 float4 PictureTone : register(c6);   // red, green, blue: the water's own picture's average colour; w: how bright it is under the place's light
+float4 CardLine : register(c7);      // x: 1 when the water is the CARD's (each pixel finds its own depth under it, below), 0 for a strip's four; y: how far under a
+                                     // cell's ground a place may lie and still read that cell's pool, in the game's units (snowPools.fxh ReadCardWaterTopWithin)
+float4 SliceTopLeft     : register(c8);    // the nearest slice's four corners in the world (x, y, z; y grows down): where the screen's corners look from
+float4 SliceTopRight    : register(c9);
+float4 SliceBottomLeft  : register(c10);
+float4 SliceBottomRight : register(c11);
+float4 CardMapPlace : register(c12);   // where the card's map lies: its low corner's world x and z, and one over its size along each (the ground's own numbers)
+float4 CardMapSize  : register(c13);   // the card's pictures' texels across and along (the map's cells), and one over each
+sampler2D CardDepth : register(s6);    // the card's water, mm, a texel a cell (AvPxSnowCard_Read)
+sampler2D CardCells : register(s7);    // the cells' picture the card was sent: a, each cell's ground y (AvPxSnowCard_Cells)
 
 struct PS_INPUT
 {
@@ -46,6 +65,19 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float top = lerp(Under.x, Under.y, across);
     float bottom = lerp(Under.z, Under.w, across);
     float under = lerp(top, bottom, In.Screen.y);
+
+    // THE CARD'S WATER: this pixel's own place on the slice, and how far under the pool's level there it lies (dry: far over the line)
+    if (CardLine.x > 0.5f)
+    {
+        float3 at = lerp(lerp(SliceTopLeft.xyz, SliceTopRight.xyz, In.Screen.x), lerp(SliceBottomLeft.xyz, SliceBottomRight.xyz, In.Screen.x), In.Screen.y);
+        float2 onMap = (at.xz - CardMapPlace.xy) * CardMapPlace.zw;
+        float pooled = 0.0f;
+        float level = ReadCardWaterTopWithin(CardDepth, CardCells, onMap, CardMapSize, at.y, CardLine.y, pooled);
+        float deep = at.y - level;
+        bool inAPool = onMap.x > 0.0f && onMap.y > 0.0f && onMap.x < 1.0f && onMap.y < 1.0f && pooled > 0.0001f && deep == deep;   // (a number that is none: dry)
+
+        under = inAPool ? deep : -1.0e6f;
+    }
 
     // 0 above the line, 1 below it, with a soft edge a few pixels wide; times how much of the look is shown
     float below = saturate(under / Look.x + 0.5f) * Look.y;

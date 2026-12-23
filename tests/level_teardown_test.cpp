@@ -210,8 +210,12 @@ static void TestWhatTheFramesRead()
 	std::string const draw = Between(ReadSourceFile("avpx/game/weather-water/underwater_view.cpp"), "void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)",
 		"\n}\n");
 
-	Check(ComesBefore(draw, "if (!Player || AvPxWaterSurfaceCount <= 0)", "ModuleFromPosition(&eyePoint, playerPherModule)"),
-		"the look under the water stops at a count of 0, before it asks which module the eye is in");
+	Check(ComesBefore(draw, "if (!Player || (AvPxWaterSurfaceCount <= 0 && !cardWater))", "ModuleFromPosition(&eyePoint, playerPherModule)"),
+		"the look under the water stops with no water of either kind, before it asks which module the eye is in");
+	Check(Has(draw, "MODULE const *const eyeModule = AvPxWaterSurfaceCount > 0 ? ModuleFromPosition(&eyePoint, playerPherModule) : nullptr;") && CountOf(draw, "ModuleFromPosition(") == 1,
+		"and it asks only at a count over 0: with the card's water alone no module is read");
+	Check(ComesBefore(draw, "bool const cardWater = AvPxCardWater_On() && AvPxRainModuleCount > 0;", "if (!Player || (AvPxWaterSurfaceCount <= 0 && !cardWater))"),
+		"the card's water counts only while the level's weathered modules are listed: the same forgetting ends it");
 }
 
 int main()
