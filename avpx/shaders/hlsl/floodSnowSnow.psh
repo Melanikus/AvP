@@ -262,10 +262,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         // every slope), scrolled along the flow at the water's speed, two copies half a period apart and cross-faded so they never stretch
         float3 p = In.World.xyz / 140.0f;
         float3 slopeA, slopeB;
-        // THE SCROLL IS HELD TO ONE RIPPLE A CYCLE. Each copy is slid along the flow by the water's speed, and the flow's speed and way change from place to place: slid
-        // by several ripples, places a hand apart read the noise ripples apart, and the pattern is torn into thin bands along the lines of equal speed. One ripple's
-        // width (140 mm) at most keeps it whole; water faster than about 170 mm/s then drifts at that rate, and its strength tells the rest
-        float slides = min(waterSpeed * 0.8f, 140.0f) / 140.0f;
+        // THE SCROLL IS HELD TO THREE RIPPLES A CYCLE. Each copy is slid along the flow by the water's speed, and the flow's speed and way change from place to place: slid
+        // by many ripples, places a hand apart read the noise ripples apart, and the pattern is torn into thin bands along the lines of equal speed. Three ripples'
+        // width (420 mm) at most keeps it whole: seen in a run beside one ripple's, at a roof's falling sheet and a flooded slope, neither torn, and fast water
+        // drifting three times as far. Water faster than about 525 mm/s then drifts at that rate, and its strength tells the rest
+        float slides = min(waterSpeed * 0.8f, 420.0f) / 140.0f;
         float3 slideA = alongFace * (phase * slides), slideB = alongFace * (frac(phase + 0.5f) * slides);
         float noiseA = valueNoise3AndSlope(p - slideA, slopeA);
         float noiseB = valueNoise3AndSlope(p + float3(31.0f, 7.0f, 17.0f) - slideB, slopeB);
