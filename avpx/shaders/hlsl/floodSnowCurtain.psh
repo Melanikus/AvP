@@ -1,7 +1,8 @@
 // floodSnowCurtain.psh: THE DUSTY STREAM AS A CURTAIN, its look. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // floodSnowCurtain.vsh says where it hangs. Here, per pixel, the look of dust falling, not of rain:
-//   - GRAINS, not lines: the dust is broken into dashes along the fall, and each dash keeps the moment it left the lip, so it moves down the fall as a speck
-//     would (faster lower down, so the dashes stretch as they fall); across, it is broken into columns, narrow at the lip and wider toward the foot (it spreads);
+//   - ROUND GRAINS over a faint haze, not lines: grains of a fixed size, small at the lip and larger toward the foot (the dust spreads), falling at one steady
+//     pace, as powder does once it has fallen a little. (Grains that kept the moment they left the lip stretched into long dashes lower down: it read as
+//     icicles, the first proof's look);
 //   - a slow SWAY sideways, in time and with the height;
 //   - THINNING toward the foot: the dense core at the lip, fewer grains lower down, and fewer everywhere with less flow;
 //   - SOFT, no hard line: it fades in under the lip, out at the foot, at a free end of the edge and at the crossed strip's sides, and where it meets what is
@@ -16,21 +17,18 @@
 struct PS_INPUT
 {
     float4 Tex0 : TEXCOORD0;   // x: the place across the dust (mm); y: t, how far down the fall (0 at the lip, 1 at the foot); z: the flow's share; w: soft here
-    float4 Tex1 : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: the fall's time (s); z: how much is shown by its distance and turn; w: its depth from the eye (mm)
-    float4 Tex2 : TEXCOORD2;   // x, y: its world x and z
+    float4 Tex1 : TEXCOORD1;   // x: the lip's own number (0 on the sheet); y: 0; z: how much is shown by its distance and turn; w: its depth from the eye (mm)
+    float4 Tex2 : TEXCOORD2;   // x, y: its world x and z; z: the fall's whole drop here (mm)
 };
 
 float4 Look      : register(c0);    // x: the time (s); y: the sky's light (0 to 1, the ground's); z: 1 when the frame's depth is read here; w: the soft fade's reach (mm)
 float4 MapPlace  : register(c1);    // the map's low corner's world x and z, and one over its size along each (mm)
 float4 DepthSums : register(c2);    // x, y: the projection's _33 and _43 (a depth d read lies y / (d - x) mm from the eye); z, w: one over the depth picture's width and height
+float4 Grains    : register(c3);    // x, y: how far the small and the large grains have fallen, in grains (held under the repeat down); z, w: their sizes (mm)
+float4 Repeat    : register(c4);    // x, y: the grains repeat after this many across and down, with no seam, so the numbers stay small (the time grows without end)
 float4 SnowTint  : register(c30);   // x: 1 when the developer tint or the colour test view is on
 sampler2D Map    : register(s0);    // the map's picture: blue is the level's light (flood_snow_draw.cpp WriteSnowMap), read blended
 sampler2D Depth  : register(s1);    // the frame's depth, 0 near to 1 far (height_fog.h HeightFog_LendDepth), read texel for texel
-
-static const float kGrainsASecond = 18.0f;   // dashes leaving the lip each second
-static const float kColumnNear = 22.0f;      // mm: the width of the dust's columns at the lip ...
-static const float kColumnFar = 60.0f;       // ... and at the foot
-static const float2 kRepeat = float2(240.0f, 1024.0f);   // the columns and the dashes repeat after this many, with no seam: so the numbers stay small (the time grows without end)
 
 // A smooth noise, 0 to 1, that repeats every period (x and y) with no seam: snowPools.fxh's valueNoise, with its whole-number corners taken round the period
 float RepeatingNoise(float2 p, float2 period)
@@ -53,17 +51,22 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float sway = sin(Look.x * 0.7f + In.Tex0.x * 0.0007f + seed * 37.0f + t * 2.5f) * lerp(10.0f, 70.0f, t);
     float across = In.Tex0.x + sway;
 
-    // THE GRAINS: the moment the dust here left the lip, in dashes; the narrow columns at the lip, the wide ones at the foot
-    float left = (Look.x - t * In.Tex1.y) * kGrainsASecond + seed * 131.0f;
-    float nearGrain = RepeatingNoise(float2(across / kColumnNear, left), kRepeat);
-    float farGrain = RepeatingNoise(float2(across / kColumnFar + 0.5f, left * 0.6f + 7.0f), kRepeat);
+    // THE GRAINS: round, the small ones near the lip and the large ones toward the foot, each falling at the steady pace (how far below the lip this is, in
+    // grains, less how far they have fallen)
+    float down = In.Tex2.z * t * t;
+    float2 nearAt = float2(across / Grains.z, down / Grains.z - Grains.x + seed * 131.0f);
+    float2 farAt = float2(across / Grains.w + 0.5f, down / Grains.w - Grains.y + seed * 71.0f + 7.0f);
+    float nearGrain = RepeatingNoise(nearAt, Repeat.xy);
+    float farGrain = RepeatingNoise(farAt, Repeat.xy);
     // where a grain is smaller than a pixel it would only shimmer: there the dust is even (its mean)
-    float tooFine = saturate(max(fwidth(across / kColumnNear), fwidth(left)) - 0.5f);
+    float tooFine = saturate(max(fwidth(nearAt.x), fwidth(nearAt.y)) - 0.5f);
     float grain = lerp(lerp(nearGrain, farGrain, t), 0.5f, tooFine);
 
-    // THINNING: the share of the dust that is grain, high at the lip and low at the foot, and less with less flow; the core is the part near the lip
-    float cover = whole * lerp(0.65f, 0.22f, t);
-    float dust = smoothstep(1.0f - cover - 0.18f, 1.0f - cover + 0.18f, grain);
+    // THINNING: the share of the dust that is grain, higher at the lip than at the foot, and less with less flow; between the grains a faint haze, thinner
+    // lower down; the core is the part near the lip
+    float cover = whole * lerp(0.45f, 0.2f, t);
+    float dust = smoothstep(1.0f - cover - 0.12f, 1.0f - cover + 0.12f, grain);
+    float haze = lerp(0.22f, 0.08f, t);
     float core = (1.0f - t) * (1.0f - t);
 
     // WHERE IT MEETS WHAT IS DRAWN: with the frame's depth read, the depth test is done here (the frame's depth buffer is off while it is read: a card
@@ -81,7 +84,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     // SOFT: in under the lip, out at the foot, at a free end or a side; and as it is shown by its distance and its turn to the eye
     float soft = smoothstep(0.0f, 0.06f, t) * (1.0f - smoothstep(0.85f, 1.0f, t)) * smoothstep(0.0f, 1.0f, In.Tex0.w) * In.Tex1.z;
-    float alpha = dust * lerp(0.4f, 0.85f, core) * saturate(whole * 4.0f) * soft * meets;
+    float alpha = (haze + (1.0f - haze) * dust * lerp(0.45f, 0.85f, core)) * saturate(whole * 4.0f) * soft * meets;
 
     // the colour test view and the developer tint: solid yellow wherever it would show at least a tenth
     if (SnowTint.x > 0.5f)

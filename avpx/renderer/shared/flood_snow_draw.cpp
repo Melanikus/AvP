@@ -1956,6 +1956,10 @@ namespace
 	const float kCurtainHalfNear = 60.0f;      // mm: the dust's half-width across, at the lip (ours)
 	const float kCurtainHalfFar = 220.0f;      // mm: and at the foot, where it has spread (ours)
 	const float kCurtainSoftMm = 250.0f;       // mm: the soft fade where it meets what is behind it (ours)
+	const float kCurtainGrainNear = 28.0f;     // mm: the dust's grains near the lip ...
+	const float kCurtainGrainFar = 70.0f;      // ... and toward the foot, where it has spread (ours)
+	const float kCurtainDustSpeed = 1500.0f;   // mm a second: the grains' steady pace down the fall (powder at its terminal speed; ours)
+	const float kCurtainRepeat[2] = { 240.0f, 1024.0f };   // the grains repeat after this many across and down (floodSnowCurtain.psh RepeatingNoise)
 	const float kCurtainJoin = 10.0f;          // mm: two lips' ends this near, at about one height and their ways out alike, are one edge going on (ours)
 
 	IDirect3DVertexBuffer9 *streamCorners = nullptr;
@@ -2503,9 +2507,16 @@ namespace
 
 			float const look[4] = { clock[0], clock[1], softFade ? 1.0f : 0.0f, kCurtainSoftMm };
 			float const depthSums[4] = { projection._33, projection._43, softFade ? 1.0f / (float)frameSize.Width : 0.0f, softFade ? 1.0f / (float)frameSize.Height : 0.0f };
+			// how far the grains have fallen, in grains, held under their repeat down: worked out in double, so it keeps its digits however long the game runs
+			double const fallen = source.time * (double)kCurtainDustSpeed;
+			float const grains[4] = { (float)fmod(fallen / (double)kCurtainGrainNear, (double)kCurtainRepeat[1]), (float)fmod(fallen / (double)kCurtainGrainFar, (double)kCurtainRepeat[1]),
+			                          kCurtainGrainNear, kCurtainGrainFar };
+			float const repeat[4] = { kCurtainRepeat[0], kCurtainRepeat[1], 0.0f, 0.0f };
 			device->SetPixelShaderConstantF(0, look, 1);
 			device->SetPixelShaderConstantF(1, mapPlace, 1);
 			device->SetPixelShaderConstantF(2, depthSums, 1);
+			device->SetPixelShaderConstantF(3, grains, 1);
+			device->SetPixelShaderConstantF(4, repeat, 1);
 		}
 
 		// the card's two pictures to the vertex shader's first two samplers, by the nearest texel (32-bit numbers), held at their edges; for the curtain, the

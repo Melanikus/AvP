@@ -42,10 +42,16 @@ float StreamLandY(sampler2D depthRead, float2 foot, float4 mapPlace, float4 mapS
     return footY - liftOffFloor - lift;
 }
 
+// How far the fall drops from a start at startY to landY (mm; never up)
+float StreamDrop(float startY, float landY)
+{
+    return max(landY - startY, 0.0f);
+}
+
 // Where the fall is at t (0 at the lip, 1 at the foot): from rest at start, drifting out by drift (mm, x and z) in the whole fall, down to landY
 float3 StreamFallPlace(float3 start, float2 drift, float landY, float t)
 {
-    float drop = max(landY - start.y, 0.0f);
+    float drop = StreamDrop(start.y, landY);
     return float3(start.x + drift.x * t, start.y + drop * t * t, start.z + drift.y * t);
 }
 
