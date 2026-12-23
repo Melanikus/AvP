@@ -27,6 +27,10 @@ IDirect3DTexture9 *AvPxSnowCard_Shed();
 // snowfall, b the most it holds (mm), a its ground's y (world mm, y down). The drawing reads the ground y to take the card's depth only from the cells that lie on a place's own floor
 // (snowPools.fxh ReadCardDepthOnGround). Null when the card isn't stepping the snow (as AvPxSnowCard_Read); the drawing then reads the depth plain. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Cells();
+
+// THE WATER'S FLUX (card_material.h, snowCardFlux.psh): what each cell sent toward +x, -x, +z and -z in the last step (A32B32G32R32F, mm of depth a step, read without filtering), the ground's pixel
+// shader reads it for the speed. Null unless the card has water with momentum this level and made the pictures; then the water keeps the pair rule. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Flux();
 #endif
 
 #endif

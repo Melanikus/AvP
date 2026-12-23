@@ -41,14 +41,16 @@ float WaterFresnel(float3 toEye)
     return pow(1.0f - saturate(dot(float3(0.0f, -1.0f, 0.0f), toEye)), 4.0f);
 }
 
-float3 WaterLook(float3 toEye, float depth, float edge, float level, float skyLight)
+// normal: the surface's (straight up for still water, tilted by the ripples of running water; y grows down: up is -y); foam: 0 to 1, white streaks on fast water
+float3 WaterLook(float3 normal, float3 toEye, float depth, float edge, float level, float skyLight, float foam)
 {
-    float3 up = float3(0.0f, -1.0f, 0.0f);
-    float fresnel = WaterFresnel(toEye);
+    float3 up = normal;
+    float fresnel = pow(1.0f - saturate(dot(up, toEye)), 4.0f);
     float3 body = lerp(float3(0.10f, 0.17f, 0.22f), float3(0.035f, 0.070f, 0.105f), saturate(depth / 120.0f));
     float3 colour = lerp(body, float3(0.50f, 0.62f, 0.76f), 0.06f + 0.94f * fresnel);
     float3 key = normalize(float3(0.6f, -0.5f, 0.4f));
     colour += pow(saturate(dot(up, normalize(key + toEye))), 96.0f) * 0.5f;
+    colour = lerp(colour, float3(0.90f, 0.95f, 1.0f), foam);
     colour *= 0.40f + 0.60f * level;
     colour *= lerp(0.55f, 1.0f, skyLight);
     colour += 0.06f * edge;

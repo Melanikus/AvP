@@ -147,6 +147,22 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     return sum > 0.001f ? dot(weight, depth) / sum : plain;
 }
 
+// THE WATER'S NET OUTFLOW at uv (0 to 1 across the map), from the flux picture (snowCardFlux.psh: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth a step): along x what
+// leaves toward +x less what leaves toward -x, along z the same. Blended from the four nearest texels by hand, as the depth is (a card does not filter 32-bit pictures). Divided by the depth and
+// times the cell over the step (FluxLook.y) it is the water's speed in mm a second
+float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float4 a = tex2Dlod(flux, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(flux, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(flux, float4(low + float2(0.0f, size.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(flux, float4(low + size.zw, 0.0f, 0.0f));
+    float4 mix = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    return float2(mix.x - mix.y, mix.z - mix.w);
+}
+
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
 // floor and the floor never shows under a lifted sheet. v is the distance to the snow's end in mm (a ground corner's v, flood_snow_view.h; 1000 where
 // there is none). A quarter circle: 0 at the end, the full height kShoulderReach in. The ground's corners (floodSnowGround.vsh) and pixels

@@ -203,6 +203,10 @@ struct AvPxBuildUpCard
 	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
+	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
+	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxFriction = 0.0f;   // c, damp, and the friction cut: the most of its depth one pipe sends in a step (vMax x step / cell)
+	float movingMms = 0.0f, foamMms = 0.0f;   // mm a second: moving water from, and foam from (for the drawing)
+	float cellMm = 0.0f;          // the map's cell, mm (the drawing's speed: the net outflow over the depth x cell / step)
 	int stepsOwed = 0;            // steps the card hasn't taken yet (AvPxBuildUp_Step adds them, the card takes them; at most mostSteps)
 	double seconds = 0.0;         // the build-up's own time when the card's steps were last added: a card that starts again (a lost device) starts there
 
@@ -244,3 +248,6 @@ void AvPxBuildUp_Step(double seconds);
 // Whether this level's card build-up is WATER (card_material.h): asked for, with rain, the card and the cut. Decided at the level's start. The drawing then draws the card's field as water and
 // leaves out what is snow's alone (the wall coat, the balls, the stream, the prints and the old flood layer's own drawing)
 bool AvPxCardWater_On();
+
+// The card material in use this level (card_material.h): snow unless water was asked for and could be had
+int AvPxCardMaterial_Now();

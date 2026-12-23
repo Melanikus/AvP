@@ -61,6 +61,10 @@ namespace
 		IDirect3DTexture9 *state = nullptr;   // the snow now (R32F, on the card alone)
 		IDirect3DTexture9 *scratch = nullptr; // after a step's fall and spread; then the read's first ring (R32F, on the card alone)
 		IDirect3DTexture9 *read = nullptr;    // what the drawing reads (R32F, on the card alone)
+		IDirect3DTexture9 *flux[2] = { nullptr, nullptr };   // the water's flux (A32B32G32R32F, on the card alone): the one holding the last step's and the one a step writes (snowCardFlux.psh)
+		int fluxNow = 0;                      // which of the two holds the last step's
+		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and both pictures are made)
+		bool fluxRefused = false;             // the card wouldn't make them (said once): the water keeps the pair rule
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -93,6 +97,9 @@ namespace
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
 		if (c.shed) { c.shed->Release(); c.shed = nullptr; }
+		for (int f = 0; f < 2; f++) { if (c.flux[f]) { c.flux[f]->Release(); c.flux[f] = nullptr; } }
+		c.fluxOn = false;
+		c.fluxNow = 0;
 		if (c.kept) { c.kept->Release(); c.kept = nullptr; }
 		if (c.trail[0]) { c.trail[0]->Release(); c.trail[0] = nullptr; }
 		if (c.trail[1]) { c.trail[1]->Release(); c.trail[1] = nullptr; }
@@ -178,12 +185,36 @@ namespace
 		return true;
 	}
 
+	// Whether this card can draw into a four-number 32-bit picture (the water's flux): asked once
+	bool CanDrawFlux(LPDIRECT3DDEVICE9 device)
+	{
+		static int answer = 0;   // 0 not asked, 1 yes, -1 no
+
+		if (answer == 0)
+		{
+			IDirect3D9 *direct3d = nullptr;
+			D3DDEVICE_CREATION_PARAMETERS made;
+			D3DDISPLAYMODE mode;
+			bool const can = SUCCEEDED(device->GetDirect3D(&direct3d)) && direct3d && SUCCEEDED(device->GetCreationParameters(&made)) && SUCCEEDED(direct3d->GetAdapterDisplayMode(made.AdapterOrdinal, &mode)) &&
+			                 SUCCEEDED(direct3d->CheckDeviceFormat(made.AdapterOrdinal, made.DeviceType, mode.Format, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A32B32G32R32F));
+
+			if (direct3d)
+			{
+				direct3d->Release();
+			}
+
+			answer = can ? 1 : -1;
+		}
+
+		return answer > 0;
+	}
+
 	// A picture on the card alone to draw into: one 32-bit number a texel
-	IDirect3DTexture9 *MakeTarget(LPDIRECT3DDEVICE9 device, int x, int z)
+	IDirect3DTexture9 *MakeTarget(LPDIRECT3DDEVICE9 device, int x, int z, D3DFORMAT format = D3DFMT_R32F)
 	{
 		IDirect3DTexture9 *made = nullptr;
 
-		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, D3DUSAGE_RENDERTARGET, D3DFMT_R32F, D3DPOOL_DEFAULT, &made, NULL)))
+		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &made, NULL)))
 		{
 			return nullptr;
 		}
@@ -342,8 +373,23 @@ namespace
 	// (the dusty stream's: snowCardShed.psh), when there is a picture for it. A shed pass that fails leaves the snow's step done and the stream without a flow
 	bool OneStep(AvPxBuildUpCard const &inputs)
 	{
-		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? 1.0f : 0.0f };   // w: 1 for water, the surface rule (snowCardFall.psh)
-		bool const stepped = Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1)
+		// THE WATER'S FLUX first (snowCardFlux.psh): from the depth the last step ended with and the last flux, into the other flux picture, which then is the last. The fall's water branch reads it
+		if (card.fluxOn)
+		{
+			float const flow[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxFriction, 0.0f, 0.0f, 0.0f, 0.0f };   // c1: c, damp, the pipe limit, friction; c2.x 0: not the start
+			int const next = 1 - card.fluxNow;
+
+			if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, flow, 2))
+			{
+				return false;
+			}
+
+			card.fluxNow = next;
+		}
+
+		// w: 1 for water by the surface rule between pairs, 2 for water by the flux (snowCardFall.psh)
+		float const step[4] = { inputs.addedPerStep, inputs.spread, inputs.stepUp, inputs.water ? (card.fluxOn ? 2.0f : 1.0f) : 0.0f };
+		bool const stepped = (card.fluxOn ? Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[card.fluxNow] } }, 1, step, 1) : Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 1, step, 1))
 			&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, nullptr, 0);
 
 		if (stepped && card.shed && inputs.stepSeconds > 0.0f)
@@ -362,6 +408,22 @@ namespace
 		int const steps = inputs.stepSeconds > 0.0f ? (int)(again / (double)inputs.stepSeconds) : 0;
 		int const taken = steps < kMostStartAgainSteps ? steps : kMostStartAgainSteps;
 		double const seedAt = inputs.seconds - (double)taken * (double)inputs.stepSeconds;
+		// the flux begins at rest: both pictures written nothing (the start, and again after a lost device)
+		if (card.fluxOn)
+		{
+			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxFriction, 1.0f, 0.0f, 0.0f, 0.0f };   // c2.x 1: write nothing
+
+			for (int f = 0; f < 2; f++)
+			{
+				if (!Pass(d3d.snowCardFluxEffect, card.flux[f], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[1 - f] } }, 1, rest, 2))
+				{
+					return false;
+				}
+			}
+
+			card.fluxNow = 0;
+		}
+
 		float const fallen[4] = { inputs.stepSeconds > 0.0f ? (float)(seedAt * (double)inputs.addedPerStep / (double)inputs.stepSeconds) : 0.0f, 0.0f, 0.0f, 0.0f };
 
 		if (!Pass(d3d.snowCardSeedEffect, card.state, { { 1, card.cells }, { 2, card.lips } }, 3, fallen, 1))
@@ -488,6 +550,11 @@ IDirect3DTexture9 *AvPxSnowCard_Cells()
 	return (AvPxSnowCard_On() && card.readMade) ? card.cells : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_Flux()
+{
+	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Shed()
 {
 	return (AvPxSnowCard_On() && card.readMade && card.shedMade) ? card.shed : nullptr;
@@ -538,6 +605,41 @@ void AvPxSnowCard_Step()
 			}
 		}
 	}
+
+	// THE WATER'S FLUX (card_material.h): asked by the inputs (water with momentum); made once for the level, the flux pictures A32B32G32R32F as targets. A card that can't, or a shader that didn't load,
+	// leaves the water on the pair rule, said once; the log says the memory when they are made
+	if (inputs.flux && !card.fluxRefused && (!card.flux[0] || !card.flux[1]))
+	{
+		bool const can = d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
+
+		for (int f = 0; f < 2 && can; f++)
+		{
+			if (!card.flux[f])
+			{
+				card.flux[f] = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F);
+			}
+		}
+
+		if (!can || !card.flux[0] || !card.flux[1])
+		{
+			for (int f = 0; f < 2; f++)
+			{
+				if (card.flux[f]) { card.flux[f]->Release(); card.flux[f] = nullptr; }
+			}
+
+			card.fluxRefused = true;
+			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
+			          "), so the water keeps the pair rule, with no momentum and no running-or-still reading");
+		}
+		else
+		{
+			card.started = false;   // the flux begins at rest, with the snow's start
+			LogString("AvPx card material: the water's flux is made: 2 pictures of A32B32G32R32F, " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " texels, " +
+			          std::to_string((double)card.cellsX * (double)card.cellsZ * 16.0 * 2.0 / 1048576.0) + " MB of the card's memory");
+		}
+	}
+
+	card.fluxOn = inputs.flux && card.flux[0] && card.flux[1];
 
 	Kept kept;
 

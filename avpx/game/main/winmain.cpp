@@ -968,7 +968,7 @@ int Game_Main(char *lpCmdLine)
 				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
 			}
 		}
-		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
+		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | waterpairs | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
 		// (added 2026-12-23 for the AvP port: the water version of the snow's system)
 		if (char const *const materialSwitch = devNumber("-rendercardmaterial="))
 		{
@@ -985,13 +985,18 @@ int Game_Main(char *lpCmdLine)
 				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
 				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
 			}
+			else if (length == 10 && strncmp(value, "waterpairs", 10) == 0)
+			{
+				AvPxCardMaterial_Asked() = kAvPxCardMaterialWaterPairs;
+				LogString("card material: waterpairs asked (-rendercardmaterial=waterpairs): water without the flux, the pair rule (the control for water)");
+			}
 			else if (length == 4 && strncmp(value, "snow", 4) == 0)
 			{
 				LogString("card material: snow (-rendercardmaterial=snow), as before");
 			}
 			else
 			{
-				LogString("card material: -rendercardmaterial= takes water or snow, so it stays snow");
+				LogString("card material: -rendercardmaterial= takes water, waterpairs or snow, so it stays snow");
 			}
 		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so

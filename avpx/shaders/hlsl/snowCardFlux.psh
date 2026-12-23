@@ -1,0 +1,71 @@
+// snowCardFlux.psh: THE WATER'S FLUX, one step: what each cell sends toward each of its four neighbours. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+//
+// Water with momentum, by virtual pipes (card_material.h says why): between a cell and a neighbour the water's SURFACE (the ground, with its small unevenness, less the depth: y grows
+// down) has a drop. The pipe's outflow toward that neighbour is
+//     out = max(0, damp x last step's outflow + c x the surface's drop to that neighbour)
+// (a stream keeps going: momentum; a neighbour whose surface is higher gives none), only toward an open neighbour whose ground is at most the pipe limit from this cell's. Then FRICTION:
+// no pipe sends more than the friction's share of the depth in a step (vMax x step / cell), so a fast stream down a side is deep enough to draw. Then all four are scaled so their sum is
+// never more than the depth: a cell never sends what it has not. The picture holds the four outflows, mm of depth a step: x toward +x, y toward -x, z toward +z, w toward -z. snowCardFall.psh
+// reads them (both cells of a pair read the one number, so nothing is made or lost) and the ground's pixel shader reads them for the speed. A closed or dry cell sends nothing.
+// Start.x 1: write nothing (the start, and after a lost device: the flux begins at rest). Every number written is held between 0 and the cell's cap (a number that is no number is 0).
+
+#include "snowCard.fxh"
+
+sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the last step's end: before this step's rain)
+sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
+sampler2D OldFlux : register(s2);  // the flux of the last step
+
+float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: friction, the most of the depth one pipe sends in a step
+float4 Start : register(c2);       // x: 1 to write nothing
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    if (Start.x > 0.5f)
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float2 cell = floor(pixel);
+    float4 at = AtCell(cell);
+    float4 me = tex2Dlod(Cells, at);
+    float depth = tex2Dlod(Depth, at).r;
+
+    if (me.r < 0.5f || !(depth > 0.0f))
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float4 last = tex2Dlod(OldFlux, at);
+    float lastOut[4] = { last.x, last.y, last.z, last.w };
+    float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
+    float surface = me.a - depth;   // y grows down: a higher surface is a smaller number
+    float sends[4];
+    float total = 0.0f;
+
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float2 next = cell + sides[k];
+        float amount = 0.0f;
+
+        if (OnMap(next))
+        {
+            float4 there = AtCell(next);
+            float4 other = tex2Dlod(Cells, there);
+
+            if (other.r > 0.5f && abs(other.a - me.a) <= Flow.z)
+            {
+                float drop = (other.a - tex2Dlod(Depth, there).r) - surface;   // > 0: the neighbour's surface is lower
+                amount = max(0.0f, Flow.y * lastOut[k] + Flow.x * drop);
+                amount = min(amount, depth * Flow.w);                         // friction
+            }
+        }
+
+        amount = (amount == amount) ? amount : 0.0f;
+        sends[k] = amount;
+        total += amount;
+    }
+
+    float scale = total > depth ? depth / total : 1.0f;   // never more than it has
+
+    return float4(Clean(sends[0] * scale, me.b), Clean(sends[1] * scale, me.b), Clean(sends[2] * scale, me.b), Clean(sends[3] * scale, me.b));
+}

@@ -2518,6 +2518,7 @@ void AvPxFloodSnow_DrawOnCard()
 	R_SetTexture(2, NO_TEXTURE);   // stage 2 the fine open mask, the same way
 	R_SetTexture(3, NO_TEXTURE);   // stage 3 the card's own depth (with the cut), the same way
 	R_SetTexture(4, NO_TEXTURE);   // stage 4 the card's cells (with the cut), the same way
+	R_SetTexture(5, NO_TEXTURE);   // stage 5 the water's flux, the same way
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
@@ -2614,8 +2615,9 @@ void AvPxFloodSnow_DrawOnCard()
 		// (and the card's own depth, the pixel shader's stage 3 and the vertex shader's third sampler: 32-bit numbers, which a card may not blend, so by the
 		// nearest; every shader reads its four nearest texels by hand anyway)
 		// (and the card's cells picture, the pixel shader's stage 4 and the vertex shader's fourth sampler, the same way: the card's depth is read on the floor's own ground)
-		int const samplerCount = 9;
-		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2, 4, D3DVERTEXTEXTURESAMPLER3 };
+		// (and the water's flux, the pixel shader's stage 5, the same way: it is read by hand from its four nearest texels)
+		int const samplerCount = 10;
+		DWORD const samplers[samplerCount] = { 0, D3DVERTEXTEXTURESAMPLER0, 1, 2, D3DVERTEXTEXTURESAMPLER1, 3, D3DVERTEXTEXTURESAMPLER2, 4, D3DVERTEXTEXTURESAMPLER3, 5 };
 		DWORD samplerWas[samplerCount][5];
 
 		for (int s = 0; s < samplerCount; s++)
@@ -2670,7 +2672,7 @@ void AvPxFloodSnow_DrawOnCard()
 		// THE CARD'S MATERIAL (card_material.h): with water the ground draws the card's field as water, a flat film with a dark glossy look, and what is snow's alone is left out below
 		// (the wall coat, the balls, the stream, the old flood layer's own drawing and its strips)
 		bool const water = AvPxCardWater_On();
-		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(water ? kAvPxCardMaterialWater : kAvPxCardMaterialSnow);
+		AvPxCardMaterialNumbers const materialNumbers = AvPxCardMaterial_Numbers(AvPxCardMaterial_Now());
 
 		if (AvPxSnowCover_Cut() && source->snow && !byCut && !toldNoCut)
 		{
@@ -2824,6 +2826,22 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetVertexShaderConstantF(18, material, 1);
 				device->SetPixelShaderConstantF(9, material, 1);
 
+				// the water's flux, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10, Azure c31): the card's picture when it has one at the map's size, else none and the water is all still
+				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flux() : nullptr;
+				D3DSURFACE_DESC fluxSize;
+
+				if (groundFlux && (FAILED(groundFlux->GetLevelDesc(0, &fluxSize)) || fluxSize.Width != (UINT)view.cellsX || fluxSize.Height != (UINT)view.cellsZ))
+				{
+					groundFlux = nullptr;
+				}
+
+				AvPxBuildUpCard const &cardInputs = AvPxBuildUpCardInputs;
+				float const fluxLook[4] = { groundFlux ? 1.0f : 0.0f, cardInputs.stepSeconds > 0.0f ? cardInputs.cellMm / cardInputs.stepSeconds : 0.0f, cardInputs.movingMms, cardInputs.foamMms };
+				float const azure[4] = { 0.0f, 128.0f / 255.0f, 1.0f, 0.0f };   // the colour view's MOVING water (255, 128, 0 orange is the still)
+				device->SetTexture(5, groundFlux);
+				device->SetPixelShaderConstantF(10, fluxLook, 1);
+				device->SetPixelShaderConstantF(31, azure, 1);
+
 				if (water)
 				{
 					// said when it really draws (the card has stepped, so its depth is there), and if after 120 frames it still is not, why not: the first frame has no card depth yet
@@ -2834,7 +2852,7 @@ void AvPxFloodSnow_DrawOnCard()
 					{
 						toldWater = true;
 						LogString(std::string("AvPx card material: the ground draws the card's field as WATER (a flat film up to ") + std::to_string((int)materialNumbers.liftCap) + " mm, pools over " + std::to_string((int)materialNumbers.poolDepth) +
-						          " mm, dark and glossy); left out for water: the wall coat, the balls, the stream, the prints, the old flood layer's drawing and its strips (said once)");
+						          " mm, dark and glossy, seen through; " + (groundFlux ? "running water read from the flux" : "NO flux here: all still") + "); left out for water: the wall coat, the balls, the stream, the prints, the old flood layer's drawing and its strips (said once)");
 					}
 					else if (!depthFromCard && !toldWaiting && ++framesWaiting >= 120)
 					{
@@ -3266,6 +3284,7 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetTexture(2, NULL);
 		device->SetTexture(3, NULL);
 		device->SetTexture(4, NULL);
+		device->SetTexture(5, NULL);
 
 		for (int s = 0; s < samplerCount; s++)
 		{
