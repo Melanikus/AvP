@@ -532,12 +532,14 @@ static int SnowPassesViewOn = 0;
 static bool SnowAlphaTestAtStart = false;
 static long SnowAlphaSecondsAtStart = 0;
 
-// The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a network game it is
-// off whatever the launch said (-rendersnowalphatest, or J's place, which a network game cannot reach anyway: DevKeysCanAct). Asked where it is used as well as where the developer tools are put back,
-// so a card with no stencil, which leaves ToyShadows_Draw before that, still has it off. Says so once, when it turns it off
+// The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a game anyone else
+// can be in it is off whatever the launch said (-rendersnowalphatest, or J's place, which such a game cannot reach anyway: DevKeysCanAct). Asked where it is used as well as where the developer tools
+// are put back, so a card with no stencil, which leaves ToyShadows_Draw before that, still has it off. Says so once, when it turns it off
+extern bool Net_NobodyElseCanBeHere();   // networking.h: single player, or a skirmish with no socket open and nobody else in its list (net_alone.h)
+
 static void KeepTheSnowColourViewOutOfNetworkGames()
 {
-	if (AvP.Network != I_No_Network && AvPxSnowAlphaTest_On())
+	if (!Net_NobodyElseCanBeHere() && AvPxSnowAlphaTest_On())
 	{
 		AvPxSnowAlphaTest_On() = false;
 		AvPxSnowAlphaTest_Seconds() = 0;
@@ -14443,10 +14445,12 @@ static bool PlayerKeysCanAct()
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
-// And a developer's key? Only with -dev as well, and not in a network game.
+// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish alone (said in these words, relayed
+// 2026-12-23, of the dev views on a multiplayer map played alone: "they don't work in skirimish that's why"). A skirmish counts as a network game but opens no
+// network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
 static bool DevKeysCanAct()
 {
-	return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();
+	return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();
 }
 
 // Adds what the fixed buffer gave the surface pass on this frame: the same ranges SurfaceStatic_Draw drew. Every number that says where to look is checked against the lists, even though they were made together.
@@ -15340,7 +15344,7 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 static void DrawAlienWays()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)
+	if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15443,7 +15447,7 @@ static void DrawAlienWays()
 static void DrawNormalLines()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)
+	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15626,7 +15630,7 @@ static float const shadowSurfaceBiasAsBuilt = ShadowSurfaceBias;
 
 static void KeepDeveloperToolsOutOfNetworkGames()
 {
-	if (AvP.Network == I_No_Network)
+	if (Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -17028,7 +17032,7 @@ float ReliefDepthNow = kReliefDepthAtStart;
 // In a network game a flip would show a player nothing they shouldn't see, but these are developers' tools, and the same rule keeps them all simple. See view_switches.h.
 static bool ReliefToolsCanAct(char const *name)
 {
-	if (DevMode && AvP.Network == I_No_Network)
+	if (DevMode && Net_NobodyElseCanBeHere())
 	{
 		return true;
 	}

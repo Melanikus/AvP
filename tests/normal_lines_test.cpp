@@ -587,11 +587,11 @@ static void CheckTheGame()
 
 	// Developers only
 	Check(Has(render, "if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))"), "J still needs -dev");
-	Check(Has(render, "DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct()"), "and that still means -dev, and no network game");
+	Check(Has(render, "DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct()"), "and that still means -dev, and a game nobody else can be in");
 	Check(Has(render, "View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn)"), "the lines come after NORMALS");
 	Check(Has(render, "int NormalLinesOn = 0;"), "and start off");
 	Check(Has(shoot, "if (NormalLinesOn)\n\t{\n\t\tNormalLinesOn = 0;"), "a network game turns them off");
-	Check(Has(draw, "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)"), "and the drawing itself refuses one, because the card with no stencil never gets as far as turning them off");
+	Check(Has(draw, "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())"), "and the drawing itself refuses one, because the card with no stencil never gets as far as turning them off");
 	Check(Has(render, "\"VIEW: %s\", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]"), "the screen says which view it is");
 
 	// The log, on the first frame and when it stops short

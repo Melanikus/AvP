@@ -529,7 +529,7 @@ static void TheRealGame()
 	std::string const playerCanAct = Between(render, "static bool PlayerKeysCanAct()", "}");
 
 	Check(Has(canAct, "DevMode"), "the keys need -dev");
-	Check(Has(canAct, "AvP.Network == I_No_Network"), "and do nothing in a network game, where they'd show what walls hide");
+	Check(Has(canAct, "Net_NobodyElseCanBeHere()"), "and do nothing in a game anyone else can be in, where they'd show what walls hide");
 
 	std::string const keepingOut = Between(render, "static void KeepDeveloperToolsOutOfNetworkGames()", "static void ToyShadows_Draw()");
 
@@ -574,7 +574,7 @@ static void TheRealGame()
 	Check(Has(keepingOut, "and what the command line changed about how shadows and lights are drawn is back as it was built"), "and the log says that's why");
 	Check(render.find("shadowSurfaceBiasAsBuilt = ShadowSurfaceBias;") != std::string::npos, "what it goes back to is what the game was built with");
 
-	Check(Has(keepingOut, "if (AvP.Network == I_No_Network)\n\t{\n\t\treturn;"), "a game that isn't a network game keeps its tools");
+	Check(Has(keepingOut, "if (Net_NobodyElseCanBeHere())\n\t{\n\t\treturn;"), "a game nobody else can be in keeps its tools");
 	Check(Has(keepingOut, "ToyShadowsMode != kToyViewOff && ToyShadowsMode != kToyViewFinal"), "in one that is, only OFF and FINAL are allowed");
 	Check(Has(keepingOut, "ToyShadowsMode = kToyViewFinal;"), "anything else goes back to FINAL");
 	Check(Has(keepingOut, "ShadowShootOn = 0;") && Has(keepingOut, "ShadowFlickerOn = 0;") && Has(keepingOut, "ShadowsFullReport = 0;"), "and the tools that say the same in words go off");
@@ -585,7 +585,7 @@ static void TheRealGame()
 
 	Check(viewKey != std::string::npos && keptOut != std::string::npos && viewKey < keptOut && keptOut < render.find("bool const lightsOurs"), "that's asked every frame, after G and before anything is drawn");
 	Check(Has(canAct, "PlayerKeysCanAct()"), "and everything a key that anyone may press needs");
-	Check(!Has(playerCanAct, "DevMode") && !Has(playerCanAct, "I_No_Network"), "which is neither of those two");
+	Check(!Has(playerCanAct, "DevMode") && !Has(playerCanAct, "I_No_Network") && !Has(playerCanAct, "NobodyElse"), "which is neither of those two");
 	Check(Has(playerCanAct, "AvP.MainLoopRunning"), "but a level being played, so a letter typed into a main menu doesn't press them");
 	Check(Has(playerCanAct, "!InGameMenusAreRunning()"), "and no menu open in that level");
 	Check(Has(playerCanAct, "IOFOCUS_AcceptControls()"), "and do nothing while typing");
@@ -637,7 +637,7 @@ static void TheRealGame()
 	}
 
 	std::string const reliefSwitches = Between(render, "static bool ReliefToolsCanAct(char const *name)", "extern int DrawFullBright;");
-	Check(Has(reliefSwitches, "if (DevMode && AvP.Network == I_No_Network)"), "the relief switches need -dev, and not in a network game");
+	Check(Has(reliefSwitches, "if (DevMode && Net_NobodyElseCanBeHere())"), "the relief switches need -dev, and a game nobody else can be in");
 	Check(CountOf(reliefSwitches, "if (ReliefToolsCanAct(") == 3, "and all three ask");
 	Check(Has(reliefSwitches, "ReliefDepth_Clamped((float)atof(words))"), "and the depth typed goes through the clamp");
 
