@@ -1,3 +1,7 @@
+// rhw.vsh: the vertex half of the game's already-transformed (screen-space, rhw) draws: it applies the projection and passes the colour and the
+// picture's place on. Without it those draws would not be placed. The pixel half is rhw.psh (made as d3d.rhwEffect in avpx/renderer/shared/render_start.cpp).
+// Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {

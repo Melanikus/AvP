@@ -1,3 +1,7 @@
+// rhw.psh: the pixel half of the game's already-transformed (screen-space, rhw) draws: it gives the vertex colour as it is and reads no picture. Without it
+// those draws would have no pixel shader. The vertex half is rhw.vsh (made as d3d.rhwEffect in avpx/renderer/shared/render_start.cpp).
+// Nothing here comes from outside the game.
+
 // Pixel shader input structure
 struct PS_INPUT
 {

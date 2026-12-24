@@ -1,3 +1,8 @@
+// vertex.vsh: the game's main vertex shader: it applies the view and projection to each corner and passes the texture's place, the light's colour and the
+// shine on. It places the level, the aliens and the weapon, and is the vertex half of the main pixel shader pixel.psh (and of the editor's tint.psh). Without it
+// the game would draw no polygons by the card's shaders. lightGun.vsh and lightLampGlass.vsh are this shader again, under names the game compiles as
+// shader model 3. Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {

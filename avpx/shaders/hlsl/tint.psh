@@ -1,3 +1,7 @@
+// tint.psh: the level editor's tint pass: the selected object drawn in green over the level, as the tint alone or, for a filled polygon, the tint times the
+// corner's colour. Without it the OpenGL renderer could not show the selection. Direct3D 9 never loads it (it draws the pass with its fixed pipeline). The vertex half
+// is the main vertex.vsh. READ FIRST: the Desc below. Nothing here comes from outside the game.
+
 // Pixel shader input structure
 struct PS_INPUT
 {
@@ -23,7 +27,7 @@ float4 Filled : register(c23);   // x above one half: an untextured polygon fill
 
 // Name: The level editor's tint pass (the selected object drawn in green over the level)
 // Type: Pixel shader
-// Desc: Written 2026-12-19 for the AvP port. Direct3D 9 draws this pass with its fixed pipeline (a texture factor, d3d_render.cpp's DrawTheSelectedInGreen) and never loads this
+// Desc: Direct3D 9 draws this pass with its fixed pipeline (a texture factor, d3d_render.cpp's DrawTheSelectedInGreen) and never loads this
 //       file; the OpenGL renderer has no fixed pipeline, so this is the same sum as a shader: the tint alone, or for a filled polygon the tint times the corner's colour (the
 //       light it was given), with the tint's own alpha, which the see-through mixing of the pass reads.
 //

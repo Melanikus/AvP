@@ -1,3 +1,7 @@
+// tallText.psh: the pixel half of the menus' large text with its smoke effect: where the font's pixel is a letter (not black) it blends in the cloud picture,
+// elsewhere it draws the font as it is. Without it the large menu text would have no smoke. The vertex half is tallText.vsh (which makes the cloud's place).
+// Nothing here comes from outside the game.
+
 
 // Pixel shader input structure
 struct PS_INPUT

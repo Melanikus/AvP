@@ -1,3 +1,7 @@
+// particle.psh: the pixel half of the game's particles (sparks, smoke, the small camera-facing pictures): a texture times the vertex colour. Without it
+// particles would not be drawn by the card's shaders. The vertex half is particle.vsh; the game makes the pair as d3d.particleEffect
+// (avpx/renderer/shared/render_start.cpp). Nothing here comes from outside the game.
+
 // Pixel shader input structure
 struct PS_INPUT
 {

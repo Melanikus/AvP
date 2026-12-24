@@ -1,3 +1,7 @@
+// shadowBlur.psh: softens the edge of a shadow: it averages the mask of blocked light round each pixel and gives how much of the pixel to keep. Without
+// it the baked-light shadows would show the picture's square edges. READ FIRST: the Desc below. The vertex half is shadowBlur.vsh. Nothing here comes
+// from outside the game; the mask and depth pictures are the game's own.
+
 // Pixel shader input structure
 struct PS_INPUT
 {

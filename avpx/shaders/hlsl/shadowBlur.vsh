@@ -1,3 +1,7 @@
+// shadowBlur.vsh: the vertex shader for one rectangle over the whole screen, which every full-screen pass of the game uses (the lights, the sun, the sky
+// bodies, the fog, the snow card's steps, the echo): the corners are already at the screen's edges, so it moves nothing. Without it none of those
+// passes could be drawn. Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {
