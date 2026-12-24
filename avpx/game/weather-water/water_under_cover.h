@@ -40,6 +40,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 int const kAvPxUnderCoverWays = 4;            // a cell's four sides, in the flux's order (snowCardFlux.psh): toward +x, -x, +z, -z
 int32_t const kAvPxUnderCoverNone = -1;       // no partner on that side
 int const kAvPxUnderCoverMostCells = 1 << 21; // the most cells a map has (the build-up's own cap, avpx_weather_buildup.h kAvPxBuildUpMostCells): past it no table is made
@@ -98,7 +100,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 {
 	*links = AvPxUnderCoverLinks();
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || !(limit > 0.0) || !(limit < 1e9))
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || IsNaN(limit) || !(limit > 0.0) || !(limit < 1e9))
 	{
 		return false;
 	}
@@ -211,7 +213,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				// F. the falls between open ground and a ground under cover, further apart than the limit. a: this cell's sheet, b: the next cell's
 				auto fall = [&](int a, int b)
 				{
-					if (!bothFree(a, b) || within(a, b) || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
+					if (!bothFree(a, b) || within(a, b) || !IsRealNumber(height[0][a]) || !IsRealNumber(height[1][b]) || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
 					{
 						return;
 					}
@@ -306,7 +308,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 		*fallsStopped = 0;
 	}
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || !(limit > 0.0) || !(limit < 1e9) || floors.sheets < 1
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || IsNaN(limit) || !(limit > 0.0) || !(limit < 1e9) || floors.sheets < 1
 		|| floors.sheets > kAvPxUnderCoverMostSheets)
 	{
 		return false;
@@ -438,7 +440,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 						{
 							double const apart = fabs(yOf(c, (int)a) - yOf(n, (int)b));
 
-							under.push_back(Pair{ (int)a, (int)b, floors.part[a][c] >= 0 && floors.part[a][c] == floors.part[b][n], apart == apart ? apart : 1e30 });
+							under.push_back(Pair{ (int)a, (int)b, floors.part[a][c] >= 0 && floors.part[a][c] == floors.part[b][n], !IsNaN(apart) ? apart : 1e30 });
 						}
 					}
 				}
@@ -477,7 +479,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					{
 						double const apart = fabs(yOf(c, skyC) - yOf(n, (int)b));
 
-						cross.push_back(Pair{ skyC, (int)b, false, apart == apart ? apart : 1e30 });
+						cross.push_back(Pair{ skyC, (int)b, false, !IsNaN(apart) ? apart : 1e30 });
 					}
 				}
 
@@ -489,7 +491,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					{
 						double const apart = fabs(yOf(c, (int)a) - yOf(n, skyN));
 
-						cross.push_back(Pair{ (int)a, skyN, false, apart == apart ? apart : 1e30 });
+						cross.push_back(Pair{ (int)a, skyN, false, !IsNaN(apart) ? apart : 1e30 });
 					}
 				}
 
@@ -513,7 +515,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 				for (Pair const &pair : cross)
 				{
-					if (!freeBoth(pair.a, pair.b) || within(pair.a, pair.b) || !(pair.apart < 1e9))   // (a height that is no number is no fall)
+					if (!freeBoth(pair.a, pair.b) || within(pair.a, pair.b) || IsNaN(pair.apart) || !(pair.apart < 1e9))   // (a height that is no number is no fall)
 					{
 						continue;
 					}
@@ -653,7 +655,7 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 	}
 
 	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || floors.sheets < 1 || floors.sheets > kAvPxUnderCoverMostSheets
-		|| !(limit > 0.0) || !(limit < 1e9))
+		|| IsNaN(limit) || !(limit > 0.0) || !(limit < 1e9))
 	{
 		return false;
 	}
@@ -754,7 +756,7 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 					{
 						best = (int)from;
 						bestWithin = within;
-						bestApart = apart == apart ? apart : 1e30;
+						bestApart = !IsNaN(apart) ? apart : 1e30;
 						bestSky = fromSky;
 						bestPartnerSky = partnerSky;
 					}
@@ -838,12 +840,12 @@ inline bool AvPxUnderCover_GhostGrounds(size_t cells, std::vector<int32_t> const
 // top and the room's ceiling are one plane, and a wider margin hands the top of a flooded room to the pool on the roof's back. 0 the first sheet, 1 the second
 inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool hasSecond, double placeY, double margin)
 {
-	if (!hasSecond || !(placeY == placeY) || !(margin == margin))
+	if (!hasSecond || IsNaN(placeY) || IsNaN(margin))
 	{
 		return 0;
 	}
 
-	return (!hasFirst || !(firstGroundY == firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
+	return (!hasFirst || IsNaN(firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
 }
 
 // THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or a number that is
@@ -852,7 +854,7 @@ inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool 
 // and for a place or a margin that is no number. With a first ground on sheet 0 and a second on sheet 1 it answers as AvPxUnderCover_SheetOfPlace does
 inline int AvPxUnderCover_SheetOfPoint(float const *floorY, int sheets, double placeY, double margin)
 {
-	if (!floorY || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || !(placeY == placeY) || !(margin == margin))
+	if (!floorY || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || IsNaN(placeY) || IsNaN(margin))
 	{
 		return 0;
 	}
@@ -866,7 +868,7 @@ inline int AvPxUnderCover_SheetOfPoint(float const *floorY, int sheets, double p
 
 		for (int s = 0; s < sheets; s++)
 		{
-			bool const there = floorY[s] == floorY[s];
+			bool const there = !IsNaN(floorY[s]);
 			bool const afterLast = lowest < 0 || floorY[s] > floorY[lowest] || (floorY[s] == floorY[lowest] && s > lowest);
 
 			if (there && afterLast && (next < 0 || floorY[s] < floorY[next]))
@@ -1078,7 +1080,7 @@ inline bool AvPxUnderCover_Landings(int cellsX, int cellsZ, std::vector<std::vec
 			{
 				float &slot = (*next)[s][c * 4u + side];
 
-				if (!(slot <= -2.0f))   // (a partner, none, or a number that is none: no fall)
+				if (IsNaN(slot) || !(slot <= -2.0f))   // (a partner, none, or a number that is none: no fall)
 				{
 					continue;
 				}

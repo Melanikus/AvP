@@ -16,6 +16,8 @@
 
 #include <math.h>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 int const kAvPxWaterMostGlints = 4;          // the lights sent to the water's shader in one frame (its registers c17 to c24)
 int const kAvPxWaterGlintsLookedAt = 64;     // the most lights looked at for choosing; past it they are not looked at
 float const kAvPxWaterGlintReach = 30000.0f; // mm (ours): how far from a light its glint is still seen on the water, fading out to there
@@ -35,7 +37,7 @@ struct AvPxWaterGlint
 
 inline bool AvPxWaterGlints_IsANumber(double v)
 {
-	return v == v && v > -1.0e12 && v < 1.0e12;
+	return !IsNaN(v) && v > -1.0e12 && v < 1.0e12;
 }
 
 inline double AvPxWaterGlints_Held(double v)
@@ -59,7 +61,7 @@ inline int AvPxWaterGlints_Choose(const AvPxWaterGlintLight *lights, int count, 
 		AvPxWaterGlintLight const &l = lights[i];
 
 		if (!AvPxWaterGlints_IsANumber(l.x) || !AvPxWaterGlints_IsANumber(l.y) || !AvPxWaterGlints_IsANumber(l.z) || !AvPxWaterGlints_IsANumber(l.strength)
-		    || !AvPxWaterGlints_IsANumber(l.r) || !AvPxWaterGlints_IsANumber(l.g) || !AvPxWaterGlints_IsANumber(l.b) || !(l.strength > 0.0))
+		    || !AvPxWaterGlints_IsANumber(l.r) || !AvPxWaterGlints_IsANumber(l.g) || !AvPxWaterGlints_IsANumber(l.b) || IsNaN(l.strength) || !(l.strength > 0.0))
 		{
 			continue;
 		}
