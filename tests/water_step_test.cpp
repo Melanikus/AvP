@@ -68,17 +68,6 @@ static AvPxStepCell CellOf(Line const &line, size_t i)
 	return cell;
 }
 
-// a pair whose two cells are wet and each one's water stands over the other's ground: the only kind the weight looks to (not an end, a fall or a dry cell)
-static bool WetPair(Line const &line, long a, long b)
-{
-	if (a < 0 || b >= (long)line.ground.size())
-	{
-		return false;
-	}
-
-	return AvPxStep_WetPair(CellOf(line, (size_t)a), CellOf(line, (size_t)b));   // the header's own
-}
-
 static void Step(Line *line, AvPxStepNumbers const &n)
 {
 	size_t const cells = line->ground.size();
@@ -86,15 +75,16 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 
 	for (size_t e = 1; e < cells; e++)
 	{
-		bool const inLine = WetPair(*line, (long)e - 2, (long)e - 1) && WetPair(*line, (long)e, (long)e + 1) && WetPair(*line, (long)e - 1, (long)e);
+		// AS THE CARD IS WIRED (snowCardFlux.psh): of each pair it keeps one number, the water standing at it with the kind as its sign (AvPxStep_PairStands: over
+		// 0 a wet pair, under 0 a fall); the weighting's three wet pairs in line, the two falls and the water standing at the two pairs in line all come from it.
+		// (A line's end that is told a flow from outside, "arriving running", is told it at the end pair's own water.)
+		float const standsHere = AvPxStep_PairStands(CellOf(*line, e - 1), CellOf(*line, e));
+		float const standsBefore = e >= 2 ? AvPxStep_PairStands(CellOf(*line, e - 2), CellOf(*line, e - 1)) : 0.0f, standsAfter = e + 1 < cells ? AvPxStep_PairStands(CellOf(*line, e), CellOf(*line, e + 1)) : 0.0f;
+		bool const inLine = standsBefore > 0.0f && standsHere > 0.0f && standsAfter > 0.0f;
+		float const headBefore = e >= 2 ? fabsf(standsBefore) : (line->flow[0] != 0.0f ? AvPxStep_Head(CellOf(*line, 0), CellOf(*line, 1)) : 0.0f);
+		float const headAfter = e + 1 < cells ? fabsf(standsAfter) : (line->flow[cells] != 0.0f ? AvPxStep_Head(CellOf(*line, cells - 2), CellOf(*line, cells - 1)) : 0.0f);
 
-		bool const beforeIsAFall = e >= 2 && AvPxStep_IsAFall(CellOf(*line, e - 2), CellOf(*line, e - 1)), afterIsAFall = e + 1 < cells && AvPxStep_IsAFall(CellOf(*line, e), CellOf(*line, e + 1));
-
-		// the water standing at the two pairs in line (a line's end that is told a flow from outside, "arriving running", is told it at the end pair's own water)
-		float const headBefore = e >= 2 ? AvPxStep_Head(CellOf(*line, e - 2), CellOf(*line, e - 1)) : (line->flow[0] != 0.0f ? AvPxStep_Head(CellOf(*line, 0), CellOf(*line, 1)) : 0.0f);
-		float const headAfter = e + 1 < cells ? AvPxStep_Head(CellOf(*line, e), CellOf(*line, e + 1)) : (line->flow[cells] != 0.0f ? AvPxStep_Head(CellOf(*line, cells - 2), CellOf(*line, cells - 1)) : 0.0f);
-
-		next[e] = AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), line->flow[e], line->flow[e - 1], line->flow[e + 1], headBefore, headAfter, inLine, n, beforeIsAFall, afterIsAFall);
+		next[e] = AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), line->flow[e], line->flow[e - 1], line->flow[e + 1], headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f);
 	}
 
 	for (size_t i = 0; i < cells; i++)
