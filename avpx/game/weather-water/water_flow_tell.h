@@ -182,10 +182,13 @@ struct AvPxFlowTotals
 	long long poolPairs = 0;           // how many such pairs
 	long long roughPairs = 0;          // of them, with their two surfaces more than kAvPxFlowRoughApart apart
 	double roughMost = 0.0;            // mm: the most any pair's two surfaces are apart
+	long long roughFast = 0;           // of the rough pairs, those whose water runs faster than kAvPxFlowTorrent of its own wave's speed: A TORRENT, not a pool. Water
+	                                   // faster than its wave down a stepped bed stands apart by itself, and the step does not flatten it (water_step.h)
 };
 
 double const kAvPxFlowPoolDeep = 500.0;     // mm (ours): a pool deep enough that a step of its surface is no ripple
 double const kAvPxFlowRoughApart = 100.0;   // mm (ours): two cells of one pool this far apart are not lying flat
+double const kAvPxFlowTorrent = 0.5;        // (ours) of the wave's speed, the square root of gravity x the depth: water running faster than this is told as a torrent
 
 // WHAT THE CARD HOLDS AND WAS SENT, A LIST A SHEET (water_tall.h; one sheet for a level with no cover). cells: four numbers a cell (first: 1 where the cell has
 // a ground on that sheet; second: its share of the rain; fourth: its ground's y); next: the table of neighbours as the game makes it, four a cell (a place's
@@ -405,8 +408,15 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 				{
 					double const apart = fabs(surfaceHere - surfaceThere);
 
+					// how fast the water runs through the pair: its net flow (mm of depth a step, a cell wide) over the water standing at the pair, the upper
+					// surface over the higher ground; against the speed of a wave on water that deep
+					double const standing = fmin(groundHere, groundThere) - fmin(surfaceHere, surfaceThere);
+					double const speed = standing > 0.0 ? fabs(sentOf(place, side) - sentOf(n, side ^ 1)) * cellMm / stepSeconds / standing : 0.0;
+					double const wave = standing > 0.0 ? sqrt(9810.0 * standing) : 0.0;   // mm a second (gravity 9810 mm/s2)
+
 					out->poolPairs++;
 					out->roughPairs += apart > kAvPxFlowRoughApart ? 1 : 0;
+					out->roughFast += (apart > kAvPxFlowRoughApart && speed > kAvPxFlowTorrent * wave) ? 1 : 0;
 					out->roughMost = apart > out->roughMost ? apart : out->roughMost;
 				}
 			}
@@ -548,7 +558,8 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 	if (t.poolPairs > 0)
 	{
 		lines.push_back("AvPx water flow: deep water: " + std::to_string(t.poolPairs) + " pairs of cells stand in one water, both " + AvPxFlow_Number(kAvPxFlowPoolDeep, 0) + " mm deep or more; "
-			+ std::to_string(t.roughPairs) + " of them with their surfaces more than " + AvPxFlow_Number(kAvPxFlowRoughApart, 0) + " mm apart, the most " + AvPxFlow_Number(t.roughMost, 0) + " mm (a pool lies flat: these do not)");
+			+ std::to_string(t.roughPairs) + " of them with their surfaces more than " + AvPxFlow_Number(kAvPxFlowRoughApart, 0) + " mm apart, the most " + AvPxFlow_Number(t.roughMost, 0) + " mm (a pool lies flat: these do not); "
+			+ std::to_string(t.roughFast) + " of those run faster than half their own wave's speed (a torrent, not a pool)");
 	}
 
 	if (t.ownFalls > 0)

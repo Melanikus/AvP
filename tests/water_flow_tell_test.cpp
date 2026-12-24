@@ -596,7 +596,26 @@ int main()
 			said = said || line.find("deep water: 3 pairs of cells stand in one water, both 500 mm deep or more; 2 of them with their surfaces more than 100 mm apart, the most 300 mm") != std::string::npos;
 		}
 
-		Check(said, "and the lines say it in one line");
+		Check(said && pool.roughFast == 0, "and the lines say it in one line; with no flow through them none is told as a torrent");
+
+		// A TORRENT, NOT A POOL: the first pair (2000 and 2300 mm: 2300 mm stand at it, a wave runs 4750 mm/s on that) passing 100 mm a step is 2609 mm/s, over
+		// half its wave's speed; passing 80 mm a step, 2087 mm/s, it is not
+		AvPxFlowSheets fast = s, slow = s;
+		AvPxFlowTotals torrent, stream;
+
+		fast.flux[0][0 * 4 + 0] = 100.0f;
+		slow.flux[0][0 * 4 + 0] = 80.0f;
+
+		bool saidFast = false;
+		bool const measuredFast = AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), fast, &torrent) && AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), slow, &stream);
+
+		for (std::string const &line : AvPxFlow_Lines(torrent, 5, 1000.0, 0.0, 0.0))
+		{
+			saidFast = saidFast || line.find("the most 300 mm (a pool lies flat: these do not); 1 of those run faster than half their own wave's speed (a torrent, not a pool)") != std::string::npos;
+		}
+
+		Check(measuredFast && torrent.roughPairs == 2 && torrent.roughFast == 1 && stream.roughFast == 0 && saidFast,
+			"a rough pair whose water runs over half its wave's speed (2609 mm/s on 2.3 m) is told as a torrent, and at 2087 mm/s is not: 1 of the 2, and the line says so");
 
 		// the same water lying flat: counted, none rough
 		s.water[0] = { 2000.0f, 2000.0f, 2000.0f, 2000.0f, 2000.0f };
