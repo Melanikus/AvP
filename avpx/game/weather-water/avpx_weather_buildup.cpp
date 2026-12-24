@@ -745,6 +745,8 @@ namespace
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
+		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors asked they join the floors the
+		                                    // cut cuts, so a floor that is no cell's second ground (a third floor, a deeper one) has pieces for its sheet's mesh too
 		bool fits = false;                  // every cell's first face is on the first sheet exactly where the map has open ground: the card can be handed them
 		// and the same floors as the drawing's split takes them (AvPxBuildUp_FloorSheets): sheet x cells + cell
 		std::vector<uint8_t> viewHas;
@@ -1201,6 +1203,20 @@ namespace
 		floorsKept.falls = falls;
 		floorsKept.real = real;
 		floorsKept.underSheet.assign(cells, -1);
+
+		{
+			std::vector<uint8_t> named(polygons.size(), 0);
+
+			for (size_t i = 0; i < places.size() && i < made.sheetOfPlace.size(); i++)
+			{
+				// (a place's face is the level's polygon of that number; a square made for an open cell with no floor face lies past them, and is no polygon)
+				if (made.sheetOfPlace[i] >= 1 && places[i].face >= 0 && (size_t)places[i].face < polygons.size() && !named[(size_t)places[i].face])
+				{
+					named[(size_t)places[i].face] = 1;
+					floorsKept.underPolygons.push_back(places[i].face);
+				}
+			}
+		}
 
 		for (size_t c = 0; c < cells; c++)
 		{
@@ -3976,7 +3992,7 @@ void AvPxBuildUp_Make()
 		// from them. With snow they are not listed, and snow's floors, their ends and their seams are what they were. A steep face is no floor to lay on, as under
 		// the sky. Listed after the floors' edges were worked out: none of their edges is an end of the snow
 		long long const kMostFloorsUnderCover = 65536;   // (Tao 3) past it the rest are not listed, counted
-		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0, listedBeside = 0;
+		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0, listedBeside = 0, listedByFloors = 0;
 
 		// lists the level's polygon k as a floor of the water's ground under cover, unless it is one already, too steep to lay on, or past the most. True when listed
 		auto listFloorUnderCover = [&](int k, bool counted)
@@ -4003,7 +4019,7 @@ void AvPxBuildUp_Make()
 				return false;
 			}
 
-			if (listed + listedBeside >= kMostFloorsUnderCover)
+			if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)
 			{
 				pastTheMost++;
 				return false;
@@ -4101,9 +4117,21 @@ void AvPxBuildUp_Make()
 			}
 		}
 
+		// AND, WITH THE FLOORS ASKED (-dev -rendercardfloors), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
+		// it is some cell's second ground, and the drawing lays each sheet from the cut's pieces of its floors. A floor that is only ever the third of its cells (a
+		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water
+		bool const floorsByPlace = AvPxCardFloors_Asked() && floorsKept.made && floorsKept.fits;
+
+		for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())
+		{
+			listedByFloors += listFloorUnderCover(k, false) ? 1 : 0;
+		}
+
 		LogString("AvPx under cover: the floors second grounds lie on: " + std::to_string(listed) + " listed for the water's ground under cover (no line from the sky met them), "
 			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most; and "
-			+ std::to_string(listedBeside) + " more floors of the same ground in those cells that no cell's middle lies on (a stair's other treads, a floor's other polygons)");
+			+ std::to_string(listedBeside) + " more floors of the same ground in those cells that no cell's middle lies on (a stair's other treads, a floor's other polygons)"
+			+ (floorsByPlace ? "; and " + std::to_string(listedByFloors) + " more that hold a place on a sheet after the first, of " + std::to_string(floorsKept.underPolygons.size())
+				+ " such (a sheet a floor: a third floor, a deeper one)" : std::string("")));
 	}
 
 	relief.push_back(std::move(uneven));

@@ -945,6 +945,10 @@ int main()
 			"SOURCE: the build-up hands the card the floors only when asked, from the first sheet's cells as it laid them; when they do not fit, today's two sheets");
 		Check(made.find("sky.first = true;") != std::string::npos && made.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true)") != std::string::npos,
 			"SOURCE: and the floors are laid with every cell's first face on the first sheet");
+		Check(made.find("floorsKept.underPolygons.push_back(places[i].face);") != std::string::npos
+			&& made.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
+			&& made.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
+			"SOURCE: with the floors asked, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
