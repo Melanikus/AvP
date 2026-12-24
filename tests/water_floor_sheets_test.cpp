@@ -321,8 +321,8 @@ int main()
 
 	printf("the second grounds first: the cap cuts no cell's ground under cover\n");
 	{
-		// two cells under one roof (6 m up, their first faces). Cell 1 has three floors under it: Q 4 m down (its SECOND GROUND: the highest under its first face),
-		// P1 3 m down and P2 1 m down; cell 0 has P2 alone (its second ground). P2 is one part across both cells. By height Q, P1, P2 take sheets 1, 2, 3; with
+		// two cells under one roof (6 m up, their first faces; y grows down). Cell 1 has three floors under it: Q 4 m up (2 m under the roof: its SECOND GROUND,
+		// the highest under its first face), P1 3 m up and P2 1 m up; cell 0 has P2 alone (its second ground). P2 is one part across both cells. By height Q, P1, P2 take sheets 1, 2, 3; with
 		// three sheets allowed P2 is cut, and cell 0 loses the ground the two-sheet way gave it. Taken second grounds first, Q and P2 are laid first and P1 is cut,
 		// a floor that lies under another floor of its own cell
 		std::vector<AvPxSheetsFace> const faces = { Square(0, 0, -6000), Square(1, 0, -6000), Square(1, 0, -4000), Square(1, 0, -3000), Square(0, 0, -1000), Square(1, 0, -1000) };

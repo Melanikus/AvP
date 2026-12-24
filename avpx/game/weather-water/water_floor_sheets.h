@@ -165,7 +165,8 @@ struct AvPxSheetsMade
 // second place marked first in one cell is refused (on no sheet, counted). On a map of two grounds a cell this is today's lay: first faces 0, seconds 1
 // secondsFirst: THE SECOND GROUNDS ARE LAID FIRST. The parts that hold any place marked `second` take their sheets before the rest, each group highest first. So
 // when the most sheets cut a part, it is one whose every place lies under another floor of its own cell: no cell loses the ground under cover the two-sheet
-// way gave it (counted over the level files, the floors by height left 8 to 790 cells of six retail levels with none, and this none on five of them)
+// way gave it. (A read of the level files, which sees no invisible face, suggested that by height alone the cap would take some away; the build-up's
+// floors' line counts the ones left on no sheet, and 0 is right.)
 inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces, std::vector<AvPxSheetsPlace> const &places, int mostSheets, AvPxSheetsMade *made, bool firstFacesFirst = false,
 	bool secondsFirst = false)
 {
