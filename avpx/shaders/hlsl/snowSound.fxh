@@ -36,4 +36,16 @@ float Sound(float v)
     return SoundOr(v, 0.0f);
 }
 
+// WHETHER TWO WHOLE NUMBERS ARE THE SAME (a name, a side, a kind, a door's number), told by the RANGE of their difference, both ends asked as "at least" and
+// "at most". NEVER WRITE IT abs(a - b) < e: the shader compilers make "less than" a pick on "at least" with its two answers the other way round, and a number
+// that is none is not "at least" anything, so AGAINST A NONE "LESS THAN" COMES OUT TRUE. Found 2026-12-24 by a run of the doors' pass's own code: a door's
+// face whose "other cell" was no number did not take itself for paired, and the cell under it took the face for its own all the same: 30 mm stayed on the
+// face and 30 more arrived under it, each step. "At least" and "at most" against a none are both false, which is why the range holds (and SoundOr above).
+// Every look that two cells name each other goes through this one function. In a vertex shader it is no guard either, for the same reason as SoundOr
+bool Same(float a, float b)
+{
+    float d = a - b;
+    return d >= -0.25f && d <= 0.25f;
+}
+
 #endif

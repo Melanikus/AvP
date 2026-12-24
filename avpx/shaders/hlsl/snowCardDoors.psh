@@ -30,11 +30,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     bool named = IsNamed(said.g, other);
     float4 there = AtTexel(named ? other : float2(0.0f, 0.0f));
     float4 back = tex2Dlod(DoorOf, there);
-    bool isFace = abs(said.b - 1.0f) < 0.25f, isUnder = abs(said.b - 2.0f) < 0.25f;
-    // THE TWO NAME EACH OTHER: the other cell's name is this cell, its door is this door, and it is the other of the two kinds
-    bool paired = named && (isFace || isUnder) && abs(back.g - (cell.y * kNameAcross + cell.x)) < 0.25f && abs(floor(back.r + 0.5f) - door) < 0.25f
-        && abs(back.b - (isFace ? 2.0f : 1.0f)) < 0.25f;
-    float mine = max(tex2Dlod(Fallen, at).r, 0.0f), theirs = max(tex2Dlod(Fallen, there).r, 0.0f);
+    bool isFace = Same(said.b, 1.0f), isUnder = Same(said.b, 2.0f);
+    // THE TWO NAME EACH OTHER: the other cell's name is this cell, its door is this door, and it is the other of the two kinds. (Each "the same" by its range:
+    // snowSound.fxh Same. A number that is none names nobody, is no door and is neither kind)
+    bool paired = named && (isFace || isUnder) && Same(back.g, cell.y * kNameAcross + cell.x) && Same(floor(back.r + 0.5f), door) && Same(back.b, isFace ? 2.0f : 1.0f);
+    // (each water guarded where it is read, so a bad number on the one cell does not cost the other its own)
+    float mine = max(Sound(tex2Dlod(Fallen, at).r), 0.0f), theirs = max(Sound(tex2Dlod(Fallen, there).r), 0.0f);
     float onTop = isFace ? mine : theirs, under = isFace ? theirs : mine;
     float most = isFace ? tex2Dlod(Cells, there).b : tex2Dlod(Cells, at).b;   // the most the cell UNDER holds
 
@@ -44,7 +45,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     for (int d = 0; d < 32; d++)
     {
-        shut = abs(door - (float)(d + 1)) < 0.5f ? Doors[d].x : shut;
+        shut = Same(door, (float)(d + 1)) ? Doors[d].x : shut;
     }
 
     float open = (shut < 0.5f && paired) ? 1.0f : 0.0f;

@@ -40,7 +40,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float2 its = named ? from : float2(0.0f, 0.0f);
     float ground = tex2Dlod(Cells, at).r;
     // (the very test of the read pass's ghost: asked, named, in this cell's own column, no ground here, a ground there)
-    bool ghost = Ask.x > 0.5f && named && abs(its.x - cell.x) < 0.25f && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
+    bool ghost = Ask.x > 0.5f && named && Same(its.x, cell.x) && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
     bool has = ghost || ground > 0.5f;   // (an empty row's cell has no ground and no source: nothing)
     float4 mine = tex2Dlod(Sent, at), theirs = tex2Dlod(Sent, AtTexel(its));
     float4 sent = ghost ? theirs : mine;

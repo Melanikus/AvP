@@ -88,7 +88,7 @@ bool SlotIsAPartner(float slot)
 // WHETHER A CELL'S FLOOR LIES UNDER COVER, by the cells' second number (the top of this file). Only asked of water: the snow's share is a share
 bool UnderCover(float share)
 {
-    return abs(share) < 0.5f;
+    return share >= -0.5f && share <= 0.5f;   // (by its range: a share that is no number is not "under cover": snowSound.fxh Same says why not abs() < )
 }
 
 // WATER OVER A LIP (card_material.h; snowCardLips.psh, snowCardShed.psh): what leaves a lip's high cell for its low cell in a step. While the low cell's surface lies

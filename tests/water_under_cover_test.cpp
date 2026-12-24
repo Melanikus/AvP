@@ -410,7 +410,7 @@ int main()
 
 			Check(OnceEachInOrder(doors, { "float falls = open * min(onTop, max(most - under, 0.0f));", "float water = open > 0.5f ? (isFace ? onTop - falls : under + falls) : mine;" }),
 				"what falls is worked out once, before the pixel is asked which of the two it is: the face gives the very amount the cell under it takes");
-			Check(OnceEachInOrder(doors, { "bool paired = named && (isFace || isUnder) && abs(back.g - (cell.y * kNameAcross + cell.x)) < 0.25f && abs(floor(back.r + 0.5f) - door) < 0.25f", "float open = (shut < 0.5f && paired) ? 1.0f : 0.0f;" }),
+			Check(OnceEachInOrder(doors, { "bool paired = named && (isFace || isUnder) && Same(back.g, cell.y * kNameAcross + cell.x) && Same(floor(back.r + 0.5f), door) && Same(back.b, isFace ? 2.0f : 1.0f);", "float open = (shut < 0.5f && paired) ? 1.0f : 0.0f;" }),
 				"and nothing falls unless the two cells name each other, the one as the face and the other as the cell under it, with the same door");
 		}
 		Check(doorsFall.find("card.state") == std::string::npos && doorsFall.find("card.read") == std::string::npos, "it writes into pictures of its own: a draw that fails leaves each sheet's kept water, and what the drawing reads, as they were");

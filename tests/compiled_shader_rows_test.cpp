@@ -1433,6 +1433,170 @@ int main()
 		}
 	}
 
+	printf("a look that two cells name each other holds against a number that is none\n");
+	{
+		// "THE SAME NUMBER" IS TOLD BY ITS RANGE (snowSound.fxh Same): written abs(a - b) < e it comes out TRUE against a number that is none in the compiled
+		// code, and a door's face whose "other cell" was no number kept its water while the cell under it took that water too. Each number of a door's two
+		// cells is made no number, and endless, in turn: a face holding 30 mm over a cell holding 10, the door open: NOTHING may move. And a fall of its own
+		// whose high cell's slot is no number adds nothing at its foot
+		ShaderListing doors, fall;
+		bool const have = CompiledListing("#include \"snowCardDoors.psh\"\n", "ps_main", "ps_3_0", &doors) && CompiledListing("#include \"snowCardFall.psh\"\n", "ps_main", "ps_3_0", &fall);
+		float const across = (float)kAvPxTallNameAcross;
+		float const bad[2] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() };
+		int runs = 0, moved = 0;
+		std::string first;
+		float goodFace = -1.0f, goodUnder = -1.0f;
+
+		for (int field = -1; have && field < 6; field++)   // -1: every number right (the control); 0 to 2 the face's door, name and kind; 3 to 5 the cell under's
+		{
+			for (int b = 0; b < (field < 0 ? 1 : 2); b++)
+			{
+				for (int hard = 0; hard < 2; hard++)
+				{
+					float const wrong = bad[b];
+					ListingSample const pictures = [field, wrong, across](int sampler, float u, float v, float out[4])
+					{
+						int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+						bool const face = x == 2 && row == 1, under = x == 2 && row == 6;
+
+						out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+						if (sampler == 0) { out[0] = face ? 30.0f : (under ? 10.0f : 0.0f); }
+
+						if (sampler == 1)
+						{
+							out[1] = -1.0f;
+
+							if (face) { out[0] = 3.0f; out[1] = 6.0f * across + 2.0f; out[2] = 1.0f; }
+							if (under) { out[0] = 3.0f; out[1] = 1.0f * across + 2.0f; out[2] = 2.0f; }
+							if (face && field >= 0 && field < 3) { out[field] = wrong; }
+							if (under && field >= 3) { out[field - 3] = wrong; }
+						}
+
+						if (sampler == 2) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = row == 4 ? -1.0f : 2000.0f; }
+					};
+					std::map<std::string, ListingNumbers> settings, onFace, onUnder;
+					std::string why;
+
+					for (int c = 1; c < 33; c++)
+					{
+						settings["c" + std::to_string(c)] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };   // every door open
+					}
+
+					settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+					settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+					settings["vPos"] = ListingNumbers{ 2.5f, 1.5f, 0.0f, 0.0f };
+
+					bool ran = ShaderListing_Run(doors, settings, pictures, &onFace, &why, hard == 1, hard == 1);
+
+					settings["vPos"] = ListingNumbers{ 2.5f, 6.5f, 0.0f, 0.0f };
+					ran = ran && ShaderListing_Run(doors, settings, pictures, &onUnder, &why, hard == 1, hard == 1);
+
+					if (field < 0)
+					{
+						goodFace = ran ? onFace["oC0"][0] : -1.0f;
+						goodUnder = ran ? onUnder["oC0"][0] : -1.0f;
+						continue;
+					}
+
+					runs++;
+
+					if (!ran || onFace["oC0"][0] != 30.0f || onUnder["oC0"][0] != 10.0f)
+					{
+						moved++;
+						first = first.empty() ? std::string(" (the first: ") + (field < 3 ? "the face's " : "the cell under's ") + (field % 3 == 0 ? "door" : (field % 3 == 1 ? "name of the other" : "kind"))
+							+ (b == 0 ? " no number" : " endless") + ": " + Num(ran ? (double)onFace["oC0"][0] : -1.0, 0) + " + " + Num(ran ? (double)onUnder["oC0"][0] : -1.0, 0) + ")" : first;
+					}
+				}
+			}
+		}
+
+		Check(have && goodFace == 0.0f && goodUnder == 40.0f, "the control: with every number right the door's 30 mm fall onto the 10 under it (" + Num((double)goodFace, 0) + " + " + Num((double)goodUnder, 0) + ")");
+		Check(have && runs == 24 && moved == 0, Num((double)runs, 0) + " runs (each of the six numbers of a door's two cells no number, and endless; both readings): the 30 and the 10 are not what they were in " + Num((double)moved, 0) + first);
+
+		// the landing: a foot holding 100, a high cell that sent 5; the high cell's slot right, no number, endless
+		float foot[3] = { -1.0f, -1.0f, -1.0f };
+		bool ran = have;
+
+		for (int kind = 0; kind < 3; kind++)
+		{
+			float const slot = kind == 0 ? -(6.0f * across + 1.0f + 2.0f) : bad[kind - 1];
+			ListingSample const pictures = [slot, across](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const isFoot = x == 1 && row == 6, high = x == 0 && row == 1;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0) { out[0] = 100.0f; }
+				if (sampler == 1) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = 2000.0f; out[3] = 1000.0f; }
+				if (sampler == 2) { out[0] = high ? 5.0f : 0.0f; }
+				if (sampler == 3) { out[0] = high ? slot : -1.0f; out[1] = out[2] = out[3] = -1.0f; }
+				if (sampler == 4) { out[0] = isFoot ? 1.0f * across + 0.0f : -1.0f; out[1] = out[2] = -1.0f; }
+			};
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+
+			settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+			settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+			settings["c1"] = ListingNumbers{ 0.0f, 0.2f, 1000.0f, 2.0f };
+			settings["c2"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+			settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+			ran = ran && ShaderListing_Run(fall, settings, pictures, &registers, &why, true, true);
+			foot[kind] = ran ? registers["oC0"][0] : -1.0f;
+		}
+
+		Check(ran && foot[0] == 105.0f && foot[1] == 100.0f && foot[2] == 100.0f, "a fall of its own: the high cell's slot right, the foot's 100 and the 5 are " + Num((double)foot[0], 0) + "; the slot no number: " + Num((double)foot[1], 0)
+			+ "; endless: " + Num((double)foot[2], 0));
+
+		// AND THE RULE, HELD IN THE TEXT: no shader of the card tells "the same" by abs( ) < a number (what stands before a line's comment is read)
+		int files = 0, found = 0;
+		std::string where;
+
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
+		{
+			std::string const name = entry.path().filename().string();
+
+			if (!entry.is_regular_file() || name.rfind("snowCard", 0) != 0 || entry.file_size() > kMostIncludeBytes)
+			{
+				continue;
+			}
+
+			std::ifstream file(entry.path().string().c_str(), std::ios::binary);
+			std::string line;
+			int number = 0;
+
+			files++;
+
+			while (std::getline(file, line))
+			{
+				number++;
+				line = line.substr(0, line.find("//"));
+
+				for (size_t at = line.find("abs("); at != std::string::npos; at = line.find("abs(", at + 1))
+				{
+					// the bracket's own end, then " < " and a figure
+					size_t close = at + 4;
+					int depth = 1;
+
+					while (close < line.size() && depth > 0)
+					{
+						depth += line[close] == '(' ? 1 : (line[close] == ')' ? -1 : 0);
+						close++;
+					}
+
+					if (depth == 0 && line.compare(close, 3, " < ") == 0 && close + 3 < line.size() && line[close + 3] >= '0' && line[close + 3] <= '9')
+					{
+						found++;
+						where += (where.empty() ? " (" : ", ") + name + " line " + std::to_string(number);
+					}
+				}
+			}
+		}
+
+		Check(files >= 12 && found == 0, Num((double)files, 0) + " shader files of the card read: " + Num((double)found, 0) + " looks written abs( ) < a number" + (where.empty() ? "" : where + ")"));
+	}
+
 	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");
 	{
 		// THE CARD'S PICTURES ARE STEPPED FROM THEMSELVES and never read back: a number that is none (or endless), once written, stays for ever and spreads to

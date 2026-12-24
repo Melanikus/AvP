@@ -506,8 +506,8 @@ int main()
 		Check(Has(pools, "return min(max(v, (rows.y + 0.5f) * rows.z), (rows.y + rows.x - 0.5f) * rows.z);") && held == 3 && Has(pools, "HoldToSheet(corner.y + size.w, rows)")
 			&& !Has(pools, "float4(low + float2(0.0f, size.w), 0.0f, 0.0f)") && !Has(pools, "float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)"),
 			"the depth's, the depth on the ground's, the pool's level's and the flow's readers each hold their taps to the sheet, by the middles of its first and last row, and none reads a tap past it unheld");
-		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && named && abs(its.x - cell.x) < 0.25f && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
-			&& Has(read, "return Ring.x > 0.5f && Ring.z > 0.5f && named && abs(its.x - cell.x) < 0.25f && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
+		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && named && Same(its.x, cell.x) && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
+			&& Has(read, "return Ring.x > 0.5f && Ring.z > 0.5f && named && Same(its.x, cell.x) && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
 			&& Has(flowPass, "float source = tex2Dlod(Ghosts, at).r;") && Has(read, "float source = tex2Dlod(Ghosts, AtTexel(cell)).r;") && shared.find("CardGhostAt") == std::string::npos,
 			"which cells are ghosts is one test for the pass that copies the level and the pass that copies the flow");
 	}
