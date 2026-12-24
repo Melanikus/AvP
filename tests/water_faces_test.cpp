@@ -352,22 +352,36 @@ int main()
 			Mesh mesh = Platform(true);
 			std::vector<AvPxFallCorner> falls;
 			AvPxFacesStats stats;
-			std::vector<std::pair<uint32_t, uint32_t> > goesOn;
+			std::vector<AvPxFacesNoBrink> noBrinks;
 
 			AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, OpenEdges(mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
-			                   [](uint32_t, uint32_t, float, float, float, AvPxFacesLanding *landing) { landing->place = 101; landing->groundY = 3000.0f; return true; },
-			                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &falls, &stats, &goesOn);
+			                   [&mesh](uint32_t a, uint32_t b, float, float, float, AvPxFacesLanding *landing) { landing->place = 101; landing->groundY = 3000.0f; return !(mesh.corners[a].z == 0.0f && mesh.corners[b].z == 0.0f); },
+			                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &falls, &stats, &noBrinks);
 
-			bool right = goesOn.size() == 2u;
+			// (the field here sends over every edge but the one along z = 0: of the two edges where the floor does end, one is a brink and one is not sent over)
+			int goOn = 0, notSent = 0;
+			bool right = true;
 
-			for (std::pair<uint32_t, uint32_t> const &edge : goesOn)
+			for (AvPxFacesNoBrink const &edge : noBrinks)
 			{
-				Corner const &a = mesh.corners[edge.first], &b = mesh.corners[edge.second];
+				Corner const &a = mesh.corners[edge.a], &b = mesh.corners[edge.b];
 
-				right = right && edge.first < 4u && edge.second < 4u && ((a.x == 2000.0f && b.x == 2000.0f) || (a.z == 2000.0f && b.z == 2000.0f));
+				right = right && edge.a < 4u && edge.b < 4u;
+
+				if (edge.goesOn)
+				{
+					goOn++;
+					right = right && ((a.x == 2000.0f && b.x == 2000.0f) || (a.z == 2000.0f && b.z == 2000.0f));
+				}
+				else
+				{
+					notSent++;
+					right = right && a.z == 0.0f && b.z == 0.0f;
+				}
 			}
 
-			Check(right && stats.brinks == 2, "the edges where the ground goes on or steps up outside are handed back, each as its two corners: those two and no other");
+			Check(right && goOn == 2 && notSent == 1 && stats.brinks == 1 && stats.notSent == 1,
+			      "the open edges that are no brink are handed back with why: the two where the ground goes on or steps up outside, and the one the field sends nothing over; the fourth is the brink");
 		}
 
 		Made const sentAnyway = Falls(Platform(true), floors, 3000.0f);

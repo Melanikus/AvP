@@ -1214,33 +1214,65 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	std::vector<AvPxFallCorner> falls;
 	AvPxFacesStats faces;
 
-	std::vector<std::pair<uint32_t, uint32_t> > goesOn;
+	std::vector<AvPxFacesNoBrink> noBrinks;
 
-	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces, &goesOn);
+	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces, &noBrinks);
 
-	// THE OPEN EDGES INSIDE THE WATER, measured for the log: an open edge with ground at its own height or over it outside is one the mesh did not close (0
-	// is right: with no outline pulling the water down each is a hairline at best). How long they are in all, how many are shorter than 5 mm and than
-	// 250 mm, how many lie where the mesh stops at the line of a cell it lays nothing in (the ground outside is a floor the mesh does not lay: not a weld's
-	// miss), and the first eight places
-	double goesOnMm = 0.0;
-	long long goesOnUnder5 = 0, goesOnUnder250 = 0, goesOnAtTheMeshsEnd = 0;
-	std::string goesOnPlaces;
-	int goesOnSaid = 0;
+	// THE OPEN EDGES WITH GROUND AT THEIR OWN HEIGHT OR OVER IT OUTSIDE, sorted for the log into the three things they can be:
+	//   - a WALL stands on the edge (it lies along a listed wall's foot, the snow's own test: FloodSnow::WallFeetBySquare, any height): two floors at one
+	//     height on the two sides of a wall. The water does not meet there, so nothing is open;
+	//   - the mesh STOPS there, at the line of a cell it lays nothing in (the ground outside is a floor the mesh does not lay): the mesh's end, not a join;
+	//   - the rest: OPEN EDGES INSIDE THE WATER, which a mesh that closed every join would not have (0 is right: with no outline pulling the water down each
+	//     is a hairline at best). Of these: how long in all, how many shorter than 5 mm and than 250 mm, and the first eight places
+	// AND THE EDGES WHERE THE FLOOR ENDS AND THE FIELD SENDS NOTHING OVER, into two: those along a listed wall's foot (the wall is why), and the rest: a floor's
+	// end with no wall on it and no way of the table over it: the level's own end, a parapet's far side, or a drop the table does not hold (yet). That last
+	// number is the one to watch as the table takes every drop in
+	FloodSnow::WallFeetBySquare feet;
+	double goesOnMm = 0.0, goesOnAlongWallsMm = 0.0, notSentOffWallsMm = 0.0;
+	long long goesOnAll = 0, goesOnInside = 0, goesOnUnder5 = 0, goesOnUnder250 = 0, goesOnAtTheMeshsEnd = 0, goesOnAlongWalls = 0, notSentAlongWalls = 0, notSentOffWalls = 0;
+	std::string goesOnPlaces, notSentPlaces;
+	int goesOnSaid = 0, notSentSaid = 0;
 
-	for (std::pair<uint32_t, uint32_t> const &edge : goesOn)
+	feet.Make(&walls, 0.0f);
+
+	for (AvPxFacesNoBrink const &edge : noBrinks)
 	{
-		if ((size_t)edge.first >= surfaceCorners || (size_t)edge.second >= surfaceCorners)
+		if ((size_t)edge.a >= surfaceCorners || (size_t)edge.b >= surfaceCorners)
 		{
 			continue;
 		}
 
-		FloodSnowCorner const &a = mesh.corners[edge.first], &b = mesh.corners[edge.second];
+		FloodSnowCorner const &a = mesh.corners[edge.a], &b = mesh.corners[edge.b];
 		double const ex = (double)b.x - (double)a.x, ez = (double)b.z - (double)a.z, length = std::sqrt(ex * ex + ez * ez);
 
 		if (IsNaN(length) || !(length > 0.0) || !(length < 1.0e9))
 		{
 			continue;
 		}
+
+		if (!edge.goesOn)
+		{
+			if (feet.Along(a.x, a.z, b.x, b.z))
+			{
+				notSentAlongWalls++;
+			}
+			else
+			{
+				notSentOffWalls++;
+				notSentOffWallsMm += length;
+
+				if (notSentSaid < 8 && length >= 250.0)
+				{
+					notSentPlaces += " (" + std::to_string((long long)(0.5f * (a.x + b.x))) + ", " + std::to_string((long long)(0.5f * (a.y + b.y))) + ", " + std::to_string((long long)(0.5f * (a.z + b.z))) + "; "
+						+ std::to_string((long long)length) + " mm)";
+					notSentSaid++;
+				}
+			}
+
+			continue;
+		}
+
+		goesOnAll++;
 
 		// the same point outside that the falls asked (water_faces.h: the edge's middle, a probe's length out; the way out is told here by the corner's own
 		// neighbours being unknown, so both sides are asked: one of them is the floor itself, the other the ground outside)
@@ -1258,15 +1290,27 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			atTheMeshsEnd = atTheMeshsEnd || (some && !(laid && laidY == everyY));
 		}
 
+		if (feet.Along(a.x, a.z, b.x, b.z))
+		{
+			goesOnAlongWalls++;
+			goesOnAlongWallsMm += length;
+			continue;
+		}
+
+		if (atTheMeshsEnd)
+		{
+			goesOnAtTheMeshsEnd++;
+			continue;
+		}
+
+		goesOnInside++;
 		goesOnMm += length;
 		goesOnUnder5 += length < 5.0 ? 1 : 0;
 		goesOnUnder250 += length < 250.0 ? 1 : 0;
-		goesOnAtTheMeshsEnd += atTheMeshsEnd ? 1 : 0;
 
 		if (goesOnSaid < 8)
 		{
-			goesOnPlaces += " (" + std::to_string((long long)middleX) + ", " + std::to_string((long long)middleY) + ", " + std::to_string((long long)middleZ) + "; " + std::to_string((long long)length) + " mm"
-				+ (atTheMeshsEnd ? ", at the mesh's end" : "") + ")";
+			goesOnPlaces += " (" + std::to_string((long long)middleX) + ", " + std::to_string((long long)middleY) + ", " + std::to_string((long long)middleZ) + "; " + std::to_string((long long)length) + " mm)";
 			goesOnSaid++;
 		}
 	}
@@ -1339,10 +1383,13 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	}
 
 	LogString("AvPx water surface: the falls: of " + std::to_string(open.size()) + " open edges, " + std::to_string(faces.brinks) + " are brinks (" + std::to_string(faces.brinkMm) + " mm in all): the floor ends there and the card's table sends its water over to a lower place; at "
-		+ std::to_string(faces.notSent) + " the floor ends and the table sends none over (a wall's foot, the level's end, ground the field has no way to; " + std::to_string(edgesWithNoPlace) + " of them have no place of their own); at "
-		+ std::to_string(goesOn.size()) + " the ground goes on or steps up outside: OPEN EDGES INSIDE THE WATER (0 is right), " + std::to_string((long long)(goesOnMm / 1000.0)) + " m in all, " + std::to_string(goesOnUnder5)
-		+ " shorter than 5 mm and " + std::to_string(goesOnUnder250) + " shorter than 250 mm, " + std::to_string(goesOnAtTheMeshsEnd) + " where the mesh stops at a cell it lays nothing in (not a weld's miss)"
-		+ (goesOnPlaces.empty() ? std::string() : ", the first at" + goesOnPlaces) + "; "
+		+ std::to_string(faces.notSent) + " the floor ends and the table sends none over: " + std::to_string(notSentAlongWalls) + " of them along a listed wall's foot, and " + std::to_string(notSentOffWalls) + " ("
+		+ std::to_string((long long)(notSentOffWallsMm / 1000.0)) + " m) with no wall on them: the level's end, or a drop the table has no way over" + (notSentPlaces.empty() ? std::string() : " (the first of 250 mm or more at" + notSentPlaces + ")")
+		+ "; " + std::to_string(edgesWithNoPlace) + " edges have no place of their own; at "
+		+ std::to_string(goesOnAll) + " the ground goes on or steps up outside: of those " + std::to_string(goesOnAlongWalls) + " (" + std::to_string((long long)(goesOnAlongWallsMm / 1000.0))
+		+ " m) lie along a listed wall's foot (a wall between two floors: nothing is open), " + std::to_string(goesOnAtTheMeshsEnd) + " where the mesh stops at a cell it lays nothing in, and " + std::to_string(goesOnInside)
+		+ " are OPEN EDGES INSIDE THE WATER (0 is right), " + std::to_string((long long)(goesOnMm / 1000.0)) + " m in all, " + std::to_string(goesOnUnder5) + " shorter than 5 mm and " + std::to_string(goesOnUnder250)
+		+ " shorter than 250 mm" + (goesOnPlaces.empty() ? std::string() : ", the first at" + goesOnPlaces) + "; "
 		+ std::to_string(faces.refused) + " refused; " + std::to_string(groundNotLaid) + " times the ground asked for was a floor the mesh does not lay; " + std::to_string(faces.columns) + " columns of "
 		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.endOnThePlace)
 		+ " end at their landing place's ground for want of a floor of the level within a metre of it, " + std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "

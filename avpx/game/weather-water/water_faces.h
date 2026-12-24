@@ -135,6 +135,13 @@ inline bool AvPxFaces_WayDown(int32_t own, float outX, float outZ, float edgeFlo
 	return found;
 }
 
+// An open edge that is NO brink, handed back to the caller to count and place: its two corners, and why
+struct AvPxFacesNoBrink
+{
+	uint32_t a = 0, b = 0;
+	bool goesOn = false;   // true: the ground goes on or steps up outside it (an open edge inside the water); false: the floor ends there and the field sends no water over
+};
+
 // One corner of a fall's rows, beside the mesh's own corner
 struct AvPxFallCorner
 {
@@ -174,14 +181,14 @@ struct AvPxFacesStats
 // (AvPxFacesWall). The rows rest on that wall at their own heights (AvPxFaces_WallOutAt, below), so on a wall that leans or steps out they lie on its face and
 // not inside it. It is asked ONCE a column. A wall told with no piece, or with more than kAvPxFacesMostWallPieces, is no wall.
 // mostCorners, mostIndices: the mesh's caps.
-// goesOn (may be null): the open edges where the ground goes on or steps up outside, each as its two corners: open edges INSIDE the water, which a mesh that
-// closed every join would not have. For the caller to count and place (how long, where): they are no brinks, and nothing is hung from them.
+// noBrinks (may be null): the open edges that are no brink, each with its two corners and why (AvPxFacesNoBrink), for the caller to count and place (how
+// long, where, at a wall's foot or not). Nothing is hung from them. An edge refused for what it is made of (an index, a place, its length) is not among them.
 inline float AvPxFaces_WallOutAt(int faces, const double *out, const double *y, double atY);
 
 template <class Corner, class Edge, class GroundUnder, class TableSends, class WallUnder>
 inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_t> *indices, std::vector<Edge> const &open, GroundUnder groundUnder, TableSends tableSends, WallUnder wallUnder,
                                size_t mostCorners, size_t mostIndices, std::vector<AvPxFallCorner> *falls, AvPxFacesStats *stats,
-                               std::vector<std::pair<uint32_t, uint32_t> > *goesOn = nullptr)
+                               std::vector<AvPxFacesNoBrink> *noBrinks = nullptr)
 {
 	if (!corners || !indices || !falls || !stats)
 	{
@@ -270,9 +277,9 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 
 		if (outsideLevel)
 		{
-			if (goesOn)
+			if (noBrinks)
 			{
-				goesOn->push_back({ o.a, o.b });
+				noBrinks->push_back({ o.a, o.b, true });
 			}
 
 			continue;   // the floor goes on outside, or steps up there: no brink
@@ -284,6 +291,12 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 		if (!tableSends(o.a, o.b, outX, outZ, middleY, &landing) || landing.place < 0 || !sound(landing.groundY) || !(landing.groundY >= middleY + kAvPxFacesLeastDrop))
 		{
 			stats->notSent++;
+
+			if (noBrinks)
+			{
+				noBrinks->push_back({ o.a, o.b, false });
+			}
+
 			continue;
 		}
 
