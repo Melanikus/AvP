@@ -23,6 +23,7 @@
 #define WATER_TALL_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include <vector>
 
@@ -185,6 +186,28 @@ inline bool AvPxTall_Lay(std::vector<float> const &sheetsNumbers, int cellsX, in
 	for (size_t i = 0; i < sheetsNumbers.size(); i++)
 	{
 		(*tall)[before + i] = sheetsNumbers[i];
+	}
+
+	return true;
+}
+
+// ONE SHEET'S MARKS LAID INTO A TALL PICTURE'S: one byte a cell in both (card_sent_sound.h: 1 where the cell is to be sent as no cell), the sheet's cells in their
+// own order; an empty row's marks are left as they are. False, and nothing changed, when the sheet is none, or either list is not the size its map says
+inline bool AvPxTall_LayMarks(std::vector<uint8_t> const &sheetsMarks, int cellsX, int cellsZ, int sheets, int sheet, std::vector<uint8_t> *tall)
+{
+	int const first = AvPxTall_FirstRow(cellsZ, sheets, sheet);
+
+	if (!tall || first < 0 || !AvPxTall_Fits(cellsX, cellsZ, sheets) || sheetsMarks.size() != (size_t)cellsX * (size_t)cellsZ
+		|| tall->size() != (size_t)cellsX * (size_t)AvPxTall_Rows(cellsZ, sheets))
+	{
+		return false;
+	}
+
+	size_t const before = (size_t)first * (size_t)cellsX;
+
+	for (size_t i = 0; i < sheetsMarks.size(); i++)
+	{
+		(*tall)[before + i] = sheetsMarks[i];
 	}
 
 	return true;
