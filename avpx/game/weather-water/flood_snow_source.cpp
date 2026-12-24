@@ -129,13 +129,32 @@ const FloodSnowSource *FloodSnow_Source()
 		floorViews.push_back(v);
 	}
 
-	// the water's sheets, per module, by the module's own lists (a module passed over has none)
+	// THE WATER'S SHEETS, per module. When the card is handed the level's floors (-dev -rendercardfloors) the build-up gives them for the level's one map, and the view's sheets are its
+	// own lists, the very ones the card's lists are made from (so the card and the drawing are always told the same sheets); else they are made from the module's own two grounds
+	int floorSheets = 0;
+	const uint8_t *floorHas = nullptr;
+	const float *floorY = nullptr;
+	const int32_t *floorSky = nullptr;
+	const bool floorsGiven = AvPxBuildUp_FloorSheets(&floorSheets, &floorHas, &floorY, &floorSky) && floorSheets >= 1 && floorHas && floorY && floorSky;
+
 	sheetStore.resize(views.size());
 	sheetKeys.resize(views.size(), SheetKey());
 
 	for (size_t i = 0; i < views.size(); i++)
 	{
 		FloodSnowModuleView &v = views[i];
+
+		if (floorsGiven && i == 0 && views.size() == 1)
+		{
+			v.sheets = floorSheets;
+			v.sheetHas = floorHas;
+			v.sheetY = floorY;
+			v.sky = floorSky;
+			sheetStore[i] = WaterCover::TwoGroundSheets();
+			sheetKeys[i] = SheetKey();
+			continue;
+		}
+
 		const SheetKey key = { v.open, v.floor, v.under, v.underY, v.cellsX, v.cellsZ, v.originX, v.originZ, v.cellSize, (int)floorViews.size(), AvPxSnowCutVersion, true };
 		const SheetKey &had = sheetKeys[i];
 
