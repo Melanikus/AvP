@@ -1,5 +1,8 @@
 // What the game keeps for its renderer on every system: the shapes of the corners it sends to be drawn, and the renderer's own
 // record (its buffers, shaders, matrices and view). Written 2026-12-15 for the AvP port.
+// render_common.h: what the game keeps for its renderer on every system: the shapes of the corners it sends to be drawn, and the renderer's own
+// record (its buffers, shaders, matrices and view). Without it the drawing code could not be built for any system but Windows' Direct3D 9. READ FIRST: THE
+// RENDERER'S RECORD (RenderCommon) near the end.
 //
 // These lived in avpx/renderer/direct3d9/d3_func.h, which is Direct3D 9's own header and so is never built anywhere else. Nothing here needs Direct3D:
 // a buffer, a shader or a declaration is the game's own class (VertexBuffer.h and the rest), a shader is a number, and the matrices

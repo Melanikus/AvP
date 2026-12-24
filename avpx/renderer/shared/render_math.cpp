@@ -1,4 +1,5 @@
 // render_math.cpp: the matrix, vector and plane maths of render_math.h, in plain C++. Written 2026-12-15 for the AvP port (the Linux build).
+// render_math.cpp: the matrix, vector and plane maths of render_math.h, in plain C++, for the build with no Direct3D (the Linux build). Without it that build would have no matrices or vectors to draw with.
 //
 // This file is for the build with no Direct3D. With USE_D3D9 the same names are D3DX's own (render_math.h), so there is nothing here to build, and the file is empty.
 //

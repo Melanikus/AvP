@@ -1,4 +1,6 @@
 // The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Written 2026-11-06 by Melanikus for the AvP port.
+// The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Without it the view would have no way to say which arrows the lights were given and how far each
+// leans from its polygon. READ FIRST: IT SHOWS WHAT THE CARD WAS GIVEN, below.
 //
 // A "normal" is an arrow saying which way a point of a surface faces. Lights go by it, so a wrong one can paint a patch dark. This view stands each arrow up in the
 // level as a real line, so that a person can walk up to a dark patch and see what the lights were told about it. Walls hide the lines, the same as anything else in the level.
