@@ -1596,6 +1596,8 @@ enum TEXTSTRING_ID
 	TEXTSTRING_RENDERING_HUDSIZE_HELP,
 
 	TEXTSTRING_CUSTOMMAPS_LOOKING,                 // the Custom maps page's map row while its list is still being made (added 2026-12-12)
+	TEXTSTRING_AVOPTIONS_MASTERVOLUME,             // the sound pages' Master volume row, and its help line (added 2026-12-24)
+	TEXTSTRING_AVOPTIONS_MASTERVOLUME_HELP,
 	MAX_NO_OF_TEXTSTRINGS
 };
 

@@ -257,6 +257,8 @@ static char OurTextStrings[][200] =
 	"HUD size",
 	"How big the health, ammo, motion tracker and other on-screen readings are. The middle is the usual size.",
 	"Looking for maps...",
+	"Master volume",
+	"How loud everything is. The effects, the films and the music each have a row of their own under this one.",
 };
 
 static_assert(sizeof(OurTextStrings) / sizeof(OurTextStrings[0]) == MAX_NO_OF_TEXTSTRINGS - TEXTSTRING_RENDERING_TITLE, "one line of text for each of our ids in langenum.h");

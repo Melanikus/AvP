@@ -138,6 +138,7 @@
 // extern functions
 void ChangeWindowsSize(uint32_t width, uint32_t height);
 extern void Reverb_MenuFrame();   // openal_audio.cpp: saves the Room echo row when it has changed
+extern void MasterVolume_MenuFrame();   // openal_audio.cpp: saves the Master volume row once it has stayed on a value
 extern bool IDemandSelect();
 extern void MakeSelectSessionMenu(void);
 extern void MakeInGameMenu(void);
@@ -1556,6 +1557,7 @@ int AvP_MainMenus(void)
 		UpdateGammaSettings();
 		ViewSettings_MenuFrame();
 		Reverb_MenuFrame();
+		MasterVolume_MenuFrame();
 
 		CheckForLoadGame();
 
@@ -1752,6 +1754,7 @@ extern int AvP_InGameMenus(void)
 		UpdateGammaSettings();
 		ViewSettings_MenuFrame();
 		Reverb_MenuFrame();
+		MasterVolume_MenuFrame();
 
 		return 1;
 	}

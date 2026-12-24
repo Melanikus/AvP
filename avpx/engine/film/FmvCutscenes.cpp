@@ -305,6 +305,16 @@ extern void PlayFMV(const char *filenamePtr)
 		return;
 	}
 
+	// A full-screen film is heard at the menus' film volume, as a video screen in a level is (UpdateFMVTexture). Until 2026-12-24 its sound was left at
+	// full, so the row moved only the screens in a level. A film with no sound track has no stream to set. The profile's number is raw bytes from a
+	// file, so it is held to the row's range (0 to ONE_FIXED/512).
+	if (fmv._audioStream)
+	{
+		int const filmVolume = FmvSoundVolume < 0 ? 0 : (FmvSoundVolume > ONE_FIXED/512 ? ONE_FIXED/512 : FmvSoundVolume);
+
+		fmv._audioStream->SetVolume((uint32_t)filmVolume);
+	}
+
 	bool playing = true;
 	bool toldToStop = false;
 

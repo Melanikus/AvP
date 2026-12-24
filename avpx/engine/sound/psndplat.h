@@ -159,6 +159,11 @@ extern void PlatEndSoundSys(void);
   otherwise.
   ----------------------------------------------------------------------------*/
 extern int PlatChangeGlobalVolume(int volume);
+
+// The effects' own volume, VOLUME_MIN to VOLUME_MAX (added 2026-12-24 for the AvP port). Every sound whose volume PlatChangeSoundVolume sets is
+// played at its own volume times this one. A film's sound and a level's music are streams, not these sounds, so it does not reach them: the
+// menus' Effects volume row moves the effects alone, and the Master volume row (PlatChangeGlobalVolume) moves everything.
+extern void PlatChangeEffectsVolume(int volume);
 /* Patrick 5/6/97 -------------------------------------------------------------
   Play a sound: does platform operations required to create and play a new
   sound from the active sound data for the given sound. This function must

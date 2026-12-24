@@ -544,6 +544,46 @@ int ReverbIsOn = 1;
 // What the settings file was last told, so that a change on the page is written once
 static int reverbSaved = 1;
 
+// THE MASTER VOLUME, as the row on the sound pages holds it: VOLUME_MIN to VOLUME_MAX (added 2026-12-24 for the AvP port). It is the listener's gain, so
+// it moves everything that is heard: the effects, a film's sound and the music, each of which has a row of its own under it. Kept in the settings file
+// ([Audio] MasterVolume), as the Room echo is, and read as sound starts. The settings file can hold any number (Tao 3), so it is held to the row's range.
+int MasterSoundVolume = VOLUME_MAX;
+
+static const char kMasterVolumeName[] = "MasterVolume";
+
+// What the settings file was last told, the value seen on the last frame of the menus, and for how many frames it has stayed there
+static int masterVolumeSaved = VOLUME_MAX;
+static int masterVolumeSeen = VOLUME_MAX;
+static int masterVolumeFramesSteady = 0;
+
+static int MasterVolume_Held(int asked)
+{
+	return asked < VOLUME_MIN ? VOLUME_MIN : (asked > VOLUME_MAX ? VOLUME_MAX : asked);
+}
+
+// Called on every frame of the menus, beside Reverb_MenuFrame. A slider moves a step a frame while its key is held, and each save writes the whole
+// settings file, so the file is told only once the row has stayed on a value for 30 frames. The sound itself changes at once (psnd.cpp).
+void MasterVolume_MenuFrame()
+{
+	MasterSoundVolume = MasterVolume_Held(MasterSoundVolume);
+
+	if (MasterSoundVolume != masterVolumeSeen)
+	{
+		masterVolumeSeen = MasterSoundVolume;
+		masterVolumeFramesSteady = 0;
+		return;
+	}
+
+	if (masterVolumeSeen != masterVolumeSaved && ++masterVolumeFramesSteady >= 30)
+	{
+		masterVolumeSaved = masterVolumeSeen;
+		masterVolumeFramesSteady = 0;
+		Config_SetInt(kReverbHeading, kMasterVolumeName, masterVolumeSaved);
+		Config_Save();
+		LogString("sound: the master volume was set to " + std::to_string(masterVolumeSaved) + " of " + std::to_string(VOLUME_MAX));
+	}
+}
+
 // For the Alien's echo-sense view (echo_sense.h, added 2026-12-03): how many seconds the room the player is in rings, from its echo setting,
 // and how loud its echo comes out, from 0 to 1, the same as the sound's own (Reverb_SlotGain). Before any room is set: 1.5 seconds.
 void Sound_RoomEcho(float *ringSeconds, float *echoGain)
@@ -644,6 +684,11 @@ int PlatStartSoundSys()
 	// no such line gets one, saying on.
 	ReverbIsOn = reverbSaved = Config_GetBool(kReverbHeading, kReverbName, true) ? 1 : 0;
 	reverbSlotGainNow = -1.0f;
+
+	// The master volume, held to the row's range whatever the file says. A file with no such line gets one, saying full.
+	MasterSoundVolume = masterVolumeSaved = masterVolumeSeen = MasterVolume_Held(Config_GetInt(kReverbHeading, kMasterVolumeName, VOLUME_MAX));
+	masterVolumeFramesSteady = 0;
+	LogString("sound: the master volume is " + std::to_string(MasterSoundVolume) + " of " + std::to_string(VOLUME_MAX) + ", from [Audio] MasterVolume in the settings file");
 
 	// Set the globals.
 	SoundConfig.reverb_changed	= true;
@@ -1121,13 +1166,48 @@ void PlatStopSound(int activeIndex)
 	ActiveSounds[activeIndex].source = NULL;
 }
 
+// THE EFFECTS' OWN VOLUME (added 2026-12-24 for the AvP port). Until now the menus' Effects volume row set the LISTENER's gain, and the listener hears
+// everything: the effects, a film's sound and the music. So that row was a master volume under another name, and a film could not be made louder or
+// quieter against the rest of the game. Now the listener's gain is the Master volume row's, and the Effects row is this number: a gain each effect's
+// own gain is multiplied by. Films and music are streams with gains of their own (openal_stream.cpp), which this does not touch.
+static float effectsGainNow = 1.0f;
+
+// The volume each sound was last given, so a change of the effects' volume can set its gain again at once (a sound that is not in 3D is given its
+// volume only when it changes, so it would otherwise keep the old gain until it ended). Zero for a sound that was never given one.
+static int volumeLastGiven[SOUND_MAXACTIVE];
+
 int PlatChangeSoundVolume(int activeIndex, int volume)
 {
+	if (activeIndex < 0 || activeIndex >= SOUND_MAXACTIVE) {
+		return 1;   // no such sound: nothing to set
+	}
+
+	volumeLastGiven[activeIndex] = volume;
+
 	if (ActiveSounds[activeIndex].source) {
-		alSourcef(ActiveSounds[activeIndex].source->_alSource, AL_GAIN, VolumeToGain(volume));
+		alSourcef(ActiveSounds[activeIndex].source->_alSource, AL_GAIN, VolumeToGain(volume) * effectsGainNow);
 		AlCheckError();
 	}
 	return 1;
+}
+
+void PlatChangeEffectsVolume(int volume)
+{
+	effectsGainNow = VolumeToGain(volume);   // (VolumeToGain keeps any number inside its table)
+
+	if (!soundEnabled) {
+		return;   // kept for when sound starts
+	}
+
+	// every sound playing now, at the volume it was last given
+	for (int i = 0; i < SOUND_MAXACTIVE; i++)
+	{
+		if (ActiveSounds[i].source)
+		{
+			alSourcef(ActiveSounds[i].source->_alSource, AL_GAIN, VolumeToGain(volumeLastGiven[i]) * effectsGainNow);
+			AlCheckError();
+		}
+	}
 }
 
 int PlatChangeSoundPitch(int activeIndex, int pitch)

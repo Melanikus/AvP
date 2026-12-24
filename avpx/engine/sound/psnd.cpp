@@ -33,6 +33,10 @@ extern int DebuggingCommandsActive;
 extern int PlaySounds;
 
 int EffectsSoundVolume=VOLUME_DEFAULT;
+extern int MasterSoundVolume;   // openal_audio.cpp: the menus' Master volume row, kept in the settings file
+
+// The effects' volume the lower layer was last given (PlatChangeEffectsVolume); -1 until it has been given one, so the first frame of sound gives it
+static int EffectsVolumeGiven = -1;
 
 static int MasterVolumeFadeLevel;
 static enum FADE_STATUS_ID {FADE_STATUS_READY, FADE_STATUS_UP, FADE_STATUS_DOWN, FADE_STATUS_DOWN_FAST} MasterVolumeFadeStatus = FADE_STATUS_READY;
@@ -132,10 +136,24 @@ void SoundSys_Management(void)
 	HandleFadingLevel();
 
 	{
-		int requestedVolume = MUL_FIXED(EffectsSoundVolume,MasterVolumeFadeLevel);
+		// The listener's gain is the Master volume row's, times the level's fade in or out. It was the Effects volume row's until 2026-12-24, which made
+		// that row a master volume in fact: a film's sound and the music went up and down with it. The Effects row now moves the effects alone (below).
+		int const master = MasterSoundVolume > VOLUME_MAX ? VOLUME_MAX : (MasterSoundVolume < VOLUME_MIN ? VOLUME_MIN : MasterSoundVolume);
+		int requestedVolume = MUL_FIXED(master,MasterVolumeFadeLevel);
 		if (requestedVolume != GlobalVolume)
 		{
 			SoundSys_ChangeVolume(requestedVolume);
+		}
+	}
+
+	// the effects' own volume, when the menus' row has moved it or sound has just started; a profile is read from a file as raw bytes, so it is held to the row's range
+	{
+		int const effects = EffectsSoundVolume > VOLUME_MAX ? VOLUME_MAX : (EffectsSoundVolume < VOLUME_MIN ? VOLUME_MIN : EffectsSoundVolume);
+
+		if (effects != EffectsVolumeGiven)
+		{
+			PlatChangeEffectsVolume(effects);
+			EffectsVolumeGiven = effects;
 		}
 	}
 
