@@ -299,6 +299,57 @@ int main()
 		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -10.0, 0.0, 0.0, &p) && p.place[0] == 2, "the lowest floor's corner: the lowest floor's place");
 	}
 
+	printf("A corner on the line between two cells is in both:\n");
+	{
+		// a deck at y 0 in cell (0, 0) and a yard 700 mm under it (y grows down) in cell (1, 0), partners; the step's edge is the line x = 1000
+		Scene s(3, 2, 1);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 700.0f);
+		s.Floor(0, 2, 0, 700.0f);
+		s.Floor(0, 0, 1, 0.0f);
+		s.Floor(0, 1, 1, 700.0f);
+		s.Floor(0, 2, 1, 700.0f);
+		s.PairSheet(0);
+
+		AvPxCornerPlaces deck = {}, yard = {}, inside = {};
+
+		Check(AvPxCorner_Places(s.Field(), 1000.0, 500.0, 0.0, 0.0, 0.0, &deck) && deck.place[0] == s.Place(0, 0, 0) && deck.film,
+			"the deck's corner on the line owns the DECK's place (not the yard's, 700 mm under it and in reach), and carries the film");
+		Check(deck.place[1] == s.Place(0, 1, 0) && Close(deck.shareX, 0.5f), "it stands half a cell from its own place's middle, toward the yard: its place toward x is the yard's");
+		Check(AvPxCorner_Places(s.Field(), 1000.0, 500.0, 700.0, 0.0, 0.0, &yard) && yard.place[0] == s.Place(0, 1, 0) && yard.film && yard.place[1] == s.Place(0, 0, 0) && Close(yard.shareX, 0.5f),
+			"the yard's corner at the same x and z owns the yard's place, and its place toward x is the deck's");
+		Check(Close((float)BlendOfNames(deck), (float)BlendOfNames(yard)), "so the two read the same two places half and half: one blend from either side of the line");
+		Check(AvPxCorner_Places(s.Field(), 999.5, 500.0, 0.0, 0.0, 0.0, &inside) && inside.place[0] == s.Place(0, 0, 0) && AvPxCorner_Places(s.Field(), 1000.5, 500.0, 0.0, 0.0, 0.0, &inside)
+			&& inside.place[0] == s.Place(0, 0, 0), "half a millimetre to either side of the line is on it: the deck's corner still owns the deck's place");
+		Check(AvPxCorner_Places(s.Field(), 1002.0, 500.0, 0.0, 0.0, 0.0, &inside) && inside.place[0] == s.Place(0, 1, 0), "2 mm past the line it is in the yard's cell alone, as it always was (the yard's place is in reach)");
+
+		// on a floor that goes on flat across the line: a tie, and the cell it is counted in keeps it
+		AvPxCornerPlaces flat = {}, flatBefore = {};
+
+		Check(AvPxCorner_Places(s.Field(), 2000.0, 500.0, 700.0, 0.0, 0.0, &flat) && flat.place[0] == s.Place(0, 2, 0) && flat.place[1] == s.Place(0, 1, 0) && Close(flat.shareX, 0.5f)
+			&& AvPxCorner_Places(s.Field(), 1999.5, 500.0, 700.0, 0.0, 0.0, &flatBefore) && Close((float)BlendOfNames(flat), (float)BlendOfNames(flatBefore)),
+			"on a floor that goes on flat across a line the tie keeps the cell the corner is counted in, and the blend is the same from either side");
+
+		// on a crossing of two lines, with the deck in one of the four cells only: the deck's corner still owns the deck
+		AvPxCornerPlaces crossing = {};
+
+		Check(AvPxCorner_Places(s.Field(), 1000.0, 1000.0, 0.0, 0.0, 0.0, &crossing) && (crossing.place[0] == s.Place(0, 0, 0) || crossing.place[0] == s.Place(0, 0, 1)),
+			"on a crossing the corner is in all four cells: the deck's corner owns a deck's place, though it is counted in a yard's cell");
+
+		// the same corner, asked again and again, gets the same place
+		bool same = true;
+
+		for (int again = 0; again < 8; again++)
+		{
+			AvPxCornerPlaces p = {};
+
+			same = same && AvPxCorner_Places(s.Field(), 1000.0, 1000.0, 0.0, 0.0, 0.0, &p) && p.place[0] == crossing.place[0] && p.place[1] == crossing.place[1] && p.place[2] == crossing.place[2] && p.place[3] == crossing.place[3];
+		}
+
+		Check(same, "and asked eight times it is given the same four places each time");
+	}
+
 	printf("Lists that are not what they say (Tao 3):\n");
 	{
 		Scene s(2, 2, 1);

@@ -11,6 +11,10 @@
 //   1. THE CORNER'S OWN PLACE: of the places in the corner's cell, the one whose ground is nearest the corner's own floor (the floor's height taken at the
 //      cell's middle, so a sloping floor is held against the right number), within a metre (kAvPxCornerOwnReach: the floors' own "a metre of room"). A
 //      floor that is no cell's ground is so given the ground it belongs with: a tread beside the one under the cell's middle, a rail's top over its bed.
+//      A CORNER ON A LINE BETWEEN CELLS IS IN EVERY CELL IT TOUCHES (two on a line, four on a crossing; within kAvPxCornerOnLine of the line): the nearest
+//      ground of all of them is its own, the cell it would be counted in first in a tie. A floor's end mostly lies on such a line, and counted in one cell
+//      alone the upper floor's corner at a step of under a metre was given the LOWER floor's place (it is in reach): it then carried no film along the
+//      step's edge, and what it sends over the step was read from the wrong place.
 //      A cell with none in reach hands the corner to the eight cells round it, the nearest in height again (a strip of floor along a wall, in a cell whose
 //      middle is inside the wall). With none there either the corner has no places, and the caller leaves it out, counted.
 //   2. THE PLACES BESIDE IT: a corner stands in one quarter of its own place's cell. Toward that quarter's side along x, and along z, the place beside it
@@ -43,6 +47,7 @@ int32_t const kAvPxCornerNoPlace = -1;     // the table's own "no partner on tha
 int const kAvPxCornerOwnReach = 1000;      // mm, ours: how far in height a corner's floor may lie from the ground of the place it is given
 int const kAvPxCornerFilmReach = 450;      // mm, ours: a corner whose floor stands further than this OVER its place's ground (the smaller y) carries no film of its own
 int const kAvPxCornerMostSheets = 8;       // as the tall picture's (water_tall.h kAvPxTallMostSheets)
+double const kAvPxCornerOnLine = 1.0;      // mm, ours: a corner this near a line between two cells is in both (the mesh's corners are welded to a quarter of a millimetre)
 long long const kAvPxCornerMostCells = 1LL << 21;   // as the build-up's map at most (avpx_weather_buildup.h kAvPxBuildUpMostCells)
 
 // The field's lists, as the build-up keeps them: a place's number is sheet x cells + cell, a cell's is z x cellsX + x
@@ -118,49 +123,80 @@ inline bool AvPxCorner_Places(AvPxCornerField const &f, double x, double z, doub
 	int const cornerZ = acrossZ < 0.0 ? 0 : (acrossZ >= (double)f.cellsZ ? f.cellsZ - 1 : (int)acrossZ);
 	size_t const cells = (size_t)f.cellsX * (size_t)f.cellsZ;
 
-	// 1. its own place: the nearest ground in height in its cell, else in the eight cells round it (the cell itself first, then z by z, x by x: the same
-	// corner always gets the same place)
+	// 1. its own place: the nearest ground in height in the cells it touches, else in the eight cells round its own. THE ORDER OF ASKING IS FIXED, and a
+	// later cell takes the corner only with a NEARER ground: so the same corner gets the same place at every start of a level
 	int32_t own = kAvPxCornerNoPlace;
 	double ownApart = (double)kAvPxCornerOwnReach, ownOver = 0.0;
 	int ownX = 0, ownZ = 0;
 
-	for (int ring = 0; ring < 2 && own == kAvPxCornerNoPlace; ring++)
+	auto const ask = [&](int cx, int cz)
 	{
-		for (int dz = -ring; dz <= ring; dz++)
+		if (cx < 0 || cz < 0 || cx >= f.cellsX || cz >= f.cellsZ)
 		{
-			for (int dx = -ring; dx <= ring; dx++)
+			return;
+		}
+
+		// the corner's floor at this cell's middle
+		double const middleX = f.originX + ((double)cx + 0.5) * f.cellSize, middleZ = f.originZ + ((double)cz + 0.5) * f.cellSize;
+		double const floorY = y + slopeX * (middleX - x) + slopeZ * (middleZ - z);
+		size_t const cell = (size_t)cz * (size_t)f.cellsX + (size_t)cx;
+
+		for (int sheet = 0; sheet < f.sheets; sheet++)
+		{
+			size_t const place = (size_t)sheet * cells + cell;
+
+			if (!f.has[place] || !IsRealNumber(f.ground[place]))
 			{
-				int const cx = cornerX + dx, cz = cornerZ + dz;
+				continue;
+			}
 
-				if ((ring == 1 && dx == 0 && dz == 0) || cx < 0 || cz < 0 || cx >= f.cellsX || cz >= f.cellsZ)
+			double const apart = fabs((double)f.ground[place] - floorY);
+
+			if (apart <= ownApart && (own == kAvPxCornerNoPlace || apart < ownApart))
+			{
+				own = (int32_t)place;
+				ownApart = apart;
+				ownOver = (double)f.ground[place] - floorY;   // how far the corner's floor stands over this ground (under it: less than nothing)
+				ownX = cx;
+				ownZ = cz;
+			}
+		}
+	};
+
+	// the cells it touches: its own (the one it is counted in), then the cell across the line it stands on along x, the one along z, and the one across
+	// the crossing. Which way such a cell lies: -1, +1, or 0 when the corner stands on no line that way
+	double const inX = (x - f.originX) - (double)cornerX * f.cellSize, inZ = (z - f.originZ) - (double)cornerZ * f.cellSize;
+	int const acrossLineX = inX < kAvPxCornerOnLine ? -1 : (f.cellSize - inX < kAvPxCornerOnLine ? 1 : 0);
+	int const acrossLineZ = inZ < kAvPxCornerOnLine ? -1 : (f.cellSize - inZ < kAvPxCornerOnLine ? 1 : 0);
+
+	ask(cornerX, cornerZ);
+
+	if (acrossLineX != 0)
+	{
+		ask(cornerX + acrossLineX, cornerZ);
+	}
+
+	if (acrossLineZ != 0)
+	{
+		ask(cornerX, cornerZ + acrossLineZ);
+	}
+
+	if (acrossLineX != 0 && acrossLineZ != 0)
+	{
+		ask(cornerX + acrossLineX, cornerZ + acrossLineZ);
+	}
+
+	// with none in reach there: the eight cells round its own, z by z, x by x, the nearest of them all (a cell asked above is asked again and changes
+	// nothing: it had none in reach)
+	if (own == kAvPxCornerNoPlace)
+	{
+		for (int dz = -1; dz <= 1; dz++)
+		{
+			for (int dx = -1; dx <= 1; dx++)
+			{
+				if (dx != 0 || dz != 0)
 				{
-					continue;
-				}
-
-				// the corner's floor at this cell's middle
-				double const middleX = f.originX + ((double)cx + 0.5) * f.cellSize, middleZ = f.originZ + ((double)cz + 0.5) * f.cellSize;
-				double const floorY = y + slopeX * (middleX - x) + slopeZ * (middleZ - z);
-				size_t const cell = (size_t)cz * (size_t)f.cellsX + (size_t)cx;
-
-				for (int sheet = 0; sheet < f.sheets; sheet++)
-				{
-					size_t const place = (size_t)sheet * cells + cell;
-
-					if (!f.has[place] || !IsRealNumber(f.ground[place]))
-					{
-						continue;
-					}
-
-					double const apart = fabs((double)f.ground[place] - floorY);
-
-					if (apart <= ownApart && (own == kAvPxCornerNoPlace || apart < ownApart))
-					{
-						own = (int32_t)place;
-						ownApart = apart;
-						ownOver = (double)f.ground[place] - floorY;   // how far the corner's floor stands over this ground (under it: less than nothing)
-						ownX = cx;
-						ownZ = cz;
-					}
+					ask(cornerX + dx, cornerZ + dz);
 				}
 			}
 		}
