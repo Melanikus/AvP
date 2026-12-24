@@ -32,6 +32,7 @@
 #include "platform_time.h"   // Platform_Ticks: the log's times
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -3336,6 +3337,54 @@ void AvPxBuildUp_Make()
 			{
 				lowestCliff = cliffsFound == 0 ? height : std::min(lowestCliff, height);
 				cliffsFound++;
+			}
+		}
+
+		// THE BOULDERS' PLACES, said in the log so a run can stand by one (the tallest kBouldersSaid; each one's box seen from above, from its faces' whole-number
+		// corners, its middle, and its top and foot)
+		{
+			size_t const kBouldersSaid = 8;
+			size_t const rocks = bodies.top.size();
+			std::vector<long long> lowX(rocks, LLONG_MAX), highX(rocks, LLONG_MIN), lowZ(rocks, LLONG_MAX), highZ(rocks, LLONG_MIN);
+
+			for (size_t i = 0; i < steepFaces.size(); i++)
+			{
+				int const r = bodies.rockOf[i];
+
+				if (r < 0 || (size_t)r >= rocks)
+				{
+					continue;
+				}
+
+				for (int c = 0; c < steepFaces[i].corners && c < kAvPxBuildUpFloorMostCorners; c++)
+				{
+					lowX[(size_t)r] = std::min(lowX[(size_t)r], (long long)steepFaces[i].x[c]);
+					highX[(size_t)r] = std::max(highX[(size_t)r], (long long)steepFaces[i].x[c]);
+					lowZ[(size_t)r] = std::min(lowZ[(size_t)r], (long long)steepFaces[i].z[c]);
+					highZ[(size_t)r] = std::max(highZ[(size_t)r], (long long)steepFaces[i].z[c]);
+				}
+			}
+
+			std::vector<size_t> boulders;
+
+			for (size_t r = 0; r < rocks; r++)
+			{
+				if (hasRuleFace[r] && AvPxRock_Height(bodies, (int)r) <= (long long)kAvPxBoulderMost && lowX[r] <= highX[r] && lowZ[r] <= highZ[r])
+				{
+					boulders.push_back(r);
+				}
+			}
+
+			std::sort(boulders.begin(), boulders.end(), [&](size_t a, size_t b) { return AvPxRock_Height(bodies, (int)a) > AvPxRock_Height(bodies, (int)b); });
+
+			for (size_t k = 0; k < boulders.size() && k < kBouldersSaid; k++)
+			{
+				size_t const r = boulders[k];
+
+				LogString("AvPx build-up: a boulder (the tallest first, at most " + std::to_string(kBouldersSaid) + " of " + std::to_string(boulders.size()) + "): its middle at x " +
+				          std::to_string((lowX[r] + highX[r]) / 2) + ", z " + std::to_string((lowZ[r] + highZ[r]) / 2) + ", " + std::to_string(highX[r] - lowX[r]) + " x " +
+				          std::to_string(highZ[r] - lowZ[r]) + " mm seen from above, from y " + std::to_string(bodies.top[r]) + " to " + std::to_string(bodies.bottom[r]) + " (y grows down: " +
+				          std::to_string(AvPxRock_Height(bodies, (int)r)) + " mm tall), " + std::to_string(bodies.faces[r]) + " faces");
 			}
 		}
 	}
