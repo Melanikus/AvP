@@ -21,6 +21,7 @@
 #include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
 #include "snow_tint.h"    // AvPxSnowProbe: -rendersnowprobe=x,z, the place the water twin's log looks round when it is given, and the walls left in the air near it
 #include "water_under_cover.h"   // the table of neighbours when a cell has a ground under its cover
+#include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -845,6 +846,357 @@ namespace
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
 	// The map keeps which cells have a second ground and its height (m.under, m.underY: the ground's mesh under cover is laid by them); *secondPolygon gets, per
 	// cell, the level's polygon the second ground lies on (-1 for none), for the caller to list those floors
+	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why; asked for in these words, relayed 2026-12-24: "Stacking water by floor is what I wanted
+	// next"). NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
+	// them, not the highest alone), given their parts and their sheets, and the table of neighbours is made over them; the log then says what a level's own
+	// floors come to (the parts, the sheets and how many cells each holds, the tallest stack, what is cut and what is left out) and how the new table stands
+	// against today's: of today's pairs, how many the new table has too. With the probe's place given (-dev -rendersnowprobe=x,z) it also says the stack of
+	// floors there, each with its sheet and its four partners. has1, second, today: the second ground and the table as they are made today
+	void TellFloors(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
+		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit, std::vector<uint8_t> const &has1,
+		std::vector<float> const &second, AvPxUnderCoverLinks const &today)
+	{
+		static_assert(kAlienWaysMostCorners <= kAvPxSheetsMostCorners, "a level's face has no more corners than a floor face of the sheets holds");
+
+		int64_t const started = Platform_Ticks();
+		size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+
+		if (cells < 1 || cells > (size_t)kAvPxSheetsMostCells || has1.size() != cells || second.size() != cells || today.next.size() != cells * 8u || polygons.size() > (size_t)kAvPxSheetsMostFaces / 2u)
+		{
+			LogString("AvPx floors: not counted (the map or the level's faces are past what the sheets are made for)");
+			return;
+		}
+
+		// THE FLOOR FACES, each under its own place in the level's list (a face that is no floor keeps no corners: it joins nothing)
+		std::vector<AvPxSheetsFace> faces(polygons.size());
+
+		for (size_t k = 0; k < polygons.size(); k++)
+		{
+			AlienWaysPolygon const &p = polygons[k];
+
+			if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !(p.up > 0.0f) || p.corners < 3 || p.corners > kAlienWaysMostCorners)
+			{
+				continue;
+			}
+
+			faces[k].corners = p.corners;
+
+			for (int i = 0; i < p.corners; i++)
+			{
+				faces[k].x[i] = p.x[i];
+				faces[k].y[i] = p.y[i];
+				faces[k].z[i] = p.z[i];
+			}
+		}
+
+		// THE PLACES: each cell's first face under the sky where it is open ground, and every floor under it
+		std::vector<AvPxSheetsPlace> places;
+		std::vector<int> skyPlace(cells, -1), firstUnderPlace(cells, -1);
+		long long crowded = 0, skyWithNoFace = 0, hadSecond = 0, sameAsToday = 0, floorsUnder = 0, cellsWithFloors = 0;
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+				if (nothingUnder[c])
+				{
+					continue;
+				}
+
+				// (the sky's line's own place in the cell, and the faces over it from the first face down: as SecondGroundAt reads them)
+				double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1, firstY = (double)firstFaceY[c];
+				std::vector<AvPxSheetsOver> over;
+				int skyFace = -1;
+				bool tooMany = false;
+
+				for (int k : buckets[c])
+				{
+					AlienWaysPolygon const &p = polygons[(size_t)k];
+
+					if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
+					{
+						continue;
+					}
+
+					double n[3];
+					FaceOf(p, n);
+
+					if (std::fabs(n[1]) < 1e-6)
+					{
+						continue;
+					}
+
+					double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
+					bool const up = p.up > 0.0f;
+
+					if (y < firstY - 2.0 || IsModuleLid(x, z, y, up))
+					{
+						continue;
+					}
+
+					if (over.size() == (size_t)kAvPxSheetsMostFacesOverACell)
+					{
+						tooMany = true;
+						break;
+					}
+
+					AvPxSheetsOver one;
+
+					one.y = y;
+					one.up = up;
+					one.face = k;
+					over.push_back(one);
+
+					if (up && skyFace < 0 && std::fabs(y - firstY) <= 2.0 && faces[(size_t)k].corners >= 3)
+					{
+						skyFace = k;
+					}
+				}
+
+				if (m.open[c])
+				{
+					// (open ground whose first face is not among the floor faces: a square of its own, the cell's, so it is a part by itself)
+					if (skyFace < 0)
+					{
+						AvPxSheetsFace square;
+						int const x0 = (int)std::lround(m.originX + cx * m.cellSize), z0 = (int)std::lround(m.originZ + cz * m.cellSize), side = (int)std::lround(m.cellSize), y0 = (int)std::lround(firstY);
+
+						square.corners = 4;
+						square.x[0] = x0;        square.z[0] = z0;
+						square.x[1] = x0 + side; square.z[1] = z0;
+						square.x[2] = x0 + side; square.z[2] = z0 + side;
+						square.x[3] = x0;        square.z[3] = z0 + side;
+						square.y[0] = square.y[1] = square.y[2] = square.y[3] = y0;
+						faces.push_back(square);
+						skyFace = (int)faces.size() - 1;
+						skyWithNoFace++;
+					}
+
+					AvPxSheetsPlace sky;
+
+					sky.cell = (int)c;
+					sky.face = skyFace;
+					sky.y = firstY;
+					skyPlace[c] = (int)places.size();
+					places.push_back(sky);
+				}
+
+				if (tooMany)
+				{
+					crowded++;
+					continue;
+				}
+
+				int floorsHere[kAvPxSheetsMost];
+				int const count = AvPxSheets_FloorsOfACell(over, firstY, floorsHere, kAvPxSheetsMost);
+
+				for (int i = 0; i < count; i++)
+				{
+					AvPxSheetsPlace floor;
+
+					floor.cell = (int)c;
+					floor.face = over[(size_t)floorsHere[i]].face;
+					floor.y = over[(size_t)floorsHere[i]].y;
+
+					if (i == 0)
+					{
+						firstUnderPlace[c] = (int)places.size();
+					}
+
+					places.push_back(floor);
+				}
+
+				floorsUnder += count;
+				cellsWithFloors += count > 0 ? 1 : 0;
+
+				if (has1[c])
+				{
+					hadSecond++;
+					sameAsToday += (count > 0 && std::fabs(over[(size_t)floorsHere[0]].y - (double)second[c]) <= 2.0) ? 1 : 0;
+				}
+			}
+		}
+
+		AvPxSheetsMade made;
+
+		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made) || made.sheets < 1)
+		{
+			LogString("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
+			return;
+		}
+
+		long long onSheet[kAvPxSheetsMost] = {}, onNone = 0;
+
+		for (size_t i = 0; i < places.size(); i++)
+		{
+			int const s = made.sheetOfPlace[i];
+
+			if (s >= 0 && s < kAvPxSheetsMost) { onSheet[s]++; } else { onNone++; }
+		}
+
+		std::string perSheet;
+
+		for (int s = 0; s < made.sheets; s++)
+		{
+			perSheet += (s ? " / " : "") + std::to_string(onSheet[s]);
+		}
+
+		LogString("AvPx floors (counted, not yet used): " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(floorsUnder) + " of them under a first face, in "
+			+ std::to_string(cellsWithFloors) + " cells; today's second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
+			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
+			+ " sheets, cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
+			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all; " + std::to_string(crowded)
+			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (each a part of its own)");
+
+		// THE TABLE OVER THOSE SHEETS, and today's pairs looked for in it
+		AvPxUnderCoverFloors floors;
+		std::vector<std::vector<float> > real((size_t)made.sheets, std::vector<float>(cells, 0.0f));   // the grounds themselves, without the water's unevenness: where a wall is looked for
+
+		floors.sheets = made.sheets;
+		floors.has.assign((size_t)made.sheets, std::vector<uint8_t>(cells, 0));
+		floors.ground.assign((size_t)made.sheets, std::vector<float>(cells, 0.0f));
+		floors.part.assign((size_t)made.sheets, std::vector<int32_t>(cells, -1));
+		floors.sky.assign(cells, -1);
+
+		for (size_t i = 0; i < places.size(); i++)
+		{
+			int const s = made.sheetOfPlace[i];
+
+			if (s < 0)
+			{
+				continue;
+			}
+
+			size_t const c = (size_t)places[i].cell;
+
+			floors.has[(size_t)s][c] = 1;
+			floors.ground[(size_t)s][c] = (float)places[i].y + uneven[c];
+			real[(size_t)s][c] = (float)places[i].y;
+			floors.part[(size_t)s][c] = made.partOfFace[(size_t)places[i].face];
+		}
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			floors.sky[c] = skyPlace[c] >= 0 ? made.sheetOfPlace[(size_t)skyPlace[c]] : -1;
+		}
+
+		long long testsLeft = kUnderCoverMostWallTests, untested = 0, steepMet = 0;
+		auto between = [&](int sheetA, size_t a, int sheetB, size_t b)
+		{
+			double const middleA[2] = { m.originX + ((double)(a % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(a / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
+			double const middleB[2] = { m.originX + ((double)(b % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(b / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
+			double const top = std::min((double)real[(size_t)sheetA][a], (double)real[(size_t)sheetB][b]);
+
+			return BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &testsLeft, &untested, &steepMet);
+		};
+		AvPxUnderCoverLinks byFloors;
+		std::vector<int32_t> falls;
+		long long fallsStopped = 0;
+
+		if (!AvPxUnderCover_LinkFloors(m.cellsX, m.cellsZ, floors, limit, between, &byFloors, &falls, &fallsStopped))
+		{
+			LogString("AvPx floors: no table of neighbours could be made over the sheets");
+			return;
+		}
+
+		// (today's place, sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
+		auto byFloorsPlaceOf = [&](int32_t todaysPlace)
+		{
+			size_t const cell = (size_t)todaysPlace % cells;
+			int const place = (size_t)todaysPlace < cells ? skyPlace[cell] : firstUnderPlace[cell];
+			int const s = place >= 0 ? made.sheetOfPlace[(size_t)place] : -1;
+
+			return s >= 0 ? (long long)((size_t)s * cells + cell) : -1LL;
+		};
+		long long todays = 0, kept = 0, notKept = 0, pairsByFloors = 0;
+
+		for (size_t place = 0; place < cells * 2u; place++)
+		{
+			for (int side = 0; side < kAvPxUnderCoverWays; side += 2)
+			{
+				int32_t const to = today.next[place * 4u + (size_t)side];
+
+				if (to == kAvPxUnderCoverNone || (size_t)to >= cells * 2u)
+				{
+					continue;
+				}
+
+				long long const a = byFloorsPlaceOf((int32_t)place), b = byFloorsPlaceOf(to);
+
+				todays++;
+
+				if (a >= 0 && b >= 0 && (long long)byFloors.next[(size_t)a * 4u + (size_t)side] == b)
+				{
+					kept++;
+				}
+				else
+				{
+					notKept++;
+				}
+			}
+		}
+
+		for (size_t i = 0; i < byFloors.next.size(); i += 2u)   // (sides 0 and 2 of every place: each pair once)
+		{
+			pairsByFloors += byFloors.next[i] != kAvPxUnderCoverNone ? 1 : 0;
+		}
+
+		// how many falls of their own land on one place
+		std::map<int32_t, int> landings;
+		long long landingsOf[4] = { 0, 0, 0, 0 };
+
+		for (size_t i = 1; i < falls.size(); i += 2u)
+		{
+			landings[falls[i]]++;
+		}
+
+		for (std::map<int32_t, int>::const_iterator it = landings.begin(); it != landings.end(); ++it)
+		{
+			landingsOf[it->second > 3 ? 3 : it->second - 1]++;
+		}
+
+		LogString("AvPx floors (counted, not yet used): the table of neighbours over the sheets has " + std::to_string(pairsByFloors) + " pairs (" + std::to_string(byFloors.openPairs + byFloors.openFarPairs)
+			+ " of first faces, " + std::to_string(byFloors.underPairs) + " under cover, " + std::to_string(byFloors.crossPairs) + " ways in, " + std::to_string(byFloors.underFalls + byFloors.fallsIn + byFloors.fallsOut)
+			+ " falls; " + std::to_string(byFloors.stoppedByWall) + " stopped by a wall, " + std::to_string(byFloors.stoppedByDoor) + " by a shut door's face); of today's " + std::to_string(todays)
+			+ " pairs, " + std::to_string(kept) + " are in it and " + std::to_string(notKept) + " are not; " + std::to_string(falls.size() / 2u) + " falls of their own (a floor with no partner on a side, onto the floor under it next door; "
+			+ std::to_string(fallsStopped) + " more stopped by a wall or a door): places with 1 / 2 / 3 / more landings " + std::to_string(landingsOf[0]) + " / " + std::to_string(landingsOf[1]) + " / "
+			+ std::to_string(landingsOf[2]) + " / " + std::to_string(landingsOf[3]) + "; " + std::to_string(untested) + " pairs left unasked for walls (the cap); "
+			+ std::to_string((Platform_Ticks() - started) * 1000 / std::max<int64_t>(1, Platform_TicksPerSecond())) + " ms");
+
+		// THE STACK AT THE PROBE
+		AvPxSnowProbePlace const &probe = AvPxSnowProbe();
+		double const inX = ((double)probe.x - m.originX) / m.cellSize, inZ = ((double)probe.z - m.originZ) / m.cellSize;
+
+		if (probe.set && inX >= 0.0 && inZ >= 0.0 && inX < (double)m.cellsX && inZ < (double)m.cellsZ)
+		{
+			size_t const c = (size_t)inZ * (size_t)m.cellsX + (size_t)inX;
+			std::string stack;
+
+			for (int s = 0; s < made.sheets; s++)
+			{
+				if (!floors.has[(size_t)s][c])
+				{
+					continue;
+				}
+
+				stack += std::string(stack.empty() ? "" : "; ") + "sheet " + std::to_string(s) + (floors.sky[c] == s ? " (the first face)" : "") + " y " + std::to_string((long long)std::lround(real[(size_t)s][c])) + " part "
+					+ std::to_string(floors.part[(size_t)s][c]) + " partners";
+
+				for (int side = 0; side < kAvPxUnderCoverWays; side++)
+				{
+					int32_t const to = byFloors.next[((size_t)s * cells + c) * 4u + (size_t)side];
+
+					stack += to == kAvPxUnderCoverNone ? " -" : " " + std::to_string((size_t)to / cells) + ":" + std::to_string((size_t)to % cells % (size_t)m.cellsX) + "," + std::to_string((size_t)to % cells / (size_t)m.cellsX);
+				}
+			}
+
+			LogString("AvPx floors: at the probe (cell " + std::to_string((size_t)inX) + ", " + std::to_string((size_t)inZ) + "), the floors, each with its partners toward +x, -x, +z, -z as sheet:x,z: "
+				+ (stack.empty() ? std::string("none") : stack));
+		}
+	}
+
 	void FindUnderCover(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
 		std::vector<float> const &firstFaceY, AvPxBuildUpModule &m, std::vector<float> const &uneven, double limit, std::vector<int> *secondPolygon)
 	{
@@ -962,6 +1314,9 @@ namespace
 				openKerbed += stands == kAvPxUnderCoverKerb ? 1 : 0;
 			}
 		}
+
+		// sheets by floors, counted for the log (nothing below is changed by it)
+		TellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);
 
 		underCover.made = found > 0;   // (with no second ground anywhere the table is the one sheet's own, and the card keeps one sheet)
 		underCover.has1 = has1;
