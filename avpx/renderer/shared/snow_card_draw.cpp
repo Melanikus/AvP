@@ -96,6 +96,8 @@ namespace
 		IDirect3DTexture9 *cells = nullptr;   // sent: open, share, hold, ground (A32B32G32R32F)
 		IDirect3DTexture9 *lips = nullptr;    // sent: the lips' table (A32B32G32R32F)
 		IDirect3DTexture9 *next = nullptr;    // sent, for the water's flux alone: the table of neighbours (A32B32G32R32F; AvPxBuildUpCard next), else none
+		IDirect3DTexture9 *landings = nullptr; // sent with it: each cell's LANDINGS (snowCardFall.psh: the cells whose water falls here by a fall of its own, and the
+		                                      // side each sends on). No level's table has such a fall yet: every cell's is "none"
 		// THE SHEETS (water under cover: water_under_cover.h; water_tall.h THE TALL PICTURE). Every picture here that holds the map, sent or on the card alone, is
 		// TALL: it holds every sheet, the ground under the sky first and the ground under a deck or a roof after it, with an empty row between. One sheet for
 		// snow, for water on a level with no cover, and where the card won't make the taller pictures for this level's map (said once a level: the water then
@@ -172,6 +174,7 @@ namespace
 		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
 		if (c.next) { c.next->Release(); c.next = nullptr; }
+		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
 		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
 		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
@@ -423,7 +426,9 @@ namespace
 	// A PICTURE OF THE MAP SENT, TALL (water_tall.h): each sheet's list laid at its own rows (a sheet given no list keeps the filler), an empty row's cells
 	// the filler. names: which of a cell's numbers are places' numbers (bit k: the k-th): those are sent as the card's names for the places (their texels).
 	// nullptr when a list is not the map's size, the map does not fit, or the card won't take the picture
-	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::initializer_list<std::vector<float> const *> lists, size_t numbersACell, std::vector<float> const &filler, unsigned names)
+	// (namesMayBeFalls: the table of neighbours, where a number under -1 is a fall of its own and keeps its mark on the name: water_tall.h)
+	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::initializer_list<std::vector<float> const *> lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
+		bool namesMayBeFalls = false)
 	{
 		std::vector<float> tall;
 		int sheet = 0;
@@ -443,7 +448,7 @@ namespace
 			sheet++;
 		}
 
-		if (names != 0u && !AvPxTall_NameThePlaces(card.cellsX, card.cellsZ, card.sheets, numbersACell, names, &tall))
+		if (names != 0u && !AvPxTall_NameThePlaces(card.cellsX, card.cellsZ, card.sheets, numbersACell, names, &tall, namesMayBeFalls))
 		{
 			return nullptr;
 		}
@@ -665,7 +670,7 @@ namespace
 
 		card.fluxNow = next;
 
-		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next } }, 1, fall, 2))
+		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
 		{
 			return false;
 		}
@@ -850,7 +855,12 @@ namespace
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
 			card.cells = SendTall(device, { &inputs.cells, two ? &inputs.cells1 : nullptr }, 4u, noCell, 0u);
 			card.lips = SendTall(device, { &inputs.lips }, 4u, none, inputs.water ? 15u : 14u);
-			card.next = inputs.next.size() == inputs.cells.size() ? SendTall(device, { &inputs.next, two ? &inputs.next1 : nullptr }, 4u, none, 15u) : nullptr;   // (none for snow; a flux without it is refused, below)
+			card.next = inputs.next.size() == inputs.cells.size() ? SendTall(device, { &inputs.next, two ? &inputs.next1 : nullptr }, 4u, none, 15u, true) : nullptr;   // (none for snow; a flux without it is refused, below)
+			// each cell's landings, beside the table: three names and their sides. No list is made of them yet, so every cell's is none (a fall of its own in
+			// the table would then land nowhere: the fall pass adds only what a landing names)
+			std::vector<float> const noLanding = { -1.0f, -1.0f, -1.0f, 0.0f };
+
+			card.landings = card.next ? SendTall(device, {}, 4u, noLanding, 7u) : nullptr;
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
 			card.doors = (two && card.next && inputs.doors.size() * 4u == inputs.cells.size()) ? SendTall(device, { &inputs.doors }, 1u, noDoor, 0u) : nullptr;
 			card.inputsVersion = inputs.version;

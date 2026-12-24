@@ -1065,7 +1065,7 @@ int main()
 		AName const names[] = { { 5.0f * across + 0.0f, true, "the second sheet's first texel" }, { 8.0f * across + 3.0f, true, "its last" }, { 6.0f * across + 2.0f, true, "one in its middle" },
 			{ -1.0f, false, "no name" }, { 1.0f * across + 2.0f, false, "a first-sheet texel" }, { 4.0f * across + 2.0f, false, "a texel of the empty row" }, { 9.0f * across + 1.0f, false, "a row past the picture" },
 			{ 6.0f * across + 600.0f, false, "a second-sheet row, a column past the map" }, { 6.0f * across + 4.0f, false, "a second-sheet row, the first column past the map" },
-			{ 6.0f * across + 1.5f, false, "a texel and a half" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
+			{ 6.0f * across + 1.5f, false, "a texel and a half" }, { -(6.0f * across + 2.0f + 2.0f), false, "a fall of its own onto the second sheet" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
 		int runs = 0, wrong = 0;
 		std::string first;
 
@@ -1128,8 +1128,247 @@ int main()
 			}
 		}
 
-		Check(have && runs == 13 * 4 * 2 * 2 && wrong == 0, Num((double)runs, 0) + " runs (13 names, each on one side alone, the read and the flow, both readings): a ghost made by what is no name of the second sheet, or not made by one that is, in "
+		Check(have && runs == 14 * 4 * 2 * 2 && wrong == 0, Num((double)runs, 0) + " runs (14 names, each on one side alone, the read and the flow, both readings): a ghost made by what is no name of the second sheet, or not made by one that is, in "
 			+ Num((double)wrong, 0) + first);
+	}
+
+	printf("a fall of its own (a slot that names a cell which does not name back): what the high cell loses, the low cell gets\n");
+	{
+		// An atrium's floor has ONE partner a side; every other floor that falls onto it does so by A FALL OF ITS OWN (snowCard.fxh A SLOT OF THE TABLE): the
+		// high cell's slot names it with the mark -(name + 2), and the low cell is sent its LANDINGS. The fall pass's own code, two sheets of a 4 by 4 map:
+		// the foot (1, 6) with one partner toward +x and three landings (from three cells, each sending on another side). All water in sixty-fourths of a
+		// millimetre, so every sum is exact: the foot's new water must be its own, plus what its partner sent back, plus each landing's very number, less what
+		// it sent; and a high cell gets nothing back from the foot
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardFall.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const across = (float)kAvPxTallNameAcross;
+		int tries = 0, wrongFoot = 0, wrongTop = 0, tookAStranger = 0;
+
+		for (int t = 0; have && t < 200; t++)
+		{
+			auto Of = [t](int sampler, int x, int row, int k) { unsigned h = (unsigned)(t * 7919 + sampler * 104729 + x * 1299709 + row * 15485863 + k * 32452843) * 2654435761u; return (float)((h >> 8) & 0x3FFu) / 64.0f; };
+			// the three high cells, the side each sends on, and the foot's partner
+			static int const topX[3] = { 0, 1, 2 }, topRow[3] = { 1, 2, 1 }, topSide[3] = { 0, 2, 1 };
+			bool const stranger = t % 4 == 3;   // every fourth try: the third high cell's slot names ANOTHER cell: its water is not the foot's to take
+			float const footFalls = -(6.0f * across + 1.0f + 2.0f);
+			ListingSample const pictures = [&Of, footFalls, stranger, across](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const foot = x == 1 && row == 6;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0)        // the water
+				{
+					out[0] = 16.0f + Of(0, x, row, 0);
+				}
+				else if (sampler == 1)   // the cells: a ground everywhere but the empty row, no rain, room for all of it
+				{
+					out[0] = row == 4 ? 0.0f : 1.0f;
+					out[2] = 2000.0f;
+					out[3] = 1000.0f;
+				}
+				else if (sampler == 2)   // what each cell sent on its four sides
+				{
+					for (int k = 0; k < 4; k++) { out[k] = Of(2, x, row, k) / 16.0f; }
+				}
+				else if (sampler == 3)   // the table: the foot's partner toward +x and back; each high cell's fall of its own on its side
+				{
+					out[0] = out[1] = out[2] = out[3] = -1.0f;
+
+					if (foot) { out[0] = 6.0f * across + 2.0f; }
+					if (x == 2 && row == 6) { out[1] = 6.0f * across + 1.0f; }
+
+					for (int l = 0; l < 3; l++)
+					{
+						if (x == topX[l] && row == topRow[l])
+						{
+							out[topSide[l]] = (l == 2 && stranger) ? -(7.0f * across + 3.0f + 2.0f) : footFalls;
+						}
+					}
+				}
+				else if (sampler == 4)   // the landings: the foot's three, and their sides packed
+				{
+					out[0] = foot ? (float)topRow[0] * across + (float)topX[0] : -1.0f;
+					out[1] = foot ? (float)topRow[1] * across + (float)topX[1] : -1.0f;
+					out[2] = foot ? (float)topRow[2] * across + (float)topX[2] : -1.0f;
+					out[3] = foot ? (float)(topSide[0] + 4 * topSide[1] + 16 * topSide[2]) : 0.0f;
+				}
+			};
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, foot, top;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c1"] = ListingNumbers{ 0.0f, 0.2f, 1000.0f, 2.0f };   // water by the flux
+				settings["c2"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+
+				bool ran = ShaderListing_Run(code, settings, pictures, &foot, &why, hard == 1, hard == 1);
+
+				settings["vPos"] = ListingNumbers{ 0.5f, 1.5f, 0.0f, 0.0f };   // the first high cell
+				ran = ran && ShaderListing_Run(code, settings, pictures, &top, &why, hard == 1, hard == 1);
+
+				float sentByFoot = 0.0f, sentByTop = 0.0f;
+
+				for (int k = 0; k < 4; k++)
+				{
+					sentByFoot += Of(2, 1, 6, k) / 16.0f;
+					sentByTop += Of(2, 0, 1, k) / 16.0f;
+				}
+
+				float const landed = Of(2, topX[0], topRow[0], topSide[0]) / 16.0f + Of(2, topX[1], topRow[1], topSide[1]) / 16.0f + (stranger ? 0.0f : Of(2, topX[2], topRow[2], topSide[2]) / 16.0f);
+				float const shouldFoot = 16.0f + Of(0, 1, 6, 0) + Of(2, 2, 6, 1) / 16.0f + landed - sentByFoot;   // (its partner at +x sends it its -x)
+				float const shouldTop = 16.0f + Of(0, 0, 1, 0) - sentByTop;
+
+				tries++;
+				wrongFoot += (ran && foot["oC0"][0] == shouldFoot) ? 0 : 1;
+				wrongTop += (ran && top["oC0"][0] == shouldTop) ? 0 : 1;
+				tookAStranger += (ran && stranger && foot["oC0"][0] != shouldFoot) ? 1 : 0;
+			}
+		}
+
+		Check(have && tries == 400 && wrongFoot == 0, Num((double)tries, 0) + " tries, both readings: the foot's water is its own, its partner's send, each landing's own number and less what it sent, to the bit, in all but " + Num((double)wrongFoot, 0));
+		Check(have && wrongTop == 0, "a high cell gets nothing back down its fall (its water is its own less what it sent): wrong in " + Num((double)wrongTop, 0));
+		Check(have && tookAStranger == 0, "and a landing whose high cell's slot names another cell is not added (every fourth try): taken in " + Num((double)tookAStranger, 0));
+	}
+
+	printf("a fall of its own is never sent up, and the passes that read the table know it\n");
+	{
+		// THE FLUX: a cell at (1, 1) whose side toward +x is a fall of its own onto (2, 6), three metres under it. While the low cell's surface lies under the
+		// high cell's it sends; from the moment that surface stands over its own it sends NOTHING on that side, whatever it sent the step before (a partner
+		// with the same numbers still sends by what it sent before: that is the difference the mark makes). Both steps: the table's and the one that keeps going
+		ShaderListing flux, pairs, read;
+		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &flux) && CompiledListing("#include \"snowCardPairs.psh\"\n", "ps_main", "ps_3_0", &pairs)
+			&& CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &read);
+		float const across = (float)kAvPxTallNameAcross, lowName = 6.0f * across + 2.0f;
+		int runs = 0, wrong = 0;
+		std::string first;
+
+		for (int step = 0; have && step < 2; step++)          // 0 the table's step, 1 the step with a flow that keeps going
+		{
+			for (int drowned = 0; drowned < 2; drowned++)
+			{
+				for (int oneWay = 0; oneWay < 2; oneWay++)
+				{
+					for (int hard = 0; hard < 2; hard++)
+					{
+						float const lowDepth = drowned ? 3300.0f : 50.0f;   // the low cell's ground is 3 m under the high cell's: 3.3 m of water stands 200 mm over the high cell's surface
+						float const slot = oneWay ? -(lowName + 2.0f) : lowName;
+						ListingSample const pictures = [lowDepth, slot](int sampler, float u, float v, float out[4])
+						{
+							int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+							bool const low = x == 2 && row == 6, high = x == 1 && row == 1;
+
+							out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+							if (sampler == 0) { out[0] = low ? lowDepth : (high ? 100.0f : 0.0f); }                                   // the water
+							if (sampler == 1) { out[0] = (low || high) ? 1.0f : 0.0f; out[2] = 10000.0f; out[3] = low ? 4000.0f : 1000.0f; }   // the cells
+							if (sampler == 2) { out[0] = high ? 40.0f : 0.0f; }                                                       // the last step's flux: it was sending 40 mm that way
+							if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (high) { out[0] = slot; } }             // the table
+							if (sampler == 4) { out[0] = high ? 40.0f : 0.0f; }                                                       // the pairs' flows of the last step
+							if (sampler == 5) { out[0] = high ? -100.0f : 0.0f; }                                                     // their kinds: a fall with 100 mm standing at it
+						};
+						std::map<std::string, ListingNumbers> settings, registers;
+						std::string why;
+
+						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+						settings["c1"] = ListingNumbers{ 0.2f, 0.9f, 1000.0f, 0.025f };
+						settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };
+						settings["c3"] = ListingNumbers{ (float)step, 0.02f, 0.0f, 0.0f };
+						settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+						bool const ran = ShaderListing_Run(flux, settings, pictures, &registers, &why, hard == 1, hard == 1);
+						float const sends = ran ? registers["oC0"][0] : -1.0f;
+						// undrowned: it sends, a fall of its own or a partner; drowned: a fall of its own sends nothing (a partner is not asked here: it may)
+						bool const right = ran && (drowned ? (oneWay ? sends == 0.0f : sends >= 0.0f) : sends > 0.0f);
+
+						runs++;
+
+						if (!right)
+						{
+							wrong++;
+							first = first.empty() ? std::string(" (the first: ") + (step ? "the step that keeps going" : "the table's step") + (drowned ? ", the low cell's water over the high cell's" : ", the low cell's water under it")
+								+ (oneWay ? ", a fall of its own" : ", a partner") + ": sent " + Num((double)sends, 3) + ")" : first;
+						}
+					}
+				}
+			}
+		}
+
+		Check(have && runs == 16 && wrong == 0, "the flux, both steps, both readings: a fall of its own sends while the low cell's surface lies under the high cell's and nothing once it stands over it: wrong in " + Num((double)wrong, 0) + first);
+
+		// THE PAIRS' PASS: a fall of its own's flow of the last step is what the cell sent, with NOTHING coming back (what the low cell sent on its own back
+		// side went to its partner); a partner's is what was sent less what came back
+		{
+			float told[2] = { 0.0f, 0.0f };
+			bool ran = have;
+
+			for (int oneWay = 0; oneWay < 2; oneWay++)
+			{
+				float const slot = oneWay ? -(lowName + 2.0f) : lowName;
+				ListingSample const pictures = [slot](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+					bool const low = x == 2 && row == 6, high = x == 1 && row == 1;
+
+					out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+					if (sampler == 0) { out[0] = high ? 7.0f : 0.0f; out[1] = low ? 3.0f : 0.0f; }   // sent: the high cell 7 toward +x; the low cell 3 toward -x
+					if (sampler == 1) { out[0] = (low || high) ? 1.0f : 0.0f; out[3] = low ? 4000.0f : 1000.0f; }
+					if (sampler == 2) { out[0] = (low || high) ? 100.0f : 0.0f; }
+					if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (high) { out[0] = slot; } }
+				};
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c1"] = ListingNumbers{ 0.0f, 1000.0f, 0.0f, 0.0f };   // the flows
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(pairs, settings, pictures, &registers, &why);
+				told[oneWay] = ran ? registers["oC0"][0] : -1.0f;
+			}
+
+			Check(ran && told[0] == 4.0f && told[1] == 7.0f, "the pairs' pass: with a partner the flow is 7 sent less 3 back (" + Num((double)told[0], 1) + "); down a fall of its own it is the 7 sent, nothing back (" + Num((double)told[1], 1) + ")");
+		}
+
+		// WHETHER A POOL MAY STAND (the read's second number): a cell whose one way out is a fall of its own runs off like any other
+		{
+			float stands[2] = { -1.0f, -1.0f };
+			bool ran = have;
+
+			for (int oneWay = 0; oneWay < 2; oneWay++)
+			{
+				float const slot = oneWay ? -(lowName + 2.0f) : -1.0f;
+				ListingSample const pictures = [slot](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+					bool const low = x == 2 && row == 6, high = x == 1 && row == 1;
+
+					out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+					if (sampler == 0 || sampler == 2) { out[0] = (low || high) ? 30.0f : 0.0f; }   // the first ring's picture; the water
+					if (sampler == 1) { out[0] = (low || high) ? 1.0f : 0.0f; out[3] = low ? 4000.0f : 1000.0f; }
+					if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (high) { out[0] = slot; } }
+				};
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c2"] = ListingNumbers{ 1.0f, 1.0f, 0.0f, 0.0f };   // the second ring, with the second number
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(read, settings, pictures, &registers, &why);
+				stands[oneWay] = ran ? registers["oC0"][1] : -1.0f;
+			}
+
+			Check(ran && stands[0] == 1.0f && stands[1] == 0.0f, "the read's \"may a pool stand\": with no way out, yes (" + Num((double)stands[0], 1) + "); with a fall of its own onto a floor 3 m under it, no: its water runs off (" + Num((double)stands[1], 1) + ")");
+		}
 	}
 
 	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");

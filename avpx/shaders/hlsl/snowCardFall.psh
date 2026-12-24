@@ -14,6 +14,8 @@ sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCa
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall (WATER: 1 on real ground; UNDER NOTHING on the back of a ceiling: no rain is made there, and what reaches it drains: card_material.h); b: the most it holds, mm (never 0); a: its ground's y
 sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
 
+sampler2D Landings : register(s4); // WATER with momentum: THE LANDINGS of each cell (snowCard.fxh A SLOT OF THE TABLE): r, g, b the names of up to three cells whose water falls here by a fall of its own (under 0: none); a: the side each sends on, packed (the first + 4 x the second + 16 x the third; a side is 0 toward +x, 1 -x, 2 +z, 3 -z)
+
 float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
 
 float4 Back : register(c2);       // WATER: x: what the back of a ceiling keeps of its water over this step (card_material.h RAIN ONLY WHERE THERE IS SKY); 0: not told, it keeps all
@@ -58,13 +60,41 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
         [unroll] for (int k = 0; k < 4; k++)
         {
-            float2 next = TexelNamed(partner[k]);
+            // (only a PARTNER sends back: a cell this one's water falls to by a fall of its own names another on that side, and what it sends there is theirs)
+            float name = NameInSlot(partner[k]);
+            float2 next = TexelNamed(name);
 
-            if (IsNamed(partner[k], next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
+            if (SlotIsAPartner(partner[k]) && IsNamed(name, next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
             {
                 float4 theirs = tex2Dlod(Flux, AtTexel(next));
                 // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)
                 gets += (k == 0) ? theirs.y : ((k == 1) ? theirs.x : ((k == 2) ? theirs.w : theirs.z));
+            }
+        }
+
+        // THE LANDINGS: what falls here by falls of their own (snowCard.fxh A SLOT OF THE TABLE). Each is the very number its high cell wrote as sent on that
+        // side and takes off its own water in this same pass: one number, read twice, so what one loses the other gets. BEFORE IT ADDS, the cell looks at
+        // the high cell's own slot on that side: it must name THIS cell, with the fall's mark. The game's table promises it; the card does not take the
+        // promise: a landing named wrongly would add water another cell already took
+        float4 landing = tex2Dlod(Landings, AtTexel(cell));
+        float top[3] = { landing.r, landing.g, landing.b };
+        float third = floor(landing.a * (1.0f / 16.0f)), afterThird = landing.a - third * 16.0f, second = floor(afterThird * 0.25f);
+        float sideOf[3] = { afterThird - second * 4.0f, second, third };
+        float fallsToMe = -(cell.y * kNameAcross + cell.x + 2.0f);   // this cell, as a fall of its own names it
+
+        [unroll] for (int l = 0; l < 3; l++)
+        {
+            float2 from = TexelNamed(top[l]);
+
+            if (IsNamed(top[l], from))
+            {
+                float4 there = AtTexel(from);
+                float4 sent = tex2Dlod(Flux, there), slots = tex2Dlod(Next, there);
+                // (the one of four its side picks: each asked alone)
+                float sentHere = sideOf[l] < 0.5f ? sent.x : (sideOf[l] < 1.5f ? sent.y : (sideOf[l] < 2.5f ? sent.z : sent.w));
+                float slotHere = sideOf[l] < 0.5f ? slots.x : (sideOf[l] < 1.5f ? slots.y : (sideOf[l] < 2.5f ? slots.z : slots.w));
+
+                gets += abs(slotHere - fallsToMe) < 0.25f ? sentHere : 0.0f;
             }
         }
 

@@ -48,8 +48,9 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     [unroll] for (int k = 0; k < 4; k++)
     {
         // the partner on this side, whichever sheet it is on (a name that is no texel is none: the table is sent, not trusted)
-        float2 next = TexelNamed(partner[k]);
-        bool onTheMap = IsNamed(partner[k], next);
+        float name = NameInSlot(partner[k]);   // (a partner's name, or the cell a fall of its own lands on: snowCard.fxh A SLOT OF THE TABLE)
+        float2 next = TexelNamed(name);
+        bool onTheMap = IsNamed(name, next);
         float4 there = AtTexel(onTheMap ? next : float2(0.0f, 0.0f));
         float4 other = tex2Dlod(Cells, there);
         float otherRead = tex2Dlod(Depth, there).r;
@@ -63,7 +64,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
         // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
         float mine = max(Sound(sentMe[k]), 0.0f);
-        float theirs = max(Sound(sentBack[kBack[k]]), 0.0f);
+        // (nothing comes back up a fall of its own: what its low cell sent on that side went to another cell)
+        float theirs = SlotIsAPartner(partner[k]) ? max(Sound(sentBack[kBack[k]]), 0.0f) : 0.0f;
         float flow = piped ? mine - theirs : 0.0f;
         // its kind (water_step.h AvPxStep_WetPair, AvPxStep_IsAFall)
         bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;

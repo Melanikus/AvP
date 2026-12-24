@@ -54,9 +54,11 @@ float Stands(float2 cell)
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        float2 next = TexelNamed(partner[k]);
+        // (a cell this one's water falls to by a fall of its own is a neighbour here like any other: its lower surface says the water runs off)
+        float name = NameInSlot(partner[k]);
+        float2 next = TexelNamed(name);
 
-        if (IsNamed(partner[k], next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
+        if (IsNamed(name, next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
         {
             float4 there = AtTexel(next);
             float4 other = tex2Dlod(Cells, there);

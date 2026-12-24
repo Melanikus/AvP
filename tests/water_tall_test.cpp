@@ -176,6 +176,14 @@ int main()
 
 		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &hostile) && hostile[0] == -1.0f && hostile[1] == -1.0f && hostile[2] == -1.0f && hostile[3] == -1.0f, "a number that is none, endless or past any place names nothing");
 
+		// A FALL OF ITS OWN in the table of neighbours: -(place + 2) becomes -(name + 2); in any other list it is none
+		std::vector<float> withFalls = { -2.0f, -16.0f, -31.0f, -32.0f, -1.0f, 14.0f, -3.5f, -1.0e30f }, notATable = withFalls;
+
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &withFalls, true) && withFalls[0] == -2.0f && withFalls[1] == -(2.0f * 1024.0f + 4.0f + 2.0f) && withFalls[2] == -(6.0f * 1024.0f + 4.0f + 2.0f)
+			&& withFalls[3] == -1.0f && withFalls[4] == -1.0f && withFalls[5] == 2.0f * 1024.0f + 4.0f && withFalls[7] == -1.0f,
+			"in the table of neighbours a fall of its own keeps its mark on the name (to place 0: -2; to place 14: -(row 2, x 4, and 2); to the last place 29); one to a place past the last, and one past any number, are none");
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &notATable) && notATable[0] == -1.0f && notATable[1] == -1.0f && notATable[5] == 2.0f * 1024.0f + 4.0f, "in any other list a number under -1 is none");
+
 		std::vector<float> odd(7u, 0.0f), kept = odd;
 
 		Check(!AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, &odd) && odd == kept && !AvPxTall_NameThePlaces(5, 3, 9, 1u, 1u, &odd) && !AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, nullptr), "a list that is not whole cells, or a map that does not fit, is left as it is");

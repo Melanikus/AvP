@@ -389,7 +389,7 @@ int main()
 			"each pass once, in the order: the flux, the flux pictures' swap, the fall, and then an open door's cells let their water fall");
 		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }," }),
 			"the flux reads every sheet's depth and last flux from the one picture of each, from before this step's fall");
-		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next } }" }),
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next }, { 4, card.landings } }" }),
 			"the fall reads this step's flux, every sheet's from the one picture");
 		Check(step.find("card.state =") == std::string::npos && step.find("std::swap") == std::string::npos && step.find("Pass(d3d.snowCardFallEffect, card.state,") == std::string::npos
 			&& ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp").find("&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, material, 1);") != std::string::npos,

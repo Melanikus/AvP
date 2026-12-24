@@ -107,8 +107,10 @@ inline float AvPxTall_NameOfPlace(int cellsX, int cellsZ, int sheets, long long 
 // A LIST'S PLACES MADE NAMES, where it stands (a tall picture's numbers, or one sheet's, about to be sent): numbersACell numbers a cell; which: bit k set when
 // a cell's k-th number is a place's number (a number not marked is left as it is: a lip's hold in mm). A number under 0 stays none; a number that is no whole
 // place of this map (past the last sheet, not a number at all) becomes none: the table is the game's own, and still not trusted. False, and nothing changed,
-// for a map that does not fit or a list that is not whole cells
-inline bool AvPxTall_NameThePlaces(int cellsX, int cellsZ, int sheets, size_t numbersACell, unsigned which, std::vector<float> *numbers)
+// for a map that does not fit or a list that is not whole cells.
+// fallsToo: the list is the table of neighbours, where a number under -1 is A FALL OF ITS OWN, written -(place + 2) (water_under_cover.h MORE FALLS THAN A
+// FOOT HAS SIDES): it is sent as -(the place's name + 2), the same mark on the name (snowCard.fxh A SLOT OF THE TABLE). In any other list such a number is none
+inline bool AvPxTall_NameThePlaces(int cellsX, int cellsZ, int sheets, size_t numbersACell, unsigned which, std::vector<float> *numbers, bool fallsToo = false)
 {
 	if (!numbers || !AvPxTall_Fits(cellsX, cellsZ, sheets) || numbersACell < 1u || numbersACell > 4u || (numbers->size() % numbersACell) != 0u)
 	{
@@ -122,10 +124,13 @@ inline bool AvPxTall_NameThePlaces(int cellsX, int cellsZ, int sheets, size_t nu
 		if ((which >> (i % numbersACell)) & 1u)
 		{
 			float const number = (*numbers)[i];
+			bool const aFall = fallsToo && number <= -2.0f;
+			float const placed = aFall ? -(number + 2.0f) : number;
 			// (asked this way round, a number that is none is no place)
-			bool const aPlace = number >= 0.0f && number < places;
+			bool const aPlace = placed >= 0.0f && placed < places;
+			float const name = aPlace ? AvPxTall_NameOfPlace(cellsX, cellsZ, sheets, (long long)(placed + 0.5f)) : -1.0f;
 
-			(*numbers)[i] = aPlace ? AvPxTall_NameOfPlace(cellsX, cellsZ, sheets, (long long)(number + 0.5f)) : -1.0f;
+			(*numbers)[i] = (aFall && name >= 0.0f) ? -(name + 2.0f) : name;
 		}
 	}
 

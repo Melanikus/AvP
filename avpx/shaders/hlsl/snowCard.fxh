@@ -61,6 +61,25 @@ bool IsNamed(float name, float2 texel)
     return name >= 0.0f && OnTall(texel) && texel.x == floor(texel.x);
 }
 
+// A SLOT OF THE TABLE OF NEIGHBOURS (one of a cell's four sides) says one of three things:
+//   0 or more: the name of the cell's PARTNER on that side, which names it back: one pair, water passes both ways;
+//   -1: none;
+//   under -1: A FALL OF ITS OWN, written -(name + 2): this cell's water falls to the cell named, and that cell does NOT name this one back (its one slot on
+//   that side is another's: an atrium's floor beside three galleries has one partner there, water_under_cover.h MORE FALLS THAN A FOOT HAS SIDES). Its flow
+//   is worked out by the very sum of any fall, with nothing coming back; the low cell is sent its LANDINGS and adds what each sent (snowCardFall.psh).
+// ONE decode for every pass that reads the table, so none takes a fall of its own for "no neighbour" by itself: the name in the slot (under 0: none), and
+// whether the slot is a partner's. What a fall of its own is to each pass: the pairs' pass and the flux: a fall, and what comes back is nothing; the fall
+// pass: the high cell sends and never gets; the read's "may a pool stand": a neighbour like any other (the lower surface counts); the ghost's test: no
+float NameInSlot(float slot)
+{
+    return slot < -1.5f ? -(slot + 2.0f) : slot;
+}
+
+bool SlotIsAPartner(float slot)
+{
+    return slot >= 0.0f;
+}
+
 // THE SHEET A ROW BELONGS TO: how many of the later sheets' first rows the row has reached. By compares and never by a division (a compare of two whole
 // numbers cannot round), and each compare written alone, one number against one: written as four at once the game's shader compiler has dropped one of four
 // sums before (snowPools.fxh AcrossAtAJoin). Eight sheets at most (water_tall.h kAvPxTallMostSheets). tests/compiled_shader_rows_test.cpp runs that compiler's

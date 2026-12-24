@@ -162,8 +162,11 @@ float4 FlowThatKeepsGoing(float2 cell)
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        float2 next = TexelNamed(partner[k]);
-        Place side = PlaceAt(next, IsNamed(partner[k], next));
+        // (the slot: a partner, or a fall of its own to a cell that does not name this one back: snowCard.fxh A SLOT OF THE TABLE)
+        float name = NameInSlot(partner[k]);
+        bool isPartner = SlotIsAPartner(partner[k]);
+        float2 next = TexelNamed(name);
+        Place side = PlaceAt(next, IsNamed(name, next));
         float flowSide[4] = { side.flows.x, side.flows.y, side.flows.z, side.flows.w };
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
         // whether a pipe joins the two at all (the old step's own rule: grounds within the limit, or a drowned step, or an end under cover)
@@ -172,9 +175,14 @@ float4 FlowThatKeepsGoing(float2 cell)
         bool piped = side.has > 0.5f && (abs(side.ground - me.ground) <= Flow.z || drowned || underCover);
         // the two pairs in line with this one: the one across my other side (mine to know), and the one past my partner the same way on (its own number)
         float before = -flowMe[kBack[k]];
-        float after = flowSide[k];
-        bool inLine = kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;
-        float amount = piped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), abs(kindSide[k]), inLine, kindMe[kBack[k]] < 0.0f, kindSide[k] < 0.0f), 0.0f) : 0.0f;
+        // (past a fall of its own there is no pair in line: what the low cell knows of that side is another pair's)
+        float after = isPartner ? flowSide[k] : 0.0f;
+        bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;
+        float amount = piped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;
+
+        // A FALL OF ITS OWN IS NEVER SENT UP: nothing from the moment the low cell's surface stands at or over this one's (y grows down). The low cell has
+        // no slot to send back by, so a flow against the fall could only make water
+        amount = (isPartner || (side.ground - side.depth) > (me.ground - me.depth)) ? amount : 0.0f;
 
         sends[k] = amount;
         inAll += amount;
@@ -219,11 +227,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        // the neighbour's texel, whichever sheet it is on
-        float2 next = TexelNamed(partner[k]);
+        // the neighbour's texel, whichever sheet it is on (a partner's, or the cell a fall of its own lands on: snowCard.fxh A SLOT OF THE TABLE)
+        float name = NameInSlot(partner[k]);
+        float2 next = TexelNamed(name);
         float amount = 0.0f;
 
-        if (IsNamed(partner[k], next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
+        if (IsNamed(name, next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
         {
             float4 there = AtTexel(next);
             float4 other = tex2Dlod(Cells, there);
@@ -251,6 +260,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
                 float cellMm = max(Start.y, 1.0f);
                 float slope = saturate(max(drop, 0.0f) / cellMm);
                 float speed = min(1000.0f * pow(abs(over * 0.001f), 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f), Start.w);
+                // (so nothing is ever sent against the drop: with no slope the friction's speed is nothing. A fall of its own, whose low cell cannot send back,
+                // needs no more than that here: snowCard.fxh A SLOT OF THE TABLE)
                 amount = min(amount, over * speed * Start.z / cellMm);
             }
         }

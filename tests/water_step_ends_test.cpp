@@ -334,16 +334,16 @@ int main()
 			"where it gathers speed it loses the speed's height, each speed a flow over the water standing at its pair and held to the ceiling; the hold on a run's gain is gone");
 		Check(Has(flux, "float down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);") && Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : (down < 0.0f ? max(-after, 0.0f) : 0.0f);"),
 			"two surfaces that are level say so to both ends, and nothing arrives then");
-		Check(Has(flux, "abs(kindMe[kBack[k]]), abs(kindSide[k]), inLine, kindMe[kBack[k]] < 0.0f, kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
+		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
 			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
 		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Sound(Which.x > 0.5f ? kind : flow);")
-			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = flowSide[k];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
+			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = isPartner ? flowSide[k] : 0.0f;") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
 			"a pair's flow of the last step is what one end sent less what the other sent back, written for each cell's four sides by the pass before; the pair behind is the cell's own, the pair past the partner the partner's own");
 		Check(Has(pairs, "bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;")
 			&& Has(pairs, "bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);") && Has(pairs, "float head = max(bedMe + depth, bedOther + otherDepth) - max(bedMe, bedOther);")
 			&& Has(pairs, "float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;")
-			&& Has(flux, "bool inLine = kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
+			&& Has(flux, "bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
 			"what the card keeps of a pair is the header's (the water standing at it, over 0 a wet pair, under 0 a fall), and the weighting asks three wet pairs in line of those numbers");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
 		Check(Has(card, "{ 4, keepsGoing ? card.pairs : nullptr }, { 5, keepsGoing ? card.kinds : nullptr } }, 1, flow, 3))")
