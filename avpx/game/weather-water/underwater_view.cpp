@@ -1299,7 +1299,16 @@ void UnderwaterLineCommand(char *words)
 // (underwater_view.h: the same pictures and numbers the look itself reads, for the rain)
 bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4])
 {
+#ifdef USE_D3D9
 	return depth && cells && mapPlace && mapSize && CardWaterPictures(depth, cells, mapPlace, mapSize, false);   // (the rain falls under the sky: the first sheet)
+#else
+	// the card's water pictures are Direct3D 9's (CardWaterPictures): without them there is none to hand
+	(void)depth;
+	(void)cells;
+	(void)mapPlace;
+	(void)mapSize;
+	return false;
+#endif
 }
 
 namespace
