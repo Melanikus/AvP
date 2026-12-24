@@ -319,6 +319,11 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
 
+// EVERYTHING MAKE FILLS, GIVEN BACK (avpx_weather_buildup.cpp): the lists and tables above, the card's inputs (made false, the version one up), the trails, the snow balls
+// and the level's own numbers. Make calls it first; whoever asked the making for an answer and keeps none of it calls it when it has copied the answer out. It does not free the
+// sky's polygon list (AvPxSkyLevel_Forget, sky_volumes.h): the roofs make that before Make reads it
+void AvPxBuildUp_Forget();
+
 // WHICH OF THE WATER'S TWO SHEETS HOLDS THE WATER ROUND A PLACE (water_under_cover.h AvPxUnderCover_SheetOfPlace): 1 where the place (world units, y down) lies
 // in a cell with a ground under cover and under that cell's first ground by more than `margin`; else 0: also with no map, no second sheet this level, or a
 // place that is no number or off the map. For the look under the water, which asks the sheet the eye is in

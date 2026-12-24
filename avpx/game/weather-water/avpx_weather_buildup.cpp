@@ -2706,7 +2706,12 @@ namespace
 	}
 }
 
-void AvPxBuildUp_Make()
+// EVERYTHING THE MAKING FILLS, GIVEN BACK: the lists and tables this file exports, the card's inputs, the trails, the snow balls, the waves and the level's own numbers (the rate, the
+// card's time, the level's lowest and highest corner, the water's rain, the landings). Make calls it first, so a level made after one with weather (or with none) starts from
+// nothing; and whoever asks the making for an answer and does not want to keep it (flood_survey.h) calls it when it has the answer copied out. What it leaves for the
+// next making to count on: the card's version and the snow balls' version only go UP (a drawer that remembers the last one it saw sees the change), and the sky's
+// polygon list (avpx_rain_roofs_level.cpp: AvPxRain_BuildRoofs makes it before this does and Make reads it, so Make must not free it: AvPxSkyLevel_Forget is its own).
+void AvPxBuildUp_Forget()
 {
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
@@ -2730,11 +2735,55 @@ void AvPxBuildUp_Make()
 	snowDepth.clear();
 	falling.clear();
 	links.clear();
+	landings.clear();
 	AvPxBuildUpTime = 0.0;
 	owed = 0.0;
+	rate = 0.0;
+	meanSnow = 0.0;
+	meanWater = 0.0;
+	kSnowSpread = kSnowSpreadAtAMetre;
+	levelLeastY = 1;
+	levelMostY = 0;
+	waterRainMmPerHour = 0.0;
 	AvPxBuildUpLayers = kAvPxBuildUpNone;
 	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
 	cardMaterialKind = kAvPxCardMaterialSnow;
+
+	// the card's inputs: nothing made, and its version one past what it was when something was (a drawer that remembers the last version it saw sees the change; a card never made has no change to see, so the first making logs the version it always did)
+	{
+		unsigned const nextVersion = AvPxBuildUpCardInputs.version + (AvPxBuildUpCardInputs.made ? 1u : 0u);
+
+		AvPxBuildUpCardInputs = AvPxBuildUpCard();
+		AvPxBuildUpCardInputs.version = nextVersion;
+	}
+
+	cardOwed = 0.0;
+	cardTime = 0.0;
+
+	// the trails and the waves of the bodies in the water
+	AvPxTrail = AvPxTrailMap();
+	trailChange.clear();
+	walkers.clear();
+	waveBodies.clear();
+	waveFrames = 0;
+	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
+
+	// the snow's edge as balls
+	AvPxSnowBalls.clear();
+	AvPxSnowStretches.clear();
+	ballCell.clear();
+	ballLip.clear();
+	ballFootY.clear();
+	ballGrow.clear();
+	ballLeanShare.clear();
+	ballFloorY.clear();
+	ballsFloating = 0;
+	AvPxSnowBallsVersion++;
+}
+
+void AvPxBuildUp_Make()
+{
+	AvPxBuildUp_Forget();
 
 	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
 
@@ -2774,18 +2823,7 @@ void AvPxBuildUp_Make()
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = waterRainMmPerHour > 0.0 ? waterRainMmPerHour * multiplier / 3600.0 : fullDepth * multiplier / 3600.0;   // water on the card: its own rain times the multiplier, as the old line multiplied its full depth
 
-	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged
-	AvPxTrail = AvPxTrailMap();
-	trailChange.clear();
-	walkers.clear();
-	waveBodies.clear();
-	waveFrames = 0;
-	AvPxBuildUpCardInputs.wavesSize = 0;
-	AvPxBuildUpCardInputs.wavesShiftX = AvPxBuildUpCardInputs.wavesShiftZ = 0;
-	AvPxBuildUpCardInputs.wavesOwed = 0.0;
-	AvPxBuildUpCardInputs.bodies.clear();
-	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
-
+	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged (Forget made them empty)
 	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
 	{
 		AvPxTrail.size = kAvPxTrailSize;
@@ -2799,8 +2837,6 @@ void AvPxBuildUp_Make()
 		AvPxTrail.originZ = (int)(std::floor((pz - half) / kAvPxTrailCell) * kAvPxTrailCell);
 		AvPxTrail.version = 1;
 	}
-	meanSnow = 0.0;
-	meanWater = 0.0;
 
 	int64_t const makeStarted = Platform_Ticks();
 	std::vector<AlienWaysPolygon> polygons;

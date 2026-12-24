@@ -532,4 +532,8 @@ void AvPxSkyVolumes_Build();
 // The level's polygons with its doors SHUT (see avpx_rain_roofs_level.cpp): for whoever needs the floors and roofs as they stand while every door is shut
 std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons();
 
+// That list and the doors' shut faces kept with it, given back (empty, and the memory freed): for whoever made them only to ask what the build-up finds (flood_survey.h). The game does not
+// call it: the sky's volumes read the list when they are made, and AvPxRain_BuildRoofs makes it again for the next level
+void AvPxSkyLevel_Forget();
+
 #endif

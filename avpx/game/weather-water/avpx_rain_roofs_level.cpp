@@ -264,6 +264,13 @@ std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons()
 	return skyPolygons;
 }
 
+void AvPxSkyLevel_Forget()
+{
+	std::vector<AlienWaysPolygon>().swap(skyPolygons);
+	std::vector<AlienWaysPolygon>().swap(skyDoorFaces);
+	skyHaveDoorFaces = false;
+}
+
 // The level list with one door in another state: every polygon carrying the door's number is taken out and the faces given are put in (their door number set to it). A door number no polygon
 // carries just adds the faces. The list itself is not changed.
 std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<AlienWaysPolygon> &faces)
