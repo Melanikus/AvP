@@ -1,0 +1,138 @@
+// The test for avpx/game/weather-water/water_tall.h: THE TALL PICTURE, where every sheet of the water lies one under the other with an empty row between.
+// What must hold: the rows of a tall picture and the first row of each sheet; which sheet a row belongs to, and that the rows between sheets belong to none; a
+// place's texel and a texel's place are each other's undoing, for every place of every sheet, and no two places share a texel; a sheet's numbers laid into a
+// tall picture come back out the same and leave the empty rows as they were; and numbers that are no map's, no sheet's or no place's give nothing (Tao 3: a
+// level gives the map's size and a table gives a place). Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the program gives back a
+// non-zero result if any check failed. It runs none of the game.
+
+#include <stdio.h>
+
+#include <set>
+#include <string>
+#include <vector>
+
+#include "water_tall.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+int main()
+{
+	printf("the rows\n");
+	{
+		Check(AvPxTall_Rows(171, 1) == 171 && AvPxTall_Rows(171, 2) == 343 && AvPxTall_Rows(171, 8) == 1375, "a map 171 cells along: one sheet 171 rows, two 343 (one empty row between), eight 1375");
+		Check(AvPxTall_FirstRow(171, 2, 0) == 0 && AvPxTall_FirstRow(171, 2, 1) == 172 && AvPxTall_FirstRow(171, 8, 7) == 1204, "the second sheet starts at row 172, the eighth of eight at 1204");
+		Check(AvPxTall_SheetOfRow(171, 2, 0) == 0 && AvPxTall_SheetOfRow(171, 2, 170) == 0 && AvPxTall_SheetOfRow(171, 2, 171) == -1 && AvPxTall_SheetOfRow(171, 2, 172) == 1 && AvPxTall_SheetOfRow(171, 2, 342) == 1,
+			"rows 0 to 170 are the first sheet's, row 171 is nobody's, rows 172 to 342 the second's");
+		Check(AvPxTall_SheetOfRow(171, 2, 343) == -1 && AvPxTall_SheetOfRow(171, 2, -1) == -1 && AvPxTall_SheetOfRow(171, 1, 171) == -1, "a row past the picture, or before it, is nobody's");
+	}
+
+	printf("a place and its texel\n");
+	{
+		int const cellsX = 5, cellsZ = 3, sheets = 3;
+		std::set<long long> texels;
+		bool back = true, inItsSheet = true;
+
+		for (long long place = 0; place < (long long)cellsX * cellsZ * sheets; place++)
+		{
+			int x = -1, row = -1;
+			bool const found = AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, place, &x, &row);
+
+			back = back && found && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, x, row) == place;
+			inItsSheet = inItsSheet && found && AvPxTall_SheetOfRow(cellsZ, sheets, row) == (int)(place / (cellsX * cellsZ)) && x == (int)(place % cellsX);
+			texels.insert((long long)row * 1000 + x);
+		}
+
+		Check(back && texels.size() == (size_t)(cellsX * cellsZ * sheets), "every one of a small map's 45 places has a texel of its own, and that texel's place is the place again");
+		Check(inItsSheet, "and it lies in its own sheet's rows, at its own x");
+
+		int empties = 0, named = 0;
+
+		for (int row = 0; row < AvPxTall_Rows(cellsZ, sheets); row++)
+		{
+			for (int x = 0; x < cellsX; x++)
+			{
+				long long const place = AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, x, row);
+
+				empties += place < 0 ? 1 : 0;
+				named += place >= 0 ? 1 : 0;
+			}
+		}
+
+		Check(empties == 2 * cellsX && named == 45, "the two empty rows' ten texels are no place's");
+
+		int x = 7, row = 7;
+
+		Check(!AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, -1, &x, &row) && !AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, 45, &x, &row) && x == 7 && row == 7,
+			"a place under nothing, or one past the last, has no texel, and nothing is written");
+		Check(AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, 5, 0) == -1 && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, -1, 0) == -1 && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, 0, 11) == -1,
+			"a texel off the picture's side or past its last row is no place's");
+		Check(!AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, 0, nullptr, &row), "and with nowhere to write, nothing is asked");
+	}
+
+	printf("a map that does not fit\n");
+	{
+		int x = 0, row = 0;
+
+		Check(AvPxTall_Rows(0, 2) == 0 && AvPxTall_Rows(171, 0) == 0 && AvPxTall_Rows(171, 9) == 0 && AvPxTall_Rows(4097, 2) == 0 && AvPxTall_Rows(-3, 2) == 0,
+			"no rows for a map of no length, of a length past the most, or with no sheet or more than eight");
+		Check(AvPxTall_FirstRow(171, 2, 2) == -1 && AvPxTall_FirstRow(171, 2, -1) == -1, "a sheet past the last, or before the first, has no first row");
+		Check(!AvPxTall_TexelOfPlace(0, 3, 2, 0, &x, &row) && !AvPxTall_TexelOfPlace(5, 3, 9, 0, &x, &row) && AvPxTall_PlaceOfTexel(4097, 3, 2, 0, 0) == -1, "and such a map has neither texels nor places");
+	}
+
+	printf("a sheet's numbers laid into the tall picture and taken back\n");
+	{
+		int const cellsX = 4, cellsZ = 3, sheets = 2;
+		std::vector<float> const filler = { 0.0f, 0.0f, 1.0f, 9.0e8f };
+		std::vector<float> tall, first((size_t)cellsX * cellsZ * 4u), second((size_t)cellsX * cellsZ * 4u), out;
+
+		for (size_t i = 0; i < first.size(); i++)
+		{
+			first[i] = (float)i + 1.0f;
+			second[i] = -((float)i + 1.0f);
+		}
+
+		Check(AvPxTall_Start(cellsX, cellsZ, sheets, filler, &tall) && tall.size() == (size_t)cellsX * 7u * 4u, "a tall picture of two sheets of 4 by 3 has 4 by 7 texels");
+		Check(AvPxTall_Lay(first, cellsX, cellsZ, sheets, 0, 4u, &tall) && AvPxTall_Lay(second, cellsX, cellsZ, sheets, 1, 4u, &tall), "each sheet's numbers are laid in");
+
+		bool emptyKept = true;
+
+		for (int x = 0; x < cellsX; x++)
+		{
+			for (size_t k = 0; k < 4u; k++)
+			{
+				emptyKept = emptyKept && tall[((size_t)3 * cellsX + (size_t)x) * 4u + k] == filler[k];
+			}
+		}
+
+		Check(emptyKept, "the empty row between them keeps what it was started with: no ground, a ground's y far from any floor");
+		Check(AvPxTall_Take(tall, cellsX, cellsZ, sheets, 0, 4u, &out) && out == first && AvPxTall_Take(tall, cellsX, cellsZ, sheets, 1, 4u, &out) && out == second, "and each sheet's come back out as they went in");
+		Check(tall[0] == 1.0f && tall[((size_t)4 * cellsX) * 4u] == -1.0f, "the first sheet's first number is the picture's first; the second sheet's is at row 4");
+
+		std::vector<float> wrong((size_t)cellsX * cellsZ * 4u - 1u), kept = tall;
+
+		Check(!AvPxTall_Lay(wrong, cellsX, cellsZ, sheets, 0, 4u, &tall) && !AvPxTall_Lay(first, cellsX, cellsZ, sheets, 2, 4u, &tall) && !AvPxTall_Lay(first, cellsX, cellsZ, sheets, 0, 5u, &tall) && tall == kept,
+			"a sheet's list of the wrong size, a sheet that is none, or five numbers a cell: refused, and the picture as it was");
+		Check(!AvPxTall_Take(wrong, cellsX, cellsZ, sheets, 0, 4u, &out) && out.empty() && !AvPxTall_Take(tall, cellsX, cellsZ, sheets, 2, 4u, &out) && out.empty() && !AvPxTall_Take(tall, cellsX, cellsZ, sheets, 0, 4u, nullptr),
+			"a tall picture of the wrong size, or a sheet that is none: nothing taken");
+		Check(!AvPxTall_Start(cellsX, cellsZ, 9, filler, &tall) && tall.empty() && !AvPxTall_Start(cellsX, cellsZ, sheets, std::vector<float>(), &tall) && !AvPxTall_Start(cellsX, cellsZ, sheets, std::vector<float>(5u, 0.0f), &tall),
+			"and a picture is not started for a map that does not fit, nor with no filler or one of five numbers");
+
+		std::vector<float> one;
+
+		Check(AvPxTall_Start(cellsX, cellsZ, 1, std::vector<float>(1u, 0.0f), &one) && one.size() == (size_t)cellsX * cellsZ, "with ONE sheet the tall picture is the map's own size: nothing changes for snow, or for water with no cover");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed == 0 ? 0 : 1;
+}
