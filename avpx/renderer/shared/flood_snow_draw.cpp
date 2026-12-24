@@ -1897,6 +1897,15 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 	return trailReady;
 }
 
+// WHETHER THE CARD'S FLOOD, SNOW AND WATER CAN BE DRAWN AT ALL: there is a card, and the three effects every frame of them needs were made. They are not when a
+// card refuses one of their shaders (too long for it, or a model it does not take) or a shader file is missing from the game's folder: the frame's draw then
+// returns at once and says so. Whatever READS the card's water for a look of its own (the look under the water, the rain ending at the water:
+// underwater_view.cpp CardWaterPictures) asks this first: the card goes on stepping its water, and a look must not come on over water that is not drawn
+bool AvPxFloodSnow_CanDraw()
+{
+	return d3d.lpD3DDevice != nullptr && d3d.floodEffect != kNullEffectID && d3d.groundSnowEffect != kNullEffectID && d3d.stripEffect != kNullEffectID;
+}
+
 // At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, while the level
 // loads, so the first frames don't pay for it (the ground, its light and picture and the rest took 376 ms on the first frame of Stranded: a hitch you
 // could see). A level with no device or no shaders yet gets them made on its first drawn frame instead, as before.
@@ -1910,9 +1919,9 @@ void AvPxFloodSnow_MakeOnCard()
 		return;   // a level without the flood or the snow: nothing to make
 	}
 
-	if (!device || d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
+	if (!device || !AvPxFloodSnow_CanDraw())
 	{
-		LogString("AvPx flood and snow: nothing made at the level's start (no device or no shaders yet), so its first frame makes it");
+		LogString("AvPx flood and snow: nothing made at the level's start (no device, or their shaders are not there); a frame makes it once they are, and says so if they never are");
 		return;
 	}
 
@@ -3176,7 +3185,7 @@ void AvPxFloodSnow_DrawOnCard()
 		return;
 	}
 
-	if (d3d.floodEffect == kNullEffectID || d3d.groundSnowEffect == kNullEffectID || d3d.stripEffect == kNullEffectID)
+	if (!AvPxFloodSnow_CanDraw())
 	{
 		if (!toldNoEffect)
 		{
