@@ -2,7 +2,8 @@
 // What must hold: a quarter's number taken apart gives the quarter again, for every quarter there can be, exactly in a 32-bit number; on open ground the
 // corners are the place's own sheet's; at a doorway's jamb (a room wider than its door, the yard on one sheet and the room on the other) the table names the
 // cell across the way in, the diagonal by both orders and the cell found the long way round the wall's end, and a reader that blends by the table alone
-// reads ONE height on every line round the jamb; and a table of neighbours that names what is no partner (Tao 3: a level makes it) gives no corner.
+// reads ONE height on every line round the jamb; a table of neighbours that names what is no partner (Tao 3: a level makes it) gives no corner; and a
+// pair that names one way only is counted.
 // Written 2026-12-24 for the AvP port. tests/build.ps1 compiles every tests/*_test.cpp file by itself and runs it; main() returns a non-zero result if any
 // check failed. It runs none of the game.
 
@@ -184,7 +185,7 @@ int main()
 		Check(made && q.towardX == -1 && q.towardZ == -1 && q.diagonalByX == -1 && q.diagonalByZ == -1, "the map's corner cell, its quarter toward the corner: no cell on either side nor across");
 		AvPxCorner_OfCode(codes[(size_t)f.Place(0, 0, 0) * 4u + 1u], &q);
 		Check(made && q.towardX == 0 && q.towardZ == -1 && q.diagonalByX == -1 && q.diagonalByZ == -1 && !q.zTheLongWay, "and its quarter along the edge: the cell beside it, and nothing past the map's edge (no way round an edge)");
-		Check(made && counts.places == 16 && counts.acrossSheets == 0 && counts.theLongWay == 0 && counts.twoDiagonals == 0 && counts.notBeside == 0, "counted: 16 places, nothing across sheets, nothing the long way, no bad partner");
+		Check(made && counts.places == 16 && counts.acrossSheets == 0 && counts.theLongWay == 0 && counts.twoDiagonals == 0 && counts.notBeside == 0 && counts.oneWay == 0, "counted: 16 places, nothing across sheets, nothing the long way, no bad partner, every pair named both ways");
 	}
 
 	printf("a doorway's jamb: the yard on one sheet, a room wider than its door on the other\n");
@@ -224,7 +225,7 @@ int main()
 		AvPxCorner_OfCode(made ? codes[(size_t)Y * 4u + 1u] : -1.0f, &q);
 		Check(made && q.towardX == -1 && !q.xTheLongWay && q.towardZ == 0 && q.diagonalByX == -1 && q.diagonalByZ == -1,
 			"away from the door the wall hides everything: the same cell's quarter toward the wall's far end has no cell toward the wall and none across");
-		Check(made && counts.places == 6 && counts.theLongWay == 2 && counts.notBeside == 0 && counts.acrossSheets == 6 && counts.twoDiagonals == 0, "counted: 6 places, 2 quarters with a corner the long way, 6 with a corner on the other sheet");
+		Check(made && counts.places == 6 && counts.theLongWay == 2 && counts.notBeside == 0 && counts.oneWay == 0 && counts.acrossSheets == 6 && counts.twoDiagonals == 0, "counted: 6 places, 2 quarters with a corner the long way, 6 with a corner on the other sheet, every pair named both ways");
 
 		// ONE HEIGHT ON EVERY LINE ROUND THE JAMB: each line read from its two sides, a millionth of a millimetre of cell apart, at 51 points along it
 		struct Line
@@ -312,13 +313,26 @@ int main()
 			allNone = allNone && codes[c] == 0.0f;
 		}
 
-		Check(made && allNone && counts.notBeside == 3 && counts.places == 0, "a partner that lies somewhere else, the place itself, and a place past the last are no partners (counted: 3), and a number that is none is none: no corner anywhere");
+		Check(made && allNone && counts.notBeside == 4 && counts.places == 0 && counts.oneWay == 0, "a partner that lies somewhere else, the place itself, a number that is none and a place past the last are no partners (counted: 4): no corner anywhere");
 		f.neighbours[(size_t)middle * 4u + 0u] = (float)f.Place(2, 1, 0) + 0.5f;
 		f.neighbours[(size_t)middle * 4u + 3u] = std::numeric_limits<float>::infinity();
 		Check(AvPxCorner_Partner(3, 3, 2, f.neighbours, middle, 0) == -1 && AvPxCorner_Partner(3, 3, 2, f.neighbours, middle, 3) == -1 && AvPxCorner_Partner(3, 3, 2, f.neighbours, middle, 4) == -1
 			&& AvPxCorner_Partner(3, 3, 2, f.neighbours, -1, 0) == -1 && AvPxCorner_Partner(3, 3, 2, f.neighbours, 18, 0) == -1, "a place and a half, an endless number, a fifth side, a place that is none: no partner");
 		f.neighbours[(size_t)middle * 4u + 0u] = (float)f.Place(2, 1, 1);
 		Check(AvPxCorner_Partner(3, 3, 2, f.neighbours, middle, 0) == f.Place(2, 1, 1), "and the cell beside on the OTHER sheet is one");
+
+		// A PAIR THAT NAMES ONE WAY ONLY: the middle cell names the cell beside it on the other sheet, which names nothing back. It is followed, and counted
+		f.neighbours[(size_t)middle * 4u + 1u] = f.neighbours[(size_t)middle * 4u + 2u] = f.neighbours[(size_t)middle * 4u + 3u] = -1.0f;
+
+		std::vector<float> oneWayCodes;
+		AvPxCornerCounts oneWay;
+		AvPxCornerQuarter q;
+		bool const madeOneWay = AvPxCorner_Make(3, 3, 2, f.neighbours, &oneWayCodes, &oneWay);
+
+		AvPxCorner_OfCode(madeOneWay ? oneWayCodes[(size_t)middle * 4u + 1u] : -1.0f, &q);
+		Check(madeOneWay && oneWay.oneWay == 1 && oneWay.notBeside == 0 && q.towardX == 1, "a partner that does not name the place back is still its corner, and is counted: 1");
+		f.neighbours[(size_t)f.Place(2, 1, 1) * 4u + 1u] = (float)middle;
+		Check(AvPxCorner_Make(3, 3, 2, f.neighbours, &oneWayCodes, &oneWay) && oneWay.oneWay == 0, "named back, the count is none");
 
 		std::vector<float> kept(3u, 7.0f);
 

@@ -20,7 +20,10 @@
 // 1.1 and 2.4 mm apart without the long way, and 0.000 with it); tests/water_corner_table_test.cpp runs those six cells through the table.
 //
 // THE TABLE OF NEIGHBOURS IS READ, NOT TRUSTED (Tao 3: a level makes it): a partner must be a whole place of the map and lie SIDE BY SIDE with the place it
-// is a partner of, on the side asked (on any sheet). One that does not is no partner, and is counted. Nothing of the game is in here.
+// is a partner of, on the side asked (on any sheet). One that does not is no partner, and is counted. And every line a reader crosses reads one height
+// only because its two sides find the SAME cells: that rests on each pair naming the other back (A's partner toward +x is B, and B's toward -x is A). A
+// pair that names one way only is still followed (the table is the level's water's, and says where water passes), and counted, so a step at such a place
+// can be traced. Nothing of the game is in here.
 
 #ifndef WATER_CORNER_TABLE_H
 #define WATER_CORNER_TABLE_H
@@ -89,7 +92,8 @@ struct AvPxCornerCounts
 	long long acrossSheets = 0;      // quarters with a corner on another sheet than the place's
 	long long theLongWay = 0;        // quarters with a corner found the long way round
 	long long twoDiagonals = 0;      // quarters whose diagonal is two cells
-	long long notBeside = 0;         // partners the table of neighbours names that are no place, or do not lie beside: taken for none
+	long long notBeside = 0;         // partners the table of neighbours names that are no place (no number at all among them), or do not lie beside: taken for none
+	long long oneWay = 0;            // partners that do not name the place back on the opposite side: followed, and counted
 };
 
 // THE PARTNER OF A PLACE ON ONE SIDE (0 toward +x, 1 toward -x, 2 toward +z, 3 toward -z), by the table of neighbours (four numbers a place, a place's number
@@ -106,8 +110,18 @@ inline long long AvPxCorner_Partner(int cellsX, int cellsZ, int sheets, std::vec
 
 	float const named = neighbours[(size_t)place * 4u + (size_t)side];
 
-	if (!(named >= 0.0f))   // (asked this way round, a number that is none is no partner)
+	if (named < 0.0f)   // none
 	{
+		return -1;
+	}
+
+	if (!(named >= 0.0f))   // (asked this way round: a number that is none. A table that holds one is wrong: counted with the bad partners)
+	{
+		if (notBeside)
+		{
+			(*notBeside)++;
+		}
+
 		return -1;
 	}
 
@@ -200,7 +214,10 @@ inline bool AvPxCorner_Make(int cellsX, int cellsZ, int sheets, std::vector<floa
 
 		for (int side = 0; side < 4; side++)
 		{
-			AvPxCorner_Partner(cellsX, cellsZ, sheets, neighbours, place, side, &found.notBeside);
+			static int const opposite[4] = { 1, 0, 3, 2 };
+			long long const partner = AvPxCorner_Partner(cellsX, cellsZ, sheets, neighbours, place, side, &found.notBeside);
+
+			found.oneWay += (partner >= 0 && AvPxCorner_Partner(cellsX, cellsZ, sheets, neighbours, partner, opposite[side]) != place) ? 1 : 0;
 		}
 
 		found.places += any ? 1 : 0;
