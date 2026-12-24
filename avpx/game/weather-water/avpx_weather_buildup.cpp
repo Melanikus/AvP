@@ -744,6 +744,7 @@ namespace
 		AvPxUnderCoverLinks links;          // the table over them: cells x sheets x 4
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
+		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
 	};
 
 	FloorsKept floorsKept;
@@ -1193,6 +1194,7 @@ namespace
 		floorsKept.floors = floors;
 		floorsKept.links = byFloors;
 		floorsKept.falls = falls;
+		floorsKept.real = real;
 		floorsKept.underSheet.assign(cells, -1);
 
 		for (size_t c = 0; c < cells; c++)
@@ -4768,6 +4770,23 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
 	}
 
 	size_t const c = (size_t)inZ * (size_t)m.cellsX + (size_t)inX;
+
+	// A SHEET A FLOOR, when the card was handed the floors (-dev -rendercardfloors): the cell's own stack, whichever sheets its floors lie on
+	size_t const sheets = (size_t)(floorsKept.floors.sheets > 0 ? floorsKept.floors.sheets : 0);
+
+	if (AvPxCardFloors_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
+	{
+		float floorY[kAvPxUnderCoverMostSheets];
+
+		for (size_t s = 0; s < sheets; s++)
+		{
+			bool const there = floorsKept.floors.has[s].size() == cells && floorsKept.real[s].size() == cells && floorsKept.floors.has[s][c] != 0;
+
+			floorY[s] = there ? floorsKept.real[s][c] : NAN;
+		}
+
+		return AvPxUnderCover_SheetOfPoint(floorY, (int)sheets, y, margin);
+	}
 
 	return AvPxUnderCover_SheetOfPlace(m.open[c] != 0, (double)m.groundY[c], underCover.has1[c] != 0, y, margin);
 }

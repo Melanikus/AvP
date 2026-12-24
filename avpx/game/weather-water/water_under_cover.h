@@ -846,6 +846,51 @@ inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool 
 	return (!hasFirst || !(firstGroundY == firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
 }
 
+// THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or a number that is
+// none where the cell has no floor on it. Going down from the highest floor, the water round a place stands on THE FIRST FLOOR THE PLACE IS NOT UNDER (under: lower
+// than the floor by more than `margin`); a place under every floor of the cell is in the lowest one's water. That floor's sheet; 0 for a cell with no floor,
+// and for a place or a margin that is no number. With a first ground on sheet 0 and a second on sheet 1 it answers as AvPxUnderCover_SheetOfPlace does
+inline int AvPxUnderCover_SheetOfPoint(float const *floorY, int sheets, double placeY, double margin)
+{
+	if (!floorY || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || !(placeY == placeY) || !(margin == margin))
+	{
+		return 0;
+	}
+
+	int answer = -1, lowest = -1;
+
+	// (the floors from the highest down: each time the highest not yet looked at)
+	for (int looked = 0; looked < sheets; looked++)
+	{
+		int next = -1;
+
+		for (int s = 0; s < sheets; s++)
+		{
+			bool const there = floorY[s] == floorY[s];
+			bool const afterLast = lowest < 0 || floorY[s] > floorY[lowest] || (floorY[s] == floorY[lowest] && s > lowest);
+
+			if (there && afterLast && (next < 0 || floorY[s] < floorY[next]))
+			{
+				next = s;
+			}
+		}
+
+		if (next < 0)
+		{
+			break;
+		}
+
+		lowest = next;
+
+		if (answer < 0 && !(placeY > (double)floorY[next] + margin))
+		{
+			answer = next;
+		}
+	}
+
+	return answer >= 0 ? answer : (lowest >= 0 ? lowest : 0);
+}
+
 // How many grounds under cover have no partner on any side: found by the second line, but no water can reach them (a shelf, a ledge in a room, a room behind walls)
 inline long long AvPxUnderCover_Alone(AvPxUnderCoverLinks const &links, std::vector<uint8_t> const &has1)
 {
