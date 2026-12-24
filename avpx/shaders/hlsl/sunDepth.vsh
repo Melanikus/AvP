@@ -1,11 +1,12 @@
-// The sun's shadow picture: where each corner of the level's fixed walls falls as the sun sees it. Written 2026-12-05 for the AvP port.
-// See 3dc/sun_light.h for what the picture is and why the sun has one.
+// sunDepth.vsh: the sun's shadow picture, the vertex half: where each corner of the level's fixed walls falls as the sun sees it. Without it the sun's
+// shadow picture could not be drawn. The pixel half is sunDepth.psh.
+// See avpx/game/weather-water/sun_light.h for what the picture is and why the sun has one.
 //
 // The sun's rays run side by side, so nothing here shrinks with distance: a corner's place on the picture is three plain sums, and the
 // fourth number Direct3D divides by stays 1.
 struct VS_INPUT
 {
-    float3 Position : POSITION;     // in the world: the level's fixed buffer (3dc/static_level.h, StaticVertex)
+    float3 Position : POSITION;     // in the world: the level's fixed buffer (avpx/renderer/shared/static_level.h, StaticVertex)
     float2 Texture  : TEXCOORD0;    // where on its texture this corner is, for the holes in it (sunDepth.psh)
 };
 
@@ -16,7 +17,7 @@ struct VS_OUTPUT
     float  Along    : TEXCOORD0;    // how far along the sun's rays this corner is, from 0 at the level's near end to 1 at its far end
 };
 
-// These go straight into these registers: see SunLight_Draw in 3dc/sun_light.cpp.
+// These go straight into these registers: see SunLight_Draw in avpx/game/weather-water/sun_light.cpp.
 float4 SunView[3] : register(c0);   // SunSums::SunView's three lines: across, up, and along the rays from 0 to 1
 
 

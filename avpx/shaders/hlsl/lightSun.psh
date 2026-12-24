@@ -1,5 +1,5 @@
-// The sun's light on every pixel of the screen. Written 2026-12-05 for the AvP port.
-// See 3dc/sun_light.h for what the sun is here and what its first look leaves out.
+// lightSun.psh: the sun's light on every pixel of the screen, and the sun itself on the sky. Without it the level has no sun: no light, no shade and
+// no disc. See avpx/game/weather-water/sun_light.h for what the sun is here. READ FIRST: sunPass.fxh (what the pass shares), then this head.
 //
 // It reads the same three surface pictures as the other lights (lightShapes.fxh): how far away each pixel is, which way it faces and what
 // colour its texture is. From those it works out two things for a pixel:
@@ -12,7 +12,7 @@
 // What it gives back is added to the frame: the texture's colour times the sun's colour, and under the open sky never less than the shade's share of it. Nothing gets dimmer with distance, because every
 // place in a level is as far from the sun as every other.
 //
-// Everything but the star itself is in sunPass.fxh (since 2026-12-06, modified for the AvP port), shared with lightHole.psh, which
+// Everything but the star itself is in sunPass.fxh, shared with lightHole.psh, which
 // draws a black hole in the star's place: the numbers both read, the ring round the star, the sky round it and the sun's light on the
 // walls. Here are the star's own numbers and its disc. It has almost no room left for more: see THE ROOM LEFT in sunPass.fxh.
 

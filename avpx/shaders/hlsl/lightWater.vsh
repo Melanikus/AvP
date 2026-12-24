@@ -1,10 +1,11 @@
-// AvPx's water LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water
-// with it, if they go to gouraud drawn as now"). See AvPxWater_DrawOnCard in d3d_render.cpp, which uses this only while lights are added per pixel.
+// lightWater.vsh: AvPx's water LIT PER PIXEL, the vertex half (the pixel half is lightWater.psh). It places the water's corners as water.vsh does
+// and hands on where each is and which way the water faces. Without it the lit water would not move with the swells and rings. See
+// AvPxWater_DrawOnCard in avpx/renderer/shared/d3d_render.cpp, which uses this only while lights are added per pixel. READ FIRST: waterWaves.fxh.
 //
 // The same corners as water.vsh, by the same sums (waterWaves.fxh: one wave for both), and for lightWater.psh two things more: where the corner is, in
 // the space the light list's shaders use (lightShapes.fxh: the eye at 0 0 0), and which way the water faces there, from the waves' own slopes
 // (SwellSlope, RingSlope), so its light follows every swell and ring as they are drawn; and the floor's baked light under the corner (FloorBase,
-// below). The colour is the lights' (lightWater.psh). Model 3, as its pixel shader is (its name starts "light": win32/shader_model.h).
+// below). The colour is the lights' (lightWater.psh). Model 3, as its pixel shader is (its name starts "light": avpx/renderer/direct3d9/shader_model.h).
 
 #include "waterWaves.fxh"
 

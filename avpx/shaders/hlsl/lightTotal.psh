@@ -1,4 +1,9 @@
-// Pixel shader input structure
+// lightTotal.psh: adds one light to the total light at each pixel, in two channels: red the lights baked into the walls (which the mask takes out of
+// the picture), green the lights added per pixel. lightShare.psh reads the red (the baked lights' total, to take each blocked light's share out of
+// the picture) and lightOne.psh the green (the per-pixel lights' total, to give each its share). Without it neither could work out what share of
+// the light one light has. READ FIRST: lightShapes.fxh (how one light is worked out).
+
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;

@@ -1,9 +1,9 @@
-// The sun's shadow picture: writes down how far along the sun's rays each wall is. Written 2026-12-05 for the AvP port.
-// See 3dc/sun_light.h. The card's own depth test keeps the nearest wall on each spot, so what stays in the picture is how far each ray
+// sunDepth.psh: the sun's shadow picture: writes down how far along the sun's rays each wall is. Without it the sun would cast no shadows.
+// READ FIRST: avpx/game/weather-water/sun_light.h (what the picture is). The vertex half is sunDepth.vsh. The card's own depth test keeps the nearest wall on each spot, so what stays in the picture is how far each ray
 // got before it met something.
 //
 // A HOLE IN A TEXTURE CASTS NO SHADOW: a cliff top cut out of its texture, the gaps in a grate. The game draws nothing where a texture's
-// alpha is 0 (shaders/surface.psh says how it comes to be exactly that), so the sun's ray goes through there too, and a shadow has the
+// alpha is 0 (avpx/shaders/hlsl/surface.psh says how it comes to be exactly that), so the sun's ray goes through there too, and a shadow has the
 // shape of what is seen. The other lights' shadows are built from whole polygons and can't do this.
 struct PS_INPUT
 {

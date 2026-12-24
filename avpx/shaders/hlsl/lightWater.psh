@@ -1,13 +1,15 @@
-// AvPx's water LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF): every light that reaches the tile, as the lights light the walls beside it.
+// lightWater.psh: AvPx's water LIT PER PIXEL: every light that reaches the tile, as the lights light the walls beside it. Without it the water would be
+// lit only by the game's own per-vertex light, and would not take the lights added per pixel, its glint or (in lightWaterSun.psh) the sun. READ FIRST:
+// lightShapes.fxh (LightShape), then lightWater.vsh (what it hands on).
 //
-// The water can be seen through, so it isn't in the surface pictures the light passes read (3dc/surface_pictures.cpp), and it has no light baked into
+// The water can be seen through, so it isn't in the surface pictures the light passes read (avpx/renderer/direct3d9/surface_pictures.cpp), and it has no light baked into
 // it as a wall has. So it is lit here, on its own, by a table of the lights that reach its tile (ToyShadows_WaterLights in kshape.cpp): the level's
 // own lights with the bake's shape, the game's live lights with its straight fade, and the lights added per pixel this frame with their own looks
 // (a flare's, the player's lamp's cone). Each one is the same sum as on a wall (lightShapes.fxh LightShape), and its wet glint (ShineHere) goes on top,
 // so the light slides over the swells and rings. Nothing blocks a light on the water: no shadow falls on it (as on glass). The picture and the see-through
 // are stock's (lightWater.vsh). Under the lights, the floor's baked light (lightWater.vsh FloorBase) lights the picture, as the level's bake lights
-// the floor around the water (a coarse first version, added 2026-12-05 for the AvP port). The sun is the one light whose shadows fall on the water:
-// see THE SUN ON THE WATER below (modified 2026-12-05 for the AvP port).
+// the floor around the water (a coarse version). The sun is the one light whose shadows fall on the water:
+// see THE SUN ON THE WATER below.
 
 #include "lightShapes.fxh"
 
@@ -23,7 +25,7 @@ struct PS_INPUT
 
 sampler2D Tex0 : register(s0);   // the water's picture, where the game puts it (R_SetTexture 0)
 
-float4 Look          : register(c5);    // how a light looks: x the part with no texture, y the power on dim tones, z its strength (3dc/pixel_look.h)
+float4 Look          : register(c5);    // how a light looks: x the part with no texture, y the power on dim tones, z its strength (avpx/renderer/shared/pixel_look.h)
 float4 LightPlaces[24]  : register(c30);   // each light: x y z, and one over its range (kWaterMostLights in d3d_render.cpp)
 float4 LightColours[24] : register(c54);   // each light: red green blue, times its brightness; and its shape (lightShapes.fxh kShape...)
 int    LightCount    : register(i0) : register(c29);   // how many: i0 repeats the loop this many times, and c29.x stops it there (the compiler wants both)
@@ -33,7 +35,7 @@ int    LightCount    : register(i0) : register(c29);   // how many: i0 repeats t
 // with no sun the game draws the water with this file alone, made without these lines, exactly as before (AvPxWater_DrawOnCard picks which).
 // The water is seen through, so it isn't in the surface pictures the sun's pass over the screen reads (lightSun.psh), and that pass never
 // lights it. Here the water does the same sum itself, at its own place and the way its waves face. The numbers are the ones lightSun.psh
-// reads at c1 to c10, in the same order and the same space, the light list's (3dc/sun_light.h SunLight_ForThisFrame), sent here to c78 to c87,
+// reads at c1 to c10, in the same order and the same space, the light list's (avpx/game/weather-water/sun_light.h SunLight_ForThisFrame), sent here to c78 to c87,
 // after the lights' c30 to c77; the sun's two pictures come on s4 and s5.
 sampler2D SunShadows : register(s4);   // the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 sampler2D SunSky     : register(s5);   // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
