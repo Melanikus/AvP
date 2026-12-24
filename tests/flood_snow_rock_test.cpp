@@ -210,6 +210,13 @@ int main()
 		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, -3000.0f, &y) && y == 0.0f, "under the roof's own height: the deck (a floor at the height asked is not under it)");
 		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, 5.0f, &y) && y == 2500.0f, "under the deck: the yard");
 		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, 2500.0f, &y), "under the yard: none");
+
+		int which = -7, roof = -7, untouched = -7;
+
+		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, -3000.0f, &y, &which) && FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, -10000.0f, &y, &roof) &&
+		      which >= 0 && which < 3 && roof >= 0 && roof < 3 && which != roof && FloodSnow::FloorPlaneY(three[which], 500.0f, 500.0f) == 0.0f && FloodSnow::FloorPlaneY(three[roof], 500.0f, 500.0f) == -3000.0f &&
+		      !FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, 2500.0f, &y, &untouched) && untouched == -7,
+		      "and it says WHICH floor that ground is (the deck's own number, the roof's own); with none found the number is left as it was");
 		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 2500.0f, 500.0f, -10000.0f, &y), "beside the three floors, in a cell they are laid in: none (the place is over no floor)");
 		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 1.0e30f, 500.0f, -10000.0f, &y) && !FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, sqrtf(-1.0f), 500.0f, 0.0f, &y) &&
 		      !FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, sqrtf(-1.0f), &y), "a place off the map, a place that is no number and a height that is no number: none");

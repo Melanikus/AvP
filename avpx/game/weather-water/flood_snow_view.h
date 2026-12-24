@@ -946,9 +946,10 @@ namespace FloodSnow
 
 	// THE HIGHEST GROUND UNDER A POINT (the one water surface's falls ask it: water_faces.h): of the floors laid in the cell the place lies in, those the place is
 	// over, the highest one that lies under underY (y grows down: the least height that is more than underY). False for a place off the map or with no floor
-	// under it there. It looks in the place's own cell alone: a floor is laid in every cell its box meets, so a floor under the place is in that list
+	// under it there. It looks in the place's own cell alone: a floor is laid in every cell its box meets, so a floor under the place is in that list.
+	// whichFloor (may be null): that floor's number in the list
 	inline bool HighestGroundUnder(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, float x, float z, float underY,
-	                               float *y)
+	                               float *y, int *whichFloor = nullptr)
 	{
 		int cx = 0, cz = 0;
 
@@ -983,6 +984,11 @@ namespace FloodSnow
 			{
 				*y = here;
 				found = true;
+
+				if (whichFloor)
+				{
+					*whichFloor = gi;
+				}
 			}
 		}
 

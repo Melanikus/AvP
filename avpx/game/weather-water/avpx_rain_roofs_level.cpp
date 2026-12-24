@@ -1088,6 +1088,15 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		*y = floorY - FloodSnow::kLiftOffFloor;
 		return true;
 	};
+	// (for the log: whether the ground a fall lands on is a ceiling's back, whose water the mesh does not draw: the sheet's foot then ends on a bare floor)
+	auto const landsOnACeilingsBack = [&](AvPxFallCorner const &f) -> bool
+	{
+		float floorY = 0.0f;
+		int which = -1;
+
+		return f.hasLanding && FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, f.landX, f.landZ, f.landY + FloodSnow::kLiftOffFloor - 1.0f, &floorY, &which) && which >= 0 &&
+			AvPxBuildUp_FloorIsACeilingsBack(which);
+	};
 
 	// the wall under a brink's corner: the build-up's walk down the wall whose top edge lies at the corner and looks the corner's way, its pieces turned
 	// from the wall's own way out to the corner's (water_faces.h AvPxFaces_WallAlongWay says how). With no stand-off: a face of the water is kept off its
@@ -1107,6 +1116,13 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	AvPxFacesStats faces;
 
 	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, mayBeBrinks, groundUnder, wallUnder, anyY ? lowestY : 0.0f, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces);
+
+	long long onCeilingsBacks = 0;
+
+	for (size_t column = 0; column + (size_t)kAvPxFacesRows <= falls.size(); column += (size_t)kAvPxFacesRows)
+	{
+		onCeilingsBacks += landsOnACeilingsBack(falls[column]) ? 1 : 0;
+	}
 
 	// the way out of every face, the risers' and the falls': each corner's own
 	std::vector<float> outX, outZ;
@@ -1265,7 +1281,8 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		+ std::to_string(faces.brinks) + " are brinks (" + std::to_string(faces.brinkMm / 1000) + " m), " + std::to_string(faces.openEdges - faces.brinks - faces.refused)
 		+ " are neither (the ground goes on or steps up outside: an edge the mesh did not close, or the line of a cell the field has no place in), " + std::to_string(faces.refused) + " refused, and "
 		+ std::to_string(groundNotLaid) + " times the ground asked for was a floor the mesh does not lay; " + std::to_string(faces.columns) + " columns of "
-		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.noLanding) + " have no ground under them (they end at the level's lowest ground); "
+		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.noLanding) + " have no ground under them (they end at the level's lowest ground), "
+		+ std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "
 		+ std::to_string(faces.corners) + " corners and " + std::to_string(faces.triangles) + " triangles added, " + std::to_string(faces.capped) + " brinks left with no fall for the ground's caps; "
 		+ std::to_string(faces.faceTriangles) + " triangles are a face's (the risers' and the falls'); of the falls' corners " + std::to_string(fallsNoBrinkPlace) + " have no brink's place and "
 		+ std::to_string(fallsNoLandingPlace) + " no landing's place; MEASURED: " + std::to_string(behindWalls) + " brinks (" + std::to_string((long long)(behindMm / 1000.0))
