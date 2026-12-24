@@ -1,7 +1,7 @@
-// lightSkyHoleBody.psh: A BLACK HOLE THAT IS NOT THE MAP'S SUN, on the sky (added 2026-12-14 for the AvP port: two black holes in one
-// system). Drawn in the bodies' pass (3dc/pixel_lights.cpp PixelLights_AddSkyBodies) with the look the Sky Map's ball has (holeLook.fxh):
+// lightSkyHoleBody.psh: A BLACK HOLE THAT IS NOT THE MAP'S SUN, on the sky (a system can hold two black holes). Without it
+// the second hole would be drawn as an ordinary ball. Drawn in the bodies' pass (avpx/renderer/direct3d9/pixel_lights.cpp PixelLights_AddSkyBodies) with the look the Sky Map's ball has (holeLook.fxh):
 // its shadow hides what is behind it, and its disc's light is added. It bends no sky: the sun's pass bends the sky round the map's own
-// hole only. The body's registers, c1 to c7, are the sky's (skyBody.fxh); c16 is this shader's own.
+// hole only. The body's registers, c1 to c7, are the sky's (skyBody.fxh); c16 is this shader's own. READ FIRST: holeLook.fxh (the hole's look).
 
 #include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures
 #include "skyBody.fxh"

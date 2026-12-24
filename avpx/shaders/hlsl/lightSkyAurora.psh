@@ -1,7 +1,8 @@
-// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky (written 2026-12-14 for the AvP port). 3dc/aurora_sums.h
-// says what an aurora is, which worlds have one and where its numbers come from; 3dc/sun_light.cpp (DrawTheAurora) works them out each frame.
+// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky. avpx/game/weather-water/aurora_sums.h
+// says what an aurora is, which worlds have one and where its numbers come from; avpx/game/weather-water/sun_light.cpp (DrawTheAurora) works them out each frame.
+// READ FIRST: HOW A PIXEL FINDS ITS AURORA (below), then THE REGISTERS.
 //
-// HOW IT IS DRAWN (3dc/pixel_lights.cpp, PixelLights_AddAurora): one pass over the whole screen after the star system's bodies, ADDED to the
+// HOW IT IS DRAWN (avpx/renderer/direct3d9/pixel_lights.cpp, PixelLights_AddAurora): one pass over the whole screen after the star system's bodies, ADDED to the
 // frame (the blend ONE / ONE): it gives light and hides nothing, so the stars and the bodies show through it, as they do through a real one.
 // Only on pixels of sky (nothing drawn there), never on the ground or a wall.
 //
@@ -10,9 +11,7 @@
 // place it passes in the shell, from where it goes in at the lower edge to where it comes out at the top: kSteps places along that, each
 // with how much of the oval's light is there, its height's colour and its height's brightness. Low on the sky the look runs a long way
 // through the shell, so the aurora is brighter there, as a real one is near the horizon.
-// (Changed 2026-12-14, a fix: it was the light at only three heights, the lower edge, the middle and the top, and low on the sky those three
-// met the oval at three heights on the screen, so it showed as three bands across the sky; relayed that day: "I see but they look like
-// bands".)
+// (Gathering at only three heights would meet the oval at three heights on the screen, low on the sky, and show as three bands.)
 // THE CURTAINS (ours, picked for the look): the oval's light changes round the pole in fine rays and slower folds, which drift slowly with the
 // clock, and across it in a few thin sheets. The same round-the-pole place at every height gives the same ray, so the rays hang straight
 // down the shell, along the field, and a sheet seen along its length is a curtain: a sharp lower edge, fading up.
@@ -29,7 +28,7 @@ struct PS_INPUT
 
 #include "lightShapes.fxh"
 
-// THE REGISTERS (3dc/sun_light.cpp, DrawTheAurora), every way as the camera sees it, one unit long
+// THE REGISTERS (avpx/game/weather-water/sun_light.cpp, DrawTheAurora), every way as the camera sees it, one unit long
 float4 SkyUp    : register(c1);   // .xyz: which way is up. .w: the world's radius, in km
 float4 Pole     : register(c2);   // .xyz: the way to the field's north pole, from the world's middle. .w: the clock, in seconds, 0 to under 1000
 float4 Noon     : register(c3);   // .xyz: square to the pole, toward the star: round the pole, the noon side. .w: how bright the aurora is drawn

@@ -1,6 +1,6 @@
-// starGlobe.psh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (3dc/star_globe.h says how it is drawn).
-// Written 2026-12-08 for the AvP port; the gas clouds and the sparser, whiter stars added the same day ("Do you see how Aliens movie space
-// looks like, with the gas cloud-looking stuff in the back", and "Match the film").
+// starGlobe.psh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (avpx/renderer/shared/star_globe.h says how it is drawn).
+// Without it a star system would have a plain black sky behind its bodies. READ FIRST: THE GAS CLOUDS and THE STARS below, then THE REGISTERS. The
+// look is matched to the space of the Aliens film: soft gas clouds with sparser, whiter stars over them.
 //
 // The globe is round the eye, so it never comes nearer as the eye moves, and its stars and clouds keep their places as the view turns.
 // Nothing is read from a picture of the sky: everything is made here from the way each pixel looks, and from the system's own number (from
@@ -10,7 +10,7 @@
 // photographs (and in films); to the eye in space they are far too faint to see. Here they are soft blue to violet clouds over a nearly
 // black sky, with brighter streaks along them and darker lanes across them, and the stars drawn over them. Their colours and brightness are
 // matched by measure to the deep navy of the films' space (its clouds' blue mostly a fifth to a third of full, next to no red).
-// How they are made: the noise volume (3dc/star_globe.cpp: random numbers in a small cube of texels, made from a fixed seed, smoothed
+// How they are made: the noise volume (avpx/renderer/direct3d9/star_globe.cpp: random numbers in a small cube of texels, made from a fixed seed, smoothed
 // between texels by the card), read in
 // four layers each twice as fine as the one before, each turned off the cube's lines so no grid shows. The look is squeezed across one
 // way of the sky (kStreakSqueeze), so the clouds run in long streaks, and bent by a slower layer of the same noise, so they are wispy.
@@ -20,8 +20,8 @@
 // cubes, and the cubes the ball passes through are the sky's cells. A cell holds a star or not, and the star's place in it, its brightness
 // and its kind come from numbers made from the cell's place and the system's number (Globe.x). A pixel looks at the eight cells round the
 // nearest corner of its cube, so a star near a cell's edge is drawn whole. The stars are few, and nearly white: each takes only a little of
-// its kind's colour (kTint), from the game's own table of real kinds of star (3dc/star_system.h, StarKindNumber; the Kinds picture,
-// 3dc/star_globe.cpp, says how often each comes), so the clouds carry the colour. Many faint and a few bright, as the night sky has.
+// its kind's colour (kTint), from the game's own table of real kinds of star (avpx/game/weather-water/star_system.h, StarKindNumber; the Kinds picture,
+// avpx/renderer/direct3d9/star_globe.cpp, says how often each comes), so the clouds carry the colour. Many faint and a few bright, as the night sky has.
 
 float4    Globe      : register(c0);   // .x: the system's own number, 0 to 1. .y: cells from the ball's middle to its edge. .z: the share of
                                        // cells that hold a star. .w: one pixel's width on the sky, in radians, at the screen's middle
@@ -30,7 +30,7 @@ float4    Clouds     : register(c4);   // .xyz: where in the noise this system's
 sampler2D Kinds      : register(s0);   // the star kinds' colours, kKindsAcross texels, each kind in as many as how often it comes
 sampler3D Noise      : register(s1);   // the noise volume, kNoiseTexels each way, wrapped at its edges, smoothed between texels
 
-static const float kKindsAcross   = 16.0f;   // the Kinds picture's width (3dc/star_globe.cpp kKindsAcross)
+static const float kKindsAcross   = 16.0f;   // the Kinds picture's width (avpx/renderer/direct3d9/star_globe.cpp kKindsAcross)
 static const float kInCell        = 0.7f;    // a star stays this far inside its cell's middle, so it is never cut at the cell's edge
 static const float kFaintest      = 9.0f;    // the brightness is a number 0 to 1 to this power: many faint stars, few bright
 static const float kBrightest     = 1.4f;    // and times this
@@ -38,7 +38,7 @@ static const float kWidePixels    = 0.5f;    // a faint star's width on the scre
 static const float kWiderBright   = 0.8f;    // how much wider a bright star is drawn, in pixels, as an eye sees a bright light
 static const float kTint          = 0.25f;   // how much of its kind's colour a star takes: the rest is white
 
-static const float  kNoiseTexels   = 32.0f;                               // the noise volume's size each way (3dc/star_globe.cpp kNoiseTexels)
+static const float  kNoiseTexels   = 32.0f;                               // the noise volume's size each way (avpx/renderer/direct3d9/star_globe.cpp kNoiseTexels)
 static const float  kCloudSize     = 3.0f;                                // the largest clouds: texels of noise for one unit of the way
 static const float3 kStreakAcross  = float3(0.36f, 0.80f, 0.48f);         // the way of the sky the clouds are squeezed across (one unit long)
 static const float  kStreakSqueeze = 2.6f;                                // how much: the streaks are that many times longer than wide

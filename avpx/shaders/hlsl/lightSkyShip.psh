@@ -1,9 +1,9 @@
-// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips; the corners are moved by lightSkyShip.vsh). Written 2026-12-14
-// for the AvP port.
+// lightSkyShip.psh: A SHIP IN THE SKY (avpx/game/weather-water/ship_record.h; avpx/game/weather-water/sun_light.cpp, DrawTheShips; the corners are moved by
+// lightSkyShip.vsh): a ship's model, seen far off over the sky. Without it a system's ships would not be seen. READ FIRST: the register
+// list just below.
 //
 // Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship,
-// as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook; changed 2026-12-14, asked that day: "I want the ship lit like the
-// planets"): in the star's colour, the side facing it lit and the other keeping a fiftieth of the light, the line between them soft.
+// as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook): in the star's colour, the side facing it lit and the other keeping a fiftieth of the light, the line between them soft.
 // It is drawn only where the eye sees the sky: on a pixel where nothing of the level was drawn (the frame's colours, alpha under a half, as
 // the bodies of the sky are, skyBody.fxh), above the horizon, and not behind the body it goes round when it is farther than that body.
 // BY DAY the air between the eye and the ship glows, as it does in front of the sky's bodies (lightSkyBody.psh, kDayHides): the ship hides

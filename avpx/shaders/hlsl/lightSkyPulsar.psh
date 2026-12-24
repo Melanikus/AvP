@@ -1,20 +1,19 @@
-// A STAR SYSTEM'S PULSAR ON THE SKY (3dc/sun_light.cpp, THE PULSAR'S OWN LENS; 3dc/pulsar_lens.h has its sums). Written
-// 2026-12-08 for the AvP port, from lightSkyBody.psh's drawing of a star as it was before the eclipse's look was added to that shader: the
-// two together were past the card's 512 steps, so the pulsar is drawn by this shader in every drawing of it, and lightSkyBody.psh draws
-// every other body (3dc/pixel_lights.cpp, PixelLights_AddSkyBodies, picks the shader for each body). The star's drawing is
-// lightSkyBody.psh's, line for line; only its planet's and moon's drawing is gone. It is in pulsarLook.fxh (moved there unchanged on
-// 2026-12-08, so the level editor's Sky Map draws the same pulsar on its ball for it: editorPulsarBall.psh).
+// lightSkyPulsar.psh: A STAR SYSTEM'S PULSAR ON THE SKY (avpx/game/weather-water/sun_light.cpp, THE PULSAR'S OWN LENS; avpx/game/weather-water/pulsar_lens.h has
+// its sums): its disc, its glow and its two turning beams. Without it the pulsar would be drawn by lightSkyBody.psh, which together with the
+// eclipse's look would not fit the card's 512 steps, so the pulsar has this shader in every drawing of it and lightSkyBody.psh draws every other
+// body (avpx/renderer/direct3d9/pixel_lights.cpp, PixelLights_AddSkyBodies, picks the shader for each body). The look itself is in
+// pulsarLook.fxh, which the level editor's Sky Map draws on its ball too (editorPulsarBall.psh). READ FIRST: pulsarLook.fxh, then THE REGISTERS.
 //
 // It is drawn over the whole screen, after the sun's pass (lightSun.psh), and reads the same surface pictures (lightShapes.fxh). On a pixel
 // of sky that looks at the pulsar it gives its light and its beams, and hides what was behind its disc: all of it at night, less through
 // twilight, and nothing by day (kDayHides; the blend: what it gives, plus what is there times one less its alpha). It has NO ECLIPSE'S LOOK:
 // a star about 20 km across hides no sun's disc behind it and draws no corona, ring or glare, so it covers nothing wherever a cover is
-// measured (3dc/sun_light.cpp, CoverWidthOf). On a wall it gives its light on the map (THE OTHER STARS' LIGHT ON THE MAP, below).
+// measured (avpx/game/weather-water/sun_light.cpp, CoverWidthOf). On a wall it gives its light on the map (THE OTHER STARS' LIGHT ON THE MAP, below).
 //
 // THE REGISTERS, the bodies' pass's (lightSkyBody.psh keeps the one list for every part of the pass); this shader reads these, and none of
 // c17 to c21, the eclipse's.
 // Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s4 the sky picture; s8 the second sun's shadow picture.
-// Per body, c1 to c7 (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
+// Per body, c1 to c7 (avpx/game/weather-water/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
 // and how bright it is drawn; c3 up its face, and .w 1 for a star; c4 the sky's up and a giant's bands; c5 for a planet or a moon the way
 // to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
 // c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
@@ -41,9 +40,9 @@ float4 BodyLight  : register(c5);   // .xyz: the way to the star that lights it,
                                     // .w is 1 for the second sun, lit as the sun's rays are with its own shadows (below), else under 1
 float4 BodyColour : register(c6);   // .rgb: its colour, 0 to 1 (a planet's already times its star's). .w: how much of the sky's own light lies in front of it, 0 at night to 1 by day
 float4 BodyAxis   : register(c7);   // .xyz: the way its spin axis points, on its face: across, up, and toward the eye
-                                    // .w, for a STAR: its share of the sun's light on the map (3dc/second_sun.h), 0 for none. Read only for a star
+                                    // .w, for a STAR: its share of the sun's light on the map (avpx/game/weather-water/second_sun.h), 0 for none. Read only for a star
 
-// THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; 3dc/second_sun.h says what each star does and
+// THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; avpx/game/weather-water/second_sun.h says what each star does and
 // works out its share). The sun lights the map in its own pass. THE SECOND SUN, the star giving the most light after it, is lit here exactly as
 // the sun's rays are, with its own shadow picture (THE SECOND SUN CASTS SHADOWS, below). EVERY OTHER STAR adds a soft light with no shadows,
 // only to what is under the open sky: read from the sky picture, the same picture taken straight down, and the same sixteen spots, as the
@@ -64,19 +63,19 @@ static const float kNoDirectionSoft = 0.5f;
 // THE SECOND SUN CASTS SHADOWS (added 2026-12-08 for the AvP port; ruled the same day: "We want both suns to cast shadows", and
 // "like the main sun"). The second brightest star is lit exactly as the sun's rays are (sunPass.fxh SunOnTheSurface): as squarely as a
 // surface faces it, where its own shadow picture says its ray reached, with no soft wrap and no open-sky test, since its picture already holds
-// the roofs. Its picture and numbers, laid out as the sun's (sunPass.fxh SunPicture, ToPicture and Picture; 3dc/sun_light.cpp SecondSunPicture)
+// the roofs. Its picture and numbers, laid out as the sun's (sunPass.fxh SunPicture, ToPicture and Picture; avpx/game/weather-water/sun_light.cpp SecondSunPicture)
 sampler2D SecondSunShadows : register(s8);     // its shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 float4    ToSecondSun[3]   : register(c12);    // from a place to that picture: across it and down it from 0 to 1, and along the rays from 0 to 1
 float4    SecondSunPicture : register(c15);    // .x one texel of it as a distance on it, .y the world units a texel covers, .z the star's width in
                                                // times our sun's (its shadows' edges are as soft), .w the world units its "along" covers
 
-// THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS): the pulsar of a star system whose sun is a black hole is
+// THE PULSAR'S OWN LENS (2026-12-08; avpx/game/weather-water/sun_light.cpp, THE PULSAR'S OWN LENS): the pulsar of a star system whose sun is a black hole is
 // drawn into a picture of its own, then bent by its own lens pass (lightLensBody.psh), so it is never in the frame the hole's pass bends.
 // OwnPicture.x is 1 on that drawing: the body is drawn whatever is in front of the sky (the roof is in front of the screen, not of space)
 // and lights nothing on the map. A star's BodyLight.w carries 2 more on the frame's own drawing of that pulsar: its disc and beams are
 // left to its own picture there, and only its light on the map is drawn
 float4    OwnPicture       : register(c16);
-// OwnPicture.y: the least radius, in pixels, a star is drawn at on that picture (A STAR TOO SMALL TO SEE IS A SMALL BALL, below): 3dc/sun_light.cpp
+// OwnPicture.y: the least radius, in pixels, a star is drawn at on that picture (A STAR TOO SMALL TO SEE IS A SMALL BALL, below): avpx/game/weather-water/sun_light.cpp
 // sends 6 for the pulsar's own picture and 0 on every other drawing, so every other body is drawn as before
 
 // How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
@@ -135,7 +134,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     }
     else
     {
-        // not a star: never sent here (3dc/sun_light.cpp names only a star as the pulsar), so nothing is drawn
+        // not a star: never sent here (avpx/game/weather-water/sun_light.cpp names only a star as the pulsar), so nothing is drawn
         light = float3(0.0f, 0.0f, 0.0f);
     }
 

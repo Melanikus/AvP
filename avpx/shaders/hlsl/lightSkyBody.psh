@@ -1,18 +1,19 @@
-// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). Written 2026-12-08 for the AvP port,
-// ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
+// lightSkyBody.psh: A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (avpx/game/weather-water/star_system.h), as a ball of one
+// colour or wearing its picture, air, clouds and halo. Without it the star system's other bodies would not be seen in the sky, and the other
+// stars would not light the map. READ FIRST: skyBody.fxh (where a pixel is on the body), then THE REGISTERS below.
 //
 // It is drawn over the whole screen once for each body, after the sun's pass (lightSun.psh), and reads the same surface pictures
 // (lightShapes.fxh). On a pixel of sky that looks at the body it gives the body's light, and hides what was behind it: all of it at
 // night, less through twilight, and nothing by day, since the sky's own light lies in front of it (kDayHides; the blend: what it gives,
-// plus what is there times one less its alpha; 3dc/pixel_lights.cpp, PixelLights_AddSkyBodies). On a pixel of sky that looks elsewhere it
+// plus what is there times one less its alpha; avpx/renderer/direct3d9/pixel_lights.cpp, PixelLights_AddSkyBodies). On a pixel of sky that looks elsewhere it
 // gives nothing. On a wall, a planet or a moon gives nothing; a star but the sun gives its light on the map (THE OTHER STARS' LIGHT ON THE
-// MAP, below; added 2026-12-08 for the AvP port, star system slice 5).
-// A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (3dc/pixel_lights.cpp picks the shader for each body).
+// MAP, below).
+// A star system's pulsar is drawn by lightSkyPulsar.psh instead, in every drawing of it (avpx/renderer/direct3d9/pixel_lights.cpp picks the shader for each body).
 //
-// THE REGISTERS, one list for every part of this pass (agreed 2026-12-08: whoever adds to the pass adds their lines here, so it stays whole).
-// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s3 a planet's or a moon's picture and s5 its clouds' (since 2026-12-14); s4 the sky
+// THE REGISTERS, one list for every part of this pass (whoever adds to the pass adds their lines here, so it stays whole).
+// Samplers: s0 to s2 the surface pictures (lightShapes.fxh); s3 a planet's or a moon's picture and s5 its clouds'; s4 the sky
 // picture; s8 the second sun's shadow picture.
-// Per body, c1 to c7 (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
+// Per body, c1 to c7 (avpx/game/weather-water/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 its way and its radius on the card; c2 across its face
 // and how bright it is drawn; c3 up its face, and .w 1 for a star; c4 the sky's up and a giant's bands; c5 for a planet or a moon the way
 // to its star on its face and its dark side's light, and for a STAR what the air leaves of its light (.xyz) and 1 for the second sun (.w);
 // c6 its colour and the day's share; c7 its spin axis, and in .w a STAR's share of the sun's light.
@@ -21,7 +22,7 @@
 // sun's pass left it, and whether it was copied (A NEARER BODY HIDES A FARTHER ONE, below; lightSkyEclipse.psh reads the same two). THE ECLIPSE'S LOOK is drawn
 // by its own pass, lightSkyEclipse.psh, after the body covering the sun most and any other on the sun's disc (its registers there: c19
 // to c21 and s6, sent for every body). The registers for one body, and where a pixel is for it, are in skyBody.fxh, which both read.
-// A planet's or a moon's picture, air, clouds and halo: c28 to c34 per body (since 2026-12-14; listed where they are declared, below).
+// A planet's or a moon's picture, air, clouds and halo: c28 to c34 per body (listed where they are declared, below).
 //
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 
@@ -33,7 +34,7 @@ struct PS_INPUT
 #include "lightShapes.fxh"
 #include "skyBody.fxh"
 
-// THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; 3dc/second_sun.h says what each star does and
+// THE OTHER STARS' LIGHT ON THE MAP (added 2026-12-08 for the AvP port, star system slice 5; avpx/game/weather-water/second_sun.h says what each star does and
 // works out its share). The sun lights the map in its own pass. THE SECOND SUN, the star giving the most light after it, is lit here exactly as
 // the sun's rays are, with its own shadow picture (THE SECOND SUN CASTS SHADOWS, below). EVERY OTHER STAR adds a soft light with no shadows,
 // only to what is under the open sky: read from the sky picture, the same picture taken straight down, and the same sixteen spots, as the
@@ -54,7 +55,7 @@ static const float kNoDirectionSoft = 0.5f;
 // THE SECOND SUN CASTS SHADOWS (added 2026-12-08 for the AvP port; ruled the same day: "We want both suns to cast shadows", and
 // "like the main sun"). The second brightest star is lit exactly as the sun's rays are (sunPass.fxh SunOnTheSurface): as squarely as a
 // surface faces it, where its own shadow picture says its ray reached, with no soft wrap and no open-sky test, since its picture already holds
-// the roofs. Its picture and numbers, laid out as the sun's (sunPass.fxh SunPicture, ToPicture and Picture; 3dc/sun_light.cpp SecondSunPicture)
+// the roofs. Its picture and numbers, laid out as the sun's (sunPass.fxh SunPicture, ToPicture and Picture; avpx/game/weather-water/sun_light.cpp SecondSunPicture)
 sampler2D SecondSunShadows : register(s8);     // its shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 float4    ToSecondSun[3]   : register(c12);    // from a place to that picture: across it and down it from 0 to 1, and along the rays from 0 to 1
 float4    SecondSunPicture : register(c15);    // .x one texel of it as a distance on it, .y the world units a texel covers, .z the star's width in
@@ -66,7 +67,7 @@ float4    SecondSunPicture : register(c15);    // .x one texel of it as a distan
 
 // A PLANET'S OR A MOON'S PICTURE, ITS AIR, ITS CLOUDS AND ITS HALO (added 2026-12-14 for the AvP port; relayed that day: "To see the
 // images of the planets from the preview"): what the editor's Sky Map balls wear, worn here too (skyBodyLook.fxh BodyWears says what each
-// number is). Per body, c28 to c34 (3dc/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
+// number is). Per body, c28 to c34 (avpx/game/weather-water/sun_light.cpp DrawTheSystemsBodies), 0s for a star or a body with none of them
 sampler2D BodyWrap  : register(s3);   // its picture, wrapped round it (2:1: longitude across, latitude down)
 sampler2D CloudWrap : register(s5);   // its clouds' picture, laid out as the picture: how cloudy each place is, in its red
 // c28 on, past the lamp's c25 to c27 (lightShapes.fxh, included above: the two shared them until the move of 2026-12-14)
@@ -87,7 +88,7 @@ float4 HaloLook   : register(c34);    // its halo's colour, and (.w) how far it 
 // disc, it hides all of what is there and shows the sky in its place: the frame as the sun's pass left it, read just outside the sun's disc
 // along the line from its middle (lightSkyEclipse.psh, THE FRAME UNDER THE BODY), so the sky and the sun pass's own light round the sun but none of its disc.
 // By day the rest of the body's face lets the sky through (kDayHides), so its face is one even surface and nothing on it marks the star
-// behind it. Only the body's own drawn disc hides the star; the light on the map is measured on the same drawn discs (3dc/eclipse_sums.h,
+// behind it. Only the body's own drawn disc hides the star; the light on the map is measured on the same drawn discs (avpx/game/weather-water/eclipse_sums.h,
 // what an eclipse is here), so the bright sliver at the body's edge and the light agree. The disc left showing keeps its own brightness
 // (sun_light.cpp, THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER).
 static const float kDayHides = 1.0f;
@@ -95,7 +96,7 @@ static const float kDayHides = 1.0f;
 // A NEARER BODY HIDES A FARTHER ONE, BY DAY TOO (2026-12-14, asked for with two pictures of the ground view: "why the moon behind the planet
 // shows like the plant was transparent?", and "this has been happening for a while"). The bodies are drawn farthest first (StarSystem::SkyAt),
 // so what is behind a body is not only dark space: a farther moon, drawn before it, is there too, and by day kDayHides let all of it through
-// the nearer body's face. So while the frame as the sun's pass left it was copied (FrameCopy.x 1: 3dc/pixel_lights.cpp copies it while a
+// the nearer body's face. So while the frame as the sun's pass left it was copied (FrameCopy.x 1: avpx/renderer/direct3d9/pixel_lights.cpp copies it while a
 // body covers the sun, or two bodies' discs meet, sun_light.h SunLight_BodiesOverlap), a body hides ALL of what is behind its disc and gives
 // back, from the copy, the share of it it let through before: the sky and its glow, with no body in them. Where nothing was drawn behind it
 // the two are the same, so its look by day, through twilight and at night is unchanged; where a farther body was, it is gone. The copy is

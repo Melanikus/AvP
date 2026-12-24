@@ -1,7 +1,7 @@
-// starGlobe.vsh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (3dc/star_globe.h). Written 2026-12-08 for
-// the AvP port.
+// starGlobe.vsh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (avpx/renderer/shared/star_globe.h), the vertex half
+// (the pixel half is starGlobe.psh). Without it the globe would not be placed on the screen.
 //
-// Each corner comes already turned into the eye's view (3dc/star_globe.cpp, by the game's view with up turned over, as the game's own
+// Each corner comes already turned into the eye's view (avpx/renderer/direct3d9/star_globe.cpp, by the game's view with up turned over, as the game's own
 // polygons are). This puts it on the screen with the game's projection, and hands the pixel shader the corner's place in the view. Spread
 // across the face, that place is the way each pixel looks from the eye, which is the view's 0, 0, 0 (starGlobe.psh turns it into the world).
 
