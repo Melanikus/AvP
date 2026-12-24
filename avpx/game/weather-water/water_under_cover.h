@@ -617,15 +617,28 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 // THE GHOSTS' SOURCES (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS says what a ghost is for: where two sheets meet, the mesh of the one reads the
 // other's cell across the way in, so the two are one surface on the line). A GHOST is a cell of a sheet where that cell has NO floor, written each frame as
 // the copy of another sheet's floor at that same cell. Which one, found here once (until 2026-12-24 the card's read pass found it, for a second sheet copying
-// the first; with a sheet a floor a search over the sheets does not fit a pass): a floor of ANOTHER sheet at that cell that is a pair's PARTNER (not a fall
-// of its own: no surface is shared down a fall) of a floor of this sheet, and
+// the first; with a sheet a floor a search over the sheets does not fit a pass): a floor of ANOTHER sheet at that cell that is a pair's PARTNER of a floor
+// of this sheet (lying beside it on the side its slot says; never a fall of its own: no surface is shared down a fall), and
 //   - is the cell's first face under the sky while that partner lies under cover: the ground under a cover reads the yard across the way in, as it always
 //     has (and the yard never reads the room: the join has one side);
-//   - or is of the same kind as its partner (both first faces, or both under cover) and on a LOWER sheet than this one: of two floors under cover that meet
-//     on different sheets, the higher sheet's reads the lower's.
-// With several, the lowest sheet's. sources: for each place (sheet x cells + cell), the place it copies, or -1. False, and the list empty, for lists that
-// are not the map's (the table is cells x sheets x 4 long, as AvPxUnderCover_LinkFloors makes it)
-inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFloors const &floors, std::vector<int32_t> const &next, std::vector<int32_t> *sources)
+//   - or is of the same kind as its partner (both first faces, or both under cover) and of the LARGER part of the two (by its cells; a tie: on the lower
+//     sheet): the smaller part reads the larger, as the room reads the yard: a corridor reads the hall it opens on, whatever their sheets' numbers. (By
+//     floors the ground under the sky lies on several sheets too, so two first faces that are partners on two sheets make a ghost: a lip between two
+//     parts of open ground has one, where today all open ground is one sheet and has none. Far apart, the reader's nearness makes it count for nothing.)
+// WITH SEVERAL, the one the ghost is for: a partner within the limit before one past it (a way in before a fall's foot many metres off: the reader would
+// drop that copy by its height, and the way in that needed one would have none), then the least apart in height from its partner, then the lowest sheet.
+// sources: for each place (sheet x cells + cell), the place it copies, or -1. counts, when given: the ghosts by kind, and the cells that had more than one
+// floor to copy. False, and the list empty, for lists that are not the map's (the table is cells x sheets x 4 long, as AvPxUnderCover_LinkFloors makes it)
+struct AvPxUnderCoverGhostCounts
+{
+	long long skyUnderCover = 0;     // a first face copied onto a sheet under cover (today's ghost: a way in)
+	long long underUnder = 0;        // a floor under cover copied onto another's sheet (two floors under cover that meet on two sheets)
+	long long skySky = 0;            // a first face copied onto another first face's sheet (two parts of open ground on two sheets)
+	long long several = 0;           // ghosts that had more than one floor to copy
+};
+
+inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFloors const &floors, std::vector<int32_t> const &next, double limit, std::vector<int32_t> *sources,
+	AvPxUnderCoverGhostCounts *counts = nullptr)
 {
 	if (!sources)
 	{
@@ -634,28 +647,55 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 
 	sources->clear();
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || floors.sheets < 1 || floors.sheets > kAvPxUnderCoverMostSheets)
+	if (counts)
+	{
+		*counts = AvPxUnderCoverGhostCounts();
+	}
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || floors.sheets < 1 || floors.sheets > kAvPxUnderCoverMostSheets
+		|| !(limit > 0.0) || !(limit < 1e9))
 	{
 		return false;
 	}
 
 	size_t const cells = (size_t)cellsX * (size_t)cellsZ, sheets = (size_t)floors.sheets;
 
-	if (floors.has.size() != sheets || floors.sky.size() != cells || next.size() != cells * sheets * (size_t)kAvPxUnderCoverWays)
+	if (floors.has.size() != sheets || floors.ground.size() != sheets || floors.part.size() != sheets || floors.sky.size() != cells || next.size() != cells * sheets * (size_t)kAvPxUnderCoverWays)
 	{
 		return false;
 	}
 
 	for (size_t s = 0; s < sheets; s++)
 	{
-		if (floors.has[s].size() != cells)
+		if (floors.has[s].size() != cells || floors.ground[s].size() != cells || floors.part[s].size() != cells)
 		{
 			return false;
 		}
 	}
 
+	// how many cells each part has (a part's number is whatever the caller gave: counted by a sorted list, not by a table as long as the largest number)
+	std::vector<int32_t> partsSeen;
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		for (size_t c = 0; c < cells; c++)
+		{
+			if (floors.has[s][c] != 0 && floors.part[s][c] >= 0)
+			{
+				partsSeen.push_back(floors.part[s][c]);
+			}
+		}
+	}
+
+	std::sort(partsSeen.begin(), partsSeen.end());
+
+	auto sizeOf = [&](int32_t part)
+	{
+		return part < 0 ? (long long)0 : (long long)(std::upper_bound(partsSeen.begin(), partsSeen.end(), part) - std::lower_bound(partsSeen.begin(), partsSeen.end(), part));
+	};
 	// (whether a place is its cell's first face under the sky)
 	auto isSky = [&](size_t sheet, size_t cell) { return floors.sky[cell] >= 0 && (size_t)floors.sky[cell] == sheet; };
+	static int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
 
 	sources->assign(cells * sheets, kAvPxUnderCoverNone);
 
@@ -668,30 +708,69 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 				continue;   // (a cell with a floor of its own on this sheet is no ghost)
 			}
 
-			for (size_t from = 0; from < sheets && (*sources)[s * cells + c] == kAvPxUnderCoverNone; from++)
+			int best = -1, floorsToCopy = 0;
+			bool bestWithin = false, bestSky = false, bestPartnerSky = false;
+			double bestApart = 0.0;
+
+			for (size_t from = 0; from < sheets; from++)
 			{
 				if (from == s || floors.has[from][c] == 0)
 				{
 					continue;
 				}
 
+				bool counted = false;
+
 				for (int side = 0; side < kAvPxUnderCoverWays; side++)
 				{
 					int32_t const partner = next[(from * cells + c) * 4u + (size_t)side];
+					long long const x = (long long)(c % (size_t)cellsX) + stepX[side], z = (long long)(c / (size_t)cellsX) + stepZ[side];
 
-					// (a partner on THIS sheet, a place of the map with a floor: the table is the level's, and read with care)
-					if (partner < 0 || (size_t)partner >= cells * sheets || (size_t)partner / cells != s || floors.has[s][(size_t)partner % cells] == 0)
+					// (a partner on THIS sheet, a place of the map with a floor, lying beside on the side asked: the table is the level's, and read with care)
+					if (partner < 0 || (size_t)partner >= cells * sheets || (size_t)partner / cells != s || x < 0 || x >= cellsX || z < 0 || z >= cellsZ
+						|| (size_t)partner % cells != (size_t)z * (size_t)cellsX + (size_t)x || floors.has[s][(size_t)partner % cells] == 0)
 					{
 						continue;
 					}
 
-					bool const fromSky = isSky(from, c), partnerSky = isSky(s, (size_t)partner % cells);
+					size_t const partnerCell = (size_t)partner % cells;
+					bool const fromSky = isSky(from, c), partnerSky = isSky(s, partnerCell);
+					long long const fromSize = sizeOf(floors.part[from][c]), partnerSize = sizeOf(floors.part[s][partnerCell]);
+					bool const allowed = (fromSky && !partnerSky) || (fromSky == partnerSky && (fromSize > partnerSize || (fromSize == partnerSize && from < s)));
 
-					if ((fromSky && !partnerSky) || (fromSky == partnerSky && from < s))
+					if (!allowed)
 					{
-						(*sources)[s * cells + c] = (int32_t)(from * cells + c);
-						break;
+						continue;
 					}
+
+					double const apart = fabs((double)floors.ground[from][c] - (double)floors.ground[s][partnerCell]);
+					bool const within = apart <= limit;   // (a height that is no number is within nothing, and last)
+
+					floorsToCopy += counted ? 0 : 1;
+					counted = true;
+
+					// better: within the limit before past it; then the nearer; then (the sheets are walked upward) the one found first
+					if (best < 0 || (within && !bestWithin) || (within == bestWithin && apart < bestApart))
+					{
+						best = (int)from;
+						bestWithin = within;
+						bestApart = apart == apart ? apart : 1e30;
+						bestSky = fromSky;
+						bestPartnerSky = partnerSky;
+					}
+				}
+			}
+
+			if (best >= 0)
+			{
+				(*sources)[s * cells + c] = (int32_t)((size_t)best * cells + c);
+
+				if (counts)
+				{
+					counts->skyUnderCover += (bestSky && !bestPartnerSky) ? 1 : 0;
+					counts->underUnder += (!bestSky && !bestPartnerSky) ? 1 : 0;
+					counts->skySky += (bestSky && bestPartnerSky) ? 1 : 0;
+					counts->several += floorsToCopy > 1 ? 1 : 0;
 				}
 			}
 		}

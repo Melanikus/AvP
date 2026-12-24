@@ -506,8 +506,8 @@ int main()
 		Check(Has(pools, "return min(max(v, (rows.y + 0.5f) * rows.z), (rows.y + rows.x - 0.5f) * rows.z);") && held == 3 && Has(pools, "HoldToSheet(corner.y + size.w, rows)")
 			&& !Has(pools, "float4(low + float2(0.0f, size.w), 0.0f, 0.0f)") && !Has(pools, "float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)"),
 			"the depth's, the depth on the ground's, the pool's level's and the flow's readers each hold their taps to the sheet, by the middles of its first and last row, and none reads a tap past it unheld");
-		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && named && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
-			&& Has(read, "return Ring.x > 0.5f && Ring.z > 0.5f && named && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
+		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && named && abs(its.x - cell.x) < 0.25f && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
+			&& Has(read, "return Ring.x > 0.5f && Ring.z > 0.5f && named && abs(its.x - cell.x) < 0.25f && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;")
 			&& Has(flowPass, "float source = tex2Dlod(Ghosts, at).r;") && Has(read, "float source = tex2Dlod(Ghosts, AtTexel(cell)).r;") && shared.find("CardGhostAt") == std::string::npos,
 			"which cells are ghosts is one test for the pass that copies the level and the pass that copies the flow");
 	}
@@ -533,7 +533,7 @@ int main()
 		Check(Has(pools, "static const float kRunReach = 1500.0f, kRunPast = 2000.0f;")
 			&& Has(pools, "float4 wet = across * itsOwn * step(kRunWater, depth) * saturate((kRunPast - abs(floorY - ground)) / (kRunPast - kRunReach));"), "a run's cells are those within the run's reach of the place's floor, by the header's two numbers");
 		Check(Has(pools, "return step(0.25f, third) * step(third, 0.75f);") && Has(read, "copy = float4(water, stands, 0.5f, 0.0f);")
-			&& Has(ReadSourceFile("avpx/game/weather-water/water_under_cover.h"), "if ((fromSky && !partnerSky) || (fromSky == partnerSky && from < s))"),
+			&& Has(ReadSourceFile("avpx/game/weather-water/water_under_cover.h"), "bool const allowed = (fromSky && !partnerSky) || (fromSky == partnerSky && (fromSize > partnerSize || (fromSize == partnerSize && from < s)));"),
 			"a ghost is the read picture's third number at 0.5, written by the read pass for a cell the game names a source for (a picture of one number reads 1 there: no ghost)");
 		Check(Has(pools, "away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
 			&& Has(pools, "return across * lerp(own, 1.0f, ghost);"), "the join's sum: the cells that are no ghost keep none of their share on a ghost's square and all of it half a cell off, the ghosts keep theirs");

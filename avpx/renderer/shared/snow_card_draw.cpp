@@ -903,16 +903,20 @@ namespace
 
 				floors.sheets = card.sheets;
 				floors.has.assign(sheets, std::vector<uint8_t>(cells, 0));
+				floors.ground.assign(sheets, std::vector<float>(cells, 0.0f));
+				floors.part.assign(sheets, std::vector<int32_t>(cells, -1));   // (two sheets know no parts: none is larger than another)
 				floors.sky.assign(cells, -1);
 
 				for (size_t c = 0; c < cells; c++)
 				{
 					floors.has[0][c] = inputs.cells[c * 4u] > 0.5f ? 1 : 0;
+					floors.ground[0][c] = inputs.cells[c * 4u + 3u];
 					floors.sky[c] = floors.has[0][c] ? 0 : -1;   // (two sheets: the first is the ground under the sky's)
 
 					if (two)
 					{
 						floors.has[1][c] = inputs.cells1[c * 4u] > 0.5f ? 1 : 0;
+						floors.ground[1][c] = inputs.cells1[c * 4u + 3u];
 					}
 				}
 
@@ -924,7 +928,8 @@ namespace
 					table[i] = (partner >= 0.0f && partner < (float)(cells * sheets)) ? (int32_t)partner : kAvPxUnderCoverNone;
 				}
 
-				if (AvPxUnderCover_GhostSources(card.cellsX, card.cellsZ, floors, table, &sources) && sources.size() == cells * sheets)
+				// (the limit is the pipe's: a source within it is taken before one past it; and held to at least a millimetre, so a level with none still has sources)
+				if (AvPxUnderCover_GhostSources(card.cellsX, card.cellsZ, floors, table, std::max(1.0, (double)inputs.stepUp), &sources) && sources.size() == cells * sheets)
 				{
 					for (size_t i = 0; i < sources.size(); i++)
 					{

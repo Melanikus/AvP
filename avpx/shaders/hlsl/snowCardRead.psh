@@ -90,8 +90,9 @@ bool Ghost(float2 cell, out float4 copy)
     float2 its = named ? from : float2(0.0f, 0.0f);
     float water = max(Sound(tex2Dlod(From, AtTexel(its)).r), 0.0f), stands = saturate(SoundOr(Stands(its), 1.0f));
     copy = float4(water, stands, 0.5f, 0.0f);
-    // (the game names the source; the card looks that this cell has no ground of its own and the source has one)
-    return Ring.x > 0.5f && Ring.z > 0.5f && named && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
+    // (the game names the source; the card looks that this cell has no ground of its own, that the source has one, and that the source lies in this
+    // cell's own column: a source is the same cell in plan on another sheet. That it is the same z on its sheet is the game's to hold: its rows do)
+    return Ring.x > 0.5f && Ring.z > 0.5f && named && abs(its.x - cell.x) < 0.25f && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0

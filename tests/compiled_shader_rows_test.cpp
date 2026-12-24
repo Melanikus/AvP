@@ -1068,7 +1068,7 @@ int main()
 	printf("a ghost is made only by a source that is one, in the read and in the flow\n");
 	{
 		// The game names each ghost's source (water_under_cover.h AvPxUnderCover_GhostSources); the card writes the copy only when the name IS a cell of the
-		// picture, the cell itself has no ground and the source has one. The list is the game's own, and still not trusted. Two sheets of a 4 by 4 map (rows 0
+		// picture in the ghost's own column, the cell itself has no ground and the source has one. The list is the game's own, and still not trusted. Two sheets of a 4 by 4 map (rows 0
 		// to 3, the empty row 4, rows 5 to 8); every cell a ground but (1, 6), (3, 3) and the empty row. The read marks a ghost 0.5 in its third number; the
 		// flow gives a ghost its source's net flow (the first sheet's cells sent a net of 7 along x and 4 along z) and a cell with no ground nothing
 		ShaderListing readCode, flowCode;
@@ -1076,7 +1076,8 @@ int main()
 		float const across = (float)kAvPxTallNameAcross, none = std::numeric_limits<float>::quiet_NaN();
 		// (the source named for the cell (1, 6), and whether it makes the ghost)
 		struct AName { float name; bool ghost; char const *what; };
-		AName const names[] = { { 1.0f * across + 1.0f, true, "the cell over it on the first sheet" }, { 0.0f * across + 0.0f, true, "the picture's first cell" }, { 2.0f * across + 3.0f, true, "another cell with a ground" },
+		AName const names[] = { { 1.0f * across + 1.0f, true, "the cell over it on the first sheet" }, { 2.0f * across + 1.0f, true, "another cell of its own column (the row is the game's to hold)" }, { 0.0f * across + 0.0f, false, "a cell of another column" },
+			{ 2.0f * across + 3.0f, false, "another cell of another column" },
 			{ -1.0f, false, "none" }, { 3.0f * across + 3.0f, false, "a cell with no ground" }, { 6.0f * across + 1.0f, false, "the cell itself" }, { 4.0f * across + 2.0f, false, "a cell of the empty row" },
 			{ 9.0f * across + 1.0f, false, "a row past the picture" }, { 1.0f * across + 600.0f, false, "a column past the map" }, { 1.0f * across + 1.5f, false, "a texel and a half" },
 			{ -(1.0f * across + 1.0f + 2.0f), false, "a fall's mark on a name" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
@@ -1146,7 +1147,7 @@ int main()
 			}
 		}
 
-		Check(have && runs == 14 * 2 * 2 * 2 && wrong == 0 && withAGround == runs / 2, Num((double)runs, 0) + " runs (14 sources named, the read and the flow, both readings, a cell with no ground and one with its own): a ghost made by what is no source, or for a cell with a ground, or not made by a source that is one, in "
+		Check(have && runs == 15 * 2 * 2 * 2 && wrong == 0 && withAGround == runs / 2, Num((double)runs, 0) + " runs (15 sources named, the read and the flow, both readings, a cell with no ground and one with its own): a ghost made by what is no source, or for a cell with a ground, or not made by a source that is one, in "
 			+ Num((double)wrong, 0) + first);
 	}
 

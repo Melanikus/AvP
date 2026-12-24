@@ -536,7 +536,7 @@ int main()
 			// THE GHOSTS, as the card's read pass told them for two sheets: a cell with no ground under cover whose open ground is paired with a place of the
 			// second sheet is the second sheet's copy of that open ground; the first sheet has none. The sources found for any sheets must be those
 			std::vector<int32_t> sources;
-			bool const found = both && AvPxUnderCover_GhostSources(cellsX, cellsZ, floors, newer.next, &sources);
+			bool const found = both && AvPxUnderCover_GhostSources(cellsX, cellsZ, floors, newer.next, 1000.0, &sources);
 			bool same = found && sources.size() == cells * 2u;
 
 			for (size_t c = 0; same && c < cells; c++)
@@ -552,7 +552,9 @@ int main()
 
 				bool const ghost = !has1[c] && open0[c] && toTheSecond;
 
-				same = sources[c] == kAvPxUnderCoverNone && sources[cells + c] == (ghost ? (int32_t)c : kAvPxUnderCoverNone);
+				// (and a source, where there is one, is the same cell on another sheet: the card looks only at its column)
+				same = sources[c] == kAvPxUnderCoverNone && sources[cells + c] == (ghost ? (int32_t)c : kAvPxUnderCoverNone)
+					&& (sources[cells + c] == kAvPxUnderCoverNone || (size_t)sources[cells + c] % cells == c);
 				ghosts += ghost ? 1 : 0;
 			}
 
@@ -676,33 +678,87 @@ int main()
 		{
 			AvPxUnderCoverFloors wayIn = Stack(3, { 0, 2 });
 			std::vector<int32_t> sources;
+			AvPxUnderCoverGhostCounts ghostCounts;
 
 			Floor(wayIn, 0, 0, 0.0f);       // the yard's cell: its first face, on sheet 0
 			Floor(wayIn, 2, 1, -3000.0f);   // the next cell: a roof, its first face, on sheet 2
 			Floor(wayIn, 1, 1, 100.0f);     // and the room's floor under it, on sheet 1, level with the yard
-			Check(AvPxUnderCover_LinkFloors(2, 1, wayIn, 1000.0, Clear, &links, &falls) && At(links, 0, 0, 0) == 1 * 2 + 1 && AvPxUnderCover_GhostSources(2, 1, wayIn, links.next, &sources)
-				&& sources.size() == 6u && sources[1 * 2 + 0] == 0 * 2 + 0 && sources[0 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 0] == kAvPxUnderCoverNone,
+			Check(AvPxUnderCover_LinkFloors(2, 1, wayIn, 1000.0, Clear, &links, &falls) && At(links, 0, 0, 0) == 1 * 2 + 1 && AvPxUnderCover_GhostSources(2, 1, wayIn, links.next, 1000.0, &sources, &ghostCounts)
+				&& sources.size() == 6u && sources[1 * 2 + 0] == 0 * 2 + 0 && sources[0 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 0] == kAvPxUnderCoverNone && ghostCounts.skyUnderCover == 1
+				&& ghostCounts.underUnder == 0 && ghostCounts.skySky == 0 && ghostCounts.several == 0,
 				"a way in: the room's sheet has a ghost at the yard's cell, the copy of the yard; the yard's sheet has none at the room's cell (the yard never reads the room)");
 
-			// TWO FLOORS UNDER COVER THAT MEET ON DIFFERENT SHEETS (a corridor on sheet 2 meeting a hall on sheet 1): the higher sheet's reads the lower's
-			AvPxUnderCoverFloors meet = Stack(3, { 0, 0 });
+			// TWO FLOORS UNDER COVER THAT MEET ON DIFFERENT SHEETS (a corridor meeting a hall): THE SMALLER PART READS THE LARGER, whatever their sheets'
+			// numbers. A map 3 by 1: the hall is two cells (part 5), the corridor one (part 6); first the hall on sheet 1 and the corridor on sheet 2
+			auto MeetOf = [&](int hallSheet, int corridorSheet)
+			{
+				AvPxUnderCoverFloors f;
 
-			Floor(meet, 0, 0, -5000.0f);
-			Floor(meet, 0, 1, -5000.0f);
-			Floor(meet, 1, 0, 0.0f);   // the hall
-			Floor(meet, 2, 1, 0.0f);   // the corridor
-			Check(AvPxUnderCover_LinkFloors(2, 1, meet, 1000.0, Clear, &links, &falls) && At(links, 1, 0, 0) == 2 * 2 + 1 && AvPxUnderCover_GhostSources(2, 1, meet, links.next, &sources)
-				&& sources[2 * 2 + 0] == 1 * 2 + 0 && sources[1 * 2 + 1] == kAvPxUnderCoverNone,
-				"two floors under cover that meet on different sheets: the higher sheet has the ghost (the corridor's sheet copies the hall's cell), the lower none");
+				f.sheets = 3;
+				f.has.assign(3u, std::vector<uint8_t>(3u, 0));
+				f.ground.assign(3u, std::vector<float>(3u, 0.0f));
+				f.part.assign(3u, std::vector<int32_t>(3u, -1));
+				f.sky = { 0, 0, 0 };
+
+				for (int c = 0; c < 3; c++)
+				{
+					f.has[0][(size_t)c] = 1;   // a roof over all three, 5 m up
+					f.ground[0][(size_t)c] = -5000.0f;
+					f.part[0][(size_t)c] = 1;
+				}
+
+				f.has[(size_t)hallSheet][0] = f.has[(size_t)hallSheet][1] = 1;
+				f.part[(size_t)hallSheet][0] = f.part[(size_t)hallSheet][1] = 5;
+				f.has[(size_t)corridorSheet][2] = 1;
+				f.part[(size_t)corridorSheet][2] = 6;
+				return f;
+			};
+			auto At3 = [](AvPxUnderCoverLinks const &l, int sheet, int cell, int side) { return l.next[((size_t)sheet * 3u + (size_t)cell) * 4u + (size_t)side]; };
+			AvPxUnderCoverFloors meet = MeetOf(1, 2);
+
+			Check(AvPxUnderCover_LinkFloors(3, 1, meet, 1000.0, Clear, &links, &falls) && At3(links, 1, 1, 0) == 2 * 3 + 2 && AvPxUnderCover_GhostSources(3, 1, meet, links.next, 1000.0, &sources, &ghostCounts)
+				&& sources[2 * 3 + 1] == 1 * 3 + 1 && sources[1 * 3 + 2] == kAvPxUnderCoverNone && ghostCounts.underUnder == 1 && ghostCounts.skyUnderCover == 0,
+				"a corridor (one cell) meeting a hall (two): the corridor's sheet has the ghost, the copy of the hall's cell; the hall's sheet has none");
+			meet = MeetOf(2, 1);
+			Check(AvPxUnderCover_LinkFloors(3, 1, meet, 1000.0, Clear, &links, &falls) && At3(links, 2, 1, 0) == 1 * 3 + 2 && AvPxUnderCover_GhostSources(3, 1, meet, links.next, 1000.0, &sources)
+				&& sources[1 * 3 + 1] == 2 * 3 + 1 && sources[2 * 3 + 2] == kAvPxUnderCoverNone,
+				"and the same with the two on each other's sheets: still the corridor's sheet that reads the hall (the smaller part reads the larger, not the higher sheet the lower)");
+
+			// WITH SEVERAL FLOORS TO COPY: a cell with no floor on sheet 3, where a floor on sheet 1 is a fall's top (its partner on sheet 3 is 4 m under
+			// it) and a floor on sheet 2 lies level with that same partner. The lowest sheet's is the fall's; the one the ghost is for is the level one
+			{
+				AvPxUnderCoverFloors f;
+				std::vector<int32_t> table(2u * 4u * 4u, kAvPxUnderCoverNone);
+
+				f.sheets = 4;
+				f.has.assign(4u, std::vector<uint8_t>(2u, 0));
+				f.ground.assign(4u, std::vector<float>(2u, 0.0f));
+				f.part.assign(4u, std::vector<int32_t>(2u, -1));
+				f.sky = { -1, -1 };
+				f.has[3][1] = 1; f.ground[3][1] = 4000.0f;    // sheet 3's floor, in the next cell
+				f.has[1][0] = 1; f.ground[1][0] = 0.0f;       // this cell: a floor 4 m over it (a fall's top)
+				f.has[2][0] = 1; f.ground[2][0] = 3900.0f;    // and a floor level with it
+				// (the table written by hand: both name sheet 3's floor toward +x)
+				table[((size_t)1 * 2u + 0u) * 4u + 0u] = 3 * 2 + 1;
+				table[((size_t)2 * 2u + 0u) * 4u + 0u] = 3 * 2 + 1;
+				Check(AvPxUnderCover_GhostSources(2, 1, f, table, 1000.0, &sources, &ghostCounts) && sources[3 * 2 + 0] == 2 * 2 + 0 && ghostCounts.several == 1,
+					"of two floors to copy, the one level with its partner is taken before the fall's top on a lower sheet, and the cell is counted as having had several");
+
+				// ONE TEST OF "A PARTNER": a slot that names a place of this sheet that does not lie beside on that side names no partner
+				table[((size_t)2 * 2u + 0u) * 4u + 0u] = kAvPxUnderCoverNone;
+				table[((size_t)2 * 2u + 0u) * 4u + 2u] = 3 * 2 + 1;   // toward +z it names the cell toward +x
+				table[((size_t)1 * 2u + 0u) * 4u + 0u] = kAvPxUnderCoverNone;
+				Check(AvPxUnderCover_GhostSources(2, 1, f, table, 1000.0, &sources) && sources[3 * 2 + 0] == kAvPxUnderCoverNone, "a slot that names a place which does not lie beside on that side makes no ghost");
+			}
 
 			// A FALL OF ITS OWN SHARES NO SURFACE: the atrium's galleries make no ghost
-			Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Clear, &links, &falls) && AvPxUnderCover_GhostSources(2, 1, atrium, links.next, &sources) && sources[0 * 2 + 0] == kAvPxUnderCoverNone
+			Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Clear, &links, &falls) && AvPxUnderCover_GhostSources(2, 1, atrium, links.next, 1000.0, &sources) && sources[0 * 2 + 0] == kAvPxUnderCoverNone
 				&& sources[1 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 1] == kAvPxUnderCoverNone, "a floor that only falls onto another makes no ghost there: the galleries' sheets have none at the atrium's cell");
 
 			std::vector<int32_t> shortTable(5u, -1), kept(3u, 7);
 
-			Check(!AvPxUnderCover_GhostSources(2, 1, meet, shortTable, &kept) && kept.empty() && !AvPxUnderCover_GhostSources(2, 1, meet, links.next, nullptr)
-				&& !AvPxUnderCover_GhostSources(0, 1, meet, links.next, &kept), "a table of another length, nowhere to write, a map of no cells: no sources");
+			Check(!AvPxUnderCover_GhostSources(3, 1, meet, shortTable, 1000.0, &kept) && kept.empty() && !AvPxUnderCover_GhostSources(3, 1, meet, links.next, 1000.0, nullptr)
+				&& !AvPxUnderCover_GhostSources(0, 1, meet, links.next, 1000.0, &kept) && !AvPxUnderCover_GhostSources(3, 1, meet, links.next, 0.0, &kept), "a table of another length, nowhere to write, a map of no cells, a limit of nothing: no sources");
 		}
 
 		// what is no stack: sizes that do not agree, nine sheets, none
