@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <fstream>
@@ -847,6 +848,71 @@ int main()
 		}
 
 		Check(files > 50 && found == 0, Num((double)files, 0) + " shader files read: " + Num((double)found, 0) + " tests of a number against itself" + (where.empty() ? "" : where + ")"));
+	}
+
+	printf("no vertex shader takes the pixel shaders' guard in\n");
+	{
+		// snowSound.fxh's guard is a pick of one of two numbers, which only a pixel shader has: in a vertex shader the game's compiler mixes the two, and a
+		// number that is none comes through (snowSound.fxh says what a vertex shader writes instead). So no vertex shader, and no file one takes in (whatever
+		// takes it in), may use the guard: each one's text and the text of every file it includes, read through to the end
+		int shaders = 0, uses = 0;
+		std::string where;
+
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
+		{
+			if (!entry.is_regular_file() || entry.path().extension().string() != ".vsh")
+			{
+				continue;
+			}
+
+			std::vector<std::string> names(1, entry.path().filename().string());
+
+			shaders++;
+
+			// (names grows as includes are found; a file is read once, and no more than 64 files for one shader: none takes in a tenth of that)
+			for (size_t n = 0; n < names.size() && n < 64; n++)
+			{
+				std::string const path = std::string(ShaderFolder) + "/" + names[n];
+				std::error_code none;
+
+				if (names[n] == "snowSound.fxh" || names[n].find_first_of("/\\:") != std::string::npos || !std::filesystem::is_regular_file(path, none)
+					|| std::filesystem::file_size(path, none) > kMostIncludeBytes)
+				{
+					continue;   // (the guard's own file; a name that is no plain file of this folder is not read)
+				}
+
+				std::ifstream file(path.c_str(), std::ios::binary);
+				std::string line;
+				int number = 0;
+
+				while (std::getline(file, line))
+				{
+					number++;
+					line = line.substr(0, line.find("//"));
+
+					size_t const include = line.find("#include \"");
+					size_t const ends = include == std::string::npos ? std::string::npos : line.find('"', include + 10);
+
+					if (ends != std::string::npos)
+					{
+						std::string const taken = line.substr(include + 10, ends - include - 10);
+
+						if (std::find(names.begin(), names.end(), taken) == names.end())
+						{
+							names.push_back(taken);
+						}
+					}
+
+					if (line.find("Sound(") != std::string::npos || line.find("SoundOr(") != std::string::npos)
+					{
+						uses++;
+						where += (where.empty() ? " (" : ", ") + names[0] + ": " + names[n] + " line " + std::to_string(number);
+					}
+				}
+			}
+		}
+
+		Check(shaders > 10 && uses == 0, Num((double)shaders, 0) + " vertex shaders and the files they take in: " + Num((double)uses, 0) + " uses of the guard" + (where.empty() ? "" : where + ")"));
 	}
 
 	printf("the ground's own shaders, whole, on a card where 1 over nothing is endless\n");

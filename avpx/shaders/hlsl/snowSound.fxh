@@ -11,6 +11,14 @@
 // sits only in the two tests: what is given back is the number itself or `instead`, never something worked out from the bad one (a bad number times 0 is still
 // none). tests/compiled_shader_rows_test.cpp runs the game compiler's own code of every pass with a bad number in each picture in turn, under the harder
 // reading of what a card does with one, and holds what is written to be real.
+//
+// FOR PIXEL SHADERS ONLY. A pixel shader has an instruction that picks one of two numbers, and the pick above is compiled to it. A vertex shader has none: the
+// game's compiler makes the two tests a 0 or a 1 and MIXES the two numbers by it, so the bad number is worked with after all (a none times 0 is a none), and
+// SoundOr gives back a none for a none (run on its own listing, 2026-12-24). A vertex shader that must guard a number writes a real branch, which the game's
+// compiler keeps there and which gave `instead` for a none, for an endless number either way and for one past the most, in the same run:
+//     float k = instead;
+//     [branch] if (v >= -kSoundMost && v <= kSoundMost) { k = v; }
+// No vertex shader takes this file's guard in: tests/compiled_shader_rows_test.cpp reads every one, and the files it takes in, for it.
 
 #ifndef SNOW_SOUND_FXH
 #define SNOW_SOUND_FXH
