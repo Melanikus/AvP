@@ -1,5 +1,6 @@
-// What the scene's walls come to, written into the surface pictures so that the two ways of drawing them can be compared. See CompareSceneRoutes in
-// 3dc/d3d_render.cpp. The colour is surfaceScene.psh's sum, and the picture's alpha says a surface is here, as it does in the surface pictures.
+// surfaceSceneCompare.psh: what the scene's walls come to, written into the surface pictures so that the two ways of drawing them can be compared (a check that
+// the card's fixed-buffer route and the game's own route give the same walls). See CompareSceneRoutes in
+// avpx/renderer/shared/d3d_render.cpp. The colour is surfaceScene.psh's sum, and the picture's alpha says a surface is here, as it does in the surface pictures.
 struct PS_INPUT
 {
     float4 Diffuse      : COLOR0;

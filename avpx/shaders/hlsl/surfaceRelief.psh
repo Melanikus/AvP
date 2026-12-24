@@ -1,6 +1,7 @@
-// surface.psh, with two more things: each pixel's normal is tilted by the texture's relief picture, and, for the Relief map lighting, what's read comes from where the line of sight really lands.
-// Used when relief pictures are on. With them off the game uses surface.psh, which knows nothing of any of this. See texture_relief.cpp for where the relief picture comes from, and
-// reliefMarch.fxh for the walk.
+// surfaceRelief.psh: surface.psh, with two more things: each pixel's normal is tilted by the texture's relief picture, and, for the Relief map lighting, what's read comes from where the line of sight really lands.
+// Used when relief pictures are on. With them off the game uses surface.psh, which knows nothing of any of this. Without it textures could not
+// have bumps for the lights to see, nor the Relief map lighting. See avpx/renderer/shared/texture_relief.cpp for where the relief picture comes from, and
+// reliefMarch.fxh for the walk (READ FIRST). The vertex half is surfaceRelief.vsh.
 
 #include "reliefMarch.fxh"
 

@@ -1,4 +1,5 @@
-// surface.vsh, with the way each polygon's texture runs across it passed along too. Used when relief pictures are on: see texture_relief.cpp.
+// surfaceRelief.vsh: surface.vsh, with the way each polygon's texture runs across it passed along too (the vertex half of surfaceRelief.psh). Used when relief
+// pictures are on: see avpx/renderer/shared/texture_relief.cpp. Without it the relief march would not know which way the texture runs.
 struct VS_INPUT
 {
     float4 Position   : POSITION;

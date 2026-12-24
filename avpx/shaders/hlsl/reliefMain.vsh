@@ -1,5 +1,5 @@
-// vertex.vsh, for Relief map only, with what the march needs passed along too. The normals and tangents come from two lists kept beside the game's own list of corners, which are only
-// attached while this shader is drawing, so with Relief map off nothing here runs and nothing about the main draw changes. See DrawSolidsWithHeights in d3d_render.cpp.
+// reliefMain.vsh: vertex.vsh, for Relief map only, with what the march needs passed along too (its pixel half is reliefMain.psh). The normals and tangents come from two lists kept beside the game's own list of corners, which are only
+// attached while this shader is drawing, so with Relief map off nothing here runs and nothing about the main draw changes. See DrawSolidsWithHeights in avpx/renderer/shared/d3d_render.cpp.
 
 // Vertex shader input structure
 struct VS_INPUT

@@ -1,3 +1,7 @@
+// surface.vsh: the vertex half of the surface pictures (see surface.psh): it puts a polygon of the game's main list exactly where the game drew it and hands
+// the pixel half what the pictures need. Without it the pictures could not be drawn. Polygons not written down, or drawn from the fixed buffer, are put off
+// the screen. Nothing here comes from outside the game.
+
 // Vertex shader input structure. Normal comes from a second list beside the game's vertices: see surface_normals.cpp.
 struct VS_INPUT
 {

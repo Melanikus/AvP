@@ -1,9 +1,10 @@
-// A polygon of the level's fixed buffer, drawn into the scene. See 3dc/static_scene.cpp.
+// surfaceScene.vsh: a polygon of the level's fixed buffer, drawn into the scene (the vertex half; the pixel half is surfaceScene.psh). Without it the walls kept
+// on the card would not be drawn or lit. READ FIRST: surfaceStatic.vsh (the cut), then this head. See avpx/renderer/direct3d9/static_scene.cpp.
 //
 // Its corners go where surfaceStatic.vsh puts them, by the game's own sum and the game's own cut to whole numbers, so that the scene and the surface pictures
 // are the same surface to the last pixel, and anything still drawn the old way, like a decal, sits where it always did. surfaceStatic.vsh explains the cut.
 //
-// ITS LIGHT is what the game gives a corner in VertexIntensity_Standard_Opt (kshape.cpp), worked out here. The light baked into a wall comes with the corner. On
+// ITS LIGHT is what the game gives a corner in VertexIntensity_Standard_Opt (avpx/renderer/shared/kshape.cpp), worked out here. The light baked into a wall comes with the corner. On
 // top of that go the live lights that aren't drawn per pixel, from a table of all of them, so the processor never has to touch a corner. Then the game's gamma
 // curve, last, as it does it.
 struct VS_INPUT

@@ -1,5 +1,6 @@
-// The polygons of the game's own list that are also in the level's fixed buffer, and nothing else, for comparing the two. See CompareSceneRoutes in
-// 3dc/d3d_render.cpp. Corners and colours are exactly as the game worked them out this frame.
+// surfaceSceneReplay.vsh: the polygons of the game's own list that are also in the level's fixed buffer, and nothing else, for comparing the two
+// (the vertex half for surfaceSceneCompare.psh). See CompareSceneRoutes in
+// avpx/renderer/shared/d3d_render.cpp. Corners and colours are exactly as the game worked them out this frame.
 struct VS_INPUT
 {
     float4 Position : POSITION;

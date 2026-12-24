@@ -1,5 +1,5 @@
-// A polygon of the level's fixed buffer, drawn into the scene: the same sum as pixel.psh. That one is shader model 2, and a card won't join it to a model 3
-// vertex shader, so this is its twin.
+// surfaceScene.psh: a polygon of the level's fixed buffer, drawn into the scene: the same sum as pixel.psh. That one is shader model 2, and a card won't join it to a model 3
+// vertex shader, so this is its twin. Without it the fixed buffer's walls could not be drawn by surfaceScene.vsh. The vertex half is surfaceScene.vsh.
 struct PS_INPUT
 {
     float4 Diffuse  : COLOR0;

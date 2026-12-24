@@ -1,5 +1,6 @@
-// pixel.psh, for Relief map only: the same sum, with the texture read at the place the march found. This is what lets a relief map show under the level's own baked light, which comes in
-// the Diffuse colour of each corner. Without this, only the lights added per pixel would see any depth. See DrawSolidsWithHeights in d3d_render.cpp.
+// reliefMain.psh: pixel.psh, for Relief map only: the same sum, with the texture read at the place the march found. This is what lets a relief map show under the level's own baked light, which comes in
+// the Diffuse colour of each corner. Without this, only the lights added per pixel would see any depth. See DrawSolidsWithHeights in avpx/renderer/shared/d3d_render.cpp.
+// READ FIRST: reliefMarch.fxh (the march). The vertex half is reliefMain.vsh.
 
 // Pixel shader input structure
 struct PS_INPUT
