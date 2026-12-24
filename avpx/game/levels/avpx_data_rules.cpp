@@ -315,13 +315,17 @@ namespace AvPxRules
 			{
 				one.kind = 'T';   // the level's weather: snow or rain on every module (weather_settings.h; added 2026-12-22 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXFLOW", 8))
+			{
+				one.kind = 'L';   // the water's placed things: a breach, a drain, a door that holds water (flow_settings.h; added 2026-12-24 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";
 			}
 
 			// ONE RECORD PER KIND (avpx_data_rules.h): a packed record of a kind that has items gives its items, never itself
-			bool const packedKind = one.kind == 'W' || one.kind == 'R' || one.kind == 'F' || one.kind == 'C' || one.kind == 'P';
+			bool const packedKind = one.kind == 'W' || one.kind == 'R' || one.kind == 'F' || one.kind == 'C' || one.kind == 'P' || one.kind == 'L';
 
 			if (packedKind && BreakingOf(one.version) == kPackedBreaking && LayoutOf(one.version) == 1)
 			{

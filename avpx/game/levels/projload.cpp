@@ -133,6 +133,7 @@
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
 #include "weather_settings.h"   // the level's own weather record: its writer, its hostile reader (the rain and snow proof of concept)
+#include "flow_settings.h"   // the water's placed things, AVPXFLOW: its writer, its hostile reader
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
@@ -4913,6 +4914,7 @@ const std::vector<std::string> &LevelSky_LaunchWordsTaken()
 static SunSettings::Settings levelSun;
 static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
 static WeatherSettings::Settings levelWeather;   // its settings, as WeatherSettings::Read gave them (AvPxData_WeatherRecord)
+static std::vector<FlowSettings::Item> levelFlow;   // the water's placed things the level's AVPXFLOW gave, in the file's order (TakeFlow; AvPxData_FlowItems)
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
@@ -4950,6 +4952,100 @@ static void TakeWeather(char const *file, int record, char const *body, int byte
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.kind == WeatherSettings::kSnow ? "snow" : (read.kind == WeatherSettings::kRain ? "rain" : "none"))
 	          + " on every module, build-up x" + std::to_string(read.buildUp) + ", " + std::to_string(read.crystalShare) + " in every hundred flakes single crystals, " + std::to_string(reading.fellBack)
 	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
+// AVPXFLOW, the water's placed things (flow_settings.h; added 2026-12-24 for the AvP port): one item a breach, a drain or a door that holds water, each read as hostile bytes by
+// FlowSettings::Read alone, and kept in the file's order. The game keeps the first kFlowMost of each kind and names the rest. A door, and the switch that starts a breach or a drain, are
+// found in the level's own list the way every record names an object (ObjectForRecord): a door that is not in this map leaves its item out; a switch that is not leaves the item starting
+// with the level, and says so. None of the three is acted on yet by the water's sums: the log says what was placed and what waits.
+static bool IsDoorObject(Object_Chunk *object)
+{
+	Object_Header_Chunk *const header = object->get_header();
+	int const flags = header ? header->flags : 0;
+	Chunk *const project = object->lookup_single_child("OBJPRJDT");
+	Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+	AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+
+	return (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT) && kind && (kind->StrategyType == StratDoor || kind->StrategyType == StratSwitchDoor);
+}
+
+static bool IsSwitchObject(Object_Chunk *object)
+{
+	Object_Header_Chunk *const header = object->get_header();
+	int const flags = header ? header->flags : 0;
+	Chunk *const project = object->lookup_single_child("OBJPRJDT");
+	Chunk *const strategy = project ? ((Object_Project_Data_Chunk *)project)->lookup_single_child("AVPSTRAT") : 0;
+	AvpStrat const *const kind = strategy ? ((AVP_Strategy_Chunk *)strategy)->Strategy : 0;
+
+	return (flags & OBJECT_FLAG_PLACED_OBJECT) && !(flags & OBJECT_FLAG_MODULE_OBJECT) && kind
+		&& (kind->StrategyType == StratBinSwitch || kind->StrategyType == StratLinkSwitch || kind->StrategyType == StratMultiSwitch || kind->StrategyType == StratAreaSwitch);
+}
+
+static void TakeFlow(RIFFHANDLE level, char const *file, int record, int item, char const *body, int bytes)
+{
+	std::string const what = item ? "AVPXFLOW, a placed thing of the water, item " + std::to_string(item) : std::string("AVPXFLOW, a placed thing of the water");
+	FlowSettings::Reading const reading = FlowSettings::Read(reinterpret_cast<const unsigned char *>(body), bytes);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	FlowSettings::Item placed = reading.item;
+	int const kind = placed.kind;
+	int kept = 0;
+
+	for (FlowSettings::Item const &one : levelFlow)
+	{
+		kept += one.kind == kind ? 1 : 0;
+	}
+
+	if (kept >= FlowSettings::MostOf(kind))
+	{
+		LeftOut(file, record, what, "the game keeps the first " + std::to_string(FlowSettings::MostOf(kind)) + " of its kind, in the file's order, and it has them");
+		return;
+	}
+
+	std::string why;
+
+	if (kind == FlowSettings::kDoor)
+	{
+		Object_Chunk *const door = ObjectForRecord(level, placed.doorIndex, placed.doorName, IsDoorObject, "doors", &why);
+
+		if (!door)
+		{
+			LeftOut(file, record, what, "the door " + std::to_string(placed.doorIndex) + " \"" + AvPxRules::Plain(placed.doorName.c_str(), (int)placed.doorName.size()) + "\": " + (why.empty() ? std::string("no door of this map has its number") : why));
+			return;
+		}
+	}
+	else if (placed.starts == FlowSettings::kBySwitch)
+	{
+		Object_Chunk *const trigger = ObjectForRecord(level, placed.byIndex, placed.byName, IsSwitchObject, "switches", &why);
+
+		if (!trigger)
+		{
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): its switch " + std::to_string(placed.byIndex) + " \"" + AvPxRules::Plain(placed.byName.c_str(), (int)placed.byName.size()) + "\" is no switch of this map ("
+			          + (why.empty() ? std::string("no object of this map has its number") : why) + "), so it starts with the level");
+			placed.starts = FlowSettings::kAtStart;
+			placed.byName.clear();
+		}
+	}
+
+	levelFlow.push_back(placed);
+
+	std::string says = kind == FlowSettings::kBreach ? "a breach at " + std::to_string(placed.atX) + ", " + std::to_string(placed.atY) + ", " + std::to_string(placed.atZ) + " letting in " + std::to_string(placed.mlASecond) + " ml a second"
+	                   : (kind == FlowSettings::kDrain ? "a drain at " + std::to_string(placed.atX) + ", " + std::to_string(placed.atY) + ", " + std::to_string(placed.atZ) + ", radius " + std::to_string(placed.radius)
+	                                                   : "a door \"" + AvPxRules::Plain(placed.doorName.c_str(), (int)placed.doorName.size()) + "\" that " + (placed.holds ? "holds water" : "lets water pass"));
+
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + says + ", " + std::to_string(reading.fellBack) + " of its numbers took their default"
+	          + (reading.fellBack ? " (the first: " + reading.firstBad + ")" : std::string())
+	          + (kind == FlowSettings::kDoor && placed.holds ? ": the door keeps the water back as the game's own rule does" : ": placed, not yet acted on (the water's sums have no source or drain, and no door that lets water pass, yet)"));
+}
+
+std::vector<FlowSettings::Item> const &AvPxData_FlowItems()
+{
+	return levelFlow;
 }
 
 bool AvPxData_WeatherRecord(WeatherSettings::Settings *out)
@@ -5371,6 +5467,7 @@ void AvPxData_ForgetLevel()
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
 	levelWeather = WeatherSettings::Settings();
+	levelFlow.clear();          // and its water's placed things (TakeFlow reads the next one's)
 	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
@@ -5552,6 +5649,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
 				case 'T': TakeWeather(file, found.record, found.body, found.bytes); break;
+				case 'L': TakeFlow(level, file, found.record, found.item, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}

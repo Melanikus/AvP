@@ -286,6 +286,36 @@ int main()
 		f = AvPxRules::Walk(ship.data(), (int)ship.size());
 		Check(f.size() == 1 && f[0].kind == 'H' && f[0].body == ship.data() + 12 && f[0].why.empty(), "one AVPXSHIP: kind H, its body after the heading");
 
+		// the water's placed things (flow_settings.h, read by projload.cpp's TakeFlow; added 2026-12-24 for the AvP port): the walk finds one, and a packed one is given item by item,
+		// each with its own version and its bytes as they are
+		std::vector<char> doorItem;
+
+		AddInt(&doorItem, 1);
+		AddInt(&doorItem, 3);
+		AddInt(&doorItem, 42);
+		{
+			std::vector<char> const doorName = Field("LC-BDR02", 64);
+
+			doorItem.insert(doorItem.end(), doorName.begin(), doorName.end());
+		}
+		AddInt(&doorItem, 1);
+
+		std::vector<char> const flowAlone = Chunk("AVPXFLOW", doorItem);
+
+		f = AvPxRules::Walk(flowAlone.data(), (int)flowAlone.size());
+		Check(f.size() == 1 && f[0].kind == 'L' && f[0].body == flowAlone.data() + 12 && f[0].bytes == 80 && f[0].why.empty(), "one AVPXFLOW (an item as it is): kind L, its 80 bytes after the heading");
+
+		std::vector<char> const flowPacked = Chunk("AVPXFLOW", PackedByHand((1 << 16) | 1, 2, { AsIs(doorItem), AsIs(doorItem) }));
+
+		f = AvPxRules::Walk(flowPacked.data(), (int)flowPacked.size());
+		Check(f.size() == 2 && f[0].kind == 'L' && f[1].kind == 'L' && f[0].item == 1 && f[1].item == 2 && f[0].version == 1 && f[0].bytes == 80 && f[1].bytes == 80 && f[0].why.empty() && f[1].why.empty()
+			&& memcmp(f[0].body, doorItem.data(), 80) == 0 && memcmp(f[1].body, doorItem.data(), 80) == 0, "a packed AVPXFLOW of two items: two items of kind L, each with its own version and its 80 bytes as they were");
+
+		std::vector<char> const flowNoCount = Chunk("AVPXFLOW", [] { std::vector<char> b; AddInt(&b, (1 << 16) | 1); return b; }());
+
+		f = AvPxRules::Walk(flowNoCount.data(), (int)flowNoCount.size());
+		Check(f.size() == 1 && f[0].kind == 0 && !f[0].why.empty(), "a packed AVPXFLOW with no item count is left out whole");
+
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
 

@@ -138,7 +138,8 @@ namespace AvPxRules
 	// THE WALK of AVPXDATA's bytes (AvPxData_ReadLevel): each record in the file's order. kind: 'W' AVPXWATR, 'R' AVPXRAIN, 'F' AVPXFALL, 'C' AVPXRIDE,
 	// 'S' AVPXSUNS (the level's own sun, sun_settings.h; added 2026-12-06 for the AvP port), 'Y' AVPXSYST (the level's star system,
 	// star_system.h; added 2026-12-08 for the AvP port), 'P' AVPXPRNT (Set Parent, avpx_parent.h; added 2026-12-08 for the AvP port), 'H' AVPXSHIP (a ship
-	// in the sky, ship_record.h, one record a ship; added 2026-12-14 for the AvP port), 'T' AVPXWTHR (the level's weather, weather_settings.h; added 2026-12-22), to be read; 0 when it is
+	// in the sky, ship_record.h, one record a ship; added 2026-12-14 for the AvP port), 'T' AVPXWTHR (the level's weather, weather_settings.h; added 2026-12-22), 'L' AVPXFLOW (the water's placed things, flow_settings.h, packed: one item a breach, a drain or a door that holds
+	// water; added 2026-12-24), to be read; 0 when it is
 	// left out here, and then `what` and `why` are the log's words. A size that can't be real (chunk.hpp's ChildChunkFits, the loader's own test) ends the walk:
 	// nothing after it can be found
 	struct Found
@@ -156,7 +157,7 @@ namespace AvPxRules
 	std::vector<Found> Walk(char const *start, int total);
 
 	// ONE RECORD PER KIND (added 2026-12-08 for the AvP port; AvP #401, AVP_OpenInteng #150: "Merge anyway"). A level holds one record of each kind that
-	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE, and AVPXPRNT, which is born packed), not one record per item. Its body:
+	// has items (AVPXRAIN, AVPXWATR, AVPXFALL, AVPXRIDE, and AVPXPRNT and AVPXFLOW, which are born packed), not one record per item. Its body:
 	//   - its version, kPackedVersion: breaking number 1, layout 1. An AvPx before this one draws none of its items (its readers refuse breaking number
 	//     1, and say so in the log): it would read the item count as a room's number, so it must not read it at all (THE RECORDS' FUTURE);
 	//   - the item count, 0 to kPackedMostItems;
