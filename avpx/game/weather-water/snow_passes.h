@@ -1,11 +1,10 @@
-// snow_passes.h: THE SNOW'S PASSES, each one that can be left out for a look. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// snow_passes.h: the snow's passes, each one that can be left out for a look.
 //
-// Asked for in these words (relayed): "Are we like... still running old stuff?", "Some shader pass we never disabled?", "Have D&D actually check it".
-// Every pass that draws the snow or the flood each frame is named here: the ground (the cut's mesh with the cut, else each map's own ground), the walls
-// (the side snow), the flood (the water, drawn on each map's own ground), the strips (the bridge strips), the balls and the drips. Each one says in the
-// log, the first frame it draws, how many triangles it drew and what it reads (flood_snow_draw.cpp, d3d_render.cpp). -dev -rendersnowoff=<names>
-// leaves out the passes named, by commas (-rendersnowoff=walls,flood), so a run can turn them off one at a time and see which one makes a pattern
-// (winmain.cpp reads it with AvPxSnowPasses_Read). Nothing else changes.
+// WHAT IT IS FOR. Every pass that draws the snow or the flood each frame is named here: the ground (the cut's mesh with the cut, else each map's own
+// ground), the walls (the side snow), the flood (the water, drawn on each map's own ground), the strips (the bridge strips), the balls and the drips. Each
+// one says in the log, the first frame it draws, how many triangles it drew and what it reads (flood_snow_draw.cpp, d3d_render.cpp).
+// -dev -rendersnowoff=<names> leaves out the passes named, by commas (-rendersnowoff=walls,flood), so a run can turn them off one at a time and see which one
+// makes a pattern (winmain.cpp reads it with AvPxSnowPasses_Read). Nothing else changes.
 
 #ifndef SNOW_PASSES_H
 #define SNOW_PASSES_H
@@ -13,6 +12,7 @@
 #include <string.h>
 #include <string>
 
+// The passes of the snow, each one drawing step that can be left out; kSnowPassCount is how many there are (and the size of the pass names' list).
 enum AvPxSnowPass
 {
 	kSnowPassGround = 0,
@@ -24,6 +24,7 @@ enum AvPxSnowPass
 	kSnowPassCount
 };
 
+// The pass's name as the launch word and the log say it, or "?" for a number that is no pass.
 inline const char *AvPxSnowPassName(int pass)
 {
 	static const char *const names[kSnowPassCount] = { "ground", "walls", "flood", "strips", "balls", "drips" };
@@ -37,6 +38,7 @@ inline unsigned &AvPxSnowPassesOff()
 	return off;
 }
 
+// Whether a pass is drawn: true unless its bit is set in the passes left out; false for a number that is no pass.
 inline bool AvPxSnowPassOn(int pass)
 {
 	return pass >= 0 && pass < kSnowPassCount && (AvPxSnowPassesOff() & (1u << pass)) == 0;
