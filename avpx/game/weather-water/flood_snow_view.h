@@ -926,6 +926,51 @@ namespace FloodSnow
 		return false;
 	}
 
+	// THE HIGHEST GROUND UNDER A POINT (the one water surface's falls ask it: water_faces.h): of the floors laid in the cell the place lies in, those the place is
+	// over, the highest one that lies under underY (y grows down: the least height that is more than underY). False for a place off the map or with no floor
+	// under it there. It looks in the place's own cell alone: a floor is laid in every cell its box meets, so a floor under the place is in that list
+	inline bool HighestGroundUnder(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, float x, float z, float underY,
+	                               float *y)
+	{
+		int cx = 0, cz = 0;
+
+		if (!y || !floors || !IsRealNumber(underY) || !CellOfPlace(m, x, z, &cx, &cz))
+		{
+			return false;
+		}
+
+		const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+		std::vector<int> const &toLayStart = CellFloorsToLayStart(inCell);
+		std::vector<int> const &toLay = CellFloorsToLay(inCell);
+
+		if (at + 1 >= toLayStart.size())
+		{
+			return false;
+		}
+
+		bool found = false;
+
+		for (int k = toLayStart[at]; k < toLayStart[at + 1]; k++)
+		{
+			const int gi = (k >= 0 && (size_t)k < toLay.size()) ? toLay[(size_t)k] : -1;
+
+			if (gi < 0 || gi >= floorCount || !FloorFacesUp(floors[gi]) || !PointInFloor(floors[gi], x, z))
+			{
+				continue;
+			}
+
+			const float here = FloorPlaneY(floors[gi], x, z);
+
+			if (IsRealNumber(here) && here > underY && (!found || here < *y))
+			{
+				*y = here;
+				found = true;
+			}
+		}
+
+		return found;
+	}
+
 	// THE SEAM RULE (ours, 2026-12-23: "The rock's snow is one sheet from its top over its rim down to its foot."): a stretch of a floor's edge that lies along another
 	// laid floor's edge is where two floors MEET, never where the snow ends. Its two ends and its middle each lie within kSeamAlong of an edge of another floor
 	// of the cells they are in (the laid ones: a rock's face is never in `list`, GroundJoinsAt reads that), and at the same height there (within kSeamHeight, along the two

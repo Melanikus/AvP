@@ -197,6 +197,24 @@ int main()
 		Check(snows.list == waters.list && snows.start == waters.start, "and the cells' same-ground lists are the same either way");
 	}
 
+	printf("the highest ground under a point\n");
+	{
+		// three floors over one cell: a roof at -3000, a deck at 0 and a yard at 2500 (y grows down), each a 2 m square over the map's first cells
+		int const sx[4] = { 0, 2000, 2000, 0 }, sz[4] = { 0, 0, 2000, 2000 };
+		int const roofY[4] = { -3000, -3000, -3000, -3000 }, deckY[4] = { 0, 0, 0, 0 }, yardY[4] = { 2500, 2500, 2500, 2500 };
+		FloodSnowFloorView const three[3] = { Quad(sx, roofY, sz, 0, 0, 0), Quad(sx, deckY, sz, 0, 0, 0), Quad(sx, yardY, sz, 0, 0, 0) };
+		Cells const c = MakeCells(3);
+		float y = 0.0f;
+
+		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, -10000.0f, &y) && y == -3000.0f, "from far over all three: the roof");
+		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, -3000.0f, &y) && y == 0.0f, "under the roof's own height: the deck (a floor at the height asked is not under it)");
+		Check(FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, 5.0f, &y) && y == 2500.0f, "under the deck: the yard");
+		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, 2500.0f, &y), "under the yard: none");
+		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 2500.0f, 500.0f, -10000.0f, &y), "beside the three floors, in a cell they are laid in: none (the place is over no floor)");
+		Check(!FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 1.0e30f, 500.0f, -10000.0f, &y) && !FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, sqrtf(-1.0f), 500.0f, 0.0f, &y) &&
+		      !FloodSnow::HighestGroundUnder(c.m, three, 3, c.inCell, 500.0f, 500.0f, sqrtf(-1.0f), &y), "a place off the map, a place that is no number and a height that is no number: none");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

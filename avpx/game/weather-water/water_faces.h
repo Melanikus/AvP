@@ -271,6 +271,43 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 	}
 }
 
+// HOW FAR OUT A WALL'S FACE LIES AT A HEIGHT, from the straight pieces down it (the build-up's walk, avpx_weather_buildup.h AvPxBuildUp_WallDown: piece i runs
+// from out[i] at height y[i] to out[i + 1] at y[i + 1], y growing down, `faces` of them). Over the wall's top it is the top's; under its last piece, the last
+// piece's end (water that has left the wall's foot falls on from there). 0 for a wall of no pieces, a height or a list that is not sound. This is what the
+// falls' restOut answers with
+inline float AvPxFaces_WallOutAt(int faces, const double *out, const double *y, double atY)
+{
+	if (faces < 1 || faces > 64 || !out || !y || !IsRealNumber(atY))
+	{
+		return 0.0f;
+	}
+
+	for (int i = 0; i <= faces; i++)
+	{
+		if (!IsRealNumber(out[i]) || !IsRealNumber(y[i]))
+		{
+			return 0.0f;
+		}
+	}
+
+	if (atY <= y[0])
+	{
+		return (float)out[0];
+	}
+
+	for (int i = 0; i < faces; i++)
+	{
+		if (atY <= y[i + 1])
+		{
+			double const tall = y[i + 1] - y[i];
+
+			return (float)(tall > 0.001 ? out[i] + (out[i + 1] - out[i]) * (atY - y[i]) / tall : out[i + 1]);
+		}
+	}
+
+	return (float)out[faces];
+}
+
 // THE WAY OUT OF EVERY FACE, for each corner of the mesh: outX and outZ are made as long as the corners, 0 for a corner of no face. A face is a triangle
 // that stands steeper than kAvPxFacesUprightUp; its flat way is the flat part of its front's normal (winding times the cross of its edges, as the ground's
 // front is told), and the length given to a corner is the face's own slope, the mean of the faces that meet there

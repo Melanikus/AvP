@@ -368,6 +368,27 @@ int main()
 		Check(outX.size() == broken.corners.size() && outX[1] == 0.0f && outZ[1] == 0.0f, "and the ways out of a mesh with such a corner are numbers (none at it)");
 	}
 
+	printf("how far out a wall's face lies at a height\n");
+	{
+		// a wall of two pieces: plumb for a metre (out 0 from height 0 to 1000), then leaning out 300 over the next 2 m (to 300 at 3000)
+		double const out[3] = { 0.0, 0.0, 300.0 }, y[3] = { 0.0, 1000.0, 3000.0 };
+
+		Check(AvPxFaces_WallOutAt(2, out, y, 500.0) == 0.0f && AvPxFaces_WallOutAt(2, out, y, 1000.0) == 0.0f, "on the plumb piece: under the top edge");
+		Check(fabsf(AvPxFaces_WallOutAt(2, out, y, 2000.0) - 150.0f) < 0.01f && fabsf(AvPxFaces_WallOutAt(2, out, y, 3000.0) - 300.0f) < 0.01f, "half way down the leaning piece: half its lean; at its foot, all of it");
+		Check(AvPxFaces_WallOutAt(2, out, y, -500.0) == 0.0f && fabsf(AvPxFaces_WallOutAt(2, out, y, 9000.0) - 300.0f) < 0.01f, "over the top it is the top's; under the last piece, that piece's end");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+
+		double const broken[3] = { 0.0, (double)none, 300.0 };
+
+		Check(AvPxFaces_WallOutAt(0, out, y, 500.0) == 0.0f && AvPxFaces_WallOutAt(2, nullptr, y, 500.0) == 0.0f && AvPxFaces_WallOutAt(2, out, y, (double)none) == 0.0f &&
+		      AvPxFaces_WallOutAt(2, broken, y, 500.0) == 0.0f && AvPxFaces_WallOutAt(2, out, broken, 500.0) == 0.0f && AvPxFaces_WallOutAt(900, out, y, 500.0) == 0.0f,
+		      "no pieces, no list, a height or a piece that is no number, more pieces than a wall has: plumb (0)");
+	}
+
 	printf("the way out of a face\n");
 	{
 		// a floor, a riser 300 mm high along its +x edge, and the lower floor beyond: the riser's four corners look toward +x, the others nowhere
