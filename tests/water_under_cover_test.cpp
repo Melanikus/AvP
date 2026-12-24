@@ -467,6 +467,199 @@ int main()
 		Check(OnceEachInOrder(flux, { "total += amount;", "float scale = total > depth ? depth / total : 1.0f;", "Clean(sends[0] * scale, me.b)" }), "and all four pipes together never send more than the cell has, a fall's among them");
 	}
 
+	printf("the table over any sheets (AvPxUnderCover_LinkFloors): on two grounds a cell it is the older table\n");
+	{
+		// MAPS BY THE THOUSAND, each cell with a first face or none and a ground under it or none (always under its own first face, as the build-up finds
+		// them), heights in steps that fall on both sides of the limit, a height that is no number now and then, and walls, doors and kerbs at random (told
+		// by the two places alone, so both makers are told the same). The older maker and the new one must give the same table and the same counts
+		unsigned seed = 20261224u;
+		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
+		int maps = 0, tablesDiffer = 0, countsDiffer = 0;
+		long long pairs = 0, across = 0, falls = 0;
+
+		for (int m = 0; m < 4000; m++)
+		{
+			int const cellsX = 2 + (int)(Chance() * 6.0), cellsZ = 2 + (int)(Chance() * 5.0);
+			size_t const cells = (size_t)cellsX * (size_t)cellsZ;
+			std::vector<uint8_t> open0(cells), has1(cells);
+			std::vector<float> ground0(cells), ground1(cells);
+			unsigned const salt = seed;
+
+			for (size_t c = 0; c < cells; c++)
+			{
+				open0[c] = Chance() < 0.8 ? 1 : 0;
+				has1[c] = Chance() < 0.45 ? 1 : 0;
+				ground0[c] = (float)(400.0 * floor(Chance() * 7.0));
+				ground1[c] = ground0[c] + 1100.0f + (float)(400.0 * floor(Chance() * 6.0));
+
+				if (Chance() < 0.01) { ground0[c] = (float)nan(""); }
+				if (Chance() < 0.01) { ground1[c] = (float)nan(""); }
+			}
+
+			auto between = [salt](int a, size_t c, int b, size_t n)
+			{
+				unsigned const h = (salt + (unsigned)a * 7919u + (unsigned)c * 104729u + (unsigned)b * 1299709u + (unsigned)n * 15485863u) * 2654435761u;
+				unsigned const roll = (h >> 10) % 100u;
+
+				return (int)(roll < 15u ? kAvPxUnderCoverWall : (roll < 20u ? kAvPxUnderCoverDoor : (roll < 30u ? kAvPxUnderCoverKerb : kAvPxUnderCoverClear)));
+			};
+
+			AvPxUnderCoverLinks older, newer;
+			AvPxUnderCoverFloors floors;
+
+			floors.sheets = 2;
+			floors.has = { open0, has1 };
+			floors.ground = { ground0, ground1 };
+			floors.part.assign(2u, std::vector<int32_t>(cells, -1));
+			floors.sky.assign(cells, -1);
+
+			for (size_t c = 0; c < cells; c++)
+			{
+				floors.sky[c] = open0[c] ? 0 : -1;
+				floors.part[0][c] = (int32_t)(Chance() * 3.0);
+				floors.part[1][c] = 3 + (int32_t)(Chance() * 3.0);
+			}
+
+			bool const both = AvPxUnderCover_Link(cellsX, cellsZ, open0, ground0, has1, ground1, 1000.0, between, &older)
+				&& AvPxUnderCover_LinkFloors(cellsX, cellsZ, floors, 1000.0, between, &newer, nullptr);
+
+			maps += both ? 1 : 0;
+			tablesDiffer += (both && older.next == newer.next) ? 0 : 1;
+			countsDiffer += (both && older.openPairs == newer.openPairs && older.openFarPairs == newer.openFarPairs && older.underPairs == newer.underPairs && older.crossPairs == newer.crossPairs
+				&& older.openFarLost == newer.openFarLost && older.stoppedByWall == newer.stoppedByWall && older.stoppedByDoor == newer.stoppedByDoor && older.kerbsOver == newer.kerbsOver
+				&& older.underPastLimit == newer.underPastLimit && older.underFalls == newer.underFalls && older.fallsIn == newer.fallsIn && older.fallsOut == newer.fallsOut
+				&& older.noHeadroom == newer.noHeadroom) ? 0 : 1;
+			pairs += older.openPairs + older.openFarPairs + older.underPairs + older.crossPairs + older.underFalls + older.fallsIn + older.fallsOut;
+			across += older.crossPairs;
+			falls += older.underFalls + older.fallsIn + older.fallsOut;
+		}
+
+		Check(maps == 4000 && tablesDiffer == 0 && countsDiffer == 0, "4000 maps of two grounds a cell (" + std::to_string(pairs) + " pairs, " + std::to_string(across) + " of them ways in, " + std::to_string(falls)
+			+ " falls): the table differs on " + std::to_string(tablesDiffer) + ", a count on " + std::to_string(countsDiffer));
+		Check(pairs > 40000 && across > 2000 && falls > 2000, "and the maps have what the rule is about: pairs, ways in and falls by the thousand");
+	}
+
+	printf("the table over any sheets: stacks of floors\n");
+	{
+		// two cells side by side (a map 2 by 1); a floor is told by its sheet. NOTHING stands between unless said
+		auto Stack = [](int sheets, std::vector<int32_t> sky)
+		{
+			AvPxUnderCoverFloors f;
+
+			f.sheets = sheets;
+			f.has.assign((size_t)sheets, std::vector<uint8_t>(2u, 0));
+			f.ground.assign((size_t)sheets, std::vector<float>(2u, 0.0f));
+			f.part.assign((size_t)sheets, std::vector<int32_t>(2u, -1));
+			f.sky = sky;
+			return f;
+		};
+		auto Floor = [](AvPxUnderCoverFloors &f, int sheet, int cell, float y, int part = -1)
+		{
+			f.has[(size_t)sheet][(size_t)cell] = 1;
+			f.ground[(size_t)sheet][(size_t)cell] = y;
+			f.part[(size_t)sheet][(size_t)cell] = part;
+		};
+		auto At = [](AvPxUnderCoverLinks const &l, int sheet, int cell, int side) { return l.next[((size_t)sheet * 2u + (size_t)cell) * 4u + (size_t)side]; };
+		auto Clear = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverClear; };
+		AvPxUnderCoverLinks links;
+		std::vector<int32_t> falls;
+		long long stopped = 0;
+
+		// THREE STOREYS ON BOTH SIDES, level with each other: three pairs, each naming the other back
+		AvPxUnderCoverFloors storeys = Stack(3, { 0, 0 });
+
+		for (int cell = 0; cell < 2; cell++)
+		{
+			Floor(storeys, 0, cell, 0.0f);
+			Floor(storeys, 1, cell, 3000.0f);
+			Floor(storeys, 2, cell, 6000.0f);
+		}
+
+		Check(AvPxUnderCover_LinkFloors(2, 1, storeys, 1000.0, Clear, &links, &falls) && At(links, 0, 0, 0) == 0 * 2 + 1 && At(links, 1, 0, 0) == 1 * 2 + 1 && At(links, 2, 0, 0) == 2 * 2 + 1
+			&& At(links, 0, 1, 1) == 0 && At(links, 1, 1, 1) == 2 && At(links, 2, 1, 1) == 4 && links.openPairs == 1 && links.underPairs == 2 && falls.empty(),
+			"three storeys beside three: each floor's partner is the floor level with it, and names it back; no fall");
+
+		// THE SHEETS NEED NOT LINE UP: the next cell's floors are on other sheets. The nearest in height pair
+		AvPxUnderCoverFloors shuffled = Stack(3, { 0, 2 });
+
+		Floor(shuffled, 0, 0, 0.0f);
+		Floor(shuffled, 1, 0, 3000.0f);
+		Floor(shuffled, 2, 0, 6000.0f);
+		Floor(shuffled, 2, 1, 0.0f);
+		Floor(shuffled, 0, 1, 3100.0f);
+		Floor(shuffled, 1, 1, 6200.0f);
+		Check(AvPxUnderCover_LinkFloors(2, 1, shuffled, 1000.0, Clear, &links, &falls) && At(links, 0, 0, 0) == 2 * 2 + 1 && At(links, 1, 0, 0) == 0 * 2 + 1 && At(links, 2, 0, 0) == 1 * 2 + 1 && falls.empty(),
+			"with the next cell's floors on other sheets the pairs are still by height: the first faces, then each floor with the one level with it");
+
+		// ONE PART BEFORE THE NEARER HEIGHT: this cell's floor at 3 m is the same floor as the next cell's at 3.9 m (a ramp), though another lies at 3.2 m
+		AvPxUnderCoverFloors ramp = Stack(3, { 0, 0 });
+
+		Floor(ramp, 0, 0, 0.0f);
+		Floor(ramp, 0, 1, 0.0f);
+		Floor(ramp, 1, 0, 3000.0f, 7);
+		Floor(ramp, 1, 1, 3200.0f, 9);
+		Floor(ramp, 2, 1, 3900.0f, 7);
+		Check(AvPxUnderCover_LinkFloors(2, 1, ramp, 1000.0, Clear, &links, &falls) && At(links, 1, 0, 0) == 2 * 2 + 1 && At(links, 2, 1, 1) == 1 * 2 + 0 && At(links, 1, 1, 1) == kAvPxUnderCoverNone,
+			"a floor pairs with the floor of its own part beside it before a nearer floor of another part");
+
+		// ONE PART EXCUSES THE HEIGHT, NEVER THE WALL
+		auto Walled = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
+
+		Check(AvPxUnderCover_LinkFloors(2, 1, ramp, 1000.0, Walled, &links, &falls) && At(links, 1, 0, 0) == kAvPxUnderCoverNone && At(links, 0, 0, 0) == 1 && links.stoppedByWall >= 1 && falls.empty(),
+			"with a wall between, the floors of one part are no pair (the first faces within the limit still are: no wall is asked of those)");
+
+		// THE ATRIUM: three floors under a roof beside an atrium open to the sky, whose floor is level with the lowest. The lowest takes the foot's one
+		// side; the two galleries over it each get a FALL OF THEIR OWN onto that floor
+		AvPxUnderCoverFloors atrium = Stack(4, { 0, 0 });
+
+		Floor(atrium, 0, 0, 0.0f);
+		Floor(atrium, 1, 0, 3000.0f);
+		Floor(atrium, 2, 0, 6000.0f);
+		Floor(atrium, 3, 0, 9000.0f);
+		Floor(atrium, 0, 1, 9000.0f);
+		Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Clear, &links, &falls, &stopped) && At(links, 3, 0, 0) == 0 * 2 + 1 && At(links, 0, 1, 1) == 3 * 2 + 0 && links.crossPairs == 1
+			&& At(links, 1, 0, 0) == kAvPxUnderCoverNone && At(links, 2, 0, 0) == kAvPxUnderCoverNone && At(links, 0, 0, 0) == kAvPxUnderCoverNone && links.openFarLost == 1,
+			"three floors beside an atrium's one: the lowest is its partner; the galleries and the roof have none on that side in the table");
+		Check(falls.size() == 4u && falls[0] == 1 * 2 + 0 && falls[1] == 0 * 2 + 1 && falls[2] == 2 * 2 + 0 && falls[3] == 0 * 2 + 1 && stopped == 0,
+			"each gallery has a fall of its own onto the atrium's floor; the roof's edge has none here (two first faces are the lips' own finder's)");
+		Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Walled, &links, &falls, &stopped) && falls.empty() && stopped == 2, "a wall between stops those falls, counted: 2");
+
+		// NOTHING FALLS THROUGH A CEILING: this cell's floors at 3, 3.8 and 7 m, the next cell's at 3.8 and 7 m. The two lower pair off; the floor at 3 m has
+		// no partner, and the next cell's 7 m floor lies under its 3.8 m one, which is no higher than the place: no fall
+		AvPxUnderCoverFloors ceiling = Stack(4, { 0, 0 });
+
+		Floor(ceiling, 0, 0, 0.0f);
+		Floor(ceiling, 0, 1, 0.0f);
+		Floor(ceiling, 1, 0, 3000.0f);
+		Floor(ceiling, 2, 0, 3800.0f);
+		Floor(ceiling, 3, 0, 7000.0f);
+		Floor(ceiling, 1, 1, 3800.0f);
+		Floor(ceiling, 2, 1, 7000.0f);
+		Check(AvPxUnderCover_LinkFloors(2, 1, ceiling, 1000.0, Clear, &links, &falls) && At(links, 2, 0, 0) == 1 * 2 + 1 && At(links, 3, 0, 0) == 2 * 2 + 1 && At(links, 1, 0, 0) == kAvPxUnderCoverNone && falls.empty(),
+			"a floor left without a partner does not fall onto a floor that lies under another floor no higher than itself");
+
+		// ... and with that floor between taken away, it does (its cover is then the next cell's first face, 3 m over the place)
+		ceiling.has[1][1] = 0;
+		Check(AvPxUnderCover_LinkFloors(2, 1, ceiling, 1000.0, Clear, &links, &falls) && falls.size() == 4u && falls[0] == 1 * 2 + 0 && falls[1] == 2 * 2 + 1 && falls[2] == 2 * 2 + 0 && falls[3] == 2 * 2 + 1,
+			"with nothing between, both floors left without a partner fall onto the floor under them next door");
+
+		// what is no stack: sizes that do not agree, nine sheets, none
+		AvPxUnderCoverFloors bad = Stack(2, { 0, 0 });
+
+		bad.ground[1].resize(1u);
+		Check(!AvPxUnderCover_LinkFloors(2, 1, bad, 1000.0, Clear, &links, &falls) && links.next.empty(), "a sheet's list of another length: refused, the table empty");
+		bad = Stack(9, { 0, 0 });
+		Check(!AvPxUnderCover_LinkFloors(2, 1, bad, 1000.0, Clear, &links, &falls) && !AvPxUnderCover_LinkFloors(2, 1, Stack(0, { 0, 0 }), 1000.0, Clear, &links, &falls)
+			&& !AvPxUnderCover_LinkFloors(2, 1, Stack(2, { 0 }), 1000.0, Clear, &links, &falls), "nine sheets, none, or a sky's list of another length: refused");
+
+		// a sky's sheet that is no sheet, or names a sheet the cell has no floor on: the cell has no first face (every floor of it is under cover)
+		AvPxUnderCoverFloors noSky = Stack(2, { 7, 1 });
+
+		Floor(noSky, 0, 0, 0.0f);
+		Floor(noSky, 0, 1, 0.0f);
+		Check(AvPxUnderCover_LinkFloors(2, 1, noSky, 1000.0, Clear, &links, &falls) && links.openPairs == 0 && links.underPairs == 1, "a first face named on a sheet that is none, or where the cell has no floor, is no first face: its floors pair as floors under cover");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

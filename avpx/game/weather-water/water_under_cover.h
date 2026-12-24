@@ -37,6 +37,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <vector>
 
 int const kAvPxUnderCoverWays = 4;            // a cell's four sides, in the flux's order (snowCardFlux.psh): toward +x, -x, +z, -z
@@ -249,6 +250,361 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 					else
 					{
 						links->openFarLost++;
+					}
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
+// THE SAME TABLE OVER ANY NUMBER OF SHEETS: SHEETS BY FLOORS (2026-12-24; water_floor_sheets.h says why and gives each floor its sheet). A cell has a stack
+// of floors, each on a sheet of its own; the first face under the sky is one of them (sky[cell] names its sheet), and every other one lies UNDER COVER. The
+// rule is the one at the top of this file, said of stacks, and on a map of two grounds a cell it makes the very table AvPxUnderCover_Link makes, pair for
+// pair and count for count (tests/water_under_cover_test.cpp holds that on maps by the thousand). For two cells side by side, in this order:
+//   1. the two first faces, within the limit: a pair (no wall asked: today's water is never rerouted);
+//   2. the floors under cover of the one with those of the other: the pairs of ONE PART first (a floor from wall to wall), then the nearest in height; a
+//      pipe within the limit, a fall past it. ONE PART EXCUSES THE HEIGHT, NEVER THE WALL: one slab runs under several rooms, with the walls standing on it;
+//   3. a first face with a floor under cover, within the limit, the nearest first: the ways in;
+//   F. the falls between a first face and a floor under cover, the nearest first. The first face high: only with headroom, where a floor's COVER is the
+//      floor over it in its own cell (for the highest floor under cover, the cell's first face: as it always was);
+//   4. the two first faces past the limit.
+// A PLACE HAS ONE PARTNER A SIDE, and every pair is made from both ends at once, never asked of each end by itself: with a limit as large as a floor's room
+// two floors of the next cell can lie within it, and each end asked alone could answer differently. So a partner always names the place back.
+// MORE FALLS THAN A FOOT HAS SIDES. A cell of three floors beside an atrium's one sends three waters to one side of that floor, which has one partner
+// there. The nearest takes it (rule 2). Each other one is written down as A FALL OF ITS OWN (`falls`: the high place, then the low): one way, for the
+// lips' pass, which keeps water as the pipes do. Such a fall is asked of a place left with NO partner on that side, at least one of the two under cover
+// (two first faces are the lips' own finder's): onto the highest floor of the next cell that lies under it by more than the limit, when nothing stands
+// between and that floor's cover, if it has one, stands more than the headroom over the high place.
+struct AvPxUnderCoverFloors
+{
+	int sheets = 0;                                // the sheets (water_floor_sheets.h)
+	std::vector<std::vector<uint8_t> > has;        // [sheet][cell]: 1 where the cell has a floor on that sheet
+	std::vector<std::vector<float> > ground;       // its height (mm, y down, with the water's own small unevenness)
+	std::vector<std::vector<int32_t> > part;       // the part it belongs to: two floors side by side of one part are one floor
+	std::vector<int32_t> sky;                      // [cell]: the sheet of the cell's first face under the sky; under 0 for a cell with none
+};
+
+int const kAvPxUnderCoverMostSheets = 8;           // ours: as the tall picture's and the sheets' own (water_floor_sheets.h kAvPxSheetsMost)
+
+// (links->next is then cells x sheets x 4 long, a place's number sheet x cells + cell. falls: two numbers a fall, the high place and the low. The counts are
+// the same ones, read of stacks: "open" is a first face. between(sheetA, cellA, sheetB, cellB) as above: asked for every pair or fall with an end under cover)
+template <class Between>
+bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors const &floors, double limit, Between between, AvPxUnderCoverLinks *links, std::vector<int32_t> *falls,
+	long long *fallsStopped = nullptr)
+{
+	*links = AvPxUnderCoverLinks();
+
+	if (falls)
+	{
+		falls->clear();
+	}
+
+	if (fallsStopped)
+	{
+		*fallsStopped = 0;
+	}
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || !(limit > 0.0) || !(limit < 1e9) || floors.sheets < 1
+		|| floors.sheets > kAvPxUnderCoverMostSheets)
+	{
+		return false;
+	}
+
+	size_t const cells = (size_t)cellsX * (size_t)cellsZ, sheets = (size_t)floors.sheets;
+
+	if (floors.has.size() != sheets || floors.ground.size() != sheets || floors.part.size() != sheets || floors.sky.size() != cells)
+	{
+		return false;
+	}
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		if (floors.has[s].size() != cells || floors.ground[s].size() != cells || floors.part[s].size() != cells)
+		{
+			return false;
+		}
+	}
+
+	links->next.assign(cells * sheets * (size_t)kAvPxUnderCoverWays, kAvPxUnderCoverNone);
+	std::vector<int32_t> &next = links->next;
+
+	// a cell's first face, if it has one that is there
+	auto skyOf = [&](size_t cell)
+	{
+		int32_t const s = floors.sky[cell];
+
+		return (s >= 0 && (size_t)s < sheets && floors.has[(size_t)s][cell] != 0) ? (int)s : -1;
+	};
+	// a floor's cover: the sheet of the floor over it in its own cell (the lowest of those higher than it); -1 with none
+	auto coverOf = [&](size_t cell, int sheet)
+	{
+		int cover = -1;
+
+		for (size_t s = 0; s < sheets; s++)
+		{
+			if (floors.has[s][cell] != 0 && floors.ground[s][cell] < floors.ground[(size_t)sheet][cell] && (cover < 0 || floors.ground[s][cell] > floors.ground[(size_t)cover][cell]))
+			{
+				cover = (int)s;
+			}
+		}
+
+		return cover;
+	};
+
+	struct Pair
+	{
+		int a, b;        // the sheet of this cell's floor, and of the next cell's
+		bool onePart;
+		double apart;
+	};
+
+	for (int cz = 0; cz < cellsZ; cz++)
+	{
+		for (int cx = 0; cx < cellsX; cx++)
+		{
+			size_t const c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+
+			// each pair of cells once: this cell with the one toward +x (side 0), then with the one toward +z (side 2)
+			for (int side = 0; side < kAvPxUnderCoverWays; side += 2)
+			{
+				if ((side == 0 && cx + 1 >= cellsX) || (side == 2 && cz + 1 >= cellsZ))
+				{
+					continue;
+				}
+
+				size_t const n = side == 0 ? c + 1u : c + (size_t)cellsX;
+				int const back = AvPxUnderCover_Back(side), skyC = skyOf(c), skyN = skyOf(n);
+				auto yOf = [&](size_t cell, int sheet) { return (double)floors.ground[(size_t)sheet][cell]; };
+				auto freeBoth = [&](int a, int b)
+				{
+					return next[((size_t)a * cells + c) * 4u + (size_t)side] == kAvPxUnderCoverNone && next[((size_t)b * cells + n) * 4u + (size_t)back] == kAvPxUnderCoverNone;
+				};
+				// (a height that is no number is within nothing)
+				auto within = [&](int a, int b) { return fabs(yOf(c, a) - yOf(n, b)) <= limit; };
+				auto join = [&](int a, int b)
+				{
+					next[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)((size_t)b * cells + n);
+					next[((size_t)b * cells + n) * 4u + (size_t)back] = (int32_t)((size_t)a * cells + c);
+				};
+				// a pair with a floor under cover: made unless something stands between
+				auto joinUnderCover = [&](int a, int b)
+				{
+					int const stands = between(a, c, b, n);
+
+					if (stands == kAvPxUnderCoverWall)
+					{
+						links->stoppedByWall++;
+						return false;
+					}
+
+					if (stands == kAvPxUnderCoverDoor)
+					{
+						links->stoppedByDoor++;
+						return false;
+					}
+
+					links->kerbsOver += stands == kAvPxUnderCoverKerb ? 1 : 0;
+					join(a, b);
+					return true;
+				};
+				// the pairs of two lists of floors, in the order they are tried: one part first, then the nearest in height, then as the sheets are numbered
+				auto inOrder = [&](std::vector<Pair> &pairs)
+				{
+					std::stable_sort(pairs.begin(), pairs.end(), [](Pair const &l, Pair const &r)
+					{
+						return l.onePart != r.onePart ? l.onePart : (l.apart != r.apart ? l.apart < r.apart : (l.a != r.a ? l.a < r.a : l.b < r.b));
+					});
+				};
+
+				// 1. the two first faces within the limit: today's pair
+				bool const openNear = skyC >= 0 && skyN >= 0 && freeBoth(skyC, skyN) && within(skyC, skyN);
+
+				if (openNear)
+				{
+					join(skyC, skyN);
+					links->openPairs++;
+				}
+
+				// 2. under cover on both sides
+				std::vector<Pair> under;
+
+				for (size_t a = 0; a < sheets; a++)
+				{
+					for (size_t b = 0; b < sheets; b++)
+					{
+						if ((int)a != skyC && (int)b != skyN && floors.has[a][c] != 0 && floors.has[b][n] != 0)
+						{
+							double const apart = fabs(yOf(c, (int)a) - yOf(n, (int)b));
+
+							under.push_back(Pair{ (int)a, (int)b, floors.part[a][c] >= 0 && floors.part[a][c] == floors.part[b][n], apart == apart ? apart : 1e30 });
+						}
+					}
+				}
+
+				inOrder(under);
+
+				for (Pair const &pair : under)
+				{
+					if (!freeBoth(pair.a, pair.b))
+					{
+						continue;
+					}
+
+					if (!within(pair.a, pair.b))
+					{
+						links->underPastLimit++;
+
+						if (joinUnderCover(pair.a, pair.b))   // F: a step or a stair inside
+						{
+							links->underFalls++;
+						}
+					}
+					else if (joinUnderCover(pair.a, pair.b))
+					{
+						links->underPairs++;
+					}
+				}
+
+				// 3. the ways in: a first face on one side, a floor under cover on the other, within the limit
+				// F. and the falls between the two, past it. (cross: every such pair, this cell's first face with the next cell's floors first)
+				std::vector<Pair> cross;
+
+				for (size_t b = 0; skyC >= 0 && b < sheets; b++)
+				{
+					if ((int)b != skyN && floors.has[b][n] != 0)
+					{
+						double const apart = fabs(yOf(c, skyC) - yOf(n, (int)b));
+
+						cross.push_back(Pair{ skyC, (int)b, false, apart == apart ? apart : 1e30 });
+					}
+				}
+
+				size_t const fromTheNext = cross.size();
+
+				for (size_t a = 0; skyN >= 0 && a < sheets; a++)
+				{
+					if ((int)a != skyC && floors.has[a][c] != 0)
+					{
+						double const apart = fabs(yOf(c, (int)a) - yOf(n, skyN));
+
+						cross.push_back(Pair{ (int)a, skyN, false, apart == apart ? apart : 1e30 });
+					}
+				}
+
+				// (the two halves keep their order, this cell's first face first, as the two rules always ran; inside each, the nearest first)
+				{
+					std::vector<Pair> first(cross.begin(), cross.begin() + (ptrdiff_t)fromTheNext), second(cross.begin() + (ptrdiff_t)fromTheNext, cross.end());
+
+					inOrder(first);
+					inOrder(second);
+					cross = first;
+					cross.insert(cross.end(), second.begin(), second.end());
+				}
+
+				for (Pair const &pair : cross)
+				{
+					if (freeBoth(pair.a, pair.b) && within(pair.a, pair.b) && joinUnderCover(pair.a, pair.b))
+					{
+						links->crossPairs++;
+					}
+				}
+
+				for (Pair const &pair : cross)
+				{
+					if (!freeBoth(pair.a, pair.b) || within(pair.a, pair.b) || !(pair.apart < 1e9))   // (a height that is no number is no fall)
+					{
+						continue;
+					}
+
+					bool const openIsThis = pair.a == skyC;                                  // which of the two is the first face
+					double const openY = openIsThis ? yOf(c, pair.a) : yOf(n, pair.b), underY = openIsThis ? yOf(n, pair.b) : yOf(c, pair.a);
+					bool const openIsHigh = openY < underY;                                  // y grows down: higher is less
+
+					if (openIsHigh)
+					{
+						// the low floor's own cover is the floor over it in its cell; with none known there is no headroom to tell
+						size_t const underCell = openIsThis ? n : c;
+						int const cover = coverOf(underCell, openIsThis ? pair.b : pair.a);
+
+						if (cover < 0 || !(openY - yOf(underCell, cover) > kAvPxUnderCoverHeadroom))
+						{
+							links->noHeadroom++;
+							continue;
+						}
+					}
+
+					if (joinUnderCover(pair.a, pair.b))
+					{
+						links->fallsIn += openIsHigh ? 1 : 0;
+						links->fallsOut += openIsHigh ? 0 : 1;
+					}
+				}
+
+				// 4. the two first faces past the limit: today's pair still, where rules 3 and F took neither side
+				if (skyC >= 0 && skyN >= 0 && !openNear)
+				{
+					if (freeBoth(skyC, skyN))
+					{
+						join(skyC, skyN);
+						links->openFarPairs++;
+					}
+					else
+					{
+						links->openFarLost++;
+					}
+				}
+
+				// THE FALLS OF THEIR OWN: a floor left with no partner on this side, onto the highest floor of the other cell under it by more than the limit
+				for (int way = 0; falls && way < 2; way++)
+				{
+					size_t const from = way == 0 ? c : n, onto = way == 0 ? n : c;
+					int const fromSky = way == 0 ? skyC : skyN, ontoSky = way == 0 ? skyN : skyC, fromSide = way == 0 ? side : back;
+
+					for (size_t a = 0; a < sheets; a++)
+					{
+						if (floors.has[a][from] == 0 || next[(a * cells + from) * 4u + (size_t)fromSide] != kAvPxUnderCoverNone)
+						{
+							continue;
+						}
+
+						int low = -1;
+
+						for (size_t b = 0; b < sheets; b++)
+						{
+							if (floors.has[b][onto] != 0 && yOf(onto, (int)b) - yOf(from, (int)a) > limit && (low < 0 || yOf(onto, (int)b) < yOf(onto, low)))
+							{
+								low = (int)b;
+							}
+						}
+
+						if (low < 0 || ((int)a == fromSky && low == ontoSky))   // (two first faces: the lips' own finder's)
+						{
+							continue;
+						}
+
+						int const cover = coverOf(onto, low);
+
+						if (cover >= 0 && !(yOf(from, (int)a) - yOf(onto, cover) > kAvPxUnderCoverHeadroom))
+						{
+							continue;   // (a floor, and the room under the floor beside it: nothing falls through a ceiling)
+						}
+
+						int const stands = way == 0 ? between((int)a, c, low, n) : between(low, c, (int)a, n);
+
+						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor)
+						{
+							if (fallsStopped)
+							{
+								(*fallsStopped)++;
+							}
+
+							continue;
+						}
+
+						falls->push_back((int32_t)(a * cells + from));
+						falls->push_back((int32_t)((size_t)low * cells + onto));
 					}
 				}
 			}
