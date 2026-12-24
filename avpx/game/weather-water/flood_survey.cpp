@@ -217,6 +217,18 @@ bool AvPxFlood_Survey(WeatherSettings::Settings const &asked, AvPxFloodSurvey *o
 			}
 		}
 
+		for (AvPxBuildUpWarning const &warning : AvPxBuildUpWarnings)
+		{
+			AvPxFloodWarning said;
+
+			said.kind = warning.kind;
+			said.count = warning.count;
+			said.words = AvPxBuildUp_WarnWords(warning.kind);
+			said.detail = warning.detail;
+			out->warnings.push_back(said);
+		}
+
+		out->warningsPast = AvPxBuildUpWarningsPast;
 		AvPxBuildUp_Forget();
 		AvPxSkyLevel_Forget();
 	}

@@ -26,6 +26,16 @@ struct AvPxFloodFloor
 	uint8_t underSky;    // 1: the sky's line meets this floor first, so the rain falls on it; 0: it is under cover and only receives what runs to it
 };
 
+// One thing the game says about the level it made a map of (avpx_weather_buildup.h AvPxBuildUpWarnKind): the kind, how many places or floors it is about (0 when it has no count), the
+// map maker's words for that kind, and the log's own line for whoever reads the game's log
+struct AvPxFloodWarning
+{
+	int kind;
+	long long count;
+	std::string words;
+	std::string detail;
+};
+
 struct AvPxFloodSurvey
 {
 	bool made = false;            // the game made a map for this level (the numbers below are for it); false: nothing below means anything
@@ -39,6 +49,8 @@ struct AvPxFloodSurvey
 	std::vector<AvPxFloodFloor> floors;
 	long long floorsLeftOut = 0;  // floors the game left off its sheets (more under a cell than the most it holds, 8): counted, not listed
 	long long floorsRefused = 0;  // floors with a cell or a height that is no number: counted, not listed
+	std::vector<AvPxFloodWarning> warnings;   // what the game said while it made the map, with a map not made too (kinds, not log lines)
+	long long warningsPast = 0;   // and how many more it said past the most it keeps
 };
 
 // Asks the game about the level now loaded, as the settings would have it. True with `out->made` when a map was made; false, and `*why` in a map maker's words, when it was not

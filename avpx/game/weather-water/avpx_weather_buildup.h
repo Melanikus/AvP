@@ -340,6 +340,52 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 // number. Both 0 when no floors were made. For whoever tells a map maker what the water does not hold
 void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused);
 
+// WHAT THE GAME HAS TO TELL A MAP MAKER about the level it just made a map of, as a short list of kinds (not the log's lines, which name launch words, sheets and pipes, and may be
+// reworded): when the making leaves something off or does it the plainer way, it says so here as well as in the log. A kind stays; its words are the map maker's, kept in this table, and
+// the log's own line goes along as the detail. Made by each AvPxBuildUp_Make, given back by AvPxBuildUp_Forget
+enum AvPxBuildUpWarnKind
+{
+	kAvPxWarnNoMap = 1,           // no weather map could be made of the level: nothing is drawn of its weather or water
+	kAvPxWarnTooBig = 2,          // the level is too big for the water's map, or for its second sheet
+	kAvPxWarnFloorsLeftOff = 3,   // floors under cover are left off, or the sheets by floors were not made: the water does not lie on them
+	kAvPxWarnSimplerWater = 4,    // the water runs the plainer way: no table of neighbours over the floors
+	kAvPxWarnNotRain = 5          // a flood was asked of weather that is not rain
+};
+
+struct AvPxBuildUpWarnWords
+{
+	int kind;
+	char const *key;     // its name, for the tests
+	char const *words;   // what a map maker reads
+};
+
+AvPxBuildUpWarnWords const kAvPxBuildUpWarnTable[] =
+{
+	{ kAvPxWarnNoMap, "noMap", "The game made no weather map of this level, so none of its rain, snow or water is drawn. Check that the level has a module with weather." },
+	{ kAvPxWarnTooBig, "tooBig", "The level is too big for the water's map: the water keeps to what the sky sees, with no second floor under cover." },
+	{ kAvPxWarnFloorsLeftOff, "floorsLeftOff", "Some floors under cover are left off: the water does not lie on them." },
+	{ kAvPxWarnSimplerWater, "simplerWater", "Here the water runs the plainer way, from cell to cell beside it, and does not follow the floors under cover." },
+	{ kAvPxWarnNotRain, "notRain", "A flood was asked of weather that is not rain, so the water stays as it was." }
+};
+
+int const kAvPxBuildUpMostWarnings = 64;   // kept at most (a level that warns more says so once more, past them): a hostile level can't grow the list without end
+
+struct AvPxBuildUpWarning
+{
+	int kind;               // AvPxBuildUpWarnKind
+	long long count;        // how many places or floors it is about, when it has a count; else 0
+	std::string detail;     // the log's own line
+};
+
+extern std::vector<AvPxBuildUpWarning> AvPxBuildUpWarnings;
+extern long long AvPxBuildUpWarningsPast;   // warnings past kAvPxBuildUpMostWarnings, counted
+
+// The map maker's words for a kind, or an empty string for a number that is no kind
+char const *AvPxBuildUp_WarnWords(int kind);
+
+// Says it in the log, the line as it always was, and keeps it in AvPxBuildUpWarnings
+void AvPxBuildUp_Warn(int kind, long long count, std::string const &detail);
+
 // THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
 // first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
 // face there)

@@ -354,6 +354,63 @@ int main()
 		Check(EverythingIsEmpty() && AvPxWeather_AskToSet().kind == AvPxWeatherAsk::None, "and after it nothing is left, here too");
 	}
 
+	printf("what the game says about the level\n");
+	{
+		Check(first.warnings.empty() && first.warningsPast == 0, "a level that makes a whole map says nothing");
+
+		// the kinds and their words: each kind has a key and a map maker's words, no two alike, and a number that is no kind has none
+		bool whole = true;
+		size_t kinds = 0;
+
+		for (AvPxBuildUpWarnWords const &row : kAvPxBuildUpWarnTable)
+		{
+			kinds++;
+			whole = whole && row.key && row.key[0] && row.words && strlen(row.words) > 20 && std::string(AvPxBuildUp_WarnWords(row.kind)) == row.words;
+
+			for (AvPxBuildUpWarnWords const &other : kAvPxBuildUpWarnTable)
+			{
+				whole = whole && (&other == &row || (other.kind != row.kind && strcmp(other.key, row.key) != 0 && strcmp(other.words, row.words) != 0));
+			}
+		}
+
+		Check(kinds == 5 && whole && std::string(AvPxBuildUp_WarnWords(0)).empty() && std::string(AvPxBuildUp_WarnWords(99)).empty(), "the five kinds each have a key and words of their own; a number that is no kind has none");
+
+		// a level with no module that has weather: no map, and the survey carries what the game said
+		int const modulesBefore = AvPxRainModuleCount;
+		AvPxFloodSurvey none;
+
+		AvPxRainModuleCount = 0;
+		logged.clear();
+
+		bool const done = AvPxFlood_Survey(rain, &none, &why);
+		bool noMap = false, inLog = false;
+
+		for (AvPxFloodWarning const &w : none.warnings)
+		{
+			noMap = noMap || (w.kind == kAvPxWarnNoMap && !w.words.empty() && w.detail.find("no module has weather") != std::string::npos);
+		}
+
+		for (std::string const &line : logged)
+		{
+			inLog = inLog || line.find("no map, as no module has weather") != std::string::npos;
+		}
+
+		Check(!done && !none.made && !why.empty(), "a level with no module that has weather is not surveyed, and says why: " + why);
+		Check(noMap && inLog, "and the game's say comes with it: the kind, the words, and the log's line, which the log still has");
+		Check(EverythingIsEmpty() && AvPxBuildUpWarnings.empty() && AvPxBuildUpWarningsPast == 0, "and it is given back with the rest: no table, no warning is left");
+		AvPxRainModuleCount = modulesBefore;
+
+		// the list's own cap
+		for (int i = 0; i < kAvPxBuildUpMostWarnings + 6; i++)
+		{
+			AvPxBuildUp_Warn(kAvPxWarnTooBig, i, "a warning");
+		}
+
+		Check(AvPxBuildUpWarnings.size() == (size_t)kAvPxBuildUpMostWarnings && AvPxBuildUpWarningsPast == 6 && AvPxBuildUpWarnings[0].count == 0, "the list holds the most it may and counts what is past it");
+		AvPxBuildUp_Forget();
+		Check(AvPxBuildUpWarnings.empty() && AvPxBuildUpWarningsPast == 0, "and Forget gives it back");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

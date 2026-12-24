@@ -40,6 +40,39 @@
 #include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
 
 std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
+std::vector<AvPxBuildUpWarning> AvPxBuildUpWarnings;
+long long AvPxBuildUpWarningsPast = 0;
+
+char const *AvPxBuildUp_WarnWords(int kind)
+{
+	for (AvPxBuildUpWarnWords const &row : kAvPxBuildUpWarnTable)
+	{
+		if (row.kind == kind)
+		{
+			return row.words;
+		}
+	}
+
+	return "";
+}
+
+void AvPxBuildUp_Warn(int kind, long long count, std::string const &detail)
+{
+	LogString(detail);
+
+	if (AvPxBuildUpWarnings.size() >= (size_t)kAvPxBuildUpMostWarnings)
+	{
+		AvPxBuildUpWarningsPast++;
+		return;
+	}
+
+	AvPxBuildUpWarning warning;
+
+	warning.kind = kind;
+	warning.count = count;
+	warning.detail = detail;
+	AvPxBuildUpWarnings.push_back(warning);
+}
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 std::vector<AvPxBuildUpWall> AvPxBuildUpWalls;
@@ -891,7 +924,7 @@ namespace
 
 		if (cells < 1 || cells > (size_t)kAvPxSheetsMostCells || has1.size() != cells || second.size() != cells || today.next.size() != cells * 8u || polygons.size() > (size_t)kAvPxSheetsMostFaces / 2u)
 		{
-			LogString("AvPx floors: not counted (the map or the level's faces are past what the sheets are made for)");
+			AvPxBuildUp_Warn(kAvPxWarnFloorsLeftOff, 0, "AvPx floors: not counted (the map or the level's faces are past what the sheets are made for)");
 			return;
 		}
 
@@ -1053,7 +1086,7 @@ namespace
 
 		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true) || made.sheets < 1)
 		{
-			LogString("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
+			AvPxBuildUp_Warn(kAvPxWarnFloorsLeftOff, (long long)places.size(), "AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
 			return;
 		}
 
@@ -1203,7 +1236,7 @@ namespace
 
 		if (!AvPxUnderCover_LinkFloors(m.cellsX, m.cellsZ, floors, limit, between, &byFloors, &falls, &fallsStopped))
 		{
-			LogString("AvPx floors: no table of neighbours could be made over the sheets");
+			AvPxBuildUp_Warn(kAvPxWarnSimplerWater, 0, "AvPx floors: no table of neighbours could be made over the sheets");
 			return;
 		}
 
@@ -1448,7 +1481,7 @@ namespace
 		// (the second sheet has pictures of its own, each the map's size, so the map's own cap a side is the only one: the card takes no map past it either)
 		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
 		{
-			LogString("AvPx under cover: no second sheet, as the map (" + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells) is past the card's "
+			AvPxBuildUp_Warn(kAvPxWarnTooBig, (long long)m.cellsX * (long long)m.cellsZ, "AvPx under cover: no second sheet, as the map (" + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells) is past the card's "
 				+ std::to_string(kFloodSnowMostCellsAside) + " a side: the water stays under the sky");
 			return;
 		}
@@ -1457,7 +1490,7 @@ namespace
 
 		if (buckets.size() != cells || nothingUnder.size() != cells || firstFaceY.size() != cells || uneven.size() != cells || m.open.size() != cells || m.groundY.size() != cells)
 		{
-			LogString("AvPx under cover: no second sheet, as the map's arrays are not its size");
+			AvPxBuildUp_Warn(kAvPxWarnFloorsLeftOff, 0, "AvPx under cover: no second sheet, as the map's arrays are not its size");
 			return;
 		}
 
@@ -1525,7 +1558,7 @@ namespace
 
 		if (!AvPxUnderCover_Link(m.cellsX, m.cellsZ, m.open, ground0, has1, ground1, limit, between, &links))
 		{
-			LogString("AvPx under cover: no table of neighbours could be made for this map (its size, or the pipe's limit of " + std::to_string((long long)limit) + " mm)");
+			AvPxBuildUp_Warn(kAvPxWarnSimplerWater, 0, "AvPx under cover: no table of neighbours could be made for this map (its size, or the pipe's limit of " + std::to_string((long long)limit) + " mm)");
 			return;
 		}
 
@@ -2392,7 +2425,7 @@ namespace
 		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside || m.open.size() != cells
 			|| m.groundY.size() != cells || snowShare[0].size() != cells || snowCap[0].size() != cells)
 		{
-			LogString("AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
+			AvPxBuildUp_Warn(kAvPxWarnTooBig, (long long)m.cellsX * (long long)m.cellsZ, "AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
 				+ std::to_string(kFloodSnowMostCellsAside) + " a side or with an array short)");
 			return;
 		}
@@ -2401,7 +2434,7 @@ namespace
 
 		if (waterMaterial && (relief.size() != 1 || relief[0].size() != cells))
 		{
-			LogString("AvPx build-up on the card: nothing to step (water without the ground's unevenness for its map)");
+			AvPxBuildUp_Warn(kAvPxWarnSimplerWater, 0, "AvPx build-up on the card: nothing to step (water without the ground's unevenness for its map)");
 			return;
 		}
 
@@ -2514,7 +2547,7 @@ namespace
 			}
 			else
 			{
-				LogString("AvPx card material: a sheet a floor was asked (-rendercardfloors) and the level's floors do not fit this map's cells (or none were made), so the card is handed today's two sheets");
+				AvPxBuildUp_Warn(kAvPxWarnFloorsLeftOff, 0, "AvPx card material: a sheet a floor was asked (-rendercardfloors) and the level's floors do not fit this map's cells (or none were made), so the card is handed today's two sheets");
 			}
 		}
 
@@ -2553,7 +2586,7 @@ namespace
 			else
 			{
 				card.flux = false;
-				LogString("AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
+				AvPxBuildUp_Warn(kAvPxWarnSimplerWater, 0, "AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
 			}
 
 			if (twoSheets && card.flux)
@@ -2717,6 +2750,8 @@ namespace
 // so Make must not free it: AvPxSkyLevel_Forget is its own).
 void AvPxBuildUp_Forget()
 {
+	AvPxBuildUpWarnings.clear();
+	AvPxBuildUpWarningsPast = 0;
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 	std::vector<AlienWaysPolygon>().swap(keptPolygons);
@@ -2806,7 +2841,7 @@ void AvPxBuildUp_Make()
 
 		if (wanted && !waterMaterial)
 		{
-			LogString(std::string("AvPx card material: water was asked (-rendercardmaterial=water) but it needs rain (-renderweather=rain), the card (-rendersnowcard) and the cut (-rendersnowcover=cut): ") +
+			AvPxBuildUp_Warn(kAvPxWarnNotRain, 0, std::string("AvPx card material: water was asked (-rendercardmaterial=water) but it needs rain (-renderweather=rain), the card (-rendersnowcard) and the cut (-rendersnowcover=cut): ") +
 				(ask.kind != AvPxWeatherAsk::Rain ? "the weather is not rain" : (!AvPxSnowCard_On() ? "the card is off" : "the cut is off")) + ", so it stays as it was");
 		}
 
@@ -2850,7 +2885,7 @@ void AvPxBuildUp_Make()
 
 	if (why)
 	{
-		LogString(std::string("AvPx build-up: no maps, as the level's polygons can't be listed (") + why + ")");
+		AvPxBuildUp_Warn(kAvPxWarnNoMap, 0, std::string("AvPx build-up: no maps, as the level's polygons can't be listed (") + why + ")");
 		return;
 	}
 
@@ -2926,7 +2961,7 @@ void AvPxBuildUp_Make()
 
 	if (weathered == 0)
 	{
-		LogString("AvPx build-up: no map, as no module has weather");
+		AvPxBuildUp_Warn(kAvPxWarnNoMap, 0, "AvPx build-up: no map, as no module has weather");
 		return;
 	}
 
@@ -2950,7 +2985,7 @@ void AvPxBuildUp_Make()
 
 	if (cellsX <= 0 || cellsZ <= 0 || cellsX * cellsZ > kAvPxBuildUpMostCells)
 	{
-		LogString("AvPx build-up: no map, as the weathered modules cover too wide a place");
+		AvPxBuildUp_Warn(kAvPxWarnTooBig, (long long)cellsX * (long long)cellsZ, "AvPx build-up: no map, as the weathered modules cover too wide a place");
 		return;
 	}
 
