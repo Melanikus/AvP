@@ -2012,8 +2012,6 @@ namespace
 	const int kCurtainMostFaces = 4;                                  // the most faces, one under another, a veil runs down (at most kCurtainRows less 2)
 	const float kCurtainStandOff = 14.0f;      // mm: how far off a wall's face the veil lies (the side snow's coat lies 8 off it: flood_snow_walls.h)
 	const float kCurtainWallReach = 400.0f;    // mm: a wall's top edge this near a lip's middle is the wall under that lip (ours: the edge walk leaves a lip within a step or two of its real edge)
-	const float kCurtainStackReach = 60.0f;    // mm: a wall's top edge this near a face's bottom is the face stacked under it (ours)
-	const float kCurtainFootSlack = 150.0f;    // mm: a face whose bottom lies this near the ground in front stands on it (ours)
 	const float kCurtainFootOut = 50.0f;       // mm: the foot, where the landing's snow is read, lies this far out from the face's bottom (ours)
 	const float kCurtainOnAFaceSoftMm = 8.0f;  // mm: the soft fade's reach where the veil lies on a face (under its stand-off, or the wall behind would fade it away)
 	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
@@ -2288,142 +2286,34 @@ namespace
 			double footY = 0;                          // the bare ground's y at the foot
 		};
 
-		// THE FACE UNDER A TOP EDGE (a listed wall's, or a bare face's: avpx_weather_buildup.h): its unit normal turned to its open side (y grows down: a normal
-		// with y over 0 looks down), its lowest y, and its way out, flat and unit; false for a number that names no face, a face of no area or one with no way out
-		auto faceUnder = [](AvPxBuildUpWallTop const &e, double *nx, double *ny, double *nz, double *bottom, double *outX, double *outZ) -> bool
-		{
-			int corners = 0, wayX = 0, wayZ = 0;
-			int const *cx = nullptr, *cy = nullptr, *cz = nullptr;
-
-			if (e.wall >= 0 && (size_t)e.wall < AvPxBuildUpWalls.size())
-			{
-				AvPxBuildUpWall const &w = AvPxBuildUpWalls[(size_t)e.wall];
-				corners = w.corners; cx = w.x; cy = w.y; cz = w.z; wayX = w.outX; wayZ = w.outZ;
-			}
-			else if (e.wall < 0 && e.wall >= -kAvPxBuildUpMostBareFaces && (size_t)(-1 - e.wall) < AvPxBuildUpBareFaces.size())
-			{
-				AvPxBuildUpBareFace const &b = AvPxBuildUpBareFaces[(size_t)(-1 - e.wall)];
-				corners = b.corners; cx = b.x; cy = b.y; cz = b.z; wayX = b.outX; wayZ = b.outZ;
-			}
-
-			double const flat = sqrt((double)wayX * (double)wayX + (double)wayZ * (double)wayZ);
-
-			if (corners < 3 || corners > kAvPxBuildUpFloorMostCorners || IsNaN(flat) || !(flat >= 500.0))
-			{
-				return false;
-			}
-
-			*outX = (double)wayX / flat;
-			*outZ = (double)wayZ / flat;
-
-			double x = 0.0, y = 0.0, z = 0.0;
-			*bottom = (double)cy[0];
-
-			for (int i = 0; i < corners; i++)
-			{
-				int const j = (i + 1) % corners;
-				x += ((double)cy[i] - (double)cy[j]) * ((double)cz[i] + (double)cz[j]);
-				y += ((double)cz[i] - (double)cz[j]) * ((double)cx[i] + (double)cx[j]);
-				z += ((double)cx[i] - (double)cx[j]) * ((double)cy[i] + (double)cy[j]);
-				*bottom = std::max(*bottom, (double)cy[i]);
-			}
-
-			double const length = sqrt(x * x + y * y + z * z);
-
-			if (IsNaN(length) || !(length > 1.0))
-			{
-				return false;
-			}
-
-			double const side = (x * (double)wayX + z * (double)wayZ) < 0.0 ? -1.0 : 1.0;
-			*nx = side * x / length;
-			*ny = side * y / length;
-			*nz = side * z / length;
-			return true;
-		};
-
-		// where a place lies along an edge seen from above, 0 at its start to 1 at its end (held there)
-		auto alongEdge = [](AvPxBuildUpWallTop const &e, double x, double z) -> double
-		{
-			double const ex = (double)e.bx - (double)e.ax, ez = (double)e.bz - (double)e.az, length2 = ex * ex + ez * ez;
-			return length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - (double)e.ax) * ex + (z - (double)e.az) * ez) / length2)) : 0.0;
-		};
-
 		size_t flushLips = 0, rockLips = 0, tailLips = 0;
 
 		auto profileOf = [&](AvPxSnowStreamLip const &l) -> Profile
 		{
 			Profile p;
 			double const mx = 0.5 * ((double)l.ax + (double)l.bx), my = 0.5 * ((double)l.ay + (double)l.by), mz = 0.5 * ((double)l.az + (double)l.bz);
-			AvPxBuildUpWallTop top = {};
+			// the pieces of the path: straight ones down the faces under the lip (the build-up's own walk: AvPxBuildUp_WallDown), then perhaps a free fall
+			static_assert(kCurtainMostFaces == kAvPxWallDownMostFaces, "the veil runs down as many faces as the build-up walks");
+			AvPxBuildUpWallDown wall;
 
-			// the pieces of the path: straight ones down faces (their ends' out and y), then perhaps a free fall
+			AvPxBuildUp_WallDown(mx, my, mz, (double)l.outX, (double)l.outZ, (double)kCurtainWallReach, kAvPxWallDownStackReach, (double)kCurtainStandOff, kAvPxWallDownFootSlack, &wall);
+
 			double pieceOut[kCurtainMostFaces + 1] = {}, pieceY[kCurtainMostFaces + 1] = {};
-			int faces = 0;
-			bool reachedGround = false, rock = false;
-			double groundY = (double)l.footY;
+			int const faces = wall.faces;
+			bool const reachedGround = wall.reachedGround, rock = wall.rock;
+			double const groundY = wall.faces > 0 ? wall.groundY : (double)l.footY;
 
-			if (AvPxBuildUp_WallTopNear(mx, my, mz, (double)kCurtainWallReach, &top))
+			for (int i = 0; i <= kCurtainMostFaces; i++)
 			{
-				double nx = 0.0, ny = 0.0, nz = 0.0, bottom = 0.0;
-
-				if (faceUnder(top, &nx, &ny, &nz, &bottom, &p.outX, &p.outZ))
-				{
-					p.ax = top.ax; p.ay = top.ay; p.az = top.az;
-					p.bx = top.bx; p.by = top.by; p.bz = top.bz;
-
-					// the lip must look the wall's way (not a parapet's inner face), and the wall must not lean out over its own foot
-					if ((double)l.outX * p.outX + (double)l.outZ * p.outZ >= 0.3)
-					{
-						double const along = alongEdge(top, mx, mz);
-						double const edgeX = p.ax + along * (p.bx - p.ax), edgeZ = p.az + along * (p.bz - p.az);
-						p.middleTopY = p.ay + along * (p.by - p.ay);
-						pieceOut[0] = (double)kCurtainStandOff;
-						pieceY[0] = p.middleTopY;
-						rock = -ny > 0.0175 && -ny <= 0.575;   // 1 to 55 degrees off upright, looking up: the rock's own piece takes these to the ground's coat
-						int lastWall = top.wall;
-
-						while (faces < kCurtainMostFaces && ny <= 0.05 && 1.0 - ny * ny >= 0.05)
-						{
-							// down the face: for each mm lower, this far further out (the face's own slope, seen along the first wall's way out)
-							double const outAMm = (-ny * nx * p.outX - ny * nz * p.outZ) / (1.0 - ny * ny);
-							double const here = alongEdge(top, edgeX + p.outX * (pieceOut[faces] - (double)kCurtainStandOff), edgeZ + p.outZ * (pieceOut[faces] - (double)kCurtainStandOff));
-							groundY = (double)top.groundA + here * ((double)top.groundB - (double)top.groundA);
-							double const endY = std::min(bottom, groundY);
-
-							if (IsNaN(endY) || !(endY > pieceY[faces] + 1.0))
-							{
-								break;
-							}
-
-							pieceOut[faces + 1] = pieceOut[faces] + outAMm * (endY - pieceY[faces]);
-							pieceY[faces + 1] = endY;
-							faces++;
-
-							if (bottom >= groundY - (double)kCurtainFootSlack)
-							{
-								reachedGround = true;
-								break;
-							}
-
-							// the face stacked under it, if one's top edge lies at this face's bottom
-							AvPxBuildUpWallTop under = {};
-							double const wx = edgeX + p.outX * (pieceOut[faces] - (double)kCurtainStandOff), wz = edgeZ + p.outZ * (pieceOut[faces] - (double)kCurtainStandOff);
-
-							double underOutX = 0.0, underOutZ = 0.0;   // (the profile keeps the first face's way out)
-
-							if (!AvPxBuildUp_WallTopNear(wx, pieceY[faces], wz, (double)kCurtainStackReach, &under) || under.wall == lastWall ||
-							    !faceUnder(under, &nx, &ny, &nz, &bottom, &underOutX, &underOutZ))
-							{
-								break;
-							}
-
-							lastWall = under.wall;
-							top = under;
-						}
-					}
-				}
+				pieceOut[i] = wall.out[i];
+				pieceY[i] = wall.y[i];
 			}
+
+			p.outX = wall.outX;
+			p.outZ = wall.outZ;
+			p.ax = wall.ax; p.ay = wall.ay; p.az = wall.az;
+			p.bx = wall.bx; p.by = wall.by; p.bz = wall.bz;
+			p.middleTopY = wall.middleTopY;
 
 			if (faces == 0)
 			{

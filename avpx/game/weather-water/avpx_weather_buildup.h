@@ -174,6 +174,30 @@ extern std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
 // none, or for a reach that is no number or over 2 m
 bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBuildUpWallTop *found);
 
+// A WALL'S OWN SHAPE, DOWN FROM ITS TOP EDGE, as a profile seen along that edge: where a wall's top edge lies within topReach of the place (mx, my, mz) and the
+// wall looks the way given (lookX, lookZ, flat: a parapet's inner face does not), the straight pieces down its face and down the faces stacked under it (each one's
+// top edge within stackReach of the last one's bottom), kAvPxWallDownMostFaces at most, to the ground at the wall's foot (within footSlack of it: reachedGround) or to
+// where the last face ends in the air. A face that leans out over its own foot is not walked. out[i], y[i]: piece i's top (and i + 1 its bottom): how far out from
+// the top edge's line (out[0] is standOff, the caller's own) and how high. False, and faces 0, where no such wall lies under the place.
+// The snow stream's veil runs down it (flood_snow_draw.cpp MakeCurtains), and the water's falls rest on it (water_faces.h): both ask this one walk
+int const kAvPxWallDownMostFaces = 4;
+double const kAvPxWallDownStackReach = 60.0;   // mm: a wall's top edge this near a face's bottom is the face stacked under it (ours)
+double const kAvPxWallDownFootSlack = 150.0;   // mm: a face whose bottom lies this near the ground in front stands on it (ours)
+
+struct AvPxBuildUpWallDown
+{
+	int faces = 0;
+	double out[kAvPxWallDownMostFaces + 1] = {}, y[kAvPxWallDownMostFaces + 1] = {};
+	double outX = 0.0, outZ = 0.0;                                         // the first wall's way out, flat, unit
+	double ax = 0.0, ay = 0.0, az = 0.0, bx = 0.0, by = 0.0, bz = 0.0;     // its top edge
+	double middleTopY = 0.0;                                               // that edge's height under the place
+	double groundY = 0.0;                                                  // the ground at the foot of the last face walked (with faces over 0)
+	bool reachedGround = false;                                            // the last face stands on that ground
+	bool rock = false;                                                     // the first face looks up, 1 to 55 degrees off upright
+};
+
+bool AvPxBuildUp_WallDown(double mx, double my, double mz, double lookX, double lookZ, double topReach, double stackReach, double standOff, double footSlack, AvPxBuildUpWallDown *found);
+
 // THE TRAILS (2026-12-22: the snow takes footprints and trails where the characters walk, and they fill back with the snowfall). A fine map around the
 // player, far finer than the build-up's cells: for each texel, the change to the snow's top there in mm, offset by kAvPxTrailNoChange so it is never
 // below 0 (1000: no change; less: pressed in by a foot; more: the raised rim round a print). The window follows the player and moves by whole texels,
@@ -295,9 +319,8 @@ struct AvPxBuildUpCard
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
-	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // c, damp, Manning's n for the friction and the fastest a pipe sends (mm a second)
-	bool fluxKeeps = false;       // A PROOF (card_material.h, -dev -rendercardstep=inertial): the flux pass runs the step with a flow that keeps going (water_step.h)
-	float fluxCalm = 0.0f;        // and the most of that step's weighting (card_material.h kAvPxCardStepCalm)
+	float fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // the step's friction (Manning's n) and the fastest water runs (mm a second): water_step.h
+	float fluxCalm = 0.0f;        // the most of the step's weighting (card_material.h kAvPxCardStepCalm)
 	float sheenFromMms = 0.0f;    // mm a second: a thin sheet at least this fast is drawn as a sheen (card_material.h)
 	float capMm = 0.0f;           // WATER: mm a cell holds at most (card_material.h capMm): the top of the colour view's depth ramp
 	double leastY = 0.0, mostY = 0.0;   // THE LEVEL'S OWN LOWEST AND HIGHEST CORNER (y grows down), of every polygon the map was made from: the card holds each cell's

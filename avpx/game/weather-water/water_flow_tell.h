@@ -14,11 +14,6 @@
 //         Q = 1.705 x L x E^1.5   (metres and seconds: a broad sill, the engineers' round number; 1.7 until 2026-12-24),
 //     and DROWNED otherwise: Q = L x y x sqrt(2 g (E - y)), and nothing when y is not under E. The two meet at two thirds of E. The line says which it is.
 // A pair that passes far less than its weir is where the water is held; the pairs that would pass the most are listed first.
-//   - and THE STEP ITSELF, over every pair of cells anywhere with a tenth of a metre or more of water to send: the card's step sends the SMALLER of two amounts
-//     (snowCardFlux.psh): a share of the surface's drop between the two cells (card_material.h fluxSpread, a fifth a step), and what the friction lets that depth
-//     pass on that slope (Manning's speed, held to the ceiling). The share does not know how deep the water is: a fifth of a 10 mm drop is 2 mm a step whether
-//     the stream is a film or a metre deep, so deep water on a gentle slope is held by the share at a speed far under the friction's. The measure counts the
-//     pairs each of the two holds, and adds up what they pass now, what the share lets through and what the friction alone would.
 // Nothing here changes the water: it reads numbers and writes sentences. Pure: no game state, so a test reaches it (tests/water_flow_tell_test.cpp).
 // Every number comes from a level or from the card (Tao 3): arrays of another length are refused, a partner that is no place of the map is counted and passed over, a
 // number that is no number counts as none, and the list is held to kAvPxFlowMostTold.
@@ -45,7 +40,6 @@ double const kAvPxFlowMostArrive = 10000.0;   // mm a second: the fastest a way 
 double const kAvPxFlowWet = 1.0;         // mm: a cell holding at least this is counted wet
 double const kAvPxFlowRuns = 0.001;      // m3/s: a pair passing at least this (a litre a second) runs
 double const kAvPxFlowHead = 1.0;        // mm: a pair with at least this standing over its sill has a head
-double const kAvPxFlowDeep = 100.0;      // mm: a pair with at least this to send is counted for the step itself
 int const kAvPxFlowMostTold = 12;        // pairs listed at most
 long long const kAvPxFlowMostCells = 1LL << 21;   // the most cells a map has (water_under_cover.h kAvPxUnderCoverMostCells)
 
@@ -171,28 +165,6 @@ inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, doubl
 	return *headA >= *headB ? passes : -passes;
 }
 
-// THE CARD'S STEP, as its table has it (card_material.h): the share of a drop a pipe gets in a step, Manning's n, the fastest a pipe sends (mm a second) and the
-// most two grounds under the sky may differ for a pipe (mm)
-struct AvPxFlowStep
-{
-	double share = 0.0, roughness = 0.0, speedCapMms = 0.0, pipeLimitMm = 0.0;
-};
-
-// What the step's two amounts are for one pair, mm of depth a step: the high end holding `water` over a ground at groundHigh sends toward the low end (its
-// ground groundLow, y grows down) across a surface drop of `drop` mm. *byShare: the share of the drop; *byFriction: what the friction lets the water standing
-// over the low end's ground pass. The step sends the smaller (then never more than the cell holds). *over: that water, mm
-inline void AvPxFlow_StepAmounts(AvPxFlowStep const &step, double water, double groundHigh, double groundLow, double drop, double cellMm, double stepSeconds, double *byShare,
-	double *byFriction, double *over)
-{
-	double const standsOver = fmax(water - fmax(0.0, groundHigh - groundLow), 0.0);   // (the sender's ground lower than the other's: only what stands over the other's crosses)
-	double const slope = fmin(fmax(drop, 0.0) / cellMm, 1.0);
-	double const speed = fmin(1000.0 * pow(standsOver * 0.001, 2.0 / 3.0) * sqrt(slope) / fmax(step.roughness, 0.001), step.speedCapMms);
-
-	*over = standsOver;
-	*byShare = fmax(step.share * drop, 0.0);
-	*byFriction = standsOver * speed * stepSeconds / cellMm;
-}
-
 // One pair that joins the two sheets
 struct AvPxFlowPair
 {
@@ -228,12 +200,6 @@ struct AvPxFlowTotals
 	double flowIn = 0.0, flowOut = 0.0;   // m3/s passing now, in under the cover and out from under it
 	double weirIn = 0.0, weirOut = 0.0;   // m3/s the weirs would pass, each way
 	std::vector<AvPxFlowPair> most;    // the pairs whose weir or flow is the largest, the largest first, kAvPxFlowMostTold at most
-	// THE STEP ITSELF, by the kind of the pair's sending end: pairs with kAvPxFlowDeep or more to send down a drop
-	long long deepPairs[2] = { 0, 0 };     // how many
-	long long heldByShare[2] = { 0, 0 };   // of them, the share of the drop is the smaller amount (the rest: the friction is)
-	double deepPasses[2] = { 0.0, 0.0 };   // m3/s they pass now (from the flux)
-	double deepByShare[2] = { 0.0, 0.0 };  // m3/s the share of their drops lets through
-	double deepByFriction[2] = { 0.0, 0.0 };   // m3/s the friction alone would let through
 	// THE FALLS OF THEIR OWN (water_under_cover.h MORE FALLS THAN A FOOT HAS SIDES; a slot written -(place + 2)): one way, never back up
 	long long ownFalls = 0;            // how many the table holds
 	long long ownFallsDrowned = 0;     // of them, the low cell's water stands over the high cell's GROUND: a pair there would be passing water back up
@@ -347,9 +313,8 @@ struct AvPxFlowReader
 };
 
 // THE MEASURE. cellMm: a cell's side; stepSeconds: a step's length; rainPerStep: mm a step adds where the share is 1; backKeeps: what the back of a ceiling
-// keeps of its water over one step (1: nothing drains; a number that is none counts as 1); step: the card's step, for THE STEP ITSELF (with a share of 0 that
-// part is left out). False, and nothing measured, when a size is not the map's
-inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowStep const &step, AvPxFlowSheets const &sIn, AvPxFlowTotals *out)
+// keeps of its water over one step (1: nothing drains; a number that is none counts as 1). False, and nothing measured, when a size is not the map's
+inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowSheets const &sIn, AvPxFlowTotals *out)
 {
 	*out = AvPxFlowTotals();
 
@@ -439,53 +404,6 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 					out->backs += back ? 1 : 0;
 					out->backVolume += back ? water * 0.001 * cellM2 : 0.0;
 					out->backDrain += back ? water * 0.001 * cellM2 * (1.0 - keeps) / stepSeconds : 0.0;
-				}
-			}
-		}
-
-		// THE STEP ITSELF: each pair once, from this cell's places toward +x and +z, whichever sheet the partner is on
-		for (size_t sheet = 0; step.share > 0.0 && sheet < sheets; sheet++)
-		{
-			size_t const place = sheet * count + c;
-
-			for (int side = 0; side < 4 && has(place); side += 2)
-			{
-				size_t n = 0;
-				int const back = side ^ 1;
-
-				// (a partner with no ground, or whose partner back is another place, is no pair: the pairs between sky and cover count those below)
-				if (!partnerOf(place, side, &n) || !has(n) || !namesBack(n, back, place))
-				{
-					continue;
-				}
-
-				double const ground[2] = { groundOf(place), groundOf(n) };
-				double const water[2] = { waterOf(place), waterOf(n) };
-				double const sent[2] = { sentOf(place, side), sentOf(n, back) };
-				int const high = (ground[0] - water[0]) <= (ground[1] - water[1]) ? 0 : 1, low = 1 - high;   // the end whose surface is the higher (the smaller y) sends
-				double const drop = (ground[low] - water[low]) - (ground[high] - water[high]);
-				// the pipe is there (snowCardFlux.psh): grounds within the limit, or the lower one's water over the higher ground, or an end under cover
-				bool const drowned = ground[0] > ground[1] ? (ground[0] - water[0]) < ground[1] : (ground[1] - water[1]) < ground[0];
-				bool const coverHere = AvPxFlow_UnderCover(shareOf(place)), coverThere = AvPxFlow_UnderCover(shareOf(n));
-				bool const piped = fabs(ground[0] - ground[1]) <= step.pipeLimitMm || drowned || coverHere || coverThere;
-				double byShare = 0.0, byFriction = 0.0, over = 0.0;
-
-				if (!piped || IsNaN(drop) || !(drop > 0.0) || !(drop < 1.0e9))
-				{
-					continue;
-				}
-
-				AvPxFlow_StepAmounts(step, water[high], ground[high], ground[low], drop, cellMm, stepSeconds, &byShare, &byFriction, &over);
-
-				if (over >= kAvPxFlowDeep)
-				{
-					int const whose = (high == 0 ? coverHere : coverThere) ? 1 : 0;
-
-					out->deepPairs[whose]++;
-					out->heldByShare[whose] += byShare < byFriction ? 1 : 0;
-					out->deepPasses[whose] += fmax(sent[high] - sent[low], 0.0) * perStep;
-					out->deepByShare[whose] += byShare * perStep;
-					out->deepByFriction[whose] += byFriction * perStep;
 				}
 			}
 		}
@@ -708,19 +626,6 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 		lines.push_back("AvPx water flow: " + std::to_string(t.ownFalls) + " falls of their own (a floor whose water falls onto a floor that has another partner on that side: one way) pass "
 			+ AvPxFlow_Number(t.ownFallsPass, 3) + " m3/s now; at " + std::to_string(t.ownFallsDrowned) + " of them the water at the foot stands over the high floor, which a fall of its own cannot give back: "
 			+ AvPxFlow_Number(t.ownFallsHeldBack, 2) + " m3 held back");
-	}
-
-	char const *const whose[2] = { "under the sky", "under cover" };
-
-	for (int sheet = 0; sheet < 2; sheet++)
-	{
-		if (t.deepPairs[sheet] > 0)
-		{
-			lines.push_back(std::string("AvPx water flow: the step itself, ") + whose[sheet] + ": " + std::to_string(t.deepPairs[sheet]) + " pairs of cells have " + AvPxFlow_Number(kAvPxFlowDeep, 0)
-				+ " mm or more to send down a drop: " + std::to_string(t.heldByShare[sheet]) + " are held by the step's share of the drop and " + std::to_string(t.deepPairs[sheet] - t.heldByShare[sheet])
-				+ " by the friction; they pass " + AvPxFlow_Number(t.deepPasses[sheet], 3) + " m3/s now; the share of their drops lets " + AvPxFlow_Number(t.deepByShare[sheet], 3)
-				+ " through, the friction alone would let " + AvPxFlow_Number(t.deepByFriction[sheet], 3));
-		}
 	}
 
 	for (AvPxFlowPair const &p : t.most)

@@ -1,13 +1,14 @@
-// water_step.h: THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, as plain sums. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
-// A PROOF, not yet what the card runs: the card's step is still snowCardFlux.psh's. This file is the new step's sums for a test to run first
-// (tests/water_step_test.cpp), as water_level_read.h is for the level's reader; the shader is written from it, line for line, once its rows hold.
+// water_step.h: THE WATER'S STEP, as plain sums: the one way the water moves. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+// The card runs it (snowCardFlux.psh holds these sums line for line), and a test runs them first (tests/water_step_test.cpp), as water_level_read.h is for
+// the level's reader: a line is changed here and held by its rows before it is changed in the shader.
 //
-// WHY. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while the
-// outside is full of water".
-// The card's step moves a FIFTH OF THE SURFACE'S DROP between two cells each step (never more than friction lets through). A fifth of a 10 mm drop is 2 mm
-// whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and on a nearly level floor a knee-high flood moves at a few
-// centimetres a second. Measured on a level (water_flow_tell.h): 95 to 97 in 100 of the deep pairs were held by that share, and friction alone would have let
-// 12 to 130 times more through. More, shorter steps do not reach it: the share's flow falls with the slope, friction's with its square root.
+// WHY THIS STEP. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while
+// the outside is full of water".
+// A step that moves a SHARE OF THE SURFACE'S DROP between two cells (the card's first: a fifth of the drop a step, never more than friction lets through) does
+// not know how deep the water is. A fifth of a 10 mm drop is 2 mm whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and
+// on a nearly level floor a knee-high flood moves at a few centimetres a second. Measured on a level with that step: 95 to 97 in 100 of the deep pairs were held
+// by the share, and friction alone would have let 12 to 130 times more through. More, shorter steps do not reach it: the share's flow falls with the slope,
+// friction's with its square root. So the water keeps its FLOW, as below.
 //
 // THE STEP (the "local inertial" form of the shallow water equations: Bates, Horritt and Fewtrell 2010, as equation 23 of de Almeida, Bates, Freer and Souvignet
 // 2012, Water Resources Research 48, W05528, whose equation 41 is the weighting below). Each PAIR of cells side by side keeps its FLOW q
@@ -21,7 +22,7 @@
 // game's shader compiler took twelve minutes over the pass.)
 //
 // CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
-// of the flicker that was taken out of the old step (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
+// of the flicker that a kept share of the last step's flow once made in the deep pools (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
 // (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
 // laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's), and, since 2026-12-24, where a JUMP is (below):
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
@@ -110,12 +111,35 @@ struct AvPxStepNumbers
 	float cellMm, stepSeconds, roughness, speedCapMms, calm;
 };
 
-// A cell: its ground (y, mm, y grows down), its water (mm), and whether it is there at all
+// A CELL THAT IS FULL REFUSES WHAT IS SENT TO IT (2026-12-24). A cell holds a most (the card's cap: 10 m of water). The step that adds what was sent used to
+// cut a cell at its most, and what was cut was gone: the sender had already taken it off its own water. So the hold is where the sending is worked out: a
+// pair sends toward a cell no more than a share of the ROOM that cell has left (its most less its water). The share is an eighth, as a cell has at most
+// eight givers in a step: its four sides, three falls of their own, and the rain. Both ends of a pair read the same two cells, so both work out the same
+// number, and what is not sent stays with the sender
+float const kAvPxStepNoMost = 1.0e30f;    // a cell given no most: it has room for anything
+float const kAvPxStepRoomShare = 0.125f;  // of the room a cell has left: the most one giver may send it in a step
+
+// A cell: its ground (y, mm, y grows down), its water (mm), whether it is there at all, and the most it holds (mm; kAvPxStepNoMost when not said)
 struct AvPxStepCell
 {
 	float ground, depth;
 	bool has;
+	float most = kAvPxStepNoMost;
 };
+
+// THE MOST ONE GIVER MAY SEND A CELL IN A STEP, mm of depth: a share of the room it has left. A most that is no number, or under nothing, is no room at all
+inline float AvPxStep_Takes(AvPxStepCell cell)
+{
+	if (IsNaN(cell.most) || !(cell.most > 0.0f))
+	{
+		return 0.0f;
+	}
+
+	float const depth = (IsNaN(cell.depth) || !(cell.depth > 0.0f)) ? 0.0f : cell.depth;
+	float const room = cell.most - depth;
+
+	return room > 0.0f ? room * kAvPxStepRoomShare : 0.0f;
+}
 
 inline float AvPxStep_Saturate(float v)
 {
@@ -341,7 +365,11 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		flow = flow > ceiling ? ceiling : (flow < -ceiling ? -ceiling : flow);
 	}
 
-	return AvPxStep_Clean(AvPxStep_ToSends(flow, n));
+	// A FULL CELL REFUSES (above): toward my partner no more than it takes, toward me no more than I take
+	float const sends = AvPxStep_Clean(AvPxStep_ToSends(flow, n));
+	float const takenThere = AvPxStep_Takes(partner), takenHere = AvPxStep_Takes(me);
+
+	return sends > 0.0f ? (sends < takenThere ? sends : takenThere) : (-sends < takenHere ? sends : -takenHere);
 }
 
 // NEVER MORE THAN IT HAS: what a cell sends toward its four sides (each 0 or more, mm of depth), all scaled down together when they come to more than its water

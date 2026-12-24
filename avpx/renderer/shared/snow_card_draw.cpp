@@ -81,9 +81,9 @@ namespace
 		                                      // the second number, whether a pool may stand in the cell (snowCardRead.psh)
 		bool readTwo = false;                 // read holds the second number
 		bool toldReadTwo = false;
-		IDirect3DTexture9 *flux[2] = { nullptr, nullptr };   // the water's flux (A32B32G32R32F, on the card alone): the one holding the last step's and the one a step writes (snowCardFlux.psh)
-		int fluxNow = 0;                      // which of the two holds the last step's
-		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and both pictures are made)
+		IDirect3DTexture9 *flux = nullptr;    // the water's flux (A32B32G32R32F, on the card alone): what each cell sent toward its four sides in the last step (snowCardFlux.psh).
+		                                      // ONE picture: a step first writes what each cell knows of its pairs from it (pairs, kinds, below), and then writes the new sends over it
+		bool fluxOn = false;                  // the water's flux is stepped this level (the inputs ask for it and its pictures are made)
 		bool fluxRefused = false;             // the card wouldn't make them (said once): the water keeps the pair rule
 		IDirect3DTexture9 *waves[2] = { nullptr, nullptr };   // the waves bodies make in the water (snowCardWaves.psh; on the card alone): the one holding the last step's and the one a step writes
 		int wavesNow = 0;                     // which of the two holds the last step's
@@ -112,12 +112,10 @@ namespace
 		// THE GHOSTS' SOURCES (snowCardRead.psh, snowCardFlow.psh): sent, one number a cell: the name of the cell it is the copy of, or none
 		IDirect3DTexture9 *ghosts = nullptr;
 		IDirect3DTexture9 *doorAside = nullptr;
-		// THE STEP WITH A FLOW THAT KEEPS GOING (a proof: card_material.h -rendercardstep=inertial): before each step a small pass writes what each cell knows of
-		// its four pairs (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a
-		// wet pair and under 0 for a fall: the step takes a pair's speed from it), a picture each (A32B32G32R32F, on the card alone). Made only when that step
-		// is asked; a card that won't make them keeps the table's step, said once
+		// THE WATER'S STEP KEEPS EACH PAIR'S FLOW (water_step.h): before each step a small pass writes what each cell knows of its four pairs
+		// (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a wet pair
+		// and under 0 for a fall: the step takes a pair's speed from it), a picture each (A32B32G32R32F, on the card alone). Made with the flux's picture
 		IDirect3DTexture9 *pairs = nullptr, *kinds = nullptr;
-		bool keepsRefused = false;
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
 		IDirect3DTexture9 *flow = nullptr;
@@ -152,9 +150,8 @@ namespace
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
 		if (c.shed) { c.shed->Release(); c.shed = nullptr; }
-		for (int f = 0; f < 2; f++) { if (c.flux[f]) { c.flux[f]->Release(); c.flux[f] = nullptr; } }
+		if (c.flux) { c.flux->Release(); c.flux = nullptr; }
 		c.fluxOn = false;
-		c.fluxNow = 0;
 		if (c.pairs) { c.pairs->Release(); c.pairs = nullptr; }
 		if (c.kinds) { c.kinds->Release(); c.kinds = nullptr; }
 		if (c.doorAside) { c.doorAside->Release(); c.doorAside = nullptr; }
@@ -626,10 +623,10 @@ namespace
 		return done;
 	}
 
-	// THE WATER'S FLUX AND FALL, IN THE ONE ORDER THAT LOSES NO WATER (water under cover). A pipe between two cells, on one sheet or across two, is one number
-	// that both its ends read. So within a step:
-	//   1. THE FLUX of every cell, from the depths the last step ended with (no depth has been written yet);
-	//   2. the flux pictures swap;
+	// THE WATER'S FLUX AND FALL, IN THE ONE ORDER THAT LOSES NO WATER (water under cover). What passes between two cells, on one sheet or across two, is one
+	// number that both its ends read. So within a step:
+	//   1. WHAT EACH CELL KNOWS OF ITS PAIRS (their flows of the last step, their kinds), from the last step's flux and the depths it ended with;
+	//   2. THE FLUX of every cell, from those and the same depths (no depth has been written yet), written over the last step's;
 	//   3. THE FALL of every cell, from the new flux.
 	// Every sheet lies in the one tall picture (water_tall.h), so each of these is ONE draw and the order holds by itself: no cell's fall can come before another
 	// cell's flux. (With a set of pictures a sheet it was kept by hand: a sheet's fall before the other's flux made or lost water at every way in, with nothing on
@@ -637,7 +634,7 @@ namespace
 	// The fall goes into scratch and has no swap here: the lips pass, after this (OneStep), writes the water back into state. (A sheet under a cover has no lips:
 	// that pass writes its water as the fall left it.)
 	// A STEP THAT FAILS PART WAY IS DROPPED WHOLE (false), and no water is made or lost by it: the water (state) has not been written when a pass fails. Only the
-	// flux pictures may have moved on, and the next step reads those as momentum alone
+	// flux may have moved on, and the next step reads it as its pairs' flows of the last step alone
 	// WATER FALLS THROUGH AN OPEN DOOR'S CELLS (snowCardDoors.psh says what and why), after the fall and before the lips. The new water of a door's face and of the
 	// cell under it is drawn in ONE draw into a picture of its own, from the fallen water as it stands (so both work out the same amount); only when the draw is
 	// done do the two pictures change places (two pointers, nothing drawn). So a draw that fails leaves every picture that counts as it was, and the step is dropped
@@ -676,38 +673,25 @@ namespace
 
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
-		// c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends;
-		// c3: 1 for the step with a flow that keeps going (a proof: card_material.h -rendercardstep=inertial, water_step.h), the most of its weighting, and (z, the register's
-		// third number, free until now) the share a jump asks of the weighting for this step's length (AvPxStep_JumpShare, the header's own sum, worked out here once for the step
-		// so the shader has no power in it). Only with its pairs' pictures: snowCardPairs.psh writes them just before each step, below
-		bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs && card.kinds;
-		float const keeps = keepsGoing ? 1.0f : 0.0f;
-		float const flow[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, keeps, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), 0.0f };
+		// c1: the cell mm, the step's seconds, Manning's roughness, the fastest water runs; c2: 0 not the start, the most of the step's weighting, the share a jump asks of
+		// the weighting for this step's length (AvPxStep_JumpShare, the header's own sum, worked out here once for the step so the shader has no power in it), and the most
+		// two grounds may differ for a pair to be stepped by this pass
+		float const flow[8] = { inputs.cellMm, inputs.stepSeconds, inputs.fluxRoughness, inputs.fluxSpeedCap, 0.0f, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), inputs.stepUp };
 		// c1: the step's numbers (OneStep); c2: what the back of a ceiling keeps of its water over this step (snowCardFall.psh; card_material.h RAIN ONLY WHERE THERE IS SKY)
 		float const fall[8] = { step[0], step[1], step[2], step[3], inputs.backKeeps, 0.0f, 0.0f, 0.0f };
-		int const last = card.fluxNow, next = 1 - card.fluxNow;
 
-		// WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, before the step that keeps its flow: the flows of the last step and the kinds as the water stands now
-		// (c1: 0 the flows or 1 the kinds, the pipe's limit)
-		if (keepsGoing)
-		{
-			float const flows[4] = { 0.0f, inputs.stepUp, 0.0f, 0.0f }, theKinds[4] = { 1.0f, inputs.stepUp, 0.0f, 0.0f };
+		// WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, before the step: the flows of the last step and the kinds as the water stands now
+		// (c1: 0 the flows or 1 the kinds, the pipe's limit). Then the step itself writes the new sends over the last step's: it reads the pairs' pictures, not the flux
+		float const flows[4] = { 0.0f, inputs.stepUp, 0.0f, 0.0f }, theKinds[4] = { 1.0f, inputs.stepUp, 0.0f, 0.0f };
 
-			if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux[last] }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
-				|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux[last] }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1))
-			{
-				return false;
-			}
-		}
-
-		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, keepsGoing ? card.pairs : nullptr }, { 5, keepsGoing ? card.kinds : nullptr } }, 1, flow, 3))
+		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
+			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
 		{
 			return false;
 		}
 
-		card.fluxNow = next;
-
-		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
+		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
 		{
 			return false;
 		}
@@ -743,22 +727,17 @@ namespace
 		int const steps = inputs.stepSeconds > 0.0f ? (int)(again / (double)inputs.stepSeconds) : 0;
 		int const taken = steps < kMostStartAgainSteps ? steps : kMostStartAgainSteps;
 		double const seedAt = inputs.seconds - (double)taken * (double)inputs.stepSeconds;
-		// the flux begins at rest: both pictures written nothing (the start, and again after a lost device)
+		// the flux begins at rest: its picture written nothing (the start, and again after a lost device)
 		if (card.fluxOn)
 		{
-			float const rest[8] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 1.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap };   // c2.x 1: write nothing (asked before the step's kind: c3 is not read)
+			float const rest[8] = { inputs.cellMm, inputs.stepSeconds, inputs.fluxRoughness, inputs.fluxSpeedCap, 1.0f, 0.0f, 0.0f, 0.0f };   // c2.x 1: write nothing (asked before anything is read)
 
-			for (int f = 0; f < 2; f++)
+			if (!Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next } }, 1, rest, 2))
 			{
-				if (!Pass(d3d.snowCardFluxEffect, card.flux[f], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[1 - f] }, { 3, card.next } }, 1, rest, 2))
-				{
-					return false;
-				}
+				return false;
 			}
 
-			card.fluxNow = 0;
-
-			// (a sheet under a cover begins dry and at rest too: these two draws write its rows of the flux nothing, and the seed below writes its water nothing)
+			// (a sheet under a cover begins dry and at rest too: this draw writes its rows of the flux nothing, and the seed below writes its water nothing)
 		}
 
 		// (WATER after a lost device: the card's pictures are gone and nothing was ever read back, so a pool is not put back as it stood. Every cell starts again from the rain
@@ -868,7 +847,7 @@ namespace
 			int const levelSheets = (int)inputs.cells.size();
 			bool const table = !inputs.next.empty();
 			bool const under = table && levelSheets > 1;
-			bool const byTheFlux = inputs.flux && !card.fluxRefused && d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
+			bool const byTheFlux = inputs.flux && !card.fluxRefused && d3d.snowCardFluxEffect != kNullEffectID && d3d.snowCardPairsEffect != kNullEffectID && CanDrawFlux(device);
 			int const rowsOfAll = AvPxTall_Rows(card.cellsZ, levelSheets), mostRows = MostRows(device);
 
 			card.sheets = 1;
@@ -1248,29 +1227,31 @@ void AvPxSnowCard_Step()
 		}
 	}
 
-	// THE WATER'S FLUX (card_material.h): asked by the inputs (water with momentum); made once for the level, the flux pictures A32B32G32R32F as targets. A card that can't, or a shader that didn't load,
-	// leaves the water on the pair rule, said once; the log says the memory when they are made
-	if (inputs.flux && !card.fluxRefused && (!card.flux[0] || !card.flux[1]))
+	// THE WATER'S FLUX (card_material.h): asked by the inputs (water with momentum); made once for the level: the flux's picture and the two the step writes
+	// of each cell's pairs, each A32B32G32R32F as a target. A card that can't, or a shader that didn't load, leaves the water on the pair rule, said once; the
+	// log says the memory when they are made
+	if (inputs.flux && !card.fluxRefused && (!card.flux || !card.pairs || !card.kinds))
 	{
-		bool const can = d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device) && card.next != nullptr;   // (the flux reads its neighbours from the table: none, no flux)
+		bool const loaded = d3d.snowCardFluxEffect != kNullEffectID && d3d.snowCardPairsEffect != kNullEffectID;
+		bool const can = loaded && CanDrawFlux(device) && card.next != nullptr;   // (the flux reads its neighbours from the table: none, no flux)
 
-		for (int f = 0; f < 2 && can; f++)
+		for (IDirect3DTexture9 **picture : { &card.flux, &card.pairs, &card.kinds })
 		{
-			if (!card.flux[f])
+			if (can && !*picture)
 			{
-				card.flux[f] = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+				*picture = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
 			}
 		}
 
-		if (!can || !card.flux[0] || !card.flux[1])
+		if (!can || !card.flux || !card.pairs || !card.kinds)
 		{
-			for (int f = 0; f < 2; f++)
+			for (IDirect3DTexture9 **picture : { &card.flux, &card.pairs, &card.kinds })
 			{
-				if (card.flux[f]) { card.flux[f]->Release(); card.flux[f] = nullptr; }
+				if (*picture) { (*picture)->Release(); *picture = nullptr; }
 			}
 
 			card.fluxRefused = true;
-			LogString(std::string("AvPx card material: the water's flux is refused (") + (d3d.snowCardFluxEffect == kNullEffectID ? "snowCardFlux.psh didn't load" : (!card.next ? "the card has no table of neighbours for it" : !can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
+			LogString(std::string("AvPx card material: the water's flux is refused (") + (!loaded ? "snowCardFlux.psh or snowCardPairs.psh didn't load" : (!card.next ? "the card has no table of neighbours for it" : !can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
 			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned (a third behaviour: neither the flux nor the waterpairs control), with no momentum and no running-or-still reading");
 
 			// (nothing steps a sheet under a cover without the flux: everything let go, and made again next frame for one sheet)
@@ -1283,32 +1264,13 @@ void AvPxSnowCard_Step()
 		else
 		{
 			card.started = false;   // the flux begins at rest, with the snow's start
-			LogString("AvPx card material: the water's flux is made: 2 pictures of A32B32G32R32F, " + std::to_string(card.cellsX) + " x " + std::to_string(TallRows()) + " texels, " +
-			          std::to_string((double)card.cellsX * (double)TallRows() * 16.0 * 2.0 / 1048576.0) + " MB of the card's memory"
+			LogString("AvPx card material: the water's flux is made: 3 pictures of A32B32G32R32F (what each cell sends, and its pairs' flows and kinds), " + std::to_string(card.cellsX) + " x " + std::to_string(TallRows()) + " texels, " +
+			          std::to_string((double)card.cellsX * (double)TallRows() * 16.0 * 3.0 / 1048576.0) + " MB of the card's memory"
 			          + (card.sheets > 1 ? "; water under cover: every picture of the map holds " + std::to_string(card.sheets) + " sheets, one under the other" : ""));
 		}
 	}
 
-	card.fluxOn = inputs.flux && card.flux[0] && card.flux[1] && card.next;
-
-	// the pairs' pictures for the step with a flow that keeps going, when it is asked. Without them (a card that won't make them, a folder without the pass) the
-	// table's step runs, said once
-	if (card.fluxOn && inputs.fluxKeeps && !card.keepsRefused)
-	{
-		if (d3d.snowCardPairsEffect != kNullEffectID)
-		{
-			if (!card.pairs) { card.pairs = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F); }
-			if (!card.kinds) { card.kinds = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F); }
-		}
-
-		if (!card.pairs || !card.kinds)
-		{
-			if (card.pairs) { card.pairs->Release(); card.pairs = nullptr; }
-			if (card.kinds) { card.kinds->Release(); card.kinds = nullptr; }
-			card.keepsRefused = true;
-			LogString("AvPx card material: the step with a flow that keeps going was asked, but its pairs' pictures could not be made or its pass is not there: the water keeps the table's step (said once)");
-		}
-	}
+	card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next;
 
 	// the doors' picture, with a sheet under a cover and only when the level has doors' cells and the pass loaded; without it an open door's water stays on its face
 	if (card.fluxOn && card.sheets > 1 && card.doors && d3d.snowCardDoorsEffect != kNullEffectID && !card.doorAside)
@@ -1377,7 +1339,7 @@ void AvPxSnowCard_Step()
 		{
 			float const ask[4] = { askTheGhosts, 0.0f, 0.0f, 0.0f };
 
-			card.flowMade = Pass(d3d.snowCardFlowEffect, card.flow, { { 0, card.flux[card.fluxNow] }, { 1, card.cells }, { 2, card.ghosts } }, 1, ask, 1);
+			card.flowMade = Pass(d3d.snowCardFlowEffect, card.flow, { { 0, card.flux }, { 1, card.cells }, { 2, card.ghosts } }, 1, ask, 1);
 		}
 	}
 
@@ -1552,7 +1514,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 	AvPxBuildUpCard const &inputs = AvPxBuildUpCardInputs;
 
-	if (!AvPxSnowCard_On() || !device || !inputs.made || !inputs.water || !card.fluxOn || !card.started || !card.state || !card.flux[card.fluxNow] || AvPxBuildUpModules.size() != 1)
+	if (!AvPxSnowCard_On() || !device || !inputs.made || !inputs.water || !card.fluxOn || !card.started || !card.state || !card.flux || AvPxBuildUpModules.size() != 1)
 	{
 		LogString("AvPx water flow: nothing to measure: no water with a flux on the card this level, or it has not started");
 		return false;
@@ -1563,7 +1525,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	int const sheets = (card.sheets > 1 && (int)inputs.cells.size() >= card.sheets && inputs.next.size() == inputs.cells.size()) ? card.sheets : 1, rows = TallRows();
 	std::vector<float> water, flux;
 	AvPxFlowSheets held;
-	bool taken = ReadBack(device, card.state, card.cellsX, rows, 1, &water) && ReadBack(device, card.flux[card.fluxNow], card.cellsX, rows, 4, &flux);
+	bool taken = ReadBack(device, card.state, card.cellsX, rows, 1, &water) && ReadBack(device, card.flux, card.cellsX, rows, 4, &flux);
 
 	for (int s = 0; taken && s < sheets; s++)
 	{
@@ -1585,21 +1547,14 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 	double const cellMm = (double)inputs.cellMm, stepSeconds = (double)inputs.stepSeconds;
 	AvPxFlowTotals totals;
-	AvPxFlowStep step;
 
-	step.share = inputs.fluxKeeps ? 0.0 : (double)inputs.fluxSpread;   // (the step with a flow that keeps going has no share of the drop: that count is left out, and said)
-	step.roughness = (double)inputs.fluxRoughness;
-	step.speedCapMms = (double)inputs.fluxSpeedCap;
-	step.pipeLimitMm = (double)inputs.stepUp;
-
-	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, (double)inputs.backKeeps, step, held, &totals))
+	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, (double)inputs.backKeeps, held, &totals))
 	{
 		LogString("AvPx water flow: the card's pictures and the level's map are not one size: nothing measured");
 		return false;
 	}
 
-	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)"
-		+ (inputs.fluxKeeps ? "; the step is the one with a flow that keeps going (-rendercardstep=inertial), so no pair is held by a share of its drop and that count is not taken" : ""));
+	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)");
 
 	for (std::string const &line : AvPxFlow_Lines(totals, card.cellsX, cellMm, (double)m.originX, (double)m.originZ))
 	{

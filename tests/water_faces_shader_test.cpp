@@ -4,7 +4,8 @@
 // D3DX) makes of that, so here the lines are compiled BY THAT COMPILER (tests/compiled_shader_listing.h), the code it made is run on numbers
 // (tests/shader_listing_run.h), and each result is held against water_film.h's own sum: as a vertex shader and as a pixel shader, under the plain reading of
 // what a card does and under the two harder ones (a none spreads through min and max; 1 over nothing is endless). Then what the code does with nothing coming
-// over the brink, with the largest numbers, and with a flow that is no number.
+// over the brink, with the largest numbers, and with a flow that is no number. Last, the water surface's whole vertex shader (waterSurface.vsh) on corners of a
+// face: where it puts them against the same sums, and that a corner whose sums came out as no number is drawn where it rests.
 // Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this; it must be run from the top of the repository (it loads D3DX from where the build puts
 // it), and it gives back a non-zero result if any check failed.
 
@@ -261,15 +262,208 @@ int main()
 		Check(noFlow, "a corner with no way out (a plain floor's) reads no flow over a brink, whatever its place sends");
 	}
 
-	// A FLOW THAT IS NO NUMBER, through the vertex shader's code under both readings of what a card does: the corner must still be given a place that is a number
+	// A FLOW THAT IS NO NUMBER, through the sums' code under both readings of what a card does. WHAT IS TRUE, and held here so nobody reads more into the
+	// sums than they do: on the plain reading (min and max take the other number) the flow's hold makes it nothing; on the harder one (a none goes through min
+	// and max) a none comes out. The sums cannot stop a none; the shader that calls them does, by a test and a branch (the last rows below).
+	// (Until 2026-12-24 this row said "numbers on both". It passed because the runner told a none by "a != a", which this test's own build folds away:
+	// tests/shader_listing_run.h ListingIsNone says how it is told now.)
 	{
 		Case none = { std::numeric_limits<float>::quiet_NaN(), 3000.0f, 1.0f, 1.0f, 0.025f, 10000.0f, 1.0f, 0.0f, { 0.0f, 0.0f, 0.0f, 0.0f }, 1000.0f, 1.0f / 60.0f };
 		float plain[4], hard[4];
 		bool const ran = ByTheCode(code[0][0], true, none, false, plain) && ByTheCode(code[0][0], true, none, true, hard);
 
-		Check(ran && IsRealNumber(plain[0]) && IsRealNumber(plain[2]) && IsRealNumber(hard[0]) && IsRealNumber(hard[2]),
-		      "a flow that is no number: the vertex shader's code gives numbers on a plain card (the film " + Num(ran ? plain[0] : -1.0f, 4) + " mm, the corner " + Num(ran ? plain[2] : -1.0f, 4) +
-		      " mm out) and on a harder one (" + Num(ran ? hard[0] : -1.0f, 4) + " and " + Num(ran ? hard[2] : -1.0f, 4) + ")");
+		Check(ran && plain[0] == 0.0f && plain[2] == 0.0f, "a flow that is no number, on a plain card: the sums' code gives nothing (the film " + Num(ran ? plain[0] : -1.0f, 4) + " mm, the corner " +
+		      Num(ran ? plain[2] : -1.0f, 4) + " mm out)");
+		Check(ran && IsNaN(hard[0]) && IsNaN(hard[2]), "and on the harder card it gives a none: no sum stops one, so the shader that calls these must (it does: below)");
+	}
+
+	// THE WATER SURFACE'S OWN VERTEX SHADER (waterSurface.vsh), whole, as the game's compiler makes it: where it puts a corner that is on a FACE. Its registers
+	// are the listing's own, in the order the file declares them: in, v0 the place, v2 the floor's slope, v3 the names, v4 the shares and the way out, v5 the
+	// kind; out, o2 the world place, o6 the water (its thickness first, the kind last). The view is set to nothing (every corner drawn where it stands), the
+	// floor is flat, no water stands (so a surface corner is lifted by nothing), and every place sends the same four numbers
+	printf("the water surface's vertex shader: a corner on a face\n");
+	{
+		ShaderListing whole;
+		bool const made = CompiledShader_ListingOfFile("waterSurface.vsh", "vs_main", "vs_3_0", &whole);
+
+		Check(made, "waterSurface.vsh compiles by the game's compiler with the faces' lines in it");
+
+		struct Corner
+		{
+			float x, y, z, names[4], shareX, shareZ, outX, outZ, kind, sends[4], roughness, cap;
+			float stands;   // the water standing at its places, mm (0 unless said)
+		};
+
+		float const kCell = 1000.0f, kStep = 1.0f / 60.0f;
+
+		auto const run = [&](Corner const &c, bool hard, float world[4], float water[4]) -> bool
+		{
+			std::map<std::string, ListingNumbers> numbers, out;
+			std::string why;
+			ListingSample const pictures = [&c](int sampler, float, float, float texel[4])
+			{
+				texel[0] = texel[1] = texel[2] = texel[3] = 0.0f;
+
+				if (sampler == 0)   // what a place sends
+				{
+					texel[0] = c.sends[0];
+					texel[1] = c.sends[1];
+					texel[2] = c.sends[2];
+					texel[3] = c.sends[3];
+				}
+				else if (sampler == 2)   // the water standing (none, unless the corner says); a pool may
+				{
+					texel[0] = c.stands;
+					texel[1] = 1.0f;
+				}
+				else if (sampler == 3)   // a ground is there, at the corner's floor
+				{
+					texel[0] = 1.0f;
+					texel[3] = c.y + 8.0f;
+				}
+			};
+
+			numbers["c0"] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };
+			numbers["c1"] = ListingNumbers{ 0.0f, 1.0f, 0.0f, 0.0f };
+			numbers["c2"] = ListingNumbers{ 0.0f, 0.0f, 1.0f, 0.0f };
+			numbers["c3"] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };
+			numbers["c4"] = ListingNumbers{ 0.0f, 1.0f, 0.0f, 0.0f };
+			numbers["c5"] = ListingNumbers{ 0.0f, 0.0f, 1.0f, 0.0f };
+			numbers["c6"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 1.0f };
+			numbers["c7"] = ListingNumbers{ c.x, c.y, c.z, 0.0f };   // (the eye at the corner: the pull toward the eye is then nothing)
+			numbers["c12"] = ListingNumbers{ 1000.0f, 0.0f, 0.0f, 0.0f };
+			numbers["c13"] = ListingNumbers{ 0.0f, 8.0f, 0.0f, 0.0f };
+			numbers["c18"] = ListingNumbers{ 0.0f, 30.0f, 20.0f, 0.0f };
+			numbers["c19"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+			numbers["c21"] = ListingNumbers{ 1.0f / 1024.0f, 1.0f / 64.0f, 33.0f, 0.0f };
+			numbers["c22"] = ListingNumbers{ 0.0f, 0.0f, kCell, 0.0f };
+			numbers["c23"] = ListingNumbers{ kStep, c.roughness, c.cap, 0.0f };
+			numbers["v0"] = ListingNumbers{ c.x, c.y, c.z, 1.0f };
+			numbers["v1"] = ListingNumbers{ 1.0f, 0.0f, 0.5f, 0.5f };
+			numbers["v2"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+			numbers["v3"] = ListingNumbers{ c.names[0], c.names[1], c.names[2], c.names[3] };
+			numbers["v4"] = ListingNumbers{ c.shareX, c.shareZ, c.outX, c.outZ };
+			numbers["v5"] = ListingNumbers{ c.kind, 0.0f, 0.0f, 0.0f };
+
+			if (!made || !ShaderListing_Run(whole, numbers, pictures, &out, &why, hard, hard))
+			{
+				return false;
+			}
+
+			for (int k = 0; k < 4; k++)
+			{
+				world[k] = out["o2"][(size_t)k];
+				water[k] = out["o6"][(size_t)k];
+			}
+
+			return true;
+		};
+
+		// where the sums put it: out along the way, by what the first place sends toward the sides the face looks to
+		auto const bySums = [&](Corner const &c, float *standsOut, float *thick)
+		{
+			bool const row = c.kind > 1.5f;
+			float const slope = sqrtf(c.outX * c.outX + c.outZ * c.outZ);
+			float const over = c.names[0] >= 0.0f ? AvPxFilm_BrinkFlow(c.sends, c.outX, c.outZ, kCell, kStep) : 0.0f;
+			float const below = row ? c.shareZ : 0.0f, hasWall = (row && c.kind < 2.5f) ? 1.0f : 0.0f;
+
+			*standsOut = AvPxFilm_StandsOut(over, below, slope, hasWall, c.roughness, c.cap);
+			*thick = AvPxFilm_ThickAt(over, below, slope, hasWall, c.roughness, c.cap);
+		};
+
+		int const kCorners = 1000;
+		int ran = 0, apartRows = 0, apartBrinks = 0, notNumbers = 0;
+		double worst = 0.0;
+
+		for (int t = 0; t < kCorners; t++)
+		{
+			float const turn = 6.2831853f * Chance(), slope = 0.3f + 0.7f * Chance();
+			bool const row = t % 2 == 0;
+			Corner c = { 20000.0f * Chance() - 10000.0f, 6000.0f * Chance() - 3000.0f, 20000.0f * Chance() - 10000.0f, { 5.0f, 5.0f, 2057.0f, 2057.0f },
+			             row ? 0.0f : 0.5f * Chance(), row ? 6000.0f * Chance() * Chance() : 0.5f * Chance(), cosf(turn) * slope, sinf(turn) * slope,
+			             row ? (t % 4 == 0 ? 2.0f : 3.0f) : (t % 4 == 1 ? 1.0f : 0.0f),
+			             { 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance() }, 0.01f + 0.05f * Chance(), 2000.0f + 8000.0f * Chance() };
+
+			if (t % 10 == 9)
+			{
+				c.sends[0] = c.sends[1] = c.sends[2] = c.sends[3] = 0.0f;   // (a dry face among them)
+			}
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				float world[4], water[4], standsOut = 0.0f, thick = 0.0f;
+
+				if (!run(c, hard == 1, world, water))
+				{
+					continue;
+				}
+
+				ran++;
+				bySums(c, &standsOut, &thick);
+
+				float const expectedX = c.x + c.outX / slope * standsOut, expectedZ = c.z + c.outZ / slope * standsOut;
+				// (a place is told to a hundredth of a millimetre, or to 2 parts in 10,000 of how far it moved: the code's power is an exp of a log)
+				bool const there = IsRealNumber(world[0]) && IsRealNumber(world[2]) && fabsf(world[0] - expectedX) <= 0.01f + 0.0002f * standsOut && fabsf(world[2] - expectedZ) <= 0.01f + 0.0002f * standsOut;
+				bool const itsThickness = !row || (Same(water[0], thick) && water[3] == c.kind && world[1] == c.y);
+
+				notNumbers += (IsRealNumber(world[0]) && IsRealNumber(world[1]) && IsRealNumber(world[2]) && IsRealNumber(water[0])) ? 0 : 1;
+				(row ? apartRows : apartBrinks) += (there && itsThickness) ? 0 : 1;
+				double const offX = (double)fabsf(world[0] - expectedX), offZ = (double)fabsf(world[2] - expectedZ), off = offX > offZ ? offX : offZ;
+
+				worst = off > worst ? off : worst;
+			}
+		}
+
+		Check(ran == kCorners * 2, "every corner runs, on a plain card and on a harder one (" + Num((double)ran, 0) + " runs)");
+		Check(apartRows == 0, "A FALL'S ROW stands out along its way by water_film.h's own sum for its height under the brink, with a wall and with none, stays at its own height, and hands the pixels its thickness and its kind: apart in " +
+		      Num((double)apartRows, 0) + " of " + Num((double)kCorners, 0));
+		Check(apartBrinks == 0, "A SURFACE CORNER ON A FACE (a brink's, a riser's) stands out by the film alone: apart in " + Num((double)apartBrinks, 0) + " (the farthest any corner was from its sum: " + Num(worst, 4) + " mm)");
+		Check(notNumbers == 0, "and no corner is given a place that is no number, on either card");
+
+		// the three that must not move, and the none
+		Corner const plainFloor = { 1000.0f, 0.0f, 2000.0f, { 5.0f, 6.0f, 37.0f, 38.0f }, 0.2f, 0.3f, 0.0f, 0.0f, 1.0f, { 30.0f, 30.0f, 30.0f, 30.0f }, 0.025f, 10000.0f };
+		Corner const dryFace = { 1000.0f, 500.0f, 2000.0f, { 5.0f, 5.0f, 2057.0f, 2057.0f }, 0.0f, 3000.0f, 1.0f, 0.0f, 2.0f, { 0.0f, 0.0f, 0.0f, 0.0f }, 0.025f, 10000.0f };
+		Corner const noBrinkPlace = { 1000.0f, 500.0f, 2000.0f, { -1.0f, -1.0f, 2057.0f, 2057.0f }, 0.0f, 3000.0f, 1.0f, 0.0f, 3.0f, { 30.0f, 30.0f, 30.0f, 30.0f }, 0.025f, 10000.0f };
+		Corner sendsBack = dryFace;
+		Corner noneSent = dryFace, noneStands = plainFloor, endlessSent = dryFace;
+
+		sendsBack.sends[1] = 30.0f;   // (its place sends toward -x only: away from the face, which looks +x)
+		noneSent.sends[0] = std::numeric_limits<float>::quiet_NaN();
+		noneStands.stands = std::numeric_limits<float>::quiet_NaN();
+		endlessSent.sends[0] = std::numeric_limits<float>::infinity();
+
+		bool stays = true, atRest = true, held = true;
+
+		for (int hard = 0; hard < 2; hard++)
+		{
+			float world[4], water[4];
+
+			Corner const *const still[4] = { &plainFloor, &dryFace, &noBrinkPlace, &sendsBack };
+
+			for (Corner const *c : still)
+			{
+				stays = stays && run(*c, hard == 1, world, water) && world[0] == c->x && world[2] == c->z;
+			}
+
+			// a none in what its place sends (the faces' lines), and a none in the water standing there (the level's and the film's lines): on either card
+			// the corner is drawn exactly where it rests
+			atRest = atRest && run(noneSent, hard == 1, world, water) && world[0] == noneSent.x && world[1] == noneSent.y && world[2] == noneSent.z;
+			atRest = atRest && run(noneStands, hard == 1, world, water) && world[0] == noneStands.x && world[1] == noneStands.y && world[2] == noneStands.z;
+			// and a place that sends an endless flow: the flow is held to its most, so the corner's place is a number within the world
+			held = held && run(endlessSent, hard == 1, world, water) && IsRealNumberFrom(world[0], -1.0e9f, 1.0e9f) && IsRealNumberFrom(world[1], -1.0e9f, 1.0e9f) && IsRealNumberFrom(world[2], -1.0e9f, 1.0e9f);
+		}
+
+		bool branches = false;
+
+		for (ListingOp const &op : whole.ops)
+		{
+			branches = branches || op.name == "if";
+		}
+
+		Check(stays, "a plain floor's corner whatever its place sends, a face with nothing coming over, a fall's row whose brink has no place, and a face its place sends AWAY from: each stays exactly where it rests, seen from above");
+		Check(atRest, "A NONE in what a place sends, or in the water standing there: on a plain card and on the harder one the corner is drawn exactly where it rests");
+		Check(held, "a place that sends an endless flow: the corner's place is a number within the world, on either card");
+		Check(branches, "and the compiled code holds a real branch for it (a test and an if: mixing the two sides by 0 or 1 would let the none through)");
 	}
 
 	if (checksFailed)

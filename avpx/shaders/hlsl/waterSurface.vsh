@@ -39,6 +39,7 @@ float4 GroundRead        : register(c13);   // y: how far the corners lie over t
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
 float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets)
+float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Start and Flow): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
 float4 MapPlace          : register(c22);   // the map: x, y the world x and z of its low corner; z its cell, mm
 
 sampler2D Flux           : register(s0);    // what each place sends through its four sides (snowCardFlux.psh), the vertex shader's first sampler
@@ -47,6 +48,7 @@ sampler2D DepthRead      : register(s2);    // the card's read picture: r the wa
 sampler2D Cells          : register(s3);    // the cells' picture: r a ground is there, a its y
 
 #include "waterSurface.fxh"
+#include "waterFaces.fxh"
 
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
@@ -102,6 +104,36 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     place += GroundRead.y * (openSide + float3(0.0f, 1.0f, 0.0f));
 
+    // THE WATER ON A FACE (waterFaces.fxh; water_film.h says what the sums are). A corner on a face carries the face's flat way out, as long as the face is
+    // steep (0, 0 on a plain floor): a riser's four corners, a brink's two, and every row of a fall. What comes over is what the corner's FIRST place sends
+    // toward the sides the face looks to: a surface corner's own place, a fall's row's brink's place (the same number, so the brink's corners and the rows
+    // under them move as one sheet). The corner stands out from its rest place along that way by the film's thickness and, where the water springs free of
+    // its wall, by its throw at this height under the brink; with nothing coming over, by nothing: the floor's water ends where its floor does.
+    // (A riser's foot reads its own, lower, place: in a steady run what leaves a step's foot is what came down it.)
+    float2 wayOut = In.Shares.zw;
+    float slope = length(wayOut);
+    float onAFace = step(0.0001f, slope);
+    float below = In.Shares.y * (1.0f - surface);                 // a fall's row: how far it lies under its brink, mm; a surface corner: 0
+    float hasWall = step(In.Kind, 2.5f) * (1.0f - surface);       // a fall's row with a wall under its brink
+    float over = WaterBrinkFlow(WaterSendsOf(Flux, In.Names.x, TallSize.xy), wayOut, MapPlace.z, Film.x) * onAFace;
+    float standsOut = WaterFaceStandsOut(over, below, slope, hasWall, Film.y, Film.z) * onAFace;
+    float thick = WaterFaceThickAt(over, below, slope, hasWall, Film.y, Film.z) * onAFace;
+
+    place.xz += wayOut / max(slope, 0.0001f) * standsOut;
+
+    // A CORNER WHOSE SUMS CAME OUT AS NO NUMBER IS DRAWN WHERE IT RESTS. Every number read here comes from a picture the card's own passes wrote, and each
+    // pass holds what it writes (snowCard.fxh Clean), so none should ever be one. But a number that is none goes through every sum, and on a card where it
+    // also goes through min and max no sum above can stop it: the corner's place would be none, and a triangle with such a corner is drawn anywhere. A test
+    // is the one thing a none cannot pass (it is not at least anything), and a real branch is the one thing that does not mix its two sides: so the place is
+    // tested to be within the world, and where it is not the corner keeps the place it came with. [branch] is what makes it a branch: without it the
+    // compiler mixes the two sides by 0 or 1, and 0 times a none is a none (tests/water_faces_shader_test.cpp reads the compiled code for the branch)
+    float withinTheWorld = step(-1.0e9f, place.x) * step(place.x, 1.0e9f) * step(-1.0e9f, place.y) * step(place.y, 1.0e9f) * step(-1.0e9f, place.z) * step(place.z, 1.0e9f);
+
+    [branch] if (withinTheWorld < 0.5f)
+    {
+        place = In.Position;
+    }
+
     // (drawn pulled toward the eye by a thousandth of its distance, against z-fighting far away, as the ground is; World below is the true place)
     float4 world = float4(place + (Camera.xyz - place) * 0.001f, 1.0f);
     float3 view = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
@@ -114,6 +146,6 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Down = In.Down;
     Out.Pool = pool;
     Out.FloorY = floorY;
-    Out.Water = float4(depth, flow, In.Kind);
+    Out.Water = float4(lerp(thick, depth, surface), flow, In.Kind);   // (a fall's row: the water's thickness there)
     return Out;
 }

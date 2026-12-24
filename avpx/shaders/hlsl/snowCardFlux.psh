@@ -1,39 +1,34 @@
-// snowCardFlux.psh: THE WATER'S FLUX, one step: what each cell sends toward each of its four neighbours. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+// snowCardFlux.psh: THE WATER'S STEP: what each cell sends toward each of its four sides. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 //
-// Water with momentum, by virtual pipes (card_material.h says why): between a cell and a neighbour the water's SURFACE (the ground, with its small unevenness, less the depth: y grows
-// down) has a drop. The pipe's outflow toward that neighbour is
-//     out = max(0, damp x last step's outflow + c x the surface's drop to that neighbour)
-// (a stream keeps going: momentum; a neighbour whose surface is higher gives none), only toward an open neighbour whose ground is at most the pipe limit from this cell's. Then FRICTION:
-// no pipe sends faster than MANNING's friction lets it, v = h^(2/3) x sqrt(S) / n (h the depth in metres from before this step's rain, S the drop to that neighbour over the cell held to 0 to 1, n the
-// roughness), itself held to the speed cap: a pipe sends at most depth x v x step / cell, so thin water is slow and deep water on steep ground is fast. Then all four are scaled so their sum is
-// never more than the depth: a cell never sends what it has not. The picture holds the four outflows, mm of depth a step: x toward +x, y toward -x, z toward +z, w toward -z. snowCardFall.psh
-// reads them (both cells of a pair read the one number, so nothing is made or lost) and the ground's pixel shader reads them for the speed. A closed or dry cell sends nothing.
-// THE STEP WITH A FLOW THAT KEEPS GOING (Keeps.x 1; a PROOF, asked for by a launch word, -dev -rendercardstep=inertial; water_step.h says why and holds these
-// sums line for line, run by tests/water_step_test.cpp and tests/water_step_ends_test.cpp): in place of "a share of the drop", each pair of cells keeps its FLOW
-// from step to step: gravity pushes it by the depth, where it gathers speed it pays the speed's height for it, friction sits in the division, and a fall carries the edge's own flow or what comes down a fall to it. A pair's flow of the
-// last step is what one end sent less what the other sent back; a small pass before this one (snowCardPairs.psh) writes that for each cell's four sides, with
-// each pair's kind, so that this pass reads five cells and not nine (the pair past a partner is the partner's own number) and both ends of a pair read the
-// very same stored numbers. The picture written is the same: what this cell sends toward each side.
-// Start.x 1: write nothing (the start, and after a lost device: the flux begins at rest). Every number written is held between 0 and the cell's cap (a number that is no number is 0).
+// THE ONE WAY THE WATER MOVES (water_step.h says why, and holds these sums line for line, run by tests/water_step_test.cpp and tests/water_step_ends_test.cpp).
+// Between a cell and the place the table of neighbours pairs it with, the pair keeps its FLOW from step to step: gravity pushes it by the water standing at
+// the pair, where it gathers speed it pays the speed's height for it, friction sits in the division (Manning's, with the roughness sent), and a fall carries
+// the edge's own flow or what comes down a fall to it. A pair's flow of the last step is what one end sent less what the other sent back; a small pass before
+// this one (snowCardPairs.psh) writes that for each cell's four sides, with each pair's kind, so that this pass reads five cells and not nine (the pair past a
+// partner is the partner's own number) and both ends of a pair read the very same stored numbers. Then the four sends are scaled so their sum is never more
+// than the cell's water: a cell never sends what it has not.
+// The picture holds the four sends, mm of depth a step: x toward +x, y toward -x, z toward +z, w toward -z. snowCardFall.psh reads them (both cells of a pair
+// read the one number, so nothing is made or lost), and so do the water's drawing (its speed, and what goes over a brink). A closed or dry cell sends nothing.
+// Weigh.x 1: write nothing (the start, and after a lost device: the flux begins at rest). Every number written is held between 0 and the cell's cap (a number
+// that is no number is 0).
 
 #include "snowCard.fxh"
 
 sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the last step's end: before this step's rain)
 sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
-sampler2D OldFlux : register(s2);  // the flux of the last step
 sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
-sampler2D Pairs : register(s4);        // THE STEP WITH A FLOW THAT KEEPS GOING: each cell's four pairs' flows of the last step (snowCardPairs.psh),
-sampler2D Kinds : register(s5);        // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
+sampler2D Pairs : register(s4);    // each cell's four pairs' flows of the last step (snowCardPairs.psh),
+sampler2D Kinds : register(s5);    // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
+// (s2 is not read here: the passes keep one register for the same picture, and s2 is the flux's own in the passes that read it)
 
-float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
-float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
+float4 Step : register(c1);        // x: the cell, mm; y: the step's seconds; z: Manning's roughness; w: the fastest water runs, mm a second
+float4 Weigh : register(c2);       // x: 1 to write nothing; y: the most of the step's weighting (water_step.h calm); z: the share a jump asks of the weighting for this step's
+                                   // length (water_step.h AvPxStep_JumpShare, worked out once by the sender: no power in this shader); w: the most two grounds may differ for
+                                   // a pair to be stepped here, mm (a taller drop between two cells under the sky is still the lips' pass's: snowCardLips.psh)
 // (WATER UNDER COVER: every picture here is tall and holds every sheet, the ground under the sky first and the ground under a deck or a roof after it; the
 // table names a neighbour by its texel, whichever sheet it is on: snowCard.fxh THE TALL PICTURE. Whether a cell lies under a cover its own share says)
 
-float4 Keeps : register(c3);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm); z: the share a jump asks of the
-                                   // weighting for this step's length (water_step.h AvPxStep_JumpShare, worked out once by the sender: no power in this shader); w: not used
-
-// ---- THE STEP WITH A FLOW THAT KEEPS GOING: water_step.h, line for line ----
+// ---- THE STEP: water_step.h, line for line ----
 static const float kStepGravity = 9810.0f;   // mm a second a second (water_step.h kAvPxStepGravity)
 static const float kStepLeast = 0.01f;       // mm (kAvPxStepLeast)
 static const float kStepPast = 0.5f;         // of the upper head (kAvPxStepPast)
@@ -72,9 +67,9 @@ Place PlaceAt(float2 texel, bool isOne)
 // (AvPxStep_FrictionFlow: mm2 a second a mm of side)
 float StepFrictionFlow(float depth, float drop)
 {
-    float slope = saturate(max(drop, 0.0f) / max(Start.y, 1.0f));
-    float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f);
-    return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Start.w) : 0.0f;
+    float slope = saturate(max(drop, 0.0f) / max(Step.x, 1.0f));
+    float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Step.z, 0.001f);
+    return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Step.w) : 0.0f;
 }
 
 // (AvPxStep_JumpWeight: water that arrives faster than its own wave and is slowed by the pair ahead is calmed whatever this pair's own speed and drop. q, before,
@@ -91,7 +86,7 @@ float StepJumpWeight(float q, float before, float after, float headBefore, float
     float froudeIn = standsIn > kStepLeast ? speedIn / sqrt(kStepGravity * max(standsIn, kStepLeast)) : 0.0f;
     float slowed = speedIn > 0.0f ? (speedIn - speedOut) / max(speedIn, kStepLeast) : 0.0f;
     float jump = q != 0.0f ? saturate((froudeIn - kStepJumpFrom) / (kStepJumpTo - kStepJumpFrom)) * saturate(slowed / kStepJumpSlowed) : 0.0f;
-    return saturate(Sound(Keeps.z)) * jump;
+    return saturate(Sound(Weigh.z)) * jump;
 }
 
 // (AvPxStep_Pair: the pair's flow after this step, mm of depth a step, + from me toward my partner; last, before, after: the flows of the last step, mm a
@@ -99,7 +94,7 @@ float StepJumpWeight(float q, float before, float after, float headBefore, float
 // water standing at each of those two pairs, mm; beforeIsAFall, afterIsAFall: whether each of them is a fall)
 float StepPair(Place me, Place partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine, bool beforeIsAFall, bool afterIsAFall)
 {
-    float cellMm = max(Start.y, 1.0f), stepSeconds = Start.z;
+    float cellMm = max(Step.x, 1.0f), stepSeconds = Step.y;
     float toFlow = cellMm / max(stepSeconds, 0.000001f), toSends = stepSeconds / cellMm;
     float bedMe = -me.ground, bedPartner = -partner.ground;
     float topMe = bedMe + me.depth, topPartner = bedPartner + partner.depth;
@@ -133,7 +128,7 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
     {
         // the weighting, only where the water is slow for its depth and the three pairs in line are wet. A pair with a drop of its own is excused by it unless it
         // runs against BOTH the pair before it and the pair after it: then it is a zigzag's tooth (water_step.h says why, and why both)
-        float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);   // the share for a step of this length
+        float calm = saturate(Weigh.y * stepSeconds * kStepCalmASecond);   // the share for a step of this length
         // (this line is NOT the guard against a flow in line that is no number: such a flow is in the sum of `old` below whichever way this falls, the pair's flow
         // is then no number, and the pass's last look sends nothing for it: tests/compiled_shader_rows_test.cpp holds that with a none in the pairs' picture)
         bool against = q * before < 0.0f && q * after < 0.0f;
@@ -142,14 +137,14 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
         float jumpWeight = StepJumpWeight(q, before, after, headBefore, headAfter);  // and the jump's: the larger of the two
         float theta = inLine ? 1.0f - max(weight, jumpWeight) : 1.0f;
         float old = theta * q + (1.0f - theta) * 0.5f * (before + after);
-        float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
+        float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Step.z * Step.z * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
 
         // THE WATER CARRIES ITS OWN SPEED ALONG: where this pair is faster than the pair its water comes from, the same way, it loses the speed's height it
         // gathers; where it is slower, nothing. Each speed is a flow over the water standing at its pair, held to the ceiling (nothing is divided by less
         // than the least: the compiler works both sides of a choice out)
-        float speedHere = clamp(q / max(head, kStepLeast), -Start.w, Start.w);
-        float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Start.w, Start.w) : 0.0f;
-        float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Start.w, Start.w) : 0.0f;
+        float speedHere = clamp(q / max(head, kStepLeast), -Step.w, Step.w);
+        float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Step.w, Step.w) : 0.0f;
+        float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Step.w, Step.w) : 0.0f;
         float speedFrom = q > 0.0f ? speedBefore : speedAfter;   // of the pair this pair's water comes from
         bool gathers = q != 0.0f && speedHere * speedFrom >= 0.0f && abs(speedHere) > abs(speedFrom);
         float carry = gathers ? (q > 0.0f ? 1.0f : -1.0f) * head * (speedHere * speedHere - speedFrom * speedFrom) * stepSeconds / (2.0f * cellMm) : 0.0f;
@@ -162,7 +157,7 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
             flow = down * carried;
         }
 
-        flow = clamp(flow, -head * Start.w, head * Start.w);
+        flow = clamp(flow, -head * Step.w, head * Step.w);
     }
 
     float sends = flow * toSends;
@@ -170,7 +165,7 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
 }
 
 // what this cell sends toward its four sides by that step
-float4 FlowThatKeepsGoing(float2 cell)
+float4 TheStep(float2 cell)
 {
     static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
     float4 at = AtTexel(cell);
@@ -198,16 +193,17 @@ float4 FlowThatKeepsGoing(float2 cell)
         Place side = PlaceAt(next, IsNamed(name, next));
         float flowSide[4] = { side.flows.x, side.flows.y, side.flows.z, side.flows.w };
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
-        // whether a pipe joins the two at all (the old step's own rule: grounds within the limit, or a drowned step, or an end under cover)
+        // whether the pair is stepped here at all: grounds within the limit, or a step the lower pool has drowned, or an end under cover (a taller dry drop
+        // between two cells under the sky is the lips' pass's)
         bool drowned = (me.ground > side.ground) ? (me.ground - me.depth) < side.ground : (side.ground - side.depth) < me.ground;
         bool underCover = UnderCover(me.share) || UnderCover(side.share);
-        bool piped = side.has > 0.5f && (abs(side.ground - me.ground) <= Flow.z || drowned || underCover);
+        bool stepped = side.has > 0.5f && (abs(side.ground - me.ground) <= Weigh.w || drowned || underCover);
         // the two pairs in line with this one: the one across my other side (mine to know), and the one past my partner the same way on (its own number)
         float before = -flowMe[kBack[k]];
         // (past a fall of its own there is no pair in line: what the low cell knows of that side is another pair's)
         float after = isPartner ? flowSide[k] : 0.0f;
         bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;
-        float amount = piped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;
+        float amount = stepped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;
 
         // A FALL OF ITS OWN IS NEVER SENT UP: nothing from the moment the low cell's surface stands at or over this one's (y grows down). The low cell has
         // no slot to send back by, so a flow against the fall could only make water
@@ -224,83 +220,10 @@ float4 FlowThatKeepsGoing(float2 cell)
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    if (Start.x > 0.5f)
+    if (Weigh.x > 0.5f)
     {
         return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    if (Keeps.x > 0.5f)
-    {
-        return FlowThatKeepsGoing(floor(pixel));
-    }
-
-    float2 cell = floor(pixel);   // the cell's texel in the tall picture
-    float4 at = AtTexel(cell);
-    float4 me = tex2Dlod(Cells, at);
-    float depth = tex2Dlod(Depth, at).r;
-
-    if (me.r < 0.5f || !(depth > 0.0f))
-    {
-        return float4(0.0f, 0.0f, 0.0f, 0.0f);
-    }
-
-    float4 last = tex2Dlod(OldFlux, at);
-    float lastOut[4] = { last.x, last.y, last.z, last.w };
-    // THE NEIGHBOUR ON EACH SIDE COMES FROM THE TABLE, not from "the cell beside": the build-up works out once which cell the water passes to (the open cell beside it;
-    // later also a ground under cover), and its partner's table names this cell back, so both read the one pipe
-    float4 partners = tex2Dlod(Next, at);
-    float partner[4] = { partners.r, partners.g, partners.b, partners.a };
-    float surface = me.a - depth;   // y grows down: a higher surface is a smaller number
-    float sends[4];
-    float total = 0.0f;
-
-    [unroll] for (int k = 0; k < 4; k++)
-    {
-        // the neighbour's texel, whichever sheet it is on (a partner's, or the cell a fall of its own lands on: snowCard.fxh A SLOT OF THE TABLE)
-        float name = NameInSlot(partner[k]);
-        float2 next = TexelNamed(name);
-        float amount = 0.0f;
-
-        if (IsNamed(name, next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
-        {
-            float4 there = AtTexel(next);
-            float4 other = tex2Dlod(Cells, there);
-
-            float otherSurface = other.a - tex2Dlod(Depth, there).r;
-            // A PIPE joins two cells whose grounds lie within the pipe limit, and (2026-12-23, deep water) any two where the LOWER one's water stands over the HIGHER
-            // one's ground: a step that the pool has drowned is one pool, however tall the step. Both cells work this out from the same numbers
-            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;
-            // A PAIR WITH A GROUND UNDER COVER HAS NO LIMIT (2026-12-23, the falls under cover: water_under_cover.h rule F). The table made that pair with the level asked
-            // for a wall between the two, and left it out when one stands; so a step of any height between them is a fall, and these same sums carry it: the high end
-            // sends by the surface's drop, held by the friction's speed below; the low end sends only what stands over the high ground (`over`), nothing until its pool
-            // has risen that far. Open ground keeps its limit: its falls are the lips' (snowCardLips.psh).
-            // HOW FAST SUCH A FALL RUNS: across a drop of metres the slope is held at 1, so the pipe sends at the friction's speed for the water standing at the edge,
-            // itself held to the speed cap, and the four pipes together never more than the cell has (the scaling at the end). A deep cell at a tall step empties
-            // over a few steps, a film trickles; neither sends what it has not
-            bool underCover = UnderCover(me.g) || UnderCover(other.g);
-
-            if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))
-            {
-                float drop = otherSurface - surface;   // > 0: the neighbour's surface is lower
-                // only the water standing over the neighbour's ground can cross to it (a sill): all of it toward a ground no higher than this one
-                float over = max(depth - max(0.0f, me.a - other.a), 0.0f);
-                amount = max(0.0f, Flow.y * lastOut[k] + Flow.x * drop);
-                // FRICTION: Manning's speed over this pipe, mm a second, held to the cap, and the most this much water sends in a step at it
-                float cellMm = max(Start.y, 1.0f);
-                float slope = saturate(max(drop, 0.0f) / cellMm);
-                float speed = min(1000.0f * pow(abs(over * 0.001f), 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f), Start.w);
-                // (so nothing is ever sent against the drop: with no slope the friction's speed is nothing. A fall of its own, whose low cell cannot send back,
-                // needs no more than that here: snowCard.fxh A SLOT OF THE TABLE)
-                amount = min(amount, over * speed * Start.z / cellMm);
-            }
-        }
-
-        amount = Sound(amount);   // (a number that is none sends nothing: snowSound.fxh)
-        sends[k] = amount;
-        total += amount;
-    }
-
-    float scale = total > depth ? depth / total : 1.0f;   // never more than it has
-
-    return float4(Clean(sends[0] * scale, me.b), Clean(sends[1] * scale, me.b), Clean(sends[2] * scale, me.b), Clean(sends[3] * scale, me.b));
+    return TheStep(floor(pixel));
 }
