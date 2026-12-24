@@ -589,6 +589,590 @@ namespace WaterCover
 		out->lines = (long long)lines.size();
 		return true;
 	}
+
+	// SplitBySheets: THE SAME RULES, ASKED OF ANY NUMBER OF SHEETS (1 to kMostSheetsSplit). The water's sheets are to become one a floor (water_floor_sheets.h): a cell can have a
+	// ground on each, and the ground under the sky lies on several of them (the yard on one, the roof over a room on another). SplitByCells asked "is this floor the cell's ground
+	// under the sky, or its second ground"; this asks it of a list of sheets. GIVEN: the same floors and cut; the sheets; has[s * cells + c] 1 where cell c has a ground on sheet s
+	// and y[s * cells + c] its real y (mm; a number that is none: the ground is there but is no floor's plane, so no part lies on it); sky[c] the sheet of the cell's first face
+	// under the sky, or -1 (a number outside 0 to sheets - 1 is -1); linesOf: a bit for each sheet whose lines are wanted; leftOut as in SplitByCells.
+	// A PART OF A FLOOR CLIPPED TO A CELL goes, asked in this order:
+	//   1. to the sheet whose ground in that cell lies on the floor's own plane (kSameGround: today's rules 1 and 2). If two sheets' grounds both do, the nearer; if they are as near, the later;
+	//   2. else to the sheet of a cell beside it (the eight round it) whose ground lies on that plane, when that sheet has no ground in this cell, or has one UNDER the part and is not
+	//      the cell's first face's sheet (today's rule 3 with its "partsOver", and rule 4). If several sheets do, the later (today's second sheet before the sky's);
+	//   3. else to none, counted (today's rule 5).
+	// A WIDE OPEN PIECE is the first face's own, but for its parts in cells where a sheet other than the cell's first face's has its ground on the piece's floor, which go to that sheet,
+	// as SplitByCells has it. The rest of it stays where it lay: in each cell on the sheet of the cell's first face (sky[c]) when it has one, else on the sheet the piece's own parts
+	// found their first faces on (the first part whose cell's first face lies on its floor), else on sheet 0; each counted (defaultBySky, defaultByPiece, defaultSheet0). With two sheets
+	// and sky[c] 0 where the cell has a ground under the sky, that is sheet 0 as before.
+	// THE LINES, a sheet at a time: for each sheet in linesOf, every edge of every part laid on it by the rules above (the edges between two parts of one sheet and a floor's real end
+	// included, as SplitByCells has them), made into stretches within each cell exactly as it does and given as feet of kFootHeight. Which sheet's lines a drawing reads, and to which
+	// area they are handed, is the drawing's to say: the areas' walls are the cut's own. (A wide open piece's parts outside its cells, and a floor left whole, are not parts laid by
+	// cells and have no lines.) With two sheets and linesOf 2, sheet 1's lines are SplitByCells' lines, stretch for stretch (tests/water_cover_area_test.cpp holds the two together).
+	static const int kMostSheetsSplit = 8;   // ours: the most sheets (water_tall.h kAvPxTallMostSheets, the tall picture's)
+
+	struct SheetsSplit
+	{
+		std::vector<FloodSnow::SnowCutArea> area;                  // one cut area a sheet, each fitting the same floors as the cut they came from. Sheet 0's keeps the cut's own flags (a floor no cover lies
+		                                                           // over is laid whole there unless a rule cuts it); the others are laid from their pieces alone
+		std::vector<long long> parts, partsOver, openParts;        // per sheet: parts of covered (and narrow open) pieces given to it; of those, standing over their cell's ground on it; parts of wide open pieces given to it by its ground
+		std::vector<std::vector<int32_t> > floorOf;                // per sheet, per cell: the floor its ground lies on (the first floor a part of which went to that sheet by that ground), or -1
+		std::vector<std::vector<FloodSnow::SnowWallFoot> > lines;  // per sheet: the stretches where its parts end (empty when the sheet is not in linesOf)
+		long long partsNone = 0;                                   // parts given to no sheet
+		long long floorsLeftOut = 0, narrowOpen = 0, wideOpenCut = 0, wideOpenWhole = 0, uncutFloorsCut = 0;   // as in Split
+		long long uncutFloorsMoved = 0;                          // floors no cover lies over, laid whole by sheet 0 before, whose first faces are on another sheet: laid from their outline on that sheet
+		long long defaultBySky = 0, defaultByPiece = 0, defaultSheet0 = 0;   // wide open parts that stayed where they lay: on their cell's first face's sheet, on the piece's own, on sheet 0
+		size_t firstLine = 0;                                      // where the lines would start in a walls list of the cut's: the cut's own walls come first
+	};
+
+	inline bool SplitBySheets(const FloodSnowFloorView *floors, int floorCount, const FloodSnow::SnowCutArea &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
+	                          int sheets, const uint8_t *has, const float *y, const int32_t *sky, unsigned linesOf, SheetsSplit *out, const uint8_t *leftOut = nullptr)
+	{
+		*out = SheetsSplit();
+
+		if (!floors || !has || !y || !sky || floorCount < 1 || sheets < 1 || sheets > kMostSheetsSplit || !FloodSnow::CutIsExact(&cut, floorCount) || cut.coveredStart.size() != (size_t)floorCount + 1
+			|| (size_t)cut.coveredStart.back() != cut.covered.size() || (size_t)cut.start.back() != cut.pieces.size()
+			|| cellsX < 1 || cellsZ < 1 || cellsX > kFloodSnowMostCellsAside || cellsZ > kFloodSnowMostCellsAside || !(cell >= 100.0f) || !(cell <= 10000.0f))
+		{
+			return false;
+		}
+
+		const size_t cells = (size_t)cellsX * (size_t)cellsZ;
+
+		out->area.assign((size_t)sheets, FloodSnow::SnowCutArea());
+		out->parts.assign((size_t)sheets, 0);
+		out->partsOver.assign((size_t)sheets, 0);
+		out->openParts.assign((size_t)sheets, 0);
+		out->floorOf.assign((size_t)sheets, std::vector<int32_t>(cells, -1));
+		out->lines.assign((size_t)sheets, std::vector<FloodSnow::SnowWallFoot>());
+
+		for (int s = 0; s < sheets; s++)
+		{
+			out->area[(size_t)s].start.assign((size_t)floorCount + 1, 0);
+			out->area[(size_t)s].cut = s == 0 ? cut.cut : std::vector<uint8_t>((size_t)floorCount, 1);   // (every other sheet lays from pieces: one with no part there lays nothing)
+			out->area[(size_t)s].walls = cut.walls;
+		}
+
+		long long joinTries = 0, openScan = 0;
+
+		auto hasGround = [&](int s, size_t c) { return has[(size_t)s * cells + c] != 0; };
+		auto groundY = [&](int s, size_t c) { return y[(size_t)s * cells + c]; };
+		auto skyOf = [&](size_t c) { return (sky[c] >= 0 && sky[c] < sheets) ? (int)sky[c] : -1; };
+		// whether a floor's plane at a place lies within kSameGround of sheet s's ground in cell c (a ground that is no number: it does not)
+		auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && fabsf(planeY - groundY(s, c)) <= kSameGround; };
+		static const int kBesideX[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, kBesideZ[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+
+		auto keep = [](std::vector<FloodSnow::SnowPoly> *into, const FloodSnow::SnowPoly &part)
+		{
+			if (part.n <= SnowArea::kMostCorners)
+			{
+				into->push_back(part);
+				return;
+			}
+
+			FloodSnow::SnowPoly first = {}, second = {};
+
+			first.n = SnowArea::kMostCorners;
+
+			for (int k = 0; k < first.n; k++)
+			{
+				first.x[k] = part.x[k];
+				first.z[k] = part.z[k];
+			}
+
+			second.x[0] = part.x[0];
+			second.z[0] = part.z[0];
+			second.n = 1;
+
+			for (int k = SnowArea::kMostCorners - 1; k < part.n && second.n < SnowArea::kMostCorners; k++)
+			{
+				second.x[second.n] = part.x[k];
+				second.z[second.n] = part.z[k];
+				second.n++;
+			}
+
+			into->push_back(first);
+			into->push_back(second);
+		};
+
+		// a piece's part in cell (cx, cz): the piece cut to the cell's four sides
+		auto partInCell = [&](const FloodSnow::SnowPoly &piece, int cx, int cz)
+		{
+			const float x0 = originX + (float)cx * cell, z0 = originZ + (float)cz * cell;
+			FloodSnow::SnowPoly part = KeepSide(piece, 1.0f, 0.0f, x0, true);
+
+			part = part.n >= 3 ? KeepSide(part, 1.0f, 0.0f, x0 + cell, false) : part;
+			part = part.n >= 3 ? KeepSide(part, 0.0f, 1.0f, z0, true) : part;
+			part = part.n >= 3 ? KeepSide(part, 0.0f, 1.0f, z0 + cell, false) : part;
+			return part;
+		};
+
+		for (int i = 0; i < floorCount; i++)
+		{
+			for (int s = 0; s < sheets; s++)
+			{
+				out->area[(size_t)s].start[(size_t)i] = (int)out->area[(size_t)s].pieces.size();
+			}
+
+			if (leftOut && leftOut[i] != 0)
+			{
+				// marked as cut, with no piece: the builder lays a cut floor from its pieces alone, so nothing of it
+				if ((size_t)i < out->area[0].cut.size())
+				{
+					out->area[0].cut[(size_t)i] = 1;
+				}
+
+				out->floorsLeftOut++;
+				continue;
+			}
+
+			struct Shared
+			{
+				const FloodSnow::SnowPoly *piece;
+				bool wide;
+				int cx0, cx1, cz0, cz1;
+				int own;   // a wide piece's own sheet: the first face's sheet of the first of its parts whose cell's first face lies on its floor, or -1
+			};
+			std::vector<Shared> toShare;
+			const FloodSnowFloorView &f = floors[i];
+
+			FloodSnow::SnowPoly wholeFloor = {};
+			const bool uncut = (size_t)i < cut.cut.size() && cut.cut[(size_t)i] == 0 && cut.start[(size_t)i] == cut.start[(size_t)i + 1] && f.corners >= 3 && f.corners <= SnowArea::kMostCorners
+				&& f.corners <= kFloodSnowMostCorners;
+
+			for (int k = 0; uncut && k < f.corners; k++)
+			{
+				wholeFloor.x[k] = (float)f.x[k];
+				wholeFloor.z[k] = (float)f.z[k];
+				wholeFloor.n = k + 1;
+			}
+
+			// where a part of the open piece that is no cell's lies when no rule gives it a sheet: on sheet 0, or the piece's own (counted)
+			auto defaultOfPiece = [&](int own)
+			{
+				if (own >= 0)
+				{
+					out->defaultByPiece++;
+					return own;
+				}
+
+				out->defaultSheet0++;
+				return 0;
+			};
+
+			for (int p = cut.start[(size_t)i]; p < cut.start[(size_t)i + 1] + (uncut ? 1 : 0); p++)
+			{
+				const FloodSnow::SnowPoly &open = uncut ? wholeFloor : cut.pieces[(size_t)p];
+				bool narrow = false, wide = false;
+				int ax0 = cellsX, ax1 = -1, az0 = cellsZ, az1 = -1;   // the cells of a wide piece's box where a sheet other than the cell's first face's has its ground on its floor
+				int bx0 = 0, bx1 = -1, bz0 = 0, bz1 = -1;
+
+				if (open.n >= 3 && open.n <= SnowArea::kMostCorners)
+				{
+					float lowX = open.x[0], highX = open.x[0], lowZ = open.z[0], highZ = open.z[0];
+
+					for (int k = 1; k < open.n; k++)
+					{
+						lowX = fminf(lowX, open.x[k]);
+						highX = fmaxf(highX, open.x[k]);
+						lowZ = fminf(lowZ, open.z[k]);
+						highZ = fmaxf(highZ, open.z[k]);
+					}
+
+					narrow = !uncut && (highX - lowX < cell || highZ - lowZ < cell);
+
+					bx0 = (int)fmaxf(0.0f, floorf((lowX - originX) / cell));
+					bx1 = (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
+					bz0 = (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell));
+					bz1 = (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
+
+					if (!narrow && bx1 >= bx0 && bz1 >= bz0 && openScan <= kMostOpenScan)
+					{
+						openScan += (long long)(bx1 - bx0 + 1) * (long long)(bz1 - bz0 + 1);
+
+						for (int cz = bz0; cz <= bz1 && openScan <= kMostOpenScan; cz++)
+						{
+							for (int cx = bx0; cx <= bx1; cx++)
+							{
+								const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+								const float planeY = FloodSnow::FloorPlaneY(f, originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell);
+								bool other = false;
+
+								for (int s = 0; s < sheets && !other; s++)
+								{
+									other = s != skyOf(c) && onGround(s, c, planeY);
+								}
+
+								if (other)
+								{
+									ax0 = cx < ax0 ? cx : ax0;
+									ax1 = cx > ax1 ? cx : ax1;
+									az0 = cz < az0 ? cz : az0;
+									az1 = cz > az1 ? cz : az1;
+								}
+							}
+						}
+
+						wide = ax1 >= ax0 && az1 >= az0 && openScan <= kMostOpenScan && (long long)(ax1 - ax0 + 1) * (long long)(az1 - az0 + 1) <= (long long)kMostCellsAPiece;
+						out->wideOpenWhole += (ax1 >= ax0 && az1 >= az0 && !wide) ? 1 : 0;
+					}
+				}
+
+				// THE SHEET THE PIECE LIES ON, asked only when a rule leaves a part of it as it lies: the first of its parts (in cells' order) whose cell's first face lies on its floor says it.
+				// Its cells count against the same bound as the scan above
+				bool ownDone = false;
+				int own = -1;
+				auto ownOf = [&]()
+				{
+					if (ownDone)
+					{
+						return own;
+					}
+
+					ownDone = true;
+
+					if (narrow || bx1 < bx0 || bz1 < bz0 || (long long)(bx1 - bx0 + 1) * (long long)(bz1 - bz0 + 1) > (long long)kMostCellsAPiece || openScan > kMostOpenScan)
+					{
+						return own;
+					}
+
+					openScan += (long long)(bx1 - bx0 + 1) * (long long)(bz1 - bz0 + 1);
+
+					for (int cz = bz0; cz <= bz1 && own < 0; cz++)
+					{
+						for (int cx = bx0; cx <= bx1 && own < 0; cx++)
+						{
+							const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+							const int first = skyOf(c);
+
+							if (first < 0 || !onGround(first, c, FloodSnow::FloorPlaneY(f, originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell)))
+							{
+								continue;
+							}
+
+							const FloodSnow::SnowPoly part = partInCell(open, cx, cz);
+
+							if (part.n >= 3 && fabsf(SnowArea::AreaOf(part)) >= SnowArea::kLeastArea)
+							{
+								own = first;
+							}
+						}
+					}
+
+					return own;
+				};
+
+				if (narrow)
+				{
+					const Shared whole = { &open, false, 0, 0, 0, 0, -1 };
+					toShare.push_back(whole);
+					out->narrowOpen++;
+				}
+				else if (wide)
+				{
+					const float x0a = originX + (float)ax0 * cell, x1a = originX + (float)(ax1 + 1) * cell, z0a = originZ + (float)az0 * cell, z1a = originZ + (float)(az1 + 1) * cell;
+					FloodSnow::SnowPoly middle = KeepSide(open, 1.0f, 0.0f, x0a, true);
+
+					middle = middle.n >= 3 ? KeepSide(middle, 1.0f, 0.0f, x1a, false) : middle;
+
+					const FloodSnow::SnowPoly none = {};
+					const FloodSnow::SnowPoly outside[4] = { KeepSide(open, 1.0f, 0.0f, x0a, false), KeepSide(open, 1.0f, 0.0f, x1a, true),
+						middle.n >= 3 ? KeepSide(middle, 0.0f, 1.0f, z0a, false) : none, middle.n >= 3 ? KeepSide(middle, 0.0f, 1.0f, z1a, true) : none };
+
+					for (const FloodSnow::SnowPoly &part : outside)
+					{
+						if (part.n >= 3 && fabsf(SnowArea::AreaOf(part)) >= SnowArea::kLeastArea)
+						{
+							keep(&out->area[(size_t)defaultOfPiece(ownOf())].pieces, part);
+						}
+					}
+
+					const Shared inThose = { &open, true, ax0, ax1, az0, az1, ownOf() };
+					toShare.push_back(inThose);
+					out->wideOpenCut++;
+
+					if (uncut)
+					{
+						out->area[0].cut[(size_t)i] = 1;   // from here it is laid from its parts, not whole
+						out->uncutFloorsCut++;
+					}
+				}
+					else if (!uncut)
+				{
+					const int where = defaultOfPiece(ownOf());
+					out->area[(size_t)where].pieces.push_back(open);   // an open piece with no such cell, as it is, on the sheet it lies on
+				}
+				else if (ownOf() > 0)
+				{
+					// a floor no cover lies over, whose first faces are on another sheet than 0: sheet 0's area would lay it whole there. Laid from its outline on its own sheet instead
+					out->area[0].cut[(size_t)i] = 1;
+					keep(&out->area[(size_t)ownOf()].pieces, open);
+					out->uncutFloorsMoved++;
+				}
+			}
+
+			for (int p = cut.coveredStart[(size_t)i]; p < cut.coveredStart[(size_t)i + 1]; p++)
+			{
+				const Shared covered = { &cut.covered[(size_t)p], false, 0, 0, 0, 0, -1 };
+				toShare.push_back(covered);
+			}
+
+			// this floor's parts' edges, by sheet and by the cell they lie in
+			std::vector<std::unordered_map<size_t, std::vector<std::array<float, 4> > > > edgesByCell((size_t)sheets);
+
+			for (const Shared &shared : toShare)
+			{
+				const FloodSnow::SnowPoly &piece = *shared.piece;
+
+				if (piece.n < 3 || piece.n > SnowArea::kMostCorners)
+				{
+					continue;
+				}
+
+				float lowX = piece.x[0], highX = piece.x[0], lowZ = piece.z[0], highZ = piece.z[0];
+
+				for (int k = 1; k < piece.n; k++)
+				{
+					lowX = fminf(lowX, piece.x[k]);
+					highX = fmaxf(highX, piece.x[k]);
+					lowZ = fminf(lowZ, piece.z[k]);
+					highZ = fmaxf(highZ, piece.z[k]);
+				}
+
+				const int cx0 = shared.wide ? shared.cx0 : (int)fmaxf(0.0f, floorf((lowX - originX) / cell)), cx1 = shared.wide ? shared.cx1 : (int)fminf((float)(cellsX - 1), floorf((highX - originX) / cell));
+				const int cz0 = shared.wide ? shared.cz0 : (int)fmaxf(0.0f, floorf((lowZ - originZ) / cell)), cz1 = shared.wide ? shared.cz1 : (int)fminf((float)(cellsZ - 1), floorf((highZ - originZ) / cell));
+
+				if (cx1 < cx0 || cz1 < cz0)
+				{
+					continue;
+				}
+
+				if ((long long)(cx1 - cx0 + 1) * (long long)(cz1 - cz0 + 1) > (long long)kMostCellsAPiece)
+				{
+					*out = SheetsSplit();
+					return false;
+				}
+
+				for (int cz = cz0; cz <= cz1; cz++)
+				{
+					for (int cx = cx0; cx <= cx1; cx++)
+					{
+						const FloodSnow::SnowPoly part = partInCell(piece, cx, cz);
+
+						if (part.n < 3 || fabsf(SnowArea::AreaOf(part)) < SnowArea::kLeastArea)
+						{
+							continue;
+						}
+
+						const size_t c = (size_t)cz * (size_t)cellsX + (size_t)cx;
+						const float x0 = originX + (float)cx * cell, z0 = originZ + (float)cz * cell;
+						const float ownY = FloodSnow::FloorPlaneY(f, x0 + 0.5f * cell, z0 + 0.5f * cell);
+						const int first = skyOf(c);
+
+						// 1. the sheet whose ground in this cell lies on the floor's plane: the nearer, and the later if as near
+						int direct = -1;
+						float directGap = 0.0f;
+
+						for (int s = 0; s < sheets; s++)
+						{
+							if ((!shared.wide || s != first) && onGround(s, c, ownY))
+							{
+								const float gap = fabsf(ownY - groundY(s, c));
+
+								if (direct < 0 || gap <= directGap)
+								{
+									direct = s;
+									directGap = gap;
+								}
+							}
+						}
+
+						int sheet = -1;
+						bool over = false, byDefault = false;
+
+						if (shared.wide)
+						{
+							// a wide open piece's part: on a ground of another sheet than the cell's first face's, that sheet's (cut along the cells' sides for it); else it stays where it lay
+							if (direct >= 0 && direct != first)
+							{
+								sheet = direct;
+							}
+							else
+							{
+								byDefault = true;
+
+								if (first >= 0)
+								{
+									sheet = first;
+									out->defaultBySky++;
+								}
+								else
+								{
+									sheet = defaultOfPiece(shared.own);   // (a wide piece's parts on the first face's ground: it is not asked, the piece's own sheet answers where there is none)
+								}
+							}
+						}
+						else if (direct >= 0)
+						{
+							sheet = direct;
+						}
+						else
+						{
+							// 2. a sheet with no ground here (or one under this part, but never the first face's) and a cell beside it with its ground on the plane: the later sheet first
+							for (int t = sheets - 1; t >= 0 && sheet < 0; t--)
+							{
+								const bool coverable = !hasGround(t, c) || (t != first && ownY < groundY(t, c) - kSameGround);
+
+								if (!coverable)
+								{
+									continue;
+								}
+
+								for (int k = 0; k < 8 && sheet < 0; k++)
+								{
+									const int nx = cx + kBesideX[k], nz = cz + kBesideZ[k];
+
+									if (nx < 0 || nz < 0 || nx >= cellsX || nz >= cellsZ)
+									{
+										continue;
+									}
+
+									const size_t n = (size_t)nz * (size_t)cellsX + (size_t)nx;
+
+									if (onGround(t, n, FloodSnow::FloorPlaneY(f, originX + ((float)nx + 0.5f) * cell, originZ + ((float)nz + 0.5f) * cell)))
+									{
+										sheet = t;
+										over = hasGround(t, c);
+									}
+								}
+							}
+
+							if (sheet < 0)
+							{
+								out->partsNone++;
+								continue;
+							}
+						}
+
+						if (!byDefault && direct >= 0 && sheet == direct && out->floorOf[(size_t)sheet][c] < 0)
+						{
+							out->floorOf[(size_t)sheet][c] = (int32_t)i;
+						}
+
+						const size_t firstOfCell = out->area[(size_t)sheet].pieces.size();
+
+						keep(&out->area[(size_t)sheet].pieces, part);
+
+						if (byDefault)
+						{
+							// (not counted among the parts the rules gave: they stayed where they lay)
+						}
+						else if (shared.wide)
+						{
+							out->openParts[(size_t)sheet]++;
+						}
+						else
+						{
+							out->parts[(size_t)sheet]++;
+							out->partsOver[(size_t)sheet] += over ? 1 : 0;
+						}
+
+						if (((linesOf >> sheet) & 1u) == 0)
+						{
+							continue;
+						}
+
+						// this part's edges, listed for its cell (made into stretches when the floor is done)
+						std::vector<std::array<float, 4> > &listed = edgesByCell[(size_t)sheet][c];
+
+						for (size_t made = firstOfCell; made < out->area[(size_t)sheet].pieces.size(); made++)
+						{
+							const FloodSnow::SnowPoly &q = out->area[(size_t)sheet].pieces[made];
+
+							for (int k = 0; k < q.n; k++)
+							{
+								const int j = (k + 1) % q.n;
+								const std::array<float, 4> edge = { q.x[k], q.z[k], q.x[j], q.z[j] };
+								listed.push_back(edge);
+							}
+						}
+
+						if ((int)listed.size() > kMostEdgesACell)
+						{
+							*out = SheetsSplit();
+							return false;
+						}
+					}
+				}
+
+				for (int s = 0; s < sheets; s++)
+				{
+					if ((int)out->area[(size_t)s].pieces.size() > SnowArea::kMostPieces)
+					{
+						*out = SheetsSplit();
+						return false;
+					}
+				}
+			}
+
+			// THE STRETCHES, a sheet at a time, as SplitByCells makes them
+			for (int s = 0; s < sheets; s++)
+			{
+				for (std::pair<const size_t, std::vector<std::array<float, 4> > > &inCell : edgesByCell[(size_t)s])
+				{
+					std::vector<std::array<float, 4> > &edges = inCell.second;
+					bool joinedOne = true;
+
+					while (joinedOne)
+					{
+						joinedOne = false;
+
+						for (size_t a = 0; a < edges.size(); a++)
+						{
+							for (size_t b = a + 1; b < edges.size();)
+							{
+								if (++joinTries > kMostJoinTries)
+								{
+									*out = SheetsSplit();
+									return false;
+								}
+
+								if (JoinOnOneLine(edges[a].data(), edges[b].data()))
+								{
+									edges[b] = edges.back();
+									edges.pop_back();
+									joinedOne = true;
+								}
+								else
+								{
+									b++;
+								}
+							}
+						}
+					}
+
+					for (std::array<float, 4> const &e : edges)
+					{
+						FloodSnow::SnowWallFoot w = { e[0], e[1], e[2], e[3], i, kFootHeight };
+						out->lines[(size_t)s].push_back(w);
+					}
+
+					if ((int)out->lines[(size_t)s].size() > SnowArea::kMostEdges)
+					{
+						*out = SheetsSplit();
+						return false;
+					}
+				}
+			}
+		}
+
+		for (int s = 0; s < sheets; s++)
+		{
+			out->area[(size_t)s].start[(size_t)floorCount] = (int)out->area[(size_t)s].pieces.size();
+		}
+
+		out->firstLine = cut.walls.size();
+		return true;
+	}
 }
 
 #endif
