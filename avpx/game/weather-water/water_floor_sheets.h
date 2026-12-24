@@ -140,6 +140,7 @@ struct AvPxSheetsPlace
 	int face = -1;
 	double y = 0.0;
 	bool first = false;   // it is the cell's FIRST FACE UNDER THE SKY (one a cell at most): read only when the first faces are asked to keep the first sheet
+	bool second = false;  // it is the cell's HIGHEST FLOOR UNDER ITS FIRST FACE (the two-sheet way's second ground): read only when those are asked to be laid first
 };
 
 // WHAT IS MADE: each face's part and each place's sheet, and the counts for the log
@@ -162,7 +163,11 @@ struct AvPxSheetsMade
 // are given their sheets by their OTHER places alone (the floors under cover), from sheet 1 up, highest first by the highest of those. So the ground under
 // the sky stays one sheet, as it is with two sheets today, and a floor that runs from under the sky in under a cover changes sheet on the cover's line. A
 // second place marked first in one cell is refused (on no sheet, counted). On a map of two grounds a cell this is today's lay: first faces 0, seconds 1
-inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces, std::vector<AvPxSheetsPlace> const &places, int mostSheets, AvPxSheetsMade *made, bool firstFacesFirst = false)
+// secondsFirst: THE SECOND GROUNDS ARE LAID FIRST. The parts that hold any place marked `second` take their sheets before the rest, each group highest first. So
+// when the most sheets cut a part, it is one whose every place lies under another floor of its own cell: no cell loses the ground under cover the two-sheet
+// way gave it (counted over the level files, the floors by height left 8 to 790 cells of six retail levels with none, and this none on five of them)
+inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces, std::vector<AvPxSheetsPlace> const &places, int mostSheets, AvPxSheetsMade *made, bool firstFacesFirst = false,
+	bool secondsFirst = false)
 {
 	if (!made)
 	{
@@ -347,6 +352,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	size_t const partCount = facesOfPart.size();
 	std::vector<double> top(partCount, 0.0);
 	std::vector<char> hasPlace(partCount, 0), hasOther(partCount, 0);   // a part with any place; with one that is not on the first sheet by being a first face
+	std::vector<char> hasSecond(partCount, 0);   // a part that holds a cell's second ground (read only when those are asked to be laid first)
 	std::vector<std::vector<int> > placesOverCell((size_t)cells);
 	std::vector<int> order;
 
@@ -370,6 +376,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 
 		top[(size_t)part] = hasOther[(size_t)part] ? std::min(top[(size_t)part], places[p].y) : places[p].y;
 		hasOther[(size_t)part] = 1;
+		hasSecond[(size_t)part] = (char)(hasSecond[(size_t)part] || (secondsFirst && places[p].second));
 	}
 
 	for (size_t part = 0; part < partCount; part++)
@@ -381,7 +388,11 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	}
 
 	made->parts = (int)order.size();
-	std::stable_sort(order.begin(), order.end(), [&top](int a, int b) { return top[(size_t)a] < top[(size_t)b]; });   // (stable: a tie keeps the parts' own order, which is their first faces')
+	// (stable: a tie keeps the parts' own order, which is their first faces'; asked, the parts holding a second ground come before the rest)
+	std::stable_sort(order.begin(), order.end(), [&top, &hasSecond](int a, int b)
+	{
+		return hasSecond[(size_t)a] != hasSecond[(size_t)b] ? hasSecond[(size_t)a] > hasSecond[(size_t)b] : top[(size_t)a] < top[(size_t)b];
+	});
 	made->sheetOfPart.assign(partCount, -1);
 
 	std::vector<char> leftOut(partCount, 0);

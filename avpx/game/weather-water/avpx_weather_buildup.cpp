@@ -1031,6 +1031,7 @@ namespace
 					if (i == 0)
 					{
 						firstUnderPlace[c] = (int)places.size();
+						floor.second = true;   // (the highest floor under the cell's first face: the two-sheet way's second ground, laid first)
 					}
 
 					places.push_back(floor);
@@ -1049,13 +1050,19 @@ namespace
 
 		AvPxSheetsMade made;
 
-		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true) || made.sheets < 1)
+		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true) || made.sheets < 1)
 		{
 			LogString("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
 			return;
 		}
 
-		long long onSheet[kAvPxSheetsMost] = {}, onNone = 0;
+		long long onSheet[kAvPxSheetsMost] = {}, onNone = 0, secondsLost = 0;
+
+		// (the second grounds that the cap left on no sheet: laid first, none should be: a cell with ground under cover the two-sheet way gave it, and none now)
+		for (size_t c = 0; c < cells; c++)
+		{
+			secondsLost += (firstUnderPlace[c] >= 0 && made.sheetOfPlace[(size_t)firstUnderPlace[c]] < 0) ? 1 : 0;
+		}
 
 		for (size_t i = 0; i < places.size(); i++)
 		{
@@ -1075,7 +1082,8 @@ namespace
 			+ std::to_string(cellsWithFloors) + " cells; today's second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
 			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
 			+ " sheets (the first faces on the first, the floors under cover on the others by their parts), cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
-			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all; " + std::to_string(crowded)
+			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all (" + std::to_string(secondsLost)
+			+ " of them a cell's highest floor under its first face, the second grounds laid first: 0 is right); " + std::to_string(crowded)
 			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
 
 		// WHAT EACH SHEET HOLDS: its parts and the heights they lie between; and the three largest parts of the LAST sheet with a cell of each, so the floors that

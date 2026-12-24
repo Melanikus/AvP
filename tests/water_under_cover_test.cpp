@@ -943,8 +943,8 @@ int main()
 		Check(made.find("if (card.flux && AvPxCardFloors_Asked())") != std::string::npos && made.find("if (card.flux && !laidByFloors)") != std::string::npos
 			&& made.find("&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))") != std::string::npos,
 			"SOURCE: the build-up hands the card the floors only when asked, from the first sheet's cells as it laid them; when they do not fit, today's two sheets");
-		Check(made.find("sky.first = true;") != std::string::npos && made.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true)") != std::string::npos,
-			"SOURCE: and the floors are laid with every cell's first face on the first sheet");
+		Check(made.find("sky.first = true;") != std::string::npos && made.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true)") != std::string::npos,
+			"SOURCE: and the floors are laid with every cell's first face on the first sheet, and the second grounds before the other floors under cover");
 		Check(made.find("floorsKept.underPolygons.push_back(places[i].face);") != std::string::npos
 			&& made.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
 			&& made.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,

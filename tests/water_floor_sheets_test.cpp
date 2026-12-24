@@ -319,6 +319,28 @@ int main()
 			"without the asking the marks are not read: the roof, the gallery and the slab take sheets 0, 1 and 2 by their heights, the yard with the slab");
 	}
 
+	printf("the second grounds first: the cap cuts no cell's ground under cover\n");
+	{
+		// two cells under one roof (6 m up, their first faces). Cell 1 has three floors under it: Q 4 m down (its SECOND GROUND: the highest under its first face),
+		// P1 3 m down and P2 1 m down; cell 0 has P2 alone (its second ground). P2 is one part across both cells. By height Q, P1, P2 take sheets 1, 2, 3; with
+		// three sheets allowed P2 is cut, and cell 0 loses the ground the two-sheet way gave it. Taken second grounds first, Q and P2 are laid first and P1 is cut,
+		// a floor that lies under another floor of its own cell
+		std::vector<AvPxSheetsFace> const faces = { Square(0, 0, -6000), Square(1, 0, -6000), Square(1, 0, -4000), Square(1, 0, -3000), Square(0, 0, -1000), Square(1, 0, -1000) };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, -6000.0), Place(1, 1, -6000.0), Place(1, 2, -4000.0), Place(1, 3, -3000.0), Place(0, 4, -1000.0), Place(1, 5, -1000.0) };
+		AvPxSheetsMade byHeight, secondsFirst;
+
+		places[0].first = places[1].first = true;
+		places[2].second = places[4].second = true;
+
+		bool const made = AvPxSheets_Make(2, faces, places, 3, &byHeight, true) && AvPxSheets_Make(2, faces, places, 3, &secondsFirst, true, true);
+
+		Check(made && byHeight.sheetOfPlace[2] == 1 && byHeight.sheetOfPlace[3] == 2 && byHeight.sheetOfPlace[4] == -1 && byHeight.sheetOfPlace[5] == -1,
+			"by height alone, three sheets: Q on 1, P1 on 2, and P2 cut: cell 0's ground under cover is on no sheet");
+		Check(made && secondsFirst.sheetOfPlace[0] == 0 && secondsFirst.sheetOfPlace[1] == 0 && secondsFirst.sheetOfPlace[2] == 1 && secondsFirst.sheetOfPlace[4] == 2
+			&& secondsFirst.sheetOfPlace[5] == 2 && secondsFirst.sheetOfPlace[3] == -1 && secondsFirst.placesLeftOut == 1,
+			"second grounds first: Q on 1 and P2 on 2, whole; P1 is cut, a floor under another floor of its own cell; the first faces on 0");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }
