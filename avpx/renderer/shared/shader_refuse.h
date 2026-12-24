@@ -12,7 +12,9 @@
 // its case as written; it is only ever compared with a shader's name, never opened as a file.
 //
 // This is on its own, with nothing of the game in it, so that its rules can be tested by themselves (tests/shader_refuse_test.cpp). The game reads the
-// word in winmain.cpp, and avpx/renderer/direct3d9/d3_func.cpp asks the list in R_CreateVertexShader and R_CreatePixelShader.
+// word in winmain.cpp, and avpx/renderer/direct3d9/d3_func.cpp asks the list in R_CreateVertexShader and R_CreatePixelShader. It lives in
+// avpx/renderer/shared and not beside d3_func.cpp because the game's start (winmain.cpp, render_start.cpp) reads it on every build, Linux's too, which
+// leaves the Direct3D 9 folder out.
 
 #ifndef SHADER_REFUSE_H
 #define SHADER_REFUSE_H

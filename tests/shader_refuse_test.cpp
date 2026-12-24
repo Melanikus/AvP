@@ -1,4 +1,4 @@
-// The test for avpx/renderer/direct3d9/shader_refuse.h: the developer's word -dev -rendershaderrefuse=<file>[,<file>...], which makes the game take the
+// The test for avpx/renderer/shared/shader_refuse.h: the developer's word -dev -rendershaderrefuse=<file>[,<file>...], which makes the game take the
 // road a card that refuses a shader makes it take. The list is typed by a person, so it is input (Tao 3): the reader must take plain file names and nothing
 // else, and one refused name must refuse the whole word, leaving nothing refused. Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and
 // the program gives back a non-zero result if any check failed.

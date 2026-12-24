@@ -2027,7 +2027,7 @@
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_refuse.h">
+    <ClInclude Include="..\..\avpx\renderer\shared\shader_refuse.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\platform\windows\resource.h">
