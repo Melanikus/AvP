@@ -47,17 +47,18 @@ sampler2D Cells          : register(s2);    // its third: the cells' picture the
 float4 GroundRead        : register(c17);   // x: 1 when Cells is there and the map's size (the depth is then read on the foot's own ground); z: the map's cell, mm
 float4 MapPlace          : register(c15);   // where the map lies: its low corner's world x and z, and one over its size along each (mm)
 float4 MapSize           : register(c16);   // the card's pictures' texels across and along (the map's cells), and one over each
+float4 CardRows          : register(c19);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): Shed, DepthRead and Cells hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
 float4 Material          : register(c18);   // the card's material, as the ground's vertex shader takes it (floodSnowGround.vsh c18): x: 1 for WATER; y: the film's cap, mm; z: the pool's depth scale, mm
 
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
-    float whole = StreamWhole(Shed, In.Cells.xy, Curtain.x);
+    float whole = StreamWhole(Shed, In.Cells.xy, Curtain.x, CardRows);
 
     // WHERE IT LANDS: the drawn top at its column's foot (the ground's own lift there: the snow's, or the water's film or pool), and so how far that top stands
     // over the bare ground the game placed this corner against. The corner comes up by its share of that
-    float landY = StreamLandY(DepthRead, Cells, GroundRead, In.Fall.xy, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x, Material);
+    float landY = StreamLandY(DepthRead, Cells, GroundRead, In.Fall.xy, MapPlace, MapSize, In.Fall.z, StreamMore.x, In.Foot.x, In.Foot.y, Pools.x, Material, CardRows);
     float raised = max(In.Fall.z - landY, 0.0f);
     float3 place = float3(In.Start.x, In.Start.y - raised * saturate(In.Foot.z), In.Start.z);
 

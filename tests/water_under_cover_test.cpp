@@ -431,8 +431,8 @@ int main()
 		std::string const look = ReadSourceFile("avpx/game/weather-water/underwater_view.cpp");
 		Check(look.find("double const kEyeUnderAGround = 50.0;") != std::string::npos
 			&& look.find("bool const eyeUnderCover = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround) == 1;") != std::string::npos
-			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, eyeUnderCover);") != std::string::npos
-			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, false);") != std::string::npos,
+			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeUnderCover);") != std::string::npos
+			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, rows, false);") != std::string::npos,
 			"the look asks the sheet the eye is in, by the ground's own unevenness and not the reader's reach; the rain keeps the first sheet");
 
 		// A LOOK ONLY OVER WATER THAT IS DRAWN: the card steps its water whether or not it can draw it (a card that refuses the ground's shaders draws none);

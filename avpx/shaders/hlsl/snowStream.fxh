@@ -22,9 +22,12 @@ float InPicture(float2 uv)
 
 // The lip's flow as a share of the whole stream's, 0 to 1: the shed (mm a second) read at the lip's high cell (cells: its place in the card's pictures),
 // over wholeFlow (mm a second)
-float StreamWhole(sampler2D shed, float2 cells, float wholeFlow)
+// THE TALL PICTURE (snowPools.fxh CardUvOf): the shed picture holds every sheet too, so the lip's place on the map is read at its place on it, held to the sheet (cardRows: the map's
+// cells along z, the sheet's first row, one over the rows, the rows); whether the lip is on the map is asked of the map's own uv
+float StreamWhole(sampler2D shed, float2 cells, float wholeFlow, float4 cardRows)
 {
-    float flow = InPicture(cells) > 0.5f ? max(0.0f, tex2Dlod(shed, float4(cells, 0.0f, 0.0f)).r) : 0.0f;
+    float2 onCard = CardUvOf(cells, cardRows);
+    float flow = InPicture(cells) > 0.5f ? max(0.0f, tex2Dlod(shed, float4(onCard.x, HoldToSheet(onCard.y, cardRows), 0.0f, 0.0f)).r) : 0.0f;
     return saturate(flow / max(wholeFlow, 0.001f));
 }
 
@@ -38,10 +41,14 @@ float StreamWhole(sampler2D shed, float2 cells, float wholeFlow)
 // water's drawn top is a flat film or a pool's level, never the snow's mound. Read as snow, a veil over half a metre of water put its foot anywhere from 165 to
 // 993 mm up, by the heaps' noise, changing along the edge: columns ended in the air over the flat water, with slanted triangles between them
 float StreamLandY(sampler2D depthRead, sampler2D cells, float4 groundRead, float2 foot, float4 mapPlace, float4 mapSize, float footY, float liftOffFloor, float footV,
-                  float footHold, float reach, float4 material)
+                  float footHold, float reach, float4 material, float4 cardRows)
 {
     float2 footUv = (foot - mapPlace.xy) * mapPlace.zw;
-    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepthOnGround(depthRead, cells, footUv, mapSize, footY, float2(0.0f, 0.0f), groundRead.z, groundRead.x)) : 0.0f;
+    // THE TALL PICTURE (snowPools.fxh CardUvOf): the card's depth and cells hold every sheet, so the foot's place on the map is read at its place on the tall picture (cardRows: the
+    // map's cells along z, the sheet's first row, one over the rows, the rows); whether the foot is on the map is asked of the map's own uv
+    float2 cardUv = CardUvOf(footUv, cardRows);
+    float4 cardSize = CardSizeOf(mapSize, cardRows);
+    float depth = InPicture(footUv) > 0.5f ? max(0.0f, ReadCardDepthOnGround(depthRead, cells, cardUv, cardSize, cardRows, footY, float2(0.0f, 0.0f), groundRead.z, groundRead.x)) : 0.0f;
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(foot, noiseSlope);
     float hold = saturate(footHold);
@@ -50,7 +57,7 @@ float StreamLandY(sampler2D depthRead, sampler2D cells, float4 groundRead, float
     {
         float pool;   // (what the pixels read of it: not needed here)
         // the water's own top there (snowPools.fxh), not a copy: with the cut's gate, the whole cover, and the pool's level where the cells' picture is there
-        return footY - liftOffFloor - WaterGroundLift(depthRead, cells, footUv, mapSize, footY, depth, foot, hold, footV, reach, 1.0f, 1.0f, material.y, material.z, groundRead.x, pool);
+        return footY - liftOffFloor - WaterGroundLift(depthRead, cells, cardUv, cardSize, cardRows, footY, depth, foot, hold, footV, reach, 1.0f, 1.0f, material.y, material.z, groundRead.x, pool);
     }
 
     float gate = PoolGate(depth, noise, noiseSlope, hold, reach);

@@ -57,6 +57,7 @@ float4 CardMapPlace : register(c12);   // where the card's map lies: its low cor
 float4 CardMapSize  : register(c13);   // the card's pictures' texels across and along (the map's cells), and one over each
 sampler2D CardDepth : register(s6);    // the card's water, mm, a texel a cell (AvPxSnowCard_Read)
 sampler2D CardCells : register(s7);    // the cells' picture the card was sent: a, each cell's ground y (AvPxSnowCard_Cells)
+float4 CardRows : register(c16);       // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): CardDepth and CardCells hold every sheet, one under the other: x the map's cells along z; y the first row of the sheet the eye is in; z 1 over the rows; w the rows
 sampler2D CardWaves : register(s8);    // the waves bodies make in the water (snowCardWaves.psh): x, how far the surface stands off its level, mm (up is more)
 float4 CardWavesPlace : register(c14); // x, y: the world x and z of that picture's low corner; z: 1 over its side, mm (0: none, or the mesh is not moved by them)
 float4 CardSurface    : register(c15); // x: how far the ground's corners stand over their floor, mm (the lift-off); y: the mesh's grid, mm (the cut's pieces); z: 1 over it
@@ -92,7 +93,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 at = lerp(lerp(SliceTopLeft.xyz, SliceTopRight.xyz, In.Screen.x), lerp(SliceBottomLeft.xyz, SliceBottomRight.xyz, In.Screen.x), In.Screen.y);
         float2 onMap = (at.xz - CardMapPlace.xy) * CardMapPlace.zw;
         float pooled = 0.0f;
-        float level = ReadCardWaterTopWithin(CardDepth, CardCells, onMap, CardMapSize, at.y, CardLine.y, pooled);
+        float level = ReadCardWaterTopWithin(CardDepth, CardCells, CardUvOf(onMap, CardRows), CardSizeOf(CardMapSize, CardRows), CardRows, at.y, CardLine.y, pooled);
         // the drawn surface there (y grows down: above is less): the level, the corners' lift-off over it, and the waves as the mesh takes them
         float surface = level - CardSurface.x;
 

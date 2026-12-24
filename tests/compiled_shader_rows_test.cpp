@@ -166,16 +166,18 @@ static bool CompiledListing(char const *text, char const *function, char const *
 }
 
 // THE TWO WRAPPERS: each reader as the ground calls it, every number it takes a setting, so the listing is the reader's own code.
-// The depth's read, as the ground's pixels call it: c0: the place on the map (x, y), the floor's y (z), use (w); c1: the map's texels and 1 over each
+// The depth's read, as the ground's pixels call it: c0: the place on the map (x, y), the floor's y (z), use (w); c1: the map's texels and 1 over each; c2: the tall picture's rows
+// (the map's cells along z, the sheet's first row, 1 over the rows, the rows; here one sheet, so the picture's own edge)
 static char const *const depthWrapper =
 	"#include \"snowPools.fxh\"\n"
 	"sampler2D Pic : register(s0);\n"
 	"sampler2D CellsPic : register(s1);\n"
 	"float4 Where : register(c0);\n"
 	"float4 Size : register(c1);\n"
+	"float4 Rows : register(c2);\n"
 	"float4 ps_main() : COLOR0\n"
 	"{\n"
-	"    float d = ReadCardDepthOnGround(Pic, CellsPic, Where.xy, Size, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w);\n"
+	"    float d = ReadCardDepthOnGround(Pic, CellsPic, Where.xy, Size, Rows, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w);\n"
 	"    return float4(d, d, d, d);\n"
 	"}\n";
 
@@ -186,10 +188,11 @@ static char const *const levelWrapper =
 	"sampler2D CellsPic : register(s1);\n"
 	"float4 Where : register(c0);\n"
 	"float4 Size : register(c1);\n"
+	"float4 Rows : register(c2);\n"
 	"float4 vs_main() : POSITION\n"
 	"{\n"
 	"    float pooled;\n"
-	"    float top = ReadCardWaterTopWithin(Pic, CellsPic, Where.xy, Size, Where.z, Where.w, pooled);\n"
+	"    float top = ReadCardWaterTopWithin(Pic, CellsPic, Where.xy, Size, Rows, Where.z, Where.w, pooled);\n"
 	"    return float4(top, pooled, 0.0f, 1.0f);\n"
 	"}\n";
 
@@ -202,12 +205,13 @@ static char const *const flowWrapper =
 	"sampler2D FlowPic : register(s2);\n"
 	"float4 Where : register(c0);\n"
 	"float4 Size : register(c1);\n"
+	"float4 Rows : register(c2);\n"
 	"float4 ps_main() : COLOR0\n"
 	"{\n"
 	"    float4 share;\n"
 	"    float2 corner;\n"
-	"    float d = ReadCardDepthOnGroundShares(Pic, CellsPic, Where.xy, Size, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w, share, corner);\n"
-	"    float2 flow = ReadCardFlowByShares(FlowPic, corner, Size, share);\n"
+	"    float d = ReadCardDepthOnGroundShares(Pic, CellsPic, Where.xy, Size, Rows, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w, share, corner);\n"
+	"    float2 flow = ReadCardFlowByShares(FlowPic, corner, Size, Rows, share);\n"
 	"    return float4(flow, d, 0.0f);\n"
 	"}\n";
 
@@ -260,6 +264,7 @@ static std::map<std::string, ListingNumbers> SettingsOf(float fx, float fz, floa
 
 	settings["c0"] = ListingNumbers{ (0.5f + fx) / 2.0f, (0.5f + fz) / 2.0f, floorY, last };
 	settings["c1"] = ListingNumbers{ 2.0f, 2.0f, 0.5f, 0.5f };
+	settings["c2"] = ListingNumbers{ 2.0f, 0.0f, 0.5f, 2.0f };   // the tall picture's rows (snowPools.fxh HoldToSheet): one sheet of 2 rows, the first at row 0: the picture's own edge
 	return settings;
 }
 
@@ -1023,6 +1028,45 @@ int main()
 
 		Check(flakesListed && asksThem && harder == 0 && byThePlain == 0, "snow.vsh, " + Num((double)kTries, 0) + " tries of any settings and inputs, half of them a column with no slant: a number that is none is written in "
 			+ Num((double)harder, 0) + " by the harder reading and in " + Num((double)byThePlain, 0) + " by the plain one");
+	}
+
+	printf("every read is held to its sheet (snowPools.fxh HoldToSheet), by the game compiler's own code\n");
+	{
+		// the tall picture's rows as the readers take them: x the map's cells along z, y the sheet's first row, z 1 over the rows, w the rows. A tap's v is held between the middles
+		// of the sheet's first and last rows: the same texel the picture's edge gave, and never the empty row between two sheets
+		static char const *const holdWrapper =
+			"#include \"snowPools.fxh\"\n"
+			"float4 Where : register(c0);\n"
+			"float4 Rows : register(c2);\n"
+			"float4 ps_main() : COLOR0\n"
+			"{\n"
+			"    float v = HoldToSheet(Where.x, Rows);\n"
+			"    return float4(v, v, v, v);\n"
+			"}\n";
+		ShaderListing code;
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+		bool const listed = CompiledListing(holdWrapper, "ps_main", "ps_3_0", &code);
+
+		Check(listed, "the hold is compiled by the game's compiler");
+
+		auto Is = [](float a, float b) { return fabsf(a - b) < 1e-6f; };   // (the rows are worked in 32 bits: one part in a million)
+		auto held = [&](float v, float cellsZ, float first, float rows) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c0"] = ListingNumbers{ v, 0.0f, 0.0f, 0.0f };
+			settings["c2"] = ListingNumbers{ cellsZ, first, 1.0f / rows, rows };
+			return listed && ShaderListing_Run(code, settings, noPictures, &registers, &why) ? registers["oC0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+
+		// one sheet of 4 rows: the picture's own edge, the middles of its first and last texel (1/8 and 7/8)
+		Check(Is(held(-1.0f, 4.0f, 0.0f, 4.0f), 0.125f) && Is(held(0.0f, 4.0f, 0.0f, 4.0f), 0.125f) && Is(held(0.5f, 4.0f, 0.0f, 4.0f), 0.5f) && Is(held(1.0f, 4.0f, 0.0f, 4.0f), 0.875f) && Is(held(2.0f, 4.0f, 0.0f, 4.0f), 0.875f),
+			"with one sheet a tap is held between the middles of the picture's first and last texel (1/8 and 7/8): the texel the picture's edge gave");
+		// two sheets of 4 rows with one empty row between them: 9 rows; the first sheet's rows 0 to 3, the second's 5 to 8
+		Check(Is(held(4.5f / 9.0f, 4.0f, 0.0f, 9.0f), 3.5f / 9.0f) && Is(held(4.0f / 9.0f, 4.0f, 0.0f, 9.0f), 3.5f / 9.0f) && Is(held(-0.5f, 4.0f, 0.0f, 9.0f), 0.5f / 9.0f) && Is(held(2.0f / 9.0f, 4.0f, 0.0f, 9.0f), 2.0f / 9.0f),
+			"the first of two sheets never reads the empty row under it (row 4, 4.5 / 9): a tap there is held to the sheet's last row's middle, 3.5 / 9");
+		Check(Is(held(4.5f / 9.0f, 4.0f, 5.0f, 9.0f), 5.5f / 9.0f) && Is(held(0.0f, 4.0f, 5.0f, 9.0f), 5.5f / 9.0f) && Is(held(1.0f, 4.0f, 5.0f, 9.0f), 8.5f / 9.0f) && Is(held(7.0f / 9.0f, 4.0f, 5.0f, 9.0f), 7.0f / 9.0f),
+			"the second sheet never reads the empty row over it nor anything past its last row: held between 5.5 / 9 and 8.5 / 9, a tap inside it unchanged");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

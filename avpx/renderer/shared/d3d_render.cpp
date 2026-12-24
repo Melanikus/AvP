@@ -6256,8 +6256,8 @@ void AvPxRain_DrawOnCard()
 		// With no card's water, or a picture missing, the map's numbers are all 0 and the shader reads nothing. Snow's own shader has its flakes' sizes in
 		// these registers, and is sent none of this
 		IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
-		float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		bool const endsAtWater = !snow && AvPxCardWater_On() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize);
+		float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardRows[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		bool const endsAtWater = !snow && AvPxCardWater_On() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows);
 		DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
 		D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
 		DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
@@ -6269,6 +6269,7 @@ void AvPxRain_DrawOnCard()
 
 			device->SetVertexShaderConstantF(42, endsAtWater ? cardMapPlace : noMap, 1);
 			device->SetVertexShaderConstantF(43, endsAtWater ? cardMapSize : noMap, 1);
+			device->SetVertexShaderConstantF(44, endsAtWater ? cardRows : noMap, 1);   // rain.vsh's CardRows: the card's pictures hold every sheet; the rain reads the first (water_tall.h)
 		}
 
 		if (endsAtWater)
