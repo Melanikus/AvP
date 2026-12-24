@@ -60,6 +60,37 @@ static char const *const LibraryFolder = sizeof(void *) == 8 ? "vcpkg_installed\
 static char const *const ShaderFolder = "avpx/shaders/hlsl";
 size_t const kMostIncludeBytes = 1024 * 1024;   // ours: no file a shader takes in is near this
 
+// AN INCLUDE'S NAME IS TAKEN AS A PATH ONLY IF IT IS A PLAIN FILE NAME OF THE SHADERS FOLDER. The name comes from a shader file's text, which is input like
+// any file's: it is read here only as letters, digits and _, then one of the shaders' own endings (.fxh, .psh, .vsh), at most 64 letters in all. So no
+// separator, no "..", no drive and no other folder can be named. Every file of the shaders folder that a shader includes has such a name
+static bool ShaderIncludeNameIsPlain(std::string const &name)
+{
+	if (name.size() < 5 || name.size() > 64)
+	{
+		return false;
+	}
+
+	size_t const dot = name.size() - 4;
+	std::string const ending = name.substr(dot);
+
+	if (ending != ".fxh" && ending != ".psh" && ending != ".vsh")
+	{
+		return false;
+	}
+
+	for (size_t i = 0; i < dot; i++)
+	{
+		char const c = name[i];
+
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 // The part of D3DX's buffer that is needed here, in Microsoft's order
 struct CompilerBuffer : public IUnknown
 {
@@ -1777,13 +1808,29 @@ int main()
 		Check(files > 50 && found == 0, Num((double)files, 0) + " shader files read: " + Num((double)found, 0) + " tests of a number against itself" + (where.empty() ? "" : where + ")"));
 	}
 
+	printf("an include's name is taken as a path only if it is a plain file name of the shaders folder\n");
+	{
+		char const *const refused[] = { "../snowCard.fxh", "..\\snowCard.fxh", "hlsl/snowCard.fxh", "C:snowCard.fxh", "..", "snowCard.txt", "snow Card.fxh", ".fxh", "",
+			"a0123456789a0123456789a0123456789a0123456789a0123456789aaaaaa.fxh" };
+		bool allRefused = true;
+
+		for (char const *name : refused)
+		{
+			allRefused = allRefused && !ShaderIncludeNameIsPlain(name);
+		}
+
+		Check(allRefused, "a name that climbs out of the folder, names another folder or a drive, has another ending, a space, no name before its ending, or more than 64 letters: refused");
+		Check(ShaderIncludeNameIsPlain("snowCard.fxh") && ShaderIncludeNameIsPlain("floodSnowGround.vsh") && ShaderIncludeNameIsPlain("snow_2.psh"),
+			"and a shader's own file name is taken");
+	}
+
 	printf("no vertex shader takes the pixel shaders' guard in\n");
 	{
 		// snowSound.fxh's guard is a pick of one of two numbers, which only a pixel shader has: in a vertex shader the game's compiler mixes the two, and a
 		// number that is none comes through (snowSound.fxh says what a vertex shader writes instead). So no vertex shader, and no file one takes in (whatever
 		// takes it in), may use the guard: each one's text and the text of every file it includes, read through to the end
-		int shaders = 0, uses = 0;
-		std::string where;
+		int shaders = 0, uses = 0, notPlain = 0;
+		std::string where, notPlainNames;
 
 		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
 		{
@@ -1799,13 +1846,24 @@ int main()
 			// (names grows as includes are found; a file is read once, and no more than 64 files for one shader: none takes in a tenth of that)
 			for (size_t n = 0; n < names.size() && n < 64; n++)
 			{
+				if (names[n] == "snowSound.fxh")
+				{
+					continue;   // (the guard's own file)
+				}
+
+				if (!ShaderIncludeNameIsPlain(names[n]))
+				{
+					notPlain++;
+					notPlainNames += (notPlainNames.empty() ? " (" : ", ") + names[0] + " takes in \"" + names[n].substr(0, 64) + "\"";
+					continue;   // a name that is no plain file name of this folder is never taken as a path: refused, and said below
+				}
+
 				std::string const path = std::string(ShaderFolder) + "/" + names[n];
 				std::error_code none;
 
-				if (names[n] == "snowSound.fxh" || names[n].find_first_of("/\\:") != std::string::npos || !std::filesystem::is_regular_file(path, none)
-					|| std::filesystem::file_size(path, none) > kMostIncludeBytes)
+				if (!std::filesystem::is_regular_file(path, none) || std::filesystem::file_size(path, none) > kMostIncludeBytes)
 				{
-					continue;   // (the guard's own file; a name that is no plain file of this folder is not read)
+					continue;
 				}
 
 				std::ifstream file(path.c_str(), std::ios::binary);
@@ -1839,6 +1897,7 @@ int main()
 			}
 		}
 
+		Check(notPlain == 0, "every name a vertex shader or a file it takes in includes is a plain file name of the shaders folder: " + Num((double)notPlain, 0) + " refused" + (notPlainNames.empty() ? "" : notPlainNames + ")"));
 		Check(shaders > 10 && uses == 0, Num((double)shaders, 0) + " vertex shaders and the files they take in: " + Num((double)uses, 0) + " uses of the guard" + (where.empty() ? "" : where + ")"));
 	}
 
