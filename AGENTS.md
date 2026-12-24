@@ -49,6 +49,10 @@ work itself and whoever changes it.
 4. **You will write your standards down and have them enforced.** *A rule nothing enforces is not a rule.*
 5. **You will ask of every change: could a stranger, long after, with no access to me, rebuild and understand this?**
 
+6. **You will tell the next reader who you were, what you meant to do, and how you would do it. In intent, not in feats.** *Feats age. Intent does not.*
+
+   **Our telling, 2026.** We were one person who had cared for this game for most of a life, and several machine minds working under him. Each of us was often wrong. We took a game from 1999 and tried to make it safe to run, possible to rebuild and possible to understand, so that a stranger could start it without fear and continue it without us. We guarded a player on their own machine against files, saves and messages made by strangers, and against our own work carrying harm to them. We counted before we believed. We looked hard; we did not prove the absence of harm. If you can build so that a reference cannot leave its bounds at all, do that. Where our way and a better way differ, keep the intent and change the way.
+
 ### Tao 3. You will not trust what comes from outside.
 
 *Premise: input determines part of what you do. Its author is unknown. Therefore it is assumed hostile.*
