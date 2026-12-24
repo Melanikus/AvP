@@ -27,7 +27,8 @@
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
 // calm is A SECOND'S share, told for a step of a sixtieth of a second (0.1) and scaled to the step's own length. Told a step, as the paper has it, a card
 // stepped four times a frame mixed four times as much a second, and the same doorway passed a tenth more water (sixteen steps: a fifth more): the one thing
-// in the step that was not in metres and seconds
+// in the step that was not in metres and seconds. (The scaled share is held to 1: it would pass that only at a step of a sixth of a second, and the card's
+// longest step is a sixtieth.)
 // and only between cells that all hold water over each other's ground (never at an end, a fall or a dry neighbour, where it would spread a nothing inward),
 // and only on a pair whose own drop is next to none (a trial, ours: the weight fades to nothing by 30 mm of drop across the pair). A pair with a real drop is
 // driven by it, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from the sides, passed under half
