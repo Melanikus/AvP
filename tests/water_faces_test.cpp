@@ -124,7 +124,7 @@ struct Made
 	size_t cornersBefore = 0, indicesBefore = 0;
 };
 
-// (lean: how far out the wall under a brink lies for each mm below it; 0 a plumb wall)
+// (walls: whether a wall stands under every brink; lean: how far out it lies for each mm below the brink, as one piece 100 m tall; 0 a plumb wall)
 static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 50000.0f, size_t mostCorners = 100000, size_t mostIndices = 100000, bool walls = true, float lean = 0.0f)
 {
 	Made made;
@@ -133,8 +133,16 @@ static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 5
 	made.cornersBefore = mesh.corners.size();
 	made.indicesBefore = mesh.indices.size();
 	AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
-	                   [walls](float, float, float) { return walls; }, [lean](float, float, float, float, float, float below) { return lean * below; }, lowestY, mostCorners, mostIndices,
-	                   &made.falls, &made.stats);
+	                   [walls, lean](float, float y, float, float, float, AvPxFacesWall *wall)
+	                   {
+		                   wall->pieces = 1;
+		                   wall->out[0] = 0.0;
+		                   wall->y[0] = (double)y;
+		                   wall->out[1] = (double)lean * 100000.0;
+		                   wall->y[1] = (double)y + 100000.0;
+		                   return walls;
+	                   },
+	                   lowestY, mostCorners, mostIndices, &made.falls, &made.stats);
 	return made;
 }
 
@@ -256,6 +264,52 @@ int main()
 
 		Check(held, "a wall said to lie a kilometre out is held to the most a row may rest out");
 		Check(never, "and one said to lean back under its floor rests plumb: a row is never put behind its brink");
+		Check(leaning.stats.onWalls == 4 && Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, false, 0.1f).stats.onWalls == 0, "the brink corners with a wall under them are counted: all four, or none");
+
+		// a wall of two pieces under each corner: plumb for the first metre, then stepping out 300 mm over the next two (the yard is 3 m down)
+		// and one told with more pieces than a wall has, or with none: no wall, and the rows hang plumb
+		auto const with = [](int pieces)
+		{
+			Made made;
+
+			made.mesh = Platform(true);
+			AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(made.mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(PlatformAndYard(), x, z, underY, y); },
+			                   [pieces](float, float y, float, float, float, AvPxFacesWall *wall)
+			                   {
+				                   wall->pieces = pieces;
+				                   wall->out[0] = 0.0;
+				                   wall->y[0] = (double)y;
+				                   wall->out[1] = 0.0;
+				                   wall->y[1] = (double)y + 1000.0;
+				                   wall->out[2] = 300.0;
+				                   wall->y[2] = (double)y + 3000.0;
+				                   return true;
+			                   },
+			                   50000.0f, 100000, 100000, &made.falls, &made.stats);
+			return made;
+		};
+
+		Made const stepped = with(2), tooMany = with(900), noPiece = with(0), under0 = with(-3);
+		bool rests = true, hangsPlumb = true, walled = true, unwalled = true;
+
+		for (size_t i = 0; i < stepped.falls.size(); i++)
+		{
+			AvPxFallCorner const &f = stepped.falls[i];
+			Corner const &top = stepped.mesh.corners[f.brink], &c = stepped.mesh.corners[f.corner];
+			float const away = sqrtf((c.x - top.x) * (c.x - top.x) + (c.z - top.z) * (c.z - top.z));
+			float const expected = f.below <= 1000.0f ? 0.0f : 300.0f * (f.below - 1000.0f) / 2000.0f;
+
+			rests = rests && fabsf(away - expected) < 0.05f;
+			walled = walled && f.hasWall;
+
+			Corner const &t = tooMany.mesh.corners[tooMany.falls[i].corner], &n = noPiece.mesh.corners[noPiece.falls[i].corner], &u = under0.mesh.corners[under0.falls[i].corner];
+
+			hangsPlumb = hangsPlumb && t.x == top.x && t.z == top.z && n.x == top.x && n.z == top.z && u.x == top.x && u.z == top.z;
+			unwalled = unwalled && !tooMany.falls[i].hasWall && !noPiece.falls[i].hasWall && !under0.falls[i].hasWall;
+		}
+
+		Check(stepped.falls.size() == 24 && rests && walled, "a wall of two pieces: the rows over its step hang plumb, those under it rest on the piece that steps out, each at its own height");
+		Check(tooMany.falls.size() == 24 && hangsPlumb && unwalled && tooMany.stats.onWalls == 0, "a wall told with more pieces than a wall has, with none, or with fewer than none, is no wall: the rows hang plumb");
 	}
 
 	printf("what is no brink\n");
@@ -352,7 +406,7 @@ int main()
 
 		named.mesh = pastEnd;
 		AvPxFaces_AddFalls(&named.mesh.corners, &named.mesh.indices, edges, [&](float x, float z, float underY, float *y) { return GroundUnder(PlatformAndYard(), x, z, underY, y); },
-		                   [](float, float, float) { return false; }, [](float, float, float, float, float, float) { return 0.0f; }, 50000.0f, 100000, 100000, &named.falls, &named.stats);
+		                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 50000.0f, 100000, 100000, &named.falls, &named.stats);
 		Check(named.stats.refused == 3 && named.stats.brinks == 4, "an edge that names a corner past the end, one of no length, and one of a triangle past the end are refused; the rest are made");
 
 		Mesh thin;
@@ -424,6 +478,104 @@ int main()
 
 		AvPxFaces_WaysOut(lean.corners, lean.indices, 1.0f, &outX, &outZ, &steep);
 		Check(steep.faceTriangles == 0 && outX[1] == 0.0f && outX[4] == 0.0f, "a face that leans 45 degrees is a steep floor: no way out");
+	}
+
+	printf("a wall's pieces turned to a corner's way\n");
+	{
+		// a wall whose top edge is the line x = 1000, looking +x: plumb for a metre, then stepping out 300 mm over the next two
+		double const out[3] = { 0.0, 0.0, 300.0 }, y[3] = { 0.0, 1000.0, 3000.0 };
+		AvPxFacesWall wall;
+
+		Check(AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &wall) && wall.pieces == 2 && wall.out[0] == 0.0 && wall.out[2] == 300.0 && wall.y[1] == 1000.0,
+		      "a corner on the wall's line, looking the wall's way: the pieces as they are");
+		Check(AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 980.0, 500.0, 1.0, 0.0, &wall) && fabs(wall.out[0] - 20.0) < 1e-9 && fabs(wall.out[2] - 320.0) < 1e-9,
+		      "a corner 20 mm in from the line: every piece lies 20 mm further out from it");
+		Check(AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1030.0, 500.0, 1.0, 0.0, &wall) && fabs(wall.out[0] + 30.0) < 1e-9 && fabs(wall.out[2] - 270.0) < 1e-9,
+		      "a corner 30 mm out past the line: the plumb piece lies behind it (under 0: its rows hang plumb), the step still 270 mm out");
+		Check(AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 0.70710678, 0.70710678, &wall) && fabs(wall.out[2] - 424.264) < 0.01,
+		      "at a bend the corner looks 45 degrees off the wall's way: the step lies 424 mm out along the corner's way (300 over the share)");
+
+		AvPxFacesWall kept;
+
+		kept.pieces = 7;
+		Check(!AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 0.2, 0.98, &kept) && !AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, -1.0, 0.0, &kept) &&
+		      kept.pieces == 7,
+		      "a wall that looks across the corner's way, or the other way, is not its wall, and nothing is written");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+
+		double const broken[3] = { 0.0, (double)none, 300.0 };
+
+		Check(!AvPxFaces_WallAlongWay(0, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) && !AvPxFaces_WallAlongWay(900, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) &&
+		      !AvPxFaces_WallAlongWay(2, broken, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) && !AvPxFaces_WallAlongWay(2, out, broken, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) &&
+		      !AvPxFaces_WallAlongWay(2, out, y, (double)none, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) && !AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, (double)none, 0.0, &kept) &&
+		      !AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, nullptr) && !AvPxFaces_WallAlongWay(2, nullptr, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) &&
+		      kept.pieces == 7,
+		      "no pieces, more than a wall has, a piece, a place or a way that is no number, nowhere to write, no list: no wall, and nothing is written");
+	}
+
+	printf("the brink a fall's sheet hangs from\n");
+	{
+		Made const made = Falls(Platform(true), PlatformAndYard());
+		std::vector<Edge> const open = OpenEdges(Platform(true));
+		bool each = true;
+		uint32_t a = 0, b = 0;
+		size_t sheets = 0;
+
+		for (; AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, sheets, &a, &b); sheets++)
+		{
+			each = each && sheets < open.size() && a == open[sheets].a && b == open[sheets].b;
+		}
+
+		Check(sheets == 4 && each, "a platform's four sheets name its four open edges, each with its two corners in the edge's own order");
+		Check(!AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, 4, &a, &b) && !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.mesh.indices.size() + 9, 0, &a, &b) &&
+		      !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, 0, nullptr, &b) && !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.mesh.indices.size() - 6, 0, &a, &b),
+		      "past the last sheet, a start past the mesh's end, nowhere to write, or less than a whole sheet left: none");
+	}
+
+	printf("a wall rising at a brink (the measure of what the wall feet's list missed)\n");
+	{
+		struct Wall
+		{
+			int corners;
+			int x[8], y[8], z[8];
+		};
+
+		// the brink: an edge along z at x = 1000, 2 m long, at height 0 (y grows down: a wall that rises has smaller y)
+		auto const rises = [](Wall const &w) { return AvPxFaces_WallRisesAt(w, 8, 1000.0f, 0.0f, 0.0f, 1000.0f, 0.0f, 2000.0f); };
+		// an upright rectangle in the plane x = at, from z0 to z1, from the height `bottom` up to `top`
+		auto const along = [](int at, int z0, int z1, int bottom, int top) { return Wall{ 4, { at, at, at, at }, { bottom, bottom, top, top }, { z0, z1, z1, z0 } }; };
+
+		Check(rises(along(1000, 0, 2000, 0, -2500)), "a wall 2.5 m tall standing on the brink's edge rises at it");
+		Check(rises(along(1060, 0, 2000, 0, -2500)) && rises(along(940, 0, 2000, 120, -2500)) && !rises(along(1150, 0, 2000, 0, -2500)),
+		      "60 mm out from the edge, or 60 mm in and sunk into the ground: it still stands at the brink; 150 mm out it does not");
+		Check(!rises(along(1000, 0, 2000, 3000, 0)), "the wall UNDER the brink, the one the fall runs down, does not rise at it");
+		Check(!rises(along(1000, 0, 2000, 0, -30)) && rises(along(1000, 0, 2000, 0, -50)), "a lip of paint 30 mm tall is no wall; 50 mm is");
+		Check(!rises(along(1000, 0, 2000, -2000, -2500)), "a lintel 2 m over the brink (a doorway's top) is no wall standing at it");
+		Check(!rises(along(1000, 0, 800, 0, -2500)) && rises(along(1000, 900, 5000, 0, -2500)), "a wall that ends before the brink's middle does not stand at it; one that starts before it and goes on does");
+		Check(!rises(Wall{ 4, { 500, 1500, 1500, 500 }, { 0, 0, -2500, -2500 }, { 1000, 1000, 1000, 1000 } }), "a wall ACROSS the brink (a pillar's side, a wall the brink runs into) does not");
+		Check(!rises(Wall{ 4, { 1000, 1000, 1900, 1900 }, { 0, 0, -2500, -2500 }, { 0, 2000, 2000, 0 } }), "a face leaning 20 degrees is no wall");
+		Check(rises(Wall{ 4, { 1000, 1000, 1200, 1200 }, { 0, 0, -2500, -2500 }, { 0, 2000, 2000, 0 } }), "one leaning under 5 degrees is");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+
+		Wall const good = along(1000, 0, 2000, 0, -2500);
+		Wall two = good, many = good, flat = good;
+
+		two.corners = 2;
+		many.corners = 900;
+		flat.y[2] = flat.y[3] = 0;   // (all its corners at one height and on one line seen from above: no area)
+
+		Check(!rises(two) && !rises(many) && !rises(flat), "a polygon of two corners, of more than a polygon has, or of no area: no wall");
+		Check(!AvPxFaces_WallRisesAt(good, 8, none, 0.0f, 0.0f, 1000.0f, 0.0f, 2000.0f) && !AvPxFaces_WallRisesAt(good, 8, 1000.0f, 0.0f, 0.0f, 1000.0f, none, 2000.0f) &&
+		      !AvPxFaces_WallRisesAt(good, 8, 1000.0f, 0.0f, 1000.0f, 1000.0f, 0.0f, 1000.2f),
+		      "a brink with an end that is no number, or half a millimetre long: none");
 	}
 
 	if (checksFailed)

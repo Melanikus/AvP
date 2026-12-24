@@ -2012,8 +2012,6 @@ namespace
 	const int kCurtainMostFaces = 4;                                  // the most faces, one under another, a veil runs down (at most kCurtainRows less 2)
 	const float kCurtainStandOff = 14.0f;      // mm: how far off a wall's face the veil lies (the side snow's coat lies 8 off it: flood_snow_walls.h)
 	const float kCurtainWallReach = 400.0f;    // mm: a wall's top edge this near a lip's middle is the wall under that lip (ours: the edge walk leaves a lip within a step or two of its real edge)
-	const float kCurtainStackReach = 60.0f;    // mm: a wall's top edge this near a face's bottom is the face stacked under it (ours)
-	const float kCurtainFootSlack = 150.0f;    // mm: a face whose bottom lies this near the ground in front stands on it (ours)
 	const float kCurtainFootOut = 50.0f;       // mm: the foot, where the landing's snow is read, lies this far out from the face's bottom (ours)
 	const float kCurtainOnAFaceSoftMm = 8.0f;  // mm: the soft fade's reach where the veil lies on a face (under its stand-off, or the wall behind would fade it away)
 	const float kCurtainSheetAlong[4] = { 0.0f, 0.08f, 0.92f, 1.0f };   // the sheet's columns along the edge, 0 to 1: a free end fades over its last 8 parts in 100
@@ -2298,7 +2296,7 @@ namespace
 			static_assert(kCurtainMostFaces == kAvPxWallDownMostFaces, "the veil runs down as many faces as the build-up walks");
 			AvPxBuildUpWallDown wall;
 
-			AvPxBuildUp_WallDown(mx, my, mz, (double)l.outX, (double)l.outZ, (double)kCurtainWallReach, (double)kCurtainStackReach, (double)kCurtainStandOff, (double)kCurtainFootSlack, &wall);
+			AvPxBuildUp_WallDown(mx, my, mz, (double)l.outX, (double)l.outZ, (double)kCurtainWallReach, kAvPxWallDownStackReach, (double)kCurtainStandOff, kAvPxWallDownFootSlack, &wall);
 
 			double pieceOut[kCurtainMostFaces + 1] = {}, pieceY[kCurtainMostFaces + 1] = {};
 			int const faces = wall.faces;

@@ -181,6 +181,8 @@ bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBui
 // the top edge's line (out[0] is standOff, the caller's own) and how high. False, and faces 0, where no such wall lies under the place.
 // The snow stream's veil runs down it (flood_snow_draw.cpp MakeCurtains), and the water's falls rest on it (water_faces.h): both ask this one walk
 int const kAvPxWallDownMostFaces = 4;
+double const kAvPxWallDownStackReach = 60.0;   // mm: a wall's top edge this near a face's bottom is the face stacked under it (ours)
+double const kAvPxWallDownFootSlack = 150.0;   // mm: a face whose bottom lies this near the ground in front stands on it (ours)
 
 struct AvPxBuildUpWallDown
 {

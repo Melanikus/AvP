@@ -2515,51 +2515,59 @@ namespace FloodSnow
 		DropCollapsedTriangles(mesh);
 	}
 
-	// Every corner's v: its exact distance seen from above to the mesh's outline (its open edges), up to kOutlineReach (kRimFar past it); see the top of
-	// this part. walls: the wall feet found with the cut (snow_area.h FindWallFeet); the open edges along one whose wall rises keepFrom or more over its floor
-	// are left out of the outline, so the snow keeps its height against it (null: none kept). An open edge is along one when both its ends lie within 2 mm
-	// of it seen from above. Run once the mesh is whole
-	inline void SetOutlineDistances(SnowMesh *mesh, SnowFineStats *stats, const std::vector<SnowWallFoot> *walls, float keepFrom)
+	// THE WALL FEET, LISTED BY SQUARE, and whether an edge lies along one: both its ends within kAlongWallFoot of it seen from above. Two ask it, so it is one
+	// test: the snow's outline leaves such an edge out (SetOutlineDistances: the snow keeps its height against the wall), and the one water surface hangs no
+	// fall from one (a floor's end at a wall's foot is no brink: avpx_rain_roofs_level.cpp MakeWaterSurface)
+	static const float kWallFootSquare = 1000.0f;   // mm: the squares the feet are listed in
+	static const float kAlongWallFoot = 2.0f;       // mm
+
+	struct WallFeetBySquare
 	{
-		const float kCell = 1000.0f;   // mm: the squares the outline is listed in
-		const float kAlongWall = 2.0f;   // mm
-		std::vector<FloodSnowCorner> &corners = mesh->corners;
-		auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
-		std::vector<SnowOpenEdge> open;
-		FindOpenEdges(*mesh, &open);
+		const std::vector<SnowWallFoot> *walls = nullptr;
+		std::unordered_map<uint64_t, std::vector<size_t> > by;
 
-		// the stretches that keep the snow's height, listed by square
-		std::unordered_map<uint64_t, std::vector<size_t> > keepBy;
-
-		if (walls)
+		static uint64_t KeyOf(int cx, int cz)
 		{
-			for (size_t k = 0; k < walls->size(); k++)
+			return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz;
+		}
+
+		// feet: the wall feet found with the cut (snow_area.h FindWallFeet; null: none). Only those whose wall rises keepFrom or more over its floor are listed
+		void Make(const std::vector<SnowWallFoot> *feet, float keepFrom)
+		{
+			walls = feet;
+			by.clear();
+
+			if (walls)
 			{
-				SnowWallFoot const &w = (*walls)[k];
-
-				if (!(w.height >= keepFrom))
+				for (size_t k = 0; k < walls->size(); k++)
 				{
-					continue;   // a wall too low to hide the snow's end: its foot is outline
-				}
+					SnowWallFoot const &w = (*walls)[k];
 
-				int const cx0 = (int)floorf((fminf(w.ax, w.bx) - kAlongWall) / kCell), cx1 = (int)floorf((fmaxf(w.ax, w.bx) + kAlongWall) / kCell);
-				int const cz0 = (int)floorf((fminf(w.az, w.bz) - kAlongWall) / kCell), cz1 = (int)floorf((fmaxf(w.az, w.bz) + kAlongWall) / kCell);
-
-				for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
-				{
-					for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+					if (!(w.height >= keepFrom))
 					{
-						keepBy[keyOf(cx, cz)].push_back(k);
+						continue;   // a wall too low for the asker (the snow: too low to hide the snow's end, so its foot is outline)
+					}
+
+					int const cx0 = (int)floorf((fminf(w.ax, w.bx) - kAlongWallFoot) / kWallFootSquare), cx1 = (int)floorf((fmaxf(w.ax, w.bx) + kAlongWallFoot) / kWallFootSquare);
+					int const cz0 = (int)floorf((fminf(w.az, w.bz) - kAlongWallFoot) / kWallFootSquare), cz1 = (int)floorf((fmaxf(w.az, w.bz) + kAlongWallFoot) / kWallFootSquare);
+
+					for (int cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096; cz++)
+					{
+						for (int cx = cx0; cx <= cx1 && (cx1 - cx0) < 4096; cx++)
+						{
+							by[KeyOf(cx, cz)].push_back(k);
+						}
 					}
 				}
 			}
 		}
 
-		auto const alongAWall = [&](FloodSnowCorner const &a, FloodSnowCorner const &b) -> bool
+		// whether the edge from a to b lies along a listed foot (a foot is listed in every square it touches, so the square of the edge's first end has it)
+		bool Along(float ax, float az, float bx, float bz) const
 		{
-			auto const list = keepBy.find(keyOf((int)floorf(a.x / kCell), (int)floorf(a.z / kCell)));
+			auto const list = by.find(KeyOf((int)floorf(ax / kWallFootSquare), (int)floorf(az / kWallFootSquare)));
 
-			if (list == keepBy.end())
+			if (list == by.end())
 			{
 				return false;
 			}
@@ -2568,14 +2576,32 @@ namespace FloodSnow
 			{
 				SnowWallFoot const &w = (*walls)[k];
 
-				if (DistanceToSegment(a.x, a.z, w.ax, w.az, w.bx, w.bz) <= kAlongWall && DistanceToSegment(b.x, b.z, w.ax, w.az, w.bx, w.bz) <= kAlongWall)
+				if (DistanceToSegment(ax, az, w.ax, w.az, w.bx, w.bz) <= kAlongWallFoot && DistanceToSegment(bx, bz, w.ax, w.az, w.bx, w.bz) <= kAlongWallFoot)
 				{
 					return true;
 				}
 			}
 
 			return false;
-		};
+		}
+	};
+
+	// Every corner's v: its exact distance seen from above to the mesh's outline (its open edges), up to kOutlineReach (kRimFar past it); see the top of
+	// this part. walls: the wall feet found with the cut (snow_area.h FindWallFeet); the open edges along one whose wall rises keepFrom or more over its floor
+	// are left out of the outline, so the snow keeps its height against it (null: none kept). An open edge is along one when both its ends lie within 2 mm
+	// of it seen from above (WallFeetBySquare). Run once the mesh is whole
+	inline void SetOutlineDistances(SnowMesh *mesh, SnowFineStats *stats, const std::vector<SnowWallFoot> *walls, float keepFrom)
+	{
+		const float kCell = 1000.0f;   // mm: the squares the outline is listed in
+		std::vector<FloodSnowCorner> &corners = mesh->corners;
+		auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
+		std::vector<SnowOpenEdge> open;
+		FindOpenEdges(*mesh, &open);
+
+		// the stretches that keep the snow's height, listed by square
+		WallFeetBySquare keeps;
+
+		keeps.Make(walls, keepFrom);
 
 		// the outline, each edge listed in every square its box (grown by kOutlineReach) touches
 		std::vector<std::pair<uint32_t, uint32_t> > outline;
@@ -2585,7 +2611,7 @@ namespace FloodSnow
 		{
 			FloodSnowCorner const &a = corners[o.a], &b = corners[o.b];
 
-			if (alongAWall(a, b))
+			if (keeps.Along(a.x, a.z, b.x, b.z))
 			{
 				if (stats)
 				{
