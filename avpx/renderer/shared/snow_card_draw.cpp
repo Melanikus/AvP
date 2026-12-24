@@ -1344,7 +1344,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	step.speedCapMms = (double)inputs.fluxSpeedCap;
 	step.pipeLimitMm = (double)inputs.stepUp;
 
-	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, step, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
+	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, (double)inputs.backKeeps, step, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
 		water0, flux0, water1, flux1, &totals))
 	{
 		LogString("AvPx water flow: the card's pictures and the level's map are not one size: nothing measured");

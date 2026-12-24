@@ -514,7 +514,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         float scale = BehindOn.w * (sheen ? 1.0f : inside) * (1000.0f / max(In.World.w, kShakeNearest));
         float most = kShakeMost / max(1080.0f * BehindOn.z, 0.0001f);   // (the most, in this frame's own pixels)
         float2 moved = float2(dot(lean, EyeAcross.xyz), dot(lean, EyeDown.xyz)) * scale;
-        moved = (moved.x == moved.x && moved.y == moved.y) ? clamp(moved, -most, most) : float2(0.0f, 0.0f);   // (a number that is none moves nothing)
+        moved = clamp(float2(Sound(moved.x), Sound(moved.y)), -most, most);   // (a number that is none moves nothing: snowSound.fxh)
         float3 behind = tex2Dlod(Behind, float4((pixel + 0.5f + moved) * BehindOn.yz, 0.0f, 0.0f)).rgb;
 
         // the water's own body over the floor, by its alpha (its body alone: what it mirrors is laid on below, once)
@@ -534,7 +534,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         float2 here = (pixel + 0.5f) * BehindOn.yz;
         // (a way that points back past the eye has no place on the screen: straight up the screen from the pixel, at the frame's top)
         float2 place = ahead > 0.05f ? 0.5f + 0.5f * onScreen : float2(here.x, 0.0f);
-        place = (place.x == place.x && place.y == place.y) ? place : float2(here.x, 0.0f);   // (a number that is none: the same)
+        place = (place.x >= -kSoundMost && place.x <= kSoundMost && place.y >= -kSoundMost && place.y <= kSoundMost) ? place : float2(here.x, 0.0f);   // (a number that is none: the same; told by its range)
         place = float2(clamp(place.x, 0.5f * BehindOn.y, 1.0f - 0.5f * BehindOn.y), clamp(place.y, 0.5f * BehindOn.z, here.y));
         float3 mirrored = tex2Dlod(Behind, float4(place, 0.0f, 0.0f)).rgb;
 

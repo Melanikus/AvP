@@ -71,14 +71,14 @@ float Stands(float2 cell)
         }
     }
 
-    return (stands == stands) ? stands : 1.0f;   // (a number that is none reads as: a pool may stand, as before)
+    return SoundOr(stands, 1.0f);   // (a number that is none reads as: a pool may stand, as before)
 }
 
 // whether cell's number is given, and the number
 bool Given(float2 cell, out float value)
 {
     float4 at = AtCell(cell);
-    value = tex2Dlod(From, at).r;
+    value = Sound(tex2Dlod(From, at).r);   // (a number that is none, or endless, reads as no water: snowSound.fxh)
     return (Ring.x < 0.5f) ? (tex2Dlod(Cells, at).r > 0.5f) : (value >= 0.0f);
 }
 
@@ -87,7 +87,7 @@ bool Ghost(float2 cell, out float4 copy)
 {
     float4 at = AtCell(cell);
     float4 theirs = tex2Dlod(OtherRead, at);
-    float water = (theirs.r == theirs.r) ? max(theirs.r, 0.0f) : 0.0f, stands = (theirs.g == theirs.g) ? saturate(theirs.g) : 1.0f;
+    float water = max(Sound(theirs.r), 0.0f), stands = saturate(SoundOr(theirs.g, 1.0f));
     copy = float4(water, stands, 0.5f, 0.0f);
     // (which cells are ghosts is one test for every pass that writes one: snowCard.fxh CardGhostAt)
     return Ring.x > 0.5f && Ring.z > 0.5f && Sheets.y > 0.5f && CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);

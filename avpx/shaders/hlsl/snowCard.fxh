@@ -6,6 +6,8 @@
 // the cell's x and z, whole numbers. Every read is exact (the pictures are read without filtering, held at their edges), and always at a cell's middle.
 // The pictures hold millimetres of snow as plain 32-bit numbers: a step adds as little as 0.003 mm, which a 16-bit number would lose.
 
+#include "snowSound.fxh"   // a number that can be trusted (SoundOr, Sound): every guard below and in the passes
+
 float4 Size : register(c0);   // the map's cells across (x) and along (z), and 1 over each
 
 // where in a picture the middle of cell (x, z) is
@@ -63,9 +65,10 @@ bool CardGhostAt(sampler2D cells, sampler2D otherCells, sampler2D otherNext, flo
     return cellsInASheet > 0.5f && tex2Dlod(cells, at).r < 0.5f && tex2Dlod(otherCells, at).r > 0.5f && dot(onThisSheet, 1.0f) > 0.5f;
 }
 
-// THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all) for ever, and nothing reads it back
-// to see it, so a bad number is written as 0, and every other one is held between 0 and top
+// THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all, or an endless one) for ever, and nothing
+// reads it back to see it, so a bad number is written as 0, and every other one is held between 0 and top. top is read off a picture too: a bad one holds nothing
+// (snowSound.fxh says why a number is told by its range and not by a test against itself)
 float Clean(float value, float top)
 {
-    return (value == value) ? clamp(value, 0.0f, top) : 0.0f;
+    return clamp(Sound(value), 0.0f, max(Sound(top), 0.0f));
 }

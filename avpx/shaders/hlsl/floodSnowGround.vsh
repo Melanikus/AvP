@@ -59,7 +59,9 @@ float4 readMap(float2 uv, out float openRed)
     float4 plain = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
     float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
     float opens = dot(weight, 1.0f);
-    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain.r;
+    // (never divided by nothing: a vertex shader has no instruction that picks one of two, so the game's compiler makes this the sum times 1 over opens, mixed in
+    // by 0 or 1, and where 1 over nothing is endless that is a number that is none. snowPools.fxh ReadCardDepthOnGroundShares has the same form and says more)
+    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / max(opens, 0.001f) : plain.r;
     return plain;
 }
 

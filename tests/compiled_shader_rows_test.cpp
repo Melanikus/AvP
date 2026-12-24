@@ -8,7 +8,9 @@
 //   - at a join, a ghost on each side of the place in turn and at ten places across a cell (the fault of 2026-12-23 was one side of four);
 //   - at 400 places of any water, ground, ghost and floor (the level's tiers, a run, a pool, a cell with no ground);
 //   - and the row is shown able to fail: the sums told a wrong scene differ from the code;
-//   - and the runner itself: a number that is none, 1 over nothing, an instruction it does not know.
+//   - and the runner itself: a number that is none, 1 over nothing, an instruction it does not know;
+//   - THE GROUND'S OWN SHADERS, whole (they have no sums in C++ to be held against): compiled as the game compiles them and run on any settings and
+//     pictures under both readings of what a card does with 1 over nothing: no try may write a number that is none under the harder one.
 // The readers are functions, not shaders, so each is compiled through a few lines that only hand it its numbers (the two wrappers below).
 //
 // Like tests/shader_test.cpp this loads D3DX once it is running, from where the build puts it, and must be run from the top of the repository.
@@ -294,6 +296,139 @@ static float Chance()
 	return (float)((chance >> 11) & 0xFFFFFFULL) / (float)0x1000000;
 }
 
+// A WHOLE SHADER FILE of the shaders folder, compiled by the game's compiler as the game's own shaders are, its code read as a listing
+static bool FileListing(char const *file, char const *function, char const *profile, ShaderListing *listing)
+{
+	std::ifstream in((std::filesystem::path(ShaderFolder) / file).string().c_str(), std::ios::binary);
+	std::stringstream all;
+
+	all << in.rdbuf();
+
+	std::string const text = all.str();
+
+	return !text.empty() && text.size() <= kMostIncludeBytes && CompiledListing(text.c_str(), function, profile, listing);
+}
+
+// a number for a setting or an input: of every size a shader is handed, and never exactly 0 (so 1 over nothing can only come from a picture that reads
+// nothing, which pictures do: dry ground, no snow, a cell with no water)
+static float AnyNumber()
+{
+	static float const handy[5] = { 1.0f, 0.5f, 2.0f, 0.25f, 4.0f };
+	float const kind = Chance();
+
+	return kind < 0.35f ? Chance() + 0.001f : (kind < 0.5f ? (Chance() < 0.5f ? -1.0f : 1.0f) * (Chance() + 0.001f) : (kind < 0.7f ? handy[(int)(5.0f * Chance()) % 5]
+		: (kind < 0.85f ? 1000.0f * Chance() + 1.0f : 100.0f * Chance() + 1.0f)));
+}
+
+static bool WritesANone(std::map<std::string, ListingNumbers> const &registers)
+{
+	for (std::pair<std::string const, ListingNumbers> const &one : registers)
+	{
+		if (one.first[0] == 'o')   // what a shader writes: its colour, its depth, a vertex shader's outputs
+		{
+			for (float const v : one.second)
+			{
+				if (!(v == v) || v > 1.0e30f || v < -1.0e30f)
+				{
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
+}
+
+// ONE SHADER ON ANY NUMBERS, UNDER BOTH READINGS: every setting and input it asks for a number of any size, every picture a smooth wave of some height or
+// nothing at all, run once as Microsoft describes 1 over nothing (the largest number) and once the harder way (endless, and a none spreading). Gives back in
+// how many tries the harder reading writes a number that is none where the plain one writes numbers (a pixel thrown away is not counted). *noneByThePlain:
+// tries the plain reading itself writes one; *withNothing: tries with at least one picture that reads nothing
+static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByThePlain, int *withNothing)
+{
+	std::vector<std::string> asked;
+	int harder = 0;
+
+	*noneByThePlain = 0;
+	*withNothing = 0;
+
+	for (ListingOp const &op : code.ops)
+	{
+		for (ListingOperand const &from : op.src)
+		{
+			bool const setting = from.reg.size() > 1 && from.reg[0] == 'c' && from.reg[1] >= '0' && from.reg[1] <= '9' && code.own.count(from.reg) == 0;
+			bool const input = !from.reg.empty() && from.reg[0] == 'v';
+			bool isNew = setting || input;
+
+			for (std::string const &have : asked)
+			{
+				isNew = isNew && have != from.reg;
+			}
+
+			if (isNew)
+			{
+				asked.push_back(from.reg);
+			}
+		}
+	}
+
+	for (int t = 0; t < tries; t++)
+	{
+		std::map<std::string, ListingNumbers> settings, plain, hard;
+		float wave[16][4][3], height[16];
+		bool nothing[16], anyNothing = false;
+		std::string why;
+
+		for (std::string const &reg : asked)
+		{
+			settings[reg] = ListingNumbers{ AnyNumber(), AnyNumber(), AnyNumber(), AnyNumber() };
+		}
+
+		for (int s = 0; s < 16; s++)
+		{
+			static float const heights[5] = { 1.0f, 1.0f, 300.0f, 1000.0f, 0.5f };
+
+			for (int c = 0; c < 4; c++)
+			{
+				wave[s][c][0] = 6.0f * Chance() + 1.0f;
+				wave[s][c][1] = 6.0f * Chance() + 1.0f;
+				wave[s][c][2] = 6.28f * Chance();
+			}
+
+			height[s] = heights[(int)(5.0f * Chance()) % 5];
+			nothing[s] = Chance() < 0.15f;
+			anyNothing = anyNothing || nothing[s];
+		}
+
+		ListingSample const pictures = [&wave, &height, &nothing](int sampler, float u, float v, float out[4])
+		{
+			int const s = sampler & 15;
+
+			for (int c = 0; c < 4; c++)
+			{
+				out[c] = nothing[s] ? 0.0f : height[s] * (0.5f + 0.5f * sinf(wave[s][c][0] * u + wave[s][c][1] * v + wave[s][c][2]));
+			}
+		};
+
+		if (!ShaderListing_Run(code, settings, pictures, &plain, &why) || !ShaderListing_Run(code, settings, pictures, &hard, &why, true, true))
+		{
+			return tries;   // (a listing that does not run counts as every try wrong)
+		}
+
+		*withNothing += anyNothing ? 1 : 0;
+
+		if (WritesANone(plain))
+		{
+			(*noneByThePlain)++;
+		}
+		else if (plain.count("killed") == 0 && WritesANone(hard))
+		{
+			harder++;
+		}
+	}
+
+	return harder;
+}
+
 int main()
 {
 	std::string const folder = std::filesystem::absolute(std::filesystem::path(LibraryFolder)).string();
@@ -334,7 +469,7 @@ int main()
 		Check(ran && hard["oC0"][0] != hard["oC0"][0] && hard["oC0"][1] != hard["oC0"][1] && hard["oC0"][2] != hard["oC0"][2] && hard["oC0"][3] != hard["oC0"][3],
 			"and all four are none by the harder reading");
 		Check(ran && plain["oC1"][0] == FLT_MAX && hard["oC1"][0] > FLT_MAX, "1 over nothing is the largest number there is, and endless by the harder reading");
-		Check(!ShaderListing_Read("ps_3_0\nnrm r0, c0\nmov oC0, r0\n", &refused, &whyRefused) && whyRefused.find("nrm r0, c0") != std::string::npos,
+		Check(!ShaderListing_Read("ps_3_0\nm4x4 r0, c0, c1\nmov oC0, r0\n", &refused, &whyRefused) && whyRefused.find("m4x4 r0, c0, c1") != std::string::npos,
 			"a listing with an instruction the runner does not know is refused, and the line is said");
 	}
 
@@ -552,6 +687,163 @@ int main()
 			Check(apart == 0, "the flow's read at " + Num((double)kPlaces, 0) + " places of any water, ground, ghost and flow: " + Num((double)apart, 0) + " apart from the sums by more than " + Num(kNear, 2)
 				+ " mm a step (the most " + Num(worst, 4) + "), the depth beside it the depth's own");
 			Check(apartHard == 0 && withAGhost > kPlaces / 4, "and on a card where 1 over nothing is endless and a none spreads: " + Num((double)apartHard, 0) + " apart (" + Num((double)withAGhost, 0) + " of the places have a ghost among their four cells)");
+		}
+	}
+
+	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");
+	{
+		// THE CARD'S PICTURES ARE STEPPED FROM THEMSELVES and never read back: a number that is none (or endless), once written, stays for ever and spreads to
+		// its neighbours, and nothing would see it. So every pass must write real numbers whatever it reads. Each pass is compiled whole by the game's compiler
+		// and its code run with one picture at a time holding a bad number in all four places (none, endless either way, and the largest number there is),
+		// under the HARDER reading of the card (a none spreads through the greater and the lesser of two numbers, 1 over nothing is endless): what it writes
+		// must be real numbers. A guard written as a test of a number against itself does not pass this: both compilers take such a test out
+		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh",
+			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh" };
+		float const bad[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX };
+		char const *const badName[4] = { "none", "endless", "endless under nothing", "the largest number" };
+
+		for (char const *const pass : passes)
+		{
+			ShaderListing code;
+			std::string const text = std::string("#include \"") + pass + "\"\n";
+			bool const have = CompiledListing(text.c_str(), "ps_main", "ps_3_0", &code);
+			int wrote = 0, runs = 0;
+			std::string first;
+
+			if (have)
+			{
+				// which pictures the pass reads at all
+				bool reads[16] = {};
+
+				for (ListingOp const &op : code.ops)
+				{
+					if (op.sampler >= 0 && op.sampler < 16)
+					{
+						reads[op.sampler] = true;
+					}
+				}
+
+				for (int hostile = 0; hostile < 16; hostile++)
+				{
+					for (int b = 0; reads[hostile] && b < 4; b++)
+					{
+						// every setting a plausible number (the map 4 cells by 4, the place its second cell each way), every other picture 10 in each place
+						std::map<std::string, ListingNumbers> settings, registers;
+						std::string why;
+
+						for (int c = 0; c < 16; c++)
+						{
+							settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
+						}
+
+						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+						settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+						float const held = bad[b];
+						ListingSample const pictures = [hostile, held](int sampler, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = sampler == hostile ? held : 10.0f; };
+						bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, true, true);
+						bool real = ran;
+
+						for (int i = 0; ran && i < 4; i++)
+						{
+							float const v = registers["oC0"][(size_t)i];
+
+							real = real && v == v && v > -1.0e30f && v < 1.0e30f;
+						}
+
+						runs++;
+
+						if (!real)
+						{
+							wrote++;
+
+							if (first.empty())
+							{
+								first = std::string(" (the first: picture ") + std::to_string(hostile) + " holding " + badName[b] + (ran ? "" : ": " + why) + ")";
+							}
+						}
+					}
+				}
+			}
+
+			Check(have && runs > 0 && wrote == 0, std::string(pass) + ": " + (have ? Num((double)runs, 0) + " runs, each with one picture holding a bad number: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one" + first
+				: "it did not compile, or has an instruction this test does not run"));
+		}
+	}
+
+	printf("no shader guards a number by testing it against itself\n");
+	{
+		// Both shader compilers take a test of a number against itself out as "always true" (snowSound.fxh). Every shader file's code (what stands before a line's
+		// comment) is read for one: a name, "==", and the same name again
+		int files = 0, found = 0;
+		std::string where;
+
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
+		{
+			std::string const name = entry.path().filename().string(), ending = entry.path().extension().string();
+
+			if (!entry.is_regular_file() || (ending != ".psh" && ending != ".vsh" && ending != ".fxh") || entry.file_size() > kMostIncludeBytes)
+			{
+				continue;
+			}
+
+			std::ifstream file(entry.path().string().c_str(), std::ios::binary);
+			std::string line;
+			int number = 0;
+
+			files++;
+
+			while (std::getline(file, line))
+			{
+				number++;
+				line = line.substr(0, line.find("//"));
+
+				for (size_t at = line.find(" == "); at != std::string::npos; at = line.find(" == ", at + 1))
+				{
+					// the name before it and the name after it: letters, digits, _ . [ ]
+					auto const ofAName = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '[' || c == ']'; };
+					size_t from = at, to = at + 4;
+
+					while (from > 0 && ofAName(line[from - 1])) { from--; }
+					while (to < line.size() && ofAName(line[to])) { to++; }
+
+					std::string const before = line.substr(from, at - from), after = line.substr(at + 4, to - at - 4);
+
+					if (!before.empty() && before == after && !(before[0] >= '0' && before[0] <= '9'))
+					{
+						found++;
+						where += (where.empty() ? " (" : ", ") + name + " line " + std::to_string(number);
+					}
+				}
+			}
+		}
+
+		Check(files > 50 && found == 0, Num((double)files, 0) + " shader files read: " + Num((double)found, 0) + " tests of a number against itself" + (where.empty() ? "" : where + ")"));
+	}
+
+	printf("the ground's own shaders, whole, on a card where 1 over nothing is endless\n");
+	{
+		// The game's compiler makes "a sum over its weight, or a fallback when the weight is nothing" the sum times 1 over the weight, mixed in by 0 or 1: right
+		// with the largest number, no number at all with endless. Each such division in these three is by no less than the least it is asked with
+		struct Whole
+		{
+			char const *file, *function, *profile;
+		};
+
+		static Whole const wholes[] = { { "floodSnowGround.vsh", "vs_main", "vs_3_0" }, { "floodSnowSnow.psh", "ps_main", "ps_3_0" }, { "floodSnowWall.psh", "ps_main", "ps_3_0" },
+			{ "floodSnow.vsh", "vs_main", "vs_3_0" }, { "floodSnowBalls.vsh", "vs_main", "vs_3_0" }, { "floodSnowCornice.vsh", "vs_main", "vs_3_0" }, { "floodSnowCurtain.vsh", "vs_main", "vs_3_0" },
+			{ "floodSnowVolume.vsh", "vs_main", "vs_3_0" }, { "floodSnowWall.vsh", "vs_main", "vs_3_0" }, { "floodSnowWater.vsh", "vs_main", "vs_3_0" } };
+
+		for (Whole const &whole : wholes)
+		{
+			ShaderListing code;
+			int const kTries = 300;
+			int byThePlain = 0, withNothing = 0;
+			bool const listed = FileListing(whole.file, whole.function, whole.profile, &code);
+			int const harder = listed ? NoneOnAHarderCard(code, kTries, &byThePlain, &withNothing) : kTries;
+
+			Check(listed && harder == 0 && byThePlain == 0 && withNothing > kTries / 2, std::string(whole.file) + ", " + Num((double)kTries, 0) + " tries of any settings and pictures (" + Num((double)withNothing, 0)
+				+ " with a picture that reads nothing): a number that is none is written in " + Num((double)harder, 0) + " by the harder reading and in " + Num((double)byThePlain, 0) + " by the plain one");
 		}
 	}
 

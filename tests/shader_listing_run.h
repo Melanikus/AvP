@@ -8,7 +8,7 @@
 // HOW. D3DX can write its compiled code out as a listing: one plain instruction a line ("add r0.x, r1.y, c2.z"). This file reads such a listing
 // (ShaderListing_Read) and runs it (ShaderListing_Run) with the numbers a test gives it: the shader's settings (its c registers), its place (vPos or
 // v registers), and a stand-in for its pictures (a function asked for the four numbers at a place of a sampler). Every number is a 32-bit float, as
-// on the card. Only the instructions the water's passes and readers compile to are known; a listing with any other instruction is REFUSED when it is
+// on the card. Only the instructions the water's and the snow's passes, readers and ground shaders compile to are known; a listing with any other instruction is REFUSED when it is
 // read, with the line said, so a blind spot fails the test instead of passing it.
 //
 // What each instruction does is Microsoft's own description of the shader model 3 instruction set: pow, log and rsq take the size of their number;
@@ -131,7 +131,8 @@ inline bool ShaderListing_Operand(std::string const &word, ListingOperand *out)
 // Reads a listing. False, with *why saying the line, when it holds an instruction this file does not run or a line it cannot read
 inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std::string *why)
 {
-	static char const *const known[] = { "mov", "abs", "add", "sub", "mul", "mad", "max", "min", "frc", "rcp", "rsq", "pow", "log", "exp", "sge", "slt", "cmp", "lrp", "dp3", "dp4", "texldl" };
+	static char const *const known[] = { "mov", "abs", "add", "sub", "mul", "mad", "max", "min", "frc", "rcp", "rsq", "pow", "log", "exp", "sge", "slt", "cmp", "lrp", "dp3", "dp4", "dp2add", "nrm",
+		"sincos", "dsx", "dsy", "texldl", "texld" };
 	ShaderListing listing;
 	std::vector<size_t> open;
 	size_t at = 0;
@@ -248,6 +249,17 @@ inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std:
 
 			open.push_back(listing.ops.size());
 		}
+		else if (name == "texkill")
+		{
+			// (a pixel shader throwing its pixel away: one number, no place written)
+			op.name = "texkill";
+
+			if (words.size() != 1 || !ShaderListing_Operand(words[0], &op.src[0]))
+			{
+				*why = "a line this cannot read: " + line;
+				return false;
+			}
+		}
 		else if (name == "endrep")
 		{
 			if (open.empty() || listing.ops[open.back()].name != "rep")
@@ -279,7 +291,7 @@ inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std:
 				return false;
 			}
 
-			if (op.name == "texldl")
+			if (op.name == "texldl" || op.name == "texld")
 			{
 				if (words.size() != 3 || !ShaderListing_Operand(words[1], &op.src[0]) || words[2].size() < 2 || words[2][0] != 's')
 				{
@@ -320,7 +332,9 @@ inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std:
 
 // Runs a listing. settings: the registers the test sets, by name ("c0", "vPos", "v0"). *registers: every register after the run, by name (a pixel shader's
 // colour is "oC0", a vertex shader's first output "o0"). noneSpreads: a number that is none in either number of a min or a max gives none (false: the other
-// number, whichever of the two the none is). nothingDividesEndless: 1 over 0 is endless (false: the largest number, as Microsoft describes it). False, with *why, when the listing runs longer than any pass of ours could (a loop that never ends)
+// number, whichever of the two the none is). nothingDividesEndless: 1 over 0 is endless (false: the largest number, as Microsoft describes it).
+// A pixel shader that throws its pixel away (texkill) leaves 1 in the register "killed". How a number changes to the next pixel (dsx, dsy) cannot be
+// known from one place: two small steps that are not in line stand in for it, so what a shader makes from them (a face's slope) is not nothing. False, with *why, when the listing runs longer than any pass of ours could (a loop that never ends)
 inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string, ListingNumbers> const &settings, ListingSample const &sample,
 	std::map<std::string, ListingNumbers> *registers, std::string *why, bool noneSpreads = false, bool nothingDividesEndless = false)
 {
@@ -397,6 +411,19 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			continue;
 		}
 
+		if (op.name == "texkill")
+		{
+			float asked[4];
+			read(op.src[0], asked);
+
+			if (asked[0] < 0.0f || asked[1] < 0.0f || asked[2] < 0.0f || asked[3] < 0.0f)
+			{
+				r["killed"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
+			}
+
+			continue;
+		}
+
 		if (op.name == "endrep")
 		{
 			if (--left[op.start] > 0)
@@ -415,9 +442,38 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			read(op.src[i], s[i]);
 		}
 
-		if (op.name == "texldl")
+		if (op.name == "texldl" || op.name == "texld")
 		{
 			sample(op.sampler, s[0][0], s[0][1], v);
+		}
+		else if (op.name == "dp2add")
+		{
+			// the first two places of the first two numbers, multiplied pair by pair and added, plus the third number's one place (it is always one place, repeated)
+			v[0] = v[1] = v[2] = v[3] = s[0][0] * s[1][0] + s[0][1] * s[1][1] + s[2][0];
+		}
+		else if (op.name == "nrm")
+		{
+			// a vector made one long. One of no length: times the largest number it is nothing still; times endless, no number at all
+			float const lengthSquared = s[0][0] * s[0][0] + s[0][1] * s[0][1] + s[0][2] * s[0][2], scale = lengthSquared == 0.0f ? most : 1.0f / sqrtf(lengthSquared);
+
+			for (int i = 0; i < 4; i++)
+			{
+				v[i] = s[0][i] * scale;
+			}
+		}
+		else if (op.name == "sincos")
+		{
+			v[0] = cosf(s[0][0]);
+			v[1] = sinf(s[0][0]);
+		}
+		else if (op.name == "dsx" || op.name == "dsy")
+		{
+			static float const across[4] = { 0.5f, 0.05f, 0.1f, 0.0f }, down[4] = { 0.05f, 0.1f, 0.5f, 0.0f };   // (the stand-in said above)
+
+			for (int i = 0; i < 4; i++)
+			{
+				v[i] = op.name == "dsx" ? across[i] : down[i];
+			}
 		}
 		else if (op.name == "dp3" || op.name == "dp4")
 		{

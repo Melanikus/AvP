@@ -141,6 +141,7 @@ struct AvPxFlowPair
 	double flow = 0.0;               // m3/s passing now, + from the open ground in under the cover
 	double weir = 0.0;               // m3/s a weir one cell wide passes for those heads and the upper side's arriving speed, the same way round
 	AvPxFlowWeirRead weirRead;       // the speed the upper side arrives with (mm/s), the energy height E (mm), the low side's head and free or drowned
+	bool upperUnder = false;         // the upper side is the water under the cover (the low side, the one that holds a drowned weir back, is the open ground)
 };
 
 struct AvPxFlowTotals
@@ -149,7 +150,11 @@ struct AvPxFlowTotals
 	long long wet[2] = { 0, 0 };       // of them, holding kAvPxFlowWet or more
 	double volume[2] = { 0.0, 0.0 };   // m3 of water on each sheet
 	double deepest[2] = { 0.0, 0.0 };  // mm
-	double rain = 0.0;                 // m3/s falling on the open ground now
+	double rain = 0.0;                 // m3/s the rain is made at now, on the open ground that has sky over it (a cell's share of 0 or more)
+	long long rainCells = 0;           // the cells of REAL GROUND the rain is made on: open ground with a share over nothing
+	long long backs = 0;               // the cells that are the BACKS OF CEILINGS: open ground whose share is under nothing (no rain is made on them; what reaches one drains)
+	double backVolume = 0.0;           // m3 standing on those cells (part of volume[0])
+	double backDrain = 0.0;            // m3/s the drain takes from them now: their water x (1 - what a step leaves) x their area / the step's seconds
 	long long pairs = 0;               // pairs joining the two sheets
 	long long broken = 0;              // partners that are no place of the map, or whose partner back is another place (passed over)
 	long long withHead = 0;            // pairs with water standing over their sill
@@ -168,10 +173,11 @@ struct AvPxFlowTotals
 // THE MEASURE. cells, cells1: the two sheets' cells as the card was sent them, four numbers a cell (first: 1 where the cell has a ground on that sheet; second: its
 // share of the rain; fourth: its ground's y); next, next1: the table of neighbours as sent, four a cell (a place's number, sheet x cells + cell; under 0 for none);
 // water0, water1: each sheet's water, mm, one a cell; flux0, flux1: what each cell sent toward +x, -x, +z, -z in the last step, mm of depth, four a cell;
-// cellMm: a cell's side; stepSeconds: a step's length; rainPerStep: mm a step adds where the share is 1; step: the card's step, for THE STEP ITSELF (with a share
-// of 0 that part is left out).
+// cellMm: a cell's side; stepSeconds: a step's length; rainPerStep: mm a step adds where the share is 1; backKeeps: what the back of a ceiling keeps of its water over one
+// step (1: nothing drains; a number that is none counts as 1); step: the card's step, for THE STEP ITSELF (with a share of 0 that part is left out).
+// A cell's share of the rain (the second number of its cells' picture) is 1 on real ground and under nothing on the back of a ceiling, where no rain is made.
 // With no second sheet (cells1 empty) the first sheet's totals alone. False, and nothing measured, when a size is not the map's
-inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, AvPxFlowStep const &step, std::vector<float> const &cells, std::vector<float> const &cells1,
+inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowStep const &step, std::vector<float> const &cells, std::vector<float> const &cells1,
 	std::vector<float> const &next, std::vector<float> const &next1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1,
 	std::vector<float> const &flux1, AvPxFlowTotals *out)
 {
@@ -194,6 +200,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 	double const cellM2 = cellMm * cellMm * 1.0e-6;                 // a cell's floor, m2
 	double const perStep = cellM2 * 0.001 / stepSeconds;           // mm of depth a step, as m3/s
 	double const rain = (rainPerStep == rainPerStep && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
+	double const keeps = (backKeeps == backKeeps && backKeeps >= 0.0 && backKeeps <= 1.0) ? backKeeps : 1.0;
 	std::vector<AvPxFlowPair> all;
 
 	// THE SPEED THE UPPER CELL'S WATER ARRIVES WITH, mm a second: the cell u on the sheet sheetU is the upper side of a pair whose other side lies toward dir; the pair
@@ -253,6 +260,16 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 				out->volume[sheet] += water * 0.001 * cellM2;
 				out->deepest[sheet] = water > out->deepest[sheet] ? water : out->deepest[sheet];
 				out->rain += sheet == 0 ? AvPxFlow_Clean(its[c * 4u + 1u]) * rain * perStep : 0.0;
+
+				if (sheet == 0)
+				{
+					bool const back = its[c * 4u + 1u] < 0.0f;   // (a share that is no number is neither)
+
+					out->rainCells += AvPxFlow_Clean(its[c * 4u + 1u]) > 0.0 ? 1 : 0;
+					out->backs += back ? 1 : 0;
+					out->backVolume += back ? water * 0.001 * cellM2 : 0.0;
+					out->backDrain += back ? water * 0.001 * cellM2 * (1.0 - keeps) / stepSeconds : 0.0;
+				}
 			}
 		}
 
@@ -359,6 +376,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 			double const arrives = pair.headOpen >= pair.headUnder ? arrival(0, c, side) : arrival(1, under, side ^ 1);
 
 			pair.weir = AvPxFlow_Weir(pair.groundOpen, pair.waterOpen, pair.groundUnder, pair.waterUnder, cellMm, arrives, &pair.headOpen, &pair.headUnder, &pair.weirRead);
+			pair.upperUnder = pair.headOpen < pair.headUnder;
 
 			out->pairs++;
 			out->withHead += (pair.headOpen >= kAvPxFlowHead || pair.headUnder >= kAvPxFlowHead) ? 1 : 0;
@@ -400,8 +418,10 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 	char const *const sides[4] = { "+x", "-x", "+z", "-z" };
 
 	lines.push_back("AvPx water flow: under the sky " + AvPxFlow_Number(t.volume[0], 1) + " m3 on " + std::to_string(t.wet[0]) + " wet cells of " + std::to_string(t.grounds[0])
-		+ " (the deepest " + AvPxFlow_Number(t.deepest[0], 0) + " mm), rain " + AvPxFlow_Number(t.rain, 2) + " m3/s; under cover " + AvPxFlow_Number(t.volume[1], 1) + " m3 on "
-		+ std::to_string(t.wet[1]) + " wet cells of " + std::to_string(t.grounds[1]) + " (the deepest " + AvPxFlow_Number(t.deepest[1], 0) + " mm)");
+		+ " (the deepest " + AvPxFlow_Number(t.deepest[0], 0) + " mm), rain " + AvPxFlow_Number(t.rain, 2) + " m3/s on " + std::to_string(t.rainCells) + " cells of real ground; under cover "
+		+ AvPxFlow_Number(t.volume[1], 1) + " m3 on " + std::to_string(t.wet[1]) + " wet cells of " + std::to_string(t.grounds[1]) + " (the deepest " + AvPxFlow_Number(t.deepest[1], 0) + " mm)");
+	lines.push_back("AvPx water flow: " + std::to_string(t.backs) + " cells are the backs of ceilings: " + AvPxFlow_Number(t.backVolume, 1) + " m3 stand on them (of the "
+		+ AvPxFlow_Number(t.volume[0], 1) + " m3 under the sky), and the drain takes " + AvPxFlow_Number(t.backDrain, 3) + " m3/s");
 	lines.push_back("AvPx water flow: " + std::to_string(t.pairs) + " pairs join the two (the ways in and the falls): " + std::to_string(t.withHead) + " with water over their sill, "
 		+ std::to_string(t.running) + " passing a litre a second or more; passing now " + AvPxFlow_Number(t.flowIn, 3) + " m3/s in under the cover and " + AvPxFlow_Number(t.flowOut, 3)
 		+ " out; weirs one cell wide would pass " + AvPxFlow_Number(t.weirIn, 3) + " in and " + AvPxFlow_Number(t.weirOut, 3) + " out for the same water; "
@@ -430,7 +450,7 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 			+ AvPxFlow_Number(p.headOpen, 0) + " and " + AvPxFlow_Number(p.headUnder, 0) + " mm; passes " + AvPxFlow_Number(p.flow, 3) + " m3/s; its water stands "
 			+ AvPxFlow_Number(fmax(p.headOpen, p.headUnder), 0) + " mm over the sill and arrives at " + AvPxFlow_Number(p.weirRead.arrive, 0) + " mm/s: "
 			+ AvPxFlow_Number(p.weirRead.energy, 0) + " mm of height; "
-			+ (p.weirRead.free ? "a free weir of that passes " : "drowned by the " + AvPxFlow_Number(p.weirRead.lowHead, 0) + " mm inside, it passes ") + AvPxFlow_Number(p.weir, 3)
+			+ (p.weirRead.free ? "a free weir of that passes " : "drowned by the " + AvPxFlow_Number(p.weirRead.lowHead, 0) + (p.upperUnder ? " mm on the low side, it passes " : " mm inside, it passes ")) + AvPxFlow_Number(p.weir, 3)
 			+ " m3/s (+ in under the cover)");
 	}
 

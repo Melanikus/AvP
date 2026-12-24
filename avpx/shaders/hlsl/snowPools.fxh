@@ -13,6 +13,8 @@
 #ifndef SNOW_POOLS_FXH
 #define SNOW_POOLS_FXH
 
+#include "snowSound.fxh"   // a number that can be trusted (SoundOr, Sound)
+
 // a number from 0 to 1 for each place p, the same every time
 float hash(float2 p)
 {

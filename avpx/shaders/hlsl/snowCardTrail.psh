@@ -29,7 +29,7 @@ float4 PressRim : register(c6);   // x: its rim's share of the snow; y: the most
 // either way
 float Change(float value)
 {
-    return (value == value) ? clamp(value, -1000.0f, 1000.0f) : 0.0f;
+    return clamp(Sound(value), -1000.0f, 1000.0f);
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0

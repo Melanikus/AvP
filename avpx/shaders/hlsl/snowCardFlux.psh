@@ -270,7 +270,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             }
         }
 
-        amount = (amount == amount) ? amount : 0.0f;
+        amount = Sound(amount);   // (a number that is none sends nothing: snowSound.fxh)
         sends[k] = amount;
         total += amount;
     }
