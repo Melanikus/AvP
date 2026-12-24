@@ -929,6 +929,7 @@
     <ClInclude Include="..\..\avpx\engine\text\avp_string.hpp" />
     <ClInclude Include="..\..\avpx\renderer\shared\aw.h" />
     <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\card_shader_limits.h" />
     <ClInclude Include="..\..\avpx\engine\files\chunk.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_dummy.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_fragments.hpp" />
