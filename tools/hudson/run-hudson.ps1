@@ -199,6 +199,7 @@ param(
     [string]$SiegeFar = '',  # the room a siege's xenoborgs are made in, further off so they have time to wake, with _ for a space in its name
     [string]$SiegeFrom = '', # the room a siege's enemies are made in, with _ for a space in its name. Left out, the far side of the siege's own room
     [string]$CustomMap = '', # a custom map made for single player, by its name in avp_rifs\Custom, played instead of -Level, which still says who plays
+    [switch]$MapStartsAny, # with -CustomMap: mapstarts=any, the named map may have multiplayer starts (the game is started with -dev: it always is here)
     [switch]$MenuRead,     # with -CustomMap: menuread=all, the Custom maps page reads every map it lists (its size and sum, its picture), each in the log (#229)
     [int]$LevelStart = 0,  # levelstart=: the run ends (exit 49) if the level's first frame hasn't come within this many seconds, 10 to 600; 0 leaves it out (#229)
     [string]$Siege = '',   # a pair stands in the room of this name, armed and unable to die, against every kind of enemy the host can make. Needs -Coop
@@ -545,7 +546,7 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # -rendershaderrefuse=<file>[,<file>...] takes shader file names (letters, digits, _ and . only, which the pattern below doesn't allow in a value): it is held to its own
 # pattern here and taken out, and what is left is checked by the pattern below as before
 $switchesToCheck = ($RenderSwitches -replace '(^| )-rendershaderrefuse=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*(?= |$)', ' ' -replace '\s+', ' ').Trim()
-if ($switchesToCheck -and $switchesToCheck -notmatch '^-render[a-z]+(=(\d+(,\d+)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(\d+(,\d+)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+if ($switchesToCheck -and $switchesToCheck -notmatch '^-render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
@@ -632,6 +633,7 @@ if ($Meets) { $arguments += " meets=yes" }
 if ($LevelFilms) { $arguments += " levelfilms=yes" }
 if ($Look) { $arguments += " look=$Look" }
 if ($CustomMap) { $arguments += " custommap=$CustomMap" }
+if ($MapStartsAny) { $arguments += " mapstarts=any" }
 if ($MenuRead) { $arguments += " menuread=all" }
 if ($LevelStart -ne 0) { $arguments += " levelstart=$LevelStart" }
 if ($Siege) { $arguments += " siege=$Siege" }
