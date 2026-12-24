@@ -782,6 +782,36 @@ static void CountLaidOnly(FloodSnowModuleView const &m, FloodSnowFloorView const
 	}
 }
 
+// A MESH'S FINGERPRINT, for the log: FNV-1a over every byte of its corners (all floats, no padding) and then of its indices, so two builds of one ground can be told
+// equal or different from the log alone ("the same, to the last hex digit")
+static unsigned long long MeshFingerprint(FloodSnow::SnowMesh const &mesh)
+{
+	unsigned long long h = 0xCBF29CE484222325ULL;
+	unsigned char const *const corners = (unsigned char const *)mesh.corners.data();
+	unsigned char const *const indices = (unsigned char const *)mesh.indices.data();
+
+	for (size_t b = 0; b < mesh.corners.size() * sizeof(FloodSnowCorner); b++)
+	{
+		h = (h ^ corners[b]) * 0x100000001B3ULL;
+	}
+
+	for (size_t b = 0; b < mesh.indices.size() * sizeof(uint32_t); b++)
+	{
+		h = (h ^ indices[b]) * 0x100000001B3ULL;
+	}
+
+	return h;
+}
+
+static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::SnowMesh const &mesh)
+{
+	char hex[24];
+
+	snprintf(hex, sizeof hex, "%016llx", MeshFingerprint(mesh));
+	return std::string("AvPx ground fingerprint: map ") + std::to_string(map) + ", " + which + ": " + std::to_string(mesh.corners.size()) + " corners, " + std::to_string(mesh.indices.size() / 3)
+		+ " triangles, fingerprint " + hex;
+}
+
 void AvPxSnowCut_Make()
 {
 	AvPxSnowCutCorners.clear();
@@ -1085,6 +1115,7 @@ void AvPxSnowCut_Make()
 		}
 
 		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, shared ? &split.sheet0 : &area, &rims, &skirts, shared ? true : AvPxSnowWallFoot_Keep());
+		LogString(MeshFingerprintLine("the cut's mesh", i, mesh));
 
 		if (mesh.corners.empty())
 		{
@@ -1125,6 +1156,7 @@ void AvPxSnowCut_Make()
 			}
 
 			FloodSnow::BuildSnowGround(underView, source->floors, source->floorCount, cells, &under, nullptr, &split.sheet1, nullptr, nullptr, true);
+			LogString(MeshFingerprintLine("the second sheet's mesh", i, under));
 
 			bool const fits = AvPxWaterUnderCorners.size() + under.corners.size() <= (size_t)AvPxSnowCutMostCorners() && AvPxWaterUnderIndices.size() + under.indices.size() <= (size_t)AvPxSnowCutMostIndices();
 
