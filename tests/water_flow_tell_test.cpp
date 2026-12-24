@@ -415,7 +415,7 @@ int main()
 		bad.cells[0 * 4 + 1] = none;     // a share that is no number: neither rain nor a back
 		bad.water0[1] = none;            // a back whose water is no number holds nothing
 		bad.water0[2] = -30.0f;          // and one under 0 holds nothing
-		Check(Measure(bad, &t, 0.1, 0.9) && t.rainCells == 1 && t.backs == 2 && Near(t.backVolume, 0.0, 1e-12) && Near(t.backDrain, 0.0, 1e-12) && t.backDrain == t.backDrain && t.backVolume == t.backVolume,
+		Check(Measure(bad, &t, 0.1, 0.9) && t.rainCells == 1 && t.backs == 2 && Near(t.backVolume, 0.0, 1e-12) && Near(t.backDrain, 0.0, 1e-12) && !IsNaN(t.backDrain) && !IsNaN(t.backVolume),
 			"a share, a depth and a keep that are no numbers count as nothing: no rain cell for the first, a back that holds nothing for the others, never a number that is none");
 
 		// a level with no backs, one sheet alone
@@ -453,7 +453,7 @@ int main()
 		bad.water0[0] = none;
 		bad.flux0[0] = none;
 		bad.water0[2] = -40.0f;
-		Check(Measure(bad, &t) && t.pairs == 0 && t.broken == 0 && t.volume[0] == 0.0 && t.volume[0] == t.volume[0], "a partner, a depth and an outflow that are no numbers, and a depth under 0, count as none");
+		Check(Measure(bad, &t) && t.pairs == 0 && t.broken == 0 && t.volume[0] == 0.0 && !IsNaN(t.volume[0]), "a partner, a depth and an outflow that are no numbers, and a depth under 0, count as none");
 
 		// one sheet alone: no second sheet's arrays
 		std::vector<float> const empty;

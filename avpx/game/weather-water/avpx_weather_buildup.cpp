@@ -1213,7 +1213,7 @@ namespace
 		// the floors as the drawing takes them
 		floorsKept.fits = true;
 		floorsKept.viewHas.assign(cells * (size_t)made.sheets, 0);
-		floorsKept.viewY.assign(cells * (size_t)made.sheets, NAN);
+		floorsKept.viewY.assign(cells * (size_t)made.sheets, kAvPxUnderCoverNoFloor);   // (no floor there: the has-list says so, and the height is held, never a none)
 		floorsKept.viewSky.assign(cells, -1);
 
 		for (size_t c = 0; c < cells; c++)
@@ -4847,7 +4847,7 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
 		{
 			bool const there = floorsKept.floors.has[s].size() == cells && floorsKept.real[s].size() == cells && floorsKept.floors.has[s][c] != 0;
 
-			floorY[s] = there ? floorsKept.real[s][c] : NAN;
+			floorY[s] = there ? floorsKept.real[s][c] : kAvPxUnderCoverNoFloor;
 		}
 
 		return AvPxUnderCover_SheetOfPoint(floorY, (int)sheets, y, margin);

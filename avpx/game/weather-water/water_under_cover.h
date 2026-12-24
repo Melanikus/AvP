@@ -132,7 +132,10 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				size_t const n = side == 0 ? c + 1u : c + (size_t)cellsX;
 				int const back = AvPxUnderCover_Back(side);
 				bool const there[2][2] = { { open0[c] != 0, has1[c] != 0 }, { open0[n] != 0, has1[n] != 0 } };   // [this cell or the next][sheet]
-				double const height[2][2] = { { (double)ground0[c], (double)ground1[c] }, { (double)ground0[n], (double)ground1[n] } };
+				// (THE DOOR: each height's bits asked once, here: one that is no number is held as 0 and marked unsure, and every comparison of a height below asks the mark
+				// first, so none compares a none: the game is built with /fp:fast, where that may come out either way)
+				bool const sure[2][2] = { { IsRealNumber(ground0[c]), IsRealNumber(ground1[c]) }, { IsRealNumber(ground0[n]), IsRealNumber(ground1[n]) } };
+				double const height[2][2] = { { sure[0][0] ? (double)ground0[c] : 0.0, sure[0][1] ? (double)ground1[c] : 0.0 }, { sure[1][0] ? (double)ground0[n] : 0.0, sure[1][1] ? (double)ground1[n] : 0.0 } };
 
 				// whether a ground of this cell (sheet a) and one of the next (sheet b) are both there, both without a partner on this side, and within the limit
 				// (a height that is no number is within nothing)
@@ -143,7 +146,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				};
 				auto within = [&](int a, int b)
 				{
-					return fabs(height[0][a] - height[1][b]) <= limit;
+					return sure[0][a] && sure[1][b] && fabs(height[0][a] - height[1][b]) <= limit;
 				};
 				auto join = [&](int a, int b)
 				{
@@ -213,7 +216,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				// F. the falls between open ground and a ground under cover, further apart than the limit. a: this cell's sheet, b: the next cell's
 				auto fall = [&](int a, int b)
 				{
-					if (!bothFree(a, b) || within(a, b) || !IsRealNumber(height[0][a]) || !IsRealNumber(height[1][b]) || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
+					if (!bothFree(a, b) || within(a, b) || !sure[0][a] || !sure[1][b] || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
 					{
 						return;
 					}
@@ -224,7 +227,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 					if (openIsHigh)
 					{
 						// the low ground's own cover is its cell's ground under the sky; with none known there is no headroom to tell
-						if (!there[underEnd][0] || !(height[openEnd][0] - height[underEnd][0] > kAvPxUnderCoverHeadroom))
+						if (!there[underEnd][0] || !sure[underEnd][0] || !(height[openEnd][0] - height[underEnd][0] > kAvPxUnderCoverHeadroom))
 						{
 							links->noHeadroom++;
 							return;
@@ -288,7 +291,40 @@ struct AvPxUnderCoverFloors
 	std::vector<int32_t> sky;                      // [cell]: the sheet of the cell's first face under the sky; under 0 for a cell with none
 };
 
+// THE FLOORS' HEIGHTS MADE SOUND AT A READER'S DOOR. The game is built with /fp:fast, where a comparison with a none may come out either way, so a reader that
+// compares heights asks each one's bits once, here: a height that is no number is held as 0 and marked unsure, and every comparison of heights asks the marks
+// first. What an unsure height gives is what a none gave under precise floating point: within no limit, as far apart as anything, over or under nothing
+struct AvPxUnderCoverSoundGrounds
+{
+	std::vector<std::vector<float> > ground;     // [sheet][cell]: the height, or 0 where it was no number
+	std::vector<std::vector<uint8_t> > sure;     // [sheet][cell]: 1 where the height is a number
+};
+
+inline AvPxUnderCoverSoundGrounds AvPxUnderCover_SoundGrounds(AvPxUnderCoverFloors const &floors)
+{
+	AvPxUnderCoverSoundGrounds sound;
+
+	sound.ground = floors.ground;
+	sound.sure.resize(floors.ground.size());
+
+	for (size_t s = 0; s < floors.ground.size(); s++)
+	{
+		sound.sure[s].assign(floors.ground[s].size(), 0);
+
+		for (size_t c = 0; c < floors.ground[s].size(); c++)
+		{
+			sound.sure[s][c] = IsRealNumber(floors.ground[s][c]) ? 1 : 0;
+			sound.ground[s][c] = sound.sure[s][c] ? floors.ground[s][c] : 0.0f;
+		}
+	}
+
+	return sound;
+}
+
 int const kAvPxUnderCoverMostSheets = 8;           // ours: as the tall picture's and the sheets' own (water_floor_sheets.h kAvPxSheetsMost)
+// THE HEIGHT HELD WHERE A SHEET HAS NO FLOOR IN A CELL, in place of a none (the game is built with /fp:fast, where a comparison with a none may come out either way,
+// so no list holds one as a marker): y grows down, so this is far over every floor, and no place is ever under it. A reader tells "no floor" by it alone
+float const kAvPxUnderCoverNoFloor = -1.0e30f;
 
 // (links->next is then cells x sheets x 4 long, a place's number sheet x cells + cell. falls: two numbers a fall, the high place and the low. The counts are
 // the same ones, read of stacks: "open" is a first face. between(sheetA, cellA, sheetB, cellB) as above: asked for every pair or fall with an end under cover)
@@ -329,6 +365,9 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 		}
 	}
 
+	// (THE DOOR: the heights made sound once, here: no comparison below meets a none)
+	AvPxUnderCoverSoundGrounds const sound = AvPxUnderCover_SoundGrounds(floors);
+
 	links->next.assign(cells * sheets * (size_t)kAvPxUnderCoverWays, kAvPxUnderCoverNone);
 	std::vector<int32_t> &next = links->next;
 
@@ -346,7 +385,8 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 		for (size_t s = 0; s < sheets; s++)
 		{
-			if (floors.has[s][cell] != 0 && floors.ground[s][cell] < floors.ground[(size_t)sheet][cell] && (cover < 0 || floors.ground[s][cell] > floors.ground[(size_t)cover][cell]))
+			if (floors.has[s][cell] != 0 && sound.sure[s][cell] && sound.sure[(size_t)sheet][cell] && sound.ground[s][cell] < sound.ground[(size_t)sheet][cell]
+				&& (cover < 0 || sound.ground[s][cell] > sound.ground[(size_t)cover][cell]))
 			{
 				cover = (int)s;
 			}
@@ -378,13 +418,14 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 				size_t const n = side == 0 ? c + 1u : c + (size_t)cellsX;
 				int const back = AvPxUnderCover_Back(side), skyC = skyOf(c), skyN = skyOf(n);
-				auto yOf = [&](size_t cell, int sheet) { return (double)floors.ground[(size_t)sheet][cell]; };
+				auto yOf = [&](size_t cell, int sheet) { return (double)sound.ground[(size_t)sheet][cell]; };
+				auto sureOf = [&](size_t cell, int sheet) { return sheet >= 0 && sound.sure[(size_t)sheet][cell] != 0; };
 				auto freeBoth = [&](int a, int b)
 				{
 					return next[((size_t)a * cells + c) * 4u + (size_t)side] == kAvPxUnderCoverNone && next[((size_t)b * cells + n) * 4u + (size_t)back] == kAvPxUnderCoverNone;
 				};
 				// (a height that is no number is within nothing)
-				auto within = [&](int a, int b) { return fabs(yOf(c, a) - yOf(n, b)) <= limit; };
+				auto within = [&](int a, int b) { return sureOf(c, a) && sureOf(n, b) && fabs(yOf(c, a) - yOf(n, b)) <= limit; };
 				auto join = [&](int a, int b)
 				{
 					next[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)((size_t)b * cells + n);
@@ -438,9 +479,9 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					{
 						if ((int)a != skyC && (int)b != skyN && floors.has[a][c] != 0 && floors.has[b][n] != 0)
 						{
-							double const apart = fabs(yOf(c, (int)a) - yOf(n, (int)b));
+							double const apart = sureOf(c, (int)a) && sureOf(n, (int)b) ? fabs(yOf(c, (int)a) - yOf(n, (int)b)) : 1e30;   // (an unsure height: as far as anything)
 
-							under.push_back(Pair{ (int)a, (int)b, floors.part[a][c] >= 0 && floors.part[a][c] == floors.part[b][n], !IsNaN(apart) ? apart : 1e30 });
+							under.push_back(Pair{ (int)a, (int)b, floors.part[a][c] >= 0 && floors.part[a][c] == floors.part[b][n], apart });
 						}
 					}
 				}
@@ -477,9 +518,9 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				{
 					if ((int)b != skyN && floors.has[b][n] != 0)
 					{
-						double const apart = fabs(yOf(c, skyC) - yOf(n, (int)b));
+						double const apart = sureOf(c, skyC) && sureOf(n, (int)b) ? fabs(yOf(c, skyC) - yOf(n, (int)b)) : 1e30;
 
-						cross.push_back(Pair{ skyC, (int)b, false, !IsNaN(apart) ? apart : 1e30 });
+						cross.push_back(Pair{ skyC, (int)b, false, apart });
 					}
 				}
 
@@ -489,9 +530,9 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				{
 					if ((int)a != skyC && floors.has[a][c] != 0)
 					{
-						double const apart = fabs(yOf(c, (int)a) - yOf(n, skyN));
+						double const apart = sureOf(c, (int)a) && sureOf(n, skyN) ? fabs(yOf(c, (int)a) - yOf(n, skyN)) : 1e30;
 
-						cross.push_back(Pair{ (int)a, skyN, false, !IsNaN(apart) ? apart : 1e30 });
+						cross.push_back(Pair{ (int)a, skyN, false, apart });
 					}
 				}
 
@@ -675,6 +716,9 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 		}
 	}
 
+	// (THE DOOR: the heights made sound once, here: no comparison below meets a none)
+	AvPxUnderCoverSoundGrounds const sound = AvPxUnderCover_SoundGrounds(floors);
+
 	// how many cells each part has (a part's number is whatever the caller gave: counted by a sorted list, not by a table as long as the largest number)
 	std::vector<int32_t> partsSeen;
 
@@ -745,8 +789,9 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 						continue;
 					}
 
-					double const apart = fabs((double)floors.ground[from][c] - (double)floors.ground[s][partnerCell]);
-					bool const within = apart <= limit;   // (a height that is no number is within nothing, and last)
+					bool const bothSure = sound.sure[from][c] && sound.sure[s][partnerCell];
+					double const apart = bothSure ? fabs((double)sound.ground[from][c] - (double)sound.ground[s][partnerCell]) : 1e30;
+					bool const within = bothSure && apart <= limit;   // (a height that is no number is within nothing, and last)
 
 					floorsToCopy += counted ? 0 : 1;
 					counted = true;
@@ -756,7 +801,7 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 					{
 						best = (int)from;
 						bestWithin = within;
-						bestApart = !IsNaN(apart) ? apart : 1e30;
+						bestApart = apart;   // (past the door it is a number: an unsure height made it 1e30)
 						bestSky = fromSky;
 						bestPartnerSky = partnerSky;
 					}
@@ -848,15 +893,23 @@ inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool 
 	return (!hasFirst || IsNaN(firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
 }
 
-// THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or a number that is
-// none where the cell has no floor on it. Going down from the highest floor, the water round a place stands on THE FIRST FLOOR THE PLACE IS NOT UNDER (under: lower
+// THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or kAvPxUnderCoverNoFloor
+// where the cell has no floor on it (a none handed in is taken as that, at the door). Going down from the highest floor, the water round a place stands on THE FIRST FLOOR THE PLACE IS NOT UNDER (under: lower
 // than the floor by more than `margin`); a place under every floor of the cell is in the lowest one's water. That floor's sheet; 0 for a cell with no floor,
 // and for a place or a margin that is no number. With a first ground on sheet 0 and a second on sheet 1 it answers as AvPxUnderCover_SheetOfPlace does
-inline int AvPxUnderCover_SheetOfPoint(float const *floorY, int sheets, double placeY, double margin)
+inline int AvPxUnderCover_SheetOfPoint(float const *floorYIn, int sheets, double placeY, double margin)
 {
-	if (!floorY || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || IsNaN(placeY) || IsNaN(margin))
+	if (!floorYIn || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || !IsRealNumber(placeY) || !IsRealNumber(margin))
 	{
 		return 0;
+	}
+
+	// (THE DOOR: each height's bits asked once, here: one that is no number is held as no floor, so the plain comparisons below never meet a none)
+	float floorY[kAvPxUnderCoverMostSheets];
+
+	for (int s = 0; s < sheets; s++)
+	{
+		floorY[s] = IsRealNumber(floorYIn[s]) ? floorYIn[s] : kAvPxUnderCoverNoFloor;
 	}
 
 	int answer = -1, lowest = -1;
@@ -868,7 +921,7 @@ inline int AvPxUnderCover_SheetOfPoint(float const *floorY, int sheets, double p
 
 		for (int s = 0; s < sheets; s++)
 		{
-			bool const there = !IsNaN(floorY[s]);
+			bool const there = floorY[s] > kAvPxUnderCoverNoFloor;
 			bool const afterLast = lowest < 0 || floorY[s] > floorY[lowest] || (floorY[s] == floorY[lowest] && s > lowest);
 
 			if (there && afterLast && (next < 0 || floorY[s] < floorY[next]))
