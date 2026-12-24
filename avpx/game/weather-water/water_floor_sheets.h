@@ -325,7 +325,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 
 				for (int p : placesOfFace[(size_t)next])
 				{
-					std::map<int, double>::const_iterator const had = floorOver.find(places[(size_t)p].cell);
+					const std::map<int, double>::const_iterator had = floorOver.find(places[(size_t)p].cell);
 
 					over = over || (had != floorOver.end() && (had->second > places[(size_t)p].y + kAvPxSheetsSameHeight || had->second < places[(size_t)p].y - kAvPxSheetsSameHeight));
 				}
