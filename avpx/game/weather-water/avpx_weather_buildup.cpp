@@ -2709,8 +2709,9 @@ namespace
 // EVERYTHING THE MAKING FILLS, GIVEN BACK: the lists and tables this file exports, the card's inputs, the trails, the snow balls, the waves and the level's own numbers (the rate, the
 // card's time, the level's lowest and highest corner, the water's rain, the landings). Make calls it first, so a level made after one with weather (or with none) starts from
 // nothing; and whoever asks the making for an answer and does not want to keep it (flood_survey.h) calls it when it has the answer copied out. What it leaves for the
-// next making to count on: the card's version and the snow balls' version only go UP (a drawer that remembers the last one it saw sees the change), and the sky's
-// polygon list (avpx_rain_roofs_level.cpp: AvPxRain_BuildRoofs makes it before this does and Make reads it, so Make must not free it: AvPxSkyLevel_Forget is its own).
+// next making to count on: the card's version only goes UP (a drawer that remembers the last one it saw sees the change); the snow balls' version is Make's own (it sets it at each
+// making, and nothing outside this file reads it yet); and the sky's polygon list (avpx_rain_roofs_level.cpp: AvPxRain_BuildRoofs makes it before this does and Make reads it,
+// so Make must not free it: AvPxSkyLevel_Forget is its own).
 void AvPxBuildUp_Forget()
 {
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
@@ -2778,7 +2779,6 @@ void AvPxBuildUp_Forget()
 	ballLeanShare.clear();
 	ballFloorY.clear();
 	ballsFloating = 0;
-	AvPxSnowBallsVersion++;
 }
 
 void AvPxBuildUp_Make()

@@ -319,8 +319,8 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
 
-// EVERYTHING MAKE FILLS, GIVEN BACK (avpx_weather_buildup.cpp): the lists and tables above, the card's inputs (made false, the version one up), the trails, the snow balls
-// and the level's own numbers. Make calls it first; whoever asked the making for an answer and keeps none of it calls it when it has copied the answer out. It does not free the
+// EVERYTHING MAKE FILLS, GIVEN BACK (avpx_weather_buildup.cpp): the lists and tables above, the card's inputs (made false, the version one up when it was made), the trails, the snow
+// balls and the level's own numbers. Make calls it first; whoever asked the making for an answer and keeps none of it calls it when it has copied the answer out. It does not free the
 // sky's polygon list (AvPxSkyLevel_Forget, sky_volumes.h): the roofs make that before Make reads it
 void AvPxBuildUp_Forget();
 
