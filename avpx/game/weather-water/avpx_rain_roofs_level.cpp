@@ -1106,6 +1106,32 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		return;
 	}
 
+	// THE OPEN EDGES, BY WHAT LIES BESIDE EACH (flood_snow_view.h MeasureOpenSeams): a seam the mesh left open is a slit in the water, and how far apart its
+	// two edges lie says whether it is the level's own floors drawn apart or the builder's miss
+	{
+		FloodSnow::OpenSeamStats seams;
+		std::string byApart, first;
+
+		FloodSnow::MeasureOpenSeams(mesh, &seams);
+
+		for (int k = 0; k < FloodSnow::kOpenSeamSteps; k++)
+		{
+			byApart += std::string(k ? ", " : "") + "up to " + std::to_string(FloodSnow::kOpenSeamApart[k]).substr(0, FloodSnow::kOpenSeamApart[k] < 10.0f ? 3 : 2) + " mm " + std::to_string(seams.seamsApart[k])
+				+ " (" + std::to_string((long long)(seams.seamsApartMm[k] / 1000.0)) + " m)";
+		}
+
+		for (int k = 0; k < seams.firstCount; k++)
+		{
+			first += " (" + std::to_string((long long)seams.first[k][0]) + ", " + std::to_string((long long)seams.first[k][1]) + ", " + std::to_string((long long)seams.first[k][2]) + "; "
+				+ std::to_string(seams.first[k][3]).substr(0, 4) + " mm apart)";
+		}
+
+		LogString("AvPx water surface: the open edges before the falls, by what lies beside each: " + std::to_string(seams.open) + " lie flat; " + std::to_string(seams.seams)
+			+ " have another open edge along them at their own height: SEAMS LEFT OPEN (0 is right), " + std::to_string((long long)(seams.seamsMm / 1000.0)) + " m in all, by how far apart the two lie seen from above: "
+			+ byApart + "; " + std::to_string(seams.steps) + " have one along them at another height (a step with no face yet), " + std::to_string((long long)(seams.stepsMm / 1000.0))
+			+ " m; the first seams left open more than 0.5 mm apart:" + (first.empty() ? std::string(" none") : first));
+	}
+
 	// THE FALLS, hung from the mesh's brinks (the top of this function, and water_faces.h)
 	size_t const surfaceCorners = mesh.corners.size(), surfaceIndices = mesh.indices.size();
 	float const winding = FloodSnow::GroundWinding(mesh.corners.data(), surfaceCorners, mesh.indices.data(), surfaceIndices);

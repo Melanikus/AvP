@@ -59,8 +59,9 @@ static void AddFloor(Level *level, std::vector<int> const &xs, std::vector<int> 
 	level->floors.push_back(f);
 }
 
-// The level's mesh: the water's one surface (with the floors made to agree first, as the game makes it, unless told not to), or the snow's ground
-static FloodSnow::SnowMesh MeshOf(Level &level, bool waterSurface, bool agree = true)
+// The level's mesh: the water's one surface (with the floors made to agree first, as the game makes it, unless told not to), or the snow's ground.
+// risers, when given: the steps' pairs are handed out and get no face in the mesh (FloodSnow::SnowRiser)
+static FloodSnow::SnowMesh MeshOf(Level &level, bool waterSurface, bool agree = true, std::vector<FloodSnow::SnowRiser> *risers = nullptr)
 {
 	size_t const cells = (size_t)level.cellsX * (size_t)level.cellsZ;
 
@@ -120,7 +121,7 @@ static FloodSnow::SnowMesh MeshOf(Level &level, bool waterSurface, bool agree = 
 
 	FloodSnow::SnowMesh mesh;
 
-	FloodSnow::BuildSnowGround(view, level.floors.data(), floorCount, inCell, &mesh, nullptr, &whole, nullptr, nullptr, true, waterSurface);
+	FloodSnow::BuildSnowGround(view, level.floors.data(), floorCount, inCell, &mesh, nullptr, &whole, nullptr, nullptr, true, waterSurface, risers);
 	return mesh;
 }
 
@@ -462,6 +463,172 @@ int main()
 		Check(stackedStats.tests <= FloodSnow::kConformMostTests + 4 * 6000 * 4 && stackedStats.edgesPastTheMost > 0 && stackedStats.floors == 6000 && stackedArea.pieces.size() == 6000u,
 			"6000 floors on one square: the corners asked stop at the level's most (" + std::to_string(stackedStats.tests) + "), " + std::to_string(stackedStats.edgesPastTheMost)
 			+ " edges are left as they were, counted, and every floor still has its piece");
+	}
+
+	printf("\nThe steps' pairs handed out: no face is made, and every open edge inside is one of a pair\n");
+	{
+		// what the pairs' list must hold: each pair's two edges are open edges of the mesh, corner over corner, the high one told; and nothing else is open inside
+		struct Listed
+		{
+			int pairs = 0, notOpen = 0, notOver = 0, wrongHigh = 0, madeOne = 0, uprightTriangles = 0, openNotListed = 0, openInside = 0;
+		};
+		auto ListOf = [](Level &level, float sizeX, float sizeZ)
+		{
+			std::vector<FloodSnow::SnowRiser> risers;
+			FloodSnow::SnowMesh const mesh = MeshOf(level, true, true, &risers);
+			std::vector<FloodSnow::SnowOpenEdge> open;
+			Listed listed;
+
+			FloodSnow::FindOpenEdges(mesh, &open);
+
+			auto IsOpen = [&open](uint32_t a, uint32_t b)
+			{
+				for (FloodSnow::SnowOpenEdge const &o : open)
+				{
+					if ((o.a == a && o.b == b) || (o.a == b && o.b == a))
+					{
+						return true;
+					}
+				}
+
+				return false;
+			};
+
+			listed.pairs = (int)risers.size();
+
+			for (FloodSnow::SnowRiser const &r : risers)
+			{
+				FloodSnowCorner const &ia = mesh.corners[r.ia], &ib = mesh.corners[r.ib], &ja = mesh.corners[r.ja], &jb = mesh.corners[r.jb];
+				// (y grows down: the high edge has the smaller y, told at the end where the two lie further apart)
+				bool const firstHigh = fabsf(ja.y - ia.y) >= fabsf(jb.y - ib.y) ? ia.y < ja.y : ib.y < jb.y;
+
+				listed.notOpen += (IsOpen(r.ia, r.ib) && IsOpen(r.ja, r.jb)) ? 0 : 1;
+				listed.notOver += (ia.x == ja.x && ia.z == ja.z && ib.x == jb.x && ib.z == jb.z) ? 0 : 1;
+				listed.wrongHigh += firstHigh == r.firstIsHigh ? 0 : 1;
+				listed.madeOne += (r.ia == r.ja || r.ib == r.jb) ? 1 : 0;
+			}
+
+			for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3)
+			{
+				FloodSnowCorner const &a = mesh.corners[mesh.indices[t]], &b = mesh.corners[mesh.indices[t + 1]], &c = mesh.corners[mesh.indices[t + 2]];
+				double const turn = ((double)b.x - a.x) * ((double)c.z - a.z) - ((double)b.z - a.z) * ((double)c.x - a.x);
+				float const tall = fmaxf(a.y, fmaxf(b.y, c.y)) - fminf(a.y, fminf(b.y, c.y));
+
+				listed.uprightTriangles += (fabs(turn) < 1.0 && tall > 10.0f) ? 1 : 0;
+			}
+
+			for (FloodSnow::SnowOpenEdge const &o : open)
+			{
+				FloodSnowCorner const &a = mesh.corners[o.a], &b = mesh.corners[o.b];
+				float const x = 0.5f * (a.x + b.x), z = 0.5f * (a.z + b.z);
+
+				if (fabsf(x) <= 1.0f || fabsf(x - sizeX) <= 1.0f || fabsf(z) <= 1.0f || fabsf(z - sizeZ) <= 1.0f || sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)) < 1.0f)
+				{
+					continue;   // (the map's outline, or standing straight up)
+				}
+
+				bool inAPair = false;
+
+				for (FloodSnow::SnowRiser const &r : risers)
+				{
+					inAPair = inAPair || (o.a == r.ia && o.b == r.ib) || (o.a == r.ib && o.b == r.ia) || (o.a == r.ja && o.b == r.jb) || (o.a == r.jb && o.b == r.ja);
+				}
+
+				listed.openInside++;
+				listed.openNotListed += inAPair ? 0 : 1;
+			}
+
+			return listed;
+		};
+
+		// a platform two metres over lower ground
+		Level platform;
+
+		AddFloor(&platform, { 0, 3300, 2700, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&platform, { 3300, 6000, 6000, 2700 }, { 0, 0, 6000, 6000 }, 2000);
+
+		Listed const one = ListOf(platform, 6000.0f, 6000.0f);
+
+		Check(one.pairs >= 24 && one.notOpen == 0 && one.notOver == 0 && one.wrongHigh == 0 && one.uprightTriangles == 0,
+			"a platform's slanted end over lower ground: " + std::to_string(one.pairs) + " pairs handed out; each pair's two edges are open edges of the mesh, corner exactly over corner, the high one told; no face is made ("
+			+ std::to_string(one.uprightTriangles) + " upright triangles)");
+		Check(one.openInside == 2 * one.pairs && one.openNotListed == 0, "and every open edge inside the water is one of a pair's two: " + std::to_string(one.openNotListed) + " are not");
+
+		// a ramp beside a flat floor: at its foot the two are one corner
+		Level ramp;
+
+		AddFloor(&ramp, { 0, 3000, 3000, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&ramp, { 3000, 6000, 6000, 3000 }, { 0, 0, 6000, 6000 }, 0);
+		ramp.floors[1].y[2] = -1200;   // (its far side rises 1.2 m along z; the plane's tilt said in thousandths, as a level's floors have it)
+		ramp.floors[1].y[3] = -1200;
+		ramp.floors[1].faceZ = -196;
+		ramp.floors[1].faceY = -981;
+
+		Listed const two = ListOf(ramp, 6000.0f, 6000.0f);
+
+		Check(two.pairs >= 20 && two.notOpen == 0 && two.notOver == 0 && two.wrongHigh == 0 && two.madeOne == 1 && two.openNotListed == 0,
+			"a ramp rising beside a flat floor: " + std::to_string(two.pairs) + " pairs, and at the ramp's foot one pair has its two corners made one (" + std::to_string(two.madeOne) + ")");
+
+		// the levels split at random: with the pairs handed out, nothing but the pairs' edges is open inside
+		unsigned seed = 20261224u;
+		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
+		long long pairs = 0, faults = 0, notListed = 0;
+
+		for (int l = 0; l < 60; l++)
+		{
+			Level level;
+			int const columns = 2 + (int)(Chance() * 3.0);
+			int const heights[5] = { 0, 0, 150, 400, 2000 };
+
+			for (int c = 0; c < columns; c++)
+			{
+				int const x0 = c * 6000 / columns, x1 = (c + 1) * 6000 / columns, split = 1500 + (int)(Chance() * 3000.0), lean = (int)(Chance() * 600.0) - 300;
+
+				AddFloor(&level, { x0, x1, x1, x0 }, { 0, 0, split + lean, split }, heights[(size_t)(Chance() * 5.0) % 5u]);
+				AddFloor(&level, { x0, x1, x1, x0 }, { split, split + lean, 6000, 6000 }, heights[(size_t)(Chance() * 5.0) % 5u]);
+			}
+
+			Listed const listed = ListOf(level, 6000.0f, 6000.0f);
+
+			pairs += listed.pairs;
+			faults += listed.notOpen + listed.notOver + listed.wrongHigh + listed.uprightTriangles;
+			notListed += listed.openNotListed;
+		}
+
+		Check(pairs > 2000 && faults == 0 && notListed == 0, "60 levels of columns cut across at a lean: " + std::to_string(pairs) + " pairs handed out, " + std::to_string(faults)
+			+ " faults in them, " + std::to_string(notListed) + " open edges inside the water that are no pair's");
+	}
+
+	printf("\nThe open edges, by what lies beside each\n");
+	{
+		// two floors drawn a little apart at one height: the measure says how far, and whether the builder closed it
+		auto Apart = [](int gap, bool slanted, FloodSnow::OpenSeamStats *seams)
+		{
+			Level level;
+			int const lean = slanted ? 300 : 0;
+
+			AddFloor(&level, { 0, 3000 + lean, 3000 - lean, 0 }, { 0, 0, 6000, 6000 }, 0);
+			AddFloor(&level, { 3000 + lean + gap, 6000, 6000, 3000 - lean + gap }, { 0, 0, 6000, 6000 }, 0);
+			FloodSnow::MeasureOpenSeams(MeshOf(level, true), seams);
+		};
+		FloodSnow::OpenSeamStats seams;
+
+		Apart(0, true, &seams);
+		Check(seams.seams == 0 && seams.steps == 0 && seams.open > 90, "two floors that meet: no seam left open (" + std::to_string(seams.open) + " open edges, all the map's outline)");
+		Apart(1, false, &seams);
+		Check(seams.seams == 0, "drawn 1 mm apart along a cell's line: closed (corners a millimetre apart are one place)");
+		Apart(3, false, &seams);
+		Check(seams.seams == 48 && seams.seamsApart[4] == 48 && seams.seamsMm == 12000.0 && seams.firstCount == 8 && seams.first[0][3] == 3.0f,
+			"KNOWN, written down: drawn 3 mm apart, the seam is left open and measured as it is: 48 edges, 12 m, all in the step up to 3 mm, the first said 3 mm apart");
+
+		// a platform over lower ground: with the faces made by the builder nothing is open; with the pairs handed out they are counted as steps, not seams
+		Level platform;
+		std::vector<FloodSnow::SnowRiser> risers;
+
+		AddFloor(&platform, { 0, 3000, 3000, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&platform, { 3000, 6000, 6000, 3000 }, { 0, 0, 6000, 6000 }, 2000);
+		FloodSnow::MeasureOpenSeams(MeshOf(platform, true, true, &risers), &seams);
+		Check(seams.seams == 0 && seams.steps == 48 && risers.size() == 24u, "a step handed out as pairs is counted as a step with no face yet (48 edges of 24 pairs), never as a seam left open");
 	}
 
 	printf("\nA piece's triangles with no flat one\n");
