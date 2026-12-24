@@ -119,6 +119,17 @@ inline int &AvPxCardView_Mode()
 	return mode;
 }
 
+// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (water_floor_sheets.h; asked for in these words, relayed 2026-12-24: "Stacking water by floor
+// is what I wanted next"). With the word the card is handed the level's own floors: the first faces on the first sheet, every floor under cover on a sheet of
+// its own, so a third floor has water. Without it the water lies on two sheets, as it did. THE WORD IS HERE ONLY UNTIL THE DRAWING DRAWS A MESH A SHEET: until
+// then a level with more than two sheets is drawn by the two meshes there are, and what is drawn under cover reads the wrong sheet. When the drawing is done
+// the word goes and the floors are the way
+inline bool &AvPxCardFloors_Asked()
+{
+	static bool asked = false;
+	return asked;
+}
+
 // ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (N a single figure from 0 to 7; anything else leaves every sheet drawn, and the log says so):
 // the water lies on sheets (water_tall.h), each with a mesh of its own, and where two meet it is hard to tell by eye whose water a pixel is. With the word
 // only the ground mesh of sheet N is drawn (0: the ground under the sky's; 1: the ground under a cover's); the card steps every sheet all the same. -1: all

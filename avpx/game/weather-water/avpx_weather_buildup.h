@@ -249,6 +249,8 @@ struct AvPxBuildUpCard
 	                              // water_floor_sheets.h). Four numbers a cell: whether it has a ground on that sheet (1 or 0), its share of the rain or the snowfall (WATER: 1 on real
 	                              // ground under the sky, -1 on a ceiling's back, 0 under cover, which only receives), the most it holds (mm), its ground's y (a sheet with no ground
 	                              // in a cell holds a y a read blended across its edge can stay on: today the first sheet's)
+	std::vector<float> doorUnder; // one a cell, beside `doors`: THE SHEET of the ground under a door's face (the highest floor under it: the floors', a sheet a floor); -1 where
+	                              // the cell is no door's. Empty: the second sheet, as it is with two sheets
 	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells
 	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it
 	std::vector<std::vector<float> > next;    // WATER by the flux: THE TABLE OF NEIGHBOURS (water_under_cover.h), a list a sheet as `cells`, four numbers a cell: the PLACE its water passes to

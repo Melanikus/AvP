@@ -888,8 +888,10 @@ namespace
 
 			size_t const sheets = (size_t)card.sheets;
 			bool const stacked = sheets > 1u;
-			// (a door's cell is the first sheet's ground over the second's: with a sheet a floor a door's two places are the build-up's to name, which it does not yet)
-			bool const doors = sheets == 2u && levelSheets == 2 && inputs.doors.size() == count;
+			// (a door's cell is the first sheet's ground over a floor under it: on the second sheet with two; with a sheet a floor the build-up says which, a sheet
+			// a cell: the look at it is in the doors' loop below)
+			std::vector<float> const doorUnder = inputs.doorUnder.size() == count ? inputs.doorUnder : std::vector<float>();
+			bool const doors = stacked && inputs.doors.size() == count && (!doorUnder.empty() || levelSheets == 2);
 			// (an empty row's cells: no ground, the most they hold under nothing (their mark: snowCard.fxh), a ground's y far from any floor; no neighbour, no
 			// lip, no landing, no door, no source)
 			std::vector<float> const rowCells = { 0.0f, 0.0f, -1.0f, 1.0e9f }, rowNone = { -1.0f, -1.0f, -1.0f, -1.0f }, rowLanding = { -1.0f, -1.0f, -1.0f, 0.0f },
@@ -948,10 +950,27 @@ namespace
 			card.cells = SendTall(device, sent(lists.cells), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
 			card.lips = SendTall(device, { &lists.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, laid);
 			// (no table for snow; a flux without it is refused, below)
-			card.next = table ? SendTall(device, sent(lists.next), 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;
-			// each cell's landings, beside the table: three names and their sides. No list is made of them yet, so every cell's is none (a fall of its own in
-			// the table would then land nowhere: the fall pass adds only what a landing names)
-			card.landings = card.next ? SendTall(device, {}, 4u, rowLanding, 7u, rowLanding.data(), laid) : nullptr;
+			// THE TABLE AND THE LANDINGS OF ITS FALLS OF THEIR OWN (water_under_cover.h AvPxUnderCover_Landings): the landings are made from the table itself, of the
+			// sheets this card steps, and a fall with no landing (no room at its foot, or a foot on a sheet this card does not step) is made none in the table
+			// first: a high place never sends to a foot that does not add it
+			std::vector<std::vector<float> > tableSent, landingsSent;
+			long long landingsMade = 0, fallsDropped = 0;
+
+			for (size_t s = 0; table && s < sheets && s < lists.next.size(); s++)
+			{
+				tableSent.push_back(lists.next[s]);
+			}
+
+			bool const landed = table && AvPxUnderCover_Landings(card.cellsX, card.cellsZ, &tableSent, &landingsSent, &landingsMade, &fallsDropped);
+
+			card.next = landed ? SendTall(device, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;
+			card.landings = card.next ? SendTall(device, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), laid) : nullptr;
+
+			if (landingsMade > 0 || fallsDropped > 0)
+			{
+				LogString("AvPx card material: the falls of their own: " + std::to_string(landingsMade) + " landings sent beside the table; " + std::to_string(fallsDropped)
+					+ " falls made none (a fourth onto one place, or a foot the card does not step)");
+			}
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
 			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the first sheet, gives; the
 			// cell under it, on the second, takes
@@ -959,20 +978,43 @@ namespace
 
 			if (doors && card.next)
 			{
-				std::vector<float> faces(count * 4u, 0.0f), unders(count * 4u, 0.0f);
+				// (every cell of every sheet starts as no door's: no door, no other cell, neither of the two)
+				std::vector<std::vector<float> > doorCells(sheets, std::vector<float>(count * 4u, 0.0f));
+				AvPxSentRange const underIn = { 1.0f, (float)(sheets - 1u), true };   // the sheet under a face: one this card steps, and never the first
+
+				for (size_t s = 0; s < sheets; s++)
+				{
+					for (size_t c = 0; c < count; c++)
+					{
+						doorCells[s][c * 4u + 1u] = -1.0f;
+					}
+				}
 
 				for (size_t c = 0; c < count; c++)
 				{
-					bool const aDoor = lists.doors[c] >= 0.5f && lists.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f;
+					float const underAsked = doorUnder.empty() ? 1.0f : doorUnder[c];
 
-					faces[c * 4u + 0u] = unders[c * 4u + 0u] = aDoor ? lists.doors[c] : 0.0f;
-					faces[c * 4u + 1u] = aDoor ? (float)(count + c) : -1.0f;   // (a place's number: sheet x cells + cell; made a name as it is sent)
-					unders[c * 4u + 1u] = aDoor ? (float)c : -1.0f;
-					faces[c * 4u + 2u] = aDoor ? 1.0f : 0.0f;
-					unders[c * 4u + 2u] = aDoor ? 2.0f : 0.0f;
+					// (a door the game keeps; the sheet under its face a real one; and neither of its two places made no cell)
+					if (!(lists.doors[c] >= 0.5f && lists.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f) || !AvPxSent_InRange(underAsked, underIn))
+					{
+						continue;
+					}
+
+					size_t const under = (size_t)underAsked;
+
+					if (noCells[0][c] != 0 || noCells[under][c] != 0)
+					{
+						continue;
+					}
+
+					doorCells[0][c * 4u + 0u] = doorCells[under][c * 4u + 0u] = lists.doors[c];
+					doorCells[0][c * 4u + 1u] = (float)(under * count + c);   // (a place's number: sheet x cells + cell; made a name as it is sent)
+					doorCells[under][c * 4u + 1u] = (float)c;
+					doorCells[0][c * 4u + 2u] = 1.0f;       // the face: it gives
+					doorCells[under][c * 4u + 2u] = 2.0f;   // the cell under it: it takes
 				}
 
-				card.doors = SendTall(device, { &faces, &unders }, 4u, rowDoor, 2u, rowDoor.data(), laid);
+				card.doors = SendTall(device, sent(doorCells), 4u, rowDoor, 2u, rowDoor.data(), laid);
 			}
 
 			// THE GHOSTS' SOURCES (water_under_cover.h AvPxUnderCover_GhostSources): found once from the sheets' floors and the table of neighbours, and sent
@@ -1009,7 +1051,7 @@ namespace
 
 					for (size_t i = 0; i < count * 4u; i++)
 					{
-						float const partner = lists.next[s][i];
+						float const partner = tableSent[s][i];
 
 						// (a partner only: a fall of its own, none, or a number that is no place of these sheets is none here)
 						partners[s * count * 4u + i] = (partner >= 0.0f && partner < (float)(count * sheets)) ? (int32_t)partner : kAvPxUnderCoverNone;

@@ -734,6 +734,20 @@ namespace
 
 	UnderCoverKept underCover;
 
+	// THE LEVEL'S FLOORS, A SHEET A FLOOR (water_floor_sheets.h), as TellFloors makes them at the level's start on every level whose map has grounds under
+	// cover: every floor of every cell with its sheet (THE FIRST FACES ON THE FIRST SHEET), the table of neighbours over them and the falls of their own.
+	// THE CARD IS HANDED THESE ONLY WHEN ASKED (-dev -rendercardfloors, card_material.h), while the drawing's side is being built; else today's two sheets
+	struct FloorsKept
+	{
+		bool made = false;
+		AvPxUnderCoverFloors floors;        // a sheet each: has, ground (with the water's unevenness), part; and each cell's first face's sheet
+		AvPxUnderCoverLinks links;          // the table over them: cells x sheets x 4
+		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
+		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
+	};
+
+	FloorsKept floorsKept;
+
 	// WHAT THE WATER'S TWO SHEETS ARE AT A PLACE, in the log: the cell there, its grounds and where each one's water passes to; then the same for the cell on each
 	// of its four sides, with what was found there (a wall, a shut door's face, a third floor), so that "the water does not go there" can be named from the log
 	// alone; then a little map of the cells round it. From the level's start for the probe's place (-dev -rendersnowprobe=x,z) and, while playing, for the place
@@ -859,6 +873,8 @@ namespace
 	{
 		static_assert(kAlienWaysMostCorners <= kAvPxSheetsMostCorners, "a level's face has no more corners than a floor face of the sheets holds");
 
+		floorsKept = FloorsKept();
+
 		int64_t const started = Platform_Ticks();
 		size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
 
@@ -980,6 +996,7 @@ namespace
 					sky.cell = (int)c;
 					sky.face = skyFace;
 					sky.y = firstY;
+					sky.first = true;   // (the first faces keep the first sheet)
 					skyPlace[c] = (int)places.size();
 					places.push_back(sky);
 				}
@@ -1022,7 +1039,7 @@ namespace
 
 		AvPxSheetsMade made;
 
-		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made) || made.sheets < 1)
+		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true) || made.sheets < 1)
 		{
 			LogString("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
 			return;
@@ -1047,7 +1064,7 @@ namespace
 		LogString("AvPx floors (counted, not yet used): " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(floorsUnder) + " of them under a first face, in "
 			+ std::to_string(cellsWithFloors) + " cells; today's second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
 			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
-			+ " sheets, cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
+			+ " sheets (the first faces on the first, the floors under cover on the others by their parts), cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
 			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all; " + std::to_string(crowded)
 			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
 
@@ -1169,6 +1186,18 @@ namespace
 		{
 			LogString("AvPx floors: no table of neighbours could be made over the sheets");
 			return;
+		}
+
+		// KEPT, for the card when it is asked for the floors
+		floorsKept.made = true;
+		floorsKept.floors = floors;
+		floorsKept.links = byFloors;
+		floorsKept.falls = falls;
+		floorsKept.underSheet.assign(cells, -1);
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			floorsKept.underSheet[c] = firstUnderPlace[c] >= 0 ? made.sheetOfPlace[(size_t)firstUnderPlace[c]] : -1;
 		}
 
 		// (today's place, sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
@@ -2367,7 +2396,70 @@ namespace
 		// a bridge then has the ground under the deck for its neighbour
 		card.next.clear();
 
-		if (card.flux)
+		// A SHEET A FLOOR, WHEN ASKED (-dev -rendercardfloors; card_material.h): the card's lists are the level's own floors' (water_under_cover.h
+		// AvPxUnderCover_CardLists): the first sheet's cells as laid above, every floor under cover on its own sheet, the table over them with the falls of their
+		// own written in. A door's cell is then named with the sheet of the floor under its face. If the floors do not fit this map's cells the card is handed
+		// today's two sheets, and the log says so
+		bool laidByFloors = false;
+
+		if (card.flux && AvPxCardFloors_Asked())
+		{
+			std::vector<std::vector<float> > byCells, byTable;
+			long long marked = 0, notMarked = 0;
+
+			if (floorsKept.made && floorsKept.underSheet.size() == cells
+				&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))
+			{
+				std::string perSheet;
+				long long doorCells = 0;
+
+				for (size_t s = 0; s < byCells.size(); s++)
+				{
+					long long with = 0;
+
+					for (size_t c = 0; c < cells; c++)
+					{
+						with += byCells[s][c * 4u] > 0.5f ? 1 : 0;
+					}
+
+					perSheet += std::string(s ? " / " : "") + std::to_string(with);
+				}
+
+				card.cells = byCells;
+				card.next = byTable;
+				card.doors.assign(cells, 0.0f);
+				card.doorUnder.assign(cells, -1.0f);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					int const floor = c < m.floor.size() ? m.floor[c] : -1;
+					int const itsDoor = (floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size()) ? AvPxBuildUpFloors[(size_t)floor].door : 0;
+					int const under = floorsKept.underSheet[c];
+					int const door = AvPxUnderCover_DoorOfCell(m.open[c] != 0, under >= 1, itsDoor, AvPxRainDoors::kMost);
+
+					card.doors[c] = (float)door;
+					card.doorUnder[c] = door != 0 ? (float)under : -1.0f;
+					doorCells += door != 0 ? 1 : 0;
+				}
+
+				if (doorCells == 0)
+				{
+					card.doors.clear();
+					card.doorUnder.clear();
+				}
+
+				laidByFloors = true;
+				LogString("AvPx card material: A SHEET A FLOOR (-rendercardfloors): the card is handed " + std::to_string(byCells.size()) + " sheets from the level's own floors, cells with a ground a sheet "
+					+ perSheet + "; " + std::to_string(marked) + " falls of their own written in the table (" + std::to_string(notMarked) + " could not be: their cells are not side by side, or the side has a partner); "
+					+ std::to_string(doorCells) + " cells have a door's moving face over a floor");
+			}
+			else
+			{
+				LogString("AvPx card material: a sheet a floor was asked (-rendercardfloors) and the level's floors do not fit this map's cells (or none were made), so the card is handed today's two sheets");
+			}
+		}
+
+		if (card.flux && !laidByFloors)
 		{
 			bool const twoSheets = underCover.made && underCover.has1.size() == cells && underCover.ground1.size() == cells && underCover.links.next.size() == cells * 8u;
 			AvPxUnderCoverLinks oneSheet;
@@ -2578,6 +2670,7 @@ void AvPxBuildUp_Make()
 	snowShare.clear();
 	relief.clear();
 	underCover = UnderCoverKept();
+	floorsKept = FloorsKept();
 	snowDepth.clear();
 	falling.clear();
 	links.clear();
