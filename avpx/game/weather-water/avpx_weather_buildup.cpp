@@ -1261,7 +1261,9 @@ namespace
 				return stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor;
 			};
 			long long ways = 0, pairsCounted = 0, fallsCounted = 0, notBeside = 0, clearOn[4] = { 0, 0, 0, 0 }, middleStopped = 0, middleStoppedSomeClear = 0, middleClearSomeStopped = 0;
-			long long firstFaceWays = 0, firstFaceMiddleStopped = 0, firstFaceNoneClear = 0;
+			long long firstFaceWays = 0, firstFaceMiddleStopped = 0, firstFaceNoneClear = 0, waysWithASteepFace = 0;
+			int steepSaid = 0;
+			std::string steepPlaces;
 			auto count = [&](size_t placeA, size_t placeB)
 			{
 				int const sheetA = (int)(placeA / cells), sheetB = (int)(placeB / cells);
@@ -1275,6 +1277,7 @@ namespace
 					return;
 				}
 
+				long long const steepBefore = sidesSteep;
 				bool const middle = stoppedOn(sheetA, a, sheetB, b, 0.0);
 				int const clear = (middle ? 0 : 1) + (stoppedOn(sheetA, a, sheetB, b, -aside) ? 0 : 1) + (stoppedOn(sheetA, a, sheetB, b, aside) ? 0 : 1);
 				bool const firstFaces = floors.sky[a] == sheetA && floors.sky[b] == sheetB;
@@ -1287,6 +1290,20 @@ namespace
 				firstFaceWays += firstFaces ? 1 : 0;
 				firstFaceMiddleStopped += (firstFaces && middle) ? 1 : 0;
 				firstFaceNoneClear += (firstFaces && clear == 0) ? 1 : 0;
+
+				// (a way with a steep face that is no wall across one of its lines: counted, and the first eight said by their two cells' middles and grounds)
+				if (sidesSteep > steepBefore)
+				{
+					waysWithASteepFace++;
+
+					if (steepSaid < 8)
+					{
+						steepSaid++;
+						steepPlaces += std::string(steepPlaces.empty() ? "" : "; ") + std::to_string((long long)(m.originX + ((double)ax + 0.5) * m.cellSize)) + " " + std::to_string((long long)real[(size_t)sheetA][a]) + " "
+							+ std::to_string((long long)(m.originZ + ((double)az + 0.5) * m.cellSize)) + " to " + std::to_string((long long)(m.originX + ((double)bx + 0.5) * m.cellSize)) + " " + std::to_string((long long)real[(size_t)sheetB][b]) + " "
+							+ std::to_string((long long)(m.originZ + ((double)bz + 0.5) * m.cellSize)) + (clear == 3 ? " (clear)" : (clear == 0 ? " (stopped)" : " (partly)"));
+					}
+				}
 			};
 			size_t const placeCount = cells * (size_t)floors.sheets;
 
@@ -1320,7 +1337,8 @@ namespace
 				+ " on one, " + std::to_string(clearOn[0]) + " on none; the middle's line alone is stopped on " + std::to_string(middleStopped) + ", of which " + std::to_string(middleStoppedSomeClear)
 				+ " have a clear line beside it, and " + std::to_string(middleClearSomeStopped) + " clear on the middle have a stopped line beside it; of the " + std::to_string(firstFaceWays)
 				+ " between two first faces (never asked today), " + std::to_string(firstFaceMiddleStopped) + " are stopped on the middle's line and " + std::to_string(firstFaceNoneClear)
-				+ " on all three; " + std::to_string(sidesUntested) + " lines read stopped for want of tests, " + std::to_string(sidesSteep) + " lines crossed by a steep face that is no wall. And the ways the table did NOT make: it asked "
+				+ " on all three; " + std::to_string(sidesUntested) + " lines read stopped for want of tests, " + std::to_string(sidesSteep) + " lines crossed by a steep face that is no wall, on " + std::to_string(waysWithASteepFace) + " ways (the first, each as x y z of one cell's middle and ground to the other's: "
+				+ (steepPlaces.empty() ? std::string("none") : steepPlaces) + "). And the ways the table did NOT make: it asked "
 				+ std::to_string(refusedOnTheMiddle) + " times and was told a wall or a shut door stands on the middles' line; " + std::to_string(refusedWithAClearLine) + " of those have a clear line beside it ("
 				+ std::to_string(refusedUntested) + " lines read stopped for want of tests)");
 		}
