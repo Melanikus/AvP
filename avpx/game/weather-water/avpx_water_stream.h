@@ -1,8 +1,11 @@
-// avpx_water_stream.h: THE WATER'S PER-CORNER STREAM: four numbers for every drawn corner of every water tile, made as the level starts from where
-// its water meets the level (avpx_water_edges.h), and read on the card beside each corner's place: a second list of vertices (stream 1, TEXCOORD1)
-// that water.vsh and lightWater.vsh read with the corner. Written 2026-12-05 for the AvP port: step 5 of the water proposal (AvP-docs,
-// director/proposal-water-wind-sea.md, section 7.5). The rule here is pure code with no game state; tests/avpx_water_stream_test checks it on
-// made-up worlds. The level's part is in avpx_water_edges_level.cpp (the plan, made right after the edges), the card's in d3d_render.cpp (the buffers).
+// avpx_water_stream.h: the water's per-corner stream: four numbers for every drawn corner of every water tile, made as the level starts from where its
+// water meets the level (avpx_water_edges.h), and read on the card beside each corner's place: a second list of vertices (stream 1, TEXCOORD1) that
+// water.vsh and lightWater.vsh read with the corner.
+//
+// WHAT IT IS FOR. So that the water follows the level's walls, rooms and roofs on the card, without every tile carrying a full buffer of those numbers.
+// The rule here is pure code with no game state; tests/avpx_water_stream_test checks it on made-up worlds. The level's part is in
+// avpx_water_edges_level.cpp (the plan, made right after the edges), the card's in d3d_render.cpp (the buffers). READ FIRST: the corner's four numbers
+// and WHICH TILES GET A BUFFER OF THEIR OWN below.
 //
 // A CORNER'S FOUR NUMBERS, each a whole number of 16 bits (the card's SHORT4: 8 bytes a corner, a type every vs_2_0 card reads):
 //   - its DISTANCE to the nearest wall line at the still water, in units (a unit is a millimetre): above 0 on the wall's open water side, below 0
@@ -34,6 +37,8 @@
 
 #include "avpx_water_edges.h"
 
+// The stream's sizes and limits, set here and read by the plan, the fill and the card's buffers: a tile's corners a side and in all, the scale a run per
+// rise is stored at, and the caps (tiles with a buffer of their own, shared buffers, tiles placed), all counts.
 int const kAvPxWaterStreamSide = 128;                                              // a tile's corners a side (avpx_water_card.h kTileSquares + 1)
 int const kAvPxWaterStreamCorners = kAvPxWaterStreamSide * kAvPxWaterStreamSide;   // a tile's corners: 16,384, 128 KB of numbers
 int const kAvPxWaterStreamRunScale = 2048;                                          // a run per rise of 1 is stored as 2048

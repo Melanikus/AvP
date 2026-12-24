@@ -1,7 +1,9 @@
-// height_fog.h: THE HEIGHT FOG, on or off, and the renderer's three steps for it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// height_fog.h: the height fog: the one switch for it, and the list of the renderer's steps for it.
 //
-// Asked for in these words (relayed): "thick fog starting on the last 10% up of the module and covering the sky to hide that our snow really starts at the
-// top of the module, which is ok and AVPish, dense fog on top low fog horizontally", then "3d fog don't give me some face fade".
+// WHAT IT IS FOR. A thick fog on the last tenth of each module's height, covering the sky, hides that the snow really starts at the top of the
+// module; a thin fog everywhere gives depth. It must be a fog that fills the air of the level, not a fade painted on the faces. This file holds the
+// one switch and the list of steps, so that the launch word, the console, the frame's start, the snow, the flakes and the stream all agree on
+// whether the frame is being drawn on the fog's depth buffer. READ FIRST: WHAT IT IS and HOW, below.
 //
 // WHAT IT IS. A fog that fills the air of the level, not one painted on the faces: how much of it lies between the eye and a pixel is summed along the real
 // line from the eye to what the pixel shows, through the air's own thickness at each height (shaders/hlsl/heightFog.fxh has the sums). The air holds a thin
@@ -16,6 +18,8 @@
 #ifndef HEIGHT_FOG_H
 #define HEIGHT_FOG_H
 
+// The one switch: true when the frame is drawn with the height fog. A reference to a static that starts false; set by -dev -renderfog=height at launch
+// (winmain.cpp) and toggled by the console's HEIGHTFOG (d3d_render.cpp), read by every step below.
 inline bool &HeightFog_On()
 {
 	static bool on = false;
@@ -45,6 +49,8 @@ struct IDirect3DTexture9;
 IDirect3DTexture9 *HeightFog_LendDepth();
 void HeightFog_TakeDepthBack();
 #else
+// Without Direct3D 9 the steps that exist here are empty, and the flake look says no fog; HeightFog_LendDepth and HeightFog_TakeDepthBack have no empty
+// version here.
 inline void HeightFog_BeforeClear() {}
 inline void HeightFog_DrawOnCard(int) {}
 inline bool HeightFog_PaintTheLevelByDistance() { return false; }

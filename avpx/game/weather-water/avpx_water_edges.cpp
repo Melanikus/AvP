@@ -1,5 +1,11 @@
-// See avpx_water_edges.h: WHERE AvPx's WATER MEETS THE LEVEL (the wall cut, the calm, the rooms), with no game state (the level's part is
-// avpx_water_edges_level.cpp). Written 2026-12-05 for the AvP port.
+// avpx_water_edges.cpp: the rule for where AvPx's water meets the level: the wall cut, the calm, the rooms (avpx_water_edges.h says what each is).
+//
+// WHAT IT IS FOR. A water surface should know its surroundings: where the level's walls meet it (so waves and rings can stop at a wall), how
+// sheltered each part is under a roof (so the wind's waves fade there), and which parts are cut off from each other by walls (so a ring does not
+// pass through them). This file works those three things out from the level's polygons. It holds no game state, so tests/avpx_water_edges_test.cpp
+// and the level editor can run it; the level's part is avpx_water_edges_level.cpp. Every number from the level is held to what it can be first.
+//
+// READ FIRST: AvPxWaterEdges_Make (the order), then AvPxWaterCut_Lines (one polygon to a line), AvPxWaterCalm_Make and AvPxWaterRooms_Make.
 
 #include "alien_ways_map.h"
 #include "avpx_water_edges.h"
@@ -8,6 +14,8 @@
 #include <limits.h>
 #include <math.h>
 
+// The rule's helpers, private to this file: the line and side tests, the cut of one polygon, the clip of a line against a rectangle, the links
+// between corners, the flood that numbers rooms, and the calm's band.
 namespace
 {
 	// THE HAIR (avpx_water_edges.h (c)): the rooms' links are tested as if every corner lay this far past its place, across x and along z, so no
@@ -651,12 +659,17 @@ namespace
 	}
 }
 
+// Whether the rule takes an area: every place within kAvPxRoofFarthest, some width and depth, a square above 0. Every public function below asks
+// this first and makes nothing for an area that fails.
 bool AvPxWaterArea_Fits(AvPxWaterArea const &area)
 {
 	return WaterPlaceFits(area.xMin) && WaterPlaceFits(area.zMin) && WaterPlaceFits(area.xMax) && WaterPlaceFits(area.zMax) && WaterPlaceFits(area.y) &&
 		area.xMax > area.xMin && area.zMax > area.zMin && area.square > 0;
 }
 
+// The lines alone, as the cut makes them (no buckets): for each polygon of 3 to kAlienWaysMostCorners corners whose places all fit, around the
+// rectangle and its reach and with corners on both sides of the water's height (or on it), one line where it meets the still water. A polygon
+// that fails is passed over and counted; at most kAvPxWaterEdgeMostLines lines. Used for the walls and for the doors' faces at their shut places.
 void AvPxWaterCut_Lines(std::vector<AlienWaysPolygon> const &polygons, AvPxWaterArea const &area, std::vector<AvPxWaterEdgeLine> *lines,
 	AvPxWaterCutCounts *counts)
 {
@@ -739,6 +752,9 @@ void AvPxWaterCut_Lines(std::vector<AlienWaysPolygon> const &polygons, AvPxWater
 	}
 }
 
+// The cut of one surface: the lines (above) and a grid of buckets over the rectangle and its reach, each line listed in every bucket within reach of
+// it, so the nearest line to a place is found among its own bucket's lines only. The buckets' side doubles from kAvPxWaterEdgeBucket until their
+// count and the lines listed in them fit their caps. An area the rule refuses gives no cut (bucket 0).
 void AvPxWaterCut_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWaterArea const &area, AvPxWaterCut *out)
 {
 	*out = AvPxWaterCut();
@@ -833,6 +849,8 @@ void AvPxWaterCut_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWaterA
 	}
 }
 
+// The nearest line to (x, z) within kAvPxWaterEdgeReach: true and *out when there is one; false (and *out as for none) for no cut, a place that is
+// not a number, or one past the buckets. A tie goes to the line found first. The sign of the distance means nothing past a line's end (see the header).
 bool AvPxWaterCut_Nearest(AvPxWaterCut const &cut, double x, double z, AvPxWaterNearest *out)
 {
 	*out = AvPxWaterNearest();
@@ -889,6 +907,9 @@ bool AvPxWaterCut_Nearest(AvPxWaterCut const &cut, double x, double z, AvPxWater
 	return out->line >= 0;
 }
 
+// Whether any of the cut's lines comes within margin of the rectangle x0..x1, z0..z1 (0 when it touches or crosses it). True when it cannot be sure:
+// numbers that are not numbers, a rectangle the wrong way round, a margin below 0, or a list that is not whole. Only the buckets the rectangle spans
+// are looked at when it lies inside them; otherwise every line is.
 bool AvPxWaterCut_AnyWithin(AvPxWaterCut const &cut, double x0, double z0, double x1, double z1, double margin)
 {
 	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || IsNaN(margin) || x1 < x0 || z1 < z0 || margin < 0.0)
@@ -948,6 +969,9 @@ bool AvPxWaterCut_AnyWithin(AvPxWaterCut const &cut, double x0, double z0, doubl
 	return false;
 }
 
+// The calm of one surface: its own roof map over the rectangle (lines dropped from skyY to just above the still water; the doors' shut faces cover
+// what is under them), turned into one byte a cell: by the band round the cut's lines when a cut is given, else by the old rule (each cell averaged
+// with the eight round it and eased). An area or roof map the rule refuses gives no map (cell 0).
 void AvPxWaterCalm_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWaterArea const &area, int skyY, AvPxWaterCalm *out,
 	std::vector<AlienWaysPolygon> const *doorFaces, AvPxWaterCut const *cut)
 {
@@ -1026,6 +1050,8 @@ void AvPxWaterCalm_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWater
 	}
 }
 
+// The calm at (x, z), 0 (covered) to 1 (open), mixed from the four cells' middles around it; a place past the map takes its nearest edge's; no map, or
+// a place that is not a number: 1.
 double AvPxWaterCalm_At(AvPxWaterCalm const &calm, double x, double z)
 {
 	if (calm.cell <= 0 || calm.cellsX <= 0 || calm.cellsZ <= 0 || calm.calm.size() != (size_t)calm.cellsX * (size_t)calm.cellsZ || IsNaN(x) || IsNaN(z))
@@ -1044,6 +1070,8 @@ double AvPxWaterCalm_At(AvPxWaterCalm const &calm, double x, double z)
 	return (at(i0, j0) * (1.0 - tx) + at(i1, j0) * tx) * (1.0 - tz) + (at(i0, j1) * (1.0 - tx) + at(i1, j1) * tx) * tz;
 }
 
+// The one calm byte (0 to 255) that every place of the rectangle x0..x1, z0..z1 reads (every cell the four-cell mix takes counted in), or -1 when
+// they differ or the numbers are not numbers. With no map, 255.
 int AvPxWaterCalm_Uniform(AvPxWaterCalm const &calm, double x0, double z0, double x1, double z1)
 {
 	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || x1 < x0 || z1 < z0)
@@ -1086,6 +1114,8 @@ int AvPxWaterCalm_Uniform(AvPxWaterCalm const &calm, double x0, double z0, doubl
 	return first;
 }
 
+// Where corner i of the rooms lies in x (and, below, corner j in z): the first corner at the rectangle's minimum, each next one spacing farther,
+// the last held on the rectangle's far edge.
 double AvPxWaterRooms_CornerX(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, int i)
 {
 	double const x = (double)area.xMin + (double)i * (double)rooms.spacing;
@@ -1100,6 +1130,9 @@ double AvPxWaterRooms_CornerZ(AvPxWaterRooms const &rooms, AvPxWaterArea const &
 	return z > area.zMax ? (double)area.zMax : z;
 }
 
+// The rooms of one surface, from its cut: the surface's drawn corners joined to the ones next to them unless a line crosses the link, flooded into
+// numbered rooms, with the modules, doors and gaps of cuts when given. The corners' spacing doubles until their count fits kAvPxWaterRoomMostCorners.
+// An area or cut it refuses, or work past kAvPxWaterRoomMostTests, gives no rooms (spacing 0).
 void AvPxWaterRooms_Make(AvPxWaterCut const &cut, AvPxWaterArea const &area, AvPxWaterRooms *out, AvPxWaterRoomCuts const &cuts)
 {
 	*out = AvPxWaterRooms();
@@ -1301,11 +1334,11 @@ void AvPxWaterRooms_Make(AvPxWaterCut const &cut, AvPxWaterArea const &area, AvP
 		WaterFlood(nx, nz, shutX, shutZ, nullptr, &room, &rooms);
 	}
 
-	// each room's corners counted. A room of a single corner WALLED IN (its four links to the corners beside it all there, and all shut by the
-	// cut's lines or a shut door's: inside a wall, a crate, a pillar) is in no room (kAvPxWaterRoomOutside), as water in no module is: nobody sees
-	// that water, and it costs no room (added 2026-12-05: of the 257 rooms a big level made, 73 were rooms of one corner, and they took it past
-	// kAvPxWaterMostRooms, so every corner fell to room 0). A room of one corner for any other reason (a neighbour in no module, or the grid's
-	// edge beside it: a module smaller than the corners' spacing) stays a room, as before: that water can be seen
+	// each room's corners counted. A room of a single corner WALLED IN (its four links to the corners beside it all there, and all shut by the cut's
+	// lines or a shut door's: inside a wall, a crate, a pillar) is in no room (kAvPxWaterRoomOutside), as water in no module is: nobody sees that water,
+	// and it costs no room (on a big level many rooms were one corner, and counting them took it past kAvPxWaterMostRooms, so every corner fell to room
+	// 0). A room of one corner for any other reason (a neighbour in no module, or the grid's edge beside it: a module smaller than the corners' spacing)
+	// stays a room: that water can be seen
 	std::vector<int> renumbered((size_t)rooms + 1, 0), size((size_t)rooms + 1, 0);
 	std::vector<unsigned char> walledIn(corners, 0);
 	int numbered = 0;
@@ -1361,6 +1394,7 @@ void AvPxWaterRooms_Make(AvPxWaterCut const &cut, AvPxWaterArea const &area, AvP
 	*out = made;
 }
 
+// The room of the corner nearest (x, z), held inside the corners; 0 with no rooms or a place that is not a number.
 int AvPxWaterRooms_At(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, double x, double z)
 {
 	if (rooms.spacing <= 0 || rooms.cornersX <= 0 || rooms.cornersZ <= 0 || rooms.room.size() != (size_t)rooms.cornersX * (size_t)rooms.cornersZ ||
@@ -1376,6 +1410,8 @@ int AvPxWaterRooms_At(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, do
 	return rooms.room[(size_t)j * (size_t)rooms.cornersX + (size_t)i];
 }
 
+// The one room byte every place of the rectangle x0..x1, z0..z1 reads by AvPxWaterRooms_At, or -1 when they differ or the numbers are not numbers;
+// 0 with no rooms.
 int AvPxWaterRooms_One(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, double x0, double z0, double x1, double z1)
 {
 	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || x1 < x0 || z1 < z0)
@@ -1412,6 +1448,8 @@ int AvPxWaterRooms_One(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, d
 	return first;
 }
 
+// All three for one surface, in this order: the cut, the calm (which goes round the cut's lines), the doors' lines at their shut places
+// (level.doorFaces), then the rooms (level.modules, level.gap). Each part refuses what it cannot take on its own.
 void AvPxWaterEdges_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWaterArea const &area, int skyY, AvPxWaterEdges *out, AvPxWaterLevelCuts const &level)
 {
 	*out = AvPxWaterEdges();

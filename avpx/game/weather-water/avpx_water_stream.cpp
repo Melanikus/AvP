@@ -1,4 +1,9 @@
-// See avpx_water_stream.h: the water's per-corner stream, the rule (pure code, no game state). Written 2026-12-05 for the AvP port.
+// avpx_water_stream.cpp: the water's per-corner stream, the rule (avpx_water_stream.h says what the stream is).
+//
+// WHAT IT IS FOR. The water's shader reads four small numbers beside each corner it draws (how far the nearest wall is, how it leans, which room
+// the corner is in, how sheltered it is). Giving every tile its own buffer of them would cost 128 KB a tile, so this file plans which tiles can
+// share one buffer (all their corners alike) and which need their own, and fills a buffer's numbers from the surface's edges. Pure code with no game
+// state. Every place and number it takes is held to what it can be before it is used. READ FIRST: AvPxWaterStream_Plan, then AvPxWaterStream_Fill.
 
 #include "avpx_water_stream.h"
 
@@ -7,6 +12,8 @@
 #include "avpx_water_card.h"
 #include "real_numbers.h"   // IsNaN, IsRealNumber: a number that isn't one, told by its bits (the release build's fast rules can't be trusted to)
 
+// The rule's helpers, private to this file: holding a number to 16 bits, the checks that a plan and a surface agree, a corner's place, and the
+// comparisons that decide whether two corners or surfaces are the same.
 namespace
 {
 	// A number held inside 16 bits (-32767 to 32767), rounded to the nearest whole one; one that isn't a number (NaN) is `otherwise`
@@ -61,11 +68,13 @@ namespace
 		*z = (double)(tile.z0 + (along < tile.reachZ ? along : tile.reachZ));
 	}
 
+	// Whether two corners hold the same four numbers.
 	bool StreamSameCorner(AvPxWaterCorner const &a, AvPxWaterCorner const &b)
 	{
 		return a.distance == b.distance && a.runPerRise == b.runPerRise && a.room == b.room && a.calm == b.calm;
 	}
 
+	// Whether two surface descriptions are the same rectangle, square and tile counts.
 	bool StreamSameSurface(AvPxWaterStreamSurface const &a, AvPxWaterStreamSurface const &b)
 	{
 		return a.xMin == b.xMin && a.zMin == b.zMin && a.xMax == b.xMax && a.zMax == b.zMax && a.square == b.square && a.tilesX == b.tilesX &&
@@ -79,6 +88,8 @@ namespace
 	}
 }
 
+// One corner's four numbers at (x, z), from one surface's edges. A place past the world AvPx reads, or one that is not a number, gives the neutral
+// corner (the water as it was before the stream); the distance, the lean, the room and the calm are each held to 16 bits first.
 AvPxWaterCorner AvPxWaterStream_Corner(AvPxWaterEdges const &edges, double x, double z)
 {
 	AvPxWaterCorner corner = AvPxWaterStream_Neutral();
@@ -103,6 +114,9 @@ AvPxWaterCorner AvPxWaterStream_Corner(AvPxWaterEdges const &edges, double x, do
 	return corner;
 }
 
+// The plan of one level: for each surface (surfaces[s], with its edges edges[s]; a surface past the edges' count, or whose edges were made for another
+// rectangle or square, takes the neutral buffer for every tile), which buffer each tile reads: the neutral one (always first), a buffer shared by
+// every tile whose corners all read the same four numbers, or one of its own. Tiles past a cap take the neutral buffer, and the plan counts them.
 void AvPxWaterStream_Plan(std::vector<AvPxWaterEdges> const &edges, std::vector<AvPxWaterStreamSurface> const &surfaces, AvPxWaterStreamPlan *out)
 {
 	*out = AvPxWaterStreamPlan();
@@ -162,12 +176,11 @@ void AvPxWaterStream_Plan(std::vector<AvPxWaterEdges> const &edges, std::vector<
 				}
 				else if (room >= 0)
 				{
-					// THE CALM'S BAND (avpx_water_edges.h (b), 2026-12-06) gives more tiles whose calm differs from corner to corner: 8 m each side
-					// of a roof's edge, where it was a cell or two. Each such tile takes a buffer of its own. By the model worked out when the
-					// band was made, Colony needs 233 of kAvPxWaterStreamMostOwn with the band, as without it. IF A LEVEL EVER RUNS PAST THE CAP
-					// for that reason (the plan's log line counts the tiles past a cap), the way out kept here: a tile in one room with no line
-					// near, where only the calm differs, keeps sharing, with one calm for the whole tile (its corners' middle), so the wind
-					// fades tile by tile there and not corner by corner. Not done: no level needs it yet
+					// THE CALM'S BAND (avpx_water_edges.h (b)) gives more tiles whose calm differs from corner to corner: 8 m each side of a roof's edge, where it was
+					// a cell or two. Each such tile takes a buffer of its own. A model made when the band was added put one stock level at 233 of the
+					// kAvPxWaterStreamMostOwn own buffers with the band, as without it. If a level ever runs past the cap for that reason (the plan's log line counts
+					// the tiles past a cap), the way out kept here: a tile in one room with no line near, where only the calm differs, keeps sharing, with one calm
+					// for the whole tile (its corners' middle), so the wind fades tile by tile there and not corner by corner. Not done: no level needs it yet
 					int const calm = AvPxWaterCalm_Uniform(e.calm, x0, z0, x1, z1);
 
 					if (calm >= 0 && !AvPxWaterCut_AnyWithin(e.cut, x0, z0, x1, z1, (double)kAvPxWaterEdgeReach))
@@ -231,6 +244,8 @@ void AvPxWaterStream_Plan(std::vector<AvPxWaterEdges> const &edges, std::vector<
 	}
 }
 
+// The buffer the plan gives tile (tx, tz) of surface s, drawn for `surface`: the neutral one (0) when the plan has no such tile, or was made for another
+// rectangle, square or tile count, or when any number is out of range. Every number is tested against the plan's own sizes first.
 int AvPxWaterStream_BufferOf(AvPxWaterStreamPlan const &plan, int s, AvPxWaterStreamSurface const &surface, int tx, int tz)
 {
 	if (s < 0 || (size_t)s >= plan.tileBuffer.size() || (size_t)s >= plan.surfaces.size() || !StreamSameSurface(plan.surfaces[(size_t)s], surface) ||
@@ -250,6 +265,9 @@ int AvPxWaterStream_BufferOf(AvPxWaterStreamPlan const &plan, int s, AvPxWaterSt
 	return tiles[k];
 }
 
+// One buffer's kAvPxWaterStreamCorners corners into `corners`, in the grid's order, which must hold that many (it cannot be checked here). A shared buffer
+// is its one corner everywhere; a buffer whose surface has no edges here is the neutral one everywhere; an own buffer works each corner out by
+// AvPxWaterStream_Corner at the place the shader puts it.
 void AvPxWaterStream_Fill(std::vector<AvPxWaterEdges> const &edges, std::vector<AvPxWaterStreamSurface> const &surfaces, AvPxWaterStreamBuffer const &buffer,
 	AvPxWaterCorner *corners)
 {
@@ -282,6 +300,8 @@ void AvPxWaterStream_Fill(std::vector<AvPxWaterEdges> const &edges, std::vector<
 	}
 }
 
+// The calm byte (0 to 255) that AvPxWaterStream_Fill writes at corner (i, j) of a buffer, worked out the same way; -1 for a corner past the tile's
+// 128 x 128. It never reads the card's memory: the processor can fade the view's waterline by the very byte the card reads.
 int AvPxWaterStream_CalmOf(std::vector<AvPxWaterEdges> const &edges, std::vector<AvPxWaterStreamSurface> const &surfaces, AvPxWaterStreamBuffer const &buffer,
 	int i, int j)
 {

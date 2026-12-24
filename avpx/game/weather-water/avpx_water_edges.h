@@ -1,12 +1,15 @@
-// avpx_water_edges.h: WHERE AvPx's WATER MEETS THE LEVEL, worked out as the level starts, for each water surface (avpx_data.h AvPxWaterSurface):
+// avpx_water_edges.h: where AvPx's water meets the level, worked out as the level starts, for each water surface (avpx_data.h AvPxWaterSurface).
+//
+// WHAT IT IS FOR. Water that ignored the level would have its waves run up to every wall and its rings pass through them, and look the same in a
+// sealed room and in the open. Each water surface therefore learns three things from the level's polygons:
 //   (a) THE WALL CUT: the lines where the level's polygons cross the still water, each with its polygon's plane; and, for any place on the
 //       surface, the nearest of those lines within reach: how far it is, on which side of it the place lies, and how its wall leans;
 //   (b) THE CALM: the water's own roof map, made by the rain's rule (avpx_rain_roofs.h), so that the wind's waves can fade to nothing under a roof;
 //   (c) THE ROOMS: the surface's drawn corners joined into rooms. Two corners next to each other are in one room unless a wall line runs between
 //       them, so a ring on the water can stop at a wall.
-// Written 2026-12-05 for the AvP port: step 5 of the water proposal (AvP-docs, director/proposal-water-wind-sea.md, its sections 6 and 7). It is
-// pure code with no game state, so the game (avpx_water_edges_level.cpp) and the level editor can run the same rule, and tests/avpx_water_edges_test
-// checks it on worlds worked out by hand. Nothing here is stored in the level file: it is made again from the level's polygons each time.
+// This file names them and the limits that keep the work bounded. It is pure code with no game state, so the game (avpx_water_edges_level.cpp) and
+// the level editor can run the same rule, and tests/avpx_water_edges_test checks it on worlds worked out by hand. Nothing here is stored in the
+// level file: it is made again from the level's polygons each time. READ FIRST: (a), (b) and (c) below, then the functions at the end.
 //
 // THE NUMBERS are the world's, in units (a unit is a millimetre), with y growing DOWNWARDS, as the alien ways list the polygons (alien_ways_map.h).
 // "Above the water" is a smaller y.
@@ -30,7 +33,7 @@
 // whose line meets a face down (a ceiling) or a face up above the water (a bridge, a ledge, a roof's top) is COVERED (0). Walls stop nothing, and
 // faces the game never draws are passed by, as for the rain. AvPxWaterCalm_At reads it at any place, mixed from the four cells around it. With
 // no map (the rectangle couldn't be cut into cells), every place is open: the water is as it was without a calm.
-//   THE BAND (added 2026-12-06): from open to covered the calm changes over kAvPxWaterCalmBand (16 m), half on each side of a roof's edge, so
+//   THE BAND: from open to covered the calm changes over kAvPxWaterCalmBand (16 m), half on each side of a roof's edge, so
 //   the wind's waves die away as they run in under a roof and do not stop at a line. Each cell's calm comes from how far its middle is from
 //   the nearest cell of the other kind, going round the walls: the way from cell to cell (to a cell beside it, 1 cell; across a corner, 1.4,
 //   counted as 7/5) never crosses a line of the cut that the game draws (a wall, a door as the level holds it, never a lid nobody sees). So
@@ -43,7 +46,7 @@
 //   THE OLD RULE, when there is no cut to go round (none given, or the cut couldn't be made), or the band's work would pass
 //   kAvPxWaterRoomMostTests (the band counts its own: links tested against lines, 8 for each cell it settles): each cell is averaged with
 //   the eight around it and eased by the same smooth step, so the calm changes over a cell or two, as it did before the band.
-//   THE DOORS, COUNTED SHUT (added 2026-12-05): a door's moving faces where they stand when it is shut cover the water under them, as a roof does,
+//   THE DOORS, COUNTED SHUT: a door's moving faces where they stand when it is shut cover the water under them, as a roof does,
 //   when they are given (the game gives them): a cell whose line meets one above the water is covered too (the rain's doorStop, avpx_rain_roofs.h).
 //   It is static: the calm is made once, as the level starts, and a door that opens nearly always stands shut (one that opens as you come near).
 //   So the water under a shut hatch reads covered whether the hatch stands open or not. Its faces where they stand open are the level's own
@@ -54,14 +57,14 @@
 // the cut's lines crosses the link between them. The links are tested as if every corner lay a hair past its place (1/1024 of a unit across x,
 // 1/2048 along z: far less than any wall's thickness), so no corner lies exactly on a line and no link runs exactly through a line's end: a line
 // made of several polygons, or two lines meeting at a pillar's corner on a row of corners, leaves no gap, and a corner on a line goes with the side
-// the hair puts it on (+x, +z; until 2026-12-05 it went behind the line, and a pillar's corner lying on the corners' rows and columns leaked).
+// the hair puts it on (+x, +z), so a pillar's corner lying on the corners' rows and columns does not leak).
 // Joined corners are one room, numbered from 1 in the order of their first corner (z, then x). Past kAvPxWaterMostRooms rooms, every corner in a
 // room is room 0: the rings aren't cut by rooms there, and the counts say so.
 // A corner WALLED IN (its four links to the corners beside it all there, and all shut by lines: inside a wall, a crate, a pillar) is in no room
-// (kAvPxWaterRoomOutside), as water in no module is, past the cap too: nobody sees that water, and it costs no room (added 2026-12-05; before,
-// each was a room of its own, and a big level ran out of them). A corner joined to none for any other reason (a neighbour in no module, or the
+// (kAvPxWaterRoomOutside), as water in no module is, past the cap too: nobody sees that water, and it costs no room (counting each as a room of
+// its own would run a big level out of rooms). A corner joined to none for any other reason (a neighbour in no module, or the
 // grid's edge beside it: a module smaller than the corners' spacing) is a room of its own, as before: that water can be seen.
-//   Three more things cut the rooms, each only when it is asked for (AvPxWaterRoomCuts; the game asks for all three, added 2026-12-05):
+//   Three more things cut the rooms, each only when it is asked for (AvPxWaterRoomCuts; the game asks for all three):
 //   - THE DOORS, COUNTED SHUT: each door's moving faces where they stand when it is shut, met with the still water as a wall is (doorLines),
 //     shut the links they cross, as the walls' lines do. The doors' faces where they stand open (the level's own polygons) shut theirs too. So
 //     the rooms are the same whether a door is open or shut: a ring stops at a door's place either way.
@@ -102,7 +105,7 @@ int const kAvPxWaterEdgeMostBuckets = 1 << 20;     // buckets of one surface
 int const kAvPxWaterEdgeMostListed = 1 << 22;      // lines listed in the buckets of one surface, all together
 double const kAvPxWaterEdgeMostRun = 16.0;         // a run per rise is held from -16 to 16 (a slope of about 3.6 degrees from flat)
 int const kAvPxWaterAboveStill = 2;                // units: the calm's lines stop this far above the still water
-int const kAvPxWaterRoomMostCorners = 1 << 22;     // corners of one surface's rooms (4 MB of room numbers)
+int const kAvPxWaterRoomMostCorners = 1 << 22;     // corners of one surface's rooms (4 MB of room numbers alone)
 long long const kAvPxWaterRoomMostTests = 1 << 26; // the work of making one surface's rooms: links tested, corners looked at
 int const kAvPxWaterMostRooms = 254;               // rooms of one surface; a corner's room is one byte, and 255 is kept for the next
 int const kAvPxWaterRoomOutside = 255;             // a corner in none of the surface's modules: in no room
@@ -148,6 +151,8 @@ struct AvPxWaterCutCounts
 	long long eitherSide = 0;   // lines of a polygon with no facing stored
 };
 
+// The cut of one surface: its lines, and the grid of buckets that finds the nearest one: bucket is a bucket's side (0: no cut was made), bucketsX and
+// bucketsZ the grid's size, x0 and z0 its first corner, bucketStart and bucketLines the lists, counts what the cut did, for the log.
 struct AvPxWaterCut
 {
 	std::vector<AvPxWaterEdgeLine> lines;
@@ -175,7 +180,7 @@ void AvPxWaterCut_Lines(std::vector<AlienWaysPolygon> const &polygons, AvPxWater
 	AvPxWaterCutCounts *counts);
 
 // The nearest line to (x, z) within kAvPxWaterEdgeReach: true and *out when there's one; false, and *out as for none, otherwise. A tie in
-// distance goes to the line found first in the polygons' order. THE SIGN PAST A LINE'S END MEANS NOTHING (added 2026-12-06): the sign is the
+// distance goes to the line found first in the polygons' order. THE SIGN PAST A LINE'S END MEANS NOTHING: the sign is the
 // side of the whole straight line its polygon lies in, even where the nearest point is one of the line's ends. So a place beyond the open end of
 // a lone wall (a fence, a pillar's face with no wall after it) is "in front" or "behind" by which side of that wall's line, drawn on and on,
 // it happens to be on: neither is true. Only the distance can be trusted there; the calm's band uses no sign for that reason

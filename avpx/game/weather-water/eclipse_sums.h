@@ -1,11 +1,15 @@
-// eclipse_sums.h: THE ECLIPSE'S SUMS, for a body in front of a star system's sun (star system slice 4; asked for 2026-12-08 with pictures
-// of real eclipses, written that day for the AvP port). Plain sums with nothing of the renderer or the game, so tests/eclipse_test.cpp tries
-// them with no game running; avpx/game/weather-water/sun_light.cpp uses them every frame, and shaders/lightSkyBody.psh draws what they give.
+// eclipse_sums.h: the eclipse's sums, for a body in front of a star system's sun, and the sums that bring the night sky's stars out.
 //
-// WHAT AN ECLIPSE IS HERE. A body nearer than a star hides the part of the star's disc it covers ON THE SCREEN: the star's disc is drawn
-// wider than it is (by the square root of its width, DrawnWidth), a planet or a moon at its true width, and the cover is measured on those
-// drawn discs (StarSystem::SunCovered given the drawn widths). So the bright sliver at the body's edge and the light on the map always agree,
-// and a total eclipse is when the drawn body covers the drawn disc. The star is never drawn black: the body's face is drawn over it.
+// WHAT IT IS FOR. When a planet or a moon passes in front of a star, the sky, the light on the map and the stars must all agree on how much of the
+// star is covered: the bright sliver at the body's edge, the corona, the diamond ring, the glow and the stars that come out behind the body. These are
+// plain sums with nothing of the renderer or the game, so tests/eclipse_test.cpp tries them with no game running; sun_light.cpp uses them every frame,
+// and shaders/lightSkyBody.psh draws what they give. Without them each of those would work out the cover its own way.
+//
+// WHAT AN ECLIPSE IS HERE. A body nearer than a star hides the part of the star's disc it covers ON THE SCREEN: the star's disc is drawn wider than
+// it is (by the square root of its width, DrawnWidth), a planet or a moon at its true width, and the cover is measured on those drawn discs
+// (StarSystem::SunCovered given the drawn widths). So the bright sliver at the body's edge and the light on the map always agree, and a total eclipse
+// is when the drawn body covers the drawn disc. The star is never drawn black: the body's face is drawn over it. READ FIRST: DrawnWidth, then
+// CoveringBody, then StarsShownFor.
 
 #pragma once
 
@@ -13,6 +17,8 @@
 #include "sun_light.h"
 #include "real_numbers.h"   // IsNaN: a light that is no number, told by its bits
 
+// Everything about the eclipse is in this namespace: widths as drawn, how much of the sun is covered and what that shows, which body gets the look,
+// the stars' light, and how many of the night sky's stars show. Every function is a pure sum on the numbers it is given.
 namespace EclipseSums
 {
 	// 0 at from or under, 1 at to or over, and a smooth curve between (as a shader's smoothstep). A number that is not a number gives 0
@@ -62,23 +68,16 @@ namespace EclipseSums
 		return 1.0f - (float)SmoothBetween(0.0, 0.15, cover);
 	}
 
-	// A BLACK HOLE HAS NO ECLIPSE (2026-12-08: under a hole for a sun, the glare round a body crossing it lit the hole's black shadow). A
-	// hole's shadow is no disc of light to cover, and a hole gives no light to take. So the cover of the sun as the eclipse uses it (the
-	// light, the sky, the glare, the corona and the ring) is the cover worked out (StarSystem::SunCovered) held to 0 to 1, none for one
-	// that is not a number, and none at all under a black hole
+	// A BLACK HOLE HAS NO ECLIPSE: under a hole for a sun, the glare round a body crossing it would light the hole's black shadow. A hole's shadow is no
+	// disc of light to cover, and a hole gives no light to take. So the cover of the sun as the eclipse uses it (the light, the sky, the glare, the corona
+	// and the ring) is the cover worked out (StarSystem::SunCovered) held to 0 to 1, none for one that is not a number, and none at all under a black hole
 	inline double SunCoverShown(double cover, bool sunIsAHole)
 	{
 		return (!sunIsAHole && cover > 0.0) ? ((cover < 1.0) ? cover : 1.0) : 0.0;
 	}
 
-	// THE BODY THAT GETS THE ECLIPSE'S LOOK (2026-12-08). The look (lightSkyEclipse.psh: the corona, the chromosphere, the diamond ring, the
-	// glare and the sky under the body) is drawn by its own pass, and its full numbers (c19, c20) go to one body: of the bodies on the sky,
-	// the one nearer than the sun whose disc as it covers reaches the sun's drawn disc (their half widths added), with its middle nearest the
-	// sun's. Each body as the sky's list has it (StarSystem::SkyFrom, the farthest first): how far its middle is from the sun's, in degrees;
-	// how wide it covers, in degrees (as it is drawn, and 0 for one that covers nothing, as a star system's pulsar); how far off it is, in
-	// km. On a tie the first in the list wins, the farther, and the list's order is the same every frame, so the pick is too. sunAt is the
-	// sun's own place in the list, sunWidth its drawn width and sunKm its distance. -1 for none. A body whose numbers are not numbers, or
-	// endless, is passed over; a sun whose are, or one outside the list, gives none
+	// One body of the sky's list as the eclipse sees it: how far its middle is from the sun's, in degrees; how wide it covers, in degrees (as it is
+	// drawn, and 0 for one that covers nothing, as a star system's pulsar); how far off it is, in km.
 	struct CoverCandidate
 	{
 		double apart;
@@ -86,6 +85,13 @@ namespace EclipseSums
 		double distanceKm;
 	};
 
+	// THE BODY THAT GETS THE ECLIPSE'S LOOK. The look (lightSkyEclipse.psh: the corona, the chromosphere, the diamond ring, the glare and the sky under
+	// the body) is drawn by its own pass, and its full numbers (c19, c20) go to one body: of the bodies on the sky, the one nearer than the sun whose disc
+	// as it covers reaches the sun's drawn disc (their half widths added), with its middle nearest the sun's. Takes each body as the sky's list has it
+	// (StarSystem::SkyFrom, the farthest first; count of them, which the caller's array must hold), the sun's own place in the list (sunAt), its drawn
+	// width (degrees) and its distance (km). On a tie the first in the list wins, the farther, and the list's order is the same every frame, so the pick
+	// is too. Gives the body's place in the list, or -1 for none. A body whose numbers are not numbers, or endless, is passed over; a sun whose are, or
+	// one outside the list, gives none.
 	inline int CoveringBody(const CoverCandidate *bodies, int count, int sunAt, double sunWidth, double sunKm)
 	{
 		if (!bodies || sunAt < 0 || sunAt >= count || !(sunWidth > 0.0 && sunWidth < 1e30) || !(sunKm > 0.0 && sunKm < 1e300))
@@ -111,12 +117,11 @@ namespace EclipseSums
 		return best;
 	}
 
-	// THE LOOK'S PASS AFTER EVERY BODY ON THE SUN'S DISC (2026-12-08, a review on the card). The sky on a body's face over the sun's disc
-	// (underBody) is drawn by the look's pass, so the pass follows the body covering the sun most (coversMost), and every other body in front
-	// of the sun (inFrontOfSun: the sun's disc is in its numbers) whose drawn disc reaches the sun's: their middles apart, in degrees, under
-	// the body's drawn half-width and the sun's reach as drawn (to where its disc's soft edge starts) added. For any but the covering-most
-	// body the look's numbers are 0, so the pass adds only that sky, as the one pass did; where the two discs can't share a pixel it would add
-	// nothing and isn't drawn. Numbers that are not numbers, or endless, draw it: it never adds more than the one pass did
+	// THE LOOK'S PASS AFTER EVERY BODY ON THE SUN'S DISC. The sky on a body's face over the sun's disc (underBody) is drawn by the look's pass, so the
+	// pass follows the body covering the sun most (coversMost), and every other body in front of the sun (inFrontOfSun: the sun's disc is in its numbers)
+	// whose drawn disc reaches the sun's: their middles apart, in degrees, under the body's drawn half-width and the sun's reach as drawn (to where its
+	// disc's soft edge starts) added. For any but the covering-most body the look's numbers are 0, so the pass adds only that sky; where the two discs
+	// cannot share a pixel it would add nothing and is not drawn. Numbers that are not numbers, or endless, draw it: it never adds more than the one pass did
 	inline bool LookPassAfter(bool coversMost, bool inFrontOfSun, double apart, double bodyHalf, double sunReach)
 	{
 		if (coversMost)
@@ -134,16 +139,18 @@ namespace EclipseSums
 		return !real || apart < bodyHalf + sunReach;
 	}
 
-	// THE STARS' LIGHT LEFT: for count stars, each one's light on the map now (light: its share of the sun's, times what of its rays reach
-	// the map) and how much of it is covered (0 to 1), and its own colour. Gives the share of all their light left uncovered (1 when they give
-	// none: nothing to take), which the level's sky keeps, and the colour that light mixes to, its brightest part at 255 (0s for none).
-	// A light that is not a number, under 0 or past any real one (1e30) counts as none; a cover that is not a number as nothing covered, one over 1 as all of it
+	// The light of a system's stars that is left: share, 0 to 1, of all their light left uncovered; colour, the colour that light mixes to, its brightest
+	// part at 255 (0s for none).
 	struct LightLeft
 	{
 		double share;
 		int colour[3];
 	};
 
+	// THE STARS' LIGHT LEFT: for count stars, each one's light on the map now (light: its share of the sun's, times what of its rays reach the map), how much
+	// of it is covered (0 to 1) and its own colour. Gives the share of all their light left uncovered (1 when they give none: nothing to take), which the
+	// level's sky keeps, and the colour that light mixes to. A light that is not a number, under 0 or past any real one (1e30) counts as none; a cover
+	// that is not a number as nothing covered, one over 1 as all of it. The three arrays must hold count entries (the caller's).
 	inline LightLeft StarsLightLeft(const double *light, const double *covered, const int (*colours)[3], int count)
 	{
 		LightLeft left = { 1.0, { 0, 0, 0 } };
@@ -176,21 +183,14 @@ namespace EclipseSums
 		return left;
 	}
 
-	// THE NIGHT SKY'S STARS COME OUT BEHIND A BODY, AND AT DUSK, BY ONE SUM (added 2026-12-14 for the AvP port). Asked that day, relayed by
-	// the lead, in the words asked: "light from the sun* is an inverse function of the star's brightness", and, of a still where the stars were
-	// out beside a bright crescent of the sun: "I meant the stas should show after the sun is 10% (let's do 5%) behind the planet, stars are
-	// showing when the cool halo effect is still showing/disk is showing the inverse light of star rules apply only on sunrise/sunset and
-	// when the sun is fully behind (and 5% in) the planet", and then: "the stars should go fom 0 to 100% the moment they enter the disk (0%)
-	// and when they cross the 5% in (let's change to 10%) the are at 100% brightness". What the sums below make of that is OURS (the lead's
-	// reading and ours, 2026-12-14), each part named where it is written:
-	// - no stars while any of the star's drawn disc shows (as asked); they start the moment its drawn disc is whole inside the body's drawn disc
-	//   ("enter the disk (0%)", read as whole cover, the lead's reading), and are all out kStarsOutDeepest of the body's drawn radius
-	//   further in ("10%", read as a share of the body's radius, the lead's reading; drawn sizes, as the player sees them, the lead's
-	//   pick), on the same smoothstep as the dusk's (ours);
-	// - the sunset and the eclipse are one sum: the light left in the sky (the dusk's light, SunSums::Twilight, times the stars' light the
-	//   covers that count leave) gives how much of the stars show (StarsShownFor), as the inverse of that light. All of them show where the
-	//   dusk has lost as many decades as it has 3 degrees under (StarsFullDecades; the lead's pick of a fade "from 0 at the edge to full at
-	//   3 degrees deep", which made the old step at 3 degrees under a fade)
+	// THE NIGHT SKY'S STARS COME OUT BEHIND A BODY, AND AT DUSK, BY ONE SUM. The stars follow the inverse of the light left in the sky. All numbers are
+	// picked for the look:
+	// - no stars while any of the star's drawn disc shows; they start the moment its drawn disc is whole inside the body's drawn disc (read as whole
+	//   cover), and are all out kStarsOutDeepest of the body's drawn radius further in (a share of the body's radius; drawn sizes, as the player sees
+	//   them), on the same smoothstep as the dusk's;
+	// - the sunset and the eclipse are one sum: the light left in the sky (the dusk's light, SunSums::Twilight, times the stars' light the covers that
+	//   count leave) gives how much of the stars show (StarsShownFor), as the inverse of that light. All of them show where the dusk has lost as many
+	//   decades of light as it has 3 degrees under (StarsFullDecades: a fade from 0 at the edge to full at 3 degrees deep)
 	double const kStarsOutDeepest = 0.10;   // how deep, in the body's drawn radius, the cover alone takes the stars all the way out (the "10%" asked)
 
 	// How many decades of light the dusk has lost where all the stars show: 3 degrees under, half way to night (ours; about 1.3)

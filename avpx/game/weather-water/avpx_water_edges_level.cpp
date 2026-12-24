@@ -1,6 +1,10 @@
-// See avpx_water_edges.h: where AvPx's water meets THE LEVEL THAT'S LOADED, made at its start: the part that reads the game (its water surfaces,
-// the level's polygons as the alien ways list them, the level's sky) and writes the log. The rule itself, with no game state, is
-// avpx_water_edges.cpp, so a unit test and the level editor can reach it. Written 2026-12-05 for the AvP port.
+// avpx_water_edges_level.cpp: the game's half of the water's edges, made when a level starts, from the loaded level.
+//
+// WHAT IT IS FOR. The rule that works out where a water surface meets the walls, the roofs and the rooms (avpx_water_edges.cpp) has no game state,
+// so something has to hand it the game's facts: the water surfaces, the level's polygons as the alien ways list them, the doors in their shut
+// places and the level's sky. This file does that once at a level's start, keeps the answers for the drawing (AvPxWaterEdgesMade), plans the
+// water's stream from them (AvPxWater_PlanStream) and writes one log line a surface, so that a run shows what was made. A level whose polygons
+// cannot be listed gets no edges, and its water is drawn as if it had no walls. READ FIRST: AvPxWater_BuildEdges.
 
 #include "3dc.h"
 #include "module.h"
@@ -21,11 +25,16 @@
 #include <map>
 #include <string>
 
+// The level's edges: one AvPxWaterEdges for each water surface, in the surfaces' order. Made at a level's start by AvPxWater_BuildEdges (which empties
+// it first); read by the stream's plan and the drawing.
 std::vector<AvPxWaterEdges> AvPxWaterEdgesMade;
+// Whether -renderwaterdump was asked (winmain.cpp, a test build's look): then each surface's lines, calm and rooms are also written to the log.
 bool AvPxWaterEdges_DumpAsked = false;
 
+// Helpers of the level's part, private to this file: a clock reading, the hex rows and the picture of the doors' columns for the dump.
 namespace
 {
+	// Milliseconds from the tick count started to now, given the ticks in a second.
 	double WaterMsSince(int64_t const started, int64_t const perSecond)
 	{
 		int64_t ended;
@@ -195,6 +204,9 @@ namespace
 	}
 }
 
+// At a level's start (game.cpp, right after the rain's roof maps): works out the edges of every water surface (at most kAvPxWaterMostSurfaces) from
+// the loaded level and keeps them in AvPxWaterEdgesMade. It lists the level's polygons, finds the doors' moving faces at their shut places and the
+// level's sky, calls AvPxWaterEdges_Make for each surface and logs one line a surface. A level whose polygons cannot be listed gets none, with a log line.
 void AvPxWater_BuildEdges()
 {
 	AvPxWaterEdgesMade.clear();
@@ -365,9 +377,12 @@ void AvPxWater_BuildEdges()
 // THE STREAM'S PLAN (avpx_water_stream.h), made right after the edges at the level's start (game.cpp): which buffer each tile of each surface reads,
 // and one log line saying how many tiles have a buffer of their own, how many share one, how many read the neutral one (and how many of those are past
 // a cap), and what the buffers take on the card
+// The plan itself (written at a level's start, read by the card) and how many plans have been made, so the card knows a new one from the last.
 AvPxWaterStreamPlan AvPxWaterStreamPlanMade;
 long long AvPxWaterStreamPlanCount = 0;
 
+// Surface s as the card draws it (its rectangle, square and tile counts), or all 0 for a surface number outside the level's (below 0, at the surface
+// count or at kAvPxWaterMostSurfaces).
 AvPxWaterStreamSurface AvPxWater_StreamSurfaceOf(int s)
 {
 	AvPxWaterStreamSurface drawn;
@@ -389,6 +404,8 @@ AvPxWaterStreamSurface AvPxWater_StreamSurfaceOf(int s)
 	return drawn;
 }
 
+// At a level's start, right after the edges: plans which tile of each surface reads which buffer (AvPxWaterStream_Plan) and writes one log line with the
+// counts; nothing is said for a level with no water.
 void AvPxWater_PlanStream()
 {
 	int const count = AvPxWaterSurfaceCount < 0 ? 0 : (AvPxWaterSurfaceCount < kAvPxWaterMostSurfaces ? AvPxWaterSurfaceCount : kAvPxWaterMostSurfaces);
