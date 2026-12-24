@@ -3553,7 +3553,9 @@ void Remove_Delta_Sequence(HMODELCONTROLLER *controller, char *id)
 	}
 }
 
-DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+// A new delta sequence named by idLength bytes of idText, copied with a 0 of its own (no string function runs on idText): the one body of both Add_Delta_Sequence's
+// (modified 2026-12-22 for the AvP port, so a name taken out of a save is copied by its length; the game's own names go through the char * one, as before)
+static DELTA_CONTROLLER *AddDeltaSequenceNamed(HMODELCONTROLLER *controller, const char *idText, size_t idLength, int sequence_type, int sub_sequence, int seconds_for_sequence)
 {
 	KEYFRAME_DATA *sequence_start;
 	SEQUENCE *this_sequence;
@@ -3563,8 +3565,9 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	GLOBALASSERT(delta_controller);
 	delta_controller->next_controller = controller->Deltas;
 	controller->Deltas = delta_controller;
-	delta_controller->id = (char *)AllocateMem(strlen(id) + 1);
-	strcpy(delta_controller->id, id);
+	delta_controller->id = (char *)AllocateMem(idLength + 1);
+	memcpy(delta_controller->id, idText, idLength);
+	delta_controller->id[idLength] = 0;
 	delta_controller->sequence_type = sequence_type;
 	delta_controller->sub_sequence = sub_sequence;
 	delta_controller->timer = 0;
@@ -3602,6 +3605,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	}
 
 	return delta_controller;
+}
+
+DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+{
+	return AddDeltaSequenceNamed(controller, id, strlen(id), sequence_type, sub_sequence, seconds_for_sequence);
 }
 
 	void Start_Delta_Sequence(DELTA_CONTROLLER *delta_controller, int sequence_type, int sub_sequence, int seconds_for_sequence)
@@ -4987,6 +4995,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int root_section_id;
 
 	} HIERARCHY_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_SAVE_BLOCK) == 76, "HIERARCHY_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its flags are one unit of bit-fields, 4 bytes, at 68, before root_section_id.
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, Computed_Position) == 36, "HIERARCHY_SAVE_BLOCK: Computed_Position is at 36 in the file");
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, AT_sequence_timer) == 64, "HIERARCHY_SAVE_BLOCK: AT_sequence_timer is at 64 in the file");
+	static_assert(offsetof(HIERARCHY_SAVE_BLOCK, root_section_id) == 72, "HIERARCHY_SAVE_BLOCK: root_section_id is at 72 in the file");
 
 
 	//defines for load/save macros
@@ -4998,8 +5011,8 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 	{
 		SECTION *root_section;
 		SECTION *whole_model;
-		const char *Rif_Name;
-		const char *Hierarchy_Name;
+		SaveName Rif_Name;
+		SaveName Hierarchy_Name;
 		HIERARCHY_SAVE_BLOCK *block = (HIERARCHY_SAVE_BLOCK *) header;
 
 		//the block and both names after it must lie inside the block's size (it comes from the save file)
@@ -5014,24 +5027,18 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			return;
 		}
 
-		//get the names from just after the block
+		//THE TWO NAMES just after the block, the model's and then its file's, each TAKEN with its length (save_checks.h: changed 2026-12-22 for the AvP port,
+		//from a memchr here and a strcmp further down): each from the bytes left in the block after the one before it, refused in words when its 0 isn't
+		//among them. From here on they are compared and passed on by their length, never read as strings out of the save
 		{
-			char *buffer = (char *) header;
-			char *blockEnd = buffer + header->size;
-			char *nameEnd;
-			buffer += sizeof(*block);
-			nameEnd = (char *) memchr(buffer, 0, blockEnd - buffer);
-			if (!nameEnd)
+			const char *const names = (const char *) header + sizeof(*block);
+			size_t const room = (size_t) header->size - sizeof(*block);
+
+			if (!Save_TakeName(names, room, &Hierarchy_Name) ||
+				!Save_TakeName(names + Hierarchy_Name.length + 1, room - Hierarchy_Name.length - 1, &Rif_Name))
 			{
 				return;
 			}
-			Hierarchy_Name = buffer;
-			buffer = nameEnd + 1;
-			if (!memchr(buffer, 0, blockEnd - buffer))
-			{
-				return;
-			}
-			Rif_Name = buffer;
 		}
 		{
 			BOOL needToCreateHModel = FALSE;
@@ -5039,7 +5046,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			//make sure that the initial model has been set up , and is using the correct hierarchy
 			if (controller->Root_Section)
 			{
-				if (strcmp(Rif_Name, controller->Root_Section->Rif_Name) || strcmp(Hierarchy_Name, controller->Root_Section->Hierarchy_Name))
+				if (!SaveName_Is(Rif_Name, controller->Root_Section->Rif_Name) || !SaveName_Is(Hierarchy_Name, controller->Root_Section->Hierarchy_Name))
 				{
 					needToCreateHModel = TRUE;
 				}
@@ -5057,7 +5064,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 			if (needToCreateHModel)
 			{
 				extern SECTION *GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
-				whole_model = GetNamedHierarchyFromLibrary(Rif_Name, Hierarchy_Name);
+				//the library gets its own copies of the two names, each ended by the length it was taken with
+				std::string const rifName(Rif_Name.text, Rif_Name.length);
+				std::string const hierarchyName(Hierarchy_Name.text, Hierarchy_Name.length);
+				whole_model = GetNamedHierarchyFromLibrary(rifName.c_str(), hierarchyName.c_str());
 
 				if (!whole_model)
 				{
@@ -5081,7 +5091,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 				*/
 				if (controller->Root_Section)
 				{
-					if (root_section != whole_model || _stricmp(Rif_Name, controller->Root_Section->Rif_Name) != 0)
+					if (root_section != whole_model || !SaveName_IsIgnoringCase(Rif_Name, controller->Root_Section->Rif_Name))
 					{
 						return;
 					}
@@ -5216,28 +5226,53 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int Active: 1;
 
 	} HIERARCHY_DELTA_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_DELTA_SAVE_BLOCK) == 36, "HIERARCHY_DELTA_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its three flags are one unit of bit-fields, 4 bytes, at 32, the last thing in it (the size says so).
+	static_assert(offsetof(HIERARCHY_DELTA_SAVE_BLOCK, timer_increment) == 28, "HIERARCHY_DELTA_SAVE_BLOCK: timer_increment is at 28 in the file");
 
 #undef SAVELOAD_BEHAV
 	//defines for load/save macros
 #define SAVELOAD_BEHAV delta
 
+// A delta sequence named by a name taken out of a save (save_checks.h, SaveName): looked up by the name's length (SaveName_Is), and added with the name copied by its
+// length and a 0 of its own, so no string function runs on a save's bytes (added 2026-12-22 for the AvP port; the game's own names keep the char * versions)
+DELTA_CONTROLLER *Get_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id)
+{
+	for (DELTA_CONTROLLER *delta_controller = controller->Deltas; delta_controller; delta_controller = delta_controller->next_controller)
+	{
+		if (SaveName_Is(id, delta_controller->id))
+		{
+			return delta_controller;
+		}
+	}
+
+	return NULL;
+}
+
+DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, const SaveName &id, int sequence_type, int sub_sequence, int seconds_for_sequence)
+{
+	return AddDeltaSequenceNamed(controller, id.text, id.length, sequence_type, sub_sequence, seconds_for_sequence);
+}
+
 	static void LoadHierarchyDelta(SAVE_BLOCK_HEADER *header, HMODELCONTROLLER *controller)
 	{
 		DELTA_CONTROLLER *delta;
 		HIERARCHY_DELTA_SAVE_BLOCK *block = (HIERARCHY_DELTA_SAVE_BLOCK *) header;
-		char *name = (char *)(block + 1);
+		SaveName id;
 
-		//the block and the name after it must lie inside the block's size (it comes from the save file)
-		if (header->size <= (int)sizeof(*block) || !memchr(name, 0, header->size - sizeof(*block)))
+		//the block and the name after it must lie inside the block's size (it comes from the save file): the name is taken once, with its length, and only
+		//that is used from here on (save_checks.h, Save_TakeName; modified 2026-12-22 for the AvP port: it was looked for with memchr, then used as a string)
+		if (header->size <= (int)sizeof(*block) || !Save_TakeName((const char *)(block + 1), header->size - sizeof(*block), &id))
 		{
 			return;
 		}
 
-		delta = Get_Delta_Sequence(controller, name);
+		//a delta of that name is used again if the controller has one already: a load never makes a second one, so a repeat load stores nothing twice
+		delta = Get_Delta_Sequence(controller, id);
 
 		if (!delta)
 		{
-			delta = Add_Delta_Sequence(controller, name, block->sequence_type, block->sub_sequence, block->seconds_for_sequence);
+			delta = Add_Delta_Sequence(controller, id, block->sequence_type, block->sub_sequence, block->seconds_for_sequence);
 		}
 
 		COPYELEMENT_LOAD(timer)
@@ -5308,6 +5343,11 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int replacement_id;
 
 	} HIERARCHY_SECTION_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_SECTION_SAVE_BLOCK) == 168, "HIERARCHY_SECTION_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its damage block is 16 bytes (hmodel.h), with two units of bit-fields of its own.
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, current_damage) == 120, "HIERARCHY_SECTION_SAVE_BLOCK: current_damage is at 120 in the file");
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, accumulated_timer) == 136, "HIERARCHY_SECTION_SAVE_BLOCK: accumulated_timer is at 136 in the file");
+	static_assert(offsetof(HIERARCHY_SECTION_SAVE_BLOCK, replacement_id) == 164, "HIERARCHY_SECTION_SAVE_BLOCK: replacement_id is at 164 in the file");
 
 
 #undef SAVELOAD_BEHAV
@@ -5584,7 +5624,7 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		COPYELEMENT_SAVE(Last_World_Offset);
 		COPYELEMENT_SAVE(RelSecMat);
 		COPYELEMENT_SAVE(SecMat);
-		COPYELEMENT_SAVE(current_damage);
+		Save_PutDamageBlock(&block->current_damage, &section->current_damage);   // member by member: no bit that isn't one reaches the file (save_checks.h, added 2026-12-22 for the AvP port)
 		COPYELEMENT_SAVE(accumulated_timer);
 		COPYELEMENT_SAVE(freezeframe_timer);
 		COPYELEMENT_SAVE(lastframe_timer);
@@ -5651,6 +5691,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		int NextDecalToUse;
 		OBJECT_DECAL Decals[MAX_NO_OF_DECALS_PER_HIERARCHICAL_SECTION];
 	} HIERARCHY_DECAL_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_DECAL_SAVE_BLOCK) == 1040, "HIERARCHY_DECAL_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). The decals are a row of OBJECT_DECAL, 1024 bytes.
+	static_assert(offsetof(HIERARCHY_DECAL_SAVE_BLOCK, NumberOfDecals) == 8, "HIERARCHY_DECAL_SAVE_BLOCK: NumberOfDecals is at 8 in the file");
+	static_assert(offsetof(HIERARCHY_DECAL_SAVE_BLOCK, Decals) == 16, "HIERARCHY_DECAL_SAVE_BLOCK: Decals is at 16 in the file");
 
 
 	static void LoadHierarchySectionDecals(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
@@ -5751,6 +5795,10 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		unsigned int Tweening: 1;
 
 	} HIERARCHY_TWEEN_SAVE_BLOCK;
+	static_assert(sizeof(HIERARCHY_TWEEN_SAVE_BLOCK) == 92, "HIERARCHY_TWEEN_SAVE_BLOCK is kept in a file: its size is part of the format, and it holds no pointer and no long, so it is the same on every build");
+	// Where its members sit is the same on every build too (measured 2026-12-22: MSVC x86 and x64, GCC -m32 and -m64). Its flags are one unit of bit-fields, 4 bytes, at 88, the last thing in it (the size says so).
+	static_assert(offsetof(HIERARCHY_TWEEN_SAVE_BLOCK, omega) == 76, "HIERARCHY_TWEEN_SAVE_BLOCK: omega is at 76 in the file");
+	static_assert(offsetof(HIERARCHY_TWEEN_SAVE_BLOCK, oneovertweeninglength) == 84, "HIERARCHY_TWEEN_SAVE_BLOCK: oneovertweeninglength is at 84 in the file");
 
 	static void LoadHierarchySectionTween(SAVE_BLOCK_HEADER *header, SECTION_DATA *section)
 	{

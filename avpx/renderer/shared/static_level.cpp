@@ -31,6 +31,7 @@
 #include "surface_tangent.h"
 #include "polygon_facing.h"
 #include "texel_centre.h"
+#include "real_numbers.h"   // IsRealNumber: a level's number told by its bits before it is compared
 
 #include <math.h>
 #include <string.h>
@@ -86,10 +87,11 @@ static bool ComesBefore(const PolygonToPlace &a, const PolygonToPlace &b)
 	return a.polygonNumber < b.polygonNumber;
 }
 
-// A real number of a sensible size. A number that isn't real fails this too, because comparing one with anything is false.
+// A real number of a sensible size. The bits say first whether it is a number at all (real_numbers.h): under the game's release flags the 64-bit
+// compiler made "fabsf(number) <= kLargestNumber" true for a number that is none, and a level's polygon with such a tangent or normal was kept
 static inline bool IsSensible(float number)
 {
-	return fabsf(number) <= kLargestNumber;
+	return IsRealNumber(number) && fabsf(number) <= kLargestNumber;
 }
 
 static bool Refuse(StaticLevelData *data, const char *why, int module, int polygon)

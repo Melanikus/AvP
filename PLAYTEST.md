@@ -16,19 +16,19 @@ download it from any site.
 **GOG:** we've never tried a GOG copy, so we can't tell you where its files go. If you try one, tell us what you find.
 
 ## 1. Check the download
-From the release page, download `AvP-<version>-windows-x86.zip` and `SHA256SUMS`, into the same folder. An alpha's version ends in
-`-alpha.` and its number, such as `AvP-1.0.0-alpha.0-windows-x86.zip`, and the highest number is the newest. A version's alphas come
+From the release page, download the zip for your game (`AvPx-<label>-win-x64-DirectX9.zip`, or `AvPx-<label>-win-x64-OpenGL.zip`) and `SHA256SUMS`, into the
+same folder. The label is the version, or for an alpha or a beta its name and number, such as `AvPx-alpha0-win-x64-DirectX9.zip` for `1.0.0-alpha.0`, and the
+highest number is the newest. An alpha's version ends in `-alpha.` and its number. A version's alphas come
 first, then its betas (`-beta.` and a number), then the version itself. The release page also links VirusTotal's report on the zip.
 
 1. **The zip is what the release says.** In PowerShell, in that folder:
    ```powershell
-   $hash, $name = (Get-Content SHA256SUMS) -split '  ', 2
-   if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash.ToLower() -eq $hash) { "SAME: $name" } else { "DIFFERENT: $name" }
+   foreach ($line in Get-Content SHA256SUMS) { $hash, $name = $line -split '  ', 2; if (Test-Path -LiteralPath $name) { if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash.ToLower() -eq $hash) { "SAME: $name" } else { "DIFFERENT: $name" } } }
    ```
    `DIFFERENT` means don't use it.
 2. **GitHub built it, from this repository's release workflow.** With the GitHub CLI (`gh`), signed in with `gh auth login`:
    ```
-   gh attestation verify AvP-<version>-windows-x86.zip --repo Melanikus/AvP
+   gh attestation verify AvPx-<label>-win-x64-DirectX9.zip --repo Melanikus/AvP
    ```
    It should finish by saying the verification succeeded, naming `Melanikus/AvP` and `.github/workflows/release.yml`. If it
    reports a failure or names anything else, don't use the download, and tell us.
@@ -112,14 +112,14 @@ This build doesn't read one either: a `servers.cfg` added by hand changes nothin
   - `3`: the real light and the painted lamp at full.
   Please try the lamp in a dark room with each.
 - **The shoulder lamp's light, as numbers,** in the console, for this run only and in single player only. Each one on its own says
-  what it is now. As built they're the lamp of 2026-11-05:
+  what it is now. The number in brackets is what the game starts with:
   - `LAMPSTRENGTH`: how strong the real light is, from 0.1 to 4 (2.2);
-  - `LAMPHALFDISTANCE`: how far away its light has fallen to half, in millimetres, from 1000 to 20000 (9000);
-  - `LAMPCONE`: how wide it is, inside then outside, as in `LAMPCONE 0.90 0.86`. Smaller is wider, and outside has to be 0.01 or
+  - `LAMPHALFDISTANCE`: how far away its light has fallen to half, in millimetres, from 1000 to 20000 (5000);
+  - `LAMPCONE`: how wide it is, inside then outside, as in `LAMPCONE 0.90 0.86` (0.98 0.94). Smaller is wider, and outside has to be 0.01 or
     more below inside;
-  - `LAMPSPILL`: the faint spill around its beam, from 0 to 0.5 (0, none);
-  - `LAMPSHOULDER`: where the painted cone starts on the screen, across then down, each from -0.5 to 1.5, as in `LAMPSHOULDER 1 -0.1`;
-  - `LAMPSPOTHALFDISTANCE`: how the painted spot's light falls away with distance: 0 for no fall (as built), or 1000 to 20000
+  - `LAMPSPILL`: the faint spill around its beam, from 0 to 0.5 (0.05);
+  - `LAMPSHOULDER`: where the painted cone starts on the screen, across then down, each from -0.5 to 1.5 (1 -0.1);
+  - `LAMPSPOTHALFDISTANCE`: how the painted spot's light falls away with distance: 0 for no fall (as built, 0), or 1000 to 20000
     millimetres.
 
   The first four need the lamp to be a real light (a Per-pixel or Relief map choice of Rendering, and Shadows on), and they change

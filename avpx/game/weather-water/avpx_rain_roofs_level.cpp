@@ -296,6 +296,71 @@ std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<A
 	return list;
 }
 
+// A MODULE'S LID COVERS NOTHING (asked for in these words, relayed 2026-12-23: "the "module height" little triangles", "Rain should ignore backfacing polygons on
+// the roof", "they set the "height" of an otherwise flat module"). The level's makers put small faces looking down at a flat outdoor module's box top, only to give
+// the module its height. The build-up's line from the sky has always gone on past such a lid (AvPxBuildUp_IsModuleLid: its rule, and the one test), so it rains
+// and snows on the ground under it. The cut took every drawn face that is not upright as a cover, the lid too, and cut its shadow out of the ground that is DRAWN:
+// snow and water that the build-up holds there were not shown. A run counted them on one level: 15 lids among 1155 covers, 170 m2 seen from above, 30 of the 874
+// cuts. So the lids are taken out of the cut's covers here, by the build-up's own test, before anything is cut: the two read the sky the same way.
+// A REAL roof seen from behind is no lid (it does not lie on a weathered module's box top) and covers as before.
+// A LID TAKEN OUT, kept to be said in the log, so a run can stand under one (the largest kLidsSaid of a cut; its middle seen from above, its height there, what it
+// covered). The places come from the level's whole-number corners, so they are inside the level's box
+struct LidTakenOut
+{
+	float x, y, z;
+	double area;   // mm2, seen from above
+};
+
+static size_t const kLidsSaid = 8;
+
+// Gives back how many were taken out; *area gets what they covered seen from above (mm2), *lookDown how many of all the covers look down, and *said (when given)
+// the largest kLidsSaid of them, the largest first
+static long long TakeOutModuleLids(std::vector<SnowArea::Occluder> *occluders, double *area, long long *lookDown, std::vector<LidTakenOut> *said = nullptr)
+{
+	size_t kept = 0;
+	long long lids = 0;
+
+	*area = 0.0;
+	*lookDown = 0;
+
+	for (size_t k = 0; k < occluders->size(); k++)
+	{
+		SnowArea::Occluder &o = (*occluders)[k];
+		float const mx = 0.5f * (o.low[0] + o.high[0]), mz = 0.5f * (o.low[1] + o.high[1]);
+
+		*lookDown += o.up < 0.0f ? 1 : 0;
+
+		if (o.up < 0.0f && AvPxBuildUp_IsModuleLid((double)mx, (double)mz, (double)SnowArea::OccluderY(o, mx, mz), false))
+		{
+			lids++;
+			*area += (double)o.area;
+
+			if (said)
+			{
+				said->push_back({ mx, SnowArea::OccluderY(o, mx, mz), mz, (double)o.area });
+				std::sort(said->begin(), said->end(), [](LidTakenOut const &a, LidTakenOut const &b) { return a.area > b.area; });
+
+				if (said->size() > kLidsSaid)
+				{
+					said->resize(kLidsSaid);
+				}
+			}
+
+			continue;
+		}
+
+		if (kept != k)
+		{
+			(*occluders)[kept] = std::move(o);
+		}
+
+		kept++;
+	}
+
+	occluders->resize(kept);
+	return lids;
+}
+
 // The cut of some floors against a level list of the caller's (see snow_area.h). Nothing global is changed.
 bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<AlienWaysPolygon> &level, SnowArea::Area *out)
 {
@@ -315,6 +380,11 @@ bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<Al
 	SnowArea::Stats stats;
 
 	SnowArea::MakeOccluders(level, nullptr, &occluders, &stats);
+
+	double lidArea = 0.0;
+	long long lookDown = 0;
+
+	TakeOutModuleLids(&occluders, &lidArea, &lookDown);   // (a module's lid covers nothing, here as in the whole cut)
 	SnowArea::Build(source->floors, source->floorCount, occluders, out, &stats, &floors);
 
 	LogString("AvPx snow cut: " + std::to_string(floors.size()) + " floors cut against a list of " + std::to_string(level.size()) + " polygons (" + std::to_string(occluders.size()) + " over them): " + std::to_string(stats.cutFloors) +
@@ -483,6 +553,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 	int snapped = 0, own = 0, leftOut = 0, badPlace = 0, badLength = 0, badFall = 0, noFloor = 0, offACeilingsBack = 0, ontoACeilingsBack = 0;
 	bool const waterVeils = AvPxCardWater_On();   // the lips hang veils of the card's water (snow's streams off a roof are left as they are)
 	int streaming = 0, notStreaming = 0, noEdgeGround = 0, pastFlare = 0;   // the hard angles (dropsAway), and the lips found past closed cells, for the log
+	int onARock = 0;   // the hard angles that lie on a boulder (snow_stream.h NO VEIL ON A ROCK), for the log
 	int walkFound = 0, walkStartOff = 0, walkNoFall = 0, walkKerb = 0;       // the edge walk (snow_stream.h), for the log: edges found, starts off the high ground, no passing fall, of those with a fall the test refused
 	const float kStreamClear = 300.0f;   // mm (ours): how far past the low cell's middle the fall off a flared top lands
 	const float kEdgeIn = 20.0f;     // mm: an own stretch's edge height is the high floor's, found this far in from the cell's side
@@ -699,6 +770,18 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		noEdgeGround += (lip.walked > 0 || edgeFound) ? 0 : 1;
 		pastFlare += lip.walked > 0 ? 1 : 0;
 
+		// NO VEIL ON A ROCK (snow_stream.h): asked at the edge (the stretch's middle, at the edge's own height) and at the high cell's own ground (its middle, where
+		// the build-up took its height: a lip whose high cell lies on the rock's face has its stretch on the cell's side, which can hang well off the face)
+		if (r.dropsAway)
+		{
+			double const highMidX = (double)hm.originX + ((double)(lip.highCell % hm.cellsX) + 0.5) * (double)hm.cellSize;
+			double const highMidZ = (double)hm.originZ + ((double)(lip.highCell / hm.cellsX) + 0.5) * (double)hm.cellSize;
+
+			r.onARock = (AvPxBuildUp_RockNear((double)midX, edgeY, (double)midZ, (double)kAvPxSnowStreamRockReach) ||
+			             AvPxBuildUp_RockNear(highMidX, (double)lip.y, highMidZ, (double)kAvPxSnowStreamRockReach)) ? 1 : 0;
+			onARock += r.onARock;
+		}
+
 		out.push_back(r);
 		streaming += r.dropsAway ? 1 : 0;
 		notStreaming += r.dropsAway ? 0 : 1;
@@ -711,7 +794,8 @@ static void MakeStreamLips(FloodSnowSource const *source)
 
 	LogString("AvPx snow stream: hard angles (the ground " + std::to_string(kAvPxEdgeLookOut) + " mm out at least " + std::to_string(kAvPxEdgeDropsFrom) + " mm below the edge's own height): " +
 	          std::to_string(streaming) + " lips stream, " + std::to_string(notStreaming) + " don't (" + std::to_string(noEdgeGround) + " of them with no ground found at the edge); " + std::to_string(pastFlare) +
-	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in");
+	          " of those streaming found past closed cells (off a top whose sides flare out), each drifting out to the cell it lands in; " + std::to_string(onARock) +
+	          " of those streaming lie within " + std::to_string((int)kAvPxSnowStreamRockReach) + " mm of a boulder's face: its snow is the rock's sheet, no curtain");
 
 	LogString("AvPx snow stream: the edge walk: " + std::to_string(walkFound) + " lips found their edge inside the cell, " + std::to_string(walkStartOff) + " started off the high ground, " +
 	          std::to_string(walkNoFall) + " found no passing fall (" + std::to_string(walkKerb) + " of those met a fall the hard-angle test refused)");
@@ -852,6 +936,28 @@ void AvPxSnowCut_Make()
 	SnowArea::Stats stats;
 
 	SnowArea::MakeOccluders(skyPolygons, skyHaveDoorFaces ? &skyDoorFaces : nullptr, &occluders, &stats);
+
+	// a module's lid covers nothing (TakeOutModuleLids says why): out of the covers before anything is cut
+	{
+		size_t const made = occluders.size();
+		double lidArea = 0.0;
+		long long lookDown = 0;
+		std::vector<LidTakenOut> said;
+		long long const lids = TakeOutModuleLids(&occluders, &lidArea, &lookDown, &said);
+
+		LogString("AvPx snow cut: of " + std::to_string(made) + " faces that could cover the ground, " + std::to_string(lookDown) + " look down (met from behind by the sky), and " + std::to_string(lids)
+			+ " of those are a module's lid by the build-up's rule (on a weathered module's box top), " + std::to_string((long long)(lidArea / 1.0e6))
+			+ " m2 seen from above: taken out, they cover nothing, as the build-up's line from the sky passes them");
+
+		for (LidTakenOut const &lid : said)
+		{
+			long long const tenths = (long long)(lid.area / 1.0e5);   // tenths of a m2
+
+			LogString("AvPx snow cut: a module's lid taken out (the largest first, at most " + std::to_string(kLidsSaid) + "): its middle at " + std::to_string((long long)lid.x) + " " +
+			          std::to_string((long long)lid.y) + " " + std::to_string((long long)lid.z) + " (x, y, z; y grows down), covering " + std::to_string(tenths / 10) + "." +
+			          std::to_string(tenths % 10) + " m2 seen from above");
+		}
+	}
 
 	// WHAT CUTS THE FLOORS BY A DOOR: the box of every polygon that carries a door's number (the moving faces of a morph door); every floor whose box meets it is a floor of a door, and each
 	// cut of one (or by one) is noted: which floor, which occluder (its place in the level's list, its door number, its corners' y), where, and the two y's there
@@ -1387,6 +1493,37 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.outlineEdges) + " open edges (" + std::to_string((long long)(fine.outlineMm / 1000.0)) + " m), every corner's v measured to them, the snow on them lying on its floor; " +
 	          std::to_string(fine.wallFootEdges) + " open edges at the foot of a wall " + std::to_string((int)FloodSnow::kWallHidesSnowFrom) + " mm or taller keep the snow's height (" +
 	          (AvPxSnowWallFoot_Keep() ? "-rendersnowwallfoot=keep" : "-rendersnowwallfoot=end: none kept") + ")");
+
+	// THE ROCK, MEASURED (flood_snow_view.h SnowFineStats says what each count is): whether the rock's corners lie off their own faces as they are made (the
+	// plane read at a place outside the face, or a face that is no plane), or are moved off them later, or triangles join a rock's face to something else
+	// across the air; with the worst few of each, so a run can go and look
+	LogString("AvPx snow cut: the rock, measured: " + std::to_string(fine.rockCorners) + " corners made on rock faces, " + std::to_string(fine.rockOffMade) + " of them more than " +
+	          std::to_string((int)FloodSnow::kRockOffMm) + " mm above or below their own face as made, " + std::to_string(fine.rockOffAtEnd) + " in the finished mesh; " +
+	          std::to_string(fine.rockSpanTriangles) + " triangles reach from a rock's corner to another floor's or a later pass's over more than " + std::to_string((int)FloodSnow::kRockSpanMm) + " mm of height");
+
+	for (int k = 0; k < FloodSnow::SnowFineStats::kRockWorst; k++)
+	{
+		for (int which = 0; which < 2; which++)
+		{
+			float const *const row = which == 0 ? fine.rockMadeWorst[k] : fine.rockEndWorst[k];
+
+			if (row[0] > 0.0f)
+			{
+				LogString(std::string("AvPx snow cut: a rock corner off its face ") + (which == 0 ? "as made" : "in the finished mesh") + ": " + std::to_string((int)row[0]) + " mm, floor " +
+				          std::to_string((int)row[1]) + ", at " + std::to_string((int)row[2]) + " " + std::to_string((int)row[3]) + " " + std::to_string((int)row[4]) + ", its face from y " +
+				          std::to_string((int)row[5]) + " (highest) to " + std::to_string((int)row[6]) + " (lowest)");
+			}
+		}
+
+		float const *const span = fine.rockSpanWorst[k];
+
+		if (span[0] > 0.0f)
+		{
+			LogString("AvPx snow cut: a triangle off a rock's face: " + std::to_string((int)span[0]) + " mm of height, corners " + std::to_string((int)span[1]) + " " + std::to_string((int)span[2]) + " " +
+			          std::to_string((int)span[3]) + ", " + std::to_string((int)span[4]) + " " + std::to_string((int)span[5]) + " " + std::to_string((int)span[6]) + ", " + std::to_string((int)span[7]) + " " +
+			          std::to_string((int)span[8]) + " " + std::to_string((int)span[9]));
+		}
+	}
 
 	// THE WINDING, for the snow's culling (snow_cover.h AvPxSnowCull_Mode): the skirts of the steps are made facing the low side (flood_snow_view.h JoinSteps), and the level's own up-facing floors are
 	// counted by how they turn seen from above (the cut's pieces always turn positive), so a run says whether the ground is wound as the level's own floors are

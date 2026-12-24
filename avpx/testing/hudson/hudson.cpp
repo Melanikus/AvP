@@ -446,6 +446,10 @@ static const char *saveSaid = "not-yet";
 static char saveFileName[MAX_PATH] = { 0 };
 // loadat= (LoadIfItIsTime): what came of the load, for the result (AvP #419; added 2026-12-08 for the AvP port)
 static const char *loadSaid = "not-yet";
+// saveafterload= (SaveAfterLoadIfItIsTime): what came of the second save and its file's name, and when loadat='s load ended (added 2026-12-22 for the AvP port)
+static const char *saveAfterLoadSaid = "not-yet";
+static char saveAfterLoadFileName[MAX_PATH] = { 0 };
+static DWORD loadEndedAt = 0;
 static int wantedX = 0;
 static int wantedZ = 0;
 static int framesInThisStage = 0;
@@ -790,6 +794,12 @@ static void WriteResult(const char *howItEnded, int code)
 		if (plan.loadAtSeconds != 0)
 		{
 			fprintf(file, "load=%s\n", loadSaid);
+		}
+
+		// saveafterload=: whether the second save was written after the load, and its file (SaveAfterLoadIfItIsTime), only in a run that asked
+		if (plan.saveAfterLoadSeconds != 0)
+		{
+			fprintf(file, "saveafterload=%s saveafterload_file=%s\n", saveAfterLoadSaid, saveAfterLoadFileName[0] ? saveAfterLoadFileName : "none");
 		}
 
 		// Always, like the lamp's. shadow_light_frames says whether it means anything: with shadows off, the shadow pass never ran.
@@ -6938,6 +6948,68 @@ static void DieIfItIsTime()
 extern void QuickSave();
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
 
+// THE SLOT'S FILE, LOOKED AT (save= and saveafterload=; moved out of SaveIfItIsTime 2026-12-22, unchanged): after a save request is carried out, the slot's file is
+// read as the game's own loader reads a save slot (menus.cpp: the main header's type and size, and "AVPSAVE0"), and its name's last part kept, letters only. The
+// answer is one of SaveIfItIsTime's list above (no-file-name, written, not-a-save, new-file-left, not-written).
+static const char *SaveSlotFileSaid(int slot, char *fileName, size_t fileNameSize)
+{
+	char path[MAX_PATH] = { 0 };
+
+	if (!GetFilenameForSaveSlot(slot, path) || path[0] == 0)
+	{
+		return "no-file-name";
+	}
+
+	// Its last part only: the folders before it are the player's, their Windows user name among them. The game writes this path with '/'
+	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01, Frost:
+	// with only '\\' looked for, the whole path went into the result)
+	const char *lastPart = path;
+
+	for (const char *letter = path; *letter; letter++)
+	{
+		if (*letter == '\\' || *letter == '/')
+		{
+			lastPart = letter + 1;
+		}
+	}
+
+	memset(fileName, 0, fileNameSize);
+	strncpy(fileName, lastPart, fileNameSize - 1);
+
+	// The name holds the profile's, which comes from language.txt's "New Profile" in a run's empty folder: game data, so outside input. It goes
+	// into the result's key=value line and the log only as letters, digits, '.', '-' and '_', anything else (a space included) as '_'
+	for (char *letter = fileName; *letter; letter++)
+	{
+		unsigned char const c = (unsigned char)*letter;
+
+		if (!(isalnum(c) && c < 128) && c != '.' && c != '-' && c != '_')
+		{
+			*letter = '_';
+		}
+	}
+
+	// Its first block, read as itself (a link put at the name is read as the link, never followed), and checked as the loader checks it
+	bool there = false, theGamesOwn = false;
+	HANDLE const saved = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+
+	if (saved != INVALID_HANDLE_VALUE)
+	{
+		LEVEL_SAVE_BLOCK block;
+		DWORD got = 0;
+
+		there = true;
+		// a stock level's first block, or a custom map's (AVPSAVE1, the map's name after the same numbers: AvP #419, 2026-12-08)
+		theGamesOwn = ReadFile(saved, &block, sizeof(block), &got, NULL) && got == sizeof(block) && block.header.type == SaveBlock_MainHeader &&
+			((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, "AVPSAVE0", 8) == 0) ||
+			 (block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, "AVPSAVE1", 8) == 0));
+		CloseHandle(saved);
+	}
+
+	bool const newFileLeft = GetFileAttributesA((std::string(path) + ".new").c_str()) != INVALID_FILE_ATTRIBUTES;
+
+	return newFileLeft ? "new-file-left" : !there ? "not-written" : theGamesOwn ? "written" : "not-a-save";
+}
+
 static void SaveIfItIsTime()
 {
 	static DWORD started = 0;
@@ -6975,63 +7047,14 @@ static void SaveIfItIsTime()
 	}
 
 	stage = 2;
+	saveSaid = SaveSlotFileSaid(0, saveFileName, sizeof(saveFileName));
 
-	char path[MAX_PATH] = { 0 };
-
-	if (!GetFilenameForSaveSlot(0, path) || path[0] == 0)
+	if (strcmp(saveSaid, "no-file-name") == 0)
 	{
-		saveSaid = "no-file-name";
 		LogString("hudson: save: no-file-name, the slot has no file name the game can use, so nothing was written");
 		return;
 	}
 
-	// Its last part only: the folders before it are the player's, their Windows user name among them. The game writes this path with '/'
-	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01, Frost:
-	// with only '\\' looked for, the whole path went into the result)
-	const char *lastPart = path;
-
-	for (const char *letter = path; *letter; letter++)
-	{
-		if (*letter == '\\' || *letter == '/')
-		{
-			lastPart = letter + 1;
-		}
-	}
-
-	strncpy(saveFileName, lastPart, sizeof(saveFileName) - 1);
-
-	// The name holds the profile's, which comes from language.txt's "New Profile" in a run's empty folder: game data, so outside input. It goes
-	// into the result's key=value line and the log only as letters, digits, '.', '-' and '_', anything else (a space included) as '_'
-	for (char *letter = saveFileName; *letter; letter++)
-	{
-		unsigned char const c = (unsigned char)*letter;
-
-		if (!(isalnum(c) && c < 128) && c != '.' && c != '-' && c != '_')
-		{
-			*letter = '_';
-		}
-	}
-
-	// Its first block, read as itself (a link put at the name is read as the link, never followed), and checked as the loader checks it
-	bool there = false, theGamesOwn = false;
-	HANDLE const saved = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-
-	if (saved != INVALID_HANDLE_VALUE)
-	{
-		LEVEL_SAVE_BLOCK block;
-		DWORD got = 0;
-
-		there = true;
-		// a stock level's first block, or a custom map's (AVPSAVE1, the map's name after the same numbers: AvP #419, 2026-12-08)
-		theGamesOwn = ReadFile(saved, &block, sizeof(block), &got, NULL) && got == sizeof(block) && block.header.type == SaveBlock_MainHeader &&
-			((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, "AVPSAVE0", 8) == 0) ||
-			 (block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, "AVPSAVE1", 8) == 0));
-		CloseHandle(saved);
-	}
-
-	bool const newFileLeft = GetFileAttributesA((std::string(path) + ".new").c_str()) != INVALID_FILE_ATTRIBUTES;
-
-	saveSaid = newFileLeft ? "new-file-left" : !there ? "not-written" : theGamesOwn ? "written" : "not-a-save";
 	LogString(std::string("hudson: save: ") + saveSaid + ", " + saveFileName);
 }
 
@@ -7084,7 +7107,56 @@ static void LoadIfItIsTime()
 
 	stage = 2;
 	loadSaid = SaveGame_LoadsDone() > loadsBefore ? "loaded" : "not-loaded";
+	loadEndedAt = Platform_TickCount();
 	LogString(std::string("hudson: load: ") + loadSaid);
+}
+
+// saveafterload= (added 2026-12-22 for the AvP port, saves everywhere): that many seconds after loadat='s load has ended, once in the run, a second save, into
+// the SECOND slot (the console's SAVE 2 asks the same way, game_commands.cpp): a file of its own, so it never writes over save='s file, which a test may have
+// swapped for another build's save before loadat=. So the state a load made can be read, and compared with the save it loaded. Only after a load that ended
+// well: the answers are SaveIfItIsTime's list (its file looked at the same way), and also
+//   no-load     loadat='s load didn't end well (load= says not-loaded), so there is nothing to compare and nothing is saved
+//   asked       asked, and the run ended before the game carried it out
+//   not-yet     the run ended before its time
+static void SaveAfterLoadIfItIsTime()
+{
+	static int stage = 0;   // 0: waiting for the load and then its time; 1: asked; 2: said what came of it
+
+	if (plan.saveAfterLoadSeconds == 0 || stage == 2 || loadEndedAt == 0)
+	{
+		return;
+	}
+
+	if (stage == 0)
+	{
+		if (strcmp(loadSaid, "loaded") != 0)
+		{
+			stage = 2;
+			saveAfterLoadSaid = "no-load";
+			LogString("hudson: saveafterload: no-load, loadat='s load didn't end well, so nothing is saved after it");
+			return;
+		}
+
+		if (Platform_TickCount() - loadEndedAt < (DWORD)plan.saveAfterLoadSeconds * 1000)
+		{
+			return;
+		}
+
+		SaveGameRequest = 1;   // the second slot (slot numbers start at 0: QuickSave asks for 0)
+		stage = 1;
+		saveAfterLoadSaid = "asked";
+		LogString("hudson: saveafterload: the game is asked to save into the second slot now (saveafterload=)");
+		return;
+	}
+
+	if (SaveGameRequest != SAVELOAD_REQUEST_NONE)
+	{
+		return;
+	}
+
+	stage = 2;
+	saveAfterLoadSaid = SaveSlotFileSaid(1, saveAfterLoadFileName, sizeof(saveAfterLoadFileName));
+	LogString(std::string("hudson: saveafterload: ") + saveAfterLoadSaid + ", " + saveAfterLoadFileName);
 }
 
 // meetsagain=: with meets=yes, where he is and the room he's in are said a second time, that many seconds after the first frame's
@@ -7647,6 +7719,7 @@ void Hudson_EndOfFrame()
 	SayWhereHeIsAgainIfItIsTime();
 	SaveIfItIsTime();
 	LoadIfItIsTime();
+	SaveAfterLoadIfItIsTime();
 	RestartIfItIsTime();
 
 	// After dying, in single player or in the mode that plays like it: the same lines, for comparing with the first

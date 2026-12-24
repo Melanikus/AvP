@@ -5020,6 +5020,7 @@ void XenoborgHandleMovingAnimation(STRATEGYBLOCK *sbPtr) {
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
 typedef struct xenoborg_save_block
 {
@@ -5114,6 +5115,30 @@ typedef struct xenoborg_save_block
 	DYNAMICSBLOCK dynamics;
 }XENOBORG_SAVE_BLOCK;
 static_assert(sizeof(XENOBORG_SAVE_BLOCK) == (sizeof(void *) == 4 ? 692 : 704), "XENOBORG_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 692 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the 2 bytes after the two chars that end each of the five laser
+// beams (particle.h's LASER_BEAM_DESC: 26 bytes of members in 28, held below), the unused bits of the unit of 25 flags after TargetingLaser (bits 25 to 31), and
+// those of the obstruction report and of the damage block (inside their own maps). Offsets: MSVC x86, /d1reportSingleClassLayout of xenoborg_save_block.
+// A laser beam's padding: from the end of its last member, BeamIsOn, to the end of the struct, both from the compiler, so a map can't name a member's byte as padding
+static constexpr size_t kBeamPadAt = offsetof(LASER_BEAM_DESC, BeamIsOn) + sizeof(((LASER_BEAM_DESC *)0)->BeamIsOn);
+static constexpr size_t kBeamPadBytes = sizeof(LASER_BEAM_DESC) - kBeamPadAt;
+static_assert(kBeamPadAt == 26 && kBeamPadBytes == 2 && sizeof(LASER_BEAM_DESC) == 28, "a laser beam's 2 padding bytes are at 26 and 27, as the file offsets below say");
+static constexpr SaveLayoutRegion kXenoborgRegions[] =
+{
+	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, obstruction, 52, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
+	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, LeftMainBeam) + kBeamPadAt, 190, kBeamPadBytes),
+	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, RightMainBeam) + kBeamPadAt, 218, kBeamPadBytes),
+	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + kBeamPadAt, 246, kBeamPadBytes),
+	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + sizeof(LASER_BEAM_DESC) + kBeamPadAt, 274, kBeamPadBytes),
+	SAVE_LAYOUT_PAD(offsetof(XENOBORG_SAVE_BLOCK, TargetingLaser) + 2 * sizeof(LASER_BEAM_DESC) + kBeamPadAt, 302, kBeamPadBytes),
+	SAVE_LAYOUT_BITS_AFTER(XENOBORG_SAVE_BLOCK, TargetingLaser, incidentFlag, 304, 0x01FFFFFFu),
+	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, SBDamageBlock, 348, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(XENOBORG_SAVE_BLOCK, dynamics, 364),
+};
+static constexpr SaveLayoutKind kSaveLayoutXenoborgLocal = SAVE_LAYOUT_KIND(XENOBORG_SAVE_BLOCK, 692, kXenoborgRegions);
+extern const SaveLayoutKind kSaveLayoutXenoborg = kSaveLayoutXenoborgLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutXenoborgLocal), "XENOBORG_SAVE_BLOCK's save layout map is not sound");
 
 
 

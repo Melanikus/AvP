@@ -1629,6 +1629,7 @@ void HierarchicalFragmentBehaviour(STRATEGYBLOCK *sptr)
 ** Load/Save hierarchical debris **
 **-------------------------------*/
 
+#include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
 typedef struct hier_debris_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -1651,6 +1652,16 @@ typedef struct hier_debris_save_block
 	DYNAMICSBLOCK dynamics;
 }HIER_DEBRIS_SAVE_BLOCK;
 static_assert(sizeof(HIER_DEBRIS_SAVE_BLOCK) == (sizeof(void *) == 4 ? 400 : 408), "HIER_DEBRIS_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 400 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); the damage block has unused bits in its bit-field units (save_layout_map.cpp).
+static constexpr SaveLayoutRegion kHierDebrisRegions[] =
+{
+	SAVE_LAYOUT_NEST(HIER_DEBRIS_SAVE_BLOCK, SBDamageBlock, 56, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(HIER_DEBRIS_SAVE_BLOCK, dynamics, 72),
+};
+static constexpr SaveLayoutKind kSaveLayoutHierDebrisLocal = SAVE_LAYOUT_KIND(HIER_DEBRIS_SAVE_BLOCK, 400, kHierDebrisRegions);
+extern const SaveLayoutKind kSaveLayoutHierDebris = kSaveLayoutHierDebrisLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutHierDebrisLocal), "HIER_DEBRIS_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
@@ -1809,6 +1820,16 @@ typedef struct debris_save_block
 
 }DEBRIS_SAVE_BLOCK;
 static_assert(sizeof(DEBRIS_SAVE_BLOCK) == (sizeof(void *) == 4 ? 392 : 400), "DEBRIS_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 392 bytes, on every build.  What differs on a 64-bit build is the dynamics block (its collision pointer, and the padding that comes in front of and after it); the damage block has unused bits in its bit-field units (save_layout_map.cpp).
+static constexpr SaveLayoutRegion kDebrisRegions[] =
+{
+	SAVE_LAYOUT_NEST(DEBRIS_SAVE_BLOCK, SBDamageBlock, 48, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(DEBRIS_SAVE_BLOCK, dynamics, 64),
+};
+static constexpr SaveLayoutKind kSaveLayoutDebrisLocal = SAVE_LAYOUT_KIND(DEBRIS_SAVE_BLOCK, 392, kDebrisRegions);
+extern const SaveLayoutKind kSaveLayoutDebris = kSaveLayoutDebrisLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutDebrisLocal), "DEBRIS_SAVE_BLOCK's save layout map is not sound");
 
 
 STRATEGYBLOCK*  MakeDebrisForLoad(int shapeIndex,int counter,BOOL dynamicModuleObject)

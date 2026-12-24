@@ -28,9 +28,9 @@ without a pass of it on that exact commit (`tools/check-release.ps1`):
 1. On GitHub, go to **Actions**, then **Release**, then **Run workflow**. Leave the branch on `avpx_main`, and type a version: three plain
    numbers, such as `1.0.0`, or for an alpha or a beta of a version, those, then `-alpha.` or `-beta.` and its number, such as
    `1.0.0-alpha.0` or `1.0.0-beta.0`.
-   - A version's tag is `v` and its numbers, such as `v1.0.0`, and its download is `AvP-1.0.0-windows-x86.zip`.
-   - An alpha's or a beta's tag is `v` and its version too, such as `v1.0.0-alpha.0` or `v1.0.0-beta.0`. Its download is
-     `AvP-1.0.0-alpha.0-windows-x86.zip` or `AvP-1.0.0-beta.0-windows-x86.zip`, and it's marked as a pre-release.
+   - A version's tag is `v` and its numbers, such as `v1.0.0`, and its downloads are `AvPx-1.0.0-win-x64-DirectX9.zip`, `AvPx-1.0.0-win-x64-OpenGL.zip` and `AvPx-1.0.0-linux-x64-OpenGl.tar.gz`.
+   - An alpha's or a beta's tag is `v` and its version too, such as `v1.0.0-alpha.0` or `v1.0.0-beta.0`. Its downloads are
+     named by the alpha's or the beta's name and number, `AvPx-alpha0-win-x64-DirectX9.zip` or `AvPx-beta0-win-x64-DirectX9.zip` (and the same with `OpenGL`, and the Linux one), and it's marked as a pre-release.
    - **The order is a version's alphas, then its betas, then the version** (the owner, 2026-12-01: releases start again from alpha.0):
      `1.0.0-alpha.0`, `1.0.0-alpha.1` and so on, then `1.0.0-beta.0`, `1.0.0-beta.1` and so on, then `1.0.0`. A version can skip its
      alphas or its betas, but never go back: once it has a beta, the check refuses an alpha of it, and once `v1.0.0` is out, it refuses

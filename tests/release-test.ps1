@@ -692,6 +692,12 @@ Make-EditorWithFiles @{ 'src/host/pane.cpp' = ($pane -f 'Lonely(1);') }
 $result = Run-Script 'check-new-functions.ps1' (With-Editor)
 Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's own code calls passes, and the editor's commit is said. It said: $($result.Text)"
 
+# The editor's own code moved from src to openinteng (2026-12): a function only openinteng calls is used too
+Make-GameWithFiles @{ 'avpx/renderer/shared/new.cpp' = $lonely }
+Make-EditorWithFiles @{ 'openinteng/modes/pane.cpp' = ($pane -f 'Lonely(1);') }
+$result = Run-Script 'check-new-functions.ps1' (With-Editor)
+Check ($result.Code -eq 0 -and $result.Text.Contains("The game and the editor's code (at $script:editorHead) use all 1 functions")) "a function only the editor's code under openinteng calls passes. It said: $($result.Text)"
+
 Make-GameWithFiles @{ '3dc/new.cpp' = $lonely }
 Make-EditorWithFiles @{ 'src/README.md' = "`tLonely(1);`n"; 'src/host/pane.cpp' = ($pane -f 'Other();') }
 Expect-Refused 'check-new-functions.ps1' (With-Editor) "nothing in the game or the editor's code (at $script:editorHead) uses these new functions: Lonely (3dc/new.cpp:1)" "a line that looks like a call in the editor's README.md is no use"
@@ -4340,10 +4346,16 @@ Check ($snykWorkflow -match 'if \[ "\$CHANGES" != "success" \]; then') 'and when
 $libraryFilesRegex = [regex]::Match($snykWorkflow, "library_files='([^']+)'").Groups[1].Value
 $linuxJobText = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
 $linuxJobCode = (($linuxJobText -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$namesRead = @([regex]::Matches($linuxJobCode, '(?:tools|cmake|vcpkg-overlay-ports)/[A-Za-z0-9._/-]*[A-Za-z0-9_]') | ForEach-Object { $_.Value } | Sort-Object -Unique) + @('CMakeLists.txt', 'cmake/avp_sources.cmake')
+$namesRead = @([regex]::Matches($linuxJobCode, '(?:tools|cmake|vcpkg-overlay-ports)/[A-Za-z0-9._/-]*[A-Za-z0-9_]') | ForEach-Object { $_.Value } | Sort-Object -Unique) + @('CMakeLists.txt', 'cmake/openal_soft.cmake', 'cmake/pinned_port_reader.cmake')
 $notOnTheList = @($namesRead | Where-Object { $_ -cnotmatch $libraryFilesRegex })
 Check ($libraryFilesRegex.Length -gt 0 -and $namesRead.Count -ge 5 -and $notOnTheList.Count -eq 0) "every file the Linux source job reads is on the list that decides a full library scan (not on it: $($notOnTheList -join ', '))"
 Check ('tools/zzz-not-read.sh' -cnotmatch $libraryFilesRegex -and 'tools/linux-library-scan-set-test.sh' -cmatch $libraryFilesRegex) 'and the list is not a pattern that takes every file (a file nothing reads is not on it)'
+# The game's list of its own files (cmake/avp_sources.cmake) changes with nearly every pull request, and the library job doesn't read it: CMakeLists.txt takes it in only
+# after the switch that configures the libraries alone has returned. So it is taken out of the changed files by name before the list is matched, and a change to it alone doesn't
+# rebuild and rescan every library; every other file of cmake/, a new one too, is on the list, so nothing the library build reads can be missed by a list of names (changed 2026-12-22 for the AvP port)
+$cmakeLists = (Get-Content -Raw (Join-Path $repository 'CMakeLists.txt')) -replace "`r", ''
+Check ($snykWorkflow.Contains('| grep -vx ''cmake/avp_sources\.cmake'' | grep -E "$library_files" || true)') -and 'cmake/openal_soft.cmake' -cmatch $libraryFilesRegex -and 'cmake/pinned_port_reader.cmake' -cmatch $libraryFilesRegex -and 'cmake/zzz-new.cmake' -cmatch $libraryFilesRegex) 'the game''s list of its own files is taken out by name before the list is matched, and every other file of cmake/ (a new one too) is on it'
+Check-Order $cmakeLists "if(AVP_THIRD_PARTY_ONLY)`n`treturn()`nendif()" 'include(cmake/avp_sources.cmake)' 'because CMakeLists.txt takes the game''s list in only after the libraries-only build has returned, so the library job never reads it'
 # THE LINUX BUILD'S OWN SOURCE OF OPENAL SOFT is scanned too (2026-12-21): the Windows copy has the Linux-only code deleted, so a job builds OpenAL Soft as the Linux game does and hands the files the compiler read to the scan
 $linuxJob = [regex]::Match($snykWorkflow, '(?s)\n  linux-sources:\n.*?(?=\n  vcpkg-scan:\n)').Value
 Check ($linuxJob.Length -gt 0 -and $linuxJob -match '(?m)^    needs: \[vcpkg-changes, vcpkg-sources\]$' -and $linuxJob -match '(?m)^    if: needs\.vcpkg-changes\.outputs\.full == ''yes''$') 'the Linux source job runs only when the libraries are scanned in full, after the Windows job'
@@ -4404,9 +4416,19 @@ $listCheckX64 = [regex]::Match($attestX64Job, $listCheckPattern).Groups[1].Value
 Check ($listCheck.Length -gt 500 -and $listCheck -ceq $listCheckX64 -and $attestX64Job.Contains("foreach (`$folder in 'libraries-x64') {")) 'which is the package''s own check, word for word, on that one folder'
 $gameBuildWorkflow = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
 $gameBuildWithoutComments = (($gameBuildWorkflow -split "`n") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
-$gameBuildX64 = [regex]::Match($gameBuildWithoutComments, "(?ms)^  build-the-64-bit-libraries:\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value
+# (since 2026-12-22 in the first step of "Build the 64-bit game", which builds the libraries anyway, rather than on a machine of its own: game-build.yml says why)
+$gameBuildJob = { param([string]$id) [regex]::Match($gameBuildWithoutComments, "(?ms)^  $([regex]::Escape($id)):\n.*?(?=^  [a-z][a-z0-9-]*:\n|\z)").Value }
+$gameBuildX64 = & $gameBuildJob 'build-the-64-bit-game'
 Check ($gameBuildWithoutComments -match '(?m)^  pull_request:\n' -and $gameBuildX64.Contains($x64LibrariesLine)) 'every pull request''s Game build runs that very line'
-Check ($gameBuildX64.Length -gt 0 -and -not $gameBuildX64.Contains('upload-artifact')) 'and keeps nothing of it'
+Check ($gameBuildX64.Length -gt 0 -and $gameBuildX64 -notmatch 'path: [^\n]*libraries-x64') 'and keeps nothing of it'
+Check-Order $gameBuildX64 "      - name: Build the 64-bit libraries`n        shell: pwsh`n        $x64LibrariesLine`n" '      - name: Build the 64-bit game and make its package' 'first, from source, before the game''s two builds take them from vcpkg''s cache'
+# TWO WINDOWS MACHINES, NOT FOUR (2026-12-22): the 32-bit OpenGL program is built at the end of "Build the game", and the 64-bit libraries at the start of "Build the 64-bit game"
+# (above), not each on a machine of its own. Their checks by those names are gone with their jobs; a step of theirs that fails fails the job it is in, and none goes on past a failure
+$gameBuildMain = & $gameBuildJob 'build-the-game'
+Check ((& $gameBuildJob 'build-the-windows-opengl-program').Length -eq 0 -and (& $gameBuildJob 'build-the-64-bit-libraries').Length -eq 0) 'game-build.yml: the OpenGL program and the 64-bit libraries have no job of their own'
+Check ($gameBuildWithoutComments -notmatch 'continue-on-error') 'and no step of game-build.yml goes on past its own failure'
+Check-Order $gameBuildMain "      - name: Build the game and make its package`n        id: build`n" "      - name: Build the OpenGL program`n        id: opengl-build`n        if: `${{ !cancelled() && steps.build.outcome == 'success' }}`n" '"Build the game" builds the OpenGL program after the game, whenever the game built'
+Check ($gameBuildMain.Contains('& $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false') -and $gameBuildMain.Contains("      - name: Check what the OpenGL program imports`n        if: `${{ !cancelled() && steps.opengl-build.outcome == 'success' }}`n") -and $gameBuildMain.Contains("if (`$names -notcontains 'opengl32.dll')")) 'and checks what it imports once it built'
 
 # tools/install-build.ps1, which the owner uses to install a test build, asks GitHub to vouch for the list before it believes it
 $installScript = (Get-Content -Raw (Join-Path $repository 'tools/install-build.ps1')) -replace "`r", ''
@@ -4444,22 +4466,24 @@ function Get-WorkflowJob([string]$text, [string]$id)
 }
 
 $unitJob = Get-WorkflowJob $testsWorkflow 'unit-tests'
-$unitChecks = Get-WorkflowJob $testsWorkflow 'unit-tests-checks'
 $unitBuild = Get-WorkflowJob $testsWorkflow 'unit-tests-build'
+$unitChecks = $unitBuild   # the checks before the tests are steps of the build job since 2026-12-22 (one compiler install for both)
 $unitParts = Get-WorkflowJob $testsWorkflow 'unit-tests-part'
 $unitRelease = Get-WorkflowJob $testsWorkflow 'unit-tests-release-checks'
 Check ($unitJob -match '(?m)^    name: Unit tests\n') 'the required Unit tests check is one job, by that name'
-Check ($unitJob -match '(?m)^    needs: \[proven, unit-tests-checks, unit-tests-build, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks, the build of the tests, every part of the tests and the release checks (and the first job, which says whether the pull request proved this code)'
+Check ($unitJob -match '(?m)^    needs: \[proven, unit-tests-build, unit-tests-part, unit-tests-release-checks\]\n') 'and it needs the checks and the build of the tests (one job), every part of the tests and the release checks (and the first job, which says whether the pull request proved this code)'
 Check ($unitJob -match '(?m)^    if: always\(\)\n') 'and it runs even when one of them failed (a required check that was skipped would count as passed)'
-Check ($unitJob.Contains('CHECKS: ${{ needs.unit-tests-checks.result }}') -and $unitJob.Contains('PARTS: ${{ needs.unit-tests-part.result }}') -and
+Check (-not $unitJob.Contains('unit-tests-checks') -and $unitJob.Contains('PARTS: ${{ needs.unit-tests-part.result }}') -and
     $unitJob.Contains('RELEASE: ${{ needs.unit-tests-release-checks.result }}') -and $unitJob.Contains('BUILD: ${{ needs.unit-tests-build.result }}') -and
-    $unitJob.Contains('if [ "$CHECKS" != "success" ]') -and $unitJob.Contains('if [ "$BUILD" != "success" ]') -and
+    $unitJob.Contains('if [ "$BUILD" != "success" ]') -and
     $unitJob.Contains('if [ "$PARTS" != "success" ]') -and $unitJob.Contains('if [ "$RELEASE" != "success" ]')) 'and it fails unless each of them passed'
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-hudson-asleep\.ps1\s') 'and its checks refuse any way a player''s game could run Hudson'
 Check ($unitChecks -match 'shell: pwsh\n\s+run: \./tools/check-online-play\.ps1\s') 'and any way a player''s game could play online but the safe way'
 # The tests are built once, in one job (the compiler and the libraries are installed and built there, once), and the parts only run them (step A of the plan to spend fewer CI minutes, 2026-12-21)
-Check ($unitBuild -match '(?m)^    name: Unit tests, build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1 -Jobs \(\[Math\]::Min\(8, \[Environment\]::ProcessorCount\)\)\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
+Check ($unitBuild -match '(?m)^    name: Unit tests, the checks and build every test\n' -and $unitBuild -match 'shell: pwsh\n\s+run: \./tests/build\.ps1 -Jobs \(\[Math\]::Min\(8, \[Environment\]::ProcessorCount\)\)\n' -and $unitBuild.Contains('install-msvc-pin.ps1') -and
     $unitBuild.Contains('sums: ${{ steps.keep.outputs.sums }}') -and $unitBuild.Contains('name: unit-test-programs') -and $unitBuild.Contains('retention-days: 1')) 'every test is built once, in one job, which says the sum of the list of its files and keeps them for this run only'
+Check ($unitBuild.Contains(('        id: libraries' + "`n" + '        if: ${{ !cancelled() }}' + "`n")) -and $unitBuild.Contains(('        id: build' + "`n" + '        if: ${{ !cancelled() && steps.libraries.outcome == ''success'' }}' + "`n")) -and $unitBuild.Contains('        if: ${{ !cancelled() && steps.build.outcome == ''success'' }}') -and $unitBuild.Contains('        if: ${{ !cancelled() && steps.keep.outcome == ''success'' }}')) 'and a failed check doesn''t keep the libraries from being fetched or the tests from being built (each step after the checks runs unless the run was cancelled, or the step it depends on failed), so a run says whether the tests build whatever the checks said'
+Check ($unitBuild.IndexOf('./tools/check-hudson-asleep.ps1') -gt $unitBuild.IndexOf('install-msvc-pin.ps1') -and $unitBuild.IndexOf('./tools/check-hudson-asleep.ps1') -lt $unitBuild.IndexOf('uses: ./.github/actions/fetch-test-libraries') -and $unitBuild.IndexOf('./tests/compile-shaders.ps1') -lt $unitBuild.IndexOf('./tests/build.ps1 -Jobs')) 'the checks before the tests are steps of the build job, after the one compiler is installed and before the libraries are fetched and the tests built (one compiler install for both; they were a job of their own)'
 Check ($unitBuild.Contains('VC\Redist\MSVC\$pin\x86') -and $unitBuild.Contains("-Filter 'Microsoft.VC*.CRT'") -and $unitBuild.Contains('Get-MsvcPinVersion (Get-Location)')) 'and it keeps the pinned compiler''s own C++ runtime beside the programs, so a part, which installs no compiler, runs them on that runtime and not on the runner image''s'
 Check ($unitParts -match '(?m)^    needs: \[proven, unit-tests-build\]\n' -and $unitParts -match '(?m)^      fail-fast: false\b' -and $unitParts.Contains('PART: ${{ strategy.job-index }}') -and $unitParts.Contains('PARTS: ${{ strategy.job-total }}') -and
     $unitParts.Contains('SUMS: ${{ needs.unit-tests-build.outputs.sums }}') -and $unitParts.Contains('name: unit-test-programs')) 'every part takes those programs, checks each against the sum the build job gave, and runs its own share of the tests, numbered by GitHub, and one part failing stops no other'
@@ -4473,16 +4497,25 @@ Check ($provenScript.Contains('[ "$(printf ''%s\n'' "$prs" | wc -l)" -eq 1 ]') -
 Check ($provenScript.Contains('$3 != "success" || $4 != "github-actions"') -and $provenScript.Contains('$2 != "completed" || ($3 != "success" && $3 != "skipped")')) 'and every check of that commit finished and passed, each named one a success from GitHub Actions'
 $gameBuildText = (Get-Content -Raw (Join-Path $repository '.github/workflows/game-build.yml')) -replace "`r", ''
 $skipIf = '    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' }}'
-foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Unit tests' 'Tests under the address sanitizer'" }, @{ Name = 'game-build.yml'; Text = $gameBuildText; Words = "'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'" })) 
+foreach ($place in @(@{ Name = 'tests.yml'; Text = $testsWorkflow; Words = "'Unit tests' 'Tests under the address sanitizer'" }, @{ Name = 'game-build.yml'; Text = $gameBuildText; Words = "'Build the game' 'Build the 64-bit game'" }))
 {
     $first = Get-WorkflowJob $place.Text 'proven'
     Check ($first.Contains('bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main ' + $place.Words) -and $first.Contains('if [ "$EVENT" = "push" ]') -and $first.Contains('GITHUB_STEP_SUMMARY')) "$($place.Name): its first job asks the proof only on a push, names what it lets skip, and writes the answer to the run's summary"
     Check ($first -match '(?m)^    permissions:\n      contents: read\n      pull-requests: read.*\n      checks: read' -and -not $first.Contains('write')) "$($place.Name): and it can only read"
 }
-Check ((Get-WorkflowJob $testsWorkflow 'unit-tests-checks').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitBuild.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests (the build job and the checks) and the sanitizer skip only when proven, and run when the first job failed or said nothing'
+Check ((Get-WorkflowJob $testsWorkflow 'sanitizer').Contains($skipIf) -and (Get-WorkflowJob $testsWorkflow 'sanitizer-refusals').Contains($skipIf) -and $unitBuild.Contains($skipIf) -and $unitRelease.Contains($skipIf)) 'tests.yml: the unit tests (the build job and the checks) and the sanitizer skip only when proven, and run when the first job failed or said nothing'
 # The parts skip when proven too, and also when the build job didn't succeed: !cancelled() would run them after a failed build, with no programs to run
 Check ($unitParts.Contains('    if: ${{ !cancelled() && needs.proven.outputs.proven != ''true'' && needs.unit-tests-build.result == ''success'' }}')) 'tests.yml: a part of the unit tests skips when proven, and when the build job didn''t succeed'
-foreach ($id in @('build-the-game', 'build-the-windows-opengl-program', 'build-the-64-bit-libraries', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+foreach ($id in @('build-the-game', 'build-the-64-bit-game')) { Check ((Get-WorkflowJob $gameBuildText $id).Contains($skipIf)) "game-build.yml: $id skips only when proven" }
+# THE LINUX JOBS DON'T WAIT FOR THE WINDOWS ONE (2026-12-22): each makes its pinned sources itself (cmake/linux_pinned_inputs.cmake), needs only the first job, skips
+# only when proven, and downloads nothing the Windows job kept; a job of its own makes them once more and compares them with the Windows job's, file by file
+foreach ($id in @('build-on-linux', 'build-the-linux-64-bit-package'))
+{
+    $linuxJob = Get-WorkflowJob $gameBuildText $id
+    Check ($linuxJob.Contains("    needs: proven`n") -and $linuxJob.Contains($skipIf) -and -not $linuxJob.Contains('download-artifact') -and $linuxJob.Contains(' -P cmake/linux_pinned_inputs.cmake')) "game-build.yml: $id needs only the first job, skips only when proven, and makes its pinned sources itself"
+}
+$compareJob = Get-WorkflowJob $gameBuildText 'linux-inputs-are-the-windows-ones'
+Check ($compareJob.Contains("    needs: build-the-game`n") -and $compareJob.Contains('          name: pinned-sources') -and $compareJob.Contains('          name: package-licences') -and $compareJob.Contains(' -P cmake/linux_pinned_inputs.cmake') -and $compareJob.Contains('exit "$bad"')) 'game-build.yml: a job of its own makes the Linux inputs again and compares them with the Windows job''s, file by file'
 $sanitizerResult = Get-WorkflowJob $testsWorkflow 'sanitizer-result'
 # No workflow has a key twice in one mapping (GitHub refuses such a file and runs nothing): tools/check-workflow-keys.js, with its test, run in the release checks on Ubuntu (2026-12-21)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys.js') -and (Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('          node tools/check-workflow-keys-test.js')) 'the release checks on Ubuntu refuse a workflow with a key twice in one mapping, and try each refusal'
@@ -4592,7 +4625,7 @@ if ($setUpFunction -ne '')
     $env:VCToolsInstallDir = $savedTools
 }
 Check ((Get-Content -Raw (Join-Path $repository 'tests/build.ps1')) -replace "`r", '' -match '(?m)^param\(.*\[int\]\$Jobs = 1\)$') 'tests/build.ps1 can compile the tests side by side (-Jobs), one at a time by default'
-Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$CHECKS" = "skipped" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
+Check ($unitJob.Contains('if [ "$PROVEN" = "true" ] && [ "$BUILD" = "skipped" ] && [ "$PARTS" = "skipped" ] && [ "$RELEASE" = "skipped" ]') -and $sanitizerResult.Contains('if [ "$PROVEN" = "true" ] && [ "$PARTS" = "skipped" ] && [ "$REFUSALS" = "skipped" ]')) 'the two result jobs take skipped as a pass only with the proof, and all of them skipped'
 # What each result job DOES with each answer is tried by tools/result-jobs-test.sh in the release checks on Ubuntu (the scripts are taken out of tests.yml and run)
 Check ((Get-WorkflowJob $testsWorkflow 'release-checks-on-ubuntu').Contains('run: bash tools/result-jobs-test.sh')) 'and the release checks on Ubuntu run each of the two result jobs against each answer they can be given'
 # A SCAN IS NEVER PROVEN BY A PULL REQUEST (2026-12-21): its verdict depends on when it ran. snyk.yml has no first job, and check-release.ps1 refuses a skipped "Snyk on the vcpkg libraries" proof or no proof

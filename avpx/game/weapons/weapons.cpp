@@ -11050,6 +11050,29 @@ void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 	Load_SoundState(&weaponHandle);
 }
 
+// What a save takes of a weapon's damage (added 2026-12-22 for the AvP port): into is made all 0, then each member is copied, one by one. Its word of
+// bit-fields (ExplosivePower to MakeExitWounds, 11 bits) has bits that are not members, and a copy of the whole struct would take them into the file with
+// whatever they hold in memory: nothing the save does not mean to keep may reach the file (the weapons' block has no save layout map, it goes in as it is).
+static void PutWeaponDamage(DAMAGE_PROFILE *into, const DAMAGE_PROFILE *from)
+{
+	memset(into, 0, sizeof(*into));
+	into->Impact = from->Impact;
+	into->Cutting = from->Cutting;
+	into->Penetrative = from->Penetrative;
+	into->Fire = from->Fire;
+	into->Electrical = from->Electrical;
+	into->Acid = from->Acid;
+	into->ExplosivePower = from->ExplosivePower;
+	into->Slicing = from->Slicing;
+	into->ProduceBlood = from->ProduceBlood;
+	into->ForceBoom = from->ForceBoom;
+	into->BlowUpSections = from->BlowUpSections;
+	into->Special = from->Special;
+	into->MakeExitWounds = from->MakeExitWounds;
+	into->Id = from->Id;
+}
+static_assert(sizeof(DAMAGE_PROFILE) == 20, "PutWeaponDamage copies every member of a weapon's damage: a member added to it is added there too");
+
 void Save_WeaponsCGlobals()
 {
 	WEAPONS_C_SAVE_BLOCK* block;
@@ -11063,7 +11086,7 @@ void Save_WeaponsCGlobals()
 	block->Alien_Visible_Weapon = Alien_Visible_Weapon;
 	block->Alien_Tail_Clock = Alien_Tail_Clock;
 	block->Wristblade_StrikeType = Wristblade_StrikeType;
-	block->Player_Weapon_Damage = Player_Weapon_Damage;
+	PutWeaponDamage(&block->Player_Weapon_Damage, &Player_Weapon_Damage);   // member by member: no bit that isn't one reaches the file (added 2026-12-22 for the AvP port)
 	block->playerNoise = playerNoise;
 	block->PlayerDamagedOverlayIntensity = PlayerDamagedOverlayIntensity;
 	block->HtoHStrikes = HtoHStrikes;

@@ -101,6 +101,29 @@ struct AvPxBuildUpFloor
 
 extern std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
 
+// THE ROCK (2026-12-23, ours: "The rock's snow is one sheet from its top over its rim down to its foot."). A face that is steeper than a floor (up under
+// 0.575) but not upright (up from kAvPxRockFromUp), of a rock that stands no taller than a BOULDER (rock_bodies.h: the steep faces that share corners are one rock,
+// and a taller one is a cliff, all walls), is part of the rock, not a wall: it is no side snow's, and it joins the ground's own floors, the ones
+// the sky cut and the ground mesh are made from (flood_snow_source.cpp), so the plateau's snow runs on over the rim down the face. It is in no map cell
+// (the cells, their grounds, the lips and the field stay as they were). Made once, at the level's start, with the walls
+float const kAvPxRockFromUp = 0.0175f;        // a face whose up part is under this (1 degree off upright) is a wall: side snow, as ever
+int const kAvPxBuildUpMostRocks = 65536;
+
+struct AvPxBuildUpRock
+{
+	int corners;                 // 3 to kAvPxBuildUpFloorMostCorners
+	int x[kAvPxBuildUpFloorMostCorners], y[kAvPxBuildUpFloorMostCorners], z[kAvPxBuildUpFloorMostCorners];
+	int faceX, faceY, faceZ;     // the way it faces, read as a floor's facing is (the ground's planes divide by faceY), but in its SLOPE form: faceY is -1000 and
+	                             // faceX, faceZ are the change of y over a metre along x and along z, in mm (so 57000 for a face 1 degree off upright). A unit
+	                             // facing in thousandths would put such a face's plane 3% out: 15 cm over a 5 m face
+};
+
+extern std::vector<AvPxBuildUpRock> AvPxBuildUpRocks;
+
+// A LISTED ROCK'S FACE NEAR A PLACE: true when a face of AvPxBuildUpRocks lies within reach mm of (x, y, z), world mm, in all three directions (at most 2 m;
+// looked for in the map's 1 m cells round the place); false for a reach that is no number or over 2 m. The dusty stream asks it at each lip (snow_stream.h)
+bool AvPxBuildUp_RockNear(double x, double y, double z, double reach);
+
 // One wall the snow can cling to and drift against: a polygon of the level standing up (a wall, by the alien ways' kinds), whose foot stands on an
 // open cell: the cell 50 cm out in front of its lowest edge is open, with its ground within 50 cm of that edge. Made once, at the level's start
 int const kAvPxBuildUpMostWalls = 16384;
@@ -391,9 +414,9 @@ void AvPxBuildUp_Warn(int kind, long long count, std::string const &detail);
 // face there)
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY);
 
-// A MODULE'S LID, by the build-up's own rule (the one its line from the sky goes by): a face looking down (up false) at height y over (x, z) that lies on a weathered
-// module's box top there. The level's makers close some modules with one; from the sky it is met first, and the line goes on down past it. Here for whoever else
-// must read the sky the same way (the exact cut's log counts the covers that are such lids): one rule, one place
+// A MODULE'S LID, by the build-up's own rule (the one its line from the sky goes by): a face looking down (up false) at height y over (x, z) that lies on the box
+// top of a module the level's own record makes rain (module_lid.h). The level's makers close some modules with one; from the sky it is met first, and the line
+// goes on down past it. Here for whoever else must read the sky the same way (the exact cut takes such lids out of its covers): one rule, one place
 bool AvPxBuildUp_IsModuleLid(double x, double z, double y, bool up);
 // WHETHER A FLOOR IS THE BACK OF A CEILING WHOSE WATER IS NOT DRAWN (2026-12-23): one of AvPxBuildUpFloors that the build-up found by meeting a one-sided roof
 // from behind (its seenFromBelow), ON A LEVEL WHOSE OWN RECORDS NAME NO RAINING MODULE (module_lid.h AvPxModuleLid_BackIsHidden says why: such a level is all

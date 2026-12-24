@@ -1396,6 +1396,7 @@ static void Execute_FHNS_AboutToJump(STRATEGYBLOCK *sbPtr)
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
 typedef struct face_hugger_save_block
 {
@@ -1417,6 +1418,18 @@ typedef struct face_hugger_save_block
 	DYNAMICSBLOCK dynamics;
 }FACE_HUGGER_SAVE_BLOCK;
 static_assert(sizeof(FACE_HUGGER_SAVE_BLOCK) == (sizeof(void *) == 4 ? 400 : 408), "FACE_HUGGER_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 400 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the unused bits of the damage block's bit-fields (inside
+// kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of face_hugger_save_block.
+static constexpr SaveLayoutRegion kFaceHuggerRegions[] =
+{
+	SAVE_LAYOUT_NEST(FACE_HUGGER_SAVE_BLOCK, SBDamageBlock, 56, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(FACE_HUGGER_SAVE_BLOCK, dynamics, 72),
+};
+static constexpr SaveLayoutKind kSaveLayoutFaceHuggerLocal = SAVE_LAYOUT_KIND(FACE_HUGGER_SAVE_BLOCK, 400, kFaceHuggerRegions);
+extern const SaveLayoutKind kSaveLayoutFaceHugger = kSaveLayoutFaceHuggerLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutFaceHuggerLocal), "FACE_HUGGER_SAVE_BLOCK's save layout map is not sound");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

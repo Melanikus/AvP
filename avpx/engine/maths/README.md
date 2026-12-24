@@ -26,8 +26,11 @@ A good file to start with is `avpx/engine/maths/maths.cpp`; for the newer, expla
   be 65536 times too big; `MUL_FIXED` does it properly. `ONE_FIXED` is defined in `avpx/engine/core/system.h`.
 - **Angles.** 4096 steps make a circle, so 1024 is a right angle. Step 4096 is the same as step 0, and the tables have no entry
   for it: look an angle up through `circle_tables.h`, never straight from the table.
-- **Checking for NaN.** Use `real_numbers.h`, not `isnan()` or `x != x`. Its comment explains that the release build lets the
-  compiler assume no value is NaN, so the usual tests are not promised to work.
+- **Checking for NaN.** Use `real_numbers.h` (`IsNaN`, `IsRealNumber`, `IsRealNumberFrom`), never `isnan()`, `isfinite()`, `x != x`
+  or a comparison alone. Its comment explains that the release build lets the compiler assume no value is NaN: both compilers make
+  `x == x` true, and at 64 bits a comparison with one can come out true. `tests/nan_guards_test.cpp` refuses the first three, and a
+  NaN written as a value, anywhere in the game's code; a test that feeds a NaN is built with the game's flags (`/O2 /fp:fast`) and
+  is run at both widths in CI.
 - **`SeededFastRandom` must keep giving the same numbers.** In a network game every machine draws from it with the same seed
   and has to get the same answers. `tests/fast_random_test.cpp` checks that its numbers stay the ones they have always been.
 - `plspecfn.cpp` is named for "platform specific functions", but what it holds today is ordinary vector maths.

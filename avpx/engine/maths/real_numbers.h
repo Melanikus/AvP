@@ -68,4 +68,14 @@ inline bool IsRealNumberFrom(float value, float lowest, float highest)
 	return IsRealNumber(value) && value >= lowest && value <= highest;
 }
 
+// A number that IS "not a number" (a quiet NaN), made from its bits, for the few answers that have to be one on purpose (render_math.cpp: what
+// the CPU's estimate makes of an edge). Game code makes one only here: tests/nan_guards_test.cpp refuses nanf(), NAN and the like anywhere else.
+inline float NotANumberFloat()
+{
+	uint32_t const bits = 0x7FC00000u;
+	float value;
+	memcpy(&value, &bits, sizeof(value));
+	return value;
+}
+
 #endif

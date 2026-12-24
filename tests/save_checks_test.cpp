@@ -122,6 +122,43 @@ static void TestNames()
 	Check(!Save_NameFillsBlock(20, 20, &negative, name), "a negative length");
 	Check(!Save_NameFillsBlock(20, 20, &huge, name), "a huge length");
 	Check(!Save_NameFillsBlock(24, 20, &four, noEnd), "a name with no end mark");
+
+	// Save_TakeName (added 2026-12-22): a name is taken out of a save block WITH ITS LENGTH, its end mark found inside the bytes the block gives it, and
+	// from then on it is compared by its length (SaveName_Is), never read as a string that could run past the block. One with no 0 inside is refused, in words
+	char const full[8] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h' };
+	char const endsAtTheEnd[8] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 0 };
+	char const endsAtTheStart[8] = { 0, 'b', 'c', 'd', 'e', 'f', 'g', 'h' };
+	SaveName taken = { "untouched", 9 };
+	Check(!Save_TakeName(full, sizeof(full), &taken), "a name field full to its end with no end mark is refused");
+	Check(taken.length == 9 && strcmp(taken.text, "untouched") == 0, "and the name given back is left as it was");
+	Check(!Save_TakeName(endsAtTheEnd, sizeof(endsAtTheEnd) - 1, &taken), "an end mark one byte past the room is not looked at: refused");
+	Check(!Save_TakeName(endsAtTheStart, 0, &taken), "no room at all: refused");
+	Check(Save_TakeName(endsAtTheEnd, sizeof(endsAtTheEnd), &taken) && taken.text == endsAtTheEnd && taken.length == 7, "an exact fit, its end mark the last byte, is taken, 7 long");
+	Check(Save_TakeName(endsAtTheStart, sizeof(endsAtTheStart), &taken) && taken.length == 0, "an empty name, its end mark the first byte, is taken, 0 long");
+
+	// SaveName_Is: the same name is the same length and the same letters; our own name's length comes from our own string
+	SaveName const abcdefg = { endsAtTheEnd, 7 };
+	SaveName const empty = { endsAtTheStart, 0 };
+	SaveName const abc = { endsAtTheEnd, 3 };
+	Check(SaveName_Is(abcdefg, "abcdefg"), "a name is the same as the same letters");
+	Check(!SaveName_Is(abc, "abcdefg"), "and not as a longer name that starts the same");
+	Check(!SaveName_Is(abcdefg, "abc"), "nor a shorter one");
+	Check(!SaveName_Is(abcdefg, "abcdefh"), "nor one with a letter different");
+	Check(SaveName_Is(empty, "") && !SaveName_Is(empty, "a"), "an empty name is only the same as an empty one");
+	// SaveName_IsIgnoringCase: as _stricmp(name, own) == 0 said, for a file's name (A to Z and a to z the same, nothing else folded)
+	char const mixed[4] = { 'A', 'b', 'C', 0 };
+	SaveName const abcMixed = { mixed, 3 };
+	Check(SaveName_IsIgnoringCase(abcMixed, "abc") && SaveName_IsIgnoringCase(abcMixed, "ABC"), "a file's name is the same in any case");
+	Check(!SaveName_IsIgnoringCase(abcMixed, "abcd") && !SaveName_IsIgnoringCase(abcMixed, "ab"), "but not as a longer or shorter one");
+	Check(!SaveName_IsIgnoringCase(abcMixed, "abd"), "nor one with a letter different");
+
+	// Save_TakeNameFillingBlock: a sound's name, by Save_NameFillsBlock's stricter rule (its length is the rest of the block, its last byte the end mark),
+	// taken with its length up to its first 0
+	char const soundBlock[6] = { 'w', 'a', 'v', 0, 'x', 0 };
+	int const six = 6, five = 5;
+	Check(Save_TakeNameFillingBlock(20 + 6, 20, &six, soundBlock, &taken) && taken.text == soundBlock && taken.length == 3, "a sound's name that fills its block is taken, up to its first 0");
+	Check(!Save_TakeNameFillingBlock(20 + 6, 20, &five, soundBlock, &taken), "a length that isn't the rest of the block is refused");
+	Check(!Save_TakeNameFillingBlock(20 + 4, 20, &four, noEnd, &taken), "a sound's name with no end mark is refused");
 }
 
 static void TestMorphFrames()
@@ -838,6 +875,24 @@ static void TestTheLoadersAsk()
 	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
 	Check(CountOf(ReadSourceFile("avpx/game/level-objects/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
 
+	// THE BODY THE LOADERS READ (savegame.cpp): the layout pass makes a new buffer, and it has to have the zeros after it that the decoder's own output has (huffman.hpp, HUFFMAN_SPARE_BYTES)
+	// that the loaders rely on: it is made with SaveLayout_CopyWithSpare, whose test is in save_layout_map_test
+	{
+		std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
+		Check(Has(saves, "AllocateMem(nativeBody.size() + HUFFMAN_SPARE_BYTES)"), "the body made for this build has room for the zeros after it");
+		Check(Has(saves, "SaveLayout_CopyWithSpare(nativeBody.data(), nativeBody.size(), reinterpret_cast<uint8_t*>(nativeBuffer), HUFFMAN_SPARE_BYTES)"), "and they are written, by the helper that has a test");
+	}
+
+	// A SAVE FROM WHEN THERE WERE 11 WEAPON SLOTS (player.cpp, weapon_slots.h): the loader makes the shorter block into today's shape, and then the three slot numbers must be read
+	// from THE UPGRADED BLOCK, where the upgrade put them, not from the shorter one at today's places (3 slots' worth too far in: other bytes, and other bytes on a 64-bit build)
+	{
+		std::string const player = ReadSourceFile("avpx/game/player/player.cpp");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.SelectedWeaponSlot)"), "an older save's selected slot number is read from the upgraded block");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.SwapToWeaponSlot)"), "and its swap-to slot number");
+		Check(Has(player, "Slots_FromOlderSave(upgraded.PreviouslySelectedWeaponSlot)"), "and its previous slot number");
+		Check(!Has(player, "Slots_FromOlderSave(block->"), "and none of them is read from the shorter block");
+	}
+
 	// THE WALLS AND GRAVITY A SAVE CAN HOLD (save_checks.h; added 2026-11-11 by Melanikus (Third) for the AvP port, #109, SAVE-HOSTILE-1):
 	// each loader says what its kind's own code turns off. Only the queen can be saved with the level's walls off.
 	struct Holds { const char *name; const char *says; int count; };
@@ -965,7 +1020,16 @@ static void TestTheLoadersAsk()
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_lift_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "a lift door's frame has to be real");
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_switch_door.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a switch door's");
 	Check(Has(ReadSourceFile("avpx/game/level-objects/bh_types.cpp"), "Save_MorphFrameOrOwn(block->ObMorphCurrFrame,"), "and a proximity door's");
-	Check(CountOf(ReadSourceFile("avpx/engine/sound/psnd.cpp"), "if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;") == 2, "a saved sound's name has to end inside its block, in both places a sound is loaded");
+	{
+		// A saved sound's name is taken once, with its length, in both places a sound is loaded (Load_SoundState and Load_SoundState_NoRef): the block's format
+		// check and the take are one call (Save_TakeNameFillingBlock), the old check is gone with nothing on top of it, and the name is compared by its length
+		// (SaveName_Is), never read by strcmp (added 2026-12-22 for the AvP port)
+		std::string const sound = ReadSourceFile("avpx/engine/sound/psnd.cpp");
+		Check(CountOf(sound, "if(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;") == 2, "a saved sound's name is taken with its length, ending inside its block, in both places a sound is loaded");
+		Check(!Has(sound, "Save_NameFillsBlock("), "and the format check is not made a second time on top of the take");
+		Check(Has(sound, "GetSoundIndexFromNameAndIndex(const SaveName &name, SOUNDINDEX index)") && CountOf(sound, "if (SaveName_Is(name, GameSounds[") == 2, "the sound is looked up by the name's length, in both of the lookup's places");
+		Check(!Has(sound, "strcmp(GameSounds[") && !Has(sound, "(const char*)(block+1);"), "and no strcmp is made on a name out of a save, nor is one held as a bare pointer");
+	}
 
 	std::string const savegame = ReadSourceFile("avpx/game/levels/savegame.cpp");
 	Check(Has(savegame, "Save_StartCountingRefusals();"), "each load starts counting afresh");
@@ -1136,6 +1200,62 @@ static void TestTheLoadersHoldPlaces()
 		"and its saved state is one of the lift's four, or it keeps its own");
 }
 
+// NOTHING THE SAVE DOES NOT MEAN TO KEEP REACHES THE FILE (added 2026-12-22 for the AvP port): a damage block goes into a block that has no save layout
+// map member by member, so the bits of its bit-field words that are not members are 0 whatever they held in memory; and every save site that copied a
+// whole damage block, a weapon's damage or a particle now goes that way (or clears the particle's padding).
+static void TestNothingButMembersReachTheFile()
+{
+	// a damage block of all ones (every member bit, and every bit that is not one), put into room that holds old bytes
+	DAMAGEBLOCK from;
+	memset(&from, 0xFF, sizeof(from));
+	DAMAGEBLOCK into;
+	memset(&into, 0xAB, sizeof(into));
+	Save_PutDamageBlock(&into, &from);
+
+	Check(into.Health == -1 && into.Armour == -1 && into.IsOnFire == 1, "a damage block is put into a save: its health, armour and fire are kept");
+	Check(into.SB_H_flags.AcidResistant == 1 && into.SB_H_flags.FireResistant == 1 && into.SB_H_flags.ElectricResistant == 1 && into.SB_H_flags.PerfectArmour == 1 &&
+		into.SB_H_flags.ElectricSensitive == 1 && into.SB_H_flags.Combustability == 3 && into.SB_H_flags.Indestructable == 1, "and its eight flags");
+
+	// every bit that is set is a member's: health 32, armour 32, on fire 1, the flags 8 (7 one-bit flags and a 2-bit one)
+	int ones = 0;
+	unsigned char bytes[sizeof(into)];
+	memcpy(bytes, &into, sizeof(into));
+	for (size_t i = 0; i < sizeof(bytes); i++)
+	{
+		for (int b = 0; b < 8; b++)
+		{
+			ones += (bytes[i] >> b) & 1;
+		}
+	}
+	Check(ones == 32 + 32 + 1 + 8, "and nothing else: every bit of the two bit-field words that is not a member is 0, though both blocks held other bytes");
+
+	// a damage block of all zeroes stays all zeroes
+	memset(&from, 0, sizeof(from));
+	memset(&into, 0xAB, sizeof(into));
+	Save_PutDamageBlock(&into, &from);
+	memcpy(bytes, &into, sizeof(into));
+	Check(std::all_of(bytes, bytes + sizeof(bytes), [](unsigned char b) { return b == 0; }), "a damage block of all 0 is put into a save as all 0");
+
+	// SOURCE: the save sites go member by member, and none copies a whole one any more
+	std::string const light = ReadSourceFile("avpx/game/level-objects/bh_light.cpp");
+	std::string const track = ReadSourceFile("avpx/game/level-objects/bh_track.cpp");
+	std::string const screen = ReadSourceFile("avpx/game/level-objects/bh_videoscreen.cpp");
+	std::string const hierarchy = ReadSourceFile("avpx/engine/world/hmodel.cpp");
+	std::string const weapons = ReadSourceFile("avpx/game/weapons/weapons.cpp");
+	std::string const particles = ReadSourceFile("avpx/game/effects/particle.cpp");
+
+	for (std::string const *file : { &light, &track, &screen })
+	{
+		Check(Has(*file, "Save_PutDamageBlock(&block->SBDamageBlock, &sbPtr->SBDamageBlock);") && !Has(*file, "block->SBDamageBlock = sbPtr->SBDamageBlock;"),
+			"SOURCE: a placed light, a track object and a video screen put their damage block into the save member by member");
+	}
+	Check(Has(hierarchy, "Save_PutDamageBlock(&block->current_damage, &section->current_damage);") && !Has(hierarchy, "COPYELEMENT_SAVE(current_damage)"),
+		"SOURCE: and so does each section of a hierarchy");
+	Check(Has(weapons, "PutWeaponDamage(&block->Player_Weapon_Damage, &Player_Weapon_Damage);") && !Has(weapons, "block->Player_Weapon_Damage = Player_Weapon_Damage;"),
+		"SOURCE: the weapons' block puts the weapon's damage in member by member");
+	Check(Has(particles, "memset(reinterpret_cast<char *>(particle) + kParticlePadAt, 0, kParticlePadBytes);"), "SOURCE: a saved particle's padding is made 0 after the copy");
+}
+
 int main()
 {
 	TestAnEmptySlot();
@@ -1155,6 +1275,7 @@ int main()
 	TestTheHolds();
 	TestTheLoadersAsk();
 	TestTheLoadersHoldPlaces();
+	TestNothingButMembersReachTheFile();
 
 	printf("%s\n", checksFailed ? "SOME CHECKS FAILED" : "all checks passed");
 	return checksFailed ? 1 : 0;
