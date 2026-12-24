@@ -566,6 +566,70 @@ int main()
 			"nine sheets, a table for fewer sheets than the cells, a list a number short, or no sheets at all: nothing is measured and nothing said");
 	}
 
+	printf("deep water that does not lie flat\n");
+	{
+		// five cells along x on one flat floor (y 0), each a pair with the next; a pool 2 m deep with a zigzag on it: 2000, 2300, 2000, 2050, 400 mm
+		AvPxFlowSheets s;
+
+		s.cells.assign(1, std::vector<float>(5 * 4, 0.0f));
+		s.next.assign(1, std::vector<float>(5 * 4, -1.0f));
+		s.water.assign(1, { 2000.0f, 2300.0f, 2000.0f, 2050.0f, 400.0f });
+		s.flux.assign(1, std::vector<float>(5 * 4, 0.0f));
+
+		for (size_t c = 0; c < 5; c++)
+		{
+			s.cells[0][c * 4] = 1.0f;
+			s.cells[0][c * 4 + 1] = 1.0f;
+			s.next[0][c * 4 + 0] = c + 1 < 5 ? (float)(c + 1) : -1.0f;
+			s.next[0][c * 4 + 1] = c > 0 ? (float)(c - 1) : -1.0f;
+		}
+
+		AvPxFlowTotals pool;
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &pool) && pool.poolPairs == 3 && pool.roughPairs == 2 && Near(pool.roughMost, 300.0, 1e-6),
+			"a pool 2 m deep with a zigzag on it: three pairs are deep on both sides (the last cell holds 400 mm: its pair is not), two of them over 100 mm apart, the most 300 mm");
+
+		bool said = false;
+
+		for (std::string const &line : AvPxFlow_Lines(pool, 5, 1000.0, 0.0, 0.0))
+		{
+			said = said || line.find("deep water: 3 pairs of cells stand in one water, both 500 mm deep or more; 2 of them with their surfaces more than 100 mm apart, the most 300 mm") != std::string::npos;
+		}
+
+		Check(said, "and the lines say it in one line");
+
+		// the same water lying flat: counted, none rough
+		s.water[0] = { 2000.0f, 2000.0f, 2000.0f, 2000.0f, 2000.0f };
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &pool) && pool.poolPairs == 4 && pool.roughPairs == 0 && pool.roughMost == 0.0, "the same pool lying flat: four deep pairs, none apart");
+
+		// a fall between two pools is not a rough pool: cell 2's floor 5 m lower, each pool 1 m deep: the lower one's surface is 4 m under the upper floor
+		s.water[0] = { 1000.0f, 1000.0f, 1000.0f, 1000.0f, 1000.0f };
+		s.cells[0][2 * 4 + 3] = s.cells[0][3 * 4 + 3] = s.cells[0][4 * 4 + 3] = 5000.0f;
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &pool) && pool.poolPairs == 3 && pool.roughPairs == 0,
+			"two pools a fall apart are two waters: the pair across the fall is not counted, however far its surfaces are apart");
+
+		// the lower pool risen over the upper floor is one water again, and its step is counted
+		s.water[0] = { 1000.0f, 1000.0f, 5600.0f, 5600.0f, 5600.0f };
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &pool) && pool.poolPairs == 4 && pool.roughPairs == 1 && Near(pool.roughMost, 400.0, 1e-6),
+			"with the lower pool risen 600 mm over the upper floor the pair across the step stands in one water: counted, and its 400 mm apart is told");
+
+		AvPxFlowTotals shallow;
+		s.water[0] = { 100.0f, 400.0f, 100.0f, 400.0f, 100.0f };
+		s.cells[0][2 * 4 + 3] = s.cells[0][3 * 4 + 3] = s.cells[0][4 * 4 + 3] = 0.0f;
+
+		bool quiet = AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &shallow) && shallow.poolPairs == 0;
+
+		for (std::string const &line : AvPxFlow_Lines(shallow, 5, 1000.0, 0.0, 0.0))
+		{
+			quiet = quiet && line.find("deep water") == std::string::npos;
+		}
+
+		Check(quiet, "shallow water, however uneven, is not counted, and no line is said of it");
+	}
+
 	printf("the falls of their own\n");
 	{
 		// two cells on one sheet: cell 0 high (y 0), cell 1 its foot 3 m lower (y 3000). Cell 0's side toward +x is a fall of its own onto place 1: written -3
