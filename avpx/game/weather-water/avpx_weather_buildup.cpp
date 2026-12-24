@@ -1198,13 +1198,35 @@ namespace
 		}
 
 		long long testsLeft = kUnderCoverMostWallTests, untested = 0, steepMet = 0;
+		// (COUNTED ONLY, with the pairs' sides below: each time the middles' line says a wall or a shut door stands between, the two lines a quarter of a cell to either
+		// side are asked too, on a budget of their own. The answer given is the middle's, as it always was)
+		long long refusedOnTheMiddle = 0, refusedWithAClearLine = 0, refusedTestsLeft = kUnderCoverMostWallTests, refusedUntested = 0, refusedSteep = 0;
 		auto between = [&](int sheetA, size_t a, int sheetB, size_t b)
 		{
 			double const middleA[2] = { m.originX + ((double)(a % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(a / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
 			double const middleB[2] = { m.originX + ((double)(b % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3, m.originZ + ((double)(b / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 };
 			double const top = std::min((double)real[(size_t)sheetA][a], (double)real[(size_t)sheetB][b]);
+			int const stands = BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &testsLeft, &untested, &steepMet);
 
-			return BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &testsLeft, &untested, &steepMet);
+			if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor)
+			{
+				bool const alongX = a / (size_t)m.cellsX == b / (size_t)m.cellsX;
+				bool aClearLine = false;
+
+				for (int line = 0; line < 2; line++)
+				{
+					double const across = (line == 0 ? -0.25 : 0.25) * m.cellSize, offX = alongX ? 0.0 : across, offZ = alongX ? across : 0.0;
+					double const sideA[2] = { middleA[0] + offX, middleA[1] + offZ }, sideB[2] = { middleB[0] + offX, middleB[1] + offZ };
+					int const beside = BetweenCells(polygons, buckets[a], buckets[b], sideA, sideB, top, &refusedTestsLeft, &refusedUntested, &refusedSteep);
+
+					aClearLine = aClearLine || (beside != kAvPxUnderCoverWall && beside != kAvPxUnderCoverDoor);
+				}
+
+				refusedOnTheMiddle++;
+				refusedWithAClearLine += aClearLine ? 1 : 0;
+			}
+
+			return stands;
 		};
 		AvPxUnderCoverLinks byFloors;
 		std::vector<int32_t> falls;
@@ -1298,7 +1320,9 @@ namespace
 				+ " on one, " + std::to_string(clearOn[0]) + " on none; the middle's line alone is stopped on " + std::to_string(middleStopped) + ", of which " + std::to_string(middleStoppedSomeClear)
 				+ " have a clear line beside it, and " + std::to_string(middleClearSomeStopped) + " clear on the middle have a stopped line beside it; of the " + std::to_string(firstFaceWays)
 				+ " between two first faces (never asked today), " + std::to_string(firstFaceMiddleStopped) + " are stopped on the middle's line and " + std::to_string(firstFaceNoneClear)
-				+ " on all three; " + std::to_string(sidesUntested) + " lines read stopped for want of tests, " + std::to_string(sidesSteep) + " lines crossed by a steep face that is no wall");
+				+ " on all three; " + std::to_string(sidesUntested) + " lines read stopped for want of tests, " + std::to_string(sidesSteep) + " lines crossed by a steep face that is no wall. And the ways the table did NOT make: it asked "
+				+ std::to_string(refusedOnTheMiddle) + " times and was told a wall or a shut door stands on the middles' line; " + std::to_string(refusedWithAClearLine) + " of those have a clear line beside it ("
+				+ std::to_string(refusedUntested) + " lines read stopped for want of tests)");
 		}
 
 		// KEPT, for the card when it is asked for the floors
