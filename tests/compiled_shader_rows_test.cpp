@@ -2050,6 +2050,221 @@ int main()
 			"the second sheet never reads the empty row over it nor anything past its last row: held between 5.5 / 9 and 8.5 / 9, a tap inside it unchanged");
 	}
 
+	printf("the one water surface: a corner reads the four places it names\n");
+	{
+		// waterSurface.fxh as the surface's vertex shader calls it. c0: the four names; c1: the shares toward x and toward z, the floor's y, the reach; c2: 1 over the
+		// pictures' texels across and 1 over their rows; c3.x: 1 for a corner with no film of its own. It gives the level, pooled and the depth on its own floor
+		static char const *const namesWrapper =
+			"#include \"waterSurface.fxh\"\n"
+			"sampler2D Pic : register(s0);\n"
+			"sampler2D CellsPic : register(s1);\n"
+			"float4 Names : register(c0);\n"
+			"float4 Where : register(c1);\n"
+			"float4 OneOver : register(c2);\n"
+			"float4 Only : register(c3);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    float pooled;\n"
+			"    float4 shares;\n"
+			"    float top = WaterTopByNames(four, Where.xy, Where.z, Where.w, pooled);\n"
+			"    float depth = WaterDepthByNames(four, Where.xy, float4(Where.z, Where.z, Where.z, Where.z), Only.x, shares);\n"
+			"    return float4(top, pooled, depth, 1.0f);\n"
+			"}\n";
+		// The cell of a name (c0: four names; c1.x: the rows a sheet). plain is the sum as it was first written, with no half: the control
+		static char const *const cellsWrapper =
+			"#include \"waterSurface.fxh\"\n"
+			"float4 Names : register(c0);\n"
+			"float4 Rows : register(c1);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    float4 cellX, cellZ;\n"
+			"    WaterCellsOf(Names, Rows.x, cellX, cellZ);\n"
+			"    float row = floor(max(Names.x, 0.0f) * (1.0f / 1024.0f));\n"
+			"    float plain = row - floor(row / max(Rows.x, 1.0f)) * max(Rows.x, 1.0f);\n"
+			"    return float4(cellX.x, cellZ.x, plain, cellZ.w);\n"
+			"}\n";
+		ShaderListing namesCode, cellsCode;
+		bool const haveNames = CompiledListing(namesWrapper, "vs_main", "vs_3_0", &namesCode), haveCells = CompiledListing(cellsWrapper, "vs_main", "vs_3_0", &cellsCode);
+
+		Check(haveNames && haveCells, "the game's compiler makes the read by names and the cell of a name");
+
+		if (haveNames && haveCells)
+		{
+			// a small tall picture: 16 texels across, 12 rows; a place's name is its row x 1024 + x
+			int const kAcross = 16, kRows = 12, kPlaces = 400;
+			float const kNearNames = 0.05f;
+			auto picturesByName = [kAcross, kRows](std::map<int, AvPxLevelCell> const &places) -> ListingSample
+			{
+				return [places, kAcross, kRows](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
+					std::map<int, AvPxLevelCell>::const_iterator const found = places.find(row * 1024 + x);
+					AvPxLevelCell const none = { 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
+					AvPxLevelCell const &c = found != places.end() ? found->second : none;
+
+					if (sampler == 0)
+					{
+						out[0] = c.depth;
+						out[1] = c.stands;
+						out[2] = out[3] = 0.0f;
+					}
+					else if (sampler == 1)
+					{
+						out[0] = c.hasGround ? 1.0f : 0.0f;
+						out[1] = 0.0f;
+						out[2] = 10000.0f;
+						out[3] = c.ground;
+					}
+					else
+					{
+						out[0] = out[1] = out[2] = out[3] = std::numeric_limits<float>::quiet_NaN();
+					}
+				};
+			};
+			int apartLevel = 0, apartPooled = 0, apartDepth = 0, apartDry = 0, apartHard = 0, withALevel = 0, running = 0, repeated = 0, controlApart = 0;
+			float worst = 0.0f;
+
+			for (int k = 0; k < kPlaces; k++)
+			{
+				// four places anywhere on the picture (sheets apart or side by side: a name is all the reader has), any water, any ground; a side with no
+				// partner names the corner's own place again, as water_corner_places.h gives it
+				std::map<int, AvPxLevelCell> places;
+				int names[4] = { 0, 0, 0, 0 };
+				AvPxLevelCell four[4], overOnly[4];
+				float const base = 1000.0f + 4000.0f * Chance();
+
+				for (int i = 0; i < 4; i++)
+				{
+					bool const again = i > 0 && Chance() < 0.25f;
+
+					names[i] = again ? names[0] : ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+					repeated += again ? 1 : 0;
+
+					if (!places.count(names[i]))
+					{
+						float const kind = Chance();
+						AvPxLevelCell c = { 0.0f, 0.0f, 0.0f, true, 0.0f, false, 0.0f, 0.0f };
+
+						c.ground = base + (kind < 0.4f ? 0.0f : (kind < 0.7f ? 500.0f * Chance() - 250.0f : 3000.0f * Chance() - 1500.0f));
+						c.depth = Chance() < 0.2f ? 0.0f : 500.0f * Chance() * Chance();
+						c.stands = Chance() < 0.4f ? 1.0f : (Chance() < 0.5f ? 0.0f : Chance());
+						places[names[i]] = c;
+					}
+				}
+
+				float const sx = 0.5f * Chance(), sz = 0.5f * Chance();
+				float const weights[4] = { (1.0f - sx) * (1.0f - sz), sx * (1.0f - sz), (1.0f - sx) * sz, sx * sz };
+				float const floorY = places[names[0]].ground + (Chance() < 0.5f ? 0.0f : 900.0f * Chance() - 450.0f);
+				float const reach = Chance() < 0.5f ? kAvPxLevelPoolUnder : 150.0f;
+
+				for (int i = 0; i < 4; i++)
+				{
+					four[i] = places[names[i]];
+					four[i].across = weights[i];
+					overOnly[i] = four[i];
+					overOnly[i].stands = 1.0f;   // a corner with no film of its own: only what stands over its floor, pool or run
+					running += four[i].stands < 0.5f ? 1 : 0;
+				}
+
+				float pooledSums = 0.0f, pooledControl = 0.0f;
+				float const levelSums = AvPxLevel_Read(four, 0, floorY, reach, &pooledSums), depthSums = AvPxLevel_DepthOnGround(four, floorY, 2), drySums = AvPxLevel_DepthOnGround(overOnly, floorY, 2);
+				std::map<std::string, ListingNumbers> settings, film, dry, hard;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ (float)names[0], (float)names[1], (float)names[2], (float)names[3] };
+				settings["c1"] = ListingNumbers{ sx, sz, floorY, reach };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+				bool const ranFilm = ShaderListing_Run(namesCode, settings, picturesByName(places), &film, &why), ranHard = ShaderListing_Run(namesCode, settings, picturesByName(places), &hard, &why, true, true);
+
+				settings["c3"] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };
+
+				bool const ranDry = ShaderListing_Run(namesCode, settings, picturesByName(places), &dry, &why);
+				float const dLevel = ranFilm ? fabsf(film["o0"][0] - levelSums) : 1.0e9f, dDepth = ranFilm ? fabsf(film["o0"][2] - depthSums) : 1.0e9f, dDry = ranDry ? fabsf(dry["o0"][2] - drySums) : 1.0e9f;
+
+				apartLevel += !(dLevel <= kNearNames) ? 1 : 0;
+				apartPooled += (!ranFilm || (film["o0"][1] > 0.0001f) != (pooledSums > 0.0001f)) ? 1 : 0;
+				apartDepth += !(dDepth <= kNearNames) ? 1 : 0;
+				apartDry += !(dDry <= kNearNames) ? 1 : 0;
+				apartHard += (!ranHard || !(fabsf(hard["o0"][0] - levelSums) <= kNearNames) || !(fabsf(hard["o0"][2] - depthSums) <= kNearNames)) ? 1 : 0;
+				withALevel += pooledSums > 0.0001f ? 1 : 0;
+				worst = !(dLevel <= worst) ? dLevel : worst;
+				worst = !(dDepth <= worst) ? dDepth : worst;
+				// (the control: the sums with the shares toward x and toward z changed over, as a reader that took the names in another order would blend them)
+				AvPxLevelCell changedOver[4] = { four[0], four[1], four[2], four[3] };
+
+				changedOver[1].across = four[2].across;
+				changedOver[2].across = four[1].across;
+				controlApart += (ranFilm && fabsf(film["o0"][0] - AvPxLevel_Read(changedOver, 0, floorY, reach, &pooledControl)) > kNearNames) ? 1 : 0;
+			}
+
+			Check(apartLevel == 0 && apartPooled == 0, "the level by names at " + Num((double)kPlaces, 0) + " corners: " + Num((double)apartLevel, 0) + " apart from the processor's sums by more than " + Num(kNearNames, 2)
+				+ " mm, and whether there is a level at all apart at " + Num((double)apartPooled, 0) + " (the most " + Num(worst, 4) + " mm)");
+			Check(apartDepth == 0 && apartDry == 0, "the depth on the corner's own floor by names: " + Num((double)apartDepth, 0) + " apart with the film, " + Num((double)apartDry, 0)
+				+ " for a corner wet only by what stands over it");
+			Check(apartHard == 0, "and on a card where 1 over nothing is endless and a none spreads, the same at every corner (" + Num((double)apartHard, 0) + " apart)");
+			Check(withALevel > kPlaces / 8 && withALevel < kPlaces && running > kPlaces / 2 && repeated > kPlaces / 4 && controlApart > 0,
+				"(those corners are of every kind: " + Num((double)withALevel, 0) + " have a level, " + Num((double)running, 0) + " of their places run off, " + Num((double)repeated, 0)
+				+ " sides name the corner's own place again; and the row can fail: against sums with the two shares changed over, " + Num((double)controlApart, 0) + " differ)");
+
+			// NO PLACE AT ALL (a corner whose floor has none within a metre: every name under 0): dry, at its floor, on both cards
+			{
+				std::map<int, AvPxLevelCell> places;
+				std::map<std::string, ListingNumbers> settings, plain, hard;
+				std::string why;
+				AvPxLevelCell const wet = { 0.0f, 300.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+
+				places[0] = wet;   // (the first texel, which a name under 0 is read at, holds a pool: it must count for nothing)
+				settings["c0"] = ListingNumbers{ -1.0f, -1.0f, -1.0f, -1.0f };
+				settings["c1"] = ListingNumbers{ 0.2f, 0.3f, 1000.0f, kAvPxLevelPoolUnder };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+				bool const ran = ShaderListing_Run(namesCode, settings, picturesByName(places), &plain, &why) && ShaderListing_Run(namesCode, settings, picturesByName(places), &hard, &why, true, true);
+
+				Check(ran && fabsf(plain["o0"][0] - 1000.0f) <= kNearNames && plain["o0"][1] <= 0.0001f && fabsf(plain["o0"][2]) <= kNearNames && fabsf(hard["o0"][0] - 1000.0f) <= kNearNames
+					&& fabsf(hard["o0"][2]) <= kNearNames, "a corner that names no place is dry and at its floor, though the texel a name under 0 is read at holds a pool");
+			}
+
+			// THE CELL OF A NAME: every sheet's first row, its second and its last, at six sizes of map. A later sheet's first row is a whole number of sheets,
+			// where a division made of 1 over the number can come out a hair under it
+			{
+				int const sizes[6] = { 3, 13, 100, 257, 300, 513 };
+				int asked = 0, wrong = 0, plainWrong = 0;
+
+				for (int size : sizes)
+				{
+					for (int sheet = 0; sheet < 8; sheet++)
+					{
+						int const rowsIn[3] = { 0, 1, size - 2 };
+
+						for (int z : rowsIn)
+						{
+							int const x = (sheet * 37 + z) % 512, name = (sheet * size + z) * 1024 + x;
+							std::map<std::string, ListingNumbers> settings, registers;
+							std::string why;
+
+							settings["c0"] = ListingNumbers{ (float)name, 0.0f, 0.0f, (float)name };
+							settings["c1"] = ListingNumbers{ (float)size, 0.0f, 0.0f, 0.0f };
+
+							bool const ran = ShaderListing_Run(cellsCode, settings, [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; }, &registers, &why);
+
+							asked++;
+							wrong += (!ran || registers["o0"][0] != (float)x || registers["o0"][1] != (float)z || registers["o0"][3] != (float)z) ? 1 : 0;
+							plainWrong += (ran && registers["o0"][2] != (float)z) ? 1 : 0;
+						}
+					}
+				}
+
+				Check(asked == 144 && wrong == 0, "the cell of a name is its x and its row within its sheet at " + Num((double)asked, 0) + " names (every sheet's first, second and last row, six sizes of map): "
+					+ Num((double)wrong, 0) + " wrong");
+				printf("      (the sum without the half, as it was first written, is wrong at %d of them by this runner's reading of the card)\n", plainWrong);
+			}
+		}
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
 }

@@ -28,6 +28,20 @@ float4 WaterPlaceAt(float name, float2 oneOver)
     return float4((held - row * kWaterNameAcross + 0.5f) * oneOver.x, (row + 0.5f) * oneOver.y, 0.0f, 0.0f);
 }
 
+// THE CELLS OF FOUR NAMES on the map: each one's x, and its z, which is its row WITHIN ITS SHEET (water_tall.h: sheet s lies from row s x rowsASheet on, and
+// rowsASheet is the map's cells along z and one, for the empty row between two sheets). A shader divides by 1 over the number and a multiplication, so a row that
+// is a whole number of sheets (every later sheet's first row) can come out a hair under it: asked at the row's half, the floor is the sheet's number for a sheet's
+// first row and its last alike
+void WaterCellsOf(float4 names, float rowsASheet, out float4 cellX, out float4 cellZ)
+{
+    float4 held = max(names, 0.0f);
+    float4 row = floor(held * (1.0f / kWaterNameAcross));
+    float rows = max(rowsASheet, 1.0f);
+
+    cellX = held - row * kWaterNameAcross;
+    cellZ = row - floor((row + 0.5f) / rows) * rows;
+}
+
 // THE FOUR SHARES a corner's places are blended by (water_corner_places.h AvPxCorner_Weights): its own, toward x, toward z, across
 float4 WaterSharesOf(float2 share)
 {
