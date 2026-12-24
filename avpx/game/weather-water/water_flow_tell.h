@@ -30,6 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <algorithm>
 #include <string>
@@ -235,6 +236,40 @@ inline bool AvPxFlow_UnderCover(float share)
 	return share >= -0.5f && share <= 0.5f;
 }
 
+// A PLACE'S OWN NUMBERS, read from the lists (a place: sheet x cells + cell; the lists are whole: AvPxFlow_SheetsFit with the table), for the measure and for the water body's budget
+// beside it, so that both read a place, a partner and a partner's naming back the one way. count: the cells of a sheet
+struct AvPxFlowReader
+{
+	AvPxFlowSheets const &s;
+	size_t count, places;
+
+	AvPxFlowReader(AvPxFlowSheets const &sheets, size_t cells) : s(sheets), count(cells), places(cells * sheets.cells.size()) {}
+
+	bool has(size_t place) const { return s.cells[place / count][(place % count) * 4u] > 0.5f; }
+	float shareOf(size_t place) const { return s.cells[place / count][(place % count) * 4u + 1u]; }
+	double groundOf(size_t place) const { return (double)s.cells[place / count][(place % count) * 4u + 3u]; }
+	double waterOf(size_t place) const { return AvPxFlow_Clean(s.water[place / count][place % count]); }
+	double sentOf(size_t place, int side) const { return AvPxFlow_Clean(s.flux[place / count][(place % count) * 4u + (size_t)side]); }
+	float slotOf(size_t place, int side) const { return s.next[place / count][(place % count) * 4u + (size_t)side]; }
+
+	// the PARTNER a slot names (a pair, both ways): a whole place of the map; else (none, a fall of its own, a number that is no place) not one
+	bool partnerOf(size_t place, int side, size_t *partner) const
+	{
+		float const slot = slotOf(place, side);
+
+		if (!(slot >= 0.0f) || !(slot < (float)places))
+		{
+			return false;
+		}
+
+		*partner = (size_t)(slot + 0.5f);
+		return *partner < places;
+	}
+
+	// whether the partner names the place back on its opposite side
+	bool namesBack(size_t partner, int back, size_t place) const { return fabs((double)slotOf(partner, back) - (double)place) < 0.5; }
+};
+
 // THE MEASURE. cellMm: a cell's side; stepSeconds: a step's length; rainPerStep: mm a step adds where the share is 1; backKeeps: what the back of a ceiling
 // keeps of its water over one step (1: nothing drains; a number that is none counts as 1); step: the card's step, for THE STEP ITSELF (with a share of 0 that
 // part is left out). False, and nothing measured, when a size is not the map's
@@ -262,27 +297,15 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 	std::vector<AvPxFlowPair> all;
 
 	// a place's own numbers (a place: sheet x cells + cell)
-	auto has = [&](size_t place) { return s.cells[place / count][(place % count) * 4u] > 0.5f; };
-	auto shareOf = [&](size_t place) { return s.cells[place / count][(place % count) * 4u + 1u]; };
-	auto groundOf = [&](size_t place) { return (double)s.cells[place / count][(place % count) * 4u + 3u]; };
-	auto waterOf = [&](size_t place) { return AvPxFlow_Clean(s.water[place / count][place % count]); };
-	auto sentOf = [&](size_t place, int side) { return AvPxFlow_Clean(s.flux[place / count][(place % count) * 4u + (size_t)side]); };
-	auto slotOf = [&](size_t place, int side) { return s.next[place / count][(place % count) * 4u + (size_t)side]; };
-	// the PARTNER a slot names (a pair, both ways): a whole place of the map; else (none, a fall of its own, a number that is no place) not one
-	auto partnerOf = [&](size_t place, int side, size_t *partner)
-	{
-		float const slot = slotOf(place, side);
-
-		if (!(slot >= 0.0f) || !(slot < (float)places))
-		{
-			return false;
-		}
-
-		*partner = (size_t)(slot + 0.5f);
-		return *partner < places;
-	};
-	// (whether the partner names the place back on its opposite side)
-	auto namesBack = [&](size_t partner, int back, size_t place) { return fabs((double)slotOf(partner, back) - (double)place) < 0.5; };
+	AvPxFlowReader const reader(s, count);
+	auto has = [&](size_t place) { return reader.has(place); };
+	auto shareOf = [&](size_t place) { return reader.shareOf(place); };
+	auto groundOf = [&](size_t place) { return reader.groundOf(place); };
+	auto waterOf = [&](size_t place) { return reader.waterOf(place); };
+	auto sentOf = [&](size_t place, int side) { return reader.sentOf(place, side); };
+	auto slotOf = [&](size_t place, int side) { return reader.slotOf(place, side); };
+	auto partnerOf = [&](size_t place, int side, size_t *partner) { return reader.partnerOf(place, side, partner); };
+	auto namesBack = [&](size_t partner, int back, size_t place) { return reader.namesBack(partner, back, place); };
 
 	// THE SPEED THE UPPER CELL'S WATER ARRIVES WITH, mm a second: the place u is the upper side of a pair whose other side lies toward dir; the pair behind it,
 	// across its far side (the neighbour toward dir ^ 1), sends in toward dir: its flow, what that neighbour sends toward u less what u sends back, over the
@@ -698,6 +721,210 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 		}
 
 		lines.push_back(any ? line : line + (sheets > 2u ? " no ground on any sheet" : " no ground on either sheet"));
+	}
+
+	return lines;
+}
+
+// THE WATER BODY AT THE PROBE, AND ITS BUDGET: so that a pool's rise can be set against what flows into it (the question it answers, asked 2026-12-24 of a metre of water in a
+// corridor: did it come in through the mouth, or was it rained on?). The body is every place reachable by pairs from a SEED, a ground of the probe's cell on any sheet
+// holding kAvPxFlowWet or more, where both places of a pair hold kAvPxFlowWet or more and the pair stands in ONE WATER (the lower surface over the higher ground: the deep-water
+// line's own test). A breadth-first walk, held to kAvPxFlowMostCells places; two seeds that land in one body are said once. It says, in one line a body:
+//   - its size: the places, the places of each sheet, the water in m3 and the deepest;
+//   - THE RAIN ON IT: the places whose share of the rain (a cell's second number) is not exactly 0, counted by the number's BITS (so a share of -0.0 counts as a share, and rains
+//     nothing: a number that is no number counts as one too, and rains nothing), and the rain made on them, the sum of each share over nothing x the rain a step x the cell's floor, in m3/s;
+//   - what passes THROUGH ITS EDGE by the flux (the last step's sends, as the measure reads them): for each place of the body and each side whose partner is not in it (a whole
+//     pair, both ways), the net out is what the place sent less what the partner sent back; the nets under 0 add up as IN, the rest as OUT, in m3/s, over so many pairs;
+//   - THE FALLS OF THEIR OWN, by one pass over every place's slots, no list of landings kept: a fall (a slot written -(foot + 2)) from a place of the body onto a foot outside is OUT
+//     by its send, one from a place outside onto a foot of the body is IN by that place's send;
+//   - the NET: what comes in through the edge and the falls, less what goes out, in m3/s (the rain is no part of it: it is said beside).
+// WHAT IT CANNOT COUNT, said in the line when the body has a place on the first sheet: the lips (the lips' pass moves water off a lip on the first sheet outside the flux) and the
+// doors (a door's fall moves the face's water to the floor under it): the measure holds neither list.
+// Nothing for a probe cell with no wet ground, or with lists that are not the map's. The lists as AvPxFlow_Measure takes them, the table too. rainPerStep: mm a step adds where the share is 1
+inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, AvPxFlowSheets const &s)
+{
+	std::vector<std::string> lines;
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !(cellMm > 0.0) || !(cellMm < 1.0e6) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3)
+		|| px < 0 || pz < 0 || px >= cellsX || pz >= cellsZ)
+	{
+		return lines;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+
+	if (!AvPxFlow_SheetsFit(s, count, true))
+	{
+		return lines;
+	}
+
+	AvPxFlowReader const rd(s, count);
+	size_t const sheets = s.cells.size(), places = rd.places, cell = (size_t)pz * (size_t)cellsX + (size_t)px;
+	double const cellM2 = cellMm * cellMm * 1.0e-6, perStep = cellM2 * 0.001 / stepSeconds;
+	double const rain = (rainPerStep == rainPerStep && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
+	std::vector<uint8_t> inBody(places, 0);
+
+	for (size_t seedSheet = 0; seedSheet < sheets; seedSheet++)
+	{
+		size_t const seed = seedSheet * count + cell;
+
+		if (!rd.has(seed) || !(rd.waterOf(seed) >= kAvPxFlowWet) || inBody[seed])
+		{
+			continue;
+		}
+
+		// the body, breadth first: the places in the order they were found
+		std::vector<size_t> body;
+		std::vector<size_t> seeds;
+		bool held = false;
+
+		uint8_t const id = (uint8_t)(seedSheet + 1u);   // (a body's mark: a place of another body is not this one's)
+
+		body.push_back(seed);
+		seeds.push_back(seedSheet);
+		inBody[seed] = id;
+
+		for (size_t at = 0; at < body.size(); at++)
+		{
+			size_t const place = body[at];
+
+			for (int side = 0; side < 4; side++)
+			{
+				size_t n = 0;
+
+				if (!rd.partnerOf(place, side, &n) || !rd.has(n) || !rd.namesBack(n, side ^ 1, place) || inBody[n])
+				{
+					continue;
+				}
+
+				double const groundHere = rd.groundOf(place), groundThere = rd.groundOf(n), surfaceHere = groundHere - rd.waterOf(place), surfaceThere = groundThere - rd.waterOf(n);
+				bool const oneWater = fmax(surfaceHere, surfaceThere) < fmin(groundHere, groundThere);   // (the lower surface, the larger y, over the higher ground: the deep-water line's test)
+
+				if (!oneWater || !(rd.waterOf(place) >= kAvPxFlowWet) || !(rd.waterOf(n) >= kAvPxFlowWet))
+				{
+					continue;
+				}
+
+				if ((long long)body.size() >= kAvPxFlowMostCells)
+				{
+					held = true;
+					continue;
+				}
+
+				inBody[n] = id;
+				body.push_back(n);
+			}
+		}
+
+		// a later seed of this probe cell that the walk reached is the same body: said once, by the first (the other sheets' seeds are named)
+		for (size_t other = seedSheet + 1; other < sheets; other++)
+		{
+			size_t const o = other * count + cell;
+
+			if (inBody[o] == id && rd.has(o) && rd.waterOf(o) >= kAvPxFlowWet)
+			{
+				seeds.push_back(other);
+			}
+		}
+
+		// its size, and the rain on it
+		std::vector<long long> perSheet(sheets, 0);
+		double volume = 0.0, deepest = 0.0, rainOn = 0.0;
+		long long shared = 0;
+		bool onFirstSheet = false;
+		float const zero = 0.0f;
+
+		for (size_t place : body)
+		{
+			double const water = rd.waterOf(place);
+			float const share = rd.shareOf(place);
+
+			perSheet[place / count]++;
+			onFirstSheet = onFirstSheet || place / count == 0;
+			volume += water * 0.001 * cellM2;
+			deepest = water > deepest ? water : deepest;
+			shared += memcmp(&share, &zero, sizeof share) != 0 ? 1 : 0;   // (by the bits: a share of -0.0 is a share)
+			rainOn += AvPxFlow_Clean(share) * rain * perStep;
+		}
+
+		// what passes through its edge: each place's four sides whose whole pair has the partner outside
+		double edgeIn = 0.0, edgeOut = 0.0;
+		long long edgePairs = 0;
+
+		for (size_t place : body)
+		{
+			for (int side = 0; side < 4; side++)
+			{
+				size_t n = 0;
+
+				if (!rd.partnerOf(place, side, &n) || !rd.has(n) || !rd.namesBack(n, side ^ 1, place) || inBody[n] == id)
+				{
+					continue;
+				}
+
+				double const net = (rd.sentOf(place, side) - rd.sentOf(n, side ^ 1)) * perStep;   // out of the body, if over 0
+
+				edgeIn += net < 0.0 ? -net : 0.0;
+				edgeOut += net > 0.0 ? net : 0.0;
+				edgePairs++;
+			}
+		}
+
+		// the falls of their own, one pass over every place's slots
+		double fallIn = 0.0, fallOut = 0.0;
+
+		for (size_t place = 0; place < places; place++)
+		{
+			if (!rd.has(place))
+			{
+				continue;
+			}
+
+			for (int side = 0; side < 4; side++)
+			{
+				float const slot = rd.slotOf(place, side);
+
+				if (!(slot <= -2.0f) || !(slot > -(float)places - 2.5f))
+				{
+					continue;
+				}
+
+				size_t const foot = (size_t)(-(slot + 2.0f) + 0.5f);
+
+				if (foot >= places || !rd.has(foot) || (inBody[place] == id) == (inBody[foot] == id))
+				{
+					continue;   // (not a whole fall, or inside the body, or wholly outside it)
+				}
+
+				double const sends = rd.sentOf(place, side) * perStep;
+
+				fallOut += inBody[place] == id ? sends : 0.0;
+				fallIn += inBody[foot] == id ? sends : 0.0;
+			}
+		}
+
+		std::string cells;
+
+		for (size_t k = 0; k < sheets; k++)
+		{
+			cells += (k ? " / " : "") + std::to_string(perSheet[k]);
+		}
+
+		std::string through = "sheet " + std::to_string(seeds[0]);
+
+		for (size_t k = 1; k < seeds.size(); k++)
+		{
+			through += (k + 1 == seeds.size() ? " and " : ", ") + std::to_string(seeds[k]);
+		}
+
+		lines.push_back("AvPx water flow: the water body at the probe through " + (seeds.size() > 1 ? "sheets " + through.substr(6) : through) + " (cell " + std::to_string(px) + " " + std::to_string(pz) + "): "
+			+ std::to_string(body.size()) + " places (cells a sheet " + cells + ")" + (held ? ", HELD at the most places a map has" : "") + ", " + AvPxFlow_Number(volume, 1) + " m3, the deepest " + AvPxFlow_Number(deepest, 0)
+			+ " mm; rain on it " + AvPxFlow_Number(rainOn, 3) + " m3/s on " + std::to_string(shared) + " places with a share; in through its edge " + AvPxFlow_Number(edgeIn, 3) + " m3/s and out "
+			+ AvPxFlow_Number(edgeOut, 3) + " m3/s over " + std::to_string(edgePairs) + " pairs; falls of their own in " + AvPxFlow_Number(fallIn, 3) + " and out " + AvPxFlow_Number(fallOut, 3)
+			+ " m3/s; net in " + AvPxFlow_Number(edgeIn + fallIn - edgeOut - fallOut, 3) + " m3/s"
+			+ (onFirstSheet ? "; lips and doors are not counted (the lips' pass and a door's fall move water the flux does not carry)" : ""));
+
+		// (every place of this body is marked: a later seed in it was passed over above; one in another body is walked on its own turn)
 	}
 
 	return lines;

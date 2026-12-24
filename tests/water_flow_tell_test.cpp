@@ -143,6 +143,64 @@ static bool Measure(Strip const &s, AvPxFlowTotals *t, double rainPerStep = 0.0,
 	return MeasureTwo(s.cellsX, 1, 1000.0, 1.0 / 60.0, rainPerStep, backKeeps, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, t);
 }
 
+// A SCENE FOR THE WATER BODY: cellsX cells in a row, each of the given sheets with the lists the measure takes; a place is sheet x cells + cell
+struct BodyScene
+{
+	int cellsX;
+	AvPxFlowSheets s;
+};
+
+static BodyScene BodyMake(int cellsX, int sheets)
+{
+	BodyScene b;
+	size_t const count = (size_t)cellsX;
+
+	b.cellsX = cellsX;
+	b.s.cells.assign((size_t)sheets, std::vector<float>(count * 4u, 0.0f));
+	b.s.next.assign((size_t)sheets, std::vector<float>(count * 4u, -1.0f));
+	b.s.water.assign((size_t)sheets, std::vector<float>(count, 0.0f));
+	b.s.flux.assign((size_t)sheets, std::vector<float>(count * 4u, 0.0f));
+	return b;
+}
+
+static void BodyCell(BodyScene *b, int sheet, int x, float ground, float water, float share)
+{
+	b->s.cells[(size_t)sheet][(size_t)x * 4u] = 1.0f;
+	b->s.cells[(size_t)sheet][(size_t)x * 4u + 1u] = share;
+	b->s.cells[(size_t)sheet][(size_t)x * 4u + 3u] = ground;
+	b->s.water[(size_t)sheet][(size_t)x] = water;
+}
+
+// a pair, both ways: the place (sheetA, xa) names (sheetB, xb) on sideA (0 is +x, 1 is -x), and that names it back on sideA ^ 1
+static void BodyPair(BodyScene *b, int sheetA, int xa, int sideA, int sheetB, int xb)
+{
+	size_t const count = (size_t)b->cellsX;
+
+	b->s.next[(size_t)sheetA][(size_t)xa * 4u + (size_t)sideA] = (float)((size_t)sheetB * count + (size_t)xb);
+	b->s.next[(size_t)sheetB][(size_t)xb * 4u + (size_t)(sideA ^ 1)] = (float)((size_t)sheetA * count + (size_t)xa);
+}
+
+// a fall of its own from (sheet, x) on side onto the foot (footSheet, footX): the slot written -(foot + 2)
+static void BodyFall(BodyScene *b, int sheet, int x, int side, int footSheet, int footX)
+{
+	b->s.next[(size_t)sheet][(size_t)x * 4u + (size_t)side] = -(float)((size_t)footSheet * (size_t)b->cellsX + (size_t)footX) - 2.0f;
+}
+
+static void BodySends(BodyScene *b, int sheet, int x, int side, float mm)
+{
+	b->s.flux[(size_t)sheet][(size_t)x * 4u + (size_t)side] = mm;
+}
+
+static std::vector<std::string> BodyAsk(BodyScene const &b, int px, double rainPerStep = 0.0)
+{
+	return AvPxFlow_BodyLines(px, 0, b.cellsX, 1, 1000.0, 0.0167, rainPerStep, b.s);
+}
+
+static bool Says(std::vector<std::string> const &lines, std::string const &part)
+{
+	return lines.size() == 1 && lines[0].find(part) != std::string::npos;
+}
+
 int main()
 {
 	printf("the weir's figure\n");
@@ -749,6 +807,111 @@ int main()
 		}
 
 		Check(quiet, "a map with no fall of its own says nothing of them: the lines are the ones they always were");
+	}
+
+	printf("the water body at the probe and its budget\n");
+	{
+		double const perStep = 1.0 * 0.001 / 0.0167;   // a cell of 1 m x 1 m: m3/s for 1 mm of depth a step
+
+		// a pool of 3 places on sheet 2 (water 100 mm over a ground at y 0), fed through ONE pair from sheet 0 (a dry ground that sends 3 mm a step in)
+		auto pool = [&](float share) {
+			BodyScene b = BodyMake(6, 3);
+
+			for (int x = 0; x < 3; x++)
+			{
+				BodyCell(&b, 2, x, 0.0f, 100.0f, share);
+			}
+
+			BodyPair(&b, 2, 0, 0, 2, 1);
+			BodyPair(&b, 2, 1, 0, 2, 2);
+			BodyCell(&b, 0, 4, -1500.0f, 0.0f, 1.0f);   // the way in: a dry ground on the first sheet, the pair to the pool's first place
+			BodyPair(&b, 0, 4, 0, 2, 0);
+			BodySends(&b, 0, 4, 0, 3.0f);
+			return b;
+		};
+
+		std::string const inThree = AvPxFlow_Number(3.0 * perStep, 3);
+		BodyScene fed = pool(0.0f);
+		std::vector<std::string> const body = BodyAsk(fed, 1);
+
+		Check(Says(body, "the water body at the probe through sheet 2 (cell 1 0): 3 places (cells a sheet 0 / 0 / 3), 0.3 m3, the deepest 100 mm; rain on it 0.000 m3/s on 0 places with a share; in through its edge " + inThree
+			+ " m3/s and out 0.000 m3/s over 1 pairs; falls of their own in 0.000 and out 0.000 m3/s; net in " + inThree + " m3/s") && body[0].find("lips and doors") == std::string::npos,
+			"a pool of 3 places on sheet 2 fed through one pair from sheet 0: its size, in = that pair's net, out 0, rain 0 on 0 places, and no word of lips (the body has no place on the first sheet)");
+
+		BodyScene shared03 = pool(0.0f);
+		BodyCell(&shared03, 2, 0, 0.0f, 100.0f, 0.3f);
+		std::vector<std::string> const withShare = BodyAsk(shared03, 1, 2.0);
+
+		Check(Says(withShare, "rain on it " + AvPxFlow_Number(0.3 * 2.0 * perStep, 3) + " m3/s on 1 places with a share"), "one place given a share of 0.3 is counted, and its rain is 0.3 x the rain a step x the cell's area");
+
+		BodyScene minusZero = pool(0.0f);
+		BodyCell(&minusZero, 2, 0, 0.0f, 100.0f, -0.0f);
+		std::vector<std::string> const withMinusZero = BodyAsk(minusZero, 1, 2.0);
+
+		Check(Says(withMinusZero, "rain on it 0.000 m3/s on 1 places with a share"), "a share of -0.0 is counted as a share (by its bits) and rains nothing");
+
+		// a fall of its own landing in the body (in), and one leaving it (out)
+		BodyScene falls = pool(0.0f);
+
+		BodyCell(&falls, 0, 5, -3000.0f, 0.0f, 1.0f);
+		BodyFall(&falls, 0, 5, 2, 2, 2);        // from outside, onto the pool's third place: its send of 2 mm is IN
+		BodySends(&falls, 0, 5, 2, 2.0f);
+		BodyFall(&falls, 2, 0, 3, 0, 3);        // from the pool's first place onto a foot outside: its send of 1 mm is OUT
+		BodyCell(&falls, 0, 3, 3000.0f, 0.0f, 1.0f);
+		BodySends(&falls, 2, 0, 3, 1.0f);
+
+		std::vector<std::string> const withFalls = BodyAsk(falls, 1);
+
+		Check(Says(withFalls, "falls of their own in " + AvPxFlow_Number(2.0 * perStep, 3) + " and out " + AvPxFlow_Number(1.0 * perStep, 3) + " m3/s; net in " + AvPxFlow_Number(3.0 * perStep + 2.0 * perStep - 1.0 * perStep, 3) + " m3/s"),
+			"a fall of its own landing in the body is IN by its send and one leaving it OUT; the net adds the edge and the falls");
+
+		// a pair NOT in one water at the edge: a step up, both wet: the body stops there and the pair counts in the edge
+		BodyScene step = BodyMake(6, 1);
+
+		for (int x = 0; x < 3; x++)
+		{
+			BodyCell(&step, 0, x, 0.0f, 100.0f, 1.0f);
+		}
+
+		BodyCell(&step, 0, 3, -500.0f, 100.0f, 1.0f);   // 500 mm higher, 100 mm of water: its surface is under the pool's ground
+		BodyPair(&step, 0, 0, 0, 0, 1);
+		BodyPair(&step, 0, 1, 0, 0, 2);
+		BodyPair(&step, 0, 2, 0, 0, 3);
+		BodySends(&step, 0, 3, 1, 4.0f);   // the high cell sends 4 mm toward the pool (toward -x)
+
+		std::vector<std::string> const stepped = BodyAsk(step, 0);
+
+		Check(Says(stepped, "3 places (cells a sheet 3)") && Says(stepped, "in through its edge " + AvPxFlow_Number(4.0 * perStep, 3) + " m3/s and out 0.000 m3/s over 1 pairs"),
+			"a step up with both ends wet is no one water: the body stops there, and the pair counts in the edge");
+
+		BodyCell(&step, 0, 3, 0.0f, 100.0f, 1.0f);   // the same neighbour level with the pool: one water
+		std::vector<std::string> const level = BodyAsk(step, 0);
+
+		Check(Says(level, "4 places (cells a sheet 4)"), "the same neighbour on the pool's own level is one water: the body takes it in");
+
+		// a body spanning two sheets through a way in, said once from two seeds
+		BodyScene both = BodyMake(4, 3);
+
+		BodyCell(&both, 0, 1, 0.0f, 50.0f, 1.0f);
+		BodyCell(&both, 2, 1, 0.0f, 100.0f, 0.0f);
+		BodyCell(&both, 2, 2, 0.0f, 100.0f, 0.0f);
+		BodyPair(&both, 0, 1, 1, 2, 2);
+		BodyPair(&both, 2, 1, 0, 2, 2);
+
+		std::vector<std::string> const twoSeeds = BodyAsk(both, 1);
+
+		Check(Says(twoSeeds, "through sheets 0 and 2 (cell 1 0): 3 places (cells a sheet 1 / 0 / 2)") && Says(twoSeeds, "lips and doors are not counted"), "a body that spans two sheets through a way in is said once, from both seeds, with the sentence of what is not counted when it reaches the first sheet");
+
+		// a dry probe cell: no line; lists that are not the map's: none
+		BodyScene dry = BodyMake(4, 2);
+
+		BodyCell(&dry, 0, 1, 0.0f, 0.4f, 1.0f);
+		Check(BodyAsk(dry, 1).empty() && BodyAsk(dry, 3).empty(), "a probe cell with no wet ground (under a millimetre, or none) has no line");
+
+		BodyScene broken = pool(0.0f);
+
+		broken.s.next[1].pop_back();
+		Check(BodyAsk(broken, 1).empty() && AvPxFlow_BodyLines(7, 0, 6, 1, 1000.0, 0.0167, 0.0, fed.s).empty() && AvPxFlow_BodyLines(1, 0, 6, 1, 0.0, 0.0167, 0.0, fed.s).empty(), "a list of another length, a probe off the map or a cell that is no size: no line");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
