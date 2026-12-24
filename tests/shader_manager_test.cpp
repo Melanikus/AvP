@@ -8,6 +8,11 @@
 // (false) and pass nothing to the card. The control: a known effect is still passed on, so the setters aren't simply refusing everything.
 // The same goes for letting go of an effect or a shader (Remove) and counting a use of a shader (AddRef), added the same day: they wrote a
 // count outside the list. No caller gives them such an id today; they refuse one anyway, and a known one is still counted and let go of.
+// A SHADER THAT WAS LET GO OF (2026-12-24). A vertex shader made for an effect whose pixel shader then failed is let go of, and its entry stays on the
+// list, marked not valid, with its name. It was found again by that name and handed to the next effect naming the same file, which was added as valid and
+// set constants on a shader whose constant table was gone (on the card: a call through an empty pointer). Rows: that next effect gets a shader made again,
+// valid; a constant set on a shader that was let go of is refused and reaches nothing; and the card's two constant setters (d3_func.cpp, read as text)
+// refuse a shader with no constant table, a register past its list and no number, instead of an assert the game players run leaves out.
 //
 // HOW IT RUNS. tests/build.ps1 compiles it with ShaderManager.cpp. The card is stood in: the test's own R_ functions count what they're asked
 // (the shader records are game_stand_ins.h's). Built with the standard library's bounds checks on (every_test.h), so a read at -1 stops the
@@ -66,6 +71,10 @@ static int setVertex = 0;
 static int setPixel = 0;
 static int setVertexConstant = 0;
 static int setPixelConstant = 0;
+static int madeVertex = 0;              // shaders the stand-in card made
+static int madePixel = 0;
+static bool lastSetVertexValid = false;   // whether the last shader passed to the card was one still held (valid)
+static bool lastSetPixelValid = false;
 
 // (a shader the stand-in card REFUSES, by its file's name: none while this is empty)
 static std::string refusedShader;
@@ -79,6 +88,7 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 	vertexShader.isValid = true;
 	vertexShader.shaderName = fileName;
+	madeVertex++;
 	return true;
 }
 
@@ -91,18 +101,21 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 
 	pixelShader.isValid = true;
 	pixelShader.shaderName = fileName;
+	madePixel++;
 	return true;
 }
 
-bool R_SetVertexShader(r_VertexShader &)
+bool R_SetVertexShader(r_VertexShader &shader)
 {
 	setVertex++;
+	lastSetVertexValid = shader.isValid;
 	return true;
 }
 
-bool R_SetPixelShader(r_PixelShader &)
+bool R_SetPixelShader(r_PixelShader &shader)
 {
 	setPixel++;
+	lastSetPixelValid = shader.isValid;
 	return true;
 }
 
@@ -241,6 +254,57 @@ int main()
 		refusedShader.clear();
 		effectID_t const later = effects.Add("second", "second.vsh", "long.psh", nullptr);
 		Check(later != kNullEffectID && later != first && effects.SetActive(later), "the same effect asked again of a card that takes it is made, and set");
+	}
+
+	// A SHADER THAT WAS LET GO OF IS NEVER HANDED OUT AGAIN (the top of this file): the vertex shader made for an effect whose pixel shader failed is let go
+	// of; the next effect naming the same vertex shader gets one made again, valid, and every constant reaches a held shader
+	{
+		EffectManager effects;
+		int const madeBefore = madeVertex, releasedBefore = releasedVertex;
+
+		refusedShader = "tooLong.psh";
+		effectID_t const failed = effects.Add("failed", "sharedLater.vsh", "tooLong.psh", nullptr);
+		refusedShader.clear();
+		Check(failed == kNullEffectID && madeVertex == madeBefore + 1 && releasedVertex == releasedBefore + 1, "an effect whose pixel shader fails after its vertex shader is made: no effect, and that vertex shader is let go of");
+
+		effectID_t const next = effects.Add("next", "sharedLater.vsh", "fine.psh", nullptr);
+		int const constantsBefore = setVertexConstant;
+		Check(next != kNullEffectID && madeVertex == madeBefore + 2, "the next effect naming the same vertex shader has it MADE AGAIN, not handed the entry that was let go of");
+		Check(effects.SetActive(next) && lastSetVertexValid && lastSetPixelValid, "and setting that effect passes a vertex shader that is still held");
+		Check(effects.SetVertexShaderConstant(next, 0, CONST_VECTOR4, constant) && setVertexConstant == constantsBefore + 1, "and its vertex constant reaches the card");
+	}
+
+	// A CONSTANT SET ON A SHADER THAT WAS LET GO OF is refused and reaches nothing, in both pools; one on a held shader still reaches the card (the control)
+	{
+		VertexShaderPool vertexPool;
+		PixelShaderPool pixelPool;
+		r_VertexShader vertex = { true, 0, "gone.vsh" };
+		r_PixelShader pixel = { true, 0, "gone.psh" };
+		shaderID_t const vertexId = vertexPool.Add(vertex), pixelId = pixelPool.Add(pixel);
+		int const vertexBefore = setVertexConstant, pixelBefore = setPixelConstant;
+
+		Check(vertexPool.SetVertexShaderConstant(vertexId, 0, CONST_VECTOR4, constant) && pixelPool.SetPixelShaderConstant(pixelId, 0, CONST_VECTOR4, constant)
+			&& setVertexConstant == vertexBefore + 1 && setPixelConstant == pixelBefore + 1, "a constant on a held shader reaches the card, in each pool (the control)");
+		vertexPool.Remove(vertexId);
+		pixelPool.Remove(pixelId);
+		Check(!vertexPool.SetVertexShaderConstant(vertexId, 0, CONST_VECTOR4, constant) && !pixelPool.SetPixelShaderConstant(pixelId, 0, CONST_VECTOR4, constant)
+			&& setVertexConstant == vertexBefore + 1 && setPixelConstant == pixelBefore + 1, "a constant on a shader that was let go of: refused in each pool, and nothing reaches the card");
+		Check(vertexPool.GetShaderByName("gone.vsh") == kNullShaderID && pixelPool.GetShaderByName("gone.psh") == kNullShaderID, "and its name is no longer found");
+	}
+
+	// THE CARD'S TWO CONSTANT SETTERS (avpx/renderer/direct3d9/d3_func.cpp; they need a card, so their text is read): each refuses a shader with no constant
+	// table, a register past the shader's list and no number, BEFORE it reads the list or calls the table; no assert is left in their place
+	{
+		std::string const setters = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
+		bool const vertexRefuses = setters.find("\tif (!vertexShader.constantTable || !constantData || registerIndex >= vertexShader.constantsArray.size())\n\t{\n\t\treturn false;\n\t}") != std::string::npos;
+		bool const pixelRefuses = setters.find("\tif (!pixelShader.constantTable || !constantData || registerIndex >= pixelShader.constantsArray.size())\n\t{\n\t\treturn false;\n\t}") != std::string::npos;
+		bool const noAssert = setters.find("assert(registerIndex < vertexShader.constantsArray.size());") == std::string::npos && setters.find("assert(registerIndex < pixelShader.constantsArray.size());") == std::string::npos;
+		size_t const vertexAt = setters.find("bool R_SetVertexShaderConstant("), pixelAt = setters.find("bool R_SetPixelShaderConstant(");
+		bool const beforeTheCall = vertexAt != std::string::npos && pixelAt != std::string::npos &&
+			setters.find("!vertexShader.constantTable", vertexAt) < setters.find("vertexShader.constantTable->SetValue", vertexAt) &&
+			setters.find("!pixelShader.constantTable", pixelAt) < setters.find("pixelShader.constantTable->SetValue", pixelAt);
+
+		Check(vertexRefuses && pixelRefuses && noAssert && beforeTheCall, "the card's two constant setters refuse a shader with no constant table, a register past its list and no number, before they call the table");
 	}
 
 	// WHERE A SHADER IS MADE (avpx/renderer/direct3d9/d3_func.cpp; it needs a card, so its text is read): each of the two functions takes the answer of the

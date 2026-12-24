@@ -2106,7 +2106,13 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 {
 	uint32_t sizeInBytes = 0;
 
-	assert(registerIndex < pixelShader.constantsArray.size());
+	// REFUSED, NEVER READ PAST: a shader with no constant table (one that was let go of: R_ReleasePixelShader empties it; or one that never had
+	// one), a register number past the shader's own list of constants, or nothing to set. Each was only an assert, which the game players run leaves out:
+	// the table was then called through an empty pointer, or the list read past its end
+	if (!pixelShader.constantTable || !constantData || registerIndex >= pixelShader.constantsArray.size())
+	{
+		return false;
+	}
 
 	switch (type)
 	{
@@ -2151,7 +2157,13 @@ bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIn
 {
 	uint32_t sizeInBytes = 0;
 
-	assert(registerIndex < vertexShader.constantsArray.size());
+	// REFUSED, NEVER READ PAST: a shader with no constant table (one that was let go of: R_ReleaseVertexShader empties it; or one that never had
+	// one), a register number past the shader's own list of constants, or nothing to set. Each was only an assert, which the game players run leaves out:
+	// the table was then called through an empty pointer, or the list read past its end
+	if (!vertexShader.constantTable || !constantData || registerIndex >= vertexShader.constantsArray.size())
+	{
+		return false;
+	}
 
 	switch (type)
 	{
