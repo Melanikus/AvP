@@ -1710,6 +1710,8 @@ static void TestTheRealGame()
 		Check(Has(watchCode, "_snprintf(what, sizeof(what) - 1, \"watch-second-%03d\", seconds);\n\t\t\tAskForAFightPicture(what);"), "SOURCE: named by its second");
 		Check(ComesBefore(watchCode, "hudson: a run starts: level %s", "hudson: the shoulder lamp is off in this run, as it is unless a run asks"), "SOURCE: every run's log says whether the lamp is on, as it starts");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($WatchFrom) { $arguments += \" watchfrom=$WatchFrom\" }"), "SOURCE: the script can ask for watchfrom=");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($MapStartsAny) { $arguments += \" mapstarts=any\" }"), "SOURCE: the script can ask for mapstarts=any (its switch -MapStartsAny, with -CustomMap)");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "-notmatch '^-render[a-z]+(=(-?\\d+(\\.\\d+)?(,-?\\d+(\\.\\d+)?)*|[a-z]+(,[a-z]+)*))?"), "SOURCE: a render switch's numbers may be negative and may have a decimal point, as -rendersnowprobe=-222,31505 and -rendercardroughness=0.013 need");
 		Check(Has(watchCode, "ShoulderLamp_SetSpotSize(plan.lampSizeHundredths / 100.0);"), "SOURCE: lampsize= sets the lamp's spot");
 		Check(Has(watchCode, "int const lampSize = (int)(ShoulderLamp_SpotSize() * 100.0 + 0.5);"), "SOURCE: and the result says the size the lamp really had, in hundredths, the same in any language");
 		Check(Has(watchCode, "\tDieIfItIsTime();\n\tFollowTheNamedThing();"), "SOURCE: follow= is looked at every frame");

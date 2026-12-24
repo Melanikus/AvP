@@ -10756,6 +10756,26 @@
 					"to": "if (*letter == '\\\\')"
 				}
 			]
+		},
+		{
+			"name": "SOURCE: the script cannot ask for mapstarts=any",
+			"changes": [
+				{
+					"file": "tools/hudson/run-hudson.ps1",
+					"from": "if ($MapStartsAny) { $arguments += \" mapstarts=any\" }",
+					"to": "if ($MapStartsAny) { }"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: a render switch's numbers cannot be negative or have a decimal point",
+			"changes": [
+				{
+					"file": "tools/hudson/run-hudson.ps1",
+					"from": "$switchesToCheck -notmatch '^-render[a-z]+(=(-?\\d+(\\.\\d+)?",
+					"to": "$switchesToCheck -notmatch '^-render[a-z]+(=(\\d+"
+				}
+			]
 		}
 	]
 }
