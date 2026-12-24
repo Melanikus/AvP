@@ -131,6 +131,12 @@ namespace
 		bool readMade = false;                // read holds this frame's snow
 		long long steps = 0, startsAgain = 0, frames = 0;   // for the log (counted here, never read from the card)
 
+		// THE WATER'S TOTALS AT A STEP (-dev -rendercardtell=N, card_material.h): which level's build-up (its version) the count below is for, the card's steps when that level began, and
+		// whether the measure has been written for it
+		unsigned toldVersion = 0xFFFFFFFFu;
+		long long toldBase = 0;
+		bool told = false;
+
 		// THE TRAILS (the prints and the objects' places, snowCardTrail.psh): two pictures of the trail's window, the one holding it now and the one a
 		// pass draws into, swapped after each whole pass (R32F, on the card alone), and the processor's own trail sent for the check
 		IDirect3DTexture9 *trail[2] = { nullptr, nullptr };
@@ -1331,6 +1337,14 @@ void AvPxSnowCard_Step()
 
 	bool done = true;
 
+	// (a new level's build-up is a new version: the tell counts this level's steps from here, and may be written once for it)
+	if (card.toldVersion != inputs.version)
+	{
+		card.toldVersion = inputs.version;
+		card.toldBase = card.steps;
+		card.told = false;
+	}
+
 	if (!card.started)
 	{
 		done = Start(inputs);
@@ -1339,8 +1353,21 @@ void AvPxSnowCard_Step()
 	}
 	else
 	{
-		int const steps = inputs.stepsOwed < inputs.mostSteps ? inputs.stepsOwed : inputs.mostSteps;
+		int steps = inputs.stepsOwed < inputs.mostSteps ? inputs.stepsOwed : inputs.mostSteps;
 		inputs.stepsOwed = 0;
+
+		// THE WATER'S TOTALS AT A STEP (-dev -rendercardtell=N): a frame that would pass step N stops at it, and the steps it still owes are taken in the next frame, so the measure is made
+		// after exactly N steps of this level whatever the frame rate (the steps' total over the run is the same)
+		long long const tellAt = (long long)AvPxCardTell_Asked();
+		long long const tellSoFar = card.steps - card.toldBase;
+
+		if (tellAt > 0 && !card.told && tellSoFar < tellAt && tellSoFar + steps > tellAt)
+		{
+			int const toTheStep = (int)(tellAt - tellSoFar);
+
+			inputs.stepsOwed = steps - toTheStep;
+			steps = toTheStep;
+		}
 
 		for (int k = 0; k < steps && done; k++)
 		{
@@ -1533,6 +1560,16 @@ void AvPxSnowCard_Step()
 
 	card.trailMade = trailDone;
 	PutBack(device, kept);
+
+	// THE WATER'S TOTALS AT A STEP (-dev -rendercardtell=N): once a level, when its steps have reached N (landed on it exactly where a frame could stop there), the developer's measure,
+	// with no place. Written after the frame's passes, the same way the beat's own probe line is
+	bool const tellNow = AvPxCardTell_Asked() > 0 && !card.told && done && card.started && card.steps - card.toldBase >= (long long)AvPxCardTell_Asked();
+
+	if (tellNow)
+	{
+		card.told = true;
+		AvPxSnowCard_TellWaterFlow(false, 0.0, 0.0);
+	}
 
 	if ((++card.frames % 300) == 0 || (card.frames == 1))
 	{

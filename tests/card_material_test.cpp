@@ -56,6 +56,53 @@ static Answer Wave(char const *text)
 	return a;
 }
 
+static bool TellRead(char const *text, int *value)
+{
+	*value = -77;
+	return AvPxCardMaterial_ReadTell(text, value);
+}
+
+// a game file's text from the top of the repository, line ends as plain \n (SOURCE rows)
+static std::string TextOf(char const *path)
+{
+	std::string text;
+	FILE *const file = fopen(path, "rb");
+
+	if (!file)
+	{
+		return text;
+	}
+
+	char buffer[4096];
+	size_t got = 0;
+
+	while ((got = fread(buffer, 1, sizeof(buffer), file)) > 0)
+	{
+		for (size_t i = 0; i < got; i++)
+		{
+			if (buffer[i] != '\r')
+			{
+				text += buffer[i];
+			}
+		}
+	}
+
+	fclose(file);
+	return text;
+}
+
+static int CountOf(std::string const &text, std::string const &part)
+{
+	int count = 0;
+
+	for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1))
+	{
+		count++;
+	}
+
+	return count;
+}
+
 static Answer Clear(char const *text)
 {
 	Answer a = { false, -77.0 };
@@ -188,6 +235,28 @@ int main()
 		Check(Refuses(Wave("")) && Refuses(Wave(nullptr)) && Refuses(Wave("big")) && Refuses(Wave(" 40")), "an empty text, no text, a word and a leading space are refused");
 		double kept = 5.0;
 		Check(!AvPxCardMaterial_ReadWave("40", nullptr) && !AvPxCardMaterial_ReadWave("3001", &kept) && kept == 5.0, "nowhere to put the number is refused; a refused number leaves the value as it was");
+	}
+
+	printf("\nThe water's totals at a step (-dev -rendercardtell=N): a run says how much water the field holds at step N, with no key pressed\n");
+	{
+		int n = 0;
+
+		Check(TellRead("600", &n) && n == 600 && TellRead("1", &n) && n == 1 && TellRead("9999999", &n) && n == 9999999 && TellRead("0600", &n) && n == 600, "600, 1 (the least), 9999999 (the most) and 0600 read");
+		Check(TellRead("120 -x", &n) && n == 120 && TellRead("45\t", &n) && n == 45, "a space or a tab after the number ends it");
+		Check(!TellRead("0", &n) && n == -77 && !TellRead("00", &n) && !TellRead("10000000", &n) && n == -77 && !TellRead("99999999", &n), "0 (that is not given), and past the most: refused, the value untouched");
+		Check(!TellRead("-5", &n) && !TellRead("6.5", &n) && !TellRead("600x", &n) && !TellRead("6e2", &n) && !TellRead("", &n) && !TellRead(" 600", &n) && !TellRead("big", &n) && n == -77, "a sign, a point, letters after, an exponent, nothing, a leading space and a word are refused");
+		Check(!AvPxCardMaterial_ReadTell(nullptr, &n) && !AvPxCardMaterial_ReadTell("600", nullptr) && AvPxCardTell_Asked() == 0, "no text, or nowhere to put the number, is refused; nothing is asked until the word is read");
+
+		// the game's side, read from its own files: the word is taken in winmain.cpp under -dev like the card's others and read back in the log; the card tells ONCE a level, when its steps
+		// first reach N, by landing exactly on N where it can; TellWaterFlow's own lines are not changed
+		std::string const winmain = TextOf("avpx/game/main/winmain.cpp");
+		std::string const draw = TextOf("avpx/renderer/shared/snow_card_draw.cpp");
+
+		Check(CountOf(winmain, "devNumber(\"-rendercardtell=\")") == 1 && CountOf(winmain, "AvPxCardMaterial_ReadTell(") == 1 && CountOf(winmain, "AvPxCardTell_Asked() = ") == 1 && CountOf(winmain, "card material: -rendercardtell= takes") == 1,
+			"winmain.cpp takes -rendercardtell=N under -dev, holds it to its reader, and says in the log when it is refused");
+		Check(CountOf(winmain, "-rendercardtell=N") >= 1, "and says in the log when it is taken, with the word");
+		Check(CountOf(draw, "AvPxCardTell_Asked()") >= 2 && CountOf(draw, "bool told = false;") == 1 && CountOf(draw, "tellNow") >= 2, "snow_card_draw.cpp holds the word, a told-once flag of the card, and a tell-now flag set in the step block");
+		Check(CountOf(draw, "AvPxSnowCard_TellWaterFlow(false, 0.0, 0.0);") == 1, "and calls the measure once, with no place (the same call the console word makes without one)");
 	}
 
 	printf("\nThe shallowest water's cover reader (-dev -rendercardclear=N)\n");

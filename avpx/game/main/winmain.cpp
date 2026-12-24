@@ -1205,6 +1205,22 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardwave= takes a whole number of mm from 0 to " + std::to_string(kAvPxCardMostWaveMm) + ", so the bump stays the table's");
 			}
 		}
+		// THE WATER'S TOTALS AT A STEP, -dev -rendercardtell=N (card_material.h; not asked when not said or not such a number; the log says which): when the level's card has taken N steps the
+		// developer's measure is written once, as the console's WATERPROBE writes it, for a hidden run that types no key (added 2026-12-24 for the AvP port)
+		if (char const *const tellSwitch = devNumber("-rendercardtell="))
+		{
+			int tell = 0;
+
+			if (AvPxCardMaterial_ReadTell(tellSwitch + strlen("-rendercardtell="), &tell))
+			{
+				AvPxCardTell_Asked() = tell;
+				LogString("card material: the water's totals are written once at step " + std::to_string(tell) + " of each level (-rendercardtell=N), as the console's WATERPROBE writes them");
+			}
+			else
+			{
+				LogString("card material: -rendercardtell= takes a whole number of steps from 1 to " + std::to_string(kAvPxCardMostTell) + ", so the totals are not written");
+			}
+		}
 		// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (card_material.h; Manning's n, 0.010 to 0.100, the table's 0.025 when not said or not such a number; the log says which)
 		if (char const *const roughSwitch = devNumber("-rendercardroughness="))
 		{

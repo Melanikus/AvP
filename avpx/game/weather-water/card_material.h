@@ -320,6 +320,44 @@ inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
 	return true;
 }
 
+// THE WATER'S TOTALS AT A STEP, -dev -rendercardtell=N (ours, 2026-12-24: a hidden run cannot type the console's WATERPROBE, and a run should say how much water the field holds at step N
+// with no key pressed): when this level's card has taken N steps, the game writes the developer's measure once (AvPxSnowCard_TellWaterFlow, with no place, as the console word does with
+// none): the water's totals by sheet, under the sky and under cover, the backs of ceilings and the drain. So two runs asked for the same N measure at the same step whatever their frame
+// rates. 0 is "not asked". Nothing changes in what the measure writes
+int const kAvPxCardMostTell = 9999999;   // ours: the most N, seven digits (a step is 1/60 s or so: 2.7 days of it)
+
+inline int &AvPxCardTell_Asked()
+{
+	static int step = 0;
+	return step;
+}
+
+// reads N: one to seven digits and nothing else before a space, a tab or the end (no sign, no point), from 1 to kAvPxCardMostTell; false, and nothing set, for anything else
+// (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadTell(const char *text, int *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, digits = 0;
+
+	while (digits < 8 && text[digits] >= '0' && text[digits] <= '9')
+	{
+		number = number * 10 + (text[digits] - '0');
+		digits++;
+	}
+
+	if (digits == 0 || digits > 7 || (text[digits] != '\0' && text[digits] != ' ' && text[digits] != '\t') || number < 1 || number > kAvPxCardMostTell)
+	{
+		return false;
+	}
+
+	*value = number;
+	return true;
+}
+
 // HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (asked in these words, relayed 2026-12-23: "But 30% might be too much?", after "never 0%, at most
 // down to 30% visibility and 90% on deep water"): N whole percent, the table's 5 when not said ("the down to 5% alpha thin water", the same day). The water's cover then rises evenly from N to 90% at a metre of water, the same from
 // any angle. The range is ours: from kAvPxCardLeastClear (1: never 0, by the words above) to kAvPxCardMostClear (90: the deep water's own, so shallow never hides more than deep).
