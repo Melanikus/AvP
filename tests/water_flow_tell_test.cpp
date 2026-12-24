@@ -91,9 +91,56 @@ static AvPxFlowStep TheStep()
 	return step;
 }
 
+// The scenes here are made as two sheets by name (the ground under the sky, the ground under cover). The measure takes a list a sheet: these hand the two
+// over as that (one sheet when the second's cells are empty), so every row asks the measure what it always asked
+static AvPxFlowSheets SheetsOf(std::vector<float> const &cells, std::vector<float> const &cells1, std::vector<float> const &next, std::vector<float> const &next1, std::vector<float> const &water0,
+	std::vector<float> const &flux0, std::vector<float> const &water1, std::vector<float> const &flux1)
+{
+	AvPxFlowSheets s;
+
+	s.cells = { cells };
+	s.next = { next };
+	s.water = { water0 };
+	s.flux = { flux0 };
+
+	if (!cells1.empty())
+	{
+		s.cells.push_back(cells1);
+		s.next.push_back(next1);
+		s.water.push_back(water1);
+		s.flux.push_back(flux1);
+	}
+
+	return s;
+}
+
+static bool MeasureTwo(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowStep const &step, std::vector<float> const &cells, std::vector<float> const &cells1,
+	std::vector<float> const &next, std::vector<float> const &next1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1, std::vector<float> const &flux1, AvPxFlowTotals *out)
+{
+	return AvPxFlow_Measure(cellsX, cellsZ, cellMm, stepSeconds, rainPerStep, backKeeps, step, SheetsOf(cells, cells1, next, next1, water0, flux0, water1, flux1), out);
+}
+
+static std::vector<std::string> PlaceLinesTwo(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, std::vector<float> const &cells, std::vector<float> const &cells1,
+	std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1, std::vector<float> const &flux1)
+{
+	return AvPxFlow_PlaceLines(px, pz, cellsX, cellsZ, cellMm, stepSeconds, SheetsOf(cells, cells1, std::vector<float>(), std::vector<float>(), water0, flux0, water1, flux1));
+}
+
+static std::vector<std::string> ReadLinesTwo(int px, int pz, int cellsX, int cellsZ, std::vector<float> const &read0, std::vector<float> const &read1)
+{
+	std::vector<std::vector<float> > reads = { read0 };
+
+	if (!read1.empty())
+	{
+		reads.push_back(read1);
+	}
+
+	return AvPxFlow_ReadLines(px, pz, cellsX, cellsZ, reads);
+}
+
 static bool Measure(Strip const &s, AvPxFlowTotals *t, double rainPerStep = 0.0, double backKeeps = 1.0)
 {
-	return AvPxFlow_Measure(s.cellsX, 1, 1000.0, 1.0 / 60.0, rainPerStep, backKeeps, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, t);
+	return MeasureTwo(s.cellsX, 1, 1000.0, 1.0 / 60.0, rainPerStep, backKeeps, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, t);
 }
 
 int main()
@@ -326,11 +373,11 @@ int main()
 		Join(&s, 0);
 		AvPxFlowTotals t;
 
-		Check(!AvPxFlow_Measure(0, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map of no cells is refused");
-		Check(!AvPxFlow_Measure(4, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "arrays of another length than the map's are refused");
-		Check(!AvPxFlow_Measure(3, 1, 0.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t)
-			&& !AvPxFlow_Measure(3, 1, 1000.0, 0.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a cell or a step of no size is refused");
-		Check(!AvPxFlow_Measure(1 << 20, 1 << 20, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map past the most cells is refused");
+		Check(!MeasureTwo(0, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map of no cells is refused");
+		Check(!MeasureTwo(4, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "arrays of another length than the map's are refused");
+		Check(!MeasureTwo(3, 1, 0.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t)
+			&& !MeasureTwo(3, 1, 1000.0, 0.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a cell or a step of no size is refused");
+		Check(!MeasureTwo(1 << 20, 1 << 20, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map past the most cells is refused");
 
 		Strip bad = s;
 		bad.next[0] = 1.0e9f;   // a partner far past the two sheets
@@ -354,7 +401,7 @@ int main()
 		std::vector<float> const empty;
 		Strip one = Flat(2);
 		one.water0[1] = 250.0f;
-		Check(AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), one.cells, empty, one.next, empty, one.water0, one.flux0, empty, empty, &t) && t.pairs == 0 && Near(t.volume[0], 0.25, 1e-6) && t.grounds[1] == 0,
+		Check(MeasureTwo(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), one.cells, empty, one.next, empty, one.water0, one.flux0, empty, empty, &t) && t.pairs == 0 && Near(t.volume[0], 0.25, 1e-6) && t.grounds[1] == 0,
 			"a level with one sheet is measured too: its water, and no pairs");
 	}
 
@@ -422,7 +469,7 @@ int main()
 		Check(Measure(s, &t) && t.deepPairs[0] == 1, "once the pool below has drowned the step it is one pool with a pipe, and counted");
 
 		AvPxFlowStep none;
-		Check(AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, none, s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t) && t.deepPairs[0] == 0, "with no step given that part is left out");
+		Check(MeasureTwo(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, none, s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t) && t.deepPairs[0] == 0, "with no step given that part is left out");
 	}
 
 	printf("the water at one place\n");
@@ -431,11 +478,11 @@ int main()
 		Cover(&s, 1, -3000.0f, 0.0f);
 		s.water1[1] = 50.0f;
 		s.flux1[1 * 4] = 2.0f;   // 2 mm a step toward +x: 2 / 50 of a metre a step = 0.04 x 60 = 2400 mm/s
-		std::vector<std::string> const lines = AvPxFlow_PlaceLines(1, 0, 3, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1);
+		std::vector<std::string> const lines = PlaceLinesTwo(1, 0, 3, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1);
 		Check(lines.size() == 3, "a place in a strip has its own cell and the two beside it along x (the cells off the map are left out)");
 		Check(!lines.empty() && lines[0].find("under the sky ground y -3000") != std::string::npos && lines[0].find("under cover ground y 0, water 50.0 mm, sent +x 2.000") != std::string::npos
 			&& lines[0].find("2400 mm/s") != std::string::npos, "its own cell is said on both sheets, with what it sent and the speed that is (the net outflow over the depth)");
-		Check(AvPxFlow_PlaceLines(1, 0, 4, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1).empty(), "arrays of another length than the map's: nothing is said");
+		Check(PlaceLinesTwo(1, 0, 4, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1).empty(), "arrays of another length than the map's: nothing is said");
 	}
 
 	printf("what the drawing reads at one place\n");
@@ -448,13 +495,132 @@ int main()
 		read1[1 * 4 + 1] = 1.0f;
 		read1[1 * 4 + 2] = 0.5f;
 		read1[0 * 4] = 232.0f;
-		std::vector<std::string> const lines = AvPxFlow_ReadLines(1, 0, 3, 1, read0, read1);
+		std::vector<std::string> const lines = ReadLinesTwo(1, 0, 3, 1, read0, read1);
 		Check(lines.size() == 3 && lines[0].find("under cover water 295.0 mm, a pool may stand 1.00, third number 0.50 (A GHOST)") != std::string::npos
 			&& lines[0].find("under the sky water 295.0 mm") != std::string::npos && lines[2].find("under cover water 232.0 mm") != std::string::npos && lines[2].find("GHOST") == std::string::npos,
 			"each cell's water, second number and third number are said for both sheets, and a third number of a half is named a ghost");
-		Check(AvPxFlow_ReadLines(1, 0, 4, 1, read0, read1).empty() && AvPxFlow_ReadLines(1, 0, 0, 1, read0, read1).empty(), "arrays of another length than the map's, or no map: nothing is said");
+		Check(ReadLinesTwo(1, 0, 4, 1, read0, read1).empty() && ReadLinesTwo(1, 0, 0, 1, read0, read1).empty(), "arrays of another length than the map's, or no map: nothing is said");
 		std::vector<float> const empty;
-		Check(AvPxFlow_ReadLines(1, 0, 3, 1, read0, empty).size() == 3 && AvPxFlow_ReadLines(1, 0, 3, 1, read0, empty)[0].find("under cover") == std::string::npos, "with one sheet only the first is said");
+		Check(ReadLinesTwo(1, 0, 3, 1, read0, empty).size() == 3 && ReadLinesTwo(1, 0, 3, 1, read0, empty)[0].find("under cover") == std::string::npos, "with one sheet only the first is said");
+	}
+
+	printf("more sheets than two: a sheet a floor\n");
+	{
+		// three cells along x, three sheets: cell 0's ground under the sky on the first sheet (y 0), cell 1's under cover on the second (y 500), cell 2's under
+		// the sky on the THIRD (y 1000); 100 mm on each. The cover's cell is a pair with each of the two
+		AvPxFlowSheets s;
+		size_t const count = 3;
+
+		s.cells.assign(3, std::vector<float>(count * 4u, 0.0f));
+		s.next.assign(3, std::vector<float>(count * 4u, -1.0f));
+		s.water.assign(3, std::vector<float>(count, 0.0f));
+		s.flux.assign(3, std::vector<float>(count * 4u, 0.0f));
+		s.cells[0][0 * 4 + 0] = 1.0f; s.cells[0][0 * 4 + 1] = 1.0f; s.cells[0][0 * 4 + 3] = 0.0f;
+		s.cells[1][1 * 4 + 0] = 1.0f; s.cells[1][1 * 4 + 1] = 0.0f; s.cells[1][1 * 4 + 3] = 500.0f;
+		s.cells[2][2 * 4 + 0] = 1.0f; s.cells[2][2 * 4 + 1] = 1.0f; s.cells[2][2 * 4 + 3] = 1000.0f;
+		s.water[0][0] = s.water[1][1] = s.water[2][2] = 100.0f;
+		s.next[0][0 * 4 + 0] = 4.0f;   // the first sheet's cell 0 toward +x: place 4, the second sheet's cell 1
+		s.next[1][1 * 4 + 1] = 0.0f;   // and back
+		s.next[1][1 * 4 + 0] = 8.0f;   // the second sheet's cell 1 toward +x: place 8, the third sheet's cell 2
+		s.next[2][2 * 4 + 1] = 4.0f;   // and back
+		s.flux[0][0 * 4 + 0] = 6.0f;   // 6 mm a step in under the cover from the first sheet
+
+		AvPxFlowTotals t3;
+		bool const measured = AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 2.0, 1.0, TheStep(), s, &t3);
+
+		Check(measured && t3.grounds[0] == 2 && t3.grounds[1] == 1 && Near(t3.volume[0], 0.2, 1e-9) && Near(t3.volume[1], 0.1, 1e-9) && t3.rainCells == 2,
+			"the ground under the sky is told by the cell's share, not by its sheet: two of them on the first and the third sheet (0.2 m3, rain on 2 cells), one under cover (0.1 m3)");
+		Check(t3.pairs == 2 && t3.broken == 0 && t3.most.size() == 2 && ((t3.most[0].openSheet == 0 && t3.most[1].openSheet == 2) || (t3.most[0].openSheet == 2 && t3.most[1].openSheet == 0))
+			&& t3.most[0].underSheet == 1 && t3.most[1].underSheet == 1 && t3.most[0].under == 1, "a ground under cover is a pair with a ground under the sky on either sheet: 2 pairs, each with the sheet of its open end");
+		Check(Near(t3.flowIn, 6.0 * 0.001 * 60.0, 1e-9) && t3.flowOut == 0.0, "what passes in under the cover is added from the flux as ever: 6 mm a step over a square metre is 0.36 m3/s");
+
+		std::vector<std::string> const place = AvPxFlow_PlaceLines(1, 0, 3, 1, 1000.0, 1.0 / 60.0, s);
+
+		Check(place.size() == 3 && place[0].find("under cover (sheet 1) ground y 500, water 100.0 mm") != std::string::npos && place[1].find("under the sky (sheet 2) ground y 1000") != std::string::npos
+			&& place[2].find("under the sky (sheet 0) ground y 0") != std::string::npos, "a place's lines say each ground by its kind and, with more than two sheets, by its sheet");
+
+		AvPxFlowSheets bare = s;
+		bare.cells[1][1 * 4 + 0] = 0.0f;
+
+		Check(AvPxFlow_PlaceLines(1, 0, 3, 1, 1000.0, 1.0 / 60.0, bare)[0].find("no ground on any sheet") != std::string::npos, "and a cell with no ground on any of them says so");
+
+		std::vector<std::vector<float> > reads(3, std::vector<float>(count * 4u, 0.0f));
+		reads[2][1 * 4] = 77.0f;
+		reads[1][1 * 4 + 2] = 0.5f;
+
+		std::vector<std::string> const read = AvPxFlow_ReadLines(1, 0, 3, 1, reads);
+
+		Check(read.size() == 3 && read[0].find("sheet 0 water 0.0 mm") != std::string::npos && read[0].find("sheet 1 water 0.0 mm, a pool may stand 0.00, third number 0.50 (A GHOST)") != std::string::npos
+			&& read[0].find("sheet 2 water 77.0 mm") != std::string::npos, "what the drawing reads is said a sheet at a time by its number, with more than two");
+
+		AvPxFlowSheets nine = s, uneven = s, shortWater = s;
+		nine.cells.assign(9, s.cells[0]); nine.next.assign(9, s.next[0]); nine.water.assign(9, s.water[0]); nine.flux.assign(9, s.flux[0]);
+		uneven.next.pop_back();
+		shortWater.water[2].pop_back();
+
+		AvPxFlowTotals refused;
+
+		Check(!AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), nine, &refused) && !AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), uneven, &refused)
+			&& !AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), shortWater, &refused) && !AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), AvPxFlowSheets(), &refused)
+			&& AvPxFlow_PlaceLines(1, 0, 3, 1, 1000.0, 1.0 / 60.0, shortWater).empty() && AvPxFlow_ReadLines(1, 0, 3, 1, std::vector<std::vector<float> >(9, reads[0])).empty(),
+			"nine sheets, a table for fewer sheets than the cells, a list a number short, or no sheets at all: nothing is measured and nothing said");
+	}
+
+	printf("the falls of their own\n");
+	{
+		// two cells on one sheet: cell 0 high (y 0), cell 1 its foot 3 m lower (y 3000). Cell 0's side toward +x is a fall of its own onto place 1: written -3
+		AvPxFlowSheets s;
+
+		s.cells.assign(1, { 1.0f, 1.0f, 10000.0f, 0.0f, 1.0f, 1.0f, 10000.0f, 3000.0f });
+		s.next.assign(1, std::vector<float>(8, -1.0f));
+		s.water.assign(1, { 50.0f, 100.0f });
+		s.flux.assign(1, std::vector<float>(8, 0.0f));
+		s.next[0][0] = -3.0f;
+		s.flux[0][0] = 5.0f;   // 5 mm a step down the fall
+
+		AvPxFlowTotals free, drowned, broken;
+		bool const measured = AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &free);
+
+		Check(measured && free.ownFalls == 1 && free.ownFallsDrowned == 0 && free.ownFallsHeldBack == 0.0 && Near(free.ownFallsPass, 5.0 * 0.001 * 60.0, 1e-9) && free.broken == 0 && free.pairs == 0,
+			"a side written -(place + 2) is counted as a fall of its own and what it passes is added (0.3 m3/s); its foot stands 2.9 m under the high floor: not drowned");
+
+		std::vector<std::string> const lines = AvPxFlow_Lines(free, 2, 1000.0, 0.0, 0.0);
+		bool said = false;
+
+		for (std::string const &line : lines)
+		{
+			said = said || line.find("AvPx water flow: 1 falls of their own") != std::string::npos;
+		}
+
+		Check(said, "and the lines say so, in one line of their own");
+
+		s.water[0][1] = 3500.0f;   // the pool at the foot stands 500 mm over the high floor: a pair there would be passing water back up
+
+		Check(AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &drowned) && drowned.ownFalls == 1 && drowned.ownFallsDrowned == 1 && Near(drowned.ownFallsHeldBack, 0.5, 1e-9),
+			"with the foot's water 500 mm over the high floor the fall is counted drowned, and the water a fall of its own cannot give back is told: 0.5 m3 over that square metre");
+
+		s.next[0][0] = -4.0f;        // a fall onto place 2: off this map of two places
+		s.next[0][4 + 1] = -2.0f;    // and one from cell 1 onto place 0 ... whose ground is taken away
+		s.cells[0][0] = 0.0f;
+
+		Check(AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s, &broken) && broken.ownFalls == 0 && broken.broken == 1,
+			"a fall onto a place with no ground is counted broken, not as a fall; one written from a cell with no ground of its own is not read at all");
+
+		AvPxFlowTotals none;
+		AvPxFlowSheets flat;
+		flat.cells.assign(1, { 1.0f, 1.0f, 10000.0f, 0.0f, 1.0f, 1.0f, 10000.0f, 0.0f });
+		flat.next.assign(1, { 1.0f, -1.0f, -1.0f, -1.0f, -1.0f, 0.0f, -1.0f, -1.0f });
+		flat.water.assign(1, { 50.0f, 100.0f });
+		flat.flux.assign(1, std::vector<float>(8, 0.0f));
+
+		bool quiet = AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), flat, &none) && none.ownFalls == 0;
+
+		for (std::string const &line : AvPxFlow_Lines(none, 2, 1000.0, 0.0, 0.0))
+		{
+			quiet = quiet && line.find("falls of their own") == std::string::npos;
+		}
+
+		Check(quiet, "a map with no fall of its own says nothing of them: the lines are the ones they always were");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

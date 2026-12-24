@@ -1368,14 +1368,25 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	}
 
 	// (the card's pictures are tall and hold every sheet: copied off whole, and each sheet's numbers taken out for the sums: water_tall.h)
-	bool const two = card.sheets > 1 && !inputs.cells1.empty();
-	int const rows = TallRows();
-	std::vector<float> water, flux, water0, flux0, water1, flux1;
-	std::vector<float> const none;
+	// (the level's own lists are two sheets' at most today: the ground under the sky's and the ground under cover's)
+	std::vector<float> const *const levelCells[2] = { &inputs.cells, &inputs.cells1 }, *const levelNext[2] = { &inputs.next, &inputs.next1 };
+	int const sheets = (card.sheets > 1 && !inputs.cells1.empty()) ? 2 : 1, rows = TallRows();
+	std::vector<float> water, flux;
+	AvPxFlowSheets held;
+	bool taken = ReadBack(device, card.state, card.cellsX, rows, 1, &water) && ReadBack(device, card.flux[card.fluxNow], card.cellsX, rows, 4, &flux);
 
-	if (!ReadBack(device, card.state, card.cellsX, rows, 1, &water) || !ReadBack(device, card.flux[card.fluxNow], card.cellsX, rows, 4, &flux)
-		|| !AvPxTall_Take(water, card.cellsX, card.cellsZ, card.sheets, 0, 1u, &water0) || !AvPxTall_Take(flux, card.cellsX, card.cellsZ, card.sheets, 0, 4u, &flux0)
-		|| (two && (!AvPxTall_Take(water, card.cellsX, card.cellsZ, card.sheets, 1, 1u, &water1) || !AvPxTall_Take(flux, card.cellsX, card.cellsZ, card.sheets, 1, 4u, &flux1))))
+	for (int s = 0; taken && s < sheets; s++)
+	{
+		std::vector<float> sheetsWater, sheetsFlux;
+
+		taken = AvPxTall_Take(water, card.cellsX, card.cellsZ, card.sheets, s, 1u, &sheetsWater) && AvPxTall_Take(flux, card.cellsX, card.cellsZ, card.sheets, s, 4u, &sheetsFlux);
+		held.cells.push_back(*levelCells[s]);
+		held.next.push_back(*levelNext[s]);
+		held.water.push_back(sheetsWater);
+		held.flux.push_back(sheetsFlux);
+	}
+
+	if (!taken)
 	{
 		LogString("AvPx water flow: the card did not give its water back (a picture of another size or format, or the copy refused): nothing measured");
 		return false;
@@ -1391,8 +1402,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	step.speedCapMms = (double)inputs.fluxSpeedCap;
 	step.pipeLimitMm = (double)inputs.stepUp;
 
-	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, (double)inputs.backKeeps, step, inputs.cells, two ? inputs.cells1 : none, inputs.next, two ? inputs.next1 : none,
-		water0, flux0, water1, flux1, &totals))
+	if (!AvPxFlow_Measure(card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, (double)inputs.backKeeps, step, held, &totals))
 	{
 		LogString("AvPx water flow: the card's pictures and the level's map are not one size: nothing measured");
 		return false;
@@ -1418,18 +1428,24 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		{
 			LogString("AvPx water flow: at " + AvPxFlow_Number(atX, 0) + " " + AvPxFlow_Number(atZ, 0) + " (x, z):");
 
-			for (std::string const &line : AvPxFlow_PlaceLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, inputs.cells, two ? inputs.cells1 : none, water0, flux0, water1, flux1))
+			for (std::string const &line : AvPxFlow_PlaceLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, held))
 			{
 				LogString(line);
 			}
 
 			// and the pictures the drawing reads there, when they hold four numbers a cell (the second number and the ghost's mark: snowCardRead.psh)
-			std::vector<float> read, read0, read1;
+			std::vector<float> read;
+			std::vector<std::vector<float> > reads((size_t)sheets);
+			bool readTaken = card.readTwo && card.readMade && ReadBack(device, card.read, card.cellsX, rows, 4, &read);
 
-			if (card.readTwo && card.readMade && ReadBack(device, card.read, card.cellsX, rows, 4, &read) && AvPxTall_Take(read, card.cellsX, card.cellsZ, card.sheets, 0, 4u, &read0)
-				&& (!two || AvPxTall_Take(read, card.cellsX, card.cellsZ, card.sheets, 1, 4u, &read1)))
+			for (int s = 0; readTaken && s < sheets; s++)
 			{
-				for (std::string const &line : AvPxFlow_ReadLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, read0, two ? read1 : none))
+				readTaken = AvPxTall_Take(read, card.cellsX, card.cellsZ, card.sheets, s, 4u, &reads[(size_t)s]);
+			}
+
+			if (readTaken)
+			{
+				for (std::string const &line : AvPxFlow_ReadLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, reads))
 				{
 					LogString(line);
 				}
