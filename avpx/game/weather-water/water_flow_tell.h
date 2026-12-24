@@ -177,7 +177,15 @@ struct AvPxFlowTotals
 	long long ownFallsDrowned = 0;     // of them, the low cell's water stands over the high cell's GROUND: a pair there would be passing water back up
 	double ownFallsHeldBack = 0.0;     // m3 standing at those feet over the high cells' grounds: the water a fall of its own cannot give back
 	double ownFallsPass = 0.0;         // m3/s the falls of their own pass now
+	// DEEP WATER THAT DOES NOT LIE FLAT (the yardstick for a zigzag on a pool: water_step.h): pairs standing in ONE water (the lower one's surface is over the
+	// higher one's ground, so nothing but the water's own motion holds them apart), both cells kAvPxFlowPoolDeep or more deep
+	long long poolPairs = 0;           // how many such pairs
+	long long roughPairs = 0;          // of them, with their two surfaces more than kAvPxFlowRoughApart apart
+	double roughMost = 0.0;            // mm: the most any pair's two surfaces are apart
 };
+
+double const kAvPxFlowPoolDeep = 500.0;     // mm (ours): a pool deep enough that a step of its surface is no ripple
+double const kAvPxFlowRoughApart = 100.0;   // mm (ours): two cells of one pool this far apart are not lying flat
 
 // WHAT THE CARD HOLDS AND WAS SENT, A LIST A SHEET (water_tall.h; one sheet for a level with no cover). cells: four numbers a cell (first: 1 where the cell has
 // a ground on that sheet; second: its share of the rain; fourth: its ground's y); next: the table of neighbours as the game makes it, four a cell (a place's
@@ -379,6 +387,30 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 				continue;
 			}
 
+			// DEEP WATER THAT DOES NOT LIE FLAT: each pair once, toward +x and +z, whichever sheet the partner is on
+			for (int side = 0; side < 4; side += 2)
+			{
+				size_t n = 0;
+
+				if (!partnerOf(place, side, &n) || !has(n) || !namesBack(n, side ^ 1, place))
+				{
+					continue;
+				}
+
+				double const groundHere = groundOf(place), groundThere = groundOf(n), surfaceHere = groundHere - waterOf(place), surfaceThere = groundThere - waterOf(n);
+				// one water: the lower surface (the larger y) is over the higher ground (the smaller y)
+				bool const oneWater = fmax(surfaceHere, surfaceThere) < fmin(groundHere, groundThere);
+
+				if (oneWater && waterOf(place) >= kAvPxFlowPoolDeep && waterOf(n) >= kAvPxFlowPoolDeep)
+				{
+					double const apart = fabs(surfaceHere - surfaceThere);
+
+					out->poolPairs++;
+					out->roughPairs += apart > kAvPxFlowRoughApart ? 1 : 0;
+					out->roughMost = apart > out->roughMost ? apart : out->roughMost;
+				}
+			}
+
 			// THE FALLS OF THEIR OWN from this place: a slot written -(place + 2)
 			for (int side = 0; side < 4; side++)
 			{
@@ -512,6 +544,12 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 		+ std::to_string(t.running) + " passing a litre a second or more; passing now " + AvPxFlow_Number(t.flowIn, 3) + " m3/s in under the cover and " + AvPxFlow_Number(t.flowOut, 3)
 		+ " out; weirs one cell wide would pass " + AvPxFlow_Number(t.weirIn, 3) + " in and " + AvPxFlow_Number(t.weirOut, 3) + " out for the same water; "
 		+ std::to_string(t.broken) + " partners that are no pair passed over");
+
+	if (t.poolPairs > 0)
+	{
+		lines.push_back("AvPx water flow: deep water: " + std::to_string(t.poolPairs) + " pairs of cells stand in one water, both " + AvPxFlow_Number(kAvPxFlowPoolDeep, 0) + " mm deep or more; "
+			+ std::to_string(t.roughPairs) + " of them with their surfaces more than " + AvPxFlow_Number(kAvPxFlowRoughApart, 0) + " mm apart, the most " + AvPxFlow_Number(t.roughMost, 0) + " mm (a pool lies flat: these do not)");
+	}
 
 	if (t.ownFalls > 0)
 	{
