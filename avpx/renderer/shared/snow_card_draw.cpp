@@ -117,6 +117,8 @@ namespace
 		// (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a wet pair
 		// and under 0 for a fall: the step takes a pair's speed from it), a picture each (A32B32G32R32F, on the card alone). Made with the flux's picture
 		IDirect3DTexture9 *pairs = nullptr, *kinds = nullptr;
+		// THE WAYS' WIDTHS (sent with the table, four numbers a cell as it is: the share of its side each way has): the step sends through them (snowCardFlux.psh)
+		IDirect3DTexture9 *widths = nullptr;
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
 		IDirect3DTexture9 *flow = nullptr;
@@ -178,6 +180,7 @@ namespace
 		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
 		if (c.next) { c.next->Release(); c.next = nullptr; }
+		if (c.widths) { c.widths->Release(); c.widths = nullptr; }
 		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
 		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
 		if (c.ghosts) { c.ghosts->Release(); c.ghosts = nullptr; }
@@ -722,7 +725,7 @@ namespace
 
 		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
 			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
-			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
 		{
 			return false;
 		}
@@ -981,6 +984,31 @@ namespace
 
 			card.next = landed ? SendTall(device, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;
 			card.landings = card.next ? SendTall(device, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), laid) : nullptr;
+
+			// THE WAYS' WIDTHS, laid as the table (a list a sheet from the build-up; with none given, or lists that are not the table's size, every way of the
+			// table sent has its whole side, as it had before widths were told). A number that may not be sent is no width: no way
+			{
+				std::vector<std::vector<float> > widthSent;
+				std::vector<float> const rowNoWidth = { 0.0f, 0.0f, 0.0f, 0.0f };
+				bool const given = inputs.width.size() >= tableSent.size();
+
+				for (size_t s = 0; s < tableSent.size(); s++)
+				{
+					std::vector<float> ofSheet(tableSent[s].size(), 0.0f);
+					bool const fits = given && inputs.width[s].size() == tableSent[s].size();
+
+					for (size_t i = 0; i < ofSheet.size(); i++)
+					{
+						bool const aWay = tableSent[s][i] >= -0.5f || tableSent[s][i] <= -1.5f;   // (the table as it is sent: a fall made none above has no way)
+
+						ofSheet[i] = !aWay ? 0.0f : (fits ? inputs.width[s][i] : 1.0f);
+					}
+
+					widthSent.push_back(ofSheet);
+				}
+
+				card.widths = card.next ? SendTall(device, sent(widthSent), 4u, rowNoWidth, 0u, rowNoWidth.data(), laid) : nullptr;
+			}
 
 			if (landingsMade > 0 || fallsDropped > 0)
 			{
@@ -1274,7 +1302,7 @@ void AvPxSnowCard_Step()
 	if (inputs.flux && !card.fluxRefused && (!card.flux || !card.pairs || !card.kinds))
 	{
 		bool const loaded = d3d.snowCardFluxEffect != kNullEffectID && d3d.snowCardPairsEffect != kNullEffectID;
-		bool const can = loaded && CanDrawFlux(device) && card.next != nullptr;   // (the flux reads its neighbours from the table: none, no flux)
+		bool const can = loaded && CanDrawFlux(device) && card.next != nullptr && card.widths != nullptr;   // (the flux reads its neighbours and their widths from the table's two pictures: none, no flux)
 
 		for (IDirect3DTexture9 **picture : { &card.flux, &card.pairs, &card.kinds })
 		{
@@ -1311,7 +1339,7 @@ void AvPxSnowCard_Step()
 		}
 	}
 
-	card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next;
+	card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next && card.widths;
 
 	// the doors' picture, with a sheet under a cover and only when the level has doors' cells and the pass loaded; without it an open door's water stays on its face
 	if (card.fluxOn && card.sheets > 1 && card.doors && d3d.snowCardDoorsEffect != kNullEffectID && !card.doorAside)

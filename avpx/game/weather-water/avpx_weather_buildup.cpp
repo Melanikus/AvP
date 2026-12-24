@@ -2754,6 +2754,40 @@ namespace
 			}
 		}
 
+		// THE WAYS' WIDTHS for the card, a list a sheet as the table is: for every way the table holds (a partner, or a fall of its own), the share of its side
+		// the water has. From the floors' own asking (floorsKept.width: three lines across each side) when the card is laid by the floors; else every way has
+		// its whole side, as it always had. A way the floors gave no width keeps its whole side too, and is counted: 0 is right
+		card.width.clear();
+		{
+			bool const byFloors = laidByFloors && floorsKept.width.size() == card.next.size() * cells * 4u;
+			long long ways = 0, narrow = 0, noWidthGiven = 0;
+
+			for (size_t s = 0; card.flux && s < card.next.size(); s++)
+			{
+				std::vector<float> ofSheet(cells * 4u, 0.0f);
+
+				for (size_t i = 0; i < cells * 4u && i < card.next[s].size(); i++)
+				{
+					bool const aWay = card.next[s][i] >= -0.5f || card.next[s][i] <= -1.5f;   // a partner, or a fall of its own (none is -1)
+					float const given = byFloors ? floorsKept.width[s * cells * 4u + i] : 1.0f;
+					bool const sound = IsRealNumberFrom(given, 0.01f, 1.0f);
+
+					ofSheet[i] = !aWay ? 0.0f : (sound ? given : 1.0f);
+					ways += aWay ? 1 : 0;
+					narrow += (aWay && sound && given < 0.99f) ? 1 : 0;
+					noWidthGiven += (aWay && !sound) ? 1 : 0;
+				}
+
+				card.width.push_back(ofSheet);
+			}
+
+			if (card.flux)
+			{
+				LogString("AvPx card material: the ways' widths for the card: " + std::to_string(ways) + " sides of the table have a way, " + std::to_string(narrow) + " of them narrower than their whole side"
+					+ (byFloors ? "" : " (the card is not laid by the floors: every way has its whole side)") + "; " + std::to_string(noWidthGiven) + " were given no width and keep their whole side (0 is right)");
+			}
+		}
+
 		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
 		// gives it all to the first, as the steps do (the second finds it already at its hold); a low cell takes at most three high cells'
 		std::vector<uint8_t> given(cells, 0);
@@ -5365,14 +5399,15 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 {
 	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);
 
-	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u)
+	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u
+		|| (!card.width.empty() && card.width.size() != card.next.size()))
 	{
 		return false;
 	}
 
 	for (size_t s = 0; s < card.cells.size(); s++)
 	{
-		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u))
+		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u) || (!card.width.empty() && card.width[s].size() != cells * 4u))
 		{
 			return false;
 		}

@@ -1362,6 +1362,7 @@ int main()
 
 							if (sampler == 0) { out[0] = low ? lowDepth : (high ? 100.0f : 0.0f); }                                   // the water
 							if (sampler == 1) { out[0] = (low || high) ? 1.0f : 0.0f; out[2] = 10000.0f; out[3] = low ? 4000.0f : 1000.0f; }   // the cells
+							if (sampler == 2) { out[0] = out[1] = out[2] = out[3] = 1.0f; }                                           // the ways' widths: each has its whole side
 							if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (high) { out[0] = slot; } }             // the table
 							if (sampler == 4) { out[0] = high ? 40.0f : 0.0f; }                                                       // the pairs' flows of the last step
 							if (sampler == 5) { out[0] = high ? -100.0f : 0.0f; }                                                     // their kinds: a fall with 100 mm standing at it
@@ -1719,18 +1720,22 @@ int main()
 		}
 	}
 
-	printf("the flux pass: a pair at rest by the step's own sum, and a full cell refuses\n");
+	printf("the flux pass: a pair by the step's own sum, at rest and running, through its way's width; and a full cell refuses\n");
 	{
-		// A cell at (1, 1) and its partner at (2, 1), toward +x and back, at rest (nothing sent last step, no pair in line). What the pass's compiled code sends
+		// A cell at (1, 1) and its partner at (2, 1), toward +x and back, with no pair in line: at rest (nothing sent last step) in every other case, and in the
+		// rest with a flow kept of the last step, toward the partner or back from it (the card keeps what PASSED: over the way's width it is the flow the sum
+		// takes: water_step.h AvPxStep_PerOpenSide). What the pass's compiled code sends
 		// toward +x is held against water_step.h's own sum for that pair, with each cell's most as the card has it: grounds up to 900 mm apart, water from
-		// none to deep, and the taker's room none, a few tenths of a millimetre, or plenty. Where the room is the smaller, what is sent is a share of it, exactly
+		// none to deep, and the taker's room none, a few tenths of a millimetre, or plenty. Where the room is the smaller, what is sent is a share of it, exactly.
+		// The way between them has its whole side, two thirds of it, or a third: what is sent goes through that width (water_step.h AvPxStep_ThroughWidth)
 		ShaderListing code;
 		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
 		float const across = (float)kAvPxTallNameAcross;
 		AvPxStepNumbers const numbers = { 1000.0f, 1.0f / 60.0f, 0.025f, 10000.0f, 0.1f };
-		int runs = 0, apart = 0, heldByRoom = 0, refusedWhole = 0, sentFreely = 0;
+		int runs = 0, apart = 0, heldByRoom = 0, refusedWhole = 0, sentFreely = 0, narrowSent = 0, running = 0;
 		std::string first;
 		unsigned long long chance = 0x9E3779B97F4A7C15ULL;
+		auto const Near = [](float a, float b, float within) { return fabsf(a - b) <= within; };
 		auto const Chance = [&chance]() { chance ^= chance << 13; chance ^= chance >> 7; chance ^= chance << 17; return (float)((chance >> 11) & 0xFFFFFFull) / (float)0x1000000; };
 
 		for (int t = 0; have && t < 600; t++)
@@ -1745,10 +1750,13 @@ int main()
 			me.most = me.depth + 5000.0f;
 			partner.most = partner.depth + (t % 3 == 0 ? 0.0f : (t % 3 == 1 ? floorf(Chance() * 64.0f) / 64.0f : 5000.0f));   // its room: none, under a millimetre, plenty
 
-			float const wanted = AvPxStep_Pair(me, partner, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false);
+			float const width = t % 7 == 3 ? 1.0f / 3.0f : (t % 7 == 5 ? 2.0f / 3.0f : 1.0f);
+			float const kept = t % 2 == 1 ? floorf((3.0f * Chance() - 1.0f) * 64.0f) / 64.0f : 0.0f;   // mm of depth a step that passed last step, + toward the partner
+			float const perOpenSide = AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, width), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false);
+			float const wanted = AvPxStep_ThroughWidth(perOpenSide, width);
 			float const sends = wanted > 0.0f ? (wanted < me.depth ? wanted : me.depth) : 0.0f;   // (never more than it has: one side sends here)
 			float const room = AvPxStep_Takes(partner);
-			ListingSample const pictures = [&me, &partner](int sampler, float u, float v, float out[4])
+			ListingSample const pictures = [&me, &partner, width, kept](int sampler, float u, float v, float out[4])
 			{
 				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
 				bool const mine = x == 1 && row == 1, theirs = x == 2 && row == 1;
@@ -1758,7 +1766,9 @@ int main()
 
 				if (sampler == 0) { out[0] = cell ? cell->depth : 0.0f; }                                                                 // the water
 				if (sampler == 1) { out[0] = cell ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = cell ? cell->most : 0.0f; out[3] = cell ? cell->ground : 0.0f; }   // the cells
+				if (sampler == 2) { if (mine) { out[0] = width; } if (theirs) { out[1] = width; } }                                                         // the way's width, at both its ends
 				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
+				if (sampler == 4) { if (mine) { out[0] = kept; } if (theirs) { out[1] = -kept; } }                                                          // the pair's flow of the last step, as each end keeps it
 			};
 
 			for (int hard = 0; hard < 2; hard++)
@@ -1766,6 +1776,7 @@ int main()
 				std::map<std::string, ListingNumbers> settings, registers;
 				std::string why;
 
+				running += (hard == 0 && kept != 0.0f && sends > 0.0f) ? 1 : 0;
 				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
 				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
 				settings["c1"] = ListingNumbers{ numbers.cellMm, numbers.stepSeconds, numbers.roughness, numbers.speedCapMms };
@@ -1776,8 +1787,11 @@ int main()
 				float const got = ran ? registers["oC0"][0] : -1.0f;
 				float const larger = fabsf(got) > fabsf(sends) ? fabsf(got) : fabsf(sends);
 				// (2 parts in 10,000: the code's powers are an exp of a log. Where the room holds it, the room's share to the bit)
-				bool const held = sends > 0.0f && sends == room;
-				bool const right = ran && (held ? got == sends : (fabsf(got - sends) <= 0.0002f * larger + 0.00001f)) && got <= room + 0.0f;
+				// (the room holds what passes a mm of open side; through a narrower way a share of that)
+				bool const held = sends > 0.0f && perOpenSide == room && sends == AvPxStep_ThroughWidth(room, width);
+				bool const right = ran && (held ? Near(got, sends, 0.000001f * sends + 0.0000001f) : (fabsf(got - sends) <= 0.0002f * larger + 0.00001f)) && got <= room + 0.0f;
+
+				narrowSent += (hard == 0 && width < 0.99f && sends > 0.0f) ? 1 : 0;
 
 				runs++;
 				heldByRoom += (hard == 0 && held && room > 0.0f) ? 1 : 0;
@@ -1792,9 +1806,9 @@ int main()
 			}
 		}
 
-		Check(have && runs == 1200 && apart == 0, "600 pairs at rest, both readings: the pass's compiled code sends what water_step.h's sum sends, and never more than the taker's share of room: apart in " + Num((double)apart, 0) + first);
-		Check(heldByRoom >= 50 && refusedWhole >= 20 && sentFreely >= 50, "and the rows met each case: " + Num((double)heldByRoom, 0) + " held to a share of a small room (to the bit), " + Num((double)refusedWhole, 0)
-			+ " where a full cell lower down took nothing, " + Num((double)sentFreely, 0) + " sent as the flow asks");
+		Check(have && runs == 1200 && apart == 0, "600 pairs, at rest and running, both readings: the pass's compiled code sends what water_step.h's sum sends, and never more than the taker's share of room: apart in " + Num((double)apart, 0) + first);
+		Check(heldByRoom >= 50 && refusedWhole >= 20 && sentFreely >= 50 && narrowSent >= 40 && running >= 100, "and the rows met each case: " + Num((double)heldByRoom, 0) + " held to a share of a small room, " + Num((double)refusedWhole, 0)
+			+ " where a full cell lower down took nothing, " + Num((double)sentFreely, 0) + " sent as the flow asks, " + Num((double)narrowSent, 0) + " sent through a way a third or two thirds wide, " + Num((double)running, 0) + " with a flow kept of the last step");
 	}
 
 	printf("the fall pass: first what moves, then the rain\n");

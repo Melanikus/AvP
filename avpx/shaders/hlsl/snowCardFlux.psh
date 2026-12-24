@@ -19,7 +19,7 @@ sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share;
 sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
 sampler2D Pairs : register(s4);    // each cell's four pairs' flows of the last step (snowCardPairs.psh),
 sampler2D Kinds : register(s5);    // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
-// (s2 is not read here: the passes keep one register for the same picture, and s2 is the flux's own in the passes that read it)
+sampler2D Widths : register(s2);   // THE WAYS' WIDTHS, laid as the table: the share of its side each way has, toward +x (r), -x (g), +z (b), -z (a): a third, two thirds or 1; 0 for no way
 
 float4 Step : register(c1);        // x: the cell, mm; y: the step's seconds; z: Manning's roughness; w: the fastest water runs, mm a second
 float4 Weigh : register(c2);       // x: 1 to write nothing; y: the most of the step's weighting (water_step.h calm); z: the share a jump asks of the weighting for this step's
@@ -45,6 +45,7 @@ struct Place
 {
     float has, ground, depth, share;   // (share: its share of the rain: nothing under cover, snowCard.fxh UnderCover)
     float most;                        // the most it holds, mm
+    float4 widths;                     // the share of each of its four sides that is open to its way there, 0 to 1 (water_step.h AvPxStep_Width)
     float4 flows, kinds;
 };
 
@@ -61,6 +62,10 @@ Place PlaceAt(float2 texel, bool isOne)
     p.ground = cells.a;
     p.share = cells.g;
     p.most = Sound(cells.b);   // (a most that is no number is no room at all: StepTakes)
+
+    float4 widths = tex2Dlod(Widths, at);
+
+    p.widths = saturate(float4(Sound(widths.x), Sound(widths.y), Sound(widths.z), Sound(widths.w)));   // (a width that is no number is no way)
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -73,6 +78,13 @@ float StepFrictionFlow(float depth, float drop)
     float slope = saturate(max(drop, 0.0f) / max(Step.x, 1.0f));
     float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Step.z, 0.001f);
     return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Step.w) : 0.0f;
+}
+
+// (AvPxStep_PerOpenSide: what the card kept of a pair, for a mm of the pair's OPEN side: the kept flow over the way's width. water_step.h A WAY IS AS WIDE AS ITS
+// CLEAR LINES says why the width stands at both ends of the sums. A width of nothing is no way: nothing was kept of it)
+float StepPerOpenSide(float kept, float width)
+{
+    return width > 0.0f ? kept / max(width, 0.01f) : 0.0f;
 }
 
 // (AvPxStep_Takes: THE MOST ONE GIVER MAY SEND A CELL IN A STEP, mm of depth: a share of the room it has left; a most under nothing is no room at all. Both
@@ -193,7 +205,9 @@ float4 TheStep(float2 cell)
 
     float4 partners = tex2Dlod(Next, at);
     float partner[4] = { partners.r, partners.g, partners.b, partners.a };
-    float flowMe[4] = { me.flows.x, me.flows.y, me.flows.z, me.flows.w };   // each of my pairs' flow of the last step, + toward that side
+    float widthMe[4] = { me.widths.x, me.widths.y, me.widths.z, me.widths.w };   // the share of each of my sides that is open to its way
+    // each of my pairs' flow of the last step, + toward that side, for a mm of its open side
+    float flowMe[4] = { StepPerOpenSide(me.flows.x, widthMe[0]), StepPerOpenSide(me.flows.y, widthMe[1]), StepPerOpenSide(me.flows.z, widthMe[2]), StepPerOpenSide(me.flows.w, widthMe[3]) };
     float kindMe[4] = { me.kinds.x, me.kinds.y, me.kinds.z, me.kinds.w };   // and the water standing at it, with its kind as the sign: over 0 a wet pair, under 0 a fall
     float sends[4];
     float inAll = 0.0f;
@@ -205,7 +219,7 @@ float4 TheStep(float2 cell)
         bool isPartner = SlotIsAPartner(partner[k]);
         float2 next = TexelNamed(name);
         Place side = PlaceAt(next, IsNamed(name, next));
-        float flowSide[4] = { side.flows.x, side.flows.y, side.flows.z, side.flows.w };
+        float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widths.x), StepPerOpenSide(side.flows.y, side.widths.y), StepPerOpenSide(side.flows.z, side.widths.z), StepPerOpenSide(side.flows.w, side.widths.w) };
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
         // whether the pair is stepped here at all: grounds within the limit, or a step the lower pool has drowned, or an end under cover (a taller dry drop
         // between two cells under the sky is the lips' pass's)
@@ -222,6 +236,9 @@ float4 TheStep(float2 cell)
         // A FALL OF ITS OWN IS NEVER SENT UP: nothing from the moment the low cell's surface stands at or over this one's (y grows down). The low cell has
         // no slot to send back by, so a flow against the fall could only make water
         amount = (isPartner || (side.ground - side.depth) > (me.ground - me.depth)) ? amount : 0.0f;
+
+        // THROUGH THE WAY'S WIDTH (AvPxStep_ThroughWidth): the sums above are for a mm of open side; this much of the side is open
+        amount *= widthMe[k];
 
         sends[k] = amount;
         inAll += amount;

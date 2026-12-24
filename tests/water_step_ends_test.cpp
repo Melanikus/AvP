@@ -366,11 +366,15 @@ int main()
 			"a full cell refuses: the pair's flow is held to a share of the room its taker has left, the header's line, with both numbers held before they are compared");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "return TheStep(floor(pixel));") && !Has(flux, "OldFlux") && !Has(flux, "Keeps"),
 			"never more than the cell has; and it is the pass's ONE step: no other is left in the file, and the last step's flux is not read by it");
-		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))")
-			&& Has(card, "card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next;"),
-			"the flux pass is given the pairs and the kinds (every sheet's, in the one picture of each), and the flux is on only when both pictures are there");
+		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))")
+			&& Has(card, "card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next && card.widths;"),
+			"the flux pass is given the pairs, the kinds and the ways' widths (every sheet's, in the one picture of each), and the flux is on only when all of them are there");
+		Check(Has(flux, "return width > 0.0f ? kept / max(width, 0.01f) : 0.0f;") && Has(flux, "float flowMe[4] = { StepPerOpenSide(me.flows.x, widthMe[0]), StepPerOpenSide(me.flows.y, widthMe[1]), StepPerOpenSide(me.flows.z, widthMe[2]), StepPerOpenSide(me.flows.w, widthMe[3]) };")
+			&& Has(flux, "float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widths.x), StepPerOpenSide(side.flows.y, side.widths.y), StepPerOpenSide(side.flows.z, side.widths.z), StepPerOpenSide(side.flows.w, side.widths.w) };")
+			&& Has(flux, "amount *= widthMe[k];") && Has(flux, "p.widths = saturate(float4(Sound(widths.x), Sound(widths.y), Sound(widths.z), Sound(widths.w)));"),
+			"a way is as wide as its clear lines: every kept flow is read over its own way's width (mine, and the partner's for the pair past it), what is sent goes through mine, and a width is held from nothing to all");
 		{
-			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), kinds = card.find("Pass(d3d.snowCardPairsEffect, card.kinds,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4,");
+			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), kinds = card.find("Pass(d3d.snowCardPairsEffect, card.kinds,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4,");
 			Check(helper != std::string::npos && kinds != std::string::npos && step != std::string::npos && helper < step && kinds < step,
 				"and the pairs are written before the step that reads them: it writes its sends over the last step's, which the pairs' pass has read by then");
 		}
