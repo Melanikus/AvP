@@ -7,9 +7,11 @@
 // or take the log of nothing: every divisor and every power's base is held to a least first, and a flow and a fall are held to a most.
 // tests/water_faces_shader_test.cpp compiles these by the game's own compiler and runs the code it made against water_film.h's sums.
 //
-// A FLOW THAT IS NO NUMBER: a vertex shader cannot refuse one by a pick. The flow is held by clamp before any sum, and the test runs the game compiler's code
-// with such a flow under both readings of what a card does: it gives numbers in both. Beside that, the flow is read from the step's own picture, whose every
-// number the step holds as it writes it (snowCard.fxh Clean).
+// A FLOW THAT IS NO NUMBER (a none): a vertex shader cannot refuse one by a pick, and NO SUM HERE STOPS ONE. The flow is held between nothing and a most
+// before any sum, which stops a flow that is too large or endless; but on a card where a none goes through min and max as it goes through every other sum,
+// a none that comes in comes out (the test runs the game compiler's code both ways and says so: 0 on the plain reading, a none on the harder one). What
+// keeps a none out is at the two ends: the flow is read from the step's own picture, whose every number the step holds as it writes it (snowCard.fxh
+// Clean), and the shader that calls these tests the corner's finished place and takes a real branch on it (waterSurface.vsh, its last lines).
 
 static const float kFilmGravity = 9810.0f;       // mm a second a second (water_step.h kAvPxStepGravity)
 static const float kFilmLeastSlope = 0.05f;      // (water_film.h kAvPxFilmLeastSlope)
