@@ -236,10 +236,18 @@ static bool HoldsAfter(AvPxSentLists const &before, AvPxSentLists const &after, 
 
 int main()
 {
+	// THE GAME'S ONE BIT TEST: the guard asks real_numbers.h whether a number is one (the game is built with /fp:fast, where no comparison is promised to
+	// catch a none: avpx/engine/maths/README.md), and keeps no copy of its own, so there is one test of a real number in the game and one place to mend it
+	{
+		std::string const guard = FileText(Top() / "avpx" / "game" / "weather-water" / "card_sent_sound.h");
+		Check(guard.find("#include \"real_numbers.h\"") != std::string::npos && guard.find("0x7F800000u") == std::string::npos && guard.find("memcpy(") == std::string::npos
+			&& CountOf(guard, "IsRealNumber(") == 3, "card_sent_sound.h asks real_numbers.h whether a number is one, three times, and reads no number's bits itself");
+	}
+
 	// WHAT IS A NUMBER, AND WHAT MAY BE SENT
 	for (Kind const &kind : kinds)
 	{
-		Check(!AvPxSent_IsANumber(FromBits(kind.bits)) && !AvPxSent_MayBeSent(FromBits(kind.bits)), std::string("a number that is ") + kind.name + " is not a number, and may not be sent");
+		Check(!IsRealNumber(FromBits(kind.bits)) && !AvPxSent_MayBeSent(FromBits(kind.bits)), std::string("a number that is ") + kind.name + " is not a number, and may not be sent");
 	}
 
 	uint32_t const real[] = { 0x00000000u, 0x80000000u, 0x00000001u, 0x807FFFFFu, 0x3F800000u, 0xBF800000u, 0x7F7FFFFFu, 0xFF7FFFFFu, 0x4B800000u };
@@ -247,7 +255,7 @@ int main()
 
 	for (uint32_t bits : real)
 	{
-		allReal = allReal && AvPxSent_IsANumber(FromBits(bits));
+		allReal = allReal && IsRealNumber(FromBits(bits));
 	}
 
 	Check(allReal, "nothing, nothing with its sign set, the smallest numbers there are, 1, -1 and the largest there are, both signs, are numbers");

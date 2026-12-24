@@ -27,19 +27,10 @@
 #include <math.h>     // floorf: whether a number is whole
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>   // memcpy: a number's 32 bits read as they are
 
 #include <vector>
 
-// Whether a 32-bit number is a real one: neither none nor endless. Told from its BITS (in both, the eight bits of the exponent are all ones), not by comparing
-// it with itself: a compiler may fold such a comparison away, and then the check checks nothing
-inline bool AvPxSent_IsANumber(float value)
-{
-	uint32_t bits = 0;
-
-	memcpy(&bits, &value, sizeof bits);
-	return (bits & 0x7F800000u) != 0x7F800000u;
-}
+#include "real_numbers.h"   // IsRealNumber: whether a number is a real one (neither none nor endless), told from its bits: the game's one test of it
 
 // Whether every one of `count` numbers is a real one (a pass's own numbers, sent each frame: snow_card_draw.cpp Pass). No numbers at all: yes; a count with no list: no
 inline bool AvPxSent_AllNumbers(float const *numbers, size_t count)
@@ -51,7 +42,7 @@ inline bool AvPxSent_AllNumbers(float const *numbers, size_t count)
 
 	for (size_t k = 0; k < count; k++)
 	{
-		if (!AvPxSent_IsANumber(numbers[k]))
+		if (!IsRealNumber(numbers[k]))
 		{
 			return false;
 		}
@@ -76,7 +67,7 @@ float const kAvPxSentMostShare = 4.0f;           // the snow's goes to 3.75: 0.5
 // Whether a number may be sent at all: a real one, and no larger than the largest anything sent can be
 inline bool AvPxSent_MayBeSent(float value)
 {
-	return AvPxSent_IsANumber(value) && value >= -kAvPxSentMostAnyNumber && value <= kAvPxSentMostAnyNumber;
+	return IsRealNumber(value) && value >= -kAvPxSentMostAnyNumber && value <= kAvPxSentMostAnyNumber;
 }
 
 // ONE NUMBER'S RANGE: the least and the most it may be, and whether it must be whole (a cell's or a place's number, a door's)
@@ -88,7 +79,7 @@ struct AvPxSentRange
 
 inline bool AvPxSent_InRange(float value, AvPxSentRange const &range)
 {
-	return AvPxSent_IsANumber(value) && value >= range.least && value <= range.most && (!range.whole || value == floorf(value));
+	return IsRealNumber(value) && value >= range.least && value <= range.most && (!range.whole || value == floorf(value));
 }
 
 // THE RANGES OF EACH PICTURE'S NUMBERS, from what the level itself is (each fills the four, or the one, that picture has a cell).
