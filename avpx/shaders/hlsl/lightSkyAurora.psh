@@ -26,6 +26,7 @@
 // THE SHIELD'S THREADS (aurora_sums.h says when and how strong; below, how they are drawn): on a world whose air is the pulsar's shield, thin
 // crawling lines of light over the whole sky, on a shell of their own, kThreadsKm up (THE SHIELD'S HEIGHT).
 
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -262,6 +263,8 @@ float OvalAt(float3 there)
     return band * rays * (0.25f + 0.75f * night);
 }
 
+// ps_main: gives the aurora's light for one sky pixel (alpha 0, added to the frame): gathers the oval's light along the look through the shell, and, on a
+// world with a shield, the threads' arc light; a pixel that is not sky (something was drawn there) gives nothing (clip), and one under the horizon fades out.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // only on sky: where nothing was drawn (the colours' alpha a half or under, as the sky's passes count it)
