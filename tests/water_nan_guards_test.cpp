@@ -4,7 +4,9 @@
 // tests' builds compared it rightly, so no row that runs the sums could see it. So the files themselves are read here:
 //   - no file compares a number with itself (x == x, x != x) or asks isnan, isfinite or isinf: those are what the fast rules are free to fold away;
 //   - each guard of the form !(x > ...) on a number that can be a none asks the bits first, on the same line: IsNaN(x) || !(x ...), or IsRealNumber(x);
-//   - so does every guard of the form !(fabs(x) < ...), on any x (a size held to a bound): a none's or an endless one's size is no size.
+//   - so does every guard of the form !(fabs(x) < ...), on any x (a size held to a bound): a none's or an endless one's size is no size;
+//   - and no file WRITES a none as a value (NAN, nan(), nanf(), quiet_NaN()): a marker that is a none is what a plain comparison then meets. A ground with no
+//     height, a floor not there, is said with a flag and a held number instead, so past each reader's door no none exists at all.
 // Each file is named with the numbers in it whose guards are held to that. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the
 // program gives back a non-zero result if any check failed. It runs none of the game.
 
@@ -90,22 +92,24 @@ int main()
 
 	std::regex const selfCompare("\\b([A-Za-z_][A-Za-z0-9_]*) (==|!=) \\1\\b");
 	std::regex const asked("\\b(std::)?(isnan|isfinite|isinf|_isnan|_finite)\\s*\\(");
+	std::regex const writesNone("\\bNAN\\b|\\bnanf?\\s*\\(|quiet_NaN\\s*\\(|signaling_NaN\\s*\\(");
 	std::regex const sizeGuard("!\\((std::)?fabsf?\\(([A-Za-z_][A-Za-z0-9_.]*)\\) [<>]=? ");
 
 	for (Held const &h : held)
 	{
 		std::string const text = ReadSourceFile(h.file);
 		std::vector<std::string> const lines = CodeLines(text);
-		int selfCompares = 0, askedLibrary = 0, unguarded = 0;
+		int selfCompares = 0, askedLibrary = 0, unguarded = 0, nonesWritten = 0;
 		std::string first;
 
 		for (size_t n = 0; n < lines.size(); n++)
 		{
 			std::string const &line = lines[n];
-			bool const bad = std::regex_search(line, selfCompare) || std::regex_search(line, asked);
+			bool const bad = std::regex_search(line, selfCompare) || std::regex_search(line, asked) || std::regex_search(line, writesNone);
 
 			selfCompares += std::regex_search(line, selfCompare) ? 1 : 0;
 			askedLibrary += std::regex_search(line, asked) ? 1 : 0;
+			nonesWritten += std::regex_search(line, writesNone) ? 1 : 0;
 			first = (bad && first.empty()) ? std::to_string(n + 1) : first;
 
 			// a size held to a bound: the number itself is asked first
@@ -137,8 +141,8 @@ int main()
 			}
 		}
 
-		Check(!text.empty() && selfCompares == 0 && askedLibrary == 0 && unguarded == 0, std::string(h.file) + ": " + std::to_string(selfCompares) + " numbers compared with themselves, "
-			+ std::to_string(askedLibrary) + " asks of isnan or isfinite, " + std::to_string(unguarded) + " guards that do not ask the bits first" + (first.empty() ? std::string("") : " (the first on line " + first + ")"));
+		Check(!text.empty() && selfCompares == 0 && askedLibrary == 0 && unguarded == 0 && nonesWritten == 0, std::string(h.file) + ": " + std::to_string(selfCompares) + " numbers compared with themselves, "
+			+ std::to_string(askedLibrary) + " asks of isnan or isfinite, " + std::to_string(unguarded) + " guards that do not ask the bits first, " + std::to_string(nonesWritten) + " nones written" + (first.empty() ? std::string("") : " (the first on line " + first + ")"));
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

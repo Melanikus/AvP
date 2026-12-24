@@ -131,7 +131,10 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				size_t const n = side == 0 ? c + 1u : c + (size_t)cellsX;
 				int const back = AvPxUnderCover_Back(side);
 				bool const there[2][2] = { { open0[c] != 0, has1[c] != 0 }, { open0[n] != 0, has1[n] != 0 } };   // [this cell or the next][sheet]
-				double const height[2][2] = { { (double)ground0[c], (double)ground1[c] }, { (double)ground0[n], (double)ground1[n] } };
+				// (THE DOOR: each height's bits asked once, here: one that is no number is held as 0 and marked unsure, and every comparison of a height below asks the mark
+				// first, so none compares a none: the game is built with /fp:fast, where that may come out either way)
+				bool const sure[2][2] = { { IsRealNumber(ground0[c]), IsRealNumber(ground1[c]) }, { IsRealNumber(ground0[n]), IsRealNumber(ground1[n]) } };
+				double const height[2][2] = { { sure[0][0] ? (double)ground0[c] : 0.0, sure[0][1] ? (double)ground1[c] : 0.0 }, { sure[1][0] ? (double)ground0[n] : 0.0, sure[1][1] ? (double)ground1[n] : 0.0 } };
 
 				// whether a ground of this cell (sheet a) and one of the next (sheet b) are both there, both without a partner on this side, and within the limit
 				// (a height that is no number is within nothing)
@@ -142,7 +145,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				};
 				auto within = [&](int a, int b)
 				{
-					return fabs(height[0][a] - height[1][b]) <= limit;
+					return sure[0][a] && sure[1][b] && fabs(height[0][a] - height[1][b]) <= limit;
 				};
 				auto join = [&](int a, int b)
 				{
@@ -212,7 +215,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 				// F. the falls between open ground and a ground under cover, further apart than the limit. a: this cell's sheet, b: the next cell's
 				auto fall = [&](int a, int b)
 				{
-					if (!bothFree(a, b) || within(a, b) || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
+					if (!bothFree(a, b) || within(a, b) || !sure[0][a] || !sure[1][b] || !(fabs(height[0][a] - height[1][b]) < 1e9))   // (a height that is no number is no fall)
 					{
 						return;
 					}
@@ -223,7 +226,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 					if (openIsHigh)
 					{
 						// the low ground's own cover is its cell's ground under the sky; with none known there is no headroom to tell
-						if (!there[underEnd][0] || !(height[openEnd][0] - height[underEnd][0] > kAvPxUnderCoverHeadroom))
+						if (!there[underEnd][0] || !sure[underEnd][0] || !(height[openEnd][0] - height[underEnd][0] > kAvPxUnderCoverHeadroom))
 						{
 							links->noHeadroom++;
 							return;

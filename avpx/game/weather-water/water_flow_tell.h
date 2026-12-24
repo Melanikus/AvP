@@ -53,6 +53,64 @@ inline double AvPxFlow_Clean(float value)
 	return (!IsNaN(value) && value > 0.0f && value < 1.0e12f) ? (double)value : 0.0;
 }
 
+// THE CARD'S NUMBERS MADE SOUND AT THE MEASURE'S DOOR. The game is built with /fp:fast, under which a comparison with a none (or an endless number) may come out
+// either way, and the pictures read back from the card can hold one (a shader's sum can make it). So each reader copies its lists once through these, and reads
+// only the copies: past the door no number is a none or endless, and a plain comparison is safe by construction (avpx/engine/maths/README.md, real_numbers.h).
+//   - a cell (four numbers: a ground, its share, what it holds, its height) with any of them no number is no cell: all four 0;
+//   - a slot of the table that is no number is none (-1);
+//   - a depth or a flow is AvPxFlow_Clean's: itself, or 0 when it is no number or under 0;
+//   - any other number (a picture the drawing reads) is itself, or 0 when it is no number
+inline std::vector<float> AvPxFlow_SoundCells(std::vector<float> const &cells)
+{
+	std::vector<float> sound(cells);
+
+	for (size_t c = 0; c + 3u < sound.size(); c += 4u)
+	{
+		if (!IsRealNumber(sound[c]) || !IsRealNumber(sound[c + 1u]) || !IsRealNumber(sound[c + 2u]) || !IsRealNumber(sound[c + 3u]))
+		{
+			sound[c] = sound[c + 1u] = sound[c + 2u] = sound[c + 3u] = 0.0f;
+		}
+	}
+
+	return sound;
+}
+
+inline std::vector<float> AvPxFlow_SoundSlots(std::vector<float> const &next)
+{
+	std::vector<float> sound(next);
+
+	for (float &slot : sound)
+	{
+		slot = IsRealNumber(slot) ? slot : -1.0f;
+	}
+
+	return sound;
+}
+
+inline std::vector<float> AvPxFlow_SoundAmounts(std::vector<float> const &amounts)
+{
+	std::vector<float> sound(amounts);
+
+	for (float &amount : sound)
+	{
+		amount = (float)AvPxFlow_Clean(amount);
+	}
+
+	return sound;
+}
+
+inline std::vector<float> AvPxFlow_SoundNumbers(std::vector<float> const &numbers)
+{
+	std::vector<float> sound(numbers);
+
+	for (float &number : sound)
+	{
+		number = IsRealNumber(number) ? number : 0.0f;
+	}
+
+	return sound;
+}
+
 // What the weir's sums made of one pair, for the sentence: the upper side's speed as it was counted (held to kAvPxFlowMostArrive), the energy height E (mm), the low side's
 // water over the sill y (mm), and whether the weir is free (y at most two thirds of E) or drowned
 struct AvPxFlowWeirRead
@@ -179,11 +237,15 @@ struct AvPxFlowTotals
 // step (1: nothing drains; a number that is none counts as 1); step: the card's step, for THE STEP ITSELF (with a share of 0 that part is left out).
 // A cell's share of the rain (the second number of its cells' picture) is 1 on real ground and under nothing on the back of a ceiling, where no rain is made.
 // With no second sheet (cells1 empty) the first sheet's totals alone. False, and nothing measured, when a size is not the map's
-inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowStep const &step, std::vector<float> const &cells, std::vector<float> const &cells1,
-	std::vector<float> const &next, std::vector<float> const &next1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1,
-	std::vector<float> const &flux1, AvPxFlowTotals *out)
+inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, double backKeeps, AvPxFlowStep const &step, std::vector<float> const &cellsIn, std::vector<float> const &cells1In,
+	std::vector<float> const &nextIn, std::vector<float> const &next1In, std::vector<float> const &water0In, std::vector<float> const &flux0In, std::vector<float> const &water1In,
+	std::vector<float> const &flux1In, AvPxFlowTotals *out)
 {
 	*out = AvPxFlowTotals();
+
+	// (THE DOOR: the card's numbers made sound once, here: past this line none of them is a none or endless, so the plain comparisons below are safe)
+	std::vector<float> const cells = AvPxFlow_SoundCells(cellsIn), cells1 = AvPxFlow_SoundCells(cells1In), next = AvPxFlow_SoundSlots(nextIn), next1 = AvPxFlow_SoundSlots(next1In);
+	std::vector<float> const water0 = AvPxFlow_SoundAmounts(water0In), flux0 = AvPxFlow_SoundAmounts(flux0In), water1 = AvPxFlow_SoundAmounts(water1In), flux1 = AvPxFlow_SoundAmounts(flux1In);
 
 	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || !(cellMm < 1.0e6) || IsNaN(stepSeconds) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
 	{
@@ -462,10 +524,14 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 // THE WATER AT ONE PLACE AS SENTENCES: the cell (px, pz) and the four beside it, each sheet that has a ground there: its ground, its water, what it sent each way in
 // the last step and how fast that is (the net outflow over the depth, as the drawing works out the water's speed). The arrays as AvPxFlow_Measure takes them; a cell
 // off the map is left out, and with arrays of another length nothing is said
-inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, std::vector<float> const &cells,
-	std::vector<float> const &cells1, std::vector<float> const &water0, std::vector<float> const &flux0, std::vector<float> const &water1, std::vector<float> const &flux1)
+inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, std::vector<float> const &cellsIn,
+	std::vector<float> const &cells1In, std::vector<float> const &water0In, std::vector<float> const &flux0In, std::vector<float> const &water1In, std::vector<float> const &flux1In)
 {
 	std::vector<std::string> lines;
+
+	// (THE DOOR: the card's numbers made sound once, here: past this line none of them is a none or endless, so the plain comparisons below are safe)
+	std::vector<float> const cells = AvPxFlow_SoundCells(cellsIn), cells1 = AvPxFlow_SoundCells(cells1In);
+	std::vector<float> const water0 = AvPxFlow_SoundAmounts(water0In), flux0 = AvPxFlow_SoundAmounts(flux0In), water1 = AvPxFlow_SoundAmounts(water1In), flux1 = AvPxFlow_SoundAmounts(flux1In);
 
 	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || IsNaN(stepSeconds) || !(stepSeconds > 0.0))
 	{
@@ -528,9 +594,12 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 // sheet: the water the drawing reads there (carried into cells with no ground of their own), whether a pool may stand (1) or the water runs off (0), and the
 // third number: 0.5 where the second sheet holds A GHOST, the copy of the first sheet's cell across a way in (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS).
 // read0, read1: four numbers a cell as the card holds them; read1 empty with one sheet. A cell off the map is left out; arrays of another length: nothing said
-inline std::vector<std::string> AvPxFlow_ReadLines(int px, int pz, int cellsX, int cellsZ, std::vector<float> const &read0, std::vector<float> const &read1)
+inline std::vector<std::string> AvPxFlow_ReadLines(int px, int pz, int cellsX, int cellsZ, std::vector<float> const &read0In, std::vector<float> const &read1In)
 {
 	std::vector<std::string> lines;
+
+	// (THE DOOR: the card's numbers made sound once, here: past this line none of them is a none or endless, so the plain comparisons below are safe)
+	std::vector<float> const read0 = AvPxFlow_SoundNumbers(read0In), read1 = AvPxFlow_SoundNumbers(read1In);
 
 	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells)
 	{
