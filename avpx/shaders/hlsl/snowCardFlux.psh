@@ -41,6 +41,7 @@ static const float kStepGravity = 9810.0f;   // mm a second a second (water_step
 static const float kStepLeast = 0.01f;       // mm (kAvPxStepLeast)
 static const float kStepPast = 0.5f;         // of the upper head (kAvPxStepPast)
 static const float kStepCalmDrop = 30.0f;    // mm (kAvPxStepCalmDrop)
+static const float kStepCalmASecond = 60.0f; // the weighting's share is told for a step of 1 / this of a second (kAvPxStepCalmASecond)
 
 // A place (a ground's number: sheet x cells + cell), whichever sheet it is on: whether it is there, its ground's y, its water, and what it knows of its own
 // four pairs: their flows of the last step and their kinds (snowCardPairs.psh). A number under 0 or off the map is no place (the table is sent, not trusted)
@@ -120,7 +121,8 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
     else
     {
         // the weighting, only where the water is slow for its depth, the three pairs in line are wet, and the pair's own drop is next to none
-        float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;
+        float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);   // the share for a step of this length
+        float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;
         float old = theta * q + (1.0f - theta) * 0.5f * (before + after);
         float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
 

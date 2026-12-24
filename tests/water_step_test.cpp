@@ -203,13 +203,15 @@ static double SlopeFromStill(float fall, float deep, int seconds, double *firstP
 
 // A DOORWAY: two pools of 1400 and 1250 mm on one level floor, joined by a line of cells and kept full from back cells off the middle pair on each side (0: at
 // the pair itself). The middle pair's flow after 180 s, m2/s a metre of side; *speed: that flow over the water standing at the pair, mm a second
-static double Doorway(int back, double *speed)
+static double Doorway(int back, double *speed, int stepsAFrame = 1)
 {
 	Line line = MakeLine((size_t)(2 * back + 22));
-	AvPxStepNumbers const n = Numbers(0.1f);
+	AvPxStepNumbers n = Numbers(0.1f);
 	size_t const door = line.ground.size() / 2;
 
-	for (int s = 0; s < 180 * 60; s++)
+	n.stepSeconds /= (float)stepsAFrame;   // (the card's launch word for more steps a frame: each step that much shorter)
+
+	for (int s = 0; s < 180 * 60 * stepsAFrame; s++)
 	{
 		for (size_t i = 0; i < line.ground.size(); i++)
 		{
@@ -222,8 +224,8 @@ static double Doorway(int back, double *speed)
 		Step(&line, n);
 	}
 
-	*speed = (double)line.flow[door] / (0.5 * ((double)line.depth[door - 1] + (double)line.depth[door])) * 1000.0 * 60.0;
-	return (double)line.flow[door] * 60.0 * 1000.0 * 1.0e-6;
+	*speed = (double)line.flow[door] / (0.5 * ((double)line.depth[door - 1] + (double)line.depth[door])) * 1000.0 * 60.0 * (double)stepsAFrame;
+	return (double)line.flow[door] * 60.0 * (double)stepsAFrame * 1000.0 * 1.0e-6;
 }
 
 // OVER A FALL of drop mm fed from a pool kept at head mm ten cells back: m2/s a metre of edge, once it is steady
@@ -513,6 +515,14 @@ int main()
 		}
 
 		Check(all, "pools of 1400 and 1250 mm after 180 s:" + said + " (each within a third of " + Num(fair, 2) + " m2/s, and under 2.5 m/s)");
+
+		// THE SAME WATER WHATEVER THE STEP'S LENGTH. The card can be asked for more, shorter steps a frame. Everything in the step is told in metres and
+		// seconds but one thing was not: the weighting mixed a pair with the two in line by a share A STEP, so four steps a frame mixed four times as much
+		// a second, and this doorway passed 2.80 m2/s for 2.50 (sixteen steps: 2.98). The share is a second's now (0.1 a sixtieth of a second)
+		double speedAtOne = 0.0, speedAtFour = 0.0;
+		double const atOne = Doorway(5, &speedAtOne, 1), atFour = Doorway(5, &speedAtFour, 4);
+
+		Check(fabs(atFour - atOne) < 0.01 * atOne && fabs(speedAtFour - speedAtOne) < 0.01 * speedAtOne, "the doorway passes the same water with one step a frame and with four: " + Num(atOne, 3) + " and " + Num(atFour, 3) + " m2/s, at " + Num(speedAtOne) + " and " + Num(speedAtFour) + " mm/s (within 1 in 100)");
 
 		// THE CARRIED SPEED ON ONE PAIR, BY HAND: a metre of water beside 900 mm on a level floor; 30 mm of depth a step arrives through the pair behind (a metre
 		// standing at it: 1.8 m/s) and 30 leaves through the pair ahead (900 mm at it: 2 m/s). Friction's division: 1 + g x dt x n^2 x |q| / h^(7/3), m and s

@@ -322,7 +322,8 @@ int main()
 			&& Has(flux, "float arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;")
 			&& Has(flux, "float carried = min(max(edgeFlow, arrives), StepFrictionFlow(head, drop));") && Has(flux, "flow = down * carried;"),
 			"a fall carries the edge's own flow or what comes down a fall to it, whichever is more, never more than friction lets through, and keeps none of its own");
-		Check(Has(flux, "float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
+		Check(Has(flux, "float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);") && Has(flux, "static const float kStepCalmASecond = 60.0f;") && kAvPxStepCalmASecond == 60.0f
+			&& Has(flux, "float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
 			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
 			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth and the pair's own drop next to none");
 		Check(Has(flux, "float speedHere = clamp(q / max(head, kStepLeast), -Start.w, Start.w);") && Has(flux, "float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Start.w, Start.w) : 0.0f;")

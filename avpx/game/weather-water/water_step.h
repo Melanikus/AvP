@@ -25,6 +25,9 @@
 // (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
 // laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's):
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
+// calm is A SECOND'S share, told for a step of a sixtieth of a second (0.1) and scaled to the step's own length. Told a step, as the paper has it, a card
+// stepped four times a frame mixed four times as much a second, and the same doorway passed a tenth more water (sixteen steps: a fifth more): the one thing
+// in the step that was not in metres and seconds
 // and only between cells that all hold water over each other's ground (never at an end, a fall or a dry neighbour, where it would spread a nothing inward),
 // and only on a pair whose own drop is next to none (a trial, ours: the weight fades to nothing by 30 mm of drop across the pair). A pair with a real drop is
 // driven by it, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from the sides, passed under half
@@ -80,6 +83,7 @@ float const kAvPxStepGravity = 9810.0f;    // mm a second a second
 float const kAvPxStepWeir = 1.70f;         // the weir's number, metres and seconds (a broad edge)
 float const kAvPxStepLeast = 0.01f;        // mm: a pair with less than this standing over its higher ground passes nothing
 float const kAvPxStepPast = 0.5f;          // of the upper head: the low side risen this far over the edge, the fall's hold is gone
+float const kAvPxStepCalmASecond = 60.0f;  // the weighting's share is told for a step of 1 / this of a second, and scaled to the step's own length
 float const kAvPxStepCalmDrop = 30.0f;     // mm (a trial, ours): a pair whose two surfaces differ by this much is driven by its drop, and gets none of the weighting
 
 // The step's numbers: the cell's side (mm), the step's length (s), Manning's n, the fastest water runs (mm a second), and the most of the weighting (0.1)
@@ -248,7 +252,8 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	else
 	{
 		// the weighting, only where the water is slow for its depth, the three pairs in line are wet, and the pair's own drop is next to none
-		float const theta = inLine ? 1.0f - n.calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * AvPxStep_Saturate(1.0f - drop / kAvPxStepCalmDrop) : 1.0f;
+		float const calm = AvPxStep_Saturate(n.calm * n.stepSeconds * kAvPxStepCalmASecond);   // the share for a step of this length
+		float const theta = inLine ? 1.0f - calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * AvPxStep_Saturate(1.0f - drop / kAvPxStepCalmDrop) : 1.0f;
 		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
 		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
 
