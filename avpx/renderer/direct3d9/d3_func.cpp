@@ -82,6 +82,7 @@
 #include "texture_relief.h"
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
+#include "card_shader_limits.h"   // the one line the log says about what the card says it can run (added 2026-12-24 for the AvP port)
 #include "shader_folder.h"   // which shaders folder this exe reads: its own shaders-<name> beside the game, or shaders (added 2026-12-23 for the AvP port)
 #include "shader_refuse.h"   // the developer's word that makes the game take some shaders as refused by the card (-rendershaderrefuse=; added 2026-12-23 for the AvP port)
 #include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
@@ -3166,6 +3167,9 @@ bool InitialiseDirect3D()
 	{
 		d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
 	}
+
+	// what the card says it can run, in one plain line (a run with no screen gives the zeros it was made with: "none given"); nothing is decided from it here
+	LogString(CardShaderLimits_Line(d3dCaps.VertexShaderVersion, d3dCaps.PixelShaderVersion, d3dCaps.MaxVertexShader30InstructionSlots, d3dCaps.MaxPixelShader30InstructionSlots, d3dCaps.MaxTextureWidth, d3dCaps.MaxTextureHeight));
 
 	// set this to true initially
 	d3d.supportsShaders = true;

@@ -1,0 +1,69 @@
+{
+	"copy": [
+		"avpx",
+		"projects",
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "SOURCE: the start-up does not log the line",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/d3_func.cpp",
+					"from": "LogString(CardShaderLimits_Line(d3dCaps.VertexShaderVersion,",
+					"to": "(void)(CardShaderLimits_Line(d3dCaps.VertexShaderVersion,"
+				}
+			]
+		},
+		{
+			"name": "the major and the minor are swapped",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/card_shader_limits.h",
+					"from": "std::to_string((version >> 8) & 0xFF) + \".\" + std::to_string(version & 0xFF)",
+					"to": "std::to_string(version & 0xFF) + \".\" + std::to_string((version >> 8) & 0xFF)"
+				}
+			]
+		},
+		{
+			"name": "a side under model 3 is given a slot count",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/card_shader_limits.h",
+					"from": "if (((version >> 8) & 0xFF) >= 3)",
+					"to": "if (true)"
+				}
+			]
+		},
+		{
+			"name": "both versions 0 are not told as none given",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/card_shader_limits.h",
+					"from": "if (vertexVersion == 0 && pixelVersion == 0)",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "a slot count is clamped",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/card_shader_limits.h",
+					"from": "std::to_string(slots)",
+					"to": "std::to_string(slots > 100000 ? 100000 : slots)"
+				}
+			]
+		},
+		{
+			"name": "a picture side is clamped",
+			"changes": [
+				{
+					"file": "avpx/renderer/direct3d9/card_shader_limits.h",
+					"from": "std::to_string(mostWide)",
+					"to": "std::to_string(mostWide > 65536 ? 65536 : mostWide)"
+				}
+			]
+		}
+	]
+}

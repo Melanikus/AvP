@@ -1121,6 +1121,9 @@
     <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\card_shader_limits.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\avpx\engine\files\debuglog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
