@@ -3264,10 +3264,13 @@ void AvPxBuildUp_Make()
 		AlienWaysKind const kind = AlienWays_KindOf(p.up);
 		return !p.invisible && p.door == 0 && p.corners >= 3 && p.corners <= kAlienWaysMostCorners && (kind == kAlienWaysWall || (kind == kAlienWaysFloor && p.up < kSteepUp / 1000.0f));
 	};
-	// THE ROCK RULE (ours, 2026-12-23): a face that faces UP, from 1 degree off upright to the floors' 55 degrees
+	// THE ROCK RULE (ours, 2026-12-23): a face that faces UP, from 1 degree off upright to the floors' 55 degrees.
+	// IT IS THE SNOW'S: with water on the card no face is a rock's, and a boulder keeps its walls and its curtain as before. Laid as ground, its faces were drawn as
+	// water over their whole height (a run with a boulder standing in a pool: 125,798 more water pixels in the colour view, the rock painted to its top), as a
+	// face's corners are not a cell's ground and the water's read is made for a floor. Water on a face is the one water surface's own piece of work
 	auto const rockRuleTakes = [&](AlienWaysPolygon const &p) -> bool
 	{
-		return !IsNaN(p.up) && p.up >= kAvPxRockFromUp && p.up < kSteepUp / 1000.0f;   // a facing that is no number is no rock: told by its bits first (real_numbers.h)
+		return !waterMaterial && !IsNaN(p.up) && p.up >= kAvPxRockFromUp && p.up < kSteepUp / 1000.0f;   // a facing that is no number is no rock: told by its bits first (real_numbers.h)
 	};
 	std::vector<char> boulderFace(polygons.size(), 0);   // for each of the level's polygons: 1 when it is a face of a boulder
 	int rocksFound = 0, bouldersFound = 0, cliffsFound = 0, boulderFaces = 0, boulderFacesWithWalls = 0;
