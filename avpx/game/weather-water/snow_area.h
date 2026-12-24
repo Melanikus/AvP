@@ -1269,6 +1269,14 @@ extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
 //   distance to the water's end (a veil's foot) must leave these out of the end, as the ground's builder does.
 extern std::vector<FloodSnowCorner> AvPxWaterUnderCorners;
 extern std::vector<uint32_t> AvPxWaterUnderIndices;
+// WHERE EACH LATER SHEET'S TRIANGLES LIE in AvPxWaterUnderIndices: sheet s's are indexCount indices from firstIndex (three a triangle), each under AvPxWaterUnderCorners. Entry 0 is
+// the first sheet's, which has none here (the cut's mesh is its own list); the list is empty when no later sheet has a ground. With two sheets entry 1 is the whole of the indices
+struct AvPxWaterSheetRange
+{
+	uint32_t firstIndex = 0;
+	uint32_t indexCount = 0;
+};
+extern std::vector<AvPxWaterSheetRange> AvPxWaterUnderRanges;
 extern std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
 
 // THE CUT'S OUTLINE: the ONE place where the snow's ground ends, as exact segments, made with the cut (AvPxSnowCut_Make). Whoever sets a height or a distance from the end of the snow reads it here
