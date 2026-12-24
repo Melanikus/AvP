@@ -131,20 +131,22 @@ static void StepLine(Line *line, AvPxStepNumbers const &n, float *worstEnds)
 	{
 		long long const at = (long long)i;
 		AvPxStepCell const me = CellOf(*line, at), left = CellOf(*line, at - 1), right = CellOf(*line, at + 1);
-		bool const lineRight = AvPxStep_WetPair(left, me) && AvPxStep_WetPair(me, right) && AvPxStep_WetPair(right, CellOf(*line, at + 2));
-		bool const lineLeft = AvPxStep_WetPair(right, me) && AvPxStep_WetPair(me, left) && AvPxStep_WetPair(left, CellOf(*line, at - 2));
-		// toward +x: this pair is (i, i + 1); behind me the pair (i - 1, i); past my partner the pair (i + 1, i + 2)
-		// (whether the pair behind and the pair past the partner are falls, asked of the cells themselves, as the card asks)
+		// WHAT THE CARD KEEPS OF EACH PAIR (AvPxStep_PairStands: the water standing at it, over 0 a wet pair, under 0 a fall): the weighting's three wet pairs
+		// in line, the falls and the water standing are all read from it, as snowCardFlux.psh reads them
 		AvPxStepCell const left2 = CellOf(*line, at - 2), right2 = CellOf(*line, at + 2);
-		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), AvPxStep_Head(left, me), AvPxStep_Head(right, right2), lineRight, n, AvPxStep_IsAFall(left, me), AvPxStep_IsAFall(right, right2));
+		float const standsLeft2 = AvPxStep_PairStands(left2, left), standsLeft = AvPxStep_PairStands(left, me), standsRight = AvPxStep_PairStands(me, right), standsRight2 = AvPxStep_PairStands(right, right2);
+		bool const lineRight = standsLeft > 0.0f && standsRight > 0.0f && standsRight2 > 0.0f;
+		bool const lineLeft = standsRight > 0.0f && standsLeft > 0.0f && standsLeft2 > 0.0f;
+		// toward +x: this pair is (i, i + 1); behind me the pair (i - 1, i); past my partner the pair (i + 1, i + 2)
+		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), fabsf(standsLeft), fabsf(standsRight2), lineRight, n, standsLeft < 0.0f, standsRight2 < 0.0f);
 		// toward -x: this pair is (i - 1, i) seen from its far end, so every flow changes sign: behind me the pair (i, i + 1), past my partner (i - 2, i - 1)
-		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), AvPxStep_Head(right, me), AvPxStep_Head(left, left2), lineLeft, n, AvPxStep_IsAFall(right, me), AvPxStep_IsAFall(left, left2));
+		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), fabsf(standsRight), fabsf(standsLeft2), lineLeft, n, standsRight < 0.0f, standsLeft2 < 0.0f);
 
 		// the other end's answer for the pair toward +x, asked as the cell i + 1 would ask it: it must be this one with the other sign
 		if (right.has)
 		{
-			bool const lineFromRight = AvPxStep_WetPair(CellOf(*line, at + 2), right) && AvPxStep_WetPair(right, me) && AvPxStep_WetPair(me, left);
-			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), AvPxStep_Head(right2, right), AvPxStep_Head(me, left), lineFromRight, n, AvPxStep_IsAFall(right2, right), AvPxStep_IsAFall(me, left));
+			bool const lineFromRight = standsRight2 > 0.0f && standsRight > 0.0f && standsLeft > 0.0f;
+			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), fabsf(standsRight2), fabsf(standsLeft), lineFromRight, n, standsRight2 < 0.0f, standsLeft < 0.0f);
 			float const apart = SameBits(fromRight, -toRight) ? 0.0f : (fabsf(fromRight + toRight) > 0.0f ? fabsf(fromRight + toRight) : 1.0e-30f);
 
 			*worstEnds = apart > *worstEnds ? apart : *worstEnds;
@@ -215,19 +217,22 @@ int main()
 		AvPxStepCell const still = { 0.0f, 500.0f, true };
 		Check(AvPxStep_Pair(still, still, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true, n) == 0.0f, "two cells level with each other and at rest pass nothing");
 
-		// a pair's kind is one number for both ends, and a wet pair is never a fall
-		long long kindsApart = 0, both = 0;
+		// what the card keeps of a pair is one number for both ends; a wet pair is never a fall; its sign is the kind and its size the water standing
+		long long standsApart = 0, both = 0, wrongSign = 0, wrongSize = 0;
 
 		for (int k = 0; k < 100000; k++)
 		{
 			AvPxStepCell const a = { 4000.0f * Chance() - 2000.0f, Chance() < 0.3f ? 0.0f : 3000.0f * Chance(), Chance() < 0.95f };
 			AvPxStepCell const b = { Chance() < 0.6f ? a.ground + 200.0f * Chance() - 100.0f : 4000.0f * Chance() - 2000.0f, Chance() < 0.3f ? 0.0f : 3000.0f * Chance(), Chance() < 0.95f };
+			float const stands = AvPxStep_PairStands(a, b);
 
-			kindsApart += AvPxStep_PairKind(a, b) != AvPxStep_PairKind(b, a) ? 1 : 0;
+			standsApart += !SameBits(stands, AvPxStep_PairStands(b, a)) ? 1 : 0;
 			both += (AvPxStep_WetPair(a, b) && AvPxStep_IsAFall(a, b)) ? 1 : 0;
+			wrongSign += ((stands > 0.0f) != (AvPxStep_WetPair(a, b) && AvPxStep_Head(a, b) > 0.0f) || (stands < 0.0f) != (AvPxStep_IsAFall(a, b) && AvPxStep_Head(a, b) > 0.0f)) ? 1 : 0;
+			wrongSize += (stands != 0.0f && fabsf(stands) != AvPxStep_Head(a, b)) ? 1 : 0;
 		}
 
-		Check(kindsApart == 0 && both == 0, "a pair's kind is the same number from either end, and no pair of 100,000 is both a wet pair and a fall");
+		Check(standsApart == 0 && both == 0 && wrongSign == 0 && wrongSize == 0, "what the card keeps of a pair is the same number from either end; over 0 for a wet pair and under 0 for a fall, never both; and its size is the water standing at the pair (100,000 pairs)");
 
 		AvPxStepCell const high = { 0.0f, 200.0f, true }, lowFar = { 3000.0f, 0.0f, true };
 		Check(AvPxStep_IsAFall(high, lowFar) && AvPxStep_IsAFall(lowFar, high) && !AvPxStep_IsAFall(still, still), "a fall is a fall from either end, and a level pool is none");
@@ -314,26 +319,31 @@ int main()
 			&& Has(flux, "static const float kStepPast = 0.5f;") && kAvPxStepGravity == 9810.0f && kAvPxStepCalmDrop == 30.0f && kAvPxStepLeast == 0.01f && kAvPxStepPast == 0.5f,
 			"the shader's four numbers are the header's");
 		Check(Has(flux, "float head = max(topMe, topPartner) - ledge;") && Has(flux, "float edgeFlow = head * sqrt(kStepGravity * head);")
-			&& Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : max(-after, 0.0f);") && Has(flux, "float arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;")
+			&& Has(flux, "float arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;")
 			&& Has(flux, "float carried = min(max(edgeFlow, arrives), StepFrictionFlow(head, drop));") && Has(flux, "flow = down * carried;"),
 			"a fall carries the edge's own flow or what comes down a fall to it, whichever is more, never more than friction lets through, and keeps none of its own");
 		Check(Has(flux, "float theta = inLine ? 1.0f - Keeps.y * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
-			&& Has(flux, "flow = (old - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;")
 			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
 			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth and the pair's own drop next to none");
-		Check(Has(flux, "float arrivedAt = upperDepth > kStepLeast ? came / upperDepth : 0.0f;") && Has(flux, "float mostByItsDrop = head * sqrt(arrivedAt * arrivedAt + 2.0f * kStepGravity * drop);")
-			&& Has(flux, "if (flow * down > mostByItsDrop)") && Has(flux, "float upperDepth = down > 0.0f ? me.depth : partner.depth;"),
-			"and gains no more speed than its own drop gives, on top of the speed it arrived at by the upper cell's depth");
-		Check(Has(flux, "inLine, kindMe[kBack[k]] > 1.5f, kindSide[k] > 1.5f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls is read from their kinds");
-		Check(Has(flux, "if (past < 1.0f && flow * down > carried / (1.0f - past))") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
-			"just past a fall the flow is held to what the fall carried, and nowhere faster than the ceiling");
+		Check(Has(flux, "float speedHere = clamp(q / max(head, kStepLeast), -Start.w, Start.w);") && Has(flux, "float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Start.w, Start.w) : 0.0f;")
+			&& Has(flux, "float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Start.w, Start.w) : 0.0f;") && Has(flux, "float speedFrom = q > 0.0f ? speedBefore : speedAfter;")
+			&& Has(flux, "bool gathers = q != 0.0f && speedHere * speedFrom >= 0.0f && abs(speedHere) > abs(speedFrom);")
+			&& Has(flux, "float carry = gathers ? (q > 0.0f ? 1.0f : -1.0f) * head * (speedHere * speedHere - speedFrom * speedFrom) * stepSeconds / (2.0f * cellMm) : 0.0f;")
+			&& Has(flux, "flow = (old - carry - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;") && !Has(flux, "mostByItsDrop"),
+			"where it gathers speed it loses the speed's height, each speed a flow over the water standing at its pair and held to the ceiling; the hold on a run's gain is gone");
+		Check(Has(flux, "float down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);") && Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : (down < 0.0f ? max(-after, 0.0f) : 0.0f);"),
+			"two surfaces that are level say so to both ends, and nothing arrives then");
+		Check(Has(flux, "abs(kindMe[kBack[k]]), abs(kindSide[k]), inLine, kindMe[kBack[k]] < 0.0f, kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
+		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
+			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
 		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Which.x > 0.5f ? kind : flow;")
 			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = flowSide[k];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
 			"a pair's flow of the last step is what one end sent less what the other sent back, written for each cell's four sides by the pass before; the pair behind is the cell's own, the pair past the partner the partner's own");
 		Check(Has(pairs, "bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;")
-			&& Has(pairs, "bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);") && Has(pairs, "float kind = wet ? 1.0f : (fall ? 2.0f : 0.0f);")
-			&& Has(flux, "bool inLine = abs(kindMe[kBack[k]] - 1.0f) < 0.5f && abs(kindMe[k] - 1.0f) < 0.5f && abs(kindSide[k] - 1.0f) < 0.5f;"),
-			"a pair's kind is the header's (a wet pair 1, a fall 2), and the weighting asks three wet pairs in line of those numbers");
+			&& Has(pairs, "bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);") && Has(pairs, "float head = max(bedMe + depth, bedOther + otherDepth) - max(bedMe, bedOther);")
+			&& Has(pairs, "float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;")
+			&& Has(flux, "bool inLine = kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
+			"what the card keeps of a pair is the header's (the water standing at it, over 0 a wet pair, under 0 a fall), and the weighting asks three wet pairs in line of those numbers");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
 		Check(Has(card, "{ 6, keepsGoing ? card.pairs[0] : nullptr }, { 7, keepsGoing ? card.kinds[0] : nullptr },") && Has(card, "{ 8, keepsGoing ? card.pairs[0] : nullptr }, { 9, keepsGoing ? card.kinds[0] : nullptr } }, 1, flow1, 4))")
 			&& Has(card, "float const keeps = keepsGoing ? 1.0f : 0.0f;")

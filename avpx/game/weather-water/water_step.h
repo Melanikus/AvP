@@ -159,14 +159,6 @@ inline bool AvPxStep_WetPair(AvPxStepCell a, AvPxStepCell b)
 	return a.has && b.has && a.depth > 0.0f && b.depth > 0.0f && a.ground - a.depth < b.ground && b.ground - b.depth < a.ground;
 }
 
-// THE KIND OF A PAIR, as the card keeps it for each cell's four sides (snowCardPairs.psh): 1 a wet pair, 2 a fall, 0 neither. A wet pair is never a fall (its
-// lower surface is over both grounds), so one number says both. The card's flux pass reads a cell's own four and, from each partner, the partner's number for
-// its own far side: the pair past the partner is the partner's to know, and both ends of a pair read the same stored number
-inline float AvPxStep_PairKind(AvPxStepCell a, AvPxStepCell b)
-{
-	return AvPxStep_WetPair(a, b) ? 1.0f : (AvPxStep_IsAFall(a, b) ? 2.0f : 0.0f);
-}
-
 // THE WATER STANDING AT A PAIR, mm: over the higher of its two grounds, up to the higher of its two surfaces; 0 where the pair has none (a cell that is not
 // there, no water on either, a number that is none). A pair's speed is its flow over this
 inline float AvPxStep_Head(AvPxStepCell me, AvPxStepCell partner)
@@ -181,6 +173,18 @@ inline float AvPxStep_Head(AvPxStepCell me, AvPxStepCell partner)
 	float const head = ((bedMe + depthMe) > (bedPartner + depthPartner) ? (bedMe + depthMe) : (bedPartner + depthPartner)) - (bedMe > bedPartner ? bedMe : bedPartner);
 
 	return (head > kAvPxStepLeast && (depthMe > 0.0f || depthPartner > 0.0f) && bedMe == bedMe && bedPartner == bedPartner) ? head : 0.0f;
+}
+
+// WHAT THE CARD KEEPS OF A PAIR beside its flow, for each cell's four sides (snowCardPairs.psh): the water standing at it, with the pair's KIND as its sign:
+// over 0 a wet pair, under 0 a fall, 0 neither (or next to nothing standing there). A wet pair is never a fall (its lower surface is over both grounds), so
+// one number says all three. The card's flux pass reads a cell's own four and, from each partner, the partner's number for its own far side: the pair past
+// the partner is the partner's to know, and both ends of a pair read the same stored number. From it the step takes: the weighting's "three wet pairs in
+// line" (all three over 0), whether the pair behind or ahead is a fall (under 0), and the water standing at each (its size)
+inline float AvPxStep_PairStands(AvPxStepCell a, AvPxStepCell b)
+{
+	float const head = AvPxStep_Head(a, b);
+
+	return head > 0.0f ? (AvPxStep_WetPair(a, b) ? head : (AvPxStep_IsAFall(a, b) ? -head : 0.0f)) : 0.0f;
 }
 
 // a speed held to the ceiling, either way

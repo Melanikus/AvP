@@ -8,8 +8,10 @@
 //   THE FLOWS (Which.x 0): the pair's flow of the last step as this cell sees it: what it sent that way less what its partner sent back, mm of depth a step;
 //       0 where no pipe joins the two (the flux's own rule: grounds within the limit, or a drowned step, or an end under cover). The partner's number for the
 //       same pair is this one with the other sign, exactly.
-//   THE KINDS (Which.x 1): 1 where the pair is a WET PAIR (each holds water over the other's ground), 2 where it is A FALL (the lower surface lies under the
-//       higher ground), 0 where it is neither or there is no partner. (A wet pair is never a fall: its lower surface is over both grounds.)
+//   THE KINDS (Which.x 1): THE WATER STANDING AT THE PAIR, mm (over the higher of the two grounds, up to the higher of the two surfaces), with the pair's kind
+//       as its sign: over 0 where it is a WET PAIR (each holds water over the other's ground), under 0 where it is A FALL (the lower surface lies under the
+//       higher ground), 0 where it is neither, there is no partner, or next to nothing stands there. (A wet pair is never a fall: its lower surface is over
+//       both grounds.) The step asks the kind for its weighting and its falls, and the water standing for a pair's SPEED: its flow over that water.
 // The flux pass then reads its own cell's numbers and each partner's number for the partner's own far side: five cells, and both ends of a pair read the very
 // same stored numbers.
 
@@ -74,7 +76,10 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         // its kind (water_step.h AvPxStep_WetPair, AvPxStep_IsAFall)
         bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;
         bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);
-        float kind = wet ? 1.0f : (fall ? 2.0f : 0.0f);
+        // the water standing at it (water_step.h AvPxStep_Head), and the two as one number (AvPxStep_PairStands)
+        float bedMe = -me.a, bedOther = -other.a;
+        float head = max(bedMe + depth, bedOther + otherDepth) - max(bedMe, bedOther);
+        float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;
 
         told[k] = Which.x > 0.5f ? kind : flow;
     }

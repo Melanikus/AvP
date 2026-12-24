@@ -98,7 +98,8 @@ namespace
 		IDirect3DTexture9 *doorAside[2] = { nullptr, nullptr };
 		IDirect3DTexture9 *flux1[2] = { nullptr, nullptr };
 		// THE STEP WITH A FLOW THAT KEEPS GOING (a proof: card_material.h -rendercardstep=inertial): before each step a small pass writes what each cell knows of
-		// its four pairs (snowCardPairs.psh): their flows of the last step and their kinds, a picture each for each sheet ([0] the first sheet's, [1] the
+		// its four pairs (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a
+		// wet pair and under 0 for a fall: the step takes a pair's speed from it), a picture each for each sheet ([0] the first sheet's, [1] the
 		// second's; A32B32G32R32F, on the card alone). Made only when that step is asked; a card that won't make them keeps the table's step, said once
 		IDirect3DTexture9 *pairs[2] = { nullptr, nullptr }, *kinds[2] = { nullptr, nullptr };
 		bool keepsRefused = false;
