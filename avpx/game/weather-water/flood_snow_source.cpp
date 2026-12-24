@@ -8,6 +8,7 @@
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"
 #include "snow_area.h"
+#include "water_cover_area.h"   // the water's sheets, made from today's two grounds
 
 #include <vector>
 
@@ -18,6 +19,21 @@ namespace
 	std::vector<FloodSnowFloorView> floorViews;
 	std::vector<FloodSnowWallView> wallViews;
 	FloodSnowTrailView trailView;
+
+	// THE WATER'S SHEETS of each module (water_cover_area.h SheetsOfTwoGrounds), made again only when what they are made from has moved: the lists and sizes it read, or the cut
+	struct SheetKey
+	{
+		const uint8_t *open;
+		const int32_t *floor;
+		const uint8_t *under;
+		const int32_t *underY;
+		int cellsX, cellsZ, originX, originZ, cellSize, floorCount;
+		unsigned cutVersion;
+		bool made;
+	};
+	std::vector<WaterCover::TwoGroundSheets> sheetStore;
+	std::vector<SheetKey> sheetKeys;
+	std::vector<FloodSnowSheetRange> sheetRanges;   // the under ground's ranges a sheet, as handed on
 	std::vector<FloodSnowDoorBoxView> doorBoxViews;
 	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
 	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
@@ -41,6 +57,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.underGroundCorners = 0;
 	source.underGroundIndices = nullptr;
 	source.underGroundIndexCount = 0;
+	source.underSheetCount = 0;
+	source.underSheets = nullptr;
 	source.cutGround = nullptr;
 	source.cutGroundCorners = 0;
 	source.cutGroundIndices = nullptr;
@@ -109,6 +127,58 @@ const FloodSnowSource *FloodSnow_Source()
 		}
 
 		floorViews.push_back(v);
+	}
+
+	// THE WATER'S SHEETS, per module. When the card is handed the level's floors (-dev -rendercardfloors) the build-up gives them for the level's one map, and the view's sheets are its
+	// own lists, the very ones the card's lists are made from (so the card and the drawing are always told the same sheets); else they are made from the module's own two grounds
+	int floorSheets = 0;
+	const uint8_t *floorHas = nullptr;
+	const float *floorY = nullptr;
+	const int32_t *floorSky = nullptr;
+	const bool floorsGiven = AvPxBuildUp_FloorSheets(&floorSheets, &floorHas, &floorY, &floorSky) && floorSheets >= 1 && floorHas && floorY && floorSky;
+
+	sheetStore.resize(views.size());
+	sheetKeys.resize(views.size(), SheetKey());
+
+	for (size_t i = 0; i < views.size(); i++)
+	{
+		FloodSnowModuleView &v = views[i];
+
+		if (floorsGiven && i == 0 && views.size() == 1)
+		{
+			v.sheets = floorSheets;
+			v.sheetHas = floorHas;
+			v.sheetY = floorY;
+			v.sky = floorSky;
+			sheetStore[i] = WaterCover::TwoGroundSheets();
+			sheetKeys[i] = SheetKey();
+			continue;
+		}
+
+		const SheetKey key = { v.open, v.floor, v.under, v.underY, v.cellsX, v.cellsZ, v.originX, v.originZ, v.cellSize, (int)floorViews.size(), AvPxSnowCutVersion, true };
+		const SheetKey &had = sheetKeys[i];
+
+		if (!v.open || !v.floor || floorViews.empty())
+		{
+			sheetStore[i] = WaterCover::TwoGroundSheets();
+			sheetKeys[i] = SheetKey();
+			continue;
+		}
+
+		if (!had.made || had.open != key.open || had.floor != key.floor || had.under != key.under || had.underY != key.underY || had.cellsX != key.cellsX || had.cellsZ != key.cellsZ
+			|| had.originX != key.originX || had.originZ != key.originZ || had.cellSize != key.cellSize || had.floorCount != key.floorCount || had.cutVersion != key.cutVersion)
+		{
+			WaterCover::SheetsOfTwoGrounds(floorViews.data(), (int)floorViews.size(), v.cellsX, v.cellsZ, (float)v.originX, (float)v.originZ, (float)v.cellSize, v.open, v.floor, v.under, v.underY, &sheetStore[i]);
+			sheetKeys[i] = key;
+		}
+
+		if (sheetStore[i].sheets >= 1)
+		{
+			v.sheets = sheetStore[i].sheets;
+			v.sheetHas = sheetStore[i].has.data();
+			v.sheetY = sheetStore[i].y.data();
+			v.sky = sheetStore[i].sky.data();
+		}
 	}
 
 	edgeViews.clear();
@@ -260,7 +330,7 @@ const FloodSnowSource *FloodSnow_Source()
 			checkedFor = AvPxWaterUnderIndices.data();
 			checkedSize = AvPxWaterUnderIndices.size();
 			checkedVersion = AvPxSnowCutVersion;
-			checkedGood = true;
+				checkedGood = true;
 
 			for (uint32_t index : AvPxWaterUnderIndices)
 			{
@@ -270,10 +340,25 @@ const FloodSnowSource *FloodSnow_Source()
 					break;
 				}
 			}
+
+			// each later sheet's range lies inside the indices and is whole triangles (a level is hostile input: one range that is not, and nothing of the under ground is drawn); a list
+			// with indices and no ranges is none either
+			checkedGood = checkedGood && AvPxWaterUnderRanges.size() >= 2 && AvPxWaterUnderRanges.size() <= (size_t)WaterCover::kMostSheetsSplit && AvPxWaterUnderRanges[0].indexCount == 0;
+			sheetRanges.clear();
+
+			for (size_t s = 0; checkedGood && s < AvPxWaterUnderRanges.size(); s++)
+			{
+				const AvPxWaterSheetRange &r = AvPxWaterUnderRanges[s];
+
+				checkedGood = r.firstIndex % 3 == 0 && r.indexCount % 3 == 0 && (size_t)r.firstIndex <= AvPxWaterUnderIndices.size() && (size_t)r.indexCount <= AvPxWaterUnderIndices.size() - (size_t)r.firstIndex;
+				sheetRanges.push_back({ r.firstIndex, r.indexCount });
+			}
 		}
 
 		if (checkedGood)
 		{
+			source.underSheetCount = (int)sheetRanges.size();
+			source.underSheets = sheetRanges.data();
 			source.underGround = AvPxWaterUnderCorners.data();
 			source.underGroundCorners = (int)AvPxWaterUnderCorners.size();
 			source.underGroundIndices = AvPxWaterUnderIndices.data();
