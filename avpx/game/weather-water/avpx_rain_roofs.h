@@ -1,8 +1,11 @@
-// avpx_rain_roofs.h: WHERE AvPx's RAIN CAN FALL inside each ticked module (avpx_data.h AvPxRainModules): a ROOF MAP made as the level starts,
-// so rain stops under a roof. The owner, 2026-11-29 (through Bishop): stock's rain boxes were typed by hand (particle.cpp:3322-3337); "be smarter":
-// AvPx works it out at load, and Open Inteng previews it with the same rule. Nothing new is in the level file: the ticks stay AVPXRAIN's 84 bytes.
-// Written 2026-11-29 by Melanikus (Drake) for the AvP port, on Melanikus (Frost)'s rain (82a93338). The rule is this file and avpx_rain_roofs.cpp, with
-// no game state (tests/avpx_rain_roofs_test checks it on worlds worked out by hand); the level's part is avpx_rain_roofs_level.cpp.
+// avpx_rain_roofs.h: where AvPx's rain can fall inside each ticked module (avpx_data.h AvPxRainModules): a ROOF MAP made as the level starts, so
+// rain stops under a roof.
+//
+// WHAT IT IS FOR. Stock's rain boxes were typed by hand (particle.cpp:3322-3337). AvPx works the stops out when the level loads, and the level
+// editor previews them with the same rule. Nothing new is in the level file: the ticks stay AVPXRAIN's 84 bytes. Without this description the rule
+// (avpx_rain_roofs.cpp), the level's part (avpx_rain_roofs_level.cpp), the rain's drawing and the editor could not agree on what a cell, a stop or
+// a landing means. The rule is this file with avpx_rain_roofs.cpp, with no game state (tests/avpx_rain_roofs_test checks it on worlds worked out by
+// hand).
 //
 // THE RULE. The module's x, z is cut into square cells (kAvPxRoofCell, 1 m, bigger only for a module too big for kAvPxRoofMostCells). At each
 // cell's middle a line is dropped straight down from the module's top (its smallest y: y grows downwards) against the level's own polygons, every
@@ -29,19 +32,22 @@
 
 struct AlienWaysPolygon;   // alien_ways_map.h
 
+// THE RULE'S LIMITS, set here and read by avpx_rain_roofs.cpp, the level's part and the water's calm (avpx_water_edges.cpp). Lengths are in world
+// units (a unit is a millimetre); kAvPxRoofMostCells and kAvPxRoofMostCellsAll are counts of cells.
 int const kAvPxRoofCell = 1000;               // a cell's side, in world units: 1 m
 int const kAvPxRoofMostCells = 1 << 18;       // one module's cells; past this its cells grow, twice as wide each time, until it fits
-long long const kAvPxRoofMostCellsAll = 1 << 22;   // every module's cells together (16 MB of stops): past this, a module keeps the box rule
+long long const kAvPxRoofMostCellsAll = 1 << 22;   // every module's cells together (4,194,304: 16 MB of stops alone, about 55 MB of all the map's arrays): past this, a module keeps the box rule
 int const kAvPxRoofLeastFall = 1000;          // an open cell's stop is at least this far below the top (1 m), or no drop would be seen
 int const kAvPxRoofFarthest = 1 << 24;        // the farthest a box's number may be from the world's middle (AvPx's readers' kFarthest)
-int const kAvPxRoofMostSky = 64000;           // the line starts at most this far above a box's top (64 m), however high the level's sky (Frost)
+int const kAvPxRoofMostSky = 64000;           // the line starts at most this far above a box's top (64 m), however high the level's sky
 
-// WHERE A CELL'S DROP LANDS, for its module (FROM THE SKY, the owner's pick 2026-11-30: "Fall from the sky height"; Frost's design)
+// WHERE A CELL'S DROP LANDS, for its module when its line starts at the level's sky (the three values of AvPxRoofMap::lands)
 signed char const kAvPxRoofLandsInside = 0;   // on a face up inside the module's box (from 2 units above its top to its bottom)
 signed char const kAvPxRoofLandsAbove = 1;    // on a face up ABOVE the box's top: a roof over the module's column, outside its box (a hut's, say)
 signed char const kAvPxRoofLandsBottom = 2;   // on nothing: it falls to the box's bottom, inside the box
 
-// One module's roof map. cellsX == 0: none was made, and the module rains in its whole box (Frost's box rule)
+// One module's roof map: the grid of cells over its box and, for each cell, where a drop over it stops. cellsX == 0: none was made, and the module
+// rains in its whole box.
 struct AvPxRoofMap
 {
 	int cell = kAvPxRoofCell;     // a cell's side
@@ -49,9 +55,9 @@ struct AvPxRoofMap
 	std::vector<int> stop;        // for each cell (z * cellsX + x): the y a drop over it dies at, from the line's start (the sky) to the box's bottom
 	std::vector<int> open;        // the cells a drop may be born over, by their place in stop, in that order
 	std::vector<signed char> lands;   // for each cell: where its drop lands for this module, kAvPxRoofLandsInside, Above or Bottom
-	// THE DOORS (the owner, 2026-11-30; Dietrich's avpx_rain_doors.h): for each cell, the first moving face of a door, at its SHUT place, that a line
-	// straight down meets above the cell's stop: its y, and its door (the alien ways listing's door number, its place in the list of doors plus 1).
-	// doorSlot 0: no door over the cell (doorStop is then 0 and means nothing). The stop above is the level with every door open
+	// THE DOORS (see avpx_rain_doors.h): for each cell, the first moving face of a door, at its SHUT place, that a line straight down meets above the
+	// cell's stop: its y (doorStop) and its door (doorSlot: the alien ways listing's door number, its place in the list of doors plus 1). doorSlot 0:
+	// no door over the cell (doorStop is then 0 and means nothing). The stop above is the level with every door open
 	std::vector<int> doorStop;
 	std::vector<int> doorSlot;
 };
@@ -60,9 +66,9 @@ struct AvPxRoofMap
 // state. With a box or a cell it refuses (above), *out is no map
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int cell, AvPxRoofMap *out);
 
-// FROM THE SKY (the owner's pick, 2026-11-30): the same, with each cell's line starting at skyY (y grows down) instead of the box's top, held to
-// at most kAvPxRoofMostSky above the top and never below it. Faces above the top count, so a real ceiling over the box covers it, and a stop may
-// lie above the top (lands says so). Faces the game never draws (AlienWaysPolygon::invisible: a lid) are passed by. The 6-number form starts at the top
+// FROM THE SKY: the same, with each cell's line starting at skyY (y grows down) instead of the box's top, held to at most kAvPxRoofMostSky above
+// the top and never below it. Faces above the top count, so a real ceiling over the box covers it, and a stop may lie above the top (lands says
+// so). Faces the game never draws (AlienWaysPolygon::invisible: a lid) are passed by. The six-number form above starts at the top
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int skyY, int cell, AvPxRoofMap *out);
 
 // WITH THE DOORS: the same from the sky, and each cell's doorStop / doorSlot from doorFaces: the doors' moving faces at their SHUT places, each with its
@@ -89,8 +95,8 @@ AvPxRoofCounts AvPxRoofs_Count(AvPxRoofMap const &map, int const box[6]);
 extern std::vector<AvPxRoofMap> AvPxRainRoofs;
 
 // THE LEVEL'S SKY, as AvPxRain_BuildRoofs works it out: the highest module top of the scene (the smallest y: y grows down), the infinite module left
-// out. Every raining module's lines start there (at most kAvPxRoofMostSky above its own top), and so do the rain's drops (Frost's RainWorld_Make).
-// AvPxRainSkyKnown is false when none was worked out (no roof maps)
+// out. Every raining module's lines start there (at most kAvPxRoofMostSky above its own top), and so do the rain's drops (RainWorld_Make).
+// AvPxRainSkyKnown is false when none was worked out (no roof maps). Written at a level's start, read by the rain, the build-up and the water.
 extern long long AvPxRainSky;
 extern bool AvPxRainSkyKnown;
 

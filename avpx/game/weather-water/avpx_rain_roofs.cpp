@@ -1,25 +1,36 @@
-// See avpx_rain_roofs.h: THE RULE for where AvPx's rain can fall inside a ticked module, with no game state (the level's part is avpx_rain_roofs_level.cpp).
-// Written 2026-11-29 by Melanikus (Drake) for the AvP port.
+// avpx_rain_roofs.cpp: the rule that says where AvPx's rain can fall inside a module (avpx_rain_roofs.h says what a roof map is).
+//
+// WHAT IT IS FOR. Rain must stop under a roof instead of falling through ceilings. For each module this file cuts the floor plan into square
+// cells, drops a line straight down at each cell's middle against the level's polygons, and keeps the height of the first polygon it meets: that
+// is where a drop over that cell dies. It holds no game state (the level's part is avpx_rain_roofs_level.cpp), so tests/avpx_rain_roofs_test.cpp
+// can run it on hand-made worlds. Every number that comes from the level is held to what it can be before it is used.
+//
+// READ FIRST: RoofsMake (the rule), then AvPxRoofs_MakeAll (every module of a level under one cap on cells).
 
 #include "alien_ways_map.h"
 #include "avpx_rain_roofs.h"
 
 #include <math.h>
 
+// The rule's helpers, private to this file: what a polygon's facing means, whether a place is under a polygon, the polygon's height there,
+// and the walk over the cells a polygon covers.
 namespace
 {
-	// How much a polygon must face up or down (its "up", from -1 to 1) to stop a falling drop: the alien ways' floor and ceiling kinds
+	// Whether a polygon is a floor: it faces up enough to stop a falling drop, by the alien ways' kind of its "up" number (-1 to 1).
 	bool RoofFacesUp(AlienWaysPolygon const &p)
 	{
 		return AlienWays_KindOf(p.up) == kAlienWaysFloor;
 	}
 
+	// Whether a polygon is a ceiling: it faces down enough, by the alien ways' kind of its "up" number. A drop that meets one from above has
+	// come in under a roof.
 	bool RoofFacesDown(AlienWaysPolygon const &p)
 	{
 		return AlienWays_KindOf(p.up) == kAlienWaysCeiling;
 	}
 
-	// Whether (x, z) lies inside the polygon's corners seen from above (the crossing count: either winding, any corner count from 3 to 8)
+	// Whether (x, z), in world units, lies inside the polygon's corners seen from above (the crossing count: either winding, any corner count
+	// from 3 to 8; the caller has checked the count). It divides only where the two corners of a side differ in z.
 	bool RoofInsideFromAbove(AlienWaysPolygon const &p, double x, double z)
 	{
 		bool inside = false;
@@ -37,8 +48,8 @@ namespace
 		return inside;
 	}
 
-	// The polygon's height (y) straight above or below (x, z), on the plane of its first three corners that make one; false when they make
-	// none, or the plane stands on its edge seen from above
+	// The polygon's height (y) straight above or below (x, z), on the plane of its first three corners that make one. Gives true and *y; false
+	// when they make none, or the plane stands on its edge seen from above (it divides only when the plane is not that steep).
 	bool RoofHeightAt(AlienWaysPolygon const &p, double x, double z, double *y)
 	{
 		double const ax = p.x[0], ay = p.y[0], az = p.z[0];
@@ -60,9 +71,9 @@ namespace
 		return false;
 	}
 
-	// For each cell of the grid whose middle the polygon covers seen from above, between the line's start and the box's bottom: visit(the cell's place in
-	// the map, the polygon's height over that middle). The caller has checked its corners (3 to 8). Shared by the stops and the doors' faces, so both
-	// read a polygon the same way
+	// Calls visit(the cell's place in the map, the polygon's height over that middle) for each cell of the grid whose middle the polygon covers
+	// seen from above, between the line's start and the box's bottom. The caller has checked the polygon's corner count (3 to 8). Shared by the
+	// stops and the doors' faces, so both read a polygon the same way. Every cell number it gives is inside the grid.
 	template <typename Visit>
 	void RoofFaceCells(AlienWaysPolygon const &p, int const box[6], int start, int cell, long long cellsX, long long cellsZ, Visit visit)
 	{
@@ -112,9 +123,11 @@ namespace
 	}
 }
 
-// The rule, with the line starting at start (the box's top, or its sky: AvPxRoofs_Make below). fromTheSky: the first face met is where the drop lands,
-// whichever way it faces (a line from above can't start inside a closed room, so a face down met first is the outside of a one-sided roof: Frost's
-// huts); from the top, a face down met first covers the cell, as before
+// The rule itself: fills *out from the level's polygons for one box (x, y, z minimum then maximum; y grows downwards), with each line starting
+// at start (the box's top, or its sky: see AvPxRoofs_Make below), a grid cell of the given side that grows until the cells fit
+// kAvPxRoofMostCells, and, if doorFaces is given, the doors' moving faces at their shut places. fromTheSky: the first face met is where the
+// drop lands, whichever way it faces (a line from above cannot start inside a closed room, so a face down met first is the outside of a
+// one-sided roof); from the top, a face down met first covers the cell. A box or cell it refuses gives no map (cellsX 0).
 static void RoofsMake(std::vector<AlienWaysPolygon> const &polygons, std::vector<AlienWaysPolygon> const *doorFaces, int const box[6], int start, bool fromTheSky,
 	int cell, AvPxRoofMap *out)
 {
@@ -165,7 +178,7 @@ static void RoofsMake(std::vector<AlienWaysPolygon> const &polygons, std::vector
 			continue;
 		}
 
-		// a face the game never draws stops no drop (a lid on a module: Stranded's base, base2a; the owner's pick 2026-11-30), as the line of sight passes it
+		// a face the game never draws (a lid on a module) stops no drop, as the line of sight passes it
 		if (p.invisible)
 		{
 			continue;
@@ -201,12 +214,11 @@ static void RoofsMake(std::vector<AlienWaysPolygon> const &polygons, std::vector
 		});
 	}
 
-	// THE DOORS (the owner, 2026-11-30, on Stranded's bunker: "it's a morph door and I want it to pass if it's open"; Dietrich's avpx_rain_doors.h): the
-	// doors' MOVING faces at their SHUT places (the level's part picks them: the faces whose corners differ between the door's open and shut frames). The
-	// stops above are the level with every door open (the listing lists each door as it stands open). For each cell, the first moving face a line straight
-	// down meets above the cell's stop, and its door: the rain hides a drop past it while that door is shut. Walls and faces the game never draws are
-	// passed, as above; a face of no door (0) or a number past the map's doors is left out. A tie in height goes to the smaller door number, so the
-	// list's order never decides
+	// THE DOORS: a door's MOVING faces at their SHUT places (the level's part picks them: the faces whose corners differ between the door's open
+	// and shut frames, see avpx_rain_doors.h). The stops above are the level with every door open (the listing lists each door as it stands
+	// open). For each cell, the first moving face a line straight down meets above the cell's stop, and its door: the rain hides a drop past
+	// it while that door is shut. Walls and faces the game never draws are passed, as above; a face of no door (0) or a number past the map's
+	// doors is left out. A tie in height goes to the smaller door number, so the list's order never decides
 	if (doorFaces)
 	{
 		for (AlienWaysPolygon const &p : *doorFaces)
@@ -254,16 +266,22 @@ static void RoofsMake(std::vector<AlienWaysPolygon> const &polygons, std::vector
 	}
 }
 
+// The six-number form: each cell's line starts at the box's top. Takes the level's polygons, the box (x, y, z minimum then maximum), the cell's
+// side and gives *out (no map for a box or cell it refuses).
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int cell, AvPxRoofMap *out)
 {
 	RoofsMake(polygons, nullptr, box, box[1], false, cell, out);
 }
 
+// The from-the-sky form: each cell's line starts at skyY (y grows down), held to at most kAvPxRoofMostSky above the box's top and never
+// below it. The faces above the top count, so a real ceiling over the box covers it.
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, int const box[6], int skyY, int cell, AvPxRoofMap *out)
 {
 	AvPxRoofs_Make(polygons, nullptr, box, skyY, cell, out);
 }
 
+// The form with the doors: the same from the sky, and each cell's doorStop and doorSlot from doorFaces (the doors' moving faces at their shut
+// places, each with its door's number); with no list (nullptr) every cell has no door. A box top past kAvPxRoofFarthest makes no map; skyY is held between kAvPxRoofMostSky above the top and the top.
 void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, std::vector<AlienWaysPolygon> const *doorFaces, int const box[6], int skyY, int cell,
 	AvPxRoofMap *out)
 {
@@ -283,6 +301,9 @@ void AvPxRoofs_Make(std::vector<AlienWaysPolygon> const &polygons, std::vector<A
 	RoofsMake(polygons, doorFaces, box, (int)start, true, cell, out);
 }
 
+// Every module's map, in the boxes' order (each box 6 numbers, or 7 with its sky y last), under one cap on all the cells made: a module whose
+// cells would pass mostCellsAll gets no map (it rains in its whole box) and the ones after it are still made if they fit. kept, if given, says
+// which got one.
 void AvPxRoofs_MakeAll(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &boxes, int cell, long long mostCellsAll,
 	std::vector<AvPxRoofMap> *maps, std::vector<bool> *kept, std::vector<AlienWaysPolygon> const *doorFaces)
 {
@@ -332,6 +353,8 @@ void AvPxRoofs_MakeAll(std::vector<AlienWaysPolygon> const &polygons, std::vecto
 	}
 }
 
+// What a map says, for the log: its cells, the open ones, the shut ones, and those open ones whose drops land above the box's bottom or above
+// its top. Every cell number it reads is tested against the map's arrays first.
 AvPxRoofCounts AvPxRoofs_Count(AvPxRoofMap const &map, int const box[6])
 {
 	AvPxRoofCounts counts;

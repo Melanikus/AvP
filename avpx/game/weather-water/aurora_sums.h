@@ -1,40 +1,47 @@
-// aurora_sums.h: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD (written 2026-12-14 for the AvP port). shaders/lightSkyAurora.psh
-// draws it on the sky; sun_light.cpp (DrawTheAurora) works out its numbers each frame. Asked for 2026-12-14: "this was not
-// supposed to be "pulsar" specifically it was supposed to be a magnetic shield, I was going to ask you for a shader with an electrical
-// atmosphere effect throwing aurora borealist", and of the pictures made for it: "I liked the auroras". What the sums below make of that is
-// OURS (the lead's reading and ours, agreed by the lead 2026-12-14), and each part says so where it is written.
+// aurora_sums.h: the sums for the aurora over a world that has a magnetic field.
+//
+// WHAT IT IS FOR. A world with a magnetic field and an air to glow in shows an aurora: from the ground, curtains of light that hang along
+// the field and move slowly; from space, an oval round each magnetic pole. Under a pulsar's sweeping beam the aurora surges, and on a world
+// shielded by a pulsar's array a web of thin threads of light covers the whole sky. This file holds every number and sum that decides where
+// the oval lies, how much of it shows at a given light, how a pulsar's beam changes it, and what colours each air gives it. They are plain
+// sums with no graphics in them: sun_light.cpp (DrawTheAurora) works the numbers out each frame and shaders/lightSkyAurora.psh draws what
+// they give. Without this file those choices would be scattered through the drawing code.
+//
+// READ FIRST: HasField and ShownFor (whether there is an aurora and how much of it shows), then SurgeFor (the pulsar's surge), then LookOf
+// (the colours). Every number below is picked for the look, not measured from a real aurora; each group says so where it is set.
 //
 // WHAT AN AURORA IS (real): charged bits from the star, led down the world's magnetic field to the air round its two magnetic poles, make
 // the thin air glow there, 100 to 300 km up. Seen from above, a ring round each pole, the oval; from the ground under it, curtains of
 // light that hang along the field, moving slowly. Each gas glows its own colours at its own height: on Earth, oxygen green (557.7 nm) in
 // the middle, oxygen red (630 nm) on top, and nitrogen violet-blue and pink at the lower edge.
 //
-// THE PIECES (the lead's order): the calm ovals of a world with a field, by night, near its poles; the surge under a pulsar's sweeping
-// beam, over the whole sky of a shielded world (THE SURGE, below); the rings seen from space come after them.
+// WHAT IS MADE: the calm ovals of a world with a field, by night, near its poles; the surge under a pulsar's sweeping beam, over the whole
+// sky of a shielded world (THE SURGE, below). The rings seen from space are not made.
 
 #pragma once
 
 #include "eclipse_sums.h"   // EclipseSums::StarsShownFor, StarsFullDecades: the night sky's one sum, which the aurora follows (ShownFor)
 #include "sun_light.h"      // SunSums::kAirs: the aurora's table has one line for each air, in the airs' own order
 
+// Everything about the aurora lives in this namespace: the choice of worlds, the oval's place and strength, the surge, and the colour table.
+// Nothing here reads a file or touches the card; every function is a pure sum on the numbers it is given.
 namespace AuroraSums
 {
-	// WHICH WORLDS HAVE AN AURORA: those whose record says a magnetic field (star_system.h, layout 5, set world by world in the level editor,
-	// asked 2026-12-14: "We need to turn on "magnetic field" on planets and moons ... and magnetic field strenght"), with an air to glow in: its
-	// air must be said (airKind 1 to kAirs; 0 is VACUUM in the level editor, no air). A body starts with a field when it spins and has an air
-	// (StarSystem::FieldWhenNotSaid), as every such body had one before the record said it. Its magnetic poles are its spin's poles (Earth's
-	// are about 10 degrees off; ours sit on them, so the north on the map is the way to the field's pole too)
+// Whether a world has an aurora: its record says it has a magnetic field (field not 0; star_system.h layout 5, set world by world in the
+// level editor) and an air to glow in (airKind 1 to kAirs; 0 is vacuum, no air). Takes the field flag and the air's number in the airs'
+// table; gives true or false. A body starts with a field when it spins and has an air (StarSystem::FieldWhenNotSaid). The magnetic poles
+// are taken to be the spin's poles (Earth's are about 10 degrees off).
 	inline bool HasField(int field, int airKind)
 	{
 		return field != 0 && airKind >= 1 && airKind <= SunSums::kAirs;
 	}
 
-	// WHERE THE OVAL IS (Earth's, real in kind, the numbers ours, picked for the look): a ring round each pole, kOvalMidnight degrees from
-	// it on the night side and kOvalNoon on the day side (Earth's is near 67 degrees of magnetic latitude at midnight and 77 at noon), its
-	// light falling to a third at kOvalHalfWide degrees each side. Seen from the ground the light lives on a shell round the world: its
-	// lower edge kFringeKm up, its middle kMiddleKm, its top kTopKm (Earth's: about 100, 110 to 200, and 200 to 300 km). So standing about
-	// 67 degrees from the equator the oval is overhead; nearer the equator it is lower on the sky toward the pole, and at the equator it is
-	// under the horizon: none shows
+// WHERE THE OVAL IS. The numbers are Earth's in kind and picked for the look. A ring lies round each pole: kOvalMidnight degrees from it on
+// the night side and kOvalNoon on the day side (Earth's is near 67 degrees of magnetic latitude at midnight and 77 at noon, so 23 and 13
+// degrees from the pole), its light falling to a third at kOvalHalfWide degrees each side. Seen from the ground the light lives on a shell
+// round the world: its lower edge kFringeKm up, its middle kMiddleKm and its top kTopKm (kilometres; Earth's are about 100, 110 to 200 and
+// 200 to 300). Standing about 67 degrees from the equator the oval is overhead; nearer the equator it is lower on the sky toward the pole,
+// and at the equator it is under the horizon, so none shows. Set here, read by sun_light.cpp and the sky shader.
 	float const kOvalMidnight = 23.0f;
 	float const kOvalNoon = 13.0f;
 	float const kOvalHalfWide = 3.0f;
@@ -42,14 +49,16 @@ namespace AuroraSums
 	float const kMiddleKm = 150.0f;
 	float const kTopKm = 250.0f;
 
-	// HOW THE FIELD'S STRENGTH MOVES THE OVAL (real in kind; the sum and its limit ours, 2026-12-14). A stronger field holds the star's wind off
-	// farther, so the field lines that lead it down reach the ground nearer the poles. Along a magnet's field (a dipole) the line from L of
-	// the world's radii out over its equator meets the ground where sin^2(its angle from the pole) = 1 / L, and how far the field holds the
-	// wind off goes as its strength to the 1/3; so the sine of the oval's angle from the pole goes as the strength to the -1/6. Earth's
-	// field (100 hundredths) keeps the ovals' numbers above; a tenth of it takes the midnight oval from 23 to about 35 degrees, ten times it
-	// to about 15. Never past kOvalMost degrees from the pole; a strength of 0 or less counts as 1
+// HOW THE FIELD'S STRENGTH MOVES THE OVAL. The sum is real in kind and its limit is picked. A stronger field holds the star's wind off
+// farther, so the field lines that lead it down reach the ground nearer the poles. Along a magnet's field (a dipole) the line from L of
+// the world's radii out over its equator meets the ground where sin^2(its angle from the pole) = 1 / L, and how far the field holds the
+// wind off goes as its strength to the 1/3; so the sine of the oval's angle from the pole goes as the strength to the -1/6. Earth's
+// field (100 hundredths) keeps the ovals' numbers above; a tenth of it takes the midnight oval from 23 to about 35 degrees, ten times it
+// to about 15. kOvalMost is the farthest the oval may be from the pole, in degrees.
 	float const kOvalMost = 60.0f;
 
+// The oval's angle from the pole, in degrees, for a field of strengthHundredths (hundredths of Earth's; 100 is Earth's) when Earth's
+// oval would lie earthDegrees from the pole. A strength of 0 or less counts as 1; the answer never passes kOvalMost.
 	inline float OvalFromPole(float earthDegrees, int strengthHundredths)
 	{
 		float const degree = 3.14159265f / 180.0f;
@@ -60,21 +69,23 @@ namespace AuroraSums
 		return asinf((sine < most) ? sine : most) / degree;
 	}
 
-	// HOW STRONG A CALM AURORA IS (ours, picked for the look): kCalm, 0 to 1, is how strong it counts in ShownFor (below), and kCalmBright how
-	// bright it is drawn at its brightest, its colours times this. A calm one on Earth is about as bright as the Milky Way; a strong one
-	// lights the snow
+// HOW STRONG A CALM AURORA IS (picked for the look). kCalm, 0 to 1, is the strength a calm aurora counts for in ShownFor; kCalmBright is
+// how bright it is drawn at its brightest, its colours times this. A calm one on Earth is about as bright as the Milky Way; a strong one
+// lights the snow.
 	float const kCalm = 0.35f;
 	float const kCalmBright = 0.35f;
 
-	// HOW MUCH OF THE AURORA SHOWS, 0 to 1, for the light left in the sky (the dusk's light times the stars' light that covers leave, the
-	// light the night sky's stars read: 1 for the full day). Ours, agreed by the lead 2026-12-14: the same sum as the stars
-	// (EclipseSums::StarsShownFor), as the inverse of that light, but a stronger aurora is brighter than the faint stars, so it needs less of
-	// the light gone: a calm one (strength 0) is all out where all the stars are, and every whole strength (1) takes kEarlierDecades off the
-	// decades the dusk must lose first, never under kFewestDecades. None by day, ever. It is IN the air, so the air doesn't dim it, as it
-	// dims the stars behind it (SunLight_StarsThroughTheAir). A strength that is not a number counts as 0
+// HOW MUCH OF THE AURORA SHOWS. kEarlierDecades and kFewestDecades are in decades of light (a decade is a tenfold change). The aurora
+// follows the night sky's stars (EclipseSums::StarsShownFor), as the inverse of the light left in the sky (the dusk's light times the
+// light the covers leave the stars; 1 for the full day), but a stronger aurora is brighter than the faint stars, so it needs less of the
+// light gone: a calm one (strength 0) is all out where all the stars are, and every whole strength (1) takes kEarlierDecades off the
+// decades the dusk must lose first, never under kFewestDecades. None by day, ever. The aurora is in the air, so the air does not dim it
+// as it dims the stars behind it (SunLight_StarsThroughTheAir). A strength that is not a number counts as 0.
 	float const kEarlierDecades = 1.0f;
 	float const kFewestDecades = 0.25f;
 
+// How much of the aurora shows, 0 to 1, for the light left in the sky (1 for the full day) and the aurora's strength (0 calm to 1 full;
+// held to that range). Gives the stars' own sum with fewer decades to lose.
 	inline double ShownFor(double light, double strength)
 	{
 		double const held = (strength > 0.0) ? ((strength < 1.0) ? strength : 1.0) : 0.0;
@@ -83,21 +94,20 @@ namespace AuroraSums
 		return EclipseSums::StarsShownFor(light, (decades > (double)kFewestDecades) ? decades : (double)kFewestDecades);
 	}
 
-	// THE SURGE UNDER A PULSAR'S BEAM (added 2026-12-14; step (a), from the picture picked that day: "I expected something like
-	// this from the ground on a violent fast pulsar yes"). A pulsar's beams sweep this world as directly as SunSums::BeamDirectness says (its
-	// lean), and each sweep is a flash (SunSums::PulsarAirFlash, 1 at its top, 0 between two). How strong the surge is, 0 to 1, is that
-	// directness times how fast the pulsar turns (its turns a minute over SunSums::kMostPulsarTurns, never under kSlowestSpin while it turns at
-	// all): ours, agreed by the lead 2026-12-14, "violent fast" read as a fast pulsar aimed straight at the world. Then (all ours, picked for
-	// the look, agreed by the lead that day):
-	//   - ON A SHIELDED WORLD (its air the PULSAR shield, the planetary array, asked as "it's not a shielded dome it's a planetary array"):
-	//     the ovals spread from the poles until, at full strength, they fill the whole sky (their middle kShieldMoves degrees farther from the
-	//     pole, their light reaching kShieldWidens degrees farther each side); they are kShieldBright times brighter at full strength, more at
-	//     each flash; the shield's threads (THE SHIELD'S THREADS, below) grow brighter and more of the sky has them; and the curtains drift
-	//     faster.
-	//   - ON ANY OTHER WORLD WITH A FIELD: the ovals only, brighter at each flash and down to about 50 degrees from the equator at full
-	//     strength (kOtherMoves): the whole sky stays the shield's mark.
-	//   - Away from the poles with the beam missing: nothing but the calm ovals, which are under the horizon there (asked that day: "if the pulsar
-	//     is not aimed at the planet/close to its rays you just see the beacon spinning on a stary sky").
+// THE SURGE UNDER A PULSAR'S BEAM. A pulsar's beams sweep this world as directly as SunSums::BeamDirectness says (its lean), and each sweep
+// is a flash (SunSums::PulsarAirFlash, 1 at its top, 0 between two). How strong the surge is, 0 to 1, is that directness times how fast
+// the pulsar turns (its turns a minute over SunSums::kMostPulsarTurns, never under kSlowestSpin while it turns at all): a fast pulsar
+// aimed straight at the world is the strongest. Then, all picked for the look:
+//   - ON A SHIELDED WORLD (its air is the pulsar's shield, a planetary array): the ovals spread from the poles until, at full strength,
+//     they fill the whole sky (their middle kShieldMoves degrees farther from the pole, their light reaching kShieldWidens degrees farther
+//     each side); they are kShieldBright times brighter at full strength, more at each flash; the shield's threads (below) grow brighter
+//     and more of the sky has them; and the curtains drift faster.
+//   - ON ANY OTHER WORLD WITH A FIELD: the ovals only, brighter at each flash and down to about 50 degrees from the equator at full
+//     strength (kOtherMoves): the whole sky stays the shield's mark.
+//   - Away from the poles with the beam missing: nothing but the calm ovals, which are under the horizon there.
+// kSlowestSpin is a share of the fastest spin (0 to 1). The kShield... and kOther... numbers are degrees (Moves, Widens) or a multiple
+// of the calm brightness (Bright). kFlashShare, 0 to 1, is how much of the surge's extra light comes and goes with each flash; the rest
+// stays between flashes.
 	float const kSlowestSpin = 0.25f;
 	float const kShieldMoves = 22.0f;
 	float const kShieldWidens = 40.0f;
@@ -107,17 +117,16 @@ namespace AuroraSums
 	float const kOtherBright = 1.5f;
 	float const kFlashShare = 0.65f;   // how much of the surge's extra light comes and goes with each flash; the rest stays between flashes
 
-	// THE SHIELD'S THREADS (added 2026-12-14; asked for that day, relayed by the lead: "Like what shows on the sky when the pulsar
-	// is not directly at us, it still emits readiation we're shielding from even if not directly facing us", and of a ridged multifractal
-	// picture "I thought about soemthing muh much sparser/thin to look like electrical lighting between more and less ionized micropockets
-	// of the atmosphere/shield"). Ours, picked for the look, to be looked at: a world whose air is the PULSAR shield always has thin, sparse,
-	// crawling threads of light over its whole sky, day side and night side, whether the beam hits or not, as the pulsar always radiates.
-	// They show as much as the night lets them (ShownFor, as the ovals). The beam's surge makes the same threads brighter (kThreadsSurge
-	// times more at full strength, more at each flash), a little thicker, flickering more, and over more of the sky.
-	//   kThreadsCalm: how bright the calm threads are drawn, their colour times this
-	//   kThreadsThin: how thin: the share of a ridge's top that lights (lightSkyAurora.psh, THE SHIELD'S THREADS); about a kilometre wide
-	//   kThreadsFrom: the lit pockets: only where a slow noise, 0 to 1, is above this, so most of the sky is dark between them
-	//   kThreadsFlicker: how much a pocket's light comes and goes, 0 to 1 (2 times a second; the flash of the beam rides on top)
+// THE SHIELD'S THREADS. A world whose air is the pulsar's shield always has thin, sparse, crawling threads of light over its whole sky, day
+// side and night side, whether the beam hits or not, as the pulsar always radiates; they look like electrical lightning between more and
+// less ionised pockets of the air. They show as much as the night lets them (ShownFor, as the ovals). The beam's surge makes the same
+// threads brighter (kThreadsSurge times more at full strength, more at each flash), a little thicker, flickering more, and over more of
+// the sky. All picked for the look.
+//   kThreadsCalm: how bright the calm threads are drawn, their colour times this
+//   kThreadsThin: how thin: the share of a ridge's top that lights (lightSkyAurora.psh, THE SHIELD'S THREADS); about a kilometre wide
+//   kThreadsFrom: the lit pockets: only where a slow noise, 0 to 1, is above this, so most of the sky is dark between them
+//   kThreadsFlicker: how much a pocket's light comes and goes, 0 to 1 (2 times a second; the flash of the beam rides on top)
+//   the ...Surge numbers are what a full surge adds (or, for kThreadsFromSurge, takes off kThreadsFrom)
 	float const kThreadsCalm = 0.3f;
 	float const kThreadsSurge = 3.0f;
 	float const kThreadsThin = 0.015f;
@@ -127,7 +136,9 @@ namespace AuroraSums
 	float const kThreadsFlicker = 0.25f;
 	float const kThreadsFlickerSurge = 0.3f;
 
-	struct Surge
+// What the sky shader needs to draw one frame's aurora of one world: the oval's place and width, how bright, the threads' look, how fast the
+// curtains drift and how strong the aurora counts for ShownFor. Made by SurgeFor; read by sun_light.cpp.
+struct Surge
 	{
 		float strength;      // 0 to 1: directness times spin
 		float midnight;      // the oval's middle from the pole on the night side, in degrees
@@ -142,8 +153,9 @@ namespace AuroraSums
 		float shownStrength; // how strong it counts for ShownFor: a surge shows earlier in the dusk than a calm one
 	};
 
-	// The surge for a world: shielded when its air is the pulsar's shield; directness and flash as SunSums::BeamDirectness and
-	// PulsarAirFlash give them; turnsAMinute the pulsar's (0 for none). Every number that is not a number, or out of its range, counts as none
+// The surge for a world. shielded: its air is the pulsar's shield; directness and flash as SunSums::BeamDirectness and PulsarAirFlash give
+// them; turnsAMinute the pulsar's turns a minute (0 for none). Gives the whole Surge. Every number that is not a number, or out of its
+// range, counts as none (each is held to its range before use).
 	inline Surge SurgeFor(bool shielded, float directness, int turnsAMinute, float flash)
 	{
 		float const held = (directness > 0.0f) ? ((directness < 1.0f) ? directness : 1.0f) : 0.0f;
@@ -169,33 +181,33 @@ namespace AuroraSums
 		return surge;
 	}
 
-	// EACH AIR'S AURORA: the colours of its top, its middle and its lower edge, 0 to 255 each, and how bright it is against Earth's (1).
-	// Agreed with the lead 2026-12-14 ("each air in the table gets its aurora colours (top / middle / lower fringe)", a yes to the lead's
-	// question). The lines each is made from are FROM MEMORY, UNCHECKED, except where a source is named: check them against the NIST Atomic
-	// Spectra Database before calling one real. The colours are picked for the look from those lines.
-	//   - EARTH, O-AIRGLOW, ICE: oxygen red 630 nm on top, oxygen green 557.7 in the middle, nitrogen's violet-blue (391.4, 427.8) and pink
-	//     at the lower edge. ICE is Earth's air with ice crystals in it, so it has Earth's aurora, its top a little paler; the crystals' ring
-	//     is the sky's own.
-	//   - DUST: Mars, whose air is thin and dusty. Checked by the lead 2026-12-14: Science Advances 11, eads1563 (2025), Knutsen et al.,
-	//     "Detection of visible-wavelength aurora on Mars": the Perseverance rover saw it on 18 March 2024, green oxygen 557.7 nm, faint
-	//     (about 100 rayleighs; Earth's bright ones are thousands or more), nearly even over the whole sky, with the red 630 nm about 20 times
-	//     fainter. Here: green in the middle, dulled warm by the dust, at half Earth's brightness. Its whole-sky glow is for a later piece.
-	//   - METHANE: methane breaks into hydrogen high up, and hydrogen glows: red at 656.3 nm (H-alpha) on top, pink (656.3 with the blue
-	//     486.1) in the middle, the blue 486.1 at the edge. The giant planets' aurorae are hydrogen's. H-ALPHA has the same.
-	//   - PULSAR: the pulsar's shield, the air of a planetary array (asked as: "it's not a shielded dome it's a planetary array"): green in
-	//     the middle and violet on top, with a white-violet edge, as in the picture of it picked that day; picked for the look, no real lines.
-	//   - THE LATTICE METALS, by the colour each burns with in a flame: SODIUM yellow-orange 589; LITHIUM crimson 670.8 with orange 610.4;
-	//     POTASSIUM deep red 766 and 769 with violet 404.4, lilac together (K-ALUM-CR the same); STRONTIUM red 640 to 680 with orange 606;
-	//     BARIUM green 553.5 for the atoms and violet 455.4 and 493.4 for its charged atoms, which follow the field (said to be how clouds of
-	//     barium let out high up look); COPPER blue-green 510 to 521, its chloride blue; CAESIUM blue 455.5 and 459.3; INDIUM indigo 451.1 and
-	//     violet 410.2; CALCIUM orange-red 622 (from CaOH) with violet 422.7.
-	//   - THE NOBLE GASES, by the colour each glows in a lamp: NEON red-orange 585 to 640; ARGON lavender, blue lines in the 420s; HELIUM
-	//     peach, yellow 587.6 with red 667.8, blue 447.1 and 501.6 at the edge.
-	//   - THE GLOW POWDERS AND THE REST, by the light written in the air's own line of the airs' table (sun_light.h): CE-YAG yellow 530 to 560
-	//     with the blue 450 it is lit by in white lamps; SRAL-EU green 520; RUBY deep red 694.3; LN-MOF red 612 and green 545; ZNS-PHOSPHOR
-	//     green 530, blue 450 with silver; CSI-HFO2 550; INGAN-ITO blue 450; N2-AURORA violet-blue 391.4 and 427.8 with its pink edge; C2-SWAN
-	//     516.5, 473.7 and 563.6; CHLOROPHYLL its red glow near 685; the others (CDSE-QDOT, HAN-PURPLE, C60-FULLERENE, TIO2-ZNO, ALO-TRAIL,
-	//     S2-FLAME, BORATE) their sky's own colour, lighter and darker, picked for the look.
+// EACH AIR'S AURORA: the colours of its top, its middle and its lower edge, 0 to 255 each, and how bright it is against Earth's (1). The
+// colours are picked for the look from the light each gas gives; the lines they were made from are from memory and unchecked, except
+// where a source is named: check them against the NIST Atomic Spectra Database before calling one real.
+//   - EARTH, O-AIRGLOW, ICE: oxygen red 630 nm on top, oxygen green 557.7 in the middle, nitrogen's violet-blue (391.4, 427.8) and pink
+//     at the lower edge. ICE is Earth's air with ice crystals in it, so it has Earth's aurora, its top a little paler; the crystals' ring
+//     is the sky's own.
+//   - DUST: Mars, whose air is thin and dusty. Source: Science Advances 11, eads1563 (2025), Knutsen et al., "Detection of visible-wavelength
+//     aurora on Mars": the Perseverance rover saw it on 18 March 2024, green oxygen 557.7 nm, faint (about 100 rayleighs; Earth's bright
+//     ones are thousands or more), nearly even over the whole sky, with the red 630 nm about 20 times fainter. Here: green in the middle,
+//     dulled warm by the dust, at half Earth's brightness.
+//   - METHANE: methane breaks into hydrogen high up, and hydrogen glows: red at 656.3 nm (H-alpha) on top, pink (656.3 with the blue
+//     486.1) in the middle, the blue 486.1 at the edge. The giant planets' aurorae are hydrogen's. H-ALPHA has the same.
+//   - PULSAR (the pulsar's shield, a planetary array; the table's name is PLANETARY SHIELD): green in the middle and violet on top, with
+//     a white-violet edge; picked for the look, no real lines.
+//   - THE LATTICE METALS, by the colour each burns with in a flame: SODIUM yellow-orange 589; LITHIUM crimson 670.8 with orange 610.4;
+//     POTASSIUM deep red 766 and 769 with violet 404.4, lilac together (K-ALUM-CR the same); STRONTIUM red 640 to 680 with orange 606;
+//     BARIUM green 553.5 for the atoms and violet 455.4 and 493.4 for its charged atoms, which follow the field (said to be how clouds of
+//     barium let out high up look); COPPER blue-green 510 to 521, its chloride blue; CAESIUM blue 455.5 and 459.3; INDIUM indigo 451.1 and
+//     violet 410.2; CALCIUM orange-red 622 (from CaOH) with violet 422.7.
+//   - THE NOBLE GASES, by the colour each glows in a lamp: NEON red-orange 585 to 640; ARGON lavender, blue lines in the 420s; HELIUM
+//     peach, yellow 587.6 with red 667.8, blue 447.1 and 501.6 at the edge.
+//   - THE GLOW POWDERS AND THE REST, by the light written in the air's own line of the airs' table (sun_light.h): CE-YAG yellow 530 to 560
+//     with the blue 450 it is lit by in white lamps; SRAL-EU green 520; RUBY deep red 694.3; LN-MOF red 612 and green 545; ZNS-PHOSPHOR
+//     green 530, blue 450 with silver; CSI-HFO2 550; INGAN-ITO blue 450; N2-AURORA violet-blue 391.4 and 427.8 with its pink edge; C2-SWAN
+//     516.5, 473.7 and 563.6; CHLOROPHYLL its red glow near 685; the others (CDSE-QDOT, HAN-PURPLE, C60-FULLERENE, TIO2-ZNO, ALO-TRAIL,
+//     S2-FLAME, BORATE) their sky's own colour, lighter and darker, picked for the look.
+// One line of the table: the air's name as sun_light.h's table spells it, the three colours (red, green, blue, 0 to 255) and the strength.
 	struct Look
 	{
 		const char *air;          // the air it is for, as sun_light.h's table names it
@@ -205,7 +217,9 @@ namespace AuroraSums
 		float strength;           // how bright, against Earth's 1
 	};
 
-	// The look for an air, by its number in the airs' table (SunSums::AirOf); any other number is Earth's
+// The look for an air, by its number in the airs' table (SunSums::AirOf; 0 to kAirs - 1). Takes the number; gives a reference to the
+// table's line, which never changes. Any number outside the table gives Earth's line (the first), so a number from a level cannot index
+// outside the 37 lines.
 	inline const Look &LookOf(int which)
 	{
 		static const Look looks[SunSums::kAirs] =
