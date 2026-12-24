@@ -1,19 +1,17 @@
-// second_sun.h: THE SECOND SUN, and the light of every star but the sun. Written 2026-12-08 for the AvP port.
+// second_sun.h: the second sun, and the light of every star but the sun.
 //
-// A level's star system (star_system.h) can put more than one star in the map's sky. What each one does to the map (ruled 2026-12-07 and
-// 2026-12-08, star system slice 5):
-// - THE SUN (StarSystem::SunOf: the star giving the map the most light as the system starts) lights the map and casts its shadows, as any
-//   sun does (sun_light.h).
-// - THE SECOND SUN, the star giving the most light after it, casts its own shadows too ("We want both suns to cast shadows"), and lights
-//   the map exactly as the sun's rays do ("like the main sun"): as squarely as a surface faces it, where its own shadow picture says its
-//   ray got to.
+// WHAT IT IS FOR. A level's star system (star_system.h) can put more than one star in the map's sky. What each one does to the map:
+// - THE SUN (StarSystem::SunOf: the star giving the map the most light as the system starts) lights the map and casts its shadows, as any sun does
+//   (sun_light.h).
+// - THE SECOND SUN, the star giving the most light after it, casts its own shadows too, and lights the map exactly as the sun's rays do: as squarely
+//   as a surface faces it, where its own shadow picture says its ray got to.
 // - EVERY STAR AFTER THOSE TWO adds a soft light with no shadows, only on what is under the open sky.
-// Each by its SHARE of the sun's light: the light it gives the map over the light the sun gives (StarSystem::LightOf, its width as seen,
-// squared, times its heat to the fourth). A star giving a sixth of the sun's light lights the map a sixth as much. Real; how a star's light
-// is drawn (soft, its shadows' edges) is sun_light.cpp's and shaders/lightSkyBody.psh's.
+// Each by its SHARE of the sun's light: the light it gives the map over the light the sun gives (StarSystem::LightOf, its width as seen, squared, times
+// its heat to the fourth). A star giving a sixth of the sun's light lights the map a sixth as much. How a star's light is drawn (soft, its shadows'
+// edges) is sun_light.cpp's and shaders/lightSkyBody.psh's. Without this file the other stars would light nothing, or without a measure.
 //
-// Plain sums with nothing of the renderer or the game, so tests/second_sun_test.cpp tries them with no game running. sun_light.cpp uses
-// them every frame (DrawTheSystemsBodies), and winmain.cpp reads the launch words.
+// Plain sums with nothing of the renderer or the game, so tests/second_sun_test.cpp tries them with no game running. sun_light.cpp uses them every
+// frame (DrawTheSystemsBodies), and winmain.cpp reads the launch words. READ FIRST: ShareOf, then PickIn.
 
 #pragma once
 
@@ -23,6 +21,8 @@
 #include "command_line_word.h"
 #include "star_system.h"
 
+// Everything about the stars but the sun is in this namespace: the share of a star, which star is the second sun, and the three launch words. No game
+// state is held.
 namespace SecondSun
 {
 	// The most a star's share is drawn at. The sun is picked once, as the system starts, so as the stars go round another can come to give

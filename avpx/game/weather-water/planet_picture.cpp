@@ -1,4 +1,8 @@
-// A planet's or a moon's picture, for the star system. Written 2026-12-08 for the AvP port. planet_picture.h says how it's used.
+// planet_picture.cpp: a planet's or a moon's picture, for the star system (planet_picture.h says how it is used).
+//
+// WHAT IT IS FOR. A body's record names its picture by a short name. This file turns the name into one of the game's own files, reads and checks
+// the file whole before the graphics card is asked for anything, and makes the texture, so that no level can make the game read anything else, or more
+// than the allowance. READ FIRST: PlanetPictures::For, then PlanetPictures::Read.
 
 #include <stdint.h>
 #include <string.h>
@@ -14,11 +18,16 @@
 #include "FastFile.h"
 #include "logstring.h"
 
+// The one object that holds every planet picture of the level that is loaded: asked by the sky's drawing and by the star system's set-up, emptied at a
+// level's end (projload.cpp, release_rif_bitmaps).
 PlanetPictures planetPictures;
 
 // THE SECOND FOLDER (planet_picture.h): "" until the editor names its own program's folder
 static std::string secondFolder;
 
+// Keeps the folder the editor names as its own program's, or none: a picture can then be read from the editor's own copy when the game's folder has
+// none. Takes the folder as Windows gave it; names none for anything that is not a whole folder (a drive letter, a colon, a slash and a path under 260
+// characters ending in a slash, with no '?').
 void AvPxPictures_SetSecondFolder(std::string const &folder)
 {
 	secondFolder.clear();
@@ -64,6 +73,8 @@ static bool IsOurPictureName(std::string const &fileName)
 	return true;
 }
 
+// Where one of our picture files is read from: the game's folder first (the name as given), else the second folder's copy when one is named and the
+// name is one of ours (IsOurPictureName). Gives the path to open, whether it is the editor's copy and whether the file was there when asked.
 AvPxPictureFile AvPxPictures_Where(std::string const &fileName)
 {
 	AvPxPictureFile where;
@@ -89,6 +100,9 @@ AvPxPictureFile AvPxPictures_Where(std::string const &fileName)
 	return where;
 }
 
+// The picture for a body's picture name (StarSystem::kPictureNameBytes bytes as its record holds them): MISSING_TEXTURE for no name, a name that is not
+// one of the game's, a file that cannot be used, or when 16 names were already looked for this level; otherwise the texture, read on the first ask and the
+// same answer after. A name is never written to the log.
 texID_t PlanetPictures::For(unsigned char const *nameField)
 {
 	if (StarSystem::NoPicture(nameField))
@@ -138,6 +152,7 @@ texID_t PlanetPictures::For(unsigned char const *nameField)
 	return one.picture;
 }
 
+// At a level's end: lets every picture go and starts the allowance again.
 void PlanetPictures::ReleaseAll()
 {
 	for (Tried const &each : tried)

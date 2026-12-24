@@ -1,11 +1,12 @@
-// pulsar_lens.h: THE SUMS OF A PULSAR'S OWN LENS. Written 2026-12-08 for the AvP port as pulsar_stand_in.h, which also read the launch words that named
-// the pulsar until the record said it; renamed and cut to the sums 2026-12-17, when the two launch words were retired.
+// pulsar_lens.h: the sums of a pulsar's own lens.
 //
-// WHAT WAS RETIRED. A star system's record said what a body was (a star, a planet, a moon) but not what KIND of star, so a test run named the pulsar with
-// -rendersystempulsar=NAME and its turns with -rendersystempulsarturns=N, read only under -dev. Layout 3 of the record (star_system.h) carries a body of kind
-// kPulsar with its turns a minute and its beams, range-checked where the record is read, so the words are no longer read: a launch line that has them
-// has two words nothing looks at, and nothing is said. A system whose record has no pulsar has none. (They were also the one place a typed number reached
-// the sky's sums from the launch line, which Snyk Code flagged as an integer overflow.)
+// WHAT IT IS FOR. A pulsar that goes behind a black hole should be seen through the hole's lens, as the far sky is. These are the plain sums for that,
+// so that the sky's code (sun_light.cpp) and the shader (lightLensBody.psh) use one definition. They hold no game state; tests/pulsar_lens_test.cpp
+// tries them. READ FIRST: THE SUMS OF ITS OWN LENS, below, then F and BeamSlope.
+//
+// WHERE THE PULSAR COMES FROM. A star system's record says what a body is (a star, a planet, a moon, a pulsar). Layout 3 of the record
+// (star_system.h) carries a body of kind kPulsar with its turns a minute and its beams, range-checked where the record is read; a system whose record
+// has no pulsar has none. Launch words no longer name a pulsar or its turns.
 //
 // THE SUMS OF ITS OWN LENS (sun_light.cpp, THE PULSAR'S OWN LENS; shaders/lightLensBody.psh). Light from behind a black hole is bent by an
 // amount that grows with how far behind the hole its source is, from nothing at the hole's own distance. The pulsar's lens is worked out
@@ -19,14 +20,16 @@
 
 #include "star_system.h"
 
+// Everything about a pulsar's lens is in this namespace: its limits, the sums of how far behind the hole it is, and the share of the lens it gets. No
+// game state is held.
 namespace PulsarLens
 {
-	// How many times a minute a pulsar turns when nothing gives its turns: chosen on 2026-12-08 by watching it (20 was too slow to see the lens at
-	// work, 120 too fast). A record's pulsar always gives its own (star_system.h kFewestPulseTurns to kMostPulseTurns), so this is only what a sum
-	// starts from before a system is put on
+	// kDefaultTurns: how many times a minute a pulsar turns when nothing gives its turns (chosen by watching it: 20 was too slow to see the lens at work, 120
+	// too fast). A record's pulsar always gives its own (star_system.h kFewestPulseTurns to kMostPulseTurns), so this is only what a sum starts from before
+	// a system is put on.
 	int const kDefaultTurns = 60;
-	// The most it may turn a minute: the same limit as a pulsar sun's flashing (sun_light.h, SunSums::kMostPulsarTurns), under the rate that
-	// can give some people seizures
+	// kMostTurns: the most it may turn a minute: the same limit as a pulsar sun's flashing (sun_light.h, SunSums::kMostPulsarTurns, held equal by a
+	// static_assert in sun_light.cpp), under the rate that can give some people seizures.
 	int const kMostTurns = 120;
 
 	// How many places round one turn of the pulsar MostBehindKm looks at, for the most it reaches behind the hole
