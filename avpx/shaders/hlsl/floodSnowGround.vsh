@@ -57,7 +57,7 @@ float4 readMap(float2 uv, out float openRed)
     float4 plain = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
     float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
     float opens = dot(weight, 1.0f);
-    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain.r;
+    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / max(opens, 0.001f) : plain.r;   // (never divided by nothing: snowPools.fxh ReadCardDepthOnGround's last line says why)
     return plain;
 }
 

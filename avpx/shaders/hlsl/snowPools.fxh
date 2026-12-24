@@ -158,7 +158,9 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     float4 weight = across * saturate(1.0f - abs(ground - expected) / kSameGround);
     float sum = dot(weight, 1.0f);
 
-    return sum > 0.001f ? dot(weight, depth) / sum : plain;
+    // (divided by no less than the least it is asked with: the game's compiler makes "a / sum, or plain" a plain sum x (1 / sum) mixed in by 0 or 1, which is
+    // right only where 1 over nothing is the largest number, as Direct3D 9 has it; where it is endless the result would be no number at all)
+    return sum > 0.001f ? dot(weight, depth) / max(sum, 0.001f) : plain;
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
