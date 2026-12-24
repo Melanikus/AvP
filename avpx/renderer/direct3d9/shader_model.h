@@ -1,7 +1,8 @@
 // Which shader model a shader file needs. Written 2026-11-04 by Melanikus for the AvP port.
 //
-// This is on its own so that there's only one copy of the rule: the game uses it to compile its shaders, and the shader test and
-// tests/compile-shaders.ps1 use it to compile them the same way.
+// This is on its own so that there's only one copy of the rule: the game uses it to compile its shaders (renderer/direct3d9/d3_func.cpp), the
+// build bakes them with it (tools/shader_bake/shader_bake.cpp), and the shader test and tests/compile-shaders.ps1 use it to compile them the same
+// way. Without it a shader could be compiled for one model in the game and another in its test, and pass the test while failing on the card.
 
 #ifndef SHADER_MODEL_H
 #define SHADER_MODEL_H
