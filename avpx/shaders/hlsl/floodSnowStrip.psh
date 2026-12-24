@@ -1,6 +1,8 @@
-// floodSnowStrip.psh: a bridge strip: the water that runs over a lip and down the wall under it, streaks running down. Written 2026-12-22 for the AvP port.
+// floodSnowStrip.psh: a bridge strip: the water that runs over a lip and down the wall under it, streaks running down.
 // u runs across the strip in metres, v down it in metres, the depth field holds how much runs over (0 to 255).
+// Nothing here comes from outside the game but the registers and the strip's own numbers; every division is by a fixed number.
 
+// What floodSnow.vsh hands on.
 struct PS_INPUT
 {
     float4 Tex0  : TEXCOORD0;   // u across (m), v down (m), flow 0 to 255, 2 (the strips' own layer)
@@ -8,14 +10,16 @@ struct PS_INPUT
     float2 Down  : TEXCOORD2;
 };
 
-float4 Clock : register(c0);
-float4 Eye   : register(c1);
+float4 Clock : register(c0);   // x: the time in seconds
+float4 Eye   : register(c1);   // the eye's x, y, z in the world
 
+// hash: a number from 0 to 1 that looks random, from one number (the same number always gives the same answer)
 float hash(float x)
 {
     return frac(sin(x * 91.3458f) * 47453.5453f);
 }
 
+// ps_main: gives the strip's colour and its alpha (how much water runs there, fading out far away).
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float flow = saturate(In.Tex0.z / 255.0f);
@@ -35,6 +39,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float sheet = smoothstep(0.0f, 0.25f, 0.4f - down) * flow;
     float amount = saturate(streak * body * (0.4f + flow * 0.9f) + sheet);
 
+    // the glint: stronger when seen from the side (the toEye.y term is multiplied by 0 and adds nothing)
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
     float shine = pow(saturate(toEye.y * 0.0f + abs(toEye.x) * 0.4f + 0.2f), 3.0f);
     float3 colour = lerp(float3(0.30f, 0.42f, 0.48f), float3(0.75f, 0.85f, 0.92f), streak * 0.7f + shine * 0.3f);

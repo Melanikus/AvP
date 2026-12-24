@@ -1,23 +1,26 @@
-// floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the
-// pixel shader into one smooth bubbling edge"; the first drawing, a sum of ball fields, left separate beads where the balls were farther apart than their reach, so the join is
-// now made along the chain, not by the fields' overlap).
+// floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip: several smaller balls that grow, joined in this pixel shader into one
+// smooth bubbling edge. The join is made along the chain of balls, not by the overlap of their fields (a sum of ball fields leaves separate beads where
+// the balls are farther apart than their reach).
 // The balls of a box are in order along the edge: neighbours are joined by a ROPE whose radius runs from one ball's to the next's (0.95 of it), so the lip is one thing from its
 // first millimetre of snow, and the rope and the balls are MELTED together by a smooth union whose blend reach is the ball's radius, so no ball shows as a
 // sphere with a crease between it and the next: only soft bulges where the balls are. The distance to that union (rope, balls, the ends, a ball with no neighbour) is the
 // surface: a pixel's ray is walked through the box (the slabs) by SPHERE TRACING (each step is as long as the
 // distance to the nearest snow, so a thin rope is found from far off and a step cannot jump over it), at most 48 steps; where the distance is under a half millimetre
-// (or a two-thousandth of the way from the eye: a ray that skims a surface comes to it slowly, and 16 steps left thin dark rings where it had not arrived) it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
+// (or a two-thousandth of the way from the eye: a ray that skims a surface comes to it slowly, so too few steps leave thin dark rings where it had not arrived) it is a hit, and the normal is the distance's own gradient (four taps), so the light shows one round thing. A ball with radius 0 (no snow there yet) breaks the chain.
 // The light is the ground snow's own (snowLight.fxh, included, not copied: where the two meet they are the same colour), with the level's light read from the map's picture, and
 // the pixel writes its depth, so the level and what is drawn after it cover each other right. A pixel the ray misses writes nothing.
-// At most 24 balls a box (the constants), at most 48 steps: both fixed here, so a hostile level cannot make this longer.
+// At most 24 balls a box: the game holds the count (BallBoxAdd in avpx/renderer/shared/flood_snow_draw.cpp refuses a 25th) and sends at most 24
+// registers; this shader does not hold BoxLow.w itself. At most 48 steps, a number fixed here, so a ray cannot be made to run longer.
 
 #include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
 
+// What floodSnowBalls.vsh hands on.
 struct PS_INPUT
 {
     float4 World : TEXCOORD0;   // world x, y, z of a corner of the box, interpolated over its face
 };
 
+// What this shader gives: the snow's colour, and the depth of the place the ray hit (so the level and what is drawn after it cover each other right).
 struct PS_OUTPUT
 {
     float4 Colour : COLOR0;
@@ -25,13 +28,13 @@ struct PS_OUTPUT
 };
 
 float4 Clock : register(c0);        // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
-float4 Eye   : register(c1);
+float4 Eye   : register(c1);        // the eye's x, y and z in the world (mm)
 float4 BoxLow  : register(c2);      // the box's low corner (world mm); w: how many balls (0 to 24)
 float4 BoxHigh : register(c3);      // the box's high corner
 float4 MapPlace : register(c4);     // the map's low corner in world x, z (mm); 1 over its width along x and along z (mm)
 float4 MapSize  : register(c5);     // the picture's texels across and along; 1 over each
-float4 WorldToView[3]    : register(c6);
-float4 ProjectionDown[4] : register(c9);
+float4 WorldToView[3]    : register(c6);    // the game's ViewMatrix, a line for each of x, y and z
+float4 ProjectionDown[4] : register(c9);    // the game's projection, read down its columns
 float4 SnowTint : register(c30);    // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 float4 Balls[24] : register(c32);   // each ball: its drawn centre x, y, z (mm) and its radius; consecutive balls are neighbours along the edge
 sampler2D Map : register(s0);       // the map's picture (blue: the level's light there)
@@ -47,11 +50,13 @@ float smin(float a, float b, float k)
     return min(a, b) - h * h * k * 0.25f;
 }
 
+// hash: a number from 0 to 1 that looks random, from a place (the same place always gives the same number)
 float hash(float2 p)
 {
     return frac(sin(dot(p, float2(127.1f, 311.7f))) * 43758.5453f);
 }
 
+// valueNoise: smooth noise from 0 to 1 at a place: the four corners' hashes blended on a smooth curve
 float valueNoise(float2 p)
 {
     float2 i = floor(p);
@@ -88,7 +93,7 @@ float distanceToSnow(float3 p, int count, float blend)
     return best;
 }
 
-// the map's picture at uv, blended from its four nearest texels by hand (as floodSnowSnow.psh's readMap)
+// readMap: the map's picture at uv (0 to 1 across it), blended from its four nearest texels by hand (as floodSnowSnow.psh's readMap)
 float4 readMap(float2 uv)
 {
     float2 t = uv * MapSize.xy - 0.5f;
@@ -101,6 +106,9 @@ float4 readMap(float2 uv)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// ps_main: walks the pixel's ray through the box by sphere tracing; where it hits the snow, gives its colour (snowLight.fxh) and its depth; a ray
+// that misses the box, or a box with no balls, writes nothing (clip). The divisions are held off 0: the ray's own parts (a hundred-thousandth
+// least), the rope's length (at least 1). The depth divides by the projection's w, which this file does not hold: a hit is a point in front of the eye.
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;
