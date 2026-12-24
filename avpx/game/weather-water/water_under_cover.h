@@ -39,6 +39,8 @@
 
 #include <vector>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 int const kAvPxUnderCoverWays = 4;            // a cell's four sides, in the flux's order (snowCardFlux.psh): toward +x, -x, +z, -z
 int32_t const kAvPxUnderCoverNone = -1;       // no partner on that side
 int const kAvPxUnderCoverMostCells = 1 << 21; // the most cells a map has (the build-up's own cap, avpx_weather_buildup.h kAvPxBuildUpMostCells): past it no table is made
@@ -97,7 +99,7 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 {
 	*links = AvPxUnderCoverLinks();
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || !(limit > 0.0) || !(limit < 1e9))
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || IsNaN(limit) || !(limit > 0.0) || !(limit < 1e9))
 	{
 		return false;
 	}
@@ -267,12 +269,12 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 // top and the room's ceiling are one plane, and a wider margin hands the top of a flooded room to the pool on the roof's back. 0 the first sheet, 1 the second
 inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool hasSecond, double placeY, double margin)
 {
-	if (!hasSecond || !(placeY == placeY) || !(margin == margin))
+	if (!hasSecond || IsNaN(placeY) || IsNaN(margin))
 	{
 		return 0;
 	}
 
-	return (!hasFirst || !(firstGroundY == firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
+	return (!hasFirst || IsNaN(firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
 }
 
 // How many grounds under cover have no partner on any side: found by the second line, but no water can reach them (a shelf, a ledge in a room, a room behind walls)

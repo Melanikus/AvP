@@ -36,6 +36,8 @@
 #include <set>
 #include <string>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 std::vector<AvPxBuildUpModule> AvPxBuildUpModules;
 std::vector<AvPxBuildUpLip> AvPxBuildUpLips;
 std::vector<AvPxBuildUpFloor> AvPxBuildUpFloors;
@@ -648,7 +650,7 @@ namespace
 		double const dx = b[0] - a[0], dz = b[1] - a[1];
 		double const distance = std::sqrt(dx * dx + dz * dz);
 
-		if (!(distance > 0.0))
+		if (IsNaN(distance) || !(distance > 0.0))
 		{
 			return kAvPxUnderCoverClear;
 		}
@@ -751,7 +753,7 @@ namespace
 
 		int const px = (int)std::floor((atX - m.originX) / m.cellSize), pz = (int)std::floor((atZ - m.originZ) / m.cellSize);
 
-		if (!(atX == atX) || !(atZ == atZ) || px < 0 || pz < 0 || px >= m.cellsX || pz >= m.cellsZ)
+		if (IsNaN(atX) || IsNaN(atZ) || px < 0 || pz < 0 || px >= m.cellsX || pz >= m.cellsZ)
 		{
 			LogString(std::string("AvPx under cover: ") + whose + "'s place is off the map");
 			return false;
@@ -1025,14 +1027,14 @@ namespace
 	// sky there). The place is checked before it becomes a cell (Tao 3: a caller's numbers are not trusted)
 	bool GroundAtIn(GroundView const &v, double x, double z, double *groundY)
 	{
-		if (!v.polygons || !v.buckets || !groundY || !(v.cell > 0.0) || !std::isfinite(x) || !std::isfinite(z))
+		if (!v.polygons || !v.buckets || !groundY || IsNaN(v.cell) || !(v.cell > 0.0) || !IsRealNumber(x) || !IsRealNumber(z))
 		{
 			return false;
 		}
 
 		double const fx = std::floor((x - v.originX) / v.cell), fz = std::floor((z - v.originZ) / v.cell);
 
-		if (!(fx >= 0.0 && fz >= 0.0 && fx < (double)v.cellsX && fz < (double)v.cellsZ))
+		if (!IsRealNumber(fx) || !IsRealNumber(fz) || !(fx >= 0.0 && fz >= 0.0 && fx < (double)v.cellsX && fz < (double)v.cellsZ))
 		{
 			return false;
 		}
@@ -3430,7 +3432,7 @@ void AvPxBuildUp_Make()
 
 				AlienWaysPolygon const &p = polygons[(size_t)k];
 
-				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !(p.up > 0.0f) || p.corners < 3)
+				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || IsNaN(p.up) || !(p.up > 0.0f) || p.corners < 3)
 				{
 					continue;   // as the second ground itself is chosen: a face looking up that the game draws
 				}
@@ -4133,14 +4135,14 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
 	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
 
-	if (cells == 0 || m.cellSize <= 0 || m.open.size() != cells || m.groundY.size() != cells || underCover.has1.size() != cells || !(x == x) || !(z == z))
+	if (cells == 0 || m.cellSize <= 0 || m.open.size() != cells || m.groundY.size() != cells || underCover.has1.size() != cells || IsNaN(x) || IsNaN(z))
 	{
 		return 0;
 	}
 
 	double const inX = std::floor((x - (double)m.originX) / (double)m.cellSize), inZ = std::floor((z - (double)m.originZ) / (double)m.cellSize);
 
-	if (!(inX >= 0.0) || !(inZ >= 0.0) || !(inX < (double)m.cellsX) || !(inZ < (double)m.cellsZ))
+	if (IsNaN(inX) || !(inX >= 0.0) || IsNaN(inZ) || !(inZ >= 0.0) || !(inX < (double)m.cellsX) || !(inZ < (double)m.cellsZ))
 	{
 		return 0;
 	}
@@ -4158,7 +4160,7 @@ bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double
 // The step itself; AvPxBuildUp_Step (at the end) times it for the log
 static void StepNow(double seconds)
 {
-	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty() || !(seconds > 0.0))
+	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty() || IsNaN(seconds) || !(seconds > 0.0))
 	{
 		return;
 	}
@@ -4595,7 +4597,7 @@ bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBui
 {
 	WallTopsMapPlace const &place = WallTopsPlace();
 
-	if (!found || !(reach >= 0.0) || reach > 2000.0 || !(place.cell > 0.0) || !(std::fabs(x) <= 1e9) || !(std::fabs(y) <= 1e9) || !(std::fabs(z) <= 1e9))
+	if (!found || IsNaN(reach) || !(reach >= 0.0) || reach > 2000.0 || IsNaN(place.cell) || !(place.cell > 0.0) || !IsRealNumber(x) || !(std::fabs(x) <= 1e9) || !IsRealNumber(y) || !(std::fabs(y) <= 1e9) || !IsRealNumber(z) || !(std::fabs(z) <= 1e9))
 	{
 		return false;
 	}

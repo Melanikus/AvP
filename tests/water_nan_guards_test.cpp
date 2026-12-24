@@ -3,7 +3,8 @@
 // as it likes: in the game's own build (2026-12-24) a comparison of a none came out true and moved one level's water between sheets, where the
 // tests' builds compared it rightly, so no row that runs the sums could see it. So the files themselves are read here:
 //   - no file compares a number with itself (x == x, x != x) or asks isnan, isfinite or isinf: those are what the fast rules are free to fold away;
-//   - each guard of the form !(x > ...) on a number that can be a none asks the bits first, on the same line: IsNaN(x) || !(x ...), or IsRealNumber(x).
+//   - each guard of the form !(x > ...) on a number that can be a none asks the bits first, on the same line: IsNaN(x) || !(x ...), or IsRealNumber(x);
+//   - so does every guard of the form !(fabs(x) < ...), on any x (a size held to a bound): a none's or an endless one's size is no size.
 // Each file is named with the numbers in it whose guards are held to that. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the
 // program gives back a non-zero result if any check failed. It runs none of the game.
 
@@ -80,10 +81,16 @@ int main()
 	std::vector<Held> const held = {
 		{ "avpx/game/weather-water/card_sent_sound.h", {} },
 		{ "avpx/game/weather-water/water_flow_tell.h", { "high", "lengthMm", "cellMm", "stepSeconds", "partner", "net", "standing", "drop" } },
+		{ "avpx/game/weather-water/water_under_cover.h", { "limit" } },
+		{ "avpx/game/weather-water/water_glints.h", { "l.strength" } },
+		{ "avpx/game/weather-water/avpx_weather_buildup.cpp", { "inZ", "inX", "v.cell", "seconds", "reach", "place.cell", "p.up", "fx", "distance" } },
+		{ "avpx/renderer/shared/flood_snow_draw.cpp", { "length", "s.wallHeight", "outLength", "l.footY", "l.fallSeconds", "l.drift", "flat", "endY" } },
+		{ "avpx/game/weather-water/avpx_rain_roofs_level.cpp", { "lip.fallSeconds" } },
 	};
 
 	std::regex const selfCompare("\\b([A-Za-z_][A-Za-z0-9_]*) (==|!=) \\1\\b");
 	std::regex const asked("\\b(std::)?(isnan|isfinite|isinf|_isnan|_finite)\\s*\\(");
+	std::regex const sizeGuard("!\\((std::)?fabsf?\\(([A-Za-z_][A-Za-z0-9_.]*)\\) [<>]=? ");
 
 	for (Held const &h : held)
 	{
@@ -100,6 +107,17 @@ int main()
 			selfCompares += std::regex_search(line, selfCompare) ? 1 : 0;
 			askedLibrary += std::regex_search(line, asked) ? 1 : 0;
 			first = (bad && first.empty()) ? std::to_string(n + 1) : first;
+
+			// a size held to a bound: the number itself is asked first
+			for (std::sregex_iterator it(line.begin(), line.end(), sizeGuard), end; it != end; ++it)
+			{
+				std::string const number = (*it)[2].str();
+				std::string const before = line.substr(0, (size_t)it->position());
+				bool const bits = before.find("IsNaN(" + number + ")") != std::string::npos || before.find("IsRealNumber(" + number + ")") != std::string::npos;
+
+				unguarded += bits ? 0 : 1;
+				first = (!bits && first.empty()) ? std::to_string(n + 1) : first;
+			}
 
 			for (char const *number : h.numbers)
 			{
