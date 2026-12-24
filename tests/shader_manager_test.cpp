@@ -16,10 +16,37 @@
 #include "ShaderManager.h"
 
 #include <stdio.h>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 static int checks = 0;
 static int checksFailed = 0;
+
+// A file of the game's source, as text with plain line ends (found from this test's own place, so the test runs from any folder)
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
 
 static void Check(bool ok, const char *what)
 {
@@ -173,6 +200,28 @@ int main()
 		Check(id == 0 && releasedVertex == 0 && vertexPool.shaderList[0].refCount == 1, "a shader with two uses, one let go of: still kept");
 		vertexPool.Remove(id);
 		Check(releasedVertex == 1 && !vertexPool.shaderList[0].isValid, "and let go of with its last");
+	}
+
+	// WHERE A SHADER IS MADE (avpx/renderer/direct3d9/d3_func.cpp; it needs a card, so its text is read): each of the two functions takes the answer of the
+	// call that counts the shader's constants, with the count starting at 0. The pixel shader's call was made and its answer never taken (2026-12-23): the
+	// test under it read the call before, and a failure went on to size a list by a count nothing had set
+	{
+		std::string const made = ReadSourceFile("avpx/renderer/direct3d9/d3_func.cpp");
+		size_t starts = 0, asked = 0;
+
+		for (size_t at = made.find("D3DXCONSTANTTABLE_DESC constantTableDesc = {};"); at != std::string::npos; at = made.find("D3DXCONSTANTTABLE_DESC constantTableDesc = {};", at + 1))
+		{
+			starts++;
+		}
+
+		for (size_t at = made.find("constantTable->GetDesc(&constantTableDesc);"); at != std::string::npos; at = made.find("constantTable->GetDesc(&constantTableDesc);", at + 1))
+		{
+			asked++;
+		}
+
+		Check(starts == 2 && asked == 2 && made.find("LastError = vertexShader.constantTable->GetDesc(&constantTableDesc);\n\tif (FAILED(LastError))") != std::string::npos
+			&& made.find("LastError = pixelShader.constantTable->GetDesc(&constantTableDesc);\n\tif (FAILED(LastError))") != std::string::npos,
+			"making a shader: the count of its constants starts at 0, and each of the two functions takes that call's own answer before it reads the count");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
