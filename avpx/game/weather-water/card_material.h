@@ -18,6 +18,8 @@
 #ifndef CARD_MATERIAL_H
 #define CARD_MATERIAL_H
 
+#include <math.h>   // pow: what a ceiling's back keeps over a step (AvPxCardMaterial_BackKeeps)
+
 enum AvPxCardMaterialKind { kAvPxCardMaterialSnow = 0, kAvPxCardMaterialWater = 1, kAvPxCardMaterialWaterPairs = 2 };
 
 inline bool AvPxCardMaterial_IsWater(int kind)
@@ -177,6 +179,39 @@ inline int AvPxCardMaterial_MostStepsOf(AvPxCardMaterialNumbers const &row, int 
 	int const asked = AvPxCardMaterial_StepsAsked();
 	long long const most = asked > 0 && AvPxCardMaterial_IsWater(kind) ? (long long)row.mostSteps * (long long)asked : (long long)row.mostSteps;
 	return most > (long long)kAvPxCardMostStepsAFrame && asked > 0 && AvPxCardMaterial_IsWater(kind) ? kAvPxCardMostStepsAFrame : (int)most;
+}
+
+// RAIN ONLY WHERE THERE IS SKY, AND A CEILING'S BACK DRAINS (2026-12-24; asked for in these words, relayed, of two ways to deal with rain landing on the outside
+// of rooms: "I would think B and if anything falls outsid drains as a safeguard right?", and of a level with no open sky: "B yes, if they apply water and there
+// is no open sky we see nothing"). A level with no weather of its own, made to rain on every module by a developer's word, has no sky over its rooms: the line
+// from above lands on the BACKS OF CEILINGS, the outside of the level's shell. Rain was made there all the same: on one level nine tenths of the storm stood on
+// those backs, metres deep, drawn by nothing and feeding falls nobody could account for. So:
+//   the rain is made only on REAL GROUND: a cell whose floor is not a ceiling's back (avpx_weather_buildup.h AvPxBuildUp_FloorIsACeilingsBack: the one asker,
+//   which the water's ground and its veils already go by). A level with its own weather has no such floor, and nothing changes there;
+//   water that still REACHES a ceiling's back (off a real roof's edge, off a slab's end) DRAINS AWAY: a tenth of what the cell holds each sixtieth of a second
+//   (ours), told for the step's own length so that more, shorter steps drain the same. Nothing is drawn there, so nothing is seen to go.
+// The card is told by the cells picture's second number, the cell's share of the rain: 1 on real ground, and UNDER NOTHING on a ceiling's back, which the
+// card's passes read as "no rain, and it drains" (snowCardFall.psh, snowCardSeed.psh)
+float const kAvPxCardShareOnABack = -1.0f;
+double const kAvPxCardBackDrains = 0.1;         // of what a ceiling's back holds, each kAvPxCardBackDrainsSeconds (ours)
+double const kAvPxCardBackDrainsSeconds = 1.0 / 60.0;
+
+inline float AvPxCardMaterial_RainShareOf(bool onACeilingsBack)
+{
+	return onACeilingsBack ? kAvPxCardShareOnABack : 1.0f;
+}
+
+// what a ceiling's back keeps of its water over a step of stepSeconds: all of it for a step of no length (or one that is no number), nothing for an endless one
+inline double AvPxCardMaterial_BackKeeps(double stepSeconds)
+{
+	if (!(stepSeconds > 0.0))
+	{
+		return 1.0;
+	}
+
+	double const kept = pow(1.0 - kAvPxCardBackDrains, (stepSeconds < 3600.0 ? stepSeconds : 3600.0) / kAvPxCardBackDrainsSeconds);
+
+	return kept >= 0.0 && kept <= 1.0 ? kept : 0.0;
 }
 
 // THE MOST OF A CELL'S WATER ONE PIPE MAY SEND IN A STEP AT THE SPEED'S CEILING (speedCapMms x stepSeconds / the cell): a quarter, so that a cell's four pipes

@@ -593,8 +593,9 @@ namespace
 		float const flow0[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 0.0f, 0.0f, 0.0f };
 		float const flow1[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, cellsInASheet, 1.0f, 0.0f, 0.0f };
 		// c1: the step's numbers (OneStep); c2: the cells in a sheet (0: one sheet), which sheet this pass writes
-		float const fall0[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 0.0f, 0.0f, 0.0f };
-		float const fall1[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 1.0f, 0.0f, 0.0f };
+		// (c2.z: what the back of a ceiling keeps of its water over this step: snowCardFall.psh; card_material.h RAIN ONLY WHERE THERE IS SKY)
+		float const fall0[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 0.0f, inputs.backKeeps, 0.0f };
+		float const fall1[8] = { step[0], step[1], step[2], step[3], cellsInASheet, 1.0f, inputs.backKeeps, 0.0f };
 		int const last = card.fluxNow, next = 1 - card.fluxNow;
 
 		if (!Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }, { 4, card.sheet1On ? card.state1 : nullptr }, { 5, card.sheet1On ? card.cells1 : nullptr } }, 1, flow0, 3))

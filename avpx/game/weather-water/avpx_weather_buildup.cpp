@@ -1826,14 +1826,26 @@ namespace
 		card.cells.resize(cells * 4u);
 		card.lips.assign(cells * 4u, -1.0f);
 
+		long long rained = 0, backs = 0;   // WATER: the cells the rain is made on, and the ceilings' backs it is not made on
+
 		for (size_t c = 0; c < cells; c++)
 		{
 			card.cells[c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
-			// WATER (card_material.h): every open cell gets the rain alike, holds the material's cap, and its ground carries the small
-			// unevenness the old flood runs over too, so water gathers in round puddles on a flat floor
-			card.cells[c * 4u + 1u] = waterMaterial ? 1.0f : snowShare[0][c];
+			// WATER (card_material.h): every open cell of REAL GROUND gets the rain alike, a ceiling's back gets none and drains (RAIN ONLY WHERE THERE IS SKY); each
+			// holds the material's cap, and its ground carries the small unevenness the old flood runs over too, so water gathers in round puddles on a flat floor
+			bool const back = waterMaterial && m.open[c] && c < m.floor.size() && AvPxBuildUp_FloorIsACeilingsBack(m.floor[c]);
+
+			rained += (waterMaterial && m.open[c] && !back) ? 1 : 0;
+			backs += back ? 1 : 0;
+			card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];
 			card.cells[c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
 			card.cells[c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
+		}
+
+		if (waterMaterial)
+		{
+			LogString("AvPx card material: the rain is made on " + std::to_string(rained) + " cells of real ground; " + std::to_string(backs) + " cells are the backs of ceilings: no rain is made on them, and water that reaches one drains away ("
+				+ std::to_string((int)(kAvPxCardBackDrains * 100.0)) + " in 100 of it each sixtieth of a second)");
 		}
 
 		// THE WATER'S NEIGHBOURS, AS A TABLE (water_under_cover.h): for the flux, the place each cell's water passes to on each side. With ONE SHEET that is the open cell
@@ -1992,6 +2004,7 @@ namespace
 		card.spread = (float)(waterMaterial ? numbers.spread : kSnowSpread);
 		card.stepUp = (float)(numbers.pipeLimit > 0.0 ? numbers.pipeLimit : (double)kAvPxBuildUpStep);   // the most two grounds may differ for water to pass: water's pipe limit, the snow's step
 		card.stepSeconds = (float)subStep;
+		card.backKeeps = (float)AvPxCardMaterial_BackKeeps(subStep);
 		card.mostSteps = mostSubSteps;
 		card.made = true;
 
