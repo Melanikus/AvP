@@ -1234,6 +1234,49 @@ int main()
 		Check(have && tries == 400 && wrongFoot == 0, Num((double)tries, 0) + " tries, both readings: the foot's water is its own, its partner's send, each landing's own number and less what it sent, to the bit, in all but " + Num((double)wrongFoot, 0));
 		Check(have && wrongTop == 0, "a high cell gets nothing back down its fall (its water is its own less what it sent): wrong in " + Num((double)wrongTop, 0));
 		Check(have && tookAStranger == 0, "and a landing whose high cell's slot names another cell is not added (every fourth try): taken in " + Num((double)tookAStranger, 0));
+
+		// A LANDING WRITTEN TWICE, AND THREE TIMES, IS ONE FALL: a foot holding 100 mm, one high cell beside it that sent 5 by a fall of its own
+		{
+			float const footFalls = -(6.0f * across + 1.0f + 2.0f), topName = 1.0f * across + 0.0f;
+			float after[3] = { 0.0f, 0.0f, 0.0f };
+			bool ran = have;
+
+			for (int times = 1; times <= 3; times++)
+			{
+				ListingSample const pictures = [footFalls, topName, times](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+					bool const foot = x == 1 && row == 6, high = x == 0 && row == 1;
+
+					out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+					if (sampler == 0) { out[0] = 100.0f; }
+					if (sampler == 1) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = 2000.0f; out[3] = 1000.0f; }
+					if (sampler == 2) { out[0] = high ? 5.0f : 0.0f; }
+					if (sampler == 3) { out[0] = high ? footFalls : -1.0f; out[1] = out[2] = out[3] = -1.0f; }
+					if (sampler == 4)   // the one landing, written once, twice or three times (its side 0 each time)
+					{
+						out[0] = foot ? topName : -1.0f;
+						out[1] = (foot && times >= 2) ? topName : -1.0f;
+						out[2] = (foot && times >= 3) ? topName : -1.0f;
+						out[3] = 0.0f;
+					}
+				};
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c1"] = ListingNumbers{ 0.0f, 0.2f, 1000.0f, 2.0f };
+				settings["c2"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(code, settings, pictures, &registers, &why, true, true);
+				after[times - 1] = ran ? registers["oC0"][0] : -1.0f;
+			}
+
+			Check(ran && after[0] == 105.0f && after[1] == 105.0f && after[2] == 105.0f, "a landing written once, twice and three times is one fall: the foot's 100 mm and the 5 that fell are " + Num((double)after[0], 0) + ", "
+				+ Num((double)after[1], 0) + " and " + Num((double)after[2], 0));
+		}
 	}
 
 	printf("a fall of its own is never sent up, and the passes that read the table know it\n");

@@ -81,6 +81,11 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float third = floor(landing.a * (1.0f / 16.0f)), afterThird = landing.a - third * 16.0f, second = floor(afterThird * 0.25f);
         float sideOf[3] = { afterThird - second * 4.0f, second, third };
         float fallsToMe = -(cell.y * kNameAcross + cell.x + 2.0f);   // this cell, as a fall of its own names it
+        // A LANDING WRITTEN TWICE IS ONE FALL (found by a run of the pass's own code: the same name and side written twice added the fall's water twice, each
+        // step, for ever). The second counts only if its name or its side is not the first's, the third only if it is neither of the two before it
+        bool secondAgain = abs(top[1] - top[0]) < 0.25f && abs(sideOf[1] - sideOf[0]) < 0.25f;
+        bool thirdAgain = (abs(top[2] - top[0]) < 0.25f && abs(sideOf[2] - sideOf[0]) < 0.25f) || (abs(top[2] - top[1]) < 0.25f && abs(sideOf[2] - sideOf[1]) < 0.25f);
+        float counts[3] = { 1.0f, secondAgain ? 0.0f : 1.0f, thirdAgain ? 0.0f : 1.0f };
 
         [unroll] for (int l = 0; l < 3; l++)
         {
@@ -94,7 +99,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
                 float sentHere = sideOf[l] < 0.5f ? sent.x : (sideOf[l] < 1.5f ? sent.y : (sideOf[l] < 2.5f ? sent.z : sent.w));
                 float slotHere = sideOf[l] < 0.5f ? slots.x : (sideOf[l] < 1.5f ? slots.y : (sideOf[l] < 2.5f ? slots.z : slots.w));
 
-                gets += abs(slotHere - fallsToMe) < 0.25f ? sentHere : 0.0f;
+                gets += (counts[l] > 0.5f && abs(slotHere - fallsToMe) < 0.25f) ? sentHere : 0.0f;
             }
         }
 
