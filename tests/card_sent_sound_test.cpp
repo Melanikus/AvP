@@ -641,6 +641,16 @@ int main()
 
 	Check(sends >= 3 && counted == sends, "SOURCE: every picture sent goes through it with its count (" + std::to_string(sends) + " places send, " + std::to_string(counted) + " with a count)");
 
+	// THE STEP LETS THE CARD GO WHEN THE LEVEL HAS NO BUILD-UP: a level with no weather, after one that had it, must not keep the last level's pictures on the card. The
+	// release comes BEFORE the step's early return, and only when the card holds something (its sheets' size is not 0)
+	size_t const stepAt = card.find("void AvPxSnowCard_Step()");
+	size_t const letGoAt = stepAt == std::string::npos ? std::string::npos : card.find("if (!inputs.made && card.cellsX != 0)", stepAt);
+	size_t const letGoCallAt = letGoAt == std::string::npos ? std::string::npos : card.find("ReleaseAll(card);", letGoAt);
+	size_t const earlyAt = stepAt == std::string::npos ? std::string::npos : card.find("if (!AvPxSnowCard_On() || !device || !inputs.made", stepAt);
+
+	Check(letGoAt != std::string::npos && letGoCallAt != std::string::npos && letGoCallAt - letGoAt < 200 && earlyAt != std::string::npos && letGoAt < earlyAt,
+		"SOURCE: the card's step lets all its pictures go, before it returns, when the build-up's inputs are not made and the card holds some");
+
 	// THE MAP'S LISTS: made sound together, once, on copies; and from there to the end of the sending nothing reads the build-up's own lists
 	{
 		size_t const from = card.find("AvPxSent_MakeSound(level, &lists, &found, &noCells)");

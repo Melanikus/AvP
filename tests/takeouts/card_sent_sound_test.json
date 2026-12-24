@@ -1,0 +1,19 @@
+{
+	"copy": [
+		"avpx",
+		"projects",
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "SOURCE: the step does not let the card go when the level has no build-up",
+			"changes": [
+				{
+					"file": "avpx/renderer/shared/snow_card_draw.cpp",
+					"from": "if (!inputs.made && card.cellsX != 0)",
+					"to": "if (false && card.cellsX != 0)"
+				}
+			]
+		}
+	]
+}

@@ -1193,6 +1193,13 @@ void AvPxSnowCard_Step()
 	AvPxBuildUpCard &inputs = AvPxBuildUpCardInputs;
 	card.readMade = false;
 
+	// A level with no weather, after one that had it: the build-up was let go (AvPxBuildUp_Forget) and its inputs are not made, so nothing here would ever
+	// let go of the last level's pictures. They go now, once; with nothing on the card this is no work
+	if (!inputs.made && card.cellsX != 0)
+	{
+		ReleaseAll(card);
+	}
+
 	if (!AvPxSnowCard_On() || !device || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1 || !AvPxBuildUpCard_ListsWhole(inputs))
 	{
 		return;
