@@ -20,6 +20,12 @@ float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: 
 
 float4 Back : register(c2);       // WATER: x: what the back of a ceiling keeps of its water over this step (card_material.h RAIN ONLY WHERE THERE IS SKY); 0: not told, it keeps all
 
+// what a step adds to an open cell that holds `had`: the step's snow times the cell's share, up to the most the cell holds
+float WithTheFall(float had, float4 info)
+{
+    return min(had + Step.x * max(info.g, 0.0f), info.b);
+}
+
 // a cell's snow after the fall, and what the map says of it (a cell is its texel in the tall picture: snowCard.fxh)
 float Fallen(float2 cell, out float4 info)
 {
@@ -29,7 +35,7 @@ float Fallen(float2 cell, out float4 info)
 
     if (info.r > 0.5f)
     {
-        snow = min(snow + Step.x * max(info.g, 0.0f), info.b);
+        snow = WithTheFall(snow, info);
     }
 
     return snow;
@@ -50,9 +56,13 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float moved = 0.0f;
     float water = Step.w > 0.5f ? 1.0f : 0.0f;   // water spreads by the SURFACE, snow by how full each cell is (below)
 
-    // WATER BY THE FLUX: what the four neighbours send in less what this cell sends out, each pipe one number both cells read. The cell's own rain is in the depth read already (Fallen)
+    // WATER BY THE FLUX: what the four neighbours send in less what this cell sends out, each pair one number both cells read. FIRST WHAT MOVES, THEN THE
+    // RAIN: the step sends a cell no more than it has room for (snowCardFlux.psh StepTakes: a share of its room from each giver, and its givers are seven at
+    // most), so what arrives always fits. The rain is added to what is there after that, so the cell's most only ever cuts rain, and a full cell that sent
+    // more than it got takes rain into the room it made in this same step
     if (Step.w > 1.5f)
     {
+        float had = tex2Dlod(Depth, AtTexel(cell)).r;   // the water before this step's rain: what the flux was worked out from
         float4 mine = tex2Dlod(Flux, AtTexel(cell));
         float4 partners = tex2Dlod(Next, AtTexel(cell));   // the neighbour on each side, from the table (snowCardFlux.psh says why), whichever sheet it is on
         float partner[4] = { partners.r, partners.g, partners.b, partners.a };
@@ -108,7 +118,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         // for a step of this length, never more than all of it. Nothing is drawn there, so nothing is seen to go
         float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;
 
-        return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);
+        return float4(Clean(WithTheFall(had + gets - (mine.x + mine.y + mine.z + mine.w), me) * kept, me.b), 0.0f, 0.0f, 0.0f);
     }
 
     for (int k = 0; k < 4; k++)

@@ -37,12 +37,14 @@ static const float kStepCalmASecond = 60.0f; // the weighting's share is told fo
 static const float kStepJumpFrom = 0.65f;    // the Froude number water arrives with at which a jump starts to count (kAvPxStepJumpFrom)
 static const float kStepJumpTo = 1.05f;      // and the one from which it counts whole (kAvPxStepJumpTo)
 static const float kStepJumpSlowed = 0.3f;   // the share of its speed the water loses to the pair ahead at which a jump counts whole (kAvPxStepJumpSlowed)
+static const float kStepRoomShare = 0.125f;  // of the room a cell has left: the most one giver may send it in a step (kAvPxStepRoomShare)
 
-// A place (a cell: its texel), whichever sheet it is on: whether it is there, its ground's y, its water, and what it knows of its own four pairs: their flows
-// of the last step and their kinds (snowCardPairs.psh). isOne: whether the texel is one at all (a name of the table that names none: IsNamed)
+// A place (a cell: its texel), whichever sheet it is on: whether it is there, its ground's y, its water, the most it holds, and what it knows of its own four
+// pairs: their flows of the last step and their kinds (snowCardPairs.psh). isOne: whether the texel is one at all (a name of the table that names none: IsNamed)
 struct Place
 {
     float has, ground, depth, share;   // (share: its share of the rain: nothing under cover, snowCard.fxh UnderCover)
+    float most;                        // the most it holds, mm
     float4 flows, kinds;
 };
 
@@ -58,6 +60,7 @@ Place PlaceAt(float2 texel, bool isOne)
     p.has = (isOne && cells.r > 0.5f) ? 1.0f : 0.0f;
     p.ground = cells.a;
     p.share = cells.g;
+    p.most = Sound(cells.b);   // (a most that is no number is no room at all: StepTakes)
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -70,6 +73,14 @@ float StepFrictionFlow(float depth, float drop)
     float slope = saturate(max(drop, 0.0f) / max(Step.x, 1.0f));
     float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Step.z, 0.001f);
     return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Step.w) : 0.0f;
+}
+
+// (AvPxStep_Takes: THE MOST ONE GIVER MAY SEND A CELL IN A STEP, mm of depth: a share of the room it has left; a most under nothing is no room at all. Both
+// numbers are held before they come here (PlaceAt), so the two tests are of real numbers)
+float StepTakes(Place cell)
+{
+    float room = cell.most - cell.depth;
+    return (cell.most > 0.0f && room > 0.0f) ? room * kStepRoomShare : 0.0f;
 }
 
 // (AvPxStep_JumpWeight: water that arrives faster than its own wave and is slowed by the pair ahead is calmed whatever this pair's own speed and drop. q, before,
@@ -160,8 +171,11 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
         flow = clamp(flow, -head * Step.w, head * Step.w);
     }
 
-    float sends = flow * toSends;
-    return Sound(sends);
+    // A FULL CELL REFUSES (water_step.h says why): toward my partner no more than it takes, toward me no more than I take
+    float sends = Sound(flow * toSends);
+    float takenThere = StepTakes(partner), takenHere = StepTakes(me);
+
+    return sends > 0.0f ? min(sends, takenThere) : (-sends < takenHere ? sends : -takenHere);
 }
 
 // what this cell sends toward its four sides by that step
