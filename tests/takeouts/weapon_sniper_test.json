@@ -80,8 +80,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)",
-					"to": "if (true)"
+					"from": "\treturn IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);",
+					"to": "\treturn true;"
 				}
 			]
 		},
@@ -90,8 +90,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)",
-					"to": "if (zoom >= kSniperLeastZoom)"
+					"from": "\treturn IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);",
+					"to": "\treturn IsRealNumber(zoom) && zoom >= kSniperLeastZoom;"
 				}
 			]
 		},
@@ -100,8 +100,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)",
-					"to": "if (zoom <= kSniperMostZoom)"
+					"from": "\treturn IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);",
+					"to": "\treturn IsRealNumber(zoom) && zoom <= kSniperMostZoom;"
 				}
 			]
 		},
@@ -110,8 +110,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)",
-					"to": "if (!(zoom < kSniperLeastZoom) && !(zoom > kSniperMostZoom))"
+					"from": "\treturn IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);",
+					"to": "\treturn !IsRealNumber(zoom) || (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom);"
 				}
 			]
 		},
@@ -120,8 +120,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "\treturn kSniperLeastZoom;\n}\n\n// A saved game's copy",
-					"to": "\treturn kSniperMostZoom;\n}\n\n// A saved game's copy"
+					"from": "\treturn SniperZoom_FitsASave(zoom) ? zoom : kSniperLeastZoom;",
+					"to": "\treturn SniperZoom_FitsASave(zoom) ? zoom : kSniperMostZoom;"
 				}
 			]
 		},
@@ -620,7 +620,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": "SniperZoom_FromSave(rifle->zoom) == rifle->zoom && ",
+					"from": "SniperZoom_FitsASave(rifle->zoom) && ",
 					"to": ""
 				}
 			]
@@ -630,7 +630,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/weapons/weapon_sniper_sums.h",
-					"from": " && SniperZoom_FromSave(rifle->zoomToGoBackTo) == rifle->zoomToGoBackTo;",
+					"from": " && SniperZoom_FitsASave(rifle->zoomToGoBackTo);",
 					"to": ";"
 				}
 			]

@@ -11,6 +11,7 @@
 
 #include "star_system.h"
 #include "sun_light.h"
+#include "real_numbers.h"   // IsNaN: a light that is no number, told by its bits
 
 namespace EclipseSums
 {
@@ -233,9 +234,9 @@ namespace EclipseSums
 	// fullDecades decades are lost, on a smoothstep between. None or less light shows them all; a light that is not a number shows none
 	inline double StarsShownFor(double light, double fullDecades)
 	{
-		if (!(light > 0.0))
+		if (IsNaN(light) || !(light > 0.0))
 		{
-			return (light == light) ? 1.0 : 0.0;
+			return IsNaN(light) ? 0.0 : 1.0;
 		}
 
 		return SmoothBetween(0.0, fullDecades, -log10(light));

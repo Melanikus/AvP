@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <limits>
 #include <string>
@@ -241,8 +242,22 @@ static void LookPassAfter()
 	Check(EclipseSums::LookPassAfter(false, true, kInfinite, 4.0, kInfinite), "hostile: and endless ones too");
 }
 
+// A LIGHT THAT IS NO NUMBER shows no stars (2026-12-24), as StarsShownFor's comment says. This test is built with the game's release flags
+// (/O2 /fp:fast), under which the old guard, a light compared with itself, said "a number" and showed them all
+static void StarsForALightThatIsNoNumber()
+{
+	puts("stars for a light that is no number");
+	unsigned long long const noNumberBits = 0x7FF8000000000000ull;
+	double noNumber = 0.0;
+	memcpy(&noNumber, &noNumberBits, sizeof(noNumber));
+	volatile double const held = noNumber;
+	Check(EclipseSums::StarsShownFor(held, 3.0) == 0.0, "a light that is no number shows no stars");
+	Check(EclipseSums::StarsShownFor(0.0, 3.0) == 1.0, "and no light at all shows them all");
+}
+
 int main()
 {
+	StarsForALightThatIsNoNumber();
 	DrawnWidths();
 	CoronaAndRing();
 	GlowKept();

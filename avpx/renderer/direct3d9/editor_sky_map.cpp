@@ -27,6 +27,7 @@
 #include "hole_gas.h"      // a black hole's turning gas, its picture made in code (HoleGas::Make), for editorHoleBall.psh
 #include "planet_picture_file.h"   // a planet's picture file, the game's own checks (PlanetPicture_Check) and its copies (PlanetPicture_CopyBlocks)
 #include "editor_sky_map.h"
+#include "real_numbers.h"   // IsRealNumber: the ball's numbers told by their bits
 
 #include <math.h>
 #include <string.h>
@@ -128,7 +129,7 @@ namespace
 
 		for (float one : each)
 		{
-			if (!isfinite(one))
+			if (!IsRealNumber(one))
 			{
 				return false;
 			}
