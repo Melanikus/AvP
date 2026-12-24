@@ -1,11 +1,14 @@
 // editor_sky_map.cpp: see editor_sky_map.h, and renderer.h for what the editor gives (R_SetEditorBalls, R_SetEditorStarGlobe,
 // R_EditorSkyMapDrawable). Written 2026-12-08 for the AvP port.
+// editor_sky_map.cpp: THE LEVEL EDITOR'S SKY MAP FOR DIRECT3D 9: draws the star system's bodies as little balls, and the stars and gas clouds behind
+// them, in the editor's view of the whole system. Without it the editor could not show a system's bodies. READ FIRST: HOW A BALL IS
+// DRAWN, below. See editor_sky_map.h, and renderer.h for what the editor gives (R_SetEditorBalls, R_SetEditorStarGlobe, R_EditorSkyMapDrawable).
 //
 // HOW A BALL IS DRAWN. The editor gives each body's middle and radius in the level's world, its look, its colour, the way to the star that
 // lights it and its spin axis. Here its middle is turned into the camera's view (the game's ViewMatrix with up turned over, as the
 // editor's triangles are: d3d_render.cpp, DrawEditorWorldTriangles), and a square facing the camera is put round it, wide enough to hold
-// its disc on the screen and a star's glow. On that square shaders/editorBall.psh finds, for each pixel, where its look meets the body, as
-// the sky's pass finds it for a body on the sky (shaders/skyBody.fxh), and gives the body's own look there (shaders/skyBodyLook.fxh). The
+// its disc on the screen and a star's glow. On that square avpx/shaders/hlsl/editorBall.psh finds, for each pixel, where its look meets the body, as
+// the sky's pass finds it for a body on the sky (avpx/shaders/hlsl/skyBody.fxh), and gives the body's own look there (avpx/shaders/hlsl/skyBodyLook.fxh). The
 // numbers it reads are the sky's, c1 to c7 (lightSkyBody.psh's list), worked out for this camera the way the sky's pass works them out for
 // its own (sun_light.cpp, DrawTheSystemsBodies): the way to the body and its radius on the card, across and up its face, the way to its
 // star and its spin axis on its face. The balls are drawn farthest first, so a nearer one is drawn over a farther one.
@@ -149,7 +152,7 @@ namespace
 		return ViewWays_Way(ViewMatrix, way, out);
 	}
 
-	// A BLACK HOLE'S GAS PICTURE (avpx/game/weather-water/hole_gas.h, shaders/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
+	// A BLACK HOLE'S GAS PICTURE (avpx/game/weather-water/hole_gas.h, avpx/shaders/hlsl/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
 	// as the sky's own is (pixel_lights.cpp, HoleGasPicture, whose making this copies: a picture of its own here, let go with this file's
 	// shaders, EditorSkyMap_LetGo). If it can't be made, a picture of one texel stands in, red 128 and alpha 255, which holeGas.fxh reads as
 	// the gas as bright as it is without a picture, as the sky's does; if even that can't be, the log says so once, and the gas reads faint

@@ -22,6 +22,13 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// d3_func.cpp: THE DIRECT3D 9 SIDE OF THE RENDERER. It makes the card's device and the pictures the game draws on, and answers the R_ calls of renderer.h that the
+// rest of the game draws with: vertex and index buffers, vertex declarations, vertex and pixel shaders and their numbers, textures (made, locked, released), the
+// render states (blending, depth, addressing, filtering) with a record of what is set, a frame's begin and end, a change of resolution and the flip. Without it the
+// game could not draw on Direct3D 9 (OpenGL and the renderer that draws nothing have their own files for the same calls). A shader the game was built with is taken
+// from the game itself (shader_built_in.h); a changed one is compiled from the shaders folder at the start. READ FIRST: renderer.h (what is asked), then
+// InitialiseDirect3D and R_BeginScene. The list below says what was changed from the original file, which is under the licence above.
+
 // Modified 2026-11-03 by Melanikus for the AvP port:
 //   the debug text that prints a matrix is written with a size limit, so it always fits;
 //   DirectX error codes are turned into text by our own DxErrorToString (the DirectX SDK library is gone);
