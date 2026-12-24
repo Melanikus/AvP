@@ -725,23 +725,22 @@ int main()
 		}
 	}
 
-	printf("the tall picture's sums in the card's passes (snowCard.fxh), by the game compiler's own code\n");
+	printf("a place's name taken apart in the card's passes (snowCard.fxh), by the game compiler's own code\n");
 	{
-		// THE SHEET OF A ROW, and A PLACE'S NAME TAKEN APART: the two sums every pass finds a cell by. Compiled by the game's compiler and its code run for EVERY
-		// row of the tallest picture there can be (eight sheets of 512 rows and their seven empty rows) and of two smaller maps, and for the first and the last two
-		// names of every row. With two sheets only the first of the seven compares is ever reached; a compare dropped or merged by the compiler shows here
-		static char const *const kTallSums =
+		// A PLACE'S NAME (its texel: row x 1024 + x) is the one sum every pass finds a neighbour by. Compiled by the game's compiler and its code run for the
+		// first two and the last two names of EVERY row of the tallest picture there can be (eight sheets of 512 rows and their seven empty rows) and of two
+		// smaller maps; and for what is no name
+		static char const *const kNames =
 			"#include \"snowCard.fxh\"\n"
 			"float4 Ask : register(c1);\n"
-			"float4 ps_sheet() : COLOR0 { float sheet = SheetOf(Ask.x); return float4(sheet, Ask.x - sheet * Tall.x, 0.0f, 0.0f); }\n"
 			"float4 ps_name() : COLOR0 { float2 texel = TexelNamed(Ask.x); return float4(texel, IsNamed(Ask.x, texel) ? 1.0f : 0.0f, 0.0f); }\n";
-		ShaderListing sheetCode, nameCode;
-		bool const listed = CompiledListing(kTallSums, "ps_sheet", "ps_3_0", &sheetCode) && CompiledListing(kTallSums, "ps_name", "ps_3_0", &nameCode);
+		ShaderListing nameCode;
+		bool const listed = CompiledListing(kNames, "ps_name", "ps_3_0", &nameCode);
 		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
 		static int const maps[3][2] = { { 512, 512 }, { 264, 171 }, { 5, 3 } };   // cells across, cells along
-		long long rowsRun = 0, rowsWrong = 0, namesRun = 0, namesWrong = 0, noNames = 0, noNamesWrong = 0;
+		long long namesRun = 0, namesWrong = 0, noNames = 0, noNamesWrong = 0;
 
-		Check(listed, "the two sums are compiled by the game's compiler, and every instruction of their code is one this test runs");
+		Check(listed, "the sum is compiled by the game's compiler, and every instruction of its code is one this test runs");
 
 		for (int m = 0; listed && m < 3; m++)
 		{
@@ -754,16 +753,6 @@ int main()
 
 			for (int row = 0; row < rows; row++)
 			{
-				for (int hard = 0; hard < 2; hard++)
-				{
-					settings["c1"] = ListingNumbers{ (float)row, 0.0f, 0.0f, 0.0f };
-
-					bool const ran = ShaderListing_Run(sheetCode, settings, noPictures, &registers, &why, hard == 1, hard == 1);
-
-					rowsRun++;
-					rowsWrong += (ran && registers["oC0"][0] == (float)(row / (cellsZ + 1)) && registers["oC0"][1] == (float)(row % (cellsZ + 1))) ? 0 : 1;
-				}
-
 				int const across[4] = { 0, 1, cellsX - 2, cellsX - 1 };
 
 				for (int a = 0; a < 4; a++)
@@ -792,9 +781,7 @@ int main()
 			}
 		}
 
-		Check(listed && rowsRun == 2LL * (4103 + 1375 + 31) && rowsWrong == 0, "the sheet of a row and its z on that sheet, for every row of eight sheets of a 512, a 171 and a 3 row map (" + Num((double)rowsRun, 0)
-			+ " runs, both readings): wrong in " + Num((double)rowsWrong, 0));
-		Check(listed && namesRun == 4LL * (4103 + 1375 + 31) && namesWrong == 0, "a place's name taken apart, the first two and the last two of every row of the same pictures (" + Num((double)namesRun, 0)
+		Check(listed && namesRun == 4LL * (4103 + 1375 + 31) && namesWrong == 0, "a place's name taken apart, the first two and the last two of every row of eight sheets of a 512, a 171 and a 3 row map (" + Num((double)namesRun, 0)
 			+ " names): not its own texel in " + Num((double)namesWrong, 0));
 		Check(listed && noNames == 21 && noNamesWrong == 0, "and a name under 0, one that is no number, an endless one, a cell past the map across, a row past the picture's last and a texel and a half name nothing: taken for a cell in "
 			+ Num((double)noNamesWrong, 0) + " of " + Num((double)noNames, 0));
@@ -802,7 +789,7 @@ int main()
 
 	printf("an empty row between two sheets: every pass's own code writes nothing there\n");
 	{
-		// The row between two sheets holds no cell: it is sent with no ground, no table and no lip (snow_card_draw.cpp Ready), and each pass must write nothing
+		// The row between two sheets holds no cell: it is sent with no ground, its mark, no table and no lip (snow_card_draw.cpp Ready), and each pass must write nothing
 		// into it WHATEVER its other pictures hold there (10 in every place, here), so that nothing ever comes to stand between two sheets. Two sheets of a 4 by
 		// 4 map: 9 rows, the fifth (row 4) the empty one. Each pass compiled whole by the game's compiler, run at a pixel of that row, with its one switch
 		// (snow or water, the first ring or the second, which step) either way, under both readings
@@ -838,7 +825,7 @@ int main()
 				{
 					out[0] = empty ? 0.0f : 1.0f;
 					out[1] = empty ? 0.0f : 1.0f;
-					out[2] = empty ? 0.0f : 2000.0f;
+					out[2] = empty ? -1.0f : 2000.0f;   // (the most it holds, sent under nothing: the empty row's mark)
 					out[3] = empty ? 1.0e9f : 100.0f;
 				}
 				else if (sampler == pass.lips)
@@ -888,16 +875,24 @@ int main()
 		}
 	}
 
-	printf("the start: the seed's own code writes the first sheet's cells, and nothing on a sheet under a cover\n");
+	printf("the start: the seed's own code gives a cell its share of what fell, and a floor under cover none\n");
 	{
-		// The ground under a cover begins dry and fills by the steps (snowCardSeed.psh): the same cell seeded on the first sheet's rows is written nothing on
-		// the second's, snow and water alike. Two sheets of a 4 by 4 map, every cell with a ground, a share of 1 and no lip; 5 mm fallen by then
+		// The ground under a cover begins dry and fills by the steps (snowCardSeed.psh): it has no share of the rain. Nothing is asked of which rows a cell
+		// lies in: two cells of one row, the one with a share of 1 and the other with none; and a cell of a later sheet's rows with a share starts with it
+		// too (with a sheet a floor, the ground under the sky lies on several sheets). 5 mm fallen by then
 		ShaderListing code;
 		bool const have = CompiledListing("#include \"snowCardSeed.psh\"\n", "ps_main", "ps_3_0", &code);
-		ListingSample const pictures = [](int sampler, float, float, float out[4])
+		ListingSample const pictures = [](int sampler, float u, float v, float out[4])
 		{
+			int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+
 			out[0] = out[1] = out[2] = out[3] = sampler == 2 ? -1.0f : 1.0f;   // (the lips' table: none)
-			out[2] = sampler == 1 ? 2000.0f : out[2];                          // (the cells: the most a cell holds)
+
+			if (sampler == 1)   // the cells: a ground everywhere; the cells of column 2 lie under cover (no share)
+			{
+				out[1] = x == 2 ? 0.0f : 1.0f;
+				out[2] = row == 4 ? -1.0f : 2000.0f;
+			}
 		};
 		int runs = 0, wrong = 0;
 
@@ -905,7 +900,7 @@ int main()
 		{
 			for (int hard = 0; hard < 2; hard++)
 			{
-				std::map<std::string, ListingNumbers> settings, first, second;
+				std::map<std::string, ListingNumbers> settings, sky, cover, skyOnALaterSheet;
 				std::string why;
 
 				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
@@ -913,43 +908,55 @@ int main()
 				settings["c3"] = ListingNumbers{ 5.0f, (float)water, 0.0f, 0.0f };
 				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
 
-				bool ran = ShaderListing_Run(code, settings, pictures, &first, &why, hard == 1, hard == 1);
+				bool ran = ShaderListing_Run(code, settings, pictures, &sky, &why, hard == 1, hard == 1);
 
+				settings["vPos"] = ListingNumbers{ 2.5f, 1.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(code, settings, pictures, &cover, &why, hard == 1, hard == 1);
 				settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
-				ran = ran && ShaderListing_Run(code, settings, pictures, &second, &why, hard == 1, hard == 1);
+				ran = ran && ShaderListing_Run(code, settings, pictures, &skyOnALaterSheet, &why, hard == 1, hard == 1);
 
 				runs++;
-				wrong += (ran && first["oC0"][0] == 5.0f && second["oC0"][0] == 0.0f) ? 0 : 1;
+				wrong += (ran && sky["oC0"][0] == 5.0f && cover["oC0"][0] == 0.0f && skyOnALaterSheet["oC0"][0] == 5.0f) ? 0 : 1;
 			}
 		}
 
-		Check(have && runs == 4 && wrong == 0, "snow and water, both readings: the first sheet's cell starts with the 5 mm fallen and the same cell of the second sheet with none, in all but " + Num((double)wrong, 0) + " of " + Num((double)runs, 0));
+		Check(have && runs == 4 && wrong == 0, "snow and water, both readings: a cell with a share starts with the 5 mm fallen, on the first sheet's rows or a later one's, and a cell with none (under cover) dry, in all but " + Num((double)wrong, 0) + " of " + Num((double)runs, 0));
 	}
 
 	printf("an open door's water, by the doors' pass's own code: what the face gives, the cell under it takes\n");
 	{
-		// ONE DRAW writes both: the face's pixel (first sheet) and the pixel under it (second sheet) must come to the same amount. Two sheets of a 4 by 4 map;
-		// the water in sixty-fourths of a millimetre, so every sum here is exact and "the same" means to the bit
+		// ONE DRAW writes both: the face's pixel and the pixel of the cell under it must come to the same amount. Each of the two is sent the OTHER's name and
+		// which of the two it is. Two sheets of a 4 by 4 map, the faces on the first sheet's rows and the cells under them five rows down; the water in
+		// sixty-fourths of a millimetre, so every sum here is exact and "the same" means to the bit. Every seventh door is NAMED WRONGLY (the cell under it
+		// names the face beside): the two do not name each other, and nothing may move
 		ShaderListing code;
 		bool const have = CompiledListing("#include \"snowCardDoors.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const across = (float)kAvPxTallNameAcross;
 		unsigned seed = 77u;
 		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float)((seed >> 8) & 0xFFFFu) / 65536.0f; };
-		int tries = 0, lost = 0, moved = 0, shutMoved = 0;
+		int tries = 0, lost = 0, moved = 0, shutMoved = 0, wronglyNamedMoved = 0;
 
-		for (int t = 0; have && t < 200; t++)
+		for (int t = 0; have && t < 210; t++)
 		{
 			float const onTop = floorf(Chance() * 64.0f * 300.0f) / 64.0f, most = 2000.0f;
 			float const under = t % 3 == 0 ? most - floorf(Chance() * 64.0f * 20.0f) / 64.0f : floorf(Chance() * 64.0f * 300.0f) / 64.0f;   // (every third: nearly full under)
-			bool const shut = t % 5 == 4;
-			ListingSample const pictures = [onTop, under, most](int sampler, float, float v, float out[4])
+			bool const shut = t % 5 == 4, wronglyNamed = t % 7 == 6;
+			ListingSample const pictures = [onTop, under, most, across, wronglyNamed](int sampler, float u, float v, float out[4])
 			{
-				int const row = (int)floorf(v * 9.0f);
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
 
 				out[0] = out[1] = out[2] = out[3] = 0.0f;
 
 				if (sampler == 0) { out[0] = row < 4 ? onTop : (row > 4 ? under : 0.0f); }   // the water after the fall
-				if (sampler == 1) { out[0] = row < 4 ? 3.0f : 0.0f; }                        // the door's number, on the first sheet's rows: door 3
-				if (sampler == 2) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = row == 4 ? 0.0f : most; }
+
+				if (sampler == 1)   // the doors' cells: door 3; a face names the cell five rows down, that cell names the face (or, named wrongly, the face beside it)
+				{
+					out[0] = row == 4 ? 0.0f : 3.0f;
+					out[1] = row == 4 ? -1.0f : (row < 4 ? (float)(row + 5) * across + (float)x : (float)(row - 5) * across + (float)(wronglyNamed ? (x + 1) % 4 : x));
+					out[2] = row == 4 ? 0.0f : (row < 4 ? 1.0f : 2.0f);
+				}
+
+				if (sampler == 2) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = row == 4 ? -1.0f : most; }
 			};
 
 			for (int hard = 0; hard < 2; hard++)
@@ -973,24 +980,26 @@ int main()
 				ran = ran && ShaderListing_Run(code, settings, pictures, &below, &why, hard == 1, hard == 1);
 
 				float const gave = ran ? onTop - face["oC0"][0] : -1.0f, took = ran ? below["oC0"][0] - under : -2.0f;
-				float const should = shut ? 0.0f : (onTop < most - under ? onTop : most - under);
+				float const should = (shut || wronglyNamed) ? 0.0f : (onTop < most - under ? onTop : most - under);
 
 				tries++;
 				lost += (gave == took && gave == should) ? 0 : 1;
-				moved += (!shut && gave > 0.0f) ? 1 : 0;
+				moved += (!shut && !wronglyNamed && gave > 0.0f) ? 1 : 0;
 				shutMoved += (shut && (gave != 0.0f || took != 0.0f)) ? 1 : 0;
+				wronglyNamedMoved += (wronglyNamed && (gave != 0.0f || took != 0.0f)) ? 1 : 0;
 			}
 		}
 
-		Check(have && tries == 400 && lost == 0 && moved > 200 && shutMoved == 0, Num((double)tries, 0) + " doors, open and shut, the cell under roomy or nearly full, both readings: what the face gave is not what the cell under took, or not all there was room for, in "
+		Check(have && tries == 420 && lost == 0 && moved > 200 && shutMoved == 0, Num((double)tries, 0) + " doors, open and shut, the cell under roomy or nearly full, both readings: what the face gave is not what the cell under took, or not all there was room for, in "
 			+ Num((double)lost, 0) + " (" + Num((double)moved, 0) + " moved water; a shut door moved some in " + Num((double)shutMoved, 0) + ")");
+		Check(have && wronglyNamedMoved == 0, "and a door whose two cells do not name each other moves nothing (every seventh): moved in " + Num((double)wronglyNamedMoved, 0));
 	}
 
-	printf("a ghost's copy is what the first sheet's own pixel writes, in the one draw (snowCardRead.psh)\n");
+	printf("a ghost's copy is what its source's own pixel writes, in the one draw (snowCardRead.psh)\n");
 	{
-		// A ghost (a cell with no ground on its sheet under a cover, whose first-sheet cell is paired with a place of that sheet) is written the first sheet's
-		// cell's water and second number. Both are written by one draw now, and the ghost's pixel works the two numbers out again for the first sheet's cell:
-		// they must be the very numbers the first sheet's own pixel writes. Two sheets of a 4 by 4 map, any water and grounds, the second ring
+		// A ghost (a cell with no ground on its sheet that the game names a source for) is written its source's water and second number. Both are written by
+		// one draw, and the ghost's pixel works the two numbers out again for the source: they must be the very numbers the source's own pixel writes. Two
+		// sheets of a 4 by 4 map, any water and grounds, the second ring; the ghost at (1, 6), its source (1, 1)
 		ShaderListing code;
 		bool const have = CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &code);
 		int tries = 0, apart = 0, noGhost = 0, running = 0;
@@ -1004,24 +1013,29 @@ int main()
 				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
 				bool const empty = row == 4;
 
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
 				if (sampler == 0 || sampler == 2)   // the first ring's picture; the water as it stands
 				{
 					out[0] = empty ? (sampler == 0 ? -1.0f : 0.0f) : floorf(Of(sampler, x, row, 0) * 400.0f) / 8.0f;
-					out[1] = out[2] = out[3] = 0.0f;
 				}
-				else if (sampler == 1)   // the cells: a ground on the first sheet at (1, 1), none on the second there (row 6); elsewhere either
+				else if (sampler == 1)   // the cells: a ground at (1, 1), none at (1, 6); elsewhere either
 				{
 					out[0] = empty ? 0.0f : ((x == 1 && row == 1) ? 1.0f : ((x == 1 && row == 6) ? 0.0f : (Of(1, x, row, 0) < 0.7f ? 1.0f : 0.0f)));
 					out[1] = 1.0f;
-					out[2] = 2000.0f;
+					out[2] = empty ? -1.0f : 2000.0f;
 					out[3] = empty ? 1.0e9f : 1000.0f + floorf(Of(1, x, row, 3) * 40.0f) * 5.0f;   // grounds within 200 mm: some neighbours' water stands under this one's ground
 				}
-				else   // the table: the first sheet's (1, 1) is paired with (2, 1) beside it, with the second sheet's (2, 6), and with two more of its own sheet
+				else if (sampler == 3)   // the table: (1, 1) is paired with (2, 1) beside it, with the second sheet's (2, 6), and with two more of its own sheet
 				{
 					out[0] = (float)(1 * kAvPxTallNameAcross + 2);
 					out[1] = (x == 1 && row == 1) ? (float)(6 * kAvPxTallNameAcross + 2) : (float)(row * kAvPxTallNameAcross + (x > 0 ? x - 1 : 1));
 					out[2] = (float)(2 * kAvPxTallNameAcross + 1);
 					out[3] = (float)(0 * kAvPxTallNameAcross + 1);
+				}
+				else if (sampler == 4)   // the ghosts' sources: (1, 6) is the copy of (1, 1)
+				{
+					out[0] = (x == 1 && row == 6) ? (float)(1 * kAvPxTallNameAcross + 1) : -1.0f;
 				}
 			};
 
@@ -1047,61 +1061,64 @@ int main()
 			}
 		}
 
-		Check(have && tries == 600 && noGhost == 0 && apart == 0 && running > 60, Num((double)tries, 0) + " tries of any water and grounds, both readings: the ghost is marked (0.5) and the first sheet's cell is not in all but "
-			+ Num((double)noGhost, 0) + "; its water and its second number are not the first sheet's own pixel's, to the bit, in " + Num((double)apart, 0) + " (in " + Num((double)running, 0) + " the cell's water runs off: a second number under 1)");
+		Check(have && tries == 600 && noGhost == 0 && apart == 0 && running > 60, Num((double)tries, 0) + " tries of any water and grounds, both readings: the ghost is marked (0.5) and its source is not in all but "
+			+ Num((double)noGhost, 0) + "; its water and its second number are not its source's own pixel's, to the bit, in " + Num((double)apart, 0) + " (in " + Num((double)running, 0) + " the cell's water runs off: a second number under 1)");
 	}
 
-	printf("a ghost is made only by a name that is one (snowCard.fxh CardGhostAt asks IsNamed), in the read and in the flow\n");
+	printf("a ghost is made only by a source that is one, in the read and in the flow\n");
 	{
-		// A cell with no ground on the second sheet, over a first-sheet cell with one: a ghost when that cell's table names a place of the second sheet, on any
-		// of its four sides alone; and none when the one name is no name at all, or names anything else. The table is the game's own, and still not trusted: a
-		// name whose row is the second sheet's but whose column lies past the map made a ghost once (found by a run of hostile names). Two sheets of a 4 by 4
-		// map (rows 0 to 3, the empty row 4, rows 5 to 8); the cell (1, 1) and the texel under it, (1, 6)
+		// The game names each ghost's source (water_under_cover.h AvPxUnderCover_GhostSources); the card writes the copy only when the name IS a cell of the
+		// picture, the cell itself has no ground and the source has one. The list is the game's own, and still not trusted. Two sheets of a 4 by 4 map (rows 0
+		// to 3, the empty row 4, rows 5 to 8); every cell a ground but (1, 6), (3, 3) and the empty row. The read marks a ghost 0.5 in its third number; the
+		// flow gives a ghost its source's net flow (the first sheet's cells sent a net of 7 along x and 4 along z) and a cell with no ground nothing
 		ShaderListing readCode, flowCode;
 		bool const have = CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &readCode) && CompiledListing("#include \"snowCardFlow.psh\"\n", "ps_main", "ps_3_0", &flowCode);
 		float const across = (float)kAvPxTallNameAcross, none = std::numeric_limits<float>::quiet_NaN();
-		// (a name, and whether it makes the ghost)
+		// (the source named for the cell (1, 6), and whether it makes the ghost)
 		struct AName { float name; bool ghost; char const *what; };
-		AName const names[] = { { 5.0f * across + 0.0f, true, "the second sheet's first texel" }, { 8.0f * across + 3.0f, true, "its last" }, { 6.0f * across + 2.0f, true, "one in its middle" },
-			{ -1.0f, false, "no name" }, { 1.0f * across + 2.0f, false, "a first-sheet texel" }, { 4.0f * across + 2.0f, false, "a texel of the empty row" }, { 9.0f * across + 1.0f, false, "a row past the picture" },
-			{ 6.0f * across + 600.0f, false, "a second-sheet row, a column past the map" }, { 6.0f * across + 4.0f, false, "a second-sheet row, the first column past the map" },
-			{ 6.0f * across + 1.5f, false, "a texel and a half" }, { -(6.0f * across + 2.0f + 2.0f), false, "a fall of its own onto the second sheet" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
-		int runs = 0, wrong = 0;
+		AName const names[] = { { 1.0f * across + 1.0f, true, "the cell over it on the first sheet" }, { 0.0f * across + 0.0f, true, "the picture's first cell" }, { 2.0f * across + 3.0f, true, "another cell with a ground" },
+			{ -1.0f, false, "none" }, { 3.0f * across + 3.0f, false, "a cell with no ground" }, { 6.0f * across + 1.0f, false, "the cell itself" }, { 4.0f * across + 2.0f, false, "a cell of the empty row" },
+			{ 9.0f * across + 1.0f, false, "a row past the picture" }, { 1.0f * across + 600.0f, false, "a column past the map" }, { 1.0f * across + 1.5f, false, "a texel and a half" },
+			{ -(1.0f * across + 1.0f + 2.0f), false, "a fall's mark on a name" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
+		int runs = 0, wrong = 0, withAGround = 0;
 		std::string first;
 
 		for (AName const &n : names)
 		{
-			for (int side = 0; have && side < 4; side++)
+			for (int pass = 0; have && pass < 2; pass++)   // the read, then the flow
 			{
-				for (int pass = 0; pass < 2; pass++)   // the read, then the flow
+				int const sourcesAt = pass == 0 ? 4 : 2;   // the stage of the ghosts' sources in each
+				float const name = n.name;
+				ListingSample const pictures = [=](int sampler, float u, float v, float out[4])
 				{
-					int const tableAt = pass == 0 ? 3 : 2;   // the stage of the table of neighbours in each
-					float const name = n.name;
-					ListingSample const pictures = [=](int sampler, float u, float v, float out[4])
+					int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+
+					out[0] = out[1] = out[2] = out[3] = 7.0f;   // (water)
+
+					if (sampler == 0 && row < 4)   // (the flow's first picture: what the first sheet's cells sent; the read's: their water)
 					{
-						int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+						out[0] = 9.0f; out[1] = 2.0f; out[2] = 5.0f; out[3] = 1.0f;
+					}
 
-						out[0] = out[1] = out[2] = out[3] = 7.0f;   // (water)
+					if (sampler == 1)   // the cells
+					{
+						out[0] = (row == 4 || (x == 1 && row == 6) || (x == 3 && row == 3)) ? 0.0f : 1.0f;
+						out[2] = row == 4 ? -1.0f : 2000.0f;
+						out[3] = row == 4 ? 1.0e9f : 1000.0f;
+					}
+					else if (sampler == sourcesAt)   // the sources: the one name, at (1, 6) and at (2, 6) (which has a ground of its own)
+					{
+						out[0] = ((x == 1 || x == 2) && row == 6) ? name : -1.0f;
+					}
+					else if (pass == 0 && sampler == 3)   // the read's table of neighbours: no cell is paired
+					{
+						out[0] = out[1] = out[2] = out[3] = -1.0f;
+					}
+				};
 
-						if (sampler == 0 && row < 4)   // (the flow's first picture: what the first sheet's cells sent, a net of 7 along x and 4 along z; the read's: their water)
-						{
-							out[0] = 9.0f; out[1] = 2.0f; out[2] = 5.0f; out[3] = 1.0f;
-						}
-
-						if (sampler == 1)   // the cells: every cell a ground, but the texel (1, 6) and the empty row
-						{
-							out[0] = (row == 4 || (x == 1 && row == 6)) ? 0.0f : 1.0f;
-							out[2] = 2000.0f;
-							out[3] = row == 4 ? 1.0e9f : 1000.0f;
-						}
-						else if (sampler == tableAt)   // the table: no cell is paired, but the first sheet's (1, 1) on one side
-						{
-							out[0] = out[1] = out[2] = out[3] = -1.0f;
-							out[side] = (x == 1 && row == 1) ? name : -1.0f;
-						}
-					};
-
-					for (int hard = 0; hard < 2; hard++)
+				for (int hard = 0; hard < 2; hard++)
+				{
+					for (int own = 0; own < 2; own++)   // the cell with no ground, then the cell beside it that has one: never a ghost
 					{
 						std::map<std::string, ListingNumbers> settings, registers;
 						std::string why;
@@ -1110,25 +1127,26 @@ int main()
 						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
 						settings["c1"] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };   // the flow: the ghosts asked
 						settings["c2"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 0.0f };   // the read: the second ring, the second number, the ghosts
-						settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+						settings["vPos"] = ListingNumbers{ own ? 2.5f : 1.5f, 6.5f, 0.0f, 0.0f };
 
 						bool const ran = ShaderListing_Run(pass == 0 ? readCode : flowCode, settings, pictures, &registers, &why, hard == 1, hard == 1);
-						// (the read marks a ghost 0.5 in its third number; the flow gives a ghost the first sheet's cell's net flow, and a cell with no ground nothing)
 						bool const isGhost = ran && (pass == 0 ? registers["oC0"][2] == 0.5f : (registers["oC0"][0] == 7.0f && registers["oC0"][1] == 4.0f));
+						bool const should = n.ghost && own == 0;
 
 						runs++;
+						withAGround += own;
 
-						if (!ran || isGhost != n.ghost)
+						if (!ran || isGhost != should)
 						{
 							wrong++;
-							first = first.empty() ? std::string(" (the first: ") + n.what + ", side " + std::to_string(side) + (pass == 0 ? ", the read" : ", the flow") + ")" : first;
+							first = first.empty() ? std::string(" (the first: ") + n.what + (own ? ", the cell with a ground of its own" : "") + (pass == 0 ? ", the read" : ", the flow") + ")" : first;
 						}
 					}
 				}
 			}
 		}
 
-		Check(have && runs == 14 * 4 * 2 * 2 && wrong == 0, Num((double)runs, 0) + " runs (14 names, each on one side alone, the read and the flow, both readings): a ghost made by what is no name of the second sheet, or not made by one that is, in "
+		Check(have && runs == 14 * 2 * 2 * 2 && wrong == 0 && withAGround == runs / 2, Num((double)runs, 0) + " runs (14 sources named, the read and the flow, both readings, a cell with no ground and one with its own): a ghost made by what is no source, or for a cell with a ground, or not made by a source that is one, in "
 			+ Num((double)wrong, 0) + first);
 	}
 

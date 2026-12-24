@@ -18,8 +18,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float4 at = AtTexel(cell);
     float4 info = tex2Dlod(Cells, at);
     float hold = tex2Dlod(Lips, at).r;
-    // (only the first sheet is seeded: the ground under a cover, a row of a later sheet, begins dry and fills by the steps)
-    float snow = (info.r > 0.5f && cell.y < Tall.x) ? min(Fallen.x * max(info.g, 0.0f), info.b) : 0.0f;
+    // (the ground under a cover has no share of the rain, so it begins dry and fills by the steps: nothing is asked of where its rows lie)
+    float snow = (info.r > 0.5f) ? min(Fallen.x * max(info.g, 0.0f), info.b) : 0.0f;
 
     if (hold >= 0.0f)
     {

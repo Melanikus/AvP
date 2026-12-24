@@ -43,6 +43,7 @@
 #include "snow_tint.h"        // the probe's place (-dev -rendersnowprobe=x,z): a run made with it measures the water's flow there
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
+#include "water_under_cover.h" // the ghosts' sources: which cell each cell with no floor on its sheet is the copy of
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
@@ -107,6 +108,8 @@ namespace
 		// THE DOORS' CELLS (snowCardDoors.psh): sent, one number a cell (AvPxBuildUpCard doors), when the level has any; and a picture on the card alone that the
 		// pass writes into, then changed places with the fallen water (like for like: R32F, the tall picture's size)
 		IDirect3DTexture9 *doors = nullptr;
+		// THE GHOSTS' SOURCES (snowCardRead.psh, snowCardFlow.psh): sent, one number a cell: the name of the cell it is the copy of, or none
+		IDirect3DTexture9 *ghosts = nullptr;
 		IDirect3DTexture9 *doorAside = nullptr;
 		// THE STEP WITH A FLOW THAT KEEPS GOING (a proof: card_material.h -rendercardstep=inertial): before each step a small pass writes what each cell knows of
 		// its four pairs (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a
@@ -176,6 +179,7 @@ namespace
 		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
 		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
+		if (c.ghosts) { c.ghosts->Release(); c.ghosts = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
 		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
 		c.inputsVersion = 0;
@@ -848,8 +852,9 @@ namespace
 			}
 
 			bool const two = card.sheets == 2;
-			// (an empty row's cells: no ground, a ground's y far from any floor, no neighbour, no lip, no door)
-			std::vector<float> const noCell = { 0.0f, 0.0f, 0.0f, 1.0e9f }, none = { -1.0f, -1.0f, -1.0f, -1.0f }, noDoor = { 0.0f };
+			// (an empty row's cells: no ground, the most they hold under nothing (their mark: snowCard.fxh), a ground's y far from any floor; no neighbour, no
+			// lip, no door, no source)
+			std::vector<float> const noCell = { 0.0f, 0.0f, -1.0f, 1.0e9f }, none = { -1.0f, -1.0f, -1.0f, -1.0f }, noDoor = { 0.0f, -1.0f, 0.0f, 0.0f }, noSource = { -1.0f };
 
 			// the tables name a cell by its texel (water_tall.h A PLACE'S NAME ON THE CARD): every number of the table of neighbours; of the lips' table the high
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
@@ -862,7 +867,73 @@ namespace
 
 			card.landings = card.next ? SendTall(device, {}, 4u, noLanding, 7u) : nullptr;
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
-			card.doors = (two && card.next && inputs.doors.size() * 4u == inputs.cells.size()) ? SendTall(device, { &inputs.doors }, 1u, noDoor, 0u) : nullptr;
+			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the first sheet, gives; the
+			// cell under it, on the second, takes
+			card.doors = nullptr;
+
+			if (two && card.next && inputs.doors.size() * 4u == inputs.cells.size())
+			{
+				size_t const cells = inputs.doors.size();
+				std::vector<float> faces(cells * 4u, 0.0f), unders(cells * 4u, 0.0f);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					bool const aDoor = inputs.doors[c] >= 0.5f && inputs.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f;
+
+					faces[c * 4u + 0u] = unders[c * 4u + 0u] = aDoor ? inputs.doors[c] : 0.0f;
+					faces[c * 4u + 1u] = aDoor ? (float)(cells + c) : -1.0f;   // (a place's number: sheet x cells + cell; made a name as it is sent)
+					unders[c * 4u + 1u] = aDoor ? (float)c : -1.0f;
+					faces[c * 4u + 2u] = aDoor ? 1.0f : 0.0f;
+					unders[c * 4u + 2u] = aDoor ? 2.0f : 0.0f;
+				}
+
+				card.doors = SendTall(device, { &faces, &unders }, 4u, noDoor, 2u);
+			}
+
+			// THE GHOSTS' SOURCES (water_under_cover.h AvPxUnderCover_GhostSources): found once from the sheets' floors and the table of neighbours, and sent
+			// as names. With one sheet there are none
+			card.ghosts = nullptr;
+
+			if (card.next)
+			{
+				size_t const cells = inputs.cells.size() / 4u, sheets = (size_t)card.sheets;
+				AvPxUnderCoverFloors floors;
+				std::vector<int32_t> table(cells * sheets * 4u, kAvPxUnderCoverNone), sources;
+				std::vector<std::vector<float> > named(sheets, std::vector<float>(cells, -1.0f));
+
+				floors.sheets = card.sheets;
+				floors.has.assign(sheets, std::vector<uint8_t>(cells, 0));
+				floors.sky.assign(cells, -1);
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					floors.has[0][c] = inputs.cells[c * 4u] > 0.5f ? 1 : 0;
+					floors.sky[c] = floors.has[0][c] ? 0 : -1;   // (two sheets: the first is the ground under the sky's)
+
+					if (two)
+					{
+						floors.has[1][c] = inputs.cells1[c * 4u] > 0.5f ? 1 : 0;
+					}
+				}
+
+				for (size_t i = 0; i < table.size(); i++)
+				{
+					float const partner = i < cells * 4u ? inputs.next[i] : inputs.next1[i - cells * 4u];
+
+					// (a partner only: a fall of its own, none, or a number that is no place of these sheets is none here)
+					table[i] = (partner >= 0.0f && partner < (float)(cells * sheets)) ? (int32_t)partner : kAvPxUnderCoverNone;
+				}
+
+				if (AvPxUnderCover_GhostSources(card.cellsX, card.cellsZ, floors, table, &sources) && sources.size() == cells * sheets)
+				{
+					for (size_t i = 0; i < sources.size(); i++)
+					{
+						named[i / cells][i % cells] = (float)sources[i];
+					}
+				}
+
+				card.ghosts = two ? SendTall(device, { &named[0], &named[1] }, 1u, noSource, 1u) : SendTall(device, { &named[0] }, 1u, noSource, 1u);
+			}
 			card.inputsVersion = inputs.version;
 
 			// (two sheets' pictures refused: let go, and sent again next frame as one sheet's)
@@ -1103,10 +1174,10 @@ void AvPxSnowCard_Step()
 	float const firstRing[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	// (the second ring also writes THE GHOSTS, the first sheet's cells across each way in, into the rows of a sheet under a cover: snowCardRead.psh; only into
 	// a picture of four numbers, and only with the table of neighbours)
-	float const askTheGhosts = (askTheSecond > 0.5f && card.sheets > 1) ? 1.0f : 0.0f;
+	float const askTheGhosts = (askTheSecond > 0.5f && card.sheets > 1 && card.ghosts) ? 1.0f : 0.0f;
 	float const secondRing[4] = { 1.0f, askTheSecond, askTheGhosts, 0.0f };
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
-		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 2, secondRing, 1);
+		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts } }, 2, secondRing, 1);
 	card.readMade = done;
 
 	// THE FLOW THE DRAWING READS (snowCardFlow.psh): each cell's net outflow in the last step, and the GHOSTS' from the first sheet (asked as the read picture's
@@ -1127,7 +1198,7 @@ void AvPxSnowCard_Step()
 		{
 			float const ask[4] = { askTheGhosts, 0.0f, 0.0f, 0.0f };
 
-			card.flowMade = Pass(d3d.snowCardFlowEffect, card.flow, { { 0, card.flux[card.fluxNow] }, { 1, card.cells }, { 2, card.next } }, 1, ask, 1);
+			card.flowMade = Pass(d3d.snowCardFlowEffect, card.flow, { { 0, card.flux[card.fluxNow] }, { 1, card.cells }, { 2, card.ghosts } }, 1, ask, 1);
 		}
 	}
 

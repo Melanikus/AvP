@@ -60,7 +60,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         bool has = onTheMap && other.r > 0.5f;
         // whether a pipe joins the two at all: the flux's own rule (snowCardFlux.psh)
         bool drowned = (me.a > other.a) ? (me.a - depth) < other.a : (other.a - otherDepth) < me.a;
-        bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
+        bool underCover = UnderCover(me.g) || UnderCover(other.g);
         bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
         // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
         float mine = max(Sound(sentMe[k]), 0.0f);

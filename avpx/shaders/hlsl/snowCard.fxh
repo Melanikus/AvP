@@ -14,7 +14,12 @@
 // the names as the pictures are sent; 1024 is over the most cells a map has across, and a power of two, so a 32-bit number takes a name apart with no
 // rounding at all). A name under 0 is none; a name that is no texel of the picture names nothing (the tables are sent, not trusted).
 // AN EMPTY ROW'S CELLS ARE NO CELLS: they are sent with no ground, no table and no lip, so every pass writes nothing there (it writes nothing into a cell
-// with no ground) and a cell beside one finds no neighbour in it. tests/compiled_shader_rows_test.cpp runs every pass's own code on an empty row.
+// with no ground) and a cell beside one finds no neighbour in it. Their MARK is the most they hold, sent under nothing (-1): a pass that must tell an empty
+// row from a cell with no ground (the read's rings) asks that. tests/compiled_shader_rows_test.cpp runs every pass's own code on an empty row.
+// WHAT A PASS KNOWS OF A CELL, IT KNOWS FROM THE CELL, never from which rows it lies in: with a sheet a floor (water_floor_sheets.h) the ground under the
+// sky lies on several sheets. A FLOOR UNDER COVER is told by its share of the rain, which is nothing (the cells' second number: 1 real ground under the sky,
+// -1 the back of a ceiling, which is under the sky too and gets none; 0 under cover): UnderCover, below. A ghost's source and a door's two cells are NAMED
+// by the game (snowCardRead.psh, snowCardDoors.psh).
 
 #include "snowSound.fxh"   // a number that can be trusted (SoundOr, Sound): every guard below and in the passes
 
@@ -80,23 +85,10 @@ bool SlotIsAPartner(float slot)
     return slot >= 0.0f;
 }
 
-// THE SHEET A ROW BELONGS TO: how many of the later sheets' first rows the row has reached. By compares and never by a division (a compare of two whole
-// numbers cannot round), and each compare written alone, one number against one: written as four at once the game's shader compiler has dropped one of four
-// sums before (snowPools.fxh AcrossAtAJoin). Eight sheets at most (water_tall.h kAvPxTallMostSheets). tests/compiled_shader_rows_test.cpp runs that compiler's
-// code of this for every row of the tallest picture there can be. A row's z on its sheet is the row less the sheet times Tall.x; in an empty row that z is
-// the map's cells along z, which is no cell
-float SheetOf(float row)
+// WHETHER A CELL'S FLOOR LIES UNDER COVER, by the cells' second number (the top of this file). Only asked of water: the snow's share is a share
+bool UnderCover(float share)
 {
-    float sheet = 0.0f;
-
-    sheet += (row >= Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 2.0f * Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 3.0f * Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 4.0f * Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 5.0f * Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 6.0f * Tall.x) ? 1.0f : 0.0f;
-    sheet += (row >= 7.0f * Tall.x) ? 1.0f : 0.0f;
-    return sheet;
+    return abs(share) < 0.5f;
 }
 
 // WATER OVER A LIP (card_material.h; snowCardLips.psh, snowCardShed.psh): what leaves a lip's high cell for its low cell in a step. While the low cell's surface lies
@@ -122,29 +114,6 @@ bool SideBySide(float2 one, float2 other)
 {
     float2 apart = abs(one - other);
     return apart.x + apart.y < 1.5f;
-}
-
-// WHETHER A CELL IS A GHOST (snowPools.fxh THE JOIN): it lies on a sheet after the first, has no ground of its own there, the first sheet has one at that x
-// and z, and the first sheet's cell is a pair's partner of a place of this cell's sheet: a name that IS one (IsNamed, the one test every pass asks: the table
-// is sent, not trusted) and whose row is one of that sheet's. cells, next: the cells and the table of neighbours (tall pictures); texel: the cell; sheet, z:
-// its sheet and its z on it (SheetOf). One test for every pass that writes a ghost (the read picture's level, the flow picture's flow), so both always name
-// the same cells. (Each of the four names is asked alone and the four answers added one by one: snowPools.fxh AcrossAtAJoin says why not four at once)
-bool CardGhostAt(sampler2D cells, sampler2D next, float2 texel, float sheet, float z)
-{
-    float4 onTheFirst = AtTexel(float2(texel.x, z));
-    float4 names = tex2Dlod(next, onTheFirst);   // the four places the first sheet's cell is paired with (under 0: none)
-    float name[4] = { names.r, names.g, names.b, names.a };
-    float sheetsFirst = sheet * Tall.x;
-    float onThisSheet = 0.0f;
-
-    [unroll] for (int k = 0; k < 4; k++)
-    {
-        float2 partner = TexelNamed(name[k]);
-
-        onThisSheet += (IsNamed(name[k], partner) && partner.y >= sheetsFirst && partner.y < sheetsFirst + Size.y - 0.5f) ? 1.0f : 0.0f;
-    }
-
-    return sheet > 0.5f && tex2Dlod(cells, AtTexel(texel)).r < 0.5f && tex2Dlod(cells, onTheFirst).r > 0.5f && onThisSheet > 0.5f;
 }
 
 // THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all, or an endless one) for ever, and nothing

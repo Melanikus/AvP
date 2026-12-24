@@ -28,7 +28,7 @@ sampler2D Kinds : register(s5);        // and their kinds, each the water standi
 float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
 float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
 // (WATER UNDER COVER: every picture here is tall and holds every sheet, the ground under the sky first and the ground under a deck or a roof after it; the
-// table names a neighbour by its texel, whichever sheet it is on: snowCard.fxh THE TALL PICTURE. A cell whose row is Tall.x or more lies under a cover)
+// table names a neighbour by its texel, whichever sheet it is on: snowCard.fxh THE TALL PICTURE. Whether a cell lies under a cover its own share says)
 
 float4 Keeps : register(c3);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm)
 
@@ -43,7 +43,7 @@ static const float kStepCalmASecond = 60.0f; // the weighting's share is told fo
 // of the last step and their kinds (snowCardPairs.psh). isOne: whether the texel is one at all (a name of the table that names none: IsNamed)
 struct Place
 {
-    float has, ground, depth;
+    float has, ground, depth, share;   // (share: its share of the rain: nothing under cover, snowCard.fxh UnderCover)
     float4 flows, kinds;
 };
 
@@ -58,6 +58,7 @@ Place PlaceAt(float2 texel, bool isOne)
 
     p.has = (isOne && cells.r > 0.5f) ? 1.0f : 0.0f;
     p.ground = cells.a;
+    p.share = cells.g;
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -171,7 +172,7 @@ float4 FlowThatKeepsGoing(float2 cell)
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
         // whether a pipe joins the two at all (the old step's own rule: grounds within the limit, or a drowned step, or an end under cover)
         bool drowned = (me.ground > side.ground) ? (me.ground - me.depth) < side.ground : (side.ground - side.depth) < me.ground;
-        bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
+        bool underCover = UnderCover(me.share) || UnderCover(side.share);
         bool piped = side.has > 0.5f && (abs(side.ground - me.ground) <= Flow.z || drowned || underCover);
         // the two pairs in line with this one: the one across my other side (mine to know), and the one past my partner the same way on (its own number)
         float before = -flowMe[kBack[k]];
@@ -248,7 +249,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             // HOW FAST SUCH A FALL RUNS: across a drop of metres the slope is held at 1, so the pipe sends at the friction's speed for the water standing at the edge,
             // itself held to the speed cap, and the four pipes together never more than the cell has (the scaling at the end). A deep cell at a tall step empties
             // over a few steps, a film trickles; neither sends what it has not
-            bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
+            bool underCover = UnderCover(me.g) || UnderCover(other.g);
 
             if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))
             {

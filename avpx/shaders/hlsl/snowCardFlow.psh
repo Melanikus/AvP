@@ -9,7 +9,7 @@
 //
 // WHAT THIS WRITES, each frame after the steps: one tall picture, every sheet in it, a texel a cell, two numbers: the cell's NET OUTFLOW in the last step
 // along x (what it sent toward +x less what it sent toward -x) and along z, mm of depth a step. A cell with no ground on its sheet holds nothing; a GHOST (a
-// cell of a sheet after the first, when asked) holds the first sheet's cell's two numbers. The drawing blends the four cells round a place by the very shares it blends their
+// cell the game names a source for, when asked: snowCardRead.psh) holds its source's two numbers. The drawing blends the four cells round a place by the very shares it blends their
 // depth by (snowPools.fxh ReadCardDepthOnGroundShares, ReadCardFlowByShares), so on the line the second sheet reads the first sheet's flow as the first sheet's
 // own mesh does, and half a cell in it is itself.
 //
@@ -19,7 +19,7 @@
 
 sampler2D Sent : register(s0);         // the flux of the last step: what each cell sent toward +x, -x, +z, -z, mm of depth (snowCardFlux.psh)
 sampler2D Cells : register(s1);        // r: has a ground on its sheet
-sampler2D Next : register(s2);         // the table of neighbours (a ghost is a first-sheet cell that is a pair's partner of a place of a later sheet)
+sampler2D Ghosts : register(s2);       // for each cell, the name of the cell it is the copy of (water_under_cover.h AvPxUnderCover_GhostSources); under 0 for none
 
 float4 Ask : register(c1);             // x: 1 to write the ghosts (with the ghosts written into the read picture this frame, so the two pictures name the same cells)
 
@@ -33,13 +33,18 @@ float SentSound(float sent)
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 cell = floor(pixel);   // the cell's texel in the tall picture
-    float sheet = SheetOf(cell.y), z = cell.y - sheet * Tall.x;
-    bool ghost = Ask.x > 0.5f && CardGhostAt(Cells, Next, cell, sheet, z);
-    bool has = ghost || tex2Dlod(Cells, AtTexel(cell)).r > 0.5f;
-    float4 mine = tex2Dlod(Sent, AtTexel(cell)), theirs = tex2Dlod(Sent, AtTexel(float2(cell.x, z)));
+    float4 at = AtTexel(cell);
+    float source = tex2Dlod(Ghosts, at).r;
+    float2 from = TexelNamed(source);
+    bool named = IsNamed(source, from);
+    float2 its = named ? from : float2(0.0f, 0.0f);
+    float ground = tex2Dlod(Cells, at).r;
+    // (the very test of the read pass's ghost: asked, named, no ground here, a ground there)
+    bool ghost = Ask.x > 0.5f && named && ground < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
+    bool has = ghost || ground > 0.5f;   // (an empty row's cell has no ground and no source: nothing)
+    float4 mine = tex2Dlod(Sent, at), theirs = tex2Dlod(Sent, AtTexel(its));
     float4 sent = ghost ? theirs : mine;
     float2 net = float2(SentSound(sent.x) - SentSound(sent.y), SentSound(sent.z) - SentSound(sent.w));
 
-    // (an empty row between two sheets is no cell: nothing)
-    return (has && z < Size.y - 0.5f) ? float4(net, 0.0f, 0.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+    return has ? float4(net, 0.0f, 0.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
 }

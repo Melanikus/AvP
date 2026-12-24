@@ -16,12 +16,13 @@
 // A cell with no ground on the sheet, and every cell when it is not asked (snow; water with no table), says 1. The picture it is written into has four numbers
 // a texel then; written into a picture of one number it is simply not kept, and a reader finds 1 there (a card's own rule for a number a picture does not have).
 //
-// THE THIRD NUMBER, ON A SHEET AFTER THE FIRST ONLY: A GHOST (2026-12-23; snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS says what it is for). In the second
-// ring, when asked (Ring.z 1), a cell with NO ground on its sheet whose cell on the FIRST sheet has one, and is paired by the first sheet's table with a place
-// of this cell's sheet (a way in, a fall's top), is written as that first-sheet cell's copy: the water and the second number the first sheet's own pixel
-// writes in this same draw (its water as the first ring left it, and Stands worked out for it here: the same sums from the same pictures, so the same
-// numbers), and 0.5 for the third number (a picture of one number reads 1 there, which is no ghost). Every other cell's third number is 0. Nothing else reads
-// a ghost: the steps of the water never see this picture.
+// THE THIRD NUMBER: A GHOST (2026-12-23; snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS says what it is for). In the second ring, when asked (Ring.z 1), a
+// cell with NO ground on its sheet that the game NAMES A SOURCE for (water_under_cover.h AvPxUnderCover_GhostSources: a floor of another sheet at that same
+// cell, paired with a floor of this cell's sheet: a way in, a fall's top) is written as that source's copy: the water and the second number the source's own
+// pixel writes in this same draw (its water as the first ring left it, and Stands worked out for it here: the same sums from the same pictures, so the same
+// numbers), and 0.5 for the third number (a picture of one number reads 1 there, which is no ghost). Every other cell's third number is 0. Nothing else
+// reads a ghost: the steps of the water never see this picture. The source is the game's to find, once (until 2026-12-24 this pass searched for it, a second
+// sheet's cell copying the first sheet's); the card still looks that the cell has no ground and the source has one.
 //
 // EVERY SHEET IN ONE DRAW (snowCard.fxh THE TALL PICTURE): the rings are carried over each sheet's own cells. An empty row between two sheets is never given
 // (the first ring writes -1 there, the second no water), so no sheet's ring takes anything from another's.
@@ -29,9 +30,10 @@
 #include "snowCard.fxh"
 
 sampler2D From : register(s0);    // the first pass: the snow, mm; the second: the first pass's picture
-sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); a: the cell's ground y (the second number reads it)
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); b: the most it holds (under nothing: an empty row's cell); a: the cell's ground y (the second number reads it)
 sampler2D Water : register(s2);   // THE SECOND NUMBER: the water as it stands, mm
 sampler2D Next : register(s3);    // the table of neighbours (snowCardFlux.psh): the place this one's water passes to on each side, whichever sheet it is on; under 0 for none
+sampler2D Ghosts : register(s4);  // THE THIRD NUMBER: for each cell, the name of the cell it is the copy of; under 0 for none
 
 float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours); z: 1 to write the ghosts (the second pass, into a picture of four numbers)
 
@@ -79,29 +81,31 @@ bool Given(float2 cell, out float value)
     return (Ring.x < 0.5f) ? (tex2Dlod(Cells, at).r > 0.5f) : (value >= 0.0f);
 }
 
-// whether cell is a ghost, and what it is written as: the top of this file (sheet, z: its sheet and its z on it)
-bool Ghost(float2 cell, float sheet, float z, out float4 copy)
+// whether cell is a ghost, and what it is written as: the top of this file
+bool Ghost(float2 cell, out float4 copy)
 {
-    float2 onTheFirst = float2(cell.x, z);
-    float water = max(Sound(tex2Dlod(From, AtTexel(onTheFirst)).r), 0.0f), stands = saturate(SoundOr(Stands(onTheFirst), 1.0f));
+    float source = tex2Dlod(Ghosts, AtTexel(cell)).r;
+    float2 from = TexelNamed(source);
+    bool named = IsNamed(source, from);
+    float2 its = named ? from : float2(0.0f, 0.0f);
+    float water = max(Sound(tex2Dlod(From, AtTexel(its)).r), 0.0f), stands = saturate(SoundOr(Stands(its), 1.0f));
     copy = float4(water, stands, 0.5f, 0.0f);
-    // (which cells are ghosts is one test for every pass that writes one: snowCard.fxh CardGhostAt)
-    return Ring.x > 0.5f && Ring.z > 0.5f && CardGhostAt(Cells, Next, cell, sheet, z);
+    // (the game names the source; the card looks that this cell has no ground of its own and the source has one)
+    return Ring.x > 0.5f && Ring.z > 0.5f && named && tex2Dlod(Cells, AtTexel(cell)).r < 0.5f && tex2Dlod(Cells, AtTexel(its)).r > 0.5f;
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 cell = floor(pixel);   // the cell's texel in the tall picture
-    float sheet = SheetOf(cell.y), z = cell.y - sheet * Tall.x;
     float own;
     float4 copy;
 
-    if (z > Size.y - 0.5f)   // an empty row between two sheets: no cell, and never given
+    if (tex2Dlod(Cells, AtTexel(cell)).b < 0.0f)   // an empty row between two sheets (its mark: snowCard.fxh): no cell, and never given
     {
         return float4((Ring.x < 0.5f) ? -1.0f : 0.0f, 1.0f, 0.0f, 0.0f);
     }
 
-    if (Ghost(cell, sheet, z, copy))
+    if (Ghost(cell, copy))
     {
         return copy;
     }

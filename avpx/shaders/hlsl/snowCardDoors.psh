@@ -5,29 +5,38 @@
 // rain over them falls on through. So while a door is open (under half shut, the rain's own line: rain.vsh), in each step, after the falls:
 //   the cell UNDER each of its faces takes the water standing on the face, and the face's cell loses it.
 // ONE DRAW over the tall picture (snowCard.fxh), into a picture of its own: the face's pixel and the pixel under it read the same two texels of the water as it
-// stood after the fall and work out the same amount by the same instructions (what falls is worked out before the pixel's sheet is looked at; the sheet only
-// says whether it is taken off or added), so what one loses the other gets: nothing is made or lost. The cell under is filled no further than the most a cell holds (its cells' third number, as every pass holds a cell): what
+// stood after the fall and work out the same amount by the same instructions (what falls is worked out first; which of the two the pixel is only says
+// whether it is taken off or added), so what one loses the other gets: nothing is made or lost. WHICH TWO CELLS is the game's to say: each of them is sent
+// the other's NAME (with a sheet a floor, a door's face and the floor under it lie on whichever sheets their floors have). The card looks that the two name
+// EACH OTHER, the one as the face and the other as the cell under it, with the same door: a pair named one way only would make or lose water. The cell under is filled no further than the most a cell holds (its cells' third number, as every pass holds a cell): what
 // would not fit stays on the face for the next step. (Taken without that hold, the next step's fall would have cut it to the most and the rest would be lost.)
 // A hole lets go at once: no pipe's speed holds it. The roof's own pipes go on feeding the emptied cells, so the roof drains through the open door.
-// Which cells: a picture sent once a level (DoorOf: the door's number where a door's moving face is the cell's ground under the sky and the cell has a ground
-// under it; else 0). How shut each door is comes every frame, as the rain gets it.
+// Which cells: a picture sent once a level (DoorOf, below). How shut each door is comes every frame, as the rain gets it.
 
 #include "snowCard.fxh"
 
-sampler2D Fallen : register(s0);   // every sheet's water after the step's fall, mm, a texel a cell: the first sheet's (the one a door's faces lie on) and the second's (the ground UNDER them)
-sampler2D DoorOf : register(s1);   // one number a cell, on the first sheet's rows: the door (1 to 32) whose face is the cell's ground under the sky with a ground under it; 0 for none
-sampler2D Cells  : register(s2);   // b: the most a cell holds, mm
+sampler2D Fallen : register(s0);   // every sheet's water after the step's fall, mm, a texel a cell
+sampler2D DoorOf : register(s1);   // for a cell of a door: r: the door (1 to 32); g: the NAME of the other cell of the two; b: 1 this cell is the door's face (it gives), 2 the cell under it (it takes). Every other cell: 0, none, 0
+sampler2D Cells  : register(s2);   // b: the most a cell holds, mm (under nothing: an empty row's cell)
 float4 Doors[32] : register(c1);   // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); door d is Doors[d - 1]
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 cell = floor(pixel);   // the cell's texel in the tall picture
-    float sheet = SheetOf(cell.y), z = cell.y - sheet * Tall.x;
-    float4 face = AtTexel(float2(cell.x, z)), below = AtTexel(float2(cell.x, z + Tall.x));   // the door's face on the first sheet, and the ground under it on the second
-    float door = floor(tex2Dlod(DoorOf, face).r + 0.5f);
-    float under = max(tex2Dlod(Fallen, below).r, 0.0f);
-    float onTop = max(tex2Dlod(Fallen, face).r, 0.0f);
-    float mine = max(tex2Dlod(Fallen, AtTexel(cell)).r, 0.0f);
+    float4 at = AtTexel(cell);
+    float4 said = tex2Dlod(DoorOf, at);
+    float door = floor(said.r + 0.5f);
+    float2 other = TexelNamed(said.g);
+    bool named = IsNamed(said.g, other);
+    float4 there = AtTexel(named ? other : float2(0.0f, 0.0f));
+    float4 back = tex2Dlod(DoorOf, there);
+    bool isFace = abs(said.b - 1.0f) < 0.25f, isUnder = abs(said.b - 2.0f) < 0.25f;
+    // THE TWO NAME EACH OTHER: the other cell's name is this cell, its door is this door, and it is the other of the two kinds
+    bool paired = named && (isFace || isUnder) && abs(back.g - (cell.y * kNameAcross + cell.x)) < 0.25f && abs(floor(back.r + 0.5f) - door) < 0.25f
+        && abs(back.b - (isFace ? 2.0f : 1.0f)) < 0.25f;
+    float mine = max(tex2Dlod(Fallen, at).r, 0.0f), theirs = max(tex2Dlod(Fallen, there).r, 0.0f);
+    float onTop = isFace ? mine : theirs, under = isFace ? theirs : mine;
+    float most = isFace ? tex2Dlod(Cells, there).b : tex2Dlod(Cells, at).b;   // the most the cell UNDER holds
 
     // how shut this cell's door is: every slot looked at in turn (a pixel shader cannot pick a register by a number); a cell with no door, or a number that is
     // no door of the 32, reads as shut
@@ -38,13 +47,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         shut = abs(door - (float)(d + 1)) < 0.5f ? Doors[d].x : shut;
     }
 
-    // (an empty row between two sheets is no cell; with one sheet there is no ground under a door)
-    float open = (shut < 0.5f && z < Size.y - 0.5f && Tall.y > 1.5f) ? 1.0f : 0.0f;
+    float open = (shut < 0.5f && paired) ? 1.0f : 0.0f;
     // what falls: all that stands on the face, no more than the cell under has room for
-    float falls = open * min(onTop, max(tex2Dlod(Cells, below).b - under, 0.0f));
-    // the face gives it, the cell under takes it; any other cell (an empty row's, a later sheet's) keeps its own
-    float water = (open > 0.5f && sheet < 1.5f) ? (sheet < 0.5f ? onTop - falls : under + falls) : mine;
+    float falls = open * min(onTop, max(most - under, 0.0f));
+    // the face gives it, the cell under takes it; every other cell keeps its own
+    float water = open > 0.5f ? (isFace ? onTop - falls : under + falls) : mine;
 
     // (a value that is no number reads as none: snowSound.fxh; an empty row's cell holds nothing)
-    return float4(z < Size.y - 0.5f ? max(Sound(water), 0.0f) : 0.0f, 0.0f, 0.0f, 0.0f);
+    return float4(tex2Dlod(Cells, at).b < 0.0f ? 0.0f : max(Sound(water), 0.0f), 0.0f, 0.0f, 0.0f);
 }

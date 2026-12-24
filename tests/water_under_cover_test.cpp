@@ -408,8 +408,10 @@ int main()
 		{
 			std::string const doors = ReadSourceFile("avpx/shaders/hlsl/snowCardDoors.psh");
 
-			Check(OnceEachInOrder(doors, { "float falls = open * min(onTop, max(tex2Dlod(Cells, below).b - under, 0.0f));", "float water = (open > 0.5f && sheet < 1.5f) ? (sheet < 0.5f ? onTop - falls : under + falls) : mine;" }),
-				"what falls is worked out once, before the pixel's sheet is looked at: the face gives the very amount the cell under it takes");
+			Check(OnceEachInOrder(doors, { "float falls = open * min(onTop, max(most - under, 0.0f));", "float water = open > 0.5f ? (isFace ? onTop - falls : under + falls) : mine;" }),
+				"what falls is worked out once, before the pixel is asked which of the two it is: the face gives the very amount the cell under it takes");
+			Check(OnceEachInOrder(doors, { "bool paired = named && (isFace || isUnder) && abs(back.g - (cell.y * kNameAcross + cell.x)) < 0.25f && abs(floor(back.r + 0.5f) - door) < 0.25f", "float open = (shut < 0.5f && paired) ? 1.0f : 0.0f;" }),
+				"and nothing falls unless the two cells name each other, the one as the face and the other as the cell under it, with the same door");
 		}
 		Check(doorsFall.find("card.state") == std::string::npos && doorsFall.find("card.read") == std::string::npos, "it writes into pictures of its own: a draw that fails leaves each sheet's kept water, and what the drawing reads, as they were");
 	}
@@ -459,8 +461,8 @@ int main()
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh");
 		std::string const pipe = Between(flux, "            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;\n", "\n        amount = Sound(amount);");
 		Check(!pipe.empty(), "the pipe's sums are there to read");
-		Check(OnceEachInOrder(pipe, { "bool underCover = cell.y >= Tall.x || next.y >= Tall.x;", "if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))" }),
-			"a pair with an end on a sheet under a cover (a row past the first sheet's) passes water whatever the step between its grounds; open ground keeps the limit");
+		Check(OnceEachInOrder(pipe, { "bool underCover = UnderCover(me.g) || UnderCover(other.g);", "if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))" }),
+			"a pair with an end under a cover (told by the cell's own share of the rain: none) passes water whatever the step between its grounds; open ground keeps the limit");
 		Check(OnceEachInOrder(pipe, { "|| underCover))", "float over = max(depth - max(0.0f, me.a - other.a), 0.0f);", "amount = min(amount, over * speed * Start.z / cellMm);" }),
 			"and inside it the low end still sends only what stands over the HIGH ground, by the two grounds themselves and not by the limit: a flooded room pushes nothing up a tall step until its pool has risen over it");
 		Check(OnceEachInOrder(pipe, { "float slope = saturate(max(drop, 0.0f) / cellMm);", "/ max(Flow.w, 0.001f), Start.w);" }), "the fall's speed is the friction's with the slope held at 1, held to the speed cap");
