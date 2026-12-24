@@ -1179,6 +1179,11 @@ IDirect3DTexture9 *AvPxSnowCard_Flow()
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn && card.flowMade) ? card.flow : nullptr;
 }
 
+IDirect3DTexture9 *AvPxSnowCard_Flux()
+{
+	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux : nullptr;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex)
 {
 	bool const there = AvPxSnowCard_On() && card.readMade && card.wavesStarted && card.waves[card.wavesNow] != nullptr;

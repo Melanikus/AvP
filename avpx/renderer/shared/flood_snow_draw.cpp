@@ -333,6 +333,12 @@ namespace
 	// THE GROUND UNDER COVER on the card (water; the source's underGround, made with the cut's): the second sheet's ground, put there again when the cut's version moves
 	LayerBuffer underGroundLayer;
 	unsigned underGroundOnCard = 0xFFFFFFFFu;
+	// THE ONE WATER SURFACE (flood_snow_view.h FloodSnowSource waterSurface): every floor of the level in one mesh, and beside its corners, as a second
+	// stream, what each reads of the water's field (FloodSnowWaterCorner). Made on the card with the cut's ground and at its version
+	LayerBuffer waterSurfaceLayer;
+	IDirect3DVertexBuffer9 *waterSurfaceRecords = nullptr;
+	unsigned waterSurfaceRecordsRoom = 0;   // records the buffer holds
+	unsigned waterSurfaceOnCard = 0xFFFFFFFFu;
 	bool toldNoCut = false;   // the cut was asked for but can't be drawn (said once)
 
 	bool WriteTrailMap(LPDIRECT3DDEVICE9 device, const FloodSnowTrailView &trail)
@@ -557,6 +563,16 @@ namespace
 		cutGroundOnCard = 0xFFFFFFFFu;
 		Release(underGroundLayer);
 		underGroundOnCard = 0xFFFFFFFFu;
+		Release(waterSurfaceLayer);
+
+		if (waterSurfaceRecords)
+		{
+			waterSurfaceRecords->Release();
+			waterSurfaceRecords = nullptr;
+		}
+
+		waterSurfaceRecordsRoom = 0;
+		waterSurfaceOnCard = 0xFFFFFFFFu;
 		groundWinding = 0.0f;
 		Release(strips);
 		Release(wallSnow);
@@ -1876,6 +1892,79 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			}
 
 			underGroundOnCard = source->cutGroundVersion;
+		}
+
+		// THE ONE WATER SURFACE, the same way and under the same checks (the source hands it over only whole: a record beside every corner). Its corners go to
+		// the card as any ground's; its records to a buffer of their own, as many as the corners, which the draw sets as the second stream
+		bool const haveSurface = source->waterSurface && source->waterSurfaceIndices && source->waterSurfaceRecords && source->waterSurfaceCorners >= 3
+			&& source->waterSurfaceCorners <= FloodSnow::Grid().groundVertices && source->waterSurfaceIndexCount >= 3 && source->waterSurfaceIndexCount % 3 == 0
+			&& source->waterSurfaceIndexCount <= FloodSnow::Grid().groundIndices;
+
+		if (waterSurfaceOnCard != source->cutGroundVersion || (haveSurface && (!waterSurfaceLayer.made || !waterSurfaceRecords)))
+		{
+			bool surfaceMade = false;
+
+			if (haveSurface)
+			{
+				FloodSnow::SnowMesh surface;
+				unsigned const count = (unsigned)source->waterSurfaceCorners;
+
+				surface.corners.assign(source->waterSurface, source->waterSurface + source->waterSurfaceCorners);
+				surface.indices.assign(source->waterSurfaceIndices, source->waterSurfaceIndices + source->waterSurfaceIndexCount);
+				surfaceMade = FillIndexed(device, waterSurfaceLayer, surface);
+
+				if (surfaceMade && (!waterSurfaceRecords || waterSurfaceRecordsRoom < count))
+				{
+					if (waterSurfaceRecords)
+					{
+						waterSurfaceRecords->Release();
+						waterSurfaceRecords = nullptr;
+					}
+
+					unsigned const room = count + count / 4u + 64u;
+
+					waterSurfaceRecordsRoom = 0;
+
+					if (SUCCEEDED(device->CreateVertexBuffer(room * (UINT)sizeof(FloodSnowWaterCorner), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &waterSurfaceRecords, NULL)))
+					{
+						waterSurfaceRecordsRoom = room;
+					}
+					else
+					{
+						waterSurfaceRecords = nullptr;
+					}
+				}
+
+				void *into = nullptr;
+
+				if (surfaceMade && waterSurfaceRecords && waterSurfaceRecordsRoom >= count && SUCCEEDED(waterSurfaceRecords->Lock(0, count * (UINT)sizeof(FloodSnowWaterCorner), &into, 0)) && into)
+				{
+					memcpy(into, source->waterSurfaceRecords, (size_t)count * sizeof(FloodSnowWaterCorner));
+					waterSurfaceRecords->Unlock();
+				}
+				else
+				{
+					surfaceMade = false;
+				}
+
+				failed = !surfaceMade || failed;
+			}
+
+			if (!surfaceMade)
+			{
+				// (none this level, or it could not be made on the card: the grounds a sheet are what is drawn)
+				Release(waterSurfaceLayer);
+
+				if (waterSurfaceRecords)
+				{
+					waterSurfaceRecords->Release();
+					waterSurfaceRecords = nullptr;
+				}
+
+				waterSurfaceRecordsRoom = 0;
+			}
+
+			waterSurfaceOnCard = source->cutGroundVersion;
 		}
 	}
 	else
@@ -3739,6 +3828,54 @@ void AvPxFloodSnow_DrawOnCard()
 				{
 					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
 					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
+
+					// THE ONE WATER SURFACE (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a
+					// covered+uncovered ground shader"). When the level has it (every floor in one mesh, a record beside each corner: flood_snow_view.h) and the card has
+					// what its corners read, ALL the water is this one draw, by its own shaders (waterSurface.vsh / .psh), and the grounds a sheet below are not drawn. A
+					// corner names the places it reads, so no sheet's rows are set here. The shaders keep the ground's own registers, so what this pass has sent stays
+					// as it is; three settings are the surface's own (c21 the tall pictures' size and the rows a sheet, c22 the map's place, c23 the step's numbers for
+					// the water on a face), its first vertex sampler is the flux, and the records are the second stream. (The developer's one-sheet word keeps the
+					// older draws: one mesh has no sheet to draw alone.)
+					IDirect3DTexture9 *const surfaceFlux = (water && depthFromCard && onlySheet < 0) ? AvPxSnowCard_Flux() : nullptr;
+					D3DSURFACE_DESC surfaceFluxSize;
+					bool const surfaceReady = surfaceFlux && groundCells && waterSurfaceLayer.made && waterSurfaceLayer.used >= 3 && waterSurfaceRecords
+						&& waterSurfaceOnCard == source->cutGroundVersion && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl && view.cellsX >= 1 && view.cellsZ >= 1
+						&& cardRowsAll >= 1 && SUCCEEDED(surfaceFlux->GetLevelDesc(0, &surfaceFluxSize)) && surfaceFluxSize.Width == (UINT)view.cellsX
+						&& surfaceFluxSize.Height == (UINT)cardRowsAll;
+
+					if (surfaceReady && d3d.waterSurfaceDecl->Set())
+					{
+						float const tallSize[4] = { 1.0f / (float)view.cellsX, 1.0f / (float)cardRowsAll, (float)(view.cellsZ + 1), 0.0f };   // (the rows a sheet: the map's cells along z and the empty row)
+						float const surfaceMapPlace[4] = { (float)view.originX, (float)view.originZ, (float)view.cellSize, 0.0f };
+						float const film[4] = { cardInputs.stepSeconds, cardInputs.fluxRoughness, cardInputs.fluxSpeedCap, 0.0f };
+						static bool toldSurface = false;
+
+						d3d.effectSystem->SetActive(d3d.waterSurfaceEffect);
+						device->SetVertexShaderConstantF(21, tallSize, 1);
+						device->SetVertexShaderConstantF(22, surfaceMapPlace, 1);
+						device->SetVertexShaderConstantF(23, film, 1);
+						device->SetTexture(D3DVERTEXTEXTURESAMPLER0, surfaceFlux);
+
+						if (SUCCEEDED(device->SetStreamSource(1, waterSurfaceRecords, 0, sizeof(FloodSnowWaterCorner))))
+						{
+							Draw(device, waterSurfaceLayer);
+						}
+
+						// (everything put back for what this pass draws next: no second stream, the map as the first vertex sampler, the ground's own corners and shaders)
+						device->SetStreamSource(1, NULL, 0, 0);
+						device->SetTexture(D3DVERTEXTEXTURESAMPLER0, m.second.map);
+						d3d.floodSnowDecl->Set();
+						d3d.effectSystem->SetActive(d3d.groundSnowEffect);
+
+						if (!toldSurface)
+						{
+							toldSurface = true;
+							LogString("AvPx water surface: ALL the water is drawn as ONE mesh by its own shaders (" + std::to_string(TrianglesOf(waterSurfaceLayer)) + " triangles in one draw), each corner reading the places it names; the grounds a sheet are not drawn (said once)");
+						}
+
+						TellPassOnce(kSnowPassGround, TrianglesOf(waterSurfaceLayer), "the ONE water surface: every floor of the level in one mesh, its water read at each corner from the places the corner names");
+						break;
+					}
 
 					if (onlySheet < 0 || onlySheet == 0)
 					{

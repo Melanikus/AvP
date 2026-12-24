@@ -147,6 +147,14 @@ struct FloodSnowSource
 	int underGroundIndexCount;
 	int underSheetCount;                        // the later sheets' ranges of those indices: one entry a sheet, sheet 0's (the first's) empty; 0 when there is no under ground. Each range lies inside the indices, three to a triangle
 	const struct FloodSnowSheetRange *underSheets;
+	// THE ONE WATER SURFACE (snow_area.h AvPxWaterSurfaceCorners): every floor of the level in one mesh, made with the cut's ground when the card's material is
+	// water and the level's floors are made; null when it is not. The records lie beside the corners one for one (as many of them): what each corner reads of the
+	// water's field. Whole together or not at all: the corners, the indices (three a triangle, each under waterSurfaceCorners) and the records
+	const struct FloodSnowCorner *waterSurface;
+	int waterSurfaceCorners;
+	const uint32_t *waterSurfaceIndices;
+	int waterSurfaceIndexCount;
+	const struct FloodSnowWaterCorner *waterSurfaceRecords;
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer

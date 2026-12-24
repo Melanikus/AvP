@@ -42,6 +42,11 @@ IDirect3DTexture9 *AvPxSnowCard_Cells();
 // unless the card has water with momentum this level and made the picture this frame; then the water is drawn all still. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_Flow();
 
+// THE WATER'S FLUX ITSELF, for the one water surface's corners (waterSurface.vsh, which reads it by a place's name): the tall picture the step keeps of what each
+// place SENT toward its four sides in the last step (snowCardFlux.psh: mm of depth a step toward +x, -x, +z, -z; four numbers, read without filtering). Null unless
+// the card has water with momentum this level and has stepped it. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Flux();
+
 // THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh): a fine picture round the player (AvPxBuildUpCardInputs says where: wavesOriginX, wavesOriginZ, wavesSize texels of
 // kAvPxTrailCell), x how far the water's surface stands off its level there (mm, up is more), y how fast that changes. *smooth: whether the card blends it between texels (else it
 // is to be read by the nearest); *inVertex: whether a vertex shader can read it. Null when there are none (not water, the card refused, or not stepped yet). Never read back.

@@ -131,6 +131,17 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.floodSnowDecl->Create();
 
+	// the one water surface (2026-12-24): the same corner as stream 0, and beside it as stream 1 what the corner reads of the water's field (flood_snow_view.h
+	// FloodSnowWaterCorner: four names, two shares and the way out of a face, and the corner's kind; waterSurface.vsh's TEXCOORD2, 3 and 4)
+	d3d.waterSurfaceDecl = new VertexDeclaration;
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 3);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT1, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 4);
+	d3d.waterSurfaceDecl->Create();
+
 	// the dusty stream's curtains (2026-12-23): six float4s a corner (flood_snow_draw.cpp CurtainCorner says what each holds)
 	d3d.snowCurtainDecl = new VertexDeclaration;
 	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
@@ -243,6 +254,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	Underwater_LoadEffect();
 	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnowWater.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
 	d3d.groundSnowEffect = d3d.effectSystem->Add("groundsnow", "floodSnowGround.vsh", "floodSnowSnow.psh", d3d.floodSnowDecl);
+	d3d.waterSurfaceEffect = d3d.effectSystem->Add("watersurface", "waterSurface.vsh", "waterSurface.psh", d3d.waterSurfaceDecl);   // the one water surface (a folder without them: the grounds a sheet are drawn, as before)
 	d3d.drapeEffect = d3d.effectSystem->Add("drape", "floodSnowCornice.vsh", "floodSnowCornice.psh", d3d.floodSnowDecl);   // the snow's cornice over a roof's edge
 	d3d.ballsEffect = d3d.effectSystem->Add("snowballs", "floodSnowBalls.vsh", "floodSnowBalls.psh", d3d.floodSnowDecl);   // the snow's balls along the edges (avpx_snow_balls.h)
 	d3d.skyVolumeEffect = d3d.effectSystem->Add("skyvolume", "floodSnowVolume.vsh", "floodSnowVolume.psh", d3d.floodSnowDecl);   // the sky's shadow volumes, for the snow's cover by the stencil (snow_cover.h)
