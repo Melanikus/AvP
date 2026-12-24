@@ -2,7 +2,8 @@
 // over a yard, a floor that goes on, a step up, a bend, a floor with no ground under its edge) are given to the header, and what it adds is checked: which
 // open edges are brinks; a column under each brink corner, shared where two brink edges meet; every foot on its landing's ground; the rows' heights; the
 // sheet's front toward the low side whichever way the ground is wound; the way out at every corner; the caps; and a mesh that is not sound (a place that is
-// no number, an index past the corners, an edge of no length). Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this with the game's own /O2
+// no number, an index past the corners, an edge of no length). And THE RISERS, made of the same rows: a stair's, a tall wall's, two that share an end, an end
+// the builder made one, two edges that cross, the caps, and a list that is not sound. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this with the game's own /O2
 // /fp:fast, and the program gives back a non-zero result if any check failed. It runs none of the game.
 
 #include <math.h>
@@ -194,8 +195,285 @@ static std::vector<Floor> PlatformAndYard()
 	return { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f }, { -10000.0f, -10000.0f, 12000.0f, 12000.0f, 3000.0f } };
 }
 
+// Two floors with a step between them: the high one (y 0) from x 0 to 1000, the low one (drop under it; y grows down) from 1000 to 2000, both z 0 to 1000
+static Mesh Step(float drop, bool positive)
+{
+	Mesh m;
+
+	AddRectangle(&m, 0.0f, 0.0f, 1000.0f, 1000.0f, 0.0f, positive);
+	AddRectangle(&m, 1000.0f, 0.0f, 2000.0f, 1000.0f, drop, positive);
+	return m;
+}
+
+// The mesh's risers, as the ground's builder pairs them: two open edges whose ends lie on one another seen from above, the first of the pair in its
+// triangle's order. fromLow: the pair is told starting from its LOW edge (the builder finds whichever comes first)
+static std::vector<AvPxFacesRiser> Pairs(Mesh const &m, bool fromLow)
+{
+	std::vector<Edge> const open = OpenEdges(m);
+	std::vector<AvPxFacesRiser> pairs;
+	auto const over = [&](uint32_t a, uint32_t b) { return m.corners[a].x == m.corners[b].x && m.corners[a].z == m.corners[b].z; };
+
+	for (size_t i = 0; i < open.size(); i++)
+	{
+		for (size_t j = 0; j < open.size(); j++)
+		{
+			bool const iIsLow = m.corners[open[i].a].y > m.corners[open[j].a].y;
+
+			if (i == j || iIsLow != fromLow || m.corners[open[i].a].y == m.corners[open[j].a].y)
+			{
+				continue;
+			}
+
+			if (over(open[i].a, open[j].a) && over(open[i].b, open[j].b))
+			{
+				pairs.push_back({ open[i].a, open[i].b, open[j].a, open[j].b });
+			}
+			else if (over(open[i].a, open[j].b) && over(open[i].b, open[j].a))
+			{
+				pairs.push_back({ open[i].a, open[i].b, open[j].b, open[j].a });
+			}
+		}
+	}
+
+	return pairs;
+}
+
+struct MadeRisers
+{
+	Mesh mesh;
+	std::vector<AvPxFallCorner> rows;
+	AvPxFacesStats stats;
+	size_t cornersBefore = 0, indicesBefore = 0;
+};
+
+static MadeRisers Risers(Mesh mesh, std::vector<AvPxFacesRiser> const &pairs, size_t mostCorners = 100000, size_t mostIndices = 100000)
+{
+	MadeRisers made;
+
+	made.mesh = mesh;
+	made.cornersBefore = mesh.corners.size();
+	made.indicesBefore = mesh.indices.size();
+	AvPxFaces_AddRisers(&made.mesh.corners, &made.mesh.indices, pairs, mostCorners, mostIndices, &made.rows, &made.stats);
+	return made;
+}
+
+// Every stretch between two corners that follow one another down an end of a riser is the side of at least one triangle made: nothing is skipped along an end
+static bool EveryStretchHasATriangle(MadeRisers const &made, std::vector<uint32_t> const &chain)
+{
+	bool all = true;
+
+	for (size_t k = 0; k + 1 < chain.size(); k++)
+	{
+		bool found = false;
+
+		for (size_t t = made.indicesBefore; t + 2 < made.mesh.indices.size(); t += 3)
+		{
+			for (size_t e = 0; e < 3; e++)
+			{
+				uint32_t const a = made.mesh.indices[t + e], b = made.mesh.indices[t + (e + 1) % 3];
+
+				found = found || (a == chain[k] && b == chain[k + 1]) || (b == chain[k] && a == chain[k + 1]);
+			}
+		}
+
+		all = all && found;
+	}
+
+	return all;
+}
+
+static void RiserRows()
+{
+	printf("a riser is a fall with its wall\n");
+
+	for (int variant = 0; variant < 4; variant++)
+	{
+		bool const positive = (variant & 1) == 0, fromLow = (variant & 2) != 0;
+		std::string const which = std::string(positive ? "" : " (the ground wound the other way)") + (fromLow ? " (the pair told from its low edge)" : "");
+		Mesh const step = Step(150.0f, positive);
+		std::vector<AvPxFacesRiser> const pairs = Pairs(step, fromLow);
+		MadeRisers const made = Risers(step, pairs);
+
+		Check(pairs.size() == 1 && made.stats.risers == 1 && made.stats.riserColumns == 2 && made.stats.riserCorners == 2 && made.rows.size() == 2 && made.mesh.corners.size() == made.cornersBefore + 2,
+		      "a stair's riser of 150 mm: one riser, a column an end, one row a column" + which);
+		Check(made.stats.riserTriangles == 4 && made.mesh.indices.size() == made.indicesBefore + 12, "four triangles: the face, and the stretch from its last row to the low floor's own corners" + which);
+
+		bool rows = true;
+
+		for (AvPxFallCorner const &row : made.rows)
+		{
+			Corner const &hung = made.mesh.corners[row.corner], &brink = made.mesh.corners[row.brink], &foot = made.mesh.corners[row.foot < made.mesh.corners.size() ? row.foot : 0];
+
+			rows = rows && row.foot < made.cornersBefore && row.brink < made.cornersBefore && brink.y == 0.0f && foot.y == 150.0f && brink.x == 1000.0f && foot.x == 1000.0f && brink.z == foot.z &&
+			       hung.x == foot.x && hung.y == foot.y && hung.z == foot.z && hung.mark == brink.mark && row.below == 150.0f && row.hasWall && row.landPlace == -1 && row.landY == 150.0f;
+		}
+
+		Check(rows, "each row hangs under the HIGH floor's corner (a copy of it), rests at the low floor's corner's own place, 150 mm under, and knows that corner as its foot" + which);
+
+		std::vector<float> outX, outZ;
+		AvPxFacesStats ways;
+
+		AvPxFaces_WaysOut(made.mesh.corners, made.mesh.indices, positive ? 1.0f : -1.0f, &outX, &outZ, &ways);
+
+		bool toTheLowSide = true;
+
+		for (AvPxFallCorner const &row : made.rows)
+		{
+			toTheLowSide = toTheLowSide && fabsf(outX[row.corner] - 1.0f) < 0.001f && fabsf(outZ[row.corner]) < 0.001f && fabsf(outX[row.brink] - 1.0f) < 0.001f && fabsf(outZ[row.brink]) < 0.001f;
+		}
+
+		Check(ways.faceTriangles == 2 && toTheLowSide, "the face's front is toward the low side: the way out of its rows and of its brink's corners looks to the low floor, upright" + which);
+	}
+
+	{
+		// the rows by the drop: one for each 250 mm of equal times, six at most, none within the least drop
+		float const drops[12] = { 4.0f, 5.0f, 150.0f, 250.0f, 251.0f, 1000.0f, 1001.0f, 2250.0f, 3000.0f, 6250.0f, 6251.0f, 30000.0f };
+		int const rowsExpected[12] = { 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 6 };
+		bool counts = true;
+		std::string got;
+
+		for (int k = 0; k < 12; k++)
+		{
+			Mesh const step = Step(drops[k], true);
+			MadeRisers const made = Risers(step, Pairs(step, false));
+
+			counts = counts && made.stats.risers == 1 && (int)made.rows.size() == 2 * rowsExpected[k] && made.stats.riserTriangles == 2 * (rowsExpected[k] + 1) &&
+			         made.stats.riserEndsLevel == (rowsExpected[k] == 0 ? 2 : 0);
+			got += " " + std::to_string(made.rows.size() / 2);
+		}
+
+		Check(counts, "the rows an end has, for drops of 4, 5, 150, 250, 251, 1000, 1001, 2250, 3000, 6250, 6251 mm and 30 m: 0 1 1 1 2 2 3 3 4 5 6 6 (got" + got + "); two triangles a stretch");
+
+		Mesh const wall = Step(3000.0f, true);
+		MadeRisers const made = Risers(wall, Pairs(wall, false));
+		bool squares = made.rows.size() == 8;
+		float const heights[4] = { 187.5f, 750.0f, 1687.5f, 3000.0f };
+
+		for (size_t k = 0; squares && k < made.rows.size(); k++)
+		{
+			squares = fabsf(made.rows[k].below - heights[k % 4]) < 0.01f && fabsf(made.mesh.corners[made.rows[k].corner].y - heights[k % 4]) < 0.01f && made.mesh.corners[made.rows[k].corner].x == 1000.0f;
+		}
+
+		Check(squares, "a wall of 3 m: its rows lie 187.5, 750, 1687.5 and 3000 mm under the brink (equal times of the fall), plumb under it");
+	}
+
+	{
+		// corners only: the maker reads the list and the corners, no triangle of the floors
+		Mesh m;
+
+		m.corners = { { 1000.0f, 0.0f, 0.0f, 1 }, { 1000.0f, 0.0f, 1000.0f, 2 }, { 1000.0f, 0.0f, 2000.0f, 3 }, { 1000.0f, 150.0f, 0.0f, 4 }, { 1000.0f, 150.0f, 1000.0f, 5 }, { 1000.0f, 150.0f, 2000.0f, 6 } };
+
+		MadeRisers const two = Risers(m, { { 0, 1, 3, 4 }, { 1, 2, 4, 5 } });
+
+		Check(two.stats.risers == 2 && two.stats.riserColumns == 3 && two.stats.riserCorners == 3 && two.stats.riserTriangles == 8,
+		      "two risers that meet at an end share that end's column, rows and all: three columns, three rows, eight triangles");
+		Check(EveryStretchHasATriangle(two, { 1, two.rows.size() > 1 ? two.rows[1].corner : 0, 4 }) && two.rows.size() == 3 && two.rows[1].brink == 1 && two.rows[1].foot == 4,
+		      "and both risers' triangles run along the shared column's own corners");
+
+		MadeRisers const one = Risers(m, { { 0, 1, 0, 4 } });
+
+		Check(one.stats.risers == 1 && one.stats.riserColumns == 1 && one.stats.riserCorners == 1 && one.stats.riserTriangles == 2 && one.rows.size() == 1 && one.rows[0].brink == 1 && one.rows[0].foot == 4,
+		      "an end the builder made one corner has no column: the face is the other end's column fanned from it, two triangles");
+
+		// two edges that cross: at one end the first edge is the higher, at the other the second
+		Mesh x;
+
+		x.corners = { { 0.0f, 0.0f, 0.0f, 1 }, { 0.0f, 300.0f, 1000.0f, 2 }, { 0.0f, 300.0f, 0.0f, 3 }, { 0.0f, 0.0f, 1000.0f, 4 } };
+
+		MadeRisers const crossed = Risers(x, { { 0, 1, 2, 3 } });
+
+		Check(crossed.stats.risers == 1 && crossed.rows.size() == 4 && crossed.rows[0].brink == 0 && crossed.rows[0].foot == 2 && crossed.rows[2].brink == 3 && crossed.rows[2].foot == 1 &&
+		      crossed.mesh.corners[crossed.rows[2].corner].mark == 4,
+		      "two edges that cross: each end's rows hang under whichever corner is the higher THERE");
+
+		// an end 150 mm tall and an end 600 mm tall: one row and two, and every stretch of both ends is a triangle's side
+		Mesh ramp;
+
+		ramp.corners = { { 0.0f, 0.0f, 0.0f, 1 }, { 0.0f, 0.0f, 1000.0f, 2 }, { 0.0f, 150.0f, 0.0f, 3 }, { 0.0f, 600.0f, 1000.0f, 4 } };
+
+		MadeRisers const sloped = Risers(ramp, { { 0, 1, 2, 3 } });
+
+		Check(sloped.stats.risers == 1 && sloped.rows.size() == 3 && sloped.stats.riserTriangles == 5 && sloped.rows[0].below == 150.0f && sloped.rows[1].below == 150.0f && sloped.rows[2].below == 600.0f,
+		      "a riser 150 mm tall at one end and 600 at the other: one row and two (150; 150 and 600 mm under), five triangles");
+		Check(sloped.rows.size() == 3 && EveryStretchHasATriangle(sloped, { 0, sloped.rows[0].corner, 2 }) && EveryStretchHasATriangle(sloped, { 1, sloped.rows[1].corner, sloped.rows[2].corner, 3 }),
+		      "and every stretch down both ends is a triangle's side: no corner of an end is passed over");
+
+		// the caps: asked before anything of the riser is made
+		MadeRisers const noCorners = Risers(m, { { 0, 1, 3, 4 } }, m.corners.size() + 1), noIndices = Risers(m, { { 0, 1, 3, 4 } }, 100000, 41);
+
+		Check(noCorners.stats.risersCapped == 1 && noCorners.stats.risers == 0 && noCorners.mesh.corners.size() == m.corners.size() && noCorners.mesh.indices.empty() && noCorners.rows.empty(),
+		      "room for one corner where the riser needs two: it is left with no face and counted, and nothing of it is made");
+		Check(noIndices.stats.risersCapped == 1 && noIndices.mesh.corners.size() == m.corners.size() && noIndices.mesh.indices.empty() && Risers(m, { { 0, 1, 3, 4 } }, 100000, 42).stats.risers == 1,
+		      "room for 41 indices where a riser may need 42: left and counted, nothing made; with 42 it is made");
+
+		// a list that is not sound (Tao 3: the pairs come from a level's own polygons)
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+
+		Mesh broken = m;
+
+		broken.corners[4].y = none;
+
+		MadeRisers const bad = Risers(m, { { 0, 99, 3, 4 }, { 0, 1, 3, 99 }, { 0, 0, 3, 4 }, { 0, 1, 4, 4 }, { 0, 1, 0, 1 } }), badPlace = Risers(broken, { { 0, 1, 3, 4 } });
+
+		Check(bad.stats.risersRefused == 5 && bad.stats.risers == 0 && bad.mesh.corners.size() == m.corners.size() && bad.mesh.indices.empty(),
+		      "an index past the corners, an edge of one corner, a pair that is one edge twice: each refused and counted, nothing made");
+		Check(badPlace.stats.risersRefused == 1 && badPlace.mesh.corners.size() == m.corners.size() && badPlace.mesh.indices.empty(), "a corner whose height is no number: refused, nothing made");
+
+		AvPxFacesStats stats;
+		std::vector<AvPxFallCorner> rows;
+
+		AvPxFaces_AddRisers<Corner>(nullptr, &broken.indices, {}, 10, 10, &rows, &stats);
+		AvPxFaces_AddRisers(&broken.corners, &broken.indices, { { 0, 1, 3, 4 } }, 100000, 100000, (std::vector<AvPxFallCorner> *)nullptr, &stats);
+		Check(broken.indices.empty() && stats.risers == 0, "nowhere to write: nothing is done");
+	}
+
+	{
+		// a riser's edges are no brink's: the falls are given the open edges less the risers'
+		Mesh const step = Step(150.0f, true);
+		std::vector<Floor> const floors = { { 0.0f, 0.0f, 1000.0f, 1000.0f, 0.0f }, { 1000.0f, 0.0f, 2000.0f, 1000.0f, 150.0f } };
+		std::vector<Edge> const open = OpenEdges(step);
+		long long taken = 0;
+		std::vector<Edge> const rest = AvPxFaces_OpenButRisers(open, Pairs(step, false), &taken);
+		auto const brinksOf = [&](std::vector<Edge> const &edges, long long *goOn)
+		{
+			Mesh mesh = step;
+			std::vector<AvPxFallCorner> falls;
+			std::vector<AvPxFacesNoBrink> noBrinks;
+			AvPxFacesStats stats;
+
+			AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, edges, [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
+			                   [&](uint32_t, uint32_t, float, float, float, AvPxFacesLanding *landing)
+			                   {
+				                   landing->place = 7;
+				                   landing->groundY = 150.0f;
+				                   return true;
+			                   },
+			                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &falls, &stats, &noBrinks);
+			*goOn = 0;
+
+			for (AvPxFacesNoBrink const &n : noBrinks)
+			{
+				*goOn += n.goesOn ? 1 : 0;
+			}
+
+			return stats.brinks;
+		};
+		long long goOnAll = 0, goOnRest = 0;
+		long long const brinksAll = brinksOf(open, &goOnAll), brinksRest = brinksOf(rest, &goOnRest);
+
+		Check(open.size() == 8 && taken == 2 && rest.size() == 6, "of a step's eight open edges, the riser's two are left out of what the falls are given");
+		Check(brinksAll == brinksRest + 1 && goOnAll == goOnRest + 1,
+		      "given them all, the falls take the riser's high edge for a brink and count its low edge as ground going on (the control); given the rest, neither");
+	}
+}
+
 int main()
 {
+	RiserRows();
+
 	printf("a platform over a yard: every edge is a brink\n");
 
 	for (int turn = 0; turn < 2; turn++)

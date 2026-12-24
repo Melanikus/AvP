@@ -16,8 +16,8 @@
 //      - THE WATER'S FIELD SENDS WATER OVER IT, to a place that lies lower by kAvPxFacesLeastDrop or more (the caller's answer, from the table of
 //        neighbours: water_under_cover.h). The level's shape alone hangs no fall: a floor's end at a wall's foot, at the level's own end, or over ground the
 //        field has no way to, is no brink, since no water ever goes over it. (Told by the shape alone, half of a level's falls fell into nothing.)
-//      Risers are not made here: two edges that lie on one another seen from above are joined by the ground's own step-joining before this is called
-//      (flood_snow_view.h JoinSteps, at any height for water), and are then no open edges.
+//      A riser's two edges are no brink's: the ground's builder pairs them (4, below), and the caller leaves them out of the open edges it gives here
+//      (AvPxFaces_OpenButRisers).
 //   2. A FALL hangs from each brink: a COLUMN of corners under each of the brink's corners (one column a corner, shared by the two brink edges that meet
 //      there, so the sheet goes on round a bend), kAvPxFacesRows rows down to the LANDING. The landing is THE PLACE THE FIELD SENDS THAT WATER TO, by name;
 //      the rows END on the level's own floor there: the highest floor under the column that lies within kAvPxFacesLandReach of that place's ground, or,
@@ -31,6 +31,17 @@
 //      a floor is never laid that steep), each added to its three corners by the ANGLE it has at that corner (a face is two or more triangles, and how many of them meet at a
 //      corner is the mesh's accident, not the face's): so a corner on two faces carries the way between them, and no list of "which
 //      corners are a face's" has to be kept in step with the mesh.
+//   4. A RISER IS A FALL WITH ITS WALL (ours, 2026-12-24; the intent: "Water on an upright face is what comes over its brink, at any height: never the depth
+//      of the pools above or under it."). Two open edges that lie on one another seen from above are a riser: a stair's, a kerb, and a roof's edge over
+//      the street's edge at the foot of its wall. The ground's builder finds the pairs (flood_snow_view.h JoinSteps) and hands them out. A face made of
+//      the two floors' own four corners gives its pixels the two floors' DEPTHS: on a tall wall, a wall of pool (seen in a run: a building's walls drawn
+//      as a metre of standing water, 164,000 pixels of it at one stand). So a riser is made here, of the same rows a fall has: under each end's higher
+//      corner a column of rows that read that corner's place (what comes over, and how far it has fallen), one row for each kAvPxFacesRowFall the
+//      water falls in equal times (the heights go by the square of the row, as a fall's), kAvPxFacesRows at most: a stair's riser has one. The last row
+//      rests at the lower corner's own place, and the column ENDS ON THAT LOWER CORNER ITSELF: the face's top and its foot are the two floors' own
+//      corners, so nothing can open along either, whatever the numbers are. A column is its END's: two risers that meet at an end share it, rows and
+//      all. Which corner is the higher is told at each end by the heights (two edges may cross). An end whose two corners are one has no column; one
+//      whose two lie within kAvPxFacesLeastDrop has no row. The triangles keep the order the builder's skirt had (front toward the low side).
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3): the mesh comes from a level's polygons. Every index is checked before it is used, an edge of no length makes no fall,
 // a place that is no number makes none (told by its bits: the game is built with /fp:fast), the falls stop at the caller's caps (counted, never silently),
@@ -51,7 +62,9 @@
 
 #include "real_numbers.h"
 
-int const kAvPxFacesRows = 6;                  // rows a fall has under its brink (ours: as the curtain it replaces)
+int const kAvPxFacesRows = 6;                  // rows a fall has under its brink (ours: as the curtain it replaces), and the most a riser's end has
+float const kAvPxFacesRowFall = 250.0f;        // mm, ours: a riser's end has a row for each stretch of time water takes to fall this far from rest (0.226 s), or part of one
+uint32_t const kAvPxFacesNoCorner = 0xFFFFFFFFu;
 float const kAvPxFacesProbe = 120.0f;          // mm, ours: how far out from a brink's edge the ground outside is asked for (past a film and a wall's thickness of skin, inside the next cell)
 float const kAvPxFacesUpReach = 3000.0f;       // mm, ours: ground outside an edge from this much OVER it down to its own height means the floor goes on or steps up there: no brink
 float const kAvPxFacesLeastDrop = 5.0f;        // mm: ground this much under an edge, or more, makes it a brink (the ground's own seam height: less is the same floor going on)
@@ -151,6 +164,14 @@ struct AvPxFallCorner
 	int32_t landPlace = -1;   // the place the field sends this water to (the caller's own number for it)
 	float landX = 0.0f, landY = 0.0f, landZ = 0.0f;   // where its column ends: a little way out from the brink's corner (where the floor was asked for), at the landing's floor
 	bool hasWall = false;     // a wall stands under the brink at this column (the water may cling to it)
+	uint32_t foot = kAvPxFacesNoCorner;   // a riser's row: the low floor's own corner its column ends on (its place is the landing's); a fall's row: none
+};
+
+// A RISER, as the ground's builder hands it out: two open edges of the mesh that lie on one another seen from above
+struct AvPxFacesRiser
+{
+	uint32_t ia = 0, ib = 0;   // one edge, in its triangle's order
+	uint32_t ja = 0, jb = 0;   // the other: ja lies under or over ia, jb under or over ib (the same corner as its partner where the builder made the two one)
 };
 
 struct AvPxFacesStats
@@ -167,6 +188,13 @@ struct AvPxFacesStats
 	long long capped = 0;           // brinks left with no fall for the caller's caps
 	long long refused = 0;          // edges left out for a place that is no number, an index past the corners, or no length
 	long long faceTriangles = 0;    // triangles told to be a face's when the ways out are worked out
+	long long risers = 0;           // risers made (AvPxFaces_AddRisers)
+	long long riserColumns = 0;     // their columns (one an end, shared by the risers that meet there)
+	long long riserCorners = 0;     // corners added for them
+	long long riserTriangles = 0;   // triangles added for them
+	long long riserEndsLevel = 0;   // their ends with no row: the two corners are one, or lie within kAvPxFacesLeastDrop
+	long long risersRefused = 0;    // risers left out for an index past the corners, an edge of one corner, or a place that is no number
+	long long risersCapped = 0;     // risers left with no face for the caller's caps
 };
 
 // THE FALLS. corners: the mesh's (anything with x, y, z as floats; a new corner is a copy of its brink's with its own place). indices: its triangles.
@@ -412,6 +440,225 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 			indices->insert(indices->end(), square, square + 6);
 			stats->triangles += 2;
 		}
+	}
+}
+
+// THE OPEN EDGES THAT ARE NO RISER'S: the mesh's open edges less both edges of every riser handed out, for AvPxFaces_AddFalls (a riser's high edge would
+// else be taken for a brink and get a fall as well, and its low edge counted as an edge the mesh did not close). taken (may be null): how many were left out
+template <class Edge>
+inline std::vector<Edge> AvPxFaces_OpenButRisers(std::vector<Edge> const &open, std::vector<AvPxFacesRiser> const &risers, long long *taken = nullptr)
+{
+	auto const keyOf = [](uint32_t a, uint32_t b) { return a < b ? ((uint64_t)a << 32) | (uint64_t)b : ((uint64_t)b << 32) | (uint64_t)a; };
+	std::unordered_map<uint64_t, bool> risersEdges;
+
+	for (AvPxFacesRiser const &r : risers)
+	{
+		risersEdges[keyOf(r.ia, r.ib)] = true;
+		risersEdges[keyOf(r.ja, r.jb)] = true;
+	}
+
+	std::vector<Edge> rest;
+	long long left = 0;
+
+	rest.reserve(open.size());
+
+	for (Edge const &o : open)
+	{
+		if (risersEdges.find(keyOf((uint32_t)o.a, (uint32_t)o.b)) != risersEdges.end())
+		{
+			left++;
+			continue;
+		}
+
+		rest.push_back(o);
+	}
+
+	if (taken)
+	{
+		*taken = left;
+	}
+
+	return rest;
+}
+
+// THE RISERS (4, at the top). corners, indices: the mesh, as the builder left it (call this BEFORE AvPxFaces_AddFalls: a riser's corners are corners of the
+// floors, never a fall's). risers: the pairs. rows: gets one AvPxFallCorner for each row made (brink: the end's higher corner; foot: its lower one; hasWall
+// true: a riser has its wall by what it is; landPlace -1: the caller names the landing by the foot's own place). mostCorners, mostIndices: the mesh's caps;
+// a riser that does not fit is left with no face and counted (0 is right: its two edges then stand open)
+template <class Corner>
+inline void AvPxFaces_AddRisers(std::vector<Corner> *corners, std::vector<uint32_t> *indices, std::vector<AvPxFacesRiser> const &risers, size_t mostCorners, size_t mostIndices,
+                                std::vector<AvPxFallCorner> *rows, AvPxFacesStats *stats)
+{
+	if (!corners || !indices || !rows || !stats)
+	{
+		return;
+	}
+
+	size_t const had = corners->size();
+	std::unordered_map<uint64_t, std::vector<uint32_t> > columnOf;   // an end's column, by its higher and its lower corner: the corners from the higher down to the lower
+
+	auto const sound = [](float v) { return IsRealNumber(v) && v >= -1.0e9f && v <= 1.0e9f; };
+
+	// (above is less y: the higher corner of an end is the one with the lesser y; i on a tie)
+	auto const keyOf = [&](uint32_t i, uint32_t j) { return (*corners)[i].y <= (*corners)[j].y ? ((uint64_t)i << 32) | (uint64_t)j : ((uint64_t)j << 32) | (uint64_t)i; };
+
+	// the rows an end of this drop has: one for each kAvPxFacesRowFall of equal times (1 up to 250 mm, 2 up to 1 m, 3 up to 2.25 m ...), none within the least drop
+	auto const rowsOf = [](float drop)
+	{
+		int count = 0;
+
+		while (drop >= kAvPxFacesLeastDrop && count < kAvPxFacesRows && (float)count * (float)count * kAvPxFacesRowFall < drop)
+		{
+			count++;
+		}
+
+		return count;
+	};
+
+	// the corners an end still needs: its rows, when its column is not made yet
+	auto const needs = [&](uint32_t i, uint32_t j) -> size_t
+	{
+		return (i == j || columnOf.find(keyOf(i, j)) != columnOf.end()) ? 0u : (size_t)rowsOf(fabsf((*corners)[j].y - (*corners)[i].y));
+	};
+
+	// the corners from i to j at one end: i, the rows between (made once for the end), j
+	auto const chainOf = [&](uint32_t i, uint32_t j, std::vector<uint32_t> *chain)
+	{
+		chain->clear();
+		chain->push_back(i);
+
+		if (i == j)
+		{
+			return;   // the builder made the two one: no column
+		}
+
+		bool const iIsHigher = (*corners)[i].y <= (*corners)[j].y;
+		uint32_t const high = iIsHigher ? i : j, low = iIsHigher ? j : i;
+		uint64_t const key = keyOf(i, j);
+		auto known = columnOf.find(key);
+
+		if (known == columnOf.end())
+		{
+			Corner const top = (*corners)[high], foot = (*corners)[low];
+			float const drop = foot.y - top.y;
+			std::vector<uint32_t> column(1, high);
+			int const count = rowsOf(drop);
+
+			stats->riserColumns++;
+			stats->riserEndsLevel += count == 0 ? 1 : 0;
+
+			for (int row = 1; row <= count; row++)
+			{
+				float const share = (float)row / (float)count, down = share * share;
+				Corner hung = top;
+				AvPxFallCorner fallCorner;
+
+				hung.x = top.x + (foot.x - top.x) * down;
+				hung.y = row == count ? foot.y : top.y + drop * down;
+				hung.z = top.z + (foot.z - top.z) * down;
+				fallCorner.corner = (uint32_t)corners->size();
+				fallCorner.brink = high;
+				fallCorner.below = hung.y - top.y;
+				fallCorner.landX = foot.x;
+				fallCorner.landY = foot.y;
+				fallCorner.landZ = foot.z;
+				fallCorner.hasWall = true;
+				fallCorner.foot = low;
+				column.push_back(fallCorner.corner);
+				corners->push_back(hung);
+				rows->push_back(fallCorner);
+				stats->riserCorners++;
+			}
+
+			column.push_back(low);
+			known = columnOf.emplace(key, column).first;
+		}
+
+		std::vector<uint32_t> const &column = known->second;
+
+		chain->clear();
+
+		if (iIsHigher)
+		{
+			chain->assign(column.begin(), column.end());
+		}
+		else
+		{
+			chain->assign(column.rbegin(), column.rend());
+		}
+	};
+
+	std::vector<uint32_t> chainA, chainB;
+
+	for (AvPxFacesRiser const &r : risers)
+	{
+		if ((size_t)r.ia >= had || (size_t)r.ib >= had || (size_t)r.ja >= had || (size_t)r.jb >= had || r.ia == r.ib || r.ja == r.jb || (r.ia == r.ja && r.ib == r.jb))
+		{
+			stats->risersRefused++;
+			continue;
+		}
+
+		bool numbers = true;
+
+		for (uint32_t const id : { r.ia, r.ib, r.ja, r.jb })
+		{
+			Corner const &c = (*corners)[id];
+
+			numbers = numbers && sound(c.x) && sound(c.y) && sound(c.z);
+		}
+
+		if (!numbers)
+		{
+			stats->risersRefused++;
+			continue;
+		}
+
+		// the caps, asked before anything of this riser is made (each end has at most kAvPxFacesRows rows and two corners of the floors': so many triangles)
+		if (corners->size() + needs(r.ia, r.ja) + needs(r.ib, r.jb) > mostCorners || indices->size() + 2u * ((size_t)kAvPxFacesRows + 1u) * 3u > mostIndices)
+		{
+			stats->risersCapped++;
+			continue;
+		}
+
+		chainOf(r.ia, r.ja, &chainA);
+		chainOf(r.ib, r.jb, &chainB);
+
+		// the face between the two ends' chains, a triangle a step down one chain or the other, in the order of the builder's skirt ({ ia, jb, ib, ia, ja, jb }:
+		// its front toward the low side, flood_snow_view.h JoinSteps says why it holds whichever edge is the high one and whichever way the ground is wound).
+		// The chain whose next corner lies the lesser part of its own way down is stepped; on a tie the second edge's, as the skirt
+		auto const partDown = [&](std::vector<uint32_t> const &chain, size_t at)
+		{
+			float const whole = fabsf((*corners)[chain.back()].y - (*corners)[chain.front()].y);
+
+			return whole > 0.0f ? fabsf((*corners)[chain[at]].y - (*corners)[chain.front()].y) / whole : 1.0f;
+		};
+
+		size_t p = 0, q = 0;
+
+		while (p + 1 < chainA.size() || q + 1 < chainB.size())
+		{
+			bool const stepB = q + 1 < chainB.size() && (p + 1 >= chainA.size() || partDown(chainB, q + 1) <= partDown(chainA, p + 1));
+			uint32_t const triangle[3] = { chainA[p], stepB ? chainB[q + 1] : chainA[p + 1], chainB[q] };
+
+			if (stepB)
+			{
+				q++;
+			}
+			else
+			{
+				p++;
+			}
+
+			if (triangle[0] == triangle[1] || triangle[1] == triangle[2] || triangle[0] == triangle[2])
+			{
+				continue;
+			}
+
+			indices->insert(indices->end(), triangle, triangle + 3);
+			stats->riserTriangles++;
+		}
+
+		stats->risers++;
 	}
 }
 
