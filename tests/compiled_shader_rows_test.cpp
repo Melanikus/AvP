@@ -2228,10 +2228,11 @@ int main()
 					&& fabsf(hard["o0"][2]) <= kNearNames, "a corner that names no place is dry and at its floor, though the texel a name under 0 is read at holds a pool");
 			}
 
-			// THE CELL OF A NAME: every sheet's first row, its second and its last, at six sizes of map. A later sheet's first row is a whole number of sheets,
-			// where a division made of 1 over the number can come out a hair under it
+			// THE CELL OF A NAME: every sheet's first row, its second and its last, at twelve sizes of map. A later sheet's first row is a whole number of sheets,
+			// where a division made of 1 over the number can come out a hair under it: it does at 74 of the 512 sizes a map can have (41, 47, 55, 61, 82 and 83
+			// rows a sheet are six of them: 41 x 1 over 41 is 0.99999994 in a 32-bit number), and those are in the row so the sum without the half is seen to fail
 			{
-				int const sizes[6] = { 3, 13, 100, 257, 300, 513 };
+				int const sizes[12] = { 3, 13, 41, 47, 55, 61, 82, 83, 100, 257, 300, 513 };
 				int asked = 0, wrong = 0, plainWrong = 0;
 
 				for (int size : sizes)
@@ -2258,9 +2259,9 @@ int main()
 					}
 				}
 
-				Check(asked == 144 && wrong == 0, "the cell of a name is its x and its row within its sheet at " + Num((double)asked, 0) + " names (every sheet's first, second and last row, six sizes of map): "
+				Check(asked == 288 && wrong == 0, "the cell of a name is its x and its row within its sheet at " + Num((double)asked, 0) + " names (every sheet's first, second and last row, twelve sizes of map): "
 					+ Num((double)wrong, 0) + " wrong");
-				printf("      (the sum without the half, as it was first written, is wrong at %d of them by this runner's reading of the card)\n", plainWrong);
+				Check(plainWrong > 0, "and the row can fail: the sum without the half, as it was first written, is wrong at " + Num((double)plainWrong, 0) + " of them");
 			}
 		}
 	}
