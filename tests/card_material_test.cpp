@@ -358,9 +358,9 @@ int main()
 			std::string plain; for (char const letter : text) { if (letter != '\r') { plain += letter; } } return plain; };
 		std::string const fall = read("avpx/shaders/hlsl/snowCardFall.psh"), seed = read("avpx/shaders/hlsl/snowCardSeed.psh"), made = read("avpx/game/weather-water/avpx_weather_buildup.cpp"), draw = read("avpx/renderer/shared/snow_card_draw.cpp");
 
-		Check(fall.find("snow = min(snow + Step.x * max(info.g, 0.0f), info.b);") != std::string::npos && seed.find("min(Fallen.x * max(info.g, 0.0f), info.b)") != std::string::npos,
+		Check(fall.find("return min(had + Step.x * max(info.g, 0.0f), info.b);") != std::string::npos && seed.find("min(Fallen.x * max(info.g, 0.0f), info.b)") != std::string::npos,
 			"the card adds the rain by the cell's share held to nothing or more, in the step and in the start at a time alike: none on a ceiling's back");
-		Check(fall.find("float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;") != std::string::npos && fall.find("return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);") != std::string::npos,
+		Check(fall.find("float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;") != std::string::npos && fall.find("return float4(Clean(WithTheFall(had + gets - (mine.x + mine.y + mine.z + mine.w), me) * kept, me.b), 0.0f, 0.0f, 0.0f);") != std::string::npos,
 			"and what a ceiling's back holds after a step is kept by the share it was sent, never more than all of it");
 		Check(made.find("= waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && made.find("card.backKeeps = (float)AvPxCardMaterial_BackKeeps(subStep);") != std::string::npos
 			&& draw.find("float const fall[8] = { step[0], step[1], step[2], step[3], inputs.backKeeps, 0.0f, 0.0f, 0.0f };") != std::string::npos,

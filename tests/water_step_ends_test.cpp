@@ -360,6 +360,10 @@ int main()
 			&& Has(pairs, "float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;")
 			&& Has(flux, "bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
 			"what the card keeps of a pair is the header's (the water standing at it, over 0 a wet pair, under 0 a fall), and the weighting asks three wet pairs in line of those numbers");
+		Check(Has(flux, "static const float kStepRoomShare = 0.125f;") && kAvPxStepRoomShare == 0.125f && Has(flux, "p.most = Sound(cells.b);") && Has(flux, "float room = cell.most - cell.depth;")
+			&& Has(flux, "return (cell.most > 0.0f && room > 0.0f) ? room * kStepRoomShare : 0.0f;") && Has(flux, "float takenThere = StepTakes(partner), takenHere = StepTakes(me);")
+			&& Has(flux, "return sends > 0.0f ? min(sends, takenThere) : (-sends < takenHere ? sends : -takenHere);"),
+			"a full cell refuses: the pair's flow is held to a share of the room its taker has left, the header's line, with both numbers held before they are compared");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "return TheStep(floor(pixel));") && !Has(flux, "OldFlux") && !Has(flux, "Keeps"),
 			"never more than the cell has; and it is the pass's ONE step: no other is left in the file, and the last step's flux is not read by it");
 		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))")

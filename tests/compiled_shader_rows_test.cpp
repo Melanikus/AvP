@@ -33,6 +33,7 @@
 #include "shader_listing_run.h"
 #include "water_tall.h"
 #include "water_level_read.h"
+#include "water_step.h"
 
 static int checks = 0, checksFailed = 0;
 
@@ -1716,6 +1717,126 @@ int main()
 			Check(have && runs > 0 && wrote == 0, std::string(pass) + ": " + (have ? Num((double)runs, 0) + " runs, each with one picture holding a bad number: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one" + first
 				: "it did not compile, or has an instruction this test does not run"));
 		}
+	}
+
+	printf("the flux pass: a pair at rest by the step's own sum, and a full cell refuses\n");
+	{
+		// A cell at (1, 1) and its partner at (2, 1), toward +x and back, at rest (nothing sent last step, no pair in line). What the pass's compiled code sends
+		// toward +x is held against water_step.h's own sum for that pair, with each cell's most as the card has it: grounds up to 900 mm apart, water from
+		// none to deep, and the taker's room none, a few tenths of a millimetre, or plenty. Where the room is the smaller, what is sent is a share of it, exactly
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const across = (float)kAvPxTallNameAcross;
+		AvPxStepNumbers const numbers = { 1000.0f, 1.0f / 60.0f, 0.025f, 10000.0f, 0.1f };
+		int runs = 0, apart = 0, heldByRoom = 0, refusedWhole = 0, sentFreely = 0;
+		std::string first;
+		unsigned long long chance = 0x9E3779B97F4A7C15ULL;
+		auto const Chance = [&chance]() { chance ^= chance << 13; chance ^= chance >> 7; chance ^= chance << 17; return (float)((chance >> 11) & 0xFFFFFFull) / (float)0x1000000; };
+
+		for (int t = 0; have && t < 600; t++)
+		{
+			AvPxStepCell me, partner;
+
+			me.has = partner.has = true;
+			me.ground = 1000.0f + 2000.0f * Chance();
+			partner.ground = me.ground + 1800.0f * Chance() - 900.0f;
+			me.depth = floorf(4000.0f * Chance() * Chance() * 8.0f) / 8.0f;
+			partner.depth = (t % 5 == 0) ? 0.0f : floorf(4000.0f * Chance() * Chance() * 8.0f) / 8.0f;
+			me.most = me.depth + 5000.0f;
+			partner.most = partner.depth + (t % 3 == 0 ? 0.0f : (t % 3 == 1 ? floorf(Chance() * 64.0f) / 64.0f : 5000.0f));   // its room: none, under a millimetre, plenty
+
+			float const wanted = AvPxStep_Pair(me, partner, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false);
+			float const sends = wanted > 0.0f ? (wanted < me.depth ? wanted : me.depth) : 0.0f;   // (never more than it has: one side sends here)
+			float const room = AvPxStep_Takes(partner);
+			ListingSample const pictures = [&me, &partner](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const mine = x == 1 && row == 1, theirs = x == 2 && row == 1;
+				AvPxStepCell const *const cell = mine ? &me : (theirs ? &partner : nullptr);
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0) { out[0] = cell ? cell->depth : 0.0f; }                                                                 // the water
+				if (sampler == 1) { out[0] = cell ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = cell ? cell->most : 0.0f; out[3] = cell ? cell->ground : 0.0f; }   // the cells
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
+			};
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c1"] = ListingNumbers{ numbers.cellMm, numbers.stepSeconds, numbers.roughness, numbers.speedCapMms };
+				settings["c2"] = ListingNumbers{ 0.0f, numbers.calm, AvPxStep_JumpShare(numbers.stepSeconds), 1000.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+				bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, hard == 1, hard == 1);
+				float const got = ran ? registers["oC0"][0] : -1.0f;
+				float const larger = fabsf(got) > fabsf(sends) ? fabsf(got) : fabsf(sends);
+				// (2 parts in 10,000: the code's powers are an exp of a log. Where the room holds it, the room's share to the bit)
+				bool const held = sends > 0.0f && sends == room;
+				bool const right = ran && (held ? got == sends : (fabsf(got - sends) <= 0.0002f * larger + 0.00001f)) && got <= room + 0.0f;
+
+				runs++;
+				heldByRoom += (hard == 0 && held && room > 0.0f) ? 1 : 0;
+				refusedWhole += (hard == 0 && wanted == 0.0f && room == 0.0f && me.depth > 0.0f && (partner.ground - partner.depth) > (me.ground - me.depth)) ? 1 : 0;
+				sentFreely += (hard == 0 && sends > 0.0f && !held) ? 1 : 0;
+
+				if (!right)
+				{
+					apart++;
+					first = first.empty() ? " (the first: the sum " + Num((double)sends, 5) + ", the code " + Num((double)got, 5) + ", the taker's room's share " + Num((double)room, 5) + ")" : first;
+				}
+			}
+		}
+
+		Check(have && runs == 1200 && apart == 0, "600 pairs at rest, both readings: the pass's compiled code sends what water_step.h's sum sends, and never more than the taker's share of room: apart in " + Num((double)apart, 0) + first);
+		Check(heldByRoom >= 50 && refusedWhole >= 20 && sentFreely >= 50, "and the rows met each case: " + Num((double)heldByRoom, 0) + " held to a share of a small room (to the bit), " + Num((double)refusedWhole, 0)
+			+ " where a full cell lower down took nothing, " + Num((double)sentFreely, 0) + " sent as the flow asks");
+	}
+
+	printf("the fall pass: first what moves, then the rain\n");
+	{
+		// One cell at its most (10 m), with rain of 5 mm a step: it sent 3 mm and got none. What moved leaves it 3 mm of room, and the rain fills that in the
+		// same step: it ends at its most again. With no rain it ends 3 mm under. And a cell 1 mm under its most that gets 1 mm (all its taker's share would
+		// ever let through and less) and the same rain ends at its most: what arrived fitted, only rain was cut
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardFall.psh\"\n", "ps_main", "ps_3_0", &code);
+		float after[3] = { -1.0f, -1.0f, -1.0f };
+		bool ran = have;
+
+		for (int which = 0; have && which < 3; which++)
+		{
+			float const had = which == 2 ? 9999.0f : 10000.0f, sent = which == 2 ? 0.0f : 3.0f, gets = which == 2 ? 1.0f : 0.0f, rain = which == 1 ? 0.0f : 5.0f;
+			ListingSample const pictures = [had, sent, gets](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const mine = x == 1 && row == 1, theirs = x == 2 && row == 1;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0) { out[0] = mine ? had : 0.0f; }                                                  // the water
+				if (sampler == 1) { out[0] = (mine || theirs) ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = 10000.0f; out[3] = 1000.0f; }   // the cells: its share of the rain 1, its most 10 m
+				if (sampler == 2) { if (mine) { out[0] = sent; } if (theirs) { out[1] = gets; } }                   // what each sent: mine toward +x, its partner's toward -x
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
+				if (sampler == 4) { out[0] = out[1] = out[2] = -1.0f; }                                           // no landings
+			};
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+
+			settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+			settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+			settings["c1"] = ListingNumbers{ rain, 0.2f, 1000.0f, 2.0f };   // water by the flux
+			settings["c2"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+			settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+			ran = ran && ShaderListing_Run(code, settings, pictures, &registers, &why, false, false);
+			after[which] = ran ? registers["oC0"][0] : -1.0f;
+		}
+
+		Check(ran && after[0] == 10000.0f && after[1] == 9997.0f && after[2] == 10000.0f, "a full cell that sent 3 mm in the rain is full again (" + Num((double)after[0], 1) + "), with no rain it is 3 mm under (" + Num((double)after[1], 1)
+			+ "), and one a millimetre under its most that gets a millimetre and the rain is at its most (" + Num((double)after[2], 1) + "): what arrives fits, and only rain is cut");
 	}
 
 	printf("the flux pass with the jump's share in c2.z, whatever number it is\n");
