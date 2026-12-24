@@ -214,6 +214,20 @@ int main()
 		AvPxStepCell const still = { 0.0f, 500.0f, true };
 		Check(AvPxStep_Pair(still, still, 0.0f, 0.0f, 0.0f, true, n) == 0.0f, "two cells level with each other and at rest pass nothing");
 
+		// a pair's kind is one number for both ends, and a wet pair is never a fall
+		long long kindsApart = 0, both = 0;
+
+		for (int k = 0; k < 100000; k++)
+		{
+			AvPxStepCell const a = { 4000.0f * Chance() - 2000.0f, Chance() < 0.3f ? 0.0f : 3000.0f * Chance(), Chance() < 0.95f };
+			AvPxStepCell const b = { Chance() < 0.6f ? a.ground + 200.0f * Chance() - 100.0f : 4000.0f * Chance() - 2000.0f, Chance() < 0.3f ? 0.0f : 3000.0f * Chance(), Chance() < 0.95f };
+
+			kindsApart += AvPxStep_PairKind(a, b) != AvPxStep_PairKind(b, a) ? 1 : 0;
+			both += (AvPxStep_WetPair(a, b) && AvPxStep_IsAFall(a, b)) ? 1 : 0;
+		}
+
+		Check(kindsApart == 0 && both == 0, "a pair's kind is the same number from either end, and no pair of 100,000 is both a wet pair and a fall");
+
 		AvPxStepCell const high = { 0.0f, 200.0f, true }, lowFar = { 3000.0f, 0.0f, true };
 		Check(AvPxStep_IsAFall(high, lowFar) && AvPxStep_IsAFall(lowFar, high) && !AvPxStep_IsAFall(still, still), "a fall is a fall from either end, and a level pool is none");
 		Check(AvPxStep_Pair(high, lowFar, 0.0f, 0.0f, 0.0f, false, n) > 0.0f && AvPxStep_Pair(lowFar, high, 0.0f, 0.0f, 0.0f, false, n) < 0.0f, "over a fall the water goes down, whichever end asks");
@@ -293,6 +307,7 @@ int main()
 	printf("the card's shader holds the same numbers and sums (snowCardFlux.psh, read as text)\n");
 	{
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh"), card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp");
+		std::string const pairs = ReadSourceFile("avpx/shaders/hlsl/snowCardPairs.psh");
 
 		Check(Has(flux, "static const float kStepGravity = 9810.0f;") && Has(flux, "static const float kStepCalmDrop = 30.0f;") && Has(flux, "static const float kStepLeast = 0.01f;")
 			&& Has(flux, "static const float kStepPast = 0.5f;") && kAvPxStepGravity == 9810.0f && kAvPxStepCalmDrop == 30.0f && kAvPxStepLeast == 0.01f && kAvPxStepPast == 0.5f,
@@ -308,17 +323,25 @@ int main()
 		Check(Has(flux, "float arrivedAt = upperDepth > kStepLeast ? came / upperDepth : 0.0f;") && Has(flux, "float mostByItsDrop = head * sqrt(arrivedAt * arrivedAt + 2.0f * kStepGravity * drop);")
 			&& Has(flux, "if (flow * down > mostByItsDrop)") && Has(flux, "float upperDepth = down > 0.0f ? me.depth : partner.depth;"),
 			"and gains no more speed than its own drop gives, on top of the speed it arrived at by the upper cell's depth");
-		Check(Has(flux, "return a.has > 0.5f && b.has > 0.5f && max(a.ground - a.depth, b.ground - b.depth) > min(a.ground, b.ground);")
-			&& Has(flux, "StepIsAFall(side[kBack[k]], me), StepIsAFall(side[k], far)), 0.0f);"), "whether the pair behind and the pair past the partner are falls is asked of the places themselves");
+		Check(Has(flux, "inLine, kindMe[kBack[k]] > 1.5f, kindSide[k] > 1.5f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls is read from their kinds");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried / (1.0f - past))") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
 			"just past a fall the flow is held to what the fall carried, and nowhere faster than the ceiling");
-		Check(Has(flux, "net[k] = piped[k] > 0.5f ? sentMe[k] - sentBack[kBack[k]] : 0.0f;") && Has(flux, "float after = far.has > 0.5f ? sentOn[k] - sentFar[kBack[k]] : 0.0f;")
-			&& Has(flux, "float before = -net[kBack[k]];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
-			"a pair's flow of the last step is what one end sent less what the other sent back, for this pair and the two in line with it");
+		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Which.x > 0.5f ? kind : flow;")
+			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = flowSide[k];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
+			"a pair's flow of the last step is what one end sent less what the other sent back, written for each cell's four sides by the pass before; the pair behind is the cell's own, the pair past the partner the partner's own");
+		Check(Has(pairs, "bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;")
+			&& Has(pairs, "bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);") && Has(pairs, "float kind = wet ? 1.0f : (fall ? 2.0f : 0.0f);")
+			&& Has(flux, "bool inLine = abs(kindMe[kBack[k]] - 1.0f) < 0.5f && abs(kindMe[k] - 1.0f) < 0.5f && abs(kindSide[k] - 1.0f) < 0.5f;"),
+			"a pair's kind is the header's (a wet pair 1, a fall 2), and the weighting asks three wet pairs in line of those numbers");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
-		Check(Has(card, "{ 6, card.sheet1On ? card.flux1[last] : nullptr }, { 7, card.sheet1On ? card.next1 : nullptr } }, 1, flow0, 4))")
-			&& Has(card, "{ 6, card.flux[last] }, { 7, card.next } }, 1, flow1, 4))") && Has(card, "float const keeps = inputs.fluxKeeps ? 1.0f : 0.0f;"),
-			"each sheet's flux pass is given the other sheet's last flux and table, and the step's kind");
+		Check(Has(card, "{ 6, keepsGoing ? card.pairs[0] : nullptr }, { 7, keepsGoing ? card.kinds[0] : nullptr },") && Has(card, "{ 8, keepsGoing ? card.pairs[0] : nullptr }, { 9, keepsGoing ? card.kinds[0] : nullptr } }, 1, flow1, 4))")
+			&& Has(card, "float const keeps = keepsGoing ? 1.0f : 0.0f;")
+			&& Has(card, "bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs[0] && card.kinds[0] && (!card.sheet1On || (card.pairs[1] && card.kinds[1]));"),
+			"each sheet's flux pass is given both sheets' pairs and kinds, and runs the step only when every one of those pictures is there");
+		{
+			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs[s],"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux[next],");
+			Check(helper != std::string::npos && step != std::string::npos && helper < step, "and the pairs are written before the step that reads them");
+		}
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
