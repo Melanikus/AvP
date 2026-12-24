@@ -738,8 +738,9 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 //   - THE FALLS OF THEIR OWN, by one pass over every place's slots, no list of landings kept: a fall (a slot written -(foot + 2)) from a place of the body onto a foot outside is OUT
 //     by its send, one from a place outside onto a foot of the body is IN by that place's send;
 //   - the NET: what comes in through the edge and the falls, less what goes out, in m3/s (the rain is no part of it: it is said beside).
-// WHAT IT CANNOT COUNT, said in the line when the body has a place on the first sheet: the lips (the lips' pass moves water off a lip on the first sheet outside the flux) and the
-// doors (a door's fall moves the face's water to the floor under it): the measure holds neither list.
+// WHAT IT CANNOT COUNT, said in the line: the doors, on every body (a door's fall moves the face's water to the floor under it outside the flux, and that floor lies on
+// whichever sheet its part has: a body with no place on the first sheet can be fed by one), and the lips when the body has a place on the first sheet (the lips' pass
+// moves water off a lip on the first sheet outside the flux): the measure holds neither list.
 // Nothing for a probe cell with no wet ground, or with lists that are not the map's. The lists as AvPxFlow_Measure takes them, the table too. rainPerStep: mm a step adds where the share is 1
 inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, AvPxFlowSheets const &s)
 {
@@ -922,7 +923,8 @@ inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, i
 			+ " mm; rain on it " + AvPxFlow_Number(rainOn, 3) + " m3/s on " + std::to_string(shared) + " places with a share; in through its edge " + AvPxFlow_Number(edgeIn, 3) + " m3/s and out "
 			+ AvPxFlow_Number(edgeOut, 3) + " m3/s over " + std::to_string(edgePairs) + " pairs; falls of their own in " + AvPxFlow_Number(fallIn, 3) + " and out " + AvPxFlow_Number(fallOut, 3)
 			+ " m3/s; net in " + AvPxFlow_Number(edgeIn + fallIn - edgeOut - fallOut, 3) + " m3/s"
-			+ (onFirstSheet ? "; lips and doors are not counted (the lips' pass and a door's fall move water the flux does not carry)" : ""));
+			+ (onFirstSheet ? "; lips and doors are not counted (the lips' pass and a door's fall move water the flux does not carry)"
+				: "; doors are not counted (a door's fall moves water the flux does not carry, onto the floor under the door on any sheet)"));
 
 		// (every place of this body is marked: a later seed in it was passed over above; one in another body is walked on its own turn)
 	}

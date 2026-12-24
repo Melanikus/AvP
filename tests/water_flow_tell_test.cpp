@@ -835,8 +835,9 @@ int main()
 		std::vector<std::string> const body = BodyAsk(fed, 1);
 
 		Check(Says(body, "the water body at the probe through sheet 2 (cell 1 0): 3 places (cells a sheet 0 / 0 / 3), 0.3 m3, the deepest 100 mm; rain on it 0.000 m3/s on 0 places with a share; in through its edge " + inThree
-			+ " m3/s and out 0.000 m3/s over 1 pairs; falls of their own in 0.000 and out 0.000 m3/s; net in " + inThree + " m3/s") && body[0].find("lips and doors") == std::string::npos,
-			"a pool of 3 places on sheet 2 fed through one pair from sheet 0: its size, in = that pair's net, out 0, rain 0 on 0 places, and no word of lips (the body has no place on the first sheet)");
+			+ " m3/s and out 0.000 m3/s over 1 pairs; falls of their own in 0.000 and out 0.000 m3/s; net in " + inThree + " m3/s; doors are not counted") && body[0].find("lips") == std::string::npos,
+			"a pool of 3 places on sheet 2 fed through one pair from sheet 0: its size, in = that pair's net, out 0, rain 0 on 0 places, no word of lips (the body has no place on the first sheet), "
+			"and the doors' word all the same (a door's fall lands on the floor under its face, on whichever sheet that floor lies)");
 
 		BodyScene shared03 = pool(0.0f);
 		BodyCell(&shared03, 2, 0, 0.0f, 100.0f, 0.3f);
