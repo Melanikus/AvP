@@ -1,4 +1,7 @@
-// Pixel shader input structure
+// decal.psh: the pixel half of a decal (see decal.vsh): a flat picture laid on a surface, coloured by the picture times the vertex colour.
+// Nothing here comes from outside the game; there is no division and no index.
+
+// What decal.vsh hands on: the colour of the corner (Diffuse), and where on the picture it is (Texture). Position is not read here.
 struct PS_INPUT
 {
     float4 Position   : POSITION;
@@ -6,13 +9,13 @@ struct PS_INPUT
     float2 Texture    : TEXCOORD0;
 };
 
-// Pixel shader output structure
+// What this shader gives: the pixel's colour.
 struct PS_OUTPUT
 {
     float4 Color   : COLOR0;
 };
 
-// Global variables
+// Tex0: the decal's picture, the one the game has set for the polygon being drawn.
 sampler2D Tex0;
 
 
