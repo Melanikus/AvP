@@ -1083,8 +1083,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	}
 
 	FloodSnow::SnowMesh mesh;
+	std::vector<FloodSnow::SnowSkirt> risers;   // the steps the builder joined with a face of its own, counted for the log below
 
-	FloodSnow::BuildSnowGround(view, floors, floorCount, inCell, &mesh, nullptr, &whole, nullptr, nullptr, true, true);
+	FloodSnow::BuildSnowGround(view, floors, floorCount, inCell, &mesh, nullptr, &whole, nullptr, &risers, true, true);
 
 	if (mesh.corners.empty() || mesh.indices.empty() || mesh.indices.size() % 3 != 0 || mesh.corners.size() > (size_t)AvPxSnowCutMostCorners()
 		|| mesh.indices.size() > (size_t)AvPxSnowCutMostIndices())
@@ -1410,6 +1411,27 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	AvPxWaterSurfaceIndices.swap(mesh.indices);
 	AvPxWaterSurfaceRecords.swap(records);
 
+	// THE RISERS, COUNTED BY HEIGHT. The builder joins two floors' edges that lie on one another seen from above with a face, whatever the drop between
+	// them (flood_snow_view.h JoinSteps): a stair's riser, a kerb, and also a roof's edge over the street's edge at the foot of its wall. The corners of
+	// such a face are the two floors' own, so its pixels are handed the two floors' depths. This says how many there are and how tall, in the level's own
+	// numbers (450 mm is the most the snow's ground joins; 3 m is ours, a storey)
+	long long risersOverAStep = 0, risersOverAStorey = 0;
+	double risersArea = 0.0, risersAreaOverAStorey = 0.0, riserTallest = 0.0;
+
+	for (FloodSnow::SnowSkirt const &riser : risers)
+	{
+		double const area = sqrt(((double)riser.bx - (double)riser.ax) * ((double)riser.bx - (double)riser.ax) + ((double)riser.bz - (double)riser.az) * ((double)riser.bz - (double)riser.az)) * (double)riser.drop;
+
+		risersOverAStep += riser.drop > 450.0f ? 1 : 0;
+		risersOverAStorey += riser.drop > 3000.0f ? 1 : 0;
+		risersArea += area;
+		risersAreaOverAStorey += riser.drop > 3000.0f ? area : 0.0;
+		riserTallest = riser.drop > riserTallest ? (double)riser.drop : riserTallest;
+	}
+
+	LogString("AvPx water surface: the risers: " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
+		+ std::to_string(risersOverAStep) + " of them drop more than 450 mm and " + std::to_string(risersOverAStorey) + " more than 3 m, the tallest " + std::to_string((long long)riserTallest) + " mm; "
+		+ std::to_string((long long)(risersArea / 1.0e6)) + " m2 of face in all, " + std::to_string((long long)(risersAreaOverAStorey / 1.0e6)) + " m2 of it on those over 3 m (their pixels are handed the depths of the two floors' water)");
 	LogString("AvPx water surface: ONE mesh of the level's floors, each laid whole, and their falls: " + std::to_string(AvPxWaterSurfaceCorners.size()) + " corners, " + std::to_string(AvPxWaterSurfaceIndices.size() / 3)
 		+ " triangles (" + std::to_string(surfaceCorners) + " and " + std::to_string(surfaceIndices / 3) + " before the falls), from " + std::to_string((long long)floorCount - backs) + " floors (" + std::to_string(backs) + " ceilings' backs left out) in " + std::to_string(placeCells) + " cells that have a place, of "
 		+ std::to_string(cells) + "; " + std::to_string(noPlace) + " corners have no place within a metre of their floor (they stay dry), " + std::to_string(withFilm) + " carry the running film; "
