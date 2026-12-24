@@ -38,7 +38,7 @@ float4 Pools             : register(c12);   // x: the widest a piece of the mesh
 float4 GroundRead        : register(c13);   // y: how far the corners lie over their floor, mm
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
-float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's (at least 1)
+float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets)
 float4 MapPlace          : register(c22);   // the map: x, y the world x and z of its low corner; z its cell, mm
 
 sampler2D Flux           : register(s0);    // what each place sends through its four sides (snowCardFlux.psh), the vertex shader's first sampler
@@ -54,20 +54,24 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float floorY = In.Position.y + GroundRead.y;   // the corner lies GroundRead.y over its floor (above is less y)
     float surface = step(In.Kind, 1.5f);           // 1 for a corner of the surface, 0 for a fall's row
     float film = step(0.5f, In.Kind) * surface;    // 1 for a surface corner that carries the running film
+    float2 share = In.Shares.xy * surface;         // (a fall's row keeps its height below its brink there: no share of a surface's)
     WaterFour four = WaterFourOf(DepthRead, Cells, In.Names, TallSize.xy);
 
     // the corner's own floor at each of its places' cells' middles (a place's name says its cell: its texel's x, and its row within its sheet)
     float4 held = max(In.Names, 0.0f);
     float4 row = floor(held * (1.0f / kWaterNameAcross));
     float4 cellX = held - row * kWaterNameAcross;
-    float4 cellZ = row - floor(row / max(TallSize.z, 1.0f)) * max(TallSize.z, 1.0f);
+    // (the row within its sheet. A shader divides by 1 over the number and a multiplication, so a row that is a whole number of sheets can come out a hair under
+    // it: asked at the row's half, the floor is the sheet's number for the first row and the last alike)
+    float rowsASheet = max(TallSize.z, 1.0f);
+    float4 cellZ = row - floor((row + 0.5f) / rowsASheet) * rowsASheet;
     float4 middleX = MapPlace.x + (cellX + 0.5f) * MapPlace.z, middleZ = MapPlace.y + (cellZ + 0.5f) * MapPlace.z;
     float4 expected = floorY + (In.Down.x * (middleX - In.Position.x) + In.Down.y * (middleZ - In.Position.z)) * 0.001f;
 
     // THE WATER'S DEPTH OVER THIS FLOOR, and the film over the pools' pattern (snowPools.fxh WaterGroundLift's own lines, with no shoulder: the water's outline
     // pulls nothing down, and all of the place counts: for water the ground is the whole floor)
     float4 shares;
-    float depth = WaterDepthByNames(four, In.Shares.xy, expected, 1.0f - film, shares) * surface;
+    float depth = WaterDepthByNames(four, share, expected, 1.0f - film, shares) * surface;
     float hold = saturate(In.Tex0.x);
     float2 noiseSlope;
     float noise = spotNoiseAndSlope(In.Position.xz, noiseSlope);
@@ -77,7 +81,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // A POOL STANDS LEVEL, AND A RUN HAS ITS INCLINE: the water's top by the ground's own sum, of the four places the corner names
     float pooled;
-    float top = WaterTopByNames(four, In.Shares.xy, floorY, kPoolUnder, pooled);
+    float top = WaterTopByNames(four, share, floorY, kPoolUnder, pooled);
     float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * surface;
 
     pool = max(pool, poolLift);
