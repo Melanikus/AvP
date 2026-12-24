@@ -633,6 +633,11 @@ namespace
 			return false;   // the card steps one map only
 		}
 
+		if (!AvPxFloodSnow_CanDraw())
+		{
+			return false;   // the card's water is not drawn (a card refused its shaders, or a shader file is missing): no look over water nobody sees
+		}
+
 		AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
 		IDirect3DTexture9 *const readUnder = underCover ? AvPxSnowCard_ReadUnder() : nullptr, *const sentUnder = underCover ? AvPxSnowCard_CellsUnder() : nullptr;
 		bool const second = readUnder != nullptr && sentUnder != nullptr;
