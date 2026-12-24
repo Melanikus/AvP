@@ -1,6 +1,6 @@
 // floodSnowWall.vsh: the side snow's corners, on the walls and steep faces (flood_snow_walls.h). Written 2026-12-22 for the AvP port (the rain and snow
 // proof of concept). Nothing is lifted: the face is drawn where it is (a few mm off it, as made), and the pixel shader (floodSnowWall.psh) says where the
-// snow clings. The rest goes on to the pixel shader as it came.
+// snow clings. The rest goes on to the pixel shader as it came. Its corners are the faces' own, made once a level (game/weather-water/flood_snow_walls.h).
 
 struct VS_INPUT
 {

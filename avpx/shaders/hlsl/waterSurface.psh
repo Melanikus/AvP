@@ -9,6 +9,7 @@
 // the compiler drops (the material is held to water below); they go from here, and the water's go from floodSnowSnow.psh, in one commit.
 //
 // A NUMBER FROM THE CORNER THAT IS NO NUMBER (a none in a card picture the corner read) is met first, by a range and with a real pick: such a pixel is dry.
+// Without it the one mesh would have no look. READ FIRST: ps_main from THE WATER HERE, FROM THE CORNER; the look's sums are floodSnowSnow.psh's.
 
 #include "snowLight.fxh"   // the water's look as lit (WaterLook), shared with the rain
 

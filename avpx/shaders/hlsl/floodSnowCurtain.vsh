@@ -10,6 +10,9 @@
 // The lips along an edge are linked end to end into RIBBONS: a short BRIDGE fills the gap between two linked ends, so an edge's veil is one sheet.
 // A piece never turns with the eye; it fades as it turns edge-on, where it would be a line. Its look (the grains, the sway, the thinning) is worked out per
 // pixel (floodSnowCurtain.psh). With no flow over the lip, or no room left to fall, it is drawn nowhere.
+// Without it the snow a roof sheds would vanish at the lip. READ FIRST: snowStream.fxh (the flow and the landing), then vs_main.
+// FOR WATER THIS IS THE OLDER WAY: the one water surface hangs its own falls from the mesh's brinks (game/weather-water/water_faces.h, drawn by
+// waterSurface.vsh and waterSurface.psh), and at this head the curtain still draws for water beside them. For snow it is the only stream.
 
 #include "snowStream.fxh"   // the flow and the landing
 

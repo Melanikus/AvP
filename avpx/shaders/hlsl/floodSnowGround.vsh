@@ -4,6 +4,10 @@
 // nearest texels (readMap), and the corner is
 // lifted by the snow's mound there: the same sums as the pixel shader's (floodSnowSnow.psh), so a spot's height and its look agree, and two floors that
 // meet at a corner lift to the same height there. The rest goes on to the pixel shader as it came.
+// With the build-up on the card (FineOn.w) the depth is the card's own, read on the corner's own floor (snowPools.fxh ReadCardDepthOnGround), not the map's
+// red. Without this shader the snow would have no height: the floors would only be tinted white. READ FIRST: vs_main; the sums are snowPools.fxh's.
+// FOR WATER THIS IS THE OLDER WAY: the same corners lifted by the water's top (WaterGroundLift), one mesh a sheet. The one water surface
+// (waterSurface.vsh) is the newer way, and where it is made the water's grounds a sheet are not drawn; the branch is still here.
 
 struct VS_INPUT
 {

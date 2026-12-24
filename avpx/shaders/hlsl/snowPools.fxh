@@ -1,10 +1,13 @@
 // snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, with their shoulder, gate and lift and the card's depth read, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
 // Thin snow lies in POOLS on the floor that grow and join as it deepens: a fixed noise over the world (spotNoise) against the snow's depth. Where the
-// depth is over the noise there is snow, so the lowest places of the noise are white first. The ground's vertex shader (floodSnowGround.vsh) works it
-// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light;
-// the side snow's pixel shader (floodSnowWall.psh) lays the same pools over a wall's face and finds the ground's top at its foot. All three read this
-// file, so they are the same sums.
+// depth is over the noise there is snow, so the lowest places of the noise are white first. The same file then says how the card's depth, flow and a
+// pool's level are read at a place, and how high the drawn snow or water stands there. Everything that must meet that top reads this one file, so they
+// are the same sums and no step or gap shows where two meet: the ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh), the side snow
+// (floodSnowWall.psh), the curtain (floodSnowCurtain.psh, and its corners through snowStream.fxh), the one water surface (waterSurface.psh, and its
+// corners through waterSurface.fxh), the rain (rain.vsh) and the look under the water (underwaterTone.psh).
+// READ FIRST: the pools (PoolOver, MoundHeight, FilmHeight), then the card's depth on a place's own ground (ReadCardDepthOnGroundShares), then the
+// pool's level (WaterTopOfFour), then the drawn tops (GroundLift for snow, WaterGroundLift for water).
 // The pool's outline is drawn at each pixel, not laid straight across the triangles (asked for in these words, relayed: "Right we want to pixel shade
 // smooth those triangle edges on surfaces not add balls"): the noise and the depth change smoothly, so the outline is a smooth curve wherever it runs.
 // The cornice's shader (floodSnowCornice.vsh) has its own copy of these sums (the same ones): the cornice is off (flood_snow_draw.cpp kDrawDrapes), and

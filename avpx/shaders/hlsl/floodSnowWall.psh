@@ -11,6 +11,8 @@
 //     of its own); light streaks running down it only shade it, they never cut it;
 //   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
 //   - the look: the ground snow's white and blue hollows, in the level's own light there (no shadow of its own).
+// Without it a wall stays bare beside white ground, and the ground's drift would end in a straight line at the wall's foot. Its white and blue are its
+// own numbers, not snowLight.fxh's. READ FIRST: ps_main, in order: the ground at the foot, the drift, the coat, under a lip, the doorways.
 
 #include "snowPools.fxh"   // the ground's pools and mounds, the same sums as the ground's shaders
 

@@ -8,6 +8,12 @@
 //     (snowPools.fxh, the same sums as the vertex shader's);
 //   - the border: the open-to-the-sky ramp, so where the sky is closed the snow ends in a smooth curve;
 //   - the light: the level's own lights there, times the shading from the mound's slope (its height is the vertex shader's same sums), and the grain.
+// It is the pixel half of the snow's ground (floodSnowGround.vsh is the corner half); without it the lifted ground would have no look, no pool outline
+// and no footprints. It also draws the developer's views of the weather (the colour test view, the flow, speed and motion views: Material.w, SnowTint).
+// FOR WATER THIS IS THE OLDER WAY: the water's grounds a sheet are drawn here when the card's material is water. The one water surface's own pixel shader
+// (waterSurface.psh) holds a copy of this file's water look and is the newer way; where the one surface is made the grounds a sheet are not drawn. Until
+// this water branch is taken out, a change to the water's look must be made in both files.
+// READ FIRST: ps_main, in order: the depth and the flow, the pools, the light, the water's ripples and waves, the clip, the views, the floor seen through.
 
 #include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
 

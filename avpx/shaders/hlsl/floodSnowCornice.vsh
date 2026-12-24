@@ -10,6 +10,9 @@
 //     by a slow noise, so it is not an even bar;
 //   - THE NORMAL of the arc is worked out here from the same curve, so the pixel shader lights a round surface, not flat pieces. The underside is a smooth curl closing under the lip: nothing is cut out of it.
 // Where no snow lies, the arc has no height and no reach: nothing is drawn.
+// NOT DRAWN AT THIS HEAD: the cornices are switched off (renderer/shared/flood_snow_draw.cpp, kDrawDrapes false), so nothing loads this pair today.
+// It holds its own copy of the ground's noise and mound sums (hash, valueNoise, spotNoise, moundHeight); when it is turned on again it should take in
+// snowPools.fxh, which holds them once, so the cornice and the ground cannot drift apart.
 
 struct VS_INPUT
 {
