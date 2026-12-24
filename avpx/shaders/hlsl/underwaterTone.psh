@@ -1,3 +1,6 @@
+// UNDER THE WATER, WITH THE WATER'S COLOUR FROM THE PLACE: how the screen looks when the eye is in AvPx's water, or the water's line crosses the
+// eye. Written 2026-12-05 for the AvP port. underwater.psh is the same look with a fixed colour, for cards with shader model 2 only: this one
+// is too long for model 2 (win32/shader_model.h). See underwater_view.cpp for when each is drawn and where every number comes from.
 // underwaterTone.psh: UNDER THE WATER, WITH THE WATER'S COLOUR FROM THE PLACE: how the screen looks when the eye is in AvPx's water, or the water's line crosses the
 // eye, with the card's own water (pools) seen too. underwater.psh is the same look with a fixed colour, for cards with shader model 2 only: this one
 // is too long for model 2 (avpx/renderer/direct3d9/shader_model.h). Without it the card's pools would have no water line or underwater look. See
@@ -14,12 +17,14 @@
 // Across one strip this changes evenly, so each pixel's own is worked out from its strip's four here, and the line takes the wave's shape
 // across the screen, strip by strip.
 //
+// THE CARD'S WATER (added 2026-12-23 for the AvP port; asked for in these words, relayed: "I want waterline and underwater shader on our new water"). The water
 // THE CARD'S WATER: the water
 // the card builds up (card_material.h) is known only to the card: the game never reads it back, so it can't say how far under it a place is. For it each pixel
 // works that out here: its own place on the nearest slice of the view (from the slice's four corners in the world), and the POOL'S LEVEL there from the card's
 // depth and cells pictures (snowPools.fxh ReadCardWaterTopWithin: the level the ground's corners rise to and the veils land on). Under that level, and over the
 // ground the pool stands on, the pixel is under water; a place off the map, or where none of the four cells holds a pool, is dry. Only pools count: the thin
 // film is a few centimetres at most. The rest of the look is the same, to the letter.
+// THE LINE IS THE DRAWN SURFACE (asked of the first build in these words, relayed 2026-12-23: "water line does not follow the GPU surface exactly"). The surface that
 // THE LINE IS THE DRAWN SURFACE: the surface that
 // is drawn (floodSnowGround.vsh) is not the pool's level alone: its corners stand a little over their floor (the lift-off) with the level's lift on top of that, and
 // the waves bodies make move them. The line stood under the drawn surface by both: a band between the two, and a straight line under a wave. So the same sum is

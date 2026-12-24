@@ -8,6 +8,8 @@
 // (a flare's, the player's lamp's cone). Each one is the same sum as on a wall (lightShapes.fxh LightShape), and its wet glint (ShineHere) goes on top,
 // so the light slides over the swells and rings. Nothing blocks a light on the water: no shadow falls on it (as on glass). The picture and the see-through
 // are stock's (lightWater.vsh). Under the lights, the floor's baked light (lightWater.vsh FloorBase) lights the picture, as the level's bake lights
+// the floor around the water (a coarse first version, added 2026-12-05 for the AvP port). The sun is the one light whose shadows fall on the water:
+// see THE SUN ON THE WATER below (modified 2026-12-05 for the AvP port).
 // the floor around the water (a coarse version). The sun is the one light whose shadows fall on the water:
 // see THE SUN ON THE WATER below.
 

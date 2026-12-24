@@ -1,3 +1,5 @@
+// UNDER THE WATER: the corners of the one picture laid over the whole screen. Written 2026-12-05 for the AvP port.
+// See underwater_view.cpp for when it is drawn and what each number means; underwater.psh does the look.
 // underwater.vsh: UNDER THE WATER: the corners of the one picture laid over the whole screen (the vertex half; underwater.psh does the look, and underwaterEase.psh
 // shares this vertex shader). Without it the under-water picture would not be placed. See avpx/game/weather-water/underwater_view.cpp for when it is drawn and what each number means.
 //

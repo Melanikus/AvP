@@ -1,3 +1,4 @@
+// lightLampGlass.vsh: the vertex shader of the shoulder lamp's light on the glass (lightLampGlass.psh). Written 2026-12-21 for the AvP port.
 // lightLampGlass.vsh: the vertex shader of the shoulder lamp's light on the glass (lightLampGlass.psh).
 //
 // It is vertex.vsh, the level's own, made in shader model 3: its pixel shader needs model 3 to know which pixel of the screen it draws (VPOS), and a card won't join a

@@ -1,4 +1,5 @@
 // editorHoleBall.psh: THE LEVEL EDITOR'S SKY MAP: A BLACK HOLE AS A LITTLE BALL, in the editor's view of the whole star system
+// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
 // (avpx/renderer/shared/editor_sky_map.h).
 //
 // It is drawn on the same square facing the camera as every ball (editorBall.vsh, editorBall.psh), and gives the hole the look the sky

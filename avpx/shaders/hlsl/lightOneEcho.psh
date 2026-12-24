@@ -1,3 +1,4 @@
+// THE ECHO MODE'S LIGHT (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
 // THE ECHO MODE'S LIGHT (avpx/game/player/echo_sense.h, the Alien's third vision mode).
 // The sounds' waves, the way she "sees" by them, like a blind man's radar sense. The world is black. From each sound a wave spreads over the
 // surfaces (her call's, lighting the whole place while she calls; her heartbeat's, long and far, from three sources round her eyes whose

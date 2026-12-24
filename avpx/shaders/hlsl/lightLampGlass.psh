@@ -1,3 +1,4 @@
+// lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF. Written 2026-12-21 for the AvP port.
 // lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF.
 //
 // WHY. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls (shoulderLamp.psh), and the real lamp lights the walls in the light passes. Glass and the

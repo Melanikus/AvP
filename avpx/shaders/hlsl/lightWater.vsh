@@ -1,3 +1,5 @@
+// AvPx's water LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water
+// with it, if they go to gouraud drawn as now"). See AvPxWater_DrawOnCard in d3d_render.cpp, which uses this only while lights are added per pixel.
 // lightWater.vsh: AvPx's water LIT PER PIXEL, the vertex half (the pixel half is lightWater.psh). It places the water's corners as water.vsh does
 // and hands on where each is and which way the water faces. Without it the lit water would not move with the swells and rings. See
 // AvPxWater_DrawOnCard in avpx/renderer/shared/d3d_render.cpp, which uses this only while lights are added per pixel. READ FIRST: waterWaves.fxh.

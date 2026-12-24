@@ -1,3 +1,5 @@
+// The sun's shadow picture: where each corner of the level's fixed walls falls as the sun sees it. Written 2026-12-05 for the AvP port.
+// See 3dc/sun_light.h for what the picture is and why the sun has one.
 // sunDepth.vsh: the sun's shadow picture, the vertex half: where each corner of the level's fixed walls falls as the sun sees it. Without it the sun's
 // shadow picture could not be drawn. The pixel half is sunDepth.psh.
 // See avpx/game/weather-water/sun_light.h for what the picture is and why the sun has one.

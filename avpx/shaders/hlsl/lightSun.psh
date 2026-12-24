@@ -1,3 +1,5 @@
+// The sun's light on every pixel of the screen. Written 2026-12-05 for the AvP port.
+// See 3dc/sun_light.h for what the sun is here and what its first look leaves out.
 // lightSun.psh: the sun's light on every pixel of the screen, and the sun itself on the sky. Without it the level has no sun: no light, no shade and
 // no disc. See avpx/game/weather-water/sun_light.h for what the sun is here. READ FIRST: sunPass.fxh (what the pass shares), then this head.
 //

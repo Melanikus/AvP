@@ -1,4 +1,5 @@
 // editorBall.psh: THE LEVEL EDITOR'S SKY MAP: ONE BODY OF THE STAR SYSTEM AS A LITTLE BALL, in the editor's view of the whole system
+// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
 // (avpx/renderer/shared/editor_sky_map.h).
 //
 // It is drawn on a square facing the camera round the body's place, and gives the body's own look, as the sky draws it (skyBodyLook.fxh):
@@ -37,6 +38,12 @@ float4 HaloLook   : register(c19); // its halo: .rgb its colour, .w how far it r
 sampler2D BodyWrap : register(s3); // the picture: longitude across, -180 degrees at its left edge; latitude down, the north pole at its top
 sampler2D CloudWrap : register(s5); // its clouds' picture, laid out as the picture: how cloudy each place is in its red, 0 to 1
 
+// A RIM OF AIR, the glow drawn outside a planet's or a moon's edge from 2026-12-08, was taken out on 2026-12-14 (relayed that day: "And I don't
+// want the halo"): its air is drawn over its face instead (THE AIR SEEN FROM SPACE, skyBodyLook.fxh).
+// THE SLIGHTEST HALO came back the same day for a hazy air only (relayed: "if the air is foggy like we see from the ground add the slightest
+// foggy halo"): a faint glow just outside the edge, as bright as the host says (AirMore.y), out to HaloLook.w of its radius, in HaloLook's
+// colour: since that evening the air's own fog scaled down to its ball (sun_light.h HaloLookOf). Brighter on the side its star lights. Drawn
+// in the glow part (Part.x 1), only adding light
 // NO RIM OF AIR, THE SLIGHTEST HALO INSTEAD: a planet's or a moon's air is drawn over its face (THE AIR SEEN FROM SPACE, skyBodyLook.fxh),
 // not as a glow outside its edge. A hazy air gets the slightest halo: a faint glow just outside the edge, as bright as the host says
 // (AirMore.y), out to HaloLook.w of its radius, in HaloLook's colour: the air's own fog scaled down to its ball

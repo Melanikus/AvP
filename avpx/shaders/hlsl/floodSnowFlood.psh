@@ -1,3 +1,6 @@
+// floodSnowFlood.psh: the flood: see-through, darker and shiny water over the ground, in puddles that grow and join as it rains. Written 2026-12-22 for
+// the AvP port (the rain and snow proof of concept).
+// The map's picture (flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: alpha the water's depth (0 to 500 mm), green open to the sky, blue the
 // floodSnowFlood.psh: the flood: see-through, darker and shiny water over the ground, in puddles that grow and join as it rains.
 // The map's picture (avpx/renderer/shared/flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: alpha the water's depth (0 to 500 mm), green open to the sky, blue the
 // level's light. So:

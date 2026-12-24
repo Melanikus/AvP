@@ -1,3 +1,5 @@
+// starGlobe.vsh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (3dc/star_globe.h). Written 2026-12-08 for
+// the AvP port.
 // starGlobe.vsh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (avpx/renderer/shared/star_globe.h), the vertex half
 // (the pixel half is starGlobe.psh). Without it the globe would not be placed on the screen.
 //

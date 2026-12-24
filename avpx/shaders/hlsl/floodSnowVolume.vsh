@@ -1,3 +1,4 @@
+// floodSnowVolume.vsh: the sky's shadow volumes, only placed (snow_cover.h). Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 // floodSnowVolume.vsh: the sky's shadow volumes, only placed.
 // Each level polygon that can keep the sky off the ground below it is pushed straight down as a closed prism (built once at load). The prisms are drawn with no
 // colour and no depth written, only counted on the card where they lie behind the snow's own depth (the stencil), so every pixel of the snow under one is marked

@@ -1,4 +1,5 @@
 // editorPulsarBall.psh: THE LEVEL EDITOR'S SKY MAP: THE STAR SYSTEM'S PULSAR AS A LITTLE BALL, in the editor's view of the whole system
+// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
 // (avpx/renderer/shared/editor_sky_map.h).
 //
 // editorBall.psh draws every other body. This draws the pulsar with its own look, as the sky draws it (pulsarLook.fxh, which
@@ -12,6 +13,13 @@
 // the view, the projection's depth, and which part is drawn.
 // ITS BEAMS ARE TO THE BALL'S SIZE. On the sky c4.w is the beams' size on the sky itself; here it is in the ball's radius on the card
 // (c1.w), so the beams are as long, next to the ball, however near or far the camera is: kJetLength (pulsarLook.fxh) times c4.w of its
+// radii. The editor says how many (sky_map_balls.cpp, which reaches its drawing far enough for them).
+// THE BALL IS DRAWN OVER ITS BEAMS (asked for 2026-12-08: in the first stills both beams ran straight across its face, and "I should've
+// asked for the star to be drawn on top, not make 2 separate beams"). On the sky the pulsar is far smaller than its beams and both are
+// drawn over it; this ball is big beside them, so on its disc it hides both beams, and off its disc they are drawn whole: one continuous
+// beam through the ball, thinnest near it and opening outward, as the sky's. (For a while a beam leaning toward the eye was drawn over the
+// disc from where it left the ball, and each beam seemed to start at one of the ball's poles: taken back.) The beams' light is
+// pulsarLook.fxh's own: the look with its beams, less the look without them, so the sky and this ball can't differ.
 // radii. The editor says how many (its own code, outside this repository, which reaches its drawing far enough for them).
 // THE BALL IS DRAWN OVER ITS BEAMS. On the sky the pulsar is far smaller than its beams and both are drawn over it; this ball is big beside
 // them, so on its disc it hides both beams, and off its disc they are drawn whole: one continuous beam through the ball, thinnest near it and

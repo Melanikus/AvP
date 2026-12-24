@@ -61,6 +61,7 @@ float BlockedHere(float2 place, float here)
 // light has used up the room, a pixel lit by one light looks the same as one lit by two, so the far light's shadow can't be seen. With
 // shares, blocking a light always takes out exactly its part, so each one shows.
 //
+// A flare is the dim red the user chose: all of them together light a pixel up to its own texture, in the flare's own colour. Any other
 // A flare is the dim red chosen for flares: all of them together light a pixel up to its own texture, in the flare's own colour. Any other
 // light gives what the game would give: the texture lit by it, each colour stopping at full, plus Look.x of it again with no texture,
 // which is the glow.

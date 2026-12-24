@@ -1,3 +1,6 @@
+// starGlobe.psh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (3dc/star_globe.h says how it is drawn).
+// Written 2026-12-08 for the AvP port; the gas clouds and the sparser, whiter stars added the same day ("Do you see how Aliens movie space
+// looks like, with the gas cloud-looking stuff in the back", and "Match the film").
 // starGlobe.psh: THE STARS AND THE GAS CLOUDS ROUND A STAR SYSTEM, on a globe seen from inside (avpx/renderer/shared/star_globe.h says how it is drawn).
 // Without it a star system would have a plain black sky behind its bodies. READ FIRST: THE GAS CLOUDS and THE STARS below, then THE REGISTERS. The
 // look is matched to the space of the Aliens film: soft gas clouds with sparser, whiter stars over them.

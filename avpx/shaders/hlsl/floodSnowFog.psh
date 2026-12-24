@@ -1,3 +1,5 @@
+// floodSnowFog.psh: THE HEIGHT FOG over everything drawn so far (heightFog.fxh says what the fog is; height_fog_draw.cpp draws this). Written 2026-12-22 for the
+// AvP port (the rain and snow proof of concept). It runs with shadowBlur.vsh, which leaves the screen's four corners where they are.
 // floodSnowFog.psh: THE HEIGHT FOG over everything drawn so far (heightFog.fxh says what the fog is; avpx/renderer/shared/height_fog_draw.cpp draws this). It runs with shadowBlur.vsh, which leaves the screen's four corners where they are.
 // Each pixel's depth, as the card drew it (the frame's depth buffer, read as a picture), is turned back into the world place the pixel shows. The fog between
 // the eye and that place is summed along the real line (no face fade: the same sum for every pixel, whatever drew it), and the fog's colour is laid over the

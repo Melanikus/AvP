@@ -26,6 +26,11 @@ float4 SunDiscIn  : register(c18);  // .x: the cosine of the disc's inner edge, 
 // How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more
 static const float kEdgeSoft = 0.03f;
 
+// HOW FAR ROUND THE SUN THE BODY HIDES IT (2026-12-14, reported of the small ground view: "Therer is still the slightest faint
+// circle/halo of the sun behind the planet"). The body hides all of what is behind it out to kHideWhole times the sun's drawn radius, and
+// none of it from kHideNone times, smoothly between. Until then it hid it only to the drawn disc's outer edge, over a soft band a few
+// pixels wide just past it: on that band the face let a share of the frame through, which there holds the sun's own soft edge and its
+// brightest glow, and that drew a thin light ring round the sun on the dark face (measured 0.68 of a step above the face, on the Als-dm level).
 // HOW FAR ROUND THE SUN THE BODY HIDES IT. The body hides all of what is behind it out to kHideWhole times the sun's drawn radius, and
 // none of it from kHideNone times, smoothly between. (Hiding it only to the drawn disc's outer edge, over a soft band a few pixels wide
 // just past it, would let a share of the frame through on that band, which there holds the sun's own soft edge and its brightest glow:

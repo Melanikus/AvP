@@ -1,10 +1,16 @@
 // holeLook.fxh: A BLACK HOLE'S OWN LOOK at one place round it: its dark shadow, its disc of glowing gas (the near half, the far half's
 // arch, the rim, the arch under, the brighter side) and the soft glow round it. Shared by lightHole.psh, the hole for a sun on the sky,
+// and editorHoleBall.psh, a hole in the level editor's Sky Map, so the two always look the same. Moved here out of lightHole.psh on
+// 2026-12-08 (fxc's bytecode of lightHole.psh is the same, byte for byte, before and after, at /O1 and at /O3). Written 2026-12-08 for
+// the AvP port.
 // and editorHoleBall.psh, a hole in the level editor's Sky Map, so the two always look the same.
 //
 // THE BLACK HOLE (asked for 2026-12-06). A black hole is seen by what it does to light. Round it lies a flat, wide disc of glowing gas,
 // like Saturn's rings, and we look from a little above the disc's plane.
 //   - THE SHADOW: the round dark middle, from which no light comes. Real. Across it only the near half shows, where it is (no look
+//     inside the shadow is bent, and all of the far half is hidden there). (Changed 2026-12-14, a fix: inside the shadow a look near
+//     the middle was bent so hard it came out on the other side, and read the disc there mirrored; where the far half fades in, part of
+//     that showed as two short bright arcs over the near half, asked about that day: "why does our blackhole have eyebrows?".)
 //     inside the shadow is bent, and all of the far half is hidden there: a look near the middle would be bent so hard it came out on
 //     the other side and read the disc there mirrored, and where the far half fades in, part of it would show as two short bright arcs
 //     over the near half).
@@ -32,6 +38,9 @@ static const float kGasBright    = 2.6f;    // how bright the gas is at its brig
 static const float kLightBent    = 1.15f;   // how strongly a look is bent toward the hole (see above), no unit
 static const float kHoleGlow     = 0.50f;   // the soft glow at the hole's middle, were it not dark there
 static const float kHoleGlowEnds = 0.30f;   // how fast it fades, for each shadow radius out along the disc
+// The gas is hottest at its inner edge and cooler outward. The two colours are those of a body glowing at 3000 K (orange-gold) and
+// at 1500 K (deep orange), as 255, 180, 107 and 255, 109, 0: redder than the heats the huge quiet hole's gas is worked to in
+// sun_light.h (A BLACK HOLE), 4000 K and 2000 K, picked for the look (asked: "more red a bit more like fire").
 // The gas is hottest at its inner edge and cooler outward (HoleGasColour reads these two). The two colours are those of a body glowing
 // at 3000 K (orange-gold) and at 1500 K (deep orange), as 255, 180, 107 and 255, 109, 0: redder than the heats the huge quiet hole's gas is
 // worked to in avpx/game/weather-water/sun_light.h (A BLACK HOLE), 4000 K and 2000 K, picked for the look.
@@ -65,6 +74,8 @@ HoleLook HoleLookAt(float2 onHole, float toward, float turned, float brighter)
     float  onDisc = length(float2(bent.x, bent.y / kHoleFlat));
     float  gas    = smoothstep(kGasFrom - 0.3f, kGasFrom, onDisc) * exp(-(onDisc - kGasFrom) / 1.5f) * (1.0f - smoothstep(kGasTo - 1.0f, kGasTo, onDisc));
     gas *= 1.0f - inShadow * step(0.0f, onHole.y);
+    // none on a look away from the hole (fixed 2026-12-14, asked of "a ghost lbackhole"): onHole is the same for a look and its opposite, so the
+    // gas, which hides what is behind it (lightHole.psh covers), drew a dark ring half a turn from the hole. The rest here was already kept to that side
     // none on a look away from the hole: onHole is the same for a look and its opposite, so the gas, which hides what is behind it
     // (lightHole.psh covers), would otherwise draw a dark ring half a turn from the hole. The rest here is kept to that side
     gas *= step(0.0f, toward);

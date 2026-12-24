@@ -1,3 +1,5 @@
+// floodSnow.vsh: the flood, the snow and the bridge strips of the rain and snow proof of concept, in the world. Written 2026-12-22 for the AvP port.
+// See flood_snow_draw.cpp (the draw) and flood_snow_view.h (the corners). Every corner is a place in the world: the flood and the snow are grids over a
 // floodSnow.vsh: the vertex half for the bridge strips of the rain and snow (the other drawings of the flood and the snow have their own
 // vertex shaders). See avpx/renderer/shared/flood_snow_draw.cpp (the draw) and avpx/game/weather-water/flood_snow_view.h (the corners). Every corner is a place in the world: the flood and the snow are grids over a
 // module's cells, a strip is an upright quad; this puts each where the view and the projection say, as rain.vsh does, and hands the pixel shader what it needs:

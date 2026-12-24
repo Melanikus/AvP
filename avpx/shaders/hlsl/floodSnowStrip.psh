@@ -1,3 +1,4 @@
+// floodSnowStrip.psh: a bridge strip: the water that runs over a lip and down the wall under it, streaks running down. Written 2026-12-22 for the AvP port.
 // floodSnowStrip.psh: a bridge strip: the water that runs over a lip and down the wall under it, streaks running down.
 // u runs across the strip in metres, v down it in metres, the depth field holds how much runs over (0 to 255).
 // Nothing here comes from outside the game but the registers and the strip's own numbers; every division is by a fixed number.

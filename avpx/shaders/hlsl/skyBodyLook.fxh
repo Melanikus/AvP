@@ -60,6 +60,10 @@ float3 BodyLook(float2 onDisc, float fromMiddle, float inside)
     return light;
 }
 
+// THE AIR SEEN FROM SPACE (added 2026-12-14 for the AvP port; the ask of that day, as the team's lead relayed it: "I want the moon's
+// textures affected by the atmosphere", "let's use a tiled cloud texture just to give it some texture", and "use the textures for the intensity
+// of the atmospheres but not a full alpha ... the alpha doesn't mean "0/show surface" means cleared sky like we see from game"). Three layers on
+// a planet's or a moon's face, each already lit as the ball is (shade: how much light this spot gets, as BodyLook lights it):
 // THE AIR SEEN FROM SPACE: three layers on a planet's or a moon's face, each already lit as the ball is (shade: how much light this spot
 // gets, as BodyLook lights it):
 // 1. THE GROUND: ground, its picture or its colour, lit.
@@ -85,6 +89,9 @@ float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4
     return lerp(ground, over, step(0.5f, airClear.w));
 }
 
+// A PICTURE WRAPPED ROUND IT, ITS AIR, ITS CLOUDS AND ITS HAZE'S HALO, on a planet's or a moon's ball (moved here from the editor's editorBall.psh
+// on 2026-12-14 for the AvP port, unchanged but for its numbers coming as arguments, so the game's sky wears what the editor's Sky Map shows;
+// relayed that day: "To see the images of the planets from the preview"). look: the body's own look here (BodyLook). airOn 1 where its air is
 // BodyWears: A PICTURE WRAPPED ROUND IT, ITS AIR, ITS CLOUDS AND ITS HAZE'S HALO, on a planet's or a moon's ball, so the game's sky wears
 // what the editor's Sky Map shows. look: the body's own look here (BodyLook). airOn 1 where its air is
 // drawn over it, haloOn 1 where its halo may be drawn (the editor draws its disc and its halo in two parts; the sky's pass both at once).
@@ -94,6 +101,9 @@ float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4
 // its clouds have gone round east, airMore.y how bright its haze's halo is; haloLook its halo's colour (.rgb) and how far it reaches, in its
 // radii (.w, over 1 for a halo). The pictures: longitude across from -180 degrees at the left edge, the north pole at the top, read WRAP
 // across and CLAMP down.
+// ITS HALO (2026-12-14; relayed that day: "if the air is foggy like we see from the ground add the slightest foggy halo", then "our shader
+// creates actual fog right, that should be scaled down and reflect on the planets"): the air's own fog, as the ground's haze is, scaled down
+// to its ball: its colour, its reach and its brightness from the air's thickness (sun_light.h SunSums::HaloLookOf, THE HALO OF ITS AIR)
 // ITS HALO: the air's own fog, as the ground's haze is, scaled down to its ball: its colour, its reach and its brightness from the air's
 // thickness (avpx/game/weather-water/sun_light.h SunSums::HaloLookOf, THE HALO OF ITS AIR). Gives the body's colour with the halo added.
 

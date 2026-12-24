@@ -148,6 +148,9 @@ float LightShape(float4 light, float shape, float3 position, float3 normal)
         float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);
         float facing = (turned == 0.0f) ? 0.125f : saturate(turned);
 
+        // THE LAMP'S EDGE OF REACH (modified 2026-12-21 for the AvP port; asked for the same day: "its range could maybe be doubled"). It fades out only over the last
+        // part of its range, kLampReachFadesFrom on: inside that the half-distance (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. It was
+        // (1 - reach squared) over the whole range, which dimmed it everywhere, so a longer half-distance only made it brighter, never reach further.
         // THE LAMP'S EDGE OF REACH: the lamp fades out only over the last part of its range, kLampReachFadesFrom on: inside that the half-distance
         // (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. (A fade of 1 - reach squared over the whole range would dim
         // it everywhere, so a longer half-distance would only make it brighter, never reach further.)

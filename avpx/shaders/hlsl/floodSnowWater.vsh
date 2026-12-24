@@ -1,3 +1,6 @@
+// floodSnowWater.vsh: the flood lying on the ground, where it is and how high. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// The corners are the same ground the snow lies on, made once (flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's
+// picture (flood_snow_draw.cpp WriteSnowMap) holds the water's depth in its alpha (0 to 500 mm) and whether the cell is open in its green; it is read
 // floodSnowWater.vsh: the flood lying on the ground, where it is and how high.
 // The corners are the same ground the snow lies on, made once (avpx/game/weather-water/flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's
 // picture (avpx/renderer/shared/flood_snow_draw.cpp WriteSnowMap) holds the water's depth in its alpha (0 to 500 mm) and whether the cell is open in its green; it is read

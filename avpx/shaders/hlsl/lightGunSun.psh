@@ -1,3 +1,4 @@
+// THE SUN ON THE GUN AND THE HANDS (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun").
 // THE SUN ON THE GUN AND THE HANDS: the weapon and the hands, which are drawn in screen space, are lit by the sun here.
 // The sun lights the walls in a pass over the screen (lightSun.psh), from the surface pictures, and the gun and the hands are drawn after
 // that pass, on a depth of their own, in none of those pictures, so the sun never reached them. This is the game's own pixel.psh with the

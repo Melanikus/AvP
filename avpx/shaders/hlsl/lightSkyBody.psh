@@ -1,3 +1,5 @@
+// A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (3dc/star_system.h). Written 2026-12-08 for the AvP port,
+// ported by hand from the planets proof of 2026-12-06 (its lightPlanet.psh), with no picture: a ball of one colour.
 // lightSkyBody.psh: A BODY OF A STAR SYSTEM ON THE SKY: a second star, a planet or a moon (avpx/game/weather-water/star_system.h), as a ball of one
 // colour or wearing its picture, air, clouds and halo. Without it the star system's other bodies would not be seen in the sky, and the other
 // stars would not light the map. READ FIRST: skyBody.fxh (where a pixel is on the body), then THE REGISTERS below.

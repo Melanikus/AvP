@@ -24,6 +24,10 @@ static const float kStarEdge   = 0.6f;    // how much darker the disc's edge is 
 static const float kGlowReach  = 3.0f;    // how far the glow reaches, in times the star's radius
 static const float kGlowBright = 0.35f;   // how bright the glow is at the star's edge, a share of the edge's light
 
+// A STAR TOO SMALL TO SEE IS A SMALL BALL (asked for 2026-12-08, of the black hole's pulsar: "increast the pulsar to make the star visible as
+// a little ball, right now I see a too bright line"). A pulsar is about 20 km across: from a planet, a point thousands of times smaller than a
+// pixel, so only its beams showed, a line. On the picture where it is drawn on its own (lightSkyPulsar.psh, THE SMOOTH LENS), its disc is
+// drawn no smaller than OwnPicture.y pixels in radius, 6 at 1280 by 720: OVERSIZED, and said so, as a camera's glare makes a bright point
 // A STAR TOO SMALL TO SEE IS A SMALL BALL. A pulsar is about 20 km across: from a planet, a point thousands of times smaller than a
 // pixel, so only its beams would show, as a line. On the picture where it is drawn on its own (lightSkyPulsar.psh, THE SMOOTH LENS), its
 // disc is drawn no smaller than OwnPicture.y pixels in radius, 6 at 1280 by 720: OVERSIZED, and said so, as a camera's glare makes a bright
@@ -67,6 +71,10 @@ float3 PulsarLook(float3 ray, float toward, float2 onDisc, float fromMiddle, flo
     float3 fromStar = ray - BodyWay.xyz * toward;
     float  along    = dot(fromStar, jetOnSky / max(jetShows, 0.0001f));
     float  offJet   = length(fromStar - jetOnSky / max(jetShows, 0.0001f) * along);
+    // beams: on the sky (SkyUp.w) its beams' size to its distance, 1 at its calibration (sun_light.cpp, THE PULSAR'S BEAMS TO ITS DISTANCE;
+    // THE PAIR TWICE AS FAR, HALF AS BIG): as long and as thin at the star, in proportion; 0 for no beams
+    // never under a millionth (modified 2026-12-11 for the AvP port): with no beams a beam is 0 wide at the star's middle, and the beam's
+    // light below would be 0 over 0 there: not a number in IEEE numbers, as some cards make it (pulsar_look_test)
     // beams: on the sky (SkyUp.w) its beams' size to its distance, 1 at its calibration (avpx/game/weather-water/sun_light.cpp, THE PULSAR'S
     // BEAMS TO ITS DISTANCE; THE PAIR TWICE AS FAR, HALF AS BIG): as long and as thin at the star, in proportion; 0 for no beams.
     // The beam's width is never under a millionth: with no beams a beam is 0 wide at the star's middle, and the beam's light below would be

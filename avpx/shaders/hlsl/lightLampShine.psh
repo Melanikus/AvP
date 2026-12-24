@@ -42,6 +42,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 wide    = float2(Lamp.w, 1.0f);
     float  fromAim = distance(place.xy * wide, (kAim + Swing.xy) * wide);
     float  inSpot  = smoothstep(0.0f, 1.0f, saturate((Spot.x - fromAim) / (Spot.x * kGlintEdge)));
+    // It falls away with distance the same way as its spot does (Modified 2026-11-14 by Melanikus (Dietrich): it used the real light's half-distance, which is the game's now)
     // It falls away with distance the same way as its spot does, by the game's half-distance (Spot.w)
     float  away    = howFar * Spot.w;
     float  shine   = ShineHere(LampPlace.xyz - position, position, normal);

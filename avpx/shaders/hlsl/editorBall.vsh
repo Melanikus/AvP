@@ -1,3 +1,4 @@
+// editorBall.vsh: THE LEVEL EDITOR'S SKY MAP, its balls and its star globe (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
 // editorBall.vsh: THE LEVEL EDITOR'S SKY MAP, its balls and its star globe (avpx/renderer/shared/editor_sky_map.h).
 //
 // Each corner comes already turned into the camera's view (avpx/renderer/direct3d9/editor_sky_map.cpp, by the game's ViewMatrix with up turned over, as the

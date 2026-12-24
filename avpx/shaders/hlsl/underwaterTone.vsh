@@ -1,3 +1,6 @@
+// UNDER THE WATER, WITH THE WATER'S COLOUR FROM THE PLACE: the corners of the pictures laid over the screen. Written 2026-12-05 for the AvP port.
+// The same as underwater.vsh, line for line, in its own file because this pair is built for shader model 3 (win32/shader_model.h) and a card
+// won't join a model 3 pixel shader to a model 2 vertex shader. See underwater_view.cpp; underwaterTone.psh does the look.
 // underwaterTone.vsh: UNDER THE WATER, WITH THE WATER'S COLOUR FROM THE PLACE: the corners of the pictures laid over the screen (the vertex half of
 // underwaterTone.psh). The same as underwater.vsh, line for line, in its own file because this pair is built for shader model 3 (avpx/renderer/direct3d9/shader_model.h) and a card
 // won't join a model 3 pixel shader to a model 2 vertex shader. Without it the model 3 look could not be placed. See avpx/game/weather-water/underwater_view.cpp.
