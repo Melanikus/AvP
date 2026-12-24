@@ -1899,8 +1899,8 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 // WHETHER THE CARD'S FLOOD, SNOW AND WATER CAN BE DRAWN AT ALL: there is a card, and the three effects every frame of them needs were made. They are not when a
 // card refuses one of their shaders (too long for it, or a model it does not take) or a shader file is missing from the game's folder: the frame's draw then
-// returns at once and says so. Whatever READS the card's water for a look of its own (the look under the water, the rain ending at the water:
-// underwater_view.cpp CardWaterPictures) asks this first: the card goes on stepping its water, and a look must not come on over water that is not drawn
+// returns at once and says so. Whatever reads the card's pictures for a look of its own asks this first: the card goes on stepping, and a look must not come
+// on over what is not drawn
 bool AvPxFloodSnow_CanDraw()
 {
 	return d3d.lpD3DDevice != nullptr && d3d.floodEffect != kNullEffectID && d3d.groundSnowEffect != kNullEffectID && d3d.stripEffect != kNullEffectID;

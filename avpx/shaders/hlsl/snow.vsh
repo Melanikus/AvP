@@ -89,7 +89,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     at.z += sway * sin(t * rateB * (1.0f + dancer) + hPhaseB * 6.2831853f);
 
     // Now and then a short gust along the wind (the column's own slant), for the dancers: a hump a second or so long, about every 7 seconds
-    float2 wind = In.Drop.w * In.Drop.w + In.Door.z * In.Door.z > 1e-8f ? normalize(float2(In.Drop.w, In.Door.z)) : float2(1.0f, 0.0f);
+    // (the slant's length held to the least it is asked with: a vertex shader works both sides of "this or that" out, and a column that falls straight would
+    // have its way made from 1 over the root of nothing: tests/compiled_shader_rows_test.cpp)
+    float slant = In.Drop.w * In.Drop.w + In.Door.z * In.Door.z;
+    float2 wind = slant > 1e-8f ? float2(In.Drop.w, In.Door.z) / sqrt(max(slant, 1e-8f)) : float2(1.0f, 0.0f);
     float gust = pow(saturate(sin(t * 0.9f + hPhaseA * 6.2831853f)), 14.0f);
     at.x += dancer * gust * 650.0f * wind.x;
     at.z += dancer * gust * 650.0f * wind.y;
