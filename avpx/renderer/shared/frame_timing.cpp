@@ -385,7 +385,7 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 	{
 		// the places the frame's marks had (the card's step's own is what lies outside its passes: the passes took their own time out of it, so the two lines are added once, not twice). A frame
 		// that refused a mark has times that sit under the wrong stage: its lines say so, and it is not used for a number
-		char tail[200];
+		char tail[320];   // room for the longest of the numbers and for the refused text, which must never be cut
 		char refused[120];
 
 		if (marksRefused > 0)
