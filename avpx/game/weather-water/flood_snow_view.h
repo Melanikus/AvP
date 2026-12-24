@@ -1402,6 +1402,389 @@ namespace FloodSnow
 		return cut != nullptr && floorCount >= 0 && cut->cut.size() == (size_t)floorCount && cut->start.size() == (size_t)floorCount + 1;
 	}
 
+	// THE FLOORS MADE TO AGREE ON THEIR SHARED EDGES (the one water surface, 2026-12-24). Two floors that meet along a line each hold that line as an edge of
+	// their own, and the two edges are seldom the same stretch: one floor's corner lies in the middle of the other's edge (a long floor beside two short
+	// ones), and since a level's corners are whole millimetres, that corner lies up to 0.7 mm OFF the edge it was drawn on. Each floor is then cut by the
+	// cells' and the fine cut's lines along its OWN edge, and where the shared line runs slanted to those lines the two floors' cut points fall 1 to 8 mm
+	// apart ALONG it. The passes that close the mesh afterwards take a corner within 0.5 or 1 mm; the ones in between stayed open: edges inside the water
+	// that two triangles lying against each other did not share, each a slit (every corner of the water is lifted by its own numbers). Measured on 300 small
+	// levels of floors split at random: 333 such edges, 49.5 m; widening the passes left 97, repeating them made 682.
+	// So the floors agree ONCE, here, before anything is cut: every corner of a floor that lies on another floor's edge seen from above (within
+	// kOnOutline, and more than that from the edge's two ends) is made a corner of that edge too, at its own place. Seen from above, at ANY height: a step's
+	// two edges must have their corners at the same places as much as a seam's two. After it, two floors that share a stretch hold the very same two ends
+	// for it, the lines cut both at the same points, and the closing passes find corners that already agree.
+	// WHAT IS MADE: for every floor of `area` not yet cut (cut 0: laid from its outline), its outline with those corners in it, as the cut's pieces: one
+	// piece, or, past kConformMostCorners, split along a line between two of its corners into parts of area (never along one of its own edges). A floor
+	// already cut (a ceiling's back: cut 1 with no piece) is left as it is, and its corners are given to no one.
+	// THE CAPS (Tao 3: the floors come from a level's file): an edge takes at most kConformMostOnAnEdge corners; one whose box covers more than
+	// kConformMostBuckets squares of a metre is left as it was; and the whole level has kConformMostTests corners to ask, past which every edge still
+	// to come is left as it was (a level that stacks its floors in one square cannot stall the start). All counted. Nothing is done at all for an area
+	// that already holds pieces
+	static const float kOnOutline = 0.75f;          // mm, seen from above: a corner this near another floor's edge lies on it (a whole-millimetre corner is at most 0.71 off)
+	static const int kConformMostCorners = 11;      // a piece's most corners: the cell's square adds up to four, and ClipToSquare holds sixteen
+	static const int kConformMostOnAnEdge = 256;
+	static const int kConformMostBuckets = 4096;
+	static const long long kConformMostTests = 1LL << 26;   // corners asked of edges, for the whole level
+
+	struct ConformStats
+	{
+		long long floors = 0;            // floors made to agree
+		long long given = 0;             // corners given to another floor's edge
+		long long pieces = 0;            // pieces made
+		long long edgesPastTheMost = 0;  // edges left as they were for a cap
+		long long tests = 0;             // corners asked of edges
+	};
+
+	inline void ConformFloors(const FloodSnowFloorView *floors, int floorCount, SnowCutArea *area, ConformStats *stats = nullptr)
+	{
+		if (!floors || !area || floorCount < 1 || floorCount > kFloodSnowMostFloors || !CutIsExact(area, floorCount) || !area->pieces.empty())
+		{
+			return;
+		}
+
+		const double kBucket = 1000.0;   // mm
+		auto const keyOf = [](long long bx, long long bz) -> uint64_t { return ((uint64_t)(uint32_t)(int32_t)bx << 32) | (uint64_t)(uint32_t)(int32_t)bz; };
+		auto const taken = [&](int fi) { return area->cut[(size_t)fi] == 0 && FloorFacesUp(floors[fi]); };
+		std::unordered_map<uint64_t, std::vector<std::pair<int, int> > > corners;   // every agreeing floor's corners (x, z), by the square of a metre they lie in
+
+		for (int fi = 0; fi < floorCount; fi++)
+		{
+			for (int c = 0; taken(fi) && c < floors[fi].corners; c++)
+			{
+				corners[keyOf((long long)floor((double)floors[fi].x[c] / kBucket), (long long)floor((double)floors[fi].z[c] / kBucket))].push_back({ floors[fi].x[c], floors[fi].z[c] });
+			}
+		}
+
+		struct Point
+		{
+			double x, z;
+		};
+
+		// twice the area of the corners from `from` round to `to` (the list is a ring)
+		auto const twiceArea = [](std::vector<Point> const &ring, size_t from, size_t to)
+		{
+			double twice = 0.0;
+			size_t const n = ring.size();
+
+			for (size_t k = from;; k = (k + 1) % n)
+			{
+				size_t const next = k == to ? from : (k + 1) % n;
+
+				twice += ring[k].x * ring[next].z - ring[next].x * ring[k].z;
+
+				if (k == to)
+				{
+					break;
+				}
+			}
+
+			return twice < 0.0 ? -twice : twice;
+		};
+
+		std::vector<SnowPoly> pieces;
+		std::vector<Point> ring;
+		std::vector<std::pair<double, Point> > onEdge;
+		long long testsLeft = kConformMostTests;
+
+		for (int fi = 0; fi < floorCount; fi++)
+		{
+			area->start[(size_t)fi] = (int)pieces.size();
+
+			if (!taken(fi))
+			{
+				continue;
+			}
+
+			FloodSnowFloorView const &f = floors[fi];
+
+			ring.clear();
+
+			for (int c = 0; c < f.corners; c++)
+			{
+				int const d = (c + 1) % f.corners;
+				double const ax = (double)f.x[c], az = (double)f.z[c], ex = (double)f.x[d] - ax, ez = (double)f.z[d] - az, length = sqrt(ex * ex + ez * ez);
+
+				ring.push_back({ ax, az });
+
+				if (!(length > 2.0 * (double)kOnOutline))
+				{
+					continue;
+				}
+
+				long long const bx0 = (long long)floor((fmin(ax, ax + ex) - 1.0) / kBucket), bx1 = (long long)floor((fmax(ax, ax + ex) + 1.0) / kBucket);
+				long long const bz0 = (long long)floor((fmin(az, az + ez) - 1.0) / kBucket), bz1 = (long long)floor((fmax(az, az + ez) + 1.0) / kBucket);
+
+				if ((bx1 - bx0 + 1) * (bz1 - bz0 + 1) > (long long)kConformMostBuckets || testsLeft <= 0)
+				{
+					if (stats)
+					{
+						stats->edgesPastTheMost++;
+					}
+
+					continue;
+				}
+
+				onEdge.clear();
+
+				for (long long bz = bz0; bz <= bz1; bz++)
+				{
+					for (long long bx = bx0; bx <= bx1; bx++)
+					{
+						auto const list = corners.find(keyOf(bx, bz));
+
+						if (list == corners.end())
+						{
+							continue;
+						}
+
+						testsLeft -= (long long)list->second.size();
+
+						if (stats)
+						{
+							stats->tests += (long long)list->second.size();
+						}
+
+						for (std::pair<int, int> const &q : list->second)
+						{
+							double const px = (double)q.first - ax, pz = (double)q.second - az, along = (px * ex + pz * ez) / length, off = fabs(px * ez - pz * ex) / length;
+
+							if (off <= (double)kOnOutline && along > (double)kOnOutline && along < length - (double)kOnOutline)
+							{
+								onEdge.push_back({ along, { (double)q.first, (double)q.second } });
+							}
+						}
+					}
+				}
+
+				std::sort(onEdge.begin(), onEdge.end(), [](std::pair<double, Point> const &l, std::pair<double, Point> const &r)
+				{
+					return l.first != r.first ? l.first < r.first : (l.second.x != r.second.x ? l.second.x < r.second.x : l.second.z < r.second.z);
+				});
+
+				int taken = 0;
+
+				for (size_t k = 0; k < onEdge.size(); k++)
+				{
+					if (k > 0 && onEdge[k].second.x == onEdge[k - 1].second.x && onEdge[k].second.z == onEdge[k - 1].second.z)
+					{
+						continue;   // (one place, a corner of several floors)
+					}
+
+					if (taken >= kConformMostOnAnEdge)
+					{
+						if (stats)
+						{
+							stats->edgesPastTheMost++;
+						}
+
+						break;
+					}
+
+					ring.push_back(onEdge[k].second);
+					taken++;
+
+					if (stats)
+					{
+						stats->given++;
+					}
+				}
+			}
+
+			// the outline as pieces: whole, or split in two along the line between two of its corners that leaves the larger smaller part, again and again
+			std::vector<std::vector<Point> > parts(1, ring);
+
+			while (!parts.empty())
+			{
+				std::vector<Point> const part = parts.back();
+				size_t const n = part.size();
+
+				parts.pop_back();
+
+				if (n < 3)
+				{
+					continue;
+				}
+
+				if (n <= (size_t)kConformMostCorners)
+				{
+					SnowPoly piece = {};
+
+					piece.n = (int)n;
+
+					for (size_t k = 0; k < n; k++)
+					{
+						piece.x[k] = (float)part[k].x;
+						piece.z[k] = (float)part[k].z;
+					}
+
+					pieces.push_back(piece);
+
+					if (stats)
+					{
+						stats->pieces++;
+					}
+
+					continue;
+				}
+
+				size_t bestFrom = 0, bestTo = n / 2;
+				double best = -1.0;
+
+				for (size_t from = 0; from < n; from++)
+				{
+					size_t const to = (from + n / 2) % n;
+					double const one = twiceArea(part, from, to), other = twiceArea(part, to, from), least = one < other ? one : other;
+
+					if (least > best)
+					{
+						best = least;
+						bestFrom = from;
+						bestTo = to;
+					}
+				}
+
+				std::vector<Point> one, other;
+
+				for (size_t k = bestFrom;; k = (k + 1) % n)
+				{
+					one.push_back(part[k]);
+
+					if (k == bestTo)
+					{
+						break;
+					}
+				}
+
+				for (size_t k = bestTo;; k = (k + 1) % n)
+				{
+					other.push_back(part[k]);
+
+					if (k == bestFrom)
+					{
+						break;
+					}
+				}
+
+				parts.push_back(one);
+				parts.push_back(other);
+			}
+
+			area->cut[(size_t)fi] = 1;
+
+			if (stats)
+			{
+				stats->floors++;
+			}
+		}
+
+		area->start[(size_t)floorCount] = (int)pieces.size();
+		area->pieces.swap(pieces);
+	}
+
+	// A PIECE'S TRIANGLES WITH NO FLAT ONE (the one water surface). A piece of a floor that agrees with its neighbours has corners in the MIDDLE of its
+	// sides (the neighbours' corners, ConformFloors), and two of its corners can lie a millimetre apart (a cut's point beside a cell's corner). A fan from
+	// its first corner then makes FLAT triangles: one with a corner lying on its own far edge. The closing pass (CloseTJoins) gives that corner to the
+	// triangle on the edge's other side, which is made again through it, and the flat triangle's long edge is left with no other triangle: an open edge
+	// inside the water. So the piece's corners are cut off one at a time, never as a flat triangle: a triangle is FLAT when one of its corners lies within
+	// kFlatCorner of its far edge and more than 1 mm from that edge's two ends (the closing pass's own measure of "on the edge", with room). The order is
+	// tried starting from each corner in turn, and the first that makes no flat triangle is taken (else the one with the fewest: counted by the caller's
+	// open edges, never hidden). x, z: the corners' places, going round; ids: their numbers in the mesh. Corners on one line make no triangle
+	static const float kFlatCorner = 1.0f;   // mm
+
+	inline void TrianglesWithNoFlatOne(const float *x, const float *z, const uint32_t *ids, int n, std::vector<uint32_t> *indices)
+	{
+		std::vector<int> whole;
+
+		for (int c = 0; c < n; c++)
+		{
+			if (whole.empty() || (ids[whole.back()] != ids[c] && !(c == n - 1 && ids[whole.front()] == ids[c])))
+			{
+				whole.push_back(c);   // (two corners the weld made one are one corner of the ring)
+			}
+		}
+
+		if (whole.size() < 3)
+		{
+			return;
+		}
+
+		// p lies on the edge from a to b, by the closing pass's measure with room
+		auto const onEdge = [&](int p, int a, int b)
+		{
+			double const ex = (double)x[b] - (double)x[a], ez = (double)z[b] - (double)z[a], length = sqrt(ex * ex + ez * ez);
+
+			if (!(length > 2.0))
+			{
+				return false;
+			}
+
+			double const px = (double)x[p] - (double)x[a], pz = (double)z[p] - (double)z[a], along = (px * ex + pz * ez) / length, off = fabs(px * ez - pz * ex) / length;
+
+			return along > 1.0 && along < length - 1.0 && off <= (double)kFlatCorner;
+		};
+		auto const flat = [&](int a, int b, int c) { return onEdge(a, b, c) || onEdge(b, c, a) || onEdge(c, a, b); };
+		// twice the triangle's area, signed
+		auto const turn = [&](int a, int b, int c)
+		{
+			return ((double)x[b] - (double)x[a]) * ((double)z[c] - (double)z[a]) - ((double)z[b] - (double)z[a]) * ((double)x[c] - (double)x[a]);
+		};
+
+		std::vector<uint32_t> best;
+		int bestFlat = -1;
+
+		for (size_t start = 0; start < whole.size() && bestFlat != 0; start++)
+		{
+			std::vector<int> ring = whole;
+			std::vector<uint32_t> made;
+			int flats = 0;
+
+			while (ring.size() >= 3)
+			{
+				size_t const count = ring.size();
+				size_t pick = count, forced = count;
+
+				for (size_t k = 0; k < count && pick == count; k++)
+				{
+					size_t const at = (start + k) % count;
+					int const before = ring[(at + count - 1) % count], here = ring[at], after = ring[(at + 1) % count];
+
+					if (turn(before, here, after) == 0.0)
+					{
+						continue;   // (on the line through its neighbours: no triangle)
+					}
+
+					forced = forced == count ? at : forced;
+
+					if (!flat(before, here, after))
+					{
+						pick = at;
+					}
+				}
+
+				flats += (pick == count && forced != count) ? 1 : 0;
+				pick = pick == count ? forced : pick;
+
+				if (pick == count)
+				{
+					break;   // every corner left lies on one line: no area
+				}
+
+				made.push_back(ids[ring[(pick + count - 1) % count]]);
+				made.push_back(ids[ring[pick]]);
+				made.push_back(ids[ring[(pick + 1) % count]]);
+				ring.erase(ring.begin() + (std::ptrdiff_t)pick);
+			}
+
+			if (bestFlat < 0 || flats < bestFlat)
+			{
+				bestFlat = flats;
+				best.swap(made);
+			}
+		}
+
+		indices->insert(indices->end(), best.begin(), best.end());
+	}
+
 	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
 	// with fewer than 3 corners is left with n of 0. Gives back false when the line does not cross the piece (nothing is cut)
 	inline bool CutPoly(const SnowPoly &p, float nx, float nz, float level, SnowPoly *below, SnowPoly *above)
@@ -2768,6 +3151,42 @@ namespace FloodSnow
 			return best;
 		};
 
+		// ONE PLACE, ONE x AND z (the one water surface). The weld above makes two corners one only at one height; two floors at two heights that meet at a
+		// place each kept their own corner there, and where a floor's corner lies a millimetre from a line of the cut, one floor kept its corner and the
+		// next kept the cut's point: the riser between them then had its two ends a millimetre apart seen from above, and its side stood open as a
+		// hairline as tall as the step. So a new corner of the water's mesh takes the x and z of the nearest corner already made within 1 mm of it seen
+		// from above, at any height; corners over one another are then exactly over one another, and a riser's side stands straight up between them.
+		// The corner already made within 1 mm of (x, z) seen from above, the nearest, or kNoCorner
+		auto const placeCorner = [&](float x, float z) -> uint32_t
+		{
+			int const sx = (int)floorf(x / kPlaceCell), sz = (int)floorf(z / kPlaceCell);
+			int const fromX = x - (float)sx * kPlaceCell <= 1.0f ? sx - 1 : sx, toX = (float)(sx + 1) * kPlaceCell - x <= 1.0f ? sx + 1 : sx;
+			int const fromZ = z - (float)sz * kPlaceCell <= 1.0f ? sz - 1 : sz, toZ = (float)(sz + 1) * kPlaceCell - z <= 1.0f ? sz + 1 : sz;
+			uint32_t best = kNoCorner;
+			float bestApart = 0.0f;
+
+			for (int qz = fromZ; qz <= toZ; qz++)
+			{
+				for (int qx = fromX; qx <= toX; qx++)
+				{
+					auto const first = firstAtPlace.find(placeKey(qx, qz));
+
+					for (uint32_t id = first == firstAtPlace.end() ? kNoCorner : first->second; id != kNoCorner; id = nextAtPlace[id])
+					{
+						float const dx = out->corners[id].x - x, dz = out->corners[id].z - z, apart = dx * dx + dz * dz;
+
+						if (apart <= 1.0f && (best == kNoCorner || apart < bestApart))
+						{
+							best = id;
+							bestApart = apart;
+						}
+					}
+				}
+			}
+
+			return best;
+		};
+
 		// WHERE THE FINE CUT IS NEEDED, the map's way (the exact way cuts every cell: below): only where the 1 m lift can jump, that is where "open to the sky" changes. A cell is cut when it or one of its
 		// eight neighbours differs in the 1 m open map, or when its 25 cm open mask (with one subcell round it) is not all the same. Everywhere
 		// else the snow lies the same over the whole metre, 1 m triangles carry it smoothly, and cutting them would only cost corners: cut over a
@@ -2919,7 +3338,9 @@ namespace FloodSnow
 					}
 
 					// THE SHOULDER'S BANDS: a piece beside a rim of its own ground is cut into bands parallel to it (kShoulderRows from it, inward, on the floor's
-					// side), so the lift can follow the shoulder's curve; every corner then carries its distance to the nearest rim (RimDistance)
+					// side), so the lift can follow the shoulder's curve; every corner then carries its distance to the nearest rim (RimDistance).
+					// THE ONE WATER SURFACE HAS NO BANDS: water has no shoulder (its outline pulls nothing down), and the bands were most of its corners beside
+					// every floor's end (a 6 m platform: 1,674 corners with them, 650 without)
 					std::vector<SnowPoly> pieces(1);
 
 					pieces[0].n = n;
@@ -2940,7 +3361,7 @@ namespace FloodSnow
 
 						int cutAlong = 0;
 
-						for (int r = rims.start[at]; r < rims.start[at + 1] && cutAlong < kMostRimsAPiece; r++)
+						for (int r = rims.start[at]; !waterSurface && r < rims.start[at + 1] && cutAlong < kMostRimsAPiece; r++)
 						{
 							const SnowRimSeg &g = rims.segs[(size_t)rims.list[(size_t)r]];
 
@@ -3170,6 +3591,17 @@ namespace FloodSnow
 							// the exact way: made one with another floor's corner at this place, on the same edge (THE EXACT WAY'S WELD ACROSS FLOORS above)
 							if (exact)
 							{
+								if (waterSurface)
+								{
+									uint32_t const place = placeCorner(corner.x, corner.z);   // (ONE PLACE, ONE x AND z, above)
+
+									if (place != kNoCorner)
+									{
+										corner.x = out->corners[place].x;
+										corner.z = out->corners[place].z;
+									}
+								}
+
 								uint32_t const into = seamCorner(corner.x, corner.z, corner.y);
 
 								if (into != kNoCorner)
@@ -3221,6 +3653,21 @@ namespace FloodSnow
 								madeByFloor.push_back(fi);
 								firstAtPlace[place] = ids[c];
 							}
+						}
+
+						if (waterSurface)
+						{
+							// (by the corners as the mesh keeps them: a corner made one with another lies where that one does)
+							float keptX[kMostPoly], keptZ[kMostPoly];
+
+							for (int c = 0; c < piece.n; c++)
+							{
+								keptX[c] = out->corners[ids[c]].x;
+								keptZ[c] = out->corners[ids[c]].z;
+							}
+
+							TrianglesWithNoFlatOne(keptX, keptZ, ids, piece.n, &out->indices);
+							continue;
 						}
 
 						for (int c = 2; c < piece.n; c++)

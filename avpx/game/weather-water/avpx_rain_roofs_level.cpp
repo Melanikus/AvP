@@ -1082,6 +1082,17 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		}
 	}
 
+	// THE FLOORS AGREE ON THEIR SHARED EDGES, once, before anything is cut (flood_snow_view.h ConformFloors says why): every floor left whole is laid from
+	// its outline with its neighbours' corners in it
+	FloodSnow::ConformStats agreed;
+	int64_t const agreeStarted = Platform_Ticks();
+
+	FloodSnow::ConformFloors(floors, floorCount, &whole, &agreed);
+	LogString("AvPx water surface: the floors agree on their shared edges before the cut: " + std::to_string(agreed.floors) + " floors, given " + std::to_string(agreed.given)
+		+ " corners of their neighbours' that lie on their edges (within " + std::to_string(FloodSnow::kOnOutline) + " mm, seen from above), laid as " + std::to_string(agreed.pieces) + " pieces; "
+		+ std::to_string(agreed.edgesPastTheMost) + " edges left as they were for a cap (0 is right), " + std::to_string(agreed.tests) + " corners asked of the most "
+		+ std::to_string(FloodSnow::kConformMostTests) + "; " + std::to_string((double)(Platform_Ticks() - agreeStarted) * 1000.0 / (double)std::max<int64_t>(1, Platform_TicksPerSecond())) + " ms");
+
 	FloodSnow::SnowMesh mesh;
 	std::vector<FloodSnow::SnowSkirt> risers;   // the steps the builder joined with a face of its own, counted for the log below
 

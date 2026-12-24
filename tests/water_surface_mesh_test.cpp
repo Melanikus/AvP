@@ -1,0 +1,621 @@
+// The test for avpx/game/weather-water/flood_snow_view.h: THE ONE WATER SURFACE'S MESH HAS NO OPEN EDGE INSIDE IT. The water's mesh is the level's floors
+// laid whole and made one (BuildSnowGround with waterSurface set): every corner of it is lifted by its own numbers (the film, a pool's level), so an edge
+// that two triangles lying against each other do not share is a slit in the water. Small levels are stood up here and built by the game's own builder,
+// and the finished mesh's open edges are sorted: on the map's own outline (the water's end: right), standing straight up (a riser's side where three
+// heights meet: its corners are lifted along the edge itself), or lying inside the water (a slit: 0 is right).
+// Checked: a platform over lower ground (its end on a cell's line, slanted across the cells, a corner of two ends), a low step and a seam; the snow's
+// shoulder bands are not cut into the water's mesh and still are into the snow's; the floors' agreement on their shared edges (ConformFloors): which
+// corners are given to which edge, the pieces, the floors left alone, the caps; a piece's triangles with no flat one; and 300 levels of floors split at
+// random, with whole-millimetre corners as a level has: no open edge inside with the agreement, and hundreds without it (the control: the count can see).
+// Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It is no part
+// of the game.
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include <string>
+#include <vector>
+
+#include "flood_snow_view.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	checksFailed += good ? 0 : 1;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+}
+
+// A small level: a map of cellsX by cellsZ cells of a metre from (0, 0), and its floors
+struct Level
+{
+	int cellsX = 6, cellsZ = 6;
+	std::vector<FloodSnowFloorView> floors;
+	std::vector<uint16_t> water;
+	std::vector<uint8_t> open;
+	std::vector<int32_t> floorOfCell;
+};
+
+// A flat floor at height y (y grows down), its corners given going round it the positive way seen from above
+static void AddFloor(Level *level, std::vector<int> const &xs, std::vector<int> const &zs, int y)
+{
+	FloodSnowFloorView f = {};
+
+	f.module = 0;
+	f.corners = (int)xs.size();
+
+	for (int c = 0; c < f.corners && c < kFloodSnowMostCorners; c++)
+	{
+		f.x[c] = xs[(size_t)c];
+		f.y[c] = y;
+		f.z[c] = zs[(size_t)c];
+	}
+
+	f.faceX = 0;
+	f.faceY = -1000;
+	f.faceZ = 0;
+	level->floors.push_back(f);
+}
+
+// The level's mesh: the water's one surface (with the floors made to agree first, as the game makes it, unless told not to), or the snow's ground
+static FloodSnow::SnowMesh MeshOf(Level &level, bool waterSurface, bool agree = true)
+{
+	size_t const cells = (size_t)level.cellsX * (size_t)level.cellsZ;
+
+	level.water.assign(cells, 10);
+	level.open.assign(cells, 1);
+	level.floorOfCell.assign(cells, -1);
+
+	// each cell's floor: the highest floor its middle lies in
+	for (int cz = 0; cz < level.cellsZ; cz++)
+	{
+		for (int cx = 0; cx < level.cellsX; cx++)
+		{
+			float const x = ((float)cx + 0.5f) * 1000.0f, z = ((float)cz + 0.5f) * 1000.0f;
+			int best = -1;
+
+			for (int f = 0; f < (int)level.floors.size(); f++)
+			{
+				if (FloodSnow::PointInFloor(level.floors[(size_t)f], x, z) && (best < 0 || level.floors[(size_t)f].y[0] < level.floors[(size_t)best].y[0]))
+				{
+					best = f;
+				}
+			}
+
+			level.floorOfCell[(size_t)cz * (size_t)level.cellsX + (size_t)cx] = best;
+		}
+	}
+
+	FloodSnowModuleView view = {};
+
+	view.module = 0;
+	view.cellsX = level.cellsX;
+	view.cellsZ = level.cellsZ;
+	view.originX = 0;
+	view.originZ = 0;
+	view.cellSize = 1000;
+	view.water = level.water.data();
+	view.snow = nullptr;
+	view.open = level.open.data();
+	view.floor = level.floorOfCell.data();
+	view.version = 1;
+
+	int const floorCount = (int)level.floors.size();
+	std::vector<uint8_t> anyPlace(cells, 1);
+	FloodSnow::SnowCellFloors inCell;
+
+	FloodSnow::MakeSnowCellFloors(view, level.floors.data(), floorCount, &inCell, true, anyPlace.data());
+
+	FloodSnow::SnowCutArea whole;   // every floor whole: the builder takes its outline
+
+	whole.start.assign((size_t)floorCount + 1, 0);
+	whole.cut.assign((size_t)floorCount, 0);
+
+	if (waterSurface && agree)
+	{
+		FloodSnow::ConformFloors(level.floors.data(), floorCount, &whole);   // (as the game does before it builds the one mesh)
+	}
+
+	FloodSnow::SnowMesh mesh;
+
+	FloodSnow::BuildSnowGround(view, level.floors.data(), floorCount, inCell, &mesh, nullptr, &whole, nullptr, nullptr, true, waterSurface);
+	return mesh;
+}
+
+// The mesh's open edges, sorted: on the map's own outline, or inside it
+struct Open
+{
+	int onTheOutline = 0, inside = 0;
+	int upright = 0;   // edges standing straight up (a skirt's end where three heights meet): every corner on one is lifted along the edge itself, so it cannot open
+	double insideMm = 0.0;
+	std::string first;   // the first inside ones, each as its middle and length
+};
+
+static Open OpenEdgesOf(FloodSnow::SnowMesh const &mesh, float sizeX, float sizeZ)
+{
+	std::vector<FloodSnow::SnowOpenEdge> open;
+	Open sorted;
+
+	FloodSnow::FindOpenEdges(mesh, &open);
+
+	for (FloodSnow::SnowOpenEdge const &o : open)
+	{
+		FloodSnowCorner const &a = mesh.corners[o.a], &b = mesh.corners[o.b];
+		float const x = 0.5f * (a.x + b.x), z = 0.5f * (a.z + b.z), length = sqrtf((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z));
+
+		if (fabsf(x) <= 1.0f || fabsf(x - sizeX) <= 1.0f || fabsf(z) <= 1.0f || fabsf(z - sizeZ) <= 1.0f)
+		{
+			sorted.onTheOutline++;
+			continue;
+		}
+
+		if (sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)) < 1.0f)
+		{
+			sorted.upright++;
+			continue;
+		}
+
+		sorted.inside++;
+		sorted.insideMm += (double)length;
+
+		if (sorted.inside <= 6)
+		{
+			char said[96];
+
+			snprintf(said, sizeof said, " (%.1f, %.1f, %.1f; %.1f mm)", (double)x, (double)(0.5f * (a.y + b.y)), (double)z, (double)length);
+			sorted.first += said;
+		}
+	}
+
+	return sorted;
+}
+
+// The corners of a mesh whose x lies strictly between two numbers and on no line of the fine cut (a multiple of 250 mm): corners a band's line made
+static int CornersOffTheCutsLines(FloodSnow::SnowMesh const &mesh, float fromX, float toX)
+{
+	int count = 0;
+
+	for (FloodSnowCorner const &c : mesh.corners)
+	{
+		float const onLine = fabsf(c.x - 250.0f * roundf(c.x / 250.0f));
+
+		count += (c.x > fromX && c.x < toX && onLine > 1.0f) ? 1 : 0;
+	}
+
+	return count;
+}
+
+static std::string Said(Open const &o)
+{
+	return std::to_string(o.inside) + " open edges inside (" + std::to_string((long long)o.insideMm) + " mm" + (o.first.empty() ? std::string() : ", the first at" + o.first) + "), "
+		+ std::to_string(o.onTheOutline) + " on the map's outline, " + std::to_string(o.upright) + " standing straight up";
+}
+
+int main()
+{
+	printf("A platform two metres over lower ground, its end straight along a cell's line\n");
+	{
+		Level level;
+
+		AddFloor(&level, { 0, 3000, 3000, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&level, { 3000, 6000, 6000, 3000 }, { 0, 0, 6000, 6000 }, 2000);
+
+		FloodSnow::SnowMesh const water = MeshOf(level, true), snow = MeshOf(level, false);
+		Open const open = OpenEdgesOf(water, 6000.0f, 6000.0f);
+
+		Check(!water.corners.empty() && water.indices.size() % 3 == 0 && water.indices.size() >= 3u * 2u * 36u * 16u, "the water's mesh is made, cut fine: " + std::to_string(water.corners.size())
+			+ " corners, " + std::to_string(water.indices.size() / 3u) + " triangles");
+		Check(open.inside == 0 && open.onTheOutline > 0, "no open edge inside the water: " + Said(open));
+		Check(CornersOffTheCutsLines(water, 2500.0f, 3000.0f) == 0, "the water's mesh has no corner on a shoulder band's line beside the platform's end: "
+			+ std::to_string(CornersOffTheCutsLines(water, 2500.0f, 3000.0f)));
+		Check(CornersOffTheCutsLines(snow, 2500.0f, 3000.0f) > 0, "the snow's ground still has its shoulder bands there: " + std::to_string(CornersOffTheCutsLines(snow, 2500.0f, 3000.0f))
+			+ " corners on their lines");
+		Check(water.corners.size() < snow.corners.size(), "so the water's mesh has fewer corners than the snow's ground of the same floors: " + std::to_string(water.corners.size()) + " for "
+			+ std::to_string(snow.corners.size()));
+	}
+
+	printf("\nThe end slanted across the cells\n");
+	{
+		Level level;
+
+		AddFloor(&level, { 0, 3300, 2700, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&level, { 3300, 6000, 6000, 2700 }, { 0, 0, 6000, 6000 }, 2000);
+
+		Open const open = OpenEdgesOf(MeshOf(level, true), 6000.0f, 6000.0f);
+
+		Check(open.inside == 0 && open.onTheOutline > 0, "no open edge inside the water: " + Said(open));
+	}
+
+	printf("\nA platform's corner: two ends meeting\n");
+	{
+		Level level;
+
+		AddFloor(&level, { 0, 3300, 3300, 0 }, { 0, 0, 3300, 3300 }, 0);
+		AddFloor(&level, { 3300, 6000, 6000, 3300 }, { 0, 0, 6000, 6000 }, 2000);
+		AddFloor(&level, { 0, 3300, 3300, 0 }, { 3300, 3300, 6000, 6000 }, 2000);
+
+		Open const open = OpenEdgesOf(MeshOf(level, true), 6000.0f, 6000.0f);
+
+		Check(open.inside == 0 && open.onTheOutline > 0, "no open edge inside the water: " + Said(open));
+	}
+
+	printf("\nA low step (150 mm) and a seam at one height\n");
+	{
+		Level level;
+
+		AddFloor(&level, { 0, 2100, 2100, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&level, { 2100, 4350, 4350, 2100 }, { 0, 0, 6000, 6000 }, 150);
+		AddFloor(&level, { 4350, 6000, 6000, 4350 }, { 0, 0, 6000, 6000 }, 150);
+
+		Open const open = OpenEdgesOf(MeshOf(level, true), 6000.0f, 6000.0f);
+
+		Check(open.inside == 0 && open.onTheOutline > 0, "no open edge inside the water: " + Said(open));
+	}
+
+	printf("\nThe floors' agreement on their shared edges\n");
+	{
+		auto Area = [](FloodSnow::SnowPoly const &q)
+		{
+			double twice = 0.0;
+
+			for (int c = 0; c < q.n; c++)
+			{
+				int const d = (c + 1) % q.n;
+				twice += (double)q.x[c] * (double)q.z[d] - (double)q.x[d] * (double)q.z[c];
+			}
+
+			return 0.5 * twice;
+		};
+		auto WholeArea = [](Level const &level)
+		{
+			FloodSnow::SnowCutArea area;
+
+			area.start.assign(level.floors.size() + 1, 0);
+			area.cut.assign(level.floors.size(), 0);
+			return area;
+		};
+		auto Has = [](FloodSnow::SnowPoly const &q, float x, float z)
+		{
+			for (int c = 0; c < q.n; c++)
+			{
+				if (q.x[c] == x && q.z[c] == z)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		};
+
+		// a long floor beside two short ones: the short ones' shared corner lies in the middle of the long one's side
+		Level level;
+
+		AddFloor(&level, { 0, 3000, 3000, 0 }, { 0, 0, 6000, 6000 }, 0);
+		AddFloor(&level, { 3000, 6000, 6000, 3000 }, { 0, 0, 2500, 2500 }, 0);
+		AddFloor(&level, { 3000, 6000, 6000, 3000 }, { 2500, 2500, 6000, 6000 }, 2000);
+
+		FloodSnow::SnowCutArea area = WholeArea(level);
+		FloodSnow::ConformStats stats;
+
+		FloodSnow::ConformFloors(level.floors.data(), 3, &area, &stats);
+		Check(stats.floors == 3 && stats.given == 1 && stats.pieces == 3 && stats.edgesPastTheMost == 0 && area.pieces.size() == 3u && area.cut[0] == 1 && area.cut[1] == 1 && area.cut[2] == 1
+			&& area.start[0] == 0 && area.start[1] == 1 && area.start[2] == 2 && area.start[3] == 3,
+			"a long floor beside two short ones: every floor is laid from one piece, and one corner is given: " + std::to_string(stats.given));
+		Check(area.pieces[0].n == 5 && Has(area.pieces[0], 3000.0f, 2500.0f) && area.pieces[1].n == 4 && area.pieces[2].n == 4 && Area(area.pieces[0]) == 18000000.0,
+			"the long floor's piece has the short ones' corner on its side, at any height (one of them lies 2 m lower), and its area is its own; the short ones are as they were");
+
+		// how near: a whole-millimetre corner beside a slanted edge
+		Level near;
+
+		AddFloor(&near, { 0, 1000, 1000 }, { 0, 0, 700 }, 0);          // (its slanted edge runs from (1000, 700) back to (0, 0))
+		AddFloor(&near, { 501, 0, 0 }, { 351, 351, 900 }, 0);          // (501, 351): 0.25 mm off that edge
+		AddFloor(&near, { 300, 0, 0 }, { 211, 211, 300 }, 0);          // (300, 211): 0.82 mm off it
+
+		FloodSnow::SnowCutArea nearArea = WholeArea(near);
+		FloodSnow::ConformStats nearStats;
+
+		FloodSnow::ConformFloors(near.floors.data(), 3, &nearArea, &nearStats);
+		Check(nearArea.pieces.size() == 3u && Has(nearArea.pieces[0], 501.0f, 351.0f) && !Has(nearArea.pieces[0], 300.0f, 211.0f) && nearArea.pieces[0].n == 4,
+			"a corner a quarter of a millimetre off a slanted edge is given to it; one 0.82 mm off (past 0.75) is not");
+
+		// a floor already cut is left as it is, and its corners are given to no one
+		FloodSnow::SnowCutArea left = WholeArea(level);
+		FloodSnow::ConformStats leftStats;
+
+		left.cut[1] = 1;
+		left.cut[2] = 1;
+		FloodSnow::ConformFloors(level.floors.data(), 3, &left, &leftStats);
+		Check(leftStats.floors == 1 && leftStats.given == 0 && left.pieces.size() == 1u && left.pieces[0].n == 4 && left.start[1] == 1 && left.start[2] == 1 && left.start[3] == 1,
+			"floors already cut (a ceiling's back) get no piece and give their corners to no one: the long floor stays four corners");
+
+		// many corners on a floor's sides: split into parts of at most eleven corners, each of area, together the floor
+		Level many;
+
+		many.cellsX = 7;
+		many.cellsZ = 7;
+		AddFloor(&many, { 0, 6000, 6000, 0 }, { 1000, 1000, 7000, 7000 }, 0);
+		AddFloor(&many, { 6000, 7000, 7000, 6000 }, { 0, 0, 1000, 1000 }, 300);   // (the corner between the two rows)
+
+		for (int k = 0; k < 12; k++)
+		{
+			AddFloor(&many, { 6000, 7000, 7000, 6000 }, { 1000 + k * 500, 1000 + k * 500, 1500 + k * 500, 1500 + k * 500 }, 300);   // twelve along one side
+			AddFloor(&many, { k * 500, k * 500 + 500, k * 500 + 500, k * 500 }, { 0, 0, 1000, 1000 }, 300);                         // and twelve along the next
+		}
+
+		FloodSnow::SnowCutArea manyArea = WholeArea(many);
+		FloodSnow::ConformStats manyStats;
+
+		FloodSnow::ConformFloors(many.floors.data(), (int)many.floors.size(), &manyArea, &manyStats);
+
+		double areaOfParts = 0.0, leastPart = 1e30;
+		int mostCorners = 0;
+
+		for (int k = manyArea.start[0]; k < manyArea.start[1]; k++)
+		{
+			areaOfParts += Area(manyArea.pieces[(size_t)k]);
+			leastPart = Area(manyArea.pieces[(size_t)k]) < leastPart ? Area(manyArea.pieces[(size_t)k]) : leastPart;
+			mostCorners = manyArea.pieces[(size_t)k].n > mostCorners ? manyArea.pieces[(size_t)k].n : mostCorners;
+		}
+
+		Check(manyArea.start[1] - manyArea.start[0] >= 3 && mostCorners <= FloodSnow::kConformMostCorners && leastPart > 1000000.0 && areaOfParts == 36000000.0,
+			"a floor given 22 corners is laid from " + std::to_string(manyArea.start[1] - manyArea.start[0]) + " parts of at most " + std::to_string(mostCorners)
+			+ " corners, the smallest " + std::to_string((long long)(leastPart / 1000000.0)) + " m2 or more, together the floor's own 36 m2");
+
+		Open const open = OpenEdgesOf(MeshOf(many, true), 7000.0f, 7000.0f);
+
+		Check(open.inside == 0, "and the mesh made of them has no open edge inside the water: " + Said(open));
+
+		// what is no level's, or already done (Tao 3)
+		FloodSnow::SnowCutArea done = area;
+		FloodSnow::ConformStats again;
+
+		FloodSnow::ConformFloors(level.floors.data(), 3, &done, &again);
+
+		FloodSnow::SnowCutArea wrong = WholeArea(level);
+
+		FloodSnow::ConformFloors(level.floors.data(), 2, &wrong, &again);
+		FloodSnow::ConformFloors(nullptr, 3, &wrong, &again);
+		FloodSnow::ConformFloors(level.floors.data(), 0, &wrong, &again);
+		FloodSnow::ConformFloors(level.floors.data(), 3, nullptr, &again);
+		Check(again.floors == 0 && done.pieces.size() == 3u && wrong.pieces.empty() && wrong.cut[0] == 0,
+			"an area that already holds pieces, lists of another length than the floors, no floors, no area: nothing is done");
+
+		// the whole level's budget: floors stacked on one square by the thousand
+		Level stacked;
+
+		for (int k = 0; k < 6000; k++)
+		{
+			AddFloor(&stacked, { 0, 900, 900, 0 }, { 0, 0, 900, 900 }, k * 10);
+		}
+
+		FloodSnow::SnowCutArea stackedArea = WholeArea(stacked);
+		FloodSnow::ConformStats stackedStats;
+
+		FloodSnow::ConformFloors(stacked.floors.data(), 6000, &stackedArea, &stackedStats);
+		Check(stackedStats.tests <= FloodSnow::kConformMostTests + 4 * 6000 * 4 && stackedStats.edgesPastTheMost > 0 && stackedStats.floors == 6000 && stackedArea.pieces.size() == 6000u,
+			"6000 floors on one square: the corners asked stop at the level's most (" + std::to_string(stackedStats.tests) + "), " + std::to_string(stackedStats.edgesPastTheMost)
+			+ " edges are left as they were, counted, and every floor still has its piece");
+	}
+
+	printf("\nA piece's triangles with no flat one\n");
+	{
+		// a triangle is flat when a corner lies on its own far edge: within 1 mm of it, more than 1 mm from its ends
+		auto FlatOnes = [](std::vector<float> const &x, std::vector<float> const &z, std::vector<uint32_t> const &indices, double *area)
+		{
+			int flat = 0;
+
+			*area = 0.0;
+
+			for (size_t t = 0; t + 2 < indices.size(); t += 3)
+			{
+				uint32_t const i[3] = { indices[t], indices[t + 1], indices[t + 2] };
+
+				*area += 0.5 * (((double)x[i[1]] - x[i[0]]) * ((double)z[i[2]] - z[i[0]]) - ((double)z[i[1]] - z[i[0]]) * ((double)x[i[2]] - x[i[0]]));
+
+				for (int e = 0; e < 3; e++)
+				{
+					uint32_t const p = i[e], a = i[(e + 1) % 3], b = i[(e + 2) % 3];
+					double const ex = (double)x[b] - x[a], ez = (double)z[b] - z[a], length = sqrt(ex * ex + ez * ez);
+					double const px = (double)x[p] - x[a], pz = (double)z[p] - z[a];
+
+					if (length > 2.0 && (px * ex + pz * ez) / length > 1.0 && (px * ex + pz * ez) / length < length - 1.0 && fabs(px * ez - pz * ex) / length <= 1.0)
+					{
+						flat++;
+						break;
+					}
+				}
+			}
+
+			return flat;
+		};
+		auto Fan = [](size_t n)
+		{
+			std::vector<uint32_t> indices;
+
+			for (uint32_t c = 2; c < (uint32_t)n; c++)
+			{
+				indices.insert(indices.end(), { 0u, c - 1u, c });
+			}
+
+			return indices;
+		};
+		double area = 0.0;
+
+		// a square with a corner in the middle of its first side
+		std::vector<float> const x = { 0.0f, 500.0f, 1000.0f, 1000.0f, 0.0f }, z = { 0.0f, 0.0f, 0.0f, 1000.0f, 1000.0f };
+		std::vector<uint32_t> const ids = { 0u, 1u, 2u, 3u, 4u };
+		std::vector<uint32_t> made;
+
+		FloodSnow::TrianglesWithNoFlatOne(x.data(), z.data(), ids.data(), 5, &made);
+		Check(FlatOnes(x, z, Fan(5), &area) == 1, "a square with a corner in the middle of its first side: the plain fan makes a flat triangle (the control)");
+		Check(made.size() == 9u && FlatOnes(x, z, made, &area) == 0 && area == 1000000.0, "cut off in order it is three triangles, none flat, together the square");
+
+		// a cut's point beside a cell's corner: two corners 1.2 mm apart, and the fan's last triangle is a sliver with one of them on its far edge
+		std::vector<float> const sx = { 3750.0f, 4000.0f, 4000.0f, 3750.97f, 3750.0f }, sz = { 3000.0f, 3000.0f, 3071.97f, 3250.0f, 3250.69f };
+
+		made.clear();
+		FloodSnow::TrianglesWithNoFlatOne(sx.data(), sz.data(), ids.data(), 5, &made);
+		Check(made.size() == 9u && FlatOnes(sx, sz, made, &area) == 0, "two corners 1.2 mm apart beside a cell's corner: three triangles, none with a corner on its own far edge");
+
+		// corners all on one line make nothing; two corners the weld made one are one
+		std::vector<float> const lx = { 0.0f, 100.0f, 200.0f, 300.0f }, lz = { 0.0f, 0.0f, 0.0f, 0.0f };
+		std::vector<uint32_t> const twice = { 0u, 1u, 1u, 2u, 3u };
+
+		made.clear();
+		FloodSnow::TrianglesWithNoFlatOne(lx.data(), lz.data(), ids.data(), 4, &made);
+		Check(made.empty(), "corners all on one line make no triangle");
+		made.clear();
+		FloodSnow::TrianglesWithNoFlatOne(x.data(), z.data(), twice.data(), 5, &made);
+		Check(made.size() == 6u, "two corners in a row that the weld made one count once: a ring of four, two triangles");
+	}
+
+	printf("\nFloors split at random: seams, steps and corners on a neighbour's edge\n");
+	{
+		// the map's square split again and again by a line through one piece (so the next piece's edge gets a corner in its middle, as a level's floors have),
+		// every corner on a whole millimetre as a level's are, each piece at one of a few heights. Built twice: as the game builds it (the floors made to
+		// agree first), and with the floors as they are (the control: the same count must see the slits the agreement closes)
+		struct Counted
+		{
+			int levels = 0, withOpen = 0, worstLevel = -1;
+			long long open = 0, floors = 0;
+			double mm = 0.0, worstMm = 0.0;
+			std::string worstSaid;
+		};
+		auto Count = [](bool agree)
+		{
+			unsigned seed = 20261224u;
+			auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
+			Counted counted;
+
+			for (int l = 0; l < 300; l++)
+			{
+				struct Piece
+				{
+					std::vector<double> x, z;
+				};
+
+				std::vector<Piece> pieces(1);
+
+				pieces[0].x = { 0.0, 6000.0, 6000.0, 0.0 };
+				pieces[0].z = { 0.0, 0.0, 6000.0, 6000.0 };
+
+				int const splits = 3 + (int)(Chance() * 9.0);
+
+				for (int k = 0; k < splits; k++)
+				{
+					size_t const which = (size_t)(Chance() * (double)pieces.size()) % pieces.size();
+					Piece const p = pieces[which];
+					size_t const n = p.x.size();
+					double mx = 0.0, mz = 0.0;
+
+					for (size_t c = 0; c < n; c++)
+					{
+						mx += p.x[c] / (double)n;
+						mz += p.z[c] / (double)n;
+					}
+
+					double const angle = Chance() < 0.5 ? (Chance() < 0.5 ? 0.0 : 1.5707963267948966) : Chance() * 3.141592653589793;
+					double const nx = cos(angle), nz = sin(angle), level = nx * (mx + (Chance() - 0.5) * 600.0) + nz * (mz + (Chance() - 0.5) * 600.0);
+					Piece low, high;
+
+					for (size_t c = 0; c < n; c++)
+					{
+						size_t const d = (c + 1) % n;
+						double const sc = nx * p.x[c] + nz * p.z[c] - level, sd = nx * p.x[d] + nz * p.z[d] - level;
+
+						if (sc <= 0.0)
+						{
+							low.x.push_back(p.x[c]);
+							low.z.push_back(p.z[c]);
+						}
+
+						if (sc >= 0.0)
+						{
+							high.x.push_back(p.x[c]);
+							high.z.push_back(p.z[c]);
+						}
+
+						if ((sc < 0.0 && sd > 0.0) || (sc > 0.0 && sd < 0.0))
+						{
+							double const t = sc / (sc - sd), x = floor(p.x[c] + t * (p.x[d] - p.x[c]) + 0.5), z = floor(p.z[c] + t * (p.z[d] - p.z[c]) + 0.5);
+
+							low.x.push_back(x);
+							low.z.push_back(z);
+							high.x.push_back(x);
+							high.z.push_back(z);
+						}
+					}
+
+					auto area = [](Piece const &q)
+					{
+						double twice = 0.0;
+
+						for (size_t c = 0; c < q.x.size(); c++)
+						{
+							size_t const d = (c + 1) % q.x.size();
+							twice += q.x[c] * q.z[d] - q.x[d] * q.z[c];
+						}
+
+						return 0.5 * twice;
+					};
+
+					if (low.x.size() < 3 || high.x.size() < 3 || low.x.size() > (size_t)kFloodSnowMostCorners || high.x.size() > (size_t)kFloodSnowMostCorners || area(low) < 250000.0
+						|| area(high) < 250000.0)
+					{
+						continue;   // (no split, a piece of too many corners, or one under a quarter of a square metre)
+					}
+
+					pieces[which] = low;
+					pieces.push_back(high);
+				}
+
+				Level level;
+				int const heights[6] = { 0, 0, 0, 150, 400, 2000 };
+
+				for (Piece const &p : pieces)
+				{
+					std::vector<int> xs, zs;
+
+					for (size_t c = 0; c < p.x.size(); c++)
+					{
+						xs.push_back((int)p.x[c]);
+						zs.push_back((int)p.z[c]);
+					}
+
+					AddFloor(&level, xs, zs, heights[(size_t)(Chance() * 6.0) % 6u]);
+				}
+
+				Open const open = OpenEdgesOf(MeshOf(level, true, agree), 6000.0f, 6000.0f);
+
+				counted.levels++;
+				counted.floors += (long long)level.floors.size();
+				counted.withOpen += open.inside > 0 ? 1 : 0;
+				counted.open += open.inside;
+				counted.mm += open.insideMm;
+
+				if (open.insideMm > counted.worstMm)
+				{
+					counted.worstMm = open.insideMm;
+					counted.worstLevel = l;
+					counted.worstSaid = Said(open);
+				}
+			}
+
+			return counted;
+		};
+		auto SaidOf = [](Counted const &c)
+		{
+			return std::to_string(c.levels) + " levels of " + std::to_string(c.floors) + " floors: " + std::to_string(c.withOpen) + " have an open edge inside the water ("
+				+ std::to_string(c.open) + " edges, " + std::to_string((long long)c.mm) + " mm in all" + (c.worstLevel < 0 ? std::string() : "; the worst, level " + std::to_string(c.worstLevel) + ": " + c.worstSaid) + ")";
+		};
+		Counted const agreed = Count(true), asTheyAre = Count(false);
+
+		Check(agreed.levels == 300 && agreed.floors > 1500 && agreed.withOpen == 0 && agreed.open == 0, "with the floors made to agree, " + SaidOf(agreed));
+		Check(asTheyAre.floors == agreed.floors && asTheyAre.withOpen > 30 && asTheyAre.open > 200, "the control, the same levels with the floors as they are: " + SaidOf(asTheyAre));
+	}
+
+	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed == 0 ? 0 : 1;
+}
