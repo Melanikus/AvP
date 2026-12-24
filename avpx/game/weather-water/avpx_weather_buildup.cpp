@@ -5180,6 +5180,40 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 	return true;
 }
 
+bool AvPxBuildUp_FloorNeighbours(const int32_t **next, size_t *count)
+{
+	if (!next || !count)
+	{
+		return false;
+	}
+
+	*next = nullptr;
+	*count = 0;
+
+	int sheets = 0;
+	const uint8_t *has = nullptr;
+	const float *y = nullptr;
+	const int32_t *sky = nullptr;
+
+	// (the same asking as the sheets' own: no table is handed over that the sheets beside it are not)
+	if (!AvPxBuildUp_FloorSheets(&sheets, &has, &y, &sky))
+	{
+		return false;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const whole = (size_t)m.cellsX * (size_t)m.cellsZ * (size_t)sheets * (size_t)kAvPxUnderCoverWays;
+
+	if (floorsKept.links.next.size() != whole)
+	{
+		return false;
+	}
+
+	*next = floorsKept.links.next.data();
+	*count = whole;
+	return true;
+}
+
 bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 {
 	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);

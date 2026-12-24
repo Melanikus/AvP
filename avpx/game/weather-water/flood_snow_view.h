@@ -167,6 +167,24 @@ struct FloodSnowCorner
 	float downX, downZ;
 };
 
+// BESIDE A CORNER OF THE ONE WATER SURFACE, one for one (the mesh's second list): what the corner reads of the water's field. Added 2026-12-24 for the AvP port.
+// A corner names its own places (water_corner_places.h), so the drawing knows no sheet. 36 bytes.
+//   name: the places it reads, each as the card names a place (water_tall.h: its texel's row x 1024 + x), -1 for none. A SURFACE corner: its own place, the
+//         place toward x, the place toward z, the place across. A FALL's row (water_faces.h): 0 and 1 the brink's place, 2 and 3 the landing's.
+//   shareX, shareZ: a surface corner: how far toward x and toward z it stands, 0 to 0.5. A fall's row: 0, and its height below its brink in mm.
+//   outX, outZ: the flat way out of the face that hangs from, or stands on, this corner's edge; its length is the face's slope (1 upright); 0, 0 for none.
+//   kind: kFloodSnowWaterDry a surface corner wet only by what stands over it; kFloodSnowWaterFilm one that also carries the water running over it;
+//         kFloodSnowWaterFallOnWall a fall's row with a wall under its brink; kFloodSnowWaterFallFree one with none
+struct FloodSnowWaterCorner
+{
+	float name[4];
+	float shareX, shareZ;
+	float outX, outZ;
+	float kind;
+};
+
+static const float kFloodSnowWaterDry = 0.0f, kFloodSnowWaterFilm = 1.0f, kFloodSnowWaterFallOnWall = 2.0f, kFloodSnowWaterFallFree = 3.0f;
+
 namespace FloodSnow
 {
 	// How many cells each test of BuildFloorLayer turned away, over the whole run (for the log: why a layer is empty)
@@ -2627,7 +2645,7 @@ namespace FloodSnow
 
 	inline void BuildSnowGround(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell,
 	                            SnowMesh *out, SnowFineStats *fine = nullptr, const SnowCutArea *cut = nullptr, std::vector<SnowRimSeg> *rimsOut = nullptr,
-	                            std::vector<SnowSkirt> *skirtsOut = nullptr, bool wallsKeepHeight = true)
+	                            std::vector<SnowSkirt> *skirtsOut = nullptr, bool wallsKeepHeight = true, bool waterSurface = false)
 	{
 		if (!out || !ModuleIsSound(m) || (!m.snow && !m.water) || !m.floor || !floors || floorCount < 1 || floorCount > kFloodSnowMostFloors || !inCell.made
 			|| inCell.start.size() != (size_t)m.cellsX * (size_t)m.cellsZ + 1
@@ -3184,9 +3202,17 @@ namespace FloodSnow
 		{
 			DropCollapsedTriangles(out);   // (the weld within 1 mm can make two corners of one triangle one)
 			CloseTJoins(out, fine);
-			JoinSteps(out, fine, madeByFloor, skirtsOut);
+			// THE ONE WATER SURFACE (waterSurface; water_corner_places.h says what it is): a step of ANY height is joined, since the water goes on down it; and the
+			// outline pulls nothing down: no distance to it is measured, so every corner keeps kRimFar. A brink gets its face, a riser closes a step, a wall's foot
+			// keeps its height, and flat water ends by its own depth; an edge the weld missed is then a hairline, not a groove down to the floor. The snow's
+			// ground is made exactly as it was
+			JoinSteps(out, fine, madeByFloor, skirtsOut, waterSurface ? kNoMostDrop : kRimDrop);
 			StitchOpenEdges(out, fine);
-			SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
+
+			if (!waterSurface)
+			{
+				SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
+			}
 
 			// THE ROCK, MEASURED in the finished mesh (SnowFineStats says what): the rock's corners again, and the triangles that reach off a rock's face
 			if (fine)

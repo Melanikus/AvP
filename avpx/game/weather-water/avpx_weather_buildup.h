@@ -375,6 +375,10 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin);
 // under the sky (0: the first faces keep the first sheet) or -1. The lists are the build-up's own and stay until the next level's map is made.
 // False, and nothing given, when the card is handed today's two sheets: the drawing then makes its sheets from the map's two grounds, as it did
 bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky);
+// THE TABLE OF NEIGHBOURS over those sheets, for the corners of the one water surface (water_corner_places.h): for each place (sheet x cells + cell) and each of its
+// four sides (toward +x, -x, +z, -z) the place the water passes to, or -1; *count is how long the list is (the map's cells x the sheets x 4). True exactly when
+// AvPxBuildUp_FloorSheets is, and the list is that long; the list is the build-up's own and stays until the level's floors are made again
+bool AvPxBuildUp_FloorNeighbours(const int32_t **next, size_t *count);
 
 // THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
 // first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
