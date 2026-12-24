@@ -148,6 +148,114 @@ static bool EveryEdgeAlongOne(std::vector<FloodSnow::SnowPoly> const &pieces, st
 	return true;
 }
 
+static bool SamePieces(std::vector<FloodSnow::SnowPoly> const &a, std::vector<FloodSnow::SnowPoly> const &b)
+{
+	if (a.size() != b.size())
+	{
+		return false;
+	}
+
+	for (size_t p = 0; p < a.size(); p++)
+	{
+		if (a[p].n != b[p].n)
+		{
+			return false;
+		}
+
+		for (int k = 0; k < a[p].n; k++)
+		{
+			if (a[p].x[k] != b[p].x[k] || a[p].z[k] != b[p].z[k])
+			{
+				return false;
+			}
+		}
+	}
+
+	return true;
+}
+
+static bool SameFeet(FloodSnow::SnowWallFoot const *a, FloodSnow::SnowWallFoot const *b, size_t count)
+{
+	for (size_t w = 0; w < count; w++)
+	{
+		if (a[w].ax != b[w].ax || a[w].az != b[w].az || a[w].bx != b[w].bx || a[w].bz != b[w].bz || a[w].floor != b[w].floor || a[w].height != b[w].height)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+static bool SameArea(FloodSnow::SnowCutArea const &a, FloodSnow::SnowCutArea const &b, size_t wallsCount)
+{
+	return a.start == b.start && a.cut == b.cut && SamePieces(a.pieces, b.pieces) && a.walls.size() >= wallsCount && b.walls.size() == wallsCount && SameFeet(a.walls.data(), b.walls.data(), wallsCount);
+}
+
+// THE LOCK: every call of the two-sheet split in this file is asked of the many-sheet split too, as two sheets (sheet 0 the ground under the sky: it has one where the cell is
+// open, at the height of its floor's plane at the cell's middle, none where that floor is no floor of the list; sheet 1 the second ground), and the two must give the same
+// areas, the same counts, the same floor of each cell, and the same stretches (sheet 1's, as the two-sheet split hands them to both areas). Where the two-sheet split refuses,
+// so must it. (The one place the two are told to differ is tested apart, below: two grounds both on the floor's plane.)
+static bool LockedSplit(FloodSnowFloorView const *floors, int floorCount, FloodSnow::SnowCutArea const &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
+                        uint8_t const *under, int32_t const *underY, uint8_t const *open, int32_t const *floorOf, WaterCover::Split *out, uint8_t const *leftOut = nullptr)
+{
+	static int locks = 0;
+	bool const made = WaterCover::SplitByCells(floors, floorCount, cut, cellsX, cellsZ, originX, originZ, cell, under, underY, open, floorOf, out, leftOut);
+
+	locks++;
+
+	if (!floors || !under || !underY || !open || !floorOf)
+	{
+		return made;   // (a list that is none cannot be put as a sheet: the refusal of it is the two-sheet split's own)
+	}
+
+	size_t const cells = (cellsX > 0 && cellsZ > 0) ? (size_t)cellsX * (size_t)cellsZ : 0;
+	std::vector<uint8_t> has(2 * cells, 0);
+	std::vector<float> y(2 * cells, 0.0f);
+	std::vector<int32_t> sky(cells, -1);
+
+	for (size_t c = 0; under && underY && open && floorOf && floors && c < cells; c++)
+	{
+		int const cx = (int)(c % (size_t)cellsX), cz = (int)(c / (size_t)cellsX);
+		bool const known = floorOf[c] >= 0 && floorOf[c] < floorCount;
+
+		has[c] = open[c] != 0 ? 1 : 0;
+		y[c] = known ? FloodSnow::FloorPlaneY(floors[floorOf[c]], originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) : NAN;
+		sky[c] = open[c] != 0 ? 0 : -1;
+		has[cells + c] = under[c] != 0 ? 1 : 0;
+		y[cells + c] = (float)underY[c];
+	}
+
+	WaterCover::SheetsSplit two;
+	bool const madeTwo = WaterCover::SplitBySheets(floors, floorCount, cut, cellsX, cellsZ, originX, originZ, cell, 2, has.data(), y.data(), sky.data(), 2u, &two, leftOut);
+
+	if (made != madeTwo)
+	{
+		Check(false, "the lock " + std::to_string(locks) + ": the many-sheet split " + (madeTwo ? "made it where the two-sheet split refused" : "refused where the two-sheet split made it"));
+		return made;
+	}
+
+	if (!made)
+	{
+		Check(two.area.empty(), "the lock " + std::to_string(locks) + ": refused by both, nothing left in the many-sheet split's areas");
+		return made;
+	}
+
+	size_t const lines = (size_t)out->lines;
+	bool const areas = two.area.size() == 2 && SameArea(out->sheet0, two.area[0], cut.walls.size()) && out->sheet1.start == two.area[1].start && out->sheet1.cut == two.area[1].cut
+		&& SamePieces(out->sheet1.pieces, two.area[1].pieces) && two.area[1].walls.size() == cut.walls.size();
+	bool const counts = out->parts0 == two.parts[0] && out->parts1 == two.parts[1] && out->partsNone == two.partsNone && out->partsOver == two.partsOver[1] && out->floorsLeftOut == two.floorsLeftOut
+		&& out->narrowOpen == two.narrowOpen && out->wideOpenCut == two.wideOpenCut && out->wideOpenWhole == two.wideOpenWhole && out->openParts1 == two.openParts[1]
+		&& out->uncutFloorsCut == two.uncutFloorsCut && two.uncutFloorsMoved == 0 && two.openParts[0] == 0 && two.partsOver[0] == 0;
+	bool const feet = out->firstLine == two.firstLine && two.lines[1].size() == lines && two.lines[0].empty() && out->sheet1.walls.size() == cut.walls.size() + lines
+		&& SameFeet(out->sheet1.walls.data() + out->firstLine, two.lines[1].data(), lines);
+	bool const floorsOf = out->floor1 == two.floorOf[1];
+
+	Check(areas && counts && feet && floorsOf, "the lock " + std::to_string(locks) + ": two sheets through the many-sheet split are the two-sheet split (areas " + (areas ? "same" : "DIFFER") + ", counts " + (counts ? "same" : "DIFFER")
+		+ ", stretches " + (feet ? "same" : "DIFFER") + ", floors of cells " + (floorsOf ? "same" : "DIFFER") + ")");
+	return made;
+}
+
 int main()
 {
 	double const whole = 4000.0 * 4000.0;      // a floor 4 m by 4 m, on a map of 4 by 4 cells of a metre from (0, 0)
@@ -172,7 +280,7 @@ int main()
 
 		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
+		bool const made = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
 		Check(made && split.sheet0.start.size() == 2 && split.sheet1.start.size() == 2 && split.sheet1.cut.size() == 1 && split.sheet1.cut[0] == 1 && split.sheet0.cut == cut.cut,
 			"made: both areas fit the cut's floors, sheet 0 cut as the cut says, sheet 1 with every floor marked cut");
 		Check(Near(AreaOfAll(split.sheet1.pieces), 2000.0 * 4000.0, slivers) && Near(AreaOfAll(split.sheet0.pieces), whole - 2000.0 * 4000.0, slivers) && split.parts0 == 0 && split.parts1 > 0,
@@ -245,7 +353,7 @@ int main()
 
 		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
+		bool const made = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
 		double const open = whole - 1800.0 * 4000.0;
 		Check(made && Near(AreaOfAll(split.sheet1.pieces), 1000.0 * 4000.0, slivers), "sheet 1 has the one column of cells under the deck's middle (1 m by 4 m)");
 		Check(Near(AreaOfAll(split.sheet0.pieces), open + 2.0 * 400.0 * 4000.0, slivers) && split.parts0 > 0, "sheet 0 has the open ground AND the two strips under the deck's edges: no bare strip is left");
@@ -274,7 +382,7 @@ int main()
 
 		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
+		bool const made = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
 		Check(made && Near(AreaOfAll(split.sheet0.pieces), whole, slivers) && split.sheet1.pieces.empty() && split.lines == 0 && split.sheet0.walls.size() == cut.walls.size(),
 			"the whole floor is sheet 0's, the strip under the beam with it: no hole, no part for sheet 1, no stretch listed");
 	}
@@ -289,7 +397,7 @@ int main()
 
 		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
+		bool const made = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split);
 		Check(made && split.sheet1.pieces.empty() && Near(AreaOfAll(split.sheet0.pieces), whole, slivers), "its covered part reads sheet 0: all of the floor is sheet 0's");
 	}
 
@@ -313,7 +421,7 @@ int main()
 
 		SnowArea::Build(two.data(), 2, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), roofCells.data(), &split);
+		bool made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), roofCells.data(), &split);
 		auto roomFloors = [&split](FloodSnow::SnowCutArea const &area)
 		{
 			std::vector<FloodSnow::SnowPoly> own;
@@ -329,12 +437,12 @@ int main()
 		Check(made && split.sheet1.pieces.empty() && split.partsNone > 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"with no second ground there, the room's floor under the roof goes to NEITHER sheet (the cells' water under the sky is the roof's): sheet 0 keeps only its open ground");
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &split);
 		Check(made && split.partsNone == 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers) && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"with the room's floor as those cells' second ground it is sheet 1's, as before: the second ground is asked first");
 
 		std::vector<int32_t> const sill(16, -1400);   // a second ground there, but a window's sill 1.4 m over the room's floor
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), sill.data(), sky.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), sill.data(), sky.data(), roofCells.data(), &split);
 		Check(made && split.partsNone > 0 && split.parts0 == 0 && split.parts1 == 0 && roomFloors(split.sheet1).empty() && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"with a sill for those cells' second ground the room's floor there is neither's: it is not drawn at the level of the water on the sill");
 
@@ -347,12 +455,12 @@ int main()
 			bedBeside[(size_t)(cz * 4 + 2)] = 2100;
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedBeside.data(), sky.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedBeside.data(), sky.data(), roofCells.data(), &split);
 		Check(made && split.partsNone == 0 && split.partsOver > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers),
 			"where a cell's second ground is another floor's 2.1 m UNDER this one and a cell beside holds this floor, the part is the second sheet's: no hole (" + std::to_string(split.partsOver) + " such parts)");
 
 		std::vector<int32_t> const bedEverywhere(16, 2100);
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedEverywhere.data(), sky.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), bedEverywhere.data(), sky.data(), roofCells.data(), &split);
 		Check(made && split.partsOver == 0 && split.partsNone > 0 && roomFloors(split.sheet1).empty(), "with no cell beside it holding this floor it is still neither's: nothing would feed it");
 
 		std::vector<int32_t> sillBeside(16, 0);
@@ -362,7 +470,7 @@ int main()
 			sillBeside[(size_t)(cz * 4 + 2)] = -1400;
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), sillBeside.data(), sky.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), sillBeside.data(), sky.data(), roofCells.data(), &split);
 		Check(made && split.partsOver == 0 && split.partsNone > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers),
 			"and a part UNDER its cell's second ground (a sill 1.4 m over it) is neither's as before, though a cell beside it holds its floor: it would rise to the sill's water");
 
@@ -377,10 +485,10 @@ int main()
 			wild[(size_t)(cz * 4 + 2)] = -1;    // none
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), closed.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), closed.data(), roofCells.data(), &split);
 		Check(made && split.partsNone == 0 && split.parts0 > 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole, slivers),
 			"cells with NO ground under the sky, beside cells whose ground is the floor, give their part to sheet 0 (the open sheet's water is carried into them)");
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), wild.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), wild.data(), &split);
 		Check(made && split.partsNone > 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"an open cell whose floor's number is no floor of the list has a ground nobody knows: no part is laid on it, and nothing is read past the list (Tao 3)");
 
@@ -395,7 +503,7 @@ int main()
 			room[(size_t)(cz * 4 + 2)] = 1;
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
 		Check(made && split.floor1.size() == 16 && split.floor1[1] == -1 && split.floor1[2] == 0, "the wall's cell names no floor of its own (its strip takes its own floor's hold), the room's cell names the room's floor");
 		Check(made && split.partsNone == 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 2000.0 * 4000.0, slivers) && EveryEdgeAlongOne(roomFloors(split.sheet1), split.sheet1.walls, split.firstLine),
 			"a strip of the room's floor in cells with no ground of either kind, beside the room's cells, is sheet 1's with the room (asked before sheet 0), each edge along one stretch");
@@ -406,7 +514,7 @@ int main()
 			roomY[(size_t)(cz * 4 + 1)] = -1400;  // a sill 1.4 m over the room's floor
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
 		Check(made && split.partsNone == 0 && split.parts0 > 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers) && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 1000.0 * 4000.0, slivers),
 			"with a sill for those cells' second ground the strip is never sheet 1's; having no ground under the sky and the yard beside them, it is sheet 0's");
 
@@ -415,7 +523,7 @@ int main()
 			wall[(size_t)(cz * 4 + 1)] = 1;      // and with the roof for their ground under the sky as well
 		}
 
-		made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
+		made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), wall.data(), roofCells.data(), &split);
 		Check(made && split.partsNone > 0 && split.parts0 == 0 && Near(AreaOfAll(roomFloors(split.sheet1)), 1000.0 * 4000.0, slivers) && Near(AreaOfAll(roomFloors(split.sheet0)), whole - 2000.0 * 4000.0, slivers),
 			"and it is neither's: both sheets have another ground in its cells (the roof's top, the sill), whatever lies beside");
 	}
@@ -441,8 +549,8 @@ int main()
 
 		SnowArea::Build(two.data(), 2, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split kept, left;
-		bool const madeKept = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &kept, noneOut.data());
-		bool const madeLeft = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &left, roofOut.data());
+		bool const madeKept = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &kept, noneOut.data());
+		bool const madeLeft = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, underRoof.data(), underY.data(), sky.data(), roofCells.data(), &left, roofOut.data());
 
 		Check(madeKept && kept.floorsLeftOut == 0 && kept.sheet0.cut.size() == 2 && kept.sheet0.cut == cut.cut, "with no floor named, nothing is left out and sheet 0 is cut as the cut says");
 		Check(madeLeft && left.floorsLeftOut == 1 && left.sheet0.cut.size() == 2 && left.sheet0.cut[1] == 1 && left.sheet0.start.size() == 3 && left.sheet0.start[1] == left.sheet0.start[2]
@@ -491,12 +599,12 @@ int main()
 			return all;
 		};
 		WaterCover::Split split;
-		bool made = WaterCover::SplitByCells(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), sky.data(), roofs.data(), &split);
+		bool made = LockedSplit(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, room.data(), roomY.data(), sky.data(), roofs.data(), &split);
 
 		Check(made && split.narrowOpen >= 1 && ofTheFloor(split.sheet0) <= 1.0 && Near(ofTheFloor(split.sheet1), whole, slivers) && split.partsNone == 0,
 			"the strip goes to the second sheet with the floor round it: nothing of the room's floor is laid under the sky's sheet, whose ground there is the roofs' tops");
 
-		made = WaterCover::SplitByCells(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, noRoom.data(), roomY.data(), sky.data(), roofs.data(), &split);
+		made = LockedSplit(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, noRoom.data(), roomY.data(), sky.data(), roofs.data(), &split);
 		Check(made && ofTheFloor(split.sheet0) <= 1.0 && ofTheFloor(split.sheet1) <= 1.0 && split.partsNone > 0, "and with no second ground there it goes to neither, with the covered floor round it");
 	}
 
@@ -511,7 +619,7 @@ int main()
 
 		SnowArea::Build(kerb.data(), 1, nothingOver, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(kerb.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), noneY.data(), sky.data(), skyFloor.data(), &split);
+		bool const made = LockedSplit(kerb.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), noneY.data(), sky.data(), skyFloor.data(), &split);
 
 		Check(made && split.sheet1.pieces.empty() && split.partsNone == 0 && (cut.pieces.empty() || Near(AreaOfAll(split.sheet0.pieces), 600.0 * 4000.0, slivers)),
 			"a strip 600 mm wide whose cells' ground under the sky is itself is laid whole in sheet 0 (when the cut gives pieces for it at all)");
@@ -534,7 +642,7 @@ int main()
 
 		SnowArea::Build(two.data(), 2, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), roofCells.data(), &split);
+		bool const made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, none.data(), underY.data(), sky.data(), roofCells.data(), &split);
 		double room = 0.0;
 
 		for (int p = split.sheet0.start.size() == 3 ? split.sheet0.start[0] : 0; split.sheet0.start.size() == 3 && p < split.sheet0.start[1] && (size_t)p < split.sheet0.pieces.size(); p++)
@@ -566,7 +674,7 @@ int main()
 
 		SnowArea::Build(floors.data(), 1, over, &cut, nullptr, nullptr, true);
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &split);
+		bool const made = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &split);
 		Check(made && split.wideOpenCut >= 1 && split.openParts1 >= 4 && split.wideOpenWhole == 0, "the open ground is cut along the sides of the cells whose second ground is on its floor");
 		Check(Near(AreaOfAll(split.sheet1.pieces), 2000.0 * 4000.0, slivers), "sheet 1 has both columns of cells under the roof WHOLE: the open strip between the roof's line and the cells' side is its own");
 		Check(Near(AreaOfAll(split.sheet0.pieces), 2000.0 * 4000.0, slivers), "sheet 0 has the two columns of the yard, and ends on the cells' side");
@@ -595,14 +703,14 @@ int main()
 		// the second ground 3 m under the open ground (a cellar under the roof, not this floor): the open ground is asked nothing and stays whole
 		std::vector<int32_t> cellar(16, 3000);
 		WaterCover::Split apart;
-		bool const madeApart = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), roofOrFloor.data(), &apart);
+		bool const madeApart = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), roofOrFloor.data(), &apart);
 		Check(madeApart && apart.wideOpenCut == 0 && apart.openParts1 == 0 && Near(AreaOfAll(apart.sheet0.pieces), 2400.0 * 4000.0, slivers),
 			"where the cells' second ground is another floor (3 m lower) the open ground stays the sky's to the roof's line, as it was");
 
 		// no second ground at all: every open piece as it is, piece for piece
 		std::vector<uint8_t> const noUnder(16, 0);
 		WaterCover::Split plain;
-		bool const madePlain = WaterCover::SplitByCells(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, noUnder.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &plain);
+		bool const madePlain = LockedSplit(floors.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, noUnder.data(), underY.data(), skyHere.data(), roofOrFloor.data(), &plain);
 		Check(madePlain && plain.wideOpenCut == 0 && plain.sheet0.pieces.size() >= cut.pieces.size() && Near(AreaOfAll(plain.sheet0.pieces) - AreaOfAll(cut.pieces), 0.0, 2400.0 * 4000.0),
 			"with no second ground anywhere no open piece is cut");
 	}
@@ -630,7 +738,7 @@ int main()
 		Check(cut.cut.size() == 2 && cut.cut[0] == 0 && cut.start[0] == cut.start[1], "the cut holds no piece for the yard's floor: nothing lies over it (the control)");
 
 		WaterCover::Split split;
-		bool const made = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), skyOf.data(), &split);
+		bool const made = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), skyHere.data(), skyOf.data(), &split);
 		Check(made && split.uncutFloorsCut == 1 && split.sheet0.cut.size() == 2 && split.sheet0.cut[0] == 1, "the yard's floor is cut along the cells' side and becomes a cut floor of sheet 0, laid from its parts");
 		Check(Near(AreaOfAll(split.sheet0.pieces), 2000.0 * 4000.0, slivers) && Near(AreaOfAll(split.sheet1.pieces), 2000.0 * 4000.0, slivers),
 			"sheet 0 keeps the yard to x 2000 and sheet 1 has both columns under the roof whole, the yard's strip with them");
@@ -638,9 +746,224 @@ int main()
 		// with the room's floor 3 m lower (a second ground that is not the yard's floor) nothing is cut: the yard stays uncut, laid whole as it was
 		std::vector<int32_t> cellar(16, 3000);
 		WaterCover::Split apart;
-		bool const madeApart = WaterCover::SplitByCells(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), skyOf.data(), &apart);
+		bool const madeApart = LockedSplit(two.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), cellar.data(), skyHere.data(), skyOf.data(), &apart);
 		Check(madeApart && apart.uncutFloorsCut == 0 && apart.sheet0.cut[0] == 0 && apart.sheet0.start[0] == apart.sheet0.start[1],
 			"where no cell's second ground is on it the floor is left exactly as it was: uncut, no piece, laid whole");
+	}
+
+	printf("three sheets: the many-sheet split (WaterCover::SplitBySheets)\n");
+	{
+		// the floor's own piece area on one sheet: the pieces of floor i in sheet s's area
+		auto onSheet = [](WaterCover::SheetsSplit const &split, int sheet, int floor)
+		{
+			std::vector<FloodSnow::SnowPoly> own;
+			FloodSnow::SnowCutArea const &area = split.area[(size_t)sheet];
+
+			if ((size_t)floor + 1 < area.start.size() && area.start[(size_t)floor] >= 0 && area.start[(size_t)floor] <= area.start[(size_t)floor + 1] && (size_t)area.start[(size_t)floor + 1] <= area.pieces.size())
+			{
+				own.assign(area.pieces.begin() + area.start[(size_t)floor], area.pieces.begin() + area.start[(size_t)floor + 1]);
+			}
+
+			return own;
+		};
+		float const nan = NAN;
+
+		// A CORRIDOR UNDER A FLOOR UNDER A SLAB: three floors over one place, 3 m apart, each the ground of its own sheet. The slab's top is under the sky (sheet 0)
+		{
+			std::vector<FloodSnowFloorView> const three = { Floor(0, 0, 4000, 4000, 0), Floor(0, 0, 4000, 4000, 3000), Floor(0, 0, 4000, 4000, 6000) };
+			std::vector<SnowArea::Occluder> const over = { Over(-500.0f, -500.0f, 4500.0f, 4500.0f, 1000.0f), Over(-500.0f, -500.0f, 4500.0f, 4500.0f, 4000.0f) };
+			SnowArea::Area cut;
+			std::vector<uint8_t> const has(3 * 16, 1);
+			std::vector<float> y(3 * 16);
+			std::vector<int32_t> const sky(16, 0);
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				y[c] = 0.0f;
+				y[16 + c] = 3000.0f;
+				y[32 + c] = 6000.0f;
+			}
+
+			SnowArea::Build(three.data(), 3, over, &cut, nullptr, nullptr, true);
+			WaterCover::SheetsSplit split;
+			bool const made = WaterCover::SplitBySheets(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 3, has.data(), y.data(), sky.data(), 7u, &split);
+			Check(made && split.area.size() == 3 && split.area[0].start.size() == 4 && split.area[2].start.size() == 4, "made: three areas, each fitting the cut's three floors");
+			Check(Near(AreaOfAll(onSheet(split, 1, 1)), whole, slivers) && onSheet(split, 0, 1).empty() && onSheet(split, 2, 1).empty(), "the middle floor, covered, is wholly the middle sheet's and nobody else's");
+			Check(Near(AreaOfAll(onSheet(split, 2, 2)), whole, slivers) && onSheet(split, 0, 2).empty() && onSheet(split, 1, 2).empty(), "the corridor under it is wholly the third sheet's and nobody else's");
+			Check(split.area[0].cut[0] == 0 && split.area[0].cut[1] == 1 && split.area[0].cut[2] == 1 && split.uncutFloorsMoved == 0 && split.parts[1] > 0 && split.parts[2] > 0 && split.parts[0] == 0 && split.partsNone == 0,
+				"the slab's top, no cover over it, is laid whole by sheet 0 as before; the two under cover are laid from their parts; no part is none's");
+
+			bool floorsNamed = true, linesRight = !split.lines[1].empty() && !split.lines[2].empty() && split.lines[0].empty();
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				floorsNamed = floorsNamed && split.floorOf[1][c] == 1 && split.floorOf[2][c] == 2 && split.floorOf[0][c] == -1;
+			}
+
+			for (FloodSnow::SnowWallFoot const &w : split.lines[1])
+			{
+				linesRight = linesRight && w.floor == 1 && w.height >= 1.0e8f;
+			}
+
+			for (FloodSnow::SnowWallFoot const &w : split.lines[2])
+			{
+				linesRight = linesRight && w.floor == 2 && w.height >= 1.0e8f;
+			}
+
+			Check(floorsNamed, "each cell names the floor of its ground on each sheet: 1 on the middle sheet, 2 on the third, none on sheet 0 (the slab's top is not laid by cells)");
+			Check(linesRight && EveryEdgeAlongOne(split.area[1].pieces, split.lines[1], 0) && EveryEdgeAlongOne(split.area[2].pieces, split.lines[2], 0),
+				"each sheet's stretches name that sheet's own floor, and every edge of that sheet's parts lies along one of them; sheet 0, laying nothing by cells, has none");
+			Check(split.firstLine == cut.walls.size() && split.area[1].walls.size() == cut.walls.size(), "the areas keep the cut's own wall feet and say where the stretches would start");
+
+			// only the sheets asked for have lines
+			WaterCover::SheetsSplit someLines;
+			bool const madeSome = WaterCover::SplitBySheets(three.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 3, has.data(), y.data(), sky.data(), 4u, &someLines);
+			Check(madeSome && someLines.lines[0].empty() && someLines.lines[1].empty() && someLines.lines[2].size() == split.lines[2].size() && SamePieces(someLines.area[2].pieces, split.area[2].pieces),
+				"asked for the third sheet's lines alone, it has them and the others none; the pieces are the same");
+		}
+
+		// A YARD RUNNING ON UNDER A DECK AS ONE FLOOR, ONE SHEET: the yard (floor 0) is the ground of sheet 0 everywhere, the deck's top (floor 1, 3 m over it, x 1000 to 3000) the ground of sheet 1;
+		// where the deck stands the cell's first face is the deck's top (sheet 1)
+		{
+			std::vector<FloodSnowFloorView> const yardAndDeck = { Floor(0, 0, 4000, 4000, 0), Floor(1000, 0, 3000, 4000, -3000) };
+			std::vector<SnowArea::Occluder> const over = { Over(1000.0f, -500.0f, 3000.0f, 4500.0f, -3000.0f) };
+			SnowArea::Area cut;
+			std::vector<uint8_t> has(2 * 16, 0);
+			std::vector<float> y(2 * 16, 0.0f);
+			std::vector<int32_t> sky(16, 0);
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				bool const deck = c % 4 == 1 || c % 4 == 2;
+
+				has[c] = 1;
+				y[c] = 0.0f;
+				has[16 + c] = deck ? 1 : 0;
+				y[16 + c] = deck ? -3000.0f : nan;
+				sky[c] = deck ? 1 : 0;
+			}
+
+			SnowArea::Build(yardAndDeck.data(), 2, over, &cut, nullptr, nullptr, true);
+			WaterCover::SheetsSplit split;
+			bool const made = WaterCover::SplitBySheets(yardAndDeck.data(), 2, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 2, has.data(), y.data(), sky.data(), 3u, &split);
+			Check(made && Near(AreaOfAll(onSheet(split, 0, 0)), whole, slivers) && onSheet(split, 1, 0).empty(), "the yard, under the deck as well as outside it, is wholly sheet 0's: nothing of it on the deck's sheet");
+			Check(Near(AreaOfAll(onSheet(split, 1, 1)), 2000.0 * 4000.0, slivers) && onSheet(split, 0, 1).empty() && split.area[0].cut[1] == 1 && split.uncutFloorsMoved == 1,
+				"the deck's top, no cover over it and the first face of its cells, is the deck's sheet's, laid from its outline there (sheet 0 would have laid it whole)");
+			Check(split.parts[0] > 0 && split.parts[1] == 0 && split.partsNone == 0 && split.lines[1].empty(), "the covered parts of the yard went to sheet 0 by its ground; the deck's top, laid whole, carries no stretch");
+
+			bool yardCells = true;
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				bool const deck = c % 4 == 1 || c % 4 == 2;
+
+				yardCells = yardCells && split.floorOf[0][c] == (deck ? 0 : -1) && split.floorOf[1][c] == -1;
+			}
+
+			Check(yardCells, "the yard's floor of a cell is named only where covered parts were laid by that ground (under the deck); the open yard has no part and no name");
+			bool alongDeckEdge = false;
+
+			for (FloodSnow::SnowWallFoot const &w : split.lines[0])
+			{
+				alongDeckEdge = alongDeckEdge || (fabsf(w.ax - 1000.0f) < 1.0f && fabsf(w.bx - 1000.0f) < 1.0f);
+			}
+
+			Check(alongDeckEdge, "so the yard's stretches DO run along the deck's edge (x 1000): the edges of its covered parts are listed whole, as the two-sheet split lists them; the drawing says what to do with a line between two parts of one sheet");
+		}
+
+		// TWO FLOORS UNDER COVER THAT MEET, ON TWO SHEETS: a roof (floor 0, the first face of every cell, sheet 0), under it the west half's floor (x 0 to 2000, 3 m down, sheet 1) and the east half's (x 2000 to 4000, 6 m down, sheet 2)
+		{
+			std::vector<FloodSnowFloorView> const roofAndTwo = { Floor(0, 0, 4000, 4000, 0), Floor(0, 0, 2000, 4000, 3000), Floor(2000, 0, 4000, 4000, 6000) };
+			std::vector<SnowArea::Occluder> const over = { Over(-500.0f, -500.0f, 4500.0f, 4500.0f, 1000.0f) };
+			SnowArea::Area cut;
+			std::vector<uint8_t> has(3 * 16, 0);
+			std::vector<float> y(3 * 16, 0.0f);
+			std::vector<int32_t> const sky(16, 0);
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				bool const west = c % 4 < 2;
+
+				has[c] = 1;
+				has[16 + c] = west ? 1 : 0;
+				has[32 + c] = west ? 0 : 1;
+				y[16 + c] = west ? 3000.0f : nan;
+				y[32 + c] = west ? nan : 6000.0f;
+			}
+
+			SnowArea::Build(roofAndTwo.data(), 3, over, &cut, nullptr, nullptr, true);
+			WaterCover::SheetsSplit split;
+			bool const made = WaterCover::SplitBySheets(roofAndTwo.data(), 3, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 3, has.data(), y.data(), sky.data(), 6u, &split);
+			Check(made && Near(AreaOfAll(onSheet(split, 1, 1)), 2000.0 * 4000.0, slivers) && Near(AreaOfAll(onSheet(split, 2, 2)), 2000.0 * 4000.0, slivers) && onSheet(split, 2, 1).empty() && onSheet(split, 1, 2).empty() && split.partsNone == 0,
+				"the west floor is the second sheet's, the east floor the third's, each wholly");
+
+			bool westMeets = false, eastMeets = false;
+
+			for (FloodSnow::SnowWallFoot const &w : split.lines[1])
+			{
+				westMeets = westMeets || (fabsf(w.ax - 2000.0f) < 1.0f && fabsf(w.bx - 2000.0f) < 1.0f && w.floor == 1);
+			}
+
+			for (FloodSnow::SnowWallFoot const &w : split.lines[2])
+			{
+				eastMeets = eastMeets || (fabsf(w.ax - 2000.0f) < 1.0f && fabsf(w.bx - 2000.0f) < 1.0f && w.floor == 2);
+			}
+
+			std::vector<FloodSnow::SnowWallFoot> both = split.lines[1];
+
+			both.insert(both.end(), split.lines[2].begin(), split.lines[2].end());
+			Check(westMeets && eastMeets, "the line where they meet (x 2000) is in each sheet's stretches, each naming its own floor");
+			Check(EveryEdgeAlongOne(split.area[1].pieces, both, 0) && EveryEdgeAlongOne(split.area[2].pieces, both, 0), "handed both lists together (as the drawing hands them to both areas), every edge of each sheet's parts lies along one stretch");
+		}
+
+		// TWO GROUNDS BOTH ON THE FLOOR'S PLANE: today's split gives the part to the second ground; this one to the nearer (and to the later if as near)
+		{
+			std::vector<FloodSnowFloorView> const one = { Floor(0, 0, 4000, 4000, 0) };
+			std::vector<SnowArea::Occluder> const over = { Over(-500.0f, -500.0f, 4500.0f, 4500.0f, -3000.0f) };
+			SnowArea::Area cut;
+			std::vector<uint8_t> const has(2 * 16, 1);
+			std::vector<float> y(2 * 16, 0.0f);
+			std::vector<int32_t> const sky(16, 0);
+
+			SnowArea::Build(one.data(), 1, over, &cut, nullptr, nullptr, true);
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				y[c] = 100.0f;      // the first sheet's ground is 10 cm off the floor, the second's 400 mm: the first is nearer
+				y[16 + c] = 400.0f;
+			}
+
+			WaterCover::SheetsSplit nearer;
+			bool made = WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 2, has.data(), y.data(), sky.data(), 0u, &nearer);
+			Check(made && Near(AreaOfAll(onSheet(nearer, 0, 0)), whole, slivers) && onSheet(nearer, 1, 0).empty(), "two grounds both within 600 mm of the floor: the nearer has the part");
+
+			for (size_t c = 0; c < 16; c++)
+			{
+				y[c] = 200.0f;      // as near as each other: the later
+				y[16 + c] = -200.0f;
+			}
+
+			WaterCover::SheetsSplit tie;
+			made = WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 2, has.data(), y.data(), sky.data(), 0u, &tie);
+			Check(made && Near(AreaOfAll(onSheet(tie, 1, 0)), whole, slivers) && onSheet(tie, 0, 0).empty(), "as near as each other: the later sheet has it");
+		}
+
+		// refused: more sheets than a map holds, none, a list of none
+		{
+			std::vector<FloodSnowFloorView> const one = { Floor(0, 0, 4000, 4000, 0) };
+			SnowArea::Area cut;
+			std::vector<uint8_t> const has(16, 1);
+			std::vector<float> const y(16, 0.0f);
+			std::vector<int32_t> const sky(16, 0);
+			WaterCover::SheetsSplit split;
+
+			SnowArea::Build(one.data(), 1, std::vector<SnowArea::Occluder>(), &cut, nullptr, nullptr, true);
+			Check(!WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 0, has.data(), y.data(), sky.data(), 0u, &split) && split.area.empty(), "no sheets: refused, nothing left");
+			Check(!WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, WaterCover::kMostSheetsSplit + 1, has.data(), y.data(), sky.data(), 0u, &split) && split.area.empty(), "more sheets than the most: refused");
+			Check(!WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 1, nullptr, y.data(), sky.data(), 0u, &split)
+				&& !WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 1, has.data(), nullptr, sky.data(), 0u, &split)
+				&& !WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 1, has.data(), y.data(), nullptr, 0u, &split), "no list of grounds, of heights, or of first faces: refused");
+		}
 	}
 
 	printf("what is refused (Tao 3)\n");
@@ -653,14 +976,14 @@ int main()
 		SnowArea::Build(floors.data(), 1, over, &withCovered, nullptr, nullptr, true);
 		SnowArea::Build(floors.data(), 1, over, &without, nullptr);
 		WaterCover::Split split;
-		Check(!WaterCover::SplitByCells(floors.data(), 1, without, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split) && split.sheet0.pieces.empty() && split.sheet1.pieces.empty(),
+		Check(!LockedSplit(floors.data(), 1, without, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split) && split.sheet0.pieces.empty() && split.sheet1.pieces.empty(),
 			"a cut made without its covered pieces: refused, both areas empty");
-		Check(!WaterCover::SplitByCells(floors.data(), 1, withCovered, 0, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "a map with no cells across: refused");
-		Check(!WaterCover::SplitByCells(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "cells of a millimetre: refused");
-		Check(!WaterCover::SplitByCells(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, nullptr, underY.data(), sky.data(), skyFloor.data(), &split), "no list of second grounds: refused");
-		Check(!WaterCover::SplitByCells(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), nullptr, skyFloor.data(), &split)
-			&& !WaterCover::SplitByCells(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), nullptr, &split), "no list of the grounds under the sky, or of their floors: refused");
-		Check(!WaterCover::SplitByCells(floors.data(), 2, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "a cut of another number of floors: refused");
+		Check(!LockedSplit(floors.data(), 1, withCovered, 0, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "a map with no cells across: refused");
+		Check(!LockedSplit(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "cells of a millimetre: refused");
+		Check(!LockedSplit(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, nullptr, underY.data(), sky.data(), skyFloor.data(), &split), "no list of second grounds: refused");
+		Check(!LockedSplit(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), nullptr, skyFloor.data(), &split)
+			&& !LockedSplit(floors.data(), 1, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), nullptr, &split), "no list of the grounds under the sky, or of their floors: refused");
+		Check(!LockedSplit(floors.data(), 2, withCovered, 4, 4, 0.0f, 0.0f, 1000.0f, under.data(), underY.data(), sky.data(), skyFloor.data(), &split), "a cut of another number of floors: refused");
 
 		// a covered piece over more cells than one piece may lie in (a 10 m by 10 m roof over cells of 10 cm: 10,000 cells): nothing is shared out
 		std::vector<FloodSnowFloorView> const wide = { Floor(0, 0, 10000, 10000, 0) };
@@ -672,9 +995,9 @@ int main()
 		std::vector<int32_t> const skyFloorMany(128u * 128u, 0);
 
 		SnowArea::Build(wide.data(), 1, roof, &roofed, nullptr, nullptr, true);
-		Check(!roofed.covered.empty() && !WaterCover::SplitByCells(wide.data(), 1, roofed, 128, 128, 0.0f, 0.0f, 100.0f, underMany.data(), underYMany.data(), skyMany.data(), skyFloorMany.data(), &split) && split.sheet0.pieces.empty(),
+		Check(!roofed.covered.empty() && !LockedSplit(wide.data(), 1, roofed, 128, 128, 0.0f, 0.0f, 100.0f, underMany.data(), underYMany.data(), skyMany.data(), skyFloorMany.data(), &split) && split.sheet0.pieces.empty(),
 			"a covered piece lying in more cells than the most: refused whole, both areas empty");
-		Check(WaterCover::SplitByCells(wide.data(), 1, roofed, 16, 16, 0.0f, 0.0f, 1000.0f, underMany.data(), underYMany.data(), skyMany.data(), skyFloorMany.data(), &split) && Near(AreaOfAll(split.sheet0.pieces), 1.0e8, 8000.0),
+		Check(LockedSplit(wide.data(), 1, roofed, 16, 16, 0.0f, 0.0f, 1000.0f, underMany.data(), underYMany.data(), skyMany.data(), skyFloorMany.data(), &split) && Near(AreaOfAll(split.sheet0.pieces), 1.0e8, 8000.0),
 			"the same roof over cells of a metre: shared out, the whole floor to sheet 0");
 	}
 
