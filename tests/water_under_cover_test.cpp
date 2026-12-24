@@ -755,6 +755,32 @@ int main()
 			Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Clear, &links, &falls) && AvPxUnderCover_GhostSources(2, 1, atrium, links.next, 1000.0, &sources) && sources[0 * 2 + 0] == kAvPxUnderCoverNone
 				&& sources[1 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 1] == kAvPxUnderCoverNone, "a floor that only falls onto another makes no ghost there: the galleries' sheets have none at the atrium's cell");
 
+			// A GHOST'S GROUND IS ITS SOURCE'S: two cells, three sheets; the ghost at (sheet 2, cell 0) copies (sheet 1, cell 0), whose ground is 3000, and
+			// not its cell's first face (sheet 0, the roof at -5000), which the build-up's own list holds there
+			{
+				std::vector<std::vector<float> > sheetsCells(3u, std::vector<float>(2u * 4u, 0.0f));
+				std::vector<int32_t> named(3u * 2u, kAvPxUnderCoverNone);
+				long long changed = -1;
+
+				sheetsCells[0][0 * 4 + 3] = -5000.0f;
+				sheetsCells[1][0 * 4 + 3] = 3000.0f;
+				sheetsCells[2][0 * 4 + 3] = -5000.0f;   // (as written before: the first face's)
+				sheetsCells[2][1 * 4 + 3] = 3100.0f;
+				named[2 * 2 + 0] = 1 * 2 + 0;
+				Check(AvPxUnderCover_GhostGrounds(2u, named, &sheetsCells, &changed) && sheetsCells[2][0 * 4 + 3] == 3000.0f && changed == 1 && sheetsCells[2][1 * 4 + 3] == 3100.0f && sheetsCells[0][0 * 4 + 3] == -5000.0f,
+					"a ghost whose source is not its cell's first face is given the SOURCE's ground (3000, the floor it copies; not the roof's -5000); no other cell is touched");
+				Check(AvPxUnderCover_GhostGrounds(2u, named, &sheetsCells, &changed) && changed == 0, "given again, nothing changes");
+				named[2 * 2 + 0] = 2 * 2 + 0;
+				named[0] = 99;
+				sheetsCells[2][0 * 4 + 3] = 7.0f;
+				Check(AvPxUnderCover_GhostGrounds(2u, named, &sheetsCells, &changed) && sheetsCells[2][0 * 4 + 3] == 7.0f && changed == 0, "a source that is the place itself, or no place of these sheets, gives nothing");
+
+				std::vector<std::vector<float> > wrong(3u, std::vector<float>(7u, 0.0f));
+
+				Check(!AvPxUnderCover_GhostGrounds(2u, named, &wrong) && !AvPxUnderCover_GhostGrounds(2u, named, nullptr) && !AvPxUnderCover_GhostGrounds(3u, named, &sheetsCells)
+					&& !AvPxUnderCover_GhostGrounds(0u, named, &sheetsCells), "lists that are not the map's: nothing done");
+			}
+
 			std::vector<int32_t> shortTable(5u, -1), kept(3u, 7);
 
 			Check(!AvPxUnderCover_GhostSources(3, 1, meet, shortTable, 1000.0, &kept) && kept.empty() && !AvPxUnderCover_GhostSources(3, 1, meet, links.next, 1000.0, nullptr)

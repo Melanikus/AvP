@@ -779,6 +779,56 @@ inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFl
 	return true;
 }
 
+// A GHOST'S GROUND IS ITS SOURCE'S. The drawing counts each of the cells round a place by how near that cell's GROUND lies to the place's own floor
+// (snowPools.fxh), and reads the ground from the cells' picture at the cell's own texel. At a ghost that texel belongs to a cell with no floor on its sheet,
+// so what stands there must be the ground of the floor it copies: with two sheets the build-up wrote the first sheet's there, which was always the source;
+// with a sheet a floor the source can be any sheet's, and a copy judged by another floor's height (the roof's, for a ghost that copies the room under it)
+// would be dropped or kept wrongly. cellsOfSheets: each sheet's cells as the card is sent them, four numbers a cell, the fourth the ground's y. For every
+// place with a source the fourth number becomes its source's. *changed: how many were not that already. False, nothing changed, for lists not the map's
+inline bool AvPxUnderCover_GhostGrounds(size_t cells, std::vector<int32_t> const &sources, std::vector<std::vector<float> > *cellsOfSheets, long long *changed = nullptr)
+{
+	if (changed)
+	{
+		*changed = 0;
+	}
+
+	if (!cellsOfSheets || cells < 1u || cellsOfSheets->empty() || cellsOfSheets->size() > (size_t)kAvPxUnderCoverMostSheets || sources.size() != cells * cellsOfSheets->size())
+	{
+		return false;
+	}
+
+	for (std::vector<float> const &sheet : *cellsOfSheets)
+	{
+		if (sheet.size() != cells * 4u)
+		{
+			return false;
+		}
+	}
+
+	for (size_t place = 0; place < sources.size(); place++)
+	{
+		int32_t const source = sources[place];
+
+		// (a source that is no place of these sheets, or the place itself, gives nothing)
+		if (source < 0 || (size_t)source >= sources.size() || (size_t)source == place)
+		{
+			continue;
+		}
+
+		float &ground = (*cellsOfSheets)[place / cells][(place % cells) * 4u + 3u];
+		float const its = (*cellsOfSheets)[(size_t)source / cells][((size_t)source % cells) * 4u + 3u];
+
+		if (changed && !(ground == its))
+		{
+			(*changed)++;
+		}
+
+		ground = its;
+	}
+
+	return true;
+}
+
 // WHICH SHEET HOLDS THE WATER ROUND A PLACE (2026-12-23, asked about in these words, relayed: "The underwater shader doesn't work indoors too"). The look under
 // the water asks the card for the pool's level where the eye is, and it asked the first sheet alone: in a room the eye lies metres under that sheet's ground
 // (the roof's top), so it found no pool and a flooded corridor looked dry from inside the water. The second sheet's water is the one round a place when the

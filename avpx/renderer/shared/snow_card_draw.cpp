@@ -938,6 +938,27 @@ namespace
 				}
 
 				card.ghosts = two ? SendTall(device, { &named[0], &named[1] }, 1u, noSource, 1u) : SendTall(device, { &named[0] }, 1u, noSource, 1u);
+
+				// A GHOST'S GROUND IS ITS SOURCE'S (water_under_cover.h AvPxUnderCover_GhostGrounds): the cells are sent again with it where the game's own
+				// lists do not hold it already (with two sheets they do: the build-up writes the first sheet's ground into the second sheet's cells with none)
+				if (two && sources.size() == cells * sheets)
+				{
+					std::vector<std::vector<float> > laid = { inputs.cells, inputs.cells1 };
+					long long changed = 0;
+
+					if (AvPxUnderCover_GhostGrounds(cells, sources, &laid, &changed) && changed > 0)
+					{
+						IDirect3DTexture9 *const again = SendTall(device, { &laid[0], &laid[1] }, 4u, noCell, 0u);
+
+						if (again)
+						{
+							card.cells->Release();
+							card.cells = again;
+						}
+
+						LogString("AvPx card material: water under cover: " + std::to_string(changed) + " cells with no floor on their sheet were given the ground of the floor they copy");
+					}
+				}
 			}
 			card.inputsVersion = inputs.version;
 
