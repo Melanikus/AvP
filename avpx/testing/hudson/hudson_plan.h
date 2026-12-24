@@ -93,6 +93,8 @@ enum
 	kHudsonFewestSeconds = 10,
 	kHudsonMostSeconds = 14400,        // four hours
 	kHudsonDefaultSeconds = 1800,
+	kHudsonWalkWaitMs = 3000,         // a walk starts this long after the level starts, unless walkwait= says another time (HudsonPlan_WalkStartsAfterMs)
+	kHudsonWalkLongestMs = 30000,     // a walk that has not got there by now is given up (hudson.cpp WalkHim)
 	kHudsonMostRooms = 1000,           // more than any level has
 	kHudsonMostViews = 8,
 	kHudsonMostAliens = 50,
@@ -312,6 +314,8 @@ struct HudsonPlan
 	                      // follow from that first one as they do from the moment he gets there. 0, or no word: the pictures are taken as before. Needs walkfrom=, walkto= and record=pictures
 	                      // when it is more than 0
 	bool walkDwellSaid;   // walkdwell= was said (so saying it twice is refused, even when the first said 0)
+	int walkWaitSeconds;  // walkwait=N: the walk starts N whole seconds after the level starts, not 3 (0 to 600), so he walks through water that has had time to stand. Needs walkfrom= and walkto=
+	bool walkWaitSaid;    // walkwait= was said (so saying it twice is refused, even when the first said 0)
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
 	bool windowOnMainScreen; // screen=main: the window stays on the main screen. Otherwise, or with screen=second, it goes on the first screen that isn't the main one, if there is one
 	bool windowAway;      // screen=away: the window goes past every screen, so nobody sees it; pictures and films still record, as they read
@@ -507,6 +511,9 @@ bool HudsonPlan_StopFileCounts(bool there, bool isFolder, bool isLink, long long
 
 // Reads what comes after -hudson, up to the next word starting with a dash. Gives back 0 if it's all good, or one of the reasons below.
 const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan);
+
+// How long after the level starts a walk may start, in milliseconds: walkwait= seconds when it was said, else kHudsonWalkWaitMs. hudson.cpp WalkHim reads its time here
+int HudsonPlan_WalkStartsAfterMs(const HudsonPlan *plan);
 
 // Why a plan was refused.
 extern const char *const kHudsonRefusedNotNameAndValue;
@@ -708,6 +715,9 @@ extern const char *const kHudsonRefusedWalkDwellNotANumber;
 extern const char *const kHudsonRefusedWalkDwellWithoutWalk;
 extern const char *const kHudsonRefusedWalkDwellWithLookSun;
 extern const char *const kHudsonRefusedWalkDwellPastLook;
+extern const char *const kHudsonRefusedWalkWaitNotANumber;
+extern const char *const kHudsonRefusedWalkWaitWithoutWalk;
+extern const char *const kHudsonRefusedWalkWaitWithDieAt;
 extern const char *const kHudsonRefusedWalkLookWithoutWalk;
 extern const char *const kHudsonRefusedWatchMostOutOfRange;
 extern const char *const kHudsonRefusedDieRollOutOfRange;

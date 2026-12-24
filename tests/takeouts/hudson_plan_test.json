@@ -7958,6 +7958,126 @@
 			]
 		},
 		{
+			"name": "SOURCE: the walk waits 3 seconds whatever walkwait= says",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson.cpp",
+					"from": "(DWORD)HudsonPlan_WalkStartsAfterMs(&plan)",
+					"to": "kWalkWaitAfterAStart"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the 3 seconds are a second copy, not the plan's number",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson.cpp",
+					"from": "static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;",
+					"to": "static const DWORD kWalkWaitAfterAStart = 3000;\nstatic const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: the longest walk is a second copy, not the plan's number",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson.cpp",
+					"from": "static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;",
+					"to": "static const DWORD kWalkLongest = 30000;"
+				}
+			]
+		},
+		{
+			"name": "walkwait= is read as 3 seconds whatever it says",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "return plan->walkWaitSaid ? plan->walkWaitSeconds * 1000 : (int)kHudsonWalkWaitMs;",
+					"to": "return (int)kHudsonWalkWaitMs;"
+				}
+			]
+		},
+		{
+			"name": "walkwait= takes any number",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "plan->walkWaitSeconds < 0 || plan->walkWaitSeconds > 600)",
+					"to": "false)"
+				}
+			]
+		},
+		{
+			"name": "walkwait= can be said twice",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "\t\tif (plan->walkWaitSaid)\n\t\t{\n\t\t\treturn kHudsonRefusedAskedTwice;",
+					"to": "\t\tif (false)\n\t\t{\n\t\t\treturn kHudsonRefusedAskedTwice;"
+				}
+			]
+		},
+		{
+			"name": "walkwait= needs no walk",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "if (plan->walkWaitSaid && !plan->walkSaid)",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "walkwait= goes with dieat=",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "if (plan->walkWaitSaid && plan->dieAtSeconds != 0)",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "a run too short for the wait is not refused",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "if (plan->seconds < neededSeconds)",
+					"to": "if (false)"
+				}
+			]
+		},
+		{
+			"name": "frames= too few for the wait is not refused",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "if (plan->frames != 0 && framesAGlance != 0 &&",
+					"to": "if (false &&"
+				}
+			]
+		},
+		{
+			"name": "the wait is left out of the run's length",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "int const neededSeconds = plan->walkWaitSeconds + kHudsonWalkLongestMs / 1000 + lookSeconds;",
+					"to": "int const neededSeconds = kHudsonWalkLongestMs / 1000 + lookSeconds;"
+				}
+			]
+		},
+		{
+			"name": "the walk's longest is left out of the run's length",
+			"changes": [
+				{
+					"file": "avpx/testing/hudson/hudson_plan.cpp",
+					"from": "int const neededSeconds = plan->walkWaitSeconds + kHudsonWalkLongestMs / 1000 + lookSeconds;",
+					"to": "int const neededSeconds = plan->walkWaitSeconds + lookSeconds;"
+				}
+			]
+		},
+		{
 			"name": "SOURCE: without dieat= the walk never starts",
 			"changes": [
 				{

@@ -12512,8 +12512,7 @@ static bool walkTookTheFirstPicture = false;
 static bool walkTookTheSecondPicture = false;
 static int walkBurstTaken = 0;
 static bool walkMarkPressed = false;   // walkmark=: the mark key has been pressed for him   // walkburst=: how many of its pictures are taken
-static const DWORD kWalkWaitAfterAStart = 3000;
-static const DWORD kWalkLongest = 30000;
+static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
 
 // looksun= with no sun on (no -rendersun... launch word and no SUN typed): he still turns to where a sun would stand, which is the default
@@ -12551,7 +12550,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	// were the 3 a walk waits, and the film showed him stuck in them)
 	if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)
 	{
-		walkMayStartAt = now + ((plan.lookSunSeconds > 0 && !plan.walkSaid) ? 0 : kWalkWaitAfterAStart);
+		walkMayStartAt = now + ((plan.lookSunSeconds > 0 && !plan.walkSaid) ? 0 : (DWORD)HudsonPlan_WalkStartsAfterMs(&plan));
 	}
 
 	// looksun=: the day waits at its first minute until his look begins, so the film opens at the hour asked for and not at whatever

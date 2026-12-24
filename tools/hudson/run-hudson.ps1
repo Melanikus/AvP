@@ -189,6 +189,7 @@ param(
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
     [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
+    [int]$WalkWait = -1,   # walkwait=: the walk starts this many seconds (0 to 600) after the level starts, not 3, so he walks through water that has had time to stand; -1 is as before (the 3 seconds). Needs -WalkFrom and -WalkTo
     [int]$WalkDwell = 0,   # walkdwell=: the walk's first picture is taken this many seconds (0 to 600) after he gets to -WalkTo, not when he gets there; 0 is as before. Needs -Record pictures and a walk
     [int]$WalkBurstStep = 0, # walkburststep=: the milliseconds between -WalkBurst's pictures (50 to 1000; 200 if left out)
     [int]$WalkBurst = 0,   # walkburst=: N pictures (1 to 30), one every 200 ms from his arrival at -WalkTo, in place of the pictures at 2 and 5 seconds. Needs -Record pictures
@@ -626,6 +627,7 @@ if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
 if ($WalkMark) { $arguments += " walkmark=yes" }
 if ($WalkBurst -gt 0) { $arguments += " walkburst=$WalkBurst" }
 if ($WalkBurstStep -gt 0) { $arguments += " walkburststep=$WalkBurstStep" }
+if ($WalkWait -ge 0) { $arguments += " walkwait=$WalkWait" }
 if ($WalkDwell -gt 0) { $arguments += " walkdwell=$WalkDwell" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
