@@ -1,7 +1,7 @@
 // snow_card_draw.cpp: THE SNOW'S BUILD-UP ON THE CARD. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words: "I want our vertex shader to be a vertex shader and do all this stuff on GPU and we just send data to update and never
-// download back". The processor's steps of the snow (avpx_weather_buildup.cpp StepNow: it falls, it spreads, it falls off the lips) are taken again here on
+// THE CARD DOES THE WORK: the vertex shader stays a vertex shader, the steps run on the card, and the game only sends it data and never reads
+// anything back. The processor's steps of the snow (avpx_weather_buildup.cpp StepNow: it falls, it spreads, it falls off the lips) are taken again here on
 // the card, as passes over pictures a texel a cell of the build-up's one map (snowCard.fxh says how they are laid out):
 //   SENT ONCE A LEVEL (AvPxBuildUpCard, made by the build-up): each cell's open, share, hold and ground (cells), and the lips' table (lips).
 //   (For WATER BY THE FLUX a step is more passes than the two below: what each cell knows of its pairs, twice (snowCardPairs.psh), the flux
@@ -13,7 +13,7 @@
 //   snow carried two cells under the cover, in two passes (snowCardRead.psh) through scratch into read.
 //   NEVER READ BACK by the game: its drawing and its steps lock no picture the card wrote. THE ONE DOWNLOAD is the developer's measure (AvPxSnowCard_TellWaterFlow,
 //   at the end of this file): asked for by hand under -dev, it copies the water and its flux off the card once to add them up for the log, and gives nothing back to
-//   the game. Asked whether a developer-only read-back for measurements was allowed, the answer, relayed 2026-12-23: "a of course, do what you need to debug".
+//   the game. A read-back for a developer's measure is allowed (2026-12-23); nothing a player runs reads back.
 // EVERY PICTURE OF THE MAP IS TALL (water_tall.h; snowCard.fxh): the water lies on sheets (the ground under the sky, the ground under a cover), and each
 // picture, sent or on the card alone, holds every sheet, one under the other with an empty row between. Every pass is ONE draw over it. The game's lists stay
 // a list a sheet; they are laid into the tall pictures here as they are sent, and the places their tables name become the card's names for them (a texel).

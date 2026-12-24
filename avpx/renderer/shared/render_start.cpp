@@ -106,7 +106,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.surfaceSceneDecl->Add(1, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
 	d3d.surfaceSceneDecl->Create();
 
-	// AvPx's water on the card (Frost, 2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
+	// AvPx's water on the card (2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
 	d3d.waterDecl = new VertexDeclaration;
 	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.waterDecl->Create();
@@ -119,7 +119,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.waterEdgeDecl->Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.waterEdgeDecl->Create();
 
-	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
+	// AvPx's rain in the world on the card (2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
 	// phase, rank and corner, slant); rain.vsh does the rest
 	d3d.rainDecl = new VertexDeclaration;
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
@@ -229,7 +229,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 #else
 	d3d.tintEffect = d3d.effectSystem->Add("tint", "vertex.vsh", "tint.psh", d3d.mainDecl);   // the level editor's tint pass: the main vertex shader, and a pixel shader that writes the tint; a folder without it draws no tint, and the log says so
 #endif
-	// the normals view's pair (avpx/renderer/shared/debug_view.h, Drake 11-20): the main list's declaration; a folder without them only goes without the view
+	// the normals view's pair (avpx/renderer/shared/debug_view.h, 2026-11-20): the main list's declaration; a folder without them only goes without the view
 	d3d.debugNormalsEffect = d3d.effectSystem->Add("debugNormals", "debugNormals.vsh", "debugNormals.psh", d3d.mainDecl);
 	d3d.orthoEffect = d3d.effectSystem->Add("ortho", "orthoVertex.vsh", "orthoPixel.psh", d3d.orthoDecl);
 	d3d.shoulderLampEffect = d3d.effectSystem->Add("shoulderLamp", "orthoVertex.vsh", "shoulderLamp.psh", d3d.orthoDecl);
@@ -288,7 +288,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "rain.psh", d3d.rainDecl);   // a folder without them: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so
 	d3d.snowEffect = d3d.effectSystem->Add("snow", "snow.vsh", "snow.psh", d3d.rainDecl);
-	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
+	// AvPx's waterfall sheets on the card (2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
 	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
