@@ -14,6 +14,10 @@
 //   20 spare: 0
 // Weather is on every module of the level (a record for single modules comes later). A launch word of the game (-renderweather=) overrides the record (avpx_weather_ask.h).
 //
+// THE FIELD TABLE (kFields, below): each field of the record is ONE ROW of it, with everything a form needs as well as what the reader and the writer need (where it lives, its range and
+// default, what a map maker reads, which kinds of weather it is for). Read() and Write() walk the table, and so does the editor's tab, so a field added to it takes one line here and
+// no editor code, and what the editor offers is what the game reads.
+//
 // HOSTILE BYTES (Tao 3): the record is LEFT OUT WHOLE when it is too short for its version, its layout is 0, or its breaking number is newer than this game knows. A kind outside
 // 0 to 2 leaves it out too (weather nobody asked for must not be guessed). Any other number outside its range, or cut off by the record's end, takes its default and is counted,
 // with the key of the first.
@@ -48,6 +52,44 @@ namespace WeatherSettings
 		int crystalShare = kDefaultCrystalShare;
 	};
 
+	// THE KINDS A FIELD IS FOR, as a set of bits: rain, snow or both (a form shows the field only for the kind chosen)
+	int const kForRain = 1, kForSnow = 2, kForBoth = kForRain | kForSnow;
+
+	// ONE FIELD OF THE RECORD, everything about it in one place (the editor's tab reads it too):
+	//   at, into       the byte it lives at in the body, and the Settings member it is read into
+	//   key            its name in the log and in the tests
+	//   words, help    what the map maker reads: the row's name, and the range in words
+	//   least, most    its range; byDefault what a value out of it, or cut off by the record's end, becomes
+	//   choices        for a choice, the words of each value from least on, in order, split by '|' ("none|rain|snow"); null for a number
+	//   forKinds       the kinds of weather it is for (kForRain, kForSnow, kForBoth)
+	//   needs          the key of another field that must be on for this one to act, or null (none of layout 1's fields needs one)
+	//   sinceLayout    the layout of the record that added it
+	//   leavesRecordOut  a value out of its range leaves the whole record out (the kind only), instead of taking its default
+	struct Field
+	{
+		int at;
+		int Settings::*into;
+		char const *key;
+		char const *words;
+		char const *help;
+		int least, most, byDefault;
+		char const *choices;
+		int forKinds;
+		char const *needs;
+		int sinceLayout;
+		bool leavesRecordOut;
+	};
+
+	Field const kFields[] =
+	{
+		{ 4,  &Settings::kind,         "kind",         "WEATHER",        "EVERY MODULE OF THE LEVEL",                                                       kNone,         kSnow,             kNone,                 "none|rain|snow", kForBoth, nullptr, 1, true },
+		{ 8,  &Settings::buildUp,      "buildUp",      "BUILD-UP SPEED", "1 TO 3600 (1: FULL IN AN HOUR, 120: FULL IN 30 SECONDS)",                         kLeastBuildUp, kMostBuildUp,      1,                     nullptr,          kForBoth, nullptr, 1, false },
+		{ 12, &Settings::density,      "density",      "DENSITY",        "0 TO 1000 PER 100 SQUARE METRES (0: THE KIND'S OWN)",                             0,             kMostDensity,      0,                     nullptr,          kForBoth, nullptr, 1, false },
+		{ 16, &Settings::crystalShare, "crystalShare", "CRYSTALS",       "0 TO 100 PERCENT OF THE FLAKES (THE REST ARE CLUMPS)",                            0,             kMostCrystalShare, kDefaultCrystalShare,  nullptr,          kForSnow, nullptr, 1, false }
+	};
+
+	int const kFieldCount = (int)(sizeof(kFields) / sizeof(kFields[0]));
+
 	inline int32_t NumberAt(const unsigned char *body, int at)
 	{
 		uint32_t const bits = (uint32_t)body[at] | ((uint32_t)body[at + 1] << 8) | ((uint32_t)body[at + 2] << 16) | ((uint32_t)body[at + 3] << 24);
@@ -76,39 +118,19 @@ namespace WeatherSettings
 		memset(body, 0, kBodyBytes);
 		PutNumber(body, 0, kVersion);
 
-		int kind = settings.kind;
-		int buildUp = settings.buildUp;
-		int density = settings.density;
-		int crystals = settings.crystalShare;
-
-		if (kind < kNone || kind > kSnow)
+		for (Field const &field : kFields)
 		{
-			kind = kNone;
-			heldToDefault++;
+			int value = settings.*field.into;
+
+			if (value < field.least || value > field.most)
+			{
+				value = field.byDefault;
+				heldToDefault++;
+			}
+
+			PutNumber(body, field.at, value);
 		}
 
-		if (buildUp < kLeastBuildUp || buildUp > kMostBuildUp)
-		{
-			buildUp = 1;
-			heldToDefault++;
-		}
-
-		if (density < 0 || density > kMostDensity)
-		{
-			density = 0;
-			heldToDefault++;
-		}
-
-		if (crystals < 0 || crystals > kMostCrystalShare)
-		{
-			crystals = kDefaultCrystalShare;
-			heldToDefault++;
-		}
-
-		PutNumber(body, 4, kind);
-		PutNumber(body, 8, buildUp);
-		PutNumber(body, 12, density);
-		PutNumber(body, 16, crystals);
 		return heldToDefault;
 	}
 
@@ -149,32 +171,14 @@ namespace WeatherSettings
 			return reading;
 		}
 
-		struct Field
-		{
-			int at;
-			char const *key;
-			int *into;
-			int least, most;
-			int byDefault;
-			bool leavesRecordOut;
-		};
-
-		Field const fields[4] =
-		{
-			{ 4,  "kind",         &settings->kind,         kNone,            kSnow,              kNone,                 true },
-			{ 8,  "buildUp",      &settings->buildUp,      kLeastBuildUp,    kMostBuildUp,       1,                     false },
-			{ 12, "density",      &settings->density,      0,                kMostDensity,       0,                     false },
-			{ 16, "crystalShare", &settings->crystalShare, 0,                kMostCrystalShare,  kDefaultCrystalShare,  false }
-		};
-
-		for (const Field &field : fields)
+		for (const Field &field : kFields)
 		{
 			if (field.at + 4 > bytes)
 			{
 				// cut off by the record's end: its default, counted
 				reading.fellBack++;
 				reading.firstBad = reading.firstBad[0] ? reading.firstBad : field.key;
-				*field.into = field.byDefault;
+				settings->*field.into = field.byDefault;
 				continue;
 			}
 
@@ -191,11 +195,11 @@ namespace WeatherSettings
 
 				reading.fellBack++;
 				reading.firstBad = reading.firstBad[0] ? reading.firstBad : field.key;
-				*field.into = field.byDefault;
+				settings->*field.into = field.byDefault;
 				continue;
 			}
 
-			*field.into = value;
+			settings->*field.into = value;
 		}
 
 		reading.read = true;
