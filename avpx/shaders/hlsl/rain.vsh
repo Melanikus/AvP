@@ -50,6 +50,7 @@ float4 CardMapPlace      : register(c42);   // where the card's water map lies: 
 float4 CardMapSize       : register(c43);   // the card's pictures' texels across and along, and one over each; all 0 when there is no card's water to read
 sampler2D CardDepth      : register(s0);    // the card's water, mm, a texel a cell (AvPxSnowCard_Read)
 sampler2D CardCells      : register(s1);    // the cells' picture the card was sent: r, 1 where the cell is open; a, each cell's ground y
+float4 CardRows          : register(c44);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): CardDepth and CardCells hold every sheet, one under the other: x the map's cells along z; y the first row of the sheet read (the ground under the sky: 0); z 1 over the rows; w the rows
 
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
@@ -100,7 +101,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float2 onMap = (landing - CardMapPlace.xy) * CardMapPlace.zw;
     float haveMap = (CardMapSize.x > 0.5f && onMap.x > 0.0f && onMap.x < 1.0f && onMap.y > 0.0f && onMap.y < 1.0f) ? 1.0f : 0.0f;
     float pooled = 0.0f;
-    float level = ReadCardWaterTop(CardDepth, CardCells, saturate(onMap), CardMapSize, In.Column.w, pooled);
+    float level = ReadCardWaterTop(CardDepth, CardCells, CardUvOf(saturate(onMap), CardRows), CardSizeOf(CardMapSize, CardRows), In.Column.w, pooled);
     float underWater = (haveMap > 0.5f && pooled > 0.0001f && at.y > level) ? 1.0f : 0.0f;
 
     float distance = length(at - Camera.xyz);

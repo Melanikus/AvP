@@ -2808,10 +2808,10 @@ namespace
 		}
 	}
 
-	// THE CARD'S CELLS FOR READING ITS DEPTH ON THE FLOOR'S OWN GROUND (snowPools.fxh ReadCardDepthOnGround; AvPxSnowCard_Cells): the picture when it is made, the map's size (cellsX by cellsZ,
-	// as the depth's is, so the shaders find a cell by the same place) and this card's vertex shader can read four 32-bit numbers (asked of the card once). Otherwise null, and the shaders
-	// read the depth plain, as before; the log says why, once for each reason, and once when it is read this way
-	IDirect3DTexture9 *CardCellsThatFit(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
+	// THE CARD'S CELLS FOR READING ITS DEPTH ON THE FLOOR'S OWN GROUND (snowPools.fxh ReadCardDepthOnGround; AvPxSnowCard_Cells): the picture when it is made, the TALL picture's size
+	// (water_tall.h: the map's cells across by every sheet's rows, as the depth's is, so the shaders find a cell by the same place) and this card's vertex shader can read four 32-bit
+	// numbers (asked of the card once). Otherwise null, and the shaders read the depth plain, as before; the log says why, once for each reason, and once when it is read this way
+	IDirect3DTexture9 *CardCellsThatFit(LPDIRECT3DDEVICE9 device, int cellsX, int tallRows)
 	{
 		static int vertexReads = 0;   // 0: not asked, 1: yes, -1: no
 		static bool toldNone = false, toldSize = false, toldVertex = false, toldRead = false;
@@ -2830,12 +2830,12 @@ namespace
 
 		D3DSURFACE_DESC described;
 
-		if (FAILED(cells->GetLevelDesc(0, &described)) || described.Width != (UINT)cellsX || described.Height != (UINT)cellsZ)
+		if (FAILED(cells->GetLevelDesc(0, &described)) || described.Width != (UINT)cellsX || described.Height != (UINT)tallRows)
 		{
 			if (!toldSize)
 			{
 				toldSize = true;
-				LogString("AvPx snow: the card's depth is read plain: the card's cells picture isn't the map's size, " + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " (said once)");
+				LogString("AvPx snow: the card's depth is read plain: the card's cells picture isn't the tall picture's size, " + std::to_string(cellsX) + " x " + std::to_string(tallRows) + " (said once)");
 			}
 
 			return nullptr;
@@ -2908,11 +2908,12 @@ namespace
 			return;
 		}
 
-		// the card's two pictures must be the map's size, as the ground asks before it reads the card's depth (depthFromCard): the lips' places in them
-		// are worked out for that size. Else no stream, said once
+		// the card's two pictures must be the size the ground asks before it reads the card's depth (depthFromCard): the shed picture the map's (the lips' places in it are worked
+		// out for that size), the depth the TALL picture's (water_tall.h: every sheet, one under the other; the stream is the first sheet's). Else no stream, said once
+		int const tallRows = AvPxSnowCard_TallRows();
 		D3DSURFACE_DESC shedSize = {}, depthSize = {};
-		bool const sized = SUCCEEDED(shed->GetLevelDesc(0, &shedSize)) && SUCCEEDED(depth->GetLevelDesc(0, &depthSize)) && shedSize.Width == (UINT)view->cellsX &&
-		                   shedSize.Height == (UINT)view->cellsZ && depthSize.Width == (UINT)view->cellsX && depthSize.Height == (UINT)view->cellsZ;
+		bool const sized = tallRows >= view->cellsZ && SUCCEEDED(shed->GetLevelDesc(0, &shedSize)) && SUCCEEDED(depth->GetLevelDesc(0, &depthSize)) && shedSize.Width == (UINT)view->cellsX &&
+		                   shedSize.Height == (UINT)view->cellsZ && depthSize.Width == (UINT)view->cellsX && depthSize.Height == (UINT)tallRows;
 
 		if (!sized)
 		{
@@ -2922,7 +2923,8 @@ namespace
 			{
 				toldSize = true;
 				LogString("AvPx snow stream: not drawn: the card's pictures are " + std::to_string(shedSize.Width) + " x " + std::to_string(shedSize.Height) + " (shed) and " +
-				          std::to_string(depthSize.Width) + " x " + std::to_string(depthSize.Height) + " (depth), the map " + std::to_string(view->cellsX) + " x " + std::to_string(view->cellsZ));
+				          std::to_string(depthSize.Width) + " x " + std::to_string(depthSize.Height) + " (depth), the map " + std::to_string(view->cellsX) + " x " + std::to_string(view->cellsZ) +
+				          ", the tall picture " + std::to_string(view->cellsX) + " x " + std::to_string(tallRows));
 			}
 
 			return;
@@ -3116,10 +3118,13 @@ namespace
 		device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA);
 
 		// (the cells picture, the third: the stream's landing reads the card's depth on the foot's own ground: snowStream.fxh StreamLandY)
-		IDirect3DTexture9 *const cells = CardCellsThatFit(device, view->cellsX, view->cellsZ);
+		IDirect3DTexture9 *const cells = CardCellsThatFit(device, view->cellsX, tallRows);
 		float const groundRead[4] = { cells ? 1.0f : 0.0f, 0.0f, (float)view->cellSize, 0.0f };
+		// floodSnowCurtain.vsh's CardRows (c19; snowPools.fxh CardUvOf): the stream lands on the first sheet, whose rows start at 0 on the tall picture
+		float const cardRows[4] = { (float)view->cellsZ, 0.0f, 1.0f / (float)tallRows, (float)tallRows };
 
 		device->SetVertexShaderConstantF(17, groundRead, 1);
+		device->SetVertexShaderConstantF(19, cardRows, 1);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, shed);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, depth);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER2, cells);
@@ -3667,6 +3672,12 @@ void AvPxFloodSnow_DrawOnCard()
 				float const mapSize[4] = { (float)view.cellsX, (float)view.cellsZ, 1.0f / (float)view.cellsX, 1.0f / (float)view.cellsZ };
 				device->SetVertexShaderConstantF(8, mapSize, 1);
 				device->SetPixelShaderConstantF(4, mapSize, 1);   // floodSnowSnow.psh's MapSize: it blends the same way
+				// THE TALL PICTURE (water_tall.h): the card's depth, cells and flow hold every sheet, one under the other; CardRows (floodSnowGround.vsh c20, floodSnowSnow.psh c31) says where
+				// this draw's sheet is in them: the map's cells along z, the sheet's first row (0: the ground under the sky), one over the rows, the rows. With one sheet that is the map's own size
+				int const cardRowsAll = AvPxSnowCard_TallRows() > 0 ? AvPxSnowCard_TallRows() : view.cellsZ;
+				float const cardRows[4] = { (float)view.cellsZ, 0.0f, 1.0f / (float)cardRowsAll, (float)cardRowsAll };
+				device->SetVertexShaderConstantF(20, cardRows, 1);
+				device->SetPixelShaderConstantF(31, cardRows, 1);
 
 				// floodSnowSnow.psh's FineSize and FineOn: the fine open mask's texels, and 1 to read the snow's edge from it (0: from the picture's green).
 				// When the stencil or the cut decides where the snow lies (FineOn.y 1), the maps don't: with the stencil the same samplers hold the taper
@@ -3677,12 +3688,12 @@ void AvPxFloodSnow_DrawOnCard()
 				float const fineZ = fine ? (float)(view.cellsZ * view.fine) : 1.0f;
 				float const fineSize[4] = { fineX, fineZ, 1.0f / fineX, 1.0f / fineZ };
 				// w: 1 when the depth is the card's own (the cut, above), at this map's size
-				bool const depthFromCard = byCut && cardDepth && cardDepthX == (UINT)view.cellsX && cardDepthZ == (UINT)view.cellsZ;
+				bool const depthFromCard = byCut && cardDepth && cardDepthX == (UINT)view.cellsX && cardDepthZ == (UINT)cardRowsAll;
 
 				if (byCut && cardDepth && !depthFromCard && !toldCardNotRead)
 				{
 					LogString("AvPx snow: the cut's ground reads the processor's depth, not the card's: the card's picture is " + std::to_string(cardDepthX) + " x " +
-						std::to_string(cardDepthZ) + ", the map " + std::to_string(view.cellsX) + " x " + std::to_string(view.cellsZ) + " (said once)");
+						std::to_string(cardDepthZ) + ", the tall picture " + std::to_string(view.cellsX) + " x " + std::to_string(cardRowsAll) + " (said once)");
 					toldCardNotRead = true;
 				}
 
@@ -3690,7 +3701,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(3, depthFromCard ? cardDepth : NULL);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER2, depthFromCard ? cardDepth : NULL);
 				// the card's cells too, so its depth is read on the floor's own ground (floodSnowGround.vsh: GroundRead c13, the vertex shader's fourth sampler; floodSnowSnow.psh: c8, stage 4)
-				IDirect3DTexture9 *const groundCells = depthFromCard ? CardCellsThatFit(device, view.cellsX, view.cellsZ) : nullptr;
+				IDirect3DTexture9 *const groundCells = depthFromCard ? CardCellsThatFit(device, view.cellsX, cardRowsAll) : nullptr;
 				float const groundRead[4] = { groundCells ? 1.0f : 0.0f, FloodSnow::kLiftOffFloor, (float)view.cellSize, 0.0f };
 				device->SetTexture(4, groundCells);
 				device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
@@ -3735,11 +3746,11 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetSamplerState(7, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 
 				// the water's flow, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10): the picture the card makes of it for the drawing (snowCardFlow.psh: each
-				// cell's net outflow; a ghost's from the first sheet) when it has one at the map's size, else none and the water is all still
+				// cell's net outflow; a ghost's from the first sheet) when it has one at the tall picture's size, else none and the water is all still
 				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flow() : nullptr;
 				D3DSURFACE_DESC fluxSize;
 
-				if (groundFlux && (FAILED(groundFlux->GetLevelDesc(0, &fluxSize)) || fluxSize.Width != (UINT)view.cellsX || fluxSize.Height != (UINT)view.cellsZ))
+				if (groundFlux && (FAILED(groundFlux->GetLevelDesc(0, &fluxSize)) || fluxSize.Width != (UINT)view.cellsX || fluxSize.Height != (UINT)cardRowsAll))
 				{
 					groundFlux = nullptr;
 				}
@@ -3814,9 +3825,9 @@ void AvPxFloodSnow_DrawOnCard()
 				{
 					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
 
-					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the
-					// SECOND SHEET's pictures in the first's places: its depth (the pixels' stage 3, the corners' third sampler), its cells (stage 4, the fourth) and its
-					// flux (stage 5). The same place on the map names the same cell in both sheets' pictures.
+					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the SAME THREE
+					// PICTURES (the tall picture, water_tall.h: its depth at the pixels' stage 3 and the corners' third sampler, its cells at stage 4 and the fourth, its flux at stage 5)
+					// read from the SECOND SHEET's rows: CardRows.y is its first row (the map's cells along z + 1). The same place on the map names the same cell in each sheet.
 					// THE BODIES' WAVES ARE THE SAME PICTURE FOR BOTH SHEETS (2026-12-23, asked about in these words, relayed: "mark 95 shows the step between deformable
 					// outside water and the downstream river downstrais, it looks great but disconnected"). Until now the ground under cover was drawn with no waves
 					// (their place's size sent 0), so wherever the two sheets meet the open sheet's edge rose and fell with every wave and the covered sheet's stayed:
@@ -3825,20 +3836,15 @@ void AvPxFloodSnow_DrawOnCard()
 					// are still made from the first sheet's water alone: a body walking under cover makes none yet.)
 					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion)
 					{
-						IDirect3DTexture9 *const underDepth = AvPxSnowCard_ReadUnder(), *const underCells = AvPxSnowCard_CellsUnder();
-						D3DSURFACE_DESC underDepthSize = {}, underCellsSize = {};
-
-						if (underDepth && underCells && SUCCEEDED(underDepth->GetLevelDesc(0, &underDepthSize)) && SUCCEEDED(underCells->GetLevelDesc(0, &underCellsSize))
-							&& underDepthSize.Width == (UINT)view.cellsX && underDepthSize.Height == (UINT)view.cellsZ && underCellsSize.Width == (UINT)view.cellsX && underCellsSize.Height == (UINT)view.cellsZ)
+						// (drawn only when the card has both sheets this frame: its pictures are as tall as the two lie, and the second sheet's rows start after the first's and an empty row)
+						if (AvPxSnowCard_SheetsReady() == 2 && groundCells && cardRowsAll >= 2 * view.cellsZ + 1)
 						{
-							IDirect3DTexture9 *const underFlux = groundFlux ? AvPxSnowCard_FlowUnder() : nullptr;
+							float const underCardRows[4] = { (float)view.cellsZ, (float)(view.cellsZ + 1), cardRows[2], cardRows[3] };
+							IDirect3DTexture9 *const underFlux = groundFlux;
 							float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
 
-							device->SetTexture(3, underDepth);
-							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, underDepth);
-							device->SetTexture(4, underCells);
-							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, underCells);
-							device->SetTexture(5, underFlux);
+							device->SetVertexShaderConstantF(20, underCardRows, 1);
+							device->SetPixelShaderConstantF(31, underCardRows, 1);
 							device->SetPixelShaderConstantF(10, underFluxLook, 1);
 							// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
 							// other floors are laid too, and a rail's top is wet only by what stands over it)
@@ -3848,12 +3854,9 @@ void AvPxFloodSnow_DrawOnCard()
 							Draw(device, underGroundLayer);
 							device->SetVertexShaderConstantF(13, groundRead, 1);
 							device->SetPixelShaderConstantF(8, groundRead, 1);
-							// (put back for whatever the ground's shader draws next with these: the first sheet's)
-							device->SetTexture(3, cardDepth);
-							device->SetTexture(D3DVERTEXTEXTURESAMPLER2, cardDepth);
-							device->SetTexture(4, groundCells);
-							device->SetTexture(D3DVERTEXTEXTURESAMPLER3, groundCells);
-							device->SetTexture(5, groundFlux);
+							// (put back for whatever the ground's shader draws next with these: the first sheet's rows; the pictures are the same ones)
+							device->SetVertexShaderConstantF(20, cardRows, 1);
+							device->SetPixelShaderConstantF(31, cardRows, 1);
 							device->SetPixelShaderConstantF(10, fluxLook, 1);
 
 							static bool toldUnder = false;
@@ -3861,7 +3864,7 @@ void AvPxFloodSnow_DrawOnCard()
 							if (!toldUnder)
 							{
 								toldUnder = true;
-								LogString("AvPx under cover: the second sheet's ground is drawn (" + std::to_string(TrianglesOf(underGroundLayer)) + " triangles), reading the second sheet's depth, cells"
+								LogString("AvPx under cover: the second sheet's ground is drawn (" + std::to_string(TrianglesOf(underGroundLayer)) + " triangles), reading the tall picture's second sheet: its depth, cells"
 									+ std::string(underFlux ? " and flux" : " (no flux: all still)") + " (said once)");
 							}
 						}
@@ -4205,7 +4208,11 @@ void AvPxFloodSnow_DrawOnCard()
 					FloodSnowModuleView const &mv = source->modules[m.first];
 					float const texels[4] = { (float)mv.cellsX, (float)mv.cellsZ, mv.cellsX > 0 ? 1.0f / mv.cellsX : 0.0f, mv.cellsZ > 0 ? 1.0f / mv.cellsZ : 0.0f };
 					device->SetPixelShaderConstantF(20, texels, 1);
-					wallDepthFromCard = byCut && cardDepth && cardDepthX == (UINT)mv.cellsX && cardDepthZ == (UINT)mv.cellsZ;
+					int const wallRowsAll = AvPxSnowCard_TallRows() > 0 ? AvPxSnowCard_TallRows() : mv.cellsZ;
+					wallDepthFromCard = byCut && cardDepth && cardDepthX == (UINT)mv.cellsX && cardDepthZ == (UINT)wallRowsAll;
+					// floodSnowWall.psh's CardRows (c26; snowPools.fxh CardUvOf): the walls read the first sheet, whose rows start at 0 on the tall picture
+					float const wallCardRows[4] = { (float)mv.cellsZ, 0.0f, mv.cellsZ > 0 ? 1.0f / (float)wallRowsAll : 0.0f, (float)wallRowsAll };
+					device->SetPixelShaderConstantF(26, wallCardRows, 1);
 
 					if (mv.cellsX > 0 && mv.cellsZ > 0 && mv.cellSize > 0)
 					{
@@ -4225,7 +4232,7 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetTexture(3, wallDepthFromCard ? cardDepth : NULL);
 				// the card's cells at stage 4 (floodSnowWall.psh's GroundRead, c24): the depth at the face's foot is read on the ground of the foot's own y
 				bool const wallMapKnown = m.first >= 0 && m.first < source->count;
-				IDirect3DTexture9 *const wallCells = (wallDepthFromCard && wallMapKnown) ? CardCellsThatFit(device, source->modules[m.first].cellsX, source->modules[m.first].cellsZ) : nullptr;
+				IDirect3DTexture9 *const wallCells = (wallDepthFromCard && wallMapKnown) ? CardCellsThatFit(device, source->modules[m.first].cellsX, AvPxSnowCard_TallRows()) : nullptr;
 				float const wallGroundRead[4] = { wallCells ? 1.0f : 0.0f, 0.0f, wallMapKnown ? (float)source->modules[m.first].cellSize : 0.0f, 0.0f };
 				device->SetPixelShaderConstantF(24, wallGroundRead, 1);
 				float const wallPattern[4] = { AvPxSnowWallPattern_World() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };   // floodSnowWall.psh's WallPattern (c25): 1 the world's noise, 0 the face's own (snow_cover.h; J flips it live)

@@ -492,7 +492,7 @@ int main()
 		std::string const read = ReadSourceFile("avpx/shaders/hlsl/snowCardRead.psh"), shared = ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh");
 
 		Check(Has(pools, "share = sum > 0.001f ? weight / max(sum, 0.001f) : across;") && Has(pools, "return share.x * a + share.y * b + share.z * c + share.w * d;")
-			&& Has(ground, "flow = ReadCardFlowByShares(Flux, flowCorner, MapSize, flowShare);") && !Has(pools, "ReadFluxNet") && !Has(ground, "ReadFluxNet"),
+			&& Has(ground, "flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), flowShare);") && !Has(pools, "ReadFluxNet") && !Has(ground, "ReadFluxNet"),
 			"the shader blends the flow by the shares the depth was read by, and the plain blend of the flux is gone");
 		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);") && Has(read, "CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);")
 			&& Has(shared, "float4 onThisSheet = step(cellsInASheet, partners) * step(partners, 2.0f * cellsInASheet - 0.5f);"),

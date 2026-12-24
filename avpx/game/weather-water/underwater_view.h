@@ -89,4 +89,4 @@ void Underwater_LevelStarts();
 // THE CARD'S WATER, FOR WHOEVER ELSE ON THE CARD MUST FIND A POOL'S LEVEL (the rain's drops end at it: d3d_render.cpp AvPxRain_DrawOnCard): the card's depth and
 // cells pictures and where its map lies (its low corner's x and z and one over its size along each; its texels across and along and one over each), as the
 // look under the water is handed them. False, with nothing set, when a picture is missing or is not the map's size, or the card steps more than one map
-bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4]);
+bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4]);

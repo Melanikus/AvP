@@ -624,9 +624,11 @@ namespace
 	// shader finds the line for it (underwaterTone.psh THE CARD'S WATER): it is handed the card's depth and cells pictures, where the map lies, and the nearest
 	// slice's four corners in the world. Here: those two pictures and the map's numbers, when all are there and fit. The numbers are the ones the ground's draw
 	// sends (flood_snow_draw.cpp mapPlace, mapSize: the map's low corner, one over its size, its cells), so a place is read in the texel the ground reads.
-	// underCover: hand the SECOND sheet's two pictures (the water under a deck or a roof: water_under_cover.h), for an eye that is under a cover; when they are
-	// not there the first sheet's, as before
-	bool CardWaterPictures(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], bool underCover)
+	// THE TALL PICTURE (water_tall.h): the card's depth and cells pictures hold EVERY sheet, one under the other, so the same two pictures serve whichever sheet; rows says
+	// where the sheet is in them (underwaterTone.psh and rain.vsh CardRows, snowPools.fxh CardUvOf): the map's cells along z, the sheet's first row, one over the tall
+	// picture's rows, and its rows. underCover: the SECOND sheet's rows (the water under a deck or a roof: water_under_cover.h), for an eye that is under a cover, when the card
+	// has both sheets this frame; else the first sheet's, as before
+	bool CardWaterPictures(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4], bool underCover)
 	{
 		if (AvPxBuildUpModules.size() != 1)
 		{
@@ -639,16 +641,16 @@ namespace
 		}
 
 		AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
-		IDirect3DTexture9 *const readUnder = underCover ? AvPxSnowCard_ReadUnder() : nullptr, *const sentUnder = underCover ? AvPxSnowCard_CellsUnder() : nullptr;
-		bool const second = readUnder != nullptr && sentUnder != nullptr;
-		IDirect3DTexture9 *const read = second ? readUnder : AvPxSnowCard_Read();     // none until the card's first step of the level, and after a lost device until its next
-		IDirect3DTexture9 *const sent = second ? sentUnder : AvPxSnowCard_Cells();
+		int const tallRows = AvPxSnowCard_TallRows();
+		bool const second = underCover && AvPxSnowCard_SheetsReady() == 2;
+		IDirect3DTexture9 *const read = AvPxSnowCard_Read();     // none until the card's first step of the level, and after a lost device until its next
+		IDirect3DTexture9 *const sent = AvPxSnowCard_Cells();
 		D3DSURFACE_DESC readSize = {}, sentSize = {};
 
-		if (!read || !sent || map.cellsX < 1 || map.cellsZ < 1 || map.cellSize < 1 || FAILED(read->GetLevelDesc(0, &readSize)) || FAILED(sent->GetLevelDesc(0, &sentSize)) ||
-		    readSize.Width != (UINT)map.cellsX || readSize.Height != (UINT)map.cellsZ || sentSize.Width != (UINT)map.cellsX || sentSize.Height != (UINT)map.cellsZ)
+		if (!read || !sent || tallRows < 1 || map.cellsX < 1 || map.cellsZ < 1 || map.cellSize < 1 || FAILED(read->GetLevelDesc(0, &readSize)) || FAILED(sent->GetLevelDesc(0, &sentSize)) ||
+		    readSize.Width != (UINT)map.cellsX || readSize.Height != (UINT)tallRows || sentSize.Width != (UINT)map.cellsX || sentSize.Height != (UINT)tallRows)
 		{
-			return false;   // a picture missing, or not the map's size: a place would be read in another cell's texel
+			return false;   // a picture missing, or not the tall picture's size: a place would be read in another cell's texel
 		}
 
 		mapPlace[0] = (float)map.originX;
@@ -659,6 +661,10 @@ namespace
 		mapSize[1] = (float)map.cellsZ;
 		mapSize[2] = 1.0f / (float)map.cellsX;
 		mapSize[3] = 1.0f / (float)map.cellsZ;
+		rows[0] = (float)map.cellsZ;
+		rows[1] = second ? (float)(map.cellsZ + 1) : 0.0f;   // (the second sheet's first row: water_tall.h AvPxTall_FirstRow with two sheets)
+		rows[2] = 1.0f / (float)tallRows;
+		rows[3] = (float)tallRows;
 		*depth = read;
 		*cells = sent;
 		return true;
@@ -934,7 +940,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	// the frame is copied and the look drawn every frame it is there, and the shader leaves every dry pixel as it was
 #ifdef USE_D3D9
 	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
-	float cardMapPlace[4] = {}, cardMapSize[4] = {};
+	float cardMapPlace[4] = {}, cardMapSize[4] = {}, cardRows[4] = {};
 	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
 	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
 	// THE SHEET THE EYE IS IN (asked about in these words, relayed 2026-12-23: "The underwater shader doesn't work indoors too"): an eye that lies under its
@@ -948,7 +954,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	// (a third floor) asks the first sheet and reads dry.
 	double const kEyeUnderAGround = 50.0;
 	bool const eyeUnderCover = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround) == 1;
-	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, eyeUnderCover);
+	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeUnderCover);
 
 	if (cardLook != wasFromCard)
 	{
@@ -1142,6 +1148,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 		device->SetPixelShaderConstantF(12, cardMapPlace, 1);
 		device->SetPixelShaderConstantF(13, cardMapSize, 1);
+		device->SetPixelShaderConstantF(16, cardRows, 1);   // underwaterTone.psh's CardRows: the sheet the eye is in, on the tall picture
 		SetStage(device, 6, cardDepth, D3DTEXF_POINT);
 		SetStage(device, 7, cardCells, D3DTEXF_POINT);
 
@@ -1297,9 +1304,9 @@ void UnderwaterLineCommand(char *words)
 }
 
 // (underwater_view.h: the same pictures and numbers the look itself reads, for the rain)
-bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4])
+bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4])
 {
-	return depth && cells && mapPlace && mapSize && CardWaterPictures(depth, cells, mapPlace, mapSize, false);   // (the rain falls under the sky: the first sheet)
+	return depth && cells && mapPlace && mapSize && rows && CardWaterPictures(depth, cells, mapPlace, mapSize, rows, false);   // (the rain falls under the sky: the first sheet)
 }
 
 namespace

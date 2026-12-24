@@ -95,6 +95,7 @@ float4 WavesPlace : register(c12);   // x, y: the world x and z of that picture'
 float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
 float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
+float4 CardRows : register(c31);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead, Cells and Flux hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
 
 // THE FLOOR SHAKES THROUGH MOVING WATER (asked for in these words, relayed 2026-12-23: "In real clear water, unless it's really fast or muddy, we don't see the water
 // movement in the surface itself", "The shaky trhough the water is what shwos it's speed at low alpha/high transparency", "When I see through moving water I want to see
@@ -174,7 +175,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // (the card's depth, and the shares its four cells were counted by: the water's flow is blended by the same, below)
     float4 flowShare;
     float2 flowCorner;
-    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, In.Tex0.zw, MapSize, In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
+    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
     float depth = FineOn.w > 0.5f ? cardDepth : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
@@ -205,7 +206,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     if (water && FluxLook.x > 0.5f && depth > 0.1f)
     {
-        flow = ReadCardFlowByShares(Flux, flowCorner, MapSize, flowShare);
+        flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), flowShare);
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
@@ -466,7 +467,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         if (chevronMode && FluxLook.x > 0.5f)
         {
             float2 onCells = In.Tex0.zw * MapSize.xy;
-            float2 middle = (floor(onCells) + 0.5f) * MapSize.zw;
+            float2 middle = float2((floor(onCells.x) + 0.5f) * MapSize.z, ((floor(onCells.y) + 0.5f) + CardRows.y) * CardRows.z);   // the cell's middle on the tall picture
             float2 cellFlow = tex2Dlod(Flux, float4(middle, 0.0f, 0.0f)).xy;   // (the cell's own two numbers: its middle is a texel's middle)
             float cellDepth = tex2Dlod(DepthRead, float4(middle, 0.0f, 0.0f)).r;
             float cellSpeed = cellDepth > 0.1f ? length(cellFlow) / cellDepth * FluxLook.y : 0.0f;

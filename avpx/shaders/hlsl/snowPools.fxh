@@ -144,6 +144,22 @@ float FilmHeight(float depth, float over, float cap)
     return min(depth, cap) * smoothstep(0.0f, 0.2f, over);
 }
 
+// THE TALL PICTURE (water_tall.h): each of the card's pictures (the depth, the cells, the flow) holds ALL the water's sheets, one under the other with one empty row between two,
+// so a place on the map is a place on the tall picture, and the readers below are handed THAT place and the tall picture's size: the same sums, whichever sheet. rows: x the map's
+// cells along z, y the first row of the sheet being read (0 for the ground under the sky, cellsZ + 1 for the ground under a cover), z one over the tall picture's rows, w its rows.
+// With one sheet the tall picture is the map's own size (rows = cellsZ, 0, 1 / cellsZ, cellsZ) and these give the map's own uv and size. Pictures that are not the card's (the
+// map's own, the fine mask, the prints, the waves' window) keep the map's uv and size.
+float2 CardUvOf(float2 uv, float4 rows)
+{
+    return float2(uv.x, (uv.y * rows.x + rows.y) * rows.z);
+}
+
+// the tall picture's size as the readers take it: its texels across and along, and one over each. mapSize: the map's size as the shader has it (texels across and along, one over each)
+float4 CardSizeOf(float4 mapSize, float4 rows)
+{
+    return float4(mapSize.x, rows.w, mapSize.z, rows.z);
+}
+
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
 // picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
 // snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
