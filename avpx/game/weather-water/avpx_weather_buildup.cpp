@@ -1216,6 +1216,91 @@ namespace
 			return;
 		}
 
+		// THE PAIRS' SIDES, COUNTED ONLY (2026-12-24: nothing acts on this yet; it is the number the next change is held to). Two things the table does not ask today:
+		//   - a pair between two FIRST FACES is made with no wall asked at all ("today's water is never rerouted"), so water passes through a wall under the sky;
+		//   - what stands between two places is asked along ONE line through the two cells' middles: a wall that closes half the side and not its middle stops
+		//     nothing, and a post on the middle's line stops a whole metre of side.
+		// So every way the table lets water pass (each pair once, and each fall of its own) is asked here along THREE lines: the middles', and a quarter of a
+		// cell to either side of it, at the same two heights over the higher ground (BetweenCells). A line is STOPPED when a wall or a shut door's face stands
+		// on it. Its own budget of tests, so the table's is not spent: past it a line reads stopped, and is counted
+		{
+			long long sidesTestsLeft = kUnderCoverMostWallTests, sidesUntested = 0, sidesSteep = 0;
+			double const aside = m.cellSize * 0.25;
+			auto stoppedOn = [&](int sheetA, size_t a, int sheetB, size_t b, double across)
+			{
+				// (the two cells are side by side: along x when they share a row, and then `across` is along z; else the other way)
+				bool const alongX = a / (size_t)m.cellsX == b / (size_t)m.cellsX;
+				double const offX = alongX ? 0.0 : across, offZ = alongX ? across : 0.0;
+				double const middleA[2] = { m.originX + ((double)(a % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3 + offX, m.originZ + ((double)(a / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 + offZ };
+				double const middleB[2] = { m.originX + ((double)(b % (size_t)m.cellsX) + 0.5) * m.cellSize + 7.3 + offX, m.originZ + ((double)(b / (size_t)m.cellsX) + 0.5) * m.cellSize + 3.1 + offZ };
+				double const top = std::min((double)real[(size_t)sheetA][a], (double)real[(size_t)sheetB][b]);
+				int const stands = BetweenCells(polygons, buckets[a], buckets[b], middleA, middleB, top, &sidesTestsLeft, &sidesUntested, &sidesSteep);
+
+				return stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor;
+			};
+			long long ways = 0, pairsCounted = 0, fallsCounted = 0, notBeside = 0, clearOn[4] = { 0, 0, 0, 0 }, middleStopped = 0, middleStoppedSomeClear = 0, middleClearSomeStopped = 0;
+			long long firstFaceWays = 0, firstFaceMiddleStopped = 0, firstFaceNoneClear = 0;
+			auto count = [&](size_t placeA, size_t placeB)
+			{
+				int const sheetA = (int)(placeA / cells), sheetB = (int)(placeB / cells);
+				size_t const a = placeA % cells, b = placeB % cells;
+				size_t const ax = a % (size_t)m.cellsX, az = a / (size_t)m.cellsX, bx = b % (size_t)m.cellsX, bz = b / (size_t)m.cellsX;
+				size_t const apartX = ax > bx ? ax - bx : bx - ax, apartZ = az > bz ? az - bz : bz - az;
+
+				if (apartX + apartZ != 1)
+				{
+					notBeside++;   // a landing that is not the cell beside: no one side to ask
+					return;
+				}
+
+				bool const middle = stoppedOn(sheetA, a, sheetB, b, 0.0);
+				int const clear = (middle ? 0 : 1) + (stoppedOn(sheetA, a, sheetB, b, -aside) ? 0 : 1) + (stoppedOn(sheetA, a, sheetB, b, aside) ? 0 : 1);
+				bool const firstFaces = floors.sky[a] == sheetA && floors.sky[b] == sheetB;
+
+				ways++;
+				clearOn[clear]++;
+				middleStopped += middle ? 1 : 0;
+				middleStoppedSomeClear += (middle && clear > 0) ? 1 : 0;
+				middleClearSomeStopped += (!middle && clear < 3) ? 1 : 0;
+				firstFaceWays += firstFaces ? 1 : 0;
+				firstFaceMiddleStopped += (firstFaces && middle) ? 1 : 0;
+				firstFaceNoneClear += (firstFaces && clear == 0) ? 1 : 0;
+			};
+			size_t const placeCount = cells * (size_t)floors.sheets;
+
+			for (size_t place = 0; place < placeCount && byFloors.next.size() == placeCount * (size_t)kAvPxUnderCoverWays; place++)
+			{
+				// each pair once: by its side toward +x (0), then toward +z (2); a pair is two places that name each other
+				for (int side = 0; side < kAvPxUnderCoverWays; side += 2)
+				{
+					int32_t const other = byFloors.next[place * (size_t)kAvPxUnderCoverWays + (size_t)side];
+
+					if (other >= 0 && (size_t)other < placeCount && byFloors.next[(size_t)other * (size_t)kAvPxUnderCoverWays + (size_t)(side ^ 1)] == (int32_t)place)
+					{
+						pairsCounted++;
+						count(place, (size_t)other);
+					}
+				}
+			}
+
+			for (size_t k = 0; k + 1 < falls.size(); k += 2)
+			{
+				if (falls[k] >= 0 && falls[k + 1] >= 0 && (size_t)falls[k] < placeCount && (size_t)falls[k + 1] < placeCount)
+				{
+					fallsCounted++;
+					count((size_t)falls[k], (size_t)falls[k + 1]);
+				}
+			}
+
+			LogString("AvPx floors: the pairs' sides, counted only (nothing acts on this yet): " + std::to_string(pairsCounted) + " pairs and " + std::to_string(fallsCounted) + " falls of their own, "
+				+ std::to_string(notBeside) + " of them to a cell that is not the cell beside (not asked); the other " + std::to_string(ways) + " asked along three lines a side (the middles', and "
+				+ std::to_string((long long)aside) + " mm to either side): " + std::to_string(clearOn[3]) + " clear on all three, " + std::to_string(clearOn[2]) + " on two, " + std::to_string(clearOn[1])
+				+ " on one, " + std::to_string(clearOn[0]) + " on none; the middle's line alone is stopped on " + std::to_string(middleStopped) + ", of which " + std::to_string(middleStoppedSomeClear)
+				+ " have a clear line beside it, and " + std::to_string(middleClearSomeStopped) + " clear on the middle have a stopped line beside it; of the " + std::to_string(firstFaceWays)
+				+ " between two first faces (never asked today), " + std::to_string(firstFaceMiddleStopped) + " are stopped on the middle's line and " + std::to_string(firstFaceNoneClear)
+				+ " on all three; " + std::to_string(sidesUntested) + " lines read stopped for want of tests, " + std::to_string(sidesSteep) + " lines crossed by a steep face that is no wall");
+		}
+
 		// KEPT, for the card when it is asked for the floors
 		floorsKept.made = true;
 		floorsKept.floors = floors;

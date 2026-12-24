@@ -1,0 +1,105 @@
+// waterSurface.fxh: THE ONE WATER SURFACE: what a corner reads of the card's field BY THE NAMES OF ITS OWN PLACES. Written 2026-12-24 for the AvP port (the rain and
+// snow proof of concept; asked for in these words, relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground
+// shader").
+//
+// The water lies on PLACES (a floor's ground in a cell of the map, on one of the tall picture's sheets). The ground's shaders found a place's water by its spot
+// on the map plus "this draw's sheet's rows" (snowPools.fxh ReadCardWaterTopWithin, ReadCardDepthOnGroundShares), so the surface was a mesh a sheet, and where
+// two met the pictures carried copies to make them agree. Here a corner brings the NAMES of the four places it blends between (flood_snow_view.h
+// FloodSnowWaterCorner; found once, through the table of neighbours: water_corner_places.h), as the card's own tables name a place: its texel's row x 1024 + x
+// (water_tall.h). The sums are snowPools.fxh's own (WaterTopOfFour; the depth on a place's own floor): only where the four cells come from is new. So nothing
+// here knows a sheet, and no copy is read: a corner by a doorway blends the yard's place and the room's because the table pairs them.
+//
+// A NAME UNDER 0 IS NO PLACE (a corner whose floor has no place within a metre: it stays dry). It is read at the first texel and counted for nothing: a vertex
+// shader has no pick, so both sides of every choice are worked out, and none of them may divide by nothing (tools: compiled_shader_rows_test runs this code).
+
+#ifndef WATER_SURFACE_FXH
+#define WATER_SURFACE_FXH
+
+#include "snowPools.fxh"
+
+static const float kWaterNameAcross = 1024.0f;   // a place's name is its texel's row x this + x (water_tall.h kAvPxTallNameAcross)
+
+// WHERE A NAME'S TEXEL IS in a tall picture; oneOver: 1 over the picture's texels across, and 1 over its rows. A name under 0 reads the first texel
+float4 WaterPlaceAt(float name, float2 oneOver)
+{
+    float held = max(name, 0.0f);
+    float row = floor(held * (1.0f / kWaterNameAcross));
+
+    return float4((held - row * kWaterNameAcross + 0.5f) * oneOver.x, (row + 0.5f) * oneOver.y, 0.0f, 0.0f);
+}
+
+// THE FOUR SHARES a corner's places are blended by (water_corner_places.h AvPxCorner_Weights): its own, toward x, toward z, across
+float4 WaterSharesOf(float2 share)
+{
+    return float4((1.0f - share.x) * (1.0f - share.y), share.x * (1.0f - share.y), (1.0f - share.x) * share.y, share.x * share.y);
+}
+
+// WHAT A CORNER'S FOUR PLACES HOLD, read once and handed to the sums below: each one's water (mm), how much a pool may stand there (snowCardRead.psh's second
+// number), its ground's y, and whether it is a place at all (its name is one, and its cell has a ground)
+struct WaterFour
+{
+    float4 depth, stands, ground, isOne;
+};
+
+WaterFour WaterFourOf(sampler2D read, sampler2D cells, float4 names, float2 oneOver)
+{
+    WaterFour four;
+    float4 at0 = WaterPlaceAt(names.x, oneOver), at1 = WaterPlaceAt(names.y, oneOver), at2 = WaterPlaceAt(names.z, oneOver), at3 = WaterPlaceAt(names.w, oneOver);
+    float4 read0 = tex2Dlod(read, at0), read1 = tex2Dlod(read, at1), read2 = tex2Dlod(read, at2), read3 = tex2Dlod(read, at3);
+    float4 cell0 = tex2Dlod(cells, at0), cell1 = tex2Dlod(cells, at1), cell2 = tex2Dlod(cells, at2), cell3 = tex2Dlod(cells, at3);
+
+    four.isOne = step(0.0f, names) * step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));
+    four.depth = max(float4(read0.r, read1.r, read2.r, read3.r), 0.0f) * four.isOne;
+    four.stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));
+    four.ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
+    return four;
+}
+
+// THE WATER'S TOP at the corner (y, mm, y grows down) by snowPools.fxh's own sum: the pool's level, the run's incline, and which of them decides. The corner
+// lies in its OWN place's cell (the first name), so that is the cell whose ground the sum's third case asks for. pooled (out): as WaterTopOfFour gives it
+float WaterTopByNames(WaterFour four, float2 share, float floorY, float reach, out float pooled)
+{
+    float4 nearItsFloor = saturate(2.0f - abs(floorY - four.ground) / kPoolOwn);
+
+    return WaterTopOfFour(four.depth, four.stands, four.ground, four.isOne, WaterSharesOf(share), nearItsFloor, four.isOne.x, floorY, reach, pooled);
+}
+
+// THE WATER'S DEPTH OVER THE CORNER'S OWN FLOOR (mm), as snowPools.fxh ReadCardDepthOnGroundShares blends it, with no copy on a way in's line to weigh: each
+// place only as much as its ground is the corner's floor (kSameGround), and where a pool may stand, only what stands over the floor too (a rail's top over its
+// bed). expected: the corner's floor's y at each place's cell's middle, which the caller works out from the corner's own slope. standsOverOnly: 1 for a corner
+// that carries no film of its own (its floor stands far over its place's ground): then only what stands over it counts, pool or run.
+// shares (out): the four shares the depth was blended by, for the flow (WaterFlowByNames)
+float WaterDepthByNames(WaterFour four, float2 share, float4 expected, float standsOverOnly, out float4 shares)
+{
+    float4 across = WaterSharesOf(share) * four.isOne;
+    float4 over = max(four.ground - expected - kGroundUneven, 0.0f);   // how far the floor stands over each place's ground (y grows down: over is a smaller y)
+    float4 depth = lerp(four.depth, max(four.depth - over, 0.0f), max(four.stands, standsOverOnly));
+    float plain = dot(across, depth);
+    float4 weight = across * saturate(1.0f - abs(four.ground - expected) / kSameGround);
+    float sum = dot(weight, 1.0f);
+    float own = step(0.001f, sum);   // (1 when some place's ground is the corner's own floor; mixed by 0 or 1, and never divided by nothing: snowPools.fxh says why)
+
+    shares = lerp(across, weight / max(sum, 0.001f), own);
+    return lerp(plain, dot(weight, depth) / max(sum, 0.001f), own);
+}
+
+// THE WATER'S FLOW at the corner, from what each of its places SENDS through its four sides (snowCardFlux.psh: mm of depth a step toward +x, -x, +z, -z):
+// each place's net outflow along x and along z, blended by the shares its depth was blended by. Times the cell over the step it is mm2 a second for each mm of
+// width; over the depth, the water's speed
+float2 WaterFlowByNames(sampler2D flux, float4 names, float2 oneOver, float4 shares)
+{
+    float4 sent0 = tex2Dlod(flux, WaterPlaceAt(names.x, oneOver)), sent1 = tex2Dlod(flux, WaterPlaceAt(names.y, oneOver));
+    float4 sent2 = tex2Dlod(flux, WaterPlaceAt(names.z, oneOver)), sent3 = tex2Dlod(flux, WaterPlaceAt(names.w, oneOver));
+    float4 alongX = float4(sent0.x - sent0.y, sent1.x - sent1.y, sent2.x - sent2.y, sent3.x - sent3.y) * step(0.0f, names);
+    float4 alongZ = float4(sent0.z - sent0.w, sent1.z - sent1.w, sent2.z - sent2.w, sent3.z - sent3.w) * step(0.0f, names);
+
+    return float2(dot(shares, alongX), dot(shares, alongZ));
+}
+
+// WHAT A PLACE SENDS, as it is (a brink's corner reads its OWN place's, the first name: waterFaces.fxh WaterBrinkFlow)
+float4 WaterSendsOf(sampler2D flux, float name, float2 oneOver)
+{
+    return tex2Dlod(flux, WaterPlaceAt(name, oneOver)) * step(0.0f, name);
+}
+
+#endif
