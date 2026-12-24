@@ -1622,6 +1622,12 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 				LogString(line);
 			}
 
+			// the body of water the probe stands in, and what flows into it and out of it (the same lists as held)
+			for (std::string const &line : AvPxFlow_BodyLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, held))
+			{
+				LogString(line);
+			}
+
 			// and the pictures the drawing reads there, when they hold four numbers a cell (the second number and the ghost's mark: snowCardRead.psh)
 			std::vector<float> read;
 			std::vector<std::vector<float> > reads((size_t)sheets);
