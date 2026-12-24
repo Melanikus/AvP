@@ -870,4 +870,198 @@ inline long long AvPxUnderCover_Alone(AvPxUnderCoverLinks const &links, std::vec
 	return alone;
 }
 
+// (the side of a cell on which the cell `to` lies beside it: 0 toward +x, 1 toward -x, 2 toward +z, 3 toward -z; -1 when the two are not side by side)
+inline int AvPxUnderCover_SideToward(int cellsX, int cellsZ, size_t from, size_t to)
+{
+	size_t const cells = (size_t)(cellsX > 0 ? cellsX : 0) * (size_t)(cellsZ > 0 ? cellsZ : 0);
+
+	if (from >= cells || to >= cells)
+	{
+		return -1;
+	}
+
+	size_t const fx = from % (size_t)cellsX, tx = to % (size_t)cellsX, fz = from / (size_t)cellsX, tz = to / (size_t)cellsX;
+
+	return (fz == tz && tx == fx + 1u) ? 0 : (fz == tz && fx == tx + 1u) ? 1 : (fx == tx && tz == fz + 1u) ? 2 : (fx == tx && fz == tz + 1u) ? 3 : -1;
+}
+
+// THE CARD'S LISTS FROM THE FLOORS, A LIST A SHEET (the build-up hands these to the card: avpx_weather_buildup.h AvPxBuildUpCard cells and next).
+// firstCells: the first sheet's cells as the build-up lays them, four numbers a cell (whether it has a ground, its share, what it holds, its ground's y): kept
+// as they are. THE FIRST FACES ARE THE FIRST SHEET'S (water_floor_sheets.h, the first faces first): a cell has a ground on sheet 0 by the floors exactly where
+// firstCells says it has one, or nothing is made. Each later sheet's cells: 1 where the cell has a floor on it, no share of the rain (under cover it only
+// receives), holdMm, the floor's y; where it has none, the first sheet's y (a read blended across the edge stays on one ground: as the second sheet always was).
+// THE TABLE, a sheet each, as numbers: a partner's place, -1 for none, and A FALL OF ITS OWN written -(the low place + 2) on the high place's side toward the
+// low cell. A fall whose two cells are not side by side, or whose side has a partner already, is not written (counted: the maker promises neither happens).
+// False, and the lists left empty, for floors or a table that are not the map's
+inline bool AvPxUnderCover_CardLists(int cellsX, int cellsZ, AvPxUnderCoverFloors const &floors, AvPxUnderCoverLinks const &links, std::vector<int32_t> const &falls,
+	std::vector<float> const &firstCells, float holdMm, std::vector<std::vector<float> > *cells, std::vector<std::vector<float> > *next, long long *fallsMarked, long long *fallsNotMarked)
+{
+	if (!cells || !next || !fallsMarked || !fallsNotMarked)
+	{
+		return false;
+	}
+
+	cells->clear();
+	next->clear();
+	*fallsMarked = *fallsNotMarked = 0;
+
+	if (cellsX < 1 || cellsZ < 1 || floors.sheets < 1 || floors.sheets > kAvPxUnderCoverMostSheets)
+	{
+		return false;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ, sheets = (size_t)floors.sheets, places = count * sheets;
+
+	if (floors.has.size() != sheets || floors.ground.size() != sheets || firstCells.size() != count * 4u || links.next.size() != places * 4u || falls.size() % 2u != 0u)
+	{
+		return false;
+	}
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		if (floors.has[s].size() != count || floors.ground[s].size() != count)
+		{
+			return false;
+		}
+	}
+
+	for (size_t c = 0; c < count; c++)
+	{
+		if ((floors.has[0][c] != 0) != (firstCells[c * 4u] > 0.5f))
+		{
+			return false;   // (the first faces are not the first sheet's: these floors were not laid for this map's cells)
+		}
+	}
+
+	cells->assign(sheets, std::vector<float>(count * 4u, 0.0f));
+	next->assign(sheets, std::vector<float>(count * 4u, -1.0f));
+	(*cells)[0] = firstCells;
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		for (size_t c = 0; c < count; c++)
+		{
+			if (s > 0u)
+			{
+				(*cells)[s][c * 4u + 0u] = floors.has[s][c] != 0 ? 1.0f : 0.0f;
+				(*cells)[s][c * 4u + 1u] = 0.0f;
+				(*cells)[s][c * 4u + 2u] = holdMm;
+				(*cells)[s][c * 4u + 3u] = floors.has[s][c] != 0 ? floors.ground[s][c] : firstCells[c * 4u + 3u];
+			}
+
+			for (size_t side = 0; side < 4u; side++)
+			{
+				int32_t const to = links.next[(s * count + c) * 4u + side];
+
+				// (a partner off these sheets is none: the table is the maker's, and still not trusted)
+				(*next)[s][c * 4u + side] = (to >= 0 && (size_t)to < places) ? (float)to : -1.0f;
+			}
+		}
+	}
+
+	for (size_t i = 0; i + 1u < falls.size(); i += 2u)
+	{
+		int32_t const high = falls[i], low = falls[i + 1u];
+		int const side = (high >= 0 && low >= 0 && (size_t)high < places && (size_t)low < places) ? AvPxUnderCover_SideToward(cellsX, cellsZ, (size_t)high % count, (size_t)low % count) : -1;
+
+		if (side < 0 || (*next)[(size_t)high / count][((size_t)high % count) * 4u + (size_t)side] != -1.0f)
+		{
+			(*fallsNotMarked)++;
+			continue;
+		}
+
+		(*next)[(size_t)high / count][((size_t)high % count) * 4u + (size_t)side] = -(float)(low + 2);
+		(*fallsMarked)++;
+	}
+
+	return true;
+}
+
+int const kAvPxUnderCoverMostLandings = 3;   // the falls of their own a place takes: the card's landings picture has three names a place (snowCardFall.psh)
+
+// THE LANDINGS, FROM THE TABLE ITSELF (the card sends them beside the table; snowCardFall.psh adds what each named high place sent). next: the table a sheet
+// each, as the card takes it (above); it is CHANGED where a fall has no room. For every side written as a fall of its own, -(low place + 2), the low place is
+// given a landing: the high place's number and the side the high place sends on. A place takes kAvPxUnderCoverMostLandings; a fall past that, one onto a place
+// that is no place of the map, or onto a cell that does not lie on that side of the high cell, is MADE NONE in the table (counted in *dropped): a high place
+// must never send to a foot that does not add it, or the water is lost every step. So every fall left in the table has its landing, and every landing its fall.
+// landings: a sheet each, four numbers a place: the three high places (-1 for none) and, in the fourth, their sides: the first's + 4 x the second's + 16 x the
+// third's. False, and the landings left empty, for lists that are not the map's
+inline bool AvPxUnderCover_Landings(int cellsX, int cellsZ, std::vector<std::vector<float> > *next, std::vector<std::vector<float> > *landings, long long *made, long long *dropped)
+{
+	if (!next || !landings || !made || !dropped)
+	{
+		return false;
+	}
+
+	landings->clear();
+	*made = *dropped = 0;
+
+	size_t const sheets = next->size();
+
+	if (cellsX < 1 || cellsZ < 1 || sheets < 1u || sheets > (size_t)kAvPxUnderCoverMostSheets)
+	{
+		return false;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ, places = count * sheets;
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		if ((*next)[s].size() != count * 4u)
+		{
+			return false;
+		}
+	}
+
+	std::vector<uint8_t> taken(places, 0);
+
+	landings->assign(sheets, std::vector<float>(count * 4u, -1.0f));
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		for (size_t c = 0; c < count; c++)
+		{
+			(*landings)[s][c * 4u + 3u] = 0.0f;
+		}
+	}
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		for (size_t c = 0; c < count; c++)
+		{
+			for (size_t side = 0; side < 4u; side++)
+			{
+				float &slot = (*next)[s][c * 4u + side];
+
+				if (!(slot <= -2.0f))   // (a partner, none, or a number that is none: no fall)
+				{
+					continue;
+				}
+
+				float const named = -(slot + 2.0f);
+				bool const aPlace = named >= 0.0f && named < (float)places && named == floorf(named);
+				size_t const low = aPlace ? (size_t)named : 0u;
+
+				if (!aPlace || AvPxUnderCover_SideToward(cellsX, cellsZ, c, low % count) != (int)side || taken[low] >= (uint8_t)kAvPxUnderCoverMostLandings)
+				{
+					slot = -1.0f;
+					(*dropped)++;
+					continue;
+				}
+
+				std::vector<float> &at = (*landings)[low / count];
+				size_t const cell = low % count;
+				float const weight = taken[low] == 0 ? 1.0f : (taken[low] == 1 ? 4.0f : 16.0f);
+
+				at[cell * 4u + (size_t)taken[low]] = (float)(s * count + c);
+				at[cell * 4u + 3u] += weight * (float)side;
+				taken[low]++;
+				(*made)++;
+			}
+		}
+	}
+
+	return true;
+}
+
 #endif

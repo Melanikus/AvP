@@ -804,6 +804,92 @@ int main()
 		Check(AvPxUnderCover_LinkFloors(2, 1, noSky, 1000.0, Clear, &links, &falls) && links.openPairs == 0 && links.underPairs == 1, "a first face named on a sheet that is none, or where the cell has no floor, is no first face: its floors pair as floors under cover");
 	}
 
+	printf("the card's lists from the floors, and the landings from the table\n");
+	{
+		// three cells along x, three sheets. Sheet 0: the first faces of cells 0 and 2 (the middle cell has none: nothing under the sky there). Sheet 1: a
+		// gallery over cells 1 and 2 (y 2000). Sheet 2: a floor under it over cells 1 and 2 (y 5000)
+		AvPxUnderCoverFloors floors;
+		AvPxUnderCoverLinks links;
+		size_t const count = 3;
+
+		floors.sheets = 3;
+		floors.has = { { 1, 0, 1 }, { 0, 1, 1 }, { 0, 1, 1 } };
+		floors.ground = { { 100.0f, 0.0f, -3000.0f }, { 0.0f, 2000.0f, 2000.0f }, { 0.0f, 5000.0f, 5000.0f } };
+		floors.part = { { 0, -1, 1 }, { -1, 2, 2 }, { -1, 3, 3 } };
+		floors.sky = { 0, -1, 0 };
+		links.next.assign(count * 3u * 4u, kAvPxUnderCoverNone);
+		links.next[(1u * count + 1u) * 4u + 0u] = (int32_t)(1u * count + 2u);   // the gallery's two cells
+		links.next[(1u * count + 2u) * 4u + 1u] = (int32_t)(1u * count + 1u);
+		links.next[(2u * count + 1u) * 4u + 0u] = (int32_t)(2u * count + 2u);   // the floor's two cells
+		links.next[(2u * count + 2u) * 4u + 1u] = (int32_t)(2u * count + 1u);
+
+		std::vector<float> const firstCells = { 1.0f, 1.0f, 10000.0f, 100.0f, 0.0f, 0.0f, 10000.0f, 0.0f, 1.0f, -1.0f, 10000.0f, -3000.0f };
+		// the falls of their own: the yard's cell 0 (place 0) onto the gallery's cell 1 (place 4), and the gallery's cell 1 back toward -x has none; then two
+		// that cannot be written: onto a cell that is not beside (place 0 onto place 5), and from a side that has a partner (place 4 onto place 5: toward +x)
+		std::vector<int32_t> const falls = { 0, 4, 0, 5, 4, 5 };
+		std::vector<std::vector<float> > cells, next;
+		long long marked = 0, notMarked = 0;
+		bool const made = AvPxUnderCover_CardLists(3, 1, floors, links, falls, firstCells, 10000.0f, &cells, &next, &marked, &notMarked);
+
+		Check(made && cells.size() == 3u && next.size() == 3u && cells[0] == firstCells, "the card's lists are a list a sheet, and the first sheet's cells are the build-up's own, untouched");
+		Check(made && cells[1][1 * 4 + 0] == 1.0f && cells[1][1 * 4 + 1] == 0.0f && cells[1][1 * 4 + 2] == 10000.0f && cells[1][1 * 4 + 3] == 2000.0f && cells[2][2 * 4 + 3] == 5000.0f
+			&& cells[1][0 * 4 + 0] == 0.0f && cells[1][0 * 4 + 3] == 100.0f && cells[2][0 * 4 + 3] == 100.0f,
+			"a later sheet's cell with a floor: no share of the rain, the hold, the floor's y; with none: no ground and the first sheet's y, so a read across its edge stays on one ground");
+		Check(made && next[1][1 * 4 + 0] == 5.0f && next[1][2 * 4 + 1] == 4.0f && next[2][1 * 4 + 0] == 8.0f && next[2][2 * 4 + 1] == 7.0f && next[0][2 * 4 + 1] == -1.0f,
+			"the table is the maker's, as numbers: each partner's place, none as -1");
+		Check(made && marked == 1 && notMarked == 2 && next[0][0 * 4 + 0] == -6.0f && next[1][1 * 4 + 0] == 5.0f,
+			"a fall of its own is written -(the low place + 2) on the high place's side toward it (place 0 onto place 4: -6); one onto a cell not beside, and one on a side that has a partner, are not written, and counted");
+
+		// THE LANDINGS from that table: place 4 is given the fall from place 0, sent on side 0
+		std::vector<std::vector<float> > landings;
+		long long landed = 0, dropped = 0;
+
+		Check(AvPxUnderCover_Landings(3, 1, &next, &landings, &landed, &dropped) && landed == 1 && dropped == 0 && landings.size() == 3u && landings[1][1 * 4 + 0] == 0.0f && landings[1][1 * 4 + 1] == -1.0f
+			&& landings[1][1 * 4 + 2] == -1.0f && landings[1][1 * 4 + 3] == 0.0f && landings[0][0 * 4 + 0] == -1.0f && next[0][0 * 4 + 0] == -6.0f,
+			"the low place's landing names the high place and its side; every other place has none; the table is left as it was");
+
+		// four falls onto one place: three land, the fourth is made none in the table. A map of 3 by 3 cells, two sheets: the middle cell's floor on sheet 1
+		// (place 9 + 4 = 13) under the four cells round it on sheet 0
+		std::vector<std::vector<float> > four(2, std::vector<float>(9 * 4, -1.0f)), fourLandings;
+
+		four[0][3 * 4 + 0] = -15.0f;   // cell 3 (to the -x of the middle) toward +x
+		four[0][5 * 4 + 1] = -15.0f;   // cell 5 toward -x
+		four[0][1 * 4 + 2] = -15.0f;   // cell 1 toward +z
+		four[0][7 * 4 + 3] = -15.0f;   // cell 7 toward -z
+
+		Check(AvPxUnderCover_Landings(3, 3, &four, &fourLandings, &landed, &dropped) && landed == 3 && dropped == 1 && fourLandings[1][4 * 4 + 0] == 1.0f && fourLandings[1][4 * 4 + 1] == 3.0f
+			&& fourLandings[1][4 * 4 + 2] == 5.0f && fourLandings[1][4 * 4 + 3] == 2.0f + 4.0f * 0.0f + 16.0f * 1.0f && four[0][7 * 4 + 3] == -1.0f && four[0][1 * 4 + 2] == -15.0f,
+			"four falls onto one place: three land (their places and their sides, 2 + 4 x 0 + 16 x 1), and the fourth is made none in the table, so its high place does not send into nowhere");
+
+		// falls that name nothing real are made none: a place off the map, half a place, a cell that is not on that side
+		std::vector<std::vector<float> > wrong(1, std::vector<float>(3 * 4, -1.0f)), wrongLandings;
+
+		wrong[0][0 * 4 + 0] = -7.0f;    // place 5: off a map of three places
+		wrong[0][1 * 4 + 0] = -3.5f;    // place 1.5
+		wrong[0][2 * 4 + 0] = -2.0f;    // place 0, which is not toward +x of cell 2
+		wrong[0][0 * 4 + 1] = NAN;
+
+		Check(AvPxUnderCover_Landings(3, 1, &wrong, &wrongLandings, &landed, &dropped) && landed == 0 && dropped == 3 && wrong[0][0] == -1.0f && wrong[0][4] == -1.0f && wrong[0][8] == -1.0f
+			&& wrongLandings[0][0 * 4 + 0] == -1.0f, "a fall onto a place off the map, onto half a place, or onto a cell that is not on that side: made none, and counted; a number that is none is no fall");
+
+		// refusals
+		std::vector<std::vector<float> > shortTable(1, std::vector<float>(11, -1.0f)), none;
+		AvPxUnderCoverFloors wrongFirst = floors;
+		std::vector<int32_t> const odd = { 0 };
+
+		wrongFirst.has[0][1] = 1;
+
+		Check(!AvPxUnderCover_Landings(3, 1, &shortTable, &landings, &landed, &dropped) && landings.empty() && !AvPxUnderCover_Landings(3, 1, &none, &landings, &landed, &dropped)
+			&& !AvPxUnderCover_Landings(3, 1, nullptr, &landings, &landed, &dropped), "the landings of a table that is not the map's, or of none: refused");
+		Check(!AvPxUnderCover_CardLists(3, 1, wrongFirst, links, falls, firstCells, 10000.0f, &cells, &next, &marked, &notMarked) && cells.empty() && next.empty()
+			&& !AvPxUnderCover_CardLists(3, 1, floors, links, odd, firstCells, 10000.0f, &cells, &next, &marked, &notMarked)
+			&& !AvPxUnderCover_CardLists(3, 2, floors, links, falls, firstCells, 10000.0f, &cells, &next, &marked, &notMarked),
+			"floors whose first sheet is not the map's first faces, half a fall, or a map of another size: no lists are made");
+		Check(AvPxUnderCover_SideToward(3, 3, 4, 5) == 0 && AvPxUnderCover_SideToward(3, 3, 4, 3) == 1 && AvPxUnderCover_SideToward(3, 3, 4, 7) == 2 && AvPxUnderCover_SideToward(3, 3, 4, 1) == 3
+			&& AvPxUnderCover_SideToward(3, 3, 2, 3) == -1 && AvPxUnderCover_SideToward(3, 3, 4, 4) == -1 && AvPxUnderCover_SideToward(3, 3, 4, 9) == -1,
+			"the side a cell lies on: +x, -x, +z, -z; the end of one row and the start of the next are not side by side; a cell is not beside itself");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
