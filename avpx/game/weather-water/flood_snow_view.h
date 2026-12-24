@@ -66,10 +66,10 @@ struct FloodSnowModuleView
 // A floor polygon of the level, in world mm: the corners go round it, and it faces the way (faceX, faceY, faceZ) says, in 1/1000 (flat ground: 0, -1000, 0)
 struct FloodSnowFloorView
 {
-	int module;                  // the place in the source's modules of the map whose cells landed on it
+	int module;                  // the place in the source's modules of the map whose cells landed on it; -1 for a ROCK's face (AvPxBuildUpRock): in no map's cells, only in the cut and the ground
 	int corners;                 // 3 to kFloodSnowMostCorners
 	int x[kFloodSnowMostCorners], y[kFloodSnowMostCorners], z[kFloodSnowMostCorners];
-	int faceX, faceY, faceZ;
+	int faceX, faceY, faceZ;     // in thousandths; a rock's in its slope form (faceY -1000, faceX and faceZ the change of y over a metre in mm): every reader divides by faceY, so both read alike
 };
 
 // A lip where water runs over to a lower place (the build-up code.s edge list)
@@ -509,6 +509,13 @@ namespace FloodSnow
 		return f.corners >= 3 && f.corners <= kFloodSnowMostCorners && f.faceY <= -100 && f.faceY >= -1000;
 	}
 
+	// A floor that is a ROCK's face (module -1, flood_snow_source.cpp): steeper than a floor, up to 1 degree off upright. Its snow is the ground's own steep-floor
+	// snow: its hold and its slope are its own (never a cell's: a cell's ground is a map floor, and a rock is none), so a rock's corner keeps what its face says
+	inline bool FloorIsRock(const FloodSnowFloorView &f)
+	{
+		return f.module < 0;
+	}
+
 	// The floor a cell's ground is read from: its own, or an open neighbour's (-1: none, the cell takes no snow)
 	inline int SnowGroundFloor(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, int cx, int cz)
 	{
@@ -590,6 +597,15 @@ namespace FloodSnow
 
 					if (own < 0)
 					{
+						// A ROCK'S FACE (module under 0) is laid in EVERY cell its box meets, ground or none. The cells down a steep face have no ground of
+						// their own: the build-up's line from the sky passes a face that steep, and under a hill's side finds nothing. With the ground's
+						// test alone a tall face was laid only within a cell of its top and of its foot: a stepped wedge of snow on a bare face (seen from
+						// a way off, behind a nearer rock, it was taken for a sheet standing in the air)
+						if (everyFloor && f.module < 0)
+						{
+							perLaid[at].push_back(fi);
+						}
+
 						continue;
 					}
 
@@ -777,7 +793,7 @@ namespace FloodSnow
 		c.x = x;
 		c.z = z;
 		c.y = FloorPlaneY(f, x, z) - kLiftOffFloor;   // above the floor is less y; the vertex shader lifts it by the snow's depth
-		c.u = PlaceHold(m, floors, floorCount, x, z, FloorHold(f));   // how much the snow may stand here (the shaders take the world's metres from x, z)
+		c.u = FloorIsRock(f) ? FloorHold(f) : PlaceHold(m, floors, floorCount, x, z, FloorHold(f));   // how much the snow may stand here (the shaders take the world's metres from x, z); a rock's is its face's own (0 on a steep one)
 		c.v = kRimFar;   // how far this corner is from where the snow ends (a rim), in mm: far unless BuildSnowGround finds a rim near it
 		c.depth = (x - (float)m.originX) / ((float)m.cellsX * (float)m.cellSize);   // across the picture, 0 to 1 (a texel's middle is a cell's)
 		c.extra = (z - (float)m.originZ) / ((float)m.cellsZ * (float)m.cellSize);
@@ -881,6 +897,71 @@ namespace FloodSnow
 		return false;
 	}
 
+	// THE SEAM RULE (ours, 2026-12-23: "The rock's snow is one sheet from its top over its rim down to its foot."): a stretch of a floor's edge that lies along another
+	// laid floor's edge is where two floors MEET, never where the snow ends. Its two ends and its middle each lie within kSeamAlong of an edge of another floor
+	// of the cells they are in (the laid ones: a rock's face is never in `list`, GroundJoinsAt reads that), and at the same height there (within kSeamHeight, along the two
+	// edges). A rock's top edge on its plateau's rim, the rock's faces on each other, any two floors sharing an edge: no rim. A step (the edges at another height)
+	// is no seam: it keeps the rule it had.
+	static const float kSeamAlong = 2.0f;   // mm: across, seen from above
+
+	inline bool PointOnAnotherFloorsEdge(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float y, float z)
+	{
+		const float size = (float)m.cellSize;
+		const int cx = (int)floorf((x - (float)m.originX) / size);
+		const int cz = (int)floorf((z - (float)m.originZ) / size);
+
+		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		{
+			return false;
+		}
+
+		const size_t at = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+		std::vector<int> const &toLayStart = CellFloorsToLayStart(inCell);
+		std::vector<int> const &toLay = CellFloorsToLay(inCell);
+
+		for (int k = toLayStart[at]; k < toLayStart[at + 1]; k++)
+		{
+			const int gi = toLay[(size_t)k];
+
+			if (gi < 0 || gi >= floorCount || gi == self)
+			{
+				continue;
+			}
+
+			const FloodSnowFloorView &g = floors[gi];
+
+			for (int c = 0; c < g.corners && g.corners <= kFloodSnowMostCorners; c++)
+			{
+				const int d = (c + 1) % g.corners;
+				const float ex = (float)(g.x[d] - g.x[c]), ez = (float)(g.z[d] - g.z[c]);
+				const float length2 = ex * ex + ez * ez;
+
+				if (length2 < 1.0f)
+				{
+					continue;
+				}
+
+				float t = ((x - (float)g.x[c]) * ex + (z - (float)g.z[c]) * ez) / length2;
+				t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+				const float dx = x - ((float)g.x[c] + ex * t), dz = z - ((float)g.z[c] + ez * t);
+
+				if (dx * dx + dz * dz <= kSeamAlong * kSeamAlong && fabsf((float)g.y[c] + (float)(g.y[d] - g.y[c]) * t - y) <= kSeamHeight)
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	inline bool StretchIsSeam(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self,
+	                          float ax, float ay, float az, float bx, float by, float bz)
+	{
+		return PointOnAnotherFloorsEdge(m, floors, floorCount, inCell, self, ax, ay, az) && PointOnAnotherFloorsEdge(m, floors, floorCount, inCell, self, bx, by, bz)
+		    && PointOnAnotherFloorsEdge(m, floors, floorCount, inCell, self, 0.5f * (ax + bx), 0.5f * (ay + by), 0.5f * (az + bz));
+	}
+
 	// `extra`: more rims to take with the floors' own: the COVER EDGES of snow_area.h (where a roof or a beam over a floor cuts its snow), each a stretch with the way out of the snow
 	// and the number of its floor in `floors`, so the shoulder, the bands and the distances treat them as the end of the snow, exactly as they treat a floor's end over a drop
 	inline void BuildSnowRims(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, SnowRims *rims,
@@ -970,7 +1051,10 @@ namespace FloodSnow
 						const float tm = (t0 + t1) * 0.5f;
 						const float px = ax + ex * tm + ox * kRimProbe, pz = az + ez * tm + oz * kRimProbe;
 
-						if (!GroundJoinsAt(m, floors, floorCount, inCell, fi, px, pz, FloorPlaneY(f, ax + ex * tm, az + ez * tm)))
+						const float ay = (float)f.y[c] + (float)(f.y[d] - f.y[c]) * t0, by = (float)f.y[c] + (float)(f.y[d] - f.y[c]) * t1;
+
+						if (!GroundJoinsAt(m, floors, floorCount, inCell, fi, px, pz, FloorPlaneY(f, ax + ex * tm, az + ez * tm))
+						    && !StretchIsSeam(m, floors, floorCount, inCell, fi, ax + ex * t0, ay, az + ez * t0, ax + ex * t1, by, az + ez * t1))
 						{
 							SnowRimSeg seg = { ax + ex * t0, az + ez * t0, ax + ex * t1, az + ez * t1, ox, oz, fi };
 							rims->segs.push_back(seg);
@@ -1385,7 +1469,61 @@ namespace FloodSnow
 		long long outlineEdges = 0;         // the mesh's open edges left: where the snow ends (SetOutlineDistances)
 		double outlineMm = 0.0;             // their length in all
 		long long wallFootEdges = 0;        // of those, the ones along a wall's foot that keep the snow's height (not measured to)
+		// THE ROCK, MEASURED (2026-12-23: with the rock's faces in the ground, sheets of snow stood in the air round a rock; its corners' heights against their
+		// own face say where from). A rock corner is OFF when its height lies more than kRockOffMm outside its own face's corners' heights (above its highest or
+		// below its lowest): as it is made (the plane read at its place), and again in the finished mesh (what a later pass moved). And the finished mesh's
+		// triangles that reach from a rock's corner to a corner of another floor or of a later pass, more than kRockSpanMm from their highest corner to
+		// their lowest (a triangle joining two faces across the air). Of each, the count and the worst few
+		static const int kRockWorst = 6;
+		long long rockCorners = 0, rockOffMade = 0, rockOffAtEnd = 0, rockSpanTriangles = 0;
+		float rockMadeWorst[kRockWorst][7] = {};   // each: how far off (mm), the floor's number, the corner's x, y, z, its face's highest and lowest y
+		float rockEndWorst[kRockWorst][7] = {};
+		float rockSpanWorst[kRockWorst][10] = {};  // each: the span (mm), then its three corners' x, y, z
 	};
+
+	static const float kRockOffMm = 20.0f;
+	static const float kRockSpanMm = 600.0f;
+
+	// A row kept among the worst few, the largest first numbers first (worst: so many rows, each so many numbers wide)
+	inline void KeepWorst(float *worst, int rows, int width, const float *row)
+	{
+		for (int k = 0; k < rows; k++)
+		{
+			if (row[0] > worst[k * width])
+			{
+				for (int j = rows - 1; j > k; j--)
+				{
+					for (int e = 0; e < width; e++)
+					{
+						worst[j * width + e] = worst[(j - 1) * width + e];
+					}
+				}
+
+				for (int e = 0; e < width; e++)
+				{
+					worst[k * width + e] = row[e];
+				}
+
+				return;
+			}
+		}
+	}
+
+	// How far a height lies outside a floor's own corners' heights, mm (0 inside them); *highest and *lowest: those heights (y grows down: the highest is the least)
+	inline float OffItsFace(const FloodSnowFloorView &f, float y, float *highest, float *lowest)
+	{
+		float low = (float)f.y[0], high = (float)f.y[0];
+
+		for (int k = 1; k < f.corners && k < kFloodSnowMostCorners; k++)
+		{
+			low = (float)f.y[k] > low ? (float)f.y[k] : low;
+			high = (float)f.y[k] < high ? (float)f.y[k] : high;
+		}
+
+		*highest = high;
+		*lowest = low;
+		return y < high ? high - y : (y > low ? y - low : 0.0f);
+	}
 
 	// THE CRACKS CLOSED WHERE A CORNER LIES ON ANOTHER PIECE'S EDGE (the exact way, 2026-12-22: the ground's pieces then share their corners with no
 	// 5 cm overlap between them). A T-join: a corner of one piece in the middle of a neighbour's edge (the level's own floors meeting so, a cell cut at
@@ -2863,7 +3001,12 @@ namespace FloodSnow
 									// bug in this builder, counted for the log, never averaged away)
 									FloodSnowCorner copy = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
 									copy.v = exact ? kRimFar : RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
-									SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &copy.downX, &copy.downZ);
+
+									if (!FloorIsRock(f))
+									{
+										SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &copy.downX, &copy.downZ);
+									}
+
 									FloodSnowCorner const &kept = out->corners[found->second];
 									// (a corner another floor's was made one with keeps the place's own numbers only: its height, hold and v are the pair's, see above)
 									bool const stillOwn = !exact || madeByFloor[found->second] == fi;
@@ -2882,7 +3025,12 @@ namespace FloodSnow
 							FloodSnowCorner corner = SnowGroundCorner(m, floors, floorCount, f, piece.x[c], piece.z[c]);
 							// (the exact way's v is measured from the mesh's own outline once it is whole: SetOutlineDistances; kRimFar until then)
 							corner.v = exact ? kRimFar : RimDistance(rims, floors, f, at, piece.x[c], piece.z[c]) + (fineCut ? kFineFlag : 0.0f);
-							SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light
+
+							if (!FloorIsRock(f))
+							{
+								SnowSlopeAt(slope, m, piece.x[c], piece.z[c], &corner.downX, &corner.downZ);   // the smooth slope for the light (a rock's face keeps its own: the field is the cells')
+							}
+
 
 							// the exact way: made one with another floor's corner at this place, on the same edge (THE EXACT WAY'S WELD ACROSS FLOORS above)
 							if (exact)
@@ -2911,6 +3059,22 @@ namespace FloodSnow
 
 							ids[c] = (uint32_t)out->corners.size();
 							out->corners.push_back(corner);
+
+							// (THE ROCK, MEASURED: this corner's height, as the plane gave it, against its own face)
+							if (fine && FloorIsRock(f))
+							{
+								float highest = 0.0f, lowest = 0.0f;
+								float const off = OffItsFace(f, corner.y + kLiftOffFloor, &highest, &lowest);
+
+								fine->rockCorners++;
+
+								if (off > kRockOffMm)
+								{
+									float const row[7] = { off, (float)fi, corner.x, corner.y, corner.z, highest, lowest };
+									fine->rockOffMade++;
+									KeepWorst(&fine->rockMadeWorst[0][0], SnowFineStats::kRockWorst, 7, row);
+								}
+							}
 							weldInto.emplace(key, ids[c]);
 
 							if (exact)
@@ -2946,6 +3110,58 @@ namespace FloodSnow
 			JoinSteps(out, fine, madeByFloor, skirtsOut);
 			StitchOpenEdges(out, fine);
 			SetOutlineDistances(out, fine, wallsKeepHeight ? &cut->walls : nullptr, kWallHidesSnowFrom);
+
+			// THE ROCK, MEASURED in the finished mesh (SnowFineStats says what): the rock's corners again, and the triangles that reach off a rock's face
+			if (fine)
+			{
+				auto const rockOf = [&](uint32_t corner) -> int
+				{
+					int const made = corner < madeByFloor.size() ? madeByFloor[corner] : -1;
+					return made >= 0 && made < floorCount && FloorIsRock(floors[made]) ? made : -1;
+				};
+
+				for (uint32_t c = 0; c < (uint32_t)out->corners.size(); c++)
+				{
+					int const rock = rockOf(c);
+
+					if (rock >= 0)
+					{
+						FloodSnowCorner const &at = out->corners[c];
+						float highest = 0.0f, lowest = 0.0f;
+						float const off = OffItsFace(floors[rock], at.y + kLiftOffFloor, &highest, &lowest);
+
+						if (off > kRockOffMm)
+						{
+							float const row[7] = { off, (float)rock, at.x, at.y, at.z, highest, lowest };
+							fine->rockOffAtEnd++;
+							KeepWorst(&fine->rockEndWorst[0][0], SnowFineStats::kRockWorst, 7, row);
+						}
+					}
+				}
+
+				for (size_t t = 0; t + 2 < out->indices.size(); t += 3)
+				{
+					uint32_t const i[3] = { out->indices[t], out->indices[t + 1], out->indices[t + 2] };
+
+					if (i[0] >= out->corners.size() || i[1] >= out->corners.size() || i[2] >= out->corners.size())
+					{
+						continue;
+					}
+
+					int const rocks[3] = { rockOf(i[0]), rockOf(i[1]), rockOf(i[2]) };
+					bool const anyRock = rocks[0] >= 0 || rocks[1] >= 0 || rocks[2] >= 0;
+					bool const oneFace = rocks[0] >= 0 && rocks[0] == rocks[1] && rocks[1] == rocks[2];
+					FloodSnowCorner const &a = out->corners[i[0]], &b = out->corners[i[1]], &c = out->corners[i[2]];
+					float const top = a.y < b.y ? (a.y < c.y ? a.y : c.y) : (b.y < c.y ? b.y : c.y), bottom = a.y > b.y ? (a.y > c.y ? a.y : c.y) : (b.y > c.y ? b.y : c.y);
+
+					if (anyRock && !oneFace && bottom - top > kRockSpanMm)
+					{
+						float const row[10] = { bottom - top, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z };
+						fine->rockSpanTriangles++;
+						KeepWorst(&fine->rockSpanWorst[0][0], SnowFineStats::kRockWorst, 10, row);
+					}
+				}
+			}
 		}
 
 		if (rimsOut)

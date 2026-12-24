@@ -2039,13 +2039,13 @@ namespace
 	UINT curtainCornerCount = 0, curtainTriangles = 0;   // the curtains' and their bridges' corners and triangles
 	// WHAT BECAME OF EACH LIP, for the log's list of the lips near the eye (DrawStream): one for each of snow_stream.h's lips, by its place in the list
 	enum StreamLipKind : unsigned char { kStreamLipUnknown = 0, kStreamLipNotANumber, kStreamLipNoLength, kStreamLipOffMap, kStreamLipNoFall, kStreamLipNotBelow, kStreamLipNoHardAngle,
-	                                     kStreamLipBadDrift, kStreamLipPastCap, kStreamLipFree, kStreamLipFlush };
+	                                     kStreamLipOnARock, kStreamLipBadDrift, kStreamLipPastCap, kStreamLipFree, kStreamLipFlush };
 	std::vector<unsigned char> curtainKind;
 
 	const char *StreamLipKindWords(unsigned char kind)
 	{
 		static const char *const words[] = { "not judged", "left out: a number that is no number", "left out: no length", "left out: a cell outside the map", "left out: no fall or one over 30 s",
-		                                     "left out: the foot not below the edge", "no curtain: no hard angle", "left out: its drift", "no curtain: past the cap", "a curtain hanging free",
+		                                     "left out: the foot not below the edge", "no curtain: no hard angle", "no curtain: on a boulder (its sheet)", "left out: its drift", "no curtain: past the cap", "a curtain hanging free",
 		                                     "a curtain down a wall's face" };
 		return kind < sizeof(words) / sizeof(words[0]) ? words[kind] : "?";
 	}
@@ -2728,7 +2728,7 @@ namespace
 
 	// THE STREAM'S BUFFER, from snow_stream.h's lips, each time their list is made again (a new level). Every lip that holds together gets a curtain
 	// (MakeCurtains: as many as the card can number, the rest counted in the log); a lip that doesn't (a stretch of no length, a number that is no number, a
-	// cell outside the map, no fall or one over 30 s, a foot not below the edge, no hard angle, a drift that is none or too far) is left out and counted. Said once
+	// cell outside the map, no fall or one over 30 s, a foot not below the edge, no hard angle, a boulder at the edge, a drift that is none or too far) is left out and counted. Said once
 	void MakeStream(LPDIRECT3DDEVICE9 device, int cellsX, int cellsZ)
 	{
 		ReleaseStream();
@@ -2739,7 +2739,7 @@ namespace
 		std::vector<size_t> good;
 
 		curtainKind.assign(lips.size(), (unsigned char)kStreamLipUnknown);
-		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0, badDrift = 0;
+		int noLength = 0, notNumbers = 0, offMap = 0, noFall = 0, notBelow = 0, notHard = 0, onARock = 0, badDrift = 0;
 
 		for (size_t i = 0; i < lips.size(); i++)
 		{
@@ -2784,6 +2784,11 @@ namespace
 				notHard++;   // no hard angle there (snow_stream.h): the snow moves on the card, no curtain hangs
 				curtainKind[i] = kStreamLipNoHardAngle;
 			}
+			else if (l.onARock != 0)
+			{
+				onARock++;   // on a boulder (snow_stream.h NO VEIL ON A ROCK): its snow is the rock's sheet
+				curtainKind[i] = kStreamLipOnARock;
+			}
 			else if (IsNaN(l.drift) || !(l.drift > 0.0f && l.drift <= kStreamMostDrift))
 			{
 				badDrift++;
@@ -2808,7 +2813,7 @@ namespace
 		LogString("AvPx snow stream: " + std::to_string(lips.size()) + " lips, " + drawnAs + "; left out: " + std::to_string(notNumbers) + " with a number that is no number, "
 			+ std::to_string(noLength) + " of no length, " + std::to_string(offMap) + " with a cell outside the map (" + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + "), "
 			+ std::to_string(noFall) + " with no fall or one over 30 s, " + std::to_string(notBelow) + " with the foot not below the edge, " + std::to_string(notHard)
-			+ " not on a hard angle (the floor doesn't drop away there: no curtain), " + std::to_string(badDrift) + " with a drift that is none or over " + std::to_string((int)kStreamMostDrift) + " mm");
+			+ " not on a hard angle (the floor doesn't drop away there: no curtain), " + std::to_string(onARock) + " on a boulder (its snow is the rock's sheet: no curtain), " + std::to_string(badDrift) + " with a drift that is none or over " + std::to_string((int)kStreamMostDrift) + " mm");
 
 		// THE LONGEST FALLS THAT HAVE A STREAM (at most 6), and where they are, so a run can stand beside one and watch it: the edge's two ends, its way out
 		// over the drop, the ground's y at its foot and how long the fall takes
@@ -2992,7 +2997,7 @@ namespace
 				LogString("AvPx snow stream: near fall " + std::to_string(k + 1) + ": " + std::to_string(l.fallSeconds) + " s, a drop of " + std::to_string((int)(l.footY - middleY)) +
 				          " mm; the edge from " + std::to_string((int)l.ax) + " " + std::to_string((int)l.ay) + " " + std::to_string((int)l.az) + " to " + std::to_string((int)l.bx) + " " +
 				          std::to_string((int)l.by) + " " + std::to_string((int)l.bz) + ", out " + std::to_string((int)(l.outX * 100.0f)) + "," + std::to_string((int)(l.outZ * 100.0f)) +
-				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY) + (l.dropsAway == 1 ? "; a hard angle: it streams" : "; no hard angle: no curtain"));
+				          " (percent, x and z), the ground at its foot at y " + std::to_string((int)l.footY) + (l.dropsAway != 1 ? "; no hard angle: no curtain" : (l.onARock != 0 ? "; a hard angle on a boulder: no curtain" : "; a hard angle: it streams")));
 			}
 
 			// and THE LIPS NEAR THE EYE (within 8 m, the nearest 24): what became of each, so a run that stands at a veil can say why a stretch of an edge has

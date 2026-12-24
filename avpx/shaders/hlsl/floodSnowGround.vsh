@@ -143,6 +143,12 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     }
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
+    // THE OFFSET OFF THE FLOOR ALONG ITS OWN NORMAL (ours, 2026-12-23, for the rock: a face near upright). The corner lies GroundRead.y over its floor straight up y (the
+    // CPU's kLiftOffFloor): on a face near upright that is a fraction of a millimetre off it, and the snow z-fights with the face. The normal is the floor's: its
+    // change of y over a metre along x and z (Down, mm) read as a slope; y grows down, so the open side is -1 in y. The offset's length stays GroundRead.y: what is added
+    // here is the difference to the straight up one, and on a flat floor (Down 0) that is nothing, so a flat floor is exactly as it was
+    float3 openSide = normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f));
+    place += GroundRead.y * (openSide + float3(0.0f, 1.0f, 0.0f));
     // AGAINST Z-FIGHTING FAR AWAY: the card's depth is coarser the farther it looks, so a snow layer a few mm over the level's face flickered with it in
     // the distance. The corner is drawn pulled toward the eye by a thousandth of its distance (10 cm at 100 m, half a mm at 50 cm): only where it is
     // drawn, not where it is lit (World below is the true place).

@@ -36,7 +36,14 @@ struct AvPxSnowStreamLip
 	int lowCell;            // the low cell, where the snow lands: the card's depth there is the landing's snow
 	int dropsAway;          // 1: a HARD ANGLE, the floor really drops away at the stretch (AvPxBuildUp_DropsAway, or a lip found past closed cells): only these get a curtain
 	float drift;            // mm the fall drifts out over the drop, along (outX, outZ); it lands there (kAvPxSnowStreamDrift, or more past a flared side)
+	int onARock;            // 1: a boulder's face lies within kAvPxSnowStreamRockReach of the edge (NO VEIL ON A ROCK, below): no curtain
 };
+
+// NO VEIL ON A ROCK (ours, 2026-12-23). A boulder's snow is one sheet from its top over its rim down to its foot (avpx_weather_buildup.h THE ROCK): the snow that
+// leaves an edge onto a boulder's face slides down it as that sheet, so a veil of dust falling in front of it would show the same snow twice. A lip whose edge,
+// or whose high cell's own ground, lies within this many mm of a listed rock face (in all three directions) gets no curtain. A cliff's faces are walls and are
+// not listed, so the veil off a cliff's top stays
+static const float kAvPxSnowStreamRockReach = 400.0f;
 
 // HOW FAR THE FALL DRIFTS OUT over an ordinary drop (mm, ours). Off a top whose sides flare out under it (a lip found past closed cells,
 // avpx_weather_buildup.h kAvPxLipReach) it drifts as far as the cell it lands in, so it falls clear of the sides, not through them

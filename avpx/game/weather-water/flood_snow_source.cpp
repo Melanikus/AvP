@@ -4,12 +4,14 @@
 // checking that each array holds every cell it claims to (a level is hostile input). The maps are read here, never written.
 #include "3dc.h"
 #include "inline.h"
+#include "logstring.h"
 #include "flood_snow_view.h"
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"
 #include "snow_area.h"
 #include "water_cover_area.h"   // the water's sheets, made from today's two grounds
 
+#include <string>
 #include <vector>
 
 namespace
@@ -179,6 +181,41 @@ const FloodSnowSource *FloodSnow_Source()
 			v.sheetY = sheetStore[i].y.data();
 			v.sky = sheetStore[i].sky.data();
 		}
+	}
+
+	// THE ROCK (ours, 2026-12-23): its faces go in after the build-up's floors, as floors of the cut and the ground, with module -1 (in no map's cells: a cell's
+	// ground is always one of the build-up's floors, and a rock is never one). Past the floors' cap the rest are left out, counted
+	size_t rocksTaken = 0;
+
+	for (size_t i = 0; i < AvPxBuildUpRocks.size() && floorViews.size() < (size_t)kFloodSnowMostFloors; i++)
+	{
+		const AvPxBuildUpRock &r = AvPxBuildUpRocks[i];
+		FloodSnowFloorView v;
+
+		v.module = -1;
+		v.corners = r.corners;
+		v.faceX = r.faceX;
+		v.faceY = r.faceY;
+		v.faceZ = r.faceZ;
+
+		for (int k = 0; k < kFloodSnowMostCorners; k++)
+		{
+			v.x[k] = r.x[k];
+			v.y[k] = r.y[k];
+			v.z[k] = r.z[k];
+		}
+
+		floorViews.push_back(v);
+		rocksTaken++;
+	}
+
+	// (said once a level: the rocks are made once, and this view is made again every time it is asked for)
+	static const AvPxBuildUpRock *saidFor = nullptr;
+
+	if (AvPxBuildUpRocks.size() > rocksTaken && saidFor != AvPxBuildUpRocks.data())
+	{
+		saidFor = AvPxBuildUpRocks.data();
+		LogString("AvPx snow: " + std::to_string(AvPxBuildUpRocks.size() - rocksTaken) + " rock faces left out of the cut's floors, as the floors' cap of " + std::to_string(kFloodSnowMostFloors) + " is reached");
 	}
 
 	edgeViews.clear();
