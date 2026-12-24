@@ -1,4 +1,6 @@
-// star_globe_data.cpp: see star_globe_data.h. Written 2026-12-15 for the AvP port; every sum here was star_globe.cpp's (written 2026-12-08), moved so that OpenGL draws the same globe.
+// star_globe_data.cpp: the numbers of the star globe (see star_globe_data.h).
+//
+// WHAT IT IS FOR. The sums here were the Direct3D 9 globe's own; they are moved so that OpenGL draws the same globe. READ FIRST: StarGlobeData::Make.
 
 #include "star_globe_data.h"
 
@@ -7,6 +9,7 @@
 
 #include <math.h>
 
+// The globe's own constants and the noise's mix, private to this file.
 namespace
 {
 	// THE GLOBE'S SIZE: kGlobeRows bands from pole to pole, each cut into kGlobeColumns faces round, two triangles each. Enough that its
@@ -54,6 +57,7 @@ namespace
 	}
 }
 
+// The red, green and blue (0 to 255) of each of the Kinds picture's texels, from the game's table of star kinds (star_system.h). Writes 16 rows of 3.
 void StarGlobeData::KindsColours(uint8_t out[kKindsAcross][3])
 {
 	for (int at = 0; at < kKindsAcross; at++)
@@ -66,6 +70,8 @@ void StarGlobeData::KindsColours(uint8_t out[kKindsAcross][3])
 	}
 }
 
+// The noise volume's bytes, one for each of the 32 x 32 x 32 texels, from a fixed seed and the texel's own place (the same on every run and every card).
+// `out` must hold kNoiseBytes bytes.
 void StarGlobeData::NoiseBytes(uint8_t *out)
 {
 	for (int z = 0; z < kNoiseTexels; z++)
@@ -88,6 +94,9 @@ void StarGlobeData::CloudsAt(unsigned int seed, float out[3])
 	out[2] = (float)((seed >> 20) & 1023u) / 1024.0f * (float)kNoiseTexels;
 }
 
+// The drawing for a view: the globe's faces, turned into the eye's view at a radius between the projection's nearest and farthest, the numbers the pixel
+// shader is given, the clouds' place from the seed, and how the faces turn on the screen (for culling). False, with nothing promised of `out`, when the view or
+// the projection cannot give a globe.
 bool StarGlobeData::Make(unsigned int seed, float const view[12], float p11, float p22, float p33, float p43, unsigned int viewportHeight, Drawing *out)
 {
 	if (!out || !view)

@@ -1,18 +1,17 @@
-// THE PICTURE A PLANET OR A MOON OF NO TYPE WEARS: the picture of the type nearest to it, by its size and its colour. Written 2026-12-14 for
-// the AvP port.
+// star_picture_nearest.h: the picture a planet or a moon of no type wears: the picture of the type nearest to it, by its size and its colour.
 //
-// WHY: a level's planets and moons each have a picture name in their record (star_system.h, the body's picture field), and the editor puts
-// one there when a type is picked. A body whose field is empty (every level made before the pictures, and any body whose type was never set)
-// would be drawn in its one colour. Asked that day what such a body should do, the pick, relayed: "Pick a picture by itself". So it wears the
-// picture of the type it looks most like, picked again each time it is drawn, and its record is never changed for it: the level stays exactly
-// as it was saved until a type is set by hand.
+// WHAT IT IS FOR. A level's planets and moons each have a picture name in their record (star_system.h, the body's picture field), and the editor puts one
+// there when a type is picked. A body whose field is empty (every level made before the pictures, and any body whose type was never set) would be drawn in
+// its one colour. So it wears the picture of the type it looks most like, picked again each time it is drawn, and its record is never changed for it: the
+// level stays exactly as it was saved until a type is set by hand. This is also where a picture name read from a level is held to the names of the
+// pictures the game ships (ONLY OUR OWN NAMES, below).
 //
-// ONE FUNCTION FOR BOTH: the game's sky (sun_light.cpp) and the editor's Sky Map (its balls and its ground inset) ask this same function, so
-// a body wears the same picture in both.
+// ONE FUNCTION FOR BOTH: the game's sky (sun_light.cpp) and the editor's Sky Map (its balls and its ground inset) ask this same function, so a body wears
+// the same picture in both.
 //
-// THE TYPES: the nine of the editor's Edit form that have a picture the game ships (graphics/AvPx/planets/<name>.dds), with the size and
-// colour that form gives each type (star_edit.cpp's looks, the same numbers). Planets are matched only to planets' types, moons only to
-// moons'. A NEW TYPE WITH A SHIPPED PICTURE IS ONE ROW HERE.
+// THE TYPES: the nine of the editor's Edit form that have a picture the game ships (graphics/AvPx/planets/<name>.dds), with the size and colour that form
+// gives each type (star_edit.cpp's looks, the same numbers). Planets are matched only to planets' types, moons only to moons'. A NEW TYPE WITH A SHIPPED
+// PICTURE IS ONE ROW HERE.
 //
 // ONLY OUR OWN NAMES (Tao 3): a level is a file anyone could have made, so a picture name read from one never becomes a path. It only
 // SELECTS one of the names below, the pictures the game ships; the path is made from our own copy of that name (planet_picture_file.h
@@ -21,8 +20,8 @@
 //
 // HOW NEAR: for each type, how far its colour is (each of red, green and blue, as a share of 255, squared and added) plus how far its size
 // is (the size over the type's, as a power of two, halved, then squared: 4 times as wide or a quarter as wide counts 1). The smallest wins;
-// on a tie the first in the list. The halving and the sum are ours (2026-12-14), picked so that size tells a giant from a rocky world of the
-// same colour and colour tells the rest apart. A body with no colour (black) still gets the nearest.
+// on a tie the first in the list. The halving and the sum are picked so that size tells a giant from a rocky world of the same colour and colour tells the
+// rest apart. A body with no colour (black) still gets the nearest.
 
 #ifndef STAR_PICTURE_NEAREST_H
 #define STAR_PICTURE_NEAREST_H
@@ -32,9 +31,10 @@
 
 #include "star_system.h"
 
+// Everything about the picture a body wears is in this namespace: the names of the pictures the game ships, the types, and the two functions. No game state.
 namespace StarPictureNearest
 {
-	// Every picture the game ships, graphics/AvPx/planets/<name>.dds, 512 x 256 (the size picked 2026-12-14), one line each
+	// Every picture the game ships, graphics/AvPx/planets/<name>.dds, 512 x 256, one line each. The only names ever used as a picture's name.
 	char const *const kShippedNames[] =
 	{
 		// the planets' types (the editor's kPlanetLooks)
@@ -110,6 +110,7 @@ namespace StarPictureNearest
 		return 0;
 	}
 
+	// A type of planet or moon that has a shipped picture, and the size and colour the editor gives it.
 	struct Type
 	{
 		char const *picture;   // its file's name, graphics/AvPx/planets/<picture>.dds, a good name (StarSystem::PictureNameIsGood)

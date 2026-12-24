@@ -1,8 +1,9 @@
-// star_globe_data.h: THE NUMBERS OF THE STAR GLOBE, the same for every renderer. Written 2026-12-15 for the AvP port.
+// star_globe_data.h: the numbers of the star globe, the same for every renderer.
 //
-// The globe of stars and gas clouds round a star system (star_globe.h; shaders/starGlobe.psh says how its stars and clouds are made) is drawn by Direct3D 9 (star_globe.cpp) and by OpenGL
-// (render_gl_star_globe.cpp). What is not the card's is here once, so the two cannot drift apart: the colours of the star kinds, the noise the clouds are made from, where in it a
-// system's clouds are, and the globe's own faces, turned into the eye's view, with the numbers the pixel shader is given. Nothing here reads anything but what it is given.
+// WHAT IT IS FOR. The globe of stars and gas clouds round a star system (star_globe.h; shaders/starGlobe.psh says how its stars and clouds are made) is
+// drawn by Direct3D 9 (star_globe.cpp) and by OpenGL (render_gl_star_globe.cpp). What is not the card's is here once, so the two cannot drift apart: the
+// colours of the star kinds, the noise the clouds are made from, where in it a system's clouds are, and the globe's own faces, turned into the eye's view,
+// with the numbers the pixel shader is given. Nothing here reads anything but what it is given. READ FIRST: Make.
 #pragma once
 
 #include <stddef.h>
@@ -10,12 +11,13 @@
 
 #include <vector>
 
+// Everything about the globe's numbers is in this namespace. No game state; nothing is drawn.
 namespace StarGlobeData
 {
-	// The star kinds' colours: the Kinds picture's texels, each kind in as many as how often it comes (starGlobe.psh kKindsAcross)
+	// kKindsAcross: texels. The star kinds' colours: the Kinds picture's texels, each kind in as many as how often it comes (starGlobe.psh kKindsAcross)
 	int const kKindsAcross = 16;
 
-	// The noise volume's size each way, and its bytes: one a texel, the texel at (x, y, z) at (z * kNoiseTexels + y) * kNoiseTexels + x
+	// The noise volume's size each way (kNoiseTexels, texels) and its bytes (kNoiseBytes): one a texel, the texel at (x, y, z) at (z * kNoiseTexels + y) * kNoiseTexels + x
 	int const kNoiseTexels = 32;
 	size_t const kNoiseBytes = (size_t)kNoiseTexels * (size_t)kNoiseTexels * (size_t)kNoiseTexels;
 
@@ -28,7 +30,7 @@ namespace StarGlobeData
 	// Where in the noise a system's clouds are, in texels, from the system's number's bits: three numbers, each 0 to under kNoiseTexels
 	void CloudsAt(unsigned int seed, float out[3]);
 
-	// One drawing's numbers
+	// One drawing's numbers: what a renderer needs for one frame of the globe. Made by Make.
 	struct Drawing
 	{
 		std::vector<float> corners;   // the globe's triangles, three corners each, x, y and z of each in the eye's view
