@@ -228,6 +228,36 @@ int main()
 			"cut 1 material 1 floors 1 clear 20 mirror -1 shake -1 wave -1 line 1 under 0 fog 0 balls 0");
 	}
 
+	printf("a launch word wins on EVERY level, not only the first\n");
+	{
+		// three levels in turn with the same words given once at launch: a level that floods, a level with a record of another look, a level with no record. The word (the cut said no, the
+		// fog said off) holds in each; the switches no word set follow each level's own record
+		Look launch;
+		Given given;
+
+		given.word[WeatherLook::kCover] = true;        // -rendersnowcover=map: the cut stays off
+		given.word[WeatherLook::kHeightFog] = true;    // the fog word given, its value (off) kept
+		Settings flood = Flood();
+		Settings fogged;
+
+		flood.heightFog = 1;
+		fogged.heightFog = 1;
+		fogged.edgeLine = 1;
+
+		Row("level 1, a flood whose record asks for fog: the words keep the cut off and the fog off, the rest of the flood is the record's", launch, given, true, flood, WeatherSettings::kRain, "cut 0 material 1 floors 1 clear -1 mirror -1 shake -1 wave -1 line 0 under 1 fog 0 balls 1");
+		Row("level 2, a record with fog and the edge line: the fog word still wins, the edge line is the record's", launch, given, true, fogged, WeatherSettings::kNone, "cut 0 material 0 floors 0 clear -1 mirror -1 shake -1 wave -1 line 1 under 1 fog 0 balls 1");
+		Row("level 3, no record: the launch look again", launch, given, false, Settings(), WeatherSettings::kNone, own);
+		Row("level 4, a flood again after all that: as level 1", launch, given, true, flood, WeatherSettings::kRain, "cut 0 material 1 floors 1 clear -1 mirror -1 shake -1 wave -1 line 0 under 1 fog 0 balls 1");
+
+		// the game's side of it: the given words and the launch look are kept for the run and never cleared or taken again, and every level's start puts the looks
+		std::string const switches = TextOf("avpx/game/weather-water/weather_look_switches.h");
+		std::string const game = TextOf("avpx/game/main/game.cpp");
+
+		Check(CountOf(switches, ".word[which] = true;") == 1 && CountOf(switches, "word[which] = false") == 0 && CountOf(switches, "AvPxLook_GivenWords() = ") == 0 && CountOf(switches, "AvPxLook_Launch() = ") == 0 && CountOf(switches, "launch.taken = true;") == 1 && CountOf(switches, "taken = false") == 1 && CountOf(switches, "if (launch.taken)") == 1,
+			"the given words are only ever set, never cleared; the launch look is taken once, then kept");
+		Check(CountOf(game, "AvPxLook_Put();") == 1, "game.cpp puts the looks at every level's start (it is the level's start function, not a first-level one)");
+	}
+
 	printf("nothing carries over from the last level\n");
 	{
 		Look const first = WeatherLook::Made(none, nothing, true, Flood(), WeatherSettings::kRain);

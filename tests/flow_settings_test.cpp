@@ -361,6 +361,18 @@ int main()
 		Check(!Read(out, length).read, "a door with no name is written, and the reader leaves it out: the editor's own check comes first");
 	}
 
+	printf("two items, one door\n");
+	{
+		int a = 0, b = 0;
+		std::vector<const void *> taken;
+
+		Check(DoorTaken(&taken, &a) && taken.size() == 1, "the first item for a door takes it");
+		Check(!DoorTaken(&taken, &a) && taken.size() == 1, "a second item for the same door is left out, and the door is noted once");
+		Check(DoorTaken(&taken, &b) && taken.size() == 2, "an item for another door takes that door");
+		Check(!DoorTaken(&taken, nullptr) && !DoorTaken(nullptr, &a), "no door, or nowhere to note one: never taken");
+		Check(!DoorTaken(&taken, &b) && !DoorTaken(&taken, &a) && taken.size() == 2, "each door is taken once however many items name it, in any order");
+	}
+
 	printf("the field table: one row walks it\n");
 	{
 		bool places = true, ranges = true, keys = true, none = true;
@@ -429,6 +441,7 @@ int main()
 		std::string const rules = TextOf("avpx/game/levels/avpx_data_rules.cpp");
 
 		Check(CountOf(projload, "case 'L': TakeFlow(level, file, found.record, found.item, found.body, found.bytes); break;") == 1, "projload.cpp gives each item of the walk to TakeFlow, with the level's own list");
+		Check(CountOf(projload, "FlowSettings::DoorTaken(&levelFlowDoors, door)") == 1 && CountOf(projload, "levelFlowDoors.clear();") == 1 && CountOf(projload, "this door has its item already") == 1, "projload.cpp leaves out a second item for a door that has one, says so, and forgets the doors with the level");
 		Check(CountOf(projload, "levelFlow.clear();") == 1 && CountOf(projload, "levelFlow.push_back(placed);") == 1, "projload.cpp keeps an item once it is read and its door or switch looked for, and lets them all go with the level");
 		Check(CountOf(projload, "FlowSettings::Read(reinterpret_cast<const unsigned char *>(body), bytes)") == 1 && CountOf(projload, "FlowSettings::MostOf(kind)") >= 2, "projload.cpp reads an item only through FlowSettings::Read, and holds each kind to the game's most");
 		Check(CountOf(rules, "!memcmp(here, \"AVPXFLOW\", 8)") == 1 && CountOf(rules, "one.kind == 'P' || one.kind == 'L'") == 1, "the walk knows AVPXFLOW as kind L and unpacks it as one record per kind");

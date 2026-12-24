@@ -27,7 +27,10 @@
 //   28 starts, 32 after, 36 by index, 40 by name (64) as a breach's.
 // A DOOR THAT HOLDS WATER (kind 3; 80 bytes): 8 door index, 12 door name (64): the door; 76 holds: 1 keeps the water back while shut and lets it through when it opens or is
 //   destroyed, 0 the water passes it as if it were not there. A door with no item keeps the game's own rule.
-// A place is whole numbers in the level's units and frame, as a placed object's, before the level's scale, held within +-kFarthest before any sum is made with it.
+// A place is whole numbers in the level's units and frame, as a placed object's, before the level's scale. THE RANGE A PLACE IS HELD TO is a FIXED number, +-kFarthest (2^24, 16,777,216 units),
+// the same one every AVPXDATA record holds its places to (avpx_data_rules.h kFarthest: so that no width, area or count made from two places can pass 32 bits), and NOT the level's own box:
+// this header knows no level. Whether a place lies inside the level's own box is the game's to ask once it has the level (and a place outside every module simply finds no water).
+// Two items that name the SAME door (the same object of the level): the first is kept, the second is left out and the log says so (projload.cpp TakeFlow; DoorTaken below).
 //
 // HOSTILE BYTES (Tao 3): an item is LEFT OUT WHOLE when it is too short for its version and kind (8 bytes), its layout is 0, its breaking number is newer than this game knows, its kind is not 1 to 3, or
 // a number it cannot do without is out of its range (a breach's or a drain's place, a breach's rate, a door's name). Any other number out of its range, or cut off by the item's end,
@@ -40,6 +43,7 @@
 #include <string.h>
 
 #include <string>
+#include <vector>
 
 namespace FlowSettings
 {
@@ -151,6 +155,27 @@ namespace FlowSettings
 	inline int NameAt(int kind)
 	{
 		return kind == kBreach ? 52 : (kind == kDrain ? 40 : (kind == kDoor ? 12 : 0));
+	}
+
+	// TWO ITEMS, ONE DOOR: the objects (any address that names one object of the level) the kept door items have taken already. True, and the object noted, when this door is new; false when an
+	// item has it already, and then the later item is left out. No object (null) is never taken: the caller leaves that item out before asking
+	inline bool DoorTaken(std::vector<const void *> *taken, const void *door)
+	{
+		if (!taken || !door)
+		{
+			return false;
+		}
+
+		for (const void *one : *taken)
+		{
+			if (one == door)
+			{
+				return false;
+			}
+		}
+
+		taken->push_back(door);
+		return true;
 	}
 
 	inline int32_t NumberAt(const unsigned char *body, int at)

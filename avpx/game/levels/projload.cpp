@@ -4915,6 +4915,7 @@ static SunSettings::Settings levelSun;
 static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
 static WeatherSettings::Settings levelWeather;   // its settings, as WeatherSettings::Read gave them (AvPxData_WeatherRecord)
 static std::vector<FlowSettings::Item> levelFlow;   // the water's placed things the level's AVPXFLOW gave, in the file's order (TakeFlow; AvPxData_FlowItems)
+static std::vector<const void *> levelFlowDoors;   // the doors those items took (FlowSettings::DoorTaken): a second item for the same door is left out
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
@@ -5016,6 +5017,12 @@ static void TakeFlow(RIFFHANDLE level, char const *file, int record, int item, c
 		if (!door)
 		{
 			LeftOut(file, record, what, "the door " + std::to_string(placed.doorIndex) + " \"" + AvPxRules::Plain(placed.doorName.c_str(), (int)placed.doorName.size()) + "\": " + (why.empty() ? std::string("no door of this map has its number") : why));
+			return;
+		}
+
+		if (!FlowSettings::DoorTaken(&levelFlowDoors, door))
+		{
+			LeftOut(file, record, what, "this door has its item already (the first item for a door is kept)");
 			return;
 		}
 	}
@@ -5468,6 +5475,7 @@ void AvPxData_ForgetLevel()
 	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
 	levelWeather = WeatherSettings::Settings();
 	levelFlow.clear();          // and its water's placed things (TakeFlow reads the next one's)
+	levelFlowDoors.clear();
 	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
