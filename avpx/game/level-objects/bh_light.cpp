@@ -1151,6 +1151,6 @@ void SaveStrategy_PlacedLight(STRATEGYBLOCK* sbPtr)
 	COPYELEMENT_SAVE(flicker_timer);
 
 	block->integrity = sbPtr->integrity;
-	block->SBDamageBlock = sbPtr->SBDamageBlock;
+	Save_PutDamageBlock(&block->SBDamageBlock, &sbPtr->SBDamageBlock);   // member by member: no bit that isn't one reaches the file (save_checks.h, added 2026-12-22 for the AvP port)
 
 }

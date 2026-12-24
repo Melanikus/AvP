@@ -29,9 +29,10 @@ after another.
   Do not remove a check to make a file load; a record that fails is left out and the log says why.
 - **Saving is made safe in small headers.** `save_file_write.h` writes a new save beside the old one and swaps them only when
   all of it is written. `save_file_read.h` reads a save with its size checked. `save_level_record.h` stops a save being loaded
-  onto another level, and `save_layout.h` stops a save made by a different kind of build being loaded half way.
-- **A save is the game's records as they sit in memory.** Changing the layout of a saved record changes the file, so read
-  `save_layout.h` first.
+  onto another level, and `save_layout_map.h` makes the file the same on every build: the saved blocks are rewritten in one layout (the Windows 32-bit one).
+- **A save is the game's records, in the Windows 32-bit layout.** The blocks are built in each build's own layout and rewritten in that one as the save is
+  packed, and back as it is read (`save_layout_map.h`, `save_layout_convert.h`). A saved record that changes its layout, or holds a pointer or a long, needs its
+  map there: read `save_layout_map.h` first.
 - **AVPXDATA does not change how an older game reads the level.** A game that does not know the chunk keeps it as plain bytes,
   so one level file can be played with and without the additions. Bad AVPXDATA never stops a level: the record is left out.
 - **Level names and lists.** `level_lists.h` says what each place on the multiplayer level row means, `level_kind.h` tells a

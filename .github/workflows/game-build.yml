@@ -11,15 +11,23 @@
 # THE OTHER BUILDS (added 2026-12-18). The game is built for four more cases here, so that none of them can stop building unnoticed: with OpenGL on
 # Windows (AvPGL.vcxproj, which AvP.sln doesn't hold), and on Linux with OpenGL and without a window (avp_gl and avp_headless), 32-bit and 64-bit.
 # They BUILD, and the Linux jobs also run the OpenGL and X11 tests of tests/linux on Mesa's software OpenGL and a virtual screen; nothing runs the game itself,
-# and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). Each is its own check and none is required yet; one becomes required once it has been green twice. The Linux builds take what the Windows job fetched and checked,
-# the pinned sources and the headers of the libraries we patch, and use no network of their own except the operating system's packages.
+# and the Windows OpenGL tests are not run in CI at all (no card on GitHub's machines). The Linux ones are checks of their own, not required yet, and one becomes required once it has been green twice; the Windows OpenGL program is, since 2026-12-22, a step of the required "Build the game" (below). The Linux builds make the pinned sources,
+# the headers of the libraries we patch and the licences themselves, from the same portfiles the Windows build reads, each archive's SHA-512 checked before
+# anything reads it (cmake/linux_pinned_inputs.cmake), so they don't wait for the Windows job (since 2026-12-22); beyond those archives they use no network
+# but the operating system's packages. A job of its own compares what they make with what the Windows job makes, file by file.
 #
 # THE 64-BIT LIBRARIES (added 2026-12-18 for the AvP port, AvP issue #471): vcpkg's libraries for the 64-bit game (x64-windows) are built here too, by the
 # very line build.yml's test build keeps them with, so a pull request that stops them building fails here, before a test build needs them. Here they are
-# only built and listed, never kept. Their own job, so the required check takes no longer; not required yet, like the builds above.
+# only built and listed, never kept. Not required yet, like the builds above.
 #
 # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471): the Direct3D and OpenGL programs built for x64, the Direct3D one
 # packaged and checked as a release would check it. Its own job, not required yet (build-the-64-bit-game below says what it checks).
+#
+# TWO WINDOWS MACHINES, NOT FOUR (2026-12-22, for the AvP port). Every Windows job installs the compiler and builds vcpkg's libraries from source before
+# anything else, and that is most of its time. The 32-bit OpenGL program is now built at the end of "Build the game", from the libraries and the build that
+# job has just made, and the 64-bit libraries at the start of "Build the 64-bit game", which builds them anyway. They were checks of their own ("Build the
+# Windows OpenGL program" and "Build the 64-bit libraries"); now they are steps of these two jobs, and a step of theirs that fails fails its job, under the
+# step's own name. So the 32-bit OpenGL program now has to build for the required check "Build the game" to pass.
 name: Game build
 
 on:
@@ -33,7 +41,7 @@ permissions:
   contents: read
 
 jobs:
-  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the four Windows jobs below skip when it did (and the Linux ones that need the first of them with it), and the required check "Build the game" is then read from the pull request's own run: tools/check-release.ps1 takes the same proof.
+  # WAS THIS EXACT CODE ALREADY PROVEN BY ITS PULL REQUEST? (added 2026-12-21 for the AvP port.) On a push to avpx_main the two Windows jobs below skip when it did (and the Linux ones with them, on the same condition), and the required check "Build the game" is then read from the pull request's own run: tools/check-release.ps1 takes the same proof.
   # tools/ci-proven.sh says it, from GitHub's own records, and ONLY ON A PUSH to the branch (a pull request, the nightly run and a run by hand are never proven). Anything but "proven" (GitHub not answering,
   # a tree that differs, a head that did not hold the branch, a check of the head that is not a success) means every job runs, as before: nothing is skipped on doubt. The line it prints goes to this run's
   # summary either way, so the run's page says why the jobs below ran or skipped.
@@ -64,7 +72,7 @@ jobs:
           proven=false
           answer="not proven: this is not a push to avpx_main"
           if [ "$EVENT" = "push" ]; then
-            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Build the game' 'Build the Windows OpenGL program' 'Build the 64-bit libraries' 'Build the 64-bit game'); then
+            if answer=$(bash tools/ci-proven.sh "$REPOSITORY" "$COMMIT" avpx_main 'Build the game' 'Build the 64-bit game'); then
               proven=true
               set -- $answer
               answer="proven by PR #$3, head $2: every check below that this run skips was a success there"
@@ -99,6 +107,7 @@ jobs:
 
       # -LinuxInputsFolder: what the Linux builds need from this one, left in pinned-sources (the step that keeps it says what)
       - name: Build the game and make its package
+        id: build
         shell: pwsh
         run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package" -LinuxInputsFolder "$env:RUNNER_TEMP\pinned-sources"
 
@@ -119,10 +128,11 @@ jobs:
             projects/windows/Win32/Release/*.map
           if-no-files-found: error
 
-      # What the Linux builds need and the Windows build has just fetched and built, left in pinned-sources by the build step's -LinuxInputsFolder
+      # What the Linux builds need, as the Windows build has just fetched and built it, left in pinned-sources by the build step's -LinuxInputsFolder
       # (tools/build-and-package.ps1, which release.yml runs the same way): the three pinned archives vcpkg downloaded (OpenAL Soft, fmt and fmt's patch;
       # cmake/openal_soft.cmake checks each one's SHA-512 against the portfiles again), and the headers of the three libraries we patch, as they are after our patches
-      # (ENet, ML-DSA, ML-KEM). Headers and source archives only: nothing compiled. They are kept for one day, for the Linux jobs of this run.
+      # (ENet, ML-DSA, ML-KEM). Headers and source archives only: nothing compiled. They are kept for one day. Since 2026-12-22 the Linux jobs make their own
+      # (cmake/linux_pinned_inputs.cmake) and don't wait for these: the job linux-inputs-are-the-windows-ones compares the two, file by file.
       - name: Keep the pinned sources and headers for the Linux builds
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -131,8 +141,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # The licence texts this package was made with (its licences folder, OpenAL Soft's source with it), for the Linux package of this run: it takes the
-      # ones of the libraries it holds from here, so both packages give the same texts from the same files. Text and source archives only. Kept one day.
+      # The licence texts this package was made with (its licences folder, OpenAL Soft's source with it). The Linux package makes the ones of the libraries
+      # it holds from the same files (cmake/linux_pinned_inputs.cmake), and the job linux-inputs-are-the-windows-ones compares them with these, file by file, so
+      # both packages give the same texts. Text and source archives only. Kept one day.
       - name: Keep the licences for the Linux package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -150,42 +161,15 @@ jobs:
           ./tests/try-package.ps1 -Package "$env:RUNNER_TEMP\package\bin" -TestProgram "$env:RUNNER_TEMP\avp-tests\package_test.exe"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-  # The OpenGL program's project file is made by a tool from AvP.vcxproj and the lists the Linux build uses (tools/make-avpgl-vcxproj.js, which says why),
-  # and has to be what the tool makes: a project that fell behind the lists would leave a file out of the Windows OpenGL program with nothing to say so.
-  check-the-opengl-project:
-    name: The OpenGL project is what its tool makes
-    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the checks
-    timeout-minutes: 10
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check projects/windows/AvPGL.vcxproj
-        run: node tools/make-avpgl-vcxproj.js --check
-
-  # The Windows program that draws with OpenGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
-  # builds. The libraries come from the same script the job above runs, which builds them from source (vcpkg), so this job repeats that and is as slow. The
-  # 32-bit OpenGL program has no package; the 64-bit one has, made and checked by the 64-bit job below (tools/build-and-package.ps1 -OpenGL).
-  build-the-windows-opengl-program:
-    name: Build the Windows OpenGL program
-    needs: proven
-    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
-    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
-    timeout-minutes: 120
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The libraries and the one compiler, and the Direct3D program, by the same script as above (it is the way the libraries get built here). Its package isn't used.
-      - name: Build the libraries and the Direct3D program
-        shell: pwsh
-        run: ./tools/build-and-package.ps1 -OutFolder "$env:RUNNER_TEMP\package"
-
+      # THE WINDOWS PROGRAM THAT DRAWS WITH OPENGL (AvPxGL.exe), built beside the Direct3D one: the same compiler, the same libraries, the same switches. It only
+      # builds; the 32-bit OpenGL program has no package (the 64-bit one has, made and checked by the 64-bit job below, tools/build-and-package.ps1 -OpenGL).
+      # Moved into this job 2026-12-22 for the AvP port: it was a job of its own on a second Windows machine, which installed the compiler and built the same
+      # libraries from source and the same Direct3D program again, only to build this one project after them. Here it is built from what the build step above
+      # has just made, whenever that step succeeded, even if a check after it failed, so one run says of both programs whether they build.
+      # A failure of either of these two steps fails this job, the required check, under the step's own name (the top of this file says so).
       - name: Build the OpenGL program
+        id: opengl-build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -195,8 +179,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
 
       # What the program is, said by what it imports: the OpenGL program must import OPENGL32.dll and no Direct3D library, and the Direct3D one must import no OpenGL
-      # (that one is checked by the package step of the job above, tools/check-package-imports.ps1)
+      # (that one is checked by the package step above, tools/check-package-imports.ps1)
       - name: Check what the OpenGL program imports
+        if: ${{ !cancelled() && steps.opengl-build.outcome == 'success' }}
         shell: pwsh
         run: |
           $exe = 'projects\windows\Win32\ReleaseGL\AvPxGL.exe'
@@ -213,23 +198,20 @@ jobs:
           $direct3d = @($names | Where-Object { $_ -match '^(d3d9|d3dx9|d3dcompiler)' })
           if ($direct3d.Count -ne 0) { throw "The OpenGL program imports Direct3D: $($direct3d -join ', ')" }
 
-  # The 64-bit game's libraries, by the line build.yml's test build runs (the top of this file says why). Nothing is kept.
-  build-the-64-bit-libraries:
-    name: Build the 64-bit libraries
-    needs: proven
-    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
-    runs-on: windows-2025-vs2026   # pinned: Windows Server 2025 with Visual Studio 2026, the compiler we build with
-    # The libraries are built from source, as in the first job, so this takes a while, but it shouldn't sit forever if something hangs
-    timeout-minutes: 120
+  # The OpenGL program's project file is made by a tool from AvP.vcxproj and the lists the Linux build uses (tools/make-avpgl-vcxproj.js, which says why),
+  # and has to be what the tool makes: a project that fell behind the lists would leave a file out of the Windows OpenGL program with nothing to say so.
+  check-the-opengl-project:
+    name: The OpenGL project is what its tool makes
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the checks
+    timeout-minutes: 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Build the 64-bit libraries
-        shell: pwsh
-        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
+      - name: Check projects/windows/AvPGL.vcxproj
+        run: node tools/make-avpgl-vcxproj.js --check
 
   # THE 64-BIT GAME ON WINDOWS (added 2026-12-21 for the AvP port, AvP issue #471). The Direct3D program, AvPx.exe, is built and packaged by the
   # same script and lines as the 32-bit one, with -Platform x64. Its package is then checked as a release would check it. The OpenGL program is
@@ -249,6 +231,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # THE 64-BIT LIBRARIES, by the very line build.yml's test build keeps them with (the top of this file says why), into a folder of their own with the
+      # list of every file's hash. Nothing of it is kept. Moved into this job 2026-12-22 for the AvP port: it was a job of its own on a second Windows machine,
+      # which installed the compiler and built the same libraries from source that this job builds anyway. Built here first, from source; the two builds of
+      # the game below then take them from vcpkg's own cache on this machine. If it fails, this job fails here, under this step's name.
+      - name: Build the 64-bit libraries
+        shell: pwsh
+        run: ./tools/build-and-package.ps1 -Platform x64 -LibrariesOnly -OutFolder "$env:RUNNER_TEMP\libraries-x64"
 
       - name: Build the 64-bit game and make its package
         shell: pwsh
@@ -359,10 +349,12 @@ jobs:
 
   # The game on Linux: avp_gl (X11 and OpenGL's GLX) and avp_headless (no window), built from scratch by CMake and Ninja, 32-bit (the default: the game's files and saves
   # are the bytes of its structs, as on Windows) and 64-bit (-DAVP_64BIT=ON). It builds and links, then runs tests/linux's OpenGL and X11 tests (below). OpenAL Soft is built by the same CMake file
-  # from the pinned archive of the Windows build (cmake/openal_soft.cmake), so these jobs wait for the Windows job above, which fetched it.
+  # from the pinned archive (cmake/openal_soft.cmake), which this job fetches and checks itself (the first step below), as it does the headers of the libraries we patch.
+  # It waits for no other job but the first, so its result comes as soon as Linux has built.
   build-on-linux:
     name: Build on Linux, ${{ matrix.word }}-bit
-    needs: build-the-game
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes what is built
     timeout-minutes: 90     # the runner has few cores: OpenAL Soft and the game are about 400 files to compile
     strategy:
@@ -379,11 +371,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The pinned archives of OpenAL Soft and fmt (and fmt's patch) and the headers of the three libraries we patch (ENet, ML-DSA, ML-KEM), made here from the
+      # portfiles of vcpkg-overlay-ports: each archive is downloaded from the address its portfile names and refused unless its SHA-512 is the portfile's, before
+      # anything unpacks it, and our patches go in in the portfile's order (cmake/linux_pinned_inputs.cmake says how, and what it refuses). The licences it makes
+      # too are not used by this job.
       - name: Get the pinned sources and headers
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pinned-sources
-          path: pinned-sources
+        run: cmake -DAVP_OUT="$PWD/pinned-sources" -DAVP_LICENCES_OUT="$RUNNER_TEMP/package-licences" -P cmake/linux_pinned_inputs.cmake
 
       # What the runner's image has already is used (gcc 13, CMake, Ninja); these are what it lacks. The 32-bit program needs the 32-bit C library and X11 and GL
       # headers, from the i386 packages, and g++'s 32-bit support. libasound2-dev is the ALSA sound system's headers and library: the pinned OpenAL Soft is built with
@@ -469,7 +462,8 @@ jobs:
   # player can build the program again with their own copy of them.
   build-the-linux-64-bit-package:
     name: Make the Linux 64-bit package
-    needs: build-the-game
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}   # skipped only when the pull request proved this code (the first job); a failed first job runs it
     runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes what is built
     timeout-minutes: 90
     steps:
@@ -478,17 +472,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Get the pinned sources and headers
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pinned-sources
-          path: pinned-sources
-
-      - name: Get the licences the Windows package was made with
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package-licences
-          path: package-licences
+      # As in the job above (cmake/linux_pinned_inputs.cmake): the pinned archives and the headers of the libraries we patch, and here the licences too, the
+      # texts the Windows package carries for OpenAL Soft, fmt, ENet, SipHash and the two film libraries, with OpenAL Soft's source, made from the same files
+      # (the job after this one compares them with the Windows job's, file by file)
+      - name: Get the pinned sources, headers and licences
+        run: cmake -DAVP_OUT="$PWD/pinned-sources" -DAVP_LICENCES_OUT="$PWD/package-licences" -P cmake/linux_pinned_inputs.cmake
 
       # The whole build, package and checks are one script, tools/make-linux-package.sh, which a release runs too (release.yml): a pull request makes the package a release makes, by the same lines. It holds the
       # eleven steps this job had: the pinned packages (installed only under --install-pinned-packages), the configure and the build, the debug text kept apart, what the program is and asks for, the tests of the
@@ -496,3 +484,68 @@ jobs:
       # No --version: a pull request has none, and its ref's name (<number>/merge) has a / the script refuses there. BUILD.txt names the ref and the commit all the same.
       - name: Make the package, open it again, and check what comes out
         run: bash tools/make-linux-package.sh --install-pinned-packages --pinned-sources pinned-sources --licences package-licences --out "$RUNNER_TEMP/linux-out" --name "AvPx-${GITHUB_SHA:0:12}-linux-x86_64.tar.gz"
+
+  # THE LINUX JOBS' PINNED SOURCES ARE THE WINDOWS JOB'S (added 2026-12-22 for the AvP port). The two Linux jobs above make their pinned archives, the headers of
+  # the libraries we patch and the licences themselves (cmake/linux_pinned_inputs.cmake), from the same portfiles vcpkg reads for the Windows build, so they don't
+  # wait for it. This job proves on every run that what they make is what the Windows build has: it makes them once more here and compares them with the Windows
+  # job's, file by file. pinned-sources must hold the same files, byte for byte. Every licence file made here must be the Windows package's file of the same name
+  # (the Windows package has more: the licences of what only it carries). One file is compared without its CR characters: the triplet file beside OpenAL Soft's
+  # source, which git checks out with Windows line ends on the Windows machine and with the repository's own (LF) on Linux; its text is the same.
+  linux-inputs-are-the-windows-ones:
+    name: The Linux build's pinned sources are the Windows build's
+    needs: build-the-game
+    if: ${{ !cancelled() && needs.build-the-game.result == 'success' }}   # it compares with what that job kept, so it runs only when that job ran and succeeded
+    runs-on: ubuntu-24.04   # pinned, so a runner-image migration never changes the check
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the Windows job's pinned sources and headers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pinned-sources
+          path: windows/pinned-sources
+
+      - name: Get the licences the Windows package was made with
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-licences
+          path: windows/package-licences
+
+      - name: Make them here, and compare them with the Windows job's, file by file
+        run: |
+          set -euo pipefail
+          cmake -DAVP_OUT="$RUNNER_TEMP/linux/pinned-sources" -DAVP_LICENCES_OUT="$RUNNER_TEMP/linux/package-licences" -P cmake/linux_pinned_inputs.cmake
+          bad=0
+          # pinned-sources: the same files here and in the Windows job's
+          here=$(cd "$RUNNER_TEMP/linux/pinned-sources" && find . -type f | LC_ALL=C sort)
+          there=$(cd windows/pinned-sources && find . -type f | LC_ALL=C sort)
+          if [ "$here" != "$there" ]; then
+            echo "::error::pinned-sources holds other files here than the Windows job's (< Windows, > here)"
+            diff <(printf '%s\n' "$there") <(printf '%s\n' "$here") || true
+            bad=1
+          fi
+          # every file made here is the Windows job's file of the same name, byte for byte (the triplet file without its CRs, as the top of this job says)
+          while IFS= read -r name; do
+            mine="$RUNNER_TEMP/linux/$name"
+            theirs="windows/$name"
+            if [ ! -f "$theirs" ]; then
+              echo "::error::$name is made here, and the Windows job has no such file"
+              bad=1
+              continue
+            fi
+            case "$name" in
+              package-licences/sources/openal-soft/port/triplet-*.cmake) if cmp -s <(tr -d '\r' < "$theirs") <(tr -d '\r' < "$mine"); then same=yes; else same=no; fi ;;
+              *) if cmp -s "$theirs" "$mine"; then same=yes; else same=no; fi ;;
+            esac
+            if [ "$same" = yes ]; then
+              echo "the same: $name"
+            else
+              echo "::error::$name differs from the Windows job's"
+              bad=1
+            fi
+          done < <(cd "$RUNNER_TEMP/linux" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+          exit "$bad"

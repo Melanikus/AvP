@@ -388,6 +388,7 @@ extern void RenderGrapplingHook(void)
 **--------------------*/
 #include "savegame.h"
 
+#include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
 typedef struct grapple_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -402,6 +403,9 @@ typedef struct grapple_save_block
 	DYNAMICSBLOCK dynamics;
 }GRAPPLE_SAVE_BLOCK;
 static_assert(sizeof(GRAPPLE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 408 : 416), "GRAPPLE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 408 bytes, on every build. What differs on a 64-bit build is the dynamics block only (its collision pointer, and the padding after it).
+SAVE_LAYOUT_DYNAMICS_ONLY(Grapple, GRAPPLE_SAVE_BLOCK, 408, dynamics, 80);
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block

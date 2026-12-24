@@ -260,6 +260,15 @@ static void TestBadPlans()
 	Refused("-hudson level=invasion frames=5 machine=shared net=join save=5", kHudsonRefusedSaveInANetGame);
 	Refused("-hudson level=derelict frames=5 custommap=My_map save=5 loadat=5", kHudsonRefusedLoadAtWithoutSave);
 	Refused("-hudson level=derelict frames=5 loadat=9", kHudsonRefusedLoadAtWithoutSave);
+	// saveafterload=: a second save, that many seconds after loadat='s load, so the state a load made can be read (added 2026-12-22): it needs loadat= (and so save=),
+	// and a number of seconds from 1 to 3600, once
+	Refused("-hudson level=derelict frames=5 saveafterload=5", kHudsonRefusedSaveAfterLoadWithoutLoad);
+	Refused("-hudson level=derelict frames=5 save=5 saveafterload=5", kHudsonRefusedSaveAfterLoadWithoutLoad);
+	Refused("-hudson level=derelict frames=5 save=5 loadat=9 saveafterload=0", kHudsonRefusedSaveAfterLoadNotANumber);
+	Refused("-hudson level=derelict frames=5 save=5 loadat=9 saveafterload=-5", kHudsonRefusedSaveAfterLoadNotANumber);
+	Refused("-hudson level=derelict frames=5 save=5 loadat=9 saveafterload=3601", kHudsonRefusedSaveAfterLoadNotANumber);
+	Refused("-hudson level=derelict frames=5 save=5 loadat=9 saveafterload=x", kHudsonRefusedSaveAfterLoadNotANumber);
+	Refused("-hudson level=derelict frames=5 save=5 loadat=9 saveafterload=5 saveafterload=5", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 restartat=0", kHudsonRefusedRestartAtNotANumber);
 	Refused("-hudson level=a frames=1 restartat=3601", kHudsonRefusedRestartAtNotANumber);
 	Refused("-hudson level=a frames=1 restartat=x", kHudsonRefusedRestartAtNotANumber);
@@ -549,6 +558,9 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 restartat=3600", &plan) == 0 && plan.restartAtSeconds == 3600, "restartat= to an hour");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 restartat=20", &plan) == 0 && plan.loadAtSeconds == 9 && plan.restartAtSeconds == 20,
 			"restartat= goes with save= and loadat=");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 saveafterload=5", &plan) == 0 && plan.saveAfterLoadSeconds == 5,
+			"saveafterload= goes with save= and loadat=, and is read");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9", &plan) == 0 && plan.saveAfterLoadSeconds == 0, "without saveafterload= there is no second save");
 		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
@@ -1670,25 +1682,38 @@ static void TestTheRealGame()
 		// and then the slot's file looked at, its first block checked as the game's own loader checks it (menus.cpp, the save slots' scan); the script
 		// asks for it and keeps the save file with the run
 		std::string const saveCode = Between(watchCode, "static void SaveIfItIsTime()", "\n}\n");
+		// the slot's file is looked at in SaveSlotFileSaid, which save= and saveafterload= share (moved out of SaveIfItIsTime 2026-12-22, unchanged)
+		std::string const slotFileCode = Between(watchCode, "static const char *SaveSlotFileSaid(int slot, char *fileName, size_t fileNameSize)", "\n}\n");
+		Check(Has(saveCode, "saveSaid = SaveSlotFileSaid(0, saveFileName, sizeof(saveFileName));"), "SOURCE: save='s file is the first slot's, looked at by SaveSlotFileSaid");
 		Check(Has(watchCode, "\tSayWhereHeIsAgainIfItIsTime();\n\tSaveIfItIsTime();"), "SOURCE: save= is looked at every frame");
 		Check(Has(saveCode, "QuickSave();"), "SOURCE: and the game is asked to save as the console's QUICKSAVE asks");
 		Check(Has(saveCode, "if (SaveGameRequest != SAVELOAD_REQUEST_NONE)"), "SOURCE: and the answer is read only once the game has carried the request out");
-		Check(Has(saveCode, "std::string(path) + \".new\""), "SOURCE: and a save is written only when no <file>.new is left beside it (save_file_write.h makes that first)");
+		Check(Has(slotFileCode, "std::string(path) + \".new\""), "SOURCE: and a save is written only when no <file>.new is left beside it (save_file_write.h makes that first)");
 		Check(Has(watchCode, "fprintf(file, \"save=%s save_file=%s\\n\", saveSaid, saveFileName[0] ? saveFileName : \"none\");"), "SOURCE: the result says what came of it");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SaveAt -gt 0) { $arguments += \" save=$SaveAt\" }"), "SOURCE: the script can ask for save=");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "Copy-Item -LiteralPath $save.FullName -Destination $kept"), "SOURCE: and keeps the save file with the run");
 		// Drake's SHOULD 2 and nit on f3b96f12: "written" means a file of the game's own shape (its first block as SaveLevelHeader makes it), with no
 		// clock compared (the run's clear empties User_Profiles first, so a save there is this run's); SHOULD 1: a run that ends before save='s time
 		// says not-yet, never not-asked
-		Check(Has(saveCode, "((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0) ||") &&
-			Has(saveCode, "(block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, \"AVPSAVE1\", 8) == 0));"),
+		Check(Has(slotFileCode, "((block.header.size == sizeof(block) && strncmp(block.AvP_Save_String, \"AVPSAVE0\", 8) == 0) ||") &&
+			Has(slotFileCode, "(block.header.size == (int)sizeof(LEVEL_SAVE_BLOCK_CUSTOM) && strncmp(block.AvP_Save_String, \"AVPSAVE1\", 8) == 0));"),
 			"SOURCE: a save is written only when its first block is the game's own, a stock level's or a custom map's (AvP #419), checked as the loader checks it");
-		Check(!Has(saveCode, "CompareFileTime"), "SOURCE: and no clock is compared");
+		Check(!Has(slotFileCode, "CompareFileTime"), "SOURCE: and no clock is compared");
 		// The result names the save by its last part only, never the player's folders (their Windows user name): the game's path is written with '/', and
 		// the first version looked only for '\\', so the whole path went into hudson-result.txt (found 2026-12-01 re-proving #296)
-		Check(Has(saveCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
+		Check(Has(slotFileCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
 		Check(Has(watchCode, "static const char *saveSaid = \"not-yet\";") && !Has(watchCode, "not-asked"), "SOURCE: a run that ends before save='s time says not-yet");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
+		// saveafterload= (added 2026-12-22): looked at every frame after loadat=; a second save into the SECOND slot, its own file, never over save='s; only after a
+		// load that ended well; its file looked at as save='s is; the result says what came of it; the script asks for it and keeps its file with the run
+		std::string const afterCode = Between(watchCode, "static void SaveAfterLoadIfItIsTime()", "\n}\n");
+		Check(Has(watchCode, "\tLoadIfItIsTime();\n\tSaveAfterLoadIfItIsTime();"), "SOURCE: saveafterload= is looked at every frame, after loadat=");
+		Check(Has(afterCode, "SaveGameRequest = 1;") && !Has(afterCode, "QuickSave();"), "SOURCE: and saves into the second slot, never the first (save='s file)");
+		Check(Has(afterCode, "if (strcmp(loadSaid, \"loaded\") != 0)"), "SOURCE: and only after a load that ended well");
+		Check(Has(afterCode, "saveAfterLoadSaid = SaveSlotFileSaid(1, saveAfterLoadFileName, sizeof(saveAfterLoadFileName));"), "SOURCE: and its file is looked at as save='s is");
+		Check(Has(watchCode, "fprintf(file, \"saveafterload=%s saveafterload_file=%s\\n\", saveAfterLoadSaid, saveAfterLoadFileName[0] ? saveAfterLoadFileName : \"none\");"),
+			"SOURCE: the result says what came of it, and its file");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($SaveAfterLoad -gt 0) { $arguments += \" saveafterload=$SaveAfterLoad\" }"), "SOURCE: the script can ask for saveafterload=");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "STRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, because a restart makes it again");
 		Check(Has(Between(watchCode, "static void FollowTheNamedThing()", "\n}\n"), "\n\tSTRATEGYBLOCK const *const thing = HudsonStrategies_Find(plan.follow);"), "SOURCE: and found afresh each time, never kept from the first");
 		Check(Has(watchCode, "if (HudsonRunIsOn && (plan.walkSaid || plan.lookSunSeconds > 0) && !levelHasEnded)\n\t{\n\t\tWalkHim((PLAYER_STATUS *)playerStatus);"), "SOURCE: a walk, or a look at the sun, is the player's own input");

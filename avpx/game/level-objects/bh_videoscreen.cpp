@@ -221,6 +221,7 @@ void VideoScreenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int mult
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_checks.h"   // Save_PutDamageBlock (added 2026-12-22 for the AvP port)
 
 typedef struct video_screen_save_block
 {
@@ -277,6 +278,6 @@ void SaveStrategy_VideoScreen(STRATEGYBLOCK* sbPtr)
 	block->Indestructable = videoScreen->Indestructable;
 
 	block->integrity = sbPtr->integrity;
-	block->SBDamageBlock = sbPtr->SBDamageBlock;
+	Save_PutDamageBlock(&block->SBDamageBlock, &sbPtr->SBDamageBlock);   // member by member: no bit that isn't one reaches the file (save_checks.h, added 2026-12-22 for the AvP port)
 
 }

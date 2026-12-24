@@ -110,8 +110,10 @@ Whatever does the same in your time will serve.
 
 | Check (workflow: job) | What it proved |
 |---|---|
-| `game-build.yml`: Build the game | `tools/build-and-package.ps1` builds the game and its package from a clean copy, `tools/check-release-package.ps1` checks the package, and the package's programs are tried. |
-| `tests.yml`: Unit tests (in parts), the checks, the release checks | Every unit test passes; the test-only code stays asleep in a normal run (`tools/check-hudson-asleep.ps1`); the online-play rules hold (`tools/check-online-play.ps1`); the shaders compile. |
+| `game-build.yml`: Build the game | `tools/build-and-package.ps1` builds the game and its package from a clean copy, `tools/check-release-package.ps1` checks the package, and the package's programs are tried. The same job builds the Windows OpenGL program and checks what it imports. |
+| `game-build.yml`: Build the 64-bit game | The 64-bit libraries, then the 64-bit game and its package, built and checked the same way. |
+| `game-build.yml`: The Linux build's pinned sources are the Windows build's | The Linux builds fetch their own pinned archives (`cmake/linux_pinned_inputs.cmake`, each SHA-512-checked against its portfile before it is unpacked), and what they make is byte for byte what the Windows build has. |
+| `tests.yml`: Unit tests (the checks and the build of every test in one job, then the parts), the release checks | Every unit test passes; the test-only code stays asleep in a normal run (`tools/check-hudson-asleep.ps1`); the online-play rules hold (`tools/check-online-play.ps1`); the shaders compile. |
 | `tests.yml`: Tests under the address sanitizer | The tests pass again with every memory access checked. |
 | `snyk.yml`: Snyk Code, Snyk Open Source, the vcpkg libraries | No finding in the code, no known-vulnerable library, and the libraries scanned whenever they change. |
 | `takeouts.yml`: Take-outs (by hand) | Breaks one guarded rule at a time in a copy of the code, and checks that a test notices. |
