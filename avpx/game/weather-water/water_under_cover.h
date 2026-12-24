@@ -614,6 +614,92 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 	return true;
 }
 
+// THE GHOSTS' SOURCES (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS says what a ghost is for: where two sheets meet, the mesh of the one reads the
+// other's cell across the way in, so the two are one surface on the line). A GHOST is a cell of a sheet where that cell has NO floor, written each frame as
+// the copy of another sheet's floor at that same cell. Which one, found here once (until 2026-12-24 the card's read pass found it, for a second sheet copying
+// the first; with a sheet a floor a search over the sheets does not fit a pass): a floor of ANOTHER sheet at that cell that is a pair's PARTNER (not a fall
+// of its own: no surface is shared down a fall) of a floor of this sheet, and
+//   - is the cell's first face under the sky while that partner lies under cover: the ground under a cover reads the yard across the way in, as it always
+//     has (and the yard never reads the room: the join has one side);
+//   - or is of the same kind as its partner (both first faces, or both under cover) and on a LOWER sheet than this one: of two floors under cover that meet
+//     on different sheets, the higher sheet's reads the lower's.
+// With several, the lowest sheet's. sources: for each place (sheet x cells + cell), the place it copies, or -1. False, and the list empty, for lists that
+// are not the map's (the table is cells x sheets x 4 long, as AvPxUnderCover_LinkFloors makes it)
+inline bool AvPxUnderCover_GhostSources(int cellsX, int cellsZ, AvPxUnderCoverFloors const &floors, std::vector<int32_t> const &next, std::vector<int32_t> *sources)
+{
+	if (!sources)
+	{
+		return false;
+	}
+
+	sources->clear();
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > (long long)kAvPxUnderCoverMostCells || floors.sheets < 1 || floors.sheets > kAvPxUnderCoverMostSheets)
+	{
+		return false;
+	}
+
+	size_t const cells = (size_t)cellsX * (size_t)cellsZ, sheets = (size_t)floors.sheets;
+
+	if (floors.has.size() != sheets || floors.sky.size() != cells || next.size() != cells * sheets * (size_t)kAvPxUnderCoverWays)
+	{
+		return false;
+	}
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		if (floors.has[s].size() != cells)
+		{
+			return false;
+		}
+	}
+
+	// (whether a place is its cell's first face under the sky)
+	auto isSky = [&](size_t sheet, size_t cell) { return floors.sky[cell] >= 0 && (size_t)floors.sky[cell] == sheet; };
+
+	sources->assign(cells * sheets, kAvPxUnderCoverNone);
+
+	for (size_t s = 0; s < sheets; s++)
+	{
+		for (size_t c = 0; c < cells; c++)
+		{
+			if (floors.has[s][c] != 0)
+			{
+				continue;   // (a cell with a floor of its own on this sheet is no ghost)
+			}
+
+			for (size_t from = 0; from < sheets && (*sources)[s * cells + c] == kAvPxUnderCoverNone; from++)
+			{
+				if (from == s || floors.has[from][c] == 0)
+				{
+					continue;
+				}
+
+				for (int side = 0; side < kAvPxUnderCoverWays; side++)
+				{
+					int32_t const partner = next[(from * cells + c) * 4u + (size_t)side];
+
+					// (a partner on THIS sheet, a place of the map with a floor: the table is the level's, and read with care)
+					if (partner < 0 || (size_t)partner >= cells * sheets || (size_t)partner / cells != s || floors.has[s][(size_t)partner % cells] == 0)
+					{
+						continue;
+					}
+
+					bool const fromSky = isSky(from, c), partnerSky = isSky(s, (size_t)partner % cells);
+
+					if ((fromSky && !partnerSky) || (fromSky == partnerSky && from < s))
+					{
+						(*sources)[s * cells + c] = (int32_t)(from * cells + c);
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
 // WHICH SHEET HOLDS THE WATER ROUND A PLACE (2026-12-23, asked about in these words, relayed: "The underwater shader doesn't work indoors too"). The look under
 // the water asks the card for the pool's level where the eye is, and it asked the first sheet alone: in a room the eye lies metres under that sheet's ground
 // (the roof's top), so it found no pool and a flooded corridor looked dry from inside the water. The second sheet's water is the one round a place when the

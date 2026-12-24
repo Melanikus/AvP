@@ -474,8 +474,8 @@ int main()
 		// by the two places alone, so both makers are told the same). The older maker and the new one must give the same table and the same counts
 		unsigned seed = 20261224u;
 		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
-		int maps = 0, tablesDiffer = 0, countsDiffer = 0;
-		long long pairs = 0, across = 0, falls = 0;
+		int maps = 0, tablesDiffer = 0, countsDiffer = 0, ghostsDiffer = 0;
+		long long pairs = 0, across = 0, falls = 0, ghosts = 0;
 
 		for (int m = 0; m < 4000; m++)
 		{
@@ -530,6 +530,31 @@ int main()
 				&& older.underPastLimit == newer.underPastLimit && older.underFalls == newer.underFalls && older.fallsIn == newer.fallsIn && older.fallsOut == newer.fallsOut
 				&& older.noHeadroom == newer.noHeadroom) ? 0 : 1;
 			pairs += older.openPairs + older.openFarPairs + older.underPairs + older.crossPairs + older.underFalls + older.fallsIn + older.fallsOut;
+
+			// THE GHOSTS, as the card's read pass told them for two sheets: a cell with no ground under cover whose open ground is paired with a place of the
+			// second sheet is the second sheet's copy of that open ground; the first sheet has none. The sources found for any sheets must be those
+			std::vector<int32_t> sources;
+			bool const found = both && AvPxUnderCover_GhostSources(cellsX, cellsZ, floors, newer.next, &sources);
+			bool same = found && sources.size() == cells * 2u;
+
+			for (size_t c = 0; same && c < cells; c++)
+			{
+				bool toTheSecond = false;
+
+				for (int side = 0; side < 4; side++)
+				{
+					int32_t const to = older.next[c * 4u + (size_t)side];
+
+					toTheSecond = toTheSecond || (to >= (int32_t)cells && to < (int32_t)(cells * 2u));
+				}
+
+				bool const ghost = !has1[c] && open0[c] && toTheSecond;
+
+				same = sources[c] == kAvPxUnderCoverNone && sources[cells + c] == (ghost ? (int32_t)c : kAvPxUnderCoverNone);
+				ghosts += ghost ? 1 : 0;
+			}
+
+			ghostsDiffer += same ? 0 : 1;
 			across += older.crossPairs;
 			falls += older.underFalls + older.fallsIn + older.fallsOut;
 		}
@@ -537,6 +562,7 @@ int main()
 		Check(maps == 4000 && tablesDiffer == 0 && countsDiffer == 0, "4000 maps of two grounds a cell (" + std::to_string(pairs) + " pairs, " + std::to_string(across) + " of them ways in, " + std::to_string(falls)
 			+ " falls): the table differs on " + std::to_string(tablesDiffer) + ", a count on " + std::to_string(countsDiffer));
 		Check(pairs > 40000 && across > 2000 && falls > 2000, "and the maps have what the rule is about: pairs, ways in and falls by the thousand");
+		Check(ghostsDiffer == 0 && ghosts > 1000, "the ghosts' sources on those maps (" + std::to_string(ghosts) + " ghosts) are the ones the card's read pass told for two sheets: they differ on " + std::to_string(ghostsDiffer) + " maps");
 	}
 
 	printf("the table over any sheets: stacks of floors\n");
@@ -642,6 +668,40 @@ int main()
 		ceiling.has[1][1] = 0;
 		Check(AvPxUnderCover_LinkFloors(2, 1, ceiling, 1000.0, Clear, &links, &falls) && falls.size() == 4u && falls[0] == 1 * 2 + 0 && falls[1] == 2 * 2 + 1 && falls[2] == 2 * 2 + 0 && falls[3] == 2 * 2 + 1,
 			"with nothing between, both floors left without a partner fall onto the floor under them next door");
+
+		// THE GHOSTS' SOURCES ON STACKS. A way in: the yard's cell (first face, sheet 0) beside a room's floor (under cover, sheet 1): the room's sheet has
+		// a ghost at the yard's cell, the yard's sheet none at the room's (the join has one side)
+		{
+			AvPxUnderCoverFloors wayIn = Stack(3, { 0, 2 });
+			std::vector<int32_t> sources;
+
+			Floor(wayIn, 0, 0, 0.0f);       // the yard's cell: its first face, on sheet 0
+			Floor(wayIn, 2, 1, -3000.0f);   // the next cell: a roof, its first face, on sheet 2
+			Floor(wayIn, 1, 1, 100.0f);     // and the room's floor under it, on sheet 1, level with the yard
+			Check(AvPxUnderCover_LinkFloors(2, 1, wayIn, 1000.0, Clear, &links, &falls) && At(links, 0, 0, 0) == 1 * 2 + 1 && AvPxUnderCover_GhostSources(2, 1, wayIn, links.next, &sources)
+				&& sources.size() == 6u && sources[1 * 2 + 0] == 0 * 2 + 0 && sources[0 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 0] == kAvPxUnderCoverNone,
+				"a way in: the room's sheet has a ghost at the yard's cell, the copy of the yard; the yard's sheet has none at the room's cell (the yard never reads the room)");
+
+			// TWO FLOORS UNDER COVER THAT MEET ON DIFFERENT SHEETS (a corridor on sheet 2 meeting a hall on sheet 1): the higher sheet's reads the lower's
+			AvPxUnderCoverFloors meet = Stack(3, { 0, 0 });
+
+			Floor(meet, 0, 0, -5000.0f);
+			Floor(meet, 0, 1, -5000.0f);
+			Floor(meet, 1, 0, 0.0f);   // the hall
+			Floor(meet, 2, 1, 0.0f);   // the corridor
+			Check(AvPxUnderCover_LinkFloors(2, 1, meet, 1000.0, Clear, &links, &falls) && At(links, 1, 0, 0) == 2 * 2 + 1 && AvPxUnderCover_GhostSources(2, 1, meet, links.next, &sources)
+				&& sources[2 * 2 + 0] == 1 * 2 + 0 && sources[1 * 2 + 1] == kAvPxUnderCoverNone,
+				"two floors under cover that meet on different sheets: the higher sheet has the ghost (the corridor's sheet copies the hall's cell), the lower none");
+
+			// A FALL OF ITS OWN SHARES NO SURFACE: the atrium's galleries make no ghost
+			Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Clear, &links, &falls) && AvPxUnderCover_GhostSources(2, 1, atrium, links.next, &sources) && sources[0 * 2 + 0] == kAvPxUnderCoverNone
+				&& sources[1 * 2 + 1] == kAvPxUnderCoverNone && sources[2 * 2 + 1] == kAvPxUnderCoverNone, "a floor that only falls onto another makes no ghost there: the galleries' sheets have none at the atrium's cell");
+
+			std::vector<int32_t> shortTable(5u, -1), kept(3u, 7);
+
+			Check(!AvPxUnderCover_GhostSources(2, 1, meet, shortTable, &kept) && kept.empty() && !AvPxUnderCover_GhostSources(2, 1, meet, links.next, nullptr)
+				&& !AvPxUnderCover_GhostSources(0, 1, meet, links.next, &kept), "a table of another length, nowhere to write, a map of no cells: no sources");
+		}
 
 		// what is no stack: sizes that do not agree, nine sheets, none
 		AvPxUnderCoverFloors bad = Stack(2, { 0, 0 });
