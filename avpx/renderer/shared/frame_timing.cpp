@@ -74,7 +74,8 @@ static char const *const frameStageNames[] =
 static char const *const processorStageNames[] =
 {
 	"shapes", "locks", "drawing", "shadow pass", "present", "saving the card's settings", "starting the scene", "game", "messages", "views", "display", "menus", "finishing", "lamp beams", "log",
-	"build-up step", "the card's step", "flood and snow", "height fog", "rain", "drips", "the card's check view"
+	"build-up step", "the card's step", "flood and snow", "height fog", "rain", "drips", "the card's check view",
+	"the whole level start", "alien ways", "roof maps", "build-up maps", "sky volumes", "snow cut", "flood and snow on the card", "rain on the card", "water", "alien ways in a frame"
 };
 
 char const *FrameTiming_StageName(int stage)
@@ -98,6 +99,7 @@ static float stallMilliseconds = kStallMilliseconds;   // FrameTiming_SetStallMi
 
 static const int kMostStalls = 64;
 static const int kFirstUseTextLength = 48;
+static const int kEffectsTextLength = 400;   // the effects first used in a frame, by name (the list was cut at 48 letters, and said nothing of how many)
 
 struct StallEntry
 {
@@ -111,7 +113,8 @@ struct StallEntry
 	int texturesNew;
 	uint32_t textureBytesNew;
 	char firstNewTexture[kFirstUseTextLength];
-	char effectsNew[kFirstUseTextLength];
+	char effectsNew[kEffectsTextLength];
+	int effectsNewCount;
 	bool deviceReset;
 };
 
@@ -246,12 +249,14 @@ void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 	effectSeen[effect] = true;
 	effectsFirstUsedTotal++;
 
+	thisFrame.effectsNewCount++;
+
 	size_t const used = strlen(thisFrame.effectsNew);
 
-	if (used + 2 < (size_t)kFirstUseTextLength)
+	if (used + 2 < (size_t)kEffectsTextLength)
 	{
-		_snprintf(thisFrame.effectsNew + used, kFirstUseTextLength - 1 - used, "%s ", name);
-		thisFrame.effectsNew[kFirstUseTextLength - 1] = 0;
+		_snprintf(thisFrame.effectsNew + used, kEffectsTextLength - 1 - used, "%s ", name);
+		thisFrame.effectsNew[kEffectsTextLength - 1] = 0;
 	}
 }
 
@@ -644,7 +649,7 @@ void FrameTiming_WriteStalls()
 	for (int i = 0; i < stallsHeld; i++)
 	{
 		StallEntry const &stall = stalls[i];
-		char line[800];
+		char line[1400];
 
 		double stages[kNumProcessorStages];
 
@@ -656,11 +661,11 @@ void FrameTiming_WriteStalls()
 		double const left = stall.milliseconds - ClockedPartsOf(stages);
 
 		_snprintf(line, sizeof(line) - 1,
-			"stall: frame %d took %.1f ms%s: messages %.1f, game %.1f, views %.1f of which shapes %.1f, display %.1f, menus %.1f, locks %.1f, drawing %.1f of which shadow pass %.1f, finishing %.1f, present %.1f, starting the scene %.1f, log %.1f, in no clock %.1f; room %s; %d places changed, %d kept groups made, %d polygons collected, %d textures first used (%u KB, first %s), first use of effects: %s",
+			"stall: frame %d took %.1f ms%s: messages %.1f, game %.1f, views %.1f of which shapes %.1f, display %.1f, menus %.1f, locks %.1f, drawing %.1f of which shadow pass %.1f, finishing %.1f, present %.1f, starting the scene %.1f, log %.1f, in no clock %.1f; room %s; %d places changed, %d kept groups made, %d polygons collected, %d textures first used (%u KB, first %s), first use of %d effects: %s",
 			stall.frame, stall.milliseconds, stall.deviceReset ? " with a device reset" : "", stall.stage[kProcessorMessages], stall.stage[kProcessorGame], stall.stage[kProcessorViews], stall.stage[kProcessorShapes],
 			stall.stage[kProcessorHud], stall.stage[kProcessorMenus], stall.stage[kProcessorLocks], stall.stage[kProcessorDrawing], stall.stage[kProcessorShadowPass], stall.stage[kProcessorEndScene],
 			stall.stage[kProcessorPresent], stall.stage[kProcessorBeginScene], stall.stage[kProcessorLog], (left > 0.0) ? left : 0.0, stall.room,
-			stall.placesChanged, stall.keptGroupsMade, stall.polygonsCollected, stall.texturesNew, stall.textureBytesNew / 1024, stall.firstNewTexture, stall.effectsNew);
+			stall.placesChanged, stall.keptGroupsMade, stall.polygonsCollected, stall.texturesNew, stall.textureBytesNew / 1024, stall.firstNewTexture, stall.effectsNewCount, stall.effectsNew);
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
 
@@ -668,7 +673,7 @@ void FrameTiming_WriteStalls()
 		double weatherMs = 0.0;
 		std::string weather;
 
-		for (int stage = kProcessorBuildUpStep; stage < kNumProcessorStages; stage++)
+		for (int stage = kFirstWeatherProcessorStage; stage < kFirstMakingProcessorStage; stage++)
 		{
 			char part[96];
 
@@ -681,6 +686,37 @@ void FrameTiming_WriteStalls()
 		if (weatherMs > 0.0)
 		{
 			_snprintf(line, sizeof(line) - 1, "stall: AvPx weather in frame %d, ms: %s (the calls are part of the drawing, the build-up's step part of the game)", stall.frame, weather.c_str());
+			line[sizeof(line) - 1] = 0;
+			LogString(line);
+		}
+
+		// THE LEVEL'S MAKING in that frame, when it had any: each piece's milliseconds (they run before the first frame, outside every other clock, so the stall that follows them holds their time), the sum of
+		// the pieces, the whole of StartGame, and what of the frame is still in no clock after the clocks above AND the whole level start. The alien ways' frame is a clock of every frame: it is said
+		// when it had time, and is not taken off (it may lie in the game's clock already)
+		double piecesMs = 0.0;
+		std::string making;
+
+		for (int stage = kFirstMakingProcessorStage; stage < kNumProcessorStages; stage++)
+		{
+			if (stall.stage[stage] <= 0.0f)
+			{
+				continue;
+			}
+
+			char part[96];
+
+			_snprintf(part, sizeof(part) - 1, "%s%s %.1f", making.empty() ? "" : ", ", FrameTiming_ProcessorStageName(stage), stall.stage[stage]);
+			part[sizeof(part) - 1] = 0;
+			making += part;
+			piecesMs += (stage != kProcessorMakeAll && stage != kProcessorAlienWaysFrame) ? stall.stage[stage] : 0.0;
+		}
+
+		if (!making.empty())
+		{
+			double const stillLeft = stall.milliseconds - ClockedPartsOf(stages) - stall.stage[kProcessorMakeAll];
+
+			_snprintf(line, sizeof(line) - 1, "stall: the level's making in frame %d, ms: %s; the pieces add up to %.1f; the frame's %.1f ms, less the clocks above and the whole level start, leave %.1f in no clock", stall.frame, making.c_str(), piecesMs,
+				stall.milliseconds, (stillLeft > 0.0) ? stillLeft : 0.0);
 			line[sizeof(line) - 1] = 0;
 			LogString(line);
 		}
@@ -729,7 +765,7 @@ static void ReportProcessorTimes()
 		{
 			std::string weather = "processor, AvPx weather: us a frame over " + std::to_string(framesCounted) + " frames: ";
 
-			for (int stage = kProcessorBuildUpStep; stage < kNumProcessorStages; stage++)
+			for (int stage = kFirstWeatherProcessorStage; stage < kFirstMakingProcessorStage; stage++)
 			{
 				char part[96];
 

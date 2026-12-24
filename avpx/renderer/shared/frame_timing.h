@@ -154,8 +154,25 @@ enum ProcessorStage
 	kProcessorRain,         // AvPxRain_DrawOnCard
 	kProcessorDrips,        // AvPxDrips_DrawOnCard
 	kProcessorCardCheck,    // AvPxSnowCard_DrawCheck
+	// THE PIECES OF THE LEVEL'S MAKING (added 2026-12-24 for the AvP port), each where game.cpp's StartGame calls it, so the first frame's stall can be told piece by piece. They run before the first frame,
+	// outside every other clock, and their time is written by the stall list at the frame that follows (the stall's "making" line). What each call does inside (the build-up's fine open mask and
+	// taper, the snow's ground, the rain's overlap rule and drops) keeps its own "made in" line in the log
+	kProcessorMakeAll,        // the whole of StartGame, the pieces below and everything else it does
+	kProcessorMakeAlienWays,  // AlienWays_LevelStart: the map, and the grid it asks for
+	kProcessorMakeRoofs,      // AvPxRain_BuildRoofs: the rain's roof maps, the sky and the doors
+	kProcessorMakeBuildUp,    // AvPxBuildUp_Make: the weather's map, its floors and its card inputs
+	kProcessorMakeSkyVolumes, // AvPxSkyVolumes_Build
+	kProcessorMakeSnowCut,    // AvPxSnowCut_Make: the exact cut of the snowed ground
+	kProcessorMakeFloodSnow,  // AvPxFloodSnow_MakeOnCard: the flood's and the snow's ground, light and pictures
+	kProcessorMakeRain,       // AvPxRain_MakeOnCard: the rain's drops on the card
+	kProcessorMakeWater,      // AvPx's water: its edges, its stream and the look under it
+	kProcessorAlienWaysFrame, // AlienWays_Frame, each frame: where the grid asked for at the start may be finished
 	kNumProcessorStages
 };
+
+// The stages from these on are the weather's, and from these on the level's making (they follow each other in the enum above)
+int const kFirstWeatherProcessorStage = kProcessorBuildUpStep;
+int const kFirstMakingProcessorStage = kProcessorMakeAll;
 
 // The name of a processor stage as the log says it, or null for a number that is no stage
 char const *FrameTiming_ProcessorStageName(int stage);

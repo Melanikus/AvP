@@ -240,6 +240,8 @@ void InitGame(void)
 
 void StartGame(void)
 {
+	ProcessorStageClock levelStart(kProcessorMakeAll);   // the whole of the level's start here, in the stall list's making line (frame_timing.h)
+
 	/* called whenever we start a game (NOT when we change */
 	/* environments - destroy anything from a previous game*/
 
@@ -281,16 +283,28 @@ void StartGame(void)
 	BuildFarModuleLocs();
 	// The map of walls and ceilings an alien can find its way along, unless the console's FLOORISLAVA OFF asked for 1999's aliens. It's
 	// built on a thread of its own.
-	AlienWays_LevelStart();
+	{
+		ProcessorStageClock clock(kProcessorMakeAlienWays);
+		AlienWays_LevelStart();
+	}
+
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
-	AvPxRain_BuildRoofs();
+	{
+		ProcessorStageClock clock(kProcessorMakeRoofs);
+		AvPxRain_BuildRoofs();
+	}
+
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
-	AvPxBuildUp_Make();
+	{
+		ProcessorStageClock clock(kProcessorMakeBuildUp);
+		AvPxBuildUp_Make();
+	}
 
 	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
 	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)
 	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
 	{
+		ProcessorStageClock clock(kProcessorMakeSkyVolumes);
 		AvPxSkyVolumes_Build();
 	}
 
@@ -299,19 +313,32 @@ void StartGame(void)
 	// (water on the card, card_material.h, is rain over the snow's machinery: it needs the cut's ground and its sky volumes as the snow does)
 	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
 	{
+		ProcessorStageClock clock(kProcessorMakeSnowCut);
 		AvPxSnowCut_Make();
 	}
 	// and the flood's and the snow's one-time parts on the card (their ground, light and pictures), from those maps, while the level loads
-	AvPxFloodSnow_MakeOnCard();
+	{
+		ProcessorStageClock clock(kProcessorMakeFloodSnow);
+		AvPxFloodSnow_MakeOnCard();
+	}
+
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
-	AvPxRain_MakeOnCard();
+	{
+		ProcessorStageClock clock(kProcessorMakeRain);
+		AvPxRain_MakeOnCard();
+	}
+
 	// AvPx's water (avpx_water_edges.h): for each surface, the lines where the level meets it, its calm under roofs and its rooms
-	AvPxWater_BuildEdges();
-	// and its per-corner stream (avpx_water_stream.h): which buffer each of its tiles reads, and those buffers made on the card while the level loads
-	AvPxWater_PlanStream();
-	AvPxWater_MakeStreamOnCard();
-	// and the look under it (underwater_view.h): what the console's UNDERWATERTONE said in the last level let go, so each water's own tone counts
-	Underwater_LevelStarts();
+	{
+		ProcessorStageClock clock(kProcessorMakeWater);   // the water's edges, its stream and the look under it: the three together
+		AvPxWater_BuildEdges();
+		// and its per-corner stream (avpx_water_stream.h): which buffer each of its tiles reads, and those buffers made on the card while the level loads
+		AvPxWater_PlanStream();
+		AvPxWater_MakeStreamOnCard();
+		// and the look under it (underwater_view.h): what the console's UNDERWATERTONE said in the last level let go, so each water's own tone counts
+		Underwater_LevelStarts();
+	}
+
 	InitHive();
 //	InitSquad();
 
@@ -419,7 +446,10 @@ void UpdateGame(void)
 
 	// The alien ways, before any alien moves: the log hears how the map's build went, aliens no longer on a way get their usual
 	// gravity back, and the searches for ways carry on. It does nothing with FLOORISLAVA OFF.
-	AlienWays_Frame();
+	{
+		ProcessorStageClock clock(kProcessorAlienWaysFrame);   // a frame's own part of the alien ways: the grid that was asked for at the level's start may be finished in it
+		AlienWays_Frame();
+	}
 
 	// the rain and snow proof: the water and snow build up, run off and fall from edges, by this frame's game time
 	{

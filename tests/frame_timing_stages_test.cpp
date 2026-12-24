@@ -133,7 +133,7 @@ int main()
 		}
 
 		Check(whole && different && FrameTiming_ProcessorStageName(kNumProcessorStages) == 0 && FrameTiming_ProcessorStageName(-1) == 0, "and so has every stage on the processor", kNumProcessorStages);
-		Check(kStageWeatherStep > kStageAfter && kStageCardCheck < kStagePassPairs && kStagePassSeed == kNumFrameStages - 1 && kProcessorBuildUpStep > kProcessorLog && kProcessorCardCheck == kNumProcessorStages - 1,
+		Check(kStageWeatherStep > kStageAfter && kStageCardCheck < kStagePassPairs && kStagePassSeed == kNumFrameStages - 1 && kProcessorBuildUpStep > kProcessorLog && kProcessorCardCheck == kFirstMakingProcessorStage - 1,
 			"the weather's stages come after the older ones, the calls before the passes, in the order the file writes them", 0);
 	}
 
@@ -202,6 +202,74 @@ int main()
 		FrameTiming_FrameShown();
 		FrameTiming_WriteStalls();
 		Check(Lines("stall: frame ") == 1 && Lines("stall: AvPx weather in frame ") == 0, "a stalled frame with none of the weather's stages is the one line it always was", Lines("stall: frame "));
+	}
+
+	puts("the level's making");
+	{
+		Check(kFirstWeatherProcessorStage == kProcessorBuildUpStep && kFirstMakingProcessorStage == kProcessorMakeAll && kProcessorAlienWaysFrame == kNumProcessorStages - 1 && kFirstMakingProcessorStage > kProcessorCardCheck,
+			"the weather's processor stages and the making's follow each other in the order the loops read them", kNumProcessorStages);
+
+		FrameTiming_SetStallMilliseconds(0.0f);
+		FrameTiming_FrameShown();
+		FrameTiming_WriteStalls();
+		said.clear();
+
+		{
+			ProcessorStageClock whole(kProcessorMakeAll);
+
+			{
+				ProcessorStageClock clock(kProcessorMakeRoofs);
+				Platform_Sleep(30);
+			}
+
+			{
+				ProcessorStageClock clock(kProcessorMakeSnowCut);
+				Platform_Sleep(40);
+			}
+		}
+
+		FrameTiming_FrameShown();
+		FrameTiming_WriteStalls();
+
+		std::string const making = LineStarting("stall: the level's making in frame ");
+		size_t const sumAt = making.find("the pieces add up to ");
+		double const sum = sumAt == std::string::npos ? -1.0 : atof(making.c_str() + sumAt + strlen("the pieces add up to "));
+		size_t const wholeAt = making.find("the whole level start ");
+		double const whole = wholeAt == std::string::npos ? -1.0 : atof(making.c_str() + wholeAt + strlen("the whole level start "));
+
+		Check(Lines("stall: the level's making in frame ") == 1 && making.find("roof maps ") != std::string::npos && making.find("snow cut ") != std::string::npos, "a frame that held the level's making says each piece, on one line of its own", Lines("stall: the level's making in frame "));
+		Check(sum >= 65.0 && sum < 400.0 && whole >= sum - 1.0 && whole < 500.0, "and the pieces' sum (30 and 40 ms asked) and the whole level start (it holds them) are in it", (int)sum);
+		Check(making.find("less the clocks above and the whole level start, leave ") != std::string::npos, "and it says what is still in no clock after them", 0);
+
+		said.clear();
+		Platform_Sleep(60);
+		FrameTiming_FrameShown();
+		FrameTiming_WriteStalls();
+		Check(Lines("stall: frame ") == 1 && Lines("stall: the level's making in frame ") == 0, "a stalled frame with no piece of the making in it has no such line", Lines("stall: the level's making in frame "));
+	}
+
+	puts("the effects first used");
+	{
+		FrameTiming_FrameShown();
+		FrameTiming_WriteStalls();
+		said.clear();
+
+		for (uint32_t e = 0; e < 60; e++)
+		{
+			char name[32];
+
+			sprintf(name, "effect%02u", (unsigned)e);
+			FrameTiming_NoteEffectUsed(e, name);
+		}
+
+		Platform_Sleep(40);
+		FrameTiming_FrameShown();
+		FrameTiming_WriteStalls();
+
+		std::string const stall = LineStarting("stall: frame ");
+
+		Check(stall.find("first use of 60 effects: effect00 effect01 ") != std::string::npos, "a stall says how many effects were first used, and names them from the first", (int)stall.size());
+		Check(stall.find("effect31 ") != std::string::npos, "and the list is no longer cut at 48 letters (the first 32 are there)", 0);
 	}
 
 	puts("the averages");
