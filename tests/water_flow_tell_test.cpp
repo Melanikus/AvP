@@ -1,7 +1,9 @@
 // The test for avpx/game/weather-water/water_flow_tell.h: THE WATER'S FLOW, MEASURED: what passes from the ground under the sky in under the covers, against a weir.
 // What must hold: a pair's flow is what the open cell sends less what the cell under cover sends back, in cubic metres a second by the cell and the step; the weir's
-// figure is the engineers' 1.7 x L x H^1.5 for the water over the HIGHER of the two grounds, nothing with no water over it, less when the low side has risen over the
-// sill and nothing when both stand level; each sheet's water and the rain are added up; and numbers that are no map's, no place's or no number at all are refused or
+// figure is judged by the height the upper side's water really has (H over the HIGHER of the two grounds, and the speed it arrives with counted: E = H + v x v / 2g, the
+// speed that of the pair behind the upper cell, 0 when it runs away or is not there, held to 10,000 mm/s): FREE, 1.705 x L x E^1.5, when the low side's water y stands at
+// most two thirds of E; DROWNED, L x y x sqrt(2g (E - y)), otherwise, and nothing when y is not under E; nothing with no water over the sill and nothing when both stand
+// level with no speed; the line says which; each sheet's water and the rain are added up; and numbers that are no map's, no place's or no number at all are refused or
 // passed over (Tao 3: they come from a level and from the card). Written 2026-12-23 for the AvP port. tests/build.ps1 compiles this, and the program gives back a
 // non-zero result if any check failed. It runs none of the game.
 
@@ -99,24 +101,42 @@ int main()
 	printf("the weir's figure\n");
 	{
 		double a = -1.0, b = -1.0;
-		double const level = AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, &a, &b);
-		Check(Near(level, 1.7 * pow(0.5, 1.5), 1e-9) && Near(a, 500.0, 1e-9) && Near(b, 0.0, 1e-9), "half a metre over a level sill a metre long, the far side dry: 1.7 x 0.5^1.5 = 0.601 m3/s, toward the dry side");
-		Check(Near(AvPxFlow_Weir(0.0, 0.0, 0.0, 500.0, 1000.0, &a, &b), -level, 1e-9), "the same the other way round is the same number with the other sign");
-		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 500.0, 1000.0, &a, &b), 0.0, 1e-12), "both sides standing level over the sill: nothing passes");
+		double const level = AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, 0.0, &a, &b);
+		Check(Near(level, 1.705 * pow(0.5, 1.5), 1e-9) && Near(a, 500.0, 1e-9) && Near(b, 0.0, 1e-9), "half a metre over a level sill a metre long, still water, the far side dry: 1.705 x 0.5^1.5 = 0.603 m3/s (the number was 1.7: 0.601), toward the dry side");
+		Check(Near(AvPxFlow_Weir(0.0, 0.0, 0.0, 500.0, 1000.0, 0.0, &a, &b), -level, 1e-9), "the same the other way round is the same number with the other sign");
+		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 500.0, 1000.0, 0.0, &a, &b), 0.0, 1e-12), "both sides standing level over the sill, no speed: nothing passes (y is not under E)");
 
-		double const drowned = AvPxFlow_Weir(0.0, 500.0, 0.0, 250.0, 1000.0, &a, &b);
-		Check(drowned > 0.0 && drowned < level && Near(drowned, level * pow(1.0 - pow(0.5, 1.5), 0.385), 1e-9), "the low side risen to half the head: less than the free weir, by Villemonte's rule");
+		AvPxFlowWeirRead read;
+		double const lowFree = AvPxFlow_Weir(0.0, 500.0, 0.0, 250.0, 1000.0, 0.0, &a, &b, &read);
+		Check(Near(lowFree, level, 1e-9) && read.free && Near(read.energy, 500.0, 1e-9) && Near(read.lowHead, 250.0, 1e-9), "the low side risen to half the head, still water: 250 is under two thirds of 500 (333), so it is still the free weir");
+		double const drowned = AvPxFlow_Weir(0.0, 500.0, 0.0, 400.0, 1000.0, 0.0, &a, &b, &read);
+		Check(drowned > 0.0 && drowned < level && !read.free && Near(drowned, 1.0 * 0.4 * sqrt(2.0 * 9.81 * 0.1), 1e-9), "the low side risen to 400 of 500, over two thirds: drowned, 0.4 x sqrt(2g x 0.1) = 0.560 m3/s, less than the free weir");
+		double const atTwoThirds = AvPxFlow_Weir(0.0, 600.0, 0.0, 400.0, 1000.0, 0.0, &a, &b, &read);
+		Check(read.free && Near(atTwoThirds, 1.705 * pow(0.6, 1.5), 1e-9) && Near(1.0 * 0.4 * sqrt(2.0 * 9.81 * 0.2), 1.705 * pow(0.6, 1.5), 2e-3), "at exactly two thirds the free weir and the drowned one pass the same: the two meet");
+
+		// THE ARRIVING SPEED, a row worked by hand: the yard's water 1757.8 mm over the sill, arriving at 1852 mm/s, the low side 1554 mm over it
+		double const door = AvPxFlow_Weir(0.0, 1757.8, 0.0, 1554.0, 1000.0, 1852.0, &a, &b, &read);
+		Check(Near(read.energy, 1757.8 + 1852.0 * 1852.0 / 19620.0, 1e-9) && Near(read.energy, 1932.6, 0.1) && !read.free && Near(read.arrive, 1852.0, 1e-9), "the door of a yard that runs: E = 1757.8 + 1852 x 1852 / 19620 = 1932.6 mm, and 1554 is over two thirds of that (1288): drowned");
+		Check(Near(door, 4.235, 0.005) && Near(door, 1.554 * sqrt(19.62 * (read.energy - 1554.0) * 0.001), 1e-9), "and it passes 1.554 x sqrt(19.62 x 0.3786) = 4.235 m3/s");
+		double const sameFree = AvPxFlow_Weir(0.0, 1757.8, 0.0, 100.0, 1000.0, 1852.0, &a, &b, &read);
+		Check(read.free && Near(sameFree, 4.58, 0.01) && Near(sameFree, 1.705 * pow(read.energy * 0.001, 1.5), 1e-9), "the same E with the low side far under it is the free weir: 4.58 m3/s");
+		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, 0.0, &a, &b), AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, -300.0, &a, &b), 1e-12), "a speed under 0 counts as none");
+		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 500.0, 1000.0, 1000.0, &a, &b, &read), 0.0, 1.0) && read.energy > 500.0 && AvPxFlow_Weir(0.0, 500.0, 0.0, 500.0, 1000.0, 1000.0, &a, &b) > 0.0, "level heads with a speed arriving: E is over them, so something passes (the speed's height)");
+		AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, 1.0e9, &a, &b, &read);
+		Check(Near(read.arrive, kAvPxFlowMostArrive, 1e-9) && Near(read.energy, 500.0 + 1.0e8 / 19620.0, 1e-6), "a speed past the most is held to 10,000 mm/s");
+		AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 1000.0, std::numeric_limits<double>::quiet_NaN(), &a, &b, &read);
+		Check(Near(read.arrive, 0.0, 1e-12) && Near(read.energy, 500.0, 1e-9), "a speed that is no number is none");
 
 		// a fall: the ground under cover 3 m lower (y grows down), holding 300 mm: nothing of it stands over the sill
-		double const fall = AvPxFlow_Weir(0.0, 200.0, 3000.0, 300.0, 1000.0, &a, &b);
-		Check(Near(fall, 1.7 * pow(0.2, 1.5), 1e-9) && Near(a, 200.0, 1e-9) && Near(b, 0.0, 1e-9), "at a fall the sill is the high ground: 200 mm over it pass as a free weir, the pool 3 m below holds nothing back");
-		Check(Near(AvPxFlow_Weir(0.0, 0.0, 3000.0, 2500.0, 1000.0, &a, &b), 0.0, 1e-12) && Near(b, 0.0, 1e-9), "and a pool below that has not reached the high ground passes nothing up");
-		Check(AvPxFlow_Weir(0.0, 0.0, 3000.0, 3400.0, 1000.0, &a, &b) < 0.0 && Near(b, 400.0, 1e-9), "risen 400 mm over the high ground it passes back up over it");
-		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 2000.0, &a, &b), 2.0 * level, 1e-9), "twice the length passes twice as much");
+		double const fall = AvPxFlow_Weir(0.0, 200.0, 3000.0, 300.0, 1000.0, 0.0, &a, &b);
+		Check(Near(fall, 1.705 * pow(0.2, 1.5), 1e-9) && Near(a, 200.0, 1e-9) && Near(b, 0.0, 1e-9), "at a fall the sill is the high ground: 200 mm over it pass as a free weir, the pool 3 m below holds nothing back");
+		Check(Near(AvPxFlow_Weir(0.0, 0.0, 3000.0, 2500.0, 1000.0, 0.0, &a, &b), 0.0, 1e-12) && Near(b, 0.0, 1e-9), "and a pool below that has not reached the high ground passes nothing up");
+		Check(AvPxFlow_Weir(0.0, 0.0, 3000.0, 3400.0, 1000.0, 0.0, &a, &b) < 0.0 && Near(b, 400.0, 1e-9), "risen 400 mm over the high ground it passes back up over it");
+		Check(Near(AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 2000.0, 0.0, &a, &b), 2.0 * level, 1e-9), "twice the length passes twice as much");
 
 		float const none = std::numeric_limits<float>::quiet_NaN();
-		Check(AvPxFlow_Weir(0.0, (double)none, 0.0, 0.0, 1000.0, &a, &b) == 0.0 && a == 0.0, "a depth that is no number is no head");
-		Check(AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 0.0, &a, &b) == 0.0 && AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, -5.0, &a, &b) == 0.0, "a sill of no length passes nothing");
+		Check(AvPxFlow_Weir(0.0, (double)none, 0.0, 0.0, 1000.0, 0.0, &a, &b) == 0.0 && a == 0.0, "a depth that is no number is no head");
+		Check(AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, 0.0, 0.0, &a, &b) == 0.0 && AvPxFlow_Weir(0.0, 500.0, 0.0, 0.0, -5.0, 0.0, &a, &b) == 0.0, "a sill of no length passes nothing");
 	}
 
 	printf("a way in: what a pair passes, and its weir\n");
@@ -137,7 +157,7 @@ int main()
 		Check(Near(t.flowIn, 0.3, 1e-6) && Near(t.flowOut, 0.0, 1e-12), "it passes what one sends less what the other sends back: 5 mm a step of a square metre, 60 steps a second = 0.3 m3/s in");
 		Check(t.most.size() == 1 && t.most[0].open == 0 && t.most[0].under == 1 && t.most[0].side == 0 && Near(t.most[0].headOpen, 500.0, 1e-6) && Near(t.most[0].headUnder, 100.0, 1e-6),
 			"the pair is listed with its two cells, its side and the water over its sill on each side");
-		Check(Near(t.weirIn, 1.7 * pow(0.5, 1.5) * pow(1.0 - pow(0.2, 1.5), 0.385), 1e-6), "and its weir is the drowned weir of 500 over 100 mm");
+		Check(Near(t.weirIn, 1.705 * pow(0.5, 1.5), 1e-6) && t.most[0].weirRead.free && Near(t.most[0].weirRead.arrive, 0.0, 1e-12), "and its weir is the free weir of 500 mm (100 inside is under two thirds of it), with no speed arriving: nothing is behind it");
 		Check(t.grounds[0] == 3 && t.grounds[1] == 1 && t.wet[0] == 1 && t.wet[1] == 1 && Near(t.volume[0], 0.5, 1e-6) && Near(t.volume[1], 0.1, 1e-6) && Near(t.deepest[0], 500.0, 1e-6),
 			"each sheet's grounds, wet cells, water (0.5 and 0.1 m3) and deepest cell are added up");
 
@@ -151,6 +171,99 @@ int main()
 
 		std::vector<std::string> const lines = AvPxFlow_Lines(t, 3, 1000.0, 10000.0, -5000.0);
 		Check(lines.size() == 4 && lines[2].find("the step itself, under the sky: 1 pairs") != std::string::npos && lines[3].find("pair at 10500 -4500 (x, z; cell 0 0) toward +x") != std::string::npos, "the sentences name the pair by the world's place of its open cell");
+	}
+
+	printf("a way in: the speed the upper side's water arrives with\n");
+	{
+		// cells 0 to 3 along x: open ground all of them; cell 3 also has a ground under cover and cell 2 is its open partner; cell 1 is behind cell 2 (toward -x)
+		auto base = []()
+		{
+			Strip s = Flat(5);
+			Cover(&s, 3, -3000.0f, 0.0f);
+			Join(&s, 2);
+			s.next[1 * 4 + 0] = 2.0f;    // the open cells 1 and 2 are neighbours
+			s.next[2 * 4 + 1] = 1.0f;
+			s.water0[1] = 500.0f;
+			s.water0[2] = 500.0f;
+			s.water1[3] = 100.0f;
+			return s;
+		};
+
+		Strip s = base();
+		s.flux0[1 * 4 + 0] = 10.0f;      // the cell behind sends 10 mm a step toward the upper cell, which sends none back
+		AvPxFlowTotals t;
+		double const energy = 500.0 + 1200.0 * 1200.0 / 19620.0;
+		Check(Measure(s, &t) && t.pairs == 1 && Near(t.most[0].weirRead.arrive, 1200.0, 1e-6) && Near(t.most[0].weirRead.energy, energy, 1e-6) && t.most[0].weirRead.free,
+			"the pair behind the upper cell sends 10 mm a step over the 500 mm standing there: 10 x 1000 x 60 / 500 = 1200 mm/s arriving, E = 573.4 mm, still the free weir");
+		Check(Near(t.weirIn, 1.705 * pow(energy * 0.001, 1.5), 1e-6) && Near(t.most[0].headOpen, 500.0, 1e-6), "and the weir is the free weir of E, not of the 500 mm");
+
+		std::vector<std::string> const lines = AvPxFlow_Lines(t, 5, 1000.0, 0.0, 0.0);
+		bool said = false;
+
+		for (std::string const &l : lines)
+		{
+			said = said || (l.find("its water stands 500 mm over the sill and arrives at 1200 mm/s: 573 mm of height; a free weir of that passes ") != std::string::npos && l.find("(+ in under the cover)") != std::string::npos);
+		}
+
+		Check(said, "the pair's line says: its water stands 500 mm over the sill and arrives at 1200 mm/s: 573 mm of height; a free weir of that passes ...");
+
+		// the same with the low side up to 400: over two thirds of E (382), so drowned, and the line says so
+		s.water1[3] = 400.0f;
+		AvPxFlowTotals d;
+		Check(Measure(s, &d) && !d.most[0].weirRead.free && Near(d.weirIn, 1.0 * 0.4 * sqrt(2.0 * 9.81 * (energy - 400.0) * 0.001), 1e-6), "with 400 mm inside it is drowned: 0.4 x sqrt(2g x (E - 0.4))");
+		bool drownedSaid = false;
+
+		for (std::string const &l : AvPxFlow_Lines(d, 5, 1000.0, 0.0, 0.0))
+		{
+			drownedSaid = drownedSaid || l.find("drowned by the 400 mm inside, it passes ") != std::string::npos;
+		}
+
+		Check(drownedSaid, "and the line says: drowned by the 400 mm inside, it passes ...");
+
+		// no speed: the pair behind runs away, is not there, or is not a pair
+		Strip away = base();
+		away.flux0[1 * 4 + 0] = 10.0f;
+		away.flux0[2 * 4 + 1] = 20.0f;   // the upper cell sends back more than it gets
+		Check(Measure(away, &t) && Near(t.most[0].weirRead.arrive, 0.0, 1e-12) && Near(t.weirIn, 1.705 * pow(0.5, 1.5), 1e-6), "a pair behind that runs away (the upper cell sends back more) gives 0: the still-water weir");
+		Strip none = base();
+		none.flux0[1 * 4 + 0] = 10.0f;
+		none.next[2 * 4 + 1] = -1.0f;
+		Check(Measure(none, &t) && Near(t.most[0].weirRead.arrive, 0.0, 1e-12), "no neighbour behind gives 0");
+		Strip other = base();
+		other.flux0[1 * 4 + 0] = 10.0f;
+		other.next[1 * 4 + 0] = 3.0f;    // the neighbour's partner back is another place
+		Check(Measure(other, &t) && Near(t.most[0].weirRead.arrive, 0.0, 1e-12), "a neighbour whose partner back is another place gives 0");
+		Strip bare = base();
+		bare.flux0[1 * 4 + 0] = 10.0f;
+		bare.cells[1 * 4] = 0.0f;        // the neighbour has no ground
+		Check(Measure(bare, &t) && Near(t.most[0].weirRead.arrive, 0.0, 1e-12), "a neighbour with no ground gives 0");
+		Strip dry = base();
+		dry.flux0[1 * 4 + 0] = 10.0f;
+		dry.water0[1] = 0.0f;
+		dry.water0[2] = 0.0f;
+		dry.water1[3] = 0.0f;
+		Check(Measure(dry, &t) && Near(t.weirIn, 0.0, 1e-12) && Near(t.most.empty() ? 0.0 : t.most[0].weirRead.arrive, 0.0, 1e-12), "no water standing there gives 0 (and with no water over the sill nothing passes)");
+
+		Strip fast = base();
+		fast.flux0[1 * 4 + 0] = 1.0e6f;
+		Check(Measure(fast, &t) && Near(t.most[0].weirRead.arrive, kAvPxFlowMostArrive, 1e-9) && Near(t.most[0].weirRead.energy, 500.0 + 1.0e8 / 19620.0, 1e-6), "a flow far past the card's ceiling is held to 10,000 mm/s");
+		Strip nan = base();
+		nan.flux0[1 * 4 + 0] = std::numeric_limits<float>::quiet_NaN();
+		Check(Measure(nan, &t) && Near(t.most[0].weirRead.arrive, 0.0, 1e-12), "a flow that is no number is none");
+
+		// the upper side under the cover: cell 4 is behind cell 3 on the second sheet
+		Strip under = Flat(5);
+		Cover(&under, 3, -3000.0f, 0.0f);
+		Cover(&under, 4, -3000.0f, 0.0f);
+		Join(&under, 2);
+		under.next1[3 * 4 + 0] = (float)(5 + 4);   // the second sheet's cells 3 and 4 are neighbours
+		under.next1[4 * 4 + 1] = (float)(5 + 3);
+		under.water0[2] = 100.0f;
+		under.water1[3] = 800.0f;
+		under.water1[4] = 800.0f;
+		under.flux1[4 * 4 + 1] = 10.0f;            // cell 4 sends 10 mm a step toward cell 3, the upper cell
+		Check(Measure(under, &t) && t.pairs == 1 && Near(t.most[0].weirRead.arrive, 750.0, 1e-6) && Near(t.weirOut, 1.705 * pow((800.0 + 750.0 * 750.0 / 19620.0) * 0.001, 1.5), 1e-6) && Near(t.weirIn, 0.0, 1e-12),
+			"when the water under the cover is the upper side its speed counts the same, from the second sheet's cell behind it: 750 mm/s, the weir out");
 	}
 
 	printf("numbers that are no map's, no place's, no number\n");
