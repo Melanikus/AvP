@@ -60,13 +60,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     WaterFour four = WaterFourOf(DepthRead, Cells, In.Names, TallSize.xy);
 
     // the corner's own floor at each of its places' cells' middles (a place's name says its cell: its texel's x, and its row within its sheet)
-    float4 held = max(In.Names, 0.0f);
-    float4 row = floor(held * (1.0f / kWaterNameAcross));
-    float4 cellX = held - row * kWaterNameAcross;
-    // (the row within its sheet. A shader divides by 1 over the number and a multiplication, so a row that is a whole number of sheets can come out a hair under
-    // it: asked at the row's half, the floor is the sheet's number for the first row and the last alike)
-    float rowsASheet = max(TallSize.z, 1.0f);
-    float4 cellZ = row - floor((row + 0.5f) / rowsASheet) * rowsASheet;
+    float4 cellX, cellZ;
+
+    WaterCellsOf(In.Names, TallSize.z, cellX, cellZ);
+
     float4 middleX = MapPlace.x + (cellX + 0.5f) * MapPlace.z, middleZ = MapPlace.y + (cellZ + 0.5f) * MapPlace.z;
     float4 expected = floorY + (In.Down.x * (middleX - In.Position.x) + In.Down.y * (middleZ - In.Position.z)) * 0.001f;
 
