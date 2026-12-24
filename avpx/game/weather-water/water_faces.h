@@ -15,8 +15,9 @@
 //   2. A FALL hangs from each brink: a COLUMN of corners under each of the brink's corners (one column a corner, shared by the two brink edges that meet
 //      there, so the sheet goes on round a bend), kAvPxFacesRows rows down to the LANDING: the ground under the column, or, with none, the lowest height the
 //      caller gives (water that leaves the level). The rows stand closer together at the top (their heights go by the square of the row), as thrown water
-//      curves most where it leaves the brink. The corners rest plumb under the brink; the water surface's vertex shader moves each along its way out by the
-//      film's thickness or the throw (water_film.h). The foot row is ON THE LANDING'S GROUND, which is under any water standing there: the sheet cannot end
+//      curves most where it leaves the brink. The corners rest on the wall under the brink: plumb under it, or as far out as the caller says the wall's own
+//      face lies at that height (a wall that leans or steps out). The water surface's vertex shader moves each along its way out by the film's thickness or
+//      the throw (water_film.h). The foot row is ON THE LANDING'S GROUND, which is under any water standing there: the sheet cannot end
 //      above the water it lands in, whatever that water's surface does.
 //   3. THE WAY OUT of every face, for each corner of the mesh (0, 0 for a plain floor's): the flat way the face at this corner looks, its length the face's
 //      own slope (1 for an upright one). Told from the mesh itself, by the triangles that stand steeper than kAvPxFacesUprightUp (the risers' and the falls';
@@ -48,6 +49,7 @@ float const kAvPxFacesUpReach = 3000.0f;       // mm, ours: ground outside an ed
 float const kAvPxFacesLeastDrop = 5.0f;        // mm: ground this much under an edge, or more, makes it a brink (the ground's own seam height: less is the same floor going on)
 float const kAvPxFacesMostFall = 100000.0f;    // mm, ours: no fall is taller (100 m; past any level's own height)
 float const kAvPxFacesUprightUp = 0.26f;       // a triangle whose normal's up share is under this is a face's (75 degrees from flat, as the water's pixels tell a step's side)
+float const kAvPxFacesMostLean = 5000.0f;      // mm, ours: a row rests no further out from under its brink than this, whatever the wall under it is said to do
 float const kAvPxFacesLeastEdge = 1.0f;        // mm: a shorter edge hangs no fall (seen from above)
 
 // One corner of a fall's rows, beside the mesh's own corner
@@ -81,9 +83,11 @@ struct AvPxFacesStats
 // the ground is wound: an open edge is directed with its own floor on one fixed side).
 // groundUnder(x, z, underY, &y): the highest ground at x, z that lies under underY (y grows down: the least y that is more than underY); false for none.
 // wallUnder(x, y, z): whether a wall stands under the brink at this place.
+// restOut(x, y, z, wayX, wayZ, below): how far out from the brink corner at x, y, z, along its way out, the wall's own face lies `below` under it (0 for a
+// plumb wall or none): the rows rest on a wall that leans or steps out, and not inside it.
 // lowestY: where a column with no ground under it ends. mostCorners, mostIndices: the mesh's caps.
-template <class Corner, class Edge, class GroundUnder, class WallUnder>
-inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_t> *indices, std::vector<Edge> const &open, GroundUnder groundUnder, WallUnder wallUnder,
+template <class Corner, class Edge, class GroundUnder, class WallUnder, class RestOut>
+inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_t> *indices, std::vector<Edge> const &open, GroundUnder groundUnder, WallUnder wallUnder, RestOut restOut,
                                float lowestY, size_t mostCorners, size_t mostIndices, std::vector<AvPxFallCorner> *falls, AvPxFacesStats *stats)
 {
 	if (!corners || !indices || !falls || !stats)
@@ -93,6 +97,15 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 
 	size_t const had = corners->size();
 	std::unordered_map<uint32_t, uint32_t> columnOf;   // a brink corner's column: the place in `falls` of its first row
+
+	struct Brink
+	{
+		uint32_t a, b;
+		float outX, outZ;   // its flat way out, unit
+	};
+
+	std::vector<Brink> brinks;
+	std::unordered_map<uint32_t, std::pair<float, float> > wayOf;   // for each brink corner: its brink edges' ways out, added
 
 	auto sound = [](float v) { return IsRealNumber(v) && v >= -1.0e9f && v <= 1.0e9f; };
 
@@ -163,6 +176,16 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 		stats->brinks++;
 		stats->brinkMm += (long long)length;
 
+		brinks.push_back({ o.a, o.b, outX, outZ });
+		wayOf[o.a].first += outX;
+		wayOf[o.a].second += outZ;
+		wayOf[o.b].first += outX;
+		wayOf[o.b].second += outZ;
+	}
+
+	// the falls, once every brink is known: a column stands the way its CORNER looks (between its two brink edges at a bend), not the way of whichever edge came first
+	for (Brink const &o : brinks)
+	{
 		// the two columns, each made once for its brink corner
 		uint32_t const ends[2] = { o.a, o.b };
 		uint32_t first[2] = { 0, 0 };
@@ -185,7 +208,11 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 			}
 
 			Corner const top = (*corners)[ends[end]];
-			float const columnX = top.x + outX * kAvPxFacesProbe, columnZ = top.z + outZ * kAvPxFacesProbe;
+			std::pair<float, float> const added = wayOf[ends[end]];
+			float const addedLength = sqrtf(added.first * added.first + added.second * added.second);
+			// (two brink edges that look opposite ways at one corner, a blade, have no way between them: the edge's own then)
+			float const wayX = addedLength > 0.01f ? added.first / addedLength : o.outX, wayZ = addedLength > 0.01f ? added.second / addedLength : o.outZ;
+			float const columnX = top.x + wayX * kAvPxFacesProbe, columnZ = top.z + wayZ * kAvPxFacesProbe;
 			float landY = 0.0f;
 			bool const lands = groundUnder(columnX, columnZ, top.y + kAvPxFacesLeastDrop, &landY) && sound(landY) && landY > top.y;
 			float const footY = lands ? landY : (sound(lowestY) && lowestY > top.y ? lowestY : top.y + kAvPxFacesLeastDrop);
@@ -204,6 +231,13 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 				AvPxFallCorner fallCorner;
 
 				under.y = top.y + fall * share * share;
+
+				// where the wall's own face lies at this height, out from the brink (0: plumb under it), held to what a wall can lean
+				float const leans = restOut(top.x, top.y, top.z, wayX, wayZ, under.y - top.y);
+				float const rests = (IsNaN(leans) || !(leans > 0.0f)) ? 0.0f : (leans < kAvPxFacesMostLean ? leans : kAvPxFacesMostLean);
+
+				under.x = top.x + wayX * rests;
+				under.z = top.z + wayZ * rests;
 				fallCorner.corner = (uint32_t)corners->size();
 				fallCorner.brink = ends[end];
 				fallCorner.below = under.y - top.y;

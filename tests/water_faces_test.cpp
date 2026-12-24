@@ -124,7 +124,8 @@ struct Made
 	size_t cornersBefore = 0, indicesBefore = 0;
 };
 
-static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 50000.0f, size_t mostCorners = 100000, size_t mostIndices = 100000, bool walls = true)
+// (lean: how far out the wall under a brink lies for each mm below it; 0 a plumb wall)
+static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 50000.0f, size_t mostCorners = 100000, size_t mostIndices = 100000, bool walls = true, float lean = 0.0f)
 {
 	Made made;
 
@@ -132,7 +133,8 @@ static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 5
 	made.cornersBefore = mesh.corners.size();
 	made.indicesBefore = mesh.indices.size();
 	AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
-	                   [walls](float, float, float) { return walls; }, lowestY, mostCorners, mostIndices, &made.falls, &made.stats);
+	                   [walls](float, float, float) { return walls; }, [lean](float, float, float, float, float, float below) { return lean * below; }, lowestY, mostCorners, mostIndices,
+	                   &made.falls, &made.stats);
 	return made;
 }
 
@@ -208,6 +210,52 @@ int main()
 		Check(ways.faceTriangles == 4 * 2 * kAvPxFacesRows, "the sheets' triangles are told to be faces, the platform's two are not" + which);
 		Check(outward, "the way out at every corner looks away from the platform: the sheets' fronts are toward the low side" + which);
 		Check(upright, "its length is the face's slope: 1, upright" + which);
+	}
+
+	printf("a column stands the way its corner looks, and rests on the wall under it\n");
+	{
+		Made const plumb = Falls(Platform(true), PlatformAndYard());
+		bool diagonal = true;
+
+		for (AvPxFallCorner const &f : plumb.falls)
+		{
+			Corner const &top = plumb.mesh.corners[f.brink];
+
+			// each of the platform's corners is a bend of 90 degrees: its landing lies out along the diagonal, the same distance along x and along z
+			diagonal = diagonal && fabsf(fabsf(f.landX - top.x) - fabsf(f.landZ - top.z)) < 0.01f && fabsf(f.landX - top.x) > 50.0f;
+		}
+
+		Check(diagonal, "at a bend the column looks between its two brink edges: its landing is asked for out along the diagonal, whichever edge was found first");
+
+		// a wall that leans out 100 mm for each metre down: every row rests that far out along its corner's way
+		Made const leaning = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, 0.1f);
+		bool onTheWall = true;
+
+		for (AvPxFallCorner const &f : leaning.falls)
+		{
+			Corner const &top = leaning.mesh.corners[f.brink], &c = leaning.mesh.corners[f.corner];
+			float const outX = top.x < 1000.0f ? -0.70711f : 0.70711f, outZ = top.z < 1000.0f ? -0.70711f : 0.70711f;
+
+			onTheWall = onTheWall && fabsf(c.x - (top.x + outX * 0.1f * f.below)) < 0.05f && fabsf(c.z - (top.z + outZ * 0.1f * f.below)) < 0.05f;
+		}
+
+		Check(onTheWall, "under a brink whose wall leans out, each row rests on the wall at its own height, not inside it");
+
+		Made const wild = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, 1000.0f);
+		Made const back = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, -3.0f);
+		bool held = true, never = true;
+
+		for (size_t i = 0; i < wild.falls.size(); i++)
+		{
+			Corner const &top = wild.mesh.corners[wild.falls[i].brink], &c = wild.mesh.corners[wild.falls[i].corner], &b = back.mesh.corners[back.falls[i].corner];
+			float const away = sqrtf((c.x - top.x) * (c.x - top.x) + (c.z - top.z) * (c.z - top.z));
+
+			held = held && away <= kAvPxFacesMostLean + 0.5f;
+			never = never && b.x == top.x && b.z == top.z;
+		}
+
+		Check(held, "a wall said to lie a kilometre out is held to the most a row may rest out");
+		Check(never, "and one said to lean back under its floor rests plumb: a row is never put behind its brink");
 	}
 
 	printf("what is no brink\n");
@@ -304,7 +352,7 @@ int main()
 
 		named.mesh = pastEnd;
 		AvPxFaces_AddFalls(&named.mesh.corners, &named.mesh.indices, edges, [&](float x, float z, float underY, float *y) { return GroundUnder(PlatformAndYard(), x, z, underY, y); },
-		                   [](float, float, float) { return false; }, 50000.0f, 100000, 100000, &named.falls, &named.stats);
+		                   [](float, float, float) { return false; }, [](float, float, float, float, float, float) { return 0.0f; }, 50000.0f, 100000, 100000, &named.falls, &named.stats);
 		Check(named.stats.refused == 3 && named.stats.brinks == 4, "an edge that names a corner past the end, one of no length, and one of a triangle past the end are refused; the rest are made");
 
 		Mesh thin;
