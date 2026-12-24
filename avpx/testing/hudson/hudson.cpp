@@ -12700,6 +12700,10 @@ static void WalkHim(PLAYER_STATUS *status)
 	DWORD const firstPictureAt = sunLook ? (DWORD)plan.lookSunSeconds * 500 : 2000;
 	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
 
+	// walkdwell=N: the walk's first picture waits N seconds after he gets there (0, or no word: it is taken as it always was). The later pictures of a
+	// row follow from the first, and the run's own end moves out by the same N when no walklook= says when it ends (the plan refuses a look that ends too soon)
+	DWORD const dwellMs = (DWORD)plan.walkDwellSeconds * 1000u;
+
 	// walkmark=yes: the tester's mark key (F2), pressed once for him 2 seconds after he gets there (mark_key.cpp reads it that frame)
 	if (plan.walkMark && !walkMarkPressed && since >= 2000)
 	{
@@ -12709,25 +12713,25 @@ static void WalkHim(PLAYER_STATUS *status)
 	}
 
 	// walkburst=N: N pictures, one every 200 ms from his arrival, in place of the two (walk-b01.png and on); the run ends 1 s after the last, or as walklook= says if later
-	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= (DWORD)walkBurstTaken * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200))
+	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= dwellMs + (DWORD)walkBurstTaken * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200))
 	{
 		walkBurstTaken++;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "b%02d", walkBurstTaken);
 		pictureIsDue = true;
 	}
-	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheFirstPicture && since >= firstPictureAt)
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheFirstPicture && since >= dwellMs + firstPictureAt)
 	{
 		walkTookTheFirstPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "middle" : "2s");
 		pictureIsDue = true;
 	}
-	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheSecondPicture && since >= secondPictureAt)
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheSecondPicture && since >= dwellMs + secondPictureAt)
 	{
 		walkTookTheSecondPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "low" : "5s");
 		pictureIsDue = true;
 	}
-	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? (DWORD)plan.walkBurst * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200) + 1000u : 6000))
+	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? dwellMs + (DWORD)plan.walkBurst * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200) + 1000u : dwellMs + 6000u))
 	{
 		// he has looked for looksun='s seconds, or walklook='s, or 6 when neither was said (the plan refuses the two together)
 		walkStage = kWalkDone;
