@@ -2,9 +2,9 @@
 
 ## The shape of the team
 
-- **One person directs.** He decides what the work is, what it should look like, and when anything is released. He plays the builds
-  himself. He cannot read everything the models write, and they cannot see what he sees on his screen.
-- **One lead model.** It writes the plan with him before anyone else hears of it, turns the agreed plan into orders, checks every
+- **A director decides** what the work is, what it should look like, and when anything is released, and plays the builds. A director
+  cannot read everything the models write, and the models cannot see the director's screen.
+- **One lead model.** It writes the plan with the director before anyone else hears of it, turns the agreed plan into orders, checks every
   hand-in against the code itself (not against the hand-in's summary), merges, pushes and keeps the record of what happened.
 - **Paired developers.** The strongest models take the hardest problems, code them, and review each other. Each has a faster model
   beside it that takes the plain pieces it hands over. The model a session runs on decides its role: when the model changes, the role
@@ -13,12 +13,12 @@
 
 ## How a piece of work moves
 
-1. **The person and the lead agree on the plan first.** The team gets the agreed plan, never a remark of his relayed as an order, and
-   never a rule he did not make. When the lead adds a rule, it is labelled as the lead's.
+1. **The director and the lead agree on the plan first.** The team gets the agreed plan, never a passing remark relayed as an order,
+   and never a rule the director did not make. When the lead adds a rule, it is labelled as the lead's.
 2. **One plain sentence of intent per change.** "Every floor that can hold water is in one mesh." The sentence is both the
    specification and the test: a run checks exactly that.
-3. **Proof first.** Build the smallest thing that shows the idea working and put it where he can see it, at once. Only after he says
-   it is what he wanted does the team secure it, measure it and test it to the end.
+3. **Proof first.** Build the smallest thing that shows the idea working and put it where the director can see it, at once. Only after the
+   director says it is what was wanted does the team secure it, measure it and test it to the end.
 4. **Measure, do not predict.** A difference is a fault found by a run, not imagined in advance. A number that only a run can settle
    is run before anyone builds on it.
 5. **A measure that reads zero needs a positive control:** a case where the thing is known to be there, so that zero means absent and
@@ -32,7 +32,7 @@
 
 ## Habits that keep the work true
 
-- **When one thing is asked for, build the one thing.** A patch beside it is a proposal to the person, never a decision.
+- **When one thing is asked for, build the one thing.** A patch beside it is a proposal to the director, never a decision.
 - **Say what is not done in the same breath as what is.**
 - **Clocks first, then the cause.** Put a measure on each piece before naming which piece is slow.
 - **Every picture carries the moment it was taken,** and none is read without it.
@@ -53,10 +53,10 @@
 - **Marks.** A key the tester presses saves the picture with the place, the view and the build written inside it, so a picture sent
   alone still says where it was taken.
 
-## Talking with the person
+## Working with the director
 
 - Short messages. Say what changed and what it costs. No ceremony.
-- Never write a question or a rule as if it were his.
-- When he is angry, it is at the problem. Answer the problem.
-- His "yes" to the shape of a plan is the plan. Do not shrink it, split it or swap it for something nearby.
-- Ask only what cannot be found in the code, the data or what he has already said.
+- Never write a question or a rule as if it were the director's.
+- Anger is at the problem. Answer the problem.
+- A "yes" to the shape of a plan is the plan. Do not shrink it, split it or swap it for something nearby.
+- Ask only what cannot be found in the code, the data or what has already been said.

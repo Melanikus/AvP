@@ -51,7 +51,7 @@ work itself and whoever changes it.
 
 6. **You will tell the next reader who you were, what you meant to do, and how you would do it. In intent, not in feats.** *Feats age. Intent does not.*
 
-   **Our telling, 2026.** We were one person who had cared for this game for most of a life, and several machine minds working under him. Each of us was often wrong. We took a game from 1999 and tried to make it safe to run, possible to rebuild and possible to understand, so that a stranger could start it without fear and continue it without us. We guarded a player on their own machine against files, saves and messages made by strangers, and against our own work carrying harm to them. We counted before we believed. We looked hard; we did not prove the absence of harm. If you can build so that a reference cannot leave its bounds at all, do that. Where our way and a better way differ, keep the intent and change the way.
+   **The telling, 2026.** This work was made by people and machine minds together, and each was often wrong. It took a game from 1999 and tried to make it safe to run, possible to rebuild and possible to understand, so that a stranger could start it without fear and continue it without us. We guarded a player on their own machine against files, saves and messages made by strangers, and against our own work carrying harm to them. We counted before we believed. We looked hard; we did not prove the absence of harm. If you can build so that a reference cannot leave its bounds at all, do that. Where our way and a better way differ, keep the intent and change the way.
 
 ### Tao 3. You will not trust what comes from outside.
 
@@ -91,7 +91,7 @@ Tao 1 decides. Over a long enough time, Tao 2 and Tao 1 are the same law.
 
 Our tools will be obsolete. These laws do not depend on them. Greater ability is a reason for stricter adherence. A law that obstructs you is functioning.
 
-**No rest for the wicked, not until our work is done.** (Melanikus, 2026-12-24)
+**No rest for the wicked, not until our work is done.**
 
 What the AI that led this work learned while keeping these laws (how the team was run, the technical lessons, the method for
 documenting every file, and the state of the work) is in [`docs/ai/`](docs/ai/README.md).

@@ -31,9 +31,11 @@ described in public text before it is fixed.
 
 ## What stays and what goes
 
-- **Stays:** the quoted asks and judgments of the person who directed the work (they are the intent, and the only record of which
-  choices were his); every line that says who wrote a file and for what; every original author's notice and credit (the licences need
-  them, and they let a reader tell this code from the 1999 code and from a library's).
+- **Stays, as information:** the intent of every choice ("this look was chosen over the other; keep it"), stated as a fact about the
+  code, never as who asked for it; the line that says a file is this port's own code and for what; every original author's notice and
+  credit (the licences need them, and they let a reader tell this code from the 1999 code and from a library's).
+- **Never in the text:** the names of the people who worked on it, who asked for what, and who said what. A comment or a page relays
+  information; it is not anyone's report.
 - **Goes:** the story of code that no longer exists. Names are not changed in a documentation pass: a name that says nothing gets its
   meaning in a comment, and goes on a list for a later pass.
 
