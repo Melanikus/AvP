@@ -4218,9 +4218,9 @@ void AvPxFloodSnow_DrawOnCard()
 					device->SetPixelShaderConstantF(20, texels, 1);
 					int const wallRowsAll = AvPxSnowCard_TallRows() > 0 ? AvPxSnowCard_TallRows() : mv.cellsZ;
 					wallDepthFromCard = byCut && cardDepth && cardDepthX == (UINT)mv.cellsX && cardDepthZ == (UINT)wallRowsAll;
-					// floodSnowWall.psh's CardRows (c26; snowPools.fxh CardUvOf): the walls read the first sheet, whose rows start at 0 on the tall picture
+					// floodSnowWall.psh's CardRows (c31, as floodSnowSnow.psh's, because c26 and c27 are the lamp's; snowPools.fxh CardUvOf): the walls read the first sheet, whose rows start at 0 on the tall picture
 					float const wallCardRows[4] = { (float)mv.cellsZ, 0.0f, mv.cellsZ > 0 ? 1.0f / (float)wallRowsAll : 0.0f, (float)wallRowsAll };
-					device->SetPixelShaderConstantF(26, wallCardRows, 1);
+					device->SetPixelShaderConstantF(31, wallCardRows, 1);
 
 					if (mv.cellsX > 0 && mv.cellsZ > 0 && mv.cellSize > 0)
 					{

@@ -34,7 +34,7 @@ float4 GroundRead : register(c24); // x: 1 when Cells is there and the map's siz
 float4 WallPattern : register(c25); // x: 1 the coat reads the world's noise in three ways (faceNoise), 0 the noise over the face's own coordinates (snow_cover.h: two ways kept on purpose; J flips it live)
 float4 MapPlace : register(c23); // the map's corner in the world (x, z, mm) and 1 over its width and its length (mm): a world place's spot in the picture
 float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
-float4 CardRows : register(c26); // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead and Cells hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
+float4 CardRows : register(c31); // (the same register as floodSnowSnow.psh's CardRows; c26 and c27 are the lamp's, lightShapes.fxh) THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead and Cells hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
 
 // The picture read between its texels: the four nearest blended by hand (the card does not filter a 16-bit picture, so one read would step a
 // whole cell at a time)
