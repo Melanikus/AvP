@@ -279,7 +279,7 @@ int main()
 
 	// THE WATER SURFACE'S OWN VERTEX SHADER (waterSurface.vsh), whole, as the game's compiler makes it: where it puts a corner that is on a FACE. Its registers
 	// are the listing's own, in the order the file declares them: in, v0 the place, v2 the floor's slope, v3 the names, v4 the shares and the way out, v5 the
-	// kind; out, o2 the world place, o6 the water (its thickness first, the kind last). The view is set to nothing (every corner drawn where it stands), the
+	// kind; out, o2 the world place, o4 the pool, o6 the water (its thickness first, then its flow along x and z, the kind last). The view is set to nothing (every corner drawn where it stands), the
 	// floor is flat, no water stands (so a surface corner is lifted by nothing), and every place sends the same four numbers
 	printf("the water surface's vertex shader: a corner on a face\n");
 	{
@@ -296,7 +296,7 @@ int main()
 
 		float const kCell = 1000.0f, kStep = 1.0f / 60.0f;
 
-		auto const run = [&](Corner const &c, bool hard, float world[4], float water[4]) -> bool
+		auto const run = [&](Corner const &c, bool hard, float world[4], float water[4], float *pool = nullptr) -> bool
 		{
 			std::map<std::string, ListingNumbers> numbers, out;
 			std::string why;
@@ -356,6 +356,11 @@ int main()
 				water[k] = out["o6"][(size_t)k];
 			}
 
+			if (pool)
+			{
+				*pool = out["o4"][0];
+			}
+
 			return true;
 		};
 
@@ -391,9 +396,9 @@ int main()
 
 			for (int hard = 0; hard < 2; hard++)
 			{
-				float world[4], water[4], standsOut = 0.0f, thick = 0.0f;
+				float world[4], water[4], pool = -1.0f, standsOut = 0.0f, thick = 0.0f;
 
-				if (!run(c, hard == 1, world, water))
+				if (!run(c, hard == 1, world, water, &pool))
 				{
 					continue;
 				}
@@ -404,7 +409,9 @@ int main()
 				float const expectedX = c.x + c.outX / slope * standsOut, expectedZ = c.z + c.outZ / slope * standsOut;
 				// (a place is told to a hundredth of a millimetre, or to 2 parts in 10,000 of how far it moved: the code's power is an exp of a log)
 				bool const there = IsRealNumber(world[0]) && IsRealNumber(world[2]) && fabsf(world[0] - expectedX) <= 0.01f + 0.0002f * standsOut && fabsf(world[2] - expectedZ) <= 0.01f + 0.0002f * standsOut;
-				bool const itsThickness = !row || (Same(water[0], thick) && water[3] == c.kind && world[1] == c.y);
+				// (a row's flow for the pixels: what goes over the brink, along the way out, as mm of depth a step: over the thickness, the sheet's speed)
+				float const over = AvPxFilm_BrinkFlow(c.sends, c.outX, c.outZ, kCell, kStep) * kStep / kCell;
+				bool const itsThickness = !row || (Same(water[0], thick) && Same(pool, thick) && Same(water[1], c.outX / slope * over) && Same(water[2], c.outZ / slope * over) && water[3] == c.kind && world[1] == c.y);
 
 				notNumbers += (IsRealNumber(world[0]) && IsRealNumber(world[1]) && IsRealNumber(world[2]) && IsRealNumber(water[0])) ? 0 : 1;
 				(row ? apartRows : apartBrinks) += (there && itsThickness) ? 0 : 1;
@@ -415,7 +422,7 @@ int main()
 		}
 
 		Check(ran == kCorners * 2, "every corner runs, on a plain card and on a harder one (" + Num((double)ran, 0) + " runs)");
-		Check(apartRows == 0, "A FALL'S ROW stands out along its way by water_film.h's own sum for its height under the brink, with a wall and with none, stays at its own height, and hands the pixels its thickness and its kind: apart in " +
+		Check(apartRows == 0, "A FALL'S ROW stands out along its way by water_film.h's own sum for its height under the brink, with a wall and with none, stays at its own height, and hands the pixels its thickness (as its depth and as its pool), what goes over its brink as its flow, and its kind: apart in " +
 		      Num((double)apartRows, 0) + " of " + Num((double)kCorners, 0));
 		Check(apartBrinks == 0, "A SURFACE CORNER ON A FACE (a brink's, a riser's) stands out by the film alone: apart in " + Num((double)apartBrinks, 0) + " (the farthest any corner was from its sum: " + Num(worst, 4) + " mm)");
 		Check(notNumbers == 0, "and no corner is given a place that is no number, on either card");

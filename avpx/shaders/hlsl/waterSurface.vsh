@@ -144,8 +144,14 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Tex0 = In.Tex0;
     Out.World = float4(place, length(place - Camera.xyz));
     Out.Down = In.Down;
-    Out.Pool = pool;
+    // WHAT THE PIXELS OF A FALL'S ROW GET, in the same three numbers a floor's pixels get, so one pixel shader draws both with no rule of its own for a fall:
+    // the water standing there is the sheet's THICKNESS (for the pool's line, and as the depth); and its flow is WHAT GOES OVER THE BRINK, along the face's
+    // flat way out, in the flow's own unit (mm of depth a step). Over the thickness that flow is the sheet's speed there (the film's on a wall, the faster
+    // thrown water's lower down): the number the pixels' sheen and ripples go by. With nothing coming over all three are nothing, and no pixel is drawn
+    float2 rowFlow = wayOut / max(slope, 0.0001f) * (over * Film.x / max(MapPlace.z, 1.0f));
+
+    Out.Pool = lerp(thick, pool, surface);
     Out.FloorY = floorY;
-    Out.Water = float4(lerp(thick, depth, surface), flow, In.Kind);   // (a fall's row: the water's thickness there)
+    Out.Water = float4(lerp(thick, depth, surface), lerp(rowFlow, flow, surface), In.Kind);
     return Out;
 }
