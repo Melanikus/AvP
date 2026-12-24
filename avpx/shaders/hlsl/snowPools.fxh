@@ -160,20 +160,30 @@ float4 CardSizeOf(float4 mapSize, float4 rows)
     return float4(mapSize.x, rows.w, mapSize.z, rows.z);
 }
 
+// EVERY READ IS HELD TO ITS SHEET. The map's own picture is held at its edge (the sampler clamps): a tap one texel past the map's z edge reads the edge's own cell. On the tall
+// picture the row past a sheet's last row is the EMPTY row (or the next sheet's first), so each reader that is handed a tall picture also takes the rows and holds the v of each of
+// its taps between the middles of the sheet's first and last row, (rows.y + 0.5) x rows.z and (rows.y + rows.x - 0.5) x rows.z: the same texel as the edge's own, a max and a min
+// (no pick, so right in a vertex shader too). With one sheet that is the picture's own edge, to the bit. So the empty row between two sheets is read by nobody: it is a belt.
+float HoldToSheet(float v, float4 rows)
+{
+    return min(max(v, (rows.y + 0.5f) * rows.z), (rows.y + rows.x - 0.5f) * rows.z);
+}
+
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a
 // picture of 32-bit numbers by the nearest texel only, whatever filter is asked, and then every place in a cell would take that cell's one value: the
 // snow would stand in 1 m steps. pic: the card's depth (snow_card_draw.cpp AvPxSnowCard_Read); size: its texels across and along, and one over each.
 // The ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh) and the dusty stream's landing (snowStream.fxh) read it with this, or with ReadCardDepthOnGround below, which
 // leaves out the cells that are not on the place's own floor. The plain one stays for a read that has no floor to hold it to
-float ReadCardDepth(sampler2D pic, float2 uv, float4 size)
+float ReadCardDepth(sampler2D pic, float2 uv, float4 size, float4 rows)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
     float2 low = (t - f + 0.5f) * size.zw;
-    float a = tex2Dlod(pic, float4(low, 0.0f, 0.0f)).r;
-    float b = tex2Dlod(pic, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(pic, float4(low + float2(0.0f, size.w), 0.0f, 0.0f)).r;
-    float d = tex2Dlod(pic, float4(low + size.zw, 0.0f, 0.0f)).r;
+    float vLow = HoldToSheet(low.y, rows), vHigh = HoldToSheet(low.y + size.w, rows);   // (each tap held to the sheet: HoldToSheet says why)
+    float a = tex2Dlod(pic, float4(low.x, vLow, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(pic, float4(low.x + size.z, vLow, 0.0f, 0.0f)).r;
+    float c = tex2Dlod(pic, float4(low.x, vHigh, 0.0f, 0.0f)).r;
+    float d = tex2Dlod(pic, float4(low.x + size.z, vHigh, 0.0f, 0.0f)).r;
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
@@ -243,12 +253,13 @@ static const float kGroundUneven = 60.0f;  // mm (ours): a floor this little ove
 // share, corner: THE SHARES THE FOUR CELLS WERE COUNTED BY (they add up to 1) and the first of the four's place on the picture: handed back so that the water's
 // FLOW is blended from the same four cells by the very same shares (ReadCardFlowByShares, below): where the depth comes from a ghost the flow does, where a
 // roof's cell counts for nothing in the depth it counts for nothing in the flow, and the two are never out of step
-float ReadCardDepthOnGroundShares(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use, out float4 share, out float2 corner)
+float ReadCardDepthOnGroundShares(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, float2 down, float cellMm, float use, out float4 share, out float2 corner)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
     float2 low = (t - f + 0.5f) * size.zw;
-    float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
+    float vLow = HoldToSheet(low.y, rows), vHigh = HoldToSheet(low.y + size.w, rows);   // (each tap held to the sheet: HoldToSheet says why)
+    float4 at[4] = { float4(low.x, vLow, 0.0f, 0.0f), float4(low.x + size.z, vLow, 0.0f, 0.0f), float4(low.x, vHigh, 0.0f, 0.0f), float4(low.x + size.z, vHigh, 0.0f, 0.0f) };
     float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
     float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);   // the bilinear weights
@@ -290,12 +301,12 @@ float ReadCardDepthOnGroundShares(sampler2D pic, sampler2D cells, float2 uv, flo
 }
 
 // (the same, for a reader that wants the depth alone)
-float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use)
+float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, float2 down, float cellMm, float use)
 {
     float4 share;
     float2 corner;
 
-    return ReadCardDepthOnGroundShares(pic, cells, uv, size, floorY, down, cellMm, use, share, corner);
+    return ReadCardDepthOnGroundShares(pic, cells, uv, size, rows, floorY, down, cellMm, use, share, corner);
 }
 
 // THE WATER'S FLOW AT A PLACE (2026-12-24), from the flow picture (snowCardFlow.psh: a texel a cell, its net outflow in the last step along x and along z, mm of
@@ -304,12 +315,13 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
 // over the step (FluxLook.y) it is the water's speed in mm a second. Before this the flow was blended plain from each sheet's own flux picture, where a ghost's
 // cell and a roof's cell beside a doorway hold another water's flow or none: the last half cell before a way in faded to still, and a line of colour showed
 // where the two meshes meet. water_level_read.h AvPxLevel_FlowOnGroundAt is the same sum, run by tests/water_level_read_test.cpp
-float2 ReadCardFlowByShares(sampler2D flow, float2 corner, float4 size, float4 share)
+float2 ReadCardFlowByShares(sampler2D flow, float2 corner, float4 size, float4 rows, float4 share)
 {
-    float2 a = tex2Dlod(flow, float4(corner, 0.0f, 0.0f)).xy;
-    float2 b = tex2Dlod(flow, float4(corner + float2(size.z, 0.0f), 0.0f, 0.0f)).xy;
-    float2 c = tex2Dlod(flow, float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)).xy;
-    float2 d = tex2Dlod(flow, float4(corner + size.zw, 0.0f, 0.0f)).xy;
+    float vLow = HoldToSheet(corner.y, rows), vHigh = HoldToSheet(corner.y + size.w, rows);   // (the very taps the depth was read at: HoldToSheet says why)
+    float2 a = tex2Dlod(flow, float4(corner.x, vLow, 0.0f, 0.0f)).xy;
+    float2 b = tex2Dlod(flow, float4(corner.x + size.z, vLow, 0.0f, 0.0f)).xy;
+    float2 c = tex2Dlod(flow, float4(corner.x, vHigh, 0.0f, 0.0f)).xy;
+    float2 d = tex2Dlod(flow, float4(corner.x + size.z, vHigh, 0.0f, 0.0f)).xy;
     return share.x * a + share.y * b + share.z * c + share.w * d;
 }
 
@@ -384,12 +396,13 @@ static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a ce
 // wherever along the tread that falls, so the line through them can run along the top of the steps as well as through their middle, and "the line plus any
 // water" would lift a whole stair onto a ramp in a drizzle on the one stair and a step late on another.
 // tests/water_level_read_test.cpp runs these sums (water_level_read.h has them again for the processor, line for line) and holds the numbers the two share
-float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float reach, out float pooled)
+float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, float reach, out float pooled)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
     float2 low = (t - f + 0.5f) * size.zw;
-    float4 at[4] = { float4(low, 0.0f, 0.0f), float4(low + float2(size.z, 0.0f), 0.0f, 0.0f), float4(low + float2(0.0f, size.w), 0.0f, 0.0f), float4(low + size.zw, 0.0f, 0.0f) };
+    float vLow = HoldToSheet(low.y, rows), vHigh = HoldToSheet(low.y + size.w, rows);   // (each tap held to the sheet: HoldToSheet says why)
+    float4 at[4] = { float4(low.x, vLow, 0.0f, 0.0f), float4(low.x + size.z, vLow, 0.0f, 0.0f), float4(low.x, vHigh, 0.0f, 0.0f), float4(low.x + size.z, vHigh, 0.0f, 0.0f) };
     float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
     float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
     float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));   // 1 where a pool may stand, 0 where the water runs off, between while the pool below rises past the cell's ground (the picture's second number)
@@ -440,9 +453,9 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
 }
 
 // (the ground's corners: a cell counts up to kPoolUnder over the corner's floor)
-float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, out float pooled)
+float ReadCardWaterTop(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, out float pooled)
 {
-    return ReadCardWaterTopWithin(pic, cells, uv, size, floorY, kPoolUnder, pooled);
+    return ReadCardWaterTopWithin(pic, cells, uv, size, rows, floorY, kPoolUnder, pooled);
 }
 
 // THE SHOULDER: where the snowed ground ends (a rim: a rock's top, a roof's edge, a kerb) the snow's height falls to nothing, so the surface meets the
@@ -500,7 +513,7 @@ float GroundLift(float depth, float noise, float hold, float v, float gate, floa
 // reach: the widest piece of the cut (mm, PoolGate); gated: 1 with the cut's gate, else 0; cover: 0 to 1, how much of the place is open; liftCap, poolScale: the
 // material's (card_material.h liftCap, poolDepth); levelRead: 1 when the card's depth and cells are there to read a pool's level from, else 0.
 // pool (out): the lift with the slope's hold in the noise and not on the height, which the pixels' clip reads (floodSnowGround.vsh says why)
-float WaterGroundLift(sampler2D depthRead, sampler2D cells, float2 uv, float4 mapSize, float floorY, float depth, float2 xz, float hold, float v, float reach, float gated, float cover,
+float WaterGroundLift(sampler2D depthRead, sampler2D cells, float2 uv, float4 mapSize, float4 rows, float floorY, float depth, float2 xz, float hold, float v, float reach, float gated, float cover,
                       float liftCap, float poolScale, float levelRead, out float pool)
 {
     float2 noiseSlope;
@@ -513,7 +526,7 @@ float WaterGroundLift(sampler2D depthRead, sampler2D cells, float2 uv, float4 ma
     if (levelRead > 0.5f)
     {
         float pooled;
-        float top = ReadCardWaterTop(depthRead, cells, uv, mapSize, floorY, pooled);
+        float top = ReadCardWaterTop(depthRead, cells, uv, mapSize, rows, floorY, pooled);
         float poolLift = max(floorY - top, 0.0f) * saturate(pooled * 64.0f) * cover;   // (whole as soon as any of the four cells is a pool's: a corner half lifted is a spike too)
 
         pool = max(pool, poolLift);

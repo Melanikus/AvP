@@ -2908,12 +2908,12 @@ namespace
 			return;
 		}
 
-		// the card's two pictures must be the size the ground asks before it reads the card's depth (depthFromCard): the shed picture the map's (the lips' places in it are worked
-		// out for that size), the depth the TALL picture's (water_tall.h: every sheet, one under the other; the stream is the first sheet's). Else no stream, said once
+		// the card's two pictures must be the size the ground asks before it reads the card's depth (depthFromCard): both the TALL picture's (water_tall.h: every sheet, one under the
+		// other; the lips' places in the shed picture are worked out for the map and read at their place on the tall picture; the stream is the first sheet's). Else no stream, said once
 		int const tallRows = AvPxSnowCard_TallRows();
 		D3DSURFACE_DESC shedSize = {}, depthSize = {};
 		bool const sized = tallRows >= view->cellsZ && SUCCEEDED(shed->GetLevelDesc(0, &shedSize)) && SUCCEEDED(depth->GetLevelDesc(0, &depthSize)) && shedSize.Width == (UINT)view->cellsX &&
-		                   shedSize.Height == (UINT)view->cellsZ && depthSize.Width == (UINT)view->cellsX && depthSize.Height == (UINT)tallRows;
+		                   shedSize.Height == (UINT)tallRows && depthSize.Width == (UINT)view->cellsX && depthSize.Height == (UINT)tallRows;
 
 		if (!sized)
 		{

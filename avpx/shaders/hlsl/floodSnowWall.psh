@@ -77,7 +77,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // plain red. One read, for the drift and the coat
     float2 footUv = (In.World.xz - MapPlace.xy) * MapPlace.zw;
     float footY = In.World.y + In.Tex0.y * 1000.0f;   // the ground at the face's foot (Tex0.y: how high the face stands over it, m; y grows down)
-    float depth = Cut.y > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, CardUvOf(footUv, CardRows), CardSizeOf(Texels, CardRows), footY, float2(0.0f, 0.0f), GroundRead.z, GroundRead.x) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
+    float depth = Cut.y > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, CardUvOf(footUv, CardRows), CardSizeOf(Texels, CardRows), CardRows, footY, float2(0.0f, 0.0f), GroundRead.z, GroundRead.x) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
     // the level's light, and (with the map's way) how open to the sky, read 50 cm out in front of the face as before (Tex0.zw); with the cut the face was
     // picked as open already (flood_snow_walls.h), and the map's 1 m green between two cells would step the coat once a cell along the face, so it isn't read
     float4 map = readMap(In.Tex0.zw);

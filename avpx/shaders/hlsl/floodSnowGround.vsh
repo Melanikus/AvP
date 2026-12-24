@@ -88,7 +88,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
     float floorY = In.Position.y + GroundRead.y;   // the corner lies GroundRead.y over its floor (above is less y)
-    float depth = FineOn.w > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), floorY, In.Down, GroundRead.z, GroundRead.x) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    float depth = FineOn.w > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, floorY, In.Down, GroundRead.z, GroundRead.x) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
     // on a steep floor (past about 22 degrees, none past 45) the snow lies as a thin coat, not lifted off it: lifted straight up there it stood off the
     // slope as a white sheet or mass (on the hulls' curved sides)
     float hold = saturate(In.Tex0.x);   // worked out per place on the CPU (flood_snow_view.h PlaceHold), so two floors meeting lift alike
@@ -119,7 +119,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     if (water)
     {
-        lift = WaterGroundLift(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), floorY, depth, In.Position.xz, hold, rimDistance, Pools.x, FineOn.y > 1.5f ? 1.0f : 0.0f, cover, Material.y, Material.z,
+        lift = WaterGroundLift(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, floorY, depth, In.Position.xz, hold, rimDistance, Pools.x, FineOn.y > 1.5f ? 1.0f : 0.0f, cover, Material.y, Material.z,
                                FineOn.w > 0.5f && GroundRead.x > 0.5f ? 1.0f : 0.0f, pool);
     }
 

@@ -101,7 +101,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float2 onMap = (landing - CardMapPlace.xy) * CardMapPlace.zw;
     float haveMap = (CardMapSize.x > 0.5f && onMap.x > 0.0f && onMap.x < 1.0f && onMap.y > 0.0f && onMap.y < 1.0f) ? 1.0f : 0.0f;
     float pooled = 0.0f;
-    float level = ReadCardWaterTop(CardDepth, CardCells, CardUvOf(saturate(onMap), CardRows), CardSizeOf(CardMapSize, CardRows), In.Column.w, pooled);
+    float level = ReadCardWaterTop(CardDepth, CardCells, CardUvOf(saturate(onMap), CardRows), CardSizeOf(CardMapSize, CardRows), CardRows, In.Column.w, pooled);
     float underWater = (haveMap > 0.5f && pooled > 0.0001f && at.y > level) ? 1.0f : 0.0f;
 
     float distance = length(at - Camera.xyz);

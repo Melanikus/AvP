@@ -175,7 +175,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // (the card's depth, and the shares its four cells were counted by: the water's flow is blended by the same, below)
     float4 flowShare;
     float2 flowCorner;
-    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
+    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
     float depth = FineOn.w > 0.5f ? cardDepth : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
@@ -206,7 +206,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     if (water && FluxLook.x > 0.5f && depth > 0.1f)
     {
-        flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), flowShare);
+        flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), CardRows, flowShare);
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
@@ -467,7 +467,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         if (chevronMode && FluxLook.x > 0.5f)
         {
             float2 onCells = In.Tex0.zw * MapSize.xy;
-            float2 middle = float2((floor(onCells.x) + 0.5f) * MapSize.z, ((floor(onCells.y) + 0.5f) + CardRows.y) * CardRows.z);   // the cell's middle on the tall picture
+            float2 middle = float2((floor(onCells.x) + 0.5f) * MapSize.z, HoldToSheet(((floor(onCells.y) + 0.5f) + CardRows.y) * CardRows.z, CardRows));   // the cell's middle on the tall picture, held to the sheet
             float2 cellFlow = tex2Dlod(Flux, float4(middle, 0.0f, 0.0f)).xy;   // (the cell's own two numbers: its middle is a texel's middle)
             float cellDepth = tex2Dlod(DepthRead, float4(middle, 0.0f, 0.0f)).r;
             float cellSpeed = cellDepth > 0.1f ? length(cellFlow) / cellDepth * FluxLook.y : 0.0f;

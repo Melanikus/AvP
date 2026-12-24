@@ -93,7 +93,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 at = lerp(lerp(SliceTopLeft.xyz, SliceTopRight.xyz, In.Screen.x), lerp(SliceBottomLeft.xyz, SliceBottomRight.xyz, In.Screen.x), In.Screen.y);
         float2 onMap = (at.xz - CardMapPlace.xy) * CardMapPlace.zw;
         float pooled = 0.0f;
-        float level = ReadCardWaterTopWithin(CardDepth, CardCells, CardUvOf(onMap, CardRows), CardSizeOf(CardMapSize, CardRows), at.y, CardLine.y, pooled);
+        float level = ReadCardWaterTopWithin(CardDepth, CardCells, CardUvOf(onMap, CardRows), CardSizeOf(CardMapSize, CardRows), CardRows, at.y, CardLine.y, pooled);
         // the drawn surface there (y grows down: above is less): the level, the corners' lift-off over it, and the waves as the mesh takes them
         float surface = level - CardSurface.x;
 

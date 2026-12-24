@@ -492,8 +492,20 @@ int main()
 		std::string const read = ReadSourceFile("avpx/shaders/hlsl/snowCardRead.psh"), shared = ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh");
 
 		Check(Has(pools, "share = sum > 0.001f ? weight / max(sum, 0.001f) : across;") && Has(pools, "return share.x * a + share.y * b + share.z * c + share.w * d;")
-			&& Has(ground, "flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), flowShare);") && !Has(pools, "ReadFluxNet") && !Has(ground, "ReadFluxNet"),
+			&& Has(ground, "flow = ReadCardFlowByShares(Flux, flowCorner, CardSizeOf(MapSize, CardRows), CardRows, flowShare);") && !Has(pools, "ReadFluxNet") && !Has(ground, "ReadFluxNet"),
 			"the shader blends the flow by the shares the depth was read by, and the plain blend of the flux is gone");
+		// EVERY READ IS HELD TO ITS SHEET (snowPools.fxh HoldToSheet): each reader of the tall picture holds the v of its taps between the middles of the sheet's first and last row, so
+		// the empty row between two sheets is read by nobody (tests/compiled_shader_rows_test.cpp runs the hold itself). The twin above takes the four cells as it is handed them: it reads no picture and has no edge to hold
+		size_t held = 0;
+
+		for (size_t at = pools.find("HoldToSheet(low.y + size.w, rows)"); at != std::string::npos; at = pools.find("HoldToSheet(low.y + size.w, rows)", at + 1))
+		{
+			held++;
+		}
+
+		Check(Has(pools, "return min(max(v, (rows.y + 0.5f) * rows.z), (rows.y + rows.x - 0.5f) * rows.z);") && held == 3 && Has(pools, "HoldToSheet(corner.y + size.w, rows)")
+			&& !Has(pools, "float4(low + float2(0.0f, size.w), 0.0f, 0.0f)") && !Has(pools, "float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)"),
+			"the depth's, the depth on the ground's, the pool's level's and the flow's readers each hold their taps to the sheet, by the middles of its first and last row, and none reads a tap past it unheld");
 		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);") && Has(read, "CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);")
 			&& Has(shared, "float4 onThisSheet = step(cellsInASheet, partners) * step(partners, 2.0f * cellsInASheet - 0.5f);"),
 			"which cells are ghosts is one test for the pass that copies the level and the pass that copies the flow");
