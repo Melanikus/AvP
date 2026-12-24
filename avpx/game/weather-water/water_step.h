@@ -28,7 +28,8 @@
 // and only between cells that all hold water over each other's ground (never at an end, a fall or a dry neighbour, where it would spread a nothing inward),
 // and only on a pair whose own drop is next to none (a trial, ours: the weight fades to nothing by 30 mm of drop across the pair). A pair with a real drop is
 // driven by it, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from the sides, passed under half
-// of what its head gives.
+// of what its head gives. (Tried again with the speed carried along, below: the doorway then holds without this, but the water running to an edge does not: a pool
+// kept at 200 mm ten cells from a drop passed under three quarters of its weir. So it stays.)
 //
 // A FALL IS NOT A RUN. Where the lower surface lies UNDER the higher ground (water going over an edge: a ledge, a stair's tread, a film on a slope steeper than
 // it is deep), nothing downstream can hold the flow back, and the step above would speed it up without end. There the pair carries
@@ -40,17 +41,27 @@
 //     and never more than FRICTION lets that depth run on that drop (Manning's speed, the slope held to 1, under the ceiling),
 // and keeps none of it as its own: the cell below takes it as water only. So a stair is a chute fed by the edge at its top, and a tall fall passes what a real
 // edge passes (tests/water_step_test.cpp holds a kept pool beside a drop within 15 in 100 of its weir). JUST PAST A FALL (the low side risen over the edge by less than half the upper head) the run's flow toward the low side is held to that same
-// carried flow over (1 - s), s the low side's rise over half the head: whole at the edge, gone by half, so the pair does not jump as a pool reaches its ledge.
+// carried flow, whole, and from half the head on it is the run's own: still water that falls half a head gains the speed a wave travels at in that head, so
+// the two meet there. (It was that flow over 1 - s, s the low side's rise over half the head: a ledge then passed MORE as the pool below reached it, and a pool
+// standing at its ledge pulsed: its feed rose, the cell above was drawn down, the pool sank under the ledge again, a turn every 68 steps.)
 // That hold also sits on every FRONT on a level floor (wet beside dry: the low side is at the edge, s is 0): the front's flow is held to the edge's flow of the
 // head behind it. A dam's breach passes 0.93 x h^1.5 where the edge's flow is 3.13, so the hold binds nothing there; it is said so that nobody is surprised
 // to find a hold on a level floor.
 //
-// A RUN GAINS NO MORE SPEED THAN ITS DROP GIVES (a trial). Left alone, a pair gathers speed step after step from its own slope until friction over ONE cell
-// stops it: a doorway between two pools 150 mm apart ran at the ceiling, 10 m/s, where that head gives 1.7. So toward the low side a pair's speed is held to
-//     sqrt( the speed the water arrived at ^2 + 2 g x the pair's own drop )
-// the arriving speed being the flow of the pair in line behind over the upper cell's own depth. Water that arrives running keeps its speed, so a slope still
-// ends on Manning's speed; water that starts from a still pool gathers speed only as it falls. WHAT IT COSTS, said: a pool KEPT full gives a level tunnel
-// what its mouth can pass and no more (its weir; without the hold the step drew one and a half times that), so that tunnel's front is slower by as much.
+// THE WATER CARRIES ITS OWN SPEED ALONG. The paper's sum leaves this out, and says so: it is written for slow floods. Without it, water that gets thinner
+// along its way gets faster and pays nothing for it: on a level a doorway 3 m wide passed 6.16 m3/s a metre where its weir gives 3.06, the corridor behind it
+// ran at 6.4 m/s on a level floor, and the surface's height and the speed's height (v x v / 2g) together ROSE half a metre over four cells of yard, where in
+// real water that sum can only fall. So a run's flow also loses what its water carries out through the cell ahead less what it carries in through the cell
+// behind, along the pair's own line, in two forms (Stelling and Duinmeijer 2003, International Journal for Numerical Methods in Fluids 43):
+//     where the water GATHERS speed along its way (the pair is faster than the pair its water comes from, the same way):
+//         h x ( speed here ^2 - speed behind ^2 ) / ( 2 x cell )        the speed's height: gathering speed costs real water no height (a mouth, an edge);
+//     anywhere else: ( what goes through the far cell's middle - what comes through the near one's ) / cell,
+//         through a cell's middle going half the two flows either side of it, at the speed of the pair that water comes from: right where water slows
+//         (a jump, a widening), where real water loses height too.
+// A pair's speed is its flow over the water standing at it, each held to the ceiling: the flow is the last step's and the water this step's, and where the
+// water has since fallen away (a front's thin edge, a cell emptied, a wrong number off the card) flow over water is past any real speed, and the term takes its
+// square. The term along the line only: water turning a corner carries no speed round it. (Before this the step held a run to "no more speed than its own drop
+// gives"; that bound only where a flow grows along its line, and held nothing in a corridor, where the same flow passes every pair.)
 //
 // Every number comes from a level or from the card (Tao 3): a cell with no ground, no water, or a number that is none gives no flow, and nothing is divided by
 // a depth that is not there. Nothing of the game is in here.
@@ -154,15 +165,39 @@ inline float AvPxStep_PairKind(AvPxStepCell a, AvPxStepCell b)
 	return AvPxStep_WetPair(a, b) ? 1.0f : (AvPxStep_IsAFall(a, b) ? 2.0f : 0.0f);
 }
 
+// THE WATER STANDING AT A PAIR, mm: over the higher of its two grounds, up to the higher of its two surfaces; 0 where the pair has none (a cell that is not
+// there, no water on either, a number that is none). A pair's speed is its flow over this
+inline float AvPxStep_Head(AvPxStepCell me, AvPxStepCell partner)
+{
+	if (!me.has || !partner.has)
+	{
+		return 0.0f;
+	}
+
+	float const depthMe = AvPxStep_Clean(me.depth) > 0.0f ? AvPxStep_Clean(me.depth) : 0.0f, depthPartner = AvPxStep_Clean(partner.depth) > 0.0f ? AvPxStep_Clean(partner.depth) : 0.0f;
+	float const bedMe = -me.ground, bedPartner = -partner.ground;
+	float const head = ((bedMe + depthMe) > (bedPartner + depthPartner) ? (bedMe + depthMe) : (bedPartner + depthPartner)) - (bedMe > bedPartner ? bedMe : bedPartner);
+
+	return (head > kAvPxStepLeast && (depthMe > 0.0f || depthPartner > 0.0f) && bedMe == bedMe && bedPartner == bedPartner) ? head : 0.0f;
+}
+
+// a speed held to the ceiling, either way
+inline float AvPxStep_HeldSpeed(float speed, AvPxStepNumbers const &n)
+{
+	return speed > n.speedCapMms ? n.speedCapMms : (speed < -n.speedCapMms ? -n.speedCapMms : speed);
+}
+
 // THE PAIR'S FLOW AFTER THIS STEP, mm of depth a step, + from me toward my partner. last: the pair's flow after the last step, the same way round (what I sent
 // that way less what it sent back). lastBefore: the same for the pair across my OTHER side (+ means toward me from behind, on toward my partner); lastAfter:
-// for the pair across my partner's FAR side (+ means on away from it). Both always given, 0 where there is no pair. inLine: those two pairs and this one are
+// for the pair across my partner's FAR side (+ means on away from it). Both always given, 0 where there is no pair. headBefore, headAfter: the water standing
+// at each of those two pairs (AvPxStep_Head), 0 where there is none: their flows over these are the speeds the water arrives and leaves with. inLine: those two pairs and this one are
 // all wet pairs (AvPxStep_WetPair): only then the weighting. beforeIsAFall, afterIsAFall: whether each of those two pairs is itself a fall (AvPxStep_IsAFall): a
 // stream that comes DOWN A FALL to an edge goes over at its own flow, water that comes ALONG A FLOOR adds nothing to the edge's own flow (said true where it
 // is not known: then what arrives always counts). Swapping the ends changes only the sign:
-//     AvPxStep_Pair(me, partner, last, before, after, inLine, n, beforeFall, afterFall) == -AvPxStep_Pair(partner, me, -last, -after, -before, inLine, n, afterFall, beforeFall)
-inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, bool inLine, AvPxStepNumbers const &n,
-                           bool beforeIsAFall = true, bool afterIsAFall = true)
+//     AvPxStep_Pair(me, partner, last, before, after, headBefore, headAfter, inLine, n, beforeFall, afterFall)
+//         == -AvPxStep_Pair(partner, me, -last, -after, -before, headAfter, headBefore, inLine, n, afterFall, beforeFall)
+inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine,
+                           AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true)
 {
 	if (!me.has || !partner.has || !(n.cellMm > 0.0f) || !(n.stepSeconds > 0.0f))
 	{
@@ -182,7 +217,7 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	}
 
 	float const q = AvPxStep_ToFlow(AvPxStep_Clean(last), n), before = AvPxStep_ToFlow(AvPxStep_Clean(lastBefore), n), after = AvPxStep_ToFlow(AvPxStep_Clean(lastAfter), n);
-	float const down = topMe >= topPartner ? 1.0f : -1.0f;                   // the way the surface falls: + toward my partner
+	float const down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);   // the way the surface falls: + toward my partner; 0 when the two are level, said so to both ends
 	float const low = topMe < topPartner ? topMe : topPartner;
 	float const lowOver = low - ledge > 0.0f ? low - ledge : 0.0f;           // the low side's rise over the edge
 	float const past = AvPxStep_Saturate(lowOver / (kAvPxStepPast * head));  // 0 at the edge, 1 from half the head over it
@@ -190,7 +225,7 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	// WHAT A FALL CARRIES: the edge's own flow (the water over the ledge at the speed a wave travels in it), or a stream that comes down a fall to the edge at
 	// its own flow, whichever is more; never more than friction lets through. Water that came along a floor counts for nothing here
 	float const edgeFlow = head * sqrtf(kAvPxStepGravity * head);
-	float const came = down > 0.0f ? (before > 0.0f ? before : 0.0f) : (after < 0.0f ? -after : 0.0f);   // what the pair in line behind the upper cell brings
+	float const came = down > 0.0f ? (before > 0.0f ? before : 0.0f) : (down < 0.0f ? (after < 0.0f ? -after : 0.0f) : 0.0f);   // what the pair in line behind the upper cell brings
 	float const arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;
 	float const mostOfTheTwo = edgeFlow > arrives ? edgeFlow : arrives;
 	float const mostByFriction = AvPxStep_FrictionFlow(head, drop, n);
@@ -208,23 +243,27 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
 		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
 
-		flow = (old - kAvPxStepGravity * head * n.stepSeconds * (topPartner - topMe) / n.cellMm) / friction;
+		// THE WATER CARRIES ITS OWN SPEED ALONG: what goes out through my partner's middle less what comes in through mine; where the pair is faster than the
+		// pair its water comes from, the speed's height instead. Each speed is a flow over the water standing at its pair, held to the ceiling
+		float const standsBefore = AvPxStep_Clean(headBefore), standsAfter = AvPxStep_Clean(headAfter);
+		float const speedHere = AvPxStep_HeldSpeed(q / head, n);
+		float const speedBefore = standsBefore > kAvPxStepLeast ? AvPxStep_HeldSpeed(before / standsBefore, n) : 0.0f;
+		float const speedAfter = standsAfter > kAvPxStepLeast ? AvPxStep_HeldSpeed(after / standsAfter, n) : 0.0f;
+		float const throughMine = 0.5f * (before + q), throughPartners = 0.5f * (q + after);
+		float const speedFrom = q > 0.0f ? speedBefore : speedAfter;   // of the pair this pair's water comes from
+		float carry = n.stepSeconds * (throughPartners * (throughPartners > 0.0f ? speedHere : speedAfter) - throughMine * (throughMine > 0.0f ? speedBefore : speedHere)) / n.cellMm;
 
-		// JUST PAST A FALL: the flow toward the low side held to what the fall carried, the hold gone by half the head
-		if (past < 1.0f && flow * down > carried / (1.0f - past))
+		if (q != 0.0f && speedHere * speedFrom >= 0.0f && fabsf(speedHere) > fabsf(speedFrom))
 		{
-			flow = down * carried / (1.0f - past);
+			carry = (q > 0.0f ? 1.0f : -1.0f) * head * (speedHere * speedHere - speedFrom * speedFrom) * n.stepSeconds / (2.0f * n.cellMm);
 		}
 
-		// A RUN GAINS NO MORE SPEED THAN ITS DROP GIVES: toward the low side, no faster than sqrt( the speed it arrived at ^2 + 2 g x the pair's own drop ),
-		// the arriving speed told by the upper cell's own depth
-		float const upperDepth = down > 0.0f ? depthMe : depthPartner;
-		float const arrivedAt = upperDepth > kAvPxStepLeast ? came / upperDepth : 0.0f;
-		float const mostByItsDrop = head * sqrtf(arrivedAt * arrivedAt + 2.0f * kAvPxStepGravity * drop);
+		flow = (old - carry - kAvPxStepGravity * head * n.stepSeconds * (topPartner - topMe) / n.cellMm) / friction;
 
-		if (flow * down > mostByItsDrop)
+		// JUST PAST A FALL: the flow toward the low side held to what the fall itself carries, until the low side stands half the head over the edge
+		if (past < 1.0f && flow * down > carried)
 		{
-			flow = down * mostByItsDrop;
+			flow = down * carried;
 		}
 
 		float const ceiling = head * n.speedCapMms;

@@ -136,15 +136,15 @@ static void StepLine(Line *line, AvPxStepNumbers const &n, float *worstEnds)
 		// toward +x: this pair is (i, i + 1); behind me the pair (i - 1, i); past my partner the pair (i + 1, i + 2)
 		// (whether the pair behind and the pair past the partner are falls, asked of the cells themselves, as the card asks)
 		AvPxStepCell const left2 = CellOf(*line, at - 2), right2 = CellOf(*line, at + 2);
-		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), lineRight, n, AvPxStep_IsAFall(left, me), AvPxStep_IsAFall(right, right2));
+		float const toRight = AvPxStep_Pair(me, right, PairFlow(*line, at), PairFlow(*line, at - 1), PairFlow(*line, at + 1), AvPxStep_Head(left, me), AvPxStep_Head(right, right2), lineRight, n, AvPxStep_IsAFall(left, me), AvPxStep_IsAFall(right, right2));
 		// toward -x: this pair is (i - 1, i) seen from its far end, so every flow changes sign: behind me the pair (i, i + 1), past my partner (i - 2, i - 1)
-		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), lineLeft, n, AvPxStep_IsAFall(right, me), AvPxStep_IsAFall(left, left2));
+		float const toLeft = AvPxStep_Pair(me, left, -PairFlow(*line, at - 1), -PairFlow(*line, at), -PairFlow(*line, at - 2), AvPxStep_Head(right, me), AvPxStep_Head(left, left2), lineLeft, n, AvPxStep_IsAFall(right, me), AvPxStep_IsAFall(left, left2));
 
 		// the other end's answer for the pair toward +x, asked as the cell i + 1 would ask it: it must be this one with the other sign
 		if (right.has)
 		{
 			bool const lineFromRight = AvPxStep_WetPair(CellOf(*line, at + 2), right) && AvPxStep_WetPair(right, me) && AvPxStep_WetPair(me, left);
-			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), lineFromRight, n, AvPxStep_IsAFall(right2, right), AvPxStep_IsAFall(me, left));
+			float const fromRight = AvPxStep_Pair(right, me, -PairFlow(*line, at), -PairFlow(*line, at + 1), -PairFlow(*line, at - 1), AvPxStep_Head(right2, right), AvPxStep_Head(me, left), lineFromRight, n, AvPxStep_IsAFall(right2, right), AvPxStep_IsAFall(me, left));
 			float const apart = SameBits(fromRight, -toRight) ? 0.0f : (fabsf(fromRight + toRight) > 0.0f ? fabsf(fromRight + toRight) : 1.0e-30f);
 
 			*worstEnds = apart > *worstEnds ? apart : *worstEnds;
@@ -197,7 +197,8 @@ int main()
 			AvPxStepCell const b = { kind < 0.6f ? a.ground + 100.0f * Chance() - 50.0f : 4000.0f * Chance() - 2000.0f, Chance() < 0.2f ? 0.0f : (Chance() < 0.5f ? 20.0f * Chance() : 3000.0f * Chance()), true };
 			float const last = 80.0f * Chance() - 40.0f, before = 80.0f * Chance() - 40.0f, after = 80.0f * Chance() - 40.0f;
 			bool const inLine = Chance() < 0.5f, beforeFalls = Chance() < 0.5f, afterFalls = Chance() < 0.5f;
-			float const one = AvPxStep_Pair(a, b, last, before, after, inLine, n, beforeFalls, afterFalls), other = AvPxStep_Pair(b, a, -last, -after, -before, inLine, n, afterFalls, beforeFalls);
+			float const headBefore = Chance() < 0.2f ? 0.0f : (Chance() < 0.3f ? 0.5f * Chance() : 3000.0f * Chance()), headAfter = Chance() < 0.2f ? 0.0f : (Chance() < 0.3f ? 0.5f * Chance() : 3000.0f * Chance());
+			float const one = AvPxStep_Pair(a, b, last, before, after, headBefore, headAfter, inLine, n, beforeFalls, afterFalls), other = AvPxStep_Pair(b, a, -last, -after, -before, headAfter, headBefore, inLine, n, afterFalls, beforeFalls);
 
 			tried++;
 
@@ -212,7 +213,7 @@ int main()
 		Check(different == 0, "for 200,000 pairs of every kind, the end that asks changes only the sign of the answer, to the bit");
 
 		AvPxStepCell const still = { 0.0f, 500.0f, true };
-		Check(AvPxStep_Pair(still, still, 0.0f, 0.0f, 0.0f, true, n) == 0.0f, "two cells level with each other and at rest pass nothing");
+		Check(AvPxStep_Pair(still, still, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, true, n) == 0.0f, "two cells level with each other and at rest pass nothing");
 
 		// a pair's kind is one number for both ends, and a wet pair is never a fall
 		long long kindsApart = 0, both = 0;
@@ -230,7 +231,7 @@ int main()
 
 		AvPxStepCell const high = { 0.0f, 200.0f, true }, lowFar = { 3000.0f, 0.0f, true };
 		Check(AvPxStep_IsAFall(high, lowFar) && AvPxStep_IsAFall(lowFar, high) && !AvPxStep_IsAFall(still, still), "a fall is a fall from either end, and a level pool is none");
-		Check(AvPxStep_Pair(high, lowFar, 0.0f, 0.0f, 0.0f, false, n) > 0.0f && AvPxStep_Pair(lowFar, high, 0.0f, 0.0f, 0.0f, false, n) < 0.0f, "over a fall the water goes down, whichever end asks");
+		Check(AvPxStep_Pair(high, lowFar, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) > 0.0f && AvPxStep_Pair(lowFar, high, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) < 0.0f, "over a fall the water goes down, whichever end asks");
 	}
 
 	printf("what is refused (Tao 3)\n");
@@ -239,11 +240,11 @@ int main()
 		AvPxStepCell const wet = { 0.0f, 300.0f, true }, dry = { 0.0f, 0.0f, true }, gone = { 0.0f, 300.0f, false };
 		AvPxStepCell const noDepth = { 0.0f, none, true }, noGround = { none, 300.0f, true };
 
-		Check(AvPxStep_Pair(wet, gone, 5.0f, 0.0f, 0.0f, false, n) == 0.0f && AvPxStep_Pair(gone, wet, 5.0f, 0.0f, 0.0f, false, n) == 0.0f, "a cell that is not there passes nothing and takes nothing");
-		Check(AvPxStep_Pair(dry, dry, 5.0f, 5.0f, 5.0f, true, n) == 0.0f, "two dry cells pass nothing, whatever flow they are said to have had");
+		Check(AvPxStep_Pair(wet, gone, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == 0.0f && AvPxStep_Pair(gone, wet, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == 0.0f, "a cell that is not there passes nothing and takes nothing");
+		Check(AvPxStep_Pair(dry, dry, 5.0f, 5.0f, 5.0f, 0.0f, 0.0f, true, n) == 0.0f, "two dry cells pass nothing, whatever flow they are said to have had");
 
-		float const withNone[5] = { AvPxStep_Pair(wet, noDepth, 1.0f, 0.0f, 0.0f, false, n), AvPxStep_Pair(wet, noGround, 1.0f, 0.0f, 0.0f, false, n), AvPxStep_Pair(wet, dry, none, none, none, true, n),
-			AvPxStep_Pair(wet, dry, endless, -endless, endless, true, n), AvPxStep_Pair(noGround, noDepth, none, 0.0f, 0.0f, false, n) };
+		float const withNone[5] = { AvPxStep_Pair(wet, noDepth, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n), AvPxStep_Pair(wet, noGround, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n), AvPxStep_Pair(wet, dry, none, none, none, 0.0f, 0.0f, true, n),
+			AvPxStep_Pair(wet, dry, endless, -endless, endless, 0.0f, 0.0f, true, n), AvPxStep_Pair(noGround, noDepth, none, 0.0f, 0.0f, 0.0f, 0.0f, false, n) };
 		bool numbers = true;
 
 		for (float const v : withNone)
@@ -256,7 +257,7 @@ int main()
 		AvPxStepNumbers noCell = n, noStep = n;
 		noCell.cellMm = 0.0f;
 		noStep.stepSeconds = 0.0f;
-		Check(AvPxStep_Pair(wet, dry, 0.0f, 0.0f, 0.0f, false, noCell) == 0.0f && AvPxStep_Pair(wet, dry, 0.0f, 0.0f, 0.0f, false, noStep) == 0.0f, "a cell or a step of no size passes nothing");
+		Check(AvPxStep_Pair(wet, dry, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, noCell) == 0.0f && AvPxStep_Pair(wet, dry, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, noStep) == 0.0f, "a cell or a step of no size passes nothing");
 
 		float sends[4] = { 100.0f, 200.0f, none, -50.0f };
 		AvPxStep_Scale(sends, 150.0f);
