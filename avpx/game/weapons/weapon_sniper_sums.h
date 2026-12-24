@@ -2,6 +2,8 @@
 // Written 2026-11-06 by Melanikus for the AvP port. Behaviour worked out from Mupp's M5 version of the game.
 // Modified 2026-11-07 by Melanikus for the AvP port:
 //   declarations written so the security scanner can read this file (CODING-STANDARD.md, rule 1)
+// Modified 2026-12-24 by Melanikus for the AvP port:
+//   a saved zoom is told by its bits first (real_numbers.h): the 64-bit release build took a zoom that is no number as a good one
 //
 // This file knows nothing about the rest of the game, so tests/weapon_sniper_test.cpp can try every path through it
 // without a level, a model or a graphics card. weapon_sniper.cpp is what joins it to the game.
@@ -17,6 +19,8 @@
 
 #ifndef WEAPON_SNIPER_SUMS_H
 #define WEAPON_SNIPER_SUMS_H
+
+#include "real_numbers.h"   // IsRealNumberFrom: a saved zoom is told by its bits before it is compared
 
 // How fast the zoom moves, in times-magnified per second, and how far it goes
 static float const kSniperZoomInSpeed = 10.0f;
@@ -95,21 +99,24 @@ static inline float SniperZoom_ViewScale(float zoom)
 	return 1.0f / zoom;
 }
 
-// A zoom read from a saved game can't be trusted. Written this way round, a number that isn't a number fails the test too.
+// A zoom read from a saved game can't be trusted: it is good only as a real number from no zoom to the most. The bits say first whether it is a number
+// at all (real_numbers.h). A comparison alone isn't promised to refuse one that isn't, under the game's release flags: the 64-bit build compiled the
+// old test, FromSave(zoom) == zoom, so that a zoom that is no number came out "equal" and the saved state was taken as good
+static inline bool SniperZoom_FitsASave(float zoom)
+{
+	return IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);
+}
+
+// The zoom a saved game's number gives: itself where it fits, else no zoom
 static inline float SniperZoom_FromSave(float zoom)
 {
-	if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)
-	{
-		return zoom;
-	}
-
-	return kSniperLeastZoom;
+	return SniperZoom_FitsASave(zoom) ? zoom : kSniperLeastZoom;
 }
 
 // A saved game's copy of the rifle's state: is every number in it one the rifle could really have?
 static inline bool SniperRifle_StateIsGood(struct SniperRifleState const *rifle)
 {
-	bool const zoomsAreGood = SniperZoom_FromSave(rifle->zoom) == rifle->zoom && SniperZoom_FromSave(rifle->zoomToGoBackTo) == rifle->zoomToGoBackTo;
+	bool const zoomsAreGood = SniperZoom_FitsASave(rifle->zoom) && SniperZoom_FitsASave(rifle->zoomToGoBackTo);
 
 	bool const yesesAndNosAreGood = (rifle->scopeIsUp == 0 || rifle->scopeIsUp == 1)
 		&& (rifle->scopeShouldComeBack == 0 || rifle->scopeShouldComeBack == 1)

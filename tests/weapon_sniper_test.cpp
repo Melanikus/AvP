@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <string>
 
@@ -367,8 +368,13 @@ static void TestASavedState()
 		Check(SniperRifle_StateIsGood(&rifle), "a real reason for the scope to come down is fine");
 	}
 
-	float const notANumber = sqrtf(-1.0f);
-	float const badZooms[] = { 0.0f, -1.0f, 20.5f, notANumber };
+	// a number that isn't one, made from its bits, and both endless ones, read through a volatile so the compiler can't settle the answers beforehand:
+	// this test is built with the game's release flags (/O2 /fp:fast), under which a comparison isn't promised to refuse them
+	unsigned int const noNumberBits = 0x7FC00000u;
+	float noNumber = 0.0f;
+	memcpy(&noNumber, &noNumberBits, sizeof(noNumber));
+	volatile float const held[3] = { noNumber, HUGE_VALF, -HUGE_VALF };
+	float const badZooms[] = { 0.0f, -1.0f, 20.5f, held[0], held[1], held[2] };
 
 	for (float const zoom : badZooms)
 	{
