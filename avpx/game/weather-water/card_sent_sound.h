@@ -10,7 +10,7 @@
 //   (the caller gives them: no ground, no neighbour, no lip, no door). The passes already leave such a cell alone: nothing stands on it, nothing is sent to it.
 //   SO IS A CELL HOLDING A NUMBER PAST WHAT THE LEVEL CAN HOLD. A number can be a real one and still absurd (a ground at 1e30), and a pass that subtracts or
 //   squares it makes an endless one of it on the card. So each number has its RANGE, worked out from the level itself: a ground's y lies between the level's own
-//   lowest and highest corner (and a margin); a cell holds over nothing and no more than a cap; a share of the rain is -1 to 2; a table names a place of the map,
+//   lowest and highest corner (and a margin); a cell holds over nothing and no more than a cap; a share of the rain or the snow is -1 to 4; a table names a place of the map,
 //   as a whole number, or none; a door is one of the game's doors or none. Outside its range: no cell.
 //   NOBODY NAMES A CELL THAT IS NO CELL. Other cells' lists name it: a lip's high cell names the low cell its water falls to, a low cell names the high cells
 //   that land in it, the table of neighbours names its partners. The lips' pass does not ask whether the cell it sheds into has a ground, so a name left
@@ -68,8 +68,10 @@ float const kAvPxSentMostAnyNumber = 4.0e9f;     // no number sent in any pictur
 float const kAvPxSentGroundMarginMm = 1000.0f;   // a ground may lie this far past the level's lowest and highest corner (its unevenness is 50 mm; the rest is room)
 float const kAvPxSentLeastHoldMm = 0.001f;       // a cell holds over nothing (the snow's spread divides by it)
 float const kAvPxSentMostHoldMm = 100000.0f;     // and 100 m at most: ten times the water's cap, far over any drift of snow
-float const kAvPxSentLeastShare = -1.0f;         // a share of the rain or the snow: -1 is the mark of a ceiling's back (card_material.h), the snow's is 0.5 to 1.5
-float const kAvPxSentMostShare = 2.0f;
+float const kAvPxSentLeastShare = -1.0f;         // a share of the rain or the snow: -1 is the mark of a ceiling's back (card_material.h); the rain's is 1 or 0
+float const kAvPxSentMostShare = 4.0f;           // the snow's goes to 3.75: 0.5 to 1.5 by the place (SnowShareAt), times up to 2.5 in a drift against a wall
+                                                 // (avpx_weather_buildup.cpp: 1 + 1.5 x the drift). A first limit of 2 took 1012 real drift cells of one level off
+                                                 // the card (found by a run, 2026-12-24); tests/card_sent_sound_test.cpp reads the build-up's own sums for this one
 
 // Whether a number may be sent at all: a real one, and no larger than the largest anything sent can be
 inline bool AvPxSent_MayBeSent(float value)

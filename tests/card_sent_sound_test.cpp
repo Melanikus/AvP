@@ -286,8 +286,8 @@ int main()
 		AvPxSent_LipsRanges(8u, true, water);
 		AvPxSent_LipsRanges(8u, false, snow);
 
-		Check(cells[0].least == 0.0f && cells[0].most == 1.0f && cells[0].whole && cells[1].least == -1.0f && cells[1].most == 2.0f && cells[2].least > 0.0f && cells[2].most == 100000.0f,
-			"the cells: a ground is there or not (0 or 1), a share is -1 to 2, a cell holds over nothing and 100 m at most");
+		Check(cells[0].least == 0.0f && cells[0].most == 1.0f && cells[0].whole && cells[1].least == -1.0f && cells[1].most == 4.0f && cells[2].least > 0.0f && cells[2].most == 100000.0f,
+			"the cells: a ground is there or not (0 or 1), a share is -1 to 4, a cell holds over nothing and 100 m at most");
 		Check(cells[3].least == -35000.0f && cells[3].most == 1000.0f, "a ground's y: from the level's lowest corner to its highest, a metre past each, and to 0, where a cell with no ground is laid: -35000 to 1000 for corners from -34000 to -4000");
 		Check(high[3].least == -1000.0f && high[3].most == 10000.0f, "and for a level that lies all on the other side of 0 (2000 to 9000): -1000 to 10000");
 		Check(unknown[3].least == -1000.0f && unknown[3].most == 1000.0f && lunatic[3].least == -1000.0f && lunatic[3].most == 1000.0f,
@@ -368,7 +368,8 @@ int main()
 			{ 0, 1, 3u * 4u + 3u, 1000.0f, true, false, false, "a ground a metre past 0" }, { 0, 1, 3u * 4u + 3u, 1001.0f, true, false, true, "a ground a millimetre further" },
 			{ 0, 0, 4u * 4u + 2u, 100000.0f, true, false, false, "a hold of 100 m" }, { 0, 0, 4u * 4u + 2u, 100001.0f, true, false, true, "a hold past 100 m" },
 			{ 0, 0, 4u * 4u + 2u, 0.0f, false, false, true, "a hold of nothing" }, { 0, 1, 4u * 4u + 2u, -5.0f, false, false, true, "a hold under nothing" },
-			{ 0, 0, 0u * 4u + 1u, 2.0f, false, false, false, "a share of 2" }, { 0, 0, 0u * 4u + 1u, 2.5f, false, false, true, "a share of 2.5" },
+			{ 0, 0, 0u * 4u + 1u, 3.75f, false, false, false, "a share of 3.75, the most a drift of snow takes" }, { 0, 0, 0u * 4u + 1u, 4.0f, false, false, false, "a share of 4" },
+			{ 0, 0, 0u * 4u + 1u, 4.5f, false, false, true, "a share of 4.5" },
 			{ 0, 0, 0u * 4u + 1u, -1.0f, true, false, false, "a share of -1, a ceiling's back" }, { 0, 0, 0u * 4u + 1u, -1.5f, true, false, true, "a share of -1.5" },
 			{ 0, 0, 7u * 4u + 0u, 0.0f, true, false, false, "no ground (0)" }, { 0, 0, 7u * 4u + 0u, 0.5f, true, false, true, "half a ground" }, { 0, 1, 7u * 4u + 0u, 2.0f, true, false, true, "two grounds" },
 			{ 1, 0, 0u * 4u + 2u, 15.0f, true, false, false, "a table naming the last place, 15" }, { 1, 0, 0u * 4u + 2u, 16.0f, true, false, true, "a table naming place 16, off the map" },
@@ -650,6 +651,27 @@ int main()
 		Check(card.find("level.leastY = inputs.leastY;") != std::string::npos && card.find("level.mostY = inputs.mostY;") != std::string::npos && card.find("level.mostDoors = AvPxRainDoors::kMost;") != std::string::npos
 			&& card.find("level.water = inputs.water;") != std::string::npos, "SOURCE: with the level's own lowest and highest corner, its material and the game's doors for the ranges");
 		Check(card.find("THE MAP'S NUMBERS HELD ") != std::string::npos, "SOURCE: and the log says how many numbers, how many grounds and how many names, when there are any");
+	}
+
+	// THE LIMITS AGAINST THE BUILD-UP'S OWN SUMS (a limit under what a real cell holds takes that cell off the card: the share's first limit did). The lines that
+	// make the numbers are read here letter for letter, so whoever changes one of them meets this row and the limit beside it
+	{
+		std::string const sums = FileText(Top() / "avpx" / "game" / "weather-water" / "avpx_weather_buildup.cpp");
+		std::string const heights = FileText(Top() / "avpx" / "game" / "weather-water" / "avpx_weather_buildup.h");
+		std::string const material = FileText(Top() / "avpx" / "game" / "weather-water" / "card_material.h");
+
+		Check(sums.find("return (float)(0.5 + n);") != std::string::npos && sums.find("double const n = 0.65 * Smooth01(x, z, 4000.0) + 0.35 * Smooth01(x + 7919.0, z - 3571.0, 1500.0);") != std::string::npos
+			&& sums.find("share[c] = SnowShareAt(m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize) * (1.0f + 1.5f * boost[c]);") != std::string::npos
+			&& sums.find("boost[c] = std::max(boost[c], (float)(fall * fall * (3.0 - 2.0 * fall) * lean));") != std::string::npos && kAvPxSentMostShare >= 1.5f * 2.5f,
+			"SOURCE: the snow's share is 0.5 to 1.5 by its place, times 1 to 2.5 in a drift: 3.75 at most, and the share's limit is not under it");
+		Check(sums.find("cap[c] = (float)(kAvPxSnowFullDepth + (kAvPxSnowDriftDepth - kAvPxSnowFullDepth) * boost[c]);") != std::string::npos && heights.find("int const kAvPxSnowDriftDepth = 600;") != std::string::npos
+			&& sums.find("card.cells[c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);") != std::string::npos && kAvPxSentMostHoldMm >= 600.0f && kAvPxSentLeastHoldMm <= 1.0f,
+			"SOURCE: the snow's hold is 1 mm at least and a drift's 600 mm at most: inside the hold's limits");
+		Check(sums.find("card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && material.find("float const kAvPxCardShareOnABack = -1.0f;") != std::string::npos
+			&& material.find("return onACeilingsBack ? kAvPxCardShareOnABack : 1.0f;") != std::string::npos && kAvPxSentLeastShare <= -1.0f,
+			"SOURCE: the rain's share is 1, or -1 on a ceiling's back: inside the share's limits");
+		Check(sums.find("uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);") != std::string::npos && kAvPxSentGroundMarginMm >= 50.0f + 2.0f,
+			"SOURCE: a ground's unevenness is 50 mm either way: inside the ground's margin past the level's corners");
 	}
 
 	// THE LEVEL'S OWN LOWEST AND HIGHEST CORNER is taken from every polygon the map is made from, and handed to the card with its inputs
