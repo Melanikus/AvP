@@ -1185,6 +1185,11 @@ namespace
 		//   0 an end of it has no floor on any sheet now; 1 it is a fall of its own now (one way); 2 that side now passes to another floor of the SAME cell;
 		//   3 that side now passes to another cell; 4 that side has no partner now (a wall found between, or a fall refused)
 		long long lost[3][5] = {};
+		// of reason 2: the floor that side passes to now is one today's table does not have at all (neither that cell's first face nor its second ground: a
+		// third floor or a deeper one, which only the floors know), and it lies nearer in height than today's partner did
+		long long toAFloorTodayHasNot = 0, nearerThanTodays = 0;
+		// of reason 4: the other end's side is taken now (by another floor of this cell: a way in that today's table did not make)
+		long long otherEndTaken = 0;
 		std::string lostSaid;
 		int lostExamples = 0;
 		std::vector<long long> fallsSorted;
@@ -1238,13 +1243,33 @@ namespace
 
 					lost[kind][why]++;
 
+					std::string nowSaid;
+
+					if (why == 2)
+					{
+						size_t const now = (size_t)byFloors.next[(size_t)a * 4u + (size_t)side], cellB = (size_t)to % cells;
+						bool const todayHasIt = (long long)now == byFloorsPlaceOf((int32_t)cellB) || (long long)now == byFloorsPlaceOf((int32_t)(cells + cellB));
+						double const yA = (double)real[(size_t)a / cells][(size_t)a % cells], yNow = (double)real[now / cells][now % cells], yTodays = (double)real[(size_t)b / cells][(size_t)b % cells];
+
+						toAFloorTodayHasNot += todayHasIt ? 0 : 1;
+						nearerThanTodays += std::fabs(yNow - yA) < std::fabs(yTodays - yA) ? 1 : 0;
+						nowSaid = ", now to that cell's floor at y " + std::to_string((long long)std::lround(yNow)) + (todayHasIt ? " (one today's table has)" : " (one today's table has not)");
+					}
+					else if (why == 4 && byFloors.next[(size_t)b * 4u + (size_t)AvPxUnderCover_Back(side)] != kAvPxUnderCoverNone)
+					{
+						size_t const taker = (size_t)byFloors.next[(size_t)b * 4u + (size_t)AvPxUnderCover_Back(side)];
+
+						otherEndTaken++;
+						nowSaid = ", whose side is taken now by this cell's floor at y " + std::to_string((long long)std::lround((double)real[taker / cells][taker % cells]));
+					}
+
 					if (lostExamples < 6 && why != 1)
 					{
 						size_t const cellA = place % cells, cellB = (size_t)to % cells;
 
 						lostSaid += std::string(lostExamples ? "; " : "") + "cell " + std::to_string(cellA % (size_t)m.cellsX) + ", " + std::to_string(cellA / (size_t)m.cellsX) + (place < cells ? " (first face" : " (second ground")
 							+ ", y " + std::to_string((long long)std::lround(place < cells ? firstFaceY[cellA] : second[cellA])) + ") with cell " + std::to_string(cellB % (size_t)m.cellsX) + ", " + std::to_string(cellB / (size_t)m.cellsX)
-							+ ((size_t)to < cells ? " (first face" : " (second ground") + ", y " + std::to_string((long long)std::lround((size_t)to < cells ? firstFaceY[cellB] : second[cellB])) + "): reason " + std::to_string(why);
+							+ ((size_t)to < cells ? " (first face" : " (second ground") + ", y " + std::to_string((long long)std::lround((size_t)to < cells ? firstFaceY[cellB] : second[cellB])) + "): reason " + std::to_string(why) + nowSaid;
 						lostExamples++;
 					}
 				}
@@ -1262,7 +1287,9 @@ namespace
 			}
 
 			LogString("AvPx floors (counted, not yet used): today's " + std::to_string(notKept) + " pairs that the new table has not, by today's kind, each as: (0) an end has no floor now / (1) a fall of its own now / "
-				"(2) that side passes to another floor of the same cell / (3) to another cell / (4) no partner there now: " + byKind + ". Some of them (never a fall of its own): " + (lostSaid.empty() ? std::string("none") : lostSaid));
+				"(2) that side passes to another floor of the same cell / (3) to another cell / (4) no partner there now: " + byKind + ". Of reason 2, " + std::to_string(toAFloorTodayHasNot)
+				+ " pass to a floor today's table has not (a third floor or a deeper one), and " + std::to_string(nearerThanTodays) + " to one nearer in height than today's partner; of reason 4, in "
+				+ std::to_string(otherEndTaken) + " the other end's side is taken now by another floor of this cell. Some of them (never a fall of its own): " + (lostSaid.empty() ? std::string("none") : lostSaid));
 		}
 
 		for (size_t i = 0; i < byFloors.next.size(); i += 2u)   // (sides 0 and 2 of every place: each pair once)
