@@ -324,9 +324,23 @@ int main()
 			"a fall carries the edge's own flow or what comes down a fall to it, whichever is more, never more than friction lets through, and keeps none of its own");
 		Check(Has(flux, "float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);") && Has(flux, "static const float kStepCalmASecond = 60.0f;") && kAvPxStepCalmASecond == 60.0f
 			&& Has(flux, "bool against = q * before < 0.0f && q * after < 0.0f;") && Has(flux, "float byDrop = against ? 1.0f : saturate(1.0f - drop / kStepCalmDrop);")
-			&& Has(flux, "float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
+			&& Has(flux, "float weight = calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop;") && Has(flux, "float jumpWeight = StepJumpWeight(q, before, after, headBefore, headAfter);")
+			&& Has(flux, "float theta = inLine ? 1.0f - max(weight, jumpWeight) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
 			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
 			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth; a pair's own drop excuses it unless it runs against both pairs in line");
+		Check(Has(flux, "static const float kStepJumpFrom = 0.65f;") && Has(flux, "static const float kStepJumpTo = 1.05f;") && Has(flux, "static const float kStepJumpSlowed = 0.3f;")
+			&& kAvPxStepJumpFrom == 0.65f && kAvPxStepJumpTo == 1.05f && kAvPxStepJumpSlowed == 0.3f && kAvPxStepJumpShare == 0.5f,
+			"the shader's three jump numbers are the header's (the share, the fourth, is sent: no power in the shader)");
+		Check(Has(flux, "float way = q > 0.0f ? 1.0f : -1.0f;") && Has(flux, "float standsIn = q > 0.0f ? headBefore : headAfter, standsOut = q > 0.0f ? headAfter : headBefore;")
+			&& Has(flux, "float speedIn = standsIn > kStepLeast ? way * (q > 0.0f ? before : after) / max(standsIn, kStepLeast) : 0.0f;")
+			&& Has(flux, "float speedOut = standsOut > kStepLeast ? way * (q > 0.0f ? after : before) / max(standsOut, kStepLeast) : 0.0f;")
+			&& Has(flux, "float froudeIn = standsIn > kStepLeast ? speedIn / sqrt(kStepGravity * max(standsIn, kStepLeast)) : 0.0f;")
+			&& Has(flux, "float slowed = speedIn > 0.0f ? (speedIn - speedOut) / max(speedIn, kStepLeast) : 0.0f;")
+			&& Has(flux, "float jump = q != 0.0f ? saturate((froudeIn - kStepJumpFrom) / (kStepJumpTo - kStepJumpFrom)) * saturate(slowed / kStepJumpSlowed) : 0.0f;")
+			&& Has(flux, "return saturate(Sound(Keeps.z)) * jump;") && Has(flux, "THIS FUNCTION IS NOT THE GUARD AGAINST A NUMBER THAT IS NONE"),
+			"the jump's tell is the header's AvPxStep_JumpWeight line for line: every divisor held by the least, both ramps saturated, the share read from the constant the sender fills, and the function says it is not the guard against a none");
+		Check(Has(card, "inputs.fluxSpeedCap, keeps, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), 0.0f };") && !Has(flux, "pow(1.0f - ") && !Has(flux, "kStepJumpShare"),
+			"the sender fills the third number of c3 with the header's AvPxStep_JumpShare of the card's step, and the shader has no power for it");
 		Check(Has(flux, "float speedHere = clamp(q / max(head, kStepLeast), -Start.w, Start.w);") && Has(flux, "float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Start.w, Start.w) : 0.0f;")
 			&& Has(flux, "float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Start.w, Start.w) : 0.0f;") && Has(flux, "float speedFrom = q > 0.0f ? speedBefore : speedAfter;")
 			&& Has(flux, "bool gathers = q != 0.0f && speedHere * speedFrom >= 0.0f && abs(speedHere) > abs(speedFrom);")

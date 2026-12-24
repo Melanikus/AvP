@@ -69,6 +69,8 @@ static AvPxStepCell CellOf(Line const &line, size_t i)
 	return cell;
 }
 
+static long long jumpPairSteps = 0;   // how many pair-steps the jump's tell asked for some of the weighting (counted by the rows that say it fired, or never did)
+
 static void Step(Line *line, AvPxStepNumbers const &n)
 {
 	size_t const cells = line->ground.size();
@@ -86,6 +88,11 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 		float const headAfter = e + 1 < cells ? fabsf(standsAfter) : (line->flow[cells] != 0.0f ? AvPxStep_Head(CellOf(*line, cells - 2), CellOf(*line, cells - 1)) : 0.0f);
 
 		next[e] = AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), line->flow[e], line->flow[e - 1], line->flow[e + 1], headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f);
+
+		if (inLine && AvPxStep_JumpWeight(AvPxStep_ToFlow(line->flow[e], n), AvPxStep_ToFlow(line->flow[e - 1], n), AvPxStep_ToFlow(line->flow[e + 1], n), headBefore, headAfter, n) > 0.0f)
+		{
+			jumpPairSteps++;
+		}
 	}
 
 	for (size_t i = 0; i < cells; i++)
@@ -540,6 +547,73 @@ static double CrestFlow()
 	return (double)AvPxStep_ToFlow(line.flow[11], n) * 1.0e-6;
 }
 
+// THE FOOT OF A FLOODED STAIR (mark 113, "like broken glass"; a hall as wide as three identical cells is the same sums as this one line): a hall of 8 cells
+// fed a STEADY `fed` m2/s a metre (its first two cells take it), 14 treads of 430 mm down, a flat floor of 30 cells, and two cells at the end that are a free fall (900 mm lower,
+// kept dry: the water runs on and away). Stepped at `stepsASecond` for 240 s; read every fifth of a second from 120 s on. The game's own yardstick (water_flow_tell.h): the pairs on the
+// FLAT that stand in one water (the lower surface over the higher ground) with both cells 500 mm deep or more, those over 100 mm apart, and each reading's most apart
+struct StairFoot
+{
+	double pairs, rough, mostApart, mostApartEveryReading;   // means over the readings (pairs, rough pairs, the most apart of a reading), and the most of any reading
+	int readings;
+};
+
+static StairFoot StairFootAt(float fed, int stepsASecond)
+{
+	int const hall = 8, treads = 14, flat = 30, cells = hall + treads + flat + 2;
+	Line line = MakeLine((size_t)cells);
+	AvPxStepNumbers n = Numbers(0.1f);
+	StairFoot result = { 0.0, 0.0, 0.0, 0.0, 0 };
+	double pairs = 0.0, rough = 0.0, mostSum = 0.0;
+
+	n.stepSeconds = 1.0f / (float)stepsASecond;
+
+	for (int z = 0; z < cells; z++)
+	{
+		int const down = z < hall ? 0 : (z < hall + treads ? z - hall + 1 : treads);
+
+		line.ground[(size_t)z] = 430.0f * (float)down + (z >= hall + treads + flat ? 900.0f : 0.0f);
+	}
+
+	for (int step = 0; step < 240 * stepsASecond; step++)
+	{
+		Step(&line, n);
+		line.depth[0] += fed * 1000.0f / (float)stepsASecond / 2.0f;
+		line.depth[1] += fed * 1000.0f / (float)stepsASecond / 2.0f;
+		line.depth[(size_t)(cells - 1)] = 0.0f;
+		line.depth[(size_t)(cells - 2)] = 0.0f;
+
+		if (step >= 120 * stepsASecond && step % (stepsASecond / 5) == 0)
+		{
+			float most = 0.0f;
+
+			result.readings++;
+
+			for (int z = hall + treads - 1; z < hall + treads + flat - 1; z++)
+			{
+				float const surfaceA = line.ground[(size_t)z] - line.depth[(size_t)z], surfaceB = line.ground[(size_t)z + 1] - line.depth[(size_t)z + 1];   // y grows down
+				bool const one = fmaxf(surfaceA, surfaceB) < fminf(line.ground[(size_t)z], line.ground[(size_t)z + 1]);
+
+				if (one && line.depth[(size_t)z] >= 500.0f && line.depth[(size_t)z + 1] >= 500.0f)
+				{
+					float const apart = fabsf(surfaceA - surfaceB);
+
+					pairs += 1.0;
+					rough += apart > 100.0f ? 1.0 : 0.0;
+					most = fmaxf(most, apart);
+				}
+			}
+
+			mostSum += (double)most;
+			result.mostApartEveryReading = fmax(result.mostApartEveryReading, (double)most);
+		}
+	}
+
+	result.pairs = pairs / (double)result.readings;
+	result.rough = rough / (double)result.readings;
+	result.mostApart = mostSum / (double)result.readings;
+	return result;
+}
+
 int main()
 {
 	AvPxStepNumbers const n = Numbers(0.1f);
@@ -804,8 +878,11 @@ int main()
 	printf("water that slows: a chute's foot into a pool\n");
 	{
 		double range = 0.0, least = 0.0, flow = 0.0;
+		long long const firedBefore = jumpPairSteps;
 
 		ChutesFoot(&range, &least, &flow);
+
+		Check(jumpPairSteps - firedBefore > 1000, "and the jump's tell fires in it (" + Num((double)(jumpPairSteps - firedBefore)) + " pair-steps over 20 s): the row holds the jump, not a calm that was always there");
 		Check(range < 10.0 && least > 100.0, "1 m2/s down 1 in 10 into a level floor before a pool kept at 700 mm: the floor's third cell ranges " + Num(range, 1) + " mm over 20 s and no cell of the floor falls under " + Num(least)
 			+ " mm: the pool stands against the chute, no surge");
 		Check(fabs(flow - 1.0) < 0.05, "and what arrives passes: " + Num(flow, 3) + " m2/s");
@@ -817,7 +894,10 @@ int main()
 		// settled. The weighting is what kills such a zigzag, and it was switched off on any pair with a drop of its own over 30 mm: so a zigzag over 30 mm
 		// switched off the one thing that kills it, and grew. A pair that runs against BOTH the pairs in line with it is no longer excused by its drop
 		double most = 0.0, water = 0.0;
+		long long const firedBefore = jumpPairSteps;
 		double const metre = ZigzagApart(3000.0f, 1000.0f, 5, &most, &water);
+
+		Check(jumpPairSteps == firedBefore, "the still pit kicked has no fast water, so the jump's tell never asks for any of the weighting there (" + Num((double)(jumpPairSteps - firedBefore)) + " pair-steps)");
 
 		Check(metre < 100.0 && most <= 2000.5, "a metre either way on 3 m of water: after 5 s two cells side by side stand " + Num(metre, 1) + " mm apart (under 100), and at no step more than they began with ("
 			+ Num(most, 0) + " of 2000)");
@@ -861,6 +941,108 @@ int main()
 
 		Check(crest > 0.0 && fabs(crest - kCrestAsItWas) <= 0.03 * kCrestAsItWas, "a crest kept at 300 mm pouring both ways into 100 mm passes " + Num(crest, 4) + " m2/s a metre each way (it passed "
 			+ Num(kCrestAsItWas, 4) + " before the zigzag's tell: within 3 in 100)");
+	}
+
+	printf("the foot of a flooded stair does not stand in steps (mark 113, \"like broken glass\")\n");
+	{
+		// a hall fed steadily, 14 treads of 430 mm, a flat floor of 30 cells and a free fall (StairFootAt). The water runs down the stair faster than its own wave and meets
+		// the slower water of the flat: a jump. Without a treatment it stood in steps a metre apart between cells side by side, and a second state of the sums
+		StairFoot const four = StairFootAt(4.0f, 60);
+
+		Check(four.pairs > 20.0 && four.rough == 0.0 && four.mostApartEveryReading <= 100.0, "fed 4 m2/s: on the flat " + Num(four.pairs, 1) + " pairs stand in one water, both 500 mm deep or more, from 120 s to 240 s, and none stands over 100 mm apart (" + Num(four.rough, 1)
+			+ " a reading; the most of any reading " + Num(four.mostApartEveryReading, 0) + " mm)");
+
+		StairFoot const five = StairFootAt(5.5f, 60);
+
+		Check(five.pairs > 20.0 && five.mostApart < 700.0, "fed 5.5 m2/s: the most apart of each reading, mean over 120 s to 240 s, is " + Num(five.mostApart, 0) + " mm (under 700; " + Num(five.rough, 1) + " rough pairs a reading of " + Num(five.pairs, 1) + ")");
+	}
+
+	printf("the jump's tell, by hand numbers: water 1000 mm deep behind and ahead, a step of a sixtieth\n");
+	{
+		// The ramps were tuned on the same sums, so every other row would pass with the Froude number off by a constant: these are worked by hand. sqrt(9810 x 1000) = 3132.1
+		// mm/s is Froude 1.00 at 1000 mm of water. A flow is the speed x the water standing (mm/s x mm). The share at a sixtieth of a second is 0.5, so a whole jump asks for 0.5
+		AvPxStepNumbers const n = Numbers(0.1f);
+		float const wave = sqrtf(9810.0f * 1000.0f);
+		struct ByHand
+		{
+			double comingFroude, slowedBy, share;
+			char const *what;
+		};
+		ByHand const cases[] = {
+			{ 0.65, 0.30, 0.0, "arriving at Froude 0.65 (2035.9 mm/s), slowed by 3 tenths (leaving at 1425.1): the ramp's low end, none" },
+			{ 1.05, 0.30, 0.5, "arriving at Froude 1.05 (3288.7 mm/s), slowed by 3 tenths (leaving at 2302.1): the ramp's high end, whole" },
+			{ 1.00, 0.30, 0.4375, "arriving at Froude 1.00 (3132.1 mm/s), slowed by 3 tenths: (1.00 - 0.65) / 0.40 = 0.875 of it" },
+			{ 1.05, 0.00, 0.0, "arriving at 3288.7 mm/s and leaving at the same speed (slowed by 0): none" },
+			{ 1.05, 0.15, 0.25, "arriving at 3288.7 mm/s, leaving at 2795.4 (slowed by 0.15): half of it" },
+		};
+
+		for (ByHand const &c : cases)
+		{
+			float const speedIn = (float)(c.comingFroude * (double)wave), speedOut = (float)((double)speedIn * (1.0 - c.slowedBy));
+			float const flowIn = speedIn * 1000.0f, flowOut = speedOut * 1000.0f;
+			float const toward = AvPxStep_JumpWeight(flowIn, flowIn, flowOut, 1000.0f, 1000.0f, n);
+			float const back = AvPxStep_JumpWeight(-flowIn, -flowOut, -flowIn, 1000.0f, 1000.0f, n);   // the same pair seen from its other end: before and after swapped and turned
+
+			Check(fabs((double)toward - c.share) <= 0.001 && fabs((double)back - c.share) <= 0.001, std::string(c.what) + ": " + Num((double)toward, 4) + " and " + Num((double)back, 4) + " from the other end, by hand " + Num(c.share, 4));
+		}
+
+		Check(AvPxStep_JumpWeight(0.0f, 2.0e6f, 1.0e6f, 1000.0f, 1000.0f, n) == 0.0f, "a pair with no flow of its own asks nothing (the way it would run is not known)");
+		Check(AvPxStep_JumpWeight(3.0e6f, 3.0e6f, 1.0e6f, 0.0f, 1000.0f, n) == 0.0f, "water arriving through a pair that has none standing counts as no water arriving");
+	}
+
+	printf("the jump's share by the step's length, and a step that is no number\n");
+	{
+		double const sixtieth = AvPxStep_JumpShare(1.0f / 60.0f), fortieth = AvPxStep_JumpShare(1.0f / 240.0f);
+
+		Check(fabs(sixtieth - 0.5) < 1.0e-6, "a step of a sixtieth of a second gives the told share, 0.5: " + Num(sixtieth, 6));
+		Check(fabs(fortieth - (1.0 - pow(0.5, 0.25))) < 1.0e-6, "a step of a two hundred and fortieth gives 1 - 0.5 ^ 0.25: " + Num(fortieth, 6));
+		Check(fabs(pow(1.0 - fortieth, 4.0) - 0.5) < 1.0e-5, "and four such steps keep exactly half: " + Num(pow(1.0 - fortieth, 4.0), 6));
+		Check(AvPxStep_JumpShare(0.0f) == 0.0f && AvPxStep_JumpShare(-1.0f / 60.0f) == 0.0f && AvPxStep_JumpShare(NAN) == 0.0f && AvPxStep_JumpShare(INFINITY) == 0.0f, "a step that is none long, under 0, no number or endless gives 0");
+		Check(AvPxStep_JumpShare(1.0f) >= 0.0f && AvPxStep_JumpShare(1.0f) <= 1.0f, "and a long step is held to 0 to 1: " + Num((double)AvPxStep_JumpShare(1.0f), 6));
+	}
+
+	printf("the jump's tell reads the same from either end of a pair\n");
+	{
+		AvPxStepNumbers const n = Numbers(0.1f);
+		int swapped = 0, tried = 0, asked = 0;
+
+		for (float q : { 3.5e6f, 1.0e6f, 6.0e5f, -3.5e6f, -1.0e6f, 0.0f })
+		{
+			for (float before : { 3.0e6f, 2.0e6f, 5.0e5f, 0.0f, -1.0e6f })
+			{
+				for (float after : { 3.0e6f, 2.0e6f, 5.0e5f, 0.0f, -1.0e6f })
+				{
+					for (float headBefore : { 1000.0f, 700.0f })
+					{
+						for (float headAfter : { 1000.0f, 400.0f })
+						{
+							float const one = AvPxStep_JumpWeight(q, before, after, headBefore, headAfter, n);
+							float const other = AvPxStep_JumpWeight(-q, -after, -before, headAfter, headBefore, n);
+
+							tried++;
+							asked += one > 0.0f ? 1 : 0;
+							swapped += fabsf(one - other) <= 1.0e-6f ? 0 : 1;
+						}
+					}
+				}
+			}
+		}
+
+		Check(swapped == 0 && asked > 20, "(q, before, after, headBefore, headAfter) and (-q, -after, -before, headAfter, headBefore) give the same share in " + Num((double)tried) + " cases, q of both signs and a pair ahead running back among them (" + Num((double)asked) + " of them ask for some)");
+	}
+
+	printf("the foot of a flooded stair holds across the step's length\n");
+	{
+		// The share is told for a sixtieth of a second and taken to the step's length by its power, so the water is smoothed as much in each sixtieth whatever the step: the same
+		// scene stepped at 1/60 and at 1/240 gives the flat's rough pairs and the most apart within a fifth of each other
+		for (float fed : { 4.0f, 5.5f })
+		{
+			StairFoot const slow = StairFootAt(fed, 60), fast = StairFootAt(fed, 240);
+			double const roughSlack = 0.2 * fmax(slow.rough, fast.rough) + 0.5, apartSlack = 0.2 * fmax(slow.mostApart, fast.mostApart) + 1.0;
+
+			Check(fabs(slow.rough - fast.rough) <= roughSlack && fabs(slow.mostApart - fast.mostApart) <= apartSlack, "fed " + Num((double)fed, 1) + " m2/s at 1/60 and at 1/240: rough pairs a reading " + Num(slow.rough, 1) + " and " + Num(fast.rough, 1) + ", the most apart (mean) " + Num(slow.mostApart, 0)
+				+ " and " + Num(fast.mostApart, 0) + " mm (within a fifth)");
+		}
 	}
 
 	printf("never more than a cell has\n");

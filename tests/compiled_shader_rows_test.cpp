@@ -1680,6 +1680,53 @@ int main()
 		}
 	}
 
+	printf("the flux pass with the jump's share in c3.z, whatever number it is\n");
+	{
+		// The sender gives the pass the jump's share (water_step.h AvPxStep_JumpShare, 0 to 1, 0 for a step that is no number). A share that is none, endless or past 1 must still send
+		// real numbers: the pass holds it between 0 and 1 itself. The step that keeps its flow (c3.x 1), every picture 10 in each place, the game compiler's own code run under the harder reading
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const shares[6] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX, -3.0f, 7.0f };
+		int runs = 0, wrote = 0;
+
+		for (int s = 0; have && s < 6; s++)
+		{
+			for (int sheet = 0; sheet < 2; sheet++)
+			{
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				for (int c = 0; c < 16; c++)
+				{
+					settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
+				}
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };   // (not the start: a step)
+				settings["c3"] = ListingNumbers{ 1.0f, 0.1f, shares[s], 0.0f };            // (the step that keeps its flow; the most of its weighting; the jump's share)
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, sheet == 0 ? 1.5f : 6.5f, 0.0f, 0.0f };
+
+				ListingSample const pictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 10.0f; };
+				bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, true, true);
+				bool real = ran;
+
+				for (int i = 0; ran && i < 4; i++)
+				{
+					float const v = registers["oC0"][(size_t)i];
+
+					real = real && v == v && v > -1.0e30f && v < 1.0e30f;
+				}
+
+				runs++;
+				wrote += real ? 0 : 1;
+			}
+		}
+
+		Check(have && runs == 12 && wrote == 0, std::string("snowCardFlux.psh: ") + (have ? Num((double)runs, 0) + " runs with c3.z holding none, endless either way, the largest number, -3 and 7: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one"
+			: "it did not compile, or has an instruction this test does not run"));
+	}
+
 	printf("no shader guards a number by testing it against itself\n");
 	{
 		// Both shader compilers take a test of a number against itself out as "always true" (snowSound.fxh). Every shader file's code (what stands before a line's
