@@ -745,6 +745,11 @@ namespace
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
+		bool fits = false;                  // every cell's first face is on the first sheet exactly where the map has open ground: the card can be handed them
+		// and the same floors as the drawing's split takes them (AvPxBuildUp_FloorSheets): sheet x cells + cell
+		std::vector<uint8_t> viewHas;
+		std::vector<float> viewY;
+		std::vector<int32_t> viewSky;
 	};
 
 	FloorsKept floorsKept;
@@ -1200,6 +1205,28 @@ namespace
 		for (size_t c = 0; c < cells; c++)
 		{
 			floorsKept.underSheet[c] = firstUnderPlace[c] >= 0 ? made.sheetOfPlace[(size_t)firstUnderPlace[c]] : -1;
+		}
+
+		// whether the first sheet is the map's open ground, cell for cell (a first face refused by a cap would leave an open cell with no floor on it), and
+		// the floors as the drawing takes them
+		floorsKept.fits = true;
+		floorsKept.viewHas.assign(cells * (size_t)made.sheets, 0);
+		floorsKept.viewY.assign(cells * (size_t)made.sheets, NAN);
+		floorsKept.viewSky.assign(cells, -1);
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			floorsKept.fits = floorsKept.fits && (floors.has[0][c] != 0) == (m.open[c] != 0);
+			floorsKept.viewSky[c] = floors.has[0][c] != 0 ? 0 : -1;
+
+			for (size_t s = 0; s < (size_t)made.sheets; s++)
+			{
+				if (floors.has[s][c] != 0)
+				{
+					floorsKept.viewHas[s * cells + c] = 1;
+					floorsKept.viewY[s * cells + c] = real[s][c];
+				}
+			}
 		}
 
 		// (today's place, sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
@@ -2409,7 +2436,7 @@ namespace
 			std::vector<std::vector<float> > byCells, byTable;
 			long long marked = 0, notMarked = 0;
 
-			if (floorsKept.made && floorsKept.underSheet.size() == cells
+			if (floorsKept.made && floorsKept.fits && floorsKept.underSheet.size() == cells
 				&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))
 			{
 				std::string perSheet;
@@ -4725,6 +4752,41 @@ bool AvPxBuildUp_TellUnderCoverAtPlayer()
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
 {
 	return GroundAtIn(keptGround, x, z, groundY);
+}
+
+bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky)
+{
+	if (!sheets || !has || !y || !sky)
+	{
+		return false;
+	}
+
+	*sheets = 0;
+	*has = nullptr;
+	*y = nullptr;
+	*sky = nullptr;
+
+	// (the same asking as the card's lists: MakeCardInputs. A level whose floors do not fit its map's cells is two sheets for the card and for the drawing)
+	if (!waterMaterial || !AvPxCardFloors_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
+	{
+		return false;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+	int const count = floorsKept.floors.sheets;
+
+	if (cells == 0 || count < 1 || count > kAvPxUnderCoverMostSheets || floorsKept.viewHas.size() != cells * (size_t)count || floorsKept.viewY.size() != cells * (size_t)count
+		|| floorsKept.viewSky.size() != cells)
+	{
+		return false;
+	}
+
+	*sheets = count;
+	*has = floorsKept.viewHas.data();
+	*y = floorsKept.viewY.data();
+	*sky = floorsKept.viewSky.data();
+	return true;
 }
 
 bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)

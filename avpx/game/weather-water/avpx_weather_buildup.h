@@ -321,6 +321,13 @@ void AvPxBuildUp_Make();
 // place that is no number or off the map. For the look under the water, which asks the sheet the eye is in
 int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin);
 
+// THE WATER'S SHEETS FOR THE DRAWING, when the card is handed the level's floors (-dev -rendercardfloors; water_floor_sheets.h): what the drawing's split by
+// sheets takes (water_cover_area.h SplitBySheets) for the level's one map: how many sheets; has[sheet x cells + cell] 1 where the cell has a floor on that
+// sheet; y[sheet x cells + cell] that floor's real height (a number that is none where it has no floor there); sky[cell] the sheet of the cell's first face
+// under the sky (0: the first faces keep the first sheet) or -1. The lists are the build-up's own and stay until the next level's map is made.
+// False, and nothing given, when the card is handed today's two sheets: the drawing then makes its sheets from the map's two grounds, as it did
+bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky);
+
 // THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
 // first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
 // face there)
