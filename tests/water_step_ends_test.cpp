@@ -346,12 +346,12 @@ int main()
 			&& Has(flux, "bool inLine = kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
 			"what the card keeps of a pair is the header's (the water standing at it, over 0 a wet pair, under 0 a fall), and the weighting asks three wet pairs in line of those numbers");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
-		Check(Has(card, "{ 6, keepsGoing ? card.pairs[0] : nullptr }, { 7, keepsGoing ? card.kinds[0] : nullptr },") && Has(card, "{ 8, keepsGoing ? card.pairs[0] : nullptr }, { 9, keepsGoing ? card.kinds[0] : nullptr } }, 1, flow1, 4))")
+		Check(Has(card, "{ 4, keepsGoing ? card.pairs : nullptr }, { 5, keepsGoing ? card.kinds : nullptr } }, 1, flow, 3))")
 			&& Has(card, "float const keeps = keepsGoing ? 1.0f : 0.0f;")
-			&& Has(card, "bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs[0] && card.kinds[0] && (!card.sheet1On || (card.pairs[1] && card.kinds[1]));"),
-			"each sheet's flux pass is given both sheets' pairs and kinds, and runs the step only when every one of those pictures is there");
+			&& Has(card, "bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs && card.kinds;"),
+			"the flux pass is given the pairs and the kinds (every sheet's, in the one picture of each), and runs the step only when both pictures are there");
 		{
-			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs[s],"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux[next],");
+			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux[next],");
 			Check(helper != std::string::npos && step != std::string::npos && helper < step, "and the pairs are written before the step that reads them");
 		}
 	}

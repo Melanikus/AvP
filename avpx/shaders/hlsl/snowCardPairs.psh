@@ -17,22 +17,19 @@
 
 #include "snowCard.fxh"
 
-sampler2D Sent : register(s0);         // this sheet's flux of the last step: what each cell sent toward +x, -x, +z, -z, mm of depth
-sampler2D Cells : register(s1);        // r: has a ground on this sheet; a: its ground's y
-sampler2D Depth : register(s2);        // this sheet's water now, mm
+// (every picture is tall and holds every sheet: snowCard.fxh THE TALL PICTURE)
+sampler2D Sent : register(s0);         // the flux of the last step: what each cell sent toward +x, -x, +z, -z, mm of depth
+sampler2D Cells : register(s1);        // r: has a ground on its sheet; a: its ground's y
+sampler2D Depth : register(s2);        // the water now, mm
 sampler2D Next : register(s3);         // the table of neighbours (snowCardFlux.psh)
-sampler2D OtherSent : register(s4);    // with two sheets: the other sheet's flux of the last step,
-sampler2D OtherCells : register(s5);   // its cells
-sampler2D OtherDepth : register(s6);   // and its water now
 
 float4 Which : register(c1);           // x: 0 to write the flows, 1 the kinds; y: the most two grounds may differ for a pipe, mm (the flux's Flow.z)
-float4 Sheets : register(c2);          // x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
-    float2 cell = floor(pixel);
-    float4 at = AtCell(cell);
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture
+    float4 at = AtTexel(cell);
     float4 me = tex2Dlod(Cells, at);
 
     if (me.r < 0.5f)
@@ -50,24 +47,19 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        // the partner on this side, whichever sheet it is on (a number under 0 or off the map is none: the table is sent, not trusted)
-        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
-        bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
-        float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
-        bool onTheMap = partner[k] >= 0.0f && OnMap(next);
-        float4 there = AtCell(onTheMap ? next : float2(0.0f, 0.0f));
-        float4 cellsMine = tex2Dlod(Cells, there), cellsTheirs = tex2Dlod(OtherCells, there);
-        float depthMine = tex2Dlod(Depth, there).r, depthTheirs = tex2Dlod(OtherDepth, there).r;
-        float4 sentMine = tex2Dlod(Sent, there), sentTheirs = tex2Dlod(OtherSent, there);
-        float4 other = onOther ? cellsTheirs : cellsMine;
-        float otherRead = onOther ? depthTheirs : depthMine;
-        float4 otherSent = onOther ? sentTheirs : sentMine;
+        // the partner on this side, whichever sheet it is on (a name that is no texel is none: the table is sent, not trusted)
+        float2 next = TexelNamed(partner[k]);
+        bool onTheMap = IsNamed(partner[k], next);
+        float4 there = AtTexel(onTheMap ? next : float2(0.0f, 0.0f));
+        float4 other = tex2Dlod(Cells, there);
+        float otherRead = tex2Dlod(Depth, there).r;
+        float4 otherSent = tex2Dlod(Sent, there);
         float otherDepth = max(Sound(otherRead), 0.0f);
         float sentBack[4] = { otherSent.x, otherSent.y, otherSent.z, otherSent.w };
         bool has = onTheMap && other.r > 0.5f;
         // whether a pipe joins the two at all: the flux's own rule (snowCardFlux.psh)
         bool drowned = (me.a > other.a) ? (me.a - depth) < other.a : (other.a - otherDepth) < me.a;
-        bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
+        bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
         bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
         // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
         float mine = max(Sound(sentMe[k]), 0.0f);

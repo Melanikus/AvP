@@ -22,19 +22,15 @@ sampler2D Depth : register(s0);    // the water now, mm, a texel a cell (the las
 sampler2D Cells : register(s1);    // r: open to the sky (1 or 0); g: its share; b: the most it holds, mm; a: its ground's y (with its unevenness)
 sampler2D OldFlux : register(s2);  // the flux of the last step
 sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
-sampler2D OtherDepth : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): the OTHER sheet's water now, and
-sampler2D OtherCells : register(s5);   // the other sheet's cells
-sampler2D Pairs : register(s6);        // THE STEP WITH A FLOW THAT KEEPS GOING: each cell's four pairs' flows of the last step (snowCardPairs.psh),
-sampler2D Kinds : register(s7);        // their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither),
-sampler2D OtherPairs : register(s8);   // and the other sheet's two (a pair's partner may be on either sheet)
-sampler2D OtherKinds : register(s9);
+sampler2D Pairs : register(s4);        // THE STEP WITH A FLOW THAT KEEPS GOING: each cell's four pairs' flows of the last step (snowCardPairs.psh),
+sampler2D Kinds : register(s5);        // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
 
 float4 Flow : register(c1);        // x: c, the share of a drop a pipe gets in a step; y: damp; z: the most two grounds may differ for a pipe, mm; w: Manning's n
 float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z: the step's seconds; w: the fastest a pipe sends, mm a second
-float4 Sheets : register(c3);      // WATER UNDER COVER: x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes, 0 or 1. A place's
-                                   // number is sheet x cells + cell: the ground under the sky is sheet 0, the ground under a deck or a roof sheet 1, each in its own pictures
+// (WATER UNDER COVER: every picture here is tall and holds every sheet, the ground under the sky first and the ground under a deck or a roof after it; the
+// table names a neighbour by its texel, whichever sheet it is on: snowCard.fxh THE TALL PICTURE. A cell whose row is Tall.x or more lies under a cover)
 
-float4 Keeps : register(c4);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm)
+float4 Keeps : register(c3);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm)
 
 // ---- THE STEP WITH A FLOW THAT KEEPS GOING: water_step.h, line for line ----
 static const float kStepGravity = 9810.0f;   // mm a second a second (water_step.h kAvPxStepGravity)
@@ -43,35 +39,28 @@ static const float kStepPast = 0.5f;         // of the upper head (kAvPxStepPast
 static const float kStepCalmDrop = 30.0f;    // mm (kAvPxStepCalmDrop)
 static const float kStepCalmASecond = 60.0f; // the weighting's share is told for a step of 1 / this of a second (kAvPxStepCalmASecond)
 
-// A place (a ground's number: sheet x cells + cell), whichever sheet it is on: whether it is there, its ground's y, its water, and what it knows of its own
-// four pairs: their flows of the last step and their kinds (snowCardPairs.psh). A number under 0 or off the map is no place (the table is sent, not trusted)
+// A place (a cell: its texel), whichever sheet it is on: whether it is there, its ground's y, its water, and what it knows of its own four pairs: their flows
+// of the last step and their kinds (snowCardPairs.psh). isOne: whether the texel is one at all (a name of the table that names none: IsNamed)
 struct Place
 {
     float has, ground, depth;
     float4 flows, kinds;
 };
 
-Place PlaceNumbered(float number)
+Place PlaceAt(float2 texel, bool isOne)
 {
     Place p;
-    float onSheet = (Sheets.x > 0.5f && number >= Sheets.x) ? 1.0f : 0.0f;
-    bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
-    float2 cell = CellNumbered(number - onSheet * Sheets.x);
-    bool onTheMap = number >= 0.0f && OnMap(cell);
-    float4 at = AtCell(onTheMap ? cell : float2(0.0f, 0.0f));
-    float4 cellsMine = tex2Dlod(Cells, at), cellsTheirs = tex2Dlod(OtherCells, at);
-    float depthMine = tex2Dlod(Depth, at).r, depthTheirs = tex2Dlod(OtherDepth, at).r;
-    float4 flowsMine = tex2Dlod(Pairs, at), flowsTheirs = tex2Dlod(OtherPairs, at);
-    float4 kindsMine = tex2Dlod(Kinds, at), kindsTheirs = tex2Dlod(OtherKinds, at);
-    float4 cells = onOther ? cellsTheirs : cellsMine;
-    float depth = onOther ? depthTheirs : depthMine;
-    float4 flows = onOther ? flowsTheirs : flowsMine;
+    float4 at = AtTexel(isOne ? texel : float2(0.0f, 0.0f));
+    float4 cells = tex2Dlod(Cells, at);
+    float depth = tex2Dlod(Depth, at).r;
+    float4 flows = tex2Dlod(Pairs, at);
+    float4 kinds = tex2Dlod(Kinds, at);
 
-    p.has = (onTheMap && cells.r > 0.5f) ? 1.0f : 0.0f;
+    p.has = (isOne && cells.r > 0.5f) ? 1.0f : 0.0f;
     p.ground = cells.a;
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
-    p.kinds = onTheMap ? (onOther ? kindsTheirs : kindsMine) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+    p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
     return p;
 }
 
@@ -155,8 +144,8 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
 float4 FlowThatKeepsGoing(float2 cell)
 {
     static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
-    float4 at = AtCell(cell);
-    Place me = PlaceNumbered(Sheets.y * Sheets.x + cell.y * Size.x + cell.x);
+    float4 at = AtTexel(cell);
+    Place me = PlaceAt(cell, true);
     float cap = tex2Dlod(Cells, at).b;
 
     if (me.has < 0.5f || !(me.depth > 0.0f))
@@ -173,13 +162,13 @@ float4 FlowThatKeepsGoing(float2 cell)
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        Place side = PlaceNumbered(partner[k]);
+        float2 next = TexelNamed(partner[k]);
+        Place side = PlaceAt(next, IsNamed(partner[k], next));
         float flowSide[4] = { side.flows.x, side.flows.y, side.flows.z, side.flows.w };
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
         // whether a pipe joins the two at all (the old step's own rule: grounds within the limit, or a drowned step, or an end under cover)
-        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
         bool drowned = (me.ground > side.ground) ? (me.ground - me.depth) < side.ground : (side.ground - side.depth) < me.ground;
-        bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
+        bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
         bool piped = side.has > 0.5f && (abs(side.ground - me.ground) <= Flow.z || drowned || underCover);
         // the two pairs in line with this one: the one across my other side (mine to know), and the one past my partner the same way on (its own number)
         float before = -flowMe[kBack[k]];
@@ -208,8 +197,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         return FlowThatKeepsGoing(floor(pixel));
     }
 
-    float2 cell = floor(pixel);
-    float4 at = AtCell(cell);
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture
+    float4 at = AtTexel(cell);
     float4 me = tex2Dlod(Cells, at);
     float depth = tex2Dlod(Depth, at).r;
 
@@ -230,20 +219,16 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     [unroll] for (int k = 0; k < 4; k++)
     {
-        // which sheet the neighbour is on, and its cell there. With one sheet a number past the map names no cell (OnMap, below)
-        float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;
-        bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
-        float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
+        // the neighbour's texel, whichever sheet it is on
+        float2 next = TexelNamed(partner[k]);
         float amount = 0.0f;
 
-        if (partner[k] >= 0.0f && OnMap(next))   // (a number off the map is no neighbour: the table is sent, not trusted)
+        if (IsNamed(partner[k], next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
         {
-            float4 there = AtCell(next);
-            float4 otherMine = tex2Dlod(Cells, there), otherTheirs = tex2Dlod(OtherCells, there);
-            float depthMine = tex2Dlod(Depth, there).r, depthTheirs = tex2Dlod(OtherDepth, there).r;
-            float4 other = onOther ? otherTheirs : otherMine;
+            float4 there = AtTexel(next);
+            float4 other = tex2Dlod(Cells, there);
 
-            float otherSurface = other.a - (onOther ? depthTheirs : depthMine);
+            float otherSurface = other.a - tex2Dlod(Depth, there).r;
             // A PIPE joins two cells whose grounds lie within the pipe limit, and (2026-12-23, deep water) any two where the LOWER one's water stands over the HIGHER
             // one's ground: a step that the pool has drowned is one pool, however tall the step. Both cells work this out from the same numbers
             bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;
@@ -254,7 +239,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             // HOW FAST SUCH A FALL RUNS: across a drop of metres the slope is held at 1, so the pipe sends at the friction's speed for the water standing at the edge,
             // itself held to the speed cap, and the four pipes together never more than the cell has (the scaling at the end). A deep cell at a tall step empties
             // over a few steps, a film trickles; neither sends what it has not
-            bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
+            bool underCover = cell.y >= Tall.x || next.y >= Tall.x;   // (a row of a sheet after the first)
 
             if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))
             {

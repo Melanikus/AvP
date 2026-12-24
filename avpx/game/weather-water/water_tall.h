@@ -8,10 +8,16 @@
 // EMPTY ROW between two sheets. Sheet s lies in rows s x (cellsZ + 1) to s x (cellsZ + 1) + cellsZ - 1. An empty row's cells are no cells: no ground, no
 // water, nothing sent; so a read one row past a sheet's edge reads nothing, and two sheets never blend into each other.
 //
-// A PLACE is numbered as the table of neighbours has always numbered it: sheet x (the cells in a sheet) + z x cellsX + x. Its texel is (x, z + the sheet's
-// first row). These are the sums for both ways, for the game (the pictures it sends, the measure's read-back) and, written again in the shaders' own
-// language, for the card's passes (snowCard.fxh). Every number is checked (Tao 3: a level gives the map's size, a table gives a place): what does not fit
-// gives nothing. Nothing of the game is in here.
+// A PLACE is numbered in the game as the table of neighbours has always numbered it: sheet x (the cells in a sheet) + z x cellsX + x. Its texel is
+// (x, z + the sheet's first row). These are the sums for both ways, for the game (the pictures it sends, the measure's read-back). Every number is checked
+// (Tao 3: a level gives the map's size, a table gives a place): what does not fit gives nothing. Nothing of the game is in here.
+//
+// A PLACE'S NAME ON THE CARD. In the tables SENT to the card (the neighbours, the lips) a place is named by its texel: row x 1024 + x (AvPxTall_NameOfPlace,
+// AvPxTall_NameThePlaces, as the pictures are sent). The card's passes take a name apart with one multiplication by 1 over 1024 and a floor, and both are
+// exact for every whole number a 32-bit number holds (1024 is a power of two): no pass can take a place for the one beside it, whatever the map's size, and
+// none has to work out a sheet to find a neighbour. Named by the game's own number, a pass divided by the cells across (264, say: 1 over it is not exact)
+// and then had to find the sheet by seven compares for every neighbour it read. 1024 is over the most cells a map has across, and the largest name
+// (4102 x 1024 + 511) is far under the 16,777,216 a 32-bit number counts to without a gap.
 
 #ifndef WATER_TALL_H
 #define WATER_TALL_H
@@ -21,7 +27,9 @@
 #include <vector>
 
 int const kAvPxTallMostSheets = 8;          // ours: the most sheets one tall picture holds
-int const kAvPxTallMostCellsAside = 4096;   // ours: a map's cells across or along at most (far past any map the game makes)
+int const kAvPxTallMostCellsAside = 512;    // ours: a map's cells across or along at most: the most the build-up makes a map (flood_snow_view.h
+                                            // kFloodSnowMostCellsAside; snow_card_draw.cpp holds the two together), and what the names are made for
+int const kAvPxTallNameAcross = 1024;       // a place's name on the card is row x this + x: a power of two, over the most cells across
 
 // whether a map of cellsX by cellsZ cells with that many sheets is one this file lays out
 inline bool AvPxTall_Fits(int cellsX, int cellsZ, int sheets)
@@ -86,6 +94,42 @@ inline long long AvPxTall_PlaceOfTexel(int cellsX, int cellsZ, int sheets, int x
 	}
 
 	return (long long)sheet * (long long)cellsX * (long long)cellsZ + (long long)(row - sheet * (cellsZ + 1)) * (long long)cellsX + (long long)x;
+}
+
+// A PLACE'S NAME ON THE CARD (the top of this file): its texel's row x kAvPxTallNameAcross + x. -1 for a place that is none
+inline float AvPxTall_NameOfPlace(int cellsX, int cellsZ, int sheets, long long place)
+{
+	int x = 0, row = 0;
+
+	return AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, place, &x, &row) ? (float)(row * kAvPxTallNameAcross + x) : -1.0f;
+}
+
+// A LIST'S PLACES MADE NAMES, where it stands (a tall picture's numbers, or one sheet's, about to be sent): numbersACell numbers a cell; which: bit k set when
+// a cell's k-th number is a place's number (a number not marked is left as it is: a lip's hold in mm). A number under 0 stays none; a number that is no whole
+// place of this map (past the last sheet, not a number at all) becomes none: the table is the game's own, and still not trusted. False, and nothing changed,
+// for a map that does not fit or a list that is not whole cells
+inline bool AvPxTall_NameThePlaces(int cellsX, int cellsZ, int sheets, size_t numbersACell, unsigned which, std::vector<float> *numbers)
+{
+	if (!numbers || !AvPxTall_Fits(cellsX, cellsZ, sheets) || numbersACell < 1u || numbersACell > 4u || (numbers->size() % numbersACell) != 0u)
+	{
+		return false;
+	}
+
+	float const places = (float)((long long)cellsX * (long long)cellsZ * (long long)sheets);   // (at most 2,097,152: a whole number a float holds)
+
+	for (size_t i = 0; i < numbers->size(); i++)
+	{
+		if ((which >> (i % numbersACell)) & 1u)
+		{
+			float const number = (*numbers)[i];
+			// (asked this way round, a number that is none is no place)
+			bool const aPlace = number >= 0.0f && number < places;
+
+			(*numbers)[i] = aPlace ? AvPxTall_NameOfPlace(cellsX, cellsZ, sheets, (long long)(number + 0.5f)) : -1.0f;
+		}
+	}
+
+	return true;
 }
 
 // A TALL PICTURE'S NUMBERS, EVERY CELL THE SAME: numbersACell numbers a texel, each texel holding `filler`'s (what an EMPTY ROW keeps: a cell that is no cell).

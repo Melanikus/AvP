@@ -26,7 +26,8 @@ sampler2D Cells : register(s2);   // a: each cell's ground y (a body counts only
 
 float4 Window : register(c1);     // x, y: the world x and z of texel (0, 0)'s low corner; z: a texel's side, mm; w: the step, seconds
 float4 MapPlace : register(c2);   // x, y: the map's corner in the world; z, w: 1 over its width and its length, mm
-float4 MapSize : register(c3);    // the map's cells across and along; 1 over each
+float4 MapSize : register(c3);    // the map's cells across and along; 1 over the cells across, and 1 over the ROWS of the card's pictures (they are tall and hold every sheet:
+                                  // snowCard.fxh; the waves lie on the first, the ground under the sky, whose rows are the picture's first)
 float4 Mode : register(c4);       // x, y: texels the window moved since the last step; z: 1 to write every texel at rest (the start); w: how many bodies
 float4 Bodies[16] : register(c5); // two a body: its middle's x and z, its feet's y, its radius (mm); then its speed along x and z, mm a second
 float4 Push : register(c21);      // x: the height of the bump a body carries in water as deep as kBodyDeep or deeper, mm (card_material.h waveMm, or -rendercardwave=): a bigger number makes its waves taller
@@ -51,6 +52,14 @@ float2 Was(float2 texel)
     return OnMap(from) ? tex2Dlod(Waves, AtCell(from)).xy : float2(0.0f, 0.0f);
 }
 
+// where the middle of the map's cell (x, z) is in the card's pictures, on the first sheet. A cell past the map's edge reads the edge's own cell, as a picture
+// held at its edge gave it before the pictures were tall (the row past the first sheet's last is an empty row, and after it another sheet)
+float4 AtMapCell(float2 cell)
+{
+    float2 held = clamp(cell, 0.0f, MapSize.xy - 1.0f);
+    return float4((held + 0.5f) * MapSize.zw, 0.0f, 0.0f);
+}
+
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     if (Mode.z > 0.5f)
@@ -65,9 +74,9 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float2 uv = (world - MapPlace.xy) * MapPlace.zw;
     float2 t = uv * MapSize.xy - 0.5f;
     float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * MapSize.zw;
-    float a = tex2Dlod(Depth, float4(low, 0.0f, 0.0f)).r, b = tex2Dlod(Depth, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f)).r;
-    float c = tex2Dlod(Depth, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f)).r, d = tex2Dlod(Depth, float4(low + MapSize.zw, 0.0f, 0.0f)).r;
+    float2 low = t - f;   // the first of the four cells (whole numbers)
+    float a = tex2Dlod(Depth, AtMapCell(low)).r, b = tex2Dlod(Depth, AtMapCell(low + float2(1.0f, 0.0f))).r;
+    float c = tex2Dlod(Depth, AtMapCell(low + float2(0.0f, 1.0f))).r, d = tex2Dlod(Depth, AtMapCell(low + float2(1.0f, 1.0f))).r;
     bool onMap = uv.x > 0.0f && uv.y > 0.0f && uv.x < 1.0f && uv.y < 1.0f;
     float depth = onMap ? lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) : 0.0f;
 
@@ -86,7 +95,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float offset = here.x;
 
     // the bodies
-    float ground = tex2Dlod(Cells, float4(uv, 0.0f, 0.0f)).a;
+    float ground = tex2Dlod(Cells, AtMapCell(floor(uv * MapSize.xy))).a;   // (the cell the texel's middle lies in)
 
     [unroll] for (int k = 0; k < 8; k++)
     {

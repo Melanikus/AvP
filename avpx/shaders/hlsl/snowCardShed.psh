@@ -15,16 +15,16 @@ float4 Rate      : register(c1);   // x: 1 over the step's seconds; y: 1 for WAT
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    float2 cell = floor(pixel);
-    float4 at = AtCell(cell);
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture (snowCard.fxh)
+    float4 at = AtTexel(cell);
     float hold = tex2Dlod(Lips, at).r;
     float shed = hold >= 0.0f ? max(0.0f, tex2Dlod(Fallen, at).r - hold) : 0.0f;
 
     if (Rate.y > 0.5f && hold >= 0.0f)
     {
-        float2 lowCell = CellNumbered(hold);
-        float4 low = AtCell(lowCell);
-        shed = WaterOverLip(tex2Dlod(Cells, at).a, tex2Dlod(Fallen, at).r, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
+        float2 lowCell = TexelNamed(hold);
+        float4 low = AtTexel(lowCell);
+        shed = !IsNamed(hold, lowCell) ? 0.0f : WaterOverLip(tex2Dlod(Cells, at).a, tex2Dlod(Fallen, at).r, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
     }
 
     float flow = shed * Rate.x;

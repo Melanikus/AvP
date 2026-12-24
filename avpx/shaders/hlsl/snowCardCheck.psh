@@ -16,6 +16,7 @@ sampler2D Cells : register(s2);   // r: open to the sky (1 or 0)
 
 float4 Corner : register(c4);     // the view's rectangle on the screen: left, top, width, height, in pixels
 float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light); z: 1 for WATER (no check against the twin: the card's depth by intensity); w: the most water a cell holds, mm (the top of the blue ramp)
+float4 Sheet : register(c7);      // x: which sheet of the card's pictures the view shows (snowCard.fxh THE TALL PICTURE): 0 the ground under the sky
 float4 You : register(c6);        // x, y: the player's place in cells; z: the dot's radius, cells; w: 1 to draw it
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
@@ -28,7 +29,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     }
 
     float2 cell = min(floor(share * Size.xy), Size.xy - 1.0f);
-    float4 at = AtCell(cell);
+    float4 at = AtTexel(float2(cell.x, cell.y + Sheet.x * Tall.x));
     float card = tex2Dlod(Card, at).r;
     float twin = tex2Dlod(Twin, at).r;
     bool trails = Check.y > 0.5f;

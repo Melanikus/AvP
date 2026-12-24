@@ -13,16 +13,15 @@ sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
 sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall (WATER: 1 on real ground; UNDER NOTHING on the back of a ceiling: no rain is made there, and what reaches it drains: card_material.h); b: the most it holds, mm (never 0); a: its ground's y
 sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
-sampler2D OtherFlux : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): what the OTHER sheet's cells sent this step
 
 float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
 
-float4 Sheets : register(c2);     // WATER UNDER COVER (snowCardFlux.psh says how the two sheets are numbered): x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes; z: what the back of a ceiling keeps of its water over this step (0: not told, it keeps all)
+float4 Back : register(c2);       // WATER: x: what the back of a ceiling keeps of its water over this step (card_material.h RAIN ONLY WHERE THERE IS SKY); 0: not told, it keeps all
 
-// a cell's snow after the fall, and what the map says of it
+// a cell's snow after the fall, and what the map says of it (a cell is its texel in the tall picture: snowCard.fxh)
 float Fallen(float2 cell, out float4 info)
 {
-    float4 at = AtCell(cell);
+    float4 at = AtTexel(cell);
     info = tex2Dlod(Cells, at);
     float snow = tex2Dlod(Depth, at).r;
 
@@ -52,21 +51,18 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     // WATER BY THE FLUX: what the four neighbours send in less what this cell sends out, each pipe one number both cells read. The cell's own rain is in the depth read already (Fallen)
     if (Step.w > 1.5f)
     {
-        float4 mine = tex2Dlod(Flux, AtCell(cell));
-        float4 partners = tex2Dlod(Next, AtCell(cell));   // the neighbour on each side, from the table (snowCardFlux.psh says why)
+        float4 mine = tex2Dlod(Flux, AtTexel(cell));
+        float4 partners = tex2Dlod(Next, AtTexel(cell));   // the neighbour on each side, from the table (snowCardFlux.psh says why), whichever sheet it is on
         float partner[4] = { partners.r, partners.g, partners.b, partners.a };
         float gets = 0.0f;
 
         [unroll] for (int k = 0; k < 4; k++)
         {
-            float onSheet = (Sheets.x > 0.5f && partner[k] >= Sheets.x) ? 1.0f : 0.0f;   // which sheet the neighbour is on
-            bool onOther = Sheets.x > 0.5f && abs(onSheet - Sheets.y) > 0.5f;
-            float2 next = CellNumbered(partner[k] - onSheet * Sheets.x);
+            float2 next = TexelNamed(partner[k]);
 
-            if (partner[k] >= 0.0f && OnMap(next))
+            if (IsNamed(partner[k], next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
             {
-                float4 theirsMine = tex2Dlod(Flux, AtCell(next)), theirsOther = tex2Dlod(OtherFlux, AtCell(next));
-                float4 theirs = onOther ? theirsOther : theirsMine;
+                float4 theirs = tex2Dlod(Flux, AtTexel(next));
                 // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)
                 gets += (k == 0) ? theirs.y : ((k == 1) ? theirs.x : ((k == 2) ? theirs.w : theirs.z));
             }
@@ -74,16 +70,16 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
         // THE BACK OF A CEILING DRAINS (card_material.h RAIN ONLY WHERE THERE IS SKY): what such a cell holds after the step is kept by the share the game sent
         // for a step of this length, never more than all of it. Nothing is drawn there, so nothing is seen to go
-        float kept = (me.g < -0.5f && Sheets.z > 0.0f) ? min(Sheets.z, 1.0f) : 1.0f;
+        float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;
 
         return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);
     }
 
     for (int k = 0; k < 4; k++)
     {
-        float2 next = cell + sides[k];
+        float2 next = cell + sides[k];   // (the texel beside; one in an empty row has no ground, so it is no neighbour below)
 
-        if (OnMap(next))
+        if (OnTall(next))
         {
             float4 other;
             float theirs = Fallen(next, other);

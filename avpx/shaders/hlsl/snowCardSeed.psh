@@ -14,10 +14,12 @@ float4 Fallen : register(c3);     // x: mm fallen by then where the share is 1; 
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    float4 at = AtCell(floor(pixel));
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture (snowCard.fxh)
+    float4 at = AtTexel(cell);
     float4 info = tex2Dlod(Cells, at);
     float hold = tex2Dlod(Lips, at).r;
-    float snow = (info.r > 0.5f) ? min(Fallen.x * max(info.g, 0.0f), info.b) : 0.0f;
+    // (only the first sheet is seeded: the ground under a cover, a row of a later sheet, begins dry and fills by the steps)
+    float snow = (info.r > 0.5f && cell.y < Tall.x) ? min(Fallen.x * max(info.g, 0.0f), info.b) : 0.0f;
 
     if (hold >= 0.0f)
     {

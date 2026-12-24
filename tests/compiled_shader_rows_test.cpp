@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "shader_listing_run.h"
+#include "water_tall.h"
 #include "water_level_read.h"
 
 static int checks = 0, checksFailed = 0;
@@ -724,6 +725,331 @@ int main()
 		}
 	}
 
+	printf("the tall picture's sums in the card's passes (snowCard.fxh), by the game compiler's own code\n");
+	{
+		// THE SHEET OF A ROW, and A PLACE'S NAME TAKEN APART: the two sums every pass finds a cell by. Compiled by the game's compiler and its code run for EVERY
+		// row of the tallest picture there can be (eight sheets of 512 rows and their seven empty rows) and of two smaller maps, and for the first and the last two
+		// names of every row. With two sheets only the first of the seven compares is ever reached; a compare dropped or merged by the compiler shows here
+		static char const *const kTallSums =
+			"#include \"snowCard.fxh\"\n"
+			"float4 Ask : register(c1);\n"
+			"float4 ps_sheet() : COLOR0 { float sheet = SheetOf(Ask.x); return float4(sheet, Ask.x - sheet * Tall.x, 0.0f, 0.0f); }\n"
+			"float4 ps_name() : COLOR0 { float2 texel = TexelNamed(Ask.x); return float4(texel, IsNamed(Ask.x, texel) ? 1.0f : 0.0f, 0.0f); }\n";
+		ShaderListing sheetCode, nameCode;
+		bool const listed = CompiledListing(kTallSums, "ps_sheet", "ps_3_0", &sheetCode) && CompiledListing(kTallSums, "ps_name", "ps_3_0", &nameCode);
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+		static int const maps[3][2] = { { 512, 512 }, { 264, 171 }, { 5, 3 } };   // cells across, cells along
+		long long rowsRun = 0, rowsWrong = 0, namesRun = 0, namesWrong = 0, noNames = 0, noNamesWrong = 0;
+
+		Check(listed, "the two sums are compiled by the game's compiler, and every instruction of their code is one this test runs");
+
+		for (int m = 0; listed && m < 3; m++)
+		{
+			int const cellsX = maps[m][0], cellsZ = maps[m][1], sheets = kAvPxTallMostSheets, rows = AvPxTall_Rows(cellsZ, sheets);
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+
+			settings["c0"] = ListingNumbers{ (float)cellsX, (float)cellsZ, 1.0f / (float)cellsX, 1.0f / (float)cellsZ };
+			settings["c60"] = ListingNumbers{ (float)(cellsZ + 1), (float)sheets, (float)rows, 1.0f / (float)rows };
+
+			for (int row = 0; row < rows; row++)
+			{
+				for (int hard = 0; hard < 2; hard++)
+				{
+					settings["c1"] = ListingNumbers{ (float)row, 0.0f, 0.0f, 0.0f };
+
+					bool const ran = ShaderListing_Run(sheetCode, settings, noPictures, &registers, &why, hard == 1, hard == 1);
+
+					rowsRun++;
+					rowsWrong += (ran && registers["oC0"][0] == (float)(row / (cellsZ + 1)) && registers["oC0"][1] == (float)(row % (cellsZ + 1))) ? 0 : 1;
+				}
+
+				int const across[4] = { 0, 1, cellsX - 2, cellsX - 1 };
+
+				for (int a = 0; a < 4; a++)
+				{
+					settings["c1"] = ListingNumbers{ (float)(row * kAvPxTallNameAcross + across[a]), 0.0f, 0.0f, 0.0f };
+
+					bool const ran = ShaderListing_Run(nameCode, settings, noPictures, &registers, &why, true, true);
+
+					namesRun++;
+					namesWrong += (ran && registers["oC0"][0] == (float)across[a] && registers["oC0"][1] == (float)row && registers["oC0"][2] == 1.0f) ? 0 : 1;
+				}
+			}
+
+			// and what is no name: under 0, not a number, endless, a texel past the map's last cell across, a row past the picture's last
+			float const noName[6] = { -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0e30f, (float)(kAvPxTallNameAcross + cellsX), (float)(rows * kAvPxTallNameAcross) };
+
+			for (int n = 0; n < 6; n++)
+			{
+				settings["c1"] = ListingNumbers{ noName[n], 0.0f, 0.0f, 0.0f };
+
+				bool const ran = ShaderListing_Run(nameCode, settings, noPictures, &registers, &why, true, true);
+
+				noNames++;
+				noNamesWrong += (ran && registers["oC0"][2] == 0.0f) ? 0 : 1;
+			}
+		}
+
+		Check(listed && rowsRun == 2LL * (4103 + 1375 + 31) && rowsWrong == 0, "the sheet of a row and its z on that sheet, for every row of eight sheets of a 512, a 171 and a 3 row map (" + Num((double)rowsRun, 0)
+			+ " runs, both readings): wrong in " + Num((double)rowsWrong, 0));
+		Check(listed && namesRun == 4LL * (4103 + 1375 + 31) && namesWrong == 0, "a place's name taken apart, the first two and the last two of every row of the same pictures (" + Num((double)namesRun, 0)
+			+ " names): not its own texel in " + Num((double)namesWrong, 0));
+		Check(listed && noNames == 18 && noNamesWrong == 0, "and a name under 0, one that is no number, an endless one, a cell past the map across and a row past the picture's last name nothing: taken for a cell in "
+			+ Num((double)noNamesWrong, 0) + " of " + Num((double)noNames, 0));
+	}
+
+	printf("an empty row between two sheets: every pass's own code writes nothing there\n");
+	{
+		// The row between two sheets holds no cell: it is sent with no ground, no table and no lip (snow_card_draw.cpp Ready), and each pass must write nothing
+		// into it WHATEVER its other pictures hold there (10 in every place, here), so that nothing ever comes to stand between two sheets. Two sheets of a 4 by
+		// 4 map: 9 rows, the fifth (row 4) the empty one. Each pass compiled whole by the game's compiler, run at a pixel of that row, with its one switch
+		// (snow or water, the first ring or the second, which step) either way, under both readings
+		struct ARow
+		{
+			char const *file;
+			int cells, lips, next;        // the stages of its cells, its lips' table and its table of neighbours (-1: it reads none)
+			char const *switchAt;          // the setting that holds the pass's switch,
+			int switchNumber;              // which of its four numbers,
+			float switchOn;                // and what it is when on (0 when off)
+		};
+
+		static ARow const passes[] = { { "snowCardFall.psh", 1, -1, 3, "c1", 3, 2.0f }, { "snowCardFlux.psh", 1, -1, 3, "c3", 0, 1.0f }, { "snowCardPairs.psh", 1, -1, 3, "c1", 0, 1.0f }, { "snowCardLips.psh", 1, 2, -1, "c1", 0, 1.0f },
+			{ "snowCardSeed.psh", 1, 2, -1, "c3", 1, 1.0f }, { "snowCardShed.psh", 2, 1, -1, "c1", 1, 1.0f }, { "snowCardDoors.psh", 2, -1, -1, "c40", 0, 1.0f }, { "snowCardFlow.psh", 1, -1, 2, "c1", 0, 1.0f }, { "snowCardRead.psh", 1, -1, 3, "c2", 0, 1.0f } };
+
+		for (ARow const &pass : passes)
+		{
+			ShaderListing code;
+			std::string const text = std::string("#include \"") + pass.file + "\"\n", name = pass.file;
+			bool const have = CompiledListing(text.c_str(), "ps_main", "ps_3_0", &code);
+			int runs = 0, wrote = 0;
+
+			// (a picture's texel from where it is read: 4 across, 9 rows)
+			ListingSample const pictures = [&pass](int sampler, float u, float v, float out[4])
+			{
+				int const row = (int)floorf(v * 9.0f);
+				bool const empty = row == 4;
+
+				out[0] = out[1] = out[2] = out[3] = 10.0f;
+				(void)u;
+
+				if (sampler == pass.cells)
+				{
+					out[0] = empty ? 0.0f : 1.0f;
+					out[1] = empty ? 0.0f : 1.0f;
+					out[2] = empty ? 0.0f : 2000.0f;
+					out[3] = empty ? 1.0e9f : 100.0f;
+				}
+				else if (sampler == pass.lips)
+				{
+					out[0] = out[1] = out[2] = out[3] = -1.0f;
+				}
+				else if (sampler == pass.next)
+				{
+					out[0] = out[1] = out[2] = out[3] = empty ? -1.0f : (float)(1 * kAvPxTallNameAcross + 1);   // (every cell paired with the cell (1, 1))
+				}
+			};
+
+			for (int way = 0; have && way < 2; way++)
+			{
+				for (int hard = 0; hard < 2; hard++)
+				{
+					std::map<std::string, ListingNumbers> settings, registers;
+					std::string why;
+
+					for (int c = 1; c < 41; c++)
+					{
+						settings["c" + std::to_string(c)] = name == "snowCardDoors.psh" ? ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f } : ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };   // (every door open)
+					}
+
+					if (name == "snowCardFlux.psh")
+					{
+						settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };   // (not the start: a step)
+					}
+
+					settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+					settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+					settings["vPos"] = ListingNumbers{ 1.5f, 4.5f, 0.0f, 0.0f };
+
+					settings[pass.switchAt][(size_t)pass.switchNumber] = way == 0 ? 0.0f : pass.switchOn;   // (the fall's: snow, or water by the flux)
+
+					bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, hard == 1, hard == 1);
+					// (the read's first ring marks the row "not given", -1, so no ring takes it for water; its second number says a pool may stand: 1)
+					bool const read = name == "snowCardRead.psh";
+					float const first = (read && way == 0) ? -1.0f : 0.0f, second = read ? 1.0f : 0.0f;
+
+					runs++;
+					wrote += (ran && registers["oC0"][0] == first && registers["oC0"][1] == second && registers["oC0"][2] == 0.0f && registers["oC0"][3] == 0.0f) ? 0 : 1;
+				}
+			}
+
+			Check(have && runs == 4 && wrote == 0, name + ": at a pixel of the empty row, its switch either way and both readings: something written in " + Num((double)wrote, 0) + " of " + Num((double)runs, 0));
+		}
+	}
+
+	printf("the start: the seed's own code writes the first sheet's cells, and nothing on a sheet under a cover\n");
+	{
+		// The ground under a cover begins dry and fills by the steps (snowCardSeed.psh): the same cell seeded on the first sheet's rows is written nothing on
+		// the second's, snow and water alike. Two sheets of a 4 by 4 map, every cell with a ground, a share of 1 and no lip; 5 mm fallen by then
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardSeed.psh\"\n", "ps_main", "ps_3_0", &code);
+		ListingSample const pictures = [](int sampler, float, float, float out[4])
+		{
+			out[0] = out[1] = out[2] = out[3] = sampler == 2 ? -1.0f : 1.0f;   // (the lips' table: none)
+			out[2] = sampler == 1 ? 2000.0f : out[2];                          // (the cells: the most a cell holds)
+		};
+		int runs = 0, wrong = 0;
+
+		for (int water = 0; have && water < 2; water++)
+		{
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, first, second;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c3"] = ListingNumbers{ 5.0f, (float)water, 0.0f, 0.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+				bool ran = ShaderListing_Run(code, settings, pictures, &first, &why, hard == 1, hard == 1);
+
+				settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(code, settings, pictures, &second, &why, hard == 1, hard == 1);
+
+				runs++;
+				wrong += (ran && first["oC0"][0] == 5.0f && second["oC0"][0] == 0.0f) ? 0 : 1;
+			}
+		}
+
+		Check(have && runs == 4 && wrong == 0, "snow and water, both readings: the first sheet's cell starts with the 5 mm fallen and the same cell of the second sheet with none, in all but " + Num((double)wrong, 0) + " of " + Num((double)runs, 0));
+	}
+
+	printf("an open door's water, by the doors' pass's own code: what the face gives, the cell under it takes\n");
+	{
+		// ONE DRAW writes both: the face's pixel (first sheet) and the pixel under it (second sheet) must come to the same amount. Two sheets of a 4 by 4 map;
+		// the water in sixty-fourths of a millimetre, so every sum here is exact and "the same" means to the bit
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardDoors.psh\"\n", "ps_main", "ps_3_0", &code);
+		unsigned seed = 77u;
+		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float)((seed >> 8) & 0xFFFFu) / 65536.0f; };
+		int tries = 0, lost = 0, moved = 0, shutMoved = 0;
+
+		for (int t = 0; have && t < 200; t++)
+		{
+			float const onTop = floorf(Chance() * 64.0f * 300.0f) / 64.0f, most = 2000.0f;
+			float const under = t % 3 == 0 ? most - floorf(Chance() * 64.0f * 20.0f) / 64.0f : floorf(Chance() * 64.0f * 300.0f) / 64.0f;   // (every third: nearly full under)
+			bool const shut = t % 5 == 4;
+			ListingSample const pictures = [onTop, under, most](int sampler, float, float v, float out[4])
+			{
+				int const row = (int)floorf(v * 9.0f);
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0) { out[0] = row < 4 ? onTop : (row > 4 ? under : 0.0f); }   // the water after the fall
+				if (sampler == 1) { out[0] = row < 4 ? 3.0f : 0.0f; }                        // the door's number, on the first sheet's rows: door 3
+				if (sampler == 2) { out[0] = row == 4 ? 0.0f : 1.0f; out[2] = row == 4 ? 0.0f : most; }
+			};
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, face, below;
+				std::string why;
+
+				for (int c = 1; c < 33; c++)
+				{
+					settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };   // every door shut
+				}
+
+				settings["c3"] = ListingNumbers{ shut ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };           // door 3
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["vPos"] = ListingNumbers{ 2.5f, 1.5f, 0.0f, 0.0f };
+
+				bool ran = ShaderListing_Run(code, settings, pictures, &face, &why, hard == 1, hard == 1);
+
+				settings["vPos"] = ListingNumbers{ 2.5f, 6.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(code, settings, pictures, &below, &why, hard == 1, hard == 1);
+
+				float const gave = ran ? onTop - face["oC0"][0] : -1.0f, took = ran ? below["oC0"][0] - under : -2.0f;
+				float const should = shut ? 0.0f : (onTop < most - under ? onTop : most - under);
+
+				tries++;
+				lost += (gave == took && gave == should) ? 0 : 1;
+				moved += (!shut && gave > 0.0f) ? 1 : 0;
+				shutMoved += (shut && (gave != 0.0f || took != 0.0f)) ? 1 : 0;
+			}
+		}
+
+		Check(have && tries == 400 && lost == 0 && moved > 200 && shutMoved == 0, Num((double)tries, 0) + " doors, open and shut, the cell under roomy or nearly full, both readings: what the face gave is not what the cell under took, or not all there was room for, in "
+			+ Num((double)lost, 0) + " (" + Num((double)moved, 0) + " moved water; a shut door moved some in " + Num((double)shutMoved, 0) + ")");
+	}
+
+	printf("a ghost's copy is what the first sheet's own pixel writes, in the one draw (snowCardRead.psh)\n");
+	{
+		// A ghost (a cell with no ground on its sheet under a cover, whose first-sheet cell is paired with a place of that sheet) is written the first sheet's
+		// cell's water and second number. Both are written by one draw now, and the ghost's pixel works the two numbers out again for the first sheet's cell:
+		// they must be the very numbers the first sheet's own pixel writes. Two sheets of a 4 by 4 map, any water and grounds, the second ring
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &code);
+		int tries = 0, apart = 0, noGhost = 0, running = 0;
+
+		for (int t = 0; have && t < 300; t++)
+		{
+			// (every number of every picture from the texel and the try: the same texel always reads the same)
+			auto Of = [t](int sampler, int x, int row, int k) { unsigned h = (unsigned)(t * 7919 + sampler * 104729 + x * 1299709 + row * 15485863 + k * 32452843) * 2654435761u; return (float)((h >> 8) & 0xFFFFu) / 65536.0f; };
+			ListingSample const pictures = [&Of](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const empty = row == 4;
+
+				if (sampler == 0 || sampler == 2)   // the first ring's picture; the water as it stands
+				{
+					out[0] = empty ? (sampler == 0 ? -1.0f : 0.0f) : floorf(Of(sampler, x, row, 0) * 400.0f) / 8.0f;
+					out[1] = out[2] = out[3] = 0.0f;
+				}
+				else if (sampler == 1)   // the cells: a ground on the first sheet at (1, 1), none on the second there (row 6); elsewhere either
+				{
+					out[0] = empty ? 0.0f : ((x == 1 && row == 1) ? 1.0f : ((x == 1 && row == 6) ? 0.0f : (Of(1, x, row, 0) < 0.7f ? 1.0f : 0.0f)));
+					out[1] = 1.0f;
+					out[2] = 2000.0f;
+					out[3] = empty ? 1.0e9f : 1000.0f + floorf(Of(1, x, row, 3) * 40.0f) * 5.0f;   // grounds within 200 mm: some neighbours' water stands under this one's ground
+				}
+				else   // the table: the first sheet's (1, 1) is paired with (2, 1) beside it, with the second sheet's (2, 6), and with two more of its own sheet
+				{
+					out[0] = (float)(1 * kAvPxTallNameAcross + 2);
+					out[1] = (x == 1 && row == 1) ? (float)(6 * kAvPxTallNameAcross + 2) : (float)(row * kAvPxTallNameAcross + (x > 0 ? x - 1 : 1));
+					out[2] = (float)(2 * kAvPxTallNameAcross + 1);
+					out[3] = (float)(0 * kAvPxTallNameAcross + 1);
+				}
+			};
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, first, ghost;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c2"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 0.0f };   // the second ring, with the second number, and the ghosts
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+				bool ran = ShaderListing_Run(code, settings, pictures, &first, &why, hard == 1, hard == 1);
+
+				settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+				ran = ran && ShaderListing_Run(code, settings, pictures, &ghost, &why, hard == 1, hard == 1);
+
+				tries++;
+				noGhost += (ran && ghost["oC0"][2] == 0.5f && first["oC0"][2] == 0.0f) ? 0 : 1;
+				apart += (ran && ghost["oC0"][0] == first["oC0"][0] && ghost["oC0"][1] == first["oC0"][1]) ? 0 : 1;
+				running += (ran && first["oC0"][1] < 1.0f) ? 1 : 0;
+			}
+		}
+
+		Check(have && tries == 600 && noGhost == 0 && apart == 0 && running > 60, Num((double)tries, 0) + " tries of any water and grounds, both readings: the ghost is marked (0.5) and the first sheet's cell is not in all but "
+			+ Num((double)noGhost, 0) + "; its water and its second number are not the first sheet's own pixel's, to the bit, in " + Num((double)apart, 0) + " (in " + Num((double)running, 0) + " the cell's water runs off: a second number under 1)");
+	}
+
 	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");
 	{
 		// THE CARD'S PICTURES ARE STEPPED FROM THEMSELVES and never read back: a number that is none (or endless), once written, stays for ever and spreads to
@@ -770,8 +1096,10 @@ int main()
 							settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
 						}
 
+						// (the card's pictures hold two sheets of that map, 9 rows: snowCard.fxh Tall; the place is on the first sheet in one run and on the second in the next)
 						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
-						settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+						settings["vPos"] = ListingNumbers{ 1.5f, (runs % 2) == 0 ? 1.5f : 6.5f, 0.0f, 0.0f };
 
 						float const held = bad[b];
 						ListingSample const pictures = [hostile, held](int sampler, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = sampler == hostile ? held : 10.0f; };

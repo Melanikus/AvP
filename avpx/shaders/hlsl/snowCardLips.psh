@@ -15,13 +15,14 @@ float4 Material : register(c1);    // x: 1 for WATER (card_material.h): a lip sh
 // what falls off the high cell a number names (0 for none) onto this cell, whose ground and fallen depth are given (water reads them)
 float FallsOff(float number, float2 me, float myGround, float mine)
 {
-    if (number < 0.0f)
+    float2 high = TexelNamed(number);
+
+    if (!IsNamed(number, high))   // (none, or a name that is no texel: the table is sent, not trusted)
     {
         return 0.0f;
     }
 
-    float2 high = CellNumbered(number);
-    float4 at = AtCell(high);
+    float4 at = AtTexel(high);
     float theirs = tex2Dlod(Fallen, at).r;
 
     if (Material.x > 0.5f)
@@ -29,13 +30,17 @@ float FallsOff(float number, float2 me, float myGround, float mine)
         return WaterOverLip(tex2Dlod(Cells, at).a, theirs, myGround, mine, SideBySide(high, me));
     }
 
-    return max(0.0f, theirs - tex2Dlod(Lips, at).r);
+    float hold = tex2Dlod(Lips, at).r;
+
+    return hold >= 0.0f ? max(0.0f, theirs - hold) : 0.0f;   // (a cell that is no lip's high cell sheds nothing, whatever names it)
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
+    // (a cell is its texel in the tall picture: snowCard.fxh. The lips lie on the first sheet: a later sheet's cells are sent no lip, and this pass writes
+    // their water as the fall left it)
     float2 cell = floor(pixel);
-    float4 at = AtCell(cell);
+    float4 at = AtTexel(cell);
     float fallen = tex2Dlod(Fallen, at).r;
     float snow = fallen;
     float4 lip = tex2Dlod(Lips, at);
@@ -46,9 +51,9 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     {
         if (Material.x > 0.5f)
         {
-            float2 lowCell = CellNumbered(lip.r);   // WATER: the low cell this one's water falls to
-            float4 low = AtCell(lowCell);
-            snow -= WaterOverLip(info.a, fallen, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
+            float2 lowCell = TexelNamed(lip.r);   // WATER: the low cell this one's water falls to
+            float4 low = AtTexel(lowCell);
+            snow -= IsNamed(lip.r, lowCell) ? WaterOverLip(info.a, fallen, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell)) : 0.0f;
         }
         else
         {
