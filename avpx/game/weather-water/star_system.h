@@ -1,6 +1,9 @@
-// star_system.h: A STAR SYSTEM IN THE LEVEL FILE. Its record, AVPXSYST, read as hostile bytes (Tao 3), its writer, and the sums that put
-// each of its bodies on the map's sky. Written 2026-12-08 for the AvP port (asked for 2026-12-06: "a small star system simulation with
-// multiple planets, moons and even a binary stars", "a school science fair" model, not an N-body one).
+// star_system.h: a star system in the level file: its record (AVPXSYST, read as hostile bytes), its writer, and the sums that put each of its bodies on
+// the map's sky.
+//
+// WHAT IT IS FOR. A level can carry a small, believable star system (stars, planets, moons, black holes and pulsars, even binary stars: a "school science
+// fair" model, not an N-body one), and the game and the level editor put each body on the map's sky from it. Without this file a level could not name a sky, and a hostile file could make the game read
+// past a record or loop on an orbit that loops. READ FIRST: THE RECORD'S LAYOUT, Read (the reader), then PlacesAt and SkyFrom.
 //
 // The game takes from it where its suns and the other bodies stand on the sky (sun_light.cpp, THE STAR SYSTEM). The record's reader and
 // the sums are tried in tests/star_system_test.cpp: the reader on hostile bytes, the sums on known answers.
@@ -20,18 +23,21 @@
 #include <stdint.h>
 #include <string.h>
 
+// Everything about a star system is in this namespace: the record's layout, its reader, its writer and its updater, and the sums for where each body is
+// and what the map sees. No game state is held; the sums are for a system that Read gave back as read.
 namespace StarSystem
 {
-	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a
-	// header and then each body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign;
-	// a name is kNameBytes: its letters, a 0, then zeros to the end. So no float is in the record, and no "not a number" can reach the game.
-	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits, 4 for this one, and the breaking number in its
-	// high 16, 0. A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says
-	// how long it is and how long each body is, so this reader steps over what a later layout added, and reads what it knows. It reads
-	// layout 6 and every later one, never an older one: a record of layout 1 to 5 is updated to layout 6 first (Update, below the writer). LAYOUT 3
-	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body. LAYOUT 4 (2026-12-14) added a body's tidal lock: a
-	// planet or a moon that always shows its parent the same face. LAYOUT 5 (2026-12-14) added a body's magnetic field: on or off, and how strong.
-	// LAYOUT 6 (2026-12-14) added a planet's or a moon's cloud strength: how bright the sky's clouds are seen from it.
+	// THE RECORD'S LAYOUT. Its body, after the 12-byte heading every AVPXDATA record has (its 8 letters, kRecordName, and its size), is a header and then each
+	// body's numbers, one body after another. Every number is 4 bytes, little-endian, a whole number with its sign; a name is kNameBytes: its letters, a 0, then
+	// zeros to the end. So no float is in the record, and no "not a number" can reach the game.
+	// THE VERSION (avpx_data_rules.h, THE RECORDS' FUTURE): the layout in its low 16 bits (kLayout, 6 for this one), and the breaking number in its high 16 (0).
+	// A later layout only adds at the end of the header and at the end of each body (the spare numbers first). The header says how long it is and how long each
+	// body is, so this reader steps over what a later layout added, and reads what it knows. It reads layout 6 and every later one, never an older one: a record of
+	// layout 1 to 5 is updated to layout 6 first (Update, below the writer). LAYOUT 3 added the black hole and the pulsar as kinds, and four numbers to a body.
+	// LAYOUT 4 added a body's tidal lock: a planet or a moon that always shows its parent the same face. LAYOUT 5 added a body's magnetic field: on or off, and how
+	// strong. LAYOUT 6 added a planet's or a moon's cloud strength: how bright the sky's clouds are seen from it.
+	// kRecordName: the record's 8 letters. kLayout: the layout this build reads and writes. kNewestBreaking: the newest breaking number it knows. kVersion: the
+	// number written as the record's version. kNameBytes: the bytes of a name.
 	char const kRecordName[] = "AVPXSYST";
 	int const kLayout = 6;
 	int const kNewestBreaking = 0;
@@ -82,23 +88,22 @@ namespace StarSystem
 	int const kPictureNameBytes = 32;
 	int const kLayout1BodyBytes = 100;
 	int const kLayout2BodyBytes = kPictureAt + kPictureNameBytes;     // 132
-	// layout 3 from here (2026-12-08, the table agreed that day). Each is 0 for every kind it
-	// isn't said for (Read refuses anything else), and a layout-2 body reads all four as 0
+	// layout 3 from here. Each is 0 for every kind it isn't said for (Read refuses anything else), and a layout-2 body reads all four as 0
 	int const kPulseTurnsAt = 132;       // a pulsar's turns a minute, kFewestPulseTurns to kMostPulseTurns
 	int const kBeamsAt = 136;            // a pulsar's beams: 0 off, 1 on
 	int const kAirKindAt = 140;          // a planet's or a moon's air: 0 not said (the level's own sun record's air decides), 1 to kMostAir the game's airs in
 	                                     // their table's order (sun_sums.h SunSums::AirOf(airKind - 1))
 	int const kAirTintAt = 144;          // its tint, 0x00RRGGBB (0 to kMostTint): 0 is the air's own day sky; 0 when the air is 0. For the editor's pictures
 	int const kLayout3BodyBytes = kAirTintAt + 4;                     // 148
-	// layout 4 from here (2026-12-14). A layout-3 body reads it as 0
+	// layout 4 from here. A layout-3 body reads it as 0
 	int const kTidalLockAt = 148;        // 1: a planet or a moon that always shows its parent the same face (TurnedDegrees); 0 for every other
 	int const kLayout4BodyBytes = kTidalLockAt + 4;                   // 152
-	// layout 5 from here (2026-12-14). A layout-4 body is updated with them (Update, FieldWhenNotSaid)
+	// layout 5 from here. A layout-4 body is updated with them (Update, FieldWhenNotSaid)
 	int const kFieldAt = 152;            // 1: a planet or a moon with a magnetic field, which leads the aurora (aurora_sums.h); 0 none, and 0 for every other kind
 	int const kFieldStrengthAt = 156;    // its strength, in hundredths of Earth's (kEarthField); 1 to kMostFieldStrength when on, 0 to it when off (kept
 	                                     // for when it is turned on again); 0 for every kind but a planet or a moon
 	int const kLayout5BodyBytes = kFieldStrengthAt + 4;               // 160
-	// layout 6 from here (2026-12-14). A layout-5 body is updated with it (Update, CloudsWhenNotSaid)
+	// layout 6 from here. A layout-5 body is updated with it (Update, CloudsWhenNotSaid)
 	int const kCloudStrengthAt = 160;    // a planet's or a moon's cloud strength, in hundredths: kCloudsAsNow (100) as the clouds were before it,
 	                                     // 0 to kMostCloudStrength; 0 for every other kind
 	int const kBodyBytes = kCloudStrengthAt + 4;                      // 164
@@ -113,10 +118,10 @@ namespace StarSystem
 	int const kStar = 1;
 	int const kPlanet = 2;
 	int const kMoon = 3;
-	// LAYOUT 3's kinds (2026-12-08). THE BLACK HOLE is the system's SUN, the only kind that may be (asked that day: "black hole (as the sun only)"):
-	// one at most, going round the middle (or standing still there), its heat 0, as it lights nothing (the 12-06 ruling: "blackholes light up nothing"); its
-	// size is its shadow's width, its colour its gas's; planets and moons may go round it, as round any sun. THE PULSAR is a star that turns and beams
-	// (its turns a minute and its beams in its own numbers), one at most, never the sun, its heat a star's: it can light a planet
+	// LAYOUT 3's kinds. THE BLACK HOLE is the system's SUN, the only kind that may be: any number of them, going round the middle (or standing still there),
+	// its heat 0, as it lights nothing; its size is its shadow's width, its colour its gas's; planets and moons may go round it, as round any sun. THE PULSAR is a
+	// star that turns and beams (its turns a minute and its beams in its own numbers), any number of them, its heat a star's: it can light a planet, and it is
+	// the sun only when the system has neither a star nor a black hole (SunOf)
 	int const kBlackHole = 4;
 	int const kPulsar = 5;
 
@@ -136,10 +141,9 @@ namespace StarSystem
 
 	int const kMostAngle = 35999;
 	int const kMostTilt = 18000;
-	// A TILT MAY BE UNDER 0 (2026-12-14), an orbit's and an axis's: -180 to 180 degrees, as the person set it in the editor, never turned into its
-	// plus twin. The ask, as the team's order of that day quotes it: "I want the planet's tilt to be independent of its orbit's tilt and work the
-	// same way, I can do +/- 180 inclination (even if they're quivalent/mirror/don't make much sense, this is for humans to deal better with the
-	// interface)". The sums take a minus tilt as it is (cos and sin of it). An AvPx built before this change leaves the whole system out for it
+	// A TILT MAY BE UNDER 0, an orbit's and an axis's: -180 to 180 degrees, as the person set it in the editor, never turned into its plus twin, so that the
+	// planet's tilt is independent of its orbit's tilt and works the same way (a minus and a plus tilt may be mirror twins; it is for humans to deal better with
+	// the interface). The sums take a minus tilt as it is (cos and sin of it). An AvPx built before tilts could be under 0 leaves the whole system out for it
 	// (projload.cpp LeftOut) and the level plays without its system; Steam's AvP never reads the record
 	int const kLeastTilt = -kMostTilt;
 	int const kMostLatitude = 9000;
@@ -159,9 +163,9 @@ namespace StarSystem
 	// about 14 times Earth's at its face)
 	int const kEarthField = 100;
 	int const kMostFieldStrength = 10000;
-	// A CLOUD STRENGTH (asked 2026-12-14, relayed: "let's have a editable cloud strenght too if people want to make it stronger even at night"):
-	// how bright the level's clouds are seen from a planet or a moon as the home, in hundredths of the light they are given (sun_light.h,
-	// SunLight_CloudLight): 100 as they were before it, 0 none, at most ten times (ours: kMostCloudStrength). A black light stays black at any strength
+	// A CLOUD STRENGTH: how bright the level's clouds are seen from a planet or a moon as the home, in hundredths of the light they are given (sun_light.h,
+	// SunLight_CloudLight): kCloudsAsNow (100) as they were before it, 0 none, at most ten times (kMostCloudStrength). A black light stays black at any
+	// strength. Even at night a map maker may make the clouds stronger.
 	int const kCloudsAsNow = 100;
 	int const kMostCloudStrength = 1000;
 	int const kOurSunHeat = 5800;
@@ -169,7 +173,7 @@ namespace StarSystem
 	// Our own sun's width on Earth's sky, in degrees: 1,392,700 km seen from 149,600,000 km. Real. The game's sun is drawn in times this
 	double const kOurSunDegrees = 0.5333;
 
-	// STAR KINDS, for an editor's picker (asked for 2026-12-08, the level editor's SKY MAP): one row a kind, each a real star of that kind
+	// STAR KINDS, for an editor's picker (the level editor's SKY MAP): one row a kind, each a real star of that kind
 	// or a typical one, with its width in our sun's widths (its radius over ours), its heat at its face in kelvin, its mass in our sun's,
 	// and a colour. THE NUMBERS are published ones as remembered here, rounded: good to about a tenth, and to about a fifth where a row says
 	// "about"; enough to pick a star by, and a named star is worth looking up before it is quoted. THE COLOURS are the game's own star
@@ -186,6 +190,7 @@ namespace StarSystem
 		int red, green, blue;
 	};
 
+	// How many rows StarKindNumber has, and our sun's width in km.
 	int const kStarKinds = 14;
 	double const kOurSunWidthKm = 1391400.0;   // twice the IAU's nominal radius of our sun, 695,700 km
 
@@ -237,6 +242,9 @@ namespace StarSystem
 		return !(km >= 1.0) ? 1 : (km >= (double)kMostSizeKm) ? kMostSizeKm : (int)km;
 	}
 
+	// One body of a system, as Read gives it (every number held to its range) or the editor sets it: its kind, name, parent, size, colour, orbit (closest and
+	// farthest, turn, angles, tilts), spin (day, axis tilt), heat, picture, pulsar numbers, air, tidal lock, magnetic field and cloud strength. `used` is false for a
+	// body of a kind this AvPx does not know, or going round one: it is not in the sky.
 	struct Body
 	{
 		int kind;
@@ -267,6 +275,8 @@ namespace StarSystem
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
+	// A star system as Read gives it: its name, version, how many bodies (1 to 16), which one the map stands on and where on it, the clock's start and pace,
+	// and the bodies. Everything past `count` is 0.
 	struct System
 	{
 		char name[kNameBytes];
@@ -298,6 +308,7 @@ namespace StarSystem
 		return number;
 	}
 
+	// The reverse of NumberAt: puts a 4-byte little-endian number at byte `at`.
 	inline void PutNumber(unsigned char *body, int at, int32_t number)
 	{
 		uint32_t bits = 0;
@@ -362,6 +373,7 @@ namespace StarSystem
 		return true;
 	}
 
+	// Whether a picture name is good (not none): 1 to 31 of a-z, 0-9 and -, then a 0, then zeros to the end, and not a Windows device name (the rules above).
 	inline bool PictureNameIsGood(const unsigned char *field)
 	{
 		int end = 0;
@@ -411,10 +423,9 @@ namespace StarSystem
 		return true;
 	}
 
-	// A BODY'S REAL TURN (layout 2): a map maker may speed a turn up for the look ("cheat real universe for effect", asked for
-	// 2026-12-08), but the record must say by how much, so it is never taken for real. The record holds how long one turn would take by
-	// Kepler's law (realTurn), as the map maker worked it out: no masses are in it, so nothing here can. From its turn to kMostSpeedUp
-	// times its turn: sped up 1 to 100 times, never slowed. 0 for a body standing still, and 0 for a layout-1 body: not said.
+	// A BODY'S REAL TURN (layout 2): a map maker may speed a turn up for the look, but the record must say by how much, so it is never taken for real. The
+	// record holds how long one turn would take by Kepler's law (realTurn), as the map maker worked it out: no masses are in it, so nothing here can. From its
+	// turn to kMostSpeedUp times its turn: sped up 1 to 100 times, never slowed. 0 for a body standing still, and 0 for a layout-1 body: not said.
 	int const kMostSpeedUp = 100;
 
 	// How long one turn would take by Kepler's law, in system hours; 0: not said
@@ -429,39 +440,37 @@ namespace StarSystem
 		return (body.realTurn > 0 && body.turn > 0) ? (double)body.realTurn / (double)body.turn : 0.0;
 	}
 
+	// Whether value lies from lowest to highest, both ends in.
 	inline bool Between(int value, int lowest, int highest)
 	{
 		return value >= lowest && value <= highest;
 	}
 
-	// READING, as hostile (Tao 3): the record's body, `bytes` long (its version first), into *system. The record is read whole or LEFT
-	// OUT WHOLE: one broken rule, and *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the
-	// order they are tried, every count, size and angle before it is used:
-	//   - the record holds its version and its header; its layout is 3 or later and its breaking number isn't newer than this AvPx knows;
-	//   - the header and each body are at least as long as layout 3's (a body 148 bytes), and
-	//     no longer than kMostHeaderBytes and kMostBodyBytes;
+	// READING, as hostile: the record's body, `bytes` long (its version first), into *system. The record is read whole or LEFT OUT WHOLE: one broken rule, and
+	// *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the order they are tried, every count, size and angle before
+	// it is used:
+	//   - the record holds its version and its header; its layout is 6 (an older one is updated first, Update) and its breaking number isn't newer than this AvPx
+	//     knows;
+	//   - the header and each body are at least as long as layout 6's (a header 88 bytes, a body 164 bytes), and no longer than kMostHeaderBytes and kMostBodyBytes;
 	//   - 1 to kMostBodies bodies, every one of them inside the record (the sum made in 64 bits);
-	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole,
-	//     a longitude under 360 degrees), the clock's start isn't under 0, and the pace is kFewestPace to kMostPace;
+	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole, a longitude under
+	//     360 degrees), the clock's start isn't under 0, and the pace is kFewestPace to kMostPace;
 	//   - the map stands on one of the bodies;
-	//   - each body, in order: a kind this AvPx doesn't know is left out (counted in leftOut), and so is a body that goes round one left
-	//     out. Its parent is the middle (-1) or a body before it, so no loop can be written. Its name is good; its size is 1 to kMostSizeKm;
-	//     its colour 0 to 255; its closest point 0 to kMostRadius, and its farthest from its closest to kMostRadius; a closest point of 0
-	//     only round the middle, and only with a farthest of 0 (it stands still there); its closest point clears its parent (from middle
-	//     to middle, farther than their two half-widths); its turn and its day are 0 to kMostHundredths; a body on an orbit takes time to go
-	//     round it; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
-	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a
-	//     planet's or a moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and
-	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
-	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); any number of black holes and
-	//     of pulsars (changed 2026-12-14 from one of each at most: the sun is the first hole, SunOf);
-	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
-	//     either may come first);
-	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it
-	//     spins (a day over 0);
-	//   - the system has at least one star or a black hole.
-	// A record longer than it says it needs is a later layout's: the bytes past what this one knows are skipped. Nothing is read outside
-	// body[0] to body[bytes - 1]
+	//   - each body, in order: a kind this AvPx doesn't know is left out (counted in leftOut), and so is a body that goes round one left out. Its parent is the
+	//     middle (-1) or a body before it, so no loop can be written. Its name is good; its size is 1 to kMostSizeKm; its colour 0 to 255; its closest point 0 to
+	//     kMostRadius, and its farthest from its closest to kMostRadius; a closest point of 0 only round the middle, and only with a farthest of 0 (it stands still
+	//     there); its closest point clears its parent (from middle to middle, farther than their two half-widths); its turn and its day are 0 to kMostHundredths; a
+	//     body on an orbit takes time to go round it; its real turn (layout 2) is its turn to kMostSpeedUp times it, and 0 for a body standing still; its angles are
+	//     0 to kMostAngle, and its tilts kLeastTilt to kMostTilt; a star's heat (and a pulsar's) is kLeastHeat to kMostHeat, and a black hole's, a planet's or a
+	//     moon's is 0; its picture name is none (NoPicture) or a good one (PictureNameIsGood); a pulsar's turns are 1 to 120 and its beams 0 or 1, and every other
+	//     kind's are 0; its tidal lock, its magnetic field and its cloud strength are in their ranges and 0 for kinds that cannot have them; its air is 0 to kMostAir
+	//     and its tint 0 to kMostTint, both 0 for a star, a black hole or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still
+	//     there); any number of black holes and of pulsars (the sun is the first hole, SunOf);
+	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as either may come first);
+	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it spins (a day over 0);
+	//   - the system has at least one star, a pulsar or a black hole.
+	// A record longer than it says it needs is a later layout's: the bytes past what this one knows are skipped. Nothing is read outside body[0] to
+	// body[bytes - 1]
 	inline Reading Read(const unsigned char *body, int bytes, System *system)
 	{
 		Reading reading = { false, "", 0 };
@@ -798,9 +807,8 @@ namespace StarSystem
 			holes += (one.kind == kBlackHole) ? 1 : 0;
 			pulsars += (one.kind == kPulsar) ? 1 : 0;
 
-			// ANY NUMBER OF PULSARS AND OF BLACK HOLES (changed 2026-12-14; it was one of each at most). Asked that day, 07:02 (process-log.md line 5391): "Pulsar,
-			// blackholes, stars are all the same right, just different shaders, there should be no rule preventing any of them single or in
-			// pairs...". The sky draws each one turning at its own rate (sun_light.cpp, THE PULSARS)
+			// ANY NUMBER OF PULSARS AND OF BLACK HOLES: stars, pulsars and black holes are all the same kind of sun, just drawn by different shaders, so nothing limits
+			// how many of each (one or in pairs). The sky draws each one turning at its own rate (sun_light.cpp, THE PULSARS)
 		}
 
 		// A BODY GOING ROUND THE MIDDLE CLEARS EVERY BODY STANDING STILL THERE, by the same sum a body clears its parent with (from middle to
@@ -843,7 +851,7 @@ namespace StarSystem
 			return refuse("the body the map stands on doesn't spin (its day is 0)");
 		}
 
-		// a lone pulsar is a sun too (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"; SunOf)
+		// a lone pulsar is a sun too (SunOf): a system with only a pulsar, or only a black hole, or only a star has a sun
 		if (stars + holes + pulsars == 0)
 		{
 			return refuse("it has no star, pulsar or black hole");
@@ -929,9 +937,9 @@ namespace StarSystem
 		return bytes;
 	}
 
-	// THE FIELD A BODY STARTS WITH, where nothing said one (a body added in the editor, a body of a layout-4 record updated), asked 2026-12-14:
-	// "On for spinning bodies with air". On, at Earth's strength, for a planet or a moon that spins (its day isn't 0) and has an air said
-	// (airKind isn't 0, which the editor calls VACUUM); off for every other body. Its one place: a change of mind is a change here
+	// THE FIELD A BODY STARTS WITH, where nothing said one (a body added in the editor, a body of a layout-4 record updated): on for spinning bodies with air. On, at
+	// Earth's strength, for a planet or a moon that spins (its day isn't 0) and has an air said (airKind isn't 0, which the editor calls VACUUM); off for every other
+	// body. Its one place: a change of mind is a change here. Takes the body's kind, day and air; gives whether the field is on.
 	inline bool FieldWhenNotSaid(int kind, int day, int airKind)
 	{
 		return (kind == kPlanet || kind == kMoon) && day != 0 && airKind != 0;
@@ -944,13 +952,13 @@ namespace StarSystem
 		return (kind == kPlanet || kind == kMoon) ? kCloudsAsNow : 0;
 	}
 
-	// UPDATING AN OLD RECORD (2026-12-08, asked that day: "We just update the chunks if possible/clear them if outdated"). The only place the older layouts
-	// are known: Read takes layout 3 and later. A record of layout 1 or 2, its body as it is in the level, is written into out (room bytes) in layout 3:
-	// its header's numbers as they were (a longer header's own numbers dropped), each body's numbers as they were, and what the old layout didn't hold as
-	// that layout was always read: for layout 1, a circle (its farthest point its closest), a star at our sun's heat (a planet's or a moon's 0) and no
-	// picture, and its real turn, which layout 1 never said, taken as its turn (at real speed: a layout-2 record must say one); for both, layout 3's
-	// four numbers 0 (not said). The old bytes are hostile: their lengths, count and end are checked before
-	// one is copied (nothing is read outside body[0] to body[bytes - 1]); every number is then the reader's to judge (the caller reads what this wrote).
+	// UPDATING AN OLD RECORD: the chunks are updated when possible and cleared when outdated. The only place the older layouts are known: Read takes layout 6.
+	// A record of layout 1 to 5, its body as it is in the level, is written into out (room bytes) in layout 6: its header's numbers as they were (a longer
+	// header's own numbers dropped), each body's numbers as they were, and what the old layout didn't hold as that layout was always read: for layout 1, a circle (its
+	// farthest point its closest), a star at our sun's heat (a planet's or a moon's 0) and no picture, and its real turn, which layout 1 never said, taken as its turn
+	// (at real speed: a layout-2 record must say one); the numbers of the layouts it lacks 0 (not said), but the field and the cloud strength as a body starts with
+	// them. The old bytes are hostile: their lengths, count and end are checked before one is copied (nothing is read outside body[0] to body[bytes - 1]); every
+	// number is then the reader's to judge (the caller reads what this wrote).
 	struct Updating
 	{
 		bool done;           // false: nothing written, why says why
@@ -1118,11 +1126,13 @@ namespace StarSystem
 		return (system.pace > 0) ? (double)clock / (double)system.pace / 100.0 : 0.0;
 	}
 
+	// A place or a direction in the system's frame (x and y on its flat, z up from it), in kilometres or a unit length.
 	struct Way
 	{
 		double x, y, z;
 	};
 
+	// Sums on Ways: Plus, Minus, Times (by a number), DotOf (the dot product) and Length. DotOf, never Dot: see its note.
 	inline Way Plus(Way a, Way b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
 	inline Way Minus(Way a, Way b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
 	inline Way Times(Way a, double by) { return { a.x * by, a.y * by, a.z * by }; }
@@ -1130,6 +1140,7 @@ namespace StarSystem
 	inline double DotOf(Way a, Way b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 	inline double Length(Way a) { return sqrt(DotOf(a, a)); }
 
+	// kPi and kDegree (the radians in one degree).
 	double const kPi = 3.14159265358979323846;
 	double const kDegree = kPi / 180.0;
 
@@ -1159,6 +1170,8 @@ namespace StarSystem
 		Way aheadWay;        // a quarter turn on from that, the way it goes round, one unit long (crossed with closestWay: square to the orbit)
 	};
 
+	// A body's orbit from its closest and farthest point (in thousands of km, as the record has them) and its circle's ways: its half widths, how stretched it is,
+	// and the way to its closest point and a quarter turn on.
 	inline Orbit OrbitOf(const Body &body)
 	{
 		Way along, quarter, square;
@@ -1412,8 +1425,8 @@ namespace StarSystem
 		return lamp;
 	}
 
-	// THE SYSTEM'S OWN NUMBER (moved 2026-12-14 from the level editor's Sky Map, SkyMapBalls_Seed, so the game's sky round a ship draws the
-	// same stars and gas clouds as Sky Map draws round the system: star_globe.h): FNV-1a over the bytes of its name, the same every run
+	// THE SYSTEM'S OWN NUMBER: FNV-1a over the bytes of its name, the same every run. The game's sky round a ship draws the same stars and gas clouds as the editor's
+	// Sky Map draws round the system (star_globe.h).
 	inline uint32_t GlobeSeedOf(const System &system)
 	{
 		uint32_t seed = 2166136261u;
@@ -1427,10 +1440,9 @@ namespace StarSystem
 		return seed;
 	}
 
-	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time
-	// gone), the first of the brightest; picked once for a system, as it starts, and kept. It lights the map and casts its shadows (ruled
-	// 2026-12-07: "the brighter one lights the map and casts the shadows"; brighter by width and heat, ruled 2026-12-08). -1 for none. eye: where the
-	// map is, in the system's frame, when it is not on the body it stands on (a ship as the home: ship_record.h HomeGroundAt); null for the body's
+	// THE SUN OF THE MAP: the star that gives the map the most light (LightOf) where the map is as the clock starts (ClockAt with no time gone), the first of the
+	// brightest; picked once for a system, as it starts, and kept. It lights the map and casts the shadows (the brighter one, by width and heat). -1 for none.
+	// eye: where the map is, in the system's frame, when it is not on the body it stands on (a ship as the home: ship_record.h HomeGroundAt); null for the body's
 	inline int SunOf(const System &system, const Way *eye = nullptr)
 	{
 		// a black hole is the sun whenever the system has one (layout 3: it may be nothing else), however bright its stars are
@@ -1469,9 +1481,8 @@ namespace StarSystem
 			}
 		}
 
-		// A LONE PULSAR (asked 2026-12-14: "You pick the initial sun and pick pulsar, blackhole, red giant, etc"): with no star and no black hole,
-		// the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light. With two or more and no star (2026-12-14:
-		// a system may have any number of pulsars), the one giving the map the most light, the first of the brightest, as among stars
+		// A LONE PULSAR: with no star and no black hole, the pulsar is the sun. Beside a star it never is: about 20 km across, it gives next to no light. With two or
+		// more and no star (a system may have any number of pulsars), the one giving the map the most light, the first of the brightest, as among stars
 		for (int which = 0; which < system.count && (sun < 0 || system.bodies[sun].kind == kPulsar); which++)
 		{
 			Body const &one = system.bodies[which];
@@ -1493,15 +1504,14 @@ namespace StarSystem
 		return sun;
 	}
 
-	// FOLDING A LEVEL'S OWN BLACK HOLE INTO ITS SYSTEM (2026-12-08). Before layout 3 a system's sun was made a black hole by the level's own sun
-	// record (AVPXSUNS, its star BLACK HOLE). Now the hole is a body kind, so on a map with a system that sun becomes a body of kind kBlackHole (its
-	// heat 0: it lights nothing), and the caller changes only the sun record's star field, from BLACK HOLE to the default (sun_settings.h kOurSun). Its
-	// hole fields (the ring's tilt, the gas's turns, how strongly it bends) stay: they still shape the hole's look, and a body has no numbers of its own
-	// for them. Possible only when the sun is clear: the brightest star at the clock's start (SunOf) with no other as bright, going round the middle
-	// (as a black hole must). A system whose sun is a black hole already (layout 3) has nothing to fold: the sun record's BLACK HOLE only says so
-	// again, and "" is given back with the system unchanged (the caller still makes the sun record's star the default, and paints the hole the
-	// record's gas colour: under a BLACK HOLE record the record's colour wins, projload.cpp FoldTheLevelsHole). Gives back "" when folded, else
-	// why it can't, with the system unchanged. A system for Read to judge again after
+	// FOLDING A LEVEL'S OWN BLACK HOLE INTO ITS SYSTEM. A system's sun used to be made a black hole by the level's own sun record (AVPXSUNS, its star BLACK HOLE).
+	// Now the hole is a body kind, so on a map with a system that sun becomes a body of kind kBlackHole (its heat 0: it lights nothing), and the caller changes only
+	// the sun record's star field, from BLACK HOLE to the default (sun_settings.h kOurSun). Its hole fields (the ring's tilt, the gas's turns, how strongly it bends)
+	// stay: they still shape the hole's look, and a body has no numbers of its own for them. Possible only when the sun is clear: the brightest star at the clock's
+	// start (SunOf) with no other as bright, going round the middle (as a black hole must). A system whose sun is a black hole already (layout 3 or later) has nothing
+	// to fold: the sun record's BLACK HOLE only says so again, and "" is given back with the system unchanged (the caller still makes the sun record's star the
+	// default, and paints the hole the record's gas colour: under a BLACK HOLE record the record's colour wins, projload.cpp FoldTheLevelsHole). Gives back ""
+	// when folded, else why it can't, with the system unchanged. A system for Read to judge again after
 	inline const char *FoldTheHole(System *system)
 	{
 		for (int which = 0; which < system->count; which++)
@@ -1564,11 +1574,10 @@ namespace StarSystem
 		return "";
 	}
 
-	// WHERE A PLANET'S OR A MOON'S PICTURE'S MIDDLE COLUMN FACES NOW, and a quarter turn east of that (moved here 2026-12-14 for the AvP port from
-	// the editor's sky_map_balls.cpp WrapWays, so its Sky Map and the game's sky turn a picture the same way): two ways square to its axis, in
-	// the system's frame, turned round the axis by how far through its day the clock is (TurnedAt; a body whose day is 0, as a moon's is,
-	// turns once each time round its orbit, so it keeps one face to what it goes round). The column at the start of its day is the
-	// system's x made square to the axis, or its y for an axis that nearly lies along x. false for no axis
+	// WHERE A PLANET'S OR A MOON'S PICTURE'S MIDDLE COLUMN FACES NOW, and a quarter turn east of that (so the editor's Sky Map and the game's sky turn a picture the
+	// same way): two ways square to its axis, in the system's frame, turned round the axis by how far through its day the clock is (TurnedAt; a body whose day is 0,
+	// as a moon's is, turns once each time round its orbit, so it keeps one face to what it goes round). The column at the start of its day is the system's x made
+	// square to the axis, or its y for an axis that nearly lies along x. false for no axis
 	inline bool WrapWaysOf(const System &system, int64_t clock, int body, Way axis, Way *middle, Way *east)
 	{
 		double const length = sqrt(DotOf(axis, axis));
@@ -1627,8 +1636,8 @@ namespace StarSystem
 		int lamp;            // a planet's or a moon's: the star that gives it the most light, from 0; -1 for a star
 		float lightWay[3];   // and the way from it to that star, in the game's world; 0s for a star
 		float axis[3];       // the way its spin axis points, in the game's world
-		float middle[3];     // a planet's or a moon's: the way its picture's middle column faces now, in the game's world (WrapWaysOf, added
-		float east[3];       // 2026-12-14), and a quarter turn east of it; 0s for none
+		float middle[3];     // a planet's or a moon's: the way its picture's middle column faces now, in the game's world (WrapWaysOf), and
+		float east[3];       // a quarter turn east of it; 0s for none
 	};
 
 	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
@@ -1727,12 +1736,11 @@ namespace StarSystem
 		return count;
 	}
 
-	// HOW MUCH OF A SUN IS COVERED (ruling 3, 2026-12-07: "a moon in front of a sun dims the map's light by the part it covers"): the part
-	// of the sun's disc on the sky (sky[sunEntry], at its true width) that bodies NEARER than it cover, 0 to 1. Found by looking: a grid of
-	// kCoverSamples by kCoverSamples points is laid across the sun's disc, on the flat square to the way to it (where a circle round that way
-	// stays a circle), and each point inside the disc counts as covered when it lies on any nearer body's disc, so two bodies over the same
-	// part count it once. Good to about one point in a hundred at the edges (star_system_test, HOW MUCH OF A SUN IS COVERED). A body that
-	// can't reach the disc (its middle farther off than the two half-widths added) is passed over first, so a sky with nothing near its sun
+	// HOW MUCH OF A SUN IS COVERED: the part of the sun's disc on the sky (sky[sunEntry], at its true width) that bodies NEARER than it cover, 0 to 1 (a moon in front
+	// of a sun dims the map's light by the part it covers). Found by looking: a grid of kCoverSamples by kCoverSamples points is laid across the sun's disc, on the
+	// flat square to the way to it (where a circle round that way stays a circle), and each point inside the disc counts as covered when it lies on any nearer
+	// body's disc, so two bodies over the same part count it once. Good to about one point in a hundred at the edges (star_system_test, HOW MUCH OF A SUN IS
+	// COVERED). A body that can't reach the disc (its middle farther off than the two half-widths added) is passed over first, so a sky with nothing near its sun
 	// costs nothing.
 	int const kCoverSamples = 96;
 
