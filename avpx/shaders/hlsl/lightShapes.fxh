@@ -1,8 +1,12 @@
 // Modified 2026-11-07 by Melanikus for the AvP port: another marine's lamp can be aimed its own way, by the 1 in LampAim.w.
 // Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: the lamp's strength, half-distance, cone and spill come from the game, in
-// LampCone and LampFall, so the console can change them playing alone (R-LAMP-1, 3dc/shoulder_lamp.h, THE LAMP'S LOOK).
-// What the three light shaders share: lightTotal.psh, lightShare.psh and lightOne.psh. Each light has to be worked out in exactly the
-// same way everywhere, because lightShare and lightOne divide one light by the total that lightTotal added up. So the sums live here, once.
+// LampCone and LampFall, so the console can change them playing alone (R-LAMP-1, avpx/game/player/shoulder_lamp.h, THE LAMP'S LOOK).
+// What the light shaders of the screen passes share: the pictures they read (depth, normals, colours), where a pixel is, and how much
+// light one light gives a spot (LightShape). Seventeen files take it in, sunPass.fxh among them: lightTotal.psh, lightShare.psh, lightOne.psh, lightOneEcho.psh,
+// lightOneEchoWaves.psh, lightWater.psh, lightLampShine.psh, lightLensBody.psh, lightSkyAurora.psh, lightSkyBody.psh, lightSkyEclipse.psh,
+// lightSkyHoleBody.psh, lightSkyPulsar.psh, editorBall.psh, editorHoleBall.psh, editorPulsarBall.psh and sunPass.fxh. Each light has to be
+// worked out in exactly the same way everywhere, because lightShare and lightOne divide one light by the total that lightTotal added up.
+// So the sums live here, once. Nothing here is read from a file: the pictures and registers are the game's own, set before each pass.
 
 sampler2D Depth   : register(s0);    // how far away each pixel is
 sampler2D Normals : register(s1);    // which way each pixel faces, as colours from 0 to 1
@@ -31,19 +35,19 @@ static const float kShineStrength = 0.8f;
 // How tight it is. A higher number is a smaller, harder glint, like wet skin, and a lower one is a wide sheen.
 static const float kShininess = 40.0f;
 
-// ---- HOW THE MARINE'S SHOULDER LAMP LOOKS. Where the lamp sits and its colour are in 3dc/shoulder_lamp.h, and so are the numbers in LampCone and LampFall below.
+// ---- HOW THE MARINE'S SHOULDER LAMP LOOKS. Where the lamp sits and its colour are in avpx/game/player/shoulder_lamp.h, and so are the numbers in LampCone and LampFall below.
 
 // How far ahead of his eyes the lamp is aimed, in millimetres. The lamp is off to the side, so it's angled in to meet the middle of the screen at this distance.
 static const float kLampAimsAt = 6000.0f;
 
 // A real small lamp also throws a faint wide spill around its beam. This is how far that reaches, as the cosine of the angle from the cone's middle: 0.77 is 40 degrees.
-// It has to be kShoulderLampSpillEdge in 3dc/shoulder_lamp.h, whose limits keep the cone's inside well above it.
+// It has to be kShoulderLampSpillEdge in avpx/game/player/shoulder_lamp.h, whose limits keep the cone's inside well above it.
 static const float kLampSpillOutside = 0.77f;
 
-// How much of the lamp's range it keeps all its light for, before fading out to nothing at the range's end (LAMPRANGE). Added 2026-12-21 for the AvP port.
+// How much of the lamp's range it keeps all its light for, before fading out to nothing at the range's end (LAMPRANGE).
 static const float kLampReachFadesFrom = 0.75f;
 
-// The lamp's look, from the game: see ShoulderLamp_LightNumbers in 3dc/shoulder_lamp.h, which keeps every number inside its limits. Each has a console command, playing alone.
+// The lamp's look, from the game: see ShoulderLamp_LightNumbers in avpx/game/player/shoulder_lamp.h, which keeps every number inside its limits. Each has a console command, playing alone.
 // LampCone: .x the cone's inside and .y its outside, as cosines of the angle from its middle (strongest inside the first, nothing outside the second, a soft fall between;
 // smaller numbers are wider: 0.90 is 26 degrees and 0.86 is 31); .z how strong the spill is where the beam is 1 (0 is none); .w how strong the lamp is (at 1 a wall right
 // in front of it shows its own colour).
@@ -53,7 +57,7 @@ float4 LampCone : register(c26);
 float4 LampFall : register(c27);
 
 // The lamp's aim. For the player's own lamp, .w is 0, and .xy is how far its aim is from where he's looking, across and down, for each unit ahead: it's on a little robot arm
-// that follows him (see ShoulderLamp_FollowTheView in 3dc/shoulder_lamp.h). For any other marine's lamp, .w is 1, and .xyz is the way it points, in the same numbers as the light list.
+// that follows him (see ShoulderLamp_FollowTheView in avpx/game/player/shoulder_lamp.h). For any other marine's lamp, .w is 1, and .xyz is the way it points, in the same numbers as the light list.
 float4 LampAim : register(c25);
 
 
@@ -102,6 +106,10 @@ float ShineHere(float3 toLight, float3 position, float3 normal)
 }
 
 // How much light one light gives this spot, before its brightness. light is x y z and one over its range.
+// LightShape: gives a number from 0 up. shape is one of the kShape numbers above (the tests between them are at 0.5, 1.5 and 2.5); position and normal are PositionHere's and
+// NormalHere's for this pixel. A zero normal is lit as a surface turned side-on. Every division is held off 0 by a max or by adding 1; the
+// two numbers it takes on trust are light's one over the range and the lamp's LampFall.x, which the game holds inside their limits
+// before it sends them (this file does not).
 float LightShape(float4 light, float shape, float3 position, float3 normal)
 {
     float3 toLight = light.xyz - position;
@@ -140,9 +148,9 @@ float LightShape(float4 light, float shape, float3 position, float3 normal)
         float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);
         float facing = (turned == 0.0f) ? 0.125f : saturate(turned);
 
-        // THE LAMP'S EDGE OF REACH (modified 2026-12-21 for the AvP port; asked for the same day: "its range could maybe be doubled"). It fades out only over the last
-        // part of its range, kLampReachFadesFrom on: inside that the half-distance (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. It was
-        // (1 - reach squared) over the whole range, which dimmed it everywhere, so a longer half-distance only made it brighter, never reach further.
+        // THE LAMP'S EDGE OF REACH: the lamp fades out only over the last part of its range, kLampReachFadesFrom on: inside that the half-distance
+        // (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. (A fade of 1 - reach squared over the whole range would dim
+        // it everywhere, so a longer half-distance would only make it brighter, never reach further.)
         float edgeOfReach = 1.0f - smoothstep(kLampReachFadesFrom, 1.0f, reach);
 
         return LampCone.w * inCone * facing * edgeOfReach / (1.0f + howFar * howFar * LampFall.x);
