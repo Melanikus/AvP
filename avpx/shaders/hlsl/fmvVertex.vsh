@@ -1,4 +1,7 @@
-// Vertex shader input structure
+// fmvVertex.vsh: the vertex half of the full-motion-video picture (see fmvPixel.psh): it places the video's rectangle on the screen and hands on
+// where each of the three planes is read. Nothing here comes from outside the game; no division, no index.
+
+// What the game gives for each corner of the video's rectangle: its place on the screen, and where on each plane it reads.
 struct VS_INPUT
 {
     float4 Position   : POSITION;
@@ -7,7 +10,7 @@ struct VS_INPUT
     float2 Texture3   : TEXCOORD2;
 };
 
-// Vertex shader output structure
+// What goes on to fmvPixel.psh: the place on the screen and the three plane places.
 struct VS_OUTPUT
 {
     float4 Position   : POSITION;
@@ -16,7 +19,7 @@ struct VS_OUTPUT
     float2 Texture3   : TEXCOORD2;
 };
 
-// Global variables
+// OrthographicProj: the flat (orthographic) projection of the screen, set by the game for each draw.
 float4x4 OrthographicProj;
 
 

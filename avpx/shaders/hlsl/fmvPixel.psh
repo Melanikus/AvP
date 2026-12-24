@@ -29,7 +29,10 @@
  *                                                                            
  */
  
-// Pixel shader input structure
+// fmvPixel.psh: the pixel half of the full-motion-video picture: it turns the video's three planes (Y, U and V, each its own 8-bit picture) into
+// one colour. Nothing here comes from outside the game but the three pictures, read as they come; there is no division and no index.
+
+// What fmvVertex.vsh hands on: where on each of the three planes this pixel is (Position is not read here).
 struct PS_INPUT
 {
     float4 Position   : POSITION;
@@ -38,13 +41,13 @@ struct PS_INPUT
     float2 Texture3   : TEXCOORD2;
 };
 
-// Pixel shader output structure
+// What this shader gives: the pixel's colour.
 struct PS_OUTPUT
 {
     float4 Color   : COLOR0;
 };
 
-// Global variables
+// Tex0, Tex1, Tex2: the video's Y plane (brightness), U plane and V plane (the two colour planes), each its own 8-bit picture.
 sampler2D Tex0;
 sampler2D Tex1;
 sampler2D Tex2;
@@ -53,6 +56,9 @@ sampler2D Tex2;
 // Name: FMV YUV->RGB conversion pixel shader
 // Type: Pixel shader
 // Desc: Takes three 8bit textures containing Y,U and V planes and converts to 32bit ARGB pixel
+// The sums are the standard video (BT.601) ones, written as the one scale the planes' 0 to 255 come in: 1.164 times (Y - 16), plus 1.596 V
+// for red, minus 0.392 U and 0.813 V for green, plus 2.017 U for blue (each coefficient times 255 below, worked from the numbers). The offsets
+// 16, 128 and 128 are taken over 256 here, where the video's own 8-bit scale is over 255: a difference of at most about one colour step.
 
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
