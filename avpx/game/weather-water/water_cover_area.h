@@ -1173,6 +1173,57 @@ namespace WaterCover
 		out->firstLine = cut.walls.size();
 		return true;
 	}
+
+	// THE WATER'S SHEETS AS TODAY'S TWO GROUNDS GIVE THEM: what a map's own lists (the ground under the sky, and the second ground where there is one) make of the
+	// sheets SplitBySheets asks for. Sheet 0 is the ground under the sky: it has a ground where the cell is open, at the height of its floor's plane at the cell's
+	// middle (a number that is none where floorOf names no floor of the list: the ground is there, but no floor's plane lies on it); sheet 1 is the second ground
+	// (under[c], at underY[c]); the first face of an open cell is sheet 0's, and a cell that is not open has none (-1). With no second ground to tell (under or
+	// underY none) there is the one sheet. False, and nothing made, for lists that are none or a map that is none. When the water's sheets come from the floors
+	// themselves, the drawing reads them from the same place and only what fills it changes
+	struct TwoGroundSheets
+	{
+		int sheets = 0;
+		std::vector<uint8_t> has;     // sheets * cells: 1 where the sheet has a ground in the cell
+		std::vector<float> y;         // sheets * cells: that ground's y in mm (a none where it lies on no known floor)
+		std::vector<int32_t> sky;     // cells: the sheet of the cell's first face, or -1
+	};
+
+	inline bool SheetsOfTwoGrounds(const FloodSnowFloorView *floors, int floorCount, int cellsX, int cellsZ, float originX, float originZ, float cell,
+	                               const uint8_t *open, const int32_t *floorOf, const uint8_t *under, const int32_t *underY, TwoGroundSheets *out)
+	{
+		*out = TwoGroundSheets();
+
+		if (!floors || !open || !floorOf || floorCount < 1 || cellsX < 1 || cellsZ < 1 || cellsX > kFloodSnowMostCellsAside || cellsZ > kFloodSnowMostCellsAside || !(cell >= 100.0f) || !(cell <= 10000.0f))
+		{
+			return false;
+		}
+
+		const size_t cells = (size_t)cellsX * (size_t)cellsZ;
+		const bool second = under && underY;
+
+		out->sheets = second ? 2 : 1;
+		out->has.assign(cells * (size_t)out->sheets, 0);
+		out->y.assign(cells * (size_t)out->sheets, 0.0f);
+		out->sky.assign(cells, -1);
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			const int cx = (int)(c % (size_t)cellsX), cz = (int)(c / (size_t)cellsX);
+			const bool known = floorOf[c] >= 0 && floorOf[c] < floorCount;
+
+			out->has[c] = open[c] != 0 ? 1 : 0;
+			out->y[c] = known ? FloodSnow::FloorPlaneY(floors[floorOf[c]], originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) : NAN;
+			out->sky[c] = open[c] != 0 ? 0 : -1;
+
+			if (second)
+			{
+				out->has[cells + c] = under[c] != 0 ? 1 : 0;
+				out->y[cells + c] = (float)underY[c];
+			}
+		}
+
+		return true;
+	}
 }
 
 #endif

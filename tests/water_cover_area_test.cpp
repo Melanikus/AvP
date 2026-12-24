@@ -192,8 +192,7 @@ static bool SameArea(FloodSnow::SnowCutArea const &a, FloodSnow::SnowCutArea con
 	return a.start == b.start && a.cut == b.cut && SamePieces(a.pieces, b.pieces) && a.walls.size() >= wallsCount && b.walls.size() == wallsCount && SameFeet(a.walls.data(), b.walls.data(), wallsCount);
 }
 
-// THE LOCK: every call of the two-sheet split in this file is asked of the many-sheet split too, as two sheets (sheet 0 the ground under the sky: it has one where the cell is
-// open, at the height of its floor's plane at the cell's middle, none where that floor is no floor of the list; sheet 1 the second ground), and the two must give the same
+// THE LOCK: every call of the two-sheet split in this file is asked of the many-sheet split too, as two sheets (WaterCover::SheetsOfTwoGrounds: sheet 0 the ground under the sky, sheet 1 the second ground), and the two must give the same
 // areas, the same counts, the same floor of each cell, and the same stretches (sheet 1's, as the two-sheet split hands them to both areas). Where the two-sheet split refuses,
 // so must it. (The one place the two are told to differ is tested apart, below: two grounds both on the floor's plane.)
 static bool LockedSplit(FloodSnowFloorView const *floors, int floorCount, FloodSnow::SnowCutArea const &cut, int cellsX, int cellsZ, float originX, float originZ, float cell,
@@ -209,25 +208,13 @@ static bool LockedSplit(FloodSnowFloorView const *floors, int floorCount, FloodS
 		return made;   // (a list that is none cannot be put as a sheet: the refusal of it is the two-sheet split's own)
 	}
 
-	size_t const cells = (cellsX > 0 && cellsZ > 0) ? (size_t)cellsX * (size_t)cellsZ : 0;
-	std::vector<uint8_t> has(2 * cells, 0);
-	std::vector<float> y(2 * cells, 0.0f);
-	std::vector<int32_t> sky(cells, -1);
+	WaterCover::TwoGroundSheets sheets;
 
-	for (size_t c = 0; under && underY && open && floorOf && floors && c < cells; c++)
-	{
-		int const cx = (int)(c % (size_t)cellsX), cz = (int)(c / (size_t)cellsX);
-		bool const known = floorOf[c] >= 0 && floorOf[c] < floorCount;
-
-		has[c] = open[c] != 0 ? 1 : 0;
-		y[c] = known ? FloodSnow::FloorPlaneY(floors[floorOf[c]], originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) : NAN;
-		sky[c] = open[c] != 0 ? 0 : -1;
-		has[cells + c] = under[c] != 0 ? 1 : 0;
-		y[cells + c] = (float)underY[c];
-	}
+	// (the second ground is always given here, and is put as the second sheet even where it has no cell: the lock is of the two-sheet split)
+	WaterCover::SheetsOfTwoGrounds(floors, floorCount, cellsX, cellsZ, originX, originZ, cell, open, floorOf, under, underY, &sheets);
 
 	WaterCover::SheetsSplit two;
-	bool const madeTwo = WaterCover::SplitBySheets(floors, floorCount, cut, cellsX, cellsZ, originX, originZ, cell, 2, has.data(), y.data(), sky.data(), 2u, &two, leftOut);
+	bool const madeTwo = WaterCover::SplitBySheets(floors, floorCount, cut, cellsX, cellsZ, originX, originZ, cell, sheets.sheets, sheets.has.data(), sheets.y.data(), sheets.sky.data(), 2u, &two, leftOut);
 
 	if (made != madeTwo)
 	{
@@ -767,6 +754,49 @@ int main()
 			return own;
 		};
 		float const nan = NAN;
+
+		// THE SHEETS OF TODAY'S TWO GROUNDS (WaterCover::SheetsOfTwoGrounds): what the drawing is given in place of the lists, written down
+		{
+			std::vector<FloodSnowFloorView> const flat = { Floor(0, 0, 4000, 4000, 0), Floor(0, 0, 4000, 4000, 700) };
+			std::vector<uint8_t> open(16, 0), under(16, 0);
+			std::vector<int32_t> floorOf(16, -1), underY(16, 0);
+
+			for (size_t c = 0; c < 8; c++)
+			{
+				open[c] = 1;
+				floorOf[c] = c < 4 ? 0 : 1;
+			}
+
+			open[7] = 1;
+			floorOf[7] = -1;     // open, but its floor is none: the ground is there and lies on no plane
+			floorOf[6] = 9;      // and a floor that is not of the list: the same
+			under[5] = under[6] = 1;
+			underY[5] = -2500;
+			underY[6] = 3100;
+
+			WaterCover::TwoGroundSheets two, one;
+			bool const madeTwo = WaterCover::SheetsOfTwoGrounds(flat.data(), 2, 4, 4, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), under.data(), underY.data(), &two);
+			bool const madeOne = WaterCover::SheetsOfTwoGrounds(flat.data(), 2, 4, 4, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), nullptr, nullptr, &one);
+			bool values = madeTwo && two.sheets == 2 && two.has.size() == 32 && two.y.size() == 32 && two.sky.size() == 16;
+
+			for (size_t c = 0; values && c < 16; c++)
+			{
+				bool const known = floorOf[c] >= 0 && floorOf[c] < 2;
+				float const planeY = floorOf[c] == 1 ? 700.0f : 0.0f;
+
+				values = values && two.has[c] == open[c] && two.has[16 + c] == under[c] && two.sky[c] == (open[c] ? 0 : -1) && (known ? two.y[c] == planeY : two.y[c] != two.y[c])
+					&& two.y[16 + c] == (float)underY[c];
+			}
+
+			Check(values && two.y[7] != two.y[7] && two.y[6] != two.y[6] && two.y[4] == 700.0f && two.y[0] == 0.0f && two.y[16 + 5] == -2500.0f && two.y[16 + 6] == 3100.0f,
+				"two grounds make two sheets: the first has a ground where the cell is open, at its floor's plane (a none where the floor is none or not of the list), the second where there is one, at its height; the first face of an open cell is sheet 0's");
+			Check(madeOne && one.sheets == 1 && one.has.size() == 16 && one.y.size() == 16 && one.sky.size() == 16 && one.has == std::vector<uint8_t>(two.has.begin(), two.has.begin() + 16),
+				"with no second ground to tell there is the one sheet: the first's, the same");
+			WaterCover::TwoGroundSheets none;
+			Check(!WaterCover::SheetsOfTwoGrounds(flat.data(), 2, 4, 4, 0.0f, 0.0f, 1000.0f, nullptr, floorOf.data(), nullptr, nullptr, &none) && none.sheets == 0 && none.has.empty()
+				&& !WaterCover::SheetsOfTwoGrounds(flat.data(), 2, 0, 4, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), nullptr, nullptr, &none)
+				&& !WaterCover::SheetsOfTwoGrounds(flat.data(), 2, 4, 4, 0.0f, 0.0f, 1.0f, open.data(), floorOf.data(), nullptr, nullptr, &none), "no list of open cells, no cells, or cells of a millimetre: refused, nothing made");
+		}
 
 		// A CORRIDOR UNDER A FLOOR UNDER A SLAB: three floors over one place, 3 m apart, each the ground of its own sheet. The slab's top is under the sky (sheet 0)
 		{
