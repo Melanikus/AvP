@@ -180,6 +180,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     bool flowIsSound = In.Water.y >= -100000.0f && In.Water.y <= 100000.0f && In.Water.z >= -100000.0f && In.Water.z <= 100000.0f;
     float depth = depthIsSound ? In.Water.x : 0.0f;
     float2 cornerFlow = (depthIsSound && flowIsSound) ? In.Water.yz : float2(0.0f, 0.0f);
+    // (and the water standing here as the corner lifted it, taken the same way: only inside the range a real one can lie in)
+    float cornerPool = (In.Pool >= 0.0f && In.Pool <= 100000.0f) ? In.Pool : 0.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
@@ -383,8 +385,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         }
     }
 
-    // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)
-    float column = water ? max(depth, In.Pool) : depth;
+    // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (cornerPool: the pool is as deep as its floor lies under it)
+    float column = water ? max(depth, cornerPool) : depth;
     float3 colour = water ? WaterLook(waterNormal, toEye, column, level, Clock.y) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
 
     // THE FLOW VIEW'S COLOUR: flat blue by the card's depth (the colour view's log ramp, 0 to 1) times a pattern of the world's own noise slid along the flow at the TRUE speed (the water's speed,
@@ -424,7 +426,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float waterAlpha = lerp(clamp(FluxMore.z, 0.01f, 0.90f), 0.90f, saturate(column / 1000.0f));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
     // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
-    float clipValue = max(over - kPoolLine, In.Pool - 1.0f);
+    float clipValue = max(over - kPoolLine, cornerPool - 1.0f);
     bool drawnPool = clipValue >= 0.0f && mound > 0.0f;
     // (the sheen's own floor, FluxMore.x, not the moving line: a sheet of 10 to 300 mm/s is no "moving" water and still draws as a sheen; the moving line (FluxLook.z) decides only the class colour, the
     // ripples' strength and the flow view's pattern)
