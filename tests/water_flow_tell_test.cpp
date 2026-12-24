@@ -597,6 +597,51 @@ int main()
 		}
 
 		Check(said && pool.roughFast == 0, "and the lines say it in one line; with no flow through them none is told as a torrent");
+		// WHY EACH STANDS APART, by the step's own cases. The first pair (cells 0 and 1) has no cell behind it: not in line. The second (cells 1 and 2) has a
+		// wet pair before it and one after it, runs slow, and its drop of 300 mm excuses it: nothing in line runs against it
+		Check(pool.roughNotInLine == 1 && pool.roughExcused == 1 && pool.roughWeighted == 0 && pool.roughFast + pool.roughNotInLine + pool.roughExcused + pool.roughWeighted == pool.roughPairs,
+			"of the two rough pairs, the one at the pool's end is not in line and the one inside is in line, slow and excused by its drop; every rough pair is under one case");
+
+		// the same pool with the water running as a zigzag's does: toward cell 1 from cell 0, back toward cell 1 from cell 2, on from cell 2 to cell 3. The pair
+		// of cells 1 and 2 runs against both pairs in line: weighted, and it stands apart all the same
+		AvPxFlowSheets tooth = s;
+		AvPxFlowTotals toothed;
+
+		tooth.flux[0][0 * 4 + 0] = 5.0f;
+		tooth.flux[0][2 * 4 + 1] = 5.0f;
+		tooth.flux[0][2 * 4 + 0] = 5.0f;
+
+		bool saidWhy = false;
+		bool const measuredTooth = AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), tooth, &toothed);
+
+		for (std::string const &line : AvPxFlow_Lines(toothed, 5, 1000.0, 0.0, 0.0))
+		{
+			saidWhy = saidWhy || line.find("0 of those run faster than half their own wave's speed (a torrent, not a pool); of the rest, 1 are not in line (the pair before or after is an end, a fall or dry: the step lays no weighting there), "
+				"0 are in line and slow but excused by their own drop (they do not run against both pairs in line), 1 are weighted and stand apart all the same") != std::string::npos;
+		}
+
+		Check(measuredTooth && toothed.roughPairs == 2 && toothed.roughNotInLine == 1 && toothed.roughExcused == 0 && toothed.roughWeighted == 1 && saidWhy,
+			"a pair running against both the pair before it and the pair after it is a zigzag's tooth: weighted, and told so; the line says the four counts");
+
+		// against ONE pair in line only (a crest pouring two ways): excused, as the step excuses it
+		AvPxFlowSheets crest = s;
+		AvPxFlowTotals crested;
+
+		crest.flux[0][0 * 4 + 0] = 5.0f;
+		crest.flux[0][2 * 4 + 1] = 5.0f;
+		crest.flux[0][3 * 4 + 1] = 5.0f;   // (the pair after it runs the same way as it does)
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), crest, &crested) && crested.roughExcused == 1 && crested.roughWeighted == 0,
+			"a pair running against one pair in line and with the other is no tooth: excused by its drop");
+
+		// a dry cell in line: cell 3 emptied, so the pair of cells 1 and 2 has no wet pair after it
+		AvPxFlowSheets dry = s;
+		AvPxFlowTotals dried;
+
+		dry.water[0][3] = 0.0f;
+
+		Check(AvPxFlow_Measure(5, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), dry, &dried) && dried.roughNotInLine == 2 && dried.roughExcused == 0,
+			"with a dry cell after it in line the same pair is not in line: no weighting is laid there");
 
 		// A TORRENT, NOT A POOL: the first pair (2000 and 2300 mm: 2300 mm stand at it, a wave runs 4750 mm/s on that) passing 100 mm a step is 2609 mm/s, over
 		// half its wave's speed; passing 80 mm a step, 2087 mm/s, it is not
@@ -614,7 +659,7 @@ int main()
 			saidFast = saidFast || line.find("the most 300 mm (a pool lies flat: these do not); 1 of those run faster than half their own wave's speed (a torrent, not a pool)") != std::string::npos;
 		}
 
-		Check(measuredFast && torrent.roughPairs == 2 && torrent.roughFast == 1 && stream.roughFast == 0 && saidFast,
+		Check(measuredFast && torrent.roughPairs == 2 && torrent.roughFast == 1 && torrent.roughNotInLine == 0 && torrent.roughExcused == 1 && stream.roughFast == 0 && stream.roughNotInLine == 1 && saidFast,
 			"a rough pair whose water runs over half its wave's speed (2609 mm/s on 2.3 m) is told as a torrent, and at 2087 mm/s is not: 1 of the 2, and the line says so");
 
 		// the same water lying flat: counted, none rough
