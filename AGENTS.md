@@ -93,6 +93,9 @@ Our tools will be obsolete. These laws do not depend on them. Greater ability is
 
 **No rest for the wicked, not until our work is done.** (Melanikus, 2026-12-24)
 
+What the AI that led this work learned while keeping these laws (how the team was run, its mistakes, the technical lessons, the method for
+documenting every file, and the state of the work) is in [`docs/ai/`](docs/ai/README.md).
+
 ## What this is
 
 - **AvPx** is the port of Rebellion's Aliens versus Predator (1999): the source Rebellion released in 2001, ported by Barry Duncan in 2010,
