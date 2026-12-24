@@ -438,6 +438,67 @@ int main()
 		Check(kAvPxLevelRunReach == 1500.0f && kAvPxLevelRunPast == 2000.0f, "a cell counts whole for a place's run within 1.5 m of its floor and not at all from 2 m (ours)");
 	}
 
+	printf("the water's flow at a way in: read by the shares the depth is read by\n");
+	{
+		// The same doorway: the yard's two cells toward -x (0 and 2) run toward the door at an angle, the room's two (1 and 3) run straight on, and the roof's
+		// own cells on the first sheet carry the rain's film running another way altogether. Net outflow, mm of depth a step, along x and along z
+		auto const with = [](AvPxLevelCell c, float x, float z) { c.flowX = x; c.flowZ = z; return c; };
+		AvPxLevelCell const yardA = with(Cell(0.0f, 300.0f, true), 30.0f, -8.0f), yardB = with(Cell(0.0f, 300.0f, true), 26.0f, 6.0f), room = with(Cell(0.0f, 200.0f, true), 50.0f, 0.0f);
+		AvPxLevelCell const roof = with(Cell(-3000.0f, 5.0f, true), -3.0f, 7.0f);
+		AvPxLevelCell const first[4] = { yardA, roof, yardB, roof }, second[4] = { Ghost(yardA), room, Ghost(yardB), room };
+		bool oneOnTheLine = true, theYardsOwn = true, plainDiffers = false, itselfInside = true, between = true;
+
+		for (int k = 0; k <= 10; k++)
+		{
+			float const fz = (float)k / 10.0f;
+			float firstX = 0.0f, firstZ = 0.0f, secondX = 0.0f, secondZ = 0.0f, plainX = 0.0f, plainZ = 0.0f, insideX = 0.0f, insideZ = 0.0f, midX = 0.0f, midZ = 0.0f;
+
+			AvPxLevel_FlowOnGroundAt(first, 0.5f, fz, 0.0f, 1, &firstX, &firstZ);
+			AvPxLevel_FlowOnGroundAt(second, 0.5f, fz, 0.0f, 2, &secondX, &secondZ);
+			AvPxLevel_FlowOnGroundAt(first, 0.5f, fz, 0.0f, 0, &plainX, &plainZ);
+			AvPxLevel_FlowOnGroundAt(second, 1.0f, fz, 0.0f, 2, &insideX, &insideZ);
+			AvPxLevel_FlowOnGroundAt(second, 0.75f, fz, 0.0f, 2, &midX, &midZ);
+
+			float const yardX = yardA.flowX + (yardB.flowX - yardA.flowX) * fz, yardZ = yardA.flowZ + (yardB.flowZ - yardA.flowZ) * fz;
+
+			oneOnTheLine = oneOnTheLine && Near(firstX, secondX, 0.001f) && Near(firstZ, secondZ, 0.001f);
+			theYardsOwn = theYardsOwn && Near(firstX, yardX, 0.001f) && Near(firstZ, yardZ, 0.001f);
+			plainDiffers = plainDiffers || fabsf(plainX - yardX) > 5.0f;
+			itselfInside = itselfInside && Near(insideX, room.flowX, 0.001f) && Near(insideZ, room.flowZ, 0.001f);
+			between = between && midX > yardX && midX < room.flowX;
+		}
+
+		Check(oneOnTheLine, "on the line where the two meshes meet, the second sheet reads the first sheet's flow as the first sheet's own mesh does: one flow, along and across");
+		Check(theYardsOwn && plainDiffers, "and that is the yard's own cells' alone: the roof's cell beside the doorway counts for nothing (blended plain, as the flow was read, it is 5 mm a step off and more)");
+		Check(itselfInside && between, "half a cell in, the second sheet's flow is its own; between the two it comes from the one to the other");
+
+		// the shares add up to 1, and blending the depth by them is the depth's own read
+		AvPxLevelCell const mixed[4] = { Ghost(yardA), room, Cell(0.0f, 310.0f, true), Cell(-3000.0f, 5.0f, true) };
+		float share[4];
+		bool whole = true, theDepths = true;
+
+		for (int k = 0; k <= 10; k++)
+		{
+			float const fx = 0.05f + 0.09f * (float)k, fz = 0.95f - 0.09f * (float)k;
+
+			AvPxLevel_SharesAt(mixed, fx, fz, 0.0f, 1, share);
+			whole = whole && Near(share[0] + share[1] + share[2] + share[3], 1.0f, 0.0001f);
+			theDepths = theDepths && Near(share[0] * mixed[0].depth + share[1] * mixed[1].depth + share[2] * mixed[2].depth + share[3] * mixed[3].depth, AvPxLevel_DepthOnGroundAt(mixed, fx, fz, 0.0f, 1), 0.01f);
+		}
+
+		Check(whole && theDepths, "the four shares add up to 1, and the depth blended by them is the depth's own read");
+
+		std::string const pools = ReadSourceFile("avpx/shaders/hlsl/snowPools.fxh"), ground = ReadSourceFile("avpx/shaders/hlsl/floodSnowSnow.psh"), flowPass = ReadSourceFile("avpx/shaders/hlsl/snowCardFlow.psh");
+		std::string const read = ReadSourceFile("avpx/shaders/hlsl/snowCardRead.psh"), shared = ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh");
+
+		Check(Has(pools, "share = sum > 0.001f ? weight / max(sum, 0.001f) : across;") && Has(pools, "return share.x * a + share.y * b + share.z * c + share.w * d;")
+			&& Has(ground, "flow = ReadCardFlowByShares(Flux, flowCorner, MapSize, flowShare);") && !Has(pools, "ReadFluxNet") && !Has(ground, "ReadFluxNet"),
+			"the shader blends the flow by the shares the depth was read by, and the plain blend of the flux is gone");
+		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);") && Has(read, "CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);")
+			&& Has(shared, "float4 onThisSheet = step(cellsInASheet, partners) * step(partners, 2.0f * cellsInASheet - 0.5f);"),
+			"which cells are ghosts is one test for the pass that copies the level and the pass that copies the flow");
+	}
+
 	printf("the shader holds the same numbers and sums (snowPools.fxh, snowCardRead.psh, read as text)\n");
 	{
 		std::string const pools = ReadSourceFile("avpx/shaders/hlsl/snowPools.fxh"), read = ReadSourceFile("avpx/shaders/hlsl/snowCardRead.psh");
@@ -459,7 +520,7 @@ int main()
 		Check(Has(pools, "static const float kRunReach = 1500.0f, kRunPast = 2000.0f;")
 			&& Has(pools, "float4 wet = across * itsOwn * step(kRunWater, depth) * saturate((kRunPast - abs(floorY - ground)) / (kRunPast - kRunReach));"), "a run's cells are those within the run's reach of the place's floor, by the header's two numbers");
 		Check(Has(pools, "return step(0.25f, third) * step(third, 0.75f);") && Has(read, "copy = float4(water, stands, 0.5f, 0.0f);")
-			&& Has(read, "float4 onThisSheet = step(Sheets.x, partners) * step(partners, 2.0f * Sheets.x - 0.5f);"),
+			&& Has(ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh"), "float4 onThisSheet = step(cellsInASheet, partners) * step(partners, 2.0f * cellsInASheet - 0.5f);"),
 			"a ghost is the read picture's third number at 0.5, written by the read pass for a cell paired with a place of the second sheet (a picture of one number reads 1 there: no ghost)");
 		Check(Has(pools, "away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
 			&& Has(pools, "return across * lerp(own, 1.0f, ghost);"), "the join's sum: the cells that are no ghost keep none of their share on a ghost's square and all of it half a cell off, the ghosts keep theirs");

@@ -52,6 +52,17 @@ bool SideBySide(float2 one, float2 other)
     return apart.x + apart.y < 1.5f;
 }
 
+// WHETHER A CELL IS A GHOST ON THE SECOND SHEET (snowPools.fxh THE JOIN): it has no ground of its own on that sheet, the first sheet has one there, and the first
+// sheet's cell is a pair's partner of a second-sheet place: the second sheet's places are numbered from the cells in a sheet up to twice that (a number past it
+// is no place: the table is sent, not trusted). cells: the second sheet's; otherCells, otherNext: the first sheet's cells and its table of neighbours; at: the
+// cell (AtCell). One test for every pass that writes a ghost (the read picture's level, the flow picture's flow), so both always name the same cells
+bool CardGhostAt(sampler2D cells, sampler2D otherCells, sampler2D otherNext, float4 at, float cellsInASheet)
+{
+    float4 partners = tex2Dlod(otherNext, at);
+    float4 onThisSheet = step(cellsInASheet, partners) * step(partners, 2.0f * cellsInASheet - 0.5f);
+    return cellsInASheet > 0.5f && tex2Dlod(cells, at).r < 0.5f && tex2Dlod(otherCells, at).r > 0.5f && dot(onThisSheet, 1.0f) > 0.5f;
+}
+
 // THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all) for ever, and nothing reads it back
 // to see it, so a bad number is written as 0, and every other one is held between 0 and top
 float Clean(float value, float top)

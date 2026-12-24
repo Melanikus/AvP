@@ -106,6 +106,11 @@ namespace
 		bool sheet1On = false;                // the second sheet is stepped this level
 		bool sheet1Refused = false;           // the card wouldn't make its pictures (said once): the water stays under the sky
 		bool read1Made = false;               // read1 holds this frame's water
+		// THE FLOW THE DRAWING READS (snowCardFlow.psh), one picture a sheet, on the card alone, made each frame after the steps from the flux of the last step:
+		// each cell's net outflow along x and z, and in the second sheet's a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
+		IDirect3DTexture9 *flow = nullptr, *flow1 = nullptr;
+		bool flowMade = false, flow1Made = false;   // each holds this frame's
+		bool flowRefused = false;                    // the pass or its pictures are not there (said once): the water is drawn all still
 		IDirect3DTexture9 *twin = nullptr;    // sent: the processor's snow, for the check (R32F)
 		unsigned twinVersion = 0xFFFFFFFFu;   // the processor's map version the twin was sent for
 		IDirect3DStateBlock9 *kept = nullptr; // the card's settings, kept round the passes and put back after
@@ -142,6 +147,9 @@ namespace
 		for (int f = 0; f < 2; f++) { if (c.flux1[f]) { c.flux1[f]->Release(); c.flux1[f] = nullptr; } }
 		for (int f = 0; f < 2; f++) { if (c.pairs[f]) { c.pairs[f]->Release(); c.pairs[f] = nullptr; } if (c.kinds[f]) { c.kinds[f]->Release(); c.kinds[f] = nullptr; } }
 		for (int f = 0; f < 2; f++) { if (c.doorAside[f]) { c.doorAside[f]->Release(); c.doorAside[f] = nullptr; } }
+		if (c.flow) { c.flow->Release(); c.flow = nullptr; }
+		if (c.flow1) { c.flow1->Release(); c.flow1 = nullptr; }
+		c.flowMade = c.flow1Made = false;
 		c.sheet1On = false;
 		c.read1Made = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
@@ -861,14 +869,14 @@ IDirect3DTexture9 *AvPxSnowCard_CellsUnder()
 	return (AvPxSnowCard_On() && card.readMade && card.sheet1On && card.read1Made) ? card.cells1 : nullptr;
 }
 
-IDirect3DTexture9 *AvPxSnowCard_FluxUnder()
+IDirect3DTexture9 *AvPxSnowCard_FlowUnder()
 {
-	return (AvPxSnowCard_On() && card.readMade && card.sheet1On && card.read1Made) ? card.flux1[card.fluxNow] : nullptr;
+	return (AvPxSnowCard_On() && card.readMade && card.sheet1On && card.read1Made && card.flow1Made) ? card.flow1 : nullptr;
 }
 
-IDirect3DTexture9 *AvPxSnowCard_Flux()
+IDirect3DTexture9 *AvPxSnowCard_Flow()
 {
-	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux[card.fluxNow] : nullptr;
+	return (AvPxSnowCard_On() && card.readMade && card.fluxOn && card.flowMade) ? card.flow : nullptr;
 }
 
 IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex)
@@ -1109,6 +1117,32 @@ void AvPxSnowCard_Step()
 	{
 		card.read1Made = Pass(d3d.snowCardReadEffect, card.scratch1, { { 0, card.state1 }, { 1, card.cells1 } }, 2, firstRing, 1)
 			&& Pass(d3d.snowCardReadEffect, card.read1, { { 0, card.scratch1 }, { 1, card.cells1 }, { 2, card.state1 }, { 3, card.next1 }, { 4, card.state }, { 5, card.cells }, { 6, card.next }, { 7, card.read } }, 2, secondRingUnder, 2);
+	}
+
+	// THE FLOW THE DRAWING READS (snowCardFlow.psh): each sheet's cells' net outflow in the last step, and in the second sheet's picture the GHOSTS' from the
+	// first sheet (only with the ghosts written into its read picture this frame, so the two pictures always name the same cells). A card that can't make the
+	// pictures, or a folder without the pass: the water is drawn all still, said once
+	card.flowMade = card.flow1Made = false;
+
+	if (done && card.fluxOn && !card.flowRefused)
+	{
+		if (!card.flow) { card.flow = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F); }
+		if (card.sheet1On && !card.flow1) { card.flow1 = MakeTarget(device, card.cellsX, card.cellsZ, D3DFMT_A32B32G32R32F); }
+
+		if (d3d.snowCardFlowEffect == kNullEffectID || !card.flow || (card.sheet1On && !card.flow1))
+		{
+			card.flowRefused = true;
+			LogString(std::string("AvPx card material: the water's flow is not read by the drawing (") + (d3d.snowCardFlowEffect == kNullEffectID ? "snowCardFlow.psh didn't load" : "the card wouldn't make its picture")
+				+ "): the water is drawn all still");
+		}
+		else
+		{
+			float const noGhosts[8] = { 0.0f, 0.0f, 0.0f, 0.0f, cellsInASheet, 0.0f, 0.0f, 0.0f }, withGhosts[8] = { askTheGhosts, 0.0f, 0.0f, 0.0f, cellsInASheet, 0.0f, 0.0f, 0.0f };
+
+			card.flowMade = Pass(d3d.snowCardFlowEffect, card.flow, { { 0, card.flux[card.fluxNow] }, { 1, card.cells } }, 1, noGhosts, 2);
+			card.flow1Made = card.flowMade && card.sheet1On && card.read1Made
+				&& Pass(d3d.snowCardFlowEffect, card.flow1, { { 0, card.flux1[card.fluxNow] }, { 1, card.cells1 }, { 2, card.flux[card.fluxNow] }, { 3, card.cells }, { 4, card.next } }, 1, withGhosts, 2);
+		}
 	}
 
 	// THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh; the processor sends the window, its move, the time and the bodies: AvPxBuildUpCard). Two pictures made

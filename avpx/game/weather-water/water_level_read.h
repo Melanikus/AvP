@@ -29,6 +29,7 @@ struct AvPxLevelCell
 	bool hasGround;
 	float stands;
 	bool ghost;
+	float flowX, flowZ;   // the cell's net outflow in the last step along x and along z, mm of depth (the flow picture's two numbers: snowCardFlow.psh; a ghost's are the first sheet's)
 };
 
 inline float AvPxLevel_Saturate(float v)
@@ -253,6 +254,57 @@ inline float AvPxLevel_DepthOnGroundAt(AvPxLevelCell const from[4], float fx, fl
 	}
 
 	return AvPxLevel_DepthOnGround(cells, floorY, use);
+}
+
+// THE SHARES THE FOUR CELLS ARE COUNTED BY when the depth is read at a place (snowPools.fxh ReadCardDepthOnGroundShares): the join taken, then each cell as much
+// as its ground lies near the place's floor, made to add up to 1; with none on the floor, or use 0, the plain blend's
+inline void AvPxLevel_SharesAt(AvPxLevelCell const from[4], float fx, float fz, float floorY, int use, float share[4])
+{
+	AvPxLevelCell cells[4] = { from[0], from[1], from[2], from[3] };
+	float nearness[4], weight[4], sum = 0.0f;
+
+	for (int i = 0; i < 4; i++)
+	{
+		cells[i].across = ((i & 1) ? fx : 1.0f - fx) * ((i >> 1) ? fz : 1.0f - fz);
+		nearness[i] = AvPxLevel_Saturate(2.0f - fabsf(cells[i].ground - floorY) / kAvPxLevelPoolOwn);
+		share[i] = cells[i].across;
+	}
+
+	if (use < 1)
+	{
+		return;
+	}
+
+	AvPxLevel_AtAJoin(cells, fx, fz, nearness);
+
+	for (int i = 0; i < 4; i++)
+	{
+		weight[i] = cells[i].across * AvPxLevel_Saturate(1.0f - fabsf(cells[i].ground - floorY) / kAvPxLevelSameGround);
+		sum += weight[i];
+	}
+
+	for (int i = 0; i < 4; i++)
+	{
+		share[i] = sum > 0.001f ? weight[i] / sum : cells[i].across;
+	}
+}
+
+// THE WATER'S FLOW AT A PLACE (snowPools.fxh ReadCardFlowByShares): the four cells' net outflows blended by the very shares their depth is read by. So where the
+// depth comes from a ghost the flow does (on the line where the two sheets' meshes meet the second sheet reads the first sheet's flow, as the first sheet's own
+// mesh does), and a cell that counts for nothing in the depth (a roof's cell beside a doorway, metres off the place's floor) counts for nothing in the flow
+inline void AvPxLevel_FlowOnGroundAt(AvPxLevelCell const from[4], float fx, float fz, float floorY, int use, float *flowX, float *flowZ)
+{
+	float share[4];
+
+	AvPxLevel_SharesAt(from, fx, fz, floorY, use, share);
+	*flowX = 0.0f;
+	*flowZ = 0.0f;
+
+	for (int i = 0; i < 4; i++)
+	{
+		*flowX += share[i] * from[i].flowX;
+		*flowZ += share[i] * from[i].flowZ;
+	}
 }
 
 // HOW MUCH A POOL MAY STAND IN A CELL, by one neighbour the table gives it (snowCardRead.psh's second number is the least of this over its neighbours): 0 while that
