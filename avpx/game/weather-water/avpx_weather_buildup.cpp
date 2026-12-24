@@ -754,6 +754,7 @@ namespace
 		std::vector<uint8_t> viewHas;
 		std::vector<float> viewY;
 		std::vector<int32_t> viewSky;
+		long long leftOut = 0, refused = 0;   // places of parts past the most sheets, and places given with a cell, a face or a height that is none (water_floor_sheets.h AvPxSheetsMade)
 	};
 
 	FloorsKept floorsKept;
@@ -1212,6 +1213,8 @@ namespace
 		floorsKept.links = byFloors;
 		floorsKept.falls = falls;
 		floorsKept.real = real;
+		floorsKept.leftOut = made.placesLeftOut;
+		floorsKept.refused = made.placesRefused;
 		floorsKept.underSheet.assign(cells, -1);
 
 		{
@@ -4862,6 +4865,12 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 	*y = floorsKept.viewY.data();
 	*sky = floorsKept.viewSky.data();
 	return true;
+}
+
+void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused)
+{
+	*pastTheMost = floorsKept.made ? floorsKept.leftOut : 0;
+	*refused = floorsKept.made ? floorsKept.refused : 0;
 }
 
 bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)

@@ -336,6 +336,10 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin);
 // False, and nothing given, when the card is handed today's two sheets: the drawing then makes its sheets from the map's two grounds, as it did
 bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky);
 
+// WHAT THE MAKING OF THE FLOORS LEFT OFF: how many places of floors lay past the most sheets (8), and how many were given with a cell, a face or a height that is no
+// number. Both 0 when no floors were made. For whoever tells a map maker what the water does not hold
+void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused);
+
 // THE GROUND UNDER THE SKY, the one the snow balls test their edges by, kept from AvPxBuildUp_Make for the level: the y (world units, y down) of the
 // first face a line from the sky meets at (x, z). False where there is none to find (no snow map made, a place that is no number or off the map, no
 // face there)
