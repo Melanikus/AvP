@@ -7084,6 +7084,7 @@ void DoPredatorAISwipeSound(STRATEGYBLOCK *sbPtr) {
 ** Loading and Saving **
 **--------------------*/
 #include "savegame.h"
+#include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 typedef struct predator_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -7145,6 +7146,26 @@ typedef struct predator_save_block
 
 }PREDATOR_SAVE_BLOCK;
 static_assert(sizeof(PREDATOR_SAVE_BLOCK) == (sizeof(void *) == 4 ? 616 : 624), "PREDATOR_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+
+// THE SAVE FILE'S LAYOUT of this block (save_layout_map.h): the Windows 32-bit one, 616 bytes, on every build. What differs on a 64-bit build is the dynamics block
+// (its collision pointer) and the padding that goes with it. What is padding on every build: the 3 bytes after the laser sight's char DotIsOnPlayer (its NetID
+// is 4-aligned: decal.h's THREE_LASER_DOT_DESC, held below), the unused bits of the unit of Pred_Laser_On and Explode (bits 2 to 31), and those of the obstruction
+// report and of the damage block (inside their own maps). Offsets: MSVC x86, /d1reportSingleClassLayout of predator_save_block.
+// The laser sight's padding: from the end of DotIsOnPlayer to TargetID, both places from the compiler, so a map can't name a member's byte as padding
+static constexpr size_t kLaserDotPadAt = offsetof(THREE_LASER_DOT_DESC, DotIsOnPlayer) + sizeof(((THREE_LASER_DOT_DESC *)0)->DotIsOnPlayer);
+static constexpr size_t kLaserDotPadBytes = offsetof(THREE_LASER_DOT_DESC, TargetID) - kLaserDotPadAt;
+static_assert(kLaserDotPadAt == 85 && kLaserDotPadBytes == 3, "the laser sight's 3 padding bytes are at 85 to 87, as the file offset 221 below says");
+static constexpr SaveLayoutRegion kPredatorRegions[] =
+{
+	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, obstruction, 68, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
+	SAVE_LAYOUT_PAD(offsetof(PREDATOR_SAVE_BLOCK, Pred_Laser_Sight) + kLaserDotPadAt, 221, kLaserDotPadBytes),
+	SAVE_LAYOUT_BITS_AFTER(PREDATOR_SAVE_BLOCK, Pred_Laser_Sight, path, 232, 0x3u),
+	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, SBDamageBlock, 272, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
+	SAVE_LAYOUT_DYNAMICS(PREDATOR_SAVE_BLOCK, dynamics, 288),
+};
+static constexpr SaveLayoutKind kSaveLayoutPredatorLocal = SAVE_LAYOUT_KIND(PREDATOR_SAVE_BLOCK, 616, kPredatorRegions);
+extern const SaveLayoutKind kSaveLayoutPredator = kSaveLayoutPredatorLocal;
+static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorLocal), "PREDATOR_SAVE_BLOCK's save layout map is not sound");
 
 
 //defines for load/save macros

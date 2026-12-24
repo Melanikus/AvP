@@ -30,6 +30,7 @@ every second and a half. -LampKind real makes it a real light with real shadows,
 -Flare has him throw a flare as each hold starts, on a run that looks round and doesn't compare what's on the screen. Give it a -HoldSeconds long enough for the flare to land. hudson-result.txt says how many really went.
 
 -SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game, in a skirmish (-Class, -ListPlace) or on a custom map, so Hudson refuses save= there, saying why.
+-SaveAt 20 -LoadAt 45 -SaveAfterLoad 5 saves again 5 seconds after the load has ended, into the second slot (its own file, never over -SaveAt's: a test can swap another build's save into the first slot before the load, and compare that save with what the load made). hudson-result.txt's saveafterload= line says what came of it (the same answers as save=, and no-load when the load didn't end well, so nothing is saved after it) and saveafterload_file= its file, which is kept with the run.
 -Net host or -Net join makes this one of two games on this machine, on its own address only. tools\hudson\run-net-pair.ps1 runs both, and that's the way to use it. -NetPartner is the other game's folder: it's the only other game this will start alongside.
 
 Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more). It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
@@ -186,6 +187,7 @@ param(
     [int]$DieAt = 0,       # he dies this many seconds in, once in the run, and "presses a key" three seconds later
     [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
+    [int]$SaveAfterLoad = 0, # saveafterload=: this many seconds after -LoadAt's load has ended (1 to 3600), once in the run, a second save into the second slot, a file of its own (never over -SaveAt's), so the state the load made can be compared with the save it loaded; the result's saveafterload= line says what came of it and names the file, which is kept with the run (added 2026-12-22 for the AvP port)
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
     [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
@@ -622,6 +624,7 @@ if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
+if ($SaveAfterLoad -gt 0) { $arguments += " saveafterload=$SaveAfterLoad" }
 if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
 if ($WalkMark) { $arguments += " walkmark=yes" }

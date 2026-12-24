@@ -60,7 +60,8 @@
 #include "savegame.h"
 #include "save_checks.h"
 #include "save_level_record.h"
-#include "save_layout.h"
+#include "save_layout_map.h"   // the save file's one layout, on every build (added 2026-12-22 for the AvP port)
+#include "save_layout_convert.h"   // SaveLayout_CopyWithSpare
 #include "huffman.hpp"
 #include "FmvCutscenes.h"
 #define UseLocalAssert TRUE
@@ -455,33 +456,8 @@ static void SaveLevelIdentity(void)
 	block->record = levelLoaded;
 }
 
-// ---- The layout stamp (save_layout.h says why). Added 2026-12-15 by Melanikus for the AvP port.
-
-// The stamp's block, as it's stored in the save: its header, then the stamp's 4 bytes
-typedef struct layout_stamp_save_block
-{
-	SAVE_BLOCK_HEADER header;
-	SaveLayoutRecord record;
-} LAYOUT_STAMP_SAVE_BLOCK;
-static_assert(sizeof(LAYOUT_STAMP_SAVE_BLOCK) == 12, "a layout stamp's block is a header and 4 bytes");
-
-// The stamp, right after the level record, so a load is held to it before any block that depends on the layout. The Windows 32-bit build
-// writes none: its saves are the bytes they always were, and a save with no stamp is one of those.
-static void SaveLayoutStamp(void)
-{
-	uint32_t const mine = SaveLayout_ThisBuildsId();
-
-	if (!SaveLayout_WritesAStamp(mine))
-	{
-		return;
-	}
-
-	LAYOUT_STAMP_SAVE_BLOCK *block = NULL;
-	GET_SAVE_BLOCK_POINTER(LAYOUT_STAMP_SAVE_BLOCK, block);
-	block->header.type = SaveBlock_LayoutStamp;
-	block->header.size = sizeof(*block);
-	SaveLayout_Make(mine, &block->record);
-}
+// ---- No layout stamp is written any more (2026-12-22, for the AvP port). Every build writes ONE layout, the Windows 32-bit one (save_layout_map.h), so a save
+// loads on every build and there is nothing to stamp. Only test builds of ours wrote a stamp (save_layout.h); a save that has one is refused in words (below).
 
 // Whether the save's first block lets the load go on (PO's ruling, 2026-11-10): a record of this level, and this copy of it, or no record
 // at all (a save made before saves had one, which loads as it always did). A record that's refused as it's read, one of another level or
@@ -538,31 +514,18 @@ static bool TheSaveIsForThisLevel(bool customMapSave)
 	return true;
 }
 
-// Whether the save is of this build's layout (added 2026-12-15 by Melanikus for the AvP port, save_layout.h): the stamp that follows the level
-// record, or none, which is a Windows 32-bit save. A save of another layout isn't loaded at all, so no game is ever half restored from blocks of
-// the wrong size. A stamp is used up here, so the blocks after it load as before.
-static bool TheSaveIsOfThisLayout(void)
+// A save that carries a layout stamp is refused: only test builds of ours wrote one (they wrote the layout of their own build, which is not the one a save has now),
+// and no build does any more. The blocks after the level record load as before.
+static bool TheSaveHasNoLayoutStamp(void)
 {
 	SAVE_BLOCK_HEADER const *const header = (SAVE_BLOCK_HEADER const *)LoadInfo.BufferPos;
-	bool const stampIsNext = LoadInfo.BufferSpaceLeft >= (int)sizeof(SAVE_BLOCK_HEADER) && header->type == SaveBlock_LayoutStamp;
 
-	if (stampIsNext && (header->size < (int)sizeof(SAVE_BLOCK_HEADER) || header->size > LoadInfo.BufferSpaceLeft))
+	if (LoadInfo.BufferSpaceLeft >= (int)sizeof(SAVE_BLOCK_HEADER) && header->type == SaveBlock_LayoutStamp)
 	{
-		LogString(std::string("save: not loaded: ") + SaveLayout_RefusalWords(kSaveLayoutWrongSize));
+		LogString("save: not loaded: it carries a layout stamp, which only a test build wrote (every build now writes the one layout of the Windows 32-bit game)");
 		return false;
 	}
 
-	SaveLayoutVerdict const verdict = SaveLayout_Judge(stampIsNext, stampIsNext ? (size_t)header->size : 0, stampIsNext ? (const void *)(header + 1) : NULL,
-		stampIsNext ? (size_t)header->size - sizeof(SAVE_BLOCK_HEADER) : 0, SaveLayout_ThisBuildsId());
-	LogString(verdict.words);
-
-	if (!verdict.loads)
-	{
-		return false;
-	}
-
-	LoadInfo.BufferPos += (int)verdict.consumed;
-	LoadInfo.BufferSpaceLeft -= (int)verdict.consumed;
 	return true;
 }
 
@@ -607,9 +570,6 @@ void SaveGame()
 	// The level record first, so a load is held to it before anything changes the level (added 2026-11-10, SAVE-HOSTILE-1 part c)
 	SaveLevelIdentity();
 
-	// then the layout stamp, if this build writes one (added 2026-12-15 for the AvP port, save_layout.h)
-	SaveLayoutStamp();
-
 	SaveDeadStrategies();
 
 	SaveStrategies();
@@ -638,8 +598,20 @@ void SaveGame()
 	//clear the save request
 	SaveGameRequest = SAVELOAD_REQUEST_NONE;
 
-	// bjd - check cast ok
-	packagePtr = HuffmanCompression(reinterpret_cast<unsigned char*>(SaveInfo.BufferStart+headerLength), SaveInfo.BufferSpaceUsed-headerLength);
+	// EVERY BUILD WRITES THE ONE LAYOUT (save_layout_map.h): the blocks, built in this build's own struct layout, are rewritten in the Windows 32-bit one, with every
+	// pointer and every padding byte 0, before they are packed. A block no map knows is the same bytes on every build and is copied.
+	std::vector<uint8_t> fileBody;
+	std::string layoutWhy;
+	packagePtr = NULL;
+
+	if (SaveLayout_NativeToFile(reinterpret_cast<const uint8_t*>(SaveInfo.BufferStart+headerLength), (size_t)(SaveInfo.BufferSpaceUsed-headerLength), &fileBody, &layoutWhy))
+	{
+		packagePtr = HuffmanCompression(fileBody.data(), (int)fileBody.size());
+	}
+	else
+	{
+		LogErrorString("save: not saved: " + layoutWhy);
+	}
 
 	// The new save goes in a file of its own, and only takes the old one's place once it's all there. See save_file_write.h.
 	bool const saved = packagePtr && SaveFile_WriteSafely(filename, SaveInfo.BufferStart, headerLength, packagePtr, packagePtr->CompressedDataSize + sizeof(HuffmanPackage));
@@ -896,6 +868,30 @@ void LoadSavedGame()
 					DeallocateMem(LoadInfo.BufferStart);
 					LoadInfo.BufferStart=uncompressedBufferPtr;
 					LoadInfo.BufferPos = LoadInfo.BufferStart;
+
+					// THE SAVE'S ONE LAYOUT BECOMES THIS BUILD'S OWN (save_layout_map.h): every block is rewritten, whole body at once, into the struct layout this
+					// build's loaders read. A block whose size is not its kind's, or that does not fit, refuses the whole save, in words: nothing is half loaded.
+					std::vector<uint8_t> nativeBody;
+					std::string layoutWhy;
+
+					if (SaveLayout_FileToNative(reinterpret_cast<const uint8_t*>(LoadInfo.BufferStart), (size_t)LoadInfo.BufferSpaceLeft, &nativeBody, &layoutWhy))
+					{
+						// What the decoder gave back had HUFFMAN_SPARE_BYTES of zeros after the body (huffman.hpp: a loader that reads a name or a number past its block's end stays inside
+						// the memory, and finds a zero), and this buffer has to give the same: the loaders were written to rely on it.
+						char *const nativeBuffer = (char*)AllocateMem(nativeBody.size() + HUFFMAN_SPARE_BYTES);
+
+						SaveLayout_CopyWithSpare(nativeBody.data(), nativeBody.size(), reinterpret_cast<uint8_t*>(nativeBuffer), HUFFMAN_SPARE_BYTES);
+
+						DeallocateMem(LoadInfo.BufferStart);
+						LoadInfo.BufferStart = nativeBuffer;
+						LoadInfo.BufferPos = LoadInfo.BufferStart;
+						LoadInfo.BufferSpaceLeft = (int)nativeBody.size();
+					}
+					else
+					{
+						LogString("save: not loaded: " + layoutWhy);
+						terminal_error = TRUE;
+					}
 				}
 				else
 				{
@@ -917,8 +913,8 @@ void LoadSavedGame()
 		terminal_error = TRUE;
 	}
 
-	// The layout stamp, next: a save made by a build with another layout isn't loaded (added 2026-12-15 by Melanikus for the AvP port, save_layout.h)
-	if (!terminal_error && !TheSaveIsOfThisLayout())
+	// A save with a layout stamp (a test build's) isn't loaded (see TheSaveHasNoLayoutStamp)
+	if (!terminal_error && !TheSaveHasNoLayoutStamp())
 	{
 		terminal_error = TRUE;
 	}

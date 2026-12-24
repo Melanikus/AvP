@@ -716,10 +716,10 @@ static int FindLowerPriorityActiveSound(ACTIVESOUNDPRIORITY testPriority, unsign
 
 
 
-static SOUNDINDEX GetSoundIndexFromNameAndIndex(const char* name,SOUNDINDEX index);
-
 #include "savegame.h"
 #include "save_checks.h"
+
+static SOUNDINDEX GetSoundIndexFromNameAndIndex(const SaveName &name,SOUNDINDEX index);
 
 typedef struct sound_save_block
 {
@@ -749,24 +749,23 @@ static_assert(sizeof(SOUND_SAVE_BLOCK) == 68, "SOUND_SAVE_BLOCK is kept in a fil
 void Load_SoundState(int* soundHandle)
 {
 	SOUND_SAVE_BLOCK* block;
-	const char* name;
+	SaveName name = { 0, 0 };
 	SOUNDINDEX soundIndex;
 
 	if(!soundHandle) return;
 	block = (SOUND_SAVE_BLOCK*)GetNextBlockIfOfType(SaveBlock_SoundState);
 	if(!block) return ;
 
-	name = (const char*)(block+1);
 	//stop the current sound
 	if(*soundHandle == SOUND_NOACTIVEINDEX)
 	{
 		Sound_Stop(*soundHandle);
 	}
 
-	//check the size. A handle with no sound playing is saved as a bare header, so this is the usual way out
-	if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;
+	//check the size, and take the name with its length (save_checks.h: Save_TakeNameFillingBlock). A handle with no sound playing is saved as a bare header, so this is the usual way out
+	if(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;
 
-	soundIndex = GetSoundIndexFromNameAndIndex(name,block->soundIndex);
+	soundIndex = GetSoundIndexFromNameAndIndex(name, block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
 
 	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
@@ -860,17 +859,17 @@ void Save_SoundState(int* soundHandle)
 void Load_SoundState_NoRef(SAVE_BLOCK_HEADER* header)
 {
 	SOUND_SAVE_BLOCK* block = (SOUND_SAVE_BLOCK*) header;
-	const char* name = (const char*)(block+1);
+	SaveName name = { 0, 0 };
 	SOUNDINDEX soundIndex;
 
-	//check the size
-	if(!Save_NameFillsBlock(block->header.size, sizeof(*block), &block->fileNameLength, name)) return;
+	//check the size, and take the name with its length (save_checks.h: Save_TakeNameFillingBlock)
+	if(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;
 
 	//only load if the sound doesn't require an external reference
 	if(block->externalRef) return;
 
 	
-	soundIndex = GetSoundIndexFromNameAndIndex(name,block->soundIndex);
+	soundIndex = GetSoundIndexFromNameAndIndex(name, block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
 
 	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
@@ -957,13 +956,15 @@ void Save_SoundsWithNoReference()
 }
 
 
-static SOUNDINDEX GetSoundIndexFromNameAndIndex(const char* name,SOUNDINDEX index)
+// The sound a saved name means: the one the save says it was, if that one has the name, else the first loaded one that has it. The name is compared by its length
+// (SaveName_Is), as a name out of a save always is (save_checks.h), and never read as a string.
+static SOUNDINDEX GetSoundIndexFromNameAndIndex(const SaveName &name, SOUNDINDEX index)
 {
 	if (index >= 0 && index < SID_MAXIMUM)
 	{
 		if (GameSounds[index].loaded)
 		{
-			if (!strcmp(GameSounds[index].wavName.c_str(), name)) return index;
+			if (SaveName_Is(name, GameSounds[index].wavName.c_str())) return index;
 		}
 	}
 
@@ -971,7 +972,7 @@ static SOUNDINDEX GetSoundIndexFromNameAndIndex(const char* name,SOUNDINDEX inde
 	{
 		if (GameSounds[i].loaded)
 		{
-			if (!strcmp(GameSounds[i].wavName.c_str(), name)) return (SOUNDINDEX) i;
+			if (SaveName_Is(name, GameSounds[i].wavName.c_str())) return (SOUNDINDEX) i;
 		}
 	}
 	return SID_NOSOUND;

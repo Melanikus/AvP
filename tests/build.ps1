@@ -47,7 +47,7 @@
 #   that runs them runs exactly those.
 #
 # Modified 2026-12-21 for the AvP port: the Unit tests check builds every test once, in one job, and its four parts only run them (they install no
-#   compiler and build no library: .github/workflows/tests.yml, unit-tests-build). -Part and -Parts stay for a machine that wants just one share.
+#   compiler and build no library: .github/workflows/tests.yml, unit-tests-build, which since 2026-12-22 also holds the checks before the tests). -Part and -Parts stay for a machine that wants just one share.
 #
 # Modified 2026-12-18 for the AvP port:
 #   a test that stands in for some of the game's own headers with #pragma include_alias is compiled with the compiler's own list of every file

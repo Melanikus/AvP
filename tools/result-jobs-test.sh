@@ -53,20 +53,20 @@ try() {
 tmp=$(mktemp -d) || exit 2
 trap 'rm -r -- "$tmp"' EXIT
 
-# "Unit tests": CHECKS, BUILD, PARTS, RELEASE and PROVEN
+# "Unit tests": BUILD (the checks before the tests and the build of every test are one job), PARTS, RELEASE and PROVEN
 u=unit-tests
-try $u pass "every job passed, nothing proven" CHECKS=success BUILD=success PARTS=success RELEASE=success PROVEN=false
-try $u pass "proven by the pull request and every job skipped" CHECKS=skipped BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=true
-try $u fail "skipped, but nothing proven (the first job said no)" CHECKS=skipped BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=false
-try $u fail "skipped, and the first job gave no answer" CHECKS=skipped BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=
-try $u fail "proven, but the build job failed" CHECKS=skipped BUILD=failure PARTS=skipped RELEASE=skipped PROVEN=true
-try $u fail "proven, but only some jobs skipped (the build job passed)" CHECKS=skipped BUILD=success PARTS=skipped RELEASE=skipped PROVEN=true
-try $u fail "the build job failed (the parts skipped for it)" CHECKS=success BUILD=failure PARTS=skipped RELEASE=success PROVEN=false
-try $u fail "the build job was skipped and nothing proven" CHECKS=success BUILD=skipped PARTS=skipped RELEASE=success PROVEN=false
-try $u fail "a part failed" CHECKS=success BUILD=success PARTS=failure RELEASE=success PROVEN=false
-try $u fail "the checks failed" CHECKS=failure BUILD=success PARTS=success RELEASE=success PROVEN=false
-try $u fail "the release checks failed" CHECKS=success BUILD=success PARTS=success RELEASE=failure PROVEN=false
-try $u fail "the run was cancelled" CHECKS=cancelled BUILD=cancelled PARTS=cancelled RELEASE=cancelled PROVEN=false
+try $u pass "every job passed, nothing proven" BUILD=success PARTS=success RELEASE=success PROVEN=false
+try $u pass "proven by the pull request and every job skipped" BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=true
+try $u fail "skipped, but nothing proven (the first job said no)" BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=false
+try $u fail "skipped, and the first job gave no answer" BUILD=skipped PARTS=skipped RELEASE=skipped PROVEN=
+try $u fail "proven, but the build job failed" BUILD=failure PARTS=skipped RELEASE=skipped PROVEN=true
+try $u fail "proven, but only some jobs skipped (the build job passed)" BUILD=success PARTS=skipped RELEASE=skipped PROVEN=true
+try $u fail "the build job failed (the parts skipped for it)" BUILD=failure PARTS=skipped RELEASE=success PROVEN=false
+try $u fail "the build job was skipped and nothing proven" BUILD=skipped PARTS=skipped RELEASE=success PROVEN=false
+try $u fail "a part failed" BUILD=success PARTS=failure RELEASE=success PROVEN=false
+try $u fail "a check before the tests failed (the build job failed)" BUILD=failure PARTS=skipped RELEASE=success PROVEN=false
+try $u fail "the release checks failed" BUILD=success PARTS=success RELEASE=failure PROVEN=false
+try $u fail "the run was cancelled" BUILD=cancelled PARTS=cancelled RELEASE=cancelled PROVEN=false
 
 # "Tests under the address sanitizer": PARTS (the sanitizer's parts), REFUSALS and PROVEN
 s=sanitizer-result

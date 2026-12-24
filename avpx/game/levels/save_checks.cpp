@@ -207,6 +207,60 @@ bool Save_NameFillsBlock(int blockSize, int fixedSize, const int *nameLength, co
 	return fits;
 }
 
+// A name taken out of a save block with its length (save_checks.h): its end, a 0, found inside the room it is given, or it is refused
+bool Save_TakeName(const char *field, size_t room, SaveName *name)
+{
+	const char *const end = room == 0 ? NULL : (const char *)memchr(field, 0, room);
+
+	if (end == NULL)
+	{
+		Save_NoteRefused("a name in its block");
+		return false;
+	}
+
+	name->text = field;
+	name->length = (size_t)(end - field);
+	return true;
+}
+
+bool Save_TakeNameFillingBlock(int blockSize, int fixedSize, const int *nameLength, const char *field, SaveName *name)
+{
+	// Save_NameFillsBlock counts its own refusal; with it passed, the name's last byte is a 0, so the take below always finds one
+	return Save_NameFillsBlock(blockSize, fixedSize, nameLength, field) && Save_TakeName(field, (size_t)*nameLength, name);
+}
+
+// Neither compare measures own with strlen: each reads own only as far as name's length (strncmp stops at own's 0 too), and own's byte at that length
+// only once everything before it was the same, so it lies inside own
+bool SaveName_Is(const SaveName &name, const char *own)
+{
+	return strncmp(own, name.text, name.length) == 0 && own[name.length] == '\0';
+}
+
+bool SaveName_IsIgnoringCase(const SaveName &name, const char *own)
+{
+	for (size_t i = 0; i < name.length; i++)
+	{
+		unsigned char a = (unsigned char)name.text[i];
+		unsigned char b = (unsigned char)own[i];
+
+		// own ends before name does (a name taken has no 0 inside its length): not the same, and nothing past own's end is read
+		if (b == '\0')
+		{
+			return false;
+		}
+
+		a = (a >= 'A' && a <= 'Z') ? (unsigned char)(a - 'A' + 'a') : a;
+		b = (b >= 'A' && b <= 'Z') ? (unsigned char)(b - 'A' + 'a') : b;
+
+		if (a != b)
+		{
+			return false;
+		}
+	}
+
+	return own[name.length] == '\0';
+}
+
 // A morph's frame number holds which frame it's on in its top half, which picks an entry in the morph's list of frames, and how far on it is in
 // its bottom half. maxFrames is the end of the last frame, so a real frame is always less than that.
 int Save_MorphFrameOrOwn(int saved, int own, int maxFrames)
@@ -405,6 +459,24 @@ void Save_RestoreDynamics(DYNAMICSBLOCK *live, const DYNAMICSBLOCK *saved, int c
 		live->AngImpulse = own.AngImpulse;
 	}
 }
+
+// What a save takes of a damage block (save_checks.h): all 0 first, then the members one by one, so the bits of its two bit-field words that are not members
+// are 0 in the file, whatever they held in memory (added 2026-12-22 for the AvP port)
+void Save_PutDamageBlock(DAMAGEBLOCK *into, const DAMAGEBLOCK *from)
+{
+	memset(into, 0, sizeof(*into));
+	into->Health = from->Health;
+	into->Armour = from->Armour;
+	into->IsOnFire = from->IsOnFire;
+	into->SB_H_flags.AcidResistant = from->SB_H_flags.AcidResistant;
+	into->SB_H_flags.FireResistant = from->SB_H_flags.FireResistant;
+	into->SB_H_flags.ElectricResistant = from->SB_H_flags.ElectricResistant;
+	into->SB_H_flags.PerfectArmour = from->SB_H_flags.PerfectArmour;
+	into->SB_H_flags.ElectricSensitive = from->SB_H_flags.ElectricSensitive;
+	into->SB_H_flags.Combustability = from->SB_H_flags.Combustability;
+	into->SB_H_flags.Indestructable = from->SB_H_flags.Indestructable;
+}
+static_assert(sizeof(DAMAGEBLOCK) == 16 && sizeof(SBHEALTHFLAGS) == 4, "Save_PutDamageBlock copies every member of the damage block: a member added to it is added there too");
 
 // THE LEVEL'S REACH (save_checks.h). Each part is compared on its own, so nothing is added up and no sum can go past what a number holds.
 static bool EachWithin(int a, int b, int c, int most)

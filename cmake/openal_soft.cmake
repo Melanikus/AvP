@@ -29,63 +29,9 @@ set(AVP_OPENAL_PORT "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg-overlay-ports/openal-soft
 set(AVP_FMT_PORT "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg-overlay-ports/fmt")
 set(AVP_THIRD_PARTY_BUILD "${CMAKE_BINARY_DIR}/third_party")
 
-# ---- Reading a portfile ----
-
-# The text of a portfile, from the first occurrence of <marker> on (the marker names the block the number belongs to)
-function(avp_text_from file marker out)
-	file(READ "${file}" text)
-	string(FIND "${text}" "${marker}" at)
-	if(at EQUAL -1)
-		message(FATAL_ERROR "${file} has no \"${marker}\", which cmake/openal_soft.cmake reads the pinned source from")
-	endif()
-	string(SUBSTRING "${text}" ${at} -1 rest)
-	set(${out} "${rest}" PARENT_SCOPE)
-endfunction()
-
-# The first "SHA512 <128 hex digits>" after <marker>
-function(avp_sha512_after file marker out)
-	avp_text_from("${file}" "${marker}" rest)
-	if(NOT rest MATCHES "SHA512[ \t\r\n]+([0-9a-f]+)")
-		message(FATAL_ERROR "${file} has no SHA512 after \"${marker}\"")
-	endif()
-	set(hash "${CMAKE_MATCH_1}")
-	string(LENGTH "${hash}" length)
-	if(NOT length EQUAL 128)
-		message(FATAL_ERROR "${file}: the SHA512 after \"${marker}\" has ${length} digits, not 128")
-	endif()
-	set(${out} "${hash}" PARENT_SCOPE)
-endfunction()
-
-# The "version" of a port's vcpkg.json
-function(avp_port_version port_dir out)
-	file(READ "${port_dir}/vcpkg.json" json)
-	string(JSON version GET "${json}" "version")
-	set(${out} "${version}" PARENT_SCOPE)
-endfunction()
-
-# The patch files a portfile's vcpkg_from_github names, in its order: every word that ends in .patch between PATCHES and the first line that is
-# only a closing bracket, with the lines that are comments skipped (a comment can name a patch too)
-function(avp_patches_of file out)
-	avp_text_from("${file}" "PATCHES" rest)
-	string(FIND "${rest}" "\n)" close)
-	if(close EQUAL -1)
-		message(FATAL_ERROR "${file}: the PATCHES list has no closing bracket")
-	endif()
-	string(SUBSTRING "${rest}" 0 ${close} block)
-	string(REPLACE "\r" "" block "${block}")
-	string(REPLACE "\n" ";" lines "${block}")
-	set(patches "")
-	foreach(line IN LISTS lines)
-		string(STRIP "${line}" line)
-		if(line MATCHES "^#" OR line STREQUAL "")
-			continue()
-		endif()
-		if(line MATCHES "([A-Za-z0-9_.-]+\\.patch)")
-			list(APPEND patches "${CMAKE_MATCH_1}")
-		endif()
-	endforeach()
-	set(${out} "${patches}" PARENT_SCOPE)
-endfunction()
+# The portfile reader (avp_text_from, avp_sha512_after, avp_port_version, avp_patches_of, avp_check_sha512, avp_prepare_source) is shared with
+# cmake/linux_pinned_inputs.cmake, so both read the portfiles one way
+include("${CMAKE_CURRENT_LIST_DIR}/pinned_port_reader.cmake")
 
 # ---- Finding and checking the archives ----
 
@@ -140,70 +86,10 @@ if(NOT AVP_DOWNLOADS_FOUND)
 		"They were looked for in:\n    ${places}")
 endif()
 
-function(avp_check_sha512 file expected)
-	file(SHA512 "${file}" actual)
-	if(NOT actual STREQUAL expected)
-		message(FATAL_ERROR "${file} has SHA512 ${actual}, and the pinned source says ${expected}. It is not used.")
-	endif()
-endfunction()
-
 avp_check_sha512("${AVP_DOWNLOADS_FOUND}/${AVP_OPENAL_ARCHIVE_FILE}" "${AVP_OPENAL_SHA512}")
 avp_check_sha512("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_ARCHIVE_FILE}" "${AVP_FMT_SHA512}")
 avp_check_sha512("${AVP_DOWNLOADS_FOUND}/${AVP_FMT_PATCH_FILE}" "${AVP_FMT_PATCH_SHA512}")
 message(STATUS "OpenAL Soft ${AVP_OPENAL_VERSION} and fmt ${AVP_FMT_VERSION}: pinned archives found in ${AVP_DOWNLOADS_FOUND}, SHA512 checked")
-
-# ---- Unpacking and patching ----
-
-find_program(AVP_GIT git REQUIRED)
-
-# Unpack <archive> into <dir> and apply <patches> (full paths, in order), unless <dir> already holds exactly this: its stamp says which archive and
-# which patches (by SHA512) it was made from. A <dir> made from anything else is thrown away and made again.
-function(avp_prepare_source archive dir patches)
-	set(stamp_text "${archive}\n")
-	file(SHA512 "${archive}" archive_hash)
-	string(APPEND stamp_text "${archive_hash}\n")
-	foreach(patch IN LISTS patches)
-		file(SHA512 "${patch}" patch_hash)
-		string(APPEND stamp_text "${patch} ${patch_hash}\n")
-	endforeach()
-
-	set(stamp "${dir}.stamp")
-	if(EXISTS "${stamp}")
-		file(READ "${stamp}" old_stamp)
-	else()
-		set(old_stamp "")
-	endif()
-	if(old_stamp STREQUAL stamp_text AND IS_DIRECTORY "${dir}")
-		return()
-	endif()
-
-	file(REMOVE_RECURSE "${dir}" "${dir}.unpack")
-	file(REMOVE "${stamp}")
-	file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${dir}.unpack")
-	file(GLOB top "${dir}.unpack/*")
-	list(LENGTH top top_count)
-	if(NOT top_count EQUAL 1 OR NOT IS_DIRECTORY "${top}")
-		message(FATAL_ERROR "${archive} does not unpack to one folder")
-	endif()
-	file(RENAME "${top}" "${dir}")
-	file(REMOVE_RECURSE "${dir}.unpack")
-
-	# Like vcpkg: git apply, ignoring white space. The folder is made a git repository of its own for the length of this, so the patches are read
-	# against it and never against whatever repository the build folder happens to sit in; the repository is thrown away afterwards.
-	execute_process(COMMAND "${AVP_GIT}" init -q WORKING_DIRECTORY "${dir}" RESULT_VARIABLE init_result)
-	if(NOT init_result EQUAL 0)
-		message(FATAL_ERROR "git init failed in ${dir}")
-	endif()
-	foreach(patch IN LISTS patches)
-		execute_process(COMMAND "${AVP_GIT}" apply --ignore-whitespace --whitespace=nowarn "${patch}"
-			WORKING_DIRECTORY "${dir}" RESULT_VARIABLE apply_result ERROR_VARIABLE apply_errors)
-		if(NOT apply_result EQUAL 0)
-			message(FATAL_ERROR "${patch} does not apply to ${archive}:\n${apply_errors}")
-		endif()
-	endforeach()
-	file(REMOVE_RECURSE "${dir}/.git")
-	file(WRITE "${stamp}" "${stamp_text}")
-endfunction()
 
 avp_patches_of("${AVP_OPENAL_PORT}/portfile.cmake" AVP_OPENAL_PATCH_NAMES)
 set(AVP_OPENAL_PATCHES "")

@@ -19,6 +19,7 @@
 
 #include <limits.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "mem3dc.h"   // ReallocMem and StopGameOutOfMemory (our_mem.cpp)
 
@@ -77,6 +78,10 @@ static inline void *SaveBuffer_Take(SaveBuffer &buffer, size_t size)
 	}
 
 	char *const room = buffer.BufferPos;
+
+	// ZEROED (added 2026-12-22 for the AvP port): the memory ReallocMem gives holds what was in it before, and a block that is filled member by member (or by copying a live
+	// struct) leaves its padding as it was found, so a save would carry old bytes of the heap. The room is made all 0 here, once, for every block
+	memset(room, 0, size);
 
 	buffer.BufferSpaceUsed += (int)size;
 	buffer.BufferSpaceLeft -= (int)size;

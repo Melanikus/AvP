@@ -37,7 +37,6 @@ endif()
 set(AVP_HARDENING_CHECKS -fstack-protector-all -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3)
 set(AVP_HARDENING_RELRO -Wl,-z,relro,-z,now -Wl,-z,noexecstack)
 
-include(cmake/avp_sources.cmake)
 include(cmake/openal_soft.cmake)   # OpenAL Soft (and the fmt it needs), built from the pinned source of vcpkg-overlay-ports; ALSA is the only sound system
 
 # AVP_THIRD_PARTY_ONLY (added 2026-12-21): configure nothing but the third-party libraries above, so that the scan of the Linux build's own source (.github/workflows/snyk.yml, job "Linux compiled source of the libraries")
@@ -46,6 +45,10 @@ option(AVP_THIRD_PARTY_ONLY "Configure only the pinned third-party libraries (av
 if(AVP_THIRD_PARTY_ONLY)
 	return()
 endif()
+
+# The game's own lists of files. Taken in only here, after the libraries-only build above has returned (moved 2026-12-22): that build never reads this file, so a
+# change to the game's lists doesn't rebuild and rescan the libraries (snyk.yml's list of library files leaves it out, and tests/release-test.ps1 holds the two to this order).
+include(cmake/avp_sources.cmake)
 
 # ---- The settings. Each one that changes what the code MEANS (not only how fast it runs) says which line of AvP.vcxproj it matches. ----
 

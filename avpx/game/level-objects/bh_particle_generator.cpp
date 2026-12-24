@@ -55,6 +55,17 @@ void* ParticleGeneratorBehaveInit(void* bhdata,STRATEGYBLOCK* sbptr)
 	pargen->active = pg_tt->active;
 	pargen->sound = pg_tt->sound;
 
+	// Where it sits against a parent, and which way it faces against it, are only worked out below when it has a parent. The block comes from AllocateMem, which gives
+	// back whatever the memory held, and a save writes both: a generator with no parent put bytes of old memory (part of an address, on a 64-bit build) into the file.
+	// A distance of 0 and a turn that is none (the identity) are what they mean when there is no parent, and are what a load of them holds.
+	pargen->relative_position.vx = 0;
+	pargen->relative_position.vy = 0;
+	pargen->relative_position.vz = 0;
+	memset(&pargen->relative_orientation, 0, sizeof(pargen->relative_orientation));
+	pargen->relative_orientation.mat11 = ONE_FIXED;
+	pargen->relative_orientation.mat22 = ONE_FIXED;
+	pargen->relative_orientation.mat33 = ONE_FIXED;
+
 	//find the generator's module
 	sbptr->containingModule=ModuleFromPosition(&(pargen->position),0);
 	
