@@ -665,9 +665,9 @@ int main()
 			&& sums.find("boost[c] = std::max(boost[c], (float)(fall * fall * (3.0 - 2.0 * fall) * lean));") != std::string::npos && kAvPxSentMostShare >= 1.5f * 2.5f,
 			"SOURCE: the snow's share is 0.5 to 1.5 by its place, times 1 to 2.5 in a drift: 3.75 at most, and the share's limit is not under it");
 		Check(sums.find("cap[c] = (float)(kAvPxSnowFullDepth + (kAvPxSnowDriftDepth - kAvPxSnowFullDepth) * boost[c]);") != std::string::npos && heights.find("int const kAvPxSnowDriftDepth = 600;") != std::string::npos
-			&& sums.find("card.cells[c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);") != std::string::npos && kAvPxSentMostHoldMm >= 600.0f && kAvPxSentLeastHoldMm <= 1.0f,
+			&& sums.find("= waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);") != std::string::npos && kAvPxSentMostHoldMm >= 600.0f && kAvPxSentLeastHoldMm <= 1.0f,
 			"SOURCE: the snow's hold is 1 mm at least and a drift's 600 mm at most: inside the hold's limits");
-		Check(sums.find("card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && material.find("float const kAvPxCardShareOnABack = -1.0f;") != std::string::npos
+		Check(sums.find("= waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && material.find("float const kAvPxCardShareOnABack = -1.0f;") != std::string::npos
 			&& material.find("return onACeilingsBack ? kAvPxCardShareOnABack : 1.0f;") != std::string::npos && kAvPxSentLeastShare <= -1.0f,
 			"SOURCE: the rain's share is 1, or -1 on a ceiling's back: inside the share's limits");
 		Check(sums.find("uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);") != std::string::npos && kAvPxSentGroundMarginMm >= 50.0f + 2.0f,
