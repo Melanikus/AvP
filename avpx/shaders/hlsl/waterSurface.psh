@@ -1,5 +1,5 @@
-// waterSurface.psh: THE ONE WATER SURFACE, how it looks, PER PIXEL. Written 2026-12-24 for the AvP port (the rain and snow proof of concept; asked for in these
-// words, relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground shader").
+// waterSurface.psh: THE ONE WATER SURFACE, how it looks, PER PIXEL. Written 2026-12-24 for the AvP port (the rain and snow proof of concept): one
+// shader for the water on falling walls and on ground, covered and uncovered alike.
 //
 // THE WATER'S LOOK IS THE GROUND'S OWN (floodSnowSnow.psh: the puddle pattern that shapes thin water, the one law that hides its floor by its depth, the ripples
 // of running water, the sky's mirror, the floor shaking through it, the lights' glints, the bodies' waves). What is new is where its numbers come from: THE
@@ -100,21 +100,19 @@ float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's si
 sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
 float4 CardRows : register(c31);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead, Cells and Flux hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
 
-// THE FLOOR SHAKES THROUGH MOVING WATER (asked for in these words, relayed 2026-12-23: "In real clear water, unless it's really fast or muddy, we don't see the water
-// movement in the surface itself", "The shaky trhough the water is what shwos it's speed at low alpha/high transparency", "When I see through moving water I want to see
-// the fresnel effect"). Thin clear water hides a twentieth of its floor, so nothing drawn ON it can show that it runs. What shows it is the floor seen THROUGH it,
+// THE FLOOR SHAKES THROUGH MOVING WATER (2026-12-23). In real clear water, unless it is fast or muddy, the movement does not show in the surface
+// itself: it shows in the floor seen shaking through it, at a low alpha, and as the Fresnel reflection seen through moving water. Thin clear water hides a twentieth of its floor, so nothing drawn ON it can show that it runs. What shows it is the floor seen THROUGH it,
 // moving with the ripples. So the frame as it stood before the water is handed in as a picture (flood_snow_draw.cpp copies it), and where water is drawn the floor
 // is read from that picture a little to the side: by what the ripples and the bodies' waves ADD to the water's normal (still water adds nothing, on a slope too),
 // turned to the screen. Then the water is laid over it here, by its alpha, in place of the card's blend. Still water is the picture it was. It is a sign of the
 // water's speed, not the bending of light (through 2 mm of real water a floor moves a quarter of a millimetre): its size is a look's number (card_material.h
 // shakePixels, -rendercardshake=).
-// THE SKY ON TOP (asked for in these words, relayed 2026-12-23: "When I see through moving water I want to see the fresnel effect"; put to him as "keep the 5%
-// see-through when looking down and add a Fresnel reflection on top, growing at low angles and rippling with the flow", answered "Cool, tell me when I can see
-// it"). Looking down the water still hides its floor by its depth alone. Looking ACROSS it, what it mirrors is laid over the shaken floor, as much as the angle
+// THE SKY ON TOP (2026-12-23): the 5% see-through looking down is kept, and a Fresnel reflection is laid on top, growing at low angles and rippling
+// with the flow. Looking down the water still hides its floor by its depth alone. Looking ACROSS it, what it mirrors is laid over the shaken floor, as much as the angle
 // shows, rippling with the flow: so from a way off moving water shows by its rippling reflection. A film under kMirrorWholeMm is too thin to lie smooth over its
-// floor and mirrors less (ours). How much of it is laid on is a look's number too (card_material.h mirrorPercent, -rendercardmirror=)
-// WHAT THE MIRROR SHOWS, AND HOW MUCH (said in these words, relayed 2026-12-23, of a first version that mirrored one pale sky by the ripples' own normal:
-// "Chek latest marks, fresnel really killed the transparency huh").
+// floor and mirrors less (a chosen number). How much of it is laid on is a look's number too (card_material.h mirrorPercent, -rendercardmirror=)
+// WHAT THE MIRROR SHOWS, AND HOW MUCH (2026-12-23: a first version mirrored one pale sky by the ripples' own normal, and the Fresnel term hid the
+// see-through altogether).
 // - HOW MUCH: water's own curve: 2% looking straight down, a tenth at 22 degrees over the surface, half at 8, all of it along the surface. The angle is taken
 //   from the mirror's OWN normal: the ripples' look-normal leans up to 40 degrees so that the ripples show, and on the half of every ripple leaning away from
 //   the eye that would make the mirror whole at any angle (white blotches looking down). Real ripples on thin water lean a few degrees, so the mirror's normal
@@ -132,25 +130,25 @@ float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut,
 float4 EyeAcross : register(c14);  // x, y, z: the way that is across the screen, to the right, in the world (unit); w: how much of the sky's mirror is laid on top, 0 to 1
 float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
 float4 EyeAhead  : register(c16);  // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
-// THE LIGHTS' OWN GLINTS (asked about in these words, relayed 2026-12-23: "Why don't I see like the flare reflection then?"). The mirror above reads the frame as
+// THE LIGHTS' OWN GLINTS (2026-12-23: a flare's reflection did not show). The mirror above reads the frame as
 // it stood before the water was drawn. A flare's own glow and smoke are drawn after the world, so they are not in it (the walls it lights are), and a light off the
 // screen is in no picture. So the game sends up to four lights each frame (water_glints.h: the burning flares nearest the player), and each glints where the
 // rippled surface mirrors it to the eye: one small bright point on still water, a streak broken by the ripples on running water, in the light's colour, fading
 // with the distance from the light. A light under the water's own plane mirrors nothing on it. Laid on as much as the mirror is (the same share and thin-film rule)
 float4 GlintAt[4]     : register(c17);  // x, y, z: a light's place in the world, mm; w: how far its glint reaches, mm (all 0: no light)
 float4 GlintColour[4] : register(c21);  // x, y, z: its colour times its strength, 0 to 1 each
-static const float kOnPictureShare = 0.6f;   // (ours; card_material.h kAvPxCardOnPictureShare is the same number) how much of a water pixel is its motion colour in the on-picture view
-static const float kGlintSharp = 220.0f;     // (ours) how small the bright point is: the power its mirror angle is raised to
-static const float kGlintGain = 2.5f;        // (ours) how bright a full-strength light's point is, against 1 for white
+static const float kOnPictureShare = 0.6f;   // (chosen; card_material.h kAvPxCardOnPictureShare is the same number) how much of a water pixel is its motion colour in the on-picture view
+static const float kGlintSharp = 220.0f;     // (chosen) how small the bright point is: the power its mirror angle is raised to
+static const float kGlintGain = 2.5f;        // (chosen) how bright a full-strength light's point is, against 1 for white
 static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
 static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
-static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
-static const float kMirrorLean = 0.15f;      // (ours) how much of the ripples' look-lean the mirror's own normal takes: 40 degrees of look are 6 of mirror
-static const float kUprightFrom = 0.5f;      // (ours) the up share of a drawn face's own normal under which the water on it starts to be water on a wall (60 degrees from flat),
+static const float kMirrorWholeMm = 2.0f;    // mm (chosen): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
+static const float kMirrorLean = 0.15f;      // (chosen) how much of the ripples' look-lean the mirror's own normal takes: 40 degrees of look are 6 of mirror
+static const float kUprightFrom = 0.5f;      // (chosen) the up share of a drawn face's own normal under which the water on it starts to be water on a wall (60 degrees from flat),
 static const float kUprightWhole = 0.26f;    // and under which it is wholly that (75 degrees). The ground's own floors are never laid steeper than about 55, so only a step's side is
 static const float kUprightSlides = 3.0f;    // ripples a cycle the water slides down a step's side: the most the scroll is held to (420 mm), a fall being fast
 static const float kUprightStrength = 0.85f; // how strongly it ripples there (1: the fastest flat water's)
-static const float kSparkleGathers = 3.0f;   // (ours) a ripple's bright point is this many times what it mirrors
+static const float kSparkleGathers = 3.0f;   // (chosen) a ripple's bright point is this many times what it mirrors
 
 float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
 
@@ -216,8 +214,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
-    // THE PUDDLE PATTERN SHAPES WHERE THIN WATER GATHERS; NOTHING IS PAINTED ON THE WATER (asked in these words, relayed 2026-12-23: "the pattern we created to make
-    // puddle visibility, it should dictate water shape, not look"; before that "Puddles need to form" and "What are the round shapes in white on my shader?"). The
+    // THE PUDDLE PATTERN SHAPES WHERE THIN WATER GATHERS; NOTHING IS PAINTED ON THE WATER (2026-12-23: the puddle pattern dictates the water's shape, never
+    // its look; puddles form, and no round white shapes are drawn on the water). The
     // pattern is the ground's own unevenness (spotNoise: fixed in the world, as the snow's pools are): thin water stands in its low places first, as puddles that
     // grow and join as it deepens, and that outline is all the pattern gives. Inside the outline water is drawn as any water: no lighter rim at a puddle's edge, and
     // its floor hidden by the one law of its depth (below). SNOW keeps its pools and their edges, which show its depth as it builds.
@@ -229,7 +227,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float spots = smoothstep(-0.06f, 0.06f, over);
     float cover = spots * open;
 
-    // LIGHTING THAT SHOWS THE HEIGHT (asked in these words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
+    // LIGHTING THAT SHOWS THE HEIGHT (light that makes the height easy to see). The snow's top at this pixel is the
     // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
     // changes from this pixel to the next (ddx, ddy: the card works on pixels in fours), so every spot has a lit side and a shaded side at the screen's
     // own fineness, with no more noise to work out.
@@ -288,10 +286,10 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
-    // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
+    // RUNNING OR STILL (meant: running water looks like it runs, still water looks still, and the colour view counts them apart): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
     // stretch, stronger with the speed and fading out with the depth. Still water is calm and flat
     bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: without them 0 >= 0 would pass)
-    // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
+    // THE WATER'S FLOW VIEW (-rendercardview=flow; meant: the water's own texture flows at the field's speed, with nothing else on it): opaque, drawn wherever the card has 0.1 mm or more
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
     bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;
     bool motionMode = water && Material.w > 2.5f;   // THE WATER'S MOTION MAP (-rendercardview=motion, J's WATER MOTION place): below, where the colour view's water gets its colour
@@ -308,14 +306,14 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     {
         waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
     }
-    // THE WATER'S SURFACE (asked in these words, relayed 2026-12-23: "the wall part falls and the ground part doesn't"; "the ground shader join to wall shader messes it up").
+    // THE WATER'S SURFACE (2026-12-23: the water on a wall fell and the water on the ground did not, and the ground's join to the wall broke the look).
     // ON THE SURFACE, NOT FROM ABOVE: the floor's own up, from its slope (Down: its change of y a metre along x and z; y grows down, so up is -y). Thin water lies on
     // its floor, so a bank's film is lit as the bank; deep water lies level
     float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
     float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
 
-    // WATER ON A STEP'S SIDE RUNS DOWN IT, AND IS NO MIRROR (2026-12-23; asked about in these words, relayed: "it should be a stream using a raised water floor shader
-    // continuous on the steps, following them on a light rain"). The ground's mesh joins two floors across a step with a SKIRT (flood_snow_view.h JoinSteps): a face
+    // WATER ON A STEP'S SIDE RUNS DOWN IT, AND IS NO MIRROR (2026-12-23: on a stair the water is a stream, a raised water floor continuous on the
+    // steps, following them in light rain). The ground's mesh joins two floors across a step with a SKIRT (flood_snow_view.h JoinSteps): a face
     // standing up the step's side, whose corners are the two floors' own. So its pixels came with a FLOOR's numbers: a normal looking up, and a flow lying flat.
     // From a stair's foot the eye meets a step's side nearly square on, and a surface taken to look up is then seen edge-on: its mirror was whole, every side of a
     // step a strip of sky, and its ripples slid INTO the face, not down it. So where the face AS DRAWN stands up (drawn, above: its own normal, from the pixels'
@@ -361,7 +359,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         // tells fast from slow
         float strength = lerp(smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f)), kUprightStrength, upright);
         waterNormal = normalize(waterNormal - inFace * strength * saturate((depth - 0.1f) / 3.0f) * 0.9f);
-        // NO FOAM STREAKS (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Mark 40 too, all over"). The white
+        // NO FOAM STREAKS (2026-12-23: round white shapes showed all over fast water). The white
         // arcs, rings and long parallel lines all over fast water were the streaks' own pattern: a noise read at the pixel's world place measured ALONG THE FLOW, less
         // the time times the speed. The flow's way turns from cell to cell, and a place tens of metres from the world's middle measured along a way that turns a
         // little lands many streaks further on, so the streaks bent into rings and into steps a cell wide; and the time's part grew without end, pulling them into
@@ -369,7 +367,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         // is made that rides the flow as the ripples do, fast water has no foam: the ripples' strength shows it
     }
 
-    // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
+    // THE WAVES BODIES MAKE (2026-12-23: the water deformed by the player and the creatures): rings and a wake round who
     // walks through the water, from the card's fine picture round the player. Here they tilt the water's light by the surface's rise across the picture's
     // texels (a rise of a mm a mm is 45 degrees). The corners move with them too (floodSnowGround.vsh), on the cut's 25 cm pieces; the finer rings are this light
     if (water && WavesPlace.z > 0.0f)
@@ -408,21 +406,21 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
 
     // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
-    // WITH THE CUT, THE SNOW IS OPAQUE (asked for in these words, relayed: "We should see no pink at all right, the alpha was a temp solution for bad
-    // extrusions because AVP polygons don't share vertices"). The cut's mesh is welded and its T-joins closed, and the shoulder brings its height to the
+    // WITH THE CUT, THE SNOW IS OPAQUE (no see-through band at all: the alpha was a stand-in for bad edges, as the level's polygons share no
+    // corners). The cut's mesh is welded and its T-joins closed, and the shoulder brings its height to the
     // floor at every edge, so no fade is needed: alpha 1 everywhere, and the pass is drawn with blending and the alpha test off (flood_snow_draw.cpp).
     // No depth, spot or grain term and no distance touches it (the height fog gives the far look). The map's way keeps its alpha.
-    // THE POOLS (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency", "Right we
-    // want to pixel shade smooth those triangle edges on surfaces not add balls"): a pixel is snow or bare floor, never a mix. It is snow where its own
+    // THE POOLS (the ground's pools were once made by see-through, which was wrong; the edges of what is drawn are smoothed by the pixels, not by
+    // balls laid along them): a pixel is snow or bare floor, never a mix. It is snow where its own
     // place is over its pool's line (over, worked out here at the pixel: a smooth curve, not a triangle's straight side) or where the vertex shader's
     // Pool, laid straight across the triangle, is 1 mm or more; else it is left out and the floor shows. Pool goes on smoothly from one triangle to the
     // next, so at any edge of what is drawn it is at most 1 mm, and the lift (never over it) too: a pool's edge always lies on the floor, on any size of
     // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
-    // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
+    // WATER IS SEEN THROUGH in the normal view (meant: the ground shows through the water): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
     // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
-    // HOW MUCH THE WATER HIDES ITS FLOOR (asked in these words, relayed 2026-12-23: "we want to make shallow watter more transparent instead never 0%, at most down to 30%
-    // visibility and 90% on deep water"; then, asked whether the angle should count: "Alpha", "It is from any angle"): by the water standing here ALONE, from the shallowest's cover
-    // (FluxMore.z: 5%, after "But 30% might be too much?" and then "the down to 5% alpha thin water", or -rendercardclear=; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is ours), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
+    // HOW MUCH THE WATER HIDES ITS FLOOR (2026-12-23: shallow water more see-through, never wholly clear, deep water hiding 90%; the same from any
+    // angle): by the water standing here ALONE, from the shallowest's cover
+    // (FluxMore.z: 5%, or -rendercardclear=; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is chosen), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
     // shallow water seen low hid 70% of its floor. The colour's own darkening with depth is left as it was
     float waterAlpha = lerp(clamp(FluxMore.z, 0.01f, 0.90f), 0.90f, saturate(column / 1000.0f));
     // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
@@ -439,7 +437,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float sheenAlpha = waterAlpha;   // (one law for all water: a sheen that topped out at 50% beside puddles at 90% is what drew the round shapes)
     float alpha = byCut ? (sheen ? sheenAlpha : (water && SnowTint.x < 0.5f && !flowMode ? waterAlpha : 1.0f)) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
 
-    // WATER BY INTENSITY, IN THE COLOUR VIEW (asked for in these words, relayed: "We need water by "intensity" how much water is in the texture versus on the actual ground"): the card's depth at this
+    // WATER BY INTENSITY, IN THE COLOUR VIEW (how much water is in the card's picture against how much is drawn on the ground): the card's depth at this
     // pixel as the ground reads it (depth, mm), and whether the normal view draws water here at all: where its pool clip passes and the film has a height here (lift over 0: hold and shoulder
     // let it). In the colour view EVERY pixel the card has 0.1 mm or more under is drawn, so the water that is in the texture but not on the ground shows too
     bool intensityView = water && SnowTint.x > 1.5f && depth >= 0.1f;
@@ -463,12 +461,12 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
         waterClass = runs ? bright * lerp(float3(1.0f, 1.0f, 1.0f), wheel, 0.75f) : float3(128.0f, 128.0f, 128.0f) / 255.0f;
 
-        // A CHEVRON IN EACH CELL WHOSE WATER RUNS (card_material.h says what was asked): the cell is the map's own (a texel of the flux), and the chevron is drawn from
+        // A CHEVRON IN EACH CELL WHOSE WATER RUNS (card_material.h says what it is for): the cell is the map's own (a texel of the flux), and the chevron is drawn from
         // that cell's ONE flux and depth, read at its middle, so it points one way across the whole cell. It lies in the water's surface (drawn on the ground's own
         // pixels), so it is seen in perspective with the floor. In the cell, from its middle (-0.5 to 0.5 along x and z): `along` the way the water runs, `across`
         // to its side, both over the chevron's size; a chevron is the two strokes where along + |across| is its point's place, as far out as its span.
-        // ITS COLOUR IS THE OPPOSITE OF ITS CELL'S MOTION COLOUR (asked in these words, relayed: "Draw them invering the clors they don't have (i.e. green max/aligend
-        // direction has a chevron of color red+blue)"): one less each of the cell's three numbers, the cell's colour worked out as the map's is above but from the
+        // ITS COLOUR IS THE OPPOSITE OF ITS CELL'S MOTION COLOUR (the colours its cell does not have: a cell whose colour is green has a red and blue
+        // chevron): one less each of the cell's three numbers, the cell's colour worked out as the map's is above but from the
         // cell's own flux, so a chevron is one colour from end to end and stands out from the water it lies on
         if (chevronMode && FluxLook.x > 0.5f)
         {
@@ -562,7 +560,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         }
     }
 
-    // THE MOTION MAP AND ITS CHEVRONS OVER THE REAL PICTURE (card_material.h says what was asked): the pixel is the water as it is really drawn, its height and waves
+    // THE MOTION MAP AND ITS CHEVRONS OVER THE REAL PICTURE (card_material.h says what it is for): the pixel is the water as it is really drawn, its height and waves
     // and outline as in the normal view; over it the motion colour worked out above is laid at kOnPictureShare of full (card_material.h kAvPxCardOnPictureShare: the
     // water's own look and the floor behind it show through the rest), and a chevron whole. Only in the normal view: the colour views have their own
     if (onPictureMode && SnowTint.x < 0.5f)

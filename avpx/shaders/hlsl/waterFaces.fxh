@@ -18,8 +18,8 @@ static const float kFilmLeastSlope = 0.05f;      // (water_film.h kAvPxFilmLeast
 static const float kFilmLeastFlow = 0.000001f;   // mm2 a second (kAvPxFilmLeastFlow)
 static const float kFilmMostFlow = 1.0e9f;       // mm2 a second (kAvPxFilmMostFlow)
 static const float kFilmMostFall = 1.0e6f;       // mm (kAvPxFilmMostFall)
-static const float kFilmClingsMm = 10.0f;        // (ours, a named guess; kAvPxFilmClingsMm)
-static const float kFilmSpringsMm = 30.0f;       // (ours, a named guess; kAvPxFilmSpringsMm)
+static const float kFilmClingsMm = 10.0f;        // (a chosen number, a named guess; kAvPxFilmClingsMm)
+static const float kFilmSpringsMm = 30.0f;       // (a chosen number, a named guess; kAvPxFilmSpringsMm)
 
 // A flow and a fall as the sums take them: from nothing to the most
 float WaterFilmFlow(float flow)

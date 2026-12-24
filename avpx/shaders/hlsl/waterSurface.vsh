@@ -1,5 +1,5 @@
-// waterSurface.vsh: THE ONE WATER SURFACE, where it stands. Written 2026-12-24 for the AvP port (the rain and snow proof of concept; asked for in these words,
-// relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground shader").
+// waterSurface.vsh: THE ONE WATER SURFACE, where it stands. Written 2026-12-24 for the AvP port (the rain and snow proof of concept):
+// one shader for the water on floors, on falling walls and on covered and uncovered ground alike.
 //
 // The corners are ONE mesh of every floor of the level, each laid whole (avpx_rain_roofs_level.cpp MakeWaterSurface), a little over the floors. Beside each
 // corner comes what it reads of the card's field: the names of its four places, how far toward each it stands, and what kind of corner it is

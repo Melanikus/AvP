@@ -3,7 +3,7 @@
 // the build-up on the card the card's own depth (DepthRead), else the map's picture (flood_snow_draw.cpp WriteSnowMap: red the depth, 0 to 600 mm;
 // green open to the sky; blue the level's light). So the side snow grows with the ground's, and nothing is remade. Its patches are POOLS as the ground's are (snowPools.fxh:
 // a noise against the depth), in one of two patterns kept on purpose (snow_cover.h says why): the world's noise in three ways (faceNoise), so a patch
-// carries on across a seam to the next face, or the noise over the face's own coordinates (along it, up it). Either way round pools that grow and join, with the ground's smooth outline (asked for in these words, relayed: "Why no puddle smooth on walls ?", "Round wall shaders too"):
+// carries on across a seam to the next face, or the noise over the face's own coordinates (along it, up it). Either way round pools that grow and join, with the ground's smooth outline (round, smooth pools on the walls as on the ground):
 //   - THE DRIFT MEETS IT: where the ground's own pool reaches the face's foot, the ground's snow climbs the face as a ramp, from the ground's top
 //     (worked out with the ground's own sums, its gate too) a little up, its top uneven by the same noise along the face;
 //   - THE COAT: the snow stuck to the face, in pools of the wall pattern's noise (WallPattern), against the depth times how much sticks here: more low on the face and
@@ -160,8 +160,8 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f - streak * 0.12f * plaster));
     colour *= 0.08f + 0.92f * level;
 
-    // WITH THE CUT, THE SIDE SNOW IS OPAQUE (asked for in these words, relayed: "the only thing wrong with it is the damn alpha, which looks to be the
-    // 50mm / game units alpha", then "We should see no pink at all"). The face's mesh is the whole face and the snow only part of it, so with the cut a
+    // WITH THE CUT, THE SIDE SNOW IS OPAQUE (its only fault was the alpha, which looked like a 50 mm fade in the game's units, and no see-through band
+    // may show at all). The face's mesh is the whole face and the snow only part of it, so with the cut a
     // pixel is either snow, solid, or nothing: left out where the cover is under a half (clip), alpha 1, drawn with blending off (flood_snow_draw.cpp);
     // no distance fade (the height fog gives the far look); the streaks only shade it. Each part's half is its own smooth line (the coat's at its pools'
     // line, the drift's at its top), so the outline is a smooth curve. The map's way keeps its alpha.

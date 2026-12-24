@@ -1,7 +1,7 @@
 // heightFog.fxh: HOW MUCH FOG LIES BETWEEN TWO POINTS, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words: "thick fog starting on the last 10% up of the module and covering the sky to hide that our snow really starts at the top of
-// the module, which is ok and AVPish, dense fog on top low fog horizontally", and "3d fog don't give me some face fade". So the fog is a real amount of
+// THE LOOK: thick fog in the top tenth of the module, covering the sky so that the snow's start at the module's top does not show (which suits the
+// game), dense on top and low along the ground; a real fog in three dimensions, never a fade laid on a face. So the fog is a real amount of
 // fog along the line from the eye to what is seen, whatever is seen: thick where that line passes through the top of the module, thin along the ground.
 //
 // The fog's density at a height y (world mm; y grows down, so up is less y), under a ceiling C (the module's top) with a layer L (a tenth of the module's

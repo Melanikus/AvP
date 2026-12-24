@@ -1,7 +1,7 @@
 // floodSnowCurtain.vsh: THE DUSTY STREAM AS A CURTAIN, one corner of it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words, relayed: "Curtain shader" (the stream was "barely viewable with the storm" as small falling squares), then "Veis with 2 faces in a wedge shape instead
-// of 1 flush with the geometry". Over each lip that streams hangs ONE VEIL of dust, as thick as the snow the card sheds over that lip (snowStream.fxh: the
+// A CURTAIN, not small falling squares (they were barely seen in a storm), and a veil of two faces in a wedge, not one flush with the level's faces.
+// Over each lip that streams hangs ONE VEIL of dust, as thick as the snow the card sheds over that lip (snowStream.fxh: the
 // flow and the landing on the snow's drawn top are the stream's own):
 //   - where a wall stands under the lip, the veil runs DOWN THE WALL'S FACE, a little off it, to the ground at its foot;
 //   - off an overhang, and where no wall is, it hangs FREE on the fall's own path (out by the drift, down as the time squared).
@@ -65,7 +65,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float raised = max(In.Fall.z - landY, 0.0f);
     float3 place = float3(In.Start.x, In.Start.y - raised * saturate(In.Foot.z), In.Start.z);
 
-    // NO ROOM TO FALL, NO CURTAIN (asked of the first look in these words, relayed: "some are triangles"): as the snow builds under a lip its top rises toward
+    // NO ROOM TO FALL, NO CURTAIN (the first look had triangles): as the snow builds under a lip its top rises toward
     // the lip, and the fall shortens to nothing. A curtain with no fall left would lie flat over the snow, or, where one column still falls and the next
     // doesn't, hang as a hard triangle. So each column shows only as much as it falls: whole from the hard angle's own drop, none at a third of it
     float drop = StreamDrop(In.Look.z, landY);
@@ -75,7 +75,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // HOW MUCH IS SHOWN by its distance (fading out over the last quarter to the farthest) and by its turn to the eye: a piece faces square to the way it
     // runs (a sheet, its lip's or its wall's edge; a bridge, from one linked end to the other: between two staggered ends that runs across the edge, and
-    // judged by the sheets' way out a bridge was drawn edge-on, its grains on one curve, a dotted arc in the air). It fades as it turns edge-on
+    // taken by the sheets' way out a bridge was drawn edge-on, its grains on one curve, a dotted arc in the air). It fades as it turns edge-on
     float3 fromEye = place - Camera.xyz;
     float away = length(fromEye);
     float3 toward = fromEye / max(away, 1.0f);
