@@ -28,5 +28,5 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     }
 
     float flow = shed * Rate.x;
-    return float4((flow == flow) ? flow : 0.0f, 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none)
+    return float4(Sound(flow), 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none: snowSound.fxh)
 }

@@ -106,7 +106,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     rate *= keeps * band;
     offset = (offset + rate * step) * band * (1.0f - 0.05f * step);
 
-    rate = (rate == rate) ? clamp(rate, -most * kRateForAMm, most * kRateForAMm) : 0.0f;
-    offset = (offset == offset) ? clamp(offset, -most, most) : 0.0f;
+    rate = clamp(Sound(rate), -most * kRateForAMm, most * kRateForAMm);
+    offset = clamp(Sound(offset), -most, most);
     return float4(offset, rate, 0.0f, 0.0f);
 }

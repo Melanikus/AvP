@@ -131,7 +131,7 @@ inline bool ShaderListing_Operand(std::string const &word, ListingOperand *out)
 // Reads a listing. False, with *why saying the line, when it holds an instruction this file does not run or a line it cannot read
 inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std::string *why)
 {
-	static char const *const known[] = { "mov", "abs", "add", "sub", "mul", "mad", "max", "min", "frc", "rcp", "rsq", "pow", "log", "exp", "sge", "slt", "cmp", "lrp", "dp3", "dp4", "texldl" };
+	static char const *const known[] = { "mov", "abs", "add", "sub", "mul", "mad", "max", "min", "frc", "rcp", "rsq", "pow", "log", "exp", "sge", "slt", "cmp", "lrp", "dp3", "dp4", "dp2add", "texldl" };
 	ShaderListing listing;
 	std::vector<size_t> open;
 	size_t at = 0;
@@ -418,6 +418,11 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 		if (op.name == "texldl")
 		{
 			sample(op.sampler, s[0][0], s[0][1], v);
+		}
+		else if (op.name == "dp2add")
+		{
+			// the first two places of the first two numbers, multiplied pair by pair and added, plus the third number's one place (it is always one place, repeated)
+			v[0] = v[1] = v[2] = v[3] = s[0][0] * s[1][0] + s[0][1] * s[1][1] + s[2][0];
 		}
 		else if (op.name == "dp3" || op.name == "dp4")
 		{

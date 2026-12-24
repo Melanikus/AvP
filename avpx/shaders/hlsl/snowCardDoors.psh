@@ -41,5 +41,5 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float falls = open * min(onTop, max(tex2Dlod(UnderCells, at).b - under, 0.0f));
     float water = Which.x > 0.5f ? onTop - falls : under + falls;
 
-    return float4((water == water) ? max(water, 0.0f) : 0.0f, 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none)
+    return float4(max(Sound(water), 0.0f), 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none: snowSound.fxh)
 }

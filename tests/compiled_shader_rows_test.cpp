@@ -555,6 +555,137 @@ int main()
 		}
 	}
 
+	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");
+	{
+		// THE CARD'S PICTURES ARE STEPPED FROM THEMSELVES and never read back: a number that is none (or endless), once written, stays for ever and spreads to
+		// its neighbours, and nothing would see it. So every pass must write real numbers whatever it reads. Each pass is compiled whole by the game's compiler
+		// and its code run with one picture at a time holding a bad number in all four places (none, endless either way, and the largest number there is),
+		// under the HARDER reading of the card (a none spreads through the greater and the lesser of two numbers, 1 over nothing is endless): what it writes
+		// must be real numbers. A guard written as a test of a number against itself does not pass this: both compilers take such a test out
+		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh",
+			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh" };
+		float const bad[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX };
+		char const *const badName[4] = { "none", "endless", "endless under nothing", "the largest number" };
+
+		for (char const *const pass : passes)
+		{
+			ShaderListing code;
+			std::string const text = std::string("#include \"") + pass + "\"\n";
+			bool const have = CompiledListing(text.c_str(), "ps_main", "ps_3_0", &code);
+			int wrote = 0, runs = 0;
+			std::string first;
+
+			if (have)
+			{
+				// which pictures the pass reads at all
+				bool reads[16] = {};
+
+				for (ListingOp const &op : code.ops)
+				{
+					if (op.sampler >= 0 && op.sampler < 16)
+					{
+						reads[op.sampler] = true;
+					}
+				}
+
+				for (int hostile = 0; hostile < 16; hostile++)
+				{
+					for (int b = 0; reads[hostile] && b < 4; b++)
+					{
+						// every setting a plausible number (the map 4 cells by 4, the place its second cell each way), every other picture 10 in each place
+						std::map<std::string, ListingNumbers> settings, registers;
+						std::string why;
+
+						for (int c = 0; c < 16; c++)
+						{
+							settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
+						}
+
+						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+						settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+						float const held = bad[b];
+						ListingSample const pictures = [hostile, held](int sampler, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = sampler == hostile ? held : 10.0f; };
+						bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, true, true);
+						bool real = ran;
+
+						for (int i = 0; ran && i < 4; i++)
+						{
+							float const v = registers["oC0"][(size_t)i];
+
+							real = real && v == v && v > -1.0e30f && v < 1.0e30f;
+						}
+
+						runs++;
+
+						if (!real)
+						{
+							wrote++;
+
+							if (first.empty())
+							{
+								first = std::string(" (the first: picture ") + std::to_string(hostile) + " holding " + badName[b] + (ran ? "" : ": " + why) + ")";
+							}
+						}
+					}
+				}
+			}
+
+			Check(have && runs > 0 && wrote == 0, std::string(pass) + ": " + (have ? Num((double)runs, 0) + " runs, each with one picture holding a bad number: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one" + first
+				: "it did not compile, or has an instruction this test does not run"));
+		}
+	}
+
+	printf("no shader guards a number by testing it against itself\n");
+	{
+		// Both shader compilers take a test of a number against itself out as "always true" (snowSound.fxh). Every shader file's code (what stands before a line's
+		// comment) is read for one: a name, "==", and the same name again
+		int files = 0, found = 0;
+		std::string where;
+
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
+		{
+			std::string const name = entry.path().filename().string(), ending = entry.path().extension().string();
+
+			if (!entry.is_regular_file() || (ending != ".psh" && ending != ".vsh" && ending != ".fxh") || entry.file_size() > kMostIncludeBytes)
+			{
+				continue;
+			}
+
+			std::ifstream file(entry.path().string().c_str(), std::ios::binary);
+			std::string line;
+			int number = 0;
+
+			files++;
+
+			while (std::getline(file, line))
+			{
+				number++;
+				line = line.substr(0, line.find("//"));
+
+				for (size_t at = line.find(" == "); at != std::string::npos; at = line.find(" == ", at + 1))
+				{
+					// the name before it and the name after it: letters, digits, _ . [ ]
+					auto const ofAName = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '[' || c == ']'; };
+					size_t from = at, to = at + 4;
+
+					while (from > 0 && ofAName(line[from - 1])) { from--; }
+					while (to < line.size() && ofAName(line[to])) { to++; }
+
+					std::string const before = line.substr(from, at - from), after = line.substr(at + 4, to - at - 4);
+
+					if (!before.empty() && before == after && !(before[0] >= '0' && before[0] <= '9'))
+					{
+						found++;
+						where += (where.empty() ? " (" : ", ") + name + " line " + std::to_string(number);
+					}
+				}
+			}
+		}
+
+		Check(files > 50 && found == 0, Num((double)files, 0) + " shader files read: " + Num((double)found, 0) + " tests of a number against itself" + (where.empty() ? "" : where + ")"));
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
 }

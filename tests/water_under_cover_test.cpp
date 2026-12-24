@@ -448,7 +448,7 @@ int main()
 	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");
 	{
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh");
-		std::string const pipe = Between(flux, "            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;\n", "\n        amount = (amount == amount) ? amount : 0.0f;");
+		std::string const pipe = Between(flux, "            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;\n", "\n        amount = Sound(amount);");
 		Check(!pipe.empty(), "the pipe's sums are there to read");
 		Check(OnceEachInOrder(pipe, { "bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);", "if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))" }),
 			"a pair with an end on the second sheet passes water whatever the step between its grounds; open ground keeps the limit");

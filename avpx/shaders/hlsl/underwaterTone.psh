@@ -108,7 +108,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         }
 
         float deep = at.y - surface;
-        bool inAPool = onMap.x > 0.0f && onMap.y > 0.0f && onMap.x < 1.0f && onMap.y < 1.0f && pooled > 0.0001f && deep == deep;   // (a number that is none: dry)
+        bool inAPool = onMap.x > 0.0f && onMap.y > 0.0f && onMap.x < 1.0f && onMap.y < 1.0f && pooled > 0.0001f && deep >= -kSoundMost && deep <= kSoundMost;   // (a number that is none: dry; told by its range: snowSound.fxh)
 
         under = inAPool ? deep : -1.0e6f;
     }
