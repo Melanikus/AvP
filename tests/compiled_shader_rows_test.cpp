@@ -1,0 +1,436 @@
+// THE WATER'S READERS BY THE GAME COMPILER'S OWN CODE. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+//
+// The level's read and the depth's read (avpx/shaders/hlsl/snowPools.fxh: ReadCardWaterTopWithin, ReadCardDepthOnGround) have their sums in C++ as well
+// (avpx/game/weather-water/water_level_read.h), and tests/water_level_read_test.cpp runs those. That proves the sums, not the shader: on 2026-12-23 the game's
+// own compiler (Microsoft's old D3DX) dropped one of four sums at the join of the water's two sheets, while the source read right and the C++ sums passed.
+// So here each reader is compiled BY THAT COMPILER, exactly as the game's shaders are (the same library, the same call, the same settings), the code it made
+// is written out as a listing, the listing is RUN on numbers (tests/shader_listing_run.h), and the result is held against the C++ sums at the same place:
+//   - at a join, a ghost on each side of the place in turn and at ten places across a cell (the fault of 2026-12-23 was one side of four);
+//   - at 400 places of any water, ground, ghost and floor (the level's tiers, a run, a pool, a cell with no ground);
+//   - and the row is shown able to fail: the sums told a wrong scene differ from the code.
+// The readers are functions, not shaders, so each is compiled through a few lines that only hand it its numbers (the two wrappers below).
+//
+// Like tests/shader_test.cpp this loads D3DX once it is running, from where the build puts it, and must be run from the top of the repository.
+// Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
+
+#include <windows.h>
+#include <unknwn.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "shader_listing_run.h"
+#include "water_level_read.h"
+
+static int checks = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checks++;
+	printf("  %s  %s\n", good ? "ok    " : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+static std::string Num(double v, int decimals = 1)
+{
+	char text[64];
+
+	snprintf(text, sizeof(text), "%.*f", decimals, v);
+	return text;
+}
+
+// Where the build puts Microsoft's libraries (tests/shader_test.cpp says why they are loaded from there and not linked)
+static char const *const LibraryFolder = sizeof(void *) == 8 ? "vcpkg_installed\\x64-windows\\bin" : "vcpkg_installed\\x86-windows\\bin";
+static char const *const ShaderFolder = "avpx/shaders/hlsl";
+size_t const kMostIncludeBytes = 1024 * 1024;   // ours: no file a shader takes in is near this
+
+// The part of D3DX's buffer that is needed here, in Microsoft's order
+struct CompilerBuffer : public IUnknown
+{
+	virtual void *STDMETHODCALLTYPE GetBufferPointer() = 0;
+	virtual DWORD STDMETHODCALLTYPE GetBufferSize() = 0;
+};
+
+// What D3DX asks for a file a shader takes in (#include), in Microsoft's order. Only a plain name inside the shaders folder is given, and no file over
+// kMostIncludeBytes: the wrappers are ours, but a file's name comes out of shader text (Tao 3)
+struct IncludeFromTheShaderFolder
+{
+	virtual HRESULT STDMETHODCALLTYPE Open(int, char const *name, void const *, void const **data, UINT *bytes)
+	{
+		if (!name || !data || !bytes || !*name || strlen(name) > 64 || strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.") != strlen(name) || strstr(name, ".."))
+		{
+			return E_FAIL;
+		}
+
+		std::ifstream file((std::filesystem::path(ShaderFolder) / name).string().c_str(), std::ios::binary);
+		std::stringstream all;
+
+		all << file.rdbuf();
+
+		std::string const text = all.str();
+
+		if (!file.good() && !file.eof())
+		{
+			return E_FAIL;
+		}
+
+		if (text.empty() || text.size() > kMostIncludeBytes)
+		{
+			return E_FAIL;
+		}
+
+		char *const copy = new char[text.size()];
+
+		memcpy(copy, text.data(), text.size());
+		*data = copy;
+		*bytes = (UINT)text.size();
+		return S_OK;
+	}
+
+	virtual HRESULT STDMETHODCALLTYPE Close(void const *data)
+	{
+		delete[] (char const *)data;
+		return S_OK;
+	}
+};
+
+// D3DXCompileShader (the call the game makes: avpx/renderer/direct3d9/d3_func.cpp CompileTheShader) and D3DXDisassembleShader, written out by hand because
+// their header only exists after the game has been built
+typedef HRESULT (WINAPI *CompileFromText)(char const *text, UINT length, void const *macros, IncludeFromTheShaderFolder *includes, char const *function, char const *profile,
+	DWORD flags, CompilerBuffer **code, CompilerBuffer **messages, IUnknown **constants);
+typedef HRESULT (WINAPI *Disassemble)(DWORD const *code, BOOL colours, char const *comments, CompilerBuffer **text);
+
+static CompileFromText compileFromText = NULL;
+static Disassemble disassemble = NULL;
+
+// One shader's text compiled by the game's compiler with the game's settings (flags 0), and the code it made read as a listing. False when any step fails
+static bool CompiledListing(char const *text, char const *function, char const *profile, ShaderListing *listing)
+{
+	IncludeFromTheShaderFolder includes;
+	CompilerBuffer *code = NULL, *messages = NULL, *written = NULL;
+	HRESULT const made = compileFromText(text, (UINT)strlen(text), NULL, &includes, function, profile, 0, &code, &messages, NULL);
+	bool good = SUCCEEDED(made) && code;
+
+	if (messages)
+	{
+		printf("the compiler says: %.*s\n", (int)messages->GetBufferSize(), (char const *)messages->GetBufferPointer());
+		messages->Release();
+	}
+
+	if (good)
+	{
+		good = SUCCEEDED(disassemble((DWORD const *)code->GetBufferPointer(), FALSE, NULL, &written)) && written;
+	}
+
+	if (good)
+	{
+		std::string why;
+
+		// (the library's own text, taken by its size and no further than its closing zero, so a missing end can't be read past)
+		char const *const from = (char const *)written->GetBufferPointer();
+
+		good = ShaderListing_Read(std::string(from, strnlen(from, written->GetBufferSize())), listing, &why);
+
+		if (!good)
+		{
+			printf("the listing is not run: %s\n", why.c_str());
+		}
+	}
+
+	if (written)
+	{
+		written->Release();
+	}
+
+	if (code)
+	{
+		code->Release();
+	}
+
+	return good;
+}
+
+// THE TWO WRAPPERS: each reader as the ground calls it, every number it takes a setting, so the listing is the reader's own code.
+// The depth's read, as the ground's pixels call it: c0: the place on the map (x, y), the floor's y (z), use (w); c1: the map's texels and 1 over each
+static char const *const depthWrapper =
+	"#include \"snowPools.fxh\"\n"
+	"sampler2D Pic : register(s0);\n"
+	"sampler2D CellsPic : register(s1);\n"
+	"float4 Where : register(c0);\n"
+	"float4 Size : register(c1);\n"
+	"float4 ps_main() : COLOR0\n"
+	"{\n"
+	"    float d = ReadCardDepthOnGround(Pic, CellsPic, Where.xy, Size, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w);\n"
+	"    return float4(d, d, d, d);\n"
+	"}\n";
+
+// The level's read, as the ground's corners call it: c0: the place (x, y), the floor's y (z), the reach (w); c1: the map's size. It gives the level and `pooled`
+static char const *const levelWrapper =
+	"#include \"snowPools.fxh\"\n"
+	"sampler2D Pic : register(s0);\n"
+	"sampler2D CellsPic : register(s1);\n"
+	"float4 Where : register(c0);\n"
+	"float4 Size : register(c1);\n"
+	"float4 vs_main() : POSITION\n"
+	"{\n"
+	"    float pooled;\n"
+	"    float top = ReadCardWaterTopWithin(Pic, CellsPic, Where.xy, Size, Where.z, Where.w, pooled);\n"
+	"    return float4(top, pooled, 0.0f, 1.0f);\n"
+	"}\n";
+
+// FOUR CELLS as the card's two pictures hold them, a map of 2 by 2: the read picture (sampler 0: the water, how much a pool may stand, and 0.5 for a ghost)
+// and the cells picture (sampler 1: 1 for a ground on this sheet, and the ground's y in its fourth number). The cells are in the readers' own order: the low
+// cell, then +x, +z, both
+static ListingSample PicturesOf(AvPxLevelCell const cells[4])
+{
+	std::vector<AvPxLevelCell> const four(cells, cells + 4);
+
+	return [four](int sampler, float u, float v, float out[4])
+	{
+		int const x = u < 0.5f ? 0 : 1, z = v < 0.5f ? 0 : 1;
+		AvPxLevelCell const &c = four[(size_t)(z * 2 + x)];
+
+		if (sampler == 0)
+		{
+			out[0] = c.depth;
+			out[1] = c.stands;
+			out[2] = c.ghost ? 0.5f : 0.0f;
+			out[3] = 0.0f;
+		}
+		else
+		{
+			out[0] = c.hasGround ? 1.0f : 0.0f;
+			out[1] = 0.0f;
+			out[2] = 10000.0f;
+			out[3] = c.ground;
+		}
+	};
+}
+
+// The place a fraction (fx, fz) of the way between the four cells' middles, with the floor's y and one more number, as the wrappers' settings
+static std::map<std::string, ListingNumbers> SettingsOf(float fx, float fz, float floorY, float last)
+{
+	std::map<std::string, ListingNumbers> settings;
+
+	settings["c0"] = ListingNumbers{ (0.5f + fx) / 2.0f, (0.5f + fz) / 2.0f, floorY, last };
+	settings["c1"] = ListingNumbers{ 2.0f, 2.0f, 0.5f, 0.5f };
+	return settings;
+}
+
+// The depth by the compiled code; and the level with *pooled. A run that fails gives a number that is none, which no check takes for right
+// hard: the two harder readings of what a card does (shader_listing_run.h): a none spreads through min and max, and 1 over nothing is endless
+static float DepthByTheCode(ShaderListing const &code, AvPxLevelCell const cells[4], float fx, float fz, float floorY, int use, bool hard = false)
+{
+	std::map<std::string, ListingNumbers> registers;
+	std::string why;
+
+	return ShaderListing_Run(code, SettingsOf(fx, fz, floorY, (float)use), PicturesOf(cells), &registers, &why, hard, hard) ? registers["oC0"][0] : std::numeric_limits<float>::quiet_NaN();
+}
+
+static float LevelByTheCode(ShaderListing const &code, AvPxLevelCell const cells[4], float fx, float fz, float floorY, float reach, float *pooled, bool hard = false)
+{
+	std::map<std::string, ListingNumbers> registers;
+	std::string why;
+
+	if (!ShaderListing_Run(code, SettingsOf(fx, fz, floorY, reach), PicturesOf(cells), &registers, &why, hard, hard))
+	{
+		*pooled = 0.0f;
+		return std::numeric_limits<float>::quiet_NaN();
+	}
+
+	*pooled = registers["o0"][1];
+	return registers["o0"][0];
+}
+
+// a number from 0 to 1, the same every time (so a failing place can be found again)
+static unsigned long long chance = 88172645463325252ULL;
+
+static float Chance()
+{
+	chance ^= chance << 13;
+	chance ^= chance >> 7;
+	chance ^= chance << 17;
+	return (float)((chance >> 11) & 0xFFFFFFULL) / (float)0x1000000;
+}
+
+int main()
+{
+	std::string const folder = std::filesystem::absolute(std::filesystem::path(LibraryFolder)).string();
+	HMODULE const compilerLibrary = LoadLibraryExA((folder + "\\D3DCompiler_43.dll").c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+	HMODULE const d3dx = LoadLibraryExA((folder + "\\D3DX9_43.dll").c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+
+	if (!compilerLibrary || !d3dx)
+	{
+		printf("Couldn't load D3DX9_43.dll from %s. Build the game first, or fetch it as tests.yml does, and run this from the top of the repository.\n", LibraryFolder);
+		return 1;
+	}
+
+	compileFromText = (CompileFromText)GetProcAddress(d3dx, "D3DXCompileShader");
+	disassemble = (Disassemble)GetProcAddress(d3dx, "D3DXDisassembleShader");
+
+	if (!compileFromText || !disassemble)
+	{
+		puts("The library has not D3DXCompileShader and D3DXDisassembleShader");
+		return 1;
+	}
+
+	float const kGround = 1000.0f;   // one flat floor's y for the join's rows
+	float const kNear = 0.05f;       // mm: the code and the sums are the same sums in 32-bit numbers, in another order
+
+	printf("the game's own compiler makes code of the two readers, and that code can be run\n");
+	ShaderListing depthCode, levelCode;
+	bool const haveDepth = CompiledListing(depthWrapper, "ps_main", "ps_3_0", &depthCode), haveLevel = CompiledListing(levelWrapper, "vs_main", "vs_3_0", &levelCode);
+
+	Check(haveDepth && haveLevel, "the depth's read as a pixel shader and the level's read as a vertex shader: compiled, listed, and every instruction is one this test runs ("
+		+ Num((double)depthCode.ops.size(), 0) + " and " + Num((double)levelCode.ops.size(), 0) + " instructions)");
+
+	if (!haveDepth || !haveLevel)
+	{
+		printf("%d checks, %d failed\n", checks, checksFailed);
+		return 1;
+	}
+
+	printf("at a join of the water's two sheets: a ghost beside the place's own cells\n");
+	{
+		// the second sheet's own cells hold 232 mm, the ghost (the first sheet's cell across a way in) 295 mm, all on one flat floor
+		AvPxLevelCell const own = { 0.0f, 232.0f, kGround, true, 1.0f, false }, ghost = { 0.0f, 295.0f, kGround, false, 1.0f, true }, noGhost = { 0.0f, 295.0f, kGround, false, 1.0f, false };
+		float worstDepth = 0.0f, worstLevel = 0.0f, mostControl = 0.0f;
+		std::string told;
+		int places = 0;
+
+		// THE TEN PLACES of 2026-12-23: the ghosts on the +x side, the place from next to its own cell's middle to next to the line. The game's compiler's
+		// code read 295.0 at all ten then, where the sums give 235.5 to 293.7
+		AvPxLevelCell const line[4] = { own, ghost, own, ghost }, lineUntold[4] = { own, noGhost, own, noGhost };
+		float const fxs[5] = { 0.05f, 0.1f, 0.25f, 0.4f, 0.49f }, fzs[2] = { 0.1f, 0.9f };
+
+		for (float const fx : fxs)
+		{
+			for (float const fz : fzs)
+			{
+				float pooledCode = 0.0f, pooledSums = 0.0f;
+				float const depthCodeSays = DepthByTheCode(depthCode, line, fx, fz, kGround, 2), depthSums = AvPxLevel_DepthOnGroundAt(line, fx, fz, kGround, 2);
+				float const levelCodeSays = LevelByTheCode(levelCode, line, fx, fz, kGround, kAvPxLevelPoolUnder, &pooledCode), levelSums = AvPxLevel_ReadAt(line, fx, fz, kGround, kAvPxLevelPoolUnder, &pooledSums);
+				float const apartDepth = fabsf(depthCodeSays - depthSums), apartLevel = fabsf(levelCodeSays - levelSums);
+
+				worstDepth = !(apartDepth <= worstDepth) ? apartDepth : worstDepth;   // (a number that is none counts as the worst)
+				worstLevel = !(apartLevel <= worstLevel) ? apartLevel : worstLevel;
+				// the control: the same code against the sums NOT told of the ghosts
+				mostControl = fmaxf(mostControl, fabsf(depthCodeSays - AvPxLevel_DepthOnGroundAt(lineUntold, fx, fz, kGround, 2)));
+				places++;
+
+				if (fz < 0.5f)
+				{
+					told += std::string(told.empty() ? "" : ", ") + Num(depthCodeSays);
+				}
+			}
+		}
+
+		Check(places == 10 && worstDepth <= kNear, "the depth's read at ten places across the cell is the sums' (" + told + " mm from the cell's middle to the line; the most apart " + Num(worstDepth, 4) + " mm)");
+		Check(worstLevel <= kNear, "and the level's read at the same ten (the most apart " + Num(worstLevel, 4) + " mm)");
+		Check(mostControl > 20.0f, "and this row can fail: against the sums not told of the ghosts the code differs by up to " + Num(mostControl) + " mm");
+
+		// A GHOST ON EACH SIDE IN TURN (the fault was one side of the four: the cell at +x +z), read from each of the four quarters of the square
+		float worst = 0.0f;
+		int tried = 0;
+
+		for (int side = 0; side < 4; side++)
+		{
+			AvPxLevelCell cells[4] = { own, own, own, own };
+
+			cells[side] = ghost;
+
+			for (int quarter = 0; quarter < 4; quarter++)
+			{
+				float const fx = (quarter & 1) ? 0.7f : 0.3f, fz = (quarter >> 1) ? 0.7f : 0.3f;
+				float pooledCode = 0.0f, pooledSums = 0.0f;
+				float const apartDepth = fabsf(DepthByTheCode(depthCode, cells, fx, fz, kGround, 2) - AvPxLevel_DepthOnGroundAt(cells, fx, fz, kGround, 2));
+				float const apartLevel = fabsf(LevelByTheCode(levelCode, cells, fx, fz, kGround, kAvPxLevelPoolUnder, &pooledCode) - AvPxLevel_ReadAt(cells, fx, fz, kGround, kAvPxLevelPoolUnder, &pooledSums));
+
+				worst = !(apartDepth <= worst) ? apartDepth : worst;
+				worst = !(apartLevel <= worst) ? apartLevel : worst;
+				tried++;
+			}
+		}
+
+		Check(tried == 16 && worst <= kNear, "a ghost on each of the four sides in turn, read from each quarter of the square: both readers are the sums' at all 16 (the most apart " + Num(worst, 4) + " mm)");
+	}
+
+	printf("any water, any ground: the level's tiers, a run, a pool, a ghost, a cell with no ground\n");
+	{
+		int const kPlaces = 400;
+		int apartDepth = 0, apartLevel = 0, apartPooled = 0, withALevel = 0, withAGhost = 0, running = 0, noneWhenHard = 0, dry = 0;
+		float worstDepth = 0.0f, worstLevel = 0.0f;
+		std::string firstApart;
+
+		for (int k = 0; k < kPlaces; k++)
+		{
+			AvPxLevelCell cells[4];
+			float const base = -4000.0f + 200.0f * Chance();
+			bool anyGhost = false;
+
+			for (int i = 0; i < 4; i++)
+			{
+				float const kind = Chance(), step = Chance();
+
+				cells[i].across = 0.0f;
+				cells[i].ground = base + (step < 0.5f ? 20.0f * Chance() : (step < 0.8f ? 300.0f * Chance() - 150.0f : 1600.0f * Chance() - 800.0f));
+				cells[i].depth = kind < 0.2f ? 0.0f : (kind < 0.45f ? 40.0f * Chance() : (kind < 0.8f ? 40.0f + 260.0f * Chance() : 300.0f + 1200.0f * Chance()));
+				cells[i].stands = Chance() < 0.6f ? 1.0f : (Chance() < 0.5f ? 0.0f : Chance());
+				cells[i].ghost = Chance() < 0.12f;
+				cells[i].hasGround = !cells[i].ghost && Chance() < 0.9f;
+				anyGhost = anyGhost || cells[i].ghost;
+				running += cells[i].stands < 0.5f ? 1 : 0;
+			}
+
+			// the place: never within a hundredth of a cell of a line between two cells (which cell it lies in is then a matter of the last bit)
+			float const fx = 0.02f + 0.46f * Chance() + (Chance() < 0.5f ? 0.5f : 0.0f), fz = 0.02f + 0.46f * Chance() + (Chance() < 0.5f ? 0.5f : 0.0f);
+			float const floorY = cells[(int)(4.0f * Chance()) & 3].ground + (Chance() < 0.5f ? 0.0f : 500.0f * Chance() - 250.0f);
+			float const reach = Chance() < 0.5f ? kAvPxLevelPoolUnder : 150.0f;
+			int const use = (int)(3.0f * Chance()) % 3;
+			float pooledCode = 0.0f, pooledSums = 0.0f;
+			float const depthCodeSays = DepthByTheCode(depthCode, cells, fx, fz, floorY, use), depthSums = AvPxLevel_DepthOnGroundAt(cells, fx, fz, floorY, use);
+			float const levelCodeSays = LevelByTheCode(levelCode, cells, fx, fz, floorY, reach, &pooledCode), levelSums = AvPxLevel_ReadAt(cells, fx, fz, floorY, reach, &pooledSums);
+			float const dDepth = fabsf(depthCodeSays - depthSums), dLevel = fabsf(levelCodeSays - levelSums);
+
+			// THE SAME PLACE ON A HARDER CARD: 1 over nothing endless. Before 2026-12-23 the level's read was none there wherever no cell gave a level (the
+			// compiler had made its "sum / weight, or the floor" a sum x (1 / weight) mixed in by 0 or 1): the readers now never divide by nothing
+			float pooledHard = 0.0f;
+			float const depthHard = DepthByTheCode(depthCode, cells, fx, fz, floorY, use, true), levelHard = LevelByTheCode(levelCode, cells, fx, fz, floorY, reach, &pooledHard, true);
+
+			noneWhenHard += (!(fabsf(depthHard - depthSums) <= kNear) || !(fabsf(levelHard - levelSums) <= kNear)) ? 1 : 0;
+			dry += pooledSums > 0.0001f ? 0 : 1;
+			withALevel += pooledSums > 0.0001f ? 1 : 0;
+			withAGhost += anyGhost ? 1 : 0;
+			worstDepth = !(dDepth <= worstDepth) ? dDepth : worstDepth;
+			worstLevel = !(dLevel <= worstLevel) ? dLevel : worstLevel;
+			apartDepth += !(dDepth <= kNear) ? 1 : 0;
+			apartLevel += !(dLevel <= kNear) ? 1 : 0;
+			apartPooled += ((pooledCode > 0.0001f) != (pooledSums > 0.0001f)) ? 1 : 0;
+
+			if (firstApart.empty() && (!(dDepth <= kNear) || !(dLevel <= kNear)))
+			{
+				firstApart = " (the first: place " + Num((double)k, 0) + ", f " + Num(fx, 3) + " " + Num(fz, 3) + ", floor " + Num(floorY) + ", use " + Num((double)use, 0) + ", reach " + Num(reach, 0) + ": depth "
+					+ Num(depthCodeSays, 3) + " for " + Num(depthSums, 3) + ", level " + Num(levelCodeSays, 3) + " for " + Num(levelSums, 3) + ")";
+			}
+		}
+
+		Check(apartDepth == 0, "the depth's read at " + Num((double)kPlaces, 0) + " places: " + Num((double)apartDepth, 0) + " apart from the sums by more than " + Num(kNear, 2) + " mm (the most " + Num(worstDepth, 4) + ")" + firstApart);
+		Check(apartLevel == 0 && apartPooled == 0, "the level's read at the same places: " + Num((double)apartLevel, 0) + " apart (the most " + Num(worstLevel, 4) + " mm), and whether there is a level at all differs at " + Num((double)apartPooled, 0));
+		Check(noneWhenHard == 0 && dry > 20, "and on a card where 1 over nothing is endless and a none spreads, both readers are still the sums' at every place (" + Num((double)noneWhenHard, 0) + " apart; " + Num((double)dry, 0)
+			+ " of the places have no level at all, where a sum over a weight of nothing would be asked)");
+		Check(withALevel > kPlaces / 5 && withALevel < kPlaces && withAGhost > kPlaces / 5 && running > kPlaces / 2,
+			"(those places are of every kind: " + Num((double)withALevel, 0) + " have a level, " + Num((double)withAGhost, 0) + " a ghost among their four cells, and " + Num((double)running, 0) + " of the cells hold running water)");
+	}
+
+	printf("%d checks, %d failed\n", checks, checksFailed);
+	return checksFailed ? 1 : 0;
+}
