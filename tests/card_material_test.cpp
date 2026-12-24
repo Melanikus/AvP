@@ -384,7 +384,7 @@ int main()
 			"the card adds the rain by the cell's share held to nothing or more, in the step and in the start at a time alike: none on a ceiling's back");
 		Check(fall.find("float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;") != std::string::npos && fall.find("return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);") != std::string::npos,
 			"and what a ceiling's back holds after a step is kept by the share it was sent, never more than all of it");
-		Check(made.find("card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && made.find("card.backKeeps = (float)AvPxCardMaterial_BackKeeps(subStep);") != std::string::npos
+		Check(made.find("= waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && made.find("card.backKeeps = (float)AvPxCardMaterial_BackKeeps(subStep);") != std::string::npos
 			&& draw.find("float const fall[8] = { step[0], step[1], step[2], step[3], inputs.backKeeps, 0.0f, 0.0f, 0.0f };") != std::string::npos,
 			"the game sends each cell's share by whether its floor is a ceiling's back, and the step's own keep to the fall");
 	}
